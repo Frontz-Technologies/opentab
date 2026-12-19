@@ -32,9 +32,8 @@ async function load() {
   return (await import("@/lib/logging/logger")).createLogger("billing");
 }
 
-// Waits for the logger's queued sink calls: they run through the shared Sentry
-// import promise, so once it and one more turn have passed they have landed.
-// Call it after `load()`, which resets modules, so it sees the fresh promise.
+// Flushes queued sink calls; they share the Sentry import promise. Call after
+// load(), which resets modules, so it sees the fresh promise.
 async function settle() {
   await (await import("@/lib/logging/sentry-ready")).sentryReady();
   await new Promise((r) => setImmediate(r));

@@ -83,9 +83,8 @@ async function findParentMark(
 type LineItem = IntegrationInvoiceInput["items"][number];
 
 /**
- * Invoice lines shared by invoices and credit notes. This is the one place a
- * line is turned into a myDATA detail, so line-level fields (for example the
- * VAT exemption category) belong here.
+ * Shared by invoices and credit notes; the only place a line becomes a myDATA
+ * detail, so line-level fields like VAT exemption category go here.
  */
 function buildInvoiceDetails(
   items: LineItem[],
@@ -644,9 +643,8 @@ export const MydataIntegration: Integration = {
 
   syncInbound: {
     cadence: "daily",
-    // Only queues the run: it happens in the worker, one at a time, and a
-    // second request while one is waiting or running is dropped. The count of
-    // fetched documents is in the sync state, not here.
+    // Only queues the sync; the worker runs it one at a time and drops
+    // duplicate requests. fetched stays 0 here; the count lives in sync state.
     async run(ctx) {
       await enqueueMydataSync(ctx.orgId, "manual");
       return { fetched: 0 };

@@ -79,9 +79,8 @@ export async function createRecurringExpense(formData: FormData) {
 
   const data = parsed.data;
 
-  // Validate contactId + categoryId belong to the session org
-  // BEFORE the INSERT. Both are nullable here — the Zod schema
-  // accepts any UUID without validating same-org membership.
+  // Validate contactId and categoryId against the session org before INSERT;
+  // Zod accepts any UUID and both columns are nullable.
   try {
     if (data.contactId) {
       await assertContactInOrg(db, data.contactId, session.org.id);
@@ -151,14 +150,9 @@ export async function updateRecurringExpense(id: string, formData: FormData) {
   const session = await getSession();
   if (!session) throw new Error("Unauthorized");
 
-  // Pre-check that the recurring expense belongs to this org BEFORE
-  // deleting its items. Without this guard, a cross-org id would
-  // silently no-op the parent UPDATE (which is correctly scoped) yet
-  // the subsequent
-  // `delete(recurringExpenseItems).where(recurringExpenseId = id)`
-  // would still wipe another org's line items, since
-  // recurringExpenseItems has no orgId column. Mirror of the
-  // updateInvoice / updateRecurring pre-check shape.
+  // recurringExpenseItems has no orgId, so a cross-org id would pass the scoped
+  // parent UPDATE and still delete another org's line items. Check the org
+  // first.
   const [existing] = await db
     .select()
     .from(recurringExpenses)
@@ -220,8 +214,7 @@ export async function updateRecurringExpense(id: string, formData: FormData) {
     throw err;
   }
 
-  // Header update + delete-then-reinsert items in one transaction so a
-  // failing item insert cannot leave the recurring expense with its
+  // One transaction so a failing item insert cannot leave the expense with its
   // old items deleted.
   await db.transaction(async (tx) => {
     await tx

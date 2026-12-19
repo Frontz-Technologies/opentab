@@ -20,11 +20,9 @@ export function savedTotal(payload: unknown): string | null {
 }
 
 /**
- * Marks an unread row `incomplete` and keeps what was usable from the
- * reading, so "Create expense" starts from it instead of 0.00 with no
- * supplier. Only a row still in one of the `from` states changes. False when
- * it changed nothing. Takes the organisation's turn, like the other writers
- * of a stored row.
+ * Marks an unread row incomplete, keeping usable reading fields so "Create
+ * expense" starts from them. Only rows in `from` states change; false when
+ * nothing changed. Takes the organisation's turn.
  */
 export async function saveIncompleteReading(
   orgId: string,

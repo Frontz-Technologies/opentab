@@ -5,9 +5,8 @@ const startsWith = (bytes: Uint8Array, signature: number[], offset = 0) =>
   signature.every((byte, i) => bytes[offset + i] === byte);
 
 /**
- * The one table of accepted receipt types, in sniff order: extension, MIME
- * type and the first-bytes check. The upload check and the log scrubber both
- * read it.
+ * Accepted receipt types in sniff order: extension, MIME type, first bytes.
+ * Shared by the upload check and the log scrubber.
  */
 export const RECEIPT_TYPES = [
   {

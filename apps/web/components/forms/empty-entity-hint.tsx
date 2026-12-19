@@ -15,11 +15,9 @@ interface EmptyEntityHintProps {
 }
 
 /**
- * Stand-in for a Select component when the entity list is empty.
- * Replaces the disabled trigger with a tonal info row + inline CTA so
- * the user can immediately create the missing record. Use ctaOnClick
- * for forms with an inline create-dialog (so the in-progress form
- * state isn't lost to a route change).
+ * Stand-in for a Select when the entity list is empty. Prefer ctaOnClick over
+ * ctaHref when the form has an inline create dialog, so in-progress form state
+ * survives.
  */
 export function EmptyEntityHint({
   message,

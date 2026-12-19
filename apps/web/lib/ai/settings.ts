@@ -13,16 +13,13 @@ import {
 } from "./features";
 import { isPrivateBaseUrlAllowed, validateAiBaseUrl } from "./base-url";
 
-// Server-only readers for the AI settings. They live outside the
-// "use server" actions file so they are never exported as server actions
-// (the secret reader returns the decrypted API key).
+// Server-only AI settings readers, kept out of the "use server" actions file so
+// the decrypted API key reader is never exposed as a server action.
 
 const log = createLogger("ai-settings");
 
-// One-shot boot warning for operators upgrading from the older env
-// surface. The old `OPENROUTER_MODEL` knob is no longer read — point
-// them at the per-feature replacement so they don't sit confused with
-// a stale env var that silently does nothing.
+// Boot warning: OPENROUTER_MODEL is no longer read, so tell operators which
+// per-feature vars replace it.
 if (
   process.env.OPENROUTER_MODEL &&
   !process.env.AI_MODEL_CHAT &&
@@ -78,9 +75,9 @@ export async function getAiSettings(
   };
 }
 
-// A deployment-supplied key or base URL puts the endpoint in the operator's
-// hands: the org's stored base URL is then neither used nor editable, so an
-// org admin can never point the deployment key at a host of their choice.
+// A deployment key or base URL overrides the org's stored base URL, which is
+// then neither used nor editable, so an org admin cannot aim the deployment key
+// at a host of their choice.
 export function isBaseUrlDeploymentControlled(): boolean {
   return Boolean(getEnvAiBaseUrl() || getEnvAiApiKey());
 }
@@ -110,9 +107,8 @@ async function resolveBaseUrl(
 }
 
 /**
- * True when the org's saved base URL would be refused now (for example it was
- * saved while private addresses were allowed and the opt-in has since been
- * turned off). A deployment-controlled endpoint never uses the saved value.
+ * True when the saved base URL would be refused now, e.g. private-address
+ * opt-in turned off after saving. Deployment-controlled endpoints ignore it.
  */
 export async function isStoredBaseUrlRejected(
   storedBaseUrl: string | null | undefined,
@@ -189,9 +185,8 @@ export type ModelCapabilities = {
   file: boolean;
 };
 
-// `baseUrl` only tells us the endpoint is not the default; no request is made
-// to it. Custom endpoints cannot report capabilities, so assume text and
-// image (PDFs are sent as images) and no native file input.
+// Custom endpoints cannot report capabilities, so assume text and image (PDFs
+// are sent as images) and no native file input.
 export async function getModelCapabilities(
   model: string,
   baseUrl?: string | null,
@@ -236,12 +231,8 @@ export async function isReceiptExtractionEnabled(
   );
 }
 
-// Mirrors `isReceiptExtractionEnabled` so the chat route gates on the
-// same master "Enable AI assistant" toggle that the extraction surface
-// honours. Without this, unchecking the toggle leaves chat working —
-// confusing operators since the label promises to disable AI.
-// `OPENROUTER_API_KEY` from env wins over the toggle (deployment-level
-// configuration overrides per-org choices, same as extraction).
+// Gates chat on the same "Enable AI assistant" toggle as extraction. Env
+// OPENROUTER_API_KEY overrides the per-org toggle, as in extraction.
 export async function isAiChatEnabled(orgId: string): Promise<boolean> {
   if (getEnvAiApiKey()) return true;
 

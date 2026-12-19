@@ -73,9 +73,9 @@ export const creditNotes = pgTable(
     notes: text("notes"),
     terms: text("terms"),
     sentAt: timestamp("sent_at"),
-    // opentab = issued here; external = a read-only copy of a credit note
-    // issued in another system (synced from the tax authority), never
-    // numbered, sent, cancelled or submitted here.
+    // origin: opentab = issued here; external = read-only copy synced from the
+    // tax authority. External notes are never numbered, sent, cancelled or
+    // submitted here.
     origin: varchar("origin", { length: 20 }).notNull().default("opentab"),
     // Per-org dedup key for CSV imports and synced credit notes. Null
     // for any other credit note; partial unique index below.

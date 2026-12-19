@@ -84,10 +84,8 @@ export async function createRecurring(formData: FormData) {
 
   const data = parsed.data;
 
-  // Validate contactId + every line-item productId belong to the
-  // session org BEFORE the INSERT. The Zod schema accepts any UUID;
-  // without these guards a cross-org id would either trip the FK
-  // constraint (opaque) or, for productId, silently link the line
+  // Zod accepts any UUID, so verify contactId and productIds belong to the
+  // session org before INSERT; otherwise a cross-org productId silently links
   // to another org's product.
   try {
     await assertContactInOrg(db, data.contactId, session.org.id);
@@ -159,13 +157,8 @@ export async function updateRecurring(id: string, formData: FormData) {
   const session = await getSession();
   if (!session) throw new Error("Unauthorized");
 
-  // Pre-check the recurring invoice belongs to this org BEFORE
-  // touching its line items. Without this guard, a cross-org id would
-  // no-op the parent UPDATE (which is correctly scoped) but the
-  // subsequent `delete(recurringInvoiceItems).where(recurringInvoiceId
-  // = id)` would still wipe another org's items, since
-  // recurringInvoiceItems has no orgId column. Mirror of the
-  // updateInvoice / updateCreditNote pre-check shape.
+  // recurringInvoiceItems has no orgId, so a cross-org id would wipe another
+  // org's items after the scoped parent UPDATE no-ops. Check org first.
   const [existing] = await db
     .select()
     .from(recurringInvoices)
@@ -206,9 +199,8 @@ export async function updateRecurring(id: string, formData: FormData) {
 
   const data = parsed.data;
 
-  // Validate contactId + every line-item productId belong to the
-  // session org BEFORE the UPDATE. Mirror of createRecurring — same
-  // guards, same shape.
+  // Zod accepts any UUID, so verify contactId and productIds belong to the
+  // session org before UPDATE.
   try {
     await assertContactInOrg(db, data.contactId, session.org.id);
     const productIds = data.items
@@ -225,9 +217,8 @@ export async function updateRecurring(id: string, formData: FormData) {
     throw err;
   }
 
-  // Header update + delete-then-reinsert items in one transaction so a
-  // failing item insert cannot leave the recurring invoice with its
-  // old items deleted.
+  // Transaction keeps the header update and delete-then-reinsert atomic, so a
+  // failing item insert cannot leave the invoice with its old items deleted.
   await db.transaction(async (tx) => {
     await tx
       .update(recurringInvoices)

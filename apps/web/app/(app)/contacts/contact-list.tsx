@@ -27,12 +27,8 @@ export function ContactList({ contacts }: ContactListProps) {
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState<string>("all");
 
-  // When search / filter changes and we are past page 1, reset to
-  // page 1. Otherwise the current URL `?page=N` keeps the server slice
-  // anchored on the wrong window (e.g. filtering to "Suppliers" from
-  // page 2 shows an empty page because suppliers are on page 1). Does
-  // not fully fix server-side-filtering correctness — that's tracked
-  // separately — but it eliminates the confusing empty-page case.
+  // Reset ?page=N when search/filter changes; a stale page anchors the server
+  // slice on the wrong window, e.g. filtering from page 2 shows an empty page.
   const resetPageIfNeeded = () => {
     const current = searchParams.get("page");
     if (current && current !== "1") {

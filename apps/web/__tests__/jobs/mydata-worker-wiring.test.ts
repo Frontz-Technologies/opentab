@@ -4,9 +4,8 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 // several test files run at once.
 vi.setConfig({ testTimeout: 20_000 });
 
-// The worker entry starts on import. Everything it talks to is replaced, so
-// this checks only the wiring of the myDATA sync: its worker, the one-at-a-time
-// limit, and the scheduler reconcile at boot.
+// Worker starts on import; every dependency is mocked, so this asserts wiring
+// only: worker, one-at-a-time limit, boot reconcile.
 
 const h = vi.hoisted(() => ({
   workers: [] as {

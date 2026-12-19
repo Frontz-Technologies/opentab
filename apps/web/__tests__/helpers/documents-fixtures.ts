@@ -150,9 +150,8 @@ export async function resolveWithShownAmounts(
 }
 
 /**
- * An UNMATCHED purchase record with no flag: supplier EL123456789, number
- * "TPY 0012", 2026-03-10, EUR, 124.00 with VAT 24.00. Override what a test
- * cares about.
+ * Unmatched purchase record, no flag: supplier EL123456789, "TPY 0012",
+ * 2026-03-10, EUR 124.00 with VAT 24.00. Override what a test cares about.
  */
 export async function storedRow(
   db: TestDb,
@@ -290,9 +289,9 @@ export async function seedCreditNote(
 }
 
 /**
- * An UNMATCHED sale record: source mydata_transmitted, client 987654321,
- * number "A 0040" (normalised A40, bare 0040), 2026-03-10, EUR, 124.00 with
- * VAT 24.00, a UID and a MARK of its own.
+ * Unmatched mydata_transmitted sale, client 987654321, number "A 0040"
+ * (normalised A40, bare 0040), 2026-03-10, EUR 124.00 with VAT 24.00, own UID
+ * and MARK. Override what a test cares about.
  */
 export async function saleRow(
   db: TestDb,

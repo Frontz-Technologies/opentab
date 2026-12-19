@@ -76,9 +76,8 @@ export async function sendEmail(args: SendEmailArgs): Promise<void> {
       messageId: result.messageId,
     });
   } catch (err) {
-    // Better Auth's sendResetPassword swallows exceptions on purpose to
-    // prevent user-enumeration. Log here so SMTP failures still surface
-    // in the operator's logs (and Sentry/GlitchTip) regardless of caller.
+    // Better Auth's sendResetPassword swallows exceptions to prevent user
+    // enumeration; log here so SMTP failures still reach operator logs.
     log.error("email send failed", {
       to: args.to,
       subject: args.subject,

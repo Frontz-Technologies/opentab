@@ -5,11 +5,8 @@ import {
   normalizeExtractedData,
 } from "../lib/expenses/ai-extraction";
 
-// The AI SDK calls zod v4's `z.toJSONSchema()` under the hood when a Zod
-// schema is passed to `generateObject({ schema })`. Any feature the
-// converter cannot represent (e.g. `.transform()`) makes the whole call
-// throw before any network request. These tests pin that the extraction
-// schema is always JSON-Schema-convertible.
+// The AI SDK converts Zod schemas via z.toJSONSchema(); unsupported features
+// like .transform() throw before any request.
 const toJsonSchema = (s: unknown): unknown =>
   (z as unknown as { toJSONSchema: (s: unknown) => unknown }).toJSONSchema(s);
 

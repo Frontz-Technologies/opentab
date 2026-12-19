@@ -1,7 +1,6 @@
 /**
- * Safe subset of a `connector_sync_state` row. Nothing here can carry a
- * cursor, a mailbox id, a host or free text: kinds come from a fixed map,
- * errors from a code whitelist and counts from top-level numbers only.
+ * Safe subset of a connector_sync_state row: no cursor, mailbox id, host or
+ * free text.
  */
 export type SyncRowInput = {
   connector: string;

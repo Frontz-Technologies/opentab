@@ -151,12 +151,8 @@ export async function submitCreditNoteThroughPlugins(
     ];
   }
 
-  // Scope the parent-invoice lookup by orgId. cn.invoiceId is a
-  // foreign-key field that the create/update flow does not validate
-  // as same-org (the schema accepts any UUID). Without the orgId
-  // clause, an attacker who set cn.invoiceId to another org's invoice
-  // would leak that invoice's number through the country-plugin
-  // payload (myDATA, etc).
+  // cn.invoiceId is not validated as same-org on create/update, so scope the
+  // lookup by orgId to avoid leaking another org's invoice number
   let parentInvoice: { id: string; invoiceNumber: string | null } | null = null;
   if (cn.invoiceId) {
     const [inv] = await db

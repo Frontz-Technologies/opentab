@@ -79,9 +79,8 @@ export function MappingPanel({
     (s) => s.autoApply,
   ).length;
 
-  // Sentinel for the "skip this column" option. base-ui's Select tolerates
-  // empty-string values, but Radix (a likely future swap) does not — using
-  // a distinct sentinel lets the dropdown work on either.
+  // Sentinel for the "skip this column" option. base-ui accepts an empty string
+  // but Radix, a possible swap, does not.
   const SKIP_VALUE = "__skip__";
 
   function setOne(header: string, value: string | null) {
@@ -137,11 +136,9 @@ export function MappingPanel({
             <ul className="space-y-2">
               {headers.map((h) => {
                 const suggestion = suggestionByHeader.get(h);
-                // Default to SKIP_VALUE so the Select stays controlled from
-                // the first render (passing undefined makes base-ui treat it
-                // as uncontrolled, then it flips to controlled on first
-                // interaction and warns). The render-prop child below maps
-                // SKIP_VALUE back to the localised "skip" label.
+                // Default to SKIP_VALUE so the Select is controlled from the
+                // first render; undefined makes base-ui uncontrolled, then it
+                // warns on first interaction.
                 const value = mapping[h] ?? SKIP_VALUE;
                 const labelId = `map-label-${h}`;
                 return (

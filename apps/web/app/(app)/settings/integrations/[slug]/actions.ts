@@ -87,9 +87,8 @@ export async function saveIntegrationCredentials(
     );
 
   if (existing) {
-    // Defence-in-depth: pair the id check with orgId on the UPDATE
-    // WHERE — the preceding SELECT is scoped, but the mutation should
-    // carry orgId too so any future caller refactor keeps the scope.
+    // Pair the id check with orgId in the WHERE clause so the mutation stays
+    // org-scoped even if a future caller refactor drops the scoped SELECT.
     await db
       .update(countryIntegrationCredentials)
       .set({

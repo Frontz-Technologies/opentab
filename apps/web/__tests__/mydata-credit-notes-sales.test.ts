@@ -28,9 +28,8 @@ import {
   type InvoiceSpec,
 } from "./helpers/mydata-sync-fixtures";
 
-// A synced sales credit note (5.1, 5.2, 11.4) becomes a read-only credit note
-// that lowers revenue and VAT in its own month. No test here calls the tax
-// authority: the only network function is replaced.
+// Synced sales credit notes (5.1, 5.2, 11.4) become read-only credit notes that
+// lower revenue and VAT in their own month; the tax call is stubbed.
 
 const { dbHolder, m } = vi.hoisted(() => ({
   dbHolder: {

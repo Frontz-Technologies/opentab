@@ -165,10 +165,9 @@ async function attemptOnce(
 }
 
 /**
- * Fetches and parses one page. GET only, to one of the two read operations.
- * Retries 429, 500, 502, 503, 504, timeouts and network errors (3 attempts).
- * A `Retry-After` above 60 s is not waited for: it throws `rate_limited`
- * with `retryAfterMs` so the caller can reschedule.
+ * Fetches one page via GET from one of the two read operations. Retries 429,
+ * 500, 502, 503, 504, timeouts and network errors (3 attempts). Throws
+ * `rate_limited` with `retryAfterMs` when Retry-After exceeds 60 s.
  */
 export async function requestPage(
   config: MyDataConfig,
@@ -227,9 +226,9 @@ async function requestPageUnguarded(
 }
 
 /**
- * Yields one page at a time; the caller stores it, then asks for the next.
- * Passes both continuation keys on, ends when none is returned, throws
- * `pagination_loop` when a pair repeats, and stops after `maxPages`.
+ * Yields one page at a time. Passes both continuation keys on; ends when none
+ * is returned. Throws `pagination_loop` when a key pair repeats; stops after
+ * `maxPages`.
  */
 export async function* iteratePages(
   config: MyDataConfig,

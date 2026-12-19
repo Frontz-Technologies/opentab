@@ -22,9 +22,8 @@ export interface RunCounts {
   skippedByReason: Record<string, number>;
   recentSkipped: SkippedItem[];
   /**
-   * Mails given up after repeated failures (date and uid only), kept from run
-   * to run until the user re-reads the folder, so the status screen can list
-   * them and offer a retry. Absent when there are none.
+   * Mails abandoned after repeated failures; kept across runs until the user
+   * re-reads the folder so the status screen can offer a retry.
    */
   givenUp?: SkippedItem[];
   /** Why the run stopped before the last message, when a cap ended it. */

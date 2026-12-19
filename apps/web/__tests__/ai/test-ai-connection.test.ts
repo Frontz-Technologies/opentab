@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
-// testAiConnection (AC-2, AC-5, AC-6): the configured base URL reaches the
-// provider, failures become message codes (never the raw message), an invalid
-// env URL is rejected at use time with no request, and roles are gated.
+// Verifies the base URL reaches the provider, failures map to message codes
+// (never the raw message), invalid env URLs fail before any request, and roles
+// are gated.
 
 const {
   getRowMock,

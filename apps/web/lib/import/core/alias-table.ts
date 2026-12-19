@@ -4,9 +4,8 @@ function normalise(s: string): string {
   return s.trim().toLowerCase();
 }
 
-// Returns the canonical field name whose name or alias list contains a
-// case-insensitive trim match for `header`, or null if none. The field name
-// itself maps, so the downloaded sample CSV (headers are field names) works.
+// Returns the canonical field name matching `header` by name or alias,
+// case-insensitively, or null. Field names match too, so the sample CSV works.
 export function resolveHeader(
   header: string,
   aliases: AliasMap,

@@ -169,10 +169,8 @@ describe("runImport", () => {
     expect(result.errorCsv).toContain("displayName: required");
   });
 
-  // The error CSV echoes the user's own input back to them; cell
-  // values starting with =/+/-/@/\t/\r need an apostrophe prefix or
-  // Excel/Sheets/Numbers will execute them as formulas on open. Same
-  // OWASP guard pattern as lib/activities/csv.ts.
+  // Error CSV echoes user input; prefix =/+/-/@/\t/\r cells with an apostrophe
+  // so Excel/Sheets/Numbers do not execute them as formulas.
   it("guards error-CSV cells against CSV-injection (apostrophe prefix on =, +, -, @, \\t, \\r)", async () => {
     const result = await runImport({
       orgId,
@@ -192,9 +190,8 @@ describe("runImport", () => {
       dbInstance: db,
     });
     expect(result.errorCsv).not.toBeNull();
-    // Both cells must carry the apostrophe prefix. Neither contains a
-    // CSV-special char (`,`, `"`, `\n`, `\r`) so they're not quoted —
-    // bare prefix is the rendered form.
+    // Cells have no CSV-special chars, so they stay unquoted and the apostrophe
+    // prefix appears bare in the output.
     expect(result.errorCsv).toContain("'=cmd|/c calc!A0");
     expect(result.errorCsv).toContain("'+1555...");
   });

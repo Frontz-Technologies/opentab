@@ -47,8 +47,8 @@ function getBracketRate(bracket: IncomeTaxBand, age: number | null): number {
   // Under 25: first two brackets (0-10000 and 10001-20000) at 0%
   if (age < 25) return bracket.max <= 20000 ? 0 : bracket.rate;
   // 26 to 30: second bracket at 9% instead of 20%.
-  // Age 25: art. 15 par. 1 case e (L. 5246/2025) says "up to 25" for 0%, but how age
-  // is counted is unconfirmed (#352). Safe default: no discount, it can only overstate tax.
+  // Age 25: art. 15 par. 1 case e (L. 5246/2025) says "up to 25" for 0%, but
+  // age counting is unconfirmed; no discount only overstates tax.
   if (age >= 26 && age <= 30 && bracket.min === 10001) return 0.09;
   return bracket.rate;
 }
@@ -113,32 +113,12 @@ export function calculateGreekTax(
       brackets,
     ));
   } else {
-    // Legal entities: IKE, EPE, AE and the partnerships OE, EE.
-    //
-    // Rate, art. 58 par. 1(a) ν. 4172/2013 (ΚΦΕ), current text: "Τα κέρδη από
-    // επιχειρηματική δραστηριότητα που αποκτούν τα νομικά πρόσωπα και οι
-    // νομικές οντότητες που τηρούν διπλογραφικά βιβλία [...], καθώς και οι
-    // υπόχρεοι των περ. β’, γ’, δ’, ε’, στ’ και ζ’ του άρθρου 45 που τηρούν
-    // απλογραφικά βιβλία, φορολογούνται με συντελεστή είκοσι τέσσερα τοις
-    // εκατό (24%) για τα εισοδήματα των φορολογικών ετών 2019 και 2020. Για
-    // τα εισοδήματα του φορολογικού έτους 2021 και εφεξής ο συντελεστής [...]
-    // μειώνεται σε είκοσι δύο τοις εκατό (22%)."
-    // So OE and EE (art. 45) pay the same flat 22% on simple or double-entry
-    // books: ν. 4646/2019 art. 22 put simple-books entities on the flat rate,
-    // ν. 4799/2021 art. 120 cut it to 22%.
-    //
-    // Advance, art. 71 ΚΦΕ: par. 1, as replaced by ν. 4799/2021 art. 119 (tax
-    // years 2021 on): "Με βάση τη δήλωση που υποβάλλει το νομικό πρόσωπο ή η
-    // νομική οντότητα [...] βεβαιώνεται ποσό ίσο με ογδόντα τοις εκατό (80%)
-    // του φόρου που προκύπτει για τον φόρο που αναλογεί στο εισόδημα του
-    // διανυόμενου φορολογικού έτους." Par. 3: "Τα ποσοστά των προηγούμενων
-    // παραγράφων μειώνονται κατά πενήντα τοις εκατό (50%) για τα νέα νομικά
-    // πρόσωπα κατά τα τρία (3) πρώτα οικονομικά έτη από τη δήλωση έναρξης
-    // εργασιών τους. Η μείωση αυτή δεν εφαρμόζεται για τα νομικά πρόσωπα που
-    // προέρχονται από μετατροπή ή συγχώνευση άλλων επιχειρήσεων [...]."
-    //
-    // The 5% distribution tax is not modelled for OE and EE: it depends on
-    // the type of books and on what is distributed, so their dividendTax is null.
+    // Legal entities (IKE, EPE, AE and partnerships OE, EE): flat 22% under
+    // art. 58 par. 1(a) ν. 4172/2013, simple or double-entry books alike
+    // (ν. 4646/2019 art. 22, ν. 4799/2021 art. 120). Advance (art. 71 par. 1,
+    // 3): 80% of the tax, halved for a new entity's first 3 years unless it
+    // came from a conversion or merger. The 5% distribution tax depends on
+    // books and payout for OE and EE, so their dividendTax is null.
     incomeTax =
       Math.round(taxableIncome * GREEK_CORPORATE_TAX.corporateRate * 100) / 100;
     if (input.entityType !== "oe" && input.entityType !== "ee") {

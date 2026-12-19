@@ -1,7 +1,5 @@
-// Cursor stored in connector_sync_state.cursor_json, one per direction
-// ("mydata:received", "mydata:transmitted"). MARKs are strings (they exceed
-// 2^53). A corrupt or unknown value is treated as "no cursor": every step of
-// the sync is idempotent, so starting over is safe.
+// Cursor per direction in connector_sync_state.cursor_json. MARKs are strings
+// (>2^53); corrupt values reset, sync steps are idempotent.
 
 import { createHash } from "node:crypto";
 import { z } from "zod";
@@ -27,9 +25,8 @@ const continuationSchema = z.object({
 
 export const cursorSchema = z.object({
   v: z.literal(1),
-  // Bumped by every page save. The save is conditional on the value read at
-  // the start of the page, so a stalled worker waking up late cannot overwrite
-  // the progress of a newer run.
+  // Bumped by every page save; saves are conditional on the value read at page
+  // start, so a late worker cannot overwrite a newer run's progress.
   rev: z.number().int().min(0),
   environment: z.enum(["sandbox", "production"]),
   accountKey: z.string().min(1).max(128),
@@ -43,9 +40,8 @@ export const cursorSchema = z.object({
   /** Failed attempts per MARK (see cursor-advance.ts). */
   attempts: z.record(markString, z.number().int().min(1).max(1000)),
   /**
-   * Smallest MARK of a record that could not be read and may have no stored
-   * row. "Sync now" reads again from just below it. Absent in cursors saved
-   * before this field existed: such a cursor gets one catch-up read.
+   * Smallest MARK of a record that failed to read and may have no stored row;
+   * Sync now re-reads from just below it; absent means one catch-up read.
    */
   replayFrom: markString.nullable().optional(),
 });
@@ -95,9 +91,8 @@ export interface CursorIdentity {
 }
 
 /**
- * Cursor to use for this credential. A missing or corrupt cursor, or one that
- * belongs to another environment or user id, becomes a fresh one. The `rev`
- * keeps counting so a late writer still loses.
+ * Cursor for this credential; missing, corrupt, or mismatched environment or
+ * user id resets to a fresh one; rev keeps counting so late writers lose.
  */
 export function cursorForIdentity(
   raw: unknown,

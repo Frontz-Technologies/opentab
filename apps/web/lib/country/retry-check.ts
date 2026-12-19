@@ -44,11 +44,10 @@ export type RetryGate =
   | { action: "refuse" };
 
 /**
- * Decides how a (re)send starts. The latest real attempt (not a preflight
- * row) is "unclear" when it failed without a clear answer, or when it has
- * been pending for over 15 minutes. An unclear one is claimed with a single
- * update, so two clicks at once give one claim; the other gets `refuse`. A
- * pending row younger than 15 minutes also gives `refuse`.
+ * Decides how a (re)send starts from the latest non-preflight attempt. Unclear
+ * = failed with no clear answer, or pending over 15 minutes. One update claims
+ * it, so concurrent clicks give one claim and the other `refuse`; pending under
+ * 15 minutes also gives `refuse`.
  */
 export async function gateRetry(
   orgId: string,
@@ -120,10 +119,9 @@ export type CheckOutcome =
   | { outcome: "unknown" };
 
 /**
- * Asks the integration whether the claimed attempt already reached the
- * authority. Found: the row becomes CONFIRMED and nothing is sent. Not
- * found: the row stays claimed for the normal send. Unknown: the row goes
- * back to failed (and stays unclear), and nothing is sent.
+ * Asks the integration if the claimed attempt already reached the authority.
+ * Found: CONFIRMED, no send. Not found: stays claimed. Unknown: back to failed
+ * (still unclear), no send.
  */
 export async function resolveClaimed(args: {
   integration: Integration;
@@ -212,9 +210,9 @@ export async function resolveClaimed(args: {
 }
 
 /**
- * A confirmed invoice is never sent again, even when a newer failed row
- * follows it. Gives the refusal result, or null when nothing is confirmed.
- * Runs before preflight so a refused call writes no row at all.
+ * Never sends a confirmed invoice again, even if a newer failed row follows.
+ * Returns the refusal result, or null. Runs before preflight so a refused call
+ * writes no row.
  */
 export async function refuseIfConfirmed(
   orgId: string,
@@ -244,9 +242,9 @@ export async function refuseIfConfirmed(
 }
 
 /**
- * Opens the row for a send. `done` is the result when nothing is to be sent
- * (found at the authority, another send running, or the check failed); otherwise
- * `submissionId` is the claimed unclear row, or a new pending row.
+ * Opens the row for a send. `done` holds the result when nothing is sent (found
+ * at the authority, another send running, or the check failed); else
+ * `submissionId` is the claimed unclear row or a new pending row.
  */
 export async function openAttempt(args: {
   integration: Integration;

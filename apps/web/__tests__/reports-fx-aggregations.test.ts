@@ -22,10 +22,8 @@ import {
   getExpensesByPeriod,
 } from "@/lib/reports/queries";
 
-// Multi-currency aggregation: every monetary column in a report query
-// must be multiplied by the row's snapshotted exchange_rate so totals
-// are denominated in the org's base currency. EUR rows (rate=1) act as
-// identity, so existing single-currency assertions still hold.
+// Monetary columns must be multiplied by the row's snapshotted exchange_rate so
+// totals are in base currency; EUR rows (rate=1) stay identity.
 
 const ORG_ID = "11111111-1111-1111-1111-111111111111";
 const CONTACT_ID = "22222222-2222-2222-2222-222222222222";

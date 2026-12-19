@@ -85,9 +85,8 @@ function branchFilters(orgId: string, filters: DocumentFilters): BranchFilters {
 }
 
 /**
- * The keys of every document that passes the filters: one UNION of the three
- * tables, so a page and the total count read the same rows. `filters` adds
- * conditions to a branch, and every branch keeps its own organisation check.
+ * Keys of every document passing the filters: one UNION of the three tables, so
+ * a page and the total count read the same rows. Each branch checks orgId.
  */
 function documentKeys(orgId: string, filters: BranchFilters) {
   return unionAll(
@@ -125,9 +124,8 @@ function documentKeys(orgId: string, filters: BranchFilters) {
 }
 
 /**
- * The ids of one page, in the list's single stable order: date descending
- * (rows with no date last), then type, then id. The database sorts and cuts
- * the UNION, so paging gives each row exactly once.
+ * One page of ids in the list's stable order: date descending (no date last),
+ * then type, then id. The database sorts and cuts, so each row appears once.
  */
 export async function pageKeys(
   orgId: string,
@@ -189,10 +187,9 @@ async function withManualAttachment(
 
 /**
  * One deduplicated, newest-first page of the org's documents. An expense or
- * invoice appears once, with `foundIn` listing where it exists: "opentab"
- * (unless it was created from a source record) plus each linked source that
- * has not been ignored. Source rows with no link appear on their own. The
- * order is total, so consecutive pages never repeat or skip a row.
+ * invoice appears once; `foundIn` lists opentab unless created from a source
+ * record, plus each non-ignored linked source. The order is total, so
+ * consecutive pages never repeat or skip a row.
  */
 export async function listDocuments(
   orgId: string,

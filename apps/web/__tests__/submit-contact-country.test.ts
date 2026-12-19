@@ -8,9 +8,8 @@ import {
   CREDIT_NOTE_REASON,
 } from "@opentab/db/schema";
 
-// The myDATA plugin needs the client's country, but invoices and credit
-// notes do not snapshot it. buildInput reads it from the contact, scoped to
-// the document's own org.
+// myDATA needs the client's country, which invoices and credit notes do not
+// snapshot; buildInput reads it from the contact in the document's org.
 
 const { dbHolder, getProviderMock, recordActivityMock } = vi.hoisted(() => ({
   dbHolder: {

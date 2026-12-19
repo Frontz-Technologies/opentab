@@ -5,9 +5,8 @@ import { MydataInboundError } from "./errors";
 export const XML_LIMITS = {
   maxBytes: 16 * 1024 * 1024,
   maxDepth: 12,
-  // A full 16 MiB page of small invoices holds roughly 450,000 to 600,000
-  // elements, so the byte cap decides for real data. Only floods of tiny
-  // elements reach this cap (about 230 MB of tree at the limit).
+  // The byte cap binds first on real data; only floods of tiny elements reach
+  // this count.
   maxElements: 1_000_000,
   /** One text value is cut here, not rejected. */
   maxTextLength: 4096,
@@ -39,10 +38,10 @@ function decodeUtf8(body: Buffer): string {
 }
 
 /**
- * Builds a small element tree from a UTF-8 XML body, or throws a
- * `MydataInboundError`. Strict: no DOCTYPE, no processing instructions, no
- * entities beyond the five predefined ones, bounded depth, element count and
- * text length. Errors never carry parser messages or any part of the body.
+ * Parses a UTF-8 XML body into an element tree; throws MydataInboundError.
+ * Strict: no DOCTYPE, no processing instructions, no entities beyond the five
+ * predefined ones, bounded depth, element count and text length. Errors never
+ * carry parser messages or any part of the body.
  */
 export function parseXmlTree(body: Buffer): XmlNode {
   if (body.length > XML_LIMITS.maxBytes) {
@@ -96,9 +95,8 @@ export function parseXmlTree(body: Buffer): XmlNode {
     const current = stack[stack.length - 1];
     // Only leaf text is kept; text between and after children is layout.
     if (!current || current.children.length > 0) return;
-    // Memory guard: past the cap the rest of this one value is dropped. The
-    // value then fails its own validation (a MARK, date or amount) and only
-    // its document is set aside; a name is simply stored cut.
+    // Text past the cap is cut, so the value fails its own validation (a MARK,
+    // date or amount) and only its document is set aside; a name is stored cut.
     const room = XML_LIMITS.maxTextLength - current.text.length;
     if (room > 0) current.text += chunk.slice(0, room);
   };

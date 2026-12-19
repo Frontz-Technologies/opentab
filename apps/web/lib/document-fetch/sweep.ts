@@ -53,13 +53,11 @@ interface Candidate {
 }
 
 /**
- * Documents due now, oldest waiting first, organisations taking turns. At most
- * `scanPerOrg` rows per organisation and `scan` in all are read, best-ranked
- * first (each organisation's oldest, then the next oldest of each), so one
- * organisation with a long backlog cannot hide the others. The
- * per-organisation cap of places is applied by the caller, on documents it
- * really fetches: one that waits behind a paused host must not use up a
- * place. A blank link, or one that is not text, is never due.
+ * Documents due now, oldest first, organisations taking turns; reads at most
+ * scanPerOrg per org and scan in all, so one backlog cannot hide the others.
+ * The caller applies the per-org place cap on documents it really fetches, so
+ * one behind a paused host uses no place. A blank or non-text link is never
+ * due.
  */
 async function dueDocuments(now: Date): Promise<Candidate[]> {
   const link = sql<string>`${inboundDocuments.rawPayloadJson}->>'downloadingInvoiceUrl'`;
@@ -117,10 +115,8 @@ async function dueDocuments(now: Date): Promise<Candidate[]> {
 }
 
 /**
- * Moves a document of a failing host out by an hour without counting an
- * attempt. Only a document that is still waiting and due: one that was
- * attached, failed, skipped or claimed by another run since the scan stays as
- * it is.
+ * Moves a waiting document out by an hour, without counting an attempt. Only
+ * still waiting and due; attached, failed, skipped or claimed stay.
  */
 async function pauseDocument(c: Candidate): Promise<void> {
   const now = new Date();
@@ -168,13 +164,8 @@ async function fetchOne(
 }
 
 /**
- * One pass over the documents that are due. Bounded and polite: at most 40
- * requests, 10 documents per organisation, 20 requests per host and 4
- * minutes; 2 seconds between requests to one host; a host that fails three
- * times in a row is skipped for the rest of the pass. Documents of one
- * organisation with the same link share one request. One document that
- * always fails never blocks the others, and a pass that stops half-way is
- * safe to run again (each document is claimed and recorded on its own).
+ * One pass over due documents; safe to rerun after a half-finished pass.
+ * Documents of one organisation with the same link share one request.
  */
 export async function runDocumentFetchSweep(
   deps: SweepDeps = {},

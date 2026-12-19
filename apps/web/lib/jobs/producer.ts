@@ -48,10 +48,9 @@ export function requireRedisUrl(): string {
 }
 
 /**
- * The web app's connection for adding jobs. It fails fast: with no offline
- * queue a command sent while Redis is down is rejected at once, and it is
- * never delivered later (no double run). The default retry strategy keeps
- * reconnecting forever, which is how later calls work again by themselves.
+ * Job producer connection. Fails fast: commands sent while Redis is down are
+ * rejected, never queued, so no double run. Default retry reconnects forever,
+ * so later calls recover on their own.
  */
 export function getProducerConnection(): IORedis {
   if (producer) return producer;
@@ -79,9 +78,9 @@ export function getProducerConnection(): IORedis {
 }
 
 /**
- * Resolves when the client is ready. Never rejects and has no timer: the
- * caller sets the deadline. One shared promise, so callers that give up do not
- * pile up listeners during a long outage.
+ * Resolves when the client is ready; never rejects, the caller sets the
+ * deadline. One shared promise so callers that give up do not pile up
+ * listeners.
  */
 export function waitForReady(client: IORedis): Promise<void> {
   if (client.status === "ready") return Promise.resolve();

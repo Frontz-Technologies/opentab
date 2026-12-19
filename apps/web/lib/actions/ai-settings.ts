@@ -115,9 +115,7 @@ export async function updateAiSettings(input: unknown) {
   const existing = await getAiSettingsRow(orgId);
   const next = parsed.data;
 
-  // Env-overridden columns are read-only at the API surface — preserve
-  // the existing DB value rather than letting the client overwrite a
-  // value that's hidden behind a "Set by deployment" pill in the UI.
+  // Env-overridden columns are read-only: keep the DB value, not the client's.
   const apiKeyOverridden = Boolean(getEnvAiApiKey());
   const chatOverridden = Boolean(process.env.AI_MODEL_CHAT);
   const extractionOverridden = Boolean(process.env.AI_MODEL_EXTRACTION);
@@ -154,9 +152,7 @@ export async function updateAiSettings(input: unknown) {
   }
   const nextBaseUrl = urlChange.baseUrl;
 
-  // A key issued for one provider must never be sent to another host the
-  // admin typed in: when the endpoint changes without a new key, drop the
-  // stored key and make them enter one for the new endpoint.
+  // A stored key must never go to a different baseUrl; require a new one.
   const keyCleared =
     !apiKeyOverridden &&
     !encryptedKey &&
@@ -170,10 +166,8 @@ export async function updateAiSettings(input: unknown) {
   );
 
   if (existing) {
-    // Defence-in-depth: pair the id check with orgId on the UPDATE
-    // WHERE. `existing` was just fetched by orgId via
-    // getAiSettingsRow, but the mutation itself should carry orgId so
-    // any future caller-shape change keeps the org scope.
+    // Defence-in-depth: scope the UPDATE by orgId too, so future callers stay
+    // org-scoped.
     await db
       .update(aiSettings)
       .set({
@@ -217,10 +211,7 @@ export async function deleteApiKey(orgId: string) {
   const session = await getSession();
   if (!session) throw new Error("Unauthorized");
   assertSettingsAdmin(session.role);
-  // Explicit cross-org guard. Reject the call up front when the
-  // caller-supplied orgId does not match the session org so the
-  // intent is obvious to readers and the DB sees a single,
-  // clearly-scoped UPDATE.
+  // Reject a caller-supplied orgId that differs from the session org.
   if (orgId !== session.org.id) throw new Error("Forbidden");
 
   await db
@@ -245,9 +236,7 @@ export async function testAiConnection(orgId: string) {
   assertSettingsAdmin(session.role);
   if (session.org.id !== orgId) throw new Error("Forbidden");
 
-  // Test against the extraction feature — that's the surface most likely
-  // to need a working key (PDF/receipt OCR). If chat is the only feature
-  // configured, fall back to that.
+  // Probe extraction first (OCR needs a working key); fall back to chat.
   const extraction = await getAiSettingsSecretResult(orgId, "extraction");
   const found = extraction.ok
     ? extraction

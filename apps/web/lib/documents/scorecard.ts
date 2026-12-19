@@ -58,10 +58,9 @@ export function monthWindow(
 }
 
 /**
- * Completed months in a row, newest first, with at least one expense that
- * arrived by itself and no received document without its file. A month that
- * fails, or has nothing arrived, ends the streak. The month in progress is
- * skipped.
+ * Consecutive completed months, newest first, with an auto-arrived expense and
+ * no missing PDF. A failing or empty month ends the streak; the month in
+ * progress is skipped.
  */
 export function computeStreak(months: ScorecardMonth[]): number {
   let streak = 0;
@@ -74,10 +73,9 @@ export function computeStreak(months: ScorecardMonth[]): number {
 }
 
 /**
- * How many expense documents arrived by themselves (from myDATA or the
- * mailbox) against how many were entered by the user, per month, plus what is
- * still open. Reads this instance's own database only. `today` is the user's
- * calendar date (YYYY-MM-DD), so the month boundaries follow their zone.
+ * Auto-arrived vs user-entered expense documents per month, plus open ones.
+ * Reads this instance's database only; today is the user's YYYY-MM-DD date
+ * (their zone).
  */
 export async function getScorecard(
   orgId: string,

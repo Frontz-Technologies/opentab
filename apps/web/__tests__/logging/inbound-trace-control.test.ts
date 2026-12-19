@@ -1,8 +1,6 @@
-// Control for inbound-trace.test.ts: without the strip, the client's trace id
-// becomes the active trace; with tracing on and no `tracePropagationTargets`,
-// outbound requests carry trace headers, and a default breadcrumb keeps the
-// path and query. If either ever fails, the matching
-// test in inbound-trace.test.ts proves nothing.
+// Control for inbound-trace.test.ts: without the strip the client's trace id wins;
+// with no tracePropagationTargets outbound requests carry trace headers and
+// breadcrumbs keep path and query. If a case fails, its twin there proves nothing.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   CLIENT_HEADERS,

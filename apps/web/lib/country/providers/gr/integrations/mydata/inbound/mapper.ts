@@ -23,11 +23,9 @@ export interface MydataSourceRecord {
   counterpartyTaxId: string | null;
   counterpartyName: string | null;
   /**
-   * What the document cost: `totalGrossValue` plus the withheld part, never
-   * negative. Withholding is paid to the tax office and does not lower the
-   * cost, so this equals the expense or invoice total. For a purchase it is
-   * what `interpretPurchase` reads; when `reviewReason` is set it is the
-   * source total, for display only.
+   * Document cost: totalGrossValue plus withheld tax, never negative. Withheld
+   * tax goes to the tax office, so it does not lower the cost. With
+   * reviewReason set it is the source total, for display only.
    */
   amount: string;
   /** `totalGrossValue` as printed, whatever the direction. Unsigned. */
@@ -45,9 +43,8 @@ export interface MydataSourceRecord {
 }
 
 /**
- * Types that give money back: the credit notes 5.1, 5.2, 11.4, 13.31 and 14.31,
- * and the POS refund receipt 8.5 (type table of the v2.0.2 spec). AADE amounts
- * are never negative.
+ * Types that give money back, per the v2.0.2 spec type table. AADE amounts are
+ * never negative.
  */
 export const CREDIT_NOTE_TYPES = new Set([
   "5.1",
@@ -59,9 +56,8 @@ export const CREDIT_NOTE_TYPES = new Set([
 ]);
 
 /**
- * Cuts to at most `max` UTF-16 units (what the documents schema counts), but
- * never between the two halves of a surrogate pair: a lone surrogate is not
- * valid text and the database refuses it.
+ * Cuts to max UTF-16 units, never between surrogate halves: a lone surrogate is
+ * invalid text and the database refuses it.
  */
 function truncate(value: string, max: number): string {
   if (value.length <= max) return value;
@@ -71,20 +67,17 @@ function truncate(value: string, max: number): string {
 }
 
 /**
- * Text for a stored field: control characters (a line break or tab in a name)
- * become a space and the ends are trimmed before the cut. The documents module
- * rejects control characters, which would lose the whole record.
+ * Control characters become a space: the documents module rejects them, which
+ * would lose the whole record.
  */
 function cleanText(value: string, max: number): string {
   return truncate(value.replace(/[\u0000-\u001f\u007f]+/g, " ").trim(), max);
 }
 
 /**
- * Maps one parsed invoice to a source record. For a received document the
- * counterparty is the issuer; for a transmitted one it is the counterpart,
- * or none (a retail receipt has no counterpart). A transmitted purchase (the
- * business is the buyer: 13.x, 14.1-14.4, 14.30, 16.1) names its issuer, the
- * supplier. The full breakdown (net, VAT, withheld) stays in `rawPayload`.
+ * Counterparty is the issuer when received, the counterpart when transmitted. A
+ * transmitted purchase names its issuer, the supplier. The full breakdown (net,
+ * VAT, withheld) stays in rawPayload.
  */
 export function toSourceRecord(
   invoice: ParsedInvoice,

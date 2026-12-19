@@ -14,12 +14,10 @@ import { seedOrg } from "./helpers/documents-fixtures";
 import { invoice } from "./helpers/mydata-sync-fixtures";
 
 /**
- * With no keyed draft to adopt, a fresh draft is made for the row and goes
- * through the same fill-and-check as a keyed draft or a match. It starts at
- * 0.00 VAT (the record's amount is the line, inclusive). When the fill gives
- * it the record's VAT, the expense is created. When nothing fills it (no
- * `afterLink`, no lines), the claim makes no draft, an `amount_mismatch` flag
- * is raised on the row (no expense), and the row stays unmatched.
+ * With no keyed draft to adopt, a fresh draft starts at 0.00 VAT (the record's
+ * amount is the line, inclusive). If the fill gives it the record's VAT, the
+ * expense is created; if nothing fills it, no expense is made, the row gets
+ * amount_mismatch and stays unmatched.
  */
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: {

@@ -6,9 +6,8 @@ vi.mock("@/lib/db", () => ({ db: {} }));
 const { lockCreditNoteForTransition } =
   await import("@/lib/invoicing/credit-cap");
 
-// PGlite runs one connection, so a concurrency test cannot show the invoice
-// lock. This pins it instead: the invoice row is read FOR UPDATE first, then
-// the credit note row FOR UPDATE, before any credit is summed.
+// PGlite's single connection cannot show the invoice lock, so this pins it.
+// Invoice row FOR UPDATE, then credit note row FOR UPDATE, before summing.
 function stubTx() {
   const log: string[] = [];
   const rows = [

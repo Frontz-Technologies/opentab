@@ -22,9 +22,8 @@ import {
 } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
 
-// "Mark imported invoices before a date as paid": scope, one transaction,
-// stale previews, double runs, who may use it, and that it matches the
-// single-invoice "Mark as paid" without ever reaching the tax authority.
+// Bulk "mark imported invoices before a date as paid": scope, one transaction,
+// stale previews, roles. Matches single mark-paid; never calls the tax authority.
 
 const { dbHolder, m } = vi.hoisted(() => ({
   dbHolder: {

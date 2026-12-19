@@ -7,10 +7,9 @@ import { getToolContext } from "@/lib/tool-catalogue";
 import { toUserDateFormat, type UserFormatPrefs } from "@/lib/user-format";
 
 /**
- * The user's saved date format and number format, and the time zone the rest
- * of the app uses for them (the saved zone, or the country default while the
- * saved one is still "UTC"). Falls back to the settings defaults when nothing
- * is saved or the lookup fails, so a missing preference never breaks the page.
+ * Returns the user's saved date and number format plus the time zone to render
+ * them in (country default while the saved zone is "UTC"). Falls back to
+ * settings defaults on missing prefs or error.
  */
 export async function getUserFormatPrefs(
   session: SessionContext,

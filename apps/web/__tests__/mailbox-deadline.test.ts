@@ -1,9 +1,8 @@
 import net from "node:net";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 
-// The total time limit covers the connection, the login and the work. The real
-// imapflow client talks to a small local server in this file; only the
-// transport is made plain (the time limit does not depend on TLS).
+// Time limit covers connection, login and work. Real ImapFlow talks to a local
+// server; only the transport is plain.
 
 vi.mock("imapflow", async (importOriginal) => {
   const { ImapFlow } = await importOriginal<typeof import("imapflow")>();

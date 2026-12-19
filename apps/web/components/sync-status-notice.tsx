@@ -14,9 +14,8 @@ interface SyncStatusNoticeProps {
 }
 
 /**
- * A short notice when a connector (the invoice mailbox, myDATA) failed its
- * last run or has read nothing for a day. Renders nothing when all is well.
- * Nothing here is specific to one connector: the caller passes its row.
+ * Shows a notice when a connector (invoice mailbox, myDATA) failed its last run
+ * or read nothing for a day; renders nothing when all is well.
  */
 export function SyncStatusNotice({
   label,

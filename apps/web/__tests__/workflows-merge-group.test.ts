@@ -2,10 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
-// With a merge queue, a check from a workflow that has no `merge_group`
-// trigger never reports on the queue's commit, and the queue stalls. Every
-// workflow that runs on pull requests listens to the queue too, unless it is
-// listed here with a reason.
+// A workflow without a merge_group trigger never reports on queue commits, so
+// the queue stalls. List exceptions here with a reason.
 const root = path.resolve(__dirname, "../../..");
 const workflowsDir = path.join(root, ".github/workflows");
 

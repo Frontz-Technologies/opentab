@@ -74,12 +74,10 @@ async function writeState(
 }
 
 /**
- * Fetches the PDF behind one linked myDATA document and records the state.
- * At most one run works on a document at a time: the first step claims the
- * row (moves its next-attempt time 10 minutes out) and a second run gets
- * "not_claimed". A file the user already put on the expense or invoice wins: the
- * state becomes `skipped` and no request is made. Never submits or issues
- * anything.
+ * Fetches the PDF behind one linked myDATA document and records the state. Only
+ * one run claims a document at a time; others get "not_claimed". A file already
+ * on the expense or invoice wins: state becomes `skipped`. Never submits or
+ * issues anything.
  */
 export async function fetchDocumentPdf(
   orgId: string,
@@ -124,9 +122,8 @@ export async function fetchDocumentPdf(
   try {
     return await processClaimed(orgId, docId, claimed, fetchImpl);
   } catch (err) {
-    // Storage or database trouble after the claim: count it like any other
-    // transient failure, so the five-try cap ends it instead of a retry every
-    // ten minutes for ever.
+    // Storage or database errors count as transient so the five-try cap ends
+    // them.
     const decision = classifyOutcome(
       { kind: "transient", reason: "network" },
       claimed.attempts,

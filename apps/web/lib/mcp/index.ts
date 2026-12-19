@@ -1,10 +1,6 @@
 /**
- * MCP module: lets outside programs (Claude, ChatGPT, the MCP Inspector)
- * read the user's books after the user agrees. Off unless `FEATURE_MCP=on`.
- *
- * This part is the sign-in side: configuration, the OAuth server options
- * for `auth-server.ts`, and the consent helpers. Nothing here writes data,
- * and the only scope is `mcp:read`.
+ * MCP sign-in side: config, OAuth server options for auth-server.ts, consent.
+ * Read-only, scope `mcp:read`, off unless FEATURE_MCP=on.
  */
 export { isMcpEnabled, getMcpConfig } from "./config";
 export type { McpConfig } from "./config";

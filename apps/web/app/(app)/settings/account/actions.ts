@@ -23,12 +23,9 @@ export async function updateProfile(formData: FormData) {
   return { success: true };
 }
 
-// Resets the current org's business data back to the demo baseline.
-// Only works when:
-// - the deployment has DEMO_SAMPLE_DATA_ENABLED=true (feature flag)
-// - the caller is the org owner
-// - the org is already flagged as a demo org (prevents accidental
-//   wipe of real-org data via route manipulation)
+// Resets the org's business data to the demo baseline. Requires
+// DEMO_SAMPLE_DATA_ENABLED=true, org owner, and the demo-org flag, so route
+// manipulation cannot wipe a real org.
 export async function resetDemoAction() {
   if (!isDemoModeEnabled()) {
     return { success: false, error: "Demo mode is not enabled." };

@@ -262,9 +262,8 @@ interface ReleaseSupplierInput {
 }
 
 /**
- * Takes name, VAT and contact out of the receipt preview when the user edits
- * one. They are one unit: the other two go back to their pre-read values and
- * `edited` keeps its value. `null` (a contact picked or cleared) reverts all three.
+ * Takes name, VAT and contact out of the preview as one unit: editing one
+ * reverts the other two to pre-read values, null reverts all three.
  */
 export function releaseSupplierPreview(input: ReleaseSupplierInput): {
   nextState: CurrentFormState;
@@ -326,9 +325,8 @@ export function recordReceiptOrigin(
 }
 
 /**
- * The attachment is gone: clear what it filled while the value is still the
- * one the read wrote. Supplier name, VAT and contact go together, and only
- * when none of the three was changed.
+ * Clears attachment-filled values only while they still match the read. Name,
+ * VAT and contact revert together, and only if none was edited.
  */
 export function removeReceiptValues(input: {
   state: CurrentFormState;

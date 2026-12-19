@@ -119,10 +119,9 @@ function range(
 }
 
 /**
- * Turns a preset (or custom dates) into inclusive ISO dates plus the
- * comparison window one year earlier. All arithmetic is on year, month and
- * day numbers, so the server time zone never matters. Throws
- * `Error("invalid_period: ...")` on bad input.
+ * Resolves a preset or custom dates to inclusive ISO dates plus the comparison
+ * window one year earlier. Date math uses year/month/day numbers, so server
+ * time zone never matters. Throws invalid_period.
  */
 export function resolvePeriod(
   input: { period?: PeriodPreset; from?: string; to?: string },

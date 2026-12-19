@@ -21,9 +21,8 @@ const log = createLogger("mcp");
 const globalState = globalThis as { __mcpLastLoggedProblem?: string };
 
 /**
- * Off unless `FEATURE_MCP` is exactly "on" and the public URL is usable. A bad
- * URL switches the feature off with a log line instead of throwing, so the
- * sign-in pages keep working.
+ * Off unless FEATURE_MCP is exactly "on" and the public URL is usable. A bad
+ * URL disables the feature with a log line so sign-in keeps working.
  */
 export function isMcpEnabled(env: Env = process.env): boolean {
   if (env.FEATURE_MCP !== "on") return false;
@@ -52,9 +51,9 @@ export function parseAllowedClientHosts(raw: string | undefined): string[] {
 }
 
 /**
- * Settings for the MCP endpoint. Audience and issuer come from the public app
- * URL, never from a request. Throws when the URL is missing, carries a path,
- * or is plain http on a host other than loopback.
+ * MCP endpoint settings; audience and issuer derive from the public app URL,
+ * never from a request. Throws if the URL is missing, has a path, or is plain
+ * http on a non-loopback host.
  */
 export function getMcpConfig(env: Env = process.env): McpConfig {
   const raw = env.NEXT_PUBLIC_APP_URL || env.APP_URL;

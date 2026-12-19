@@ -3,10 +3,8 @@ import type { FormatMoneyOptions } from "@/lib/currency";
 import type { SourceChange } from "@/lib/documents";
 
 /**
- * A stored decimal-string amount for the documents lists, through the shared
- * money formatter. With no currency the number is written without a symbol;
- * a non-numeric amount or a code `Intl` does not know is returned plain (with
- * the code when there is one), so a bad value never throws.
+ * Formats a stored decimal-string amount for the documents lists. Non-numeric
+ * amounts and unknown currency codes return plain, never throw.
  */
 export function formatAmount(
   amount: string,

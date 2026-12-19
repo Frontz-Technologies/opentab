@@ -1,7 +1,6 @@
 /**
- * Provider presets for the AI settings page. A preset only fills in the base
- * URL; `custom` has an empty one and lets the admin type their own. Keys are
- * `settingsAi` message keys.
+ * Provider presets for the AI settings page. Keys are `settingsAi` message
+ * keys; `custom` leaves baseUrl empty.
  */
 export const AI_PRESETS = [
   {

@@ -1,11 +1,7 @@
 /**
- * Trace headers for the edge middleware. No Node imports: this runs in the
- * edge runtime.
- *
- * A trace id sent by a client is never used. The middleware drops the three
- * inbound headers, makes a fresh id and forwards it to Next as `traceparent`
- * (Next opens its request span from that header), and echoes it back as
- * `x-trace-id`.
+ * Edge middleware trace headers; no Node imports. A client's trace id is never
+ * used: inbound headers are dropped and a fresh id goes to Next as traceparent
+ * and back as x-trace-id.
  */
 
 export const TRACE_RESPONSE_HEADER = "x-trace-id";

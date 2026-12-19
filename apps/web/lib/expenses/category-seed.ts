@@ -356,13 +356,8 @@ export async function seedExpenseCategories(
 
   if (result.value > 0) return;
 
-  // Ensure expense groups are seeded (system table). Upsert so:
-  //   - Any new rows added to EXPENSE_GROUPS_SEED over time get inserted.
-  //   - Any row-level changes to type/name/etc. overwrite the existing
-  //     row on re-run.
-  // A "if groupCount === 0, insert" gate would mean an environment
-  // that already had the first-wave 16 groups would never see new
-  // groups or `type` values added in later waves.
+  // Seeds expense groups (system table) via upsert. A count===0 gate would skip
+  // new seed rows and type/name changes.
   const { expenseGroups, EXPENSE_GROUPS_SEED } =
     await import("@opentab/db/schema");
   await db

@@ -1,7 +1,6 @@
 /**
- * Cross-org safety helpers. Every Drizzle query against an org-owned table
- * must scope by `orgId`; these helpers verify the caller is operating on
- * the session's org. See `docs/CONVENTIONS.md` "Cross-org safety".
+ * Cross-org safety helpers: every Drizzle query on an org-owned table must
+ * scope by orgId. See docs/CONVENTIONS.md "Cross-org safety".
  */
 export {
   assertContactInOrg,

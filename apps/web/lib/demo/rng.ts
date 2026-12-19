@@ -1,7 +1,4 @@
-// Deterministic PRNG for demo factories. Mulberry32 — 32-bit seed,
-// period ~2^32, passes basic statistical tests, zero dependencies.
-// Used so every populate produces the same dataset given the same seed
-// (screenshots stay consistent, tests can pin on content hashes).
+// Mulberry32 PRNG so the same seed always yields the same dataset.
 export function createRng(seed: number) {
   let s = seed >>> 0;
   const next = (): number => {

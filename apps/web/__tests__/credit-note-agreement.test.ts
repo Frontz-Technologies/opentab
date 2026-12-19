@@ -162,10 +162,8 @@ describe("credit notes: every reader agrees (AC-7)", () => {
   it("the accountant package and checklist list what the reports count", async () => {
     const entries = await collectPackageDocuments(org.orgId, "2026-03");
     const issued = entries.filter((e) => e.section === "issued");
-    // The package is a document set, wider than the totals: it also lists the
-    // credit of the cancelled sale (an issued tax document the reports net to
-    // nothing). It never lists the cancelled credit, and it lists every
-    // credit the reports subtract.
+    // Document set, wider than totals: lists the cancelled sale's credit and
+    // every credit the reports subtract, but never the cancelled credit.
     expect(issued.map((e) => e.documentType).sort()).toEqual([
       "credit-note",
       "credit-note",

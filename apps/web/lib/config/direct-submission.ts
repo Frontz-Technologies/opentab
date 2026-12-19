@@ -1,7 +1,5 @@
-// Deployment-level switch for direct e-invoicing submission.
-// Unset (or any unrecognised value) means on. Only "off", "false" and "0"
-// (trimmed, case-insensitive) turn it off. Read at call time, so a restart
-// with a new value is enough and no rebuild is needed.
+// EINVOICING_DIRECT_SUBMISSION defaults to on; only "off", "false", "0"
+// (trimmed, case-insensitive) disable it. Read at call time, restart applies.
 
 export const DIRECT_SUBMISSION_DISABLED_CODE = "DIRECT_SUBMISSION_DISABLED";
 

@@ -3,11 +3,8 @@ import en from "../messages/en.json";
 import el from "../messages/el.json";
 import es from "../messages/es.json";
 
-// `tCommon("clear")` is rendered on the supplier "clear" button in
-// the contact-pinned state of /expenses/new. A missing key falls
-// through to the literal "common.clear" + a runtime IntlError. Pin
-// presence in every shipped locale so a future translation edit
-// cannot drop it silently.
+// Guards the supplier clear button on /expenses/new: a missing key renders the
+// literal "common.clear" and throws IntlError at runtime.
 describe("common.clear locale parity", () => {
   const locales = { en, el, es };
 

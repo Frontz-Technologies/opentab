@@ -1,9 +1,7 @@
-// Reads one myDATA record once, by its document rule: what the document cost,
-// the VAT the buyer accounts for on its own, and whether a person must look at
-// it. `readAmounts` fills the stored amount columns of the source row from
-// here, and the gates (match, link, draft, "Use myDATA values", the missing-VAT
-// fill and the cards) read those columns. Only the expense builder still calls
-// `interpretPurchase` on the payload, for the lines of a purchase.
+// Reads one myDATA record by its document rule: cost, buyer-accounted VAT, and
+// whether a person must review it. readAmounts fills the source row's amount
+// columns; outside this file only the expense builder calls interpretPurchase,
+// for a purchase's lines.
 
 import { SOURCE_REVIEW_REASON, type SourceReviewReason } from "@/lib/documents";
 import { purchaseVatRule } from "./document-policy";
@@ -61,10 +59,9 @@ const sumOf = (lines: readonly Line[], pick: (l: Line) => string) =>
   lines.reduce((s, l) => s + toCents(pick(l)), ZERO);
 
 /**
- * A line the buyer's own VAT calculation is booked on: every classification
- * that names a category is the calculation category (at least one), whatever
- * its VAT. Such a line is information, never cost. Classifications without a
- * category (the VAT_3xx kind) are ignored.
+ * A line the buyer's own VAT calculation is booked on: any classification
+ * naming a category, whatever its VAT. Such a line is information, never cost;
+ * category-less classifications (VAT_3xx) are ignored.
  */
 function isCalculationLine(line: Line): boolean {
   const categories = line.expensesClassification
@@ -157,9 +154,8 @@ function readReverseCharge(
 }
 
 /**
- * Reads one purchase (a transmitted record the business made as buyer) by the
- * rule of its invoice type. Throws when an amount is not a plain decimal; a
- * parsed invoice never has one.
+ * Reads one purchase by its invoice type. Throws when an amount is not a plain
+ * decimal; a parsed invoice never has one.
  */
 export function interpretPurchase(invoice: ParsedInvoice): PurchaseReading {
   const s = invoice.invoiceSummary;
@@ -197,10 +193,8 @@ export function isPurchase(
 }
 
 /**
- * The amount columns of a source row, for every direction: a purchase is
- * read by its document rule, any other document as printed. `bookedVat` is the
- * VAT the source says the document books: the summary VAT for a received
- * document or a sale, the reading's value for a purchase.
+ * Reads a source row's amount columns: purchases by document rule, others as
+ * printed. bookedVat is the VAT the source says the document books.
  */
 export function readAmounts(
   invoice: ParsedInvoice,

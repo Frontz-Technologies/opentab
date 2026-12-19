@@ -121,9 +121,9 @@ export function AppearanceForm({ initialData }: AppearanceFormProps) {
     const formData = new FormData(e.currentTarget);
     startTransition(async () => {
       await updateAppearanceSettings(formData);
-      // Flip the class on <html> optimistically so the theme switches
-      // without a page reload. Use the same resolveTheme helper as the
-      // server + inline script so the three paths agree.
+      // Flip the class on <html> optimistically to switch themes without a
+      // reload. resolveTheme matches the server and inline script so all three
+      // agree.
       const osDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
       const effective = resolveTheme(theme as ThemePreference, osDark);
       document.documentElement.classList.toggle("dark", effective === "dark");

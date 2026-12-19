@@ -6,9 +6,9 @@ export const flagIdSchema = z.object({ flagId: z.string().uuid() });
 const signedAmount = z.string().regex(/^-?\d+(\.\d{1,2})?$/);
 
 /**
- * What the "Use myDATA values" dialog showed: the expense's total and VAT now
- * and the record's total and VAT as they will be written (negative for a
- * credit). The action writes only when these still hold.
+ * Values shown in the "Use myDATA values" dialog: the expense's total and VAT
+ * now, and the record's as they will be written (negative for a credit). The
+ * write applies only if they still match.
  */
 export const sourceChangeSchema = z.object({
   expenseTotal: signedAmount,

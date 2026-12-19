@@ -18,10 +18,9 @@ export const SHARE_EVENT = {
 export type ShareEvent = (typeof SHARE_EVENT)[keyof typeof SHARE_EVENT];
 
 /**
- * Writes one audit row for a share event. Best effort: a failed audit write
- * never undoes the action it describes. `userId` is null for the person who
- * opened the link (a system event). No address or user agent is stored, and
- * the payload never holds a token or a password.
+ * Best effort: a failed audit write never undoes the action it describes.
+ * userId is null for the link opener (system event). Never store addresses,
+ * user agents, tokens, or passwords.
  */
 export async function recordShareEvent(input: {
   orgId: string;

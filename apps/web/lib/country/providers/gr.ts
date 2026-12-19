@@ -121,16 +121,12 @@ function describeBrackets(): string {
 }
 
 /**
- * Rates for IKE, EPE and AE (all legal persons and entities).
- * - Advance: art. 71 par. 1 ν. 4172/2013 sets 80%; par. 3 halves it to 40% for
- *   a new entity in its first three financial years. For companies `isFirstYear`
- *   means that: new entity, first three financial years, not a conversion or
- *   merger (see `TaxProjectionInput`).
- * - Dividend: 5% under art. 64 par. 1(a) with art. 40 par. 1, as replaced by
- *   art. 24 ν. 4646/2019. It is taken on profit after the 22% tax and assumes
- *   the whole profit is paid out.
- * Not modelled: the 55% rate for joint ventures of partnerships (art. 71
- * par. 2) and the 100% rate for credit institutions.
+ * Rates for IKE, EPE and AE. Advance: 80% (art. 71 par. 1 ν. 4172/2013), 40%
+ * for a new entity in its first three financial years (par. 3); isFirstYear
+ * excludes conversions and mergers. Dividend: 5% (art. 64 par. 1(a) with art.
+ * 40 par. 1, as replaced by art. 24 ν. 4646/2019) on profit after the 22% tax,
+ * assuming full payout. Not modelled: 55% for partnership joint ventures (art.
+ * 71 par. 2), 100% for credit institutions.
  */
 export const GREEK_CORPORATE_TAX = {
   corporateRate: 0.22,
@@ -291,9 +287,8 @@ export const greeceProvider: CountryProvider = {
   incomeTaxBrackets: GREEK_INCOME_TAX_BRACKETS_2026,
   corporateTax: GREEK_CORPORATE_TAX,
   socialSecurity: GREEK_EFKA_2026,
-  // Rates are 2026 and no accountant has checked them yet. Add each new year's
-  // rules before 1 January: until then the tax set-aside falls back to these
-  // and labels the figure.
+  // Rates are 2026 and unreviewed; update them before 1 January each year.
+  // Until then the tax set-aside falls back to these and labels the figure.
   taxRules: { year: 2026, reviewedOn: null },
 
   integrations: [MydataIntegration],

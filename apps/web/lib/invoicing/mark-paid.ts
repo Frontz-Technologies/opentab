@@ -1,9 +1,8 @@
 import { sql } from "drizzle-orm";
 import { invoices, INVOICE_STATUS } from "@/lib/entities";
 
-// What "mark as paid" writes, shared by the single-invoice action and the
-// bulk action for imported invoices, so both always do the same thing. It
-// only touches local payment state: nothing here reaches a tax system.
+// Shared local payment-state writes for marking an invoice paid, used by the
+// single and bulk actions. Nothing here reaches a tax system.
 
 /** Columns set on an invoice when it is marked as paid. */
 export function paidColumns(now: Date) {

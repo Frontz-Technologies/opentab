@@ -28,18 +28,16 @@ export interface ExternalTotals {
   >;
   /**
    * Whether gross = net + VAT + fees + stamp duty + other taxes - withheld -
-   * deductions. The spec does not state the formula, so this is information
-   * only and never a reason to reject a document.
+   * deductions. The spec gives no formula: informational only, never a reason
+   * to reject a document.
    */
   grossMatchesFormula: boolean;
 }
 
 /**
- * Totals of an issued document imported as an external invoice: net, VAT and
- * their sum, as the plan for the sync says. Fees, stamp duty, other taxes and
- * deductions are not modelled; they go to the notes (`extras`). The withheld
- * part counts as paid: the client pays it to the tax office, never to the
- * issuer.
+ * Issued document imported as an external invoice: net, VAT and their sum.
+ * Fees, stamp duty, other taxes and deductions go to the notes (extras).
+ * Withheld counts as paid: the client pays the tax office, not the issuer.
  */
 export function computeExternalTotals(s: SummaryAmounts): ExternalTotals {
   const net = toCents(s.totalNetValue);
@@ -106,21 +104,19 @@ export interface ReceivedExtras {
   /** Amounts left out of the expense, for its notes. Empty when none. */
   note: string;
   /**
-   * True when the expense total cannot follow the document: deductions bigger
-   * than the fees, or a gross value the amounts do not add up to (more than a
-   * cent off). The caller opens an amount-mismatch flag so a person checks it.
-   * Withholding alone never sets it.
+   * True when deductions exceed fees, or amounts miss gross by over a cent. The
+   * caller opens an amount-mismatch flag for a person to check. Withholding
+   * alone never sets it.
    */
   mismatch: boolean;
 }
 
 /**
- * What a received document charges beyond net and VAT. The expense total is
- * net + VAT + fees + stamp duty + other taxes - deductions, which is the gross
- * value plus the withheld part: withholding is paid to the tax office by the
- * payer and never lowers what the expense cost. The extra item is added only
- * when it is positive and the whole formula reproduces the gross value within
- * a cent; otherwise nothing is guessed and the amounts go to the notes.
+ * What a received document charges beyond net and VAT. Expense total = net +
+ * VAT + fees + stamp duty + other taxes - deductions. Withheld is paid to the
+ * tax office and never lowers the expense cost. Extras appear only when
+ * positive and the formula matches gross to a cent; otherwise nothing is guessed
+ * and the amounts go to the notes.
  */
 export function receivedExpenseExtras(s: SummaryAmounts): ReceivedExtras {
   const fees = toCents(s.totalFeesAmount);

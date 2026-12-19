@@ -10,11 +10,9 @@ export interface LocalFileInfo {
 }
 
 /**
- * The files directly inside a storage folder on the local backend, with
- * their last change time. A folder that does not exist is empty. Object
- * storage has no counterpart: the only caller that needs this is the sweep
- * of temp files that `putFileStream` leaves on local disk when a process is
- * killed, and an S3 upload never leaves such a file.
+ * Local-only listing; returns [] when S3 is configured, and a missing folder is
+ * empty. Only caller sweeps temp files putFileStream leaves on disk if the
+ * process is killed.
  */
 export async function listLocalFiles(dirKey: string): Promise<LocalFileInfo[]> {
   if (process.env.S3_ENDPOINT) return [];

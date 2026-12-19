@@ -13,10 +13,8 @@ import { expenses, expenseItems } from "@opentab/db/schema";
 import { seedExpense, seedOrg } from "./helpers/documents-fixtures";
 
 /**
- * Replacing an expense's lines keeps its money exact: half-cent lines add in
- * whole cents, a credit stays negative when the total is set, and a prepared
- * total that disagrees with the expected one, or an expense of another
- * organisation, is refused without touching the stored expense.
+ * Line replacement keeps money exact: half-cent lines sum in whole cents,
+ * credits stay negative; mismatched totals or foreign expenses are refused.
  */
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: {

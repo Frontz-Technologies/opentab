@@ -8,9 +8,8 @@ const BLOCKED_SCHEMES = new Set([
 ]);
 
 /**
- * An address the server sent us to continue an OAuth request. The server
- * already refuses script schemes in registered redirect addresses; this is a
- * second check before the browser is sent there.
+ * Validates a server-provided OAuth redirect before the browser goes there. The
+ * server already blocks script schemes; this is a second check.
  */
 export function isSafeRedirect(url: string): boolean {
   try {

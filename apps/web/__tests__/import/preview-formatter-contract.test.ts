@@ -1,10 +1,5 @@
-// Contract test: every field name referenced in the preview-formatter's
-// PRIMARY/SECONDARY/AMOUNT tables MUST exist in the corresponding
-// importer's `fields[].name` list. This catches the class of bug where
-// the formatter was rewritten to use names like `vendorName` /
-// `totalAmount` / `currency` that the actual importers never declared
-// (review cards rendered "(empty row)" for every entity in production
-// despite all unit tests being green).
+// Contract test: formatter field names must exist in importer fields[].name.
+// Undeclared names render review cards as "(empty row)".
 
 import { describe, it, expect } from "vitest";
 import { PREVIEW_FIELD_TABLES } from "@/lib/import/preview-formatter";
@@ -36,9 +31,7 @@ describe("preview-formatter ↔ importer field-name contract", () => {
     });
 
     it(`${entityKey}: AMOUNT_FIELDS that the formatter pretty-prints exist on the importer if referenced`, () => {
-      // Only enforce for amount names that ARE referenced for this entity
-      // via PRIMARY/SECONDARY. The set is global, but we only need to
-      // guarantee real-importer membership for names actually rendered.
+      // AMOUNT_FIELDS is global; only names rendered here must be declared.
       const referenced = [
         ...(PRIMARY_FIELDS[entityKey] ?? []),
         ...(SECONDARY_FIELDS[entityKey] ?? []),

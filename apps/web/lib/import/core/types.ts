@@ -1,9 +1,7 @@
 import type { ZodSchema } from "zod";
 import type { AliasMap } from "./alias-table";
 
-// Per-row outcome from validator.ts. `kind: "blocked"` skips the
-// commit; `kind: "warning"` commits with the warning visible in the
-// preview UI; `kind: "ok"` is a clean row.
+// blocked skips the commit; warning commits and surfaces in the preview UI.
 export type RowResult<T> =
   | { kind: "ok"; rowNumber: number; data: T; idempotencyKey: string }
   | {
@@ -49,15 +47,13 @@ export interface ImporterDescriptor<T extends Record<string, unknown>> {
     confirmOnly?: boolean;
   }>;
   aliases: AliasMap;
-  // Amount columns and their decimal places. The validator reads each one in
-  // the user's number format before the row schema runs, so the schema only
-  // ever sees "1234.56". A required one that is missing is a row error.
+  // Validator parses these in the user's number format first, so the row schema
+  // only sees "1234.56". A missing required amount is a row error.
   amountFields?: Record<string, 2 | 4>;
   // Highest value an amount column may hold (a tax rate is at most 100).
   amountMax?: Record<string, number>;
-  // Amount columns read strictly: a lone separator with three digits after it
-  // ("1.500") is asked about, not guessed. Quantities (4 decimals) are always
-  // strict; list a 2-decimal column here when it needs the same, such as a rate.
+  // List a 2-decimal column (such as a rate) to read "1.500" strictly: asked, not
+  // guessed. Quantities (4 decimals) are always strict.
   strictAmounts?: readonly string[];
   // Also refuse a row whose quantity x unit price, tax included, is above
   // the money limit. Needs quantity, unitPrice and taxRate columns.

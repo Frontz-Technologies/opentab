@@ -12,9 +12,8 @@ import { packageStorageKey } from "./storage-key";
 const log = createLogger("accountant-package-expire");
 
 /**
- * A package is cleaned up once it is this long past its end date. The
- * grace keeps a download that was claimed just before the end date from
- * losing its file, and absorbs clock differences.
+ * Grace keeps a download claimed just before the end date from losing its file,
+ * and absorbs clock differences.
  */
 export const EXPIRY_GRACE_HOURS = 24;
 
@@ -28,20 +27,13 @@ export interface ExpireResult {
 }
 
 /**
- * Deletes the ZIP of every `ready` package that is more than
- * `EXPIRY_GRACE_HOURS` past `expires_at`, then marks the row `expired` and
- * clears its file path. Month, counts and the share hashes stay: the old
- * link still answers "this link has ended".
- *
- * The only thing deleted is the key built from the row's own org id and
- * package id, never the stored `file_path`. A row whose `file_path` is
- * something else is logged and left exactly as it is. The file goes first
- * and the row second, so a crash in between leaves a `ready` row without a
- * file that the next run finishes. Safe to run twice and in parallel.
- *
- * It runs for every org (a system job), so one row that always fails must
- * not block the others: each row has its own try/catch and pages advance by
- * id.
+ * Expires `ready` packages past `EXPIRY_GRACE_HOURS`: delete the ZIP, mark the
+ * row `expired`, clear its file path. Month, counts, share hashes stay. Deletes
+ * only the key from the row's org id and package id, never the stored
+ * `file_path`; foreign paths are logged and left alone. File goes before the
+ * row, so a crash leaves a `ready` row the next run finishes. Safe to run twice
+ * and in parallel; each row has its own try/catch, so one failing row does not
+ * block the rest.
  */
 export async function expirePackages(): Promise<ExpireResult> {
   const result: ExpireResult = { expired: 0, failed: 0 };

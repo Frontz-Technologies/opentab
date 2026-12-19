@@ -69,9 +69,8 @@ export async function generatePdfFromHtml(html: string): Promise<Buffer> {
   let lastStatus: number | undefined;
 
   const gotenbergUrl = process.env.GOTENBERG_URL ?? "http://gotenberg:3000";
-  // NaN/<=0 from a malformed env value would break AbortSignal.timeout
-  // at fetch-call time with a TypeError instead of a clean timeout.
-  // Coerce to the 30 s default so operator misconfig is non-fatal.
+  // A malformed env value would make AbortSignal.timeout throw a TypeError;
+  // fall back to 30000 ms so operator misconfig stays non-fatal.
   const parsedTimeout = Number(process.env.GOTENBERG_TIMEOUT_MS);
   const timeoutMs =
     Number.isFinite(parsedTimeout) && parsedTimeout > 0 ? parsedTimeout : 30000;
@@ -129,10 +128,8 @@ export async function generatePdfFromHtml(html: string): Promise<Buffer> {
           await sleep(backoffWithJitter(attempt));
           continue;
         }
-        // Transient class but we're out of attempts. Break to let the
-        // post-loop synthesised throw run — keeps the exhaustion error
-        // shape symmetric with the transient-status path (both produce
-        // "after N attempts" text observability hooks can match on).
+        // Break so the post-loop throw runs; it matches the transient-status
+        // error shape, both saying "after N attempts".
         break;
       }
       // Non-transient — surface verbatim, no retry.

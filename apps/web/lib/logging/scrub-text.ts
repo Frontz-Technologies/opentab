@@ -2,10 +2,9 @@ import { scrubSharePath } from "../share-paths";
 import { RECEIPT_FILE_EXTENSIONS } from "../receipt-limits";
 
 /**
- * Scrubs free text before it leaves the process: share tokens, URLs (kept as
- * origin only), emails, IBANs, long digit runs, file names and token-like
- * runs become placeholders, then the result is truncated to `max` characters.
- * Only the first line is kept, without a `params:` tail.
+ * Scrubs free text before it leaves the process: tokens, URLs (origin only),
+ * emails, IBANs, digit runs, file names become placeholders. Keeps the first
+ * line, truncated to `max`.
  */
 // Accepted receipt types, plus other file kinds that show up in messages.
 const EXT = [
@@ -27,9 +26,8 @@ const IPV6_RES = [
   `::${H}(?::${H}){0,6}`,
 ].map((p) => new RegExp(`(?<![\\w:])${p}(?![\\w:])`, "gi"));
 
-// Plain host names and IPv4 (optional port), or a bracketed IPv6 literal. The
-// opaque host of a non-special scheme can hold anything, percent-encoded
-// text included, so it is not kept as written.
+// Keeps plain host names, IPv4 and bracketed IPv6. A non-special scheme's opaque
+// host can hold anything, percent-encoded text included, so it is not kept.
 function safeHost(host: string): boolean {
   return (
     /^[a-z0-9.-]+(:\d+)?$/i.test(host) || /^\[[0-9a-f:.]+\](:\d+)?$/i.test(host)
@@ -44,9 +42,7 @@ function reduceUrlsAndIps(text: string): string {
   let out = text.replace(/\b[a-z][a-z0-9+.-]*:\/\/[^\s]+/gi, (match) => {
     const trail = match.match(/[.,;:)]+$/)?.[0] ?? "";
     const body = trail ? match.slice(0, -trail.length) : match;
-    // An "@" anywhere (user info, or a query value) drops the whole URL:
-    // parsers can disagree on where the host starts. Otherwise the WHATWG
-    // parser gives protocol and host.
+    // An "@" anywhere drops the URL: parsers disagree on where the host starts.
     if (body.includes("@")) return `[url]${trail}`;
     // An already masked IPv6 host stays as it is, so scrubbing twice agrees.
     const masked = body.match(

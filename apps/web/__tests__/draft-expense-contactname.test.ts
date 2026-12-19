@@ -18,15 +18,8 @@ import {
   expenses,
 } from "@opentab/db/schema";
 
-// Regression: the form's free-input supplier name was silently dropped
-// before the INSERT in createDraftExpense, so the expense row's
-// contactName ended up NULL — list/detail then rendered "—" for any
-// expense the user typed a supplier name on without picking a contact.
-// Asymmetric with updateExpense, which preserved the form value.
-//
-// These tests freeze: free-input supplier name reaches the DB; linked
-// contact still wins canonically; AI/tool callers that omit the field
-// still get the contact-derived snapshot they relied on.
+// createDraftExpense must persist the free-input supplier name; a linked
+// contact still wins; omitting the field yields the contact snapshot.
 
 const { dbHolder, getSessionMock } = vi.hoisted(() => ({
   dbHolder: {

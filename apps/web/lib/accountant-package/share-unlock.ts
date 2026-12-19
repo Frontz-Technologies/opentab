@@ -12,9 +12,8 @@ import { hashShareToken, isWellFormedToken } from "./share-secrets";
 const MAX_PASSWORD_LENGTH = 64;
 
 /**
- * - `failed`: unknown link, wrong password or locked link. All look the same.
- * - `gone`: right password, but the link is expired, revoked or used up.
- * - `unlocked`: right password on an active link.
+ * failed: unknown link, wrong password or locked link, all identical. gone:
+ * right password, but the link is expired, revoked or used up.
  */
 export type UnlockOutcome =
   | { kind: "failed" }
@@ -22,10 +21,10 @@ export type UnlockOutcome =
   | { kind: "unlocked"; tokenHash: string };
 
 /**
- * Checks a posted password against the link in the URL. A malformed or
- * unknown token costs no password check, and a locked link refuses even the
- * right password. At most five checks run per link per lock, however many
- * requests arrive at once (see `claimAttempt`).
+ * Checks a posted password against the link in the URL. A malformed or unknown
+ * token costs no check; a locked link refuses even the right password. At most
+ * five checks per link per lock, even under concurrent requests (see
+ * claimAttempt).
  */
 export async function attemptUnlock(
   token: string,

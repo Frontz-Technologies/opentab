@@ -10,9 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { MoneyWithBase } from "@/components/ui/money-with-base";
 import { QuoteActions } from "./quote-actions";
 
-// Unified with the list-view map in ../quote-list.tsx — same states,
-// same tokens (semantic, not raw Tailwind), same chips across detail
-// and list surfaces.
+// Keep in sync with ../quote-list.tsx: same states and semantic tokens.
 const statusColors: Record<number, string> = {
   [QUOTE_STATUS.DRAFT]: "bg-surface-container-highest text-on-surface-variant",
   [QUOTE_STATUS.SENT]: "bg-secondary-container text-on-secondary-container",

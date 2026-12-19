@@ -23,10 +23,8 @@ import {
 const log = createLogger("mydata-client");
 
 /**
- * Generous on purpose: a request the authority already accepted must not be
- * reported as failed (and then sent again) because the answer was slow. It is
- * one limit for the whole call, set to the longest single wait the calls had
- * before they used `safeFetch`.
+ * A request the authority already accepted must not be reported failed and
+ * resent just because the answer was slow.
  */
 const REQUEST_TIMEOUT_MS = 300_000;
 
@@ -63,9 +61,9 @@ export class MyDataClient {
   }
 
   /**
-   * One call through `safeFetch`: https only (or a listed override), the
-   * resolved address is pinned, and a redirect is an error, so the two key
-   * headers go to the one origin they were built for.
+   * safeFetch enforces https (or a listed override), pins the resolved address,
+   * and rejects redirects, so the key headers only reach the origin they were
+   * built for.
    */
   private async call(
     endpoint: string,
@@ -193,9 +191,8 @@ export class MyDataApiError extends Error {
     this.name = "MyDataApiError";
   }
 
-  // responseBody can contain VAT IDs and invoice internals; keep it out of
-  // JSON.stringify / structured clone output so future log aggregators or
-  // error reporters don't ship it unintentionally.
+  // Body can hold VAT IDs and invoice internals; toJSON keeps it out of logs
+  // and error reporters.
   toJSON() {
     return {
       name: this.name,

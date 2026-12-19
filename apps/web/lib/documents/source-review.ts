@@ -4,11 +4,8 @@ import { db } from "@/lib/db";
 import { openFlagId } from "./open-flag";
 
 /**
- * Raises the flag of a source record that needs a person (its stored
- * `reviewReason`). One flag per record, open or already handled: the existing
- * flag's id is returned instead. `candidateExpenseId` is an expense of the
- * user's that looks like the record; it only goes on the flag, the record is
- * never linked to it. The reason itself stays on the row. Scoped to `orgId`.
+ * Flags a source record for review, reusing any existing flag.
+ * `candidateExpenseId` goes on the flag only; the record is never linked. Scoped to orgId.
  */
 export async function raiseSourceReview(
   orgId: string,

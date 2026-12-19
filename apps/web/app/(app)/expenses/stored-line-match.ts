@@ -1,7 +1,6 @@
 /**
- * The rule that decides which saved expense lines keep their stored amounts.
- * The server (`update-expense.ts`) and the edit form both use it, so the total
- * the form shows is the total the server saves.
+ * The rule for which saved expense lines keep their stored amounts. Shared by
+ * update-expense.ts and the edit form so both totals match.
  */
 
 interface Amounts {
@@ -11,9 +10,8 @@ interface Amounts {
 }
 
 /**
- * The stored line each sent line stands for, by id. A line without an id, with
- * an id that is not one of `stored`, or with an id an earlier line already
- * used counts as new (undefined).
+ * Maps each sent line to the stored line it stands for, by id. A missing,
+ * unknown, or already-used id counts as new (undefined).
  */
 export function matchStoredLines<S extends { id: string }>(
   sent: Array<{ id?: string }>,
@@ -28,9 +26,8 @@ export function matchStoredLines<S extends { id: string }>(
 }
 
 /**
- * What the lines add up to once saved, and whether any amount changed. The
- * form shows this total and the server saves it: a kept line counts with its
- * stored amount, every other line with the amount the form computed.
+ * Totals the lines once saved and whether any amount changed. A kept line
+ * counts with its stored amount; others with the form's amount.
  */
 export function savedLineTotal<
   L extends Amounts & { id: string; lineTotal: string; taxAmount: string },
@@ -55,9 +52,8 @@ export function savedLineTotal<
 }
 
 /**
- * True when the sent line is its stored line, unchanged, under an unchanged
- * tax mode. Such a line keeps its stored amounts, which may not recompute
- * exactly (for example after they were set to a received document's total).
+ * True when the sent line is unchanged from its stored line and tax mode.
+ * Stored amounts may not recompute exactly, e.g. a received document total.
  */
 export function keepsStoredAmounts(
   item: Amounts,

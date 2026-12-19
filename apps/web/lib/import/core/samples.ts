@@ -6,10 +6,8 @@ export const MAX_SAMPLES_PER_COLUMN = 3;
 // Bounds on the headers sent with the samples; the server action checks the same.
 export const MAX_HEADERS = 1000;
 export const MAX_HEADER_CHARS = 500;
-// Bound the sample-collection scan to the first N rows. Without this,
-// a column that's mostly empty in a 50k-row CSV walks the entire array
-// looking for 3 non-empty values. 200 is generous: even if a column is
-// 95% empty, we'll still find ≥3 non-empty samples in expectation.
+// Cap the scan at 200 rows; a mostly-empty column in a 50k-row CSV would
+// otherwise walk the whole array for 3 samples. 200 finds ≥3 at 95% empty.
 const MAX_ROWS_SCANNED_FOR_SAMPLES = 200;
 
 // Used by the wizard before invoking the server action so the action only

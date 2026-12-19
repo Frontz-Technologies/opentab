@@ -16,8 +16,7 @@ export interface SaleFields {
 
 /**
  * Identity of an existing invoice or credit note, from its stored columns.
- * Amounts are unsigned: a stored credit note total of `-50.00` equals a record
- * of `50.00`. It has no source ids: those belong to the stored record.
+ * Amounts are unsigned: a stored credit note total of -50.00 equals 50.00.
  */
 export function identityOfSale(
   docType: DocType,

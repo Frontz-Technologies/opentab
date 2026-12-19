@@ -26,9 +26,8 @@ import {
   type FakeMessage,
 } from "./helpers/fake-imap";
 
-// The poll job end to end on the fake mail server and PGlite: staging,
-// limits, the saved list of given-up mails, and the sweep. Models and the
-// queue are replaced; nothing here reads a file with AI.
+// End-to-end poll job test on the fake mail server and PGlite: staging, limits,
+// given-up mails, and the sweep. Models and queue are mocked.
 
 const { dbHolder, lookupMock, logs, queued, files, ai } = vi.hoisted(() => ({
   dbHolder: {

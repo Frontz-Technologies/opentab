@@ -12,9 +12,9 @@ type IdentityRecord = Pick<
 >;
 
 /**
- * The identity columns a record stores, for the insert and for a re-read.
- * The tax ID is normalised with the organisation's country, never the
- * row's, so a re-read cannot rewrite what the insert stored.
+ * Identity columns a record stores, for the insert and for a re-read.
+ * Normalises the tax ID with the organisation's country, never the row's, so a
+ * re-read cannot rewrite what the insert stored.
  */
 export function storedIdentityOf(
   record: IdentityRecord,

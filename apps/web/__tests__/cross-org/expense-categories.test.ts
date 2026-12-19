@@ -11,11 +11,8 @@ import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import { organisations, expenseCategories } from "@opentab/db/schema";
 
-// Cross-org isolation for toggleCategory. The UPDATE must carry
-// orgId in its WHERE alongside the id — a SELECT pre-check alone is
-// not enough because of TOCTOU and because future callers may drop
-// the pre-check. Defence-in-depth: every mutation must include orgId
-// in its WHERE.
+// Every mutation must scope its WHERE by orgId, not just by id. A SELECT
+// pre-check alone leaves a TOCTOU gap and can be dropped.
 
 const { dbHolder, getSessionMock } = vi.hoisted(() => ({
   dbHolder: {
@@ -147,12 +144,8 @@ describe("toggleCategory — cross-org isolation", () => {
   });
 });
 
-// expenses/[id]/page.tsx category-name lookup. The page selects
-// expense_category.name by id with no orgId scope. If an attacker
-// (Org A) somehow holds an expense whose categoryId references an
-// Org B category, the join would leak Org B's category name into
-// Org A's UI. The fix scopes the lookup by session.org.id, so the
-// resulting categoryName is null when the row belongs to another org.
+// Category name lookup must be scoped by session.org.id; an unscoped join leaks
+// another org's category name into this UI.
 describe("expense detail page category lookup — cross-org isolation", () => {
   let teardown: () => Promise<void>;
   let db: Awaited<ReturnType<typeof createTestDb>>["db"];

@@ -16,10 +16,8 @@ export interface InvoiceTotalsResult {
   total: string;
 }
 
-// Money is worked out in whole cents with BigInt, from the decimal strings, so
-// a product such as 42.50 x 21% = 8.925 is exact and rounds to 8.93. Binary
-// floats store 8.925 as 8.92499..., which rounded down. (No `0n` literals: the
-// TypeScript target is ES2017.)
+// BigInt whole cents keep 42.50 x 21% = 8.925 exact, so it rounds to 8.93. No
+// 0n literals: the TypeScript target is ES2017.
 
 const ZERO = BigInt(0);
 const TWO = BigInt(2);

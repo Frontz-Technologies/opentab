@@ -58,9 +58,9 @@ import { settlePurchase } from "@/lib/documents/settle-purchase";
 import { notDuplicate } from "@/app/(app)/documents/actions";
 
 /**
- * "Not a duplicate" and "Create expense" on stored rows, through
- * `resolveFlag` and `createExpenseFromSourceRecord` (#739, 3d). Rows carry no
- * booked VAT so the default draft (no VAT lines) links without a VAT check.
+ * Covers "not a duplicate" and "Create expense" on stored rows via resolveFlag
+ * and createExpenseFromSourceRecord. Rows carry no booked VAT, so the default
+ * draft links without a VAT check.
  */
 describe("not a duplicate, create expense (engine)", () => {
   let teardown: () => Promise<void>;

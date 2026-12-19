@@ -1,9 +1,8 @@
 import { z } from "zod";
 
 /**
- * Body of `POST /api/ai/chat`: a thread id and the one new message. Strict,
- * so a client that still sends a `messages` history is refused. The message
- * is checked against the stored thread, not here.
+ * POST /api/ai/chat body: thread id and one new message. Strict, so a client
+ * sending a messages history is refused; message checked against the thread.
  */
 export const chatRequestSchema = z
   .object({

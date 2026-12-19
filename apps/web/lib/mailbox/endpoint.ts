@@ -1,7 +1,6 @@
 /**
- * Self-hosters can opt in to private mail servers and any port (a bridge
- * on a loopback port, a test server). It comes only from the deployment env,
- * never from stored or user-supplied settings.
+ * Private mail servers and any port are opt-in via deployment env only, never
+ * from stored or user-supplied settings.
  */
 export function isPrivateMailboxAllowed(): boolean {
   return process.env.ALLOW_PRIVATE_MAILBOX_HOSTS === "true";
@@ -12,10 +11,8 @@ export type Endpoint =
   | { ok: false; code: "invalid_port" };
 
 /**
- * Port policy and TLS mapping. There is no cleartext mode: `tls` is implicit
- * TLS, `starttls` must upgrade or the connection fails. Without the opt-in only
- * the standard ports are allowed, so a hosted instance cannot be used as a
- * port scanner.
+ * No cleartext mode: tls is implicit TLS, starttls must upgrade or fail.
+ * Without the opt-in only standard ports are allowed, blocking port scans.
  */
 export function buildEndpoint(
   input: { port: number; security: "tls" | "starttls" },

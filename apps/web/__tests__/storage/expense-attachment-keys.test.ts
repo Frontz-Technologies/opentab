@@ -23,9 +23,8 @@ import {
   expenseCategories,
 } from "@opentab/db/schema";
 
-// The attachment a client sends with createExpense, and the key handed to
-// cleanupTempAttachment, are client input. They must name a temp file of the
-// caller's own org, with the local backend and with S3.
+// Client-supplied attachment keys must resolve to a temp file in the caller's
+// own org, on both the local backend and S3.
 
 const { dbHolder, getSessionMock, sendMock, getSignedUrlMock } = vi.hoisted(
   () => ({

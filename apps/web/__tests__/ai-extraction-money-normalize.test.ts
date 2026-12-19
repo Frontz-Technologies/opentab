@@ -3,13 +3,8 @@ import { normalizeExtractedData } from "../lib/expenses/ai-extraction";
 import { buildAutofilledLineItems } from "../lib/expenses/autofill-line-items";
 import { createDraftExpenseInputSchema } from "../lib/expenses/draft-expenses";
 
-// When an AI extraction returns line-item `unitPrice` / `taxRate` /
-// `quantity` strings the server-side regex rejects (commas, currency
-// symbols, > max-decimal precision), the normalize layer must clean
-// them up so the resulting object satisfies
-// `createDraftExpenseInputSchema`. Anchored to the full pipeline — not
-// just `.parse()` — so a regression in either normalizer or schema is
-// caught.
+// AI-extracted unitPrice/taxRate/quantity strings with commas, currency symbols
+// or extra decimals must normalize to satisfy the schema.
 describe("ai extraction money normalization", () => {
   const item = (overrides: Partial<Record<string, unknown>> = {}) => ({
     name: "Item",

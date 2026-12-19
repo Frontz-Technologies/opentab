@@ -24,9 +24,8 @@ type ToolBarChartProps = {
 const COLUMN_HEIGHT = 180;
 
 /**
- * The column chart of the result cards (months). Names use `ToolBarRows`.
- * `initialDimension` makes it render before the browser has measured the
- * container (and in tests).
+ * Column chart of result cards; names come from ToolBarRows. initialDimension
+ * renders before the container is measured (and in tests).
  */
 export function ToolBarChart({ data, currency, title }: ToolBarChartProps) {
   const theme = useChartTheme();

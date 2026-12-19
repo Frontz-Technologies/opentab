@@ -1,8 +1,7 @@
 export type AiFeature = "chat" | "extraction";
 
-// Chat uses NEXT_PUBLIC_* so a single env var gates BOTH the client FAB
-// (visibility) and the server route (404). One source of truth — no risk
-// of "button shows but API 404s" when one is set and the other isn't.
+// NEXT_PUBLIC_FEATURE_AI_CHAT gates both the client FAB and the server route,
+// so the two can never disagree.
 const ENV_FLAG: Record<AiFeature, string> = {
   chat: "NEXT_PUBLIC_FEATURE_AI_CHAT",
   extraction: "FEATURE_AI_EXTRACTION",
@@ -29,9 +28,8 @@ export function isFeatureEnabled(feature: AiFeature): boolean {
   return process.env[ENV_FLAG[feature]] === "on";
 }
 
-// Returns null when the env is unset. Callers fall through to the
-// per-org DB-stored model (`getAiSettingsSecret(orgId, feature)`); if
-// neither is configured, the feature is just off — no surprise default.
+// Returns null when unset; callers fall back to the per-org DB model. If
+// neither is set, the feature stays off.
 export function getFeatureModel(feature: AiFeature): string | null {
   return process.env[ENV_MODEL[feature]] ?? null;
 }

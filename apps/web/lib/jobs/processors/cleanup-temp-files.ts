@@ -5,22 +5,14 @@ import { createLogger } from "@/lib/logging";
 
 const log = createLogger("job:cleanup-temp-files");
 
-// Boundary validation. A poisoned Redis value with ageHours <= 0
-// would make `cutoff` a future timestamp, causing every file under
-// every org's tmp/ to look "older than cutoff" and get unlinked.
-// zod-parse rejects that at the door so BullMQ's retry + failed-job
-// machinery surfaces it as an alertable failure rather than a silent
-// mass-delete. 720h (30 days) cap is a sanity bound.
+// ageHours <= 0 would put cutoff in the future and mass-delete every tmp/. zod
+// rejects it so the job fails loudly instead of silently deleting.
 const cleanupPayloadSchema = z.object({
   ageHours: z.number().finite().int().positive().max(720),
 });
 
-// Walks `${UPLOADS_DIR}/<orgId>/expenses/tmp/` for every org and
-// deletes files whose mtime is older than ageHours. Quiet on
-// missing dirs (an org that never uploaded a temp file has no tmp/).
-//
-// S3 backend: skipped — bucket lifecycle rules handle tmp expiry on
-// S3-hosted deployments. Local FS is the only target here.
+// Deletes files older than ageHours under each org's expenses/tmp/. Missing
+// dirs are quiet; S3 uses bucket lifecycle rules instead.
 export async function processCleanupTempFiles(
   rawPayload: unknown,
 ): Promise<{ deleted: number }> {

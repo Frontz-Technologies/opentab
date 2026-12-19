@@ -18,9 +18,8 @@ export interface ExpenseEditFieldErrors {
 }
 
 /**
- * The blank fields that would make the server refuse the save. The caller
- * shows each one next to its field. Lines are not checked while the saved
- * amounts are kept (`checkLines` false).
+ * Blank fields that would make the server refuse the save. Lines are not
+ * checked while the saved amounts are kept (checkLines false).
  */
 export function validateExpenseEdit(
   values: { expenseDate: string; items: LineItem[] },

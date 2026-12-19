@@ -18,11 +18,10 @@ export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type LockTarget = { expenseId: string } | { invoiceId: string };
 
 /**
- * The one lock order for a writer that holds a record and the document it is
- * linked to: the target (expense or invoice) first, then the record, and any
- * flag after both. `deleteExpense`, `deleteInvoice` and the link functions
- * take them in this order too, so no two writers wait on each other. Returns
- * null when the target or the record is not in the org.
+ * The lock order for writers holding a record and its linked target: target
+ * (expense or invoice) first, then the record, then any flag. deleteExpense,
+ * deleteInvoice and the link functions follow it, so no two writers wait on
+ * each other. Returns null when the target or record is not in the org.
  */
 export async function lockRecordAndTarget(
   tx: Tx,
@@ -90,17 +89,11 @@ async function linkedTo(
 }
 
 /**
- * Links a source row to an expense of the same org: sets the match columns
- * and, when the row has a stored file the expense does not hold yet, adds it
- * as an `original` attachment. Only a row that is still UNMATCHED is claimed:
- * returns false, and changes nothing, when the expense is not in the org or
- * the row was ignored or linked elsewhere meanwhile. A row that already is
- * linked to this expense counts as linked (a repeat). Records are only linked,
- * never submitted.
- *
- * Takes the expense lock, as does `overwriteWithSourceLines`. Every path that links a
- * record (ingest matching, drafting from a record, the flag actions) calls this
- * function inside its transaction, so none of them needs a lock of its own.
+ * Links a source row to an expense in the same org, adding the row's stored
+ * file as an `original` attachment when the expense lacks it. Claims only an
+ * UNMATCHED row (a repeat link to this expense counts as linked); false when
+ * the expense is out of org or the row was ignored or linked elsewhere. Records
+ * are only linked, never submitted. Takes the expense lock; callers need none.
  */
 export async function linkDocumentToExpense(
   tx: Tx,
@@ -168,10 +161,9 @@ export async function linkDocumentToExpense(
 }
 
 /**
- * Links a source row to an invoice of the same org. No file is attached. Like
- * the expense link it claims the row only while it is UNMATCHED. The invoice is
- * locked first; `agrees` re-checks it under the lock, and a
- * disagreement links nothing and returns `"differs"`.
+ * Links a source row to an invoice in the same org; no file attached. Claims
+ * the row only while UNMATCHED. Locks the invoice first; `agrees` re-checks it,
+ * and a disagreement links nothing and returns "differs".
  */
 export async function linkDocumentToInvoice(
   tx: Tx,
@@ -221,12 +213,10 @@ export async function linkDocumentToInvoice(
 }
 
 /**
- * Links a source row to a credit note of the same org. No file is attached.
- * Like the invoice link it locks the credit note first, lets `agrees` check
- * it again, and claims the row only while it is UNMATCHED. Returns `"lost"`,
- * changing nothing, when the credit note is not in the org or the row was
- * ignored or linked elsewhere; linking again to the same credit note is
- * `"linked"`.
+ * Links a source row to a credit note in the same org; no file attached. Locks
+ * the credit note first, `agrees` re-checks, and claims the row only while
+ * UNMATCHED. Returns "lost" when the credit note is out of org or the row was
+ * ignored or linked elsewhere; a repeat link returns "linked".
  */
 export async function linkDocumentToCreditNote(
   tx: Tx,

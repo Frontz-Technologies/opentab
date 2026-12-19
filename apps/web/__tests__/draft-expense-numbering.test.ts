@@ -3,9 +3,8 @@ import { and, eq, sql } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import { organisations, invoiceSequences } from "@opentab/db/schema";
 
-// An expense takes its number in the same transaction as its rows: a failed
-// insert, an idempotent repeat and a concurrent repeat all leave the sequence
-// where it was.
+// An expense takes its number in the same transaction as its rows, so a failed
+// or repeated insert leaves the sequence where it was.
 
 const FAIL_NAME = "FAIL-INSERT";
 
@@ -57,8 +56,8 @@ describe("draft expense numbering", () => {
       `),
     );
     // Stands in for a rival insert of the same idempotency key, landing after
-    // the loser's pre-check and before its row. Guarded from recursion by
-    // checking the rival's own number.
+    // the loser's pre-check and before its row. Checks the rival's own number so the
+    // trigger does not recurse.
     await ctx.db.execute(
       sql.raw(`
         CREATE FUNCTION rival_expense() RETURNS trigger AS $$

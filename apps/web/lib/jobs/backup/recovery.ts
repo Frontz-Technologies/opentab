@@ -139,9 +139,9 @@ async function verifyDatabase(
   if (drill && !invoice.trim())
     throw new Error("Restore drill found no invoices");
 
-  // A snapshot taken before source files existed has no inbound_document
-  // file columns, and nothing migrates a restored dump. Read sources only
-  // when the restored schema has them.
+  // Snapshots taken before source files existed lack inbound_document file
+  // columns, and nothing migrates a restored dump. Read sources only when the
+  // restored schema has them.
   const sourceColumns = await runBackupTool(
     "Checking restored source file columns",
     "psql",

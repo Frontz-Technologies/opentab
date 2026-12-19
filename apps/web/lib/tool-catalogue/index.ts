@@ -1,12 +1,7 @@
 /**
- * Tool catalogue: read-only tools that answer business questions from the
- * same queries as the report pages. Every caller (chat, MCP, dashboard
- * widgets) goes through `executeTool`, so the numbers are identical.
- *
- * Every output carries `meta` (currency, period basis, as-of time, sources,
- * last sync). Strings that come from third-party documents pass through
- * `sanitizeUntrusted`; outputs are validated against `untrustedText`, so a
- * tool that forgets fails its own tests.
+ * Read-only tools answering business questions from the report pages' queries.
+ * All callers go through executeTool, so numbers match across surfaces.
+ * Third-party strings pass through sanitizeUntrusted before output.
  */
 export type {
   ToolContext,

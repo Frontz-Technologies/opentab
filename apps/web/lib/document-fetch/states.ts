@@ -45,10 +45,8 @@ export async function getPdfStateForExpense(
 }
 
 /**
- * Puts a `failed` document back in the queue (fresh attempt count, due now).
- * A document that is already waiting (a second tab, or a double click) counts
- * as done: true, nothing changes. Any other state, an unlinked row or another
- * organisation's row changes nothing and gives false.
+ * Requeues a failed document (fresh attempt count, due now); an already waiting
+ * document counts as success. Returns false for any other state.
  */
 export async function retryPdfFetch(
   orgId: string,

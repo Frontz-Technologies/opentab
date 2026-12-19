@@ -15,12 +15,9 @@ const DEFAULT_PREFIX: Record<SequenceType, string> = {
 };
 
 /**
- * Takes the next `count` numbers of an organisation's sequence in one
- * statement, so two writers never get the same number. The sequence row is
- * created with the type's default prefix when missing, and the org's own
- * pattern or prefix is honoured. Pass the transaction of the write that
- * uses the numbers as `exec`: if it rolls back, the numbers are given back
- * with it.
+ * Claims the next `count` numbers in one statement so two writers never share a
+ * number. Pass the write's transaction as `exec` so a rollback returns the
+ * numbers with it.
  */
 export async function nextSequenceNumbers(
   exec: Db | Transaction,

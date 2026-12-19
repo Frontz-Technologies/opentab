@@ -16,15 +16,10 @@ const log = createLogger("ai-threads");
 const ATTEMPTS = 5;
 
 /**
- * Builds the callback for `toUIMessageStream({ onEnd })`. It runs for every
- * ending (finished, failed, stopped) and never throws: a failed save is
- * logged, and the reply the user already saw is not affected.
- *
- * It writes only this turn's reply, into the thread as it is at that moment,
- * so a second tab's messages are kept. A thread deleted meanwhile stays
- * deleted. The caps never apply here: a reply to an accepted message is
- * always stored, shortened only when it passes the far higher hard limit.
- *
+ * onEnd callback for toUIMessageStream; runs on every ending and never throws
+ * (save failures are logged). Writes only this turn's reply, so a second tab's
+ * messages stay. Always stored, shortened only past the hard limit. A deleted
+ * thread stays deleted.
  * @param afterId id of the message this turn answers
  */
 export function saveOnEnd(

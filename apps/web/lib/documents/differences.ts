@@ -9,10 +9,9 @@ const differsBy = (a: string, b: string, tolerance: number) =>
   Math.abs(Number(a) - Number(b)) >= tolerance;
 
 /**
- * Compares the document already in OpenTab (`ours`) with the arriving one
- * (`theirs`). One entry per field that differs, in the order amount, vat,
- * currency, date, number, party. A field one side does not state is not a
- * difference, except the date, number and party, which are shown as missing.
+ * Ours is the document in OpenTab, theirs the arriving one. Order: amount, vat,
+ * currency, date, number, party. Unstated fields are not differences, except
+ * date, number and party.
  */
 export function diffIdentities(
   ours: DocumentIdentity,

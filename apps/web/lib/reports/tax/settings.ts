@@ -13,9 +13,8 @@ export const taxSettingsSchema = z.object({
 });
 
 /**
- * Reads the stored value. Anything malformed (not an object, wrong types, a
- * key out of range) reads as "not set" for that key, never as an error, so a
- * bad row cannot break a page. Unknown keys are dropped.
+ * Malformed values (wrong type, out-of-range key) read as "not set", never as
+ * an error, so a bad row cannot break a page. Unknown keys are dropped.
  */
 export function parseTaxSettings(value: unknown): OrgTaxSettings {
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};
@@ -28,9 +27,8 @@ export function parseTaxSettings(value: unknown): OrgTaxSettings {
 }
 
 /**
- * SQL value for `organisation.tax_settings` that keeps every stored key and
- * changes only the ones in `patch` (a `null` removes a key). It runs inside
- * the UPDATE, so two saves at once cannot drop each other's keys.
+ * Merges into the stored value inside the UPDATE, so concurrent saves cannot
+ * drop each other's keys. A null patch value removes that key.
  */
 export function mergedTaxSettings(
   patch: Record<string, string | number | boolean | null>,

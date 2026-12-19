@@ -24,9 +24,8 @@ const SOURCE_FALLBACK_KEY = {
 } as const;
 
 /**
- * Frame every result card shares: title, period, basis, the figures
- * (children), then the source count and the last sync. Which cards exist
- * is decided in `index.tsx`; a card only fills in the figures.
+ * Shared frame for result cards: title, period, basis, figures, source count
+ * and last sync; index.tsx decides which cards exist.
  */
 export function CardShell({
   title,

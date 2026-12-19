@@ -4,9 +4,8 @@ import { createMcpPost, getMcpConfig, isMcpEnabled } from "@/lib/mcp";
 let post: ReturnType<typeof createMcpPost> | undefined;
 
 /**
- * MCP endpoint (read-only tools). Off unless FEATURE_MCP is on: 404 then, for
- * every method, as if the route did not exist. On, only POST is served; the
- * other methods answer 405.
+ * MCP endpoint (read-only tools). Off unless FEATURE_MCP is on: 404. On, only
+ * POST is served; other methods return 405.
  */
 export async function POST(request: Request): Promise<Response> {
   if (!isMcpEnabled()) return new Response(null, { status: 404 });

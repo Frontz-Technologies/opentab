@@ -44,9 +44,8 @@ function isConnectionLost(err: unknown): boolean {
 }
 
 /**
- * Ends the run in the middle of a mail when no more files may be stored. The
- * files this mail already stored count first, so the run's limit holds; they
- * come back as known when the mail is read again.
+ * Stops the run mid-mail when no more files may be stored. Files already stored
+ * from this mail count first, so the run's limit holds.
  */
 async function ensureRoom(
   mayStage: (storedFromThisMail: number) => Promise<boolean>,
@@ -64,16 +63,10 @@ async function ensureRoom(
 }
 
 /**
- * Takes one mail through the checks and into storage. Each attachment goes
- * through size, real file type and duplicate checks, is kept as an unread
- * file, and a read job is queued for it. Nothing is read, opened or trusted
- * from the mail beyond the bytes of the chosen files: the body, subject and
- * sender are never looked at. Safe to run again for the same mail: bytes the
- * organisation already holds come back as `duplicate`.
- *
- * Downloads are one at a time, and each stream is read to its end or
- * destroyed before the next starts. `tally` receives counts and reasons only.
- * It throws when storing fails, so the mail is tried again next run.
+ * Takes one mail through the checks and into storage. Never reads, opens or
+ * trusts the body, subject or sender. Safe to re-run: held bytes come back as
+ * `duplicate`. Throws when storing fails, so the mail retries next run.
+ * Downloads run one at a time; each stream is read to its end or destroyed.
  */
 export function createMessageHandler(
   orgId: string,
@@ -154,9 +147,9 @@ export function createMessageHandler(
             mailDate: day,
           })
           .catch((err: unknown) => {
-            // Input the store or the database refuses is the mail's fault and
-            // counts against it. Anything else (storage, connection) is ours
-            // and counts for nothing.
+            // Refusals from the store or database are the mail's fault and
+            // count against it; storage and connection faults are ours and
+            // count for nothing.
             if (err instanceof ZodError || isDatabaseDataFault(err)) {
               // Kept, so a mail given up later can be listed by this name.
               rememberRefusedFile(err, fileName);

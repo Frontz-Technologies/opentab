@@ -54,11 +54,9 @@ export async function getStagedSource(orgId: string, id: string) {
 }
 
 /**
- * Records how far reading got. Changes only an unread open row, so a late or
- * repeated job cannot undo a finished one. With `from`, it also changes only
- * a row that is in one of those states: a late `failed` must not overwrite
- * `incomplete`. A row with no state counts as `pending`. False when it
- * changed nothing.
+ * Sets read progress on an unread open row only, so late jobs cannot undo it.
+ * With `from`, only matching rows change; no state counts as `pending`. Returns
+ * false when it changed nothing.
  */
 export async function setReadState(
   orgId: string,
@@ -85,9 +83,9 @@ export async function setReadState(
 }
 
 /**
- * Closes an unread row without an expense. The file stays. Only a row still
- * waiting to be read: a file the user imported anyway (state `incomplete`)
- * is never closed again by a read that began before the import.
+ * Closes an unread row without an expense; the file stays. Only rows still
+ * waiting: a read begun before the import must not close a row the user
+ * imported anyway (`incomplete`).
  */
 export async function ignoreStagedSource(
   orgId: string,
@@ -112,9 +110,9 @@ export async function ignoreStagedSource(
 }
 
 /**
- * "Import anyway": a file judged not an invoice goes back to the open rows as
- * unreadable, with no second model call. The guard makes a double click do it
- * once; it is false for any other row, and for another organisation's id.
+ * "Import anyway": marks a file judged not an invoice unreadable, with no
+ * second model call. The guard makes a double click act once; false for other
+ * rows and orgs.
  */
 export async function importNotInvoice(
   orgId: string,
@@ -167,11 +165,9 @@ export async function listNotInvoiceSources(orgId: string, limit = 20) {
 }
 
 /**
- * Ids of stored, unread mailbox files that have waited since before `before`
- * with no reading under way: still `pending` (the job was lost), or waiting
- * for AI. A `stopped` file (mailbox was off) is listed at once: the caller asks
- * only while the mailbox is on. The caller queues them again. Oldest first,
- * at most `limit`.
+ * Ids of stored unread mailbox files idle since before `before`, oldest first,
+ * at most `limit`; the caller queues them. `stopped` files are listed at once:
+ * the caller asks only while the mailbox is on.
  */
 export async function listWaitingSources(
   orgId: string,
@@ -235,11 +231,10 @@ const unsettled = (orgId: string, before: Date) =>
   );
 
 /**
- * Takes the files that were read, saved with an amount, but never linked or
- * drafted (settling failed): marks one more try and the time, and returns the
- * ids for the caller to queue. Rows tried within `before`, or already tried
- * `MAX_SETTLE_TRIES` times, are left alone; they stay open rows the user sees.
- * The update repeats the guards, so two sweeps cannot take the same row.
+ * Takes read, saved files never linked or drafted: marks a try and returns the
+ * ids for the caller to queue. Rows tried within `before` or
+ * `MAX_SETTLE_TRIES` times stay open. The update
+ * repeats the guards, so two sweeps cannot take the same row.
  */
 export async function claimUnsettledSources(
   orgId: string,

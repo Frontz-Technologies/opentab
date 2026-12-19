@@ -18,13 +18,8 @@ export interface FxRatesAgainstBaseLookup {
 }
 
 /**
- * Contract for an FX-rate provider. The orchestrator queries `getRate` for
- * single-pair lookups; the prewarm cron uses `getRatesAgainstBase` to pull
- * a whole day's rates against EUR in one call.
- *
- * Implementations live in `apps/web/lib/fx/providers/` and are wired into
- * the runtime via `apps/web/lib/fx/registry.ts`. v1 hard-codes the
- * `FrankfurterProvider`; v2 will read from settings.
+ * Contract for an FX-rate provider; implementations live in providers/ and are
+ * wired into the runtime via registry.ts.
  */
 export interface FxProvider {
   readonly id: string;

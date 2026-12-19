@@ -1,16 +1,8 @@
 /**
- * Mailbox module: one read-only IMAP account per organisation, for receiving
- * invoices and receipts by mail.
- *
- * Public surface: provider presets, saving the account (password encrypted,
- * never returned), a safe connection test, and a poll that hands over new
- * messages by UID. Internal to the module: the connection, endpoint and
- * address checks, error mapping and the cursor rules.
- *
- * The mail host is user input. It is resolved once, every answer must be a
- * public address (private ones only with `ALLOW_PRIVATE_MAILBOX_HOSTS=true`),
- * and the connection goes to that address with certificate checks on. A
- * server with a private CA is trusted through `NODE_EXTRA_CA_CERTS`.
+ * Read-only IMAP account per organisation, for invoices and receipts. Mail host
+ * is user input: resolved once, must be a public address unless
+ * ALLOW_PRIVATE_MAILBOX_HOSTS=true; connect by that address, cert checks on.
+ * Private CA: trust via NODE_EXTRA_CA_CERTS.
  *
  * @example
  *   import { testMailboxConnection, pollMailbox } from "@/lib/mailbox";

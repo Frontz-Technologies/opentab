@@ -11,12 +11,8 @@ import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import { organisations, contacts } from "@opentab/db/schema";
 
-// Cross-org isolation for the contacts table. All read/write call
-// sites against `contact` pair `eq(contacts.id, …)` AND
-// `eq(contacts.orgId, session.org.id)` on their WHERE. These tests
-// freeze that contract for `updateContact` and `deleteContact` so a
-// future regression that drops the orgId clause would surface here,
-// not in production.
+// Freezes the contacts isolation contract: every contact read/write filters on
+// both id and orgId.
 
 const { dbHolder, getSessionMock } = vi.hoisted(() => ({
   dbHolder: {
@@ -132,9 +128,8 @@ describe("contacts actions — cross-org isolation", () => {
     fd.set("notes", "leaked");
 
     const result = await updateContact(orgBContact.id, fd);
-    // The action returns success=true for the no-op (UPDATE matched
-    // zero rows because the orgId clause filtered Org B's row out).
-    // What matters is the row in DB stayed untouched.
+    // Cross-org write is a no-op: the UPDATE matches zero rows, so success
+    // stays true.
     expect(result.success).toBe(true);
 
     const [row] = await dbHolder.current

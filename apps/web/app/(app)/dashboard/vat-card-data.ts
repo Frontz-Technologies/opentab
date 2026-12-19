@@ -11,16 +11,14 @@ type VatPosition = {
 };
 
 /**
- * The parts of a period the card texts choose from. The month is named in the
- * user's language: inside a sentence ("de diciembre", Greek genitive) and at
- * the start of one (capitalised).
+ * Period parts for the card texts. The month name has a sentence form (Greek
+ * genitive) and a capitalised one.
  */
 function periodParts(start: string, net: number, locale: string) {
   const date = new Date(`${start}T00:00:00Z`);
   const month = Number(start.slice(5, 7));
-  // The month name alone can come out in the sentence form (Greek genitive),
-  // so the nominative is read from a month-and-year date and the sentence form
-  // from a day-and-month one.
+  // A bare month can come out in the sentence form (Greek genitive), so the
+  // nominative comes from a month-and-year date.
   const monthOf = (options: Intl.DateTimeFormatOptions) =>
     new Intl.DateTimeFormat(locale, { ...options, timeZone: "UTC" })
       .formatToParts(date)
@@ -38,11 +36,8 @@ function periodParts(start: string, net: number, locale: string) {
 }
 
 /**
- * Both amounts of the dashboard's VAT card come from the `get_vat_position`
- * tool, the same call the chat makes, so the card, the VAT report and the
- * chat cannot disagree. Nothing runs for an organisation that is not
- * registered or has no VAT report. Any failure gives null: the card is left
- * out and the dashboard still loads.
+ * VAT card figures from the same get_vat_position call the chat makes, so they
+ * cannot disagree. Null when not registered, no report, or on error.
  */
 export async function loadVatCardData(
   ctx: ToolContext,

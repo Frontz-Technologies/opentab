@@ -1,7 +1,6 @@
 /**
- * Sequences module: how documents get their numbers. Depends only on
- * `@opentab/db`, so any module may import it without creating a cycle.
- * The formatters are pure and safe in client components.
+ * Document numbering. Depends only on @opentab/db, so imports never cycle.
+ * Formatters are pure and safe in client components.
  */
 export {
   formatInvoiceNumber,

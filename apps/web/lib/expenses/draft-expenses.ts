@@ -44,14 +44,8 @@ const draftExpenseItemSchema = z.object({
   taxAmount: moneyString.optional(),
 });
 
-// Derived from the action-layer `createExpenseSchema` so a future field
-// added there can't silently get stripped by this helper's `.parse()`.
-// Two fields are deliberately overridden:
-// - `categoryId`: optional here. Form callers pass it through the action
-//   schema (which requires it); non-form callers like the AI tool may
-//   omit it for early drafts.
-// - `items`: uses `draftExpenseItemSchema`, which defaults `sortOrder` to
-//   0 instead of requiring it (the form supplies sortOrder explicitly).
+// Extends createExpenseSchema so new fields aren't stripped by .parse().
+// categoryId optional for non-form callers; items default sortOrder to 0.
 export const createDraftExpenseInputSchema = createExpenseSchema.extend({
   categoryId: z.string().uuid().optional().or(z.literal("")),
   items: z.array(draftExpenseItemSchema).min(1),
@@ -153,13 +147,8 @@ export async function prepareDraftExpense(
         .limit(1)
     : [];
 
-  // Validate categoryId belongs to the session org BEFORE the insert.
-  // Contact is already same-org-scoped above, so its FK is verified
-  // by the SELECT pattern. The schema accepts any UUID for
-  // categoryId — without this check a cross-org id would hit the FK
-  // constraint at write time (which throws an opaque DB error and
-  // leaves no audit trail) or, worse, silently succeed if the row
-  // exists.
+  // Schema accepts any UUID; check org membership before insert so a cross-org
+  // id fails here, not as an opaque FK error.
   if (data.categoryId) {
     await assertExpenseCategoryInOrg(db, data.categoryId, orgId);
   }
@@ -169,11 +158,8 @@ export async function prepareDraftExpense(
   const resolvedCurrency =
     data.currencyCode || contact?.defaultCurrency || "EUR";
 
-  // Snapshot the FX rate at save time so historical reports stay
-  // stable even if ECB later revises a published rate. When the
-  // expense currency matches the org default currency, getFxRate's
-  // identity branch returns 1 — kept explicit so the fallthrough is
-  // obvious to future readers.
+  // Snapshot the FX rate at save time so historical reports stay stable if ECB
+  // revises a published rate.
   const [org] = await db
     .select({ defaultCurrency: organisations.defaultCurrency })
     .from(organisations)
@@ -208,10 +194,9 @@ export async function prepareDraftExpense(
 type Executor = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 /**
- * Inserts the expense and its items on `exec`, a transaction so that the
- * number, the expense and its items land together. The insert runs first with
- * a placeholder number; a repeat under an idempotency key returns the
- * existing expense; `created` says which.
+ * Inserts the expense and items in one transaction, with a placeholder number.
+ * A repeat under an idempotency key returns the existing expense; `created`
+ * says which.
  */
 export async function insertDraftExpense(
   exec: Executor,
@@ -237,9 +222,8 @@ export async function insertDraftExpense(
       taxAmount: totals.taxAmount,
       total: totals.total,
       supplierInvoiceNumber: data.supplierInvoiceNumber || null,
-      // Empty string is treated as "fall through to contact lookup",
-      // not "force NULL". Callers that want to clear a contact-derived
-      // name explicitly should pass " " or call updateExpense.
+      // Empty string falls through to contact lookup, not NULL; pass " " to
+      // clear a contact-derived name.
       contactName: data.contactName || prepared.contactDisplayName || null,
       contactVatNumber:
         data.contactVatNumber || prepared.contactVatNumber || null,
@@ -312,9 +296,8 @@ export interface PreparedLineReplacement {
 }
 
 /**
- * Validates `items` as exclusive-tax draft lines and computes their lines and
- * the sums they produce, as 2-decimal strings. Pure — no database access; the caller decides what
- * to do with the totals.
+ * Validates items as exclusive-tax draft lines and returns their lines and sums
+ * as 2-decimal strings. Pure: no database access.
  */
 export function prepareLineReplacement(
   items: z.input<typeof draftExpenseItemSchema>[],
@@ -325,10 +308,9 @@ export function prepareLineReplacement(
 }
 
 /**
- * Replaces the lines of an existing expense with `items`, computed as for a
- * new exclusive-tax draft, and sets its subtotal and VAT to match. The total
- * never changes: when the lines do not add up to `expectedTotal` it returns
- * false and changes nothing. The caller holds the expense lock.
+ * Replaces an expense's lines and recomputes subtotal and VAT. Returns false
+ * and changes nothing when the lines don't add up to expectedTotal. The caller
+ * holds the expense lock.
  */
 export async function replaceExpenseLines(
   tx: Pick<typeof db, "select" | "insert" | "update" | "delete">,
@@ -347,14 +329,11 @@ export async function replaceExpenseLines(
 }
 
 /**
- * Writes the lines and totals of a `prepared` replacement onto the expense:
- * the old lines go, the prepared ones land, and subtotal and VAT match them.
- * Unless `setTotal`, the total never changes: when the prepared total does
- * not add up to `expectedTotal` it returns false and changes nothing. With
- * `credit` every amount is written negated and `expectedTotal` is the
- * negative total; with `setTotal` the expense total becomes `expectedTotal`.
- * It returns false, touching no lines, when the expense is not in `orgId`.
- * The caller holds the expense lock.
+ * Writes a prepared replacement onto the expense. Returns false, touching
+ * nothing, if the expense is not in orgId or (unless `setTotal`) the total
+ * misses expectedTotal. `credit` negates amounts and expectedTotal is then
+ * negative; `setTotal` makes the total expectedTotal. Caller holds the expense
+ * lock.
  */
 export async function writePreparedLineReplacement(
   tx: Pick<typeof db, "select" | "insert" | "update" | "delete">,

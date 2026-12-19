@@ -28,23 +28,11 @@ const REFRESH_TOKEN_SECONDS = 14 * 24 * 60 * 60;
 const CODE_SECONDS = 300;
 
 /**
- * Better Auth options that turn the app into the OAuth server for the MCP
- * endpoint. Only called when the feature flag is on.
- *
- * - Client identity is a Client ID Metadata Document: no registration
- *   endpoint, nothing stored until a user consents. The document is fetched
- *   with the library's own transport (public addresses only, address pinned,
- *   no redirects).
- * - Tokens are signed JWTs with the MCP resource as audience. They live ten
- *   minutes; the route re-checks consent and membership on every call.
- * - `/token` of the jwt plugin is off, so a session cannot be turned into
- *   something the MCP route would accept.
- * - Refresh tokens rotate and may not be reused (interval 0).
- * - Only roles that may connect an app can start or answer an authorize
- *   request. The consent page shows the same refusal, but the check that
- *   counts is `checkAccess` on every call; this hook only stops the common
- *   paths early. (A sign-in that continues a stored request does not pass
- *   through it, and gets a code that `checkAccess` then refuses.)
+ * Tokens are JWTs with the MCP resource as audience, ten minutes; the route
+ * re-checks consent and membership on every call. jwt `/token` is off so a
+ * session cannot become an MCP token; refresh tokens rotate, no reuse; metadata
+ * fetch pins the address, no redirects. checkAccess is the real gate: a sign-in
+ * resuming a stored request skips the role hook.
  */
 export function buildMcpAuthOptions(
   config: McpConfig,
@@ -111,9 +99,8 @@ export function buildMcpAuthOptions(
 }
 
 /**
- * What `auth-server.ts` spreads into its options: nothing while the flag is
- * off (no plugin is registered), the full set when on. A bad public URL
- * switches the feature off with a log line, so sign-in keeps working.
+ * Returns no plugins while the flag is off; the full set when on. A bad public
+ * URL disables the feature with a log line so sign-in works.
  */
 export function mcpAuthOptions(
   env: Record<string, string | undefined> = process.env,

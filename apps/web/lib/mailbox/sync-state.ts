@@ -80,10 +80,10 @@ export async function clearSyncError(
 }
 
 /**
- * Moves the cursor only if it still holds what this run last saw. A false
- * answer means another run moved it, a reset cleared it, or the account is
- * gone: the caller must stop, never write again. This is what keeps two runs
- * of one mailbox from rewinding each other.
+ * Moves the cursor only if it still holds what this run last saw; false means
+ * another run moved it, a reset cleared it, or the account is gone. The caller
+ * must stop and never write again. This keeps two runs of one mailbox from
+ * rewinding each other.
  */
 export async function swapCursor(
   orgId: string,

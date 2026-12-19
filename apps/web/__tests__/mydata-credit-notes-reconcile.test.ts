@@ -27,9 +27,8 @@ import {
   type InvoiceSpec,
 } from "./helpers/mydata-sync-fixtures";
 
-// #739: a supplier credit note and the negative expense it belongs to are one
-// document, whichever arrives first. Amounts are compared unsigned, against
-// negative expenses only. No test here calls the tax authority.
+// A credit note and its negative expense are one document, whichever arrives
+// first. Amounts compare unsigned, against negative expenses only.
 
 const { dbHolder, m } = vi.hoisted(() => ({
   dbHolder: {
@@ -111,9 +110,9 @@ const sourceRows = () =>
 const flagRows = () =>
   db().select().from(documentFlags).where(eq(documentFlags.orgId, orgId));
 /**
- * "Not a duplicate" only exists on a possible_duplicate card, and a credit note
- * of other values is now an amount_mismatch: turn the card into the one a
- * review that cannot tell raises (`no_tax_id`).
+ * "Not a duplicate" only exists on a possible_duplicate card; a credit note of
+ * other values is an amount_mismatch. Turn the card into a possible_duplicate
+ * with reason no_tax_id.
  */
 async function asDuplicate(flagId: string) {
   await db()

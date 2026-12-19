@@ -20,10 +20,9 @@ const MAX_TRIES = 3;
 export type SetStartDateResult = { ok: true } | { ok: false; reason: string };
 
 /**
- * Rewrites the cursor of every direction with `change`, bumping the revision
- * so a run in progress stops without writing. Throws `no_credentials` when the
- * organisation has no active myDATA credentials, as the cursor belongs to a
- * credential.
+ * Rewrites each direction's cursor with `change`, bumping the revision so a run
+ * in progress stops without writing. Throws `no_credentials` when the
+ * organisation has no active myDATA credentials.
  */
 async function updateCursors(
   orgId: string,
@@ -51,9 +50,8 @@ async function updateCursors(
 }
 
 /**
- * Sets the first issue date the sync keeps, for every direction. Moving it
- * earlier rescans from the start (the baseline goes back to zero); moving it
- * later only changes the local filter.
+ * Sets the earliest issue date the sync keeps, for every direction. Earlier
+ * resets the baseline to zero and rescans; later only filters.
  */
 export async function setStartDate(
   orgId: string,

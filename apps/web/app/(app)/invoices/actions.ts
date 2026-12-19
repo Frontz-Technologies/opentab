@@ -86,11 +86,8 @@ export async function createInvoice(formData: FormData) {
   const { invoice } = await createDraftInvoice(session.org.id, parsed.data);
 
   const publish = formData.get("publish") === "true";
-  // If publish flag is set, immediately transition to PUBLISHED and
-  // assign the invoice number — drafts hold no number. Wrapped in a
-  // transaction: if the number-assign throws, the status flip is
-  // rolled back so the invoice never appears as PUBLISHED with
-  // `invoice_number = null`.
+  // Publishing assigns the number in the same transaction as the status flip,
+  // so a failure cannot leave PUBLISHED with invoice_number = null.
   let assignedNumber: string | null = null;
   if (publish) {
     assignedNumber = await db.transaction(async (tx) => {
@@ -204,11 +201,8 @@ export async function updateInvoice(id: string, formData: FormData) {
   const data = parsed.data;
   const usesInclusiveTax = data.usesInclusiveTax;
 
-  // Validate contactId + every line-item productId belong to the
-  // session org BEFORE the UPDATE. The Zod schema accepts any UUID;
-  // without this guard a cross-org id either trips the FK constraint
-  // (opaque error) or — for productId, which is nullable — silently
-  // links the line to another org's product.
+  // Zod accepts any UUID; verify contactId and productIds against orgId first,
+  // or a cross-org productId silently links to another org's product.
   try {
     await assertContactInOrg(db, data.contactId, orgId);
     const productIds = data.items
@@ -234,9 +228,8 @@ export async function updateInvoice(id: string, formData: FormData) {
     usesInclusiveTax,
   );
 
-  // Refresh the FX snapshot only when currency or issue date changed
-  // since the previous version. Otherwise keep the original rate so
-  // historical reports stay deterministic for unrelated edits.
+  // Refresh the FX snapshot only when currency or issue date changed; other
+  // edits keep the original rate so historical reports stay deterministic.
   let nextExchangeRate = existing.exchangeRate;
   const currencyChanged = data.currencyCode !== existing.currencyCode;
   const dateChanged = data.issueDate !== existing.issueDate;
@@ -277,9 +270,8 @@ export async function updateInvoice(id: string, formData: FormData) {
     })
     .where(and(eq(invoices.id, id), eq(invoices.orgId, session.org.id)));
 
-  // Replace all line items. invoiceId is session-verified by the L141
-  // pre-check (eq(orgId, session.org.id)); invoice_item has no orgId
-  // column so the scope flows through the parent.
+  // invoice_item has no orgId column; scope flows through the parent, verified
+  // by the org check above.
   await db.delete(invoiceItems).where(eq(invoiceItems.invoiceId, id));
 
   for (const item of data.items) {
@@ -360,11 +352,8 @@ export async function sendInvoice(id: string) {
     };
   }
 
-  // Status flip + number assignment run in a single transaction. If
-  // the helper throws, the SENT transition is rolled back so the
-  // invoice never appears as SENT with `invoice_number = null`. The
-  // helper is idempotent — no-op if the number is already set (e.g.
-  // already published before send).
+  // One transaction keeps the SENT flip and number assignment atomic. The
+  // helper is idempotent: no-op when the number is already set.
   await db.transaction(async (tx) => {
     await tx
       .update(invoices)
@@ -453,9 +442,8 @@ export async function publishInvoice(id: string) {
     return { success: false, error: "Only draft invoices can be published" };
   }
 
-  // Status flip + number assignment run in a single transaction. If
-  // the helper throws, the PUBLISHED transition is rolled back so the
-  // invoice never appears as PUBLISHED with `invoice_number = null`.
+  // One transaction keeps the PUBLISHED flip and number assignment atomic, so a
+  // failure cannot leave invoice_number = null.
   await db.transaction(async (tx) => {
     await tx
       .update(invoices)
@@ -626,13 +614,9 @@ export async function deleteInvoice(id: string) {
     return { success: false, error: "Only draft invoices can be deleted" };
   }
 
-  // App-layer cascade in a single transaction. Without the
-  // transaction, an invoice-delete failure after a successful
-  // activities-delete would leave the invoice live but its audit
-  // history gone. The transaction either commits both or rolls back
-  // both. The tombstone `recordActivity` call below stays best-effort
-  // outside the transaction — it shouldn't gate the user's delete on
-  // the audit table being healthy.
+  // Both deletes share one transaction, so a failed invoice delete cannot leave
+  // the invoice live with its audit history gone. The tombstone recordActivity
+  // below stays best-effort, outside it.
   const deleted = await db.transaction(async (tx) => {
     // Lock the invoice, then the source rows linked to it: the order of a link.
     // The status is checked again under the lock.
@@ -662,11 +646,8 @@ export async function deleteInvoice(id: string) {
 
   log.info("invoice deleted", { orgId, invoiceId: id });
 
-  // Note: we record the deletion AFTER the row is gone. The activity
-  // is still meaningful — it tells the audit reader "the invoice was
-  // deleted", with the snapshotted status in the payload — but it
-  // will become orphaned the next time someone deletes activities for
-  // this invoiceId. That's acceptable for a deleted draft.
+  // Recorded after the row is gone, so the next per-invoiceId activity delete
+  // orphans it; acceptable for a deleted draft.
   await recordActivity({
     orgId,
     entityType: ENTITY_TYPE.INVOICE,

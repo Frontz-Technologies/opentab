@@ -11,9 +11,8 @@ import { labelOrFallback } from "./labels";
 const SHOWN_ROWS = 10;
 
 /**
- * The card for every tool without a chart: headline figures, a short list of
- * rows, caveats, sources and the last sync. What it shows comes from the
- * tool's view in `generic-views.ts`; it has no per-tool code.
+ * Card for tools without a chart: figures, rows, caveats, sources, sync.
+ * Content comes from the tool's view in generic-views.ts; no per-tool code.
  */
 export function GenericToolCard({ data }: { data: GenericData }) {
   const t = useTranslations("ai.tool.card");

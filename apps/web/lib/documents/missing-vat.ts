@@ -10,10 +10,8 @@ import type { Tx } from "./link";
 import { allItemsZeroRate } from "./vat-rule";
 
 /**
- * What a fill of one record would write, prepared before the link: the total
- * and VAT it puts on the expense, and the writer that puts them down. `apply`
- * runs the fill's own rules — lock, eligibility, currency, expected total —
- * inside the transaction of the link, and says whether it wrote.
+ * What a fill would write for one record, prepared before the link: total, VAT,
+ * and the writer that puts them down.
  */
 export interface PreparedVatFill {
   total: string;
@@ -42,11 +40,10 @@ export function prepareSlot(
 }
 
 /**
- * Runs inside the transaction that links a record to an expense, after the
- * link, with the expense locked. A source that knows the document's own VAT
- * lines uses it to fill in what a draft from another source left out. A
- * source that can say what its fill would write before the link carries a
- * `prepare` for a screening that must know first.
+ * Runs after the link, inside its transaction, with the expense locked.
+ * A source that knows the document's VAT lines fills what another source's
+ * draft left out; `apply` says whether it wrote. `prepare` says what it would
+ * write before the link.
  */
 export type AfterLink = ((
   tx: Tx,
@@ -84,9 +81,8 @@ export async function canFillMissingVat(
 }
 
 /**
- * Locks the expense and returns it when `canFillMissingVat` holds. Null when
- * the expense is not in the org or is anything else; the lock then stays until
- * the end of the transaction, as it does for a link.
+ * Locks the expense and returns it when `canFillMissingVat` holds; null
+ * otherwise. The lock stays until the transaction ends.
  */
 export async function lockExpenseWithMissingVat(
   tx: Tx,

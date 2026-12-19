@@ -15,11 +15,8 @@ export const ENTITY_TYPE = {
 
 export type EntityType = (typeof ENTITY_TYPE)[keyof typeof ENTITY_TYPE];
 
-// Closed string union of every audit event v1 emits. Keep strict so a
-// typo at a writer call site is a compile error rather than an empty
-// row in the CSV. Naming convention: `<entity>.<verb>` (invoice.*) or
-// `<plugin>.<verb>` (mydata.*) — the entity prefix lets us filter the
-// CSV at a glance even when the table widens to other entities.
+// Closed union of audit events v1 emits; strict so a writer typo fails to
+// compile. Names follow `<entity>.<verb>` (invoice.*, mydata.*).
 export const ACTIVITY_TYPE = {
   INVOICE_CREATED: "invoice.created",
   INVOICE_UPDATED: "invoice.updated",

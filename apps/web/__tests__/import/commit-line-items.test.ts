@@ -10,12 +10,8 @@ import {
   creditNoteItems,
 } from "@opentab/db/schema";
 
-// End-to-end import commit regression. Asserting on the descriptor +
-// grouping helper in isolation is not enough: invoices and credit-notes
-// imports can land header-only with line items silently dropped via
-// the idempotency dedup. This test commits a 2-line CSV through the
-// real commitImport pipeline (mocked session/db) and asserts BOTH the
-// header table AND the items table get rows.
+// Guards against header-only imports: line items silently dropped by
+// idempotency dedup. Commits a 2-line CSV through the real pipeline.
 
 const { dbHolder, getSessionMock, fakeFileBuffer } = vi.hoisted(() => ({
   dbHolder: {
@@ -42,10 +38,8 @@ vi.mock("@/lib/activities/record", () => ({
 }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
-// After Task 3 the commit action reads the raw CSV from storage. Stub
-// the storage layer with a per-test buffer set by `commitFromRows()`
-// below, so the existing row-shape tests don't have to round-trip
-// through a real upload.
+// Commit reads the raw CSV from storage; stub it with a per-test buffer so
+// row-shape tests skip a real upload.
 vi.mock("@/lib/expenses/file-storage", () => ({
   getImportTempFile: async () => fakeFileBuffer.current,
   deleteTempFile: async () => undefined,
@@ -161,9 +155,8 @@ describe("commitImport line-item insertion", () => {
     );
 
     expect(result).toMatchObject({ success: true });
-    // Multi-row dedup means runner inserts 1 header (the second row's
-    // idempotency hash collides on invoiceNumber). The post-pass then
-    // inserts 2 items keyed on that header.
+    // The second row's idempotency hash collides on invoiceNumber, so dedup
+    // inserts 1 header; the post-pass then inserts 2 items keyed on it.
     const headers = await dbHolder.current
       .select()
       .from(invoices)

@@ -10,9 +10,7 @@ import { NumberingForm } from "./numbering-form";
 export default async function NumberingSettingsPage() {
   const session = await getSession();
   if (!session) redirect("/login");
-  // Read-side disclosure parity with settings/integrations/* pages —
-  // the form reveals the configured pattern, which non-admins do not
-  // need (and cannot change anyway after the action gate).
+  // The form reveals the configured pattern; non-admins need not see it.
   if (session.role !== "owner" && session.role !== "admin") {
     redirect("/dashboard");
   }
@@ -30,9 +28,8 @@ export default async function NumberingSettingsPage() {
       ),
     );
 
-  // Fall back to defaults when the org has never created an invoice
-  // (no sequence row yet). All values match the schema defaults so
-  // the form preview matches what generation would actually produce.
+  // No sequence row yet for a fresh org. Defaults mirror schema so the preview
+  // matches generated numbers.
   const initial = {
     prefix: seq?.prefix ?? "INV-",
     digitCount: seq?.digitCount ?? 4,

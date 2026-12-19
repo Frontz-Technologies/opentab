@@ -3,11 +3,10 @@ import { executeTool } from "../run";
 import { ToolError, type CatalogueTool, type ToolContext } from "../types";
 
 /**
- * Registers catalogue tools on an MCP server. The context is closed over, so
- * a caller never sends an organisation, user or role. Throws at once for a
- * tool that is not marked read-only: nothing that could change data may be
- * served over MCP. A failing call returns `isError` with the catalogue's own
- * message (no SQL, ids or stack) and touches no other call.
+ * Registers catalogue tools on an MCP server; ctx is closed over, so callers
+ * never pass an organisation, user or role. Throws for tools not marked
+ * read-only: nothing changing data is served. A failing call returns isError
+ * with the catalogue's message, no SQL or ids.
  */
 export function registerCatalogueTools(
   server: McpServer,

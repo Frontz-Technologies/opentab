@@ -8,11 +8,8 @@ import {
   quoteItems,
 } from "@opentab/db/schema";
 
-// updateQuote and createQuote write a header plus N item rows. They
-// must do it in one transaction, so a failing item insert leaves the
-// database exactly as it was. The failure is injected with a trigger
-// that rejects any item named FAIL_NAME, so the second insert throws
-// regardless of how the action issues its queries.
+// Header + item inserts must be one transaction, so a failed item leaves the
+// database untouched. The trigger rejects items named FAIL_NAME.
 
 const FAIL_NAME = "FAIL-INSERT";
 

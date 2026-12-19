@@ -69,11 +69,10 @@ export async function inOneTransaction<T>(
 }
 
 /**
- * The step before a link of a stored row to an expense (not the flag actions,
- * invoice links or the myDATA builder): takes the row while it is still
- * unmatched (and unflagged, unless the flag is closed here), and closes the
- * flag. False means someone else got there first, or the flag was settled
- * elsewhere: the caller must change nothing more.
+ * The step before linking a stored row to an expense: takes the row while it
+ * is still unmatched (and unflagged, unless this closes the flag) and closes
+ * the flag. False means another caller won or the flag settled elsewhere; the
+ * caller must change nothing more.
  */
 export async function claimRow(
   tx: Tx,
@@ -192,12 +191,10 @@ export async function claimAndFill(
 }
 
 /**
- * Claims the row, inserts the planned expense under `key` and links the two,
- * in the caller's `tx`. The expense the key already holds, or else the older
- * one a card will name, is locked before the claim. A failure is returned, and the caller rolls back. When
- * the key is already taken by another record of the same document, the expense
- * is checked against the plan (total, currency) and the row's VAT before it is linked, so a
- * record with other values never joins it: `amount_differs` names it.
+ * Claims the row, inserts the planned expense under key and links them in tx.
+ * Locks the keyed expense before claiming; on failure the caller rolls back.
+ * amount_differs when the key belongs to another record of the same document
+ * whose total, currency or VAT differs from the plan.
  */
 export async function insertKeyedDraft(
   tx: Tx,

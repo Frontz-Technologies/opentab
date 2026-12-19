@@ -5,18 +5,16 @@ import { createLogger } from "@/lib/logging";
 
 const log = createLogger("job:build-accountant-package");
 
-// Redis values reach the processor unchecked. Both ids must be UUIDs, and
-// every query downstream is scoped by orgId, so a forged payload cannot
-// read another org's files or rows.
+// Redis payloads arrive unchecked: both ids must be UUIDs, and every query is
+// scoped by orgId, so a forged payload cannot cross orgs.
 const payloadSchema = z.object({
   orgId: z.string().uuid(),
   packageId: z.string().uuid(),
 });
 
 /**
- * `finalAttempt` is false while the queue still has retries left, so the row
- * stays `building` (and "Build again" stays hidden) until the last attempt
- * has failed.
+ * finalAttempt is false while queue retries remain, so the row stays building
+ * and "Build again" stays hidden until the last attempt fails.
  */
 export async function processBuildAccountantPackage(
   rawPayload: unknown,

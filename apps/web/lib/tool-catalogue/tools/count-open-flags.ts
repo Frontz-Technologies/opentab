@@ -18,10 +18,8 @@ async function foundIn(
 }
 
 /**
- * Open flags (`open_flag` rows) whose source record is dated inside the
- * period: an expense by its expense date, an invoice or a source record by
- * its issue date. A flag counts once, however many records it points to.
- * `listExceptions` does not filter flags by period, so this does.
+ * Open flags whose source record date is in the period; counted once each.
+ * listExceptions does not filter flags by period, so this does.
  */
 export async function countOpenFlagsInPeriod(
   db: NonNullable<ToolContext["db"]>,

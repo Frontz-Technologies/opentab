@@ -36,10 +36,9 @@ async function baseCurrency(orgId: string): Promise<string> {
 }
 
 /**
- * A draft expense needs the real exchange rate to base currency. An
- * unsupported currency, or a supported one with no rate available, would be
- * drafted at rate 1 or fail the whole sync, so the record stays unmatched
- * for review instead. A missing currency means the organisation default.
+ * Needs the real rate to base currency; without one the record stays unmatched
+ * for review, not rate 1 or a failed sync. A missing currency means the
+ * organisation default.
  */
 export async function canDraftWithRealRate(
   orgId: string,
@@ -64,12 +63,10 @@ export async function canDraftWithRealRate(
 }
 
 /**
- * The idempotency key of the expense made for an inbound record: its source and
- * a shortened sha256 of the tax office's UID, else of the reference (MARK or
- * mail id). Two records of one document share it, so the unique index stops a
- * second expense. `own` hashes the record's id instead: a person's "Not a
- * duplicate" must not replay a UID sibling's expense. At most 55 of the 64
- * characters of `import_idempotency_key`.
+ * Source plus sha256 of the tax office UID, else the reference. Records of one
+ * document share it; the unique index stops a second expense. `own` hashes the
+ * record id: "Not a duplicate" cannot replay a UID sibling. At most 55 of the
+ * 64 characters of `import_idempotency_key`.
  */
 export function draftKeyFor(
   row: {
@@ -106,9 +103,9 @@ export const sameMoney = (a: string | null, b: string | null) =>
   a === b || (a !== null && b !== null && cents(a) === cents(b));
 
 /**
- * Whether a keyed draft is the expense this row would make now: the same total
- * and currency. One made by an older try from a row that was not read yet has
- * 0.00, or a total typed since, and must not be adopted for a read amount.
+ * True when the keyed draft has the total and currency this row would make
+ * now. An older
+ * try may hold 0.00 or a typed total; never adopt it.
  */
 export function isDraftFor(
   draft: { total: string; currencyCode: string },
@@ -122,11 +119,8 @@ export function isDraftFor(
 }
 
 /**
- * Reads and computes everything the draft expense of one source record needs,
- * before any write (see `prepareDraftExpense`). The one place that turns a
- * record into an expense, for ingest and for the user's own "create expense"
- * action. Insert it with `insertDraftExpense`, in the transaction that links
- * the record.
+ * Reads and computes a record's draft expense before any write, for ingest and
+ * the user's "create expense". Insert with `insertDraftExpense` in the transaction that links the record.
  */
 export async function prepareExpenseFromRecord(
   orgId: string,

@@ -1,9 +1,8 @@
-// The inbound myDATA sync for one organisation. Per page: fetch (no database),
-// process every record (each step is idempotent), then save the cursor in one
-// revision-checked write. A crash before the save refetches the page and finds
-// every record already stored; a crash after it moves on. Either way each
-// MARK ends up once. Nothing here submits, cancels or issues anything: the
-// requests are GET reads of the two RequestDocs operations.
+// Inbound myDATA sync for one organisation: fetch a page, process every record
+// idempotently, then save the cursor in one revision-checked write. A crash
+// before the save refetches the page; a crash after it moves on. Either way
+// each MARK lands once. Read-only: GETs of the two RequestDocs operations,
+// never submits, cancels or issues.
 
 import { createLogger } from "@/lib/logging";
 import type { MyDataConfig } from "../types";
@@ -120,9 +119,9 @@ interface PageLoop {
 }
 
 /**
- * Fetches the next page with the saved token, if it is still usable. When
- * AADE refuses the saved token, it is dropped once per run and null is
- * returned: the caller asks again from the same baseline.
+ * Fetches the next page with the saved token. When AADE refuses it, the token
+ * is dropped once per run and null is returned: the caller retries from the
+ * same baseline.
  */
 async function fetchPage(
   run: RunState,
@@ -159,11 +158,7 @@ function sameAccount(config: MyDataConfig, cursor: MydataCursor): boolean {
   );
 }
 
-/**
- * Fetches and stores pages until the chain ends or the page cap is reached.
- * The saved token is dropped once per run when AADE refuses it, and the chain
- * restarts from the same baseline.
- */
+/** Fetches and stores pages until the chain ends or the page cap is reached. */
 async function runPages(run: RunState): Promise<MydataSyncResult> {
   const loop: PageLoop = { seen: new Set(), restarted: false };
   let pages = 0;
@@ -235,18 +230,17 @@ async function runDirection(
 
   const counts: SyncCounts = emptyCounts();
   const dryRun = config.environment === "sandbox" && !sandboxWritesEnabled();
-  // Sync now gives given-up records fresh attempts and reads again from just
-  // below the smallest MARK that gave up or could not be read. A cursor saved
-  // before `replayFrom` existed reads the whole history once instead.
+  // Sync now retries given-up records; a cursor saved before replayFrom existed
+  // reads the whole history once instead.
   let cursor =
     stored.replayFrom === undefined
       ? catchUpFromStart(stored)
       : trigger === "manual"
         ? restartFromGivenUp(stored)
         : stored;
-  // A run that resumes a saved continuation adds its counts to the chain's
-  // stored counts. Otherwise the run that ends the chain hides a record an
-  // earlier run set aside. A run that starts a new chain starts from zero.
+  // Resuming a saved continuation adds to the chain's stored counts; otherwise
+  // the run that ends the chain would hide a record an earlier run set aside. A
+  // new chain starts from zero.
   const earlierInChain = usableContinuation(cursor, Date.now())
     ? await readLastCounts(orgId, dir.connector)
     : null;
@@ -293,10 +287,9 @@ async function runDirection(
 }
 
 /**
- * Runs the inbound sync for one organisation. Everything is scoped to the
- * organisation and its own active credentials. Errors from AADE are thrown as
- * `MydataInboundError` for the job to classify; nothing from a response body
- * is kept.
+ * Runs the inbound sync for one organisation, scoped to its own active
+ * credentials. AADE errors are thrown as `MydataInboundError` for the job to
+ * classify; nothing from a response body is kept.
  */
 export async function runMydataSync(
   orgId: string,

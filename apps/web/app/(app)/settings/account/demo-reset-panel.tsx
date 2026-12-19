@@ -6,10 +6,8 @@ import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { resetDemoAction } from "./actions";
 
-// "Reset demo" card for the account settings page. Only rendered when
-// the caller's org is flagged isDemo (gated in page.tsx). The action
-// itself re-checks the flag server-side, so a manipulated request
-// can't wipe a real org.
+// Demo-only reset card; page.tsx gates it on the org's isDemo flag. The server
+// re-checks the flag so a forged request can't wipe a real org.
 export function DemoResetPanel() {
   const t = useTranslations("demo");
   const router = useRouter();

@@ -15,9 +15,9 @@ export interface SyncRow {
 export type SyncNoticeState = "error" | "stale";
 
 /**
- * What a sync row needs the user to know. `error` when the last run failed;
- * `stale` a day after the last success, save or resume (this also catches a
- * stopped worker). Null for a paused connector and for a healthy one.
+ * Returns 'error' when the last run failed, 'stale' a day after the last
+ * success, save or resume (also catches a stopped worker); null when paused or
+ * healthy.
  */
 export function syncNoticeState(
   row: SyncRow,

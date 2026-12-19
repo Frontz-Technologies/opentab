@@ -56,9 +56,8 @@ interface RunContext {
 class ConcurrentRunError extends Error {}
 
 /**
- * The connection serves one download at a time: an unread stream blocks the
- * next command. At most one stream is open; a new download, or the end of a
- * message, destroys the old one.
+ * One download at a time: an unread stream blocks the next command. Only one
+ * stream stays open; a new download or end of message releases it.
  */
 class StreamGuard {
   private open: Readable | null = null;
@@ -99,10 +98,9 @@ interface Candidates {
 }
 
 /**
- * Step 1: ask the server which UIDs are new, oldest first, cut to the cap.
- * While the first read's backlog is open, the search stays inside it: UIDs
- * above `upTo` that are older than the window cannot appear, and none of the
- * backlog's own UIDs below it lose the date filter.
+ * Ask the server for new UIDs, oldest first, cut to the cap. While the first
+ * read's backlog is open, the search stays inside it so its UIDs keep the date
+ * filter.
  */
 async function findCandidates(
   client: ImapFlow,
@@ -175,9 +173,8 @@ async function fetchMessages(
           maxBytes,
         });
         if (!res.content) {
-          // imapflow answers `{}` both for a part the server does not have
-          // and for a connection that has dropped (no mailbox any more). The
-          // second is not a bad file: the mail must be tried again.
+          // imapflow returns {} for a missing part and for a dropped
+          // connection; the second must be retried, not treated as a bad file.
           if (client.usable === false || !client.mailbox) {
             throw Object.assign(new Error("connection lost"), {
               code: "NoConnection",
@@ -227,11 +224,8 @@ async function giveUp(
 }
 
 /**
- * Step 3: hand the messages over in UID order. The cursor moves only after a
- * handler succeeds. A handler that fails keeps its UID for the next run; after
- * three runs in a row it is skipped so one bad message cannot block the rest.
- * A skip is announced through `onSkipped` first: if that fails, the message
- * stays and is tried again, so a skip is never silent.
+ * Handle in UID order; the cursor advances only after a handler succeeds. After
+ * three failed runs a message is skipped, but only once `onSkipped` succeeds.
  */
 async function handleMessages(
   ctx: RunContext,
@@ -258,8 +252,7 @@ async function handleMessages(
         failure = true;
         ownSide = err instanceof OwnSideFault;
         fileName = refusedFileName(err);
-        // A dropped connection is counted against the mail like any failure
-        // (a mail that always kills the connection is still given up), but
+        // A dropped connection counts against the mail like any failure, but
         // the run reports it as a connection error.
         lost = mapImapError(err) === "connect_failed";
       }
@@ -308,9 +301,8 @@ interface Backlog {
 }
 
 /**
- * The first read of a folder is a backlog: the window's date filter is pinned
- * to the UIDs that existed then, so it holds across pages, retries and later
- * polls. Mail that arrives afterwards is read without it.
+ * The first read of a folder is a backlog: the date filter is pinned to the
+ * UIDs that existed then, so it holds across pages, retries and later polls.
  */
 function backlogOf(
   decision: CursorDecision,
@@ -414,10 +406,8 @@ async function runInFolder(
 }
 
 /**
- * Reads new messages of the org's mailbox read-only and calls `onMessage` once
- * per message, in UID order. One connection, one folder, at most
- * `maxMessagesPerRun` messages; the rest wait for the next run. Safe to run
- * again after a stop half-way: the cursor is saved after each handled UID.
+ * Reads new messages read-only, calling `onMessage` per message in UID order.
+ * At most `maxMessagesPerRun` per run; the cursor saves after each UID.
  */
 export async function pollMailbox(
   orgId: string,
@@ -487,9 +477,8 @@ async function recordOutcome(
   outcome: PollOutcome & { reset?: boolean },
   tally: Partial<RunCounts> = {},
 ): Promise<void> {
-  // A save that changed the login or folder while this run went: the saved
-  // state, if any, belongs to the new settings. The run writes nothing about
-  // the old ones, whether it stopped or failed.
+  // If the login or folder changed mid-run, the saved state belongs to the new
+  // settings, so this run writes nothing.
   if (
     (outcome.kind === "error" || outcome.stopped) &&
     (await accountChanged(ctx))
@@ -524,10 +513,9 @@ async function recordOutcome(
 }
 
 /**
- * Clears the saved cursor, so the next run reads the whole `max_age_days`
- * window again. Safe: mail already imported is recognised and skipped. This is
- * how a message that was given up after repeated failures gets another try.
- * A run in progress notices and stops. Returns false when there is no mailbox.
+ * Clears the saved cursor so the next run re-reads the `max_age_days` window.
+ * Already-imported mail is skipped, so given-up messages get another try; a
+ * run in progress notices and stops. Returns false when there is no mailbox.
  */
 export async function resetMailboxCursor(orgId: string): Promise<boolean> {
   const row = await getAccountRow(orgId);

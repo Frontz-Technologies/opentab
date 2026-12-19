@@ -18,9 +18,8 @@ export function NumberFormatProvider({
   value: NumberFormat | string | undefined;
   children: React.ReactNode;
 }) {
-  // Be liberal: an invalid stored value (e.g. older row from before fr
-  // existed, or a legacy "european"/"american" string) falls back to eu
-  // rather than crashing the form.
+  // Invalid stored values (legacy "european"/"american" strings) fall back to
+  // "eu" rather than crashing the form.
   const safe: NumberFormat = isValid(value) ? value : "eu";
   return <Ctx.Provider value={safe}>{children}</Ctx.Provider>;
 }

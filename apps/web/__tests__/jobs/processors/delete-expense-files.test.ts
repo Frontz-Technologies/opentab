@@ -40,9 +40,8 @@ describe("delete-expense-files processor", () => {
     expect(result.deleted).toBe(3);
   });
 
-  // Defence-in-depth at the boundary: the processor must reject
-  // obviously-invalid payloads so a poisoned Redis value can't
-  // trigger a path-traversal delete.
+  // Rejects invalid payloads so a poisoned Redis value can't trigger a
+  // path-traversal delete.
   it("throws on missing orgId / expenseId / filePaths shape", async () => {
     const { processDeleteExpenseFiles } =
       await import("../../../lib/jobs/processors/delete-expense-files");

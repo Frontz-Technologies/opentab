@@ -17,15 +17,9 @@ import {
   recurringInvoiceItems,
 } from "@opentab/db/schema";
 
-// Cross-org isolation for the recurring invoice update path.
-//
-// updateRecurring scopes the parent UPDATE by orgId, but the
-// subsequent `delete(recurringInvoiceItems).where(recurringInvoiceId
-// = id)` is unscoped — recurringInvoiceItems has no orgId column, so
-// a cross-org id would no-op the parent update yet still wipe another
-// org's line items via the DELETE. We pre-check that the parent
-// recurring invoice belongs to the session's org before touching its
-// line items (mirror of the updateInvoice shape).
+// updateRecurring scopes the parent UPDATE by orgId, but the item DELETE cannot
+// (recurringInvoiceItems has no orgId), so it checks the parent's org before
+// deleting; otherwise a cross-org id would wipe another org's line items.
 
 const { dbHolder, getSessionMock } = vi.hoisted(() => ({
   dbHolder: {
@@ -77,11 +71,8 @@ describe("updateRecurring — cross-org isolation", () => {
     orgAId = a.id;
     orgBId = b.id;
 
-    // The action validates contactId as a UUID, and the parent UPDATE
-    // references contacts.id via FK. Without a real contact the UPDATE
-    // would throw an FK violation — masking the actual bug. Provide an
-    // Org A contact so the action takes the no-op-on-cross-org-id path
-    // and the DELETE-without-scope bug surfaces in the items table.
+    // FK on contacts.id: without a real contact the UPDATE throws an FK
+    // violation and hides the unscoped DELETE.
     const [orgAContact] = await ctx.db
       .insert(contacts)
       .values({

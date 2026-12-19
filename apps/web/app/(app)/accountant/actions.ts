@@ -41,9 +41,9 @@ export async function startBuild(period: string): Promise<StartBuildResult> {
 
   try {
     const { enqueue, QUEUE } = await import("@/lib/jobs");
-    // The package id is the job id, so adding the same package twice queues one
-    // build. "Build again" makes a new package; the `building` status check in
-    // the build job is what stops a second build of the same period.
+    // Package id is the job id, so a duplicate enqueue collapses into one
+    // build. The build job's `building` check blocks a second build of the same
+    // period.
     await enqueue(
       QUEUE.BUILD_ACCOUNTANT_PACKAGE,
       { orgId, packageId: pkg.id },

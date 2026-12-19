@@ -1,6 +1,6 @@
-// One trace id spans a server action, an enqueue-style inject and its log
-// lines (Sentry DSN unset). The DSN-set case is in
-// trace-context-sentry.test.ts: OpenTelemetry globals are per process.
+// One trace id spans a server action, an enqueue-style inject and its log lines
+// with the Sentry DSN unset. OpenTelemetry globals are per process, so the
+// DSN-set case lives in trace-context-sentry.test.ts.
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { context, propagation, trace } from "@opentelemetry/api";
 import { registerOTel } from "@vercel/otel";

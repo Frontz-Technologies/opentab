@@ -28,10 +28,8 @@ const LINKED = [
 const HOST_REASONS = ["html_no_pdf_link", "login_required"];
 
 /**
- * "Fetched X of Y" for one organisation: Y is the linked myDATA documents
- * that carry a provider link (not the ones the user covered with their own
- * file), X those whose PDF is attached. The counts come from the database,
- * not from a returned page of rows.
+ * "Fetched X of Y" for one org. Y = linked myDATA documents with a provider link, not user-covered ones; X =
+ * those with a PDF attached. Counts come from the database, not a page.
  */
 export async function getPdfCoverage(orgId: string): Promise<PdfCoverage> {
   const empty: PdfCoverage = {

@@ -13,10 +13,9 @@ export type VatPeriodRange = {
 const pad = (n: number) => String(n).padStart(2, "0");
 
 /**
- * The VAT filing period that contains `today` (or the one before it), from
- * the organisation's setting. No setting means monthly, flagged as assumed;
- * a quarterly setting gives calendar quarters. Pure date arithmetic on ISO strings, so the server's
- * time zone cannot move a boundary.
+ * VAT filing period containing `today` (or the previous one). No setting
+ * defaults to monthly, flagged assumed. Quarterly means calendar quarters; ISO
+ * arithmetic avoids time zone shifts.
  */
 export function vatPeriodRange(
   setting: VatPeriod | null | undefined,

@@ -8,10 +8,8 @@ const log = createLogger("tool-catalogue");
 const MAX_OUTPUT_BYTES = 32 * 1024;
 
 /**
- * The one way to run a tool: parse the input, run the handler, check the
- * output against the tool's schema and size cap. Chat, MCP and server
- * components all call this, so they get identical results. Logs the tool
- * name, org, duration and size, never arguments or output.
+ * Runs a tool: parse input, run handler, validate output. Logs name, org,
+ * duration and size; never arguments or output.
  */
 export async function executeTool(
   tool: CatalogueTool,

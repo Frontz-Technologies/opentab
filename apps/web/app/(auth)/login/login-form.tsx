@@ -83,11 +83,8 @@ export function LoginForm({ publicRegistration, legalFooter }: LoginFormProps) {
       if (signInResult.error) {
         setError(authErrorMessage(t, signInResult.error, wait.seconds()));
       } else {
-        // router.replace (not push) so Next.js's auto-revalidation of
-        // the /login route triggered by the earlier getDemoCredentials
-        // server action doesn't race with the navigation and cancel it.
-        // Tester confirmed push races intermittently (1 of 3 runs made it
-        // to /dashboard, 2 got stuck on /login with session cookies set).
+        // router.replace, not push: the getDemoCredentials server action's
+        // revalidation of /login can race with, and cancel, a push navigation.
         router.replace("/dashboard");
       }
     } catch {

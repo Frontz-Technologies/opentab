@@ -12,9 +12,8 @@ export interface FormatMoneyOptions {
 
 const COMPACT_FROM = 10_000;
 
-// Building an Intl.NumberFormat parses currency metadata and locale rules.
-// Money grids re-run this on every render, so reuse instances per
-// (currency, compact). Bounded by the few currencies an org uses.
+// Intl.NumberFormat construction parses locale and currency rules, and money
+// grids call it per render, so cache per (currency, compact).
 const formatterCache = new Map<string, Intl.NumberFormat>();
 function getFormatter(currency: string, compact: boolean): Intl.NumberFormat {
   const key = `${currency}|${compact ? "c" : "f"}`;

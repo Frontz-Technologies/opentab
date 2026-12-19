@@ -25,9 +25,8 @@ export default async function AiIntegrationPage() {
   const tInt = await getTranslations("settingsIntegrations");
   const settings = await getAiSettings(session.org.id);
 
-  // Capabilities are checked against the extraction model since that's
-  // the surface that needs vision/file capability detection (receipt
-  // OCR). Skip the lookup when no extraction model is configured.
+  // Capabilities are probed on the extraction model, the surface that needs
+  // vision/file detection for receipt OCR. Skip when none is set.
   const extractionModel =
     process.env.AI_MODEL_EXTRACTION ?? settings?.extractionModel ?? null;
   // A deployment key or base URL fixes the endpoint; otherwise it is the

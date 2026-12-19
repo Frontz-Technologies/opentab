@@ -1,7 +1,5 @@
-// Runs the real migration file (the one that adds source_uid, withheld_amount,
-// bare_number and direction) on an in-process PGlite database. The table is first
-// put back into its old shape, old-shape rows are seeded, the migration runs
-// statement by statement, and every backfilled column is asserted.
+// Runs the real migration on PGlite: reverts the table to its old shape, seeds
+// old rows, then asserts each backfilled column.
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { sql } from "drizzle-orm";
 import { readFileSync } from "node:fs";

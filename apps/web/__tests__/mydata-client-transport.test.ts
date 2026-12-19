@@ -5,9 +5,8 @@ import { MyDataClient } from "@/lib/country/providers/gr/integrations/mydata/cli
 import type { MyDataTransportError } from "@/lib/country/providers/gr/integrations/mydata/transport-error";
 import { storedTransportCode } from "@/lib/stored-transport-error";
 
-// Real local servers, dummy keys. The first server is the configured myDATA
-// address and answers with a redirect to the second one, a different origin.
-// No outside host is called.
+// Real local servers with dummy keys; the first redirects to the second, a
+// different origin. No outside host is called.
 
 interface Seen {
   url: string;

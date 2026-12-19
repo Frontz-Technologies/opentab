@@ -1,9 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-// updateInvoiceNumbering must reject non-admin/non-owner sessions
-// before touching the DB. Every other Organisation-section action
-// enforces the same gate; this test proves the action mirrors that
-// contract.
+// updateInvoiceNumbering must reject non-admin/non-owner sessions before any DB
+// access, like every other Organisation-section action.
 const { getSessionMock, dbSpy } = vi.hoisted(() => ({
   getSessionMock: vi.fn(),
   dbSpy: vi.fn(),

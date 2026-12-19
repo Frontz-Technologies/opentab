@@ -4,10 +4,8 @@ import {
   formatSummary,
 } from "../../../scripts/flaky-report.mjs";
 
-// Shape of Playwright's JSON reporter output: nested suites, specs with a
-// title and tests per project. A test's `status` is the final outcome:
-// "expected" (passed), "unexpected" (failed), "flaky" (passed on retry),
-// "skipped".
+// Playwright JSON reporter shape: nested suites, specs, tests per project.
+// status: expected, unexpected, flaky (passed on retry), skipped.
 const report = {
   suites: [
     {

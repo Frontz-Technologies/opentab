@@ -1,10 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
-/**
- * Email inbox webhook endpoint for expense receipt forwarding.
- * Accepts inbound parsed emails from services like SendGrid/Mailgun.
- * Stub implementation — will be connected when email provider is configured.
- */
+/** Stub webhook for inbound expense receipt emails (SendGrid/Mailgun). */
 export async function POST(request: NextRequest) {
   const webhookSecret = process.env.EXPENSE_EMAIL_WEBHOOK_SECRET;
   if (!webhookSecret) {
@@ -22,10 +18,8 @@ export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
 
-    // Expected fields from email parsing service:
-    // - from: sender email
-    // - subject: email subject
-    // - attachments: array of { filename, content (base64), content_type }
+    // Email parser payload: from, subject, attachments. Each attachment:
+    // filename, content (base64), content_type.
     const { from, attachments } = body as {
       from?: string;
       subject?: string;

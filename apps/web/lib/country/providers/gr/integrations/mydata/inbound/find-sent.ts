@@ -22,11 +22,9 @@ export interface ExpectedSent {
 }
 
 /**
- * Looks for the invoice in the pages read. Pure.
- * `found`: a record with the same series, number, date, type and issuer VAT
- * (the smallest MARK when several do). `not_found`: no record matches and
- * every page was read without an unreadable record. Anything else, including
- * the same number with another type, is `unknown`.
+ * Pure. found: a record matches series, number, date, type and issuer VAT
+ * (smallest MARK wins). not_found: no match and every page read cleanly.
+ * Anything else, including the same number with another type, is unknown.
  */
 export function matchSent(
   pages: RequestedDocPage[],

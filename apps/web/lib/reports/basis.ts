@@ -5,13 +5,9 @@ import {
 } from "@opentab/db/schema";
 
 /**
- * What the report queries count, in one place. The SQL in `queries.ts` reads
- * the status lists below, and the tool catalogue reads the same constants for
- * its `meta.basis` and descriptions, so a change to what "revenue" or "unpaid"
- * means is made here. One more rule lives in `sql.ts` (`invoiceCounts` and
- * `creditNoteCounts`): a cancelled invoice
- * credited in full still counts, and any other cancelled invoice and its
- * credit notes count as nothing.
+ * What the report queries count. queries.ts and the tool catalogue read these,
+ * so change "revenue" or "unpaid" here. sql.ts: a cancelled invoice counts only
+ * if fully credited; otherwise it and its credit notes count as nothing.
  */
 
 /** Invoice statuses counted as revenue (database values). */
@@ -71,9 +67,9 @@ export type ReportBasis = {
   /** Invoice statuses counted, by name. */
   statuses: string[];
   /**
-   * How credit notes count: `netted` subtracts them from the total,
-   * `reduce_balance` takes them off each invoice's open balance (never below
-   * zero), `negative_expenses`: supplier credit notes are expenses below zero.
+   * netted subtracts credit notes from the total; reduce_balance takes them off
+   * each invoice's open balance, never below zero. negative_expenses: supplier
+   * credit notes are expenses below zero.
    */
   creditNotes: "netted" | "reduce_balance" | "negative_expenses";
   /** Credit note statuses that count, by name. */
@@ -109,10 +105,9 @@ export const OUTSTANDING_BASIS: ReportBasis = {
 };
 
 /**
- * Basis of `getExpenseTotal` and `getExpensesByCategory`. Expenses have no
- * status, so every expense dated in the period counts at once, drafts created
- * from a receipt included. VAT is left out only when the business reclaims it
- * (`resolveReclaimsVat`). Supplier credit notes synced from the tax office are expenses with negative amounts, so they are subtracted.
+ * Expenses have no status, so every expense dated in the period counts. VAT is
+ * excluded only when the business reclaims it. Supplier credit notes are
+ * expenses with negative amounts.
  */
 export function expenseBasis(reclaimsVat: boolean): ReportBasis {
   return {

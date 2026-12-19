@@ -65,11 +65,8 @@ export function decryptField(ciphertext: string): string {
 }
 
 /**
- * Encrypt every field in `config` whose key is NOT listed in `publicFields`.
- * Opt-OUT encryption — safer default: if an integration author adds a new
- * field and forgets to list it, the field is encrypted, not leaked.
- *
- * Non-string values are JSON-serialised before encryption.
+ * Encrypts every config field not in publicFields, so a new field defaults to
+ * encrypted, not leaked. Non-strings are JSON-serialised first.
  */
 export function encryptConfig(
   config: Record<string, unknown>,

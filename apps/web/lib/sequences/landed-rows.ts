@@ -8,9 +8,8 @@ export function pendingNumber(): string {
 }
 
 /**
- * The second half of "insert first, number after": sets one number per landed
- * row in one statement, so the sequence row stays locked only briefly. Rows
- * that did not land take none.
+ * Sets one number per landed row in a single statement so the sequence row
+ * stays locked only briefly; rows that did not land take none.
  */
 export async function numberLandedRows(
   tx: { execute: (query: ReturnType<typeof sql>) => unknown },

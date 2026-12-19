@@ -3,13 +3,10 @@ import type { ImporterDescriptor } from "../core/types";
 import { importDate, optionalText, requiredText } from "../core/row-fields";
 import { MONEY_MAX, QUANTITY_MAX } from "@/lib/validation";
 
-// Credit notes mirror the invoice importer with two additions:
-// - `reason` (required, enum from CREDIT_NOTE_REASON)
-// - `parentInvoiceNumber` (optional back-ref; engine looks up the
-//   parent at commit-time and links if found, never auto-creates)
-//
-// creditNoteNumber is optional from v1.1 — empty number → imports as
-// DRAFT, opentab assigns the number on first publish.
+// reason is required (enum CREDIT_NOTE_REASON); parentInvoiceNumber is an
+// optional back-ref resolved at commit-time, never auto-created. Empty
+// creditNoteNumber imports as DRAFT; opentab assigns the number on first
+// publish.
 export const creditNoteRowSchema = z.object({
   creditNoteNumber: optionalText(50),
   issueDate: importDate,
@@ -114,10 +111,8 @@ export const creditNotesImporter: ImporterDescriptor<CreditNoteRow> = {
         ],
 };
 
-// Same multi-row grouping as invoices: rows that share the same
-// creditNoteNumber across the CSV become one credit note with
-// multiple line items. Empty-number rows can't be grouped — each
-// becomes its own single-line credit note.
+// Rows sharing a creditNoteNumber become one credit note with several lines.
+// Empty-number rows cannot be grouped: each becomes its own credit note.
 export function groupRowsByCreditNote(
   rows: CreditNoteRow[],
 ): { header: CreditNoteRow; lines: CreditNoteRow[] }[] {

@@ -9,9 +9,9 @@ import {
 } from "@opentab/db/schema";
 import { getRevenue, getOutputVat } from "@/lib/reports/queries";
 
-// The importer writes header tax_amount = 0 (the file only has a total), but
-// the lines carry the VAT. Reports read the header, so the commit must set it
-// from the lines or revenue would include imported VAT.
+// Importer writes header tax_amount = 0; the lines carry the VAT. Reports read
+// the header, so the commit must set it from the lines or revenue would include
+// imported VAT.
 
 const { dbHolder, getSessionMock, fakeFileBuffer } = vi.hoisted(() => ({
   dbHolder: { current: null as unknown },

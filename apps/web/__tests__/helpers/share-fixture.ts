@@ -5,9 +5,8 @@ import type { createTestDb } from "@opentab/db/test-utils";
 type TestDb = Awaited<ReturnType<typeof createTestDb>>["db"];
 
 /**
- * A ready package with a file, expiring in 30 days by the database clock.
- * Times are written in SQL from the database clock in UTC, so the tests
- * do not depend on the time zone of the machine that runs them.
+ * Seeds a ready package with a file, expiring in 30 days by the database clock.
+ * Times come from SQL in UTC so tests do not depend on the machine's time zone.
  */
 export async function seedReadyPackage(
   db: TestDb,

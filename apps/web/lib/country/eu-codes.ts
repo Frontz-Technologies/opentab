@@ -28,10 +28,7 @@ export const EU_COUNTRY_CODES = new Set<string>([
   "SE",
 ]);
 
-// VIES (the EU VAT validation service) uses two prefixes that diverge from
-// ISO 3166-1 alpha-2: EL for Greece (ISO: GR), and historically UK for the
-// United Kingdom (ISO: GB) before Brexit removed UK from VIES. Map any
-// VIES-specific prefix back to its ISO code.
+// VIES prefixes diverge from ISO 3166-1 alpha-2: VIES uses EL where ISO is GR.
 export const VIES_TO_ISO_PREFIX = new Map<string, string>([["EL", "GR"]]);
 
 export function isEuCountry(code: string): boolean {

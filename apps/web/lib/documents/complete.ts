@@ -19,12 +19,10 @@ import { sourceRecordSchema, type IngestOutcome } from "./types";
 export type CompleteOutcome = IngestOutcome | { kind: "not_found" };
 
 /**
- * Fills a stored, unread mailbox row with what the model read, then links,
- * flags or drafts it exactly like a record that arrived whole. The guarded
- * update makes a repeated or parallel call a no-op (`duplicate`). A row of
- * another organisation, or any other source, is `not_found`. Throws a
- * ZodError when the reading is not a storable record; the caller treats that
- * as an unreadable file.
+ * Stores model-read content on an unread row, then links, flags or drafts.
+ * Guarded update: a repeated or parallel call returns duplicate. Another org's
+ * row, or any other source, is not_found. Throws ZodError when the reading is
+ * not storable; caller sees unreadable.
  */
 export async function completeSourceRecord(
   orgId: string,

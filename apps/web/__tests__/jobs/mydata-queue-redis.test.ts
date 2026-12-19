@@ -1,7 +1,5 @@
-// Runs the myDATA sync queue helpers against a real Redis, because the rules
-// that matter (deduplication, one active job across workers, schedulers) live
-// in BullMQ and Redis, not in our code. CI provides Redis; without one reachable
-// at REDIS_URL the whole file is skipped.
+// Integration tests for the myDATA sync queue helpers against real Redis.
+// Skipped unless REDIS_URL is reachable; dedup and locking live in BullMQ.
 
 import { describe, it, expect, afterAll, vi } from "vitest";
 import { Worker } from "bullmq";

@@ -12,12 +12,9 @@ import { db } from "@/lib/db";
 import { vatStatedBySource } from "./vat-stated";
 
 /**
- * The one missing-VAT rule, as a condition on `expenses`: the expense has
- * items, every item is at a zero rate, the supplier is domestic (equal country
- * codes, compared lowercased; an unknown country counts as domestic), nobody confirmed
- * "no VAT", and no linked myDATA record states VAT 0 (`vatStatedBySource`).
- * The to-do list, the Expenses tab with its count and "confirm no VAT" all use
- * it, so they cannot disagree. Combine it with the org scope yourself.
+ * Missing-VAT rule as a condition on `expenses`: items exist, all at zero rate,
+ * supplier domestic (unknown country counts as domestic), no "no VAT"
+ * confirmation, no myDATA record stating VAT 0. Callers add the org scope.
  */
 export function missingVatCondition(
   orgId: string,

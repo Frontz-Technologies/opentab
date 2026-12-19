@@ -293,8 +293,7 @@ describe("invoice totals property tests", () => {
 
             const amount = inclusive ? total : net;
             // Half away from zero on non-negative inputs: the rounded value
-            // is within (-half, +half] of the exact one, so a tie rounded
-            // down fails.
+            // is within (-half, +half] of the exact one, so a tie rounded down fails.
             const halfUp = (d: bigint, half: bigint) => d > -half && d <= half;
             // Half-up value of num/den, only used to word the failure message.
             const expectedHalfUp = (num: bigint, den: bigint) =>

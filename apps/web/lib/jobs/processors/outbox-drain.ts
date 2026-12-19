@@ -5,8 +5,7 @@ const log = createLogger("job:outbox-drain");
 
 /**
  * Runs every minute from the worker; the only delivery path for outbox rows.
- * A failing row is backed off inside drainOutbox, so this job itself does not
- * throw for a bad row.
+ * Bad rows are backed off inside drainOutbox, so this job does not throw.
  */
 export async function processOutboxDrain(): Promise<{
   sent: number;

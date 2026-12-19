@@ -11,10 +11,6 @@ const log = createLogger("file-storage");
 
 const useS3 = !!process.env.S3_ENDPOINT;
 
-// ---------------------------------------------------------------------------
-// S3 backend (when S3_ENDPOINT is configured)
-// ---------------------------------------------------------------------------
-
 async function s3() {
   const { s3Client, BUCKET } = await import("@/lib/storage/s3-client");
   const {
@@ -36,10 +32,6 @@ async function s3() {
   };
 }
 
-// ---------------------------------------------------------------------------
-// Local filesystem backend (default — no S3 config needed)
-// ---------------------------------------------------------------------------
-
 // Every local path comes from `resolveLocalPath`, which throws for a key that
 // leaves the uploads folder.
 async function fs() {
@@ -48,10 +40,6 @@ async function fs() {
   const { dirname } = await import("path");
   return { mkdir, writeFile, readFile, rename, unlink, dirname };
 }
-
-// ---------------------------------------------------------------------------
-// Exported API — same signatures regardless of backend
-// ---------------------------------------------------------------------------
 
 export async function storeFile(
   orgId: string,
@@ -90,10 +78,8 @@ export async function storeFile(
 const SHA256_HEX = /^[0-9a-f]{64}$/;
 
 /**
- * Stores a received source document at `<orgId>/sources/<sha256>.<ext>`.
- * Keyed by content hash, not by expense id, so a source outlives any expense
- * or invoice that references it. Idempotent: the same bytes map to the same
- * key. `delete-expense-files` never deletes keys under `sources/`.
+ * Keyed by content hash, not expense id, so a source outlives any expense or
+ * invoice referencing it. Idempotent; delete-expense-files skips sources/.
  */
 export async function storeSourceFile(
   orgId: string,
@@ -287,14 +273,8 @@ export async function moveTempToExpense(
   return finalKey;
 }
 
-// Detects "the file isn't there" across both backends without falling back
-// to message-string regex. Local FS throws NodeJS.ErrnoException with
-// `code === "ENOENT"`; AWS SDK v3 throws errors with `name === "NoSuchKey"`
-// or `"NotFound"` and `$metadata.httpStatusCode === 404`. All four are
-// structured fields that the SDKs reliably set — the prior regex on
-// `err.message` was paranoia layered on top of the proper checks and is
-// dropped to avoid false positives on unrelated errors whose messages
-// happen to contain "NotFound".
+// Detects missing files across backends via structured fields: ENOENT,
+// NoSuchKey/NotFound, or HTTP 404.
 export function isMissingFileError(err: unknown): boolean {
   const code = (err as NodeJS.ErrnoException).code;
   const name = (err as { name?: string }).name;
@@ -309,10 +289,8 @@ export function isMissingFileError(err: unknown): boolean {
 }
 
 /**
- * Stores a file a user added to an expense at
- * `<orgId>/expenses/<expenseId>/<attachmentId>.<ext>`. The attachment id is in
- * the key, so a second file never overwrites the first. `ext` comes from the
- * detected file type, never from the file name.
+ * Attachment id in the key prevents overwrites; ext comes from the detected
+ * file type, never the file name.
  */
 export async function storeExpenseFile(
   orgId: string,
@@ -364,9 +342,8 @@ export async function deleteTempFile(key: string): Promise<void> {
 }
 
 /**
- * Removes one source file. Only a key under the organisation's own
- * `sources/` folder is accepted; anything else throws. A file that is already
- * gone is not an error.
+ * Only keys under the org's own sources/ folder are accepted; anything else
+ * throws. A file that is already gone is not an error.
  */
 export async function deleteSourceFile(
   orgId: string,

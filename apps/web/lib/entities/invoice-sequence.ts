@@ -4,9 +4,7 @@ import { invoiceSequences } from "@opentab/db/schema";
 export { invoiceSequences };
 export type { InvoiceSequence, NewInvoiceSequence } from "@opentab/db/schema";
 
-// Recognised placeholders in a pattern string. Anything else stays
-// literal — `INV-{year}/foo/{counter:4}` resolves the placeholders
-// and leaves `/foo/` intact.
+// Placeholders resolved in a pattern string; all other text stays literal.
 export const PATTERN_PLACEHOLDERS = [
   "{prefix}",
   "{year}",
@@ -15,14 +13,8 @@ export const PATTERN_PLACEHOLDERS = [
   // {counter:N} where N is 1..10 — covered by regex below.
 ] as const;
 
-// Pattern grammar:
-//   - {prefix}, {year}, {month}, {counter} → fixed placeholders
-//   - {counter:N} → counter zero-padded to N digits, N in 1..10
-//   - any other characters → literal
-//
-// Length cap of 60 keeps the rendered number well under the
-// invoice_number column's 50-char limit even with a 6-digit counter
-// and a 4-digit year.
+// {counter:N} zero-pads the counter to N digits, N in 1..10. The 60-char cap
+// keeps the rendered number under invoice_number's 50-char limit.
 export const numberingPatternSchema = z
   .string()
   .min(1)

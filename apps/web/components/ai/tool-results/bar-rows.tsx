@@ -16,9 +16,8 @@ function barPercent(value: number, max: number): number {
 }
 
 /**
- * Ranked rows for names (clients, ageing buckets, categories): the name and
- * the value on one line, a thin bar under it. Plain HTML, so a long name
- * truncates and a long value never gets cut.
+ * Ranked rows for names (clients, ageing buckets, categories): name, value,
+ * thin bar under it. Plain HTML so long values never get cut.
  */
 export function ToolBarRows({
   data,

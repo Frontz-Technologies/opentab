@@ -9,22 +9,9 @@ import { db as defaultDb } from "@/lib/db";
 import type { Db } from "@opentab/db";
 
 /**
- * Cross-org guard helpers.
- *
- * These helpers close the data-integrity gap on the WRITE side: every
- * cross-table FK accepted by an insert/update action is verified to
- * belong to the session's org BEFORE the write hits the DB. Read
- * paths apply the same scope at the SELECT site.
- *
- * Convention: throw `Error("cross-org-access")`. Callers either let it
- * propagate (matches the existing Forbidden pattern; the action will
- * surface as an Internal Server Error to a malicious caller) or wrap
- * in try/catch when the action returns a structured error result.
- *
- * Per-table wrappers — drizzle-orm's `Table` typing makes a generic
- * `<T extends Table & { id; orgId }>` constraint awkward to satisfy
- * across mixed dialects, so we lean on per-table functions instead.
- * Concise to call from action sites and easy to grep for.
+ * Verifies cross-table FK ids belong to the session's org before a write.
+ * Throws Error("cross-org-access"); callers propagate it or catch it. Per-table
+ * wrappers: generic drizzle Table constraints are awkward.
  */
 
 const CROSS_ORG = "cross-org-access";

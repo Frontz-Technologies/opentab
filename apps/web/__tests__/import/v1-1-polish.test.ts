@@ -10,10 +10,8 @@ import {
   CREDIT_NOTE_STATUS,
 } from "@opentab/db/schema";
 
-// v1.1 import polish:
-// 1. Auto-create-missing-contact when toggle is ON
-// 2. Empty-invoice-number → status = DRAFT, idempotency falls back
-//    to a contact+date+total fingerprint
+// Import polish: auto-create missing contact when the toggle is ON. Empty
+// invoice number → DRAFT; idempotency falls back to contact+date+total.
 
 const { dbHolder, getSessionMock, fakeFileBuffer } = vi.hoisted(() => ({
   dbHolder: {

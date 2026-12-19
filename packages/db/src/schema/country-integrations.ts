@@ -167,14 +167,13 @@ export const inboundDocuments = pgTable(
       precision: 12,
       scale: 2,
     }),
-    // Self-assessed VAT as stated on the record, unsigned (the sign comes from
-    // `kind`), in the row's `currency`. Null means not stated on the record,
-    // not "no reverse charge": a zero-VAT 14.3/14.4 still self-assesses.
+    // Unsigned self-assessed VAT in `currency`; sign comes from `kind`. Null
+    // means not stated, not "no reverse charge": a zero-VAT 14.3/14.4 still
+    // self-assesses.
 
     selfAssessedVat: numeric("self_assessed_vat", { precision: 12, scale: 2 }),
-    // The VAT the document books (input or output by direction), unsigned,
-    // in `currency`. A link needs the expense's or invoice's VAT to match it. Null means
-    // not stated (only the total is compared), not zero.
+    // Unsigned booked VAT in `currency`; null means not stated, not zero. A
+    // link requires the expense's or invoice's VAT to match.
     bookedVat: numeric("booked_vat", { precision: 12, scale: 2 }),
     // Why the record needs a person instead of a match; null when `amount`
     // is comparable.
@@ -189,9 +188,8 @@ export const inboundDocuments = pgTable(
     // Withheld part of the total as stated on the record, unsigned. "0.00" when
     // nothing is withheld; null only for sources without the field (mail).
     withheldAmount: numeric("withheld_amount", { precision: 12, scale: 2 }),
-    // The number as the source states it, without its series when the source
-    // sends the series apart (myDATA `aa`; a mail row's printed number).
-    // `documentNumber` joins series and number.
+    // Number as the source states it, without its series. `documentNumber`
+    // joins series and number.
     bareNumber: varchar("bare_number", { length: 100 }),
     // Purchase or sale. No default: every writer states it. Mail rows are purchases.
     direction: varchar("direction", { length: 10 })

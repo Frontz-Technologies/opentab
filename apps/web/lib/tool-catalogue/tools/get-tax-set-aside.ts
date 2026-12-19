@@ -67,10 +67,9 @@ const FREELANCER_ONLY_CAVEATS: CaveatCode[] = [
 ];
 
 /**
- * A first-year business gets the halved-advance caveat in place of the
- * minimum-income one (the minimum income applies from the 4th year), so the
- * list never grows. A partnership drops the freelancer-only caveats
- * and the first-year one for one partnership caveat (it covers the halved advance).
+ * First-year businesses get the halved-advance caveat instead of minimum income
+ * (from year 4), so the list never grows. Partnerships swap the
+ * freelancer-only and first-year caveats for one partnership caveat.
  */
 function estimateCaveats(
   firstYear: boolean,

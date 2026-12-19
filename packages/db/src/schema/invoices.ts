@@ -25,8 +25,7 @@ export const INVOICE_STATUS = {
 } as const;
 
 /**
- * Statuses of an invoice that is still owed money (together with
- * `balance > 0`). Shared by the reports, the dashboard and the invoice list so
+ * Statuses of an invoice that still owes money (with balance > 0). Shared so
  * "unpaid" and "overdue" mean the same everywhere.
  */
 export const UNPAID_INVOICE_STATUSES = [
@@ -36,10 +35,9 @@ export const UNPAID_INVOICE_STATUSES = [
 ] as const;
 
 /**
- * The one "overdue" rule: still owed (unpaid status, balance above zero) and
- * due before `today`. `today` is the user's calendar date (YYYY-MM-DD), so an
- * invoice due today is not overdue. The SQL in `getOutstanding` and the
- * invoices list filter apply the same rule.
+ * True when the invoice is unpaid with balance > 0 and due before today. today
+ * is the user's calendar date (YYYY-MM-DD); due today is not overdue.
+ * The getOutstanding SQL and the invoices list filter apply the same rule.
  */
 export function isInvoiceOverdue(
   invoice: { status: number; dueDate: string | null; balance: string },
@@ -62,12 +60,8 @@ export const invoices = pgTable(
       .notNull()
       .references(() => contacts.id),
     status: integer("status").notNull().default(INVOICE_STATUS.DRAFT),
-    // Nullable: drafts hold no number. The number is assigned
-    // atomically on the first publish/send via
-    // assignDocumentNumber(). The unique index on
-    // (org_id, invoice_number) still enforces sequence uniqueness
-    // once a number is set; Postgres allows multiple NULLs in a
-    // standard UNIQUE INDEX.
+    // Drafts have no number; assignDocumentNumber() assigns it on first publish/send.
+    // Unique index on (org_id, invoice_number) allows multiple NULLs.
     invoiceNumber: varchar("invoice_number", { length: 50 }),
     issueDate: date("issue_date").notNull(),
     dueDate: date("due_date"),

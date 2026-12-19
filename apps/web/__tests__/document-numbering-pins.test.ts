@@ -11,9 +11,8 @@ import {
   CREDIT_NOTE_REASON,
 } from "@opentab/db/schema";
 
-// The exact numbers invoices, credit notes and quotes get for each kind of
-// numbering setup. Pins the output, so a change in how the numbers are
-// allocated cannot change them.
+// Exact numbers invoices, credit notes and quotes get for each numbering setup.
+// Pins output so allocation changes cannot alter them.
 
 const { dbHolder, getSessionMock } = vi.hoisted(() => ({
   dbHolder: {

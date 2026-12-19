@@ -8,9 +8,9 @@ import { matchView, type MatchView } from "./match-view";
 import { identityOfTyped } from "./typed-expense";
 
 /**
- * The form as Save would send it once the read receipt is filled in. It is
- * client input, so it is parsed. A date that is not a real day counts as not
- * read, so the check still runs on the rest.
+ * The form as Save would send it once the read receipt is filled in. Client
+ * input, so parsed; a date that is not a real day counts as not read, so the
+ * rest of the check still runs.
  */
 const receiptFormSchema = z.object({
   contactId: z.string().uuid().nullable(),
@@ -34,10 +34,9 @@ export type CheckReceiptResult =
   | { success: false; error: "invalid" };
 
 /**
- * Checks the form a read receipt would give, before it is filled in, with the
- * same identity rule as Save (`identityOfTyped`). Read only: no lock and no
- * write. A waiting record is not shown here: the save links it. Nothing is
- * sent to a tax system.
+ * Checks the form a read receipt would give, before it is filled in. Read only:
+ * no lock, no write, nothing sent to a tax system. A waiting record is not
+ * shown here; the save links it.
  */
 export async function runCheckReceiptMatch(
   session: {

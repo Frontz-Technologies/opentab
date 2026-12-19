@@ -9,18 +9,16 @@ type HookContext = Parameters<Parameters<typeof createAuthMiddleware>[0]>[0];
 type Adapter = HookContext["context"]["adapter"];
 
 /**
- * How opaque tokens are stored. This is the library's default (SHA-256,
- * base64url, no padding); it is set explicitly so the refresh check below
- * finds the same row the library does.
+ * Default storage format: SHA-256, base64url, no padding. Set explicitly so the
+ * refresh check finds the same row the library does.
  */
 export function hashToken(token: string): string {
   return createHash("sha256").update(token).digest("base64url");
 }
 
 /**
- * Ends every token a client holds for one user: the access tokens first (they
- * point at their refresh token), then the refresh tokens. Used when a consent
- * goes away, so nothing from before it can work after a reconnect.
+ * Ends every token a client holds for one user: access tokens first (they point
+ * at their refresh token), then refresh tokens. Used when a consent goes away.
  */
 export async function endClientTokens(
   adapter: Adapter,
@@ -43,10 +41,10 @@ function invalidGrant(): APIError {
 }
 
 /**
- * Runs before the token endpoint. A refresh token is good only while the
+ * Runs before the token endpoint. A refresh token is valid only while the
  * user's consent for that client exists and is not newer than the token.
- * Anything else ends the token and answers `invalid_grant`, whatever removed
- * the consent (the library's endpoint, our own disconnect, a manual delete).
+ * Otherwise end the token and answer `invalid_grant`, whatever removed the
+ * consent.
  */
 export async function refuseRefreshWithoutConsent(
   ctx: HookContext,
@@ -54,9 +52,9 @@ export async function refuseRefreshWithoutConsent(
   const body = ctx.body as Record<string, unknown> | undefined;
   if (body?.grant_type !== "refresh_token") return;
   const { client_id: bodyClientId, refresh_token: refreshToken } = body;
-  // Missing or odd input: the library's own checks answer it. The client id
-  // is not required in the body (a client may authenticate with an assertion),
-  // so the row's own client is used below.
+  // Missing or odd input: the library's own checks answer it. Client id is not
+  // required in the body (a client may authenticate with an assertion), so use
+  // the row's own client.
   if (typeof refreshToken !== "string") return;
 
   const adapter = ctx.context.adapter;
@@ -85,9 +83,9 @@ export async function refuseRefreshWithoutConsent(
     await endClientTokens(adapter, row.userId, clientId);
     throw invalidGrant();
   }
-  // Issued before the consent that stands now: a leftover of an earlier one.
-  // Both times are whole seconds, so a token from the same second as a new
-  // consent passes; that is also the normal order of a fresh connect.
+  // Issued before the current consent: a leftover of an earlier one. Both times
+  // are whole seconds, so a token from the same second as a new consent passes;
+  // that is also the normal order of a fresh connect.
   if (new Date(row.createdAt) < new Date(consent.createdAt)) {
     await adapter.deleteMany({
       model: "oauthAccessToken",
@@ -102,9 +100,9 @@ export async function refuseRefreshWithoutConsent(
 }
 
 /**
- * Runs before the library's delete-consent endpoint: the user's own consent
- * is removed together with every token of that client. If the consent does
- * not exist or is not theirs, nothing is touched and the endpoint answers.
+ * Runs before the library's delete-consent endpoint: removes the user's consent
+ * with every token of that client. If the consent does not exist or is not
+ * theirs, touch nothing and let the endpoint answer.
  */
 export async function endTokensWithConsent(ctx: HookContext): Promise<void> {
   const id = (ctx.body as { id?: unknown } | undefined)?.id;

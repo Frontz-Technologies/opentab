@@ -53,9 +53,8 @@ export default async function NewCreditNotePage({
     prefilledInvoice = inv && !isExternalInvoice(inv) ? inv : null;
   }
 
-  // No clients yet — render an empty state instead of a form whose
-  // <select> has no options and whose submit would 500 on validation.
-  // Mirrors the pattern /invoices/new uses.
+  // No clients: render an empty state instead of a form. An empty <select>
+  // would fail validation on submit.
   if (clientContacts.length === 0) {
     return (
       <div className="p-6">

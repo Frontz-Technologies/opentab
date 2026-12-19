@@ -2,9 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
-// Every env var allow-listed in turbo.json must be documented in at least one
-// sample env file, so a new var never ships without a hint of what to set.
-// See the running-local-stack skill.
+// Every env var allow-listed in turbo.json must appear in a sample env file,
+// so a new var never ships without a hint of what to set.
 const root = path.resolve(__dirname, "../../..");
 const SAMPLE_FILES = [
   ".env.example",

@@ -17,11 +17,8 @@ import {
   QUOTE_STATUS,
 } from "@opentab/db/schema";
 
-// Defence-in-depth on quotes/actions.ts. convertToInvoice's UPDATE
-// must pair `eq(quotes.id, id)` with `eq(quotes.orgId, session.org.id)`
-// on the WHERE — like every other quote mutation in the file — so the
-// pre-check at the top of the action is not the only authorisation
-// gate.
+// convertToInvoice's UPDATE must filter on both quotes.id and quotes.orgId, so
+// the pre-check is not the only authorisation gate.
 
 const { dbHolder, getSessionMock } = vi.hoisted(() => ({
   dbHolder: {

@@ -1,7 +1,6 @@
-// Turns the error code stored in connector_sync_state.last_error into a
-// message group the settings page can translate. The page never shows a raw
-// code or response text; only a code that looks like a plain identifier is
-// echoed, in a small details line, when it is not in the table.
+// Maps connector_sync_state.last_error codes to groups the settings page can
+// translate. The page never shows raw codes or response text; an unknown code
+// that is a plain identifier is echoed in a details line.
 
 export type SyncErrorGroup =
   | "auth"

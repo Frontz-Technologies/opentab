@@ -1,20 +1,6 @@
 /**
- * Structured logger for OpenTab server-side operations.
- *
- * Design principles:
- * - Structured JSON output for machine parsing (Sentry, Datadog, etc.)
- * - Log levels: debug, info, warn, error
- * - Context-scoped via createLogger("module-name")
- * - Never logs sensitive data: API keys, passwords, tokens, file contents
- * - Timing support via logger.time() for performance tracking
- * - Production-safe: debug logs suppressed when NODE_ENV=production
- *
- * Usage:
- *   const log = createLogger("expenses");
- *   log.info("receipt uploaded", { orgId, fileName, fileSize });
- *   const done = log.time("ai-extraction");
- *   // ... work ...
- *   done("extraction complete", { model, strategy });
+ * Structured JSON logger for server-side operations; never logs secrets.
+ * createLogger("module") scopes context; debug is suppressed in production.
  */
 
 import { currentTraceId } from "./trace";
@@ -72,13 +58,9 @@ function emit(
   switch (level) {
     case "error":
       console.error(output);
-      // Error lines also become Issues, fingerprinted by [module, message].
-      //
-      // Convention: log messages are STATIC strings ("email send failed",
-      // "redis connection lost"); dynamic data goes in `data`. The
-      // fingerprint only dedupes well when callers honour this: an ID in
-      // the message splits the issue list per ID. Code review for new
-      // log.error sites.
+      // Log messages must be static strings; dynamic data goes in `data`.
+      // Issues fingerprint by [module, message], so an ID in the message splits
+      // the list.
       break;
     case "warn":
       console.warn(output);

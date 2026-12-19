@@ -37,12 +37,9 @@ export async function renderCreditNotePdf(
   // something issued elsewhere.
   if (isExternalCreditNote(creditNote)) return null;
 
-  // Scope the parent-invoice lookup by orgId. creditNote.invoiceId
-  // is a foreign-key field that the create/update flow does not
-  // validate as same-org (the schema accepts any UUID). Without the
-  // orgId clause, an attacker who set creditNote.invoiceId to
-  // another org's invoice would have that org's invoice number
-  // embedded in the rendered PDF.
+  // Scope the parent-invoice lookup by orgId: creditNote.invoiceId is not
+  // validated as same-org on create/update, so a foreign invoiceId would leak
+  // another org's invoice number into the PDF.
   let invoiceNumber: string | null = null;
   if (creditNote.invoiceId) {
     const [inv] = await db

@@ -1,6 +1,5 @@
-// Reads numbers the way the official myDATA schema does (`AmountType`:
-// xs:decimal, at most 2 fraction digits, not below 0, 15 digits). Any lexical
-// form of such a decimal is accepted; nothing is ever rounded.
+// Reads numbers per myDATA AmountType: xs:decimal, max 2 fraction digits, not
+// below 0, 15 digits; accepts any lexical form, never rounds.
 
 export const AMOUNT_REASONS = [
   "missing",
@@ -63,9 +62,8 @@ function trimXml(value: string): string {
 }
 
 /**
- * Returns the amount as `d+` or `d+.d{1,2}` text, or the reason it is not one.
- * Text that was already plain stays byte-identical. The reason never holds
- * the value.
+ * Returns the amount as d+ or d+.d{1,2} text, or the reason it is not one.
+ * Plain text stays byte-identical; the reason never holds the value.
  */
 export function parseXsdAmount(input: unknown): AmountResult {
   if (input === undefined || input === null) {

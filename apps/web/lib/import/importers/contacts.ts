@@ -6,10 +6,8 @@ import {
   optionalText,
 } from "../core/row-fields";
 
-// `displayName` is notNull at the DB level (verified against
-// packages/db/src/schema/contacts.ts on the import-spec audit). The
-// schema below derives it from whichever name field the user supplied
-// so the user never has to provide it explicitly.
+// displayName is notNull at the DB level. The schema derives it from whichever
+// name field the user supplies.
 export const contactRowSchema = z
   .object({
     company: optionalText(255),

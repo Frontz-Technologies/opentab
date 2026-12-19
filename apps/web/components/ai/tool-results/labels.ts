@@ -1,6 +1,5 @@
-// Text and links on a result card come from the books (client names,
-// invoice numbers), so they are shown as plain text only. A name the tool
-// cleaned down to nothing gets a fallback label.
+// Result card text comes from the books (client names, invoice numbers), so
+// render it as plain text only.
 
 /** Invisible characters a name can hold on its own (zero width, bidi marks). */
 const BLANK = /^[\p{Z}\p{C}\s­͏᠎ㅤ]*$/u;
@@ -21,9 +20,9 @@ const PREFIX: Record<string, string> = {
 };
 
 /**
- * Link for a single record. Aggregate sources (`issued:2026-01-01..`),
- * unknown types and ids that are not UUIDs get none. The path comes from a
- * fixed prefix, never from tool text.
+ * Link for a single record; null for aggregate sources (`issued:2026-01-01..`),
+ * unknown types and non-UUID ids. The path comes from a fixed prefix, never from
+ * tool text.
  */
 export function safeHref(source: { type: string; id: string }): string | null {
   if (!Object.hasOwn(PREFIX, source.type) || !UUID.test(source.id)) return null;

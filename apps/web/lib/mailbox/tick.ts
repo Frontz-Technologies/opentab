@@ -9,9 +9,8 @@ import { removeExpiredNotInvoiceFiles } from "./expire";
 const log = createLogger("job:mailbox-poll-tick");
 
 /**
- * After a refused login or a certificate failure the tick tries once in this
- * time. One login in six hours does not lock an account, and some refusals
- * are temporary.
+ * Retry delay after a refused login or certificate failure. Six hours keeps one
+ * bad login from locking an account.
  */
 export const REFUSED_RETRY_MS = 6 * 60 * 60 * 1000;
 /** These cannot get better without a save: no point in trying again. */
@@ -30,10 +29,8 @@ export interface MailboxDueInput {
 }
 
 /**
- * Whether a mailbox gets a poll at this tick. A mailbox that never ran, or
- * ran fine, or failed in a way that may pass by itself, is polled every tick.
- * A refused login waits six hours; an unusable host or port waits for a save.
- * A save after the last start always counts.
+ * Whether a mailbox gets a poll at this tick. A refused login waits six hours;
+ * an unusable host or port waits for a save. A save after the last start always triggers a poll.
  */
 export function isMailboxDue(a: MailboxDueInput, now: Date): boolean {
   if (a.lastStartedAt === null || a.savedAt > a.lastStartedAt) return true;
@@ -45,11 +42,8 @@ export function isMailboxDue(a: MailboxDueInput, now: Date): boolean {
 }
 
 /**
- * Queues a poll for every enabled mailbox that is due. A poll still waiting
- * or running for a mailbox is not doubled (the queue drops the add), and one
- * that failed for good does not block the next tick. One mailbox that cannot
- * be queued never stops the others. It also removes the old files of mail
- * judged not to be invoices, for every organisation.
+ * Queues a poll for every enabled mailbox that is due. A failed queue never
+ * stops the others; also prunes old non-invoice files.
  */
 export async function processMailboxTick(
   now: Date = new Date(),

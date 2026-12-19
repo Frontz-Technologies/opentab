@@ -18,15 +18,9 @@ import {
   expenses,
 } from "@opentab/db/schema";
 
-// Write-side FK validation. The createDraftExpense / updateExpense
-// paths must reject any UUID on `contactId` and `categoryId` that
-// does not belong to the caller's org. Without a same-org pre-check,
-// a crafted form payload could either trip the FK constraint (opaque
-// crash) or — for the nullable categoryId on a real existing row —
-// silently link the expense to another org's category.
-//
-// These tests freeze the contract: cross-org FK refused, same-org
-// flow still succeeds.
+// FK guard: contactId and categoryId must belong to the caller's org. Without
+// the pre-check, a crafted payload trips the FK constraint or silently links
+// the expense to another org's category.
 
 const { dbHolder, getSessionMock } = vi.hoisted(() => ({
   dbHolder: {
@@ -54,8 +48,7 @@ vi.mock("@/lib/session", () => ({
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
-// createExpense seeds categories on first run; the real seed reads a
-// large fixture per countryCode. Stub it to a no-op so the test only
+// Real seed reads a large fixture per countryCode; stub it so the test only
 // exercises the FK guard.
 vi.mock("@/lib/expenses/category-seed", () => ({
   ensureCategoriesSeeded: vi.fn().mockResolvedValue(undefined),

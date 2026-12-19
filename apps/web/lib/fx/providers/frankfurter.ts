@@ -21,10 +21,8 @@ const FrankfurterRateResponse = z.object({
   amount: z.number(),
   base: z.string(),
   date: z.string(),
-  // Accept any number-typed value here (including NaN/Infinity); the
-  // runtime guards below reject non-finite-positive rates with a more
-  // specific error message. Zod v4's `z.number()` rejects NaN/Infinity
-  // by default, which would mask those guards.
+  // z.custom accepts NaN/Infinity so the runtime guards below can report
+  // non-finite rates; z.number() would reject them first.
   rates: z.record(
     z.string(),
     z.custom<number>((v) => typeof v === "number"),
@@ -34,10 +32,8 @@ const FrankfurterRateResponse = z.object({
 const FrankfurterRatesAgainstBaseResponse = z.object({
   base: z.string(),
   date: z.string(),
-  // Accept any number-typed value here (including NaN/Infinity); the
-  // runtime guards below reject non-finite-positive rates with a more
-  // specific error message. Zod v4's `z.number()` rejects NaN/Infinity
-  // by default, which would mask those guards.
+  // z.custom accepts NaN/Infinity so the runtime guards below can report
+  // non-finite rates; z.number() would reject them first.
   rates: z.record(
     z.string(),
     z.custom<number>((v) => typeof v === "number"),

@@ -1,16 +1,9 @@
 import type { Breadcrumb, NodeOptions } from "@sentry/nextjs";
 
 /**
- * Sentry options that keep tracing out of the way of our own trace context
- * (OpenTelemetry registered in `instrumentation.ts`, trace id from the
- * middleware).
- *
- * - `enableOpenTelemetrySetup: false`: Sentry installs no tracer provider or
- *   propagator over ours.
- * - `tracePropagationTargets: []`: no trace headers go out on outbound
- *   requests.
- * - `beforeBreadcrumb`: breadcrumbs for outgoing requests keep the scheme and
- *   host only, like the `http.out` log event; console breadcrumbs are dropped.
+ * Keeps Sentry out of our own trace context (OTel in instrumentation.ts, trace
+ * id from middleware): no tracer provider, no outbound trace headers, and
+ * outgoing-request breadcrumbs keep scheme and host only; console ones dropped.
  */
 export function hostOnlyBreadcrumb(breadcrumb: Breadcrumb): Breadcrumb | null {
   // Console output is free text: remote events carry only scrubbed fields.

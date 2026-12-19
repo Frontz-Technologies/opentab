@@ -7,9 +7,8 @@ import en from "../messages/en.json";
 import el from "../messages/el.json";
 import es from "../messages/es.json";
 
-// An invoice that was issued in another system is refused by the server with
-// the code `external_invoice`. A page that was open before the invoice was
-// imported must tell the user why, in the user's language.
+// Server refuses invoices issued elsewhere with code `external_invoice`; a page
+// open before import must explain why in the user's language.
 
 const m = vi.hoisted(() => ({
   publishInvoice: vi.fn(),

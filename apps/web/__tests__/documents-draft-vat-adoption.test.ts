@@ -25,11 +25,10 @@ import {
 } from "./helpers/documents-fixtures";
 
 /**
- * A keyed draft the user edited (its VAT moved away from the record's) is only
- * adopted when the VAT agrees: `settleStoredRow` re-checks VAT after the claim
- * (`vat_differs` -> flag, link undone), so a disagreeing draft keeps its
- * amounts and never links. `use_source` cannot overwrite a disagreeing VAT, so
- * it stays unsupported; `keep` resolves and ignores the row.
+ * A keyed draft is adopted only when its VAT matches the record's.
+ * settleStoredRow re-checks VAT after the claim: vat_differs flags and unlinks.
+ * use_source cannot overwrite a disagreeing VAT, so it stays unsupported. keep
+ * resolves and ignores the row.
  */
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: {

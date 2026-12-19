@@ -3,9 +3,8 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 
-// Docs and agent skills must not point at files or pnpm scripts that don't
-// exist. Agents follow these references literally, so a renamed or deleted
-// path is caught here instead of in an agent's failed run.
+// Docs and agent skills must not reference missing files or pnpm scripts.
+// Agents follow these literally, so a bad path fails here, not in a run.
 const root = path.resolve(__dirname, "../../..");
 
 // Exact references to skip. Every entry needs a reason.
@@ -117,11 +116,9 @@ function codeSpans(text: string): string[] {
   return [...inline, ...fenced];
 }
 
-// Pure: takes a repo-relative path and its text, resolves against the real
-// tree, returns the missing references. Links resolve against the file's own
-// folder only. In folder guides, inline file names (`name.ext`) resolve against
-// the guide's folder (bare names), or the guide's folder, apps/web and the root.
-// `@/` maps to apps/web/.
+// Links resolve against the file's own folder only. In folder guides, bare
+// names also resolve against the guide's folder, apps/web and the root; @/ maps
+// to apps/web/.
 function checkGuideRefs(relPath: string, text: string): string[] {
   const dir = path.dirname(path.join(root, relPath));
   const nested = relPath.endsWith("/AGENTS.md");

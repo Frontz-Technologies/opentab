@@ -2,9 +2,8 @@ import { describe, it, expect } from "vitest";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 
-// A revalidatePath or redirect to a path with no page does nothing useful
-// (or sends the user to a 404). Every literal path must match a real page
-// or route handler under app/.
+// Every literal path in revalidatePath or redirect must match a real page or
+// route handler under app/, or it 404s.
 
 const WEB_ROOT = join(__dirname, "..");
 const APP_DIR = join(WEB_ROOT, "app");

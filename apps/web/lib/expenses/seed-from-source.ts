@@ -4,13 +4,8 @@ import type { Db } from "@opentab/db";
 import { expenses } from "@opentab/db/schema";
 
 /**
- * Seed payload for "Create like this" — clones the source expense's
- * metadata (supplier, category, currency, etc.) into a new form.
- *
- * `expenseDate` and `paymentDate` are intentionally NOT in this shape.
- * "Create like this" is a template, not a clone — the new entry should
- * default to today, and the user can backdate explicitly if needed.
- * Receipt attachments are also intentionally not carried over.
+ * Seed payload for "Create like this": expense metadata for a new form. Dates
+ * and receipts are excluded on purpose; the entry defaults to today.
  */
 export interface ExpenseSeed {
   contactId: string | null;

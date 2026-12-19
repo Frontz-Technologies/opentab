@@ -1,7 +1,5 @@
-// Sentry DSN set: same scenario as trace-context.test.ts, with
-// Sentry initialised after registerOTel the way instrumentation.ts does it.
-// `enableOpenTelemetrySetup: false` keeps Sentry from installing a second
-// tracer provider and propagator over ours.
+// DSN-set variant of trace-context.test.ts: Sentry starts after registerOTel.
+// enableOpenTelemetrySetup: false stops a second tracer provider and propagator.
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import * as Sentry from "@sentry/nextjs";
 import { sentryTraceOptions } from "@/lib/sentry/trace-options";

@@ -174,9 +174,8 @@ export interface IntegrationInvoiceInput {
   credentials: unknown;
 }
 
-// Credit note submission shape. Mirrors IntegrationInvoiceInput but
-// adds the back-reference to the original invoice so plugins that
-// need it (myDATA: parent MARK number) can include it in the payload.
+// Mirrors IntegrationInvoiceInput plus the original invoice reference plugins
+// need (myDATA: parent MARK number).
 export interface IntegrationCreditNoteInput {
   orgId: string;
   orgTaxId: string | null;
@@ -270,10 +269,8 @@ export interface Integration {
   /** Runtime-validated shape of config_json. Parsed server-side on save. */
   configSchema?: import("zod").ZodSchema;
   /**
-   * Field names in config that are NOT encrypted at rest.
-   * Everything else is encrypted by default (opt-OUT encryption) —
-   * if an integration author adds a new field and forgets to list it,
-   * the field defaults to encrypted, not leaked.
+   * Fields listed here stay plaintext; everything else is encrypted by default,
+   * so a new field is safe if unlisted.
    */
   publicFields?: string[];
   validateCredentials?(
@@ -290,9 +287,8 @@ export interface Integration {
    */
   findSent?(input: IntegrationInvoiceInput): Promise<FindSentResult>;
 
-  // Credit-note flow. Sibling of submit() — separate so the existing
-  // invoice path is untouched. Refactor to a generic submitDocument()
-  // when a third doc type lands.
+  // Separate from submit() so the invoice path stays untouched; merge into
+  // submitDocument() when a third doc type lands.
   submitCreditNote?(
     input: IntegrationCreditNoteInput,
   ): Promise<IntegrationSubmitResult>;

@@ -70,9 +70,8 @@ export async function getToolContext(
 }
 
 /**
- * Today's calendar date (YYYY-MM-DD) in the session's zone: the user's saved
- * zone, else the country default, else UTC. App-wide, not AI-only: forms and
- * server actions use it for "today".
+ * Today's date (YYYY-MM-DD) in the session's zone: saved zone, else country
+ * default, else UTC. Used app-wide, not just by AI tools.
  */
 export async function todayForSession(
   session: SessionContext,

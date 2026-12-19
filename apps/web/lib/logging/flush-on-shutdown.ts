@@ -1,9 +1,8 @@
 import { flushRemote } from "./flush";
 
 /**
- * SIGTERM step. Next's own handler finishes in-flight requests and then calls
- * process.exit(0). Delay that one exit until pending log lines are sent
- * (bounded by flushRemote, about 2.25 s). The override restores itself.
+ * Delays Next's SIGTERM exit until pending log lines flush, bounded by
+ * flushRemote (~2.25 s). The override restores itself.
  */
 export function deferExitUntilFlushed(): void {
   const exit = process.exit;

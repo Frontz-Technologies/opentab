@@ -48,9 +48,8 @@ function hostOf(uri: string): string | null {
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 /**
- * The address must be one the client registered. A desktop app on a loopback
- * address picks a free port each time, so for `http` loopback addresses the
- * port is not compared (the library applies the same rule).
+ * Redirect must be one the client registered. For http loopback URIs the port
+ * is ignored: desktop apps pick a free port each time.
  */
 function isRegisteredRedirect(
   uri: string,
@@ -78,10 +77,9 @@ function isRegisteredRedirect(
 }
 
 /**
- * What the consent page shows. The client name comes from a document anyone
- * can publish, so it is sanitized and always shown next to the host. A
- * request whose `redirect_uri` is not one the client registered, or that
- * asks for any scope but `mcp:read` and `offline_access`, is invalid.
+ * Consent page view. The client name is attacker-controlled: sanitize it and
+ * always show it beside the host. Reject unregistered redirect_uri and any
+ * scope beyond mcp:read and offline_access.
  */
 export function describeConsent(
   params: ConsentParams,

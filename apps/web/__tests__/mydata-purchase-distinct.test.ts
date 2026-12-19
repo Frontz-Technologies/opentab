@@ -17,9 +17,8 @@ import {
   type InvoiceSpec,
 } from "./helpers/mydata-sync-fixtures";
 
-// Two purchases of one supplier with different numbers are two documents: both
-// are booked and nothing is flagged. A number missing on one side still holds
-// the record. No test here calls the tax authority.
+// Two purchases of one supplier with different numbers are two documents. A
+// missing number still holds the record; no test calls the tax authority.
 
 const { dbHolder, m } = vi.hoisted(() => ({
   dbHolder: {

@@ -1,8 +1,6 @@
-// An invoice with `origin = "external"` is a read-only copy of a document that
-// was issued in another system (imported from the tax authority). This app
-// never numbers, publishes, sends, emails, submits, cancels or edits it, and
-// never renders its own PDF of it. Every code path that does one of those
-// things checks here first.
+// origin = "external" invoices are read-only copies from another system. Never
+// number, publish, send, email, submit, cancel, edit, or render a PDF. Every
+// code path that does one of those checks here first.
 
 import { EXTERNAL_INVOICE_CODE } from "@/lib/config";
 

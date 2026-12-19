@@ -1,7 +1,7 @@
 /**
- * What the last runs did, read from the saved counts. The counts are JSON the
- * worker wrote, so every field is checked: a missing or odd value becomes an
- * empty one and never throws.
+ * Activity feed of the last mailbox runs, derived from worker-written JSON
+ * counts. Missing or malformed fields fall back to empty values instead of
+ * throwing.
  */
 
 export interface ActivityItem {

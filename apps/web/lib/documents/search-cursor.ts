@@ -8,10 +8,8 @@ export function escapeLike(s: string): string {
 }
 
 /**
- * Position of the last row of a page: its date (null when it has none),
- * type and id. It holds no organisation: the organisation always comes from
- * the caller's context, so a cursor from another organisation points at
- * nothing of theirs.
+ * Position of the last row of a page. No organisation: it comes from the
+ * caller's context, so a cursor from another organisation matches nothing.
  */
 export type SearchCursor = {
   d: string | null;

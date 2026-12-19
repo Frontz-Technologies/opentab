@@ -2,9 +2,8 @@ import { sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import { ownTaxIdPrefixes } from "./normalize-number";
 
 /**
- * `normalizeTaxId` as a SQL expression over a column: the same steps in the
- * same order, so a stored value can be compared with a normalised one. Keep
- * the two in step.
+ * Mirrors normalizeTaxId's steps in the same order so stored values compare
+ * with normalised ones. Keep the two in step.
  */
 export function taxIdSql(
   column: SQLWrapper,

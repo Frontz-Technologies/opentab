@@ -34,14 +34,11 @@ import type { AfterLink } from "./missing-vat";
 import { isUntouchedDraft } from "./untouched-draft";
 
 /**
- * Raises the "possibly the same as" card for a draft just booked, in the
- * booking's own transaction: no draft without its card. `source.rowId` is the
- * record the draft was booked from, or null for an expense a person typed
- * (the save is the attempt's only turn, so it needs no dedupe). Nothing is
- * raised when the record already has an open card (one open card per record,
- * so the amount mismatch of a draft wins) or had a suggestion before, or when
- * the older expense is gone. `draftUpdatedAt` is read after the insert: it
- * is what "untouched" is judged against when the card is settled.
+ * Raises the duplicate card for a draft just booked, in its transaction: no draft without its card.
+ * source.rowId is the booked record, or null for a typed expense. Skips if the
+ * record has an open card or suggestion, or the older expense is gone.
+ * draftUpdatedAt is read after the insert; settling judges untouched against
+ * it.
  */
 export async function raiseSuggestion(
   tx: Tx,
@@ -128,10 +125,9 @@ async function draftIsUntouched(
 }
 
 /**
- * Moves every record of the draft to the older expense (each file is attached
- * once, the values stay) and deletes the draft with what hangs on it. No file
- * deletion is queued: the stored files now belong to the older expense. False
- * when a record cannot be linked, and the caller rolls back.
+ * Moves the draft's records to the older expense and deletes the draft. No file
+ * deletion is queued: the files now belong to the older expense. Returns false
+ * when a record cannot be linked; the caller rolls back.
  */
 async function moveRecordAndDeleteDraft(
   tx: Tx,
@@ -206,10 +202,10 @@ async function deleteDraft(
 }
 
 /**
- * "Same document" on a typed expense: its files move to the older expense
- * (those whose bytes the older one holds are dropped), the older one
- * takes the typed invoice number when it has none, and the typed expense is
- * deleted. Returns the paths of the dropped files for deletion after the commit.
+ * Merges a typed expense into the older one, then deletes the typed expense.
+ * Files whose bytes the older one holds are dropped. The older expense takes
+ * the typed invoice number when it has none. Returns paths of dropped files for
+ * deletion after the commit.
  */
 async function moveTypedExpense(
   tx: Tx,
@@ -234,12 +230,10 @@ async function moveTypedExpense(
 }
 
 /**
- * "Same document" and "Different" on a suggestion card. "Different" only
- * closes the card. "Same document" works while the draft is untouched; an
- * edited draft is refused (`draft_edited`) and the card stays. One
- * transaction, locks in the order of `deleteExpense`: both expenses by id,
- * then the record, then the card. A second click or tab finds the card closed
- * and is `not_found`.
+ * Resolves a suggestion card; same_document merges, different only closes it.
+ * same_document is refused with draft_edited if the draft was edited. Locks in
+ * deleteExpense order: both expenses by id, then record, then card. A second
+ * click or tab finds the card closed and is not_found.
  */
 export async function resolveSuggested(
   orgId: string,

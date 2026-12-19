@@ -71,9 +71,8 @@ function classifyOne(err: ErrorLike): AiConnectionErrorCode | null {
 }
 
 /**
- * Maps any error from a test call to a small set of codes, so the raw
- * message (which can carry the endpoint's response body or internal host
- * details) never reaches the client.
+ * Maps a test-call error to a fixed set of codes. Raw messages can leak the
+ * endpoint's response body or host details.
  */
 export function classifyAiConnectionError(
   error: unknown,

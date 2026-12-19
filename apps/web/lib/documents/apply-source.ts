@@ -66,13 +66,11 @@ type Outcome = Exclude<
 >;
 
 /**
- * "Use myDATA values": the record's own lines replace the expense's, in one
- * transaction that takes its locks in the one order: the expense, the record
- * row, then the flag. The same `prepareSourceOverwrite` the card used decides on the
- * locked values; no is `unsupported`. Amounts that differ from what the dialog
- * showed are `changed`: the expense half is compared first, so an edit of the
- * expense is `changed` whatever else it did. Any failure undoes the link, the
- * flag, the lines and the audit row, and leaves the flag open.
+ * Replaces the expense's lines with the record's, taking locks in one order:
+ * expense, record row, flag. prepareSourceOverwrite decides on the locked
+ * values; a no is `unsupported`. Amounts differing from the dialog are
+ * `changed`, expense half compared first. Any failure rolls back link, flag,
+ * lines and audit row, leaving the flag open.
  */
 export async function overwriteWithSourceLines(
   orgId: string,

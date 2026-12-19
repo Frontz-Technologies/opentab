@@ -10,11 +10,9 @@ function assertResolved(targets: Target[]): void {
 }
 
 /**
- * Whether the decision a person saw (`expected`) still holds (`now`). Same
- * kind; a link names the same target (`via` is ignored); `new` always agrees
- * (a suggestion is ignored); a review has the same reason and the same set of
- * candidates (`differences` are ignored). A `pending` target in `expected`
- * throws: the caller must turn it into the stored document first.
+ * True when the decision a person saw (expected) still holds (now): same kind;
+ * a link names the same target; a review has the same reason and candidates;
+ * new always agrees. A pending target in expected throws: resolve it first.
  */
 export function sameDecision(expected: Decision, now: Decision): boolean {
   if (expected.kind === "link") assertResolved([expected.target]);

@@ -244,12 +244,8 @@ describe("expenseSpikeInsight", () => {
 });
 
 describe("InsightCard.icon shape", () => {
-  // Insights cards are produced server-side and serialised into the RSC
-  // payload for the dashboard Client Component. Component references
-  // (`LucideIcon`) cannot cross that boundary — the runtime throws
-  // "Only plain objects can be passed to Client Components from Server
-  // Components". Each builder must therefore emit a string identifier
-  // for the icon, which the client resolves via `<IconByName />`.
+  // Insight builders emit a string icon id, not a LucideIcon component:
+  // component references cannot cross the RSC boundary.
   it("every produced insight has a non-empty string icon (not a function)", () => {
     // A context that triggers every builder at least once across
     // a few configurations. Country GR enables vatReport + taxProjection.

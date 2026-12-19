@@ -4,9 +4,8 @@ import { render, screen } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import en from "../messages/en.json";
 
-// Connecting again after the credentials were deleted must offer the start
-// date the organisation already saved, not 1 January: saving the form writes
-// that date and would otherwise read excluded history again.
+// Reconnect after credential deletion must prefill the saved start date, not 1
+// January: saving writes it and would re-read excluded history.
 
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 vi.mock("@/app/(app)/settings/integrations/mydata/actions", () => ({

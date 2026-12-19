@@ -4,10 +4,8 @@ import {
   calculateInvoiceTotals,
 } from "../lib/invoicing/calculations";
 
-// Amounts are worked out by hand, to the cent, rounding half away from zero.
-// Several of these fail with Math.round(n * 100) / 100, because the product
-// lands just under the half cent in floating point (8.925 is stored as
-// 8.92499999999999982...).
+// Amounts are hand-computed to the cent, rounding half away from zero.
+// Math.round(n * 100) / 100 fails: 8.925 is stored as 8.92499999999999982.
 
 describe("calculateLineTotal rounding (exclusive tax)", () => {
   const cases: {

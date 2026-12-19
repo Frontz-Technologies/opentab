@@ -16,9 +16,8 @@ export async function findContactByVat(vatNumber: string) {
   const session = await getSession();
   if (!session) throw new Error("Unauthorized");
 
-  // Narrow projection — the form-side consumer only needs these fields
-  // (matches the SupplierContactOption shape + defaultCurrency for the
-  // currency-sync side-effect on auto-promote).
+  // Narrow projection for the form consumer; defaultCurrency drives the
+  // currency-sync side-effect on auto-promote.
   const rows = await db
     .select({
       id: contacts.id,
@@ -54,12 +53,8 @@ export async function createSupplierContact(input: {
 
   const cleanedVat = input.supplierVat.trim().replace(/\s/g, "").toUpperCase();
 
-  // Pre-insert dedupe: if a contact with this VAT already exists,
-  // return it instead of creating a duplicate. Closes the race window
-  // where two users in the same org submit the dialog with the same
-  // VAT — the second writer gets the first writer's row instead of a
-  // duplicate. (The (orgId, vatNumber) index is non-unique today, so
-  // we can't rely on a 23505 catch.)
+  // Pre-insert dedupe closes the race where two users submit the same VAT;
+  // (orgId, vatNumber) is not unique, so a 23505 catch cannot help.
   if (cleanedVat) {
     const existing = await db
       .select({
@@ -189,10 +184,8 @@ async function getWriterSession() {
 }
 
 /**
- * Checks the attachment of a new expense before anything is saved. It is
- * client input and must name a temp file of the caller's org. The upload
- * checked the file, but this request is client input too: the stored bytes are
- * read again, and type, size and hash come from them, not the client.
+ * Validates client-supplied attachment input: it must name a temp file of the
+ * caller's org, and type, size and hash come from the stored bytes.
  */
 async function readAttachmentInput(
   orgId: string,
@@ -387,10 +380,9 @@ export async function createExpense(formData: FormData) {
 }
 
 /**
- * Moves the uploaded file to the new expense and claims it, the same way as
- * adding a file to a saved expense. A file used elsewhere is "refused" and the
- * stored copy is removed. A storage error is "failed": the caller keeps the
- * expense.
+ * Moves the uploaded file to the new expense and claims it. refused: the file
+ * is used elsewhere and the stored copy is removed. failed: storage error; the
+ * caller keeps the expense.
  */
 async function attachNewFile(
   orgId: string,
@@ -429,10 +421,9 @@ async function attachNewFile(
 }
 
 /**
- * "Add my file to it": attaches the file the form uploaded to an expense the
- * user already has. The temp copy always stays (the temp-file sweep removes
- * it), so the form can still save it with a new expense after a refusal, and a
- * repeat after a lost answer finds the file on the expense: `already`.
+ * Attaches the form-uploaded file to an existing expense. The temp copy stays
+ * (the sweep removes it), so the form can still save it with a new expense
+ * after a refusal. A repeat after a lost answer returns already.
  */
 export async function addReceiptToExpense(
   expenseId: string,
@@ -508,10 +499,8 @@ export type UploadReceiptResult =
       supplierMatch: ReceiptSupplierMatch | null;
     }
   | {
-      // Sonner "Open existing expense" toast needs the parent
-      // expenseId on the duplicate-receipt branch. Safe to project
-      // because the SELECT below joins through expense.orgId, so the
-      // matched expense is guaranteed same-org.
+      // duplicateExpenseId feeds the 'Open existing expense' toast; the JOIN
+      // through expense.orgId keeps it same-org.
       success: false;
       error: "duplicate";
       duplicateExpenseId: string;
@@ -561,12 +550,8 @@ export async function uploadAndExtractReceipt(
   const mimeType = check.mime;
   const hash = computeFileHash(buffer);
 
-  // Check for duplicates — scope by orgId so a hash collision in
-  // another org doesn't leak existence (and isn't blocked here).
-  // expenseAttachments has no orgId column, so we JOIN through
-  // expenses, which carries orgId. Project expenseId so the client
-  // can offer "open existing expense" UX — safe because the JOIN
-  // already filters to same-org rows.
+  // Scope by orgId so another org's hash collision neither leaks nor blocks;
+  // expenseAttachments has no orgId, so JOIN through expenses.
   const [duplicate] = await db
     .select({
       id: expenseAttachments.id,
@@ -760,10 +745,9 @@ export async function deleteExpense(id: string) {
   const session = await getWriterSession();
   if (!session) return { success: false, error: "forbidden" };
 
-  // The file cleanup is saved with the delete in one transaction. The
-  // worker's outbox drain queues it within a minute, even if Redis is down.
-  // The attachments are read after the expense lock, so a file attached while
-  // this delete waits for the lock is not missed.
+  // The file cleanup is saved with the delete in one transaction; the worker's
+  // outbox drain queues it, even if Redis is down. Attachments are read after
+  // the expense lock so a concurrent attach is not missed.
   const attachmentsQueued = await db.transaction(async (tx) => {
     const locked = await lockExpense(tx, session.org.id, id);
     if (!locked) return null;

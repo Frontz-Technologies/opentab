@@ -97,12 +97,8 @@ describe("generatePdfFromHtml — Gotenberg wrapper resilience", () => {
   });
 
   it("throws after 3 consecutive transient NETWORK failures with the same /3 attempts/ shape", async () => {
-    // Mirror of the HTTP-502 case for the network-error path. The
-    // catch branch must break out of the loop on
-    // transient-exhaustion so both paths produce the synthesised
-    // "after 3 attempts" message; otherwise attempt 3 falls through
-    // to `throw err` and propagates the raw underlying TypeError
-    // verbatim, with the post-loop throw unreachable for this class.
+    // Network twin of the HTTP-502 case: the catch must break on exhaustion,
+    // else the raw TypeError escapes instead of the "after 3 attempts" message.
     const fetchMock = vi.fn(async () => {
       throw networkError("ECONNREFUSED");
     });

@@ -121,17 +121,13 @@ describe("uploadImportCsv", () => {
   });
 });
 
-// (Tests for commitImport happy paths require DB binding. The existing
-// runner.test.ts already covers the post-validation insert pipeline
-// against PGlite, so this test file focuses ONLY on the new behaviour
-// commitImport added in Task 3: reading from storage and the missing-file
-// branch.)
+// Happy paths need a DB binding; runner.test.ts covers the insert pipeline.
+// This file covers only the storage read and the missing-file branch.
 
 describe("commitImport — missing storage object", () => {
   it("returns ok=false 'Import session expired' when the file isn't in storage", async () => {
-    // No upload happened first — pretend the cleanup processor swept the file.
-    // The id passes the importId regex (valid uuid-v4 shape) so the request
-    // reaches the storage check rather than the input validator.
+    // No upload happened; the id still matches the importId regex so the
+    // storage check runs instead of the input validator.
     const result = await commitImport({
       entityKey: "contacts",
       importId: "tmp_00000000-0000-4000-8000-000000000000",

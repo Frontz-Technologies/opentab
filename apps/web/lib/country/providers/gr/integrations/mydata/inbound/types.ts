@@ -12,10 +12,9 @@ import type { invoiceSchema, partySchema } from "./schema-invoice";
 export type { Continuation };
 
 /**
- * One invoice as AADE reports it. Amounts are the XML text when it was
- * already plain, otherwise its plain form (`12.500` -> `12.50`, never
- * rounded). Quantities, exchange rates and MARKs are the exact text. `invoiceSummary` keeps net, VAT,
- * withheld and gross together; `totalGrossValue` is after withholding.
+ * AADE invoice shape. Amounts keep XML text when already plain, else plain form
+ * (12.500 -> 12.50, never rounded). Quantities, rates and MARKs stay exact
+ * text. totalGrossValue is after withholding.
  */
 export type ParsedInvoice = z.output<typeof invoiceSchema>;
 export type ParsedParty = z.output<typeof partySchema>;

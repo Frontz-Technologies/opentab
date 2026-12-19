@@ -54,9 +54,8 @@ import {
   type ReadRecord,
 } from "@/lib/documents";
 
-// One bill can reach the books twice: the tax office reports it, and the same
-// bill arrives as a mail attachment. Either order gives one expense, and the
-// mail's file stays on it.
+// A bill can arrive twice: tax office report and mail attachment. Either order
+// yields one expense, keeping the mail's file.
 
 const buffer = Buffer.from("%PDF-1.7 the supplier bill");
 const sha = createHash("sha256").update(buffer).digest("hex");

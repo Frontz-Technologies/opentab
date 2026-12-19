@@ -11,15 +11,8 @@ import {
   CREDIT_NOTE_REASON,
 } from "@opentab/db/schema";
 
-// The submit orchestrator must write the credit-note UUID into
-// country_integration_submission.credit_note_id and leave invoice_id
-// null. The invoice_id column's FK references invoice(id), so writing
-// a credit-note UUID there fails with an FK violation on every "Send"
-// for a myDATA-configured GR org.
-//
-// This test seeds a credit note + a stub myDATA-shaped integration
-// that returns ok:true, then asserts the row inserts cleanly with
-// creditNoteId set and invoiceId null.
+// Submit must write the credit-note UUID to credit_note_id and leave invoice_id
+// null: invoice_id has an FK to invoice(id), so a credit-note UUID there fails.
 
 const { dbHolder, getProviderMock, recordActivityMock } = vi.hoisted(() => ({
   dbHolder: {

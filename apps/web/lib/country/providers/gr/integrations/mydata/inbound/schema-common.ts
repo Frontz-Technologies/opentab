@@ -2,10 +2,9 @@ import { z } from "zod";
 import { parseXsdAmount } from "./xsd-numbers";
 
 /**
- * AADE `AmountType`, read as the official schema defines it (see
- * `xsd-numbers.ts`). A failure carries only a reason code in its message,
- * never the value. Starts from `z.unknown()` so an absent element gets the
- * `missing` reason instead of a type error. Add `.optional()` where the element may be absent.
+ * AADE AmountType; failures carry only a reason code, never the value. Starts
+ * from z.unknown() so an absent element gets `missing`, not a type error. Add
+ * .optional() where it may be absent.
  */
 export const amountString = z.unknown().transform((value, ctx) => {
   const result = parseXsdAmount(value);

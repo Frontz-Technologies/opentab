@@ -7,10 +7,9 @@ export const negateAmount = (amount: string): string => {
 };
 
 /**
- * A copy of a prepared draft with its amounts turned into a credit: unit
- * prices, line VAT and totals negated. The draft is prepared with positive
- * amounts because the input schemas refuse a minus sign; this runs just
- * before the insert.
+ * Returns a copy of a prepared draft with amounts negated into a credit.
+ * Schemas refuse a minus sign, so drafts are prepared positive and negated just
+ * before insert.
  */
 export function negatePreparedExpense(
   prepared: PreparedDraftExpense,

@@ -33,10 +33,8 @@ export const organisations = pgTable("organisation", {
     .notNull()
     .$type<string[]>()
     .default([]),
-  // Flags an organisation as the canonical sample/demo workspace.
-  // Rows with isDemo=true show the persistent demo banner in the app
-  // shell and expose the "Reset demo" button in Settings. Set on the
-  // seed user's org when the deploy opts into DEMO_SAMPLE_DATA_ENABLED.
+  // True marks the canonical demo workspace: shows the demo banner and the
+  // Settings "Reset demo" button. Set when DEMO_SAMPLE_DATA_ENABLED is on.
   isDemo: boolean("is_demo").notNull().default(false),
   // Whether the business is VAT registered and reclaims VAT on purchases.
   // null = not set, reports detect it from issued invoices.

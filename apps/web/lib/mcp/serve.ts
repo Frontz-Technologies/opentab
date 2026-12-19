@@ -44,11 +44,8 @@ function jsonError(
 }
 
 /**
- * The `POST` handler of `/api/mcp`. In order: host, origin and size checks;
- * the token (signature, issuer, audience `resource`, expiry, `mcp:read`);
- * a per-user-and-client rate limit; the database check (consent, client,
- * membership, role); then the MCP server, built fresh for the request with a
- * context made from the verified user, never from anything the caller sends.
+ * POST handler for /api/mcp: host/origin/size, token, rate limit, DB checks.
+ * Context comes from the verified user, never from caller-supplied data.
  */
 export function createMcpPost(deps: McpRouteDeps) {
   const { auth, config, db } = deps;

@@ -53,9 +53,9 @@ export const auth = betterAuth({
   // Last, so that with MCP on its pinned base URL wins.
   ...mcpOptions,
   trustedOrigins: deriveTrustedOrigins,
-  // Disable the HTTP endpoint while keeping auth.api.signUpEmail available
-  // to the in-process owner provisioning command.
-  // Keeps the paths MCP turns off (`/token`) instead of replacing them.
+  // Disables the HTTP endpoint while keeping auth.api.signUpEmail for the
+  // in-process owner provisioning command. Extends the paths MCP turns off
+  // (`/token`) instead of replacing them.
   disabledPaths: [
     ...mcpDisabledPaths,
     ...(process.env.PUBLIC_REGISTRATION === "off" ? ["/sign-up/email"] : []),

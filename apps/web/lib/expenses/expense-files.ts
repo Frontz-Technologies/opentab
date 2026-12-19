@@ -42,9 +42,8 @@ const refused = (code: Extract<AddFileResult, { kind: "refused" }>["code"]) =>
 type FileTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 /**
- * Two requests can add the same bytes to different expenses, so the lock on
- * one expense is not enough. Hold a lock on org and hash until commit, before
- * checking whether the bytes are used.
+ * Concurrent requests can add the same bytes to different expenses, so lock org
+ * and hash until commit, before checking reuse.
  */
 async function claimFileHash(tx: FileTx, orgId: string, sha: string) {
   await tx.execute(
@@ -65,9 +64,8 @@ async function heldFiles(tx: FileTx, expenseId: string, sha: string) {
 }
 
 /**
- * Where the same bytes are already stored for another expense or received
- * document of the org, or null. `expenseId` is set when another expense holds
- * them.
+ * Returns the other expense or received document holding the bytes, or null.
+ * expenseId is set when another expense holds them.
  */
 async function usedElsewhere(
   tx: FileTx,
@@ -107,12 +105,10 @@ async function usedElsewhere(
 }
 
 /**
- * Adds a file to an expense of `orgId`. The type is read from the bytes, the
- * size is capped, and the same bytes are never stored twice in the org. The
- * file is stored first and the row inserted under the expense lock; a failed
- * insert deletes the stored file again. Changing files does not touch
- * `expense.updated_at`, so a file change never blocks a save of the form.
- * `expenseId` must be a UUID.
+ * Adds a file to an expense of orgId; type read from bytes, size capped. Bytes
+ * are never stored twice in the org; expenseId must be a UUID. Stores the file,
+ * inserts under the expense lock, deletes it on failure. File changes skip
+ * expense.updated_at, so they never block a form save.
  */
 export async function addFileToExpense(
   orgId: string,
@@ -188,10 +184,8 @@ export async function addFileToExpense(
 }
 
 /**
- * Attaches a file the new expense form stored earlier to the expense it just
- * saved, with the same org-wide claim as `addFileToExpense`. Refused (nothing
- * inserted) when the bytes are used elsewhere; `expenseId` names the expense
- * that holds them.
+ * Attaches a file the new expense form stored earlier to the saved expense.
+ * Refuses when the bytes are used elsewhere; expenseId names the holder.
  */
 export async function attachStoredFile(
   orgId: string,
@@ -267,11 +261,9 @@ async function pathStillUsed(orgId: string, path: string): Promise<boolean> {
 }
 
 /**
- * Removes one file from an expense of `orgId`. The row goes under the expense
- * lock; the bytes are deleted after the commit, only when no other row holds
- * the path, and never under `sources/` (received documents keep their file).
- * Returns false when the expense or the file is not in the org. A second
- * remove of the same file also returns false.
+ * Removes one file from an expense of orgId; false if absent or already gone.
+ * Deletes the bytes after commit only when no other row holds the path. Never
+ * deletes under sources/; received documents keep their file.
  */
 export async function removeFileFromExpense(
   orgId: string,
@@ -298,9 +290,8 @@ export async function removeFileFromExpense(
 }
 
 /**
- * After a commit that dropped file rows: deletes the stored bytes of each
- * path no other row holds, never under `sources/` (received documents keep
- * their file).
+ * Deletes the stored bytes of each path no other row holds. Never deletes under
+ * sources/; received documents keep their file.
  */
 export async function deleteUnusedFiles(orgId: string, paths: string[]) {
   for (const path of paths) {
@@ -316,10 +307,10 @@ export async function deleteUnusedFiles(orgId: string, paths: string[]) {
 }
 
 /**
- * Moves the files of one expense to another in the caller's transaction, both
- * expenses already locked. A file whose bytes the target holds stays behind
- * (the cap guards uploads, and no file of the person is lost here); the paths of those are returned for
- * `deleteUnusedFiles` once the caller has deleted the expense.
+ * Moves one expense's files to another in the caller's transaction. Both
+ * expenses must already be locked. Files whose bytes the target holds stay
+ * behind; paths are returned for deleteUnusedFiles once the caller deletes the
+ * expense.
  */
 export async function moveFilesToExpense(
   tx: FileTx,

@@ -11,11 +11,9 @@ export type KnownDocuments = {
 };
 
 /**
- * The one rule for what a card is about, used by the page (to pick buttons)
- * and by `resolveFlag` (to allow them), so they never disagree. The flag's own
- * targets, each kept only when the document is in the organisation; a flag
- * that names a target that is not (a broken id) has none; a flag with no
- * target of its own takes what its source row is matched to now.
+ * Single source of card targets for the page and resolveFlag. A flag's own
+ * targets count only inside the organisation (a broken id gives none); a flag
+ * with none of its own takes what its source row now matches.
  */
 export function cardTarget(
   own: CardTarget,

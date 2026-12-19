@@ -70,11 +70,8 @@ function buildInput(
   contact: ContactLocation,
   credentials: unknown,
 ): IntegrationInvoiceInput {
-  // invoice_number is nullable on drafts. submit-invoice only runs
-  // from sendInvoice / scheduler paths AFTER
-  // assignDocumentNumber has assigned a number, so this
-  // should never fire — guard defensively rather than crash on a
-  // hypothetical mis-ordering.
+  // submit-invoice runs after assignDocumentNumber, so a null number means
+  // mis-ordered callers; guard instead of crashing.
   if (invoice.invoiceNumber === null) {
     throw new Error(
       `submit-invoice: invoice ${invoice.id} has no number — cannot submit to plugins`,
@@ -260,9 +257,8 @@ export async function submitInvoiceThroughPlugins(
     }
     const submission = { id: opened.submissionId };
 
-    // Audit log: only myDATA in v1; future country plugins get their
-    // own activity types when they land. The kind check keeps
-    // ACTIVITY_TYPE a closed union.
+    // Only myDATA has activity types; the kind check keeps ACTIVITY_TYPE a
+    // closed union.
     if (integration.kind === "mydata") {
       await recordActivity({
         orgId: orgCtx.id,

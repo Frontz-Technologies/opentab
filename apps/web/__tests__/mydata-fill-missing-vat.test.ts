@@ -71,9 +71,8 @@ const { dispatchInvoice } = await import(`${base}/record-dispatch`);
 const { emptyCounts } = await import(`${base}/counts`);
 const { fillMissingVat } = await import(`${base}/fill-vat`);
 
-// A bill reaches the books twice: by mail (one 0% line) and from the tax
-// office (the real VAT lines). Whichever comes first, the expense ends up with
-// the tax office lines and the VAT report counts its VAT.
+// Duplicate bill: mail copy (one 0% line) and tax office copy (real VAT lines).
+// Either order, the tax office lines win and the VAT report counts its VAT.
 
 const buffer = Buffer.from("%PDF-1.7 the supplier bill");
 const sha = createHash("sha256").update(buffer).digest("hex");

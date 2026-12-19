@@ -2,9 +2,8 @@ import type { ErrorEvent } from "@sentry/nextjs";
 import { currentTraceId } from "@/lib/logging";
 
 /**
- * Adds the request's trace id as the `trace_id` tag, so an event can be found
- * from a log line or the `x-trace-id` response header. Call it from
- * `beforeSend`, which runs in the request's context.
+ * Tags the event with the request's trace_id so it matches log lines and the
+ * x-trace-id header. Call from beforeSend, in request context.
  */
 export function withTraceTag(event: ErrorEvent): ErrorEvent {
   const traceId = currentTraceId();

@@ -1,6 +1,5 @@
-// The client contact for an issued document. A contact is found by its VAT
-// number inside the organisation only, and is never changed. When there is none, one is
-// created once, with a key so a repeat or a parallel run finds the same row.
+// Client contact for an issued document: matched by VAT number in one org. A
+// missing contact is created once under a key so repeats share the row.
 
 import { createHash } from "node:crypto";
 import { and, asc, eq, isNull, or, sql } from "drizzle-orm";
@@ -58,9 +57,8 @@ async function createOnce(
 }
 
 /**
- * The oldest contact of the organisation with the same normalised VAT number.
- * When both the contact and the document say which country the number
- * belongs to, the countries must be equal: the same digits in two countries
+ * Oldest contact of the organisation with the same normalised VAT number.
+ * Countries must match when both sides state one: same digits in two countries
  * are two different taxpayers.
  */
 async function findByVat(
@@ -96,9 +94,8 @@ async function findByVat(
 }
 
 /**
- * The client for an issued document. `party` is the counterpart; a retail
- * receipt has none and goes to one placeholder contact per organisation.
- * An existing contact is returned as it is, whatever the user typed in it.
+ * Client for an issued document. A retail receipt has no party and uses one
+ * placeholder contact per org. Existing contacts are returned as is.
  */
 export async function clientContactFor(
   orgId: string,

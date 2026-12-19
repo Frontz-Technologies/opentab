@@ -11,10 +11,9 @@ import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import { organisations, aiSettings } from "@opentab/db/schema";
 
-// Defence-in-depth on aiSettings updates. updateAiSettings selects
-// `existing` by orgId (good) and the mutation also carries orgId in
-// the WHERE. deleteApiKey throws Forbidden on a caller-supplied orgId
-// mismatch.
+// Defence-in-depth for aiSettings: updateAiSettings selects existing by orgId
+// and repeats orgId in WHERE; deleteApiKey throws Forbidden on a
+// caller-supplied orgId mismatch.
 
 const { dbHolder, getSessionMock } = vi.hoisted(() => ({
   dbHolder: {

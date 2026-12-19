@@ -71,9 +71,8 @@ export async function processCombinedBackup(
             sha256: expenseAttachments.fileHash,
           })
           .from(expenseAttachments);
-        // Source documents (keyed by content hash) are often also referenced
-        // by an attachment; list each key once, attachment row first. This
-        // must match the restore-drill query in recovery.ts.
+        // Content-hash keys may also be attachments; list each key once,
+        // attachment row first. Must match recovery.ts restore-drill query.
         const sources = await tx
           .selectDistinct({
             path: sql<string>`${inboundDocuments.filePath}`,

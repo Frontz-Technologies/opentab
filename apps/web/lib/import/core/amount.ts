@@ -14,15 +14,12 @@ export interface AmountMessages {
   taxExceedsTotal(): string;
 }
 
-// What is left must be plain digits with at most one decimal part, or digits
-// in groups of exactly three with one separator kind, then an optional decimal
-// part that uses the other kind. Anything else ("1.2.3", "12a", "1e5",
-// "(12.50)", "-5", "12 34") is not an amount.
+// Digits with at most one decimal part, or groups of exactly three with one
+// separator kind, then an optional decimal in the other kind.
 const SHAPE = /^(?:\d+(?:[.,]\d+)?|\d{1,3}(?:([.,])\d{3})+(?:(?!\1)[.,]\d+)?)$/;
 
-// Currency signs, a "%" and a currency word at either end ("EUR 12", "12 EUR",
-// "kr. 500") are not part of the number. Spaces and apostrophes count only as
-// thousands marks, between a digit and exactly three digits ("1 234", "1'234").
+// Currency signs, "%" and a leading or trailing currency word are noise. Spaces
+// and apostrophes mark thousands only before exactly three digits.
 function stripNoise(text: string): string {
   return text
     .replace(/[\p{Sc}%]/gu, "")
@@ -37,10 +34,9 @@ function stripNoise(text: string): string {
 const THOUSANDS_OR_DECIMAL = /^[1-9]\d{0,2}([.,])\d{3}$/;
 
 /**
- * True when a quantity or a tax rate could be read two ways: "1.500" in "eu"
- * or "1,500" in "us" is either 1.5 or 1500. Such a value is refused, not
- * guessed. `strict` is on for quantities (4 decimals) and for columns with a
- * ceiling (tax rate); money is read by its own rule.
+ * True when a value reads two ways: "1.500" in "eu" is 1.5 or 1500; refused,
+ * not guessed. `strict` is on for quantities and capped columns (tax rate);
+ * money has its own rule.
  */
 export function isAmbiguousQuantity(
   text: string,
@@ -53,12 +49,10 @@ export function isAmbiguousQuantity(
 }
 
 /**
- * Reads an amount from a CSV cell in the user's number format and returns it
- * with "." as the decimal sign ("1.234,56" in "eu" gives "1234.56"), or `null`
- * when it is not a number with at most `decimals` places. It never guesses:
- * - money (2 decimals): "1.234" is 1234 in "eu" and refused in "us";
- * - quantity (4 decimals): "1.500" in "eu" or "1,500" in "us" could be 1.5 or
- *   1500, so it is refused; "0.500" and "1,5" are read as decimals.
+ * Reads a CSV cell in the user's number format into a "."-decimal string
+ * ("1.234,56" in "eu" gives "1234.56"), or null if it is not a number with at
+ * most `decimals` places. Never guesses: money "1.234" is 1234 in "eu", refused
+ * in "us".
  */
 export function readImportAmount(
   text: string,

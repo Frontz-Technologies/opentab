@@ -51,9 +51,8 @@ export async function seedMailboxAccount(
 }
 
 /**
- * Seeds a mailbox account together with its sync-state row. Pass `accountId`
- * when the account already exists (for example saved through an action); it
- * must belong to `orgId`, or this throws.
+ * Seeds a mailbox account with its sync-state row. Pass accountId when the
+ * account already exists; it must belong to orgId, or this throws.
  */
 export async function seedMailboxSync(
   db: Db,
@@ -84,9 +83,8 @@ export async function seedMailboxSync(
 }
 
 /**
- * Sync rows whose mailbox account is gone, as left behind by a deleted
- * mailbox. For tests that check such rows stay hidden; it is the one
- * deliberate way to write a row without its account.
+ * Writes sync rows whose mailbox account is deleted, the only way to create
+ * such a row. Use for tests asserting orphan rows stay hidden.
  */
 export async function seedOrphanMailboxSync(
   db: Db,

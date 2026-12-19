@@ -1,7 +1,5 @@
-// View model for the myDATA settings page: what the last sync did and what is
-// still waiting. Read only, scoped by organisation, no network. Rows written
-// by other versions or damaged by hand must not crash the page, so every
-// stored value is parsed leniently.
+// View model for the myDATA settings page: last sync and pending work. Read
+// only, org-scoped, no network; lenient parsing survives damaged rows.
 
 import { z } from "zod";
 import { and, count, eq, inArray } from "drizzle-orm";
@@ -112,8 +110,8 @@ interface StateRow {
 
 /**
  * The error to show. A failed run writes its error on every direction, but a
- * direction that never started a run cannot clear it; once another direction
- * has run, its stored error is not shown.
+ * direction that never ran cannot clear it: once another direction has run,
+ * its stored error is not shown.
  */
 function currentError(rows: StateRow[]): string | null {
   const ran = rows.filter((r) => r.lastStartedAt);
@@ -162,13 +160,11 @@ export async function isSyncRunning(
 }
 
 /**
- * A document was set aside and is still unread. Two signals:
- * - the cursor holds a replay point: scheduled runs move past it and reset the
- *   counts, so only the cursor remembers it;
- * - the last chain (the pages read from one baseline, over one or more runs)
- *   set aside a record with no usable MARK: it holds the
- *   baseline, so a new chain meets it again. Follow-up runs add their counts
- *   to the chain's, so the counts keep it until the next new chain.
+ * A document was set aside and is still unread, when either:
+ * - the cursor holds replayFrom (scheduled runs reset the counts, so only the
+ *   cursor remembers it);
+ * - the last chain's counts show a record with no usable MARK, which holds the
+ *   baseline; follow-up runs keep it counted until the next new chain.
  */
 function hasUnreadDocuments(row: {
   cursorJson: unknown;

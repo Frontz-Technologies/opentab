@@ -1,7 +1,6 @@
 // Reads and writes connector_sync_state for the two myDATA directions. Every
-// query carries the organisation id. The cursor is saved with a revision
-// check, so a stalled worker that wakes up late cannot overwrite the progress
-// of a newer run.
+// query carries the org id; the revision-checked cursor save stops a late
+// worker overwriting newer progress.
 
 import { and, eq, like, or, sql } from "drizzle-orm";
 import { connectorSyncStates } from "@opentab/db/schema";
@@ -90,9 +89,9 @@ export async function ensureSyncState(
 }
 
 /**
- * Makes sure the row exists and marks the start of a run. The error of an
- * earlier run is cleared: a row with an error is a finished run, so a run in
- * progress is told apart from a failed one.
+ * Ensures the row and marks a run started. Clears the old error, since a row
+ * with an error reads as a finished run; this tells a running run from a
+ * failed one.
  */
 export async function markRunStarted(
   orgId: string,
@@ -109,9 +108,8 @@ export async function markRunStarted(
 }
 
 /**
- * Saves the cursor only if the stored revision is still `expectedRev` (null:
- * nothing valid is stored). Returns false when another run moved the cursor;
- * nothing is written then.
+ * Writes only if the stored revision is still expectedRev (null: none). Returns
+ * false when another run moved the cursor.
  */
 export async function saveCursor(
   orgId: string,
@@ -228,10 +226,9 @@ function isAuthError(lastError: string | null): boolean {
 export const AUTH_RETRY_MS = 24 * 60 * 60 * 1000;
 
 /**
- * AADE can refuse a good key for a while, so an `auth` error never blocks for
- * good: a manual run always tries, a scheduled or follow-up run tries once
- * every 24 hours (counted from the last write, which is the failed attempt).
- * Saving credentials or one success clears the error.
+ * AADE can reject a valid key temporarily, so an auth error never blocks for
+ * good. Manual runs always retry; others retry once per 24h from the last
+ * write. Saving credentials or one success clears it.
  */
 export function isAuthBlocked(
   state: Pick<SyncState, "lastError" | "updatedAt"> | null,

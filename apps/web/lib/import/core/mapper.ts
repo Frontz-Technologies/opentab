@@ -3,10 +3,8 @@ import { resolveHeader } from "./alias-table";
 
 export type Mapping = Record<string, string | null>;
 
-// Pure: given the header row from a parsed CSV and the descriptor's
-// alias table, return a header → canonical-field map. Unknown headers
-// map to null (the wizard's Map step shows them with a "Skip / pick
-// one" dropdown). Match is case-insensitive trim per resolveHeader.
+// Maps CSV headers to canonical fields; unknown headers map to null so the
+// wizard's Map step can offer a Skip / pick one dropdown.
 export function autoMap(headers: string[], aliases: AliasMap): Mapping {
   const out: Mapping = {};
   for (const h of headers) out[h] = resolveHeader(h, aliases);

@@ -8,10 +8,8 @@ import { createLogger } from "@/lib/logging";
 const log = createLogger("backup");
 
 /**
- * Validate that BACKUP_AGE_PUBLIC_KEY is parseable by `age` itself.
- * Spawns `age -r <key> -o /dev/null` with empty stdin: exit 0 means the
- * recipient string is well-formed. Anything else (incl. ENOENT for missing
- * binary) rejects with a clear error.
+ * Exit 0 from `age -r <key> -o /dev/null` means the recipient is well-formed;
+ * ENOENT (missing binary) rejects too.
  */
 function validateAgePublicKey(key: string): Promise<void> {
   return new Promise((resolve, reject) => {

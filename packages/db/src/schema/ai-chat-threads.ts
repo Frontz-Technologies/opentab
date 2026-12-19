@@ -3,9 +3,8 @@ import { organisations } from "./organisations";
 import { users } from "./users";
 
 /**
- * One AI assistant conversation. Private to the user who started it, within
- * one organisation. `messagesJson` holds the `UIMessage[]` the server keeps as
- * the single source of history.
+ * One AI assistant conversation, private to its user in one organisation.
+ * messagesJson is the server's single source of history.
  */
 export const aiChatThreads = pgTable(
   "ai_chat_thread",

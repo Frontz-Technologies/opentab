@@ -8,10 +8,8 @@ import { db } from "@/lib/db";
 import { readStateOf } from "./read-state";
 
 /**
- * How many open mail files are on the Documents to-do list: `waiting` are
- * still being read, every other one needs a person (unread, a credit note, a
- * possible duplicate). The state is `readStateOf`, as on Documents. Scoped to
- * `orgId`.
+ * Counts open mail files on the Documents to-do list. `waiting` is still being
+ * read; every other state needs a person. Scoped to orgId.
  */
 export async function countOpenMailFiles(
   orgId: string,

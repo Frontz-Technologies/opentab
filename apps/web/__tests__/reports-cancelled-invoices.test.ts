@@ -19,9 +19,8 @@ import {
   getOutstanding,
 } from "@/lib/reports/queries";
 
-// A cancelled invoice that published credit notes credit in full keeps
-// counting in its own period, and the notes count in theirs. Any other
-// cancelled invoice counts as nothing, and so do its credit notes.
+// A cancelled invoice fully credited by published credit notes still counts in
+// its own period, the notes in theirs. Any other cancelled one counts as nothing.
 
 const Q1 = [new Date("2026-01-01T00:00:00Z"), new Date("2026-03-31T00:00:00Z")];
 const Q2 = [new Date("2026-04-01T00:00:00Z"), new Date("2026-06-30T00:00:00Z")];

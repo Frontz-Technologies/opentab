@@ -1,16 +1,9 @@
 /**
- * Manually provision a closed-beta user.
+ * Provision a closed-beta user: signUpEmail, then requestPasswordReset. The
+ * reset URL is emailed, not returned by the API; printed if SMTP is unset.
  *
- * Usage from apps/web (with DATABASE_URL and APP_URL set):
+ * Usage from apps/web (DATABASE_URL and APP_URL set):
  *   pnpm exec tsx --conditions=react-server scripts/create-beta-user.ts <email> "<full name>" ["<org name>"]
- *
- * Behavior:
- *   1. Calls better-auth signUpEmail with a long random temp password (user can never log in with it)
- *   2. Auth-server's databaseHooks creates the org automatically
- *   3. Calls auth.api.requestPasswordReset which fires the configured
- *      sendResetPassword hook (SMTP). The reset URL/token is NOT returned by
- *      the API — it is delivered via the configured email transport. If SMTP
- *      is not configured, the reset URL is printed by this command.
  */
 import { config } from "dotenv";
 config({ path: ".env.local" });
@@ -54,9 +47,7 @@ async function main() {
   });
   console.log(`✅ User created`);
 
-  // The auth.databaseHooks.user.create.after will have created an org
-  // named "<name>'s Company" automatically. If a custom orgName was passed,
-  // log that the user can rename the org from Settings.
+  // Org auto-created as "<name>'s Company"; custom orgName needs renaming.
   if (orgNameArg) {
     console.log(
       `   Note: org was auto-created from name. Rename to "${orgNameArg}" from Settings → Organisation after first login.`,

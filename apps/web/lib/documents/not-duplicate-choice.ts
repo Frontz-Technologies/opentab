@@ -9,11 +9,8 @@ export type NotDuplicateChoice =
     };
 
 /**
- * What "Not a duplicate" may do with a record, after the person said it is not
- * the document on the card. It keeps a link only when the same UID or MARK
- * already holds these values in an expense other than the rejected one.
- * Everything else (a number match, a waiting record, the rejected expense, any
- * review) books the record as its own expense.
+ * Not a duplicate keeps the link only when the same UID or MARK already holds
+ * these values in another expense; otherwise it books its own expense.
  */
 export function chooseForNotDuplicate(
   decision: Decision,

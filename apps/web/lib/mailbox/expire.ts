@@ -16,13 +16,10 @@ const MAX_FILES_PER_ORG = 50;
 const MAX_FAILURES = 3;
 
 /**
- * Removes the stored files of mail judged not to be invoices, a month after
- * the verdict. The row, hash and name stay, so the file is not imported again.
- * One row at a time: claim, delete, and on a failed delete put the path back
- * and move on; the next run tries that file again.
- * It covers every organisation with a due file, not only those with a mailbox
- * that is on: a paused or disconnected mailbox keeps no other job to do it.
- * Returns the number of files removed.
+ * Removes stored files of mail judged not invoices a month after the verdict.
+ * Keeps row, hash and name so the file is not imported again. Runs for every
+ * org with a due file; a paused mailbox has no other job. Returns the number of
+ * files removed.
  */
 export async function removeExpiredNotInvoiceFiles(
   now: Date = new Date(),
@@ -42,9 +39,8 @@ export async function removeExpiredNotInvoiceFiles(
 
 async function removeForOrg(orgId: string, before: Date): Promise<number> {
   let removed = 0;
-  // A file that cannot be removed is skipped for the rest of the run, so one
-  // bad row never holds back the others; a few failures mean the storage is
-  // down, and the next run tries again.
+  // Skips a file that fails to delete for the rest of the run, so one bad row
+  // never blocks the others; a few failures mean storage is down.
   const failed: string[] = [];
   for (let i = 0; i < MAX_FILES_PER_ORG && failed.length < MAX_FAILURES; i++) {
     const claimed = await claimExpiredNotInvoiceFile(orgId, before, failed);

@@ -3,9 +3,9 @@ import { documentFlags, DOCUMENT_FLAG_STATUS } from "@opentab/db/schema";
 import type { db } from "@/lib/db";
 
 /**
- * The open card of a kind on a record. A unique index keeps one open card per
- * kind and record, so a writer inserts with `onConflictDoNothing()` and, when
- * nothing came back, reads the card that won.
+ * The open card of a kind on a record. A unique index allows one open card per
+ * kind and record, so insert with onConflictDoNothing() and read back the
+ * winner.
  */
 export async function openFlagId(
   executor: Pick<typeof db, "select">,

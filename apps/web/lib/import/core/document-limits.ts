@@ -13,9 +13,8 @@ const NUMBER_FIELD: Record<string, string> = {
 };
 
 /**
- * Returns a function that refuses every row of a numbered document with more
- * than MAX_DOCUMENT_ROWS rows (error file, original file values). Entities
- * without documents, and rows without a number, are left alone.
+ * Refuses every row of a numbered document with more than MAX_DOCUMENT_ROWS
+ * rows; entities without documents and rows without a number pass through.
  */
 export function oversizedDocumentBlocker(
   entityKey: string,

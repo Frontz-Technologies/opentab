@@ -15,9 +15,8 @@ import { QUEUE, type QueueName, type JobPayload } from "./types";
 
 const log = createLogger("jobs");
 
-// Worker connection, shared by the workers and the schedulers in worker.ts.
-// BullMQ needs maxRetriesPerRequest: null here so workers wait for Redis
-// forever. Lazy so importing this module never connects until first use.
+// Shared by workers and schedulers in worker.ts. maxRetriesPerRequest: null
+// makes BullMQ wait for Redis forever; lazy so importing never connects.
 let connection: IORedis | null = null;
 
 export function getRedisConnection(): IORedis {
@@ -34,9 +33,8 @@ const starting = new Map<QueueName, Promise<Queue>>();
 let workerMode = false;
 
 /**
- * Called first thing in the worker process. From then on queues use the
- * patient worker connection and no call has a deadline, so the worker waits
- * for Redis instead of failing. Must run before any queue is created.
+ * Called first in the worker process, before any queue is created. Queues then
+ * use the patient worker connection and no call has a deadline.
  */
 export function runAsWorker(): void {
   if (queueRegistry.size > 0 || starting.size > 0) {
@@ -49,11 +47,8 @@ export function runAsWorker(): void {
 // logged them; a listener keeps Node from treating them as unhandled.
 function ignoreQueueError(): void {}
 
-// A Queue is created only on a ready connection and kept only once its own
-// start-up worked. BullMQ needs Redis online while it starts a Queue, so one
-// that failed to start is closed and never cached. skipVersionCheck is
-// inherited by the JobScheduler BullMQ creates lazily on the Queue, so it runs
-// no INFO start-up command that could fail once and stay cached for good.
+// skipVersionCheck avoids an INFO start-up command that could fail once and
+// stay cached; a Queue that fails to start is closed, never cached.
 async function startQueue(name: QueueName, client: IORedis): Promise<Queue> {
   const q = new Queue(name, { connection: client, skipVersionCheck: true });
   q.on("error", ignoreQueueError);
@@ -67,11 +62,9 @@ async function startQueue(name: QueueName, client: IORedis): Promise<Queue> {
 }
 
 /**
- * Runs `fn` on the producer connection under one deadline that covers the
- * wait for Redis, Queue start-up and the command. Any failure becomes
- * QueueUnavailableError. After the deadline the caller has been told
- * "failed", so nothing may run later when Redis comes back: `fn` calls
- * `live()` before each step that would send a command.
+ * One deadline covers waiting for Redis, Queue start-up and the command;
+ * failures become QueueUnavailableError. fn calls live() before each command so
+ * nothing runs after the deadline.
  */
 async function withProducer<T>(
   fn: (client: IORedis, live: () => void) => Promise<T>,
@@ -129,9 +122,8 @@ async function getProducerQueue(
 }
 
 /**
- * Runs a queue call. In the web app the whole call (wait for Redis, Queue
- * start-up, the command) shares one deadline and any failure becomes
- * QueueUnavailableError. In the worker there is no deadline.
+ * In the web app the whole call shares one deadline and failures become
+ * QueueUnavailableError; in the worker there is no deadline.
  */
 async function withQueue<T>(
   name: QueueName,
@@ -156,13 +148,8 @@ export function pingRedis(): Promise<string> {
   return withProducer((client) => client.ping(), PING_DEADLINE_MS);
 }
 
-// Default retry policy: 3 attempts, exponential backoff starting 5s.
-// Override per-job via the third argument to enqueue() when needed.
-//
-// removeOnFail caps both age AND count so a runaway producer that
-// fails every job indefinitely cannot OOM Redis before the 7-day
-// window starts expiring. The 1000-job cap matches removeOnComplete;
-// high-volume queues should pass tighter limits via the opts arg.
+// removeOnFail caps age and count so a runaway producer cannot OOM Redis before
+// the 7-day window expires.
 const DEFAULT_JOB_OPTS = {
   attempts: 3,
   backoff: { type: "exponential" as const, delay: 5000 },
@@ -188,9 +175,8 @@ export async function enqueue<Q extends QueueName>(
   const job = await withQueue(queue, (q) =>
     q.add(queue, payload, { ...DEFAULT_JOB_OPTS, ...opts }),
   );
-  // BullMQ assigns an id on every successful add. Treat the absence
-  // as a runtime invariant violation so callers tracking jobs by id
-  // never get a silently-empty string.
+  // Missing id is a runtime invariant violation; callers tracking jobs by id
+  // must never get an empty string.
   if (!job.id) {
     throw new Error(`enqueue: BullMQ assigned no id for queue "${queue}"`);
   }
@@ -267,10 +253,9 @@ export function enqueueMydataSync(
 }
 
 /**
- * Queues the reading of one stored mail file. A second add for the same row is
- * dropped while a read is waiting or running, and accepted again once it has
- * ended, so a file that was waiting for AI can be read later. A failed read is
- * tried 3 times, a minute apart.
+ * Drops a second add while a read is waiting or running, and accepts it again
+ * once it ends, so a file that waited for AI is read later. Failed reads retry 3
+ * times, a minute apart.
  */
 export function enqueueSourceRead(
   orgId: string,
@@ -310,9 +295,8 @@ export async function scheduleMailboxTick(): Promise<void> {
 export const MYDATA_RECONCILE_INTERVAL_MS = 15 * 60 * 1000;
 
 /**
- * One repeating job that puts the myDATA schedulers back in line with the
- * credentials. A save made while Redis was down leaves no scheduler; this
- * heals it without a restart.
+ * Heals myDATA schedulers left missing when a save happened while Redis was
+ * down, without a restart.
  */
 export async function scheduleMydataReconcile(): Promise<void> {
   await withQueue(QUEUE.MYDATA_RECONCILE, (q) =>
@@ -354,10 +338,9 @@ export async function scheduleOutboxDrain(): Promise<void> {
 }
 
 /**
- * Queues one poll of a mailbox. While a poll of the same mailbox is waiting
- * or running, a second add is dropped; once it has ended (also when it
- * failed) the next add is accepted. One try only: the next tick is the retry,
- * so a refused login is not hammered.
+ * Drops a second poll while one is waiting or running; accepts the next add
+ * once it ends. One try only: the next tick is the retry, so a refused login is
+ * not hammered.
  */
 export function enqueueMailboxPoll(
   orgId: string,

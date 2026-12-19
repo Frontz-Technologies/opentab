@@ -21,9 +21,8 @@ export function escapeHtml(s: string): string {
 }
 
 /**
- * The email that carries the link. It takes no password: the password goes
- * by another route. Company and period reach the subject only after control
- * characters are removed, and reach the HTML only escaped.
+ * Share email body; the password travels by a separate route, never here.
+ * Company and period: control chars stripped in subject, escaped in HTML.
  */
 export async function buildShareEmail(input: {
   company: string;

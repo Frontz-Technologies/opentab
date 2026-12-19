@@ -7,9 +7,8 @@ import { and, desc, eq } from "drizzle-orm";
 import type { getCountryProvider } from "@/lib/country";
 
 /**
- * Collects the footer blocks that country integrations render on an invoice
- * PDF (for example a QR code) from each integration's latest CONFIRMED
- * submission.
+ * Collects footer blocks (e.g. a QR code) that country integrations render on
+ * an invoice PDF from the latest CONFIRMED submission.
  */
 export async function collectPdfFooterBlocks(
   invoice: { id: string; invoiceNumber: string | null },
@@ -35,11 +34,8 @@ export async function collectPdfFooterBlocks(
       .orderBy(desc(countryIntegrationSubmissions.createdAt))
       .limit(1);
     if (!confirmedSub) continue;
-    // Drafts have no invoice_number. A confirmed mydata submission
-    // can only exist for invoices that have already been
-    // published/sent (which assigns a number), so this guard is
-    // defensive — if it ever trips, skip the footer block rather
-    // than crash.
+    // A CONFIRMED submission implies a published, numbered invoice, so this guard
+    // is defensive: skip the footer block rather than crash.
     if (invoice.invoiceNumber === null) continue;
     const block = await integration.renderOnPdf({
       invoice: { invoiceNumber: invoice.invoiceNumber },

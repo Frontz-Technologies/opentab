@@ -74,14 +74,11 @@ async function attachToTarget(
 }
 
 /**
- * Stores bytes as the original file of a linked source row and attaches it to
- * the linked expense or invoice. One transaction re-reads the row under a row
- * lock, so two runs attach one file, and a file the user added meanwhile wins
- * (the bytes are dropped). A row that was deleted, ignored or unlinked in the
- * meantime gives "gone". The content-keyed blob under `sources/` is kept in
- * those cases, as for other deleted source rows. With `markFetched` the PDF
- * state becomes `fetched` in the same transaction, so a crash cannot leave a
- * stored file with a state that still says pending.
+ * Stores bytes as the linked source row's original file and attaches it. Row
+ * lock: two runs attach one file; a file the user added meanwhile wins. Returns
+ * "gone" if the row was deleted, ignored or unlinked; blob stays. markFetched
+ * sets PDF state to fetched in the same transaction, so a crash cannot leave a
+ * stored file still marked pending.
  */
 export async function storeAndAttachFile(
   orgId: string,

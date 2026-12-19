@@ -36,11 +36,10 @@ const storedConfigSchema = z.object({
 });
 
 /**
- * Loads and decrypts the active myDATA credentials of one organisation, for
- * the organisation's own country. Every failure (no organisation, no row,
- * inactive row, bad stored shape, key that does not decrypt, user id that is
- * not printable ASCII) is `no_credentials`; the cause is never reported, so
- * nothing about another organisation or the key leaks.
+ * Loads and decrypts the org's active myDATA credentials for its own country.
+ * Every failure (no row, inactive, bad shape, key that does not decrypt,
+ * non-ASCII user id) is no_credentials, so nothing about another org or the key
+ * leaks.
  */
 export async function loadMydataConfig(orgId: string): Promise<MyDataConfig> {
   // A non-UUID would make the database throw an error that holds the SQL.

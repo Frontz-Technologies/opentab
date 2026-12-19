@@ -18,10 +18,9 @@ import {
   recurringExpenseItems,
 } from "@opentab/db/schema";
 
-// Cross-org isolation for the recurring expense update path. Same
-// shape as recurring invoices: the parent UPDATE is scoped by orgId,
-// but the line-item DELETE is not — so we pre-check that the parent
-// belongs to the session's org before touching items.
+// Cross-org isolation for the recurring expense update path. The parent UPDATE
+// is scoped by orgId, but the line-item DELETE is not, so verify the parent
+// belongs to the session's org first.
 
 const { dbHolder, getSessionMock } = vi.hoisted(() => ({
   dbHolder: {

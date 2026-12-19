@@ -13,10 +13,9 @@ import { expenses, inboundDocuments } from "@opentab/db/schema";
 import { seedExpense, seedOrg } from "./helpers/documents-fixtures";
 
 /**
- * An expense whose linked tax office record states VAT 0 (Use myDATA values on
- * a reverse charge, for instance) is not missing VAT, and "no VAT" cannot be
- * confirmed on it. A record that states 24, or none, hides nothing: an edit to
- * 0% after that still shows.
+ * A linked tax office record stating VAT 0 (reverse charge) is not missing VAT,
+ * and "no VAT" cannot be confirmed on it. A record stating 24, or no VAT, hides
+ * nothing: a later edit to 0% still shows as missing VAT.
  */
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: {

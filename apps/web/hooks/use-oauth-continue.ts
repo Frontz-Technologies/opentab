@@ -4,9 +4,8 @@ import { useSyncExternalStore } from "react";
 import { isSafeRedirect } from "@/lib/safe-redirect";
 
 /**
- * Sign-in hand-off for an outside app's authorize request. The page address
- * carries the signed request (`sig`, `client_id`, ...) and the auth client
- * adds it to the sign-in call, so the server answers with the next step.
+ * Sign-in hand-off for an outside app's authorize request. URL carries the
+ * signed request (sig, client_id, ...) for the sign-in call.
  */
 export function useOAuthContinue() {
   const raw = useSyncExternalStore(

@@ -66,10 +66,8 @@ describe("getRevenue", () => {
       },
     ]);
 
-    // PUBLISHED credit note for 200 → must subtract
-    // SENT credit note for 100 → must subtract
-    // CANCELLED credit note for 999 → must NOT subtract
-    // DRAFT credit note for 999 → must NOT subtract
+    // Only PUBLISHED and SENT credit notes subtract; CANCELLED and DRAFT must
+    // not.
     await db.insert(creditNotes).values([
       {
         orgId,

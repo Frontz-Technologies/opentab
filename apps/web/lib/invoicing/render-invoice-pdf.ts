@@ -20,9 +20,8 @@ export interface RenderedPdf {
 }
 
 /**
- * Renders an invoice PDF. Returns null when the invoice does not exist in
- * the org, or is external (a read-only copy of a document issued elsewhere).
- * Throws when rendering fails.
+ * Returns null when the invoice is missing from the org or is an external
+ * read-only copy; throws when rendering fails.
  */
 export async function renderInvoicePdf(
   orgId: string,

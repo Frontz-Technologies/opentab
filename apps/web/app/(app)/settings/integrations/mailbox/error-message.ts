@@ -1,7 +1,6 @@
 /**
- * Plain-language words for the codes the mailbox module returns. The module
- * never returns server text, so each code has exactly one message key under
- * `settings.mailbox.errors`. The same map words the saved `last_error`.
+ * Maps mailbox module error codes to settings.mailbox.errors keys; the module
+ * never returns server text, and the map also words saved last_error.
  */
 
 /** The module's codes, plus the one the settings actions add. */
