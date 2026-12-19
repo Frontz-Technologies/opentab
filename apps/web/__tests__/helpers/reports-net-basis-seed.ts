@@ -126,7 +126,7 @@ export async function seedNetBasisOrgs(
     inv({ ...other, status: S.SENT, total: "200.00", tax: "0.00" }),
     inv({
       ...other,
-      status: S.PARTIAL,
+      status: S.SENT,
       total: "124.00",
       tax: "24.00",
       currency: "USD",

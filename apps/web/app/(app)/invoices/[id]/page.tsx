@@ -32,7 +32,6 @@ const statusColors: Record<number, string> = {
   [INVOICE_STATUS.PUBLISHED]:
     "bg-secondary-container text-on-secondary-container",
   [INVOICE_STATUS.SENT]: "bg-secondary-container text-on-secondary-container",
-  [INVOICE_STATUS.PARTIAL]: "bg-warning/15 text-warning",
   [INVOICE_STATUS.PAID]: "bg-primary-container/20 text-primary",
   [INVOICE_STATUS.CANCELLED]: "bg-tertiary-container/20 text-tertiary",
 };
@@ -104,7 +103,6 @@ export default async function InvoiceDetailPage({
     [INVOICE_STATUS.DRAFT]: t("statusDraft"),
     [INVOICE_STATUS.PUBLISHED]: t("statusPublished"),
     [INVOICE_STATUS.SENT]: t("statusSent"),
-    [INVOICE_STATUS.PARTIAL]: t("statusPartial"),
     [INVOICE_STATUS.PAID]: t("statusPaid"),
     [INVOICE_STATUS.CANCELLED]: t("statusCancelled"),
   };

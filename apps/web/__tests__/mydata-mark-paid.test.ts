@@ -137,7 +137,7 @@ describe("mark imported invoices as paid", () => {
   });
 
   describe("scope", () => {
-    it("counts only unpaid (sent or partly paid) imported sales invoices of this org before the date", async () => {
+    it("counts only unpaid (sent) imported sales invoices of this org before the date", async () => {
       await seed({ balance: "100.00" });
       await seed({
         total: "50.00",
@@ -148,7 +148,7 @@ describe("mark imported invoices as paid", () => {
       await seed({ origin: "opentab" });
       await seed({ status: 1 });
       await seed({ status: 5 });
-      await seed({ status: 3, amountPaid: "10.00", balance: "90.00" });
+      await seed({ status: 2, amountPaid: "10.00", balance: "90.00" });
       await seed({ status: 4, balance: "0.00", amountPaid: "100.00" });
       await seed({ issueDate: CUTOFF });
       await seed({ issueDate: "2026-04-01" });
@@ -207,10 +207,10 @@ describe("mark imported invoices as paid", () => {
   });
 
   describe("confirm", () => {
-    it("also pays a partly paid imported invoice, to the full total", async () => {
+    it("also pays a sent imported invoice with a part payment, to the full total", async () => {
       // total 100.00, 40.00 paid, 60.00 still owed
       const partial = await seed({
-        status: 3,
+        status: 2,
         amountPaid: "40.00",
         balance: "60.00",
       });

@@ -488,7 +488,6 @@ export async function markAsPaid(id: string) {
   }
   if (
     invoice.status !== INVOICE_STATUS.SENT &&
-    invoice.status !== INVOICE_STATUS.PARTIAL &&
     invoice.status !== INVOICE_STATUS.PUBLISHED
   ) {
     log.warn("attempted mark-as-paid on invalid status", {

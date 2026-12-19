@@ -82,7 +82,7 @@ const ROWS: Row[] = [
     balance: "200.00",
   },
   {
-    status: S.PARTIAL,
+    status: S.SENT,
     issueDate: "2026-12-02",
     dueDate: "2026-12-01",
     total: "300.00",

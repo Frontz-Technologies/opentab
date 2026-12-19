@@ -36,7 +36,7 @@ checked with an accountant.
 ## Greek freelancer (all amounts net of VAT, EUR)
 
 Revenue is the invoice total minus VAT, minus credit notes (net), for invoices
-that are sent, partially paid, paid or published, by issue date. Drafts and
+that are sent, paid or published, by issue date. Drafts and
 cancelled invoices do not count here (a cancelled invoice credited in full is a
 special case this fixture does not cover).
 

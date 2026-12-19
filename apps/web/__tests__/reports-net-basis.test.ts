@@ -312,7 +312,7 @@ describe("net amount reconciles with total - tax_amount (AC-3, AC-7)", () => {
       inclusive: true,
     });
     await invoice({
-      status: S.PARTIAL,
+      status: S.SENT,
       total: "62.00",
       tax: "12.00",
       rate: "0.900000",
