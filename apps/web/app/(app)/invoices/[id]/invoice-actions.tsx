@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { storedErrorText } from "@/lib/stored-transport-error";
 import { toast } from "sonner";
+import { isForbidden } from "@/components/forms/is-forbidden";
 import {
   CheckCircle2,
   Download,
@@ -113,7 +114,8 @@ export function InvoiceActions({
       if (result.success && redirectTo) {
         router.push(redirectTo);
       }
-      if (!result.success && result.error === EXTERNAL_INVOICE_CODE) {
+      if (isForbidden(result)) toast.error(tCommon("noPermission"));
+      else if (!result.success && result.error === EXTERNAL_INVOICE_CODE) {
         toast.error(tCommon("externalInvoiceRefused"));
       }
     });
@@ -241,6 +243,8 @@ export function InvoiceActions({
                 const result = await retryIntegrationSubmission(invoice.id);
                 if (result.success) {
                   toast.success(t("mydataRetrySuccess"));
+                } else if (isForbidden(result)) {
+                  toast.error(tCommon("noPermission"));
                 } else if (retryErrorKey(result.errorCode)) {
                   toast.error(t(retryErrorKey(result.errorCode)!));
                 } else if (result.error) {
@@ -265,6 +269,8 @@ export function InvoiceActions({
               const result = await cancelIntegrationSubmission(invoice.id);
               if (result.success) {
                 toast.success(t("mydataCancelSuccess"));
+              } else if (isForbidden(result)) {
+                toast.error(tCommon("noPermission"));
               } else if (result.errorCode === DIRECT_SUBMISSION_DISABLED_CODE) {
                 toast.error(t("directSubmissionOff"));
               } else if (result.error) {

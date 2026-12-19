@@ -15,6 +15,7 @@ export interface NotInvoiceFile {
 /** Files the AI judged not to be invoices, each with "Import anyway". */
 export function NotInvoiceList({ files }: { files: NotInvoiceFile[] }) {
   const t = useTranslations("settings.mailbox.controls");
+  const tCommon = useTranslations("common");
   const format = useFormatter();
   const [pending, startTransition] = useTransition();
   const [gone, setGone] = useState<string[]>([]);
@@ -28,6 +29,8 @@ export function NotInvoiceList({ files }: { files: NotInvoiceFile[] }) {
       if (result.ok || result.code === "not_found") {
         setGone((g) => [...g, id]);
         if (result.ok) toast.success(t("imported"));
+      } else if (result.code === "forbidden") {
+        toast.error(tCommon("noPermission"));
       } else {
         toast.error(t(`errors.${result.code}`));
       }

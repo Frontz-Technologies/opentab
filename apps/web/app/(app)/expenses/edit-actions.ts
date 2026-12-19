@@ -5,7 +5,7 @@ import { z } from "zod";
 import { and, eq } from "drizzle-orm";
 import { expenses } from "@opentab/db/schema";
 import { db } from "@/lib/db";
-import { getSession } from "@/lib/session";
+import { authorize } from "@/lib/permissions";
 import { assertExpenseCategoryInOrg } from "@/lib/security";
 import {
   addFileToExpense,
@@ -43,11 +43,10 @@ function refresh(expenseId: string) {
   revalidatePath("/expenses");
 }
 
-/** The org id of a user who may change expenses, or null for an accountant. */
+/** The org id of a user who may change expenses, or null when the role may not write. */
 async function writerOrgId(): Promise<string | null> {
-  const session = await getSession();
-  if (!session) throw new Error("Unauthorized");
-  return session.role === "accountant" ? null : session.org.id;
+  const principal = await authorize("books.write");
+  return principal?.orgId ?? null;
 }
 
 /** Adds the file in the form field `file` to an expense of the caller's org. */

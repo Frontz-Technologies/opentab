@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
+import { isForbidden } from "@/components/forms/is-forbidden";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -26,6 +27,7 @@ interface InitialState {
 
 export function NumberingForm({ initial }: { initial: InitialState }) {
   const t = useTranslations("settingsNumbering");
+  const tCommon = useTranslations("common");
   const [isPending, startTransition] = useTransition();
 
   const [prefix, setPrefix] = useState(initial.prefix);
@@ -59,6 +61,8 @@ export function NumberingForm({ initial }: { initial: InitialState }) {
       const result = await updateInvoiceNumbering(formData);
       if (result.success) {
         toast.success(t("saved"));
+      } else if (isForbidden(result)) {
+        toast.error(tCommon("noPermission"));
       } else {
         toast.error(t("validationFailed"));
       }

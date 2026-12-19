@@ -33,6 +33,7 @@ interface Props {
 /** Sync now, Check history again and the start date. Owner and admin only. */
 export function SyncControls({ startDate, today }: Props) {
   const t = useTranslations("integrations.mydata.sync");
+  const tCommon = useTranslations("common");
   const [pending, startTransition] = useTransition();
   const [date, setDate] = useState(startDate);
   const [confirmRescan, setConfirmRescan] = useState(false);
@@ -53,6 +54,8 @@ export function SyncControls({ startDate, today }: Props) {
         error: "busy",
       }));
       if (result.ok) toast.success(done);
+      else if (result.error === "forbidden")
+        toast.error(tCommon("noPermission"));
       else toast.error(t(ERROR_KEY[result.error]));
     });
   }
@@ -143,7 +146,6 @@ export function SyncControls({ startDate, today }: Props) {
 }
 
 const ERROR_KEY = {
-  forbidden: "actionForbidden",
   noCredentials: "actionNoCredentials",
   invalidDate: "startDateInvalid",
   busy: "actionBusy",

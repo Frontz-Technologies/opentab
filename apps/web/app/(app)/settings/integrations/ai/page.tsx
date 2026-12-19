@@ -1,3 +1,4 @@
+import { can } from "@/lib/permissions";
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { PageHeader } from "@/components/layout/page-header";
@@ -17,7 +18,7 @@ export default async function AiIntegrationPage() {
   const session = await getSession();
   if (!session) redirect("/login");
 
-  if (session.role !== "owner" && session.role !== "admin") {
+  if (!can(session.role, "settings.manage")) {
     redirect("/settings/integrations");
   }
 

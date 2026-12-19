@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { getTranslations } from "next-intl/server";
 import { getSession } from "@/lib/session";
+import { authorize, FORBIDDEN } from "@/lib/permissions";
 import { countryIntegrationCredentials } from "@opentab/db/schema";
 import { eq, and } from "drizzle-orm";
 import { db } from "@/lib/db";
@@ -48,12 +49,8 @@ function grMydataFilter(orgId: string) {
 }
 
 export async function saveMyDataCredentials(formData: FormData) {
-  const session = await getSession();
-  if (!session) throw new Error("Unauthorized");
-
-  if (session.role !== "owner" && session.role !== "admin") {
-    throw new Error("Forbidden");
-  }
+  const principal = await authorize("settings.manage");
+  if (!principal) return { success: false as const, error: FORBIDDEN };
 
   const parsed = credentialsSchema.safeParse({
     aadeUserId: formData.get("aadeUserId"),
@@ -79,7 +76,7 @@ export async function saveMyDataCredentials(formData: FormData) {
   const [existing] = await db
     .select()
     .from(countryIntegrationCredentials)
-    .where(grMydataFilter(session.org.id));
+    .where(grMydataFilter(principal.orgId));
 
   const configJson: MydataCredConfig = {
     aadeUserId,
@@ -99,23 +96,23 @@ export async function saveMyDataCredentials(formData: FormData) {
       .where(
         and(
           eq(countryIntegrationCredentials.id, existing.id),
-          eq(countryIntegrationCredentials.orgId, session.org.id),
+          eq(countryIntegrationCredentials.orgId, principal.orgId),
         ),
       );
     log.info("credentials updated", {
-      orgId: session.org.id,
+      orgId: principal.orgId,
       kind: MYDATA,
       environment,
     });
   } else {
     await db.insert(countryIntegrationCredentials).values({
-      orgId: session.org.id,
+      orgId: principal.orgId,
       countryCode: GR,
       kind: MYDATA,
       configJson,
     });
     log.info("credentials created", {
-      orgId: session.org.id,
+      orgId: principal.orgId,
       kind: MYDATA,
       environment,
     });
@@ -123,37 +120,33 @@ export async function saveMyDataCredentials(formData: FormData) {
 
   // The first run uses the chosen date, so it is written before scheduling.
   if (!existing && startDate) {
-    await setStartDate(session.org.id, startDate).catch((err) =>
+    await setStartDate(principal.orgId, startDate).catch((err) =>
       log.warn("could not set the start date", {
-        orgId: session.org.id,
+        orgId: principal.orgId,
         errorMessage: err instanceof Error ? err.message : String(err),
       }),
     );
   }
 
   // Never throws: Redis down must not fail the save.
-  await onMydataCredentialsSaved(session.org.id);
+  await onMydataCredentialsSaved(principal.orgId);
 
   revalidatePath(MYDATA_SETTINGS_PATH);
   return { success: true };
 }
 
 export async function testMyDataConnection() {
-  const session = await getSession();
-  if (!session) throw new Error("Unauthorized");
-
-  if (session.role !== "owner" && session.role !== "admin") {
-    throw new Error("Forbidden");
-  }
+  const principal = await authorize("settings.manage");
+  if (!principal) return { success: false as const, error: FORBIDDEN };
 
   const [cred] = await db
     .select()
     .from(countryIntegrationCredentials)
-    .where(grMydataFilter(session.org.id));
+    .where(grMydataFilter(principal.orgId));
 
   if (!cred) {
     log.warn("test-connection: no credentials found", {
-      orgId: session.org.id,
+      orgId: principal.orgId,
       kind: MYDATA,
     });
     return { success: false, error: "No credentials found" };
@@ -165,10 +158,10 @@ export async function testMyDataConnection() {
   const done = log.time("test-connection");
   const result = await MydataIntegration.validateCredentials!(
     cred.configJson as Record<string, unknown>,
-    { orgId: session.org.id },
+    { orgId: principal.orgId },
   );
   done("test-connection finished", {
-    orgId: session.org.id,
+    orgId: principal.orgId,
     kind: MYDATA,
     ok: result.ok,
   });
@@ -182,7 +175,7 @@ export async function testMyDataConnection() {
       .where(
         and(
           eq(countryIntegrationCredentials.id, cred.id),
-          eq(countryIntegrationCredentials.orgId, session.org.id),
+          eq(countryIntegrationCredentials.orgId, principal.orgId),
         ),
       );
     revalidatePath(MYDATA_SETTINGS_PATH);
@@ -196,20 +189,16 @@ export async function testMyDataConnection() {
 }
 
 export async function deleteMyDataCredentials() {
-  const session = await getSession();
-  if (!session) throw new Error("Unauthorized");
-
-  if (session.role !== "owner" && session.role !== "admin") {
-    throw new Error("Forbidden");
-  }
+  const principal = await authorize("settings.manage");
+  if (!principal) return { success: false as const, error: FORBIDDEN };
 
   await db
     .delete(countryIntegrationCredentials)
-    .where(grMydataFilter(session.org.id));
+    .where(grMydataFilter(principal.orgId));
 
-  log.info("credentials deleted", { orgId: session.org.id, kind: MYDATA });
+  log.info("credentials deleted", { orgId: principal.orgId, kind: MYDATA });
 
-  await onMydataCredentialsRemoved(session.org.id);
+  await onMydataCredentialsRemoved(principal.orgId);
 
   revalidatePath(MYDATA_SETTINGS_PATH);
   return { success: true };

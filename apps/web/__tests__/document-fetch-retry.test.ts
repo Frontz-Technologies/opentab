@@ -106,7 +106,11 @@ describe("retry and status of a PDF fetch", () => {
       pdfState: "pending",
       pdfAttempts: 0,
     });
-    sessionMock.mockResolvedValue({ org: { id: orgA }, role: "owner" });
+    sessionMock.mockResolvedValue({
+      user: { id: "u1" },
+      org: { id: orgA },
+      role: "owner",
+    });
     expect(await retryPdfFetchAction({ documentId: doc.id })).toEqual({
       success: true,
     });
@@ -125,21 +129,38 @@ describe("retry and status of a PDF fetch", () => {
     sessionMock.mockResolvedValue(null);
     await expect(retryPdfFetchAction({ documentId: doc.id })).rejects.toThrow();
 
-    sessionMock.mockResolvedValue({ org: { id: orgA }, role: "member" });
+    sessionMock.mockResolvedValue({
+      user: { id: "u1" },
+      org: { id: orgA },
+      role: "member",
+    });
     expect(await retryPdfFetchAction({ documentId: doc.id })).toEqual({
       success: false,
+      error: "forbidden",
     });
-    sessionMock.mockResolvedValue({ org: { id: orgA }, role: "owner" });
+    sessionMock.mockResolvedValue({
+      user: { id: "u1" },
+      org: { id: orgA },
+      role: "owner",
+    });
     expect(await retryPdfFetchAction({ documentId: "x" })).toEqual({
       success: false,
     });
     expect((await row(doc.id)).pdfState).toBe("failed");
 
-    sessionMock.mockResolvedValue({ org: { id: orgB }, role: "owner" });
+    sessionMock.mockResolvedValue({
+      user: { id: "u1" },
+      org: { id: orgB },
+      role: "owner",
+    });
     expect(await retryPdfFetchAction({ documentId: doc.id })).toEqual({
       success: false,
     });
-    sessionMock.mockResolvedValue({ org: { id: orgA }, role: "admin" });
+    sessionMock.mockResolvedValue({
+      user: { id: "u1" },
+      org: { id: orgA },
+      role: "admin",
+    });
     expect(await retryPdfFetchAction({ documentId: doc.id })).toEqual({
       success: true,
     });

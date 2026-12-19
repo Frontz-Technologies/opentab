@@ -7,6 +7,8 @@ import { Trash2 } from "lucide-react";
 import type { ExpenseCategory, ExpenseGroup } from "@opentab/db/schema";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { toast } from "sonner";
+import { isForbidden } from "@/components/forms/is-forbidden";
 import { toggleCategory, deleteCategory } from "./actions";
 
 interface CategoryListProps {
@@ -16,12 +18,14 @@ interface CategoryListProps {
 
 export function CategoryList({ groups, categories }: CategoryListProps) {
   const t = useTranslations("expenses");
+  const tCommon = useTranslations("common");
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
   function handleToggle(id: string) {
     startTransition(async () => {
-      await toggleCategory(id);
+      const result = await toggleCategory(id);
+      if (isForbidden(result)) toast.error(tCommon("noPermission"));
       router.refresh();
     });
   }
@@ -29,7 +33,8 @@ export function CategoryList({ groups, categories }: CategoryListProps) {
   function handleDelete(id: string) {
     if (!confirm(t("deleteCategoryConfirm"))) return;
     startTransition(async () => {
-      await deleteCategory(id);
+      const result = await deleteCategory(id);
+      if (isForbidden(result)) toast.error(tCommon("noPermission"));
       router.refresh();
     });
   }

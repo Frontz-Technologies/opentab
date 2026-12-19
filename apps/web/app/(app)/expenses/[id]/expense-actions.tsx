@@ -7,6 +7,8 @@ import { useTranslations } from "next-intl";
 import { Copy, Pencil, Trash2 } from "lucide-react";
 import type { Expense } from "@opentab/db/schema";
 import { Button } from "@/components/ui/button";
+import { toast } from "sonner";
+import { isForbidden } from "@/components/forms/is-forbidden";
 import { deleteExpense } from "../actions";
 
 interface ExpenseActionsProps {
@@ -17,6 +19,7 @@ interface ExpenseActionsProps {
 
 export function ExpenseActions({ expense, canEdit }: ExpenseActionsProps) {
   const t = useTranslations("expenses");
+  const tCommon = useTranslations("common");
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
@@ -45,6 +48,8 @@ export function ExpenseActions({ expense, canEdit }: ExpenseActionsProps) {
             const result = await deleteExpense(expense.id);
             if (result.success) {
               router.push("/expenses");
+            } else if (isForbidden(result)) {
+              toast.error(tCommon("noPermission"));
             }
           });
         }}

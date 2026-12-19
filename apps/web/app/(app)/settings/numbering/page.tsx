@@ -1,3 +1,4 @@
+import { can } from "@/lib/permissions";
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { and, eq } from "drizzle-orm";
@@ -11,7 +12,7 @@ export default async function NumberingSettingsPage() {
   const session = await getSession();
   if (!session) redirect("/login");
   // The form reveals the configured pattern; non-admins need not see it.
-  if (session.role !== "owner" && session.role !== "admin") {
+  if (!can(session.role, "settings.manage")) {
     redirect("/dashboard");
   }
 

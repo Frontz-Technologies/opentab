@@ -2,6 +2,8 @@
 
 import { useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
+import { toast } from "sonner";
+import { isForbidden } from "@/components/forms/is-forbidden";
 import { Contrast, Moon, Sun } from "lucide-react";
 import { SettingsSection } from "@/components/settings/settings-section";
 import { resolveTheme, type ThemePreference } from "@/lib/theme";
@@ -114,21 +116,23 @@ export function AppearanceForm({ initialData }: AppearanceFormProps) {
   const [isPending, startTransition] = useTransition();
   const [theme, setTheme] = useState(initialData.theme);
   const [density, setDensity] = useState(initialData.density);
-  const [toast, setToast] = useState<string | null>(null);
 
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const formData = new FormData(e.currentTarget);
     startTransition(async () => {
-      await updateAppearanceSettings(formData);
+      const result = await updateAppearanceSettings(formData);
+      if (isForbidden(result)) {
+        toast.error(tCommon("noPermission"));
+        return;
+      }
       // Flip the class on <html> optimistically to switch themes without a
       // reload. resolveTheme matches the server and inline script so all three
       // agree.
       const osDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
       const effective = resolveTheme(theme as ThemePreference, osDark);
       document.documentElement.classList.toggle("dark", effective === "dark");
-      setToast(t("saved"));
-      setTimeout(() => setToast(null), 4000);
+      toast.success(t("saved"));
     });
   }
 
@@ -136,12 +140,6 @@ export function AppearanceForm({ initialData }: AppearanceFormProps) {
     <form onSubmit={handleSubmit} className="space-y-8">
       <input type="hidden" name="theme" value={theme} />
       <input type="hidden" name="density" value={density} />
-
-      {toast && (
-        <div className="px-4 py-3 rounded-xl text-sm font-medium bg-primary/10 text-primary">
-          {toast}
-        </div>
-      )}
 
       <SettingsSection title={t("theme")}>
         <div className="grid grid-cols-3 gap-3">

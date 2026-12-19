@@ -118,7 +118,7 @@ describe("mailbox settings actions", () => {
       });
     }
     getSessionMock.mockResolvedValue(null);
-    expect(await saveMailbox(form)).toEqual({ ok: false, code: "forbidden" });
+    await expect(saveMailbox(form)).rejects.toThrow("Unauthorized");
     expect(await rows(orgId)).toHaveLength(0);
     expect(server.constructed).toHaveLength(0);
   });

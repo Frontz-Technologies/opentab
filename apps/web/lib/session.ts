@@ -9,6 +9,7 @@ import { eq } from "drizzle-orm";
 import { db } from "./db";
 import { parseTaxSettings } from "./reports/tax/settings";
 import type { OrgTaxSettings } from "./reports/tax/types";
+import type { Role } from "@/lib/permissions";
 
 const LOCALES = ["en", "el", "es"];
 
@@ -42,7 +43,7 @@ export type SessionContext = {
       "entityType" | "efkaCategory" | "isFirstYear"
     >;
   };
-  role: "owner" | "admin" | "member" | "accountant";
+  role: Role;
 };
 
 export async function getSession(): Promise<SessionContext | null> {
@@ -109,6 +110,6 @@ export async function getSession(): Promise<SessionContext | null> {
         isFirstYear: taxSettings.isFirstYear,
       },
     },
-    role: membership.role as SessionContext["role"],
+    role: membership.role as Role,
   };
 }

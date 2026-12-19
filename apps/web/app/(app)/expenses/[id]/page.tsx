@@ -1,3 +1,4 @@
+import { can } from "@/lib/permissions";
 import { getTranslations } from "next-intl/server";
 import { redirect, notFound } from "next/navigation";
 import Link from "next/link";
@@ -88,7 +89,7 @@ export default async function ExpenseDetailPage({
         </div>
         <ExpenseActions
           expense={expense}
-          canEdit={session.role !== "accountant"}
+          canEdit={can(session.role, "books.write")}
         />
       </div>
 
@@ -255,7 +256,7 @@ export default async function ExpenseDetailPage({
       <ExpenseAttachments
         expenseId={expense.id}
         attachments={attachments}
-        canEdit={session.role !== "accountant"}
+        canEdit={can(session.role, "books.write")}
       />
 
       {(expense.description || expense.notes) && (

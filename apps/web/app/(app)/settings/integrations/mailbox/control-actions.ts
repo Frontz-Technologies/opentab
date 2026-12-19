@@ -10,7 +10,7 @@ import {
   resetMailboxCursor,
   setMailboxAccountEnabled,
 } from "@/lib/mailbox";
-import { getSession } from "@/lib/session";
+import { authorize } from "@/lib/permissions";
 
 /** What a control gives back: a word the page translates, never raw text. */
 export type ControlResult =
@@ -31,10 +31,8 @@ const FORBIDDEN = { ok: false, code: "forbidden" } as const;
 
 /** The org of the signed-in owner or admin, from the session only. */
 async function adminOrgId(): Promise<string | null> {
-  const session = await getSession();
-  if (!session) return null;
-  if (session.role !== "owner" && session.role !== "admin") return null;
-  return session.org.id;
+  const principal = await authorize("settings.manage");
+  return principal?.orgId ?? null;
 }
 
 function refresh() {

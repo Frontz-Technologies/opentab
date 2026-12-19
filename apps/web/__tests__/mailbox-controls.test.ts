@@ -164,10 +164,7 @@ describe("mailbox controls", () => {
       );
     }
     getSessionMock.mockResolvedValue(null);
-    expect(await setMailboxEnabled(false)).toEqual({
-      ok: false,
-      code: "forbidden",
-    });
+    await expect(setMailboxEnabled(false)).rejects.toThrow("Unauthorized");
     expect((await account(orgId)).enabled).toBe(true);
     expect(queued).toEqual([]);
   });

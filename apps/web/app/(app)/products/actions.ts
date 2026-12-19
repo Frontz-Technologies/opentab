@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getSession } from "@/lib/session";
+import { authorize, FORBIDDEN } from "@/lib/permissions";
 import {
   products,
   createProductSchema,
@@ -11,8 +11,8 @@ import { eq, and } from "drizzle-orm";
 import { db } from "@/lib/db";
 
 export async function createProduct(formData: FormData) {
-  const session = await getSession();
-  if (!session) throw new Error("Unauthorized");
+  const principal = await authorize("books.write");
+  if (!principal) return { success: false as const, error: FORBIDDEN };
 
   const parsed = createProductSchema.safeParse({
     name: formData.get("name"),
@@ -33,7 +33,7 @@ export async function createProduct(formData: FormData) {
   const [product] = await db
     .insert(products)
     .values({
-      orgId: session.org.id,
+      orgId: principal.orgId,
       name: data.name,
       description: data.description || null,
       unitPrice: data.unitPrice.toFixed(2),
@@ -49,8 +49,8 @@ export async function createProduct(formData: FormData) {
 }
 
 export async function updateProduct(id: string, formData: FormData) {
-  const session = await getSession();
-  if (!session) throw new Error("Unauthorized");
+  const principal = await authorize("books.write");
+  if (!principal) return { success: false as const, error: FORBIDDEN };
 
   const parsed = updateProductSchema.safeParse({
     name: formData.get("name"),
@@ -80,7 +80,7 @@ export async function updateProduct(id: string, formData: FormData) {
       active: data.active,
       updatedAt: new Date(),
     })
-    .where(and(eq(products.id, id), eq(products.orgId, session.org.id)));
+    .where(and(eq(products.id, id), eq(products.orgId, principal.orgId)));
 
   revalidatePath("/products");
   revalidatePath(`/products/${id}`);
@@ -88,12 +88,12 @@ export async function updateProduct(id: string, formData: FormData) {
 }
 
 export async function deleteProduct(id: string) {
-  const session = await getSession();
-  if (!session) throw new Error("Unauthorized");
+  const principal = await authorize("books.write");
+  if (!principal) return { success: false as const, error: FORBIDDEN };
 
   await db
     .delete(products)
-    .where(and(eq(products.id, id), eq(products.orgId, session.org.id)));
+    .where(and(eq(products.id, id), eq(products.orgId, principal.orgId)));
 
   revalidatePath("/products");
   return { success: true };

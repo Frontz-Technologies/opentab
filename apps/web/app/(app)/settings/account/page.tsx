@@ -1,3 +1,4 @@
+import { can } from "@/lib/permissions";
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { getSession } from "@/lib/session";
@@ -13,7 +14,7 @@ export default async function AccountSettingsPage() {
   const tNav = await getTranslations("nav");
   const showDemoReset =
     session.org.isDemo &&
-    session.role === "owner" &&
+    can(session.role, "account.manage") &&
     process.env.DEMO_SAMPLE_DATA_ENABLED === "true";
 
   return (

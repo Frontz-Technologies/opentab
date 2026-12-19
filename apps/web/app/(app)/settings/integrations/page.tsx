@@ -1,3 +1,4 @@
+import { can } from "@/lib/permissions";
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { Bot, Coins, Mail, Plug, RefreshCw, Search } from "lucide-react";
@@ -24,7 +25,7 @@ export default async function IntegrationsPage() {
   const tBusinessLookup = await getTranslations("settingsBusinessLookup");
   const tMailbox = await getTranslations("settings.mailbox");
   const tNav = await getTranslations("nav");
-  const isOwnerOrAdmin = session.role === "owner" || session.role === "admin";
+  const isOwnerOrAdmin = can(session.role, "settings.manage");
 
   const provider = getCountryProvider(session.org.countryCode);
   const configurableIntegrations = provider.integrations.filter(

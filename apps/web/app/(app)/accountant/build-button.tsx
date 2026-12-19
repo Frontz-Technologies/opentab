@@ -21,6 +21,7 @@ export function BuildButton({
   variant = "default",
 }: BuildButtonProps) {
   const t = useTranslations("accountant");
+  const tCommon = useTranslations("common");
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -33,7 +34,9 @@ export function BuildButton({
         setError(
           result.error === "futurePeriod"
             ? t("build.futurePeriod")
-            : t("build.failedToStart"),
+            : result.error === "forbidden"
+              ? tCommon("noPermission")
+              : t("build.failedToStart"),
         );
       }
       router.refresh();

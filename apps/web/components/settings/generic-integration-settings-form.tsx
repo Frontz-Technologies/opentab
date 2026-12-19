@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 import { storedErrorsText } from "@/lib/stored-transport-error";
 import { toast } from "sonner";
+import { isForbidden } from "@/components/forms/is-forbidden";
 import { Button } from "@/components/ui/button";
 import { FormCheckbox } from "@/components/ui/form-checkbox";
 import { Input } from "@/components/ui/input";
@@ -98,6 +99,7 @@ export function GenericIntegrationSettingsForm({
   lastValidatedAt,
 }: Props) {
   const t = useTranslations("integrations.common");
+  const tCommon = useTranslations("common");
   const tTransport = useTranslations("invoices");
   const [isPending, startTransition] = useTransition();
   const [testResult, setTestResult] = useState<{
@@ -115,6 +117,8 @@ export function GenericIntegrationSettingsForm({
       const result = await saveIntegrationCredentials(slug, formData);
       if (result.success) {
         toast.success(t("saveSuccess"));
+      } else if (isForbidden(result)) {
+        toast.error(tCommon("noPermission"));
       } else if (result.error) {
         if (typeof result.error === "string") {
           toast.error(result.error);
@@ -140,6 +144,8 @@ export function GenericIntegrationSettingsForm({
       setTestResult(result);
       if (result.success) {
         toast.success(t("testSuccess"));
+      } else if (isForbidden(raw)) {
+        toast.error(tCommon("noPermission"));
       } else {
         toast.error(
           t("testFailed", { error: result.error ?? t("unknownError") }),
@@ -154,6 +160,8 @@ export function GenericIntegrationSettingsForm({
       const result = await deleteIntegrationCredentials(slug);
       if (result.success) {
         toast.success(t("deleteSuccess"));
+      } else if (isForbidden(result)) {
+        toast.error(tCommon("noPermission"));
       } else if (result.error && typeof result.error === "string") {
         toast.error(result.error);
       }

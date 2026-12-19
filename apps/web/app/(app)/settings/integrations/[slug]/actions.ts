@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { eq, and } from "drizzle-orm";
-import { getSession } from "@/lib/session";
+import { authorize, FORBIDDEN, authorizeSession } from "@/lib/permissions";
 import { db } from "@/lib/db";
 import { countryIntegrationCredentials } from "@opentab/db/schema";
 import { getCountryProvider } from "@/lib/country";
@@ -26,12 +26,6 @@ function findIntegrationBySlug(
   return { integration, countryCode: provider.code };
 }
 
-function assertRole(role: string) {
-  if (role !== "owner" && role !== "admin") {
-    throw new Error("Forbidden");
-  }
-}
-
 function formDataToObject(formData: FormData): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const [k, v] of formData.entries()) {
@@ -44,9 +38,8 @@ export async function saveIntegrationCredentials(
   slug: string,
   formData: FormData,
 ) {
-  const session = await getSession();
-  if (!session) throw new Error("Unauthorized");
-  assertRole(session.role);
+  const session = await authorizeSession("settings.manage");
+  if (!session) return { success: false as const, error: FORBIDDEN };
 
   const match = findIntegrationBySlug(session.org.countryCode, slug);
   if (!match) {
@@ -131,9 +124,8 @@ export async function saveIntegrationCredentials(
 }
 
 export async function testIntegrationConnection(slug: string) {
-  const session = await getSession();
-  if (!session) throw new Error("Unauthorized");
-  assertRole(session.role);
+  const session = await authorizeSession("settings.manage");
+  if (!session) return { success: false as const, error: FORBIDDEN };
 
   const match = findIntegrationBySlug(session.org.countryCode, slug);
   if (!match) return { success: false, error: "Integration not found" };
@@ -210,9 +202,8 @@ export async function testIntegrationConnection(slug: string) {
 }
 
 export async function deleteIntegrationCredentials(slug: string) {
-  const session = await getSession();
-  if (!session) throw new Error("Unauthorized");
-  assertRole(session.role);
+  const session = await authorizeSession("settings.manage");
+  if (!session) return { success: false as const, error: FORBIDDEN };
 
   const match = findIntegrationBySlug(session.org.countryCode, slug);
   if (!match) return { success: false, error: "Integration not found" };
