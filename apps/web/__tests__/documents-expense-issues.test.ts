@@ -1,10 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { createTestDb } from "@opentab/db/test-utils";
-import {
-  expenseAttachments,
-  expenseCategories,
-  expenseGroups,
-} from "@opentab/db/schema";
+import { expenseAttachments, expenseCategories } from "@opentab/db/schema";
 import { seedExpense, seedOrg } from "./helpers/documents-fixtures";
 
 const { dbHolder } = vi.hoisted(() => ({
@@ -47,10 +43,6 @@ describe("expense issues", () => {
     teardown = ctx.teardown;
     orgId = await seedOrg(ctx.db, "issues-a", "GR");
     otherOrgId = await seedOrg(ctx.db, "issues-b", "GR");
-    await ctx.db
-      .insert(expenseGroups)
-      .values({ code: "other", nameEn: "Other" })
-      .onConflictDoNothing();
     const [cat] = await ctx.db
       .insert(expenseCategories)
       .values({ orgId, groupCode: "other", name: "Other", code: "other" })

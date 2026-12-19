@@ -14,7 +14,6 @@ import { createTestDb } from "@opentab/db/test-utils";
 import {
   expenseAttachments,
   expenseCategories,
-  expenseGroups,
   expenses,
   inboundDocuments,
   INBOUND_DOCUMENT_STATUS,
@@ -100,10 +99,6 @@ describe("createExpense checks a typed expense", () => {
     const ctx = await createTestDb();
     dbHolder.current = ctx.db;
     teardown = ctx.teardown;
-    await ctx.db
-      .insert(expenseGroups)
-      .values({ code: "other", nameEn: "Other" })
-      .onConflictDoNothing();
   });
   afterAll(async () => teardown());
 

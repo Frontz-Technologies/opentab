@@ -126,6 +126,12 @@ describe("migrations", () => {
         "select table_name from information_schema.tables where table_schema = 'public'",
       );
       expect(rows.map((r) => r.table_name)).toEqual(["user"]);
+
+      // The baseline starts with CREATE TYPE: those roll back with the tables.
+      const types = await client.query(
+        "select typname from pg_type where typname = 'contact_classification'",
+      );
+      expect(types.rows).toEqual([]);
     } finally {
       await client.close();
     }

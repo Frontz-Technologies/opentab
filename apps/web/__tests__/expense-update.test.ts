@@ -11,7 +11,6 @@ import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   expenseCategories,
-  expenseGroups,
   expenseItems,
   expenses,
   inboundDocuments,
@@ -74,10 +73,6 @@ describe("updateExpense", () => {
     teardown = ctx.teardown;
     orgId = await seedOrg(ctx.db, "exp-upd");
     otherOrgId = await seedOrg(ctx.db, "exp-upd-other");
-    await ctx.db
-      .insert(expenseGroups)
-      .values({ code: "other", nameEn: "Other" })
-      .onConflictDoNothing();
     const [c1] = await ctx.db
       .insert(expenseCategories)
       .values({ orgId, groupCode: "other", code: "U-1", name: "One" })

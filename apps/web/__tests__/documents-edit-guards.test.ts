@@ -4,7 +4,6 @@ import { createTestDb } from "@opentab/db/test-utils";
 import {
   contacts,
   expenseCategories,
-  expenseGroups,
   expenses,
   inboundDocuments,
   invoices,
@@ -57,10 +56,6 @@ describe("edit guards for source amounts", () => {
     dbHolder.current = ctx.db;
     teardown = ctx.teardown;
     orgId = await seedOrg(ctx.db, "edit-guard");
-    await ctx.db
-      .insert(expenseGroups)
-      .values({ code: "other", nameEn: "Other" })
-      .onConflictDoNothing();
     const [category] = await ctx.db
       .insert(expenseCategories)
       .values({ orgId, groupCode: "other", code: "G-CAT", name: "Cat" })

@@ -19,7 +19,6 @@ import {
   organisations,
   expenses,
   expenseAttachments,
-  expenseGroups,
   expenseCategories,
 } from "@opentab/db/schema";
 
@@ -97,10 +96,6 @@ describe("expense attachment storage keys", () => {
       .returning();
     orgA = a.id;
     orgB = b.id;
-    await ctx.db
-      .insert(expenseGroups)
-      .values({ code: "other", nameEn: "Other" })
-      .onConflictDoNothing();
     const [cat] = await ctx.db
       .insert(expenseCategories)
       .values({ orgId: orgA, groupCode: "other", code: "KEYS", name: "Cat" })

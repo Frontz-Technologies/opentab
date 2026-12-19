@@ -209,8 +209,8 @@ root `docker-compose.yml`:
    be absent from that instance. Keep the upgraded volumes for diagnosis.
 
 `docker compose down` stops and removes the containers but leaves named volumes
-in place. Do not use `down -v` to upgrade or roll back. The one exception is the
-one-time reset below.
+in place. Do not use `down -v` to upgrade or roll back; the one exception is step 2 of
+the one-time reset below.
 
 ## Reset to the squashed schema
 
@@ -223,14 +223,14 @@ database has to be reset once. Data in it is not carried over.
 1. Back up first: run the nightly backup now (see
    [Nightly database backup and restore](#nightly-database-backup-and-restore))
    and write down manual entries that are not in myDATA or the mailbox.
-2. Stop the stack and remove the database volume and the uploads in the bucket:
+2. Stop the stack and remove its volumes:
 
    ```sh
-   docker compose down
-   docker volume rm "$(docker compose config --format json | jq -r .name)_db-data"
+   docker compose down -v
    ```
 
-   Empty the `S3_BUCKET` bucket too: its files belong to rows that no longer
+   This clears `db-data` and `redis-data`. Uploads live in the S3 bucket, so
+   empty the `S3_BUCKET` bucket too: its files belong to rows that no longer
    exist.
 
 3. Start again with `docker compose up -d --wait`. `db-sync` applies the

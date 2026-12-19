@@ -3,7 +3,6 @@ import {
   documentFlags,
   expenseAttachments,
   expenseCategories,
-  expenseGroups,
   organisations,
 } from "@opentab/db/schema";
 import {
@@ -72,10 +71,6 @@ export async function seedAccountantBooks(db: TestDb): Promise<void> {
     taxAmount: "0.00",
   });
 
-  await db
-    .insert(expenseGroups)
-    .values({ code: "other", nameEn: "Other" })
-    .onConflictDoNothing();
   const [category] = await db
     .insert(expenseCategories)
     .values({

@@ -13,7 +13,6 @@ import { createTestDb } from "@opentab/db/test-utils";
 import {
   expenseAttachments,
   expenseCategories,
-  expenseGroups,
   expenses,
 } from "@opentab/db/schema";
 import { createHash } from "crypto";
@@ -85,10 +84,6 @@ describe("the same file checks on the new expense form", () => {
     dbHolder.current = ctx.db;
     teardown = ctx.teardown;
     orgId = await seedOrg(ctx.db, "new-form-files");
-    await ctx.db
-      .insert(expenseGroups)
-      .values({ code: "other", nameEn: "Other" })
-      .onConflictDoNothing();
     const [c] = await ctx.db
       .insert(expenseCategories)
       .values({ orgId, groupCode: "other", code: "NF-1", name: "One" })

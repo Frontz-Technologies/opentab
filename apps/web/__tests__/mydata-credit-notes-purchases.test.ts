@@ -12,7 +12,6 @@ import { createTestDb } from "@opentab/db/test-utils";
 import {
   documentFlags,
   expenseCategories,
-  expenseGroups,
   expenseItems,
   expenses,
   inboundDocuments,
@@ -294,10 +293,6 @@ describe("AC-4: a later cancellation of a supplier credit note", () => {
 
 describe("editing a supplier credit note expense", () => {
   it("sets the category and keeps the locked amounts and lines", async () => {
-    await db()
-      .insert(expenseGroups)
-      .values({ code: "other", nameEn: "Other" })
-      .onConflictDoNothing();
     const [cat] = await db()
       .insert(expenseCategories)
       .values({ orgId, groupCode: "other", code: "CN-1", name: "One" })

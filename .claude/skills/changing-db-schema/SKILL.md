@@ -27,6 +27,15 @@ Unit tests run on PGlite, which `createTestDb()` in `packages/db/src/test-utils.
 - A change that loses data (drop or rename column, narrowing a type) is written by hand in the generated SQL, for example copy the data before the drop, and flagged in the pull request. Migrations run in one transaction, so a failing one leaves the schema as it was.
 - There is no `db:push`: the dev entrypoint, e2e and deploys all run `pnpm db:migrate`, so one path builds the schema and the system rows. Never point `db:migrate` at a database you do not own.
 - System reference rows (data every organisation needs, such as `expense_group`) are written by a custom migration (`pnpm --filter @opentab/db exec drizzle-kit generate --custom --name <what>`), never by app code or `test-utils.ts`. A change to one of those rows is a new migration.
+- Squash the baseline (pre-release only):
+  1. Save the seed SQL (the custom `seed_expense_groups` migration) aside.
+  2. Delete the `packages/db/migrations` folder.
+  3. Run `pnpm --filter @opentab/db exec drizzle-kit generate --name baseline`.
+  4. Run `pnpm --filter @opentab/db exec drizzle-kit generate --custom --name seed_expense_groups`.
+  5. Paste the saved SQL into the new seed file.
+  6. Run prettier on the meta files.
+  7. The `when` of the seed entry in `meta/_journal.json` must be later than the baseline's, or the migrator skips it.
+  8. Run `pnpm --filter @opentab/db db:check`.
 - Pre-release only: the migrations were squashed into one baseline, so a database made by the earlier files has to be reset once (`docs/self-hosting.md`, "Reset to the squashed schema").
 
 ## 4. Cross-org safety (org-owned tables only)
