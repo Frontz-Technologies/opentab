@@ -123,6 +123,13 @@ test.describe("Expenses", () => {
     await page.screenshot({ path: "e2e/screenshots/expense-list-created.png" });
   });
 
+  test("removed recurring pages return 404", async () => {
+    for (const path of ["/recurring-expenses", "/recurring"]) {
+      const res = await page.goto(path);
+      expect(res?.status()).toBe(404);
+    }
+  });
+
   test("expense categories management page renders", async () => {
     await goReady(page, "/expenses/categories");
     await expect(
