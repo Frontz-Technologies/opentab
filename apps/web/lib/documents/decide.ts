@@ -102,7 +102,8 @@ const bareIs = (a: DocumentIdentity, b: DocumentIdentity) =>
 
 /**
  * True when one number is the other with a series prefix: "12" against
- * "TPY12" is the same document, "112" is not.
+ * "TPY12" is the same document, "112" is not. A stored bare number decides
+ * first, so a series ending in a digit still works.
  */
 function isSeriesOf(a: DocumentIdentity, b: DocumentIdentity): boolean {
   if (bareIs(a, b) || bareIs(b, a)) return true;
@@ -248,7 +249,8 @@ function numberMissing(ctx: Ctx, pool: Candidate[]): Decision | null {
 
 /**
  * The nearest expense of the same supplier within a week, when a number is
- * missing. Across currencies amounts cannot be compared, so it stays.
+ * missing. In one currency the amounts must agree; across currencies the
+ * suggestion stays.
  */
 function suggestionFor(ctx: Ctx, pool: Candidate[]): string | null {
   const { id } = ctx;
@@ -380,7 +382,7 @@ export function decide(id: DocumentIdentity, input: DecideInput): Decision {
   const known = [...input.pool, ...input.booked].filter((c) =>
     sameTarget(c.target, result.target),
   );
-  // A cancelled invoice or credit note never takes a record, by any tier.
+  // A cancelled invoice or credit note never takes a record, whichever rule matched.
   if (known.some((c) => c.identity.cancelled)) {
     return review("cancelled", [result.target], []);
   }

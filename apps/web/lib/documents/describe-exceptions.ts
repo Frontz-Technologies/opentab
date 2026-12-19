@@ -179,7 +179,7 @@ async function loadByIds(orgId: string, rows: ExceptionRow[]) {
           ),
         )
     : [];
-  // A source row's own links are loaded too, so a card shows only this org's.
+  // A source row's own links are loaded too, so a card shows them only when they are in this org.
   const expenseIds = unique([
     ...rows.map((r) => r.expenseId),
     ...rows.map((r) => r.relatedExpenseId),
@@ -515,7 +515,7 @@ function withDetails(
   };
 }
 
-/** Judged on the checked target, never the raw flag ids. */
+/** The card's buttons, judged on the checked target, never the raw flag ids. */
 function buttonsOf(
   row: ExceptionRow,
   card: Parameters<typeof cardFactsOf>[1],

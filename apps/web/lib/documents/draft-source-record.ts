@@ -95,8 +95,8 @@ export const USER_IGNORED_REASON = "user_ignored";
  *
  * Runs in the organisation's turn (`withOrgLock`) and reads the row again
  * inside it. The draft, the claim and the link are one transaction, and the
- * claim only succeeds while the row is still unmatched, so a double click or a
- * parallel reader save changes nothing twice.
+ * claim only succeeds while the row is still unmatched (an unread file: still
+ * without an amount), so a double click or a parallel reader save books nothing twice.
  */
 export async function createExpenseFromSourceRecord(
   orgId: string,
@@ -161,6 +161,7 @@ interface Draft {
   row: InboundDocument;
   options: CreateFromSourceOptions;
   unread: boolean;
+  /** The total saved in an unread file's payload, if any. */
   saved: string | null;
   shown: string;
   /** The older expense a new draft may be (a card is raised with the draft). */

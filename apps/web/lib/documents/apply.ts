@@ -51,6 +51,7 @@ export type ApplyResult =
   | { kind: "review"; decision: Extract<Decision, { kind: "review" }> }
   | { kind: "changed"; decision: Decision };
 
+/** Runs `work` in one transaction; a failure or a null rolls it back. */
 async function writeInTx(
   work: (tx: Tx) => Promise<string | WriteFailure | null>,
 ): Promise<string | WriteFailure | null> {
@@ -172,7 +173,7 @@ async function insertAndLinkWaiting(
   const id = await doc.insert(tx, key);
   if (typeof id !== "string") return id;
   // A waiting record with other values or VAT stays waiting; its own turn links
-  // it. Compared with what was booked: a file nobody read has no amount to check.
+  // it or raises a card. Compared with what was booked: a file nobody read has no amount to check.
   const [booked] = await tx
     .select({ expense: expenses, countryCode: organisations.countryCode })
     .from(expenses)

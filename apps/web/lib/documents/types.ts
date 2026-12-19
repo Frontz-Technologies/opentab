@@ -31,9 +31,11 @@ const kinds = Object.values(SOURCE_RECORD_KIND) as [string, ...string[]];
 export const SOURCE_REVIEW_REASON = {
   /** VAT on lines, and no line marked as the buyer's own calculation. */
   SUPPLIER_VAT_CHARGED: "supplier_vat_charged",
+  /** The base of the calculation lines is not the base of the other lines. */
   BASE_DIFFERS: "base_differs",
   TOTALS_DIFFER: "totals_differ",
   GROSS_DIFFERS: "gross_differs",
+  /** Fees, stamp duty, other taxes, deductions or withholding are present. */
   EXTRA_CHARGES: "extra_charges",
 } as const;
 
@@ -99,7 +101,7 @@ export const sourceRecordSchema = z.object({
   direction: z.enum(directions),
   /** The tax authority's own UID string, as sent; never computed. */
   sourceUid: text(100).nullish(),
-  /** The number as the source states it, without its series. */
+  /** The number without its series, when the source sends the series apart. */
   bareNumber: text(100).nullish(),
   /** Withheld part of the total, unsigned; null for sources without the field. */
   withheldAmount: z
@@ -144,6 +146,7 @@ export const sourceRecordSchema = z.object({
     .regex(/^[A-Za-z]{3}$/)
     .nullish(),
   issueDate: isoDate,
+  /** Series and number, joined as printed. */
   documentNumber: text(100).nullish(),
   rawPayload: rawPayload.optional(),
   file: z

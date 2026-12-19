@@ -57,14 +57,18 @@ export type ResolveFlagResult =
   | { kind: "resolved" }
   | { kind: "dismissed" }
   | { kind: "created"; expenseId: string }
+  /** "Not a duplicate" found an expense that already holds these values. */
   | { kind: "linked"; expenseId: string }
   | { kind: "not_found" }
+  /** "Use myDATA values": the amounts differ from the dialog's. */
   | { kind: "changed" }
+  /** "Use myDATA values" without a user or the dialog's amounts. */
   | { kind: "invalid" }
   | { kind: "unsupported"; reason?: NotDraftableReason };
 
 /**
- * Settles the source row too, once its last open flag is settled.
+ * Ignores the unlinked source row once no open flag is left on it, so it
+ * leaves the to-do list.
  */
 async function ignoreUnlinkedSource(orgId: string, inboundDocumentId: string) {
   await db
@@ -252,7 +256,8 @@ async function loadCard(
 
 /**
  * The expense and record a "Keep mine" or "It is a duplicate" links, or null
- * when it only closes the card. `several` never links.
+ * when it only closes the card. `several` never links: it names only
+ * the first document that fits.
  */
 function linkTargetOf(
   flag: typeof documentFlags.$inferSelect,
