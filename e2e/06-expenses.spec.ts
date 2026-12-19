@@ -125,8 +125,8 @@ test.describe("Expenses", () => {
 
   test("removed recurring pages return 404", async () => {
     for (const path of ["/recurring-expenses", "/recurring"]) {
-      const res = await page.goto(path);
-      expect(res?.status()).toBe(404);
+      const res = await page.request.get(path);
+      expect(res.status()).toBe(404);
     }
   });
 
