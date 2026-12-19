@@ -11,18 +11,15 @@ const migrationsFolder = join(import.meta.dirname, "..", "migrations");
 
 let template: Promise<Blob> | undefined;
 
-// Runs the migrations that deploys run, once per test file. Every test database
-// is then loaded from this dump, which is much faster than migrating again.
+// Runs the migrations that deploys run (schema and system reference rows), once
+// per test file. Every test database is then loaded from this dump, which is
+// much faster than migrating again.
 function buildTemplate(): Promise<Blob> {
   template ??= (async () => {
     const pglite = new PGlite();
     try {
       const db = drizzle(pglite, { schema });
       await migrate(db, { migrationsFolder });
-      await db
-        .insert(schema.expenseGroups)
-        .values(schema.EXPENSE_GROUPS_SEED)
-        .onConflictDoNothing();
       return await pglite.dumpDataDir("none");
     } finally {
       await pglite.close();

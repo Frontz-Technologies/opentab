@@ -289,16 +289,14 @@ describe("updateExpense", () => {
     ]);
   });
 
-  it("leaves number, source and hash alone", async () => {
+  it("leaves number and source alone", async () => {
     const e = await seedExpense(dbHolder.current, orgId, {
       source: "mydata",
-      fileHash: "abc",
     });
     await updateExpense(e.id, form([line()], { notes: "y" }));
     const row = await rowOf(e.id);
     expect(row.expenseNumber).toBe(e.expenseNumber);
     expect(row.source).toBe("mydata");
-    expect(row.fileHash).toBe("abc");
   });
 
   it("refuses a save from a stale page, then accepts the new version", async () => {

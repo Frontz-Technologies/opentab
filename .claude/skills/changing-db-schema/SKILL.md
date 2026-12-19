@@ -1,6 +1,6 @@
 ---
 name: changing-db-schema
-description: Use when adding or changing database schema in OpenTab - a new table, column, index, foreign key, enum or any Drizzle schema edit under packages/db, including migrations, test database, org-scoping (orgId) and the no-unscoped-org-query ESLint rule. Make sure to use this skill whenever a task touches packages/db/src/schema, mentions db:push, db:generate, db:migrate or migrations, or adds a table that holds per-organisation data, even if the user only says "add a field" or "store X".
+description: Use when adding or changing database schema in OpenTab - a new table, column, index, foreign key, enum or any Drizzle schema edit under packages/db, including migrations, test database, org-scoping (orgId) and the no-unscoped-org-query ESLint rule. Make sure to use this skill whenever a task touches packages/db/src/schema, mentions db:generate, db:migrate or migrations, or adds a table that holds per-organisation data, even if the user only says "add a field" or "store X".
 ---
 
 # Changing the DB schema
@@ -25,7 +25,9 @@ Unit tests run on PGlite, which `createTestDb()` in `packages/db/src/test-utils.
 - New migrations are named `<timestamp>_<name>.sql` with `meta/<timestamp>_snapshot.json`. CI runs `pnpm --filter @opentab/db db:check`, which fails when two migrations share one parent snapshot.
 - On a conflict in `packages/db/migrations/meta/` (another branch merged a migration first): take main's files, delete your migration (both the `.sql` and `meta/<timestamp>_snapshot.json`), and run `pnpm db:generate` again. Deleting only the `.sql` leaves a clash that `db:generate` reports but does not fail on (`db:check` catches it); deleting only the snapshot leaves an orphan `.sql` that nothing reports. The migrator skips a migration whose `when` in `_journal.json` is not later than the newest applied one; `migrations.test.ts` checks this.
 - A change that loses data (drop or rename column, narrowing a type) is written by hand in the generated SQL, for example copy the data before the drop, and flagged in the pull request. Migrations run in one transaction, so a failing one leaves the schema as it was.
-- `pnpm db:push` (root, `drizzle-kit push`) is for your local dev DB only (`docker/entrypoint.dev.sh`, e2e's own setup). Never run it against a shared or production DB.
+- There is no `db:push`: the dev entrypoint, e2e and deploys all run `pnpm db:migrate`, so one path builds the schema and the system rows. Never point `db:migrate` at a database you do not own.
+- System reference rows (data every organisation needs, such as `expense_group`) are written by a custom migration (`pnpm --filter @opentab/db exec drizzle-kit generate --custom --name <what>`), never by app code or `test-utils.ts`. A change to one of those rows is a new migration.
+- Pre-release only: the migrations were squashed into one baseline, so a database made by the earlier files has to be reset once (`docs/self-hosting.md`, "Reset to the squashed schema").
 
 ## 4. Cross-org safety (org-owned tables only)
 

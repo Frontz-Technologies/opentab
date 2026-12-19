@@ -126,10 +126,10 @@ opentab/
 
    Export the same `DATABASE_URL` in the shell before running the schema command below. Start a local Redis instance before running the app.
 
-5. **Push the database schema**:
+5. **Apply the database migrations**:
 
    ```bash
-   pnpm db:push
+   pnpm db:migrate
    ```
 
 6. **Start the dev server**:

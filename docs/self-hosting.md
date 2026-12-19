@@ -167,8 +167,9 @@ root `docker-compose.yml`:
 - `db-sync` applies the committed migrations in one transaction. A migration
   that fails leaves the schema as it was and the stack does not start. A
   database first created by the old `db:push` setup has no migration history:
-  `db-sync` refuses it with an "already exists" error. See
-  [Upgrade and rollback](#upgrade-and-rollback).
+  `db-sync` refuses it with an "already exists" error. A database made by the
+  earlier migrations is refused the same way: see
+  [Reset to the squashed schema](#reset-to-the-squashed-schema).
 - `OPENTAB_PULL_POLICY` is new (default `always`).
 - The old production files in `docker/` are gone (`Dockerfile`,
   `docker-compose.yml`, `entrypoint.sh`, `Caddyfile`). Use the root
@@ -208,7 +209,41 @@ root `docker-compose.yml`:
    be absent from that instance. Keep the upgraded volumes for diagnosis.
 
 `docker compose down` stops and removes the containers but leaves named volumes
-in place. Do not use `down -v` to upgrade or roll back.
+in place. Do not use `down -v` to upgrade or roll back. The one exception is the
+one-time reset below.
+
+## Reset to the squashed schema
+
+The migration history was squashed into one baseline (the schema, then the
+expense groups). A database created by the earlier migrations cannot take it:
+`db-sync` fails with an "already exists" error, rolls back and the stack does
+not start. The old schema stays as it was, so nothing is half applied, but the
+database has to be reset once. Data in it is not carried over.
+
+1. Back up first: run the nightly backup now (see
+   [Nightly database backup and restore](#nightly-database-backup-and-restore))
+   and write down manual entries that are not in myDATA or the mailbox.
+2. Stop the stack and remove the database volume and the uploads in the bucket:
+
+   ```sh
+   docker compose down
+   docker volume rm "$(docker compose config --format json | jq -r .name)_db-data"
+   ```
+
+   Empty the `S3_BUCKET` bucket too: its files belong to rows that no longer
+   exist.
+
+3. Start again with `docker compose up -d --wait`. `db-sync` applies the
+   baseline to the empty database; check `docker compose logs db-sync`.
+4. Create the owner again (see [First boot and first owner](#first-boot-and-first-owner)),
+   then enter the company settings, the myDATA credentials, the mailbox and the
+   AI key again. The stored secrets lived in the database. `ENCRYPTION_KEY` and
+   `AI_ENCRYPTION_KEY` stay as they are.
+5. Start the myDATA sync from your start date, read the mailbox folder again
+   and enter the manual entries you noted.
+
+For the dev stack, run `docker compose -f docker/docker-compose.dev.yml down -v`
+and then `up`: the dev entrypoint runs `pnpm db:migrate` on the empty database.
 
 ## Nightly database backup and restore
 
@@ -270,10 +305,10 @@ restores of those recovery points.
 
 **Check first.** Older installs created their database with `db:push`, so it
 has no migration history. `db-sync` in this stack refuses a restore of such a
-dump (`already exists`) and the web and worker services never start. There is
-no supported baseline step yet, so do not move a push-created database until
-the release notes give one. Dumps taken from a database that migrations
-created restore normally.
+dump (`already exists`) and the web and worker services never start. Do not
+move a push-created database: start the new stack on an empty database, as in
+[Reset to the squashed schema](#reset-to-the-squashed-schema), and enter the
+data again. A dump taken after the reset restores normally.
 
 Keep the old checkout, its configuration, and all its volumes. Set up the new
 checkout under a different Compose project name (for example
