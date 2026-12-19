@@ -289,19 +289,21 @@ async function resolveCommitRows(
   return resolved;
 }
 
+function refusedCommit() {
+  return {
+    created: 0,
+    skippedDup: 0,
+    skippedByUser: 0,
+    failed: 0,
+    errorCsv: null,
+    ok: false as const,
+    error: FORBIDDEN,
+  };
+}
+
 export async function commitImport(args: CommitArgs) {
   const principal = await authorize("settings.manage");
-  if (!principal) {
-    return {
-      created: 0,
-      skippedDup: 0,
-      skippedByUser: 0,
-      failed: 0,
-      errorCsv: null,
-      ok: false as const,
-      error: FORBIDDEN,
-    };
-  }
+  if (!principal) return refusedCommit();
 
   const orgId = principal.orgId;
   const importer = getImporter(args.entityKey);
