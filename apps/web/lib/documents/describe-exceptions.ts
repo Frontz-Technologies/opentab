@@ -30,9 +30,8 @@ import {
 } from "./types";
 
 /**
- * What the cards say about an amount mismatch. A stored review reason wins
- * (amounts are never set from it); a flag with no expense or invoice states
- * only the source's amounts; an issued record never gets expense copy.
+ * What the cards say about an amount mismatch. A stored review reason wins;
+ * an issued record never gets expense copy.
  */
 export type MismatchReason =
   | SourceReviewReason

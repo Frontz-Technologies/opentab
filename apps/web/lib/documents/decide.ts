@@ -248,8 +248,7 @@ function numberMissing(ctx: Ctx, pool: Candidate[]): Decision | null {
 
 /**
  * The nearest expense of the same supplier within a week, when a number is
- * missing. Amounts are compared only in one currency; across currencies the
- * suggestion stays.
+ * missing. Across currencies amounts cannot be compared, so it stays.
  */
 function suggestionFor(ctx: Ctx, pool: Candidate[]): string | null {
   const { id } = ctx;
@@ -313,8 +312,8 @@ const isSaleNumber = (id: DocumentIdentity, number: string) =>
 
 /**
  * An existing invoice or credit note (`ours`) is the arriving sale (`theirs`):
- * same number, same client tax ID (two empty ones are equal), the same
- * currency, an amount before or after withholding, a VAT it books, not cancelled.
+ * same number, client tax ID (two empty ones are equal), currency and VAT, an
+ * amount before or after withholding, and not cancelled.
  */
 export function saleAgrees(
   ours: DocumentIdentity,

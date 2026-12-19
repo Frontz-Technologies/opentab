@@ -330,9 +330,7 @@ async function linkingAction(
 
 /**
  * Settles one open flag with the action of a card button. An action the card
- * does not allow, or a review flag with no reason, is `unsupported` and changes
- * nothing. A `use_source` without `context` is `invalid`; `not_duplicate` is
- * `linked` when an expense with the same UID or MARK already holds the record.
+ * does not allow is `unsupported` and changes nothing.
  */
 export async function resolveFlag(
   orgId: string,
@@ -400,8 +398,8 @@ export type ConfirmNoVatResult =
 
 /**
  * The one place that raises `amount_mismatch`, in the caller's transaction; a
- * source row never gets a second one, open or handled. `closeFlagId` is the
- * flag this one supersedes, closed only when the returned flag is open.
+ * source row never gets a second one. `closeFlagId` is closed only when the
+ * returned flag is open.
  */
 export async function raiseAmountMismatch(
   tx: Tx,
