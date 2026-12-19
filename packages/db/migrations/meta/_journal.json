@@ -5,15 +5,22 @@
     {
       "idx": 0,
       "version": "7",
-      "when": 1797713715175,
-      "tag": "20261219205515_baseline",
+      "when": 1797723293371,
+      "tag": "20261219233453_baseline",
       "breakpoints": true
     },
     {
       "idx": 1,
       "version": "7",
-      "when": 1797713718193,
-      "tag": "20261219205518_seed_expense_groups",
+      "when": 1797723296261,
+      "tag": "20261219233456_seed_expense_groups",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797723306916,
+      "tag": "20261219233506_roles",
       "breakpoints": true
     }
   ]

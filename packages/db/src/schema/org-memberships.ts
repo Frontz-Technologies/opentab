@@ -5,9 +5,11 @@ import {
   pgEnum,
   timestamp,
   unique,
+  index,
 } from "drizzle-orm/pg-core";
 import { users } from "./users";
 import { organisations } from "./organisations";
+import { membershipPolicies } from "./tenancy";
 
 export const orgRoleEnum = pgEnum("org_role", [
   "owner",
@@ -30,7 +32,11 @@ export const orgMemberships = pgTable(
     invitedAt: timestamp("invited_at"),
     acceptedAt: timestamp("accepted_at"),
   },
-  (table) => [unique("org_membership_user_id_unique").on(table.userId)],
+  (table) => [
+    unique("org_membership_user_id_unique").on(table.userId),
+    index("org_membership_org_id_idx").on(table.orgId),
+    membershipPolicies(table.orgId, table.userId),
+  ],
 );
 
 export type OrgMembership = typeof orgMemberships.$inferSelect;

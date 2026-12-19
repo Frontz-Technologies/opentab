@@ -42,6 +42,7 @@ CREATE TABLE "accountant_package" (
 	CONSTRAINT "accountant_package_share_secrets_check" CHECK (("accountant_package"."share_token_hash" IS NULL) = ("accountant_package"."share_password_hash" IS NULL))
 );
 --> statement-breakpoint
+ALTER TABLE "accountant_package" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "activities" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"org_id" uuid NOT NULL,
@@ -54,6 +55,7 @@ CREATE TABLE "activities" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
+ALTER TABLE "activities" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "ai_chat_thread" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"org_id" uuid NOT NULL,
@@ -64,6 +66,7 @@ CREATE TABLE "ai_chat_thread" (
 	"updated_at" timestamp DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
+ALTER TABLE "ai_chat_thread" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "ai_settings" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"org_id" uuid NOT NULL,
@@ -79,6 +82,7 @@ CREATE TABLE "ai_settings" (
 	"updated_at" timestamp DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
+ALTER TABLE "ai_settings" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "connector_sync_state" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"org_id" uuid NOT NULL,
@@ -92,6 +96,7 @@ CREATE TABLE "connector_sync_state" (
 	"updated_at" timestamp DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
+ALTER TABLE "connector_sync_state" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "contact" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"org_id" uuid NOT NULL,
@@ -122,6 +127,7 @@ CREATE TABLE "contact" (
 	"updated_at" timestamp DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
+ALTER TABLE "contact" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "country_integration_credential" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"org_id" uuid NOT NULL,
@@ -134,6 +140,7 @@ CREATE TABLE "country_integration_credential" (
 	"updated_at" timestamp DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
+ALTER TABLE "country_integration_credential" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "country_integration_submission" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"org_id" uuid NOT NULL,
@@ -155,6 +162,7 @@ CREATE TABLE "country_integration_submission" (
 	"updated_at" timestamp DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
+ALTER TABLE "country_integration_submission" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "credit_note_item" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"credit_note_id" uuid NOT NULL,
@@ -201,6 +209,7 @@ CREATE TABLE "credit_note" (
 	"updated_at" timestamp DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
+ALTER TABLE "credit_note" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "document_flag" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"org_id" uuid NOT NULL,
@@ -216,6 +225,7 @@ CREATE TABLE "document_flag" (
 	"updated_at" timestamp DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
+ALTER TABLE "document_flag" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "expense_attachment" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"expense_id" uuid NOT NULL,
@@ -248,6 +258,7 @@ CREATE TABLE "expense_category" (
 	"updated_at" timestamp DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
+ALTER TABLE "expense_category" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "expense_group" (
 	"code" varchar(30) PRIMARY KEY NOT NULL,
 	"name_en" varchar(100) NOT NULL,
@@ -302,6 +313,7 @@ CREATE TABLE "expense" (
 	"updated_at" timestamp DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
+ALTER TABLE "expense" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "fx_rate_cache" (
 	"date" date NOT NULL,
 	"from_currency" varchar(3) NOT NULL,
@@ -358,6 +370,7 @@ CREATE TABLE "inbound_document" (
 	CONSTRAINT "inbound_document_direction_check" CHECK ("inbound_document"."direction" IN ('purchase', 'sale'))
 );
 --> statement-breakpoint
+ALTER TABLE "inbound_document" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "invoice_attachment" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"invoice_id" uuid NOT NULL,
@@ -400,6 +413,7 @@ CREATE TABLE "invoice_number_sequence" (
 	"created_at" timestamp DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
+ALTER TABLE "invoice_number_sequence" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "invoice" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"org_id" uuid NOT NULL,
@@ -432,6 +446,7 @@ CREATE TABLE "invoice" (
 	"updated_at" timestamp DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
+ALTER TABLE "invoice" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "job_outbox" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"org_id" uuid NOT NULL,
@@ -444,6 +459,7 @@ CREATE TABLE "job_outbox" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
+ALTER TABLE "job_outbox" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "jwks" (
 	"id" text PRIMARY KEY NOT NULL,
 	"public_key" text NOT NULL,
@@ -471,6 +487,7 @@ CREATE TABLE "mailbox_account" (
 	"updated_at" timestamp DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
+ALTER TABLE "mailbox_account" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "oauth_access_token" (
 	"id" text PRIMARY KEY NOT NULL,
 	"token" text NOT NULL,
@@ -606,6 +623,7 @@ CREATE TABLE "org_membership" (
 	CONSTRAINT "org_membership_user_id_unique" UNIQUE("user_id")
 );
 --> statement-breakpoint
+ALTER TABLE "org_membership" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "organisation" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"name" varchar(255) NOT NULL,
@@ -632,6 +650,7 @@ CREATE TABLE "organisation" (
 	CONSTRAINT "organisation_slug_unique" UNIQUE("slug")
 );
 --> statement-breakpoint
+ALTER TABLE "organisation" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "product" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"org_id" uuid NOT NULL,
@@ -646,6 +665,7 @@ CREATE TABLE "product" (
 	"updated_at" timestamp DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
+ALTER TABLE "product" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "quote_item" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"quote_id" uuid NOT NULL,
@@ -688,6 +708,7 @@ CREATE TABLE "quote" (
 	"updated_at" timestamp DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
+ALTER TABLE "quote" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "session" (
 	"id" text PRIMARY KEY NOT NULL,
 	"user_id" text NOT NULL,
@@ -871,10 +892,32 @@ CREATE INDEX "oauth_refresh_token_client_id_idx" ON "oauth_refresh_token" USING 
 CREATE INDEX "oauth_refresh_token_session_id_idx" ON "oauth_refresh_token" USING btree ("session_id");--> statement-breakpoint
 CREATE INDEX "oauth_refresh_token_user_id_idx" ON "oauth_refresh_token" USING btree ("user_id");--> statement-breakpoint
 CREATE INDEX "oauth_refresh_token_authorization_code_id_idx" ON "oauth_refresh_token" USING btree ("authorization_code_id");--> statement-breakpoint
+CREATE INDEX "org_membership_org_id_idx" ON "org_membership" USING btree ("org_id");--> statement-breakpoint
 CREATE INDEX "product_org_id_idx" ON "product" USING btree ("org_id");--> statement-breakpoint
 CREATE INDEX "product_org_active_idx" ON "product" USING btree ("org_id","active");--> statement-breakpoint
 CREATE INDEX "quote_item_quote_id_idx" ON "quote_item" USING btree ("quote_id");--> statement-breakpoint
 CREATE INDEX "quote_org_id_idx" ON "quote" USING btree ("org_id");--> statement-breakpoint
 CREATE INDEX "quote_org_status_idx" ON "quote" USING btree ("org_id","status");--> statement-breakpoint
 CREATE UNIQUE INDEX "quote_org_number_idx" ON "quote" USING btree ("org_id","quote_number");--> statement-breakpoint
-CREATE UNIQUE INDEX "user_preferences_user_id_idx" ON "user_preferences" USING btree ("user_id");
+CREATE UNIQUE INDEX "user_preferences_user_id_idx" ON "user_preferences" USING btree ("user_id");--> statement-breakpoint
+CREATE POLICY "org_isolation" ON "accountant_package" AS PERMISSIVE FOR ALL TO public USING ("accountant_package"."org_id" = nullif(current_setting('app.org_id', true), '')::uuid) WITH CHECK ("accountant_package"."org_id" = nullif(current_setting('app.org_id', true), '')::uuid);--> statement-breakpoint
+CREATE POLICY "org_isolation" ON "activities" AS PERMISSIVE FOR ALL TO public USING ("activities"."org_id" = nullif(current_setting('app.org_id', true), '')::uuid) WITH CHECK ("activities"."org_id" = nullif(current_setting('app.org_id', true), '')::uuid);--> statement-breakpoint
+CREATE POLICY "org_isolation" ON "ai_chat_thread" AS PERMISSIVE FOR ALL TO public USING ("ai_chat_thread"."org_id" = nullif(current_setting('app.org_id', true), '')::uuid) WITH CHECK ("ai_chat_thread"."org_id" = nullif(current_setting('app.org_id', true), '')::uuid);--> statement-breakpoint
+CREATE POLICY "org_isolation" ON "ai_settings" AS PERMISSIVE FOR ALL TO public USING ("ai_settings"."org_id" = nullif(current_setting('app.org_id', true), '')::uuid) WITH CHECK ("ai_settings"."org_id" = nullif(current_setting('app.org_id', true), '')::uuid);--> statement-breakpoint
+CREATE POLICY "org_isolation" ON "connector_sync_state" AS PERMISSIVE FOR ALL TO public USING ("connector_sync_state"."org_id" = nullif(current_setting('app.org_id', true), '')::uuid) WITH CHECK ("connector_sync_state"."org_id" = nullif(current_setting('app.org_id', true), '')::uuid);--> statement-breakpoint
+CREATE POLICY "org_isolation" ON "contact" AS PERMISSIVE FOR ALL TO public USING ("contact"."org_id" = nullif(current_setting('app.org_id', true), '')::uuid) WITH CHECK ("contact"."org_id" = nullif(current_setting('app.org_id', true), '')::uuid);--> statement-breakpoint
+CREATE POLICY "org_isolation" ON "country_integration_credential" AS PERMISSIVE FOR ALL TO public USING ("country_integration_credential"."org_id" = nullif(current_setting('app.org_id', true), '')::uuid) WITH CHECK ("country_integration_credential"."org_id" = nullif(current_setting('app.org_id', true), '')::uuid);--> statement-breakpoint
+CREATE POLICY "org_isolation" ON "country_integration_submission" AS PERMISSIVE FOR ALL TO public USING ("country_integration_submission"."org_id" = nullif(current_setting('app.org_id', true), '')::uuid) WITH CHECK ("country_integration_submission"."org_id" = nullif(current_setting('app.org_id', true), '')::uuid);--> statement-breakpoint
+CREATE POLICY "org_isolation" ON "credit_note" AS PERMISSIVE FOR ALL TO public USING ("credit_note"."org_id" = nullif(current_setting('app.org_id', true), '')::uuid) WITH CHECK ("credit_note"."org_id" = nullif(current_setting('app.org_id', true), '')::uuid);--> statement-breakpoint
+CREATE POLICY "org_isolation" ON "document_flag" AS PERMISSIVE FOR ALL TO public USING ("document_flag"."org_id" = nullif(current_setting('app.org_id', true), '')::uuid) WITH CHECK ("document_flag"."org_id" = nullif(current_setting('app.org_id', true), '')::uuid);--> statement-breakpoint
+CREATE POLICY "org_isolation" ON "expense_category" AS PERMISSIVE FOR ALL TO public USING ("expense_category"."org_id" = nullif(current_setting('app.org_id', true), '')::uuid) WITH CHECK ("expense_category"."org_id" = nullif(current_setting('app.org_id', true), '')::uuid);--> statement-breakpoint
+CREATE POLICY "org_isolation" ON "expense" AS PERMISSIVE FOR ALL TO public USING ("expense"."org_id" = nullif(current_setting('app.org_id', true), '')::uuid) WITH CHECK ("expense"."org_id" = nullif(current_setting('app.org_id', true), '')::uuid);--> statement-breakpoint
+CREATE POLICY "org_isolation" ON "inbound_document" AS PERMISSIVE FOR ALL TO public USING ("inbound_document"."org_id" = nullif(current_setting('app.org_id', true), '')::uuid) WITH CHECK ("inbound_document"."org_id" = nullif(current_setting('app.org_id', true), '')::uuid);--> statement-breakpoint
+CREATE POLICY "org_isolation" ON "invoice_number_sequence" AS PERMISSIVE FOR ALL TO public USING ("invoice_number_sequence"."org_id" = nullif(current_setting('app.org_id', true), '')::uuid) WITH CHECK ("invoice_number_sequence"."org_id" = nullif(current_setting('app.org_id', true), '')::uuid);--> statement-breakpoint
+CREATE POLICY "org_isolation" ON "invoice" AS PERMISSIVE FOR ALL TO public USING ("invoice"."org_id" = nullif(current_setting('app.org_id', true), '')::uuid) WITH CHECK ("invoice"."org_id" = nullif(current_setting('app.org_id', true), '')::uuid);--> statement-breakpoint
+CREATE POLICY "org_isolation" ON "job_outbox" AS PERMISSIVE FOR ALL TO public USING ("job_outbox"."org_id" = nullif(current_setting('app.org_id', true), '')::uuid) WITH CHECK ("job_outbox"."org_id" = nullif(current_setting('app.org_id', true), '')::uuid);--> statement-breakpoint
+CREATE POLICY "org_isolation" ON "mailbox_account" AS PERMISSIVE FOR ALL TO public USING ("mailbox_account"."org_id" = nullif(current_setting('app.org_id', true), '')::uuid) WITH CHECK ("mailbox_account"."org_id" = nullif(current_setting('app.org_id', true), '')::uuid);--> statement-breakpoint
+CREATE POLICY "org_isolation" ON "org_membership" AS PERMISSIVE FOR ALL TO public USING ("org_membership"."org_id" = nullif(current_setting('app.org_id', true), '')::uuid or "org_membership"."user_id" = nullif(current_setting('app.user_id', true), '')) WITH CHECK ("org_membership"."org_id" = nullif(current_setting('app.org_id', true), '')::uuid);--> statement-breakpoint
+CREATE POLICY "org_isolation" ON "organisation" AS PERMISSIVE FOR ALL TO public USING ("organisation"."id" = nullif(current_setting('app.org_id', true), '')::uuid or "organisation"."id" in (select "org_membership"."org_id" from "org_membership" where "org_membership"."user_id" = nullif(current_setting('app.user_id', true), ''))) WITH CHECK ("organisation"."id" = nullif(current_setting('app.org_id', true), '')::uuid);--> statement-breakpoint
+CREATE POLICY "org_isolation" ON "product" AS PERMISSIVE FOR ALL TO public USING ("product"."org_id" = nullif(current_setting('app.org_id', true), '')::uuid) WITH CHECK ("product"."org_id" = nullif(current_setting('app.org_id', true), '')::uuid);--> statement-breakpoint
+CREATE POLICY "org_isolation" ON "quote" AS PERMISSIVE FOR ALL TO public USING ("quote"."org_id" = nullif(current_setting('app.org_id', true), '')::uuid) WITH CHECK ("quote"."org_id" = nullif(current_setting('app.org_id', true), '')::uuid);

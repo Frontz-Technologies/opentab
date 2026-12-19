@@ -13,6 +13,7 @@ import { invoices } from "./invoices";
 import { expenses } from "./expenses";
 import { creditNotes } from "./credit-notes";
 import { inboundDocuments } from "./country-integrations";
+import { orgIsolation } from "./tenancy";
 
 export const DOCUMENT_FLAG_KIND = {
   POSSIBLE_DUPLICATE: "possible_duplicate",
@@ -70,6 +71,7 @@ export const documentFlags = pgTable(
     uniqueIndex("document_flag_open_kind_idx")
       .on(table.orgId, table.inboundDocumentId, table.kind)
       .where(sql`${table.status} = 'open'`),
+    orgIsolation(table.orgId),
   ],
 );
 
