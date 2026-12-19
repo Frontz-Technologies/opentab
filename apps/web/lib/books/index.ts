@@ -1,5 +1,6 @@
 /**
- * Booked-record rules: money, totals and rounding.
+ * Booked-record rules: money, totals and rounding, document kinds, the
+ * action map and unit codes.
  *
  * @example
  *   import { computeDocument } from "@/lib/books";
@@ -28,3 +29,24 @@ export type {
   TaxType,
   Totals,
 } from "./totals";
+
+// kinds, action map and unit codes (A2b)
+export {
+  CREDIT_KINDS,
+  DIRECTION,
+  KINDS,
+  LINK_PAIRS,
+  SIGN,
+  TYPE_CODE,
+  canLink,
+} from "./kinds";
+export type { Kind, LinkType } from "./kinds";
+export {
+  ACTIONS,
+  KIND_STATUSES,
+  allowedActions,
+  resolveAction,
+} from "./transitions";
+export type { ActionEntry, DocState } from "./transitions";
+export { UNIT_CODES, isServiceUnit, unitCodeFor } from "./units";
+export type { UnitCode } from "./units";
