@@ -8,7 +8,7 @@ import {
   type UpdateUserPreferencesInput,
 } from "@/lib/entities";
 import { getSession } from "@/lib/session";
-import { authorize, ForbiddenError } from "@/lib/permissions";
+import { authorize, FORBIDDEN } from "@/lib/permissions";
 
 export async function getUserPreferences() {
   const session = await getSession();
@@ -24,7 +24,7 @@ export async function getUserPreferences() {
 
 export async function upsertUserPreferences(input: UpdateUserPreferencesInput) {
   const principal = await authorize("self.manage");
-  if (!principal) throw new ForbiddenError();
+  if (!principal) return { success: false as const, error: FORBIDDEN };
 
   const data = updateUserPreferencesSchema.parse(input);
 
@@ -39,12 +39,12 @@ export async function upsertUserPreferences(input: UpdateUserPreferencesInput) {
       .set({ ...data, updatedAt: new Date() })
       .where(eq(userPreferences.userId, principal.userId))
       .returning();
-    return updated;
+    return { success: true as const, preferences: updated };
   }
 
   const [created] = await db
     .insert(userPreferences)
     .values({ ...data, userId: principal.userId })
     .returning();
-  return created;
+  return { success: true as const, preferences: created };
 }

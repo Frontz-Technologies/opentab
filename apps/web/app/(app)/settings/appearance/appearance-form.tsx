@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
+import { isForbidden } from "@/components/forms/is-forbidden";
 import { Contrast, Moon, Sun } from "lucide-react";
 import { SettingsSection } from "@/components/settings/settings-section";
 import { resolveTheme, type ThemePreference } from "@/lib/theme";
@@ -120,7 +121,12 @@ export function AppearanceForm({ initialData }: AppearanceFormProps) {
     e.preventDefault();
     const formData = new FormData(e.currentTarget);
     startTransition(async () => {
-      await updateAppearanceSettings(formData);
+      const result = await updateAppearanceSettings(formData);
+      if (isForbidden(result)) {
+        setToast(tCommon("noPermission"));
+        setTimeout(() => setToast(null), 4000);
+        return;
+      }
       // Flip the class on <html> optimistically to switch themes without a
       // reload. resolveTheme matches the server and inline script so all three
       // agree.

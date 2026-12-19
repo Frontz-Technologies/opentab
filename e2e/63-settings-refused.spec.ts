@@ -29,6 +29,11 @@ test("a role without settings.manage gets no editable organisation or myDATA for
   page,
   account,
 }) => {
+  // Control: the owner gets the form, so the empty page below is the role's doing.
+  await goReady(page, "/settings/integrations/mydata");
+  await expect(page).toHaveURL(/\/settings\/integrations\/mydata$/);
+  await expect(page.locator('input[name="subscriptionKey"]')).toBeVisible();
+
   await setTestUserRole("accountant", account.email);
   try {
     await goReady(page, "/settings/organisation");
