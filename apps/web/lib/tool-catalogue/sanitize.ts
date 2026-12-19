@@ -25,9 +25,8 @@ function clean(input: string): string {
 }
 
 /**
- * Makes a string from a third-party document safe to show or hand to a
- * model: no links, markdown or HTML characters, no control characters or
- * line breaks, one line, at most `max` code points. Idempotent.
+ * Makes a third-party document string safe to show or send to a model: strips
+ * links, markdown, HTML, control chars; one line, max code points. Idempotent.
  */
 export function sanitizeUntrusted(input: string, max = 80): string {
   let s = clean(input);

@@ -9,11 +9,8 @@ export function isDemoModeEnabled(): boolean {
   return process.env.DEMO_SAMPLE_DATA_ENABLED === "true";
 }
 
-// Idempotent: create demo user (via better-auth so its hooks fire and
-// the default org + membership exist), stamp the org as the demo org,
-// seed business data if not already seeded. Safe to call on every
-// login-page render — if the user + populated data exist it is a
-// cheap no-op (one select).
+// Idempotent: creates the demo user via better-auth so its hooks fire, seeds
+// data; cheap no-op once the demo org is populated.
 export async function ensureDemoAccount(): Promise<{ orgId: string }> {
   if (!isDemoModeEnabled()) {
     throw new Error("DEMO_SAMPLE_DATA_ENABLED is not set");

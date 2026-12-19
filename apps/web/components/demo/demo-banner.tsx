@@ -1,10 +1,6 @@
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 
-// Persistent ribbon that labels an org as demo/sample data. Mounts in
-// the authenticated layout only when `org.isDemo === true`, so the
-// user always knows they're not looking at real records. Real orgs
-// never see it — it's conditional on a per-org flag, not an env flag.
 export async function DemoBanner() {
   const t = await getTranslations("demo");
   return (

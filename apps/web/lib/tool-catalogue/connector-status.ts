@@ -10,10 +10,8 @@ import type { CaveatCode } from "./meta";
 import type { ToolContext } from "./types";
 
 /**
- * Condition on `connector_sync_state` rows that still count. A myDATA row is
- * left behind when the credentials are removed, so it counts only while an
- * active myDATA credential exists. A mailbox row counts only while its own
- * mailbox account exists, so a leftover row of a deleted mailbox never shows.
+ * connector_sync_state rows that still count: myDATA rows need an active myDATA
+ * credential, mailbox rows need their own mailbox account.
  */
 export function connectedStates(orgId: string): SQL {
   return and(
@@ -29,9 +27,8 @@ export function connectedStates(orgId: string): SQL {
 }
 
 /**
- * Caveats about documents that live outside OpenTab until a connector brings
- * them in. A missing document must not read as "zero": the output says when
- * nothing is configured, nothing has synced yet, or the last sync failed.
+ * Caveats for documents that live outside OpenTab until a connector syncs them.
+ * A missing document must not read as zero.
  */
 export async function syncCaveats(ctx: ToolContext): Promise<CaveatCode[]> {
   const db = ctx.db ?? defaultDb;

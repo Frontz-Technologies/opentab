@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// AC-3: receipt extraction and import matching hand the configured base URL
-// to the provider, and capability lookup learns about custom endpoints.
-// Everything below the provider call is mocked.
+// Receipt extraction and import matching pass the configured base URL to the
+// provider; capability lookup learns about custom endpoints. Provider calls
+// mocked.
 
 const mocks = vi.hoisted(() => ({
   createAiProvider: vi.fn(),

@@ -7,11 +7,8 @@ import {
   recurringExpenseItems,
 } from "@opentab/db/schema";
 
-// updateRecurringExpense and createRecurringExpense write a header plus
-// N item rows. They must do it in one transaction, so a failing item
-// insert leaves the database exactly as it was. The failure is injected
-// with a trigger that rejects any item named FAIL_NAME, so the second
-// insert throws regardless of how the action issues its queries.
+// Header and item rows must land in one transaction; the trigger makes the
+// second item insert throw so a rollback is observable.
 
 const FAIL_NAME = "FAIL-INSERT";
 

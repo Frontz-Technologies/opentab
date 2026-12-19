@@ -14,12 +14,8 @@ import {
   countryIntegrationCredentials,
 } from "@opentab/db/schema";
 
-// Defence-in-depth on country_integration_credential UPDATE paths in
-// settings/integrations/mydata/actions.ts and the generic
-// settings/integrations/[slug]/actions.ts. The policy is "every
-// mutation carries orgId", so this test freezes the contract: an
-// UPDATE that touches another org's credential row must affect zero
-// rows when the WHERE is scoped.
+// Freezes the contract that every mutation carries orgId: an UPDATE scoped to
+// another org's credential row affects zero rows.
 
 const { dbHolder, getSessionMock } = vi.hoisted(() => ({
   dbHolder: {
@@ -102,9 +98,7 @@ describe("country_integration_credential — cross-org defence-in-depth", () => 
         ),
       );
 
-    // Org B's lastValidatedAt should still be null (we set updatedAt
-    // only on the would-be cross-org match — but the AND-with-orgA
-    // returns no rows, so nothing changes).
+    // Org B's row is untouched: the WHERE also requires orgA, so no rows match.
     const [row] = await dbHolder.current
       .select()
       .from(countryIntegrationCredentials)

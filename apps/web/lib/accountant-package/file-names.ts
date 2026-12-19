@@ -22,11 +22,9 @@ function cut(value: string, max: number): string {
 }
 
 /**
- * Builds the ZIP entry name `YYYY-MM-DD_<counterparty>_<number>.<ext>`.
- * Each part is cleaned so the result has no path separators, reserved
- * characters, `..` or control characters; Unicode letters are kept. The
- * counterparty is cut to 40 code points and the whole name (extension
- * included) to 120.
+ * ZIP entry name YYYY-MM-DD_<counterparty>_<number>.<ext>. Strips path
+ * separators, reserved characters, .. and control chars. Counterparty capped at
+ * 40 code points, whole name at 120.
  */
 export function buildEntryName(input: {
   date: string;
@@ -91,9 +89,8 @@ export function extensionFor(mimeType: string, fileName: string): string {
 }
 
 /**
- * Makes names unique, ignoring case, keeping the order. The first
- * occurrence keeps its name; later ones get `-2`, `-3`, ... before the
- * extension.
+ * Case-insensitive unique names, order preserved; duplicates get -2, -3, ...
+ * inserted before the extension.
  */
 export function uniqueNames(names: string[]): string[] {
   const seen = new Set<string>();

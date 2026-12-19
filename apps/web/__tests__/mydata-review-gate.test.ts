@@ -24,9 +24,8 @@ import {
   type InvoiceSpec,
 } from "./helpers/mydata-sync-fixtures";
 
-// A purchase record that does not reconcile is never linked or booked: it gets
-// its own flag and the reason stays on the row. No test here calls the tax
-// authority: the only network function is replaced.
+// Unreconciled purchases are never linked or booked: they get their own flag and
+// the reason stays on the row. The only network function is mocked.
 
 const { dbHolder, m } = vi.hoisted(() => ({
   dbHolder: {

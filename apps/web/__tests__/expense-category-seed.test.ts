@@ -84,11 +84,8 @@ describe("seedExpenseCategories race safety", () => {
   });
 
   it("re-seeding upserts groups so type/name corrections propagate", async () => {
-    // Simulate the real dev-DB drift case: pretend a previous-wave seed
-    // inserted `taxes_contributions` with the column-default type
-    // ('operating_expense'). A subsequent seed run must correct it via
-    // the on-conflict-do-update path, otherwise existing environments
-    // never pick up type changes made in later releases.
+    // Simulate dev-DB drift: a prior seed left `taxes_contributions` as
+    // 'operating_expense'; the next run must fix it via on-conflict-do-update.
     await db
       .update(expenseGroups)
       .set({ type: "operating_expense" })

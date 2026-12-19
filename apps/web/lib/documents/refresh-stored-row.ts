@@ -71,9 +71,8 @@ function sourceDiffers(
 }
 
 /**
- * What a new read changes on a stored row, or null when nothing. The review
- * reason is stored on every row; `settle` is true when the amount or the
- * review reason changed on an unlinked row.
+ * Returns what a new read changes on a stored row, or null when nothing. settle
+ * is true when amount or review reason changed on an unlinked row.
  */
 function changesOf(
   row: InboundDocument,
@@ -103,15 +102,13 @@ function changesOf(
 }
 
 /**
- * A myDATA record read again: the stored row takes the figures of the new
- * read, so rows stored by an older reader heal on the next sync. The row is
- * locked and written once, and only when a figure changed. The source columns
- * and the review reason are always refreshed; the amount only while no
- * document is linked (a link was decided on the old figures and stays). When
- * the amount or the reason changes on an unlinked row, the open flags the sync raised are deleted and the row is
- * settled again, review gate first. An ignored row is left alone. Never
- * touches an expense. Returns the outcome of the new settle, or null when
- * the row was not settled again. The caller holds the organisation's lock.
+ * Refreshes a stored row from a re-read myDATA record; skips ignored rows.
+ * Amount refreshes only while no document is linked: a link was decided on the
+ * old figures and stays.
+ * Amount or reason change on an unlinked row clears open flags, re-settles.
+ * Returns the settle outcome, or null when the row was not re-settled. The
+ * caller holds the org's lock. Writes only when a figure changed; never touches
+ * an expense.
  */
 export async function refreshStoredRowLocked(
   orgId: string,

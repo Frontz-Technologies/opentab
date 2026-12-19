@@ -12,9 +12,8 @@ export interface ShareView {
 }
 
 /**
- * What the page shows after the password: only for a link that is active
- * right now. Null for an unknown, expired, revoked or used-up link, so the
- * page can never show data of a link that has stopped working.
+ * Share view shown after the password, only for an active link. Null for
+ * unknown, expired, revoked or used-up links.
  */
 export async function getShareView(
   tokenHash: string,
@@ -42,10 +41,9 @@ export interface ClaimedDownload {
 }
 
 /**
- * Takes one download in a single UPDATE that checks every condition by the
- * database clock: not revoked, not expired, package ready, downloads left.
- * Two parallel requests at the last allowed download get one claim. Null
- * means the link is no longer usable.
+ * Claims one download in a single UPDATE, checked against the database clock.
+ * Two parallel requests at the last allowed download get one claim. Null means
+ * the link is no longer usable.
  */
 export async function claimDownload(
   tokenHash: string,

@@ -28,10 +28,8 @@ import {
   type InvoiceSpec,
 } from "./helpers/mydata-sync-fixtures";
 
-// A transmitted record of a type the business registers as buyer (13.x,
-// 14.1-14.4, 14.30, 16.1; 13.31 and 14.31 as credits) becomes an expense of
-// its issuer, with VAT booked per type. No test here calls the tax authority:
-// the only network function is replaced.
+// Buyer-type records (13.x, 14.1-14.4, 14.30, 16.1; 13.31/14.31 as credits)
+// become the issuer's expense with VAT per type; tax authority is mocked.
 
 const { dbHolder, m } = vi.hoisted(() => ({
   dbHolder: {

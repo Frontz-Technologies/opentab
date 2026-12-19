@@ -1,9 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { fetchClientMetadataResource } from "@better-auth/cimd/node";
 
-// The transport that fetches client documents. Address literals need no DNS,
-// so these run offline: a private or special-use address is refused before
-// any connection is made.
+// Fetches client documents. Address literals need no DNS, so tests run offline;
+// private or special-use addresses are refused before connecting.
 describe("client document transport", () => {
   it.each([
     "https://127.0.0.1/c.json",

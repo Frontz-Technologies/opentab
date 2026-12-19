@@ -10,9 +10,8 @@ import {
 export const ORG_AGEING = "55555555-5555-4555-8555-555555555555";
 
 /**
- * Unpaid invoices due exactly 0, 1, 30, 31, 60, 61, 90 and 91 days before
- * 2026-07-15, each with its own balance, so a bucket edge that moves by one
- * day changes a total.
+ * Unpaid invoices due 0, 1, 30, 31, 60, 61, 90, 91 days before 2026-07-15, each
+ * with its own balance, so a one-day bucket shift changes a total.
  */
 export async function seedAgeingEdges(db: TestDb): Promise<void> {
   await db.insert(organisations).values({

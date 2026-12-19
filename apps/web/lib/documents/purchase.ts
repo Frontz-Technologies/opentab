@@ -6,9 +6,8 @@ import {
 import { SOURCE_RECORD_KIND } from "./types";
 
 /**
- * A transmitted record the business made as buyer (the purchase direction):
- * its stored counterparty is the issuer, the supplier. Received and mail
- * records are purchases too but are not "transmitted".
+ * A purchase the business made as buyer: its counterparty is the issuer
+ * (supplier). Received and mail records are purchases too, but not transmitted.
  */
 export function isTransmittedPurchase(
   row: Pick<InboundDocument, "source" | "direction">,

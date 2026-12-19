@@ -50,9 +50,9 @@ export type SourceReadStatus =
   "skipped" | "stopped" | "no_ai" | "not_invoice" | "incomplete" | "done";
 
 /**
- * Why a file may not be sent to the model now, or the key to use. The
+ * Returns why a file may not go to the model now, or the key. The
  * organisation's own "off" wins over a deployment key: mail comes from
- * strangers, so nothing leaves without the organisation's consent.
+ * strangers, so nothing leaves without consent.
  */
 async function gate(
   orgId: string,
@@ -71,13 +71,11 @@ async function gate(
 }
 
 /**
- * Reads one stored mail file with the model and settles the row: a draft
- * expense, a link or a flag (through `completeSourceRecord`), or a to-do for
- * the user. Safe to run again: it stops at any row that is no longer waiting.
- * Nothing is sent to a model when the mailbox is off, AI is off, or no key is
- * set; the file stays and a later run reads it. A failed reading throws so
- * the queue retries; on the last attempt the row is marked `failed`, with no
- * further model call. Only codes are logged: never file names or content.
+ * Reads one stored mail file with the model and settles the row. Safe to rerun:
+ * stops at any row no longer waiting. Failed reading throws so the queue
+ * retries; the last attempt marks failed. Logs codes only, never file names or
+ * content. Mailbox or AI off, or no key: nothing is sent; the file stays for a
+ * later run.
  */
 export async function processSourceRecord(
   rawPayload: unknown,
@@ -207,11 +205,10 @@ async function readAndSettle(
 }
 
 /**
- * A file that was read and saved but ended with no link, expense or flag must
- * be settled again unless it is meant to stay open (a credit note, a currency
- * with no rate). Settling can fail without an error, for example when the rate
- * service is down for a moment: the retry is then queued, not left to the
- * slow sweep. The saved reading is used again; the model is not called.
+ * A file with no link, expense or flag is settled again unless it is meant to stay open (a credit note, a currency with
+ * no rate).
+ * Settling can fail silently, so queue a retry instead of the slow sweep.
+ * Reuses the saved reading; the model is not called.
  */
 async function tryAgainIfUnsettled(
   orgId: string,

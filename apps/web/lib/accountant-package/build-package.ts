@@ -44,9 +44,8 @@ function rssMb(): number {
 }
 
 /**
- * Appends one entry and waits until the archive has taken it in, so the
- * next document is not read before this one is written out. Rejects when
- * the archive reports an error or a warning.
+ * Appends an entry and waits for the archive to take it, so the next document
+ * is not read before this one is written. Rejects on error or warning.
  */
 async function appendAndWait(
   archive: ZipArchive,
@@ -117,11 +116,9 @@ async function creatorLocale(
 }
 
 /**
- * Builds the ZIP for a package row and marks it ready. Documents are
- * written one at a time into a streaming archive that is uploaded as it
- * grows, so memory stays flat for large months. A render failure throws
- * (the job retries); a stored file that has vanished is listed in
- * `MISSING.txt` instead.
+ * Builds the ZIP for a package row and marks it ready. Documents stream one at
+ * a time to keep memory flat for large months. Render failure throws for retry;
+ * a vanished file goes to MISSING.txt.
  */
 export async function buildPackage(
   orgId: string,
@@ -190,9 +187,8 @@ export async function buildPackage(
   failure.catch(() => undefined);
 
   let added = 0;
-  // The archive's stream comes from `readable-stream`, which the AWS upload
-  // refuses. A Node PassThrough carries it; `pipeline` ends both sides when
-  // either one fails, so the temp file or the upload is cleaned up.
+  // AWS upload rejects readable-stream streams; a Node PassThrough carries it.
+  // pipeline ends both sides on failure, cleaning up temp file or upload.
   const body = new PassThrough();
   pipeline(archive, body, () => undefined);
   const upload = putFileStream(key, body);
@@ -239,9 +235,8 @@ export async function buildPackage(
     // Destroyed with the error, the upload fails too. A plain destroy can
     // end the upload as a success and store a cut-off ZIP under the final key.
     archive.destroy(err instanceof Error ? err : new Error(String(err)));
-    // A stalled upload must not hold the worker: stop waiting after a while.
-    // `finished` already rejects when the feed fails, so wait for the upload
-    // itself: only once it has ended is there a final file to remove.
+    // Stop waiting after a while so a stalled upload does not hold the worker.
+    // Wait on the upload itself: only once it ends is there a file to remove.
     await Promise.race([
       upload.catch(() => undefined),
       new Promise((resolve) => setTimeout(resolve, ABORT_WAIT_MS).unref()),
@@ -264,11 +259,8 @@ export async function buildPackage(
 }
 
 /**
- * Deletes the ZIP a run wrote, unless a `ready` row already points at that
- * very key: two runs of one row share the key, and the other run's file is
- * the one the row serves. When that check itself fails the file is kept,
- * since it may be a ready row's. Never throws, so the build's own error
- * stays the one that is reported.
+ * Deletes the ZIP unless a ready row points at that key; two runs share it.
+ * Keeps the file if the check fails; never throws, so the build error stays.
  */
 async function removeUnreferencedZip(
   orgId: string,
@@ -301,9 +293,8 @@ async function removeUnreferencedZip(
 }
 
 /**
- * Sets the row `ready`, but only while it is still `building`. When the row
- * was given up during the build, the ZIP just written is deleted and the
- * row stays as it is.
+ * Sets the row ready only while it is still building. If the row was given up,
+ * delete the ZIP just written and leave the row.
  */
 async function markReady(
   orgId: string,

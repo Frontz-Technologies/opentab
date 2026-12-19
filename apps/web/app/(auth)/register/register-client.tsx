@@ -15,11 +15,8 @@ import { PasswordInput } from "@/components/ui/password-input";
 import { FormError } from "@/components/auth/form-error";
 
 interface RegisterClientProps {
-  // Both URLs are required for the legal-consent text to render
-  // ("By creating an account you agree to our Terms and Privacy Policy"
-  // is meaningless if either link is broken). The server resolves these
-  // from LEGAL_TERMS_URL / LEGAL_PRIVACY_URL and passes null when
-  // either is unset.
+  // Server passes null when LEGAL_TERMS_URL or LEGAL_PRIVACY_URL is unset. The
+  // consent text needs both links to render.
   termsUrl: string | null;
   privacyUrl: string | null;
   legalFooter?: ReactNode;

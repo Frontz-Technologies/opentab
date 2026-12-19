@@ -1,9 +1,5 @@
-// Browser-safe UUID v4. `crypto.randomUUID` only exists in secure contexts
-// (HTTPS or localhost), so a self-hosted install reached over plain HTTP on
-// a LAN host (e.g. http://nas.lan:3000) would throw "crypto.randomUUID is
-// not a function". `crypto.getRandomValues` works in insecure contexts too,
-// so fall back to it and lay out the bytes per RFC 4122 section 4.4.
-// Server code can keep using `randomUUID` from node's "crypto".
+// Browser-safe UUID v4: crypto.randomUUID only exists in secure contexts. Fall
+// back to getRandomValues, laid out per RFC 4122 section 4.4.
 export function randomUUID(): string {
   if (typeof globalThis.crypto.randomUUID === "function") {
     return globalThis.crypto.randomUUID();

@@ -1,7 +1,6 @@
-// Processes every record of one fetched page. One bad record never blocks the
-// others: it is counted, its attempt is recorded, and the page goes on. A
-// record that failed before any row was stored holds the baseline back
-// (`partial`), so the next run reads the window again instead of losing it.
+// Processes one fetched page; a bad record is counted and skipped. A record
+// failing before any row is stored keeps the baseline `partial`, so the next
+// run re-reads the window instead of losing it.
 
 import { addFailed, addIgnored, addRejected } from "./counts";
 import type { MydataCursor } from "./cursor";
@@ -84,9 +83,9 @@ function noteRejected(
   }
   addRejected(ctx.counts, r.mark, r.paths[0] ?? r.list, r.reasons[0]);
   noteEventMark(state, r.mark ?? undefined);
-  // Scheduled runs move past it; Sync now reads again from just below the
-  // smallest such MARK (`replayFrom`). Only documents are stored, so only
-  // they can be lost.
+  // Scheduled runs move past it; Sync now re-reads from just below the smallest
+  // such MARK (`replayFrom`). Only documents are stored, so only they can be
+  // lost.
   const isDocument = r.list === "invoices" || r.list === "cancelledInvoices";
   if (r.mark && isDocument) state.cursor = noteReplay(state.cursor, r.mark);
 }
@@ -110,11 +109,10 @@ export async function processPage(
     );
   };
 
-  // The order of a page must not change the result. A document that is
-  // cancelled on this page goes first, and its cancellation is applied right
-  // after it, so a document sent again under the same number never matches the
-  // invoice that is about to be cancelled. A cancellation for a document of an
-  // earlier run is applied before every document of the page.
+  // Page order must not change the result. A document cancelled here goes
+  // first, its cancellation right after, so a resend under the same number
+  // cannot match the cancelled invoice. An earlier run's cancellation applies
+  // before every document of the page.
   const pageMarks = new Set(page.invoices.map((i) => i.mark));
   const cancelledHere = new Set(
     page.cancelledInvoices

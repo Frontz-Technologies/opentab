@@ -14,9 +14,8 @@ const disconnectSchema = z.object({ clientId: z.string().min(1).max(2048) });
 export type DisconnectResult = { ok: true } | { ok: false; error: string };
 
 /**
- * Ends one connected app for the signed-in user. The user comes from the
- * session, never from the input; only that user's rows for that client are
- * removed. Disconnecting an app that is already gone succeeds.
+ * Ends one connected app for the signed-in user; the user comes from the
+ * session, never the input. Disconnecting an app that is already gone succeeds.
  */
 export async function disconnectApp(input: unknown): Promise<DisconnectResult> {
   if (!isMcpEnabled()) return { ok: false, error: "notAvailable" };

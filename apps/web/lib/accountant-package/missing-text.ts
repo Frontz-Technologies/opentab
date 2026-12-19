@@ -44,9 +44,8 @@ export async function loadMissingTranslator(
 }
 
 /**
- * The text of `MISSING.txt`: a title, an intro, a note on what is left out on
- * purpose and one line per document. Invoices from the tax office without a
- * file are one line with their count, not one line each.
+ * Text of MISSING.txt: title, intro, note on deliberate omissions, one line per
+ * document; file-less tax-office invoices count as one line.
  */
 export function renderMissingText(
   t: Translate,

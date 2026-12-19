@@ -5,9 +5,8 @@ import { activities, expenses } from "@opentab/db/schema";
 import { seedExpense, seedOrg } from "./helpers/documents-fixtures";
 
 /**
- * Deleting an expense deletes the `expense.lines_replaced` rows written for
- * it (they hold the old lines, and no foreign key follows the expense), and
- * only those of that expense in that organisation.
+ * expense.lines_replaced rows have no FK to the expense, so deleting an expense
+ * must delete them itself, and only those of that expense and organisation.
  */
 const { dbHolder, getSessionMock } = vi.hoisted(() => ({
   dbHolder: {

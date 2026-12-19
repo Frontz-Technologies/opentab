@@ -105,12 +105,8 @@ async function flagsInMonth(
 }
 
 /**
- * What the accountant package for a month contains and what is missing.
- * The missing-file rows come from the same collection as `MISSING.txt`. The
- * build also treats a stored file that is gone from storage as missing; the
- * page does not look in storage, so `MISSING.txt` can list more than the
- * page shows. Other exceptions come from the documents module, without the
- * three missing-file kinds and with open flags of other months removed.
+ * Month checklist. MISSING.txt can list more than the page shows: the build
+ * counts stored files gone from storage; the page does not check storage.
  */
 export async function getMonthChecklist(
   orgId: string,

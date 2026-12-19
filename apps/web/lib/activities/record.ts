@@ -15,11 +15,8 @@ export interface RecordActivityInput {
   payload?: Record<string, unknown>;
 }
 
-// Best-effort audit writer. Failure of this insert MUST NOT
-// propagate up to the caller — the parent action has already
-// committed its own DB write. The audit table being temporarily
-// unhealthy is acceptable; cancelling a successful invoice send
-// because of it is not.
+// Best-effort audit writer: insert failures must not reach the caller, since
+// the parent action has already committed its own write.
 export async function recordActivity(
   input: RecordActivityInput,
 ): Promise<void> {
@@ -46,9 +43,9 @@ export async function recordActivity(
 }
 
 /**
- * Writes the audit row inside the caller's transaction and lets a failure
- * propagate, so a change that must leave a trace is rolled back when the trace
- * cannot be written. `recordActivity` is the best-effort variant.
+ * Writes the audit row in the caller's transaction and lets failures propagate,
+ * so an untraceable change rolls back. See recordActivity for the best-effort
+ * variant.
  */
 export async function recordActivityInTx(
   tx: Pick<typeof db, "insert">,

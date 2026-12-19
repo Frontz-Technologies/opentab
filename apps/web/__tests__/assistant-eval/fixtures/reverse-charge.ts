@@ -16,9 +16,9 @@ import {
 export const ORG_REVERSE = "66666666-6666-4666-8666-666666666666";
 
 /**
- * A VAT-registered Greek business (quarterly filer). EU customers and one EU
- * supplier are at 0% VAT (reverse charge); the other documents are at 24%.
- * Documents carry line items, which the VAT figures are built from.
+ * Greek VAT-registered org (quarterly filer): EU customers and one EU supplier
+ * at 0% reverse charge, other documents at 24%. VAT figures derive from line
+ * items.
  */
 export async function seedReverseCharge(db: TestDb): Promise<void> {
   await db.insert(organisations).values({

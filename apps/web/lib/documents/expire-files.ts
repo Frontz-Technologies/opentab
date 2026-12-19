@@ -18,9 +18,8 @@ import { db } from "@/lib/db";
 import { NOT_INVOICE_REASON } from "./staged";
 
 /**
- * A mailbox row the model judged not to be an invoice, whose file is still
- * stored, with the verdict (`updated_at`, set when it was ignored) before
- * `verdictBefore`, and whose file no expense attachment uses.
+ * Mailbox row ignored as not an invoice, verdict (updated_at) before
+ * verdictBefore, and no expense attachment using its file.
  */
 const expired = (orgId: string, verdictBefore: Date) =>
   and(
@@ -40,9 +39,8 @@ const expired = (orgId: string, verdictBefore: Date) =>
   );
 
 /**
- * Organisations that have at least one file due for removal, whatever the
- * state of their mailbox. A paused or disconnected mailbox keeps no poll, so
- * the retention cannot depend on one.
+ * Org IDs with at least one file due for removal. Paused or disconnected
+ * mailboxes keep no poll, so retention must not depend on one.
  */
 export async function listOrgsWithExpiredFiles(
   verdictBefore: Date,
@@ -66,15 +64,13 @@ export async function listOrgsWithExpiredFiles(
 }
 
 /**
- * Takes the stored file of ONE mailbox row judged not to be an invoice more
- * than a retention period ago (counted from the verdict, not from arrival):
- * clears its `file_path` (the hash and name stay, so the file is not imported
- * again) and returns the row and the path for the caller to delete. Null when
- * nothing is due. A row that "Import anyway" brought back, or whose file an
- * expense attachment uses, is left alone. One row at a time, so a crash
- * between the clear and the delete can strand one file at most. Clearing
- * first means a late "Import anyway" finds no file; a failed delete is undone
- * with `restoreExpiredFile`.
+ * Claims the stored file of one mailbox row ignored as not an invoice more than
+ * a retention period ago (from the verdict, not arrival). Clears file_path
+ * first so a late "Import anyway" finds no file; one row at a time so a crash
+ * strands one file. Returns the row and path for the caller to delete, or null;
+ * restoreExpiredFile undoes a failed delete. The hash and name stay, so the
+ * file is not imported again. Rows brought back by "Import anyway", or whose
+ * file an attachment uses, are left alone.
  */
 export async function claimExpiredNotInvoiceFile(
   orgId: string,

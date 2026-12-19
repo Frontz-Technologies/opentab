@@ -183,9 +183,8 @@ describe("lookupCompany orchestrator", () => {
   });
 
   it("returns null cleanly for a recognized-format country with no registered source", async () => {
-    // GB VAT format is recognised by detectCountryFromTaxId post-Brexit, but
-    // no source in v1 supports GB — orchestrator should return null without
-    // calling any source.
+    // detectCountryFromTaxId recognises GB, but no v1 source supports it.
+    // Orchestrator must return null without calling any source.
     vi.mocked(detectCountryFromTaxId).mockReturnValue("GB");
     const grOnly = fakeSource({
       id: "gr-only",

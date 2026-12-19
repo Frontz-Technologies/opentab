@@ -1,8 +1,5 @@
-// Prevents "Test Connection" from being hammered against remote integration
-// endpoints (quota + fingerprinting abuse). Uses the caller's existing
-// lastValidatedAt timestamp — no extra state, no Redis, no memory map.
-// Returns null if the call is allowed, or a user-facing error message if
-// throttled.
+// Throttles "Test Connection" to protect remote endpoints from quota and
+// fingerprinting abuse; returns null when allowed, else a user-facing message.
 
 const TEST_CONNECTION_THROTTLE_MS = 15_000;
 

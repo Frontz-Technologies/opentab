@@ -1,6 +1,5 @@
 /**
- * Change from an earlier figure to a current one, in percent with one
- * decimal. There is none when the earlier figure is missing, zero or
+ * Percent change with one decimal; null when previous is missing, zero or
  * negative: a percentage of nothing, or of a loss, says nothing.
  */
 export function percentChange(

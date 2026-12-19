@@ -13,9 +13,8 @@ import {
 } from "@opentab/db/schema";
 import { seedExpense, seedOrg } from "./helpers/documents-fixtures";
 
-// Amounts that come from a source are not edited in the app: the gross total
-// and currency of a source-linked expense, and every value of an external
-// invoice. The VAT split of a drafted expense stays editable.
+// Guards: source-linked amounts (gross total, currency, external invoice
+// values) are not editable; a drafted expense's VAT split stays editable.
 
 const { dbHolder, getSessionMock } = vi.hoisted(() => ({
   dbHolder: {

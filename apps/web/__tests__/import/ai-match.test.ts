@@ -5,12 +5,9 @@ const { generateObjectMock, isFeatureEnabledMock } = vi.hoisted(() => ({
   isFeatureEnabledMock: vi.fn(),
 }));
 
-// Minimal stand-in for the AI SDK's `NoObjectGeneratedError`. The real
-// class has an `isInstance(err)` static for nominal-typing across module
-// boundaries — we mirror that shape so the production catch-block can
-// branch on it. Defined via `vi.hoisted` so the `vi.mock` factory below
-// (which is itself hoisted) can capture it without the standard
-// "cannot access before initialization" error.
+// Mirrors the AI SDK's NoObjectGeneratedError.isInstance shape so the
+// production catch-block can branch on it. vi.hoisted lets the hoisted vi.mock
+// factory capture it.
 const { NoObjectGeneratedErrorStub } = vi.hoisted(() => {
   class NoObjectGeneratedErrorStub extends Error {
     text?: string;
@@ -241,9 +238,8 @@ describe("getAiColumnMatches", () => {
   });
 
   it("filters out matches whose theirHeader was truncated past the cap", async () => {
-    // Defensive: even if the LLM (somehow) returned a match for a header
-    // we didn't include in the prompt, the post-parse filter rejects it
-    // because the unmappedSet only contains the truncated subset.
+    // The unmappedSet holds only the truncated subset, so a match for a header
+    // we never sent is rejected.
     const fortyHeaders = Array.from({ length: 40 }, (_, i) => `col${i}`);
     const samples: Record<string, string[]> = {};
     for (const h of fortyHeaders) samples[h] = ["x"];

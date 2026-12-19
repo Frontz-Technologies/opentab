@@ -12,9 +12,8 @@ const TIMEOUT_MS = 20_000;
 const MAX_RETRY_AFTER_SEC = 24 * 60 * 60;
 
 /**
- * The only headers a provider host ever sees: no cookie, no authorization,
- * no referer, nothing that names the organisation or the instance. Some hosts
- * refuse a request without a User-Agent, which would read as "no PDF".
+ * Only headers a provider host sees: no cookie, auth, referer, or org identity.
+ * User-Agent is required; some hosts refuse requests without it.
  */
 export const PROVIDER_REQUEST_HEADERS = {
   Accept: "application/pdf,text/html;q=0.5",
@@ -113,11 +112,10 @@ export interface PageHint {
 }
 
 /**
- * Downloads the PDF behind one provider link through the guarded client and
- * says what came back. When the link answers with a web page, looks one
- * level into it for a single PDF link on the same site and fetches that (a
- * second web page is not followed). Nothing is stored here, and no link is
- * logged (it can act as a bearer token).
+ * Downloads the PDF behind one provider link through the guarded client. A web
+ * page reply is searched one level deep for a same-site PDF link; a second page
+ * is not followed. Stores nothing; links are never logged (they can act as
+ * bearer tokens).
  */
 export async function fetchPdf(
   link: string,

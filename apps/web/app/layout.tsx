@@ -22,11 +22,10 @@ import {
   type ThemePreference,
 } from "@/lib/theme";
 
-// Geist and Space Grotesk have no Greek letters, and JetBrains Mono loads its
-// Greek file only when a page uses it. next/font's "Fallback" face for each is
-// a local Arial copy with no unicode-range, so Greek would draw in Arial before
-// Inter. adjustFontFallback: false drops that face and globals.css puts Inter
-// next. Cost: Latin text may shift a little when these fonts swap in.
+// Geist and Space Grotesk lack Greek, and JetBrains Mono loads its Greek file
+// only on use. next/font's Arial fallback face has no unicode-range, so Greek
+// would draw in Arial. adjustFontFallback: false drops it; globals.css puts
+// Inter next. Latin text may shift on font swap.
 const geist = Geist({
   subsets: ["latin"],
   variable: "--font-geist",
@@ -79,9 +78,8 @@ export default async function RootLayout({
   const locale = await getLocale();
   const messages = await getMessages();
 
-  // Resolve theme preference: DB for authenticated users, cookie fallback
-  // otherwise. The inline pre-hydration Script below corrects the class for
-  // the `system` case before paint, which server rendering cannot know.
+  // Theme: DB for authenticated users, cookie otherwise. Inline pre-hydration
+  // Script fixes the `system` class before paint.
   const cookieStore = await cookies();
   const cookiePref = cookieStore.get(THEME_COOKIE_NAME)?.value as
     ThemePreference | undefined;
@@ -94,11 +92,9 @@ export default async function RootLayout({
   } catch {
     // unauthenticated or DB unavailable — cookie fallback stands
   }
-  // For 'system' preference, omit the class server-side and let the inline
-  // pre-hydration script set it based on the actual OS preference. This
-  // avoids a reconciliation loop after Server Actions where the server's
-  // assumed class keeps overwriting the client-side optimistic flip.
-  // For 'dark' / 'light', we can stamp the class authoritatively.
+  // For `system`, omit the class server-side; the inline script sets it.
+  // Stamping it would fight the client's optimistic flip after Server Actions.
+  // `dark`/`light` are stamped authoritatively.
   const isDark = pref !== "system" && resolveTheme(pref, false) === "dark";
 
   return (

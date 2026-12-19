@@ -19,12 +19,10 @@ function removeTraceHeaders(message: unknown): void {
 }
 
 /**
- * Removes the caller's trace headers from every incoming HTTP request before
- * any other code reads them. Node publishes `http.server.request.start`
- * before it emits `request`, so SDK request hooks see no trace context. The
- * trace id then comes only from the middleware, which forwards its own
- * `traceparent`. Only `request.headers` is cleaned, not `rawHeaders`. Safe
- * to call more than once.
+ * Strips the caller's trace headers before other code reads them. Node emits
+ * http.server.request.start before request, so SDK hooks see none; the trace id
+ * comes only from the middleware. Clears request.headers only, not rawHeaders.
+ * Safe to call repeatedly.
  */
 export function stripInboundTraceHeaders(): void {
   if (subscribed) return;

@@ -7,8 +7,8 @@ import type { Readable } from "stream";
 import { resolveLocalPath } from "./local-path";
 
 // Streaming counterparts of the buffered helpers in
-// lib/expenses/file-storage.ts. The backend is chosen per call (S3 when
-// S3_ENDPOINT is set, local disk otherwise) so tests can switch it.
+// lib/expenses/file-storage.ts. Backend is picked per call: S3 when S3_ENDPOINT
+// is set, local disk otherwise.
 
 function isS3Enabled(): boolean {
   return !!process.env.S3_ENDPOINT;
@@ -37,9 +37,8 @@ export async function getFileStream(key: string): Promise<Readable> {
 }
 
 /**
- * Writes a stream to storage. On local disk the data goes to a temp file
- * that is renamed on success, so a failed stream never leaves a partial
- * file at the final key.
+ * On local disk, writes to a temp file and renames on success, so a failed
+ * stream never leaves a partial file at the final key.
  */
 export async function putFileStream(
   key: string,

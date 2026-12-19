@@ -8,14 +8,8 @@ const log = createLogger("import:ai-match");
 
 const AUTO_APPLY_THRESHOLD = 0.85;
 const SUGGESTION_THRESHOLD = 0.5;
-// Cap how many unmapped headers we ask the LLM to consider in one call.
-// Real-world Greek expense exports have observed 50+ columns (`Γραμμή 1
-// - Δημιουργία` x4 sub-rows etc.) — at that scale the structured-output
-// JSON the model has to emit gets long enough to start failing schema
-// validation, and most of the headers are non-mappable anyway. 25 covers
-// the common "auto-map missed half a dozen columns" case comfortably and
-// keeps cost / output-token usage bounded. Unmapped-but-not-LLM'd headers
-// fall back to the manual dropdown.
+// Cap LLM input at 25 headers: 50+ columns make the structured-output JSON fail
+// schema validation.
 const MAX_UNMAPPED_HEADERS_TO_LLM = 25;
 
 export interface AiSuggestion {
@@ -38,9 +32,8 @@ export interface AiMatchInput {
     confirmOnly?: boolean;
   }[];
   unmappedHeaders: string[];
-  // Pre-trimmed by the client (`buildSamplesByHeader`): ≤ 3 entries per
-  // header, each ≤ 32 chars. Computing this client-side keeps
-  // the React Server Action payload small even for 50k-row CSVs.
+  // Client pre-trims to <=3 samples per header, each <=32 chars, to keep the
+  // Server Action payload small.
   samplesByHeader: Record<string, string[]>;
 }
 
@@ -57,20 +50,16 @@ const matchSchema = z.object({
 
 export { buildSamplesByHeader } from "./samples";
 
-// Caller (the import server action) resolves apiKey + model via
-// `getAiSettingsSecret(orgId, "extraction")` and passes both. Keeping
-// the model in the input means a single resolution path covers env
-// override + per-org DB fallback consistently.
+// Caller resolves apiKey and model via getAiSettingsSecret(orgId, "extraction")
+// so env override and per-org DB fallback share one path.
 export async function getAiColumnMatches(
   input: AiMatchInput,
 ): Promise<AiSuggestion[]> {
   if (!isFeatureEnabled("extraction")) return [];
   if (input.unmappedHeaders.length === 0) return [];
 
-  // Truncate to the first N unmapped headers. Headers beyond the cap
-  // stay null; the user maps them manually. We pick the first N from
-  // the array order — these are the leftmost CSV columns, statistically
-  // the most likely to carry the entity's primary identifiers.
+  // Keep the leftmost N headers: they are the most likely to carry the primary
+  // identifiers. The rest stay null for manual mapping.
   const truncated =
     input.unmappedHeaders.length > MAX_UNMAPPED_HEADERS_TO_LLM
       ? input.unmappedHeaders.slice(0, MAX_UNMAPPED_HEADERS_TO_LLM)
@@ -123,11 +112,8 @@ export async function getAiColumnMatches(
           m.confidence >= AUTO_APPLY_THRESHOLD && !confirmOnly.has(m.ourField),
       }));
   } catch (err) {
-    // Distinguish "schema-shape mismatch on LLM output" from "everything
-    // else" so the operator can tell whether it's a model-quirk
-    // (capture the raw response, fix the schema or prompt) or a transport
-    // failure (timeout, rate limit, network). Mirrors the diagnostic
-    // pattern in `lib/expenses/ai-extraction.ts`.
+    // Separates LLM schema-shape mismatch from transport failures (timeout,
+    // rate limit, network).
     if (NoObjectGeneratedError.isInstance(err)) {
       const rawText =
         typeof (err as { text?: unknown }).text === "string"

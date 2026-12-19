@@ -3,11 +3,8 @@ import type { ImporterDescriptor } from "../core/types";
 import { importDate, optionalText, requiredText } from "../core/row-fields";
 import { MONEY_MAX, QUANTITY_MAX } from "@/lib/validation";
 
-// invoiceNumber is optional from v1.1 onward. Empty number → invoice
-// imports as DRAFT, opentab assigns the number on first publish using
-// the deferred-numbering pattern. The idempotency-key fn falls back
-// to a contact+date+total fingerprint for empty-number rows so
-// re-importing the same CSV is still safe.
+// Empty invoiceNumber imports as DRAFT; number assigned on first publish.
+// Idempotency key falls back to a contact+date+total fingerprint.
 export const invoiceRowSchema = z.object({
   invoiceNumber: optionalText(50),
   issueDate: importDate,
@@ -76,29 +73,20 @@ export const invoicesImporter: ImporterDescriptor<InvoiceRow> = {
     row.invoiceNumber
       ? [orgId, "num", row.invoiceNumber.toLowerCase()]
       : // Empty-number fallback: contact+date+total fingerprint.
-        // Prefix with a tag ("nonum") so an empty-number row whose
-        // fingerprint accidentally collides with a numbered row's
-        // "num" key cannot dedup against it.
+        // The "nonum" tag prevents collisions with numbered rows' keys.
         [
           orgId,
           "nonum",
           row.contactName.toLowerCase(),
           row.issueDate,
-          // Number() drops trailing zeros so "100.00" and "100" give one
-          // key: the form already stored for earlier imports. Changing it
-          // would import old files again as duplicates.
+          // Number() drops trailing zeros so "100.00" and "100" share one key.
+          // Changing it would re-import old files as duplicates.
           Number(row.total).toString(),
         ],
 };
 
-// Multi-row grouping: rows that share the same invoiceNumber across
-// the CSV become a single invoice with multiple line items (Project A
-// pattern adapted to single-CSV). The invoice header is taken from
-// the first row in the group; subsequent rows contribute their line
-// item only.
-//
-// Empty-number rows can't be grouped (no shared key), so each one
-// becomes its own single-line invoice. Index appended for uniqueness.
+// Groups rows sharing an invoiceNumber into one invoice; header from first row.
+// Empty-number rows have no shared key, so each becomes its own invoice.
 export function groupRowsByInvoice(
   rows: InvoiceRow[],
 ): { header: InvoiceRow; lines: InvoiceRow[] }[] {

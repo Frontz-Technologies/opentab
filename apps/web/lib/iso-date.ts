@@ -1,8 +1,6 @@
 /**
- * Add whole days to a YYYY-MM-DD calendar date. Pure UTC arithmetic, so the
- * result never shifts across a daylight-saving change. Imports nothing, so
- * client components can use it. An empty or malformed date gives "", so a
- * cleared date field never throws.
+ * Adds whole days to a YYYY-MM-DD date via UTC math, so DST never shifts it.
+ * Imports nothing, so client components can use it; bad input returns "".
  */
 export function addDaysIso(iso: string, days: number): string {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return "";

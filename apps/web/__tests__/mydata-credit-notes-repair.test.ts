@@ -24,9 +24,8 @@ import {
   type InvoiceSpec,
 } from "./helpers/mydata-sync-fixtures";
 
-// Credit notes stored by earlier syncs (as parked rows) are built at the next
-// run, from the stored payload, with no new download. No test here calls the
-// tax authority: the only network function is replaced.
+// Parked credit notes are rebuilt from the stored payload, with no new
+// download. The only network function is mocked.
 
 const { dbHolder, m } = vi.hoisted(() => ({
   dbHolder: {

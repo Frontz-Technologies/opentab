@@ -262,9 +262,8 @@ describe("commitImport: invoice currency and whole documents", () => {
     expect(result).toMatchObject({ created: 1, failed: 1 });
   });
 
-  // A test-only CHECK makes the database refuse this VAT value. The preview
-  // cannot know about it, so the retry path is tested whatever the preview
-  // checks. (A VAT value longer than its column is caught in the preview.)
+  // A test-only CHECK makes the database refuse this VAT value; the preview
+  // cannot know it, so the retry path is tested.
   const longVat = "REFUSE-ME";
   it("a refused later row refuses the whole document: no header, no lines, row values kept", async () => {
     const result = await commit("invoices", [

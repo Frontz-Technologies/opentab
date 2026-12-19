@@ -76,10 +76,10 @@ async function countryOf(orgId: string): Promise<string | null> {
 }
 
 /**
- * Links the row to the invoice or credit note the decision named. The
- * document is read again under its lock: one edited or cancelled since the
- * decision takes no record and gets a card with what differs now. Null when
- * the document is gone or the row was settled meanwhile.
+ * Links the row to the invoice or credit note the decision named, re-reading
+ * it under its lock: one edited or cancelled since takes no record and gets a
+ * card with what differs now. Null when the document is gone or the row was
+ * settled meanwhile.
  */
 async function linkSaleRow(
   orgId: string,
@@ -193,11 +193,10 @@ async function settleLocked(
 }
 
 /**
- * Settles a stored sale row that is UNMATCHED and has no review reason: ignored
- * with its UID sibling, flagged for a person, linked to the invoice or credit
- * note it is, or built as an external invoice or credit note. The caller holds
- * the organisation's turn; this takes it again (re-entrant). Nothing here
- * numbers, sends or submits anything to a tax system.
+ * Settles an UNMATCHED sale row with no review reason: ignored with its UID
+ * sibling, flagged for review, linked to its invoice or credit note, or built
+ * as an external invoice or credit note. Caller holds the org turn; this
+ * re-takes it (re-entrant). Nothing numbers, sends, or submits.
  */
 export function settleSale(
   orgId: string,

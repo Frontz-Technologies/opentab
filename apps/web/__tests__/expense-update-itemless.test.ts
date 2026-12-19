@@ -43,9 +43,8 @@ vi.mock("@/lib/fx", () => ({ getFxRateWithFallback: fxMock }));
 import { updateExpense } from "@/app/(app)/expenses/actions";
 import { getInputVat } from "@/lib/reports/queries";
 
-// An expense imported from a CSV file has a subtotal, tax and total on the
-// header and no line items. Its other fields must be editable without typing
-// the money again.
+// CSV-imported expenses carry subtotal, tax and total on the header and no line
+// items; other fields must stay editable.
 describe("updateExpense on an expense without line items", () => {
   let teardown: () => Promise<void>;
   let orgId: string;

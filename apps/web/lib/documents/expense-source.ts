@@ -1,9 +1,8 @@
 import { EXPENSE_SOURCE, INBOUND_DOCUMENT_SOURCE } from "@opentab/db/schema";
 
 /**
- * The `expense.source` of an expense drafted from a source record, by the
- * record's own source. Transmitted records have no entry: only a purchase
- * among them becomes an expense, mapped in `expenseSourceFor`.
+ * Maps a record source to the expense.source of an expense drafted from it.
+ * Transmitted records have no entry: only a purchase becomes an expense.
  */
 const EXPENSE_SOURCE_BY_RECORD_SOURCE: Record<string, string> = {
   [INBOUND_DOCUMENT_SOURCE.MYDATA_RECEIVED]: EXPENSE_SOURCE.MYDATA,

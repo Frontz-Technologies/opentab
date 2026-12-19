@@ -11,16 +11,11 @@ import { sql } from "drizzle-orm";
 import { organisations } from "./organisations";
 
 /**
- * Work that must be queued once a database change commits. The row is written
- * in the same transaction as the change; a repeating worker job moves it to
- * the queue and deletes it. The row id is the queue job id, so a row sent
- * twice runs once. A row that fails ten times gets `failed_at` and is kept
- * for inspection. Payloads hold ids and storage keys only.
- *
- * Operator: find dead rows with
- * `SELECT id, queue, last_error FROM job_outbox WHERE failed_at IS NOT NULL;`
- * and retry one with `UPDATE job_outbox SET failed_at = NULL, attempts = 0,
- * next_attempt_at = now() WHERE id = '<id>';`.
+ * Work to queue after a database change commits. Row id is the queue job id, so
+ * a duplicate send runs once. Ten failed attempts sets failed_at and keeps the
+ * row for inspection. Payloads hold ids and storage keys only.
+ * Retry: UPDATE job_outbox SET failed_at = NULL, attempts = 0, next_attempt_at =
+ * now() WHERE id = '<id>';
  */
 export const jobOutbox = pgTable(
   "job_outbox",

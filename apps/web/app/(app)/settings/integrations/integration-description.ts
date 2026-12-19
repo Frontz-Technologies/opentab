@@ -1,7 +1,6 @@
 /**
- * Card and page text of a country integration: the translation under
- * `settingsIntegrations.<kind>Description` when there is one, else the
- * provider's own description.
+ * Card and page text for a country integration. Prefers
+ * settingsIntegrations.<kind>Description, else provider description.
  */
 export function integrationDescription(
   t: { has: (key: string) => boolean; (key: string): string },

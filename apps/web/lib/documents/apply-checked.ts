@@ -43,19 +43,15 @@ function withCard(
 }
 
 /**
- * Saves a document a person typed, after checking it against what they have.
- * It takes the organisation's turn once and decides inside it, so a second tab
- * or a sync cannot get in between the check and the write:
- * 1. an expense already saved under the key is returned (`replayed`);
- * 2. with `separate` the person said "keep it apart": it is saved as new;
- * 3. a match with an expense, or a review, is returned as `existing` and
- *    nothing is written;
- * 4. otherwise it is saved as new, and linked to a waiting record whose values
- *    and VAT agree (`applyReconciled`). When it may be an expense the user has
- *    without a number, its "possibly the same as" card is raised in the same
- *    transaction as the insert (never blocks the save).
- *
- * The key must be unique to one form attempt. Nothing is sent to a tax system.
+ * Saves a person-typed document after checking it against what they already
+ * have. Takes the organisation's turn once, so no other tab or sync can slip
+ * between the check and the write. idempotencyKey must be unique to one form
+ * attempt. Returns `replayed` for a key already saved, or `existing` (nothing
+ * written) for a match or review; `separate` saves it as new without the
+ * check. Otherwise it is saved as new and linked to a waiting record whose
+ * values and VAT agree (applyReconciled); a possible no-number duplicate gets
+ * its "possibly the same as" card in the same transaction. Nothing is sent to a
+ * tax system.
  */
 export function applyChecked(
   orgId: string,

@@ -3,10 +3,8 @@ import { getSession } from "@/lib/session";
 import { deleteTempFile } from "@/lib/expenses/file-storage";
 import { isValidImportId } from "@/lib/import/import-id";
 
-// Accepts the navigator.sendBeacon POST that the import wizard fires
-// on beforeunload. Server Actions can't accept beacon POSTs (they
-// require a CSRF-style action header that sendBeacon doesn't add), so
-// this route handler is the cleanup path for that one case.
+// Cleanup endpoint for the import wizard's beforeunload sendBeacon POST. Server
+// Actions require a CSRF action header that sendBeacon can't send.
 export async function POST(req: NextRequest) {
   const session = await getSession();
   if (!session) return NextResponse.json({ ok: false }, { status: 401 });

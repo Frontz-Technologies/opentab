@@ -3,10 +3,8 @@ import type { PreparedVatFill } from "@/lib/documents";
 import { prepareSourceOverwrite } from "@/lib/documents/source-overwrite";
 
 /**
- * "Use myDATA values" is offered, and runs, only where `prepareSourceOverwrite`
- * says what it would leave on the expense: the record's own lines replace the
- * expense's, in whole cents, the sign comes from the kind of record, and the
- * VAT the record books must agree with those lines.
+ * Guards the myDATA overwrite: record lines replace the expense's in whole
+ * cents, sign follows record kind, and booked VAT must match those lines.
  */
 const fillOf = (total: string, taxAmount: string): PreparedVatFill => ({
   total,

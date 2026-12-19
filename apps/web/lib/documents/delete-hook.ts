@@ -6,15 +6,10 @@ import type { Tx } from "./link";
 export const USER_DELETED_REASON = "user_deleted";
 
 /**
- * Call inside the delete transaction, before the canonical row is removed.
- * The foreign key would otherwise null the link and leave the source row
- * MATCHED with no target. Marking it IGNORED makes later ingests of the same
- * record return `ignored` instead of drafting it again. The stored source
- * file is kept.
- *
- * Only rows linked to the target are marked. A source row that merely has an
- * open flag on the target (no link) stays UNMATCHED when the target is
- * deleted, so a real document never drops out of the exceptions list.
+ * Call inside the delete transaction, before the canonical row is removed. The
+ * FK would null the link, leaving the source MATCHED with no target. IGNORED
+ * makes later ingests return `ignored` instead of drafting again. Only linked
+ * rows are marked; an open flag alone stays UNMATCHED.
  */
 export async function markSourceRecordsDeleted(
   tx: Tx,
@@ -42,9 +37,8 @@ export async function markSourceRecordsDeleted(
 
 /**
  * Call inside the delete transaction of an expense a save made, before the
- * row is removed: the records linked to it wait again (UNMATCHED) and a later
- * save or sync can link them. Unlike `markSourceRecordsDeleted`, a person
- * did not delete anything.
+ * row is removed. Linked records return to UNMATCHED so a later save or sync can link them. Unlike
+ * markSourceRecordsDeleted, a person did not delete anything.
  */
 export async function releaseSourceRecords(
   tx: Tx,

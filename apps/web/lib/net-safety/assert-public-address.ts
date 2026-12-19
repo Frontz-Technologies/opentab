@@ -3,9 +3,8 @@ import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 
 /**
- * Thrown when a hostname resolves to a non-public (private, loopback, etc.)
- * address. `reason` is `unresolved` when it resolved to nothing usable (no
- * answer, or 0.0.0.0 from a DNS filter): not a private network.
+ * Thrown when a hostname resolves to a non-public (private, loopback) address.
+ * reason `unresolved`: no usable answer (none, or 0.0.0.0 from DNS filter).
  */
 export class UnsafeAddressError extends Error {
   name = "UnsafeAddressError";
@@ -33,9 +32,8 @@ export interface PublicAddress {
 }
 
 /**
- * Returns `true` if the given IP string represents a public unicast address.
- * IPv4-mapped IPv6 addresses are unwrapped before the range check.
- * Invalid IP strings return `false`.
+ * True for a public unicast address. Unwraps IPv4-mapped IPv6 first; invalid IP
+ * strings return false.
  */
 export function isPublicIp(ip: string): boolean {
   let addr: ipaddr.IPv4 | ipaddr.IPv6;
@@ -56,13 +54,10 @@ export function isPublicIp(ip: string): boolean {
   return addr.range() === "unicast" && !isMetadataAddress(addr);
 }
 
-// Known cloud metadata endpoints, refused in every mode. Most IPv4 ones are
-// link-local or carrier-grade NAT, which are blocked by range; the IPv6 ones
-// are unique-local addresses that private mode would otherwise open, and one
-// IPv4 endpoint sits in ordinary public space, so all are listed here.
-// The local-use NAT64 range (RFC 8215) is blocked next to the well-known
-// 64:ff9b::/96. Other network-specific NAT64 prefixes cannot be known here;
-// the exact-host allowlist covers them.
+// Known cloud metadata endpoints, refused in every mode: some are unique-local
+// or public, so range checks alone would miss them. The local-use NAT64 range
+// (RFC 8215) is blocked; other NAT64 prefixes are covered by the exact-host
+// allowlist.
 const METADATA_PREFIX_V6 = ipaddr.IPv6.parse("fd00:ec2::");
 const LOCAL_NAT64_PREFIX = ipaddr.IPv6.parse("64:ff9b:1::");
 const METADATA_ADDRESSES = new Set([
@@ -100,9 +95,8 @@ const PRIVATE_MODE_RANGES = new Set([
 ]);
 
 /**
- * Like `isPublicIp`, but also accepts RFC1918, unique-local and loopback
- * addresses. Link-local ranges and known metadata endpoints are never
- * accepted. Used only when a deployment opts in via `allowPrivate`.
+ * Adds RFC1918, unique-local and loopback to the public check; link-local and
+ * metadata endpoints stay blocked. Only used when allowPrivate is set.
  */
 export function isAllowedInPrivateMode(ip: string): boolean {
   if (isPublicIp(ip)) return true;
@@ -129,16 +123,10 @@ export function isAllowedInPrivateMode(ip: string): boolean {
 }
 
 /**
- * Resolves `host` (IP literal or DNS name) once and asserts that **all**
- * resulting addresses are public unicast. Returns every answer in resolver
- * order, so a caller can try the next one when a connection fails.
- *
- * With `allowPrivate` private, unique-local and loopback addresses are also
- * accepted, for deployments that opt in to private endpoints. Link-local and
- * cloud metadata addresses stay blocked.
- *
- * @throws {UnsafeAddressError} if the host resolves to zero addresses or any
- *   address is not a public unicast IP.
+ * Resolves host once and asserts every address is public unicast; returns all
+ * answers in resolver order so a caller can try the next on failure.
+ * allowPrivate also accepts private, unique-local and loopback; link-local and
+ * cloud metadata stay blocked. Throws UnsafeAddressError.
  */
 export async function assertPublicAddresses(
   host: string,

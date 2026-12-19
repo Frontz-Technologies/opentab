@@ -10,21 +10,17 @@ const log = createLogger("accountant-package-temp-files");
 export const TEMP_FILE_MIN_AGE_HOURS = 24;
 
 /**
- * The one name the package build leaves behind when its process is killed:
- * the ZIP name plus `.<uuid>.tmp`, which `putFileStream` writes on local
- * disk before it renames the file into place.
+ * Killed builds leave `<uuid>.zip.<uuid>.tmp`: putFileStream's temp name,
+ * written to local disk before the rename into place.
  */
 const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 const TEMP_NAME = new RegExp(`^${UUID}\\.zip\\.${UUID}\\.tmp$`);
 
 /**
- * Deletes the temp files that killed package builds left in the `packages`
- * folder of each org that has packages. Only files whose name is exactly the
- * builder's temp name, only directly in `<orgId>/packages/`, only when older
- * than `TEMP_FILE_MIN_AGE_HOURS`, and never a key a row points at. Anything
- * else in the folder, including the ZIPs themselves, is left alone.
- *
- * Local disk only: an S3 upload that dies leaves no object behind.
+ * Removes temp files left by killed package builds in org packages folders.
+ * Only the builder's temp name, directly in `<orgId>/packages/`, older than
+ * TEMP_FILE_MIN_AGE_HOURS, and never a key a row points at. Local disk only: a
+ * dead S3 upload leaves no object behind.
  */
 export async function sweepStrayPackageTempFiles(
   now = Date.now(),

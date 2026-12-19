@@ -23,9 +23,8 @@ type LockClient = ReturnType<typeof createLockClient>;
 let client: LockClient | undefined;
 
 /**
- * The lock one outer call holds. `active` is true only while its transaction
- * runs: a callback that outlives the call and still sees the store must take
- * the lock again.
+ * Per-org database lock held by the outermost call. A callback outliving the
+ * call must take the lock again.
  */
 interface HeldLock {
   orgId: string;
@@ -48,29 +47,16 @@ function isTimeout(error: unknown): boolean {
 }
 
 /**
- * Runs `fn` while holding a database lock for `orgId`, so ingests of one
- * organisation take turns and other organisations do not wait. The lock is
- * held by a transaction on a separate small connection pool and goes on
- * commit, rollback or a dropped connection, so a crashed worker cannot leave
- * it behind.
- *
- * A turn can last at most five minutes (`idle_in_transaction_session_timeout`).
- * If `fn` runs longer, the lock is gone while it still runs, and the call
- * rejects after the work is done. Running the same record again then returns
- * `duplicate`, which is correct.
- *
- * Throws `OrgLockTimeoutError` before `fn` runs when the turn does not come
- * in about two minutes.
- *
- * A nested call for the same org runs `fn` directly, because it already holds
- * the lock. A nested call for another org throws `NestedOrgLockError` before
- * it takes any lock: one org per call chain, because a second lock would
- * take a second connection from the small pool (10), and two chains that take
- * orgs in opposite order would wait on each other. Nested same-org calls are
- * not serialised among themselves, so inside a locked callback await them one
- * at a time and never run write paths with `Promise.all`. A callback that is
- * still running after the outer call returned no longer holds the lock, so
- * its own call takes the lock like a top-level call.
+ * Runs `fn` holding a per-org lock, so one org's ingests take turns; other orgs
+ * do not wait. The lock goes on commit, rollback or a dropped connection.
+ * A turn lasts at most 5 minutes (`idle_in_transaction_session_timeout`): a
+ * longer `fn` loses the lock and the call rejects after the work is done (a
+ * rerun returns `duplicate`). `OrgLockTimeoutError` before `fn` if no turn in
+ * ~2 minutes.
+ * Nested same-org calls run `fn` directly and are not serialised: await them
+ * one at a time, never `Promise.all`. A nested other org throws
+ * `NestedOrgLockError`: one org per chain, as the pool has 10 connections and
+ * opposite lock orders would deadlock.
  */
 export async function withOrgLock<T>(
   orgId: string,

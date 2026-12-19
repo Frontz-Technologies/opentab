@@ -7,10 +7,8 @@ import type {
 export interface InsightCard {
   id: string;
   type: "info" | "risk" | "success";
-  // String identifier (lucide-react export name) — kept as a string because
-  // these cards are produced server-side and serialized into the RSC payload
-  // for the dashboard Client Component. Component references cannot cross
-  // that boundary; clients resolve the icon via `<IconByName name=... />`.
+  // lucide-react export name as a string: cards are serialized into the RSC
+  // payload, so component references cannot cross the boundary.
   icon: string;
   // Keys under the `dashboard.insights` messages. The card translates them,
   // so each language reads its own text.
@@ -25,11 +23,6 @@ export interface InsightCard {
   action?: { labelKey: string; href: string };
 }
 
-/**
- * The VAT position of the current and the previous VAT period, as the
- * `get_vat_position` tool reports it. `net` is output minus input VAT:
- * negative is a credit.
- */
 /** One VAT period of the card; the texts pick the part they need. */
 export interface VatCardPeriod {
   /** Output minus input VAT: negative is a credit. */
@@ -43,11 +36,7 @@ export interface VatCardPeriod {
   monthHead: string;
 }
 
-/**
- * The VAT position of the current and the previous VAT period, as the
- * `get_vat_position` tool reports it. The texts name a month or a quarter
- * according to `kind`.
- */
+/** Current and previous VAT period, as the get_vat_position tool reports it. */
 export interface VatCardData {
   kind: "monthly" | "quarterly";
   currency: string;

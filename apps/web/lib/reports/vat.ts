@@ -4,11 +4,8 @@ import type { DbInstance } from "./sql";
 import type { VatReportData } from "./types";
 
 /**
- * The VAT report figures for a period: output VAT (sales), input VAT
- * (purchases) and the difference. The VAT page and the tool catalogue both
- * call this, so `netPayable` is one formula. Negative `netPayable` means more
- * VAT was paid on purchases than was collected. `rateLabels` maps a rate to
- * the label the country shows (`24` to "Standard 24%").
+ * VAT position for a period: output VAT, input VAT and the difference. Negative
+ * netPayable means more VAT paid on purchases than collected.
  */
 export async function getVatPosition(
   orgId: string,

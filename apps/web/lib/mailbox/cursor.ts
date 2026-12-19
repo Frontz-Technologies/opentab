@@ -8,9 +8,8 @@ export interface MailboxCursor {
   failedUid?: number;
   failCount?: number;
   /**
-   * The first read of a folder: only mail up to `upTo` that is newer than
-   * `since` (an ISO date) is read, over as many runs as it takes. Mail above
-   * `upTo` arrived later and is read without a date filter.
+   * First read of a folder: mail up to `upTo` newer than `since` (ISO date),
+   * over several runs. Mail above `upTo` is read without a date filter.
    */
   backlog?: { upTo: number; since: string };
 }
@@ -62,9 +61,9 @@ export function parseCursor(json: unknown): MailboxCursor | null {
 }
 
 /**
- * Decides where a run starts. A changed `uidValidity` (the server renumbered
- * the folder) or a changed folder drops `lastUid` and re-reads the age window;
- * duplicates are caught by the ingest dedupe, not here.
+ * Decides where a run starts. A changed `uidValidity` (server renumbered the
+ * folder) or folder change drops `lastUid` and re-reads the age window; ingest
+ * dedupe catches duplicates.
  */
 export function decideCursor(
   stored: MailboxCursor | null,

@@ -1,9 +1,7 @@
 import { Readable } from "node:stream";
 
-// A stand-in for imapflow's ImapFlow. It models only what the mailbox module
-// uses, and it throws on every other method, so a poll that tried to flag,
-// move, delete or append would fail the test. It also throws when any command
-// runs while a fetch loop is open, as the real client forbids.
+// Stand-in for imapflow's ImapFlow: models only what the mailbox module uses
+// and throws on anything else, including commands during an open fetch loop.
 
 export interface FakeMessage {
   uid: number;

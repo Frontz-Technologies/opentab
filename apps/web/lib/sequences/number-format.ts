@@ -1,6 +1,5 @@
-// Pure number formatting: no DB, no env reads, so client components can use it
-// (e.g. the settings/numbering preview). The database allocation lives in
-// `./sequence-numbers.ts`.
+// Pure number formatting: no DB or env reads, usable from client components.
+// Database allocation lives in ./sequence-numbers.ts.
 
 export interface NumberFormatOptions {
   prefix: string;
@@ -19,10 +18,7 @@ export interface RenderPatternOptions {
   month?: number;
 }
 
-// Resolves a numbering pattern string into the final invoice number.
-// Pure function — no DB, no env reads. Order of substitution matters:
-// {counter:N} (longest) is matched before {counter} (shortest) so the
-// short placeholder doesn't swallow the prefix of the long one.
+// Match {counter:N} before {counter} so the short form can't match first.
 export function renderInvoiceNumberPattern(opts: RenderPatternOptions): string {
   const now = new Date();
   const year = (opts.year ?? now.getFullYear()).toString();
@@ -36,9 +32,7 @@ export function renderInvoiceNumberPattern(opts: RenderPatternOptions): string {
     return String(opts.nextNumber).padStart(width, "0");
   });
   out = out.replace(/\{counter\}/g, () => String(opts.nextNumber));
-  // Function callbacks for the next three so user-supplied prefix or
-  // future placeholder values can't be interpreted as $&, $1, $$ regex
-  // backreferences inside String.prototype.replace.
+  // Callbacks keep user prefix from being read as $&, $1, $$ backreferences.
   out = out.replace(/\{prefix\}/g, () => opts.prefix);
   out = out.replace(/\{year\}/g, () => year);
   out = out.replace(/\{month\}/g, () => month);

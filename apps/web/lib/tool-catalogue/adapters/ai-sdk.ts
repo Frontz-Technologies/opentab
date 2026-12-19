@@ -3,10 +3,8 @@ import { executeTool } from "../run";
 import type { CatalogueTool, ToolContext } from "../types";
 
 /**
- * Tools in the shape the AI SDK expects, keyed by name. The context is
- * closed over here, so the schema the model sees has no org, user or role.
- * `tool()` is called through a cast for the same Zod 4 typing reason as
- * `lib/ai/tools/define-tool.ts`.
+ * Tools in the AI SDK shape, keyed by name. Context is closed over, so the
+ * model's schema has no org, user or role. `tool()` is cast for Zod 4 typing.
  */
 export function toAiSdkTools(
   tools: readonly CatalogueTool[],

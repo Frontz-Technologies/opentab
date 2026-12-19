@@ -1,9 +1,8 @@
 import { auth } from "@/lib/auth-server";
 import { isMcpEnabled } from "@/lib/mcp";
 
-// Protected resource metadata (RFC 9728), served by the MCP plugin. Answers
-// 404 for every method unless FEATURE_MCP is on; on, GET and HEAD are served
-// and the rest answer 405.
+// Protected resource metadata (RFC 9728) for the MCP plugin. 404 unless
+// FEATURE_MCP is on; then GET and HEAD serve, other methods 405.
 export async function GET(request: Request): Promise<Response> {
   if (!isMcpEnabled()) return new Response(null, { status: 404 });
   return auth.handler(request);

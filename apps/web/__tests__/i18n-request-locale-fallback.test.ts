@@ -26,9 +26,8 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
-// Drizzle-orm `eq` helper is used by the implementation. The drizzle pgCore
-// schema imported transitively from @opentab/db/schema will pull in heavy
-// runtime — easier to keep the real eq export and stub the schema.
+// The real @opentab/db/schema pulls in heavy runtime, so stub it. Keep the real
+// eq export from drizzle-orm.
 vi.mock("@opentab/db/schema", () => ({
   userPreferences: {
     locale: { name: "locale" },

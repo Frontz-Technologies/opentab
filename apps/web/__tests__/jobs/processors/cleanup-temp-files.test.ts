@@ -52,10 +52,8 @@ describe("cleanup-temp-files processor", () => {
     expect(result.deleted).toBe(0);
   });
 
-  // A poisoned Redis value with ageHours <= 0 makes `cutoff` a future
-  // timestamp → every file under every org's tmp/ becomes "older than
-  // cutoff" → mass-delete. The processor must reject non-positive
-  // (and absurdly large) values before touching the filesystem.
+  // ageHours <= 0 makes cutoff future, so every tmp file looks expired. Reject
+  // non-positive and absurdly large values before deleting anything.
   it("throws on ageHours <= 0 instead of mass-deleting fresh files", async () => {
     const orgDir = join(uploadsDir, "org-1", "expenses", "tmp");
     await mkdir(orgDir, { recursive: true });

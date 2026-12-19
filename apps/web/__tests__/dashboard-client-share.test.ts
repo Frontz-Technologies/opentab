@@ -35,10 +35,8 @@ vi.mock("next-intl/server", () => ({
 import { getDashboardData } from "@/app/(app)/dashboard/actions";
 import { withClientShares } from "@/lib/reports";
 
-// Eleven clients: Big 1100 and ten of 100, so all revenue is 2100.
-// The chart shows ten, but the share base is all eleven:
-//   Big 1100 / 2100 = 52.4. A base of the ten shown (1100 + 9 x 100 = 2000)
-//   would give 55.0.
+// Share base is all eleven clients (2100), not the ten shown (2000). Big 1100 /
+// 2100 = 52.4; a base of 2000 would give 55.0.
 describe("dashboard client shares", () => {
   let db: TestDb;
   let teardown: () => Promise<void>;

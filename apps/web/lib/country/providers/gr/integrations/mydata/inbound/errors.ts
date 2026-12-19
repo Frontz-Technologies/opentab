@@ -47,9 +47,8 @@ export interface MydataInboundErrorDetails {
 }
 
 /**
- * Error for the read-only myDATA calls. It carries a code and a fixed
- * message and never a response body, URL, header or response text, so it is
- * safe to log and to store.
+ * Error for read-only myDATA calls. Carries only a code and fixed message,
+ * never response body, URL, header or text, so it is safe to log and store.
  */
 export class MydataInboundError extends Error {
   readonly code: MydataInboundErrorCode;

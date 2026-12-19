@@ -4,15 +4,8 @@ import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import { organisations, mailboxAccounts } from "@opentab/db/schema";
 
-// AC-14 (flags), AC-20: the mailbox module against a real IMAP server.
-//
-// Skipped unless MAILBOX_IT_HOST is set. Setup (Dovecot, throwaway
-// certificate, no real accounts) is in `__tests__/integration/dovecot/README.txt`.
-//
-//   MAILBOX_IT_HOST=127.0.0.1 MAILBOX_IT_TLS_PORT=1993 MAILBOX_IT_STARTTLS_PORT=1143 \
-//   MAILBOX_IT_USER=robot MAILBOX_IT_PASSWORD=it-password \
-//   NODE_EXTRA_CA_CERTS=/abs/path/to/cert.pem \
-//   pnpm --filter @opentab/web exec vitest run __tests__/mailbox-integration.test.ts
+// Mailbox module tests against a real IMAP server. Skipped unless MAILBOX_IT_HOST
+// is set; setup and run command in __tests__/integration/dovecot/README.txt.
 
 const HOST = process.env.MAILBOX_IT_HOST ?? "";
 const TLS_PORT = Number(process.env.MAILBOX_IT_TLS_PORT ?? 993);

@@ -7,12 +7,8 @@ import { formatMoney, formatPercent } from "@/lib/currency";
 import { useNumberFormat } from "@/components/providers/number-format-provider";
 import { IconByName } from "@/components/icons/icon-by-name";
 
-// Semantic-token borders per insight type. `risk` maps to `tertiary`
-// (hard-danger) — the surface signals an actionable risk (overdue
-// receivables, high client concentration) rather than a soft caution,
-// so the name mirrors the visual role and keeps the `warning` token
-// reserved for chip-level "partial / paused" surfaces. `info` uses
-// outline-variant for a subtle neutral accent that reads as "fyi".
+// risk maps to tertiary so the warning token stays reserved for chip-level
+// partial/paused surfaces.
 const borderByType: Record<InsightCard["type"], string> = {
   success: "border-primary/30",
   info: "border-outline-variant/40",
@@ -24,10 +20,7 @@ export function InsightCardsRow({ insights }: { insights: InsightCard[] }) {
   const numberFormat = useNumberFormat();
   if (!insights.length) return <></>;
   return (
-    // Auto-fit grid: cards stretch to fill available width when few, wrap
-    // onto new rows when many. 240 px minimum keeps content legible.
-    // Placed above the KPI row on dashboard so all insights are visible
-    // without horizontal scrolling — replaces the prior overflow-x-auto.
+    // 240 px minimum keeps card content legible.
     <div className="grid grid-cols-[repeat(auto-fit,minmax(240px,1fr))] gap-4">
       {insights.map((card) => {
         const values = {

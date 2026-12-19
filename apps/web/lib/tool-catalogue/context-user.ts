@@ -7,10 +7,8 @@ import { buildToolContext } from "./context";
 import type { ToolContext } from "./types";
 
 /**
- * Context for a user named by a verified MCP token rather than a browser
- * session. Same membership lookup as `getSession` (the user's one
- * organisation), so a tool sees what the chat sees. Null when the user has
- * no organisation or no longer exists. `testDb` is for tests only.
+ * Context for a user named by a verified MCP token, not a browser session. Null
+ * when the user has no organisation or no longer exists.
  */
 export async function getToolContextForUser(
   userId: string,

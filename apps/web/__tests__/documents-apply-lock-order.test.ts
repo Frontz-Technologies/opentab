@@ -5,8 +5,7 @@ import { seedOrg, storedRow } from "./helpers/documents-fixtures";
 import { serialReentrantLock } from "./helpers/org-lock-stub";
 
 // PGlite has one connection, so two writers cannot wait on each other here.
-// The test pins the order of the calls: the expense the key holds is locked
-// before the records are.
+// Pins call order: the expense the key holds is locked before the records.
 const { dbHolder, calls } = vi.hoisted(() => ({
   dbHolder: {
     current: null as unknown as Awaited<

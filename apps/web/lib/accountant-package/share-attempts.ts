@@ -18,11 +18,9 @@ export interface ClaimedAttempt {
 }
 
 /**
- * Takes one password attempt on a link before any password is checked.
- * One atomic UPDATE counts the attempt and, on the fifth, locks the link
- * for 15 minutes, so parallel requests can not run more than five checks.
- * Returns null when the token is unknown or the link is locked. A finished
- * lock restarts the count at one.
+ * Counts one attempt atomically; the fifth locks the link for 15 minutes, so
+ * parallel requests cannot exceed five checks. Returns null when the token is
+ * unknown or the link is locked.
  */
 export async function claimAttempt(
   tokenHash: string,

@@ -1,8 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 
-// Every export of a "use server" file is callable from the browser, so the
-// settings readers (which can return the decrypted API key) live in
-// `lib/ai/settings.ts`. This test keeps them from being re-exported here.
+// Every export of a "use server" file can be called from the browser, so
+// readers that can return the decrypted API key live in lib/ai/settings.ts.
 
 vi.mock("@/lib/db", () => ({ db: {} }));
 vi.mock("@/lib/session", () => ({ getSession: vi.fn() }));

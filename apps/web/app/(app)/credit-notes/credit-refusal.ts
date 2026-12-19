@@ -5,9 +5,8 @@ import type { NumberFormat } from "@/lib/validation/money";
 type Translate = (key: string, values: { amount: string }) => string;
 
 /**
- * Message for a refused credit-note check, or null when `error` is something
- * else. `error` is a bare code (publish, send) or the form-action error object
- * `{ _: [code], remaining: [amount] }` (create, update).
+ * Message for a refused credit-note check, or null for other errors. `error` is
+ * a bare code (publish, send) or `{ _: [code], remaining }`.
  */
 export function creditRefusalMessage(
   t: Translate,

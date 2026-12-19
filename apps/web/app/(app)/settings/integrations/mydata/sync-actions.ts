@@ -1,7 +1,7 @@
 "use server";
 
 // Sync controls for the myDATA settings page. Every export is a public
-// endpoint: each one checks the session, the owner or admin role and the
+// endpoint: each checks the session, the owner or admin role and the
 // organisation. None of them submits, cancels or issues an invoice.
 
 import { revalidatePath } from "next/cache";
@@ -96,9 +96,8 @@ export async function syncNow(): Promise<SyncActionResult> {
 }
 
 /**
- * Reads the history again from the start date, then queues a run. While a run
- * is going the request is refused: the queue would drop the new run, and the
- * reset would stop the one in progress.
+ * Re-reads history from the start date and queues a run. Refused while a run is
+ * going: the queue would drop the new run and the reset would stop the old one.
  */
 export async function rescan(): Promise<SyncActionResult> {
   const who = await managerOrg();

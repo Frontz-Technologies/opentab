@@ -7,10 +7,10 @@ import { MYDATA_BASE_URLS } from "./endpoints";
 import type { MyDataConfig } from "./types";
 
 /**
- * The base URL for every myDATA call, reads and writes alike: the default
- * for the environment, or the operator's `MYDATA_API_BASE_URL`. An override
- * whose host and port are not in the allowlist throws, so the keys cannot be
- * sent to it even when the startup check was skipped.
+ * Base URL for every myDATA call: the environment default or
+ * MYDATA_API_BASE_URL. An override whose host and port are not allowlisted
+ * throws, even if the startup check was skipped, so keys are never sent
+ * elsewhere.
  */
 export function mydataBaseUrl(
   environment: MyDataConfig["environment"],

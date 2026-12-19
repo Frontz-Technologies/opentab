@@ -102,9 +102,8 @@ async function recordGivenUp(
 }
 
 /**
- * Queues stored files that nobody is reading: a job lost between storing and
- * queueing, files that waited for AI, files of a mailbox that was paused. Only
- * while the mailbox is on, so a disconnected mailbox sends nothing more.
+ * Queues stored files no one reads: jobs lost between storing and queueing,
+ * files waiting for AI, paused mailboxes. Only while the mailbox is on.
  */
 async function sweep(orgId: string): Promise<number> {
   if (!(await isMailboxEnabled(orgId))) return 0;
@@ -143,12 +142,9 @@ async function sweep(orgId: string): Promise<number> {
 }
 
 /**
- * One poll of one organisation's mailbox: new mails go through the handler,
- * at most 20 new files per run and 100 per day (the cursor stays where it
- * stopped, so a later run continues), then stored files that wait are queued
- * again. A refused login or any other error ends the run quietly with its
- * code saved; the tick decides when to try again. Logs hold counts and codes
- * only.
+ * One poll of one organisation's mailbox: new mails go through the handler, at
+ * most 20 new files per run and 100 per day; the cursor stays put so a later
+ * run continues. Errors end the run quietly with the code saved.
  */
 export async function processMailboxPoll(
   rawPayload: unknown,
@@ -169,10 +165,9 @@ export async function processMailboxPoll(
     recentSkipped: storedRecentSkipped(previous?.lastCountsJson),
   };
   /**
-   * Whether the run may bring in one more file: this is still the same
-   * mailbox (same account, server, login and folder) and it is on, and the
-   * run and day limits have room. `stored` is
-   * what the current mail has already stored, not yet in the tally.
+   * True when the mailbox is unchanged and on, and run and day limits have
+   * room. `stored` counts files the current mail already stored, not yet in the
+   * tally.
    */
   const mayBringIn = async (stored: number): Promise<boolean> => {
     const current = await getAccountRow(orgId);

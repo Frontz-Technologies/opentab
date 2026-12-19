@@ -90,9 +90,8 @@ export async function listThreads(
 }
 
 /**
- * Creates an empty thread with a caller-chosen id and prunes the oldest ones
- * past the cap. Returns false when the id is already taken (by anyone), and
- * does not tell whose it is.
+ * Creates an empty thread with a caller-chosen id; prunes oldest past cap.
+ * Returns false if the id is taken, without revealing the owner.
  */
 export async function createThread(
   orgId: string,
@@ -128,9 +127,8 @@ export async function createThread(
 }
 
 /**
- * Replaces the messages of one of this user's threads. With `expectedVersion`
- * the write happens only if the stored text is still that one, else
- * `conflict`.
+ * Replaces the messages of one of this user's threads. expectedVersion: writes
+ * only if stored text matches, else conflict.
  */
 export async function saveThread(
   orgId: string,

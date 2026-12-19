@@ -1,7 +1,5 @@
-// Runs the mailbox queue helpers against a real Redis, because the rules that
-// matter (deduplication that ends when a job fails for good, one tick
-// scheduler) live in BullMQ and Redis. CI provides Redis; without one
-// reachable at REDIS_URL the whole file is skipped.
+// Runs the mailbox queue helpers against a real Redis: deduplication and the
+// one-tick scheduler live in BullMQ. Skipped unless REDIS_URL is reachable.
 
 import { describe, it, expect, afterAll } from "vitest";
 import { Worker } from "bullmq";

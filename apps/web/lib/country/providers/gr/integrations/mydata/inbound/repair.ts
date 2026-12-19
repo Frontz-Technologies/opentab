@@ -1,7 +1,7 @@
-// Builds the record still missing for a stored myDATA row: an expense or invoice
-// a crash left half-finished, or a 5.1, 5.2 or 11.4 credit note an earlier sync
-// stored without building it. The builders are idempotent per MARK, so running
-// it again never makes a second one.
+// Builds the missing record for a stored myDATA row: an expense or invoice a
+// crash left half-finished, or a 5.1, 5.2 or 11.4 credit note an earlier sync
+// stored unbuilt. Builders are idempotent per MARK, so reruns create no
+// duplicates.
 
 import { asc } from "drizzle-orm";
 import { inboundDocuments } from "@opentab/db/schema";
@@ -51,13 +51,9 @@ function tallyRepair(
 }
 
 /**
- * Finds rows of one direction that are still UNMATCHED with no target and
- * builds the expense (received) or invoice (issued) for each one that should
- * have one (a credit note of a built type gets its credit note or negative
- * expense). Rows that stay unmatched on purpose are left alone: the other
- * credit note types, an open flag, a currency without a rate, and the types the user records by
- * hand. A row that fails five times is left for the user. Returns the cursor
- * with the updated attempt counters.
+ * Builds the expense or invoice for UNMATCHED rows of one direction that should
+ * have one. Rows unmatched on purpose are left alone; a row failing five times
+ * is left for the user. Returns the cursor with updated attempt counters.
  */
 export async function completeUnfinished(
   orgId: string,

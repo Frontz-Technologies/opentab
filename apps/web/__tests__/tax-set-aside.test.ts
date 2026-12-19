@@ -52,32 +52,32 @@ const ORG_C = "33333333-3333-4333-8333-333333333333";
 const NOW = "2026-03-14T12:00:00Z";
 const STATEMENT_START = "Rough planning estimate, not tax advice.";
 
-// Today is 2026-03-14: day 73 of 365, so the year is 365 / 73 = 5 times the
-// year to date. Greek 2026 brackets: 9% to 10,000, 20% to 20,000, 26% to
-// 30,000, 34% to 40,000, 39% to 60,000, 44% above. EFKA category 3 is
-// 370.63 a month, category 6 is 685.87. The year to date counts the EFKA of
-// the months begun (March is the third), the full year counts 12.
+// Today 2026-03-14 is day 73 of 365, so the year is 5x the year to date. Greek 2026
+// brackets: 9% to 10,000, 20% to 20,000, 26% to 30,000, 34% to 40,000, 39% to
+// 60,000, 44% above. EFKA monthly: category 3 370.63, category 6 685.87; year to
+// date counts months begun (March is the third), full year 12.
 //
-// Organisation A (freelancer, category 3, not the first year, VAT reclaimed):
+// Org A (freelancer, category 3, not first year, VAT reclaimed):
 //   revenue, no VAT: 4,500 (01-10) + 2,000 (03-10) - credit note 500 (02-01)
 //     = 6,000. Not counted: draft 1,000, 2025-12-31 9,999, 2026-03-15 7,777.
 //   expenses, no VAT: 1,500 (01-20) + 900 (03-14) = 2,400. Not counted:
-//     2025-12-31 and 2026-03-15.
-//   profit 3,600.
+//     2025-12-31 and 2026-03-15. Profit 3,600.
 //   Year to date: tax 3,600 x 9% = 324.00. EFKA 370.63 x 3 = 1,111.89.
 //     advance 324 x 55% = 178.20. set aside 324 + 178.20 + 1,111.89 = 1,614.09.
 //   Full year: revenue 30,000, expenses 12,000, profit 18,000.
-//     tax 10,000 x 9% + 8,000 x 20% = 900 + 1,600 = 2,500.
-//     advance 2,500 x 55% = 1,375. set aside 2,500 + 1,375 + 4,447.56 (370.63 x 12) = 8,322.56.
+//     tax 10,000 x 9% + 8,000 x 20% = 900 + 1,600 = 2,500. advance 2,500 x 55%
+//     = 1,375. set aside 2,500 + 1,375 + 4,447.56 (370.63 x 12) = 8,322.56.
 //
-// Organisation C (freelancer, category 6, first year, born 1990-05-05):
+// Org C (freelancer, category 6, first year, born 1990-05-05):
 //   revenue 12,000, expenses 3,000, profit 9,000.
-//   Year to date: tax 9,000 x 9% = 810. EFKA 685.87 x 3 = 2,057.61.
-//     advance 810 x 27.5% = 222.75 (first year halves the 55%). set aside 810 + 222.75 + 2,057.61 = 3,090.36.
+//   Year to date: tax 9,000 x 9% = 810. EFKA 685.87 x 3 = 2,057.61. advance
+//     810 x 27.5% = 222.75 (first year halves the 55%).
+//     set aside 810 + 222.75 + 2,057.61 = 3,090.36.
 //   Full year: revenue 60,000, expenses 15,000, profit 45,000.
 //     tax 900 + 10,000 x 20% + 10,000 x 26% + 10,000 x 34% + 5,000 x 39%
 //       = 900 + 2,000 + 2,600 + 3,400 + 1,950 = 10,850.
-//     advance 10,850 x 27.5% = 2,983.75. set aside 10,850 + 2,983.75 + 8,230.44 (685.87 x 12) = 22,064.19.
+//     advance 10,850 x 27.5% = 2,983.75.
+//     set aside 10,850 + 2,983.75 + 8,230.44 (685.87 x 12) = 22,064.19.
 describe("get_tax_set_aside", () => {
   let db: TestDb;
   let teardown: () => Promise<void>;

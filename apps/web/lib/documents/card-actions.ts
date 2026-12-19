@@ -29,9 +29,9 @@ const REVIEW_KINDS = [
 ];
 
 /**
- * The one table that decides which buttons a card shows, in the order shown.
- * `several` never links: the flag names only the first of the documents that
- * fit, so a link would be a guess. A review flag without a reason throws.
+ * Decides which buttons a card shows, in the order shown. `several` never
+ * links: the flag names only the first matching document.
+ * A review flag without a reason throws.
  */
 export function cardButtons(card: CardFacts): CardButton[] {
   const kind = card.flagKind;
@@ -53,9 +53,9 @@ export function cardButtons(card: CardFacts): CardButton[] {
 }
 
 /**
- * The facts of a card, built one way for the page and for the server guard so
- * they cannot disagree. `target` is the checked card target; the expense counts
- * as the flag's own only when it is the one the flag names.
+ * Card facts built one way for the page and the server guard. `target` is the
+ * checked card target; the expense counts as the flag's own only when the flag
+ * names it.
  */
 export function cardFactsOf(
   flag: {

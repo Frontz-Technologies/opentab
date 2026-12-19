@@ -24,14 +24,9 @@ import {
   expenseAttachments,
 } from "@opentab/db/schema";
 
-// Cross-org isolation for the duplicate-receipt guard at
-// uploadAndExtractReceipt. The matcher must scope file_hash to the
-// caller's org or it would (a) block Org A from uploading a file Org
-// B already has and (b) leak existence ("This file has already been
-// uploaded" confirms B has that file).
-//
-// expense_attachment has no orgId column — the lookup joins through
-// expense.orgId.
+// file_hash must be scoped to the caller's org: a global match blocks Org A on
+// Org B's file and leaks its existence. expense_attachment has no orgId; the
+// lookup joins through expense.orgId.
 
 const { dbHolder, getSessionMock } = vi.hoisted(() => ({
   dbHolder: {
@@ -187,18 +182,13 @@ describe("uploadAndExtractReceipt duplicate guard — cross-org isolation", () =
     const result = await uploadAndExtractReceipt(makeFormData());
 
     expect(result.success).toBe(false);
-    // Duplicate-receipt branch reports error="duplicate" with the
-    // parent expenseId so the client can offer "open existing expense"
-    // UX. The duplicate-branch object has a `duplicateExpenseId`
-    // property; runtime discriminate on its presence (the union has
-    // two failure shapes — string error vs the dup branch).
+    // error="duplicate" plus duplicateExpenseId lets the client offer "open
+    // existing expense"; discriminate on that property's presence.
     if (!result.success && "duplicateExpenseId" in result) {
       expect(result.error).toBe("duplicate");
       expect(result.duplicateExpenseId).toBeDefined();
-      // The dup is expected to point at the previously-seeded Org B
-      // expense, which the test creates in beforeAll. The id matches
-      // because the JOIN-through-expenses filter already constrained
-      // the result to same-org rows.
+      // Expected to be the Org B expense seeded in beforeAll; the same-org JOIN
+      // already constrains the result.
       const sameOrgExpenses = await dbHolder.current
         .select()
         .from(expenses)

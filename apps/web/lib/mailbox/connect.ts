@@ -16,9 +16,8 @@ export interface ConnectTimeouts {
 const DEFAULT_TOTAL_TIMEOUT_MS = 10 * 60_000;
 const LOGOUT_WAIT_MS = 5_000;
 
-// What an untrusted server can make us buffer. A part is downloaded with a
-// byte limit (25 MB files, about a third more as base64), so the literal cap
-// leaves room for that; the response cap sits above it as imapflow requires.
+// Untrusted server input: the literal cap covers 25 MB files plus base64
+// overhead; the response cap sits above it as imapflow requires.
 const MAX_LINE_BYTES = 1024 * 1024;
 const MAX_LITERAL_BYTES = 64 * 1024 * 1024;
 const MAX_RESPONSE_BYTES = 96 * 1024 * 1024;
@@ -27,11 +26,9 @@ export type WithClientOutcome<T> =
   { kind: "ok"; value: T } | { kind: "error"; code: MailboxErrorCode };
 
 /**
- * Resolves the host once, checks every answer, and connects to that address
- * (not the name) so a second DNS answer cannot swap in a private target.
- * `servername` keeps SNI and the certificate name check on the original name.
- * Certificate verification is never turned off; a server with a private CA
- * is trusted by the operator through `NODE_EXTRA_CA_CERTS`.
+ * Resolves the host once and connects to that address so a later DNS answer
+ * cannot swap in a private target; servername keeps SNI and cert checks.
+ * Verification is never disabled; trust a private CA via NODE_EXTRA_CA_CERTS.
  */
 async function openClient(
   conn: MailboxConnection,
@@ -89,9 +86,9 @@ async function openClient(
 }
 
 /**
- * Opens one connection, runs `fn`, and always closes it. IMAP failures come
- * back as a code; errors thrown by `fn` that are not IMAP failures also map to
- * a code, so nothing from the server or the library leaves this function.
+ * Opens one connection, runs fn, and always closes it. IMAP failures return a
+ * code; other errors from fn map to a code too, so no server or library text
+ * leaves here.
  */
 export async function withMailboxClient<T>(
   conn: MailboxConnection,
@@ -101,10 +98,9 @@ export async function withMailboxClient<T>(
   let client: ImapFlow | undefined;
   let connected = false;
   let expired = false;
-  // The socket timeout only catches silence, and imapflow restarts it with
-  // every byte. A server that sends a byte now and then, one that never ends
-  // the login, or a handler that never returns, is stopped by this deadline,
-  // which starts before anything else and closes the socket when it fires.
+  // The socket timeout only catches silence; imapflow restarts it per byte.
+  // This deadline starts first and closes the socket, stopping a server that
+  // trickles bytes, never ends login, or a handler that never returns.
   let timer: ReturnType<typeof setTimeout> | undefined;
   const deadline = new Promise<WithClientOutcome<T>>((resolve) => {
     timer = setTimeout(() => {

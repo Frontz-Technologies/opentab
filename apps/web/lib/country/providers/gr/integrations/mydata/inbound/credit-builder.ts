@@ -1,6 +1,5 @@
-// Turns one stored issued myDATA credit note (5.1, 5.2, 11.4) into an external
-// credit note: a read-only copy that keeps AADE's number and amounts, with one
-// item per VAT rate. Nothing here submits, numbers, sends or cancels anything.
+// Read-only external copy of an issued myDATA credit note (5.1, 5.2, 11.4).
+// Keeps AADE's number and amounts, one item per VAT rate; never submits.
 
 import { and, eq, inArray } from "drizzle-orm";
 import {
@@ -54,10 +53,9 @@ async function correlatedInvoiceId(
 }
 
 /**
- * Creates the external credit note and links the source row to it. Amounts
- * are the document's own, positive; status is `SENT`. Throws `BuildError` with
- * `currency_not_eur`, `org_currency_not_eur`, `totals_mismatch` (sums differ by
- * over a cent) or `number_conflict` (another note took the number).
+ * Creates the external credit note and links the source row; status SENT.
+ * BuildError: currency_not_eur, org_currency_not_eur, totals_mismatch (sums
+ * differ by over a cent), number_conflict (number taken).
  */
 export async function buildExternalCreditNote(
   orgId: string,

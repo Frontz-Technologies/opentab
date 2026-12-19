@@ -125,9 +125,8 @@ export function AiSettingsForm({
     text: string;
     isError: boolean;
   } | null>(null);
-  // Controlled, because React resets uncontrolled fields after a form action:
-  // a refused save would otherwise empty them and the next save would store
-  // nothing.
+  // Controlled: React resets uncontrolled fields after a form action, so a
+  // refused save would empty them and the next save would store nothing.
   const [chatModel, setChatModel] = useState(initialData.chatModel ?? "");
   const [extractionModel, setExtractionModel] = useState(
     initialData.extractionModel ?? "",

@@ -1,9 +1,8 @@
 import { sentryReady } from "./sentry-ready";
 
 /**
- * Sends pending log lines and issues before exit. Waits at most
- * `timeoutMs + 250` ms, so a down or hanging sink cannot hold up shutdown.
- * Never throws; true when the SDK reports everything sent.
+ * Flushes pending log lines and issues before exit; never throws. Resolves
+ * false after timeoutMs + 250 ms so a hung sink cannot block exit.
  */
 export async function flushRemote(timeoutMs = 2000): Promise<boolean> {
   let timer: ReturnType<typeof setTimeout> | undefined;

@@ -37,9 +37,8 @@ export function AiChatInput() {
   // Until the saved thread is looked up, a message would go to the wrong one.
   const isBusy = isStreaming || Boolean(awaitsApproval) || !ready;
 
-  // A message the server did not take comes back, unless the user already
-  // typed something new.
-  // It is taken once, so reopening the panel does not bring it back.
+  // Restores an unaccepted server message only if the input is still empty.
+  // Taken once, so reopening the panel does not bring it back.
   const [restoredSeen, setRestoredSeen] = useState(0);
   if (restoredText && restoredText.n !== restoredSeen) {
     setRestoredSeen(restoredText.n);

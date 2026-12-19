@@ -1,8 +1,7 @@
 /**
- * The only paths a visitor without a session may reach for the accountant
- * share link. Used by the middleware, so it must stay free of Next imports
- * and Node-only code. Exact patterns, not prefixes: a prefix would also open
- * `/share/package/<anything>` and every route added under it later.
+ * Session-free paths reachable via the accountant share link. Consumed by
+ * middleware, so keep it free of Next and Node-only imports. Exact patterns,
+ * not prefixes: a prefix would also open /share/package/<anything>.
  */
 const TOKEN = "[A-Za-z0-9_-]{43}";
 const SHARE_PATH = new RegExp(
@@ -15,9 +14,8 @@ export function isSharePath(pathname: string): boolean {
 }
 
 /**
- * Headers for every response on a share path (page, redirects, errors).
- * No script runs on the page, so scripts are off; the only form posts to
- * this site; nothing can frame it.
+ * Headers for every response on a share path. No script runs on the page, so
+ * scripts are off; the only form posts to this site; nothing can frame it.
  */
 export const SHARE_HEADERS: Readonly<Record<string, string>> = {
   "Referrer-Policy": "no-referrer",

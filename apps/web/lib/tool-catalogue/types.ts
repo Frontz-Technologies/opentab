@@ -2,9 +2,8 @@ import type { z } from "zod";
 import type { Db } from "@opentab/db";
 
 /**
- * Who is asking and when. Built on the server from the session (or an MCP
- * token) and closed over by the adapters; it is never part of the input a
- * model can send.
+ * Caller identity built server-side from the session or an MCP token; never
+ * part of the input a model can send.
  */
 export type ToolContext = {
   orgId: string;

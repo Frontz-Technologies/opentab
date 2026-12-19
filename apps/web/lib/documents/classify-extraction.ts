@@ -24,9 +24,8 @@ const DAY_MS = 86_400_000;
 const CONTROL = /[\u0000-\u001f\u007f]/;
 
 /**
- * "1 234,5 €" style text to a plain decimal with at most 2 places, or "".
- * More than 2 decimals ("1,234") could mean a thousands separator: it is
- * not guessed, the file stays for the user.
+ * "1 234,5 €" style text to a plain decimal with at most 2 places, or "". More
+ * than 2 decimals ("1,234") may be a thousands separator, not guessed.
  */
 function toAmount(v: string | null): string {
   const plain = (v ?? "").replace(/[€$£¥\s]/g, "").replace(",", ".");
@@ -83,9 +82,8 @@ export interface UsableFields {
 }
 
 /**
- * What can be kept from a reading that is `incomplete`: each part is checked
- * on its own, so a good supplier survives a bad date. Parts that fail the
- * same checks as a complete reading are left out.
+ * Keeps the parts of an incomplete reading that pass the full checks. Each part
+ * is checked alone, so a good supplier survives a bad date.
  */
 export function usableFields(
   data: ExtractedExpenseData,
@@ -111,10 +109,9 @@ export function usableFields(
 }
 
 /**
- * Judges a model's reading of a file. A wrong "not an invoice" must not lose
- * a real invoice, so that verdict needs the reading to be empty or `other`;
- * a half-read file is `incomplete` and stays for the user. Text from the
- * model is untrusted: anything with control characters is not accepted.
+ * A wrong "not an invoice" verdict must not lose a real invoice. It needs an
+ * empty or `other` reading; a half-read file is `incomplete` and stays for the
+ * user. Control characters are rejected.
  */
 export function classifyExtraction(
   data: ExtractedExpenseData,

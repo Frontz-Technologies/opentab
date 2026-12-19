@@ -4,11 +4,9 @@ import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
 /**
- * The worker runs from source (`tsx worker.ts`) inside the Docker images and
- * the images copy only some folders. A file the worker imports that no COPY
- * line brings in kills the worker at runtime ("Cannot find module"). This
- * walks the worker's import graph and checks every file under apps/web
- * against the COPY lines of each image stage that runs the worker.
+ * The worker runs from source (tsx worker.ts) in the Docker images, which COPY
+ * only some folders; a missing import fails at runtime. This checks every
+ * apps/web file against each image stage's COPY lines.
  */
 
 const webDir = resolve(__dirname, "..");

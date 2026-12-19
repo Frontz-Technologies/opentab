@@ -136,13 +136,10 @@ export async function getMailboxAccountView(
 }
 
 /**
- * Creates or updates the org's one mailbox. `enabled` only applies to a new
- * mailbox: pausing and resuming has its own action, so a form loaded before a
- * pause cannot undo it.
- *
- * A blank password keeps the stored one only when host, port, security and
- * user name are all unchanged; otherwise the password is required again, so a
- * stored password can never be sent to a different server.
+ * Creates or updates the org's single mailbox account. `enabled` only applies
+ * to a new mailbox; pause/resume are separate. A blank password keeps the
+ * stored one only when host, port, security and user name are unchanged, so a stored
+ * password never reaches a different server.
  */
 export async function saveMailboxAccount(
   orgId: string,

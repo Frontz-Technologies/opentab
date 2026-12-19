@@ -12,11 +12,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const STALE_BUILD_MINUTES = 30;
 
 /**
- * Marks this org's `building` rows for the month that are older than
- * `STALE_BUILD_MINUTES` as failed, so a lost job cannot block the month
- * for good. Age is judged by the database clock, the same one that wrote
- * `created_at`. A late job of such a row cannot bring it back: its final
- * update only touches rows that are still `building`.
+ * Stale building rows are failed so a lost job cannot block the month. Age uses
+ * the database clock; a late job cannot revive one.
  */
 async function failStaleBuilds(orgId: string, period: string): Promise<void> {
   await db
@@ -33,10 +30,9 @@ async function failStaleBuilds(orgId: string, period: string): Promise<void> {
 }
 
 /**
- * Inserts a `building` row for the month. When one already exists the unique
- * index on building rows rejects the insert, and that row is returned with
- * `created: false`, so a double click starts no second build. A stale
- * building row is given up first.
+ * Inserts a building row for the month; a duplicate insert hits the unique
+ * index and returns the existing row with created: false, so a double click
+ * starts no second build. A stale building row is given up first.
  */
 export async function createBuildingPackage(
   orgId: string,
@@ -88,9 +84,8 @@ export async function listPackages(
 }
 
 /**
- * The package to download: only a ready, unexpired package of this org.
- * Returns null for an unknown id, a malformed id, another org's package
- * and a package that is not ready.
+ * Returns the package to download: a ready, unexpired package of this org. Null
+ * for an unknown, malformed, foreign, or not-ready package.
  */
 export async function getPackageForDownload(
   orgId: string,

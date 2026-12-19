@@ -31,9 +31,8 @@ export function createAiProvider(
 }
 
 /**
- * Model for the chat route. With `OPENTAB_E2E_MOCK_MODEL=1` it is the scripted
- * mock. The mock loads by dynamic import so it, and `ai/test`, stay out of the
- * production bundle unless the switch is on.
+ * Chat model factory. OPENTAB_E2E_MOCK_MODEL=1 dynamically imports the mock so
+ * it and ai/test stay out of the production bundle.
  */
 export async function createChatModel(
   apiKey: string,
@@ -50,10 +49,9 @@ export async function createChatModel(
 }
 
 /**
- * Makes the SDK send the chat's earlier replies in full. On the default
- * provider it would send them as `item_reference` ids, which a stateless
- * gateway cannot resolve, so the model would lose its own replies. A custom
- * base URL uses the chat-completions model, which has no references.
+ * Sends earlier replies in full: the default provider uses item_reference ids,
+ * which a stateless gateway cannot resolve, so the model loses its own replies.
+ * A custom base URL uses chat-completions, which has no references.
  */
 export function chatProviderOptions(baseUrl?: string) {
   return baseUrl ? undefined : { openai: { store: false } };

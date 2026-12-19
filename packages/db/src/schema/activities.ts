@@ -10,15 +10,9 @@ import {
 import { organisations } from "./organisations";
 import { users } from "./users";
 
-// Polymorphic audit log. One row per state-changing event on any
-// entity. v1 writers cover the 7 invoice Server Actions + the 3
-// myDATA lifecycle transitions; the table accepts any entity_type
-// from day 1 so future quote / expense / payment audits land without
-// a migration.
-//
-// `entityId` has no FK constraint because the target table varies by
-// `entityType`. Orphans on parent delete are cleaned up at the
-// application layer in the parent's deleteX action.
+// Polymorphic audit log: one row per state-changing event on any entity.
+// entityId has no FK because the target table varies by entityType; orphans are
+// removed in the parent's deleteX action.
 export const activities = pgTable(
   "activities",
   {

@@ -1,10 +1,8 @@
 /**
- * Greek capitals folded to Latin so `ΤΠΥ 12` (Greek letters) and `TPY 12`
- * (Latin letters) match. One table covers both ways people type a series:
- * look-alikes (Τ looks like T, Ρ like P) and transliterations (Π is P,
- * Σ is S). Where a letter has both readings the look-alike wins, so the
- * result is stable. A false match between two different series is harmless:
- * `decide.ts` also requires the same tax ID and total before it links.
+ * Folds Greek capitals to Latin so `ΤΠΥ 12` (Greek) and `TPY 12` (Latin) match,
+ * for look-alikes (Τ is T) and transliterations (Π is P). Look-alike wins where
+ * both apply. A false match is harmless: decide.ts also checks tax ID and
+ * total.
  */
 const GREEK_TO_LATIN: Record<string, string> = {
   Α: "A",
@@ -39,14 +37,8 @@ const GREEK_LETTERS = new RegExp(
 );
 
 /**
- * Normalises a document number for matching: trim, drop accents, uppercase,
- * fold Greek capitals to Latin, strip leading zeros from every digit run,
- * then drop spaces, dashes, slashes and dots. `TPY 0012`, `TPY12` and
- * `ΤΠΥ 12` normalise equal. A number made only of zeros or separators
- * returns `""`, which callers must treat as "no number".
- *
- * Zeros are stripped before separators are removed so `A-001/0002` becomes
- * `A12`, not `A10002`.
+ * Normalises a document number for matching; "" means no number. Strip zeros
+ * before separators: A-001/0002 becomes A12, not A10002.
  */
 export function normalizeDocumentNumber(raw: string): string {
   return raw
@@ -60,9 +52,9 @@ export function normalizeDocumentNumber(raw: string): string {
 }
 
 /**
- * Tax ID prefixes that mean "this organisation's own country". Greece writes
- * `EL` on VAT numbers but `GR` is common, so both count. Empty when the
- * country is unknown: nothing is stripped then.
+ * Tax ID prefixes that mean this org's own country. Greece writes EL on VAT
+ * numbers but GR is common, so both count. Empty when the country is unknown:
+ * nothing is stripped.
  */
 export function ownTaxIdPrefixes(
   countryCode: string | null | undefined,
@@ -73,11 +65,10 @@ export function ownTaxIdPrefixes(
 }
 
 /**
- * Uppercase a tax ID, drop everything but letters and digits, and drop the
- * organisation's own country prefix, so for a Greek organisation
- * `EL 123456789`, `GR123456789` and `123456789` are equal. A bare number is
- * domestic. A foreign prefix stays, so `DE123456789` never equals
- * `123456789`. `tax-id-sql.ts` applies the same steps in SQL; keep the two in step.
+ * Uppercases a tax ID, keeps only letters and digits, and drops the org's own
+ * country prefix: for a Greek org EL 123456789, GR123456789 and 123456789 are
+ * equal. A foreign prefix stays, so DE123456789 never equals 123456789.
+ * tax-id-sql.ts applies the same steps in SQL; keep the two in step.
  */
 export function normalizeTaxId(
   raw: string,

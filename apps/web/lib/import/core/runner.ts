@@ -18,9 +18,8 @@ export interface RunImportArgs<T extends Record<string, unknown>> {
   descriptor: ImporterDescriptor<T>;
   rows: RowResult<T>[];
   skippedByUser: Set<number>;
-  // Drizzle table for the entity. Engine appends importIdempotencyKey
-  // and applies ON CONFLICT DO NOTHING against the partial unique
-  // (org_id, import_idempotency_key) WHERE import_idempotency_key IS NOT NULL.
+  // Engine appends importIdempotencyKey and applies ON CONFLICT DO NOTHING to
+  // partial unique (org_id, import_idempotency_key) WHERE it IS NOT NULL
   table: PgTable;
   // Builds the column-shape insert payload for one row. Engine adds
   // importIdempotencyKey on top automatically.
@@ -31,9 +30,8 @@ export interface RunImportArgs<T extends Record<string, unknown>> {
   // The parsed CSV rows (row n is at index n - 2), so a refused row keeps
   // its values in the error CSV and the user can fix it and re-upload.
   fileRows?: Record<string, string>[];
-  // Gives each row that lands its own number from a sequence, in row order.
-  // Rows skipped as already imported take none. Runs in the same transaction
-  // as the insert, so a refused batch gives its numbers back.
+  // Assigns sequence numbers in row order; rows skipped as already imported
+  // take none. Runs in the same transaction, so a refused batch returns them.
   numbering?: {
     column: string;
     next(
@@ -50,9 +48,8 @@ export interface RunImportResult extends ImportRunResult {
   refusedKeys: string[];
 }
 
-// Logs only the pg error code, constraint and column: the message and
-// `detail` hold row values. Drizzle can wrap the pg error in `cause`, and
-// postgres-js names the fields `constraint_name` and `column_name`.
+// Logs only code, constraint and column: message and detail hold row values.
+// Drizzle can wrap the pg error in cause; postgres-js names *_name fields.
 function describeDbError(err: unknown): {
   code?: string;
   constraint?: string;
@@ -75,9 +72,8 @@ function describeDbError(err: unknown): {
   };
 }
 
-// SQLSTATE class 22 (data exception) and 23 (constraint violation) mean
-// the row is bad. Anything else (lost connection, timeout, no code) is
-// not the row's fault: it must throw so the temp CSV stays for a retry.
+// SQLSTATE 22 (data exception) and 23 (constraint violation) mean a bad row;
+// anything else must throw so the temp CSV stays for a retry.
 export function isRowError(err: unknown): boolean {
   const code = describeDbError(err).code;
   return typeof code === "string" && /^2[23]/.test(code);
@@ -85,10 +81,9 @@ export function isRowError(err: unknown): boolean {
 
 type Insertable = { row: unknown; idempotencyKey: string; rowNumber: number };
 
-// Rows of one document share a key. They are saved in one statement, so a
-// refused row means no header and no lines for the whole document. Returns
-// how many rows the insert returned (a document's extra rows dedupe to 0),
-// or null when the database refused it. Other errors throw.
+// Document rows share a key and insert in one statement: a refused row refuses
+// the whole document. Returns how many rows the insert returned, or null when
+// the database refused; other errors throw.
 async function insertGroupOrNull(
   insertRows: (vals: Record<string, unknown>[]) => Promise<unknown[]>,
   values: Record<string, unknown>[],
@@ -153,12 +148,8 @@ async function retryByDocument(
   return out;
 }
 
-// Returns the function that inserts one batch and gives back the rows that
-// landed. A row that hits the idempotency key (or any unique rule) is skipped,
-// so the returned rows tell the caller the dedup count. With `numbering`,
-// numbers go only to rows that landed: the insert runs with a unique
-// placeholder, then exactly as many numbers as rows came back are taken and
-// set, in row order. A re-import or a repeated row takes none.
+// Rows skipped by the idempotency key or any unique rule are absent from the
+// result; with numbering, numbers go only to landed rows, in row order.
 function makeInserter(
   args: RunImportArgs<any>,
   db: DbInstance,
@@ -259,9 +250,8 @@ export async function runImport<T extends Record<string, unknown>>(
       skippedDup += values.length - inserted.length;
     } catch (err) {
       if (!isRowError(err)) throw err;
-      // A failed statement saves nothing, so retry the batch one document
-      // at a time: a refused document goes to the error CSV, the rest land.
-      // Reruns are safe: the idempotency key skips saved rows.
+      // A failed statement saves nothing, so retry per document: a refused one
+      // goes to the error CSV, the rest land. Reruns skip saved rows.
       log.warn("import batch refused, retrying by document", {
         orgId,
         rows: batch.length,
@@ -303,14 +293,8 @@ export async function runImport<T extends Record<string, unknown>>(
   };
 }
 
-// CSV-injection guard (OWASP) — same shape as lib/activities/csv.ts.
-// Excel / Numbers / Sheets interpret a field whose first character is
-// one of `= + - @ \t \r` as a formula on import (e.g.
-// `=cmd|/c calc!A0`). Error CSV cells echo the user's own input
-// straight back, so a hostile or accidentally-malformed value would
-// otherwise execute on open. Prefix such fields with a single
-// apostrophe — the apostrophe is consumed by the spreadsheet parser
-// as a string-literal marker and doesn't appear in the rendered cell.
+// Prefix fields starting with = + - @ tab CR with an apostrophe so spreadsheets
+// do not run them as formulas; the parser consumes the apostrophe.
 function csvEscape(s: string): string {
   let v = s;
   if (v.length > 0 && /^[=+\-@\t\r]/.test(v)) {

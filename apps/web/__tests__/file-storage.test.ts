@@ -2,10 +2,6 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 const TEST_ORG = "test-org-fs";
 
-// ---------------------------------------------------------------------------
-// Local filesystem mode tests (no S3_ENDPOINT)
-// ---------------------------------------------------------------------------
-
 describe("file-storage (local filesystem mode)", () => {
   beforeEach(() => {
     vi.stubEnv("S3_ENDPOINT", "");
@@ -34,10 +30,6 @@ describe("file-storage (local filesystem mode)", () => {
     expect(result).toBeNull();
   });
 });
-
-// ---------------------------------------------------------------------------
-// S3 mode tests (S3_ENDPOINT set)
-// ---------------------------------------------------------------------------
 
 describe("file-storage (S3 mode)", () => {
   const mockSend = vi.fn();
@@ -121,11 +113,8 @@ describe("file-storage (S3 mode)", () => {
   });
 
   it("deleteTempFile is idempotent on missing keys (NoSuchKey)", async () => {
-    // Shape matches AWS SDK v3 thrown errors: structured `name` field
-    // rather than a message-string regex. The earlier "swallow if message
-    // matches /NoSuchKey/" path was dropped because it produced false
-    // positives on unrelated errors whose messages happen to contain
-    // "NotFound" or "NoSuchKey".
+    // Match AWS SDK v3 errors by `name`; message matching false-positives on
+    // unrelated errors containing "NotFound" or "NoSuchKey".
     const sdkErr = Object.assign(
       new Error("The specified key does not exist."),
       {

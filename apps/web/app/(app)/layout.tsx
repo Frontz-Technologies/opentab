@@ -27,9 +27,8 @@ export default async function AppLayout({
   const cookieStore = await cookies();
   const sidebarOpen = cookieStore.get("sidebar_state")?.value === "true";
 
-  // Number format is presentation-only — a transient DB blip should never
-  // crash the whole authenticated app shell. Mirrors the locale fallback
-  // shape in apps/web/i18n/request.ts:37-41.
+  // A transient DB blip must not crash the app shell, so number format falls
+  // back to "eu".
   let numberFormat = "eu";
   try {
     const prefRows = await db
@@ -68,9 +67,8 @@ export default async function AppLayout({
           />
           <SidebarInset
             className={
-              // Bottom padding clears the mobile nav, and the AI button when
-              // it is shown. Tokens: --mobile-content-clearance and
-              // --ai-fab-clearance in globals.css.
+              // Bottom padding clears the mobile nav, plus the AI button when
+              // chat is enabled. Tokens live in globals.css.
               isFeatureEnabled("chat")
                 ? "min-h-screen min-w-0 pb-(--ai-fab-clearance) md:pb-0"
                 : "min-h-screen min-w-0 pb-(--mobile-content-clearance) md:pb-0"

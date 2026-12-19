@@ -49,9 +49,8 @@ export function expenseVersion(row: { updatedAt: Date }): string {
 }
 
 /**
- * Exchange rate for the expense after a save. The saved rate stays unless the
- * currency or the date changed, so reports of past months do not move on an
- * unrelated edit. Returns null when a new rate is needed and cannot be had.
+ * Keeps the saved rate unless currency or date changed, so past reports hold.
+ * Returns null when a new rate is needed but unavailable.
  */
 async function nextRate(
   existing: { currencyCode: string; expenseDate: string; exchangeRate: string },
@@ -82,9 +81,9 @@ async function nextRate(
 }
 
 /**
- * Reads and validates the form. Failures are ready to return. An empty line
- * list passes here; the transaction accepts it only for an expense that has
- * no lines stored.
+ * Reads and validates the form; failures are ready to return. An empty line
+ * list passes; the transaction accepts it only when the expense has no stored
+ * lines.
  */
 function parseForm(formData: FormData) {
   let rawItems: unknown;
@@ -132,9 +131,8 @@ function parseForm(formData: FormData) {
 type Parsed = Extract<ReturnType<typeof parseForm>, { ok: true }>["data"];
 
 /**
- * Writes the header and, when `amounts` is set, replaces all lines. Without
- * `amounts` the saved amounts, tax mode and lines stay as they are. Runs inside
- * the locked transaction.
+ * Writes the header and, when amounts is set, replaces all lines; without it
+ * saved amounts, tax mode and lines stay. Runs inside the locked transaction.
  */
 async function writeExpense(
   tx: ExpenseTx,
@@ -219,12 +217,10 @@ const toCents = (amount: string) => Math.round(Number(amount) * 100);
 const fromCents = (cents: number) => (cents / 100).toFixed(2);
 
 /**
- * Amounts of every sent line, and the header totals. A line with the same
- * quantity, price and rate as the stored line it names by id (under the same
- * tax mode) keeps its stored amounts: they may not recompute exactly (for
- * example after they were set to a received document's total). Only the other
- * lines are recomputed. When the same stored lines are all sent unchanged
- * (in any order), the stored header stays too.
+ * Lines matching stored quantity, price and rate, under the same tax mode, keep
+ * their stored amounts: they may not recompute exactly, e.g. set to a received
+ * document's total. Header stays when all stored lines are sent unchanged, in
+ * any order.
  */
 function resolveAmounts(
   sent: Parsed["items"],
@@ -270,11 +266,9 @@ function resolveAmounts(
 }
 
 /**
- * Saves an edited expense in one transaction: header, then all lines. The
- * caller has checked the role. Nothing is saved unless everything is.
- *
- * Kept as they are: `expense_number`, `source`, `recurring_expense_id`,
- * `file_hash`, `import_idempotency_key` and the attachments.
+ * Saves an edited expense in one transaction: header, then all lines. Caller
+ * has checked the role. Leaves expense_number, source, recurring_expense_id,
+ * file_hash, import_idempotency_key and attachments unchanged.
  */
 export async function runUpdateExpense(
   org: { id: string; defaultCurrency: string },

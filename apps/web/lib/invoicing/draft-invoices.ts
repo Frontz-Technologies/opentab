@@ -87,11 +87,8 @@ export async function createDraftInvoice(
     throw new Error("Contact not found");
   }
 
-  // Validate every line-item productId belongs to the org. The Zod
-  // schema accepts any UUID for productId; without this batch check
-  // a cross-org id would either trip the FK constraint (opaque) or
-  // silently link the line to another org's product. Mirror of the
-  // updateInvoice guard.
+  // Zod accepts any UUID for productId; this batch check stops a cross-org id
+  // from tripping the FK or linking to another org's product.
   const productIds = data.items
     .map((i) => i.productId)
     .filter((id): id is string => !!id);
@@ -115,11 +112,8 @@ export async function createDraftInvoice(
   const resolvedCurrency =
     data.currencyCode || contact.defaultCurrency || "EUR";
 
-  // Snapshot the FX rate at save time so historical reports stay
-  // stable even if ECB later revises a published rate. When the
-  // invoice currency matches the org default currency, getFxRate's
-  // identity branch returns 1 — kept explicit so the fallthrough is
-  // obvious to future readers.
+  // Snapshot the FX rate at save time so historical reports stay stable if ECB
+  // revises a published rate.
   const [org] = await db
     .select({ defaultCurrency: organisations.defaultCurrency })
     .from(organisations)

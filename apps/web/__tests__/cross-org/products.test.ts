@@ -11,12 +11,8 @@ import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import { organisations, products } from "@opentab/db/schema";
 
-// Cross-org isolation for the products table. All read/write call
-// sites against `product` pair `eq(products.id, …)` AND
-// `eq(products.orgId, session.org.id)` on their WHERE. These tests
-// freeze that contract for `updateProduct` and `deleteProduct` so a
-// future regression that drops the orgId clause would surface here,
-// not in production.
+// Freezes the orgId scoping contract for updateProduct and deleteProduct: WHERE
+// must pair eq(products.id, …) with eq(products.orgId, session.org.id).
 
 const { dbHolder, getSessionMock } = vi.hoisted(() => ({
   dbHolder: {
@@ -121,9 +117,8 @@ describe("products actions — cross-org isolation", () => {
     fd.set("active", "false");
 
     const result = await updateProduct(orgBProduct.id, fd);
-    // The action returns success=true for the no-op (UPDATE matched
-    // zero rows because the orgId clause filtered Org B's row out).
-    // What matters is the row in DB stayed untouched.
+    // Org B's row is filtered out, so UPDATE matches zero rows and the action
+    // still reports success; the row itself must stay untouched.
     expect(result.success).toBe(true);
 
     const [row] = await dbHolder.current

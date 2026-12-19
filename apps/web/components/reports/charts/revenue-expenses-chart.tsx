@@ -19,10 +19,6 @@ interface DataPoint {
   expenses: number;
 }
 
-// Renders "2026-01-15" / "2026-01" as a short month label in the user's
-// active locale — "Jan" for en, "Ιαν" for el, "ene" for es — via
-// Intl.DateTimeFormat. Day suffix preserved when the bucket is a full
-// date ("Jan 15"). Falls back to the raw bucket string if parse fails.
 function formatBucketLabel(bucket: string, locale: string): string {
   const parts = bucket.split("-");
   const year = parseInt(parts[0], 10);

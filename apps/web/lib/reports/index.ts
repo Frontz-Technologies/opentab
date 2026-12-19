@@ -1,9 +1,6 @@
 /**
- * Reports public surface for other lib modules. Pages and actions inside
- * `app/` still import the query files directly.
- *
- * `basis.ts` says what the revenue and unpaid-invoice queries count. Read it
- * (never copy the numbers) when you describe a figure to a user or a model.
+ * Reports public surface for lib modules; app/ imports query files directly.
+ * Read basis.ts before describing a figure: it defines what queries count.
  */
 export {
   getRevenue,

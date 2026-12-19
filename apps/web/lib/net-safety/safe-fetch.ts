@@ -31,25 +31,21 @@ export interface SafeFetchOptions {
   /** Caller abort signal. Aborting rejects with the signal's own error. */
   signal?: AbortSignal;
   /**
-   * Opt-in for self-hosted deployments: allows `http:` and private and
-   * loopback addresses. Link-local addresses (and cloud metadata endpoints)
-   * stay blocked. The caller must take this from deployment config, never
-   * from user input.
+   * Self-hosted opt-in: allows http and private/loopback addresses; link-local
+   * and cloud metadata stay blocked. Set from deployment config, never user
+   * input.
    */
   allowPrivate?: boolean;
   /**
-   * Ports a URL may use (a URL with no port counts as 80 for http and 443 for https). Checked on the
-   * first URL and on every redirect hop, before any DNS lookup or connection.
-   * Not set: any port is allowed.
+   * Allowed ports; no port counts as 80 (http) or 443 (https). Checked on the
+   * first URL and each redirect hop, before DNS lookup or connect. Unset: any.
    */
   allowedPorts?: readonly number[];
   /**
-   * Honour the operator's `OUTBOUND_ALLOWED_HOSTS` list: a URL whose exact
-   * `host:port` is listed may use http and private or loopback addresses.
-   * Set it only for a URL taken from deployment config, never for one that
-   * comes from a user, a mail or a provider. Metadata and link-local
-   * addresses stay blocked. A redirect into a listed host gets no allowlist rights unless
-   * the previous hop was listed too.
+   * Allow http and private/loopback for exact host:port in
+   * OUTBOUND_ALLOWED_HOSTS; metadata and link-local stay blocked. Set from
+   * deployment config only, never user, mail or provider input. A redirect into
+   * a listed host needs the previous hop listed too.
    */
   allowListedHosts?: boolean;
 }
@@ -178,9 +174,9 @@ function requestOnce(
   });
 }
 
-// Errors that mean no connection was made, so the next address may be tried.
-// Timeouts after connecting and aborts are not in this list. An address that
-// never answers uses the whole deadline on purpose; no later one is tried.
+// Connect failures only: no connection was made, so try the next address.
+// Timeouts after connecting and aborts are excluded; a silent address uses the
+// whole deadline, so no later address is tried.
 const CONNECT_FAILURE_CODES = new Set([
   "ECONNREFUSED",
   "EHOSTUNREACH",
@@ -419,11 +415,9 @@ function clampRedirects(requested: number | undefined): number {
 }
 
 /**
- * HTTPS-only fetch for URLs that come from outside the app. Every hop
- * (the first request and each redirect) is checked: https scheme, no URL
- * credentials, and every DNS answer must be a public address. The socket
- * connects to the validated address, so a later DNS change cannot swap it.
- * `maxRedirects: 0` refuses redirects.
+ * HTTPS-only fetch for URLs from outside the app. Each hop is checked: https
+ * scheme, no URL credentials, and public DNS answers only. The socket connects
+ * to the validated address, so DNS cannot swap it later.
  */
 export async function safeFetch(
   url: string,
@@ -465,10 +459,9 @@ export async function safeFetch(
 }
 
 /**
- * Same checks as `safeFetch`, but returns the response as an unread stream
- * with no size cap and no total-time cap, for long or streamed responses
- * such as model output. `timeoutMs` only bounds the wait for the response
- * head; after that the caller's `signal` is the way to cancel.
+ * Like safeFetch, but returns an unread stream with no size or time cap, for
+ * long responses such as model output. timeoutMs bounds only the wait for the
+ * response head; after that, cancel with the caller's signal.
  */
 export async function safeFetchStream(
   url: string,

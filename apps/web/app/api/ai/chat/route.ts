@@ -23,9 +23,9 @@ const log = createLogger("ai-chat");
 const generateMessageId = createIdGenerator({ prefix: "msg", size: 16 });
 
 /**
- * The SDK signs each approval request with this secret and checks the
- * signature when the approval comes back. The history is stored on our side
- * (`prepareTurn`); the signature is a second guard on an approved tool part.
+ * Signs tool approval requests and verifies the signature on return. History is
+ * stored server-side (prepareTurn); the signature is a second guard on an
+ * approved tool part.
  */
 function getToolApprovalSecret(): string {
   const authSecret = process.env.BETTER_AUTH_SECRET;
@@ -57,10 +57,8 @@ export async function POST(req: Request): Promise<Response> {
 
   const orgId = session.org.id;
 
-  // Master "Enable AI assistant" toggle gate — mirrors the extraction
-  // surface's `isReceiptExtractionEnabled` check so unchecking the
-  // toggle disables chat too. Env API key bypasses (deployment-level
-  // config wins).
+  // Master AI chat toggle, mirroring isReceiptExtractionEnabled; an env API key
+  // bypasses it.
   if (!(await isAiChatEnabled(orgId))) {
     log.warn("AI chat request while disabled", { orgId });
     return new Response("AI not configured", { status: 400 });
@@ -147,9 +145,8 @@ export async function POST(req: Request): Promise<Response> {
     tools,
     stopWhen: isStepCount(5),
     providerOptions: chatProviderOptions(settings.baseUrl),
-    // A client disconnect cancels the upstream call, except when this turn
-    // answers an approval: the approved tool must finish and its result be
-    // saved, or the thread would not know the draft was made.
+    // Client disconnect cancels the upstream call, except when answering an
+    // approval: the tool must finish and save its result.
     abortSignal: runsApprovedTool ? undefined : req.signal,
     toolApproval: {
       createDraftExpense: "user-approval",
@@ -184,9 +181,8 @@ export async function POST(req: Request): Promise<Response> {
       return AI_STREAM_FAILURE_TEXT;
     },
   });
-  // The server reads its own copy to the end, so the saved thread gets the
-  // reply even when the browser stops reading. A disconnect still cancels the
-  // model call (see `abortSignal`); what was streamed by then is saved.
+  // Server reads its own copy to the end, so the saved thread keeps the reply
+  // even if the browser stops reading.
   const [toBrowser, toServer] = uiStream.tee();
   void toServer.pipeTo(new WritableStream()).catch(() => undefined);
 

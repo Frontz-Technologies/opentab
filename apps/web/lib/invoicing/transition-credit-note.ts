@@ -8,10 +8,9 @@ import {
 import { assignDocumentNumber } from "./assign-document-number";
 
 /**
- * Publishes a draft, or sends a draft or published credit note, in one
- * transaction. Locks the invoice and credit note and checks the cap first.
- * The status UPDATE only matches a row still in a source status.
- * Returns the refusal, or null when done.
+ * Publishes a draft, or sends a draft/published credit note, atomically. Locks
+ * invoice and credit note, checks the cap, then updates only rows still in a
+ * source status. Returns the refusal, or null when done.
  */
 export async function transitionCreditNote(
   db: Db,

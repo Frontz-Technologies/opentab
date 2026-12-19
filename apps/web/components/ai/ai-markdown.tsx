@@ -8,9 +8,8 @@ type AiMarkdownProps = {
 };
 
 /**
- * Model output is untrusted. Images are dropped (the browser would fetch
- * them), raw HTML is skipped, and links render as plain text with the URL
- * shown, so nothing in the answer can be clicked or loaded.
+ * Model output is untrusted: images and raw HTML are dropped so the browser
+ * never fetches them, and links render as plain text.
  */
 export function AiMarkdown({ content }: AiMarkdownProps) {
   return (

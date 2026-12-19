@@ -57,9 +57,7 @@ export function RevenueByClientBar({
   const numberFormat = useNumberFormat();
   if (!data.length) return null;
   const height = Math.max(200, data.length * 40);
-  // Chart + legend row below — mirrors the ExpenseCategoryDonut layout
-  // so the two dashboard cards line up visually rather than leaving
-  // empty space under this one.
+  // Mirrors ExpenseCategoryDonut so the two dashboard cards line up.
   return (
     <div>
       <ResponsiveContainer width="100%" height={height}>

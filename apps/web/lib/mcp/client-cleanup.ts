@@ -10,11 +10,8 @@ const BATCH = 500;
 const PAGE = 1000;
 
 /**
- * The library stores a client the moment its document is read, which happens
- * before anyone signs in. So anyone can make it store rows. This removes the
- * ones that were last touched over a day ago and that nobody ever consented
- * to or holds a token for. A client with a consent or a token is never
- * removed here.
+ * Stored on document read, before sign-in, so anyone can create rows. Delete
+ * clients idle over a day with no consent and no token.
  */
 export async function deleteIdleClients(
   adapter: Adapter,

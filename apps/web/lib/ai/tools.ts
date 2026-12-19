@@ -23,9 +23,8 @@ function wrapCountryTool(tool: AiTool, orgId: string) {
 }
 
 /**
- * The chat's tools: the read-only catalogue (the same code the report pages
- * use), the draft tools for roles that may write, and the country tools. The
- * catalogue comes last, so no other tool can replace one of its names.
+ * Chat tools: read-only catalogue, draft tools for roles that may write, and
+ * country tools. The catalogue comes last so nothing can shadow its names.
  */
 export function createTools(
   ctx: ToolContext,

@@ -22,9 +22,8 @@ export const invoiceSequences = pgTable(
     nextNumber: integer("next_number").notNull().default(1),
     digitCount: integer("digit_count").notNull().default(4),
     includeYear: boolean("include_year").notNull().default(false),
-    // Optional placeholder template. When set, overrides
-    // prefix/digitCount/includeYear in the renderer. Null → simple-
-    // mode formatting.
+    // Optional template; when set it overrides prefix, digitCount and
+    // includeYear. Null falls back to simple-mode formatting.
     pattern: text("pattern"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
   },

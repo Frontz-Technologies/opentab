@@ -193,9 +193,8 @@ function buildInsertForEntity(entityKey: string, orgId: string) {
       return (row: Record<string, unknown>) => ({
         orgId,
         contactId: row.__contactId,
-        // Empty-number rows import as DRAFT — opentab assigns the
-        // number on first publish via the deferred-numbering pattern.
-        // Numbered rows import as SENT.
+        // Empty-number rows import as DRAFT; numbered rows as SENT. opentab
+        // assigns the number on first publish.
         status: row.invoiceNumber ? 2 : 1,
         invoiceNumber: row.invoiceNumber ?? null,
         issueDate: row.issueDate,
@@ -272,20 +271,15 @@ async function resolveCommitRows(
   contactRefusedText: string,
 ): Promise<CommitRows> {
   let resolved = settled;
-  // Invoice + credit-note rows need a real contactId (notNull at DB
-  // level). Pre-resolve via a single batch lookup over distinct
-  // contactNames; rows whose contact isn't found get demoted to
-  // "blocked" so the batch insert doesn't trip the FK. For credit
-  // notes we ALSO opportunistically link parent invoices by number
-  // (link-only, never auto-create the parent).
+  // contactId is notNull, so resolve names in one batch lookup; unresolved rows
+  // become "blocked" to avoid an FK failure. Credit notes link a parent invoice
+  // by number, never create it.
   if (args.entityKey === "invoices" || args.entityKey === "credit-notes") {
     // Rates first, so a document without a rate creates no contact.
     resolved = settle(
       await resolveRates(orgId, resolved, fileRows, "issueDate", noRateText),
     );
-    // autoCreateToggles.contact defaults to true — most imports want
-    // the auto-create-on-the-fly behaviour. Set to false in the
-    // wizard for strict mode.
+    // Defaults to true; the wizard sets false for strict mode.
     const autoCreateContact = args.autoCreateToggles.contact !== false;
     resolved = settle(
       await resolveInvoiceContactIds(
@@ -332,10 +326,8 @@ export async function commitImport(args: CommitArgs) {
   try {
     buffer = await getImportTempFile(storageKey);
   } catch (err) {
-    // Narrow to "file is genuinely missing" — TTL sweep, abandoned
-    // wizard, idempotent double-commit. Anything else (S3 5xx, IAM
-    // denial, network blip, malformed key) propagates as a 500 so it
-    // surfaces in logs instead of being mislabelled as session expiry.
+    // Only a genuinely missing file counts as expired; S3 5xx, IAM, network and
+    // malformed-key errors propagate as 500.
     if (!isMissingFileError(err)) throw err;
     return {
       created: 0,
@@ -375,11 +367,9 @@ export async function commitImport(args: CommitArgs) {
     amountMessages(t),
   );
 
-  // A numbered invoice or credit note is imported whole or not at all, and a
-  // row the user unticked is never imported. Settle after every step that can
-  // block a row, so a document refused before the contact step makes no stub
-  // contact and no lines. A document the database refuses later keeps the
-  // stub contact made for it.
+  // A numbered invoice or credit note imports whole or not at all. Settle after
+  // every step that can block a row, so a refused document leaves no stub
+  // contact or lines; a later DB refusal keeps the stub.
   const settle = buildSettle(args, parsed.rows, t);
   const settled = settle(validated);
   const unticked = validated.length - settled.length;
@@ -438,11 +428,8 @@ export async function commitImport(args: CommitArgs) {
   });
 
   revalidatePath(`/${args.entityKey}`);
-  // Delete only on the success path — if anything above this point
-  // throws (line-item insert failure, recordActivity outage), the
-  // raw CSV stays in storage so the user can retry. The TTL sweep
-  // (cleanup-temp-files, 24h) catches files left behind by exceptions
-  // that the user never retries.
+  // Delete only on success so a thrown error leaves the CSV for retry; the 24h
+  // TTL sweep catches files the user never retries.
   await deleteTempFile(storageKey);
   return { success: true, ...result };
 }
@@ -464,19 +451,13 @@ async function addDocumentLines(
   );
 }
 
-// Idempotent cleanup of an in-flight import's temp CSV. Called by
-// the wizard's React useEffect cleanup when the user navigates away
-// without committing. The beacon-on-beforeunload counterpart lives
-// at /api/import/cleanup (Server Actions can't accept the beacon
-// POST shape). No role-guard — the key shape pins the operation to
-// the caller's own org prefix, so the worst-case impact is a user
-// re-cleaning their own already-cleaned-up file.
+// Idempotently deletes an in-flight import's temp CSV when the user leaves.
+// beforeunload uses /api/import/cleanup: Server Actions can't take beacons.
 export async function cleanupImport(args: { importId: string }) {
   const session = await getSession();
   if (!session) return { ok: false };
-  // Match the role posture of the other import actions — bounded blast
-  // radius (operates only on `${session.org.id}/imports/tmp/`) but
-  // reserved to owners/admins for consistency.
+  // Only touches `${session.org.id}/imports/tmp/`; owner/admin only, like the
+  // other import actions.
   if (session.role !== "owner" && session.role !== "admin") {
     return { ok: false };
   }
@@ -486,18 +467,8 @@ export async function cleanupImport(args: { importId: string }) {
   return { ok: true };
 }
 
-// Batch contact-name → id lookup for invoice/credit-note imports.
-//
-//   1. Build the unique-name set from ok rows.
-//   2. SELECT existing contacts in one query.
-//   3. For names that didn't resolve:
-//      - If autoCreate is true → INSERT a stub contact (displayName +
-//        vatNumber from the row, type=client, no email/phone). Stub
-//        gets its own import_idempotency_key so re-importing the same
-//        CSV reuses the auto-created contact instead of creating a
-//        fresh one.
-//      - If autoCreate is false → demote the row to "blocked" with a
-//        clear "create the contact first" message.
+// Batch contact-name → id lookup for invoice/credit-note imports. Unresolved
+// names get a stub contact, or the row is blocked.
 async function resolveInvoiceContactIds(
   orgId: string,
   rows: RowResult<Record<string, unknown>>[],
@@ -527,10 +498,8 @@ async function resolveInvoiceContactIds(
   // column): their documents are refused, the rest of the file still imports.
   let refusedNames = new Set<string>();
 
-  // Auto-create the missing ones. Use ON CONFLICT DO NOTHING on the
-  // import_idempotency_key partial-unique index so a re-import of
-  // the same CSV doesn't create duplicate stubs — the second run
-  // just re-fetches the id below.
+  // ON CONFLICT DO NOTHING on the import_idempotency_key partial-unique index
+  // keeps re-imports from creating duplicate stubs.
   if (autoCreate) {
     const missingNames = Array.from(distinctNames).filter(
       (n) => !nameToId.has(n),
@@ -607,10 +576,8 @@ async function resolveInvoiceContactIds(
   });
 }
 
-// Saves stub contacts in one statement. If the database refuses one (a name
-// or VAT number longer than its column), saves them one at a time and returns
-// the names it refused, so one bad contact does not fail the whole file.
-// Other errors throw.
+// Inserts stubs in one statement; on rejection retries one by one and returns
+// refused names so one bad contact doesn't fail the file.
 async function insertContactStubs(
   stubs: (typeof contacts.$inferInsert)[],
 ): Promise<Set<string>> {
@@ -632,11 +599,8 @@ async function insertContactStubs(
   return refused;
 }
 
-// Opportunistic parent-invoice link by invoiceNumber. Credit-note
-// imports never AUTO-CREATE the parent — they just link if found.
-// Rows whose `parentInvoiceNumber` is set but can't be resolved are
-// kept (with __parentInvoiceId = undefined, so the column lands as
-// NULL — standalone credit note).
+// Links a parent invoice by number only; never auto-creates it. Unresolved
+// parentInvoiceNumber stays NULL (standalone credit note).
 async function linkParentInvoiceIds(
   orgId: string,
   rows: RowResult<Record<string, unknown>>[],
@@ -677,10 +641,8 @@ async function linkParentInvoiceIds(
   });
 }
 
-// The import writes header tax_amount = 0 (the file has only a total), but
-// the lines carry the real VAT. Reports read the header, so set it from the
-// lines: tax_amount = sum of line tax, subtotal = total - tax_amount. Sums in
-// cents so the header never drifts from the lines.
+// The file carries only a total, so header tax_amount is 0; reports read the
+// header, so derive it from line tax. Sums in cents.
 function sumTaxByHeader(
   rows: { id: string; taxAmount?: string | null }[],
 ): Map<string, string> {
@@ -721,19 +683,8 @@ async function headersWithoutLines(
   return new Map([...idByKey].filter(([, id]) => !withLines.has(id)));
 }
 
-// Inserts the line-item rows for invoice + credit-note imports.
-// Called AFTER the header runImport step. Steps:
-//   1. Group source rows by their natural key (invoiceNumber or
-//      creditNoteNumber) — uses the descriptor-side helpers.
-//   2. SELECT the header rows that landed (filtered by org + the
-//      idempotency keys we sent in this run) so we can map
-//      number → header id.
-//   3. Bulk-INSERT one items row per source row, with line totals
-//      computed via calculateLineTotal().
-// On a re-import the headers already exist and already have lines, so
-// lines are added only to headers that have none: the second run of the
-// same file changes nothing, and a run that stopped before its lines were
-// written gets them on the next run.
+// Inserts line items after the header runImport step. On re-import, lines go
+// only to headers that have none, so a rerun is a no-op.
 async function insertLineItemsForHeaderImport(
   entityKey: "invoices" | "credit-notes",
   orgId: string,
@@ -755,10 +706,8 @@ async function insertLineItemsForHeaderImport(
 
   if (okRows.length === 0) return;
 
-  // Match headers by import_idempotency_key — works for both
-  // numbered and empty-number rows, since the engine sets the key on
-  // every insert. Compute the key inline using the descriptor's
-  // idempotencyKeyParts fn so it matches what the runner used.
+  // Match headers by import_idempotency_key, computed inline with the
+  // descriptor's idempotencyKeyParts so it matches the runner.
   const importer = getImporter(entityKey);
   const keysByGroup = new Map<string, string>(); // group-natural-key → idempotency-key
   function keyForGroup(g: { header: Record<string, unknown> }): string {

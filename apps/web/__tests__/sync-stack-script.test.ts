@@ -4,11 +4,9 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-// scripts/sync-stack.sh runs `gh pr update-branch` for each pull request, in
-// the order given, and waits until GitHub has applied it. A fake `gh` first
-// on PATH records its calls. FAKE_GH_FAIL makes the update of one pull
-// request fail. FAKE_GH_BEHIND is how many compare calls say "still behind"
-// before the branch catches up.
+// sync-stack.sh runs `gh pr update-branch` per PR in order and waits. A fake gh
+// on PATH records calls; FAKE_GH_FAIL fails one update. FAKE_GH_BEHIND is how
+// many compare calls report still behind.
 const script = path.resolve(__dirname, "../../../scripts/sync-stack.sh");
 
 let dir: string;

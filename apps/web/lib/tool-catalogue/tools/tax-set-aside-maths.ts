@@ -75,11 +75,9 @@ export function setAsideStatus(i: {
 }
 
 /**
- * The calculator's figures for one basis, plus what to set aside now: the
- * income tax, next year's advance (the assessment charges it in the same
- * instalments) and the EFKA. EFKA is charged per month, so only `months`
- * monthly contributions are counted: the calendar months begun so far for the
- * year to date, 12 for a full year.
+ * Calculator figures for one basis plus what to set aside now: income tax,
+ * next year's advance and EFKA. EFKA is monthly: count `months` (months begun
+ * YTD, 12 for a full year).
  */
 export function toScenario(
   result: TaxProjectionResult,

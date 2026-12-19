@@ -1,7 +1,6 @@
 /**
- * Parses an HTTP Retry-After header value into a delay in milliseconds.
- * Accepts a non-negative integer (seconds) or an HTTP-date. Returns `null`
- * when the value is absent, blank or unparseable.
+ * Parses a Retry-After header into milliseconds: non-negative integer seconds
+ * or an HTTP-date. null when absent, blank or unparseable.
  */
 export function parseRetryAfter(
   value: string | undefined,

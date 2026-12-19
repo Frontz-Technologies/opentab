@@ -4,9 +4,8 @@ import { COUNTRY_INTEGRATION_SUBMISSION_STATUS } from "@opentab/db/schema";
 import { generateMyDataQR } from "@/lib/country";
 
 /**
- * Scannable myDATA QR for a confirmed submission, drawn from the stored
- * link with the same generator the invoice PDF uses. Renders nothing when
- * there is no link or the submission is not confirmed.
+ * Scannable myDATA QR for a confirmed submission. Renders nothing when there is
+ * no link or the submission is unconfirmed.
  */
 export async function MydataQr({
   qrUrl,

@@ -1,10 +1,8 @@
 import { sql, type SQL, type SQLWrapper } from "drizzle-orm";
 
 /**
- * Accent- and case-insensitive matching for Greek and Latin text without a
- * database extension or a locale setting. One table feeds both the query
- * text (`foldSearchText`) and the column expression (`foldSql`), so the two
- * sides cannot drift.
+ * Accent- and case-insensitive matching for Greek and Latin text, with no db
+ * extension or locale. One table feeds foldSearchText and foldSql.
  */
 function buildPairs(): Array<readonly [string, string]> {
   const pairs: Array<readonly [string, string]> = [];
@@ -55,9 +53,8 @@ export function foldSearchText(text: string): string {
 }
 
 /**
- * The same folding on a column, after the same NFC normalisation as the query
- * text, so a name stored with separate accent marks matches too. The two
- * tables go in as bound parameters, never as raw SQL.
+ * Folds a column like the query text, NFC-normalised first, so decomposed
+ * accents match. Tables are bound parameters, never raw SQL.
  */
 export function foldSql(column: SQL | SQLWrapper): SQL {
   return sql`translate(lower(normalize(${column}, NFC)), ${FOLD_FROM}, ${FOLD_TO})`;

@@ -40,10 +40,8 @@ export type PackageEntry = {
 };
 
 /**
- * A stored file key is only readable when it sits under the org's own
- * folder and has no parent-directory segment. A row that fails this is
- * treated as a missing file, so a bad path can never make the job read
- * another org's data.
+ * A key is readable only under the org's own folder, with no parent segment. A
+ * bad path reads as a missing file, never another org's data.
  */
 export function isOrgFileKey(orgId: string, key: string): boolean {
   return (
@@ -264,10 +262,9 @@ const stem = (name: string | null) =>
   name ? name.replace(/\.[^./\\]{1,8}$/, "") : null;
 
 /**
- * Source records of the month that never became an invoice or expense and
- * were not ignored. The day is the document date, else the day the mail
- * came. A record linked to an expense or invoice (by id or through an attachment) is
- * not listed: it is already in the package as that document.
+ * Source records for the month that became no invoice or expense, not ignored.
+ * Day is the document date, else the mail date. Records linked to an expense or
+ * invoice are already in the package as that document.
  */
 async function unmatchedEntries(
   orgId: string,
@@ -315,12 +312,9 @@ async function unmatchedEntries(
 }
 
 /**
- * Everything that belongs in the package for one month: issued invoices
- * and credit notes (drafts and cancelled excluded), received expenses and
- * the month's unmatched source records.
- * Each entry says where its file comes from, or that it has none. Every
- * query is scoped by `orgId`; attachment tables are joined through their
- * org-scoped parent.
+ * Package for one month: issued invoices and credit notes (drafts and cancelled
+ * excluded), received expenses, unmatched source records. Queries are scoped by
+ * orgId; attachments join via their org-scoped parent.
  */
 export async function collectPackageDocuments(
   orgId: string,

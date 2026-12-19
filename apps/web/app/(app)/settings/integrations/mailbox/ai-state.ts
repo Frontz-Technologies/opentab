@@ -21,11 +21,9 @@ function hostOf(url: string | null | undefined): string | null {
 }
 
 /**
- * Whether mail files go to an AI provider, and which one, by the same rules
- * the reading job applies: the organisation's own "off" wins over a
- * deployment key, and a file is sent only when a key and an extraction model
- * are both set (`getAiSettingsSecret`, the job's own lookup). The key itself
- * is not used here.
+ * Mirrors the reading job's rules: the org's own "off" beats a deployment key,
+ * and a file is sent only when a key and an extraction model are both set. The
+ * key itself is not used here.
  */
 export async function getMailboxAiState(
   orgId: string,

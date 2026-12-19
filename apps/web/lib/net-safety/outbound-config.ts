@@ -16,9 +16,8 @@ export class OutboundConfigError extends Error {
 }
 
 /**
- * The override URL from the environment, or `undefined` when unset or blank.
- * Rejects anything but a plain http(s) base: credentials, query and fragment
- * are errors. A trailing slash is dropped.
+ * Override URL from env, or undefined when unset or blank. Only a plain http(s)
+ * base: credentials, query and fragment are errors; a trailing slash is dropped.
  */
 function readOverride(name: string, env: Env): URL | undefined {
   const raw = env[name]?.trim();
@@ -68,9 +67,8 @@ export function describeOverrides(env: Env = process.env): string[] {
 }
 
 /**
- * Boot check for the web server: logs the active settings, or prints the
- * error and exits with code 1. Next keeps serving (every page a 500) when an
- * instrumentation hook only throws, so the process must end here.
+ * Logs the active outbound settings, or prints the error and exits 1. Next
+ * serves 500s when an instrumentation hook only throws, so exit here.
  */
 export function checkOutboundConfigOrExit(
   env: Env = process.env,
@@ -102,9 +100,8 @@ export function assertOverrideListed(
 }
 
 /**
- * Startup check, same in every mode: a malformed list or override throws,
- * and so does an override whose `host:port` is not an exact allowlist entry.
- * Returns the lines to log (overrides, then list entries).
+ * Startup check in every mode: malformed list or override throws, and an
+ * override host:port must match an allowlist entry exactly.
  */
 export function assertOutboundConfig(env: Env = process.env): string[] {
   const list: Allowlist = outboundAllowlist(env);

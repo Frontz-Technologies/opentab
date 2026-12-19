@@ -8,12 +8,8 @@ import type { RowResult } from "./core/types";
 type Row = RowResult<Record<string, unknown>>;
 
 /**
- * Adds `currencyCode` and `__exchangeRate` to the rows of an import.
- *
- * A row with no currency gets the organisation's. The rate is the one the rest
- * of the app stores: 1 when the row is in the org's currency, else the rate for
- * the date in `row.data[dateField]` from `getFxRateWithFallback`. A row with
- * no usable rate is blocked, so it never lands with a wrong rate.
+ * Adds currencyCode and __exchangeRate to import rows. Rate is 1 for the org
+ * currency; no usable rate blocks the row.
  */
 export async function resolveRates(
   orgId: string,

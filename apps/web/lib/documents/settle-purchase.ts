@@ -51,10 +51,8 @@ const firstExpense = (targets: Target[]): ExpenseTarget | null => {
 };
 
 /**
- * The card a review decision of a purchase raises, or null when it names no
- * expense (only waiting records). A same document with other values is an
- * `amount_mismatch` for an invoice and a credit note alike. A record with a
- * review reason never reaches this (`settleSourceReview` takes it).
+ * Review card for a purchase decision; null when it names no expense. Records
+ * with a review reason never reach this; settleSourceReview takes them.
  */
 export function reviewFlagOf(decision: Review): {
   kind: "possible_duplicate" | "amount_mismatch";
@@ -94,10 +92,8 @@ export interface WriteRequest {
 }
 
 /**
- * The one write of a stored purchase row: a new expense under `key`, or a link
- * to an expense or a waiting record, through `applyReconciled`. A new draft
- * whose key an earlier record of the same document already holds is reported
- * as `linked`.
+ * Single write of a stored purchase row: new expense under key, or a link. A
+ * new draft whose key an earlier record holds reports as linked.
  */
 export async function writeRow(
   orgId: string,
@@ -385,11 +381,9 @@ async function settleLocked(
 }
 
 /**
- * Settles a stored purchase row that is UNMATCHED and has no review reason:
- * ignored with its UID sibling, flagged for a person, linked to the expense (or
- * waiting record) it is, or booked as a new expense under its UID's key. The
- * caller holds the organisation's turn; this takes it again (re-entrant).
- * Nothing here submits anything to a tax system.
+ * Settles UNMATCHED rows with no review reason: ignore, flag, link, or book.
+ * Caller holds the org's turn; this takes it again (re-entrant). Submits
+ * nothing to a tax system.
  */
 export function settlePurchase(
   orgId: string,

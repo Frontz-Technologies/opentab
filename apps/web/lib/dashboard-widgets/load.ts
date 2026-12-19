@@ -20,9 +20,8 @@ import {
 const log = createLogger("dashboard-widgets");
 
 /**
- * Runs the catalogue tools the chat uses, so a widget and the chat answer
- * with the same numbers. One failing tool gives an error card; the others
- * and the page stay. Never rejects.
+ * Runs the catalogue tools the chat uses so widget and chat agree. A failing
+ * tool yields an error card; never rejects.
  */
 export async function loadPinnedWidgets(
   session: SessionContext,

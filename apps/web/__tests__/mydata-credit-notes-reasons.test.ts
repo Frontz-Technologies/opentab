@@ -17,9 +17,8 @@ import {
   type InvoiceSpec,
 } from "./helpers/mydata-sync-fixtures";
 
-// A credit note that cannot be built says why in the to-do list, and the sync
-// counts credit notes apart from invoices. No test calls the tax authority:
-// the only network function is replaced.
+// Credit notes that cannot be built report why in the to-do list; sync counts
+// them apart from invoices. No test calls the tax authority.
 
 const { dbHolder, m } = vi.hoisted(() => ({
   dbHolder: {

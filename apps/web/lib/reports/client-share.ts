@@ -1,10 +1,6 @@
 /**
- * The share of one client in the revenue, one rule for the dashboard insight,
- * the revenue-by-client chart and the `list_top_clients` tool.
- *
- * A share is a percentage of the revenue of the clients whose net revenue is
- * positive, so it is always between 0 and 100. A client whose net is not
- * positive (credit notes are larger than invoices) has no share.
+ * Share is a percent of positive-net-revenue clients' revenue, so 0-100.
+ * Clients with non-positive net revenue have no share.
  */
 
 const roundToCents = (n: number) =>

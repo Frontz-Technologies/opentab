@@ -44,11 +44,10 @@ export interface CreditCheckInput {
 }
 
 /**
- * Checks that a credit note matches its invoice (client, currency) and that
- * the published and sent credit on the invoice plus this one stays within the
- * invoice total, in integer cents. Every query is scoped by `orgId`. An
- * invoice that is not in the org gives `CHANGED`. Callers that publish or send
- * lock the invoice row first (see `lockCreditNoteForTransition`).
+ * Checks a credit note against its invoice: client, currency, and total credit
+ * within the invoice total, in integer cents. An invoice outside the org
+ * returns CHANGED. Callers that publish or send lock the invoice row first
+ * (lockCreditNoteForTransition).
  */
 export async function checkCreditAgainstInvoice(
   exec: DbOrTx,
@@ -123,11 +122,9 @@ export async function creditFormRefusal(
 }
 
 /**
- * Inside a transaction: lock the invoice row, then re-read the credit note
- * FOR UPDATE (lock order is always invoice, then credit note), confirm it is
- * still in one of `fromStatuses` and still points at `invoiceId`, and run the
- * check on the fresh row. A second tab waits on the invoice lock and then
- * sees the first one's credit.
+ * Locks the invoice row, then the credit note; lock order is always invoice
+ * then credit note. Re-checks status and invoice link on the fresh row. A
+ * second tab waits on the invoice lock and sees the first tab's credit.
  */
 export async function lockCreditNoteForTransition(
   tx: Transaction,

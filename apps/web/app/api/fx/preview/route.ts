@@ -3,13 +3,8 @@ import { getSession } from "@/lib/session";
 import { getFxRateWithFallback } from "@/lib/fx";
 import { isSupportedCurrency } from "@/lib/currency";
 
-// Per-session rate limit: 30 requests / 60s window.
-//
-// NOTE: this Map is process-local. Next.js may run multiple server
-// instances (one per node, one per lambda), and each gets its own
-// bucket — so the effective ceiling is RATE_LIMIT * instanceCount.
-// Acceptable for v1; migrate to a Redis-backed limiter when we move
-// to multi-instance deploys.
+// Rate limit is process-local: each Next.js instance gets its own bucket, so
+// the ceiling is RATE_LIMIT * instanceCount.
 const RATE_LIMIT = 30;
 const RATE_WINDOW_MS = 60_000;
 const buckets = new Map<string, { count: number; resetAt: number }>();

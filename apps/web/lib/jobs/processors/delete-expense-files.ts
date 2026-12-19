@@ -4,13 +4,10 @@ import { createLogger } from "@/lib/logging";
 
 const log = createLogger("job:delete-expense-files");
 
-// Boundary validation, defence-in-depth. Reject obviously-invalid
-// payloads so a poisoned Redis value can't trigger a path-traversal
-// delete via a forged filePath. orgId + expenseId are non-empty by
-// contract; filePaths must sit inside the org folder with no empty, `.`
-// or `..` part. The character set is not restricted here: older uploads
-// can have an odd extension taken from the client file name, and one of
-// them must not stop the other files of the job from being deleted.
+// Rejects payloads that could turn a poisoned Redis value into a path-traversal
+// delete. filePaths must stay inside the org folder; no empty, . or .. parts.
+// Character set is unrestricted: legacy odd extensions must not block other
+// files.
 function isKeyInOrgFolder(orgId: string, key: string): boolean {
   if (/[\\\u0000-\u001f]/.test(key)) return false;
   const parts = key.split("/");

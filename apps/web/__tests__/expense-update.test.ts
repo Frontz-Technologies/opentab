@@ -415,9 +415,9 @@ describe("updateExpense", () => {
       expect((await itemsOf(e.id))[0].lineTotal).toBe("248.00");
     });
 
-    // Two lines whose stored amounts do not recompute: A is 10.00 at 24 %
-    // (recomputes to 12.40, stored 12.50) and B is 20.00 at 24 % (recomputes
-    // to 24.80, stored 25.00). The header is 37.50, the sum of the stored lines.
+    // A is 10.00 at 24 % (recomputes to 12.40, stored 12.50); B is 20.00 at 24 %
+    // (recomputes to 24.80, stored 25.00). Header 37.50 is the sum of the stored
+    // lines.
     const seedTwoScaled = async () => {
       const e = await seedExpense(dbHolder.current, orgId, {
         total: "37.50",

@@ -7,9 +7,8 @@ import type { SubmitInvoiceResult } from "./submit-invoice";
 const log = createLogger("country-submit");
 
 /**
- * A cancellation goes to the tax authority. An invoice received from another
- * system was never issued by this org, so this org cannot cancel it. Returns
- * the refusal for an external invoice of the org, and null for anything else.
+ * Another system issued the invoice, so this org cannot cancel it. Returns the
+ * refusal for an external invoice of the org, null otherwise.
  */
 export async function refuseExternalCancel(
   invoiceId: string,

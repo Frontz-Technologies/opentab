@@ -25,12 +25,8 @@ const statusColors: Record<number, string> = {
   [CREDIT_NOTE_STATUS.CANCELLED]: "bg-tertiary-container/20 text-tertiary",
 };
 
-// Scope the parent-invoice lookup by orgId. cn.invoiceId is a
-// foreign-key field that the create/update flow does not validate
-// as same-org (the schema accepts any UUID). Without the orgId
-// clause, an attacker who set cn.invoiceId to another org's invoice
-// would see that org's invoice number rendered in the credit-note
-// detail page.
+// cn.invoiceId is not validated as same-org on create/update. Scope by orgId to
+// avoid leaking another org's invoice number.
 async function getLinkedInvoiceNumber(
   invoiceId: string | null,
   orgId: string,

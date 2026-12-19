@@ -106,10 +106,8 @@ export function ExpenseEditForm(props: ExpenseEditFormProps) {
 
   const isDirty = !saved && JSON.stringify(values) !== JSON.stringify(initial);
 
-  // Saved lines may not add up to the saved total (for example after the
-  // amounts were set to a document's total), so the totals are compared only
-  // once an amount changed. Lines are matched to the saved ones by id, the
-  // same rule the server saves by.
+  // Saved lines may not sum to the saved total, so totals are compared only
+  // after an amount changes. Lines match saved lines by id, like the server.
   const {
     totalCents,
     taxCents,

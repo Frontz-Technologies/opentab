@@ -1,7 +1,5 @@
-// Pure checks for storage keys. A key is the path of an object inside the
-// uploads folder or the S3 bucket, always starting with the org id. Keys that
-// come from the browser (form fields, URL segments, job payloads) must pass
-// these checks before they reach a backend.
+// Pure checks for storage keys: paths under uploads/S3, always starting with
+// the org id. Browser-supplied keys must pass these before a backend.
 
 const MAX_KEY_LENGTH = 512;
 const SAFE_PART = /^[A-Za-z0-9._-]+$/;
@@ -11,10 +9,8 @@ function isSafePart(part: string): boolean {
 }
 
 /**
- * Splits a key into its parts when it is a well-formed key of `orgId`.
- * Returns null otherwise. A well-formed key has the org id as first part, at
- * least one more part, and no empty, `.` or `..` part. Each part uses only
- * letters, digits, `.`, `_` and `-`.
+ * Parts of key when it is orgId's: org id first, one more part, no empty, `.` or
+ * `..` part, chars [A-Za-z0-9._-]; else null.
  */
 function partsOfOrgKey(orgId: string, key: unknown): string[] | null {
   if (typeof key !== "string" || key.length > MAX_KEY_LENGTH) return null;

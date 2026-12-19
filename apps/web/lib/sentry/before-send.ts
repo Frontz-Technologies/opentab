@@ -1,20 +1,13 @@
-// Filter Sentry events before they ship to GlitchTip. Drops noise from:
-//   - /api/healthz polling (BetterStack + Coolify uptime checks)
-//   - Next.js static-asset and image-optimisation requests
-//   - Better Auth's deliberate "Invalid redirectURL/origin/callbackURL"
-//     responses (those are enumeration-safe by design, not real errors)
-//
-// Pure function — instrumentation.ts wires this into Sentry.init.
-// Kept testable by avoiding any direct dependency on the SDK.
+// Drops noise: /api/healthz polling, Next.js static and image requests, and
+// Better Auth's deliberate invalid redirectURL/origin/callbackURL responses.
+// Pure function with no direct SDK dependency, so it stays testable.
 
 import type { Breadcrumb, ErrorEvent, EventHint } from "@sentry/nextjs";
 import { scrubText } from "@/lib/logging";
 import { scrubShareEventUrls } from "./scrub-share-url";
 
-// Path-prefix matches. We compare against the URL's PATHNAME (parsed
-// out below), not the raw URL string, so a path like "/foo/api/healthz"
-// would not falsely match the "/api/healthz" prefix. The existing match
-// list contains real path prefixes only — no query/fragment contents.
+// Match the parsed pathname, not the raw URL, so /foo/api/healthz does not
+// match the /api/healthz prefix.
 const DROPPED_PATH_PREFIXES = [
   "/api/healthz",
   "/_next/static/",

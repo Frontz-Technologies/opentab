@@ -6,9 +6,8 @@ const DAY = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 const MAIL_DATE = sql`(${inboundDocuments.rawPayloadJson} #>> '{mail,date}')`;
 
 /**
- * True when the stored mail date is a real calendar day. The text is matched
- * by month length first, and 29 February only in a leap year, so the `::date`
- * cast that follows can never fail the query (2026-02-31 is not a day).
+ * True when the stored mail date is a real calendar day. Guards the ::date cast
+ * that follows from failing the query.
  */
 const realMailDateSql = sql<boolean>`(case
   when ${MAIL_DATE} ~ '^(?!0000)[0-9]{4}-(0[13578]|1[02])-(0[1-9]|[12][0-9]|3[01])$' then true
@@ -20,10 +19,8 @@ const realMailDateSql = sql<boolean>`(case
   else false end)`;
 
 /**
- * The day a stored record counts in. A read record has its document date. A
- * mailbox file nobody could read has none, so it counts in the month the mail
- * came, else the day it was fetched. The JSON part is checked to be a real
- * day, so a bad stored value cannot fail the query.
+ * Day a record counts in: document date, else mail date, else fetch date. Mail
+ * date is validated as a real day so bad values cannot fail the query.
  */
 export const sourceDateSql = sql<string>`coalesce(${inboundDocuments.issueDate}, case when ${realMailDateSql} then (${MAIL_DATE})::date end, ${inboundDocuments.fetchedAt}::date)`;
 

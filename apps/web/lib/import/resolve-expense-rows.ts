@@ -10,12 +10,9 @@ type Row = RowResult<Record<string, unknown>>;
 const lower = (v: unknown) => (typeof v === "string" ? v.toLowerCase() : "");
 
 /**
- * Adds `__categoryId` and `__exchangeRate` to the rows of an expense import,
- * and fills in the organisation's currency when the file has none.
- *
- * The category is the org's own category whose code (else name) equals the
- * file's value, ignoring case; an unknown value leaves the expense
- * uncategorised. The rate comes from `resolveRates`.
+ * Adds __categoryId and __exchangeRate to expense import rows, defaulting
+ * currency to the org's. Category matches the org's category code (else name),
+ * case-insensitive; unknown stays uncategorised.
  */
 export async function resolveExpenseRows(
   orgId: string,

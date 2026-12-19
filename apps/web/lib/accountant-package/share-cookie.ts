@@ -20,10 +20,8 @@ function sign(payload: string): string {
 }
 
 /**
- * `base64url(json{h, exp}).signature`. `h` is the token hash, so the cookie
- * only works on the link it was issued for, and ends when that link is
- * regenerated (new token, new hash). `exp` is checked against this process's
- * clock: the cookie is not stored anywhere in the database.
+ * Cookie binds to the token hash, so it dies when the link regenerates. exp is
+ * checked against this process's clock; nothing is stored in the DB.
  */
 export function signShareCookie(
   { tokenHash, ttlMs }: { tokenHash: string; ttlMs: number },

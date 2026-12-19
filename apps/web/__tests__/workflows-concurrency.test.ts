@@ -2,10 +2,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
-// Only pull request runs may be cancelled by a newer push: a cancelled run
-// shows red on main and drops a pull request from the merge queue. Runs on main
-// and in the queue also need a group each, since a shared group keeps only the
-// newest pending run and cancels the rest.
+// Only pull request runs may be cancelled by a newer push; a cancelled run
+// shows red on main and drops a PR from the merge queue. Runs on main and in
+// the queue need a group each; a shared group keeps only the newest pending run
+// and cancels the rest.
 const root = path.resolve(__dirname, "../../..");
 const workflowsDir = path.join(root, ".github/workflows");
 
@@ -17,8 +17,7 @@ const read = (file: string) =>
   fs.readFileSync(path.join(workflowsDir, file), "utf8");
 
 // deploy.yml and release.yml share one fixed group on purpose: one run at a
-// time, and a dropped pending run is fine because the newer run works on the
-// latest main.
+// time; a dropped pending run is fine since the newer run works on latest main.
 const FIXED_GROUP_ON_MAIN = new Set(["deploy.yml", "release.yml"]);
 
 const CANCEL_ONLY_FOR_PULL_REQUESTS =

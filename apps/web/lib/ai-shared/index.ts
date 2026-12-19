@@ -1,6 +1,5 @@
-// Plain code that does not load `lib/ai`, so the MCP route and CLI scripts can
-// use it under plain tsx, and the chat UI can import it. Keep server-only code
-// out of this module.
+// Avoids lib/ai so MCP routes and CLI scripts run under plain tsx. Keep
+// server-only code out of this module.
 
 /** In-memory sliding-window limiter, per process. */
 export { createRateLimiter } from "./rate-limiter";

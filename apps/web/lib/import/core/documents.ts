@@ -30,15 +30,10 @@ export function documentNumbers(
 }
 
 /**
- * Makes a numbered invoice or credit note all-or-nothing.
- *
- * - A document with an unticked row is skipped whole: its rows leave the list
- *   and their row numbers join the returned `skipped` set.
- * - A document with a blocked row is refused whole: its other rows become
- *   blocked too (error file, original file values) and name the bad row.
- *
- * Call it again after each step that can block a row; it changes nothing that
- * is already settled. Rows without a number stand alone.
+ * Makes each numbered invoice or credit note all-or-nothing. An unticked row
+ * skips the whole document; its numbers join `skipped`. A blocked row blocks
+ * all its rows, naming the bad row. Call again after each step that can block a
+ * row; rows without a document number stand alone.
  */
 export function blockIncompleteGroups(
   rows: Row[],
@@ -128,10 +123,9 @@ export function blockMixedCurrencies(
 }
 
 /**
- * Refuses a whole document whose line taxes add up to more than the money
- * limit. The invoice stores that sum in one column, after its lines are saved,
- * so a sum the column cannot hold would fail the import there. Rows with no
- * document number are single-line documents: the line check covers them.
+ * Refuses a whole document whose line taxes sum past the money limit: that sum
+ * is stored in one column after the lines save. Unnumbered rows are single-line;
+ * the line check covers them.
  */
 export function blockOverflowingTax(
   rows: Row[],
@@ -166,9 +160,8 @@ export function blockOverflowingTax(
 }
 
 /**
- * A function that settles the rows of an import with `blockIncompleteGroups`,
- * using the document number column of the entity (invoices and credit notes;
- * other entities have no documents, so only unticked rows leave).
+ * Settles import rows with blockIncompleteGroups, grouping by the entity's
+ * document number column; entities without documents only drop unticked rows.
  */
 export function documentSettler(
   entityKey: string,

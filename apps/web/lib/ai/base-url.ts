@@ -7,9 +7,8 @@ export type AiBaseUrlResult =
   { ok: true; url: string } | { ok: false; reason: AiBaseUrlRejection };
 
 /**
- * Self-hosters can opt in to plain `http:` and private addresses (for a model
- * server on their own network). It comes only from the deployment env, never
- * from stored or user-supplied settings, so an org admin cannot enable it.
+ * Plain http: and private addresses are opt-in for self-hosters, env-only,
+ * never from stored or user settings, so org admins cannot enable it.
  */
 export function isPrivateBaseUrlAllowed(): boolean {
   return process.env.AI_ALLOW_PRIVATE_BASE_URL === "true";
@@ -41,10 +40,9 @@ function checkShape(
 }
 
 /**
- * Validates an AI provider base URL and returns it normalised (no trailing
- * slash). Address rules (private, loopback, link-local, metadata, DNS answers)
- * come from `lib/net-safety`; this function adds only the AI-specific rules.
- * Run it when saving and again when the URL is used.
+ * Validates an AI provider base URL; returns it normalised (no trailing slash).
+ * Address rules come from lib/net-safety; this adds only AI-specific rules.
+ * Run it on save and again on use.
  */
 export async function validateAiBaseUrl(
   raw: string,

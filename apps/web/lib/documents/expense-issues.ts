@@ -10,8 +10,7 @@ export type ExpenseIssueFilter = ExpenseIssueKind | "any";
 const ISSUE_KINDS: ExpenseIssueKind[] = ["receipt", "category", "vat"];
 
 /**
- * One SQL condition per fix, matching the to-do list rules in `exceptions.ts`
- * (no file, no category, missing VAT per `missingVatCondition`). Built as
+ * One SQL condition per fix, mirroring the rules in exceptions.ts. Built as
  * subqueries so a list never needs an array of ids.
  */
 function issueConditions(orgId: string): Record<ExpenseIssueKind, SQL> {

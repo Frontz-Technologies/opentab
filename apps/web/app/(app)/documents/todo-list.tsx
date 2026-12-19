@@ -179,12 +179,9 @@ function candidateLines(
 }
 
 /**
- * The lines under a card, for every flag whatever its kind and target, one
- * fact each: the sentence for the decision's reason, what differs, then, in
- * the groups that always showed it, the amounts line, then one line per
- * candidate of a `several` card. Amounts and VAT are left out of the
- * differences when the amounts line already carries them. A cancelled card
- * says what the kind means, with or without a stored detail.
+ * Card lines: reason, difference, amounts, then one per candidate of a
+ * `several` card. Amounts and VAT stay out of the difference when the amounts
+ * line shows them.
  */
 export function cardLines(
   t: Translate,
@@ -240,9 +237,8 @@ export function cardLines(
 }
 
 /**
- * The "To do" tab: exceptions grouped by kind, each with its actions. Groups
- * arrive already capped; `total` is the real size of the group. An accountant
- * only reads, so gets no buttons.
+ * "To do" tab: exceptions grouped by kind, each with its actions. Groups arrive
+ * capped; total is the real group size. Accountants only read, so they get no buttons.
  */
 export async function TodoList({
   groups,

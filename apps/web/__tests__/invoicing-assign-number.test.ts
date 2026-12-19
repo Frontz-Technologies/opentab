@@ -118,9 +118,8 @@ describe("assignDocumentNumber (invoice) — defer-to-publish numbering", () => 
 
     expect(n1).not.toBe(n2);
     const numbers = [n1, n2].sort();
-    // Both numbers should be consecutive in the per-org sequence —
-    // pre-existing tests in this file have already advanced the
-    // sequence, so we just assert consecutiveness, not specific values.
+    // Other tests in this file advance the per-org sequence, so assert
+    // consecutiveness rather than exact values.
     const a = parseInt(numbers[0].replace("INV-", ""), 10);
     const b = parseInt(numbers[1].replace("INV-", ""), 10);
     expect(b - a).toBe(1);

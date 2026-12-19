@@ -19,10 +19,8 @@ import {
   INVOICE_STATUS,
 } from "@opentab/db/schema";
 
-// An invoice with origin = "external" is a read-only copy of a document that
-// was issued in another system. Nothing in the app may number, publish, send,
-// email, edit, delete, cancel, submit or print it, or issue a credit note on
-// it. The only action that stays is recording that it was paid.
+// External invoices are read-only copies issued elsewhere. Only recording
+// payment is allowed; every other action must be refused.
 
 const { dbHolder, getSessionMock, providerMock } = vi.hoisted(() => ({
   dbHolder: {

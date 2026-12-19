@@ -1,9 +1,6 @@
-// Turns one stored issued myDATA document into an external invoice: a read-only
-// copy of a document that was issued somewhere else. One item per VAT rate with
-// AADE's own VAT amount, the client as a contact, and the link to the source
-// row, all in one transaction. The invoice never takes a number from the
-// app's own sequence: it keeps the series and number AADE reports. Nothing
-// here submits, numbers, sends or cancels anything.
+// Builds an external invoice from a stored issued myDATA document. Keeps AADE's
+// series and number, never the app's own sequence. Nothing here submits,
+// numbers, sends or cancels.
 
 import { createHash } from "node:crypto";
 import { and, eq } from "drizzle-orm";
@@ -100,25 +97,14 @@ function isPaidOnSpot(invoice: ParsedInvoice): boolean {
 }
 
 /**
- * Creates the external invoice for an issued document and links the source
- * row to it. The caller has already decided that this record may become an
- * invoice (an income type, no match, not cancelled).
- *
- * Money, all from the document and all in cents: `subtotal` is the net,
- * `taxAmount` the AADE VAT, `total` their sum. Fees, stamp duty and other
- * charges are not modelled; they go to the internal notes. The withheld part is `amountPaid`, because
- * the client pays it to the tax office, so `balance` is what the client still
- * owes. Paid on the spot means `PAID`; every other invoice is `SENT` and
- * counts as unpaid.
- *
- * A document in a currency other than euro never gets here: the ingest keeps
- * it unmatched (see `isEuroOrUnstated` in `lib/documents/ingest.ts`).
- *
- * Throws `BuildError("totals_mismatch")` when the line sums differ from the
- * document's own net and VAT by more than a cent,
- * `BuildError("number_conflict")` when another invoice took the number
- * meanwhile (the next run flags it), and `BuildError("org_currency_not_eur")`
- * for an organisation on another currency.
+ * Builds the external invoice and links the source row; the caller already
+ * checked it is an income type, unmatched and not cancelled. Amounts in cents
+ * from the document: total = net + AADE VAT; fees and stamp duty go to the
+ * notes. amountPaid is the withheld part the client pays the tax office, so
+ * balance is what the client still owes. Paid on the spot is PAID, else SENT.
+ * Non-euro documents never get here. Throws BuildError totals_mismatch (sums
+ * off by over a cent), number_conflict (number taken meanwhile),
+ * org_currency_not_eur.
  */
 export async function buildExternalInvoice(
   orgId: string,

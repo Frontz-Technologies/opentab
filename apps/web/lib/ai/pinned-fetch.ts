@@ -9,10 +9,8 @@ const RESPONSE_HEAD_TIMEOUT_MS = 180_000;
 // Longest silence allowed between body chunks, streaming or not.
 const BODY_IDLE_TIMEOUT_MS = 60_000;
 
-// Caps and total time per body. The upstream host is chosen by an org admin,
-// so no response may grow or last without bound, whatever its Content-Type.
-// A request that asked for a stream (`"stream": true`) gets the larger ones;
-// the response header is not trusted to say what the body is.
+// Upstream host is admin-chosen: no response may grow or last without bound.
+// "stream": true gets larger caps; the response header is not trusted.
 const MAX_BUFFERED_BODY_BYTES = 10 * 1024 * 1024;
 const MAX_BUFFERED_BODY_MS = 5 * 60_000;
 const MAX_STREAMED_BODY_BYTES = 64 * 1024 * 1024;
@@ -24,9 +22,8 @@ const NULL_BODY_STATUSES = new Set([204, 205, 304]);
 type FetchInput = Parameters<typeof fetch>[0];
 type FetchInit = NonNullable<Parameters<typeof fetch>[1]>;
 
-// The AI SDK always passes a URL string. A `Request` object would carry its
-// own method, headers and body, which this adapter does not read, so refuse it
-// rather than silently drop them.
+// The AI SDK always passes a URL string; a Request's method, headers and body
+// would be silently dropped, so refuse it.
 function requestUrl(input: FetchInput): string {
   if (typeof input === "string") return input;
   if (input instanceof URL) return input.href;
@@ -82,9 +79,8 @@ const STREAM_FLAG_WINDOW_BYTES = 4096;
 const STREAM_FLAG = /"stream"\s*:\s*true/;
 
 /**
- * True when the JSON request body asks for a streamed response. Looks for
- * `"stream": true` in the first and last few KB. A miss only means the
- * smaller caps apply, so the failure direction is safe.
+ * Scans the first and last few KB for "stream": true; a miss only applies the
+ * smaller caps, so the failure direction is safe.
  */
 function wantsStream(body: string | Buffer | undefined): boolean {
   if (body === undefined) return false;
@@ -115,10 +111,9 @@ interface BodyLimits {
 }
 
 /**
- * Passes the body through while enforcing the idle timeout, a byte cap
- * counted as chunks arrive and a total time limit. Any limit destroys the
- * upstream socket and fails the read. The deadline is checked only while a
- * chunk is awaited, and it also counts time the consumer is paused.
+ * Enforces idle timeout, byte cap and total time; any limit destroys the
+ * socket. The deadline is checked only while awaiting a chunk, counting paused
+ * time.
  */
 async function* guardBody(
   source: Readable,
@@ -151,11 +146,9 @@ async function* guardBody(
 }
 
 /**
- * A `fetch` for the AI SDK that sends every request through `safeFetchStream`:
- * the host is resolved and checked on each call, the socket connects to the
- * checked address (so DNS rebinding after the save-time check cannot reach an
- * internal host), and redirects are refused. Private addresses and `http:`
- * are allowed only when the deployment opts in via `AI_ALLOW_PRIVATE_BASE_URL`.
+ * A fetch for the AI SDK: checks the host per call, connects to the checked
+ * address so DNS rebinding cannot reach an internal host; refuses redirects.
+ * Private addresses and http: need AI_ALLOW_PRIVATE_BASE_URL.
  */
 export function createPinnedFetch(
   limits: PinnedFetchLimits = {},

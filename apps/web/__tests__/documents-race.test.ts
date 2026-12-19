@@ -1,8 +1,8 @@
 /**
- * Race checks for the per-organisation ingest lock. They need a real
- * PostgreSQL (PGlite has one connection), so they only run when
- * DOCUMENTS_RACE=1 and DATABASE_URL points at a database with the schema
- * applied. Run them with `scripts/documents-race.sh`.
+ * Race checks for the per-organisation ingest lock. They need real PostgreSQL
+ * (PGlite has one connection), so they only run when DOCUMENTS_RACE=1 and
+ * DATABASE_URL points at a database with the schema applied. Run them with
+ * scripts/documents-race.sh.
  */
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { randomUUID } from "crypto";

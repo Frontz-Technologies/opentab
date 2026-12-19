@@ -14,9 +14,8 @@ const holderFor = cache(
 );
 
 /**
- * The `get_vat_position` answer, computed once per request. The dashboard
- * asks for the current period twice (the VAT widget and the VAT insight), so
- * the second caller reuses the first call's promise, failures included.
+ * Memoizes get_vat_position per request; the dashboard calls it twice, so the
+ * second caller reuses the first promise, failures included.
  */
 export function getVatPositionOnce(
   ctx: ToolContext,

@@ -1,13 +1,5 @@
-// Single source of truth for the operator-configured legal URLs that
-// the login + register pages link to. Centralising here so:
-//   1. Both `<LegalFooter />` and `register/page.tsx` read the same
-//      values (the previous duplication risked diverging if a third
-//      env name was ever added).
-//   2. Each value is validated as a real http(s) URL before it ever
-//      reaches an `<a href>`. An operator misconfiguration like
-//      `LEGAL_TERMS_URL=javascript:alert(1)` is dropped silently
-//      instead of becoming a stored-XSS vector — operator-trust is
-//      already the boundary, but defence in depth is cheap here.
+// Operator-configured legal URLs shared by the login and register pages. Only
+// http(s) values survive; anything else is dropped to avoid an XSS vector.
 
 export interface LegalUrls {
   termsUrl: string | null;

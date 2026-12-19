@@ -1,13 +1,6 @@
 /**
- * Net-safety module: guarded outbound HTTPS for URLs that originate outside
- * the app (mailbox links, provider-supplied URLs).
- *
- * Public surface: `safeFetch` (https only, every hop re-validated, pinned
- * connection address, size and time caps) and `assertPublicAddress` (all DNS
- * answers must be public unicast addresses). The exact-host allowlist
- * (`OUTBOUND_ALLOWED_HOSTS`) is exported too.
- * Internal to the module: the IP
- * range check and the redirect loop.
+ * Guarded outbound HTTPS for URLs that originate outside the app. safeFetch:
+ * https only, re-validates each hop, caps size and time.
  *
  * @example
  *   import { safeFetch } from "@/lib/net-safety";

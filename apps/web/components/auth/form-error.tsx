@@ -1,8 +1,5 @@
-// Shared post-submit error banner for auth pages (login / register /
-// reset-password / forgot-password). Uses the M3 `error` token pair
-// per docs/DESIGN.md; `role="alert"` so screen readers announce the
-// message on render. Render conditionally: parent passes the message
-// string and omits rendering when empty.
+// Shared post-submit error banner for auth pages. role="alert" so screen
+// readers announce the message on render.
 
 interface FormErrorProps {
   message: string;

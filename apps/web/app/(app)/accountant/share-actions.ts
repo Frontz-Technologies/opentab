@@ -120,9 +120,8 @@ export async function revokeShareLink(
 }
 
 /**
- * Mails the link (never the password) to one address. `token` must be the
- * current link of this package, so this can not send any other link. The
- * mail is the owner's own action: `confirmed` must be true.
+ * Mails the link (never the password) to one address. token must be this
+ * package's current link; confirmed must be true.
  */
 export async function emailShareLink(
   input: z.input<typeof emailAccountantShareSchema>,

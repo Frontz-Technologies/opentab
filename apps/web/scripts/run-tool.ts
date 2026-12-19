@@ -1,11 +1,9 @@
 /**
- * Dev script: run one catalogue tool for an organisation and print the JSON.
- * Lets you compare tool output with the report pages and with SQL.
+ * Dev script: run one catalogue tool for an org and print its JSON. Runs as the
+ * org's first owner; read-only.
  *
- * Usage (from apps/web, DATABASE_URL set in .env.local):
+ * Usage from apps/web (DATABASE_URL in .env.local):
  *   pnpm tsx scripts/run-tool.ts <tool_name> <org-slug> ['<json input>']
- *
- * Runs as the organisation's first owner (or first member). Read-only.
  */
 import { config } from "dotenv";
 config({ path: ".env.local" });

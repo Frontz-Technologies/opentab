@@ -74,9 +74,8 @@ export function MyDataSettingsForm({
       setTestResult(null);
       setFieldErrors({});
       const result = await saveMyDataCredentials(formData);
-      // Fire toast directly rather than through a useEffect-based hook —
-      // revalidatePath triggers a re-render that can cancel the effect
-      // before it runs on the success path.
+      // Call toast directly: revalidatePath re-renders and can cancel a
+      // useEffect-based toast before it runs.
       if (result.success) {
         toast.success(t("saveSuccess"));
       } else if (result.error) {

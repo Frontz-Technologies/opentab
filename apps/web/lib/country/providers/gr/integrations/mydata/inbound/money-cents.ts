@@ -1,7 +1,5 @@
-// AADE amounts are decimal strings with at most 2 fraction digits. All sums
-// are done on integer cents (BigInt) so they never drift and never pass
-// through Number. BigInt() calls, not literals: the TypeScript target here is
-// below ES2020.
+// Sum in BigInt cents: AADE amounts have at most 2 fraction digits and must
+// never pass through Number. BigInt() calls, not literals: target < ES2020.
 
 export const ZERO = BigInt(0);
 export const ONE = BigInt(1);

@@ -16,10 +16,8 @@ import {
   CROSS_ORG_ACCESS_ERROR,
 } from "@/lib/security/assert-same-org";
 
-// Write-side FK same-org validation. The helpers throw
-// `Error("cross-org-access")` when the requested id does not belong
-// to the supplied orgId. These tests freeze the contract for each of
-// the four wrappers (single-row + batch product variant).
+// Freezes the contract of the assert-same-org helpers: they throw
+// Error("cross-org-access") when an id is outside the supplied orgId.
 
 describe("assert-same-org helpers", () => {
   let db: Awaited<ReturnType<typeof createTestDb>>["db"];

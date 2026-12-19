@@ -21,10 +21,9 @@ export interface AdvanceResult {
 }
 
 /**
- * Cursor after a page was fully processed. The baseline (the `mark` sent to
- * AADE) is fixed while a continuation exists. It moves to the largest MARK
- * seen only when a chain ends and no record lacked a MARK. No order is
- * assumed: the largest MARK is a max, not the last record.
+ * Cursor after a page is fully processed. The baseline stays fixed while a
+ * continuation exists; it moves to the largest MARK seen only when the chain
+ * ends and no record lacked a MARK.
  */
 export function nextCursorAfterPage(
   cursor: MydataCursor,
@@ -67,11 +66,8 @@ export function nextCursorAfterPage(
 }
 
 /**
- * Count a failed attempt for a MARK. At most MAX_ATTEMPT_ENTRIES are kept.
- * When the map is full a new MARK is left uncounted and nothing is evicted:
- * two hundred failing records are a fault in our code or database, and the
- * sync must wait for it instead of giving records up. The caller holds the
- * baseline for a record that is neither counted nor stored.
+ * Keeps at most MAX_ATTEMPT_ENTRIES attempts; when full, a new MARK is
+ * uncounted and nothing is evicted, so the caller holds the baseline.
  */
 export function recordAttempt(
   cursor: MydataCursor,
@@ -90,12 +86,10 @@ export function recordAttempt(
 }
 
 /**
- * Cursor for a manual run: every record gets fresh attempts, and the baseline
- * moves back to just below the smallest MARK that had given up or could not
- * be read (`replayFrom`), unless that MARK is above the baseline. The baseline
- * has already passed such a record, which may have no stored row, so without
- * this it would never be fetched again. Ingest is idempotent, so reading the
- * window again is safe. The saved token is dropped because the chain restarts.
+ * Manual run: fresh attempts, and the baseline moves just below the smallest
+ * given-up or unreadable MARK (replayFrom), unless that MARK is above it. The
+ * baseline already passed such a record, which may have no stored row. Ingest
+ * is idempotent, so re-reading is safe; the saved token is dropped.
  */
 export function restartFromGivenUp(cursor: MydataCursor): MydataCursor {
   const gaveUp = Object.keys(cursor.attempts).filter((m) =>
@@ -108,10 +102,8 @@ export function restartFromGivenUp(cursor: MydataCursor): MydataCursor {
   );
   if (smallest === null) return cleared;
   const below = (BigInt(smallest) - BigInt(1)).toString();
-  // The MARK is above the baseline, so the baseline stays. While a chain is
-  // running it may already have passed the point, so keep it: the next Sync
-  // now goes below it. A new chain from the baseline reads it for sure, so the
-  // point is dropped; a record that is still unreadable sets it again.
+  // MARK is above the baseline, so the baseline stays. A running chain may
+  // already have passed it: keep replayFrom. A new chain reads it: drop it.
   if (compareMark(below, cursor.baselineMark) >= 0) {
     return cursor.continuation ? { ...cleared, replayFrom: smallest } : cleared;
   }
@@ -119,10 +111,9 @@ export function restartFromGivenUp(cursor: MydataCursor): MydataCursor {
 }
 
 /**
- * Reads the whole history once, from MARK "0", for a cursor saved before
- * `replayFrom` existed: such a cursor may already have passed records that
- * were never stored. The first page saves `replayFrom: null`, so the catch-up
- * does not repeat.
+ * Reads the whole history from MARK "0" for a cursor saved before replayFrom
+ * existed: it may have passed records that were never stored. The first page
+ * saves replayFrom: null, so this runs once.
  */
 export function catchUpFromStart(cursor: MydataCursor): MydataCursor {
   return {

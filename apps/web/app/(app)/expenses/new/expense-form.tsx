@@ -204,15 +204,14 @@ export function ExpenseForm({
   const [attemptId, setAttemptId] = useState(() => crypto.randomUUID());
   // The send whose answer was lost: only an unchanged resend may reuse its id.
   const lostSend = useRef<string | null>(null);
-  // The documents the typed expense matches, with the form they were found
-  // for: an edit of what identifies the document hides them, and the next Save
-  // checks again.
+  // Documents the typed expense matches, plus the form they were found for: an
+  // edit of what identifies the document hides them, and the next Save checks
+  // again.
   const [found, setFound] = useState<{ view: MatchView; form: string } | null>(
     null,
   );
-  // The receipt just read matches a document the user has: shown before the
-  // form is filled in.
-  // `form` is the form that was checked: "Use it as a new expense" skips the
+  // Receipt just read matches a document the user has, shown before the form is
+  // filled in. `form` is the form checked: "Use it as a new expense" skips the
   // next check only for that form.
   const [uploadMatch, setUploadMatch] = useState<{
     view: MatchView;
@@ -289,11 +288,9 @@ export function ExpenseForm({
     };
   });
 
-  // Auto-promote to a matching contact when the VAT field exactly
-  // matches one we've already saved. Runs both for typed VAT and for
-  // VAT values that AI extraction or Business Lookup populate via the
-  // same `setSupplierVat`. Debounced to avoid hammering the action on
-  // every keystroke.
+  // Auto-promote to a matching contact when the VAT field exactly matches a
+  // saved one. Runs for typed VAT and for AI extraction or Business Lookup
+  // values set via `setSupplierVat`. Debounced to avoid hammering the action.
   useEffect(() => {
     const trimmed = supplierVat.trim().replace(/\s/g, "").toUpperCase();
     if (!trimmed) return;
@@ -302,9 +299,9 @@ export function ExpenseForm({
     let cancelled = false;
     const handle = setTimeout(async () => {
       const match = await findContactByVat(trimmed);
-      // Drop the result if a newer effect run has fired since — a fast
-      // typist (or an AI-extraction setter race) can otherwise see a
-      // stale match overwrite fresh form state.
+      // Drop the result if a newer effect run fired: a fast typist or an
+      // AI-extraction setter race would otherwise let a stale match overwrite
+      // fresh form state.
       if (cancelled) return;
       setVatMatchChecked(trimmed);
       if (match) {
@@ -482,9 +479,9 @@ export function ExpenseForm({
   }
 
   /**
-   * The panel for a document the form would match once the receipt is filled
-   * in, or null (also when the check fails: the save checks again). It sends
-   * the form as Save would.
+   * Panel for a document the form would match once the receipt is filled in, or
+   * null (also when the check fails: the save checks again). It sends the form
+   * as Save would.
    */
   async function receiptMatch(accepted: ReturnType<typeof planAutofill>) {
     if (!accepted) return null;
@@ -703,11 +700,9 @@ export function ExpenseForm({
     }
   }
 
-  // Group names are stored per-locale on the expense_group table
-  // (nameEn notNull, nameEl/nameEs/nameDe nullable). Use the active
-  // locale's field, fall back to nameEn. Previously the optgroup
-  // label was hardcoded to nameEn which produced an English-over-
-  // localized duplication on the Greek/Spanish sessions.
+  // Group names are stored per-locale on expense_group (nameEn notNull,
+  // nameEl/nameEs/nameDe nullable). Use the active locale's field, fall back to
+  // nameEn.
   function groupNameForLocale(g: ExpenseGroup): string {
     if (locale === "el" && g.nameEl) return g.nameEl;
     if (locale === "es" && g.nameEs) return g.nameEs;
@@ -715,13 +710,9 @@ export function ExpenseForm({
     return g.nameEn;
   }
 
-  // Auto-default the first line item's name from the selected category
-  // when the user hasn't typed anything custom. Reduces the visible
-  // "Category: Rent / Item: <blank>" redundancy on the simple single-
-  // line case — user can still override. Only touches the FIRST item;
-  // multi-line expenses where distinct names matter are unaffected.
-  // Kept as an event-driven handler (not useEffect) per React's
-  // set-state-in-effect lint rule — this belongs in the onChange path.
+  // Default the first line item's name from the selected category when the user
+  // typed nothing custom. Only touches the FIRST item; multi-line expenses are
+  // unaffected. Kept in the onChange path, not useEffect.
   function handleCategoryChange(newCategoryId: string) {
     setCategoryId(newCategoryId);
     if (!newCategoryId) return;
@@ -851,9 +842,8 @@ export function ExpenseForm({
           toast.error(tCommon("rateUnavailable", { currency: currencyCode }));
           return;
         }
-        // An error the server reported carries a digest: let the error page
-        // report it. Anything else (a dropped connection, a gateway page) is a
-        // lost answer.
+        // A server error carries a digest: let the error page report it.
+        // Anything else (dropped connection, gateway page) is a lost answer.
         if ((err as { digest?: unknown } | null)?.digest) throw err;
         // The answer may have been lost after the server saved: keep the form
         // and the attempt id, so Save again is a replay and not a second expense.

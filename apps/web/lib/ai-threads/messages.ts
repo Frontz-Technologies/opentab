@@ -92,9 +92,8 @@ function userTextOf(incoming: Record<string, unknown>): string | null {
 }
 
 /**
- * An approved call still waiting for its result must never run late. It is
- * closed with an error that says the outcome is unknown, not that the user
- * said no or that nothing was done.
+ * An approved call awaiting its result must never run late. Close it with an
+ * error saying the outcome is unknown, not user denial.
  */
 function closeUnresolvedApprovals(message: UIMessage): UIMessage {
   const parts = message.parts.map((part) => {
@@ -218,9 +217,8 @@ function mergeApprovalResponse(
 }
 
 /**
- * Applies one message from the browser to the stored history. The browser is
- * only trusted for the text of a new user message and the yes or no of an
- * approval the server issued; the returned list is built from stored data.
+ * Applies one browser message to the stored history. Trusts only new user text
+ * and approval yes/no; rebuilds from stored data.
  */
 export function mergeIncomingMessage(
   stored: UIMessage[],
@@ -239,9 +237,8 @@ export function mergeIncomingMessage(
 }
 
 /**
- * Puts this turn's reply into the thread as it is now: replaces the message
- * with the same id, else inserts it right after the message it answers. Other
- * messages (from a second tab) are left as they are.
+ * Puts this turn's reply into the thread. Replaces the same id, else inserts
+ * after the message it answers.
  */
 export function placeReply(
   current: UIMessage[],
@@ -261,9 +258,8 @@ export function placeReply(
 }
 
 /**
- * A note we add to a kept reply. The text is plain English for the model; the
- * code in `providerMetadata.opentab.note` lets the chat show it translated
- * (`ai.threads.notes.<code>`).
+ * Note on a kept reply: plain English for the model; the code lets the chat show
+ * it translated (ai.threads.notes.<code>).
  */
 export function replyNote(code: "shortened" | "tooLong"): Part {
   return {
@@ -277,9 +273,8 @@ export function replyNote(code: "shortened" | "tooLong"): Part {
 }
 
 /**
- * A reply over the hard limit is kept in a smaller form instead of being
- * dropped: long text is cut and finished tool results are replaced. Pending
- * approval cards are kept whole.
+ * A reply over the hard limit is shrunk, not dropped. Pending approval cards
+ * stay whole.
  */
 export function shortenReply(reply: UIMessage): UIMessage {
   const limit = AI_THREAD_LIMITS.shortenedTextChars;

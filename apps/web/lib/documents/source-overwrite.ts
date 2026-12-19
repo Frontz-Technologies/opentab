@@ -10,9 +10,8 @@ import { SOURCE_RECORD_KIND } from "./types";
 const toCents = (v: string) => Math.round(Number(v) * 100);
 
 /**
- * Part of the gate of "Use myDATA values": only a record from the tax office
- * may set an expense's amounts, never one that needs a person to decide the
- * VAT, and only in the expense's own currency (no conversion is attempted).
+ * Whether a tax office record may set an expense's amounts. Refuses records
+ * needing a person to decide VAT, and a currency other than the expense's.
  */
 export function canOverwriteFromSource(input: {
   /** The record comes from the tax office: a received record, or a transmitted purchase. */
@@ -52,15 +51,11 @@ export interface SourceChange {
 
 /**
  * What "Use myDATA values" would leave on the expense, or null when it cannot
- * run. The card and the action both ask this one question. The record's own
- * lines (`fill`) replace the expense's, so it applies when:
- * - the record is a tax office purchase, in the expense's currency, and no
- *   person must decide its VAT;
- * - the lines add up to the record's amount, in whole cents;
- * - the sign fits: a credit note is written negative, an invoice positive, and
- *   a non-zero expense of the other sign is refused;
- * - the record is not linked to another expense;
- * - the VAT the record books agrees with the VAT of its lines.
+ * run; the card and the action both ask this. Requires a tax office purchase
+ * in the expense's currency with no VAT a person must decide, lines summing to the record's amount in whole cents, a fitting sign
+ * (credit note negative, invoice positive; a non-zero expense of the other
+ * sign is refused), no other expense linked to the record, and the record's VAT
+ * agreeing with the VAT of its lines.
  */
 export function prepareSourceOverwrite(input: {
   doc: Pick<

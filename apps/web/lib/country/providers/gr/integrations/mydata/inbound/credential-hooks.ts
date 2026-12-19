@@ -16,13 +16,10 @@ function warn(message: string, orgId: string, err: unknown): void {
 }
 
 /**
- * Call after myDATA credentials were saved, from every save path. Forgets an
- * `auth` error and schedules the sync. When an error was cleared (the user
- * fixed a bad key) a run is queued at once instead of at the next tick.
- *
- * Never throws and never waits for the queue: Redis or the state table being
- * down must not fail or block a save. A scheduler lost this way comes back at
- * the worker's next 15 minute reconcile, or at its boot.
+ * Call after every myDATA credential save: clears an auth error and schedules
+ * the sync, queuing a run at once when an error was cleared. Never throws or
+ * awaits the queue, so Redis down cannot fail a save; a lost scheduler returns
+ * at the worker's 15 minute reconcile or boot.
  */
 export async function onMydataCredentialsSaved(orgId: string): Promise<void> {
   let cleared = 0;

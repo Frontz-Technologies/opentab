@@ -25,10 +25,9 @@ export type AccountantPackageStatus =
   (typeof ACCOUNTANT_PACKAGE_STATUS)[keyof typeof ACCOUNTANT_PACKAGE_STATUS];
 
 /**
- * A ZIP of one month's issued and received documents for the accountant.
- * The share columns are filled by the share-link feature; building a
- * package leaves them null. All share timestamps are written and compared
- * with the database clock in UTC (see `lib/accountant-package/share-clock`).
+ * A ZIP of one month's issued and received documents for the accountant. Share
+ * columns stay null until the share-link feature fills them. All share timestamps
+ * use the database clock in UTC (lib/accountant-package/share-clock).
  */
 export const accountantPackages = pgTable(
   "accountant_package",

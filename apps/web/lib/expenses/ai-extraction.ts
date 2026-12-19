@@ -17,11 +17,8 @@ const log = createLogger("ai-extraction");
 
 const loggedSchemaKeys = new Set<string>();
 
-// Dump the JSON-Schema form of the extraction schema once per
-// category-code set per process — diagnostic. We need to inspect what
-// the provider's structured-output layer actually sees: the Zod →
-// JSON-Schema conversion can silently produce shapes (oneOf, nullable
-// expansions, enum constraints) that a given model rejects.
+// Diagnostic: log the JSON-Schema form once per category-code set. Zod →
+// JSON-Schema can emit shapes a model rejects.
 function logSchemaOnce(categoryCodes: readonly string[]): void {
   const key = [...categoryCodes].sort().join(",");
   if (loggedSchemaKeys.has(key)) return;
@@ -89,14 +86,8 @@ export interface CategoryHint {
 }
 
 /**
- * Build the extraction schema.
- *
- * IMPORTANT: Zod v4's `z.toJSONSchema()` (which the AI SDK invokes under
- * the hood when `generateObject({ schema })` is called) cannot represent
- * `.transform()` — it throws "Transforms cannot be represented in JSON
- * Schema". Keep this schema pure data-shape: scalar types, unions,
- * arrays, enums, nullable. All coercion (e.g. number → string) happens
- * post-parse in `normalizeExtractedData`.
+ * Zod v4 z.toJSONSchema() cannot represent .transform(), so keep this a pure
+ * data shape and coerce in normalizeExtractedData.
  */
 const scalar = z.union([z.string(), z.number(), z.null()]);
 
@@ -146,9 +137,7 @@ function coerceString(v: unknown, fallback: string): string {
   return fallback;
 }
 
-/** Post-parse normalization — the Zod schema deliberately keeps raw
- * shape (union of string|number|null); this function turns it into the
- * tidy string-or-null form consumers expect. */
+/** Turns the raw string|number|null extraction shape into string-or-null. */
 export function normalizeExtractedData(raw: {
   vendorName?: string | number | null;
   vendorVat?: string | number | null;
@@ -282,10 +271,8 @@ export class ExtractionDeclined extends Error {
 }
 
 /**
- * `beforeSend` runs right before each call that carries the file to the
- * model. When it returns false nothing is sent and `ExtractionDeclined` is
- * thrown: that is a decision, not a failure, so it is neither logged nor
- * turned into `null`.
+ * beforeSend returning false throws ExtractionDeclined: a decision, not a
+ * failure, so it is neither logged nor turned into null.
  */
 export async function extractReceiptData(
   buffer: Buffer,

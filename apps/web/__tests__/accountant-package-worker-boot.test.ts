@@ -3,9 +3,8 @@ import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import path from "node:path";
 
-// The worker starts under `--conditions=react-server`, where the React build
-// of next-intl cannot load. Only a real tsx process shows whether the package
-// text code avoids it.
+// Worker boots under --conditions=react-server, where next-intl's React build
+// cannot load; only a real tsx process proves the text code avoids it.
 
 const webRoot = path.resolve(__dirname, "..");
 const tsxCli = createRequire(path.join(webRoot, "package.json")).resolve(

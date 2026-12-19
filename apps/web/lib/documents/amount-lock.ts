@@ -15,11 +15,10 @@ import { isUuid } from "./ids";
 type Reader = Pick<typeof db, "select">;
 
 /**
- * Whether the amounts of an expense or invoice come from a source and must
- * not be edited in the app. An expense is locked while a source row that was
- * not ignored links to it, unless the amount was typed by hand (link method
- * `entered`). An invoice is locked when it came from outside
- * (`origin = external`). Reads are scoped to `orgId`.
+ * True when amounts come from a source and must not be edited in the app.
+ * Expenses lock via a non-ignored source row unless the link method is
+ * `entered`. Invoices lock when origin = external. Every query is scoped to
+ * orgId.
  */
 export async function isAmountLocked(
   orgId: string,

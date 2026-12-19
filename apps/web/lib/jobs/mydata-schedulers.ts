@@ -20,14 +20,10 @@ export function activeMydataCredential(orgId?: string): SQL | undefined {
 }
 
 /**
- * Makes the schedulers match the credentials: one per org with an active
- * myDATA credential, none for anyone else. One failing org never stops the
- * others.
- *
- * Upserting a scheduler in BullMQ moves its waiting job to the back of the
- * queue and rewrites the delayed jobs, so the 15-minute run only creates the
- * schedulers that are missing. `refresh: true` (worker boot) re-upserts every
- * wanted org, so a changed interval or options reach the existing ones too.
+ * Syncs schedulers to orgs with an active myDATA credential; one failing org
+ * never stops the others. BullMQ upsert requeues waiting jobs and rewrites
+ * delayed ones, so only missing schedulers are created; refresh: true (worker
+ * boot) re-upserts all so changed options apply.
  */
 export async function reconcileMydataSchedulers(
   opts: { refresh?: boolean } = {},

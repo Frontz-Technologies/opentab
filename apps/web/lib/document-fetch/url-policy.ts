@@ -19,11 +19,9 @@ export type UrlCheck =
 const LOCAL_SUFFIXES = [".localhost", ".local", ".internal", ".localdomain"];
 
 /**
- * Decides, without any network access, whether a provider link may be
- * fetched. The link was written by another company, so it is hostile input:
- * https only, port 443 only, no user info, a real multi-label DNS name, at
- * most 2048 characters. Address checks (private ranges, DNS answers,
- * redirects) happen later in `safeFetch`, on every hop.
+ * Hostile provider link: https only, port 443 only, no user info, multi-label
+ * DNS name, max 2048 chars. Address checks (private ranges, DNS answers,
+ * redirects) run in safeFetch.
  */
 export function checkPdfUrl(raw: string): UrlCheck {
   const text = raw.trim();

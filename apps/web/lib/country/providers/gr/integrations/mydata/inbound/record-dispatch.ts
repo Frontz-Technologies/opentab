@@ -1,7 +1,6 @@
-// Handles one invoice record from a page: the document policy decides what it
-// is, the documents module stores and links it, and the received builder
-// drafts the expense. A throw means this record failed; the caller counts it
-// and carries on with the others.
+// Dispatches one invoice record: policy types it, documents stores and links
+// it, the builder drafts the expense. A throw fails this record; the caller
+// counts it.
 
 import { and, eq, isNotNull } from "drizzle-orm";
 import { ZodError } from "zod";
@@ -89,9 +88,8 @@ export async function findSourceRow(
 }
 
 /**
- * Raises `cancelled_in_source` on a linked target. A flag of this kind for
- * the same source row, open or already handled by the user, is never raised
- * twice.
+ * Raises `cancelled_in_source` on a linked target. Never raised twice for the
+ * same source row, open or handled.
  */
 export async function flagCancelled(
   orgId: string,
@@ -128,12 +126,10 @@ export async function flagCancelled(
 }
 
 /**
- * What a cancellation at the tax authority does to a linked target. An
- * external invoice or credit note is a copy of a document issued elsewhere and is not ours
- * to keep, so it becomes CANCELLED (and drops out of revenue and VAT). Any
- * other target, an invoice issued here, an expense or a credit note, is the user's own
- * record: it is only flagged `cancelled_in_source` and left as it is. Safe to
- * repeat. Nothing is sent to the tax authority.
+ * External invoice or credit note: a copy of a document issued elsewhere, so it
+ * becomes CANCELLED and drops out of revenue and VAT. Any other target is the
+ * user's own record: flagged `cancelled_in_source`. Safe to repeat. Nothing is
+ * sent to the tax authority.
  */
 export async function applyCancelledTarget(
   orgId: string,
@@ -290,10 +286,9 @@ export function creatingAction(
 }
 
 /**
- * A MARK that is stored already: refresh it. A row settled again counts like a
- * fresh one; any other known row is skipped. The cancellation is applied after
- * the link, to the new match when there is one; a crash in between would
- * otherwise lose it for good. Applying it twice changes nothing.
+ * A stored MARK: refresh it. Re-settled rows count as fresh; others skipped.
+ * Apply the cancellation after the link, to the new match; a crash in between
+ * would lose it. Applying it twice changes nothing.
  */
 async function dispatchKnown(
   ctx: RecordContext,
@@ -355,10 +350,9 @@ export async function dispatchInvoice(
   if (ctx.dryRun) {
     return dryRunRecord(counts, policy, !!known, cancelledNew, creates);
   }
-  // A row that exists is never ingested again. A half-finished one is
-  // completed by the repair step at the start of the next run. Its figures are
-  // refreshed from this read, so rows stored by an older reader heal; a row
-  // whose figures changed is settled again; nothing it links is changed.
+  // An existing row is never ingested; repair finishes a half-written one.
+  // Figures refresh from this read; older rows heal, changed figures resettle.
+  // Nothing it links is changed.
   const settleOptions = {
     // Only money documents of this direction become records. Everything
     // else is stored and left for the user.
@@ -401,13 +395,9 @@ export async function dispatchInvoice(
 }
 
 /**
- * A cancellation event. A linked target is handled by `applyCancelledTarget`
- * (an external invoice or credit note is cancelled, anything else is
- * flagged). A stored row
- * with no target yet remembers the cancellation in its payload, so the repair
- * step applies it once it creates or links the target (a row it then ignores
- * gets no flag). A document not stored yet carries its own `cancelledByMark`
- * when it arrives.
+ * A cancellation event. A linked target goes to `applyCancelledTarget`. A
+ * stored row with no target keeps it in its payload; repair applies it. A
+ * document not stored yet carries its own `cancelledByMark` on arrival.
  */
 export async function applyCancellation(
   ctx: RecordContext,
@@ -455,10 +445,9 @@ export async function applyCancellation(
           ),
         );
     }
-    // The repair step applies it when it builds the expense or invoice (or
-    // ignores the row, with no flag). A row it will never pick up (not a
-    // money record by type, a person already has a flag for it, or it gave
-    // up after five tries) is flagged now, on the source row alone.
+    // Repair applies it when it builds the target, or ignores the row with no
+    // flag. A row repair will never pick up (not a money type, already flagged,
+    // gave up) is flagged now, on the source row alone.
     if (
       current &&
       !(await willBeRepaired(orgId, ctx.direction, cursor, row.id))

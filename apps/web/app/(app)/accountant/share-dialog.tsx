@@ -24,12 +24,9 @@ import { ShareOptions } from "./share-options";
 type Created = Extract<CreateShareResult, { success: true }>;
 
 /**
- * Creates, replaces and stops the share link of one ready package.
- *
- * The password is shown once, so the dialog protects it: a second click
- * while the request runs is ignored, a click outside or Escape does not
- * close it while a request runs or the password is on screen, and closing
- * the tab asks first. Browser Back is not caught. Only the Done button closes it after a create.
+ * Share link controls for one ready package. Password shows once, so the dialog
+ * blocks outside/Escape and tab close while a request runs or the password is
+ * on screen. Back is not caught. After a create, only Done closes it.
  */
 export function ShareDialog({
   packageId,

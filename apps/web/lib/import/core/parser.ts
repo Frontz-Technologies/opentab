@@ -10,10 +10,8 @@ const MAX_BYTES = 10 * 1024 * 1024;
 const MAX_ROWS = 5000;
 const CANDIDATE_DELIMITERS = [",", ";", "\t", "|"];
 
-// Heuristic delimiter sniff: pick the delimiter that produces the
-// most consistent column count across the first 5 lines. Good enough
-// for the well-formed exports our import targets — falls back to
-// comma if no delimiter wins.
+// Pick the delimiter with the most consistent column count in first 5 lines.
+// Falls back to comma when no delimiter wins.
 function sniffDelimiter(text: string): string {
   const sample = text.split(/\r?\n/).slice(0, 5).filter(Boolean);
   if (sample.length === 0) return ",";
@@ -31,9 +29,8 @@ function sniffDelimiter(text: string): string {
   return best;
 }
 
-// UTF-8 round-trip detection: decode as UTF-8, re-encode, compare
-// against the input. If any byte differs the input is probably
-// Windows-1252 / Latin-1 — decode that way instead.
+// Decode as UTF-8, re-encode, and compare; differing bytes mean the input is
+// likely Windows-1252 / Latin-1.
 function decode(buffer: Buffer): string {
   const utf8 = buffer.toString("utf-8");
   const re = Buffer.from(utf8, "utf-8");

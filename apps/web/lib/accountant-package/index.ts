@@ -1,10 +1,6 @@
 /**
- * Accountant package module — the month checklist (which documents have a
- * file and which do not) and the ZIP build that collects a month of issued
- * and received documents for an accountant.
- *
- * It only collects documents that already exist. Nothing here issues an
- * invoice or contacts a tax system.
+ * Month checklist and ZIP build of issued and received documents for an
+ * accountant. Collects existing documents only; never issues invoices.
  *
  * @example
  *   import { getMonthChecklist, buildPackage } from "@/lib/accountant-package";

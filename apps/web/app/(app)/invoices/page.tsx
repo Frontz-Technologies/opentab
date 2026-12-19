@@ -74,10 +74,8 @@ export default async function InvoicesPage({
   const mydataIntegration = isDirectSubmissionEnabled()
     ? provider.integrations.find((i) => i.kind === "mydata")
     : undefined;
-  // The myDATA column only makes sense when the org has actually
-  // connected its ΑΑΔΕ credentials — not just because the country
-  // provider declares the integration. Otherwise the column renders
-  // empty for every invoice and confuses the demo / pre-connect UX.
+  // The myDATA column requires connected ΑΑΔΕ credentials, not just a country
+  // provider that declares the integration.
   const mydataConnected = mydataIntegration
     ? (
         await db

@@ -1,10 +1,5 @@
-// Narrative pool for the "Aegean Systems Ltd." demo business — a
-// fictional Athens-based tech consultancy. Clients span US big-tech,
-// EU cross-border B2B, and GR domestic; suppliers match a real tech
-// SME's cost base (cloud, hardware, office, travel, payroll). All
-// strings are hardcoded English (demo is a single showcase, not an
-// i18n fixture). VAT numbers follow EU-prefixed format where applicable
-// and are synthetic — valid shape, no real allocation.
+// Demo data pool for the fictional "Aegean Systems Ltd." consultancy. Strings
+// are hardcoded English; VAT numbers are synthetic, EU-prefixed shape.
 
 export interface ClientSeed {
   company: string;

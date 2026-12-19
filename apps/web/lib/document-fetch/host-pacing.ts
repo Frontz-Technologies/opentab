@@ -2,10 +2,8 @@ const DEFAULT_SPACING_MS = 2000;
 const BREAKER_AFTER = 3;
 
 /**
- * Keeps requests to one provider host polite for the length of a sweep: at
- * least `spacingMs` between two requests, and after three transient failures
- * in a row the host is skipped for the rest of the sweep. The sweep runs one
- * at a time, so an in-process map is exact.
+ * Paces requests per host: spacingMs apart, skips a host after three transient
+ * failures. Sweeps run one at a time, so a plain map is exact.
  */
 export class HostPacer {
   private last = new Map<string, number>();

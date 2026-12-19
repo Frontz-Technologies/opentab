@@ -11,10 +11,8 @@ import {
 import { organisations } from "@opentab/db/schema";
 import { openBalance } from "@/lib/reports";
 
-// "Mark imported invoices before a date as paid". It changes local payment
-// state only: no code here submits, cancels or issues an invoice, or calls
-// the tax authority. The same paid columns and activity payload as the
-// single-invoice "Mark as paid" are used.
+// Mark imported invoices before a date as paid. Local payment state only: never
+// submits, cancels or issues an invoice, or calls the tax authority.
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 const CHUNK = 1000;
@@ -72,9 +70,9 @@ export function previewMarkPaid(
 }
 
 /**
- * Marks the previewed invoices as paid in one transaction. The rows are locked
- * first, so a second run waits and then finds nothing. If the set no longer
- * matches what the user saw, nothing is written.
+ * Mark the previewed invoices as paid in one transaction. Rows lock first, so a
+ * concurrent run waits and finds nothing. If the set no longer matches the
+ * preview, nothing is written.
  */
 export async function confirmMarkPaid(
   orgId: string,

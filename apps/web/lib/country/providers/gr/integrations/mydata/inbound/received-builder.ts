@@ -1,7 +1,6 @@
-// Turns one stored received myDATA document into an expense: one item per VAT
-// group with AADE's own VAT amount, the supplier as a contact, and the link to
-// the source row. `prepareReceived` reads and computes without writing; the
-// documents engine inserts and links it.
+// Plans the expense for one stored received myDATA document: one item per VAT
+// group, supplier contact, link to the source row. prepareReceived writes
+// nothing; the documents engine inserts and links it.
 
 import { createHash } from "node:crypto";
 import { and, eq } from "drizzle-orm";
@@ -105,13 +104,10 @@ function purchaseReading(
 }
 
 /**
- * The expense lines of a received document, one per VAT group with the tax
- * office's own VAT, and the extras of its summary. A purchase of the business
- * whose VAT is not input VAT (`to_cost`) has tax 0 and the VAT in the
- * unit price; a reverse-charge purchase is built from its expense lines only,
- * without the lines that repeat the base for the VAT calculation. Throws
- * `BuildError("totals_mismatch")` when the lines do not add up to the
- * document's own totals.
+ * Expense lines of a received document, one per VAT group with AADE's VAT.
+ * to_cost purchases have tax 0, VAT in the unit price; reverse charge uses
+ * expense lines only. Throws BuildError("totals_mismatch") when lines do not
+ * match the totals.
  */
 export function receivedExpenseLines(
   row: InboundDocument,
@@ -158,15 +154,10 @@ export function receivedExpenseLines(
 }
 
 /**
- * Reads and computes everything the expense of a received document needs,
- * before any write: lines, supplier contact, FX. Returns null for a record
- * that needs a person (a review reason): nothing is booked. The expense books
- * the VAT the document states, so the link skips the VAT agreement check
- * (`trusted`); a summary that does not add up raises an amount-mismatch flag in
- * the insert transaction. A credit note becomes an expense with negative amounts.
- *
- * Throws `BuildError("totals_mismatch")` when the line sums differ from the
- * document's own net and VAT by more than a cent: nothing is guessed.
+ * Reads and computes the expense of a received document before any write.
+ * Returns null when a person must review; credit notes are negative amounts.
+ * Books the document's own VAT, so the link skips the VAT agreement check.
+ * Throws BuildError("totals_mismatch") when line sums differ by over a cent.
  */
 export async function prepareReceived(
   orgId: string,
@@ -218,10 +209,8 @@ export async function prepareReceived(
 }
 
 /**
- * Plans a stored received record from its own payload (a flag settled by a
- * person), for the same write as a sync. A payload that cannot be read or lines
- * that do not add up come back `refused` with the reason the person sees;
- * nothing is booked.
+ * Plans a stored received record from its own payload, same write as a sync.
+ * Unreadable payload or bad totals return refused with the person's reason.
  */
 export async function prepareReceivedFromRow(
   row: InboundDocument,

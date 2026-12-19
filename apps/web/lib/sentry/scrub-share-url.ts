@@ -1,6 +1,5 @@
-// The accountant share link carries a secret token in its path. Error
-// reports must never ship it, so the segment after /share/package/ is
-// replaced wherever Sentry records a URL.
+// Strips the secret token from accountant share links (/share/package/) before
+// Sentry records a URL.
 
 import { scrubSharePath } from "@/lib/share-paths";
 
@@ -16,9 +15,9 @@ interface ScrubbableEvent {
 }
 
 /**
- * Scrubs the request URL, transaction name and breadcrumbs in place. On a
- * share request the body (the password), cookies and headers go too: Sentry
- * attaches them to an error raised while the request is handled.
+ * Scrubs share tokens from the request URL, transaction name and breadcrumbs in
+ * place. Share requests also drop body (password), cookies and headers: Sentry
+ * attaches them to errors raised during the request.
  */
 export function scrubShareEventUrls<T extends ScrubbableEvent>(event: T): T {
   const request = event.request;

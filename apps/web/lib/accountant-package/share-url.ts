@@ -1,7 +1,7 @@
 /**
- * The public base URL of the app for share links. It comes from the
- * environment and never from the request's Host header, which a visitor
- * could set to make the app mail a link to another site.
+ * Public base URL for share links, from the environment only. Never read the
+ * request Host header: a visitor could set it to make the app mail links to
+ * another site.
  */
 export function getShareBaseUrl(): string | null {
   const raw = process.env.NEXT_PUBLIC_APP_URL || process.env.APP_URL;

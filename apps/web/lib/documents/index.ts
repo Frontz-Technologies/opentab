@@ -1,18 +1,12 @@
 /**
- * Documents module — ingests normalised source records (tax-authority or
- * mailbox documents) into `inbound_document`, links them to existing
- * expenses and invoices, drafts expenses for unmatched received records,
- * raises flags on conflicts and lists exceptions.
- *
- * Records are only read and linked. Nothing here issues an invoice or
- * submits anything to a tax system, and there is no network access.
- *
- * Ingests of one organisation take turns. A connector must catch the error
- * of each record on its own, so one failing record does not stop a batch:
- * a record the schema rejects (a ZodError) is permanent, so skip it; an
- * `OrgLockTimeoutError` stored nothing, so run the record again later.
- * Any other error may come after the record was stored: run it again and
- * expect `duplicate`.
+ * Ingests source records into inbound_document, links them to expenses and
+ * invoices, and raises flags. Read and link only: nothing here issues an
+ * invoice or submits anything to a tax system, and there is no network access.
+ * Ingests of
+ * one org take turns. A connector must catch each record's error so a batch
+ * goes on: ZodError is permanent, skip; OrgLockTimeoutError stored nothing,
+ * retry later; any other error may follow a store, so retry and expect
+ * `duplicate`.
  *
  * @example
  *   import { ingestSourceRecord, listExceptions } from "@/lib/documents";

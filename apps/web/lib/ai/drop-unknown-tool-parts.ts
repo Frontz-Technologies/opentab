@@ -7,11 +7,8 @@ function toolNameOf(part: UIMessage["parts"][number]): string | null {
 }
 
 /**
- * Copy of the history without tool parts whose tool is no longer offered
- * (an older version of the app saved them). Sending them would make the
- * provider reject a result for a tool it was not given. Text is kept; a
- * message left with nothing but step markers is dropped. The saved thread
- * is not changed.
+ * Older app versions saved tool parts for tools no longer offered; sending them
+ * makes the provider reject the result. Returns a copy; text is kept.
  */
 export function dropUnknownToolParts(
   messages: UIMessage[],

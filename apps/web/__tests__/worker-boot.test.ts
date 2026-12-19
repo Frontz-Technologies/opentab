@@ -4,9 +4,8 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import pkg from "../package.json";
 
-// Vitest stubs `server-only`, so only a real tsx process, started with the
-// flags of the `worker` script, shows whether the worker can load a
-// server-only module such as the mailbox.
+// Vitest stubs `server-only`, so only a real tsx process proves the worker can
+// load a server-only module such as the mailbox.
 
 const webRoot = path.resolve(__dirname, "..");
 const tsxCli = createRequire(path.join(webRoot, "package.json")).resolve(

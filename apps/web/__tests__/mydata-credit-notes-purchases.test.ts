@@ -25,9 +25,8 @@ import {
   type InvoiceSpec,
 } from "./helpers/mydata-sync-fixtures";
 
-// A synced supplier credit note (5.1, 5.2, 11.4) becomes an expense with
-// negative amounts that lowers expenses and VAT to reclaim in its own month.
-// No test here calls the tax authority: the only network function is replaced.
+// Synced supplier credit notes (5.1, 5.2, 11.4) become negative expenses that
+// lower expenses and VAT to reclaim in their own month. Network call is mocked.
 
 const { dbHolder, m } = vi.hoisted(() => ({
   dbHolder: {

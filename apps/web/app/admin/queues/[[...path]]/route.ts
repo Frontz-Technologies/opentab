@@ -2,13 +2,8 @@ import { NextResponse } from "next/server";
 import { getSession } from "@/lib/session";
 import { getRegisteredQueues } from "@/lib/jobs/queues";
 
-// Bull Board's Express adapter doesn't bridge cleanly into Next App
-// Router (Express's req/res shape vs the fetch Request/Response). For
-// v1 this route renders a thin status page (queues + counts). Full
-// Bull Board UI lands in a v1.1 PR that runs Bull Board on its own
-// HTTP server inside the worker process and exposes a reverse-proxy
-// here. The double-gate (env flag + owner|admin role) and the queue
-// adapters are wired today so v1.1 is a UI-only swap.
+// Bull Board's Express adapter doesn't bridge into the Next App Router (req/res
+// vs fetch Request/Response), so this route renders a status page.
 
 async function gate(): Promise<{ ok: true } | { ok: false; status: number }> {
   if (process.env.ENABLE_QUEUE_DASHBOARD !== "true") {

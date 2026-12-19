@@ -36,10 +36,9 @@ const roundedDiv = (num: bigint, den: bigint) =>
 export const NAME_TOO_LONG = "name-too-long";
 export const DISPLAY_NAME_MAX = 255;
 
-// What one line adds up to, in cents (same rounding as calculateLineTotal:
-// half up, to the cent), or null when a value is not a number: its own field
-// reports that. The line is saved after its invoice, so a total the money
-// column cannot hold has to be caught in the preview.
+// Line tax and total in cents, rounded half up like calculateLineTotal. Null if
+// a value is not a number; its own field reports that. Lines save after the
+// invoice, so overflow must surface in the preview.
 export function lineAmounts(line: {
   quantity: string;
   unitPrice: string;
@@ -58,9 +57,8 @@ export function lineAmounts(line: {
 // for the translated text.
 export const TAX_EXCEEDS_TOTAL = "tax-exceeds-total";
 
-// Net of a gross total: total minus tax, in whole cents ("124" and "24" give
-// "100.00"). Null when the tax is more than the total or a value is not an
-// amount. Never above the total, so it fits wherever the total does.
+// Net of a gross total, in whole cents; null if tax exceeds total or a value is
+// not an amount. Never above the total, so it fits wherever the total does.
 export function netFromTotal(total: string, tax: string): string | null {
   const t = scaled(total, 2);
   const x = scaled(tax, 2);

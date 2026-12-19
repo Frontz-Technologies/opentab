@@ -18,9 +18,8 @@ import {
   CREDIT_NOTE_STATUS,
 } from "@opentab/db/schema";
 
-// A credit note with origin = "external" is a read-only copy of a document
-// that was issued in another system. Nothing in the app may number, publish,
-// send, cancel, delete, edit, submit or print it.
+// Guards that origin = "external" credit notes stay read-only: nothing may
+// number, publish, send, cancel, delete, edit, submit or print them.
 
 const { dbHolder, getSessionMock, providerMock, submitMock } = vi.hoisted(
   () => ({

@@ -5,11 +5,9 @@ import { checkLineTotals } from "./vat-groups";
 import { payloadAsInvoice } from "./received-builder";
 
 /**
- * Why a stored credit note OpenTab builds (types 5.1, 5.2, 11.4, and the
- * buyer's 13.31 and 14.31) could not be built, judged from the row alone: `currency` when a sales credit note is not
- * in euro, `totals` when its lines do not add up to its summary. `null` when
- * neither is the cause, for example a type left for the user or a purchase in
- * a currency with no rate.
+ * Row-only reason a stored credit note cannot be built: currency (a sales
+ * credit note not in euro) or totals (lines do not add up to the summary). null
+ * when the row does not show the cause, e.g. a type left for the user.
  */
 export function creditParkReason(
   row: Pick<InboundDocument, "currency" | "rawPayloadJson" | "source">,

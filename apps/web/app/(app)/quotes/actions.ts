@@ -96,9 +96,8 @@ export async function createQuote(formData: FormData) {
 
   const data = parsed.data;
 
-  // Validate contactId + every line-item productId belong to the
-  // session org BEFORE the INSERT. Mirror of the updateInvoice /
-  // createDraftInvoice guards.
+  // Contact and every line-item productId must belong to the session org before
+  // the INSERT.
   try {
     await assertContactInOrg(db, data.contactId, session.org.id);
     const productIds = data.items
@@ -124,11 +123,8 @@ export async function createQuote(formData: FormData) {
     data.usesInclusiveTax,
   );
 
-  // Snapshot the FX rate at save time so historical reports stay
-  // stable even if ECB later revises a published rate. When the
-  // quote currency matches the org default currency, getFxRate's
-  // identity branch returns 1 — kept explicit so the fallthrough is
-  // obvious to future readers.
+  // Snapshot the FX rate at save time so later ECB revisions do not change
+  // historical reports. Identity rate of 1 is explicit when currencies match.
   let exchangeRate = "1.000000";
   if (
     isSupportedCurrency(data.currencyCode) &&
@@ -274,9 +270,8 @@ export async function updateQuote(id: string, formData: FormData) {
     data.usesInclusiveTax,
   );
 
-  // Refresh the FX snapshot only when currency or issue date changed
-  // since the previous version. Otherwise keep the original rate so
-  // historical reports stay deterministic for unrelated edits.
+  // Refresh the FX snapshot only when currency or issue date changed; otherwise
+  // keep the original rate so unrelated edits stay deterministic.
   let nextExchangeRate = existing.exchangeRate;
   const currencyChanged = data.currencyCode !== existing.currencyCode;
   const dateChanged = data.issueDate !== existing.issueDate;

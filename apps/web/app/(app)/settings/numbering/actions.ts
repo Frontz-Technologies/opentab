@@ -12,11 +12,8 @@ export async function updateInvoiceNumbering(formData: FormData) {
   const session = await getSession();
   if (!session) throw new Error("Unauthorized");
 
-  // Mirrors the owner|admin gate every other Organisation-section
-  // action enforces (settings/organisation, settings/integrations/*).
-  // Invoice numbering changes the org-wide prefix/pattern that drives
-  // every future invoice number — finance/audit-trail concern, not
-  // cosmetic — so member/accountant must not be able to call this.
+  // Owner|admin only: numbering sets the org-wide prefix/pattern for every
+  // future invoice number, so members and accountants must not call it.
   if (session.role !== "owner" && session.role !== "admin") {
     throw new Error("Forbidden");
   }
@@ -39,9 +36,8 @@ export async function updateInvoiceNumbering(formData: FormData) {
   }
 
   const data = parsed.data;
-  // Single upsert against the unique (orgId, type) index — replaces the
-  // SELECT-then-INSERT-or-UPDATE pattern that lost a race when two
-  // first-time saves on a fresh org both took the INSERT branch.
+  // Upsert on the unique (orgId, type) index; SELECT-then-INSERT races when two
+  // first-time saves on a fresh org both take the INSERT branch.
   await db
     .insert(invoiceSequences)
     .values({

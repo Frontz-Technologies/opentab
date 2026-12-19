@@ -4,13 +4,9 @@ import { REVENUE_INVOICE_STATUSES } from "./basis";
 import { inList, invoiceCounts, rowsOf, type DbInstance } from "./sql";
 
 /**
- * Does this business reclaim VAT on its purchases? If yes, expenses in the
- * reports are shown without VAT. If no, VAT paid is a cost and expenses keep
- * the full amount.
- *
- * `organisation.vat_registered` decides when it is set. When it is null the
- * answer is detected: the business has issued at least one invoice that
- * charged VAT. An org that does not exist gives false.
+ * True when the business reclaims VAT, so expenses show net. vat_registered
+ * decides; null means detect (any issued invoice charged VAT). A missing org
+ * gives false.
  */
 export async function resolveReclaimsVat(
   orgId: string,

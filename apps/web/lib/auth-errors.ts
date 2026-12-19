@@ -1,7 +1,5 @@
-// Turns Better Auth client errors into translated messages for the auth
-// pages. The server text is English only, so pages show a message picked by
-// status and code instead. Messages stay neutral: none of them says whether
-// an account exists.
+// Maps Better Auth client errors to translated messages for the auth pages.
+// Messages stay neutral: none reveals whether an account exists.
 
 export type AuthErrorKey =
   | "rateLimited"
@@ -26,9 +24,8 @@ interface AuthErrorLike {
 
 const MAX_WAIT_SECONDS = 3600;
 
-// Codes a user can get from the login, register and reset pages. "User
-// already exists" maps to the general sign-up message so the page does not
-// reveal that an email is taken.
+// 'User already exists' maps to the general sign-up message so the page does
+// not reveal that an email is taken.
 const CODE_TO_KEY: Record<string, AuthErrorKey> = {
   INVALID_EMAIL_OR_PASSWORD: "invalidCredentials",
   INVALID_EMAIL: "invalidEmail",
@@ -47,9 +44,8 @@ function parseWaitSeconds(header: string | null): number | undefined {
 }
 
 /**
- * Pass `fetchOptions` in the auth client call, then read `seconds()` after an
- * error. Better Auth sends the wait time in the `x-retry-after` header of a
- * 429, and the error object does not carry it.
+ * Returns fetchOptions plus seconds() for the 429 wait time. Better Auth sends
+ * it in the x-retry-after header, not on the error object.
  */
 export function trackRetryAfter() {
   let seconds: number | undefined;

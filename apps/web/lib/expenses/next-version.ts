@@ -1,7 +1,6 @@
 /**
- * The `updatedAt` an expense takes when a write changes it. It always moves
- * forward, so an open edit form (which holds the old value) is refused as
- * changed elsewhere and reloads instead of overwriting the write.
+ * Timestamp for a write that changes an expense; always moves forward. An open
+ * edit form with the old value is refused as changed elsewhere.
  */
 export function nextVersion(previous: Date): Date {
   return new Date(Math.max(Date.now(), previous.getTime() + 1));

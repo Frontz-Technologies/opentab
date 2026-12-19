@@ -73,11 +73,9 @@ async function holdsFile(orgId: string, sha: string): Promise<boolean> {
 }
 
 /**
- * Keeps a mailbox file before anyone has read it: an UNMATCHED row with no
- * amount, whose reading state is `pending`. Bytes the organisation already
- * holds (a source row of any status, an expense or an invoice attachment) are
- * `duplicate` and nothing is stored. The caller has already checked the
- * bytes: type, size and name. No network call is made here.
+ * Stages an unread mailbox file as UNMATCHED row with no amount, `pending`.
+ * Bytes the org already holds are `duplicate`; nothing is stored. The caller has already checked type, size and
+ * name; no network call is made.
  */
 export async function stageSourceFile(
   orgId: string,

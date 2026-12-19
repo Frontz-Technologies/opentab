@@ -23,10 +23,9 @@ import { fillOf, seedExpense, seedOrg } from "./helpers/documents-fixtures";
 import { expenseIssueCondition } from "@/lib/documents";
 
 /**
- * "Use myDATA values", the action: the record's lines replace the expense's in
- * one transaction, only for what the dialog showed. A confirm that no longer
- * matches, a link, the write, the audit row or the VAT check that fails: all
- * of it is undone and the flag stays open.
+ * "Use myDATA values" swaps the expense's lines for the record's in one
+ * transaction, only for what the dialog showed. A stale confirm or any failed
+ * step rolls back and leaves the flag open.
  */
 const { dbHolder, hooks } = vi.hoisted(() => ({
   dbHolder: {

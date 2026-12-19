@@ -65,14 +65,8 @@ function getServerSnapshot(): ChartTheme {
 }
 
 /**
- * Returns a palette that adapts to the current theme (reads the `dark`
- * class on <html> and re-reads when it toggles). Recharts doesn't resolve
- * CSS custom properties, so charts need concrete hex values.
- *
- * Uses useSyncExternalStore so the server snapshot (DARK) matches the
- * first client render and there's no hydration mismatch. After hydration
- * the subscription kicks in and the theme flips if the user is actually
- * in light mode — a single re-paint, no hydration error.
+ * Concrete hex palette; Recharts cannot resolve CSS custom properties. Server
+ * snapshot is DARK so the first client render matches.
  */
 export function useChartTheme(): ChartTheme {
   return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);

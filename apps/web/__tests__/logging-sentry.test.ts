@@ -32,11 +32,8 @@ import { createLogger } from "@/lib/logging/logger";
 import { sentryReady } from "@/lib/logging/sentry-ready";
 
 describe("logger error level → Sentry", () => {
-  // Warm the dynamic `import("@sentry/nextjs")` cache once. On cold CI
-  // workers the first resolution can take more than a single setTimeout(0)
-  // microtask tick, which would let captureException calls leak into the
-  // following test. After this beforeAll the import is cached and resolves
-  // in one microtask cycle.
+  // Warm the dynamic Sentry import: on cold CI workers it outlasts one
+  // setTimeout(0) tick, leaking captureException calls into the next test.
   beforeAll(async () => {
     const warmup = createLogger("warmup");
     warmup.error("warmup");

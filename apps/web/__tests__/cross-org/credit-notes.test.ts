@@ -20,20 +20,9 @@ import {
   CREDIT_NOTE_REASON,
 } from "@opentab/db/schema";
 
-// Cross-org isolation for the credit-note linked-invoice lookup. The
-// detail page renders the linked invoice's number when cn.invoiceId
-// is set. createCreditNoteSchema accepts ANY UUID for invoiceId
-// without verifying same-org membership, so an attacker could store an
-// Org B invoice id on an Org A credit note. Without orgId scope on
-// the lookup, Org B's invoice number would render in Org A's UI.
-//
-// Direct-query parity test: mirrors the page/PDF/submit-credit-note
-// reads that scope by orgId. Three sites read cn.invoiceId downstream:
-//   - app/(app)/credit-notes/[id]/page.tsx — rendered as a Link
-//   - app/api/credit-notes/[id]/pdf/route.ts — embedded in the PDF
-//   - lib/country/submit-credit-note.ts — sent in the plugin payload
-// All three apply the same scope, so a single shape-test is enough
-// to prove the leak class is closed.
+// createCreditNoteSchema accepts any invoiceId UUID, so an Org A credit note
+// can hold an Org B invoice id. Page, PDF and submit-credit-note must scope that
+// lookup by orgId or Org B's invoice number leaks.
 
 describe("credit-note linked-invoice lookup — cross-org isolation", () => {
   let db: Awaited<ReturnType<typeof createTestDb>>["db"];
@@ -96,9 +85,7 @@ describe("credit-note linked-invoice lookup — cross-org isolation", () => {
       .returning();
     orgBInvoiceId = orgBInvoice.id;
 
-    // Org A credit note carrying Org B's invoice id in its
-    // invoiceId column — this is the foreign-FK shape an attacker
-    // would set.
+    // Org A credit note with Org B's invoiceId: the cross-org FK shape.
     const [orgACreditNote] = await db
       .insert(creditNotes)
       .values({
@@ -200,13 +187,7 @@ describe("credit-note linked-invoice lookup — cross-org isolation", () => {
   });
 });
 
-// Defence-in-depth on credit-notes/actions.ts. publish/send/cancel/
-// delete and the updateCreditNote UPDATE all pre-fetched the CN
-// with an orgId-scoped SELECT but the subsequent UPDATE/DELETE
-// used `eq(creditNotes.id, id)` only. The fix adds
-// eq(creditNotes.orgId, session.org.id) to every WHERE so the
-// mutation itself is the authority. Test mocks the session and
-// verifies the CN doesn't move when called from the wrong org.
+// Each mutation must scope by orgId in its own WHERE, not just the pre-fetch.
 
 const { dbHolder, getSessionMock } = vi.hoisted(() => ({
   dbHolder: {
@@ -391,9 +372,7 @@ describe("credit-notes actions — cross-org isolation", () => {
     expect(row).toBeDefined();
   });
 
-  // Write-side FK validation: createCreditNote refuses cross-org
-  // invoiceId / productId payloads BEFORE the INSERT runs. (contactId
-  // is already validated.)
+  // invoiceId and productId are validated against the org before INSERT.
   it("createCreditNote refuses an Org B invoiceId from Org A's session", async () => {
     const [orgAContact] = await dbHolder.current
       .insert(contacts)

@@ -28,9 +28,8 @@ type AiChat = UseChatHelpers<UIMessage> &
 
 const AiChatContext = createContext<AiChat | null>(null);
 
-// The server keeps the history. The browser sends the thread id and only the
-// newest message: the question, or the assistant message with the answered
-// approval.
+// Server keeps history; browser sends only the thread id and newest message.
+// That is the question, or the assistant message with the answered approval.
 const transport = new DefaultChatTransport({
   api: "/api/ai/chat",
   prepareSendMessagesRequest: ({ id, messages }) => ({
@@ -55,10 +54,8 @@ function reopenApprovals(message: UIMessage): UIMessage {
 }
 
 /**
- * Holds the `useChat` instance of the active thread. It lives above the
- * sheet, so closing the sheet keeps the conversation and any running stream.
- * Switching thread gives `useChat` a new id, which starts a new chat object
- * with the saved messages of that thread.
+ * Holds the useChat instance of the active thread above the sheet, so closing
+ * it keeps the conversation and any running stream.
  */
 export function AiChatProvider({ children }: { children: ReactNode }) {
   const isOpen = useAiChatStore((state) => state.isOpen);

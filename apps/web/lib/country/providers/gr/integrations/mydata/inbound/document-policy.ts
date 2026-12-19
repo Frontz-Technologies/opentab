@@ -1,6 +1,6 @@
-// What each myDATA document type becomes. Types are from the spec's invoice
-// type table (section 8.1, v2.0.2). An unknown code never throws: it is
-// stored as ignored. Credit types are 5.1, 5.2, 8.5, 11.4, 13.31 and 14.31.
+// Maps myDATA document types to policy actions. Types come from the spec's
+// invoice type table (section 8.1, v2.0.2). Unknown codes are stored as ignored,
+// never thrown.
 
 export type PolicyDirection = "received" | "issued";
 
@@ -31,9 +31,7 @@ export interface PolicyResult {
   /** Retail receipts and cash sales are paid on the spot. */
   paidOnSpot: boolean;
   /**
-   * Never drafted automatically and left alone by the repair step: the user
-   * creates or ignores the row (types the user records for purchases the
-   * supplier does not transmit, and types whose meaning needs a person).
+   * Never drafted or repaired automatically; the user creates or ignores it.
    */
   manualOnly: boolean;
 }
@@ -85,13 +83,11 @@ set(["13.31"], {
   vat: "issuer_country",
 });
 set(["14.31"], { kind: "credit_note", group: "credit", vat: "reverse_charge" });
-// 8.4 is the POS payment receipt. It records the card payment of a sale that
-// is reported by its own document, so drafting it would count the same money
-// twice. It is ignored, with its own reason.
+// 8.4 is the POS payment receipt; the sale is reported by its own document.
+// Drafting it would count the same money twice.
 set(["8.4"], { kind: "receipt", group: "pos_payment" });
-// Recorded by the business as buyer (13.x, 14.1-14.4, 14.30, 16.1): the
-// issuer is the supplier and the business is the counterpart. A transmitted
-// one becomes an expense, built like a received document.
+// Buyer-side records (13.x, 14.1-14.4, 14.30, 16.1): issuer is the supplier. A
+// transmitted one becomes an expense, built like a received document.
 set(["13.1", "13.2", "13.3", "13.4", "13.30"], {
   kind: "receipt",
   group: "purchase",
@@ -108,9 +104,8 @@ set(["16.1"], { kind: "invoice", group: "purchase", vat: "as_received" });
 // adds the insurance contribution, so expensing 14.5 would count it twice.
 set(["14.5", "15.1"], { kind: "invoice", group: "manual" });
 // Acquisition titles (3.x), contract income (7.1), rents income (8.1) and the
-// accommodation tax collection receipt (8.2), all in the type table of the
-// v2.0.2 spec: money may be involved but the right treatment needs a person.
-// Never drafted.
+// accommodation tax receipt (8.2): money may be involved but the treatment
+// needs a person.
 set(["3.1", "3.2", "7.1", "8.1", "8.2"], { kind: "invoice", group: "manual" });
 // Self-delivery, POS collection records, purchase orders, delivery and
 // dispatch documents, type 12, accounting entries 17.x.

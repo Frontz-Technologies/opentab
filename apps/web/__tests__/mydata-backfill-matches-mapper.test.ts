@@ -10,9 +10,8 @@ import type { ParsedInvoice } from "../lib/country/providers/gr/integrations/myd
 import { normalizeTaxId } from "../lib/documents/normalize-number";
 import { invoice } from "./helpers/mydata-sync-fixtures";
 
-// The identity migration backfills old rows in SQL. This test runs the real
-// migration file on old-shape rows and checks it against the mapper, which
-// fills the same columns for new rows: both must agree on the same payloads.
+// Verifies the SQL identity backfill matches the mapper that fills the same
+// columns for new rows; both must agree on the same payloads.
 
 type Direction = "received" | "transmitted";
 

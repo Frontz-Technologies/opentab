@@ -183,9 +183,8 @@ export function LineItemsBuilder({
 
   const [showProductPicker, setShowProductPicker] = useState(false);
 
-  // When the inclusive-tax toggle flips, recompute taxAmount/lineTotal for
-  // every existing row. Without this, rows added before the flip keep stale
-  // values until the user manually edits them.
+  // An inclusive-tax flip must recompute every row; rows added before the flip
+  // keep stale taxAmount/lineTotal otherwise.
   const lastToggle = useRef(usesInclusiveTax);
   useEffect(() => {
     const flipped = lastToggle.current !== usesInclusiveTax;
@@ -210,8 +209,7 @@ export function LineItemsBuilder({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [usesInclusiveTax]);
 
-  // Calculate totals
-  // The same function the server uses, so the footer equals what is saved,
+  // Uses the server's totals function so the footer matches what is saved,
   // unless the caller passes its own footer totals.
   const totals = calculateInvoiceTotals(
     items.map((item) => ({

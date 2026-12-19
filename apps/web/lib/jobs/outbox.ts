@@ -28,10 +28,8 @@ export async function enqueueInTx<Q extends QueueName>(
 }
 
 /**
- * Claim due outbox rows (single UPDATE ... FOR UPDATE SKIP LOCKED) and deliver them
- * outside any transaction, deleting on success and recording backoff/errors on failure.
- * The drain runs in the worker, which has no send deadline and only runs while Redis
- * is up. A send that stalls is retried later with the same jobId, so it runs once.
+ * Claims due outbox rows with SKIP LOCKED, delivers outside a transaction. A
+ * stalled send retries with the same jobId, so delivery runs once.
  */
 export async function drainOutbox(): Promise<{
   sent: number;

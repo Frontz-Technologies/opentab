@@ -1,9 +1,7 @@
 import { z } from "zod";
 
-// What each card reads from a tool result. Only the fields it shows, and
-// loose where a newer tool may add values: a stored result from an older or
-// newer tool version that no longer matches fails the parse and the chat
-// shows a plain card instead.
+// Per-card schema: only shown fields, loose where newer tools add values. A
+// mismatched stored result fails the parse; the chat shows a plain card.
 
 const meta = z.object({
   currency: z.string().length(3),

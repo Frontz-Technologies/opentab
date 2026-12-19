@@ -6,9 +6,8 @@ import { connectorSyncStates, mailboxAccounts } from "@opentab/db/schema";
 import { eq } from "drizzle-orm";
 import { listExceptions } from "@/lib/documents";
 
-// The accountant module, the exception list and the VAT tool's exception lookup
-// read the global db, and the VAT page action also reads the session: both point
-// at the PGlite database and the golden's org.
+// Accountant, exception list and VAT exception lookup read the global db; VAT
+// page action reads the session; both point at PGlite and the golden org.
 const { dbHolder, sessionOrg } = vi.hoisted(() => ({
   dbHolder: { current: null as unknown },
   sessionOrg: { current: "" },

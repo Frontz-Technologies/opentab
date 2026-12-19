@@ -33,10 +33,8 @@ interface SaleColumns {
 }
 
 /**
- * Where an invoice or credit note may be the arriving sale: it carries the
- * same number (by digit runs, or, when it has no digits, any number without a digit besides zeros),
- * or it is the same client within a week (the number is missing on one
- * side). A number with no digits also finds its client's older documents.
+ * Same number by digit runs, or same client within a week (number missing). A
+ * number with no digits also matches its client's older documents.
  */
 function candidateFilter(
   c: SaleColumns,
@@ -74,9 +72,9 @@ function candidateFilter(
 }
 
 /**
- * The invoices (or credit notes) of the org the arriving sale may be. A
- * cancelled external credit note gave up its number, so it is no candidate.
- * Every query is scoped to `orgId`; there is no row limit.
+ * Invoices or credit notes of the org the arriving sale may be. A cancelled
+ * external credit note gave up its number, so it is no candidate. Every query is scoped to orgId; there is no row
+ * limit.
  */
 export async function loadSaleCandidates(
   orgId: string,

@@ -13,10 +13,9 @@ const asRecord = (v: unknown): Record<string, unknown> | null =>
   v !== null && typeof v === "object" ? (v as Record<string, unknown>) : null;
 
 /**
- * True for a transmitted record whose type the business records as buyer
- * (13.x, 14.1-14.4, 14.30, 16.1 and the credit types 13.31, 14.31). Judged
- * from the stored payload, so rows stored before this existed qualify. A
- * missing or malformed payload is not a purchase.
+ * True for a transmitted record whose type the business records as buyer (13.x,
+ * 14.1-14.4, 14.30, 16.1, 13.31, 14.31). Read from the stored payload, so older
+ * rows qualify.
  */
 export function isPurchaseRecord(row: PurchaseRow): boolean {
   if (row.source !== INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED) return false;
@@ -35,9 +34,9 @@ function cleanText(value: unknown, max: number): string | null {
 }
 
 /**
- * The supplier of a purchase record: its issuer (the business is the
- * counterpart). `taxId` is null when the issuer has no VAT number, as a 13.x
- * may. Null when the row is not a purchase record.
+ * Purchase supplier: its issuer, since the business is the counterpart. taxId
+ * is null when the issuer has no VAT number, as a 13.x may. Null when the row
+ * is not a purchase record.
  */
 export function purchaseSupplierOf(
   row: PurchaseRow,

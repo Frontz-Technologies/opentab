@@ -61,9 +61,8 @@ describe("invoice PDF From block — org email line", () => {
       org: makeOrg({ email: null }),
     });
 
-    // No email-shaped string should appear inside the org From block.
-    // (The template emits "Bill To" / contact email separately, but the
-    // contact stub here has contactEmail: null, so no '@' should appear.)
+    // The stub has contactEmail: null, so the org From block must contain no
+    // '@'.
     expect(html).not.toContain("@");
   });
 

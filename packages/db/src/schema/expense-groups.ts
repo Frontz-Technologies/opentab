@@ -8,10 +8,8 @@ import {
   pgEnum,
 } from "drizzle-orm/pg-core";
 
-// Accounting classification for expense groups. Drives P&L grouping,
-// VAT-report splits (input VAT on purchases vs. operating), and
-// (future) GL-account routing. Applied universally — GAAP + IFRS
-// agree on this COGS / OpEx / Asset / Other split.
+// Accounting classification for expense groups. Drives P&L grouping and
+// VAT-report splits (input VAT on purchases vs. operating); GL routing later.
 export const expenseGroupTypeEnum = pgEnum("expense_group_type", [
   "operating_expense",
   "purchase",

@@ -83,9 +83,8 @@ async function settleFlag(
 }
 
 /**
- * Replaces the expense's lines with the source (myDATA) record's and settles
- * the flag. `shown` is what the confirm dialog showed; the write happens only
- * if those amounts still hold.
+ * Replaces the expense lines with the source record's and settles the flag.
+ * Writes only if the amounts shown in the confirm dialog still hold.
  */
 export async function applySourceValues(
   flagId: string,
@@ -127,11 +126,7 @@ export async function markDifferent(flagId: string): Promise<ActionResult> {
   return settleFlag({ flagId }, "different");
 }
 
-/**
- * "Mark as done" for a flag with no other way out: closes it without a
- * decision. An unlinked source record behind it is ignored, not turned into
- * an expense.
- */
+/** Closes a flag with no decision; ignores an unlinked source record. */
 export async function markFlagDone(flagId: string): Promise<ActionResult> {
   return settleFlag({ flagId }, "dismiss");
 }

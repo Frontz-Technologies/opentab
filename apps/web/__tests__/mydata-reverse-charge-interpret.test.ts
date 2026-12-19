@@ -28,10 +28,8 @@ import {
   type InvoiceSpec,
 } from "./helpers/mydata-sync-fixtures";
 
-// A reverse-charge purchase (14.1-14.4, 14.31) whose lines reconcile is read
-// once: the expense is the cost lines, the VAT the buyer calculates is kept on
-// the source row. No test here calls the tax authority: the only network
-// function is replaced.
+// Reverse-charge purchase (14.1-14.4, 14.31): expense is the cost lines, the
+// buyer-calculated VAT stays on the source row. Network calls are mocked.
 
 const { dbHolder, m } = vi.hoisted(() => ({
   dbHolder: {
@@ -787,10 +785,8 @@ describe("stored amounts keep two decimals, the payload keeps the source text", 
 });
 
 describe("regression: leading zeros in printed amounts survive ingestion", () => {
-  // The ingestion schema caps amounts at 10 integer digits, so a printed
-  // amount with leading zeros must be canonicalised before it is stored; the
-  // raw payload keeps the printed text. Through real sync(): the original
-  // reader passed the leading zeros through and the record was rejected.
+  // Schema caps amounts at 10 integer digits, so leading zeros are
+  // canonicalised before storing; the raw payload keeps the printed text.
   it("an 11-digit printed gross stores 224.00 and keeps the text", async () => {
     next(reconciled(1, { gross: "00000000224.00" }));
     await sync();

@@ -11,9 +11,8 @@ import { CategoryPicker, type CategoryOption } from "./category-picker";
 const FILE_KINDS = ["expense_missing_receipt", "received_missing_pdf"];
 
 /**
- * The expense fixes of a to-do row: attach a file, choose a category, or open
- * the edit form to fix the VAT. The flag and record buttons stay in
- * `ExceptionActions`.
+ * True when the row has expense fixes: attach file, pick category, fix VAT.
+ * Flag and record buttons live in ExceptionActions.
  */
 export function hasRowExtras(kind: string, expenseId: string | null): boolean {
   return Boolean(

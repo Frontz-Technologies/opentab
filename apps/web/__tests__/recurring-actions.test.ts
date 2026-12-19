@@ -8,11 +8,9 @@ import {
   recurringInvoiceItems,
 } from "@opentab/db/schema";
 
-// updateRecurring and createRecurring write a header plus N item rows.
-// They must do it in one transaction, so a failing item insert leaves
-// the database exactly as it was. The failure is injected with a
-// trigger that rejects any item named FAIL_NAME, so the second insert
-// throws regardless of how the action issues its queries.
+// updateRecurring and createRecurring must write header and items in one
+// transaction, so a failing item insert leaves the database unchanged. A trigger
+// rejects items named FAIL_NAME.
 
 const FAIL_NAME = "FAIL-INSERT";
 

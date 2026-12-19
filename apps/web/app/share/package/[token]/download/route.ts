@@ -28,9 +28,8 @@ async function authorise(token: string): Promise<string | null> {
   return verifyShareCookie(value, tokenHash) ? tokenHash : null;
 }
 
-// HEAD answers like GET (404, 401, 410 or the headers of the download) but
-// takes no download from the count: mail scanners and link previews must not
-// use up the link.
+// HEAD mirrors GET's statuses and headers but never counts a download: mail
+// scanners and link previews must not consume the link.
 export async function HEAD(_request: Request, { params }: Ctx) {
   const { token } = await params;
   if (!isWellFormedToken(token)) return new Response(null, { status: 404 });

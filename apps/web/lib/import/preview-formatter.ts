@@ -1,7 +1,4 @@
-// Renders the "Will create" review card for a mapped CSV row. The
-// keys here MUST match the importer's declared `fields[].name` — see
-// `apps/web/lib/import/importers/*.ts`. The contract test in
-// `__tests__/import/preview-formatter-contract.test.ts` enforces this.
+// Review card for a mapped CSV row. Keys must match importer fields[].name.
 
 import { localizeSeparators, type NumberFormat } from "@/lib/validation";
 import { readImportAmount } from "./core/amount";

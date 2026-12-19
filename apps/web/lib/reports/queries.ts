@@ -39,17 +39,10 @@ const outstandingFilter = (orgId: string) => sql`
   AND status IN (${inList(OUTSTANDING_INVOICE_STATUSES)})
   AND ${OPEN_BALANCE} > 0`;
 
-// Revenue is SUM(invoice.total - tax_amount) minus SUM(credit_note.total -
-// tax_amount) for the same period, so it never includes VAT. Which statuses
-// count is set in ./basis (REVENUE_INVOICE_STATUSES,
-// REVENUE_CREDIT_NOTE_STATUSES); cancelled documents are excluded on both
-// sides, except a cancelled invoice credited in full: it counts in its own
-// period and its credit notes in theirs (invoiceCounts, creditNoteCounts).
-//
-// Multi-currency: every monetary column is multiplied by the row's
-// snapshotted exchange_rate so foreign-currency entries land in the
-// org's base currency. Legacy single-currency rows have rate = 1, so
-// the multiplication is identity for them.
+// Revenue is net of VAT: invoices minus credit notes, statuses in ./basis.
+// Cancelled documents drop out on both sides, except a cancelled invoice
+// credited in full: it counts in its own period, its credit notes in theirs.
+// Amounts multiply by the row's snapshotted exchange_rate; legacy rows use 1.
 export async function getRevenue(
   orgId: string,
   start: Date,
@@ -377,10 +370,8 @@ export async function listOutstandingInvoices(
   };
 }
 
-// VAT collected per rate: invoices counted as revenue, minus credit notes
-// counted as revenue (by the credit note's own date). The base is the net
-// amount (line_total - tax_amount), also for tax-inclusive prices, so
-// base + VAT per rate equals the document line totals.
+// VAT per rate: revenue invoices minus revenue credit notes by their own date.
+// Base is net (line_total - tax_amount), so base + VAT equals line totals.
 export async function getOutputVat(
   orgId: string,
   start: Date,

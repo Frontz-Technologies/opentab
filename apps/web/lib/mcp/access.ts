@@ -9,17 +9,9 @@ export type AccessResult =
   | { ok: false; status: 401 | 403; reason: string };
 
 /**
- * Checks, against the database, that an already verified token may still be
- * used. Access tokens are signed and cannot be revoked, so this runs on every
- * call:
- *  - the user still has a consent for this client that holds `mcp:read`
- *    (deleting the consent ends access at once),
- *  - the client is not disabled,
- *  - the user is still a member of an organisation, with a role that may
- *    connect apps (owner, admin, accountant).
- * No consent, no client or no membership: 401, so the client asks the user
- * again. A role that may not connect: 403, because asking again would not help.
- * `sub` and `azp` come from the verified claims; nothing else is trusted.
+ * Tokens cannot be revoked, so each call re-checks: a consent holding mcp:read,
+ * client not disabled, membership with role owner/admin/accountant. Missing:
+ * 401 (client asks again). Role: 403. Only verified sub and azp are trusted.
  */
 export async function checkAccess(
   claims: Record<string, unknown>,
@@ -42,9 +34,8 @@ export async function checkAccess(
     .where(
       and(eq(oauthConsent.userId, userId), eq(oauthConsent.clientId, clientId)),
     );
-  // A token older than the consent was issued under an earlier grant (a
-  // consent deleted and given again): refused. Compared by the second, as
-  // `iat` has whole-second precision.
+  // A token older than the consent predates the current grant: refused. Compare
+  // by the second, since iat has whole-second precision.
   const issuedAt = typeof claims.iat === "number" ? claims.iat * 1000 : 0;
   const granted = consents.some(
     (c) =>

@@ -48,9 +48,8 @@ type ExpenseRow = typeof expenses.$inferSelect;
 type InboundDocumentRow = typeof inboundDocuments.$inferSelect;
 
 /**
- * Expenses of the org the arriving document may be: the same supplier (same
- * tax ID) within the window, or any expense dated within a week, which every
- * rule that fires without equal tax IDs needs at most.
+ * Expenses the arriving document may be: same tax ID within the window, or any
+ * expense dated within a week (widest window for tax-ID-free rules).
  */
 export async function loadExpenses(
   orgId: string,
@@ -159,9 +158,9 @@ async function cancelledTargets(
 }
 
 /**
- * Other records with the same UID or MARK that already are a booked expense
- * (a purchase), invoice or credit note (a sale): the target follows the
- * arriving document, so a purchase never gets an invoice nor a sale an expense.
+ * Records with UID or MARK already booked as expense, invoice or credit note:
+ * the target follows the arriving document, so a purchase never becomes an
+ * invoice nor a sale an expense.
  */
 async function loadBooked(
   orgId: string,
@@ -251,11 +250,9 @@ async function loadFillable(
 }
 
 /**
- * Decides what an arriving document is: the same as one OpenTab holds (link),
- * unclear (review, with the differences), or new. Read-only: it takes no lock
- * and never submits anything; the caller writes. A sale is decided against
- * the org's invoices or credit notes, never expenses. Every query is scoped to
- * `orgId`.
+ * Decides what an arriving document is: link, review, or new. Read-only: takes
+ * no lock and never submits; the caller writes. Sales match invoices or credit
+ * notes, never expenses. Every query is scoped to orgId.
  */
 export async function reconcileDocument(
   orgId: string,

@@ -276,10 +276,9 @@ async function sourceExceptions(
 }
 
 /**
- * Lists everything in the org that needs attention. `period` filters rows by
- * expense date or issue date; open flags are not period-filtered. Rows
- * disappear as soon as the underlying field is fixed. Foreign suppliers with
- * zero VAT are never listed as `expense_missing_vat`.
+ * Lists org items needing attention. `period` filters expense or issue date
+ * only; open flags are not. Foreign suppliers with zero VAT are never listed as
+ * `expense_missing_vat`.
  */
 export async function listExceptions(
   orgId: string,
@@ -296,9 +295,9 @@ export async function listExceptions(
 }
 
 /**
- * The Inbox: open flags, then unmatched source records, newest first in each
- * kind. Checks on booked expenses and invoices are not here. Its length is
- * the number the page shows, so count the returned array, not a page of it.
+ * Inbox: open flags, then unmatched source records, newest first per kind.
+ * Checks on booked expenses and invoices are not here. The length is the
+ * page's count, so count the returned array, not a page of it.
  */
 export async function listInbox(
   orgId: string,

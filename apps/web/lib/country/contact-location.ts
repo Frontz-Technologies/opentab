@@ -16,9 +16,7 @@ const EMPTY_LOCATION: ContactLocation = {
 
 /**
  * Reads the client's country, postal code and city from the live contact.
- * Invoices and credit notes snapshot name, VAT number and address text but
- * not the country, so plugins that must report the client's country read it
- * here. Scoped by orgId: a contactId from another org yields no location.
+ * Invoices snapshot address text but not country; orgId mismatch yields none.
  */
 export async function loadContactLocation(
   orgId: string,

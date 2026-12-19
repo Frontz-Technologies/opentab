@@ -35,12 +35,10 @@ export function candidatesOf(decision: {
 export const MAX_CANDIDATES = 50;
 
 /**
- * Raises a flag against a source row. A flag of the same kind for the same
- * source row is never raised twice, open or already handled: the existing
- * flag's id is returned instead. A null `target` stores no expense, invoice
- * or credit note. An `amount_mismatch` goes through
- * `raiseAmountMismatch`, which also closes `closeFlagId` (the flag it
- * supersedes) in the same transaction.
+ * Raises a flag against a source row; returns the existing flag's id when an
+ * open or handled flag of the same kind already exists. Null target stores no
+ * expense, invoice or credit note. amount_mismatch also closes closeFlagId in
+ * the same transaction.
  */
 export async function createFlag(
   orgId: string,

@@ -16,10 +16,8 @@ import { seedExpense, seedOrg } from "./helpers/documents-fixtures";
 import { invoice } from "./helpers/mydata-sync-fixtures";
 
 /**
- * A keyed draft left behind by an older, two-step try is adopted only when
- * its total, currency and booked VAT agree with the record. On a VAT
- * disagreement the claim rolls back, an `amount_mismatch` flag is raised on
- * the draft, and no second expense is made.
+ * A keyed draft left by an older two-step attempt is adopted only when total,
+ * currency and booked VAT match. On mismatch: rollback, amount_mismatch flag, no second expense.
  */
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: {

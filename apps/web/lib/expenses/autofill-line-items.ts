@@ -17,13 +17,8 @@ export interface BuildAutofilledLineItemsInput {
   usesInclusiveTax: boolean;
 }
 
-// `LineItemsBuilder.recalcItem` runs only on manual edits, so line
-// items seeded programmatically (from AI autofill) render with
-// whatever taxAmount/lineTotal strings we pass. Hard-coding "0" —
-// which is what the form used to do — leaves the VAT amount, the line
-// total, and therefore the footer ΦΠΑ/Σύνολο all stuck at 0. This
-// helper applies the same calculation the builder uses for manual
-// edits, so autofilled items arrive in a consistent state.
+// recalcItem only runs on manual edits, so seeded items must compute taxAmount
+// and lineTotal here or the footer totals stay 0.
 export function buildAutofilledLineItems(
   input: BuildAutofilledLineItemsInput,
 ): LineItem[] {

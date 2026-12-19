@@ -1,11 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-// Pins how Better Auth derives the cookie Secure flag from our static
-// baseURL (NEXT_PUBLIC_APP_URL in lib/auth-server.ts). Plain-HTTP LAN
-// installs (http://nas.lan:3000) need non-Secure cookies or the browser
-// drops them and login silently fails; HTTPS installs must get Secure,
-// __Secure- prefixed cookies. If a Better Auth upgrade or an
-// `advanced.useSecureCookies` override changes this, this test fails.
+// Better Auth derives the cookie Secure flag from NEXT_PUBLIC_APP_URL.
+// Plain-HTTP LAN installs need non-Secure cookies or login silently fails;
+// HTTPS installs need Secure, __Secure- prefixed ones. Fails if a Better Auth
+// upgrade or a useSecureCookies override changes this.
 vi.mock("../lib/db", () => ({ db: {} }));
 
 async function sessionCookieFor(appUrl: string) {
@@ -17,10 +15,8 @@ async function sessionCookieFor(appUrl: string) {
   return ctx.authCookies.sessionToken;
 }
 
-// Each test resets modules and re-imports the whole auth server, which takes
-// about a second on an idle machine and several under load. The env differs
-// per test, so the import cannot be shared; give the file more room instead
-// of raising the global timeout.
+// Each test re-imports the auth server with its own env, so imports cannot be
+// shared; the suite needs a longer timeout.
 describe("Better Auth session cookie Secure flag", { timeout: 30_000 }, () => {
   afterEach(() => {
     vi.unstubAllEnvs();

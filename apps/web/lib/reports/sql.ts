@@ -25,9 +25,8 @@ export const inList = (ids: readonly number[]): SQL =>
   sql.raw(ids.map((id) => Math.trunc(id)).join(", "));
 
 /**
- * Amount of a document in the base currency, without VAT:
- * `(total - tax_amount) * exchange_rate`. `alias` is a table alias constant
- * such as "e", or empty for an unaliased table.
+ * Net base-currency amount of a document, excluding VAT. `alias` is a table
+ * alias such as "e", or "" for an unaliased table.
  */
 export function netBaseAmount(alias: "" | "e" = ""): SQL {
   const p = alias ? `${alias}.` : "";
@@ -42,13 +41,11 @@ const COUNTED_CREDIT_NOTES = REVENUE_CREDIT_NOTE_STATUSES.map((s) =>
 ).join(", ");
 
 /**
- * The invoice is credited in full: its counted credit notes (same
- * organisation, in the invoice's own currency) add up to its total, to the
- * cent. A note in another currency does not count towards it. `ref` is the invoice's table name or alias.
+ * Full credit: counted notes (same org and currency) reach the total, less
+ * FULL_CREDIT_TOLERANCE. Other-currency notes do not count. `ref` is the invoice's table or alias.
  */
-// Credit counts as full up to this much short of the invoice total. The credit
-// note form takes net prices, so a VAT-inclusive total re-entered as net can
-// land a few cents under it after rounding (1,250.00 gives 1,249.99).
+// Credit counts as full up to this much short of the total. Net prices
+// re-entered from a VAT-inclusive total round a few cents under.
 export const FULL_CREDIT_TOLERANCE = "0.05";
 
 /** SQL text: sum of the counted credit notes of invoice `ref` (same org and currency). */
@@ -70,10 +67,8 @@ function fullyCredited(ref: string): string {
 }
 
 /**
- * What the client still owes on invoice `ref`: the stored balance minus the
- * counted credit notes, never below zero. A fully credited invoice (within
- * the tolerance above) owes nothing, so a rounding cent never stays open.
- * Computed on read: nothing is stored or rewritten.
+ * Amount still owed on invoice `ref`, floored at zero. A fully credited invoice
+ * owes nothing, so no rounding cent stays open.
  */
 export function openBalance(ref: "invoice"): SQL {
   return sql.raw(
@@ -82,20 +77,16 @@ export function openBalance(ref: "invoice"): SQL {
 }
 
 /**
- * Condition for an invoice that counts in the revenue and VAT queries: one in
- * the counted statuses, or a cancelled one that is credited in full. That
- * one keeps counting in its own period, and its credit notes count in
- * theirs. Any other cancelled invoice counts as nothing.
+ * Counts in revenue and VAT: counted status, or cancelled and fully credited. A
+ * fully credited cancelled invoice still counts in its own period.
  */
 export function invoiceCounts(ref: "invoice" | "i", statuses: SQL): SQL {
   return sql`(${sql.raw(`${ref}.status`)} IN (${statuses}) OR (${sql.raw(`${ref}.status = ${CANCELLED} AND ${fullyCredited(ref)}`)}))`;
 }
 
 /**
- * Condition for a credit note that counts: it has no invoice, or its invoice
- * is not cancelled, or its invoice is cancelled but credited in full (then
- * the invoice counts too). A note of any other cancelled invoice counts as
- * nothing. `ref` is the credit note's table name or alias in the query.
+ * Counts unless its invoice is cancelled and not fully credited. `ref` is the
+ * credit note's table name or alias.
  */
 export function creditNoteCounts(ref: "credit_note" | "c"): SQL {
   return sql.raw(

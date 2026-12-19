@@ -8,9 +8,8 @@ import {
   storedRow,
 } from "./helpers/documents-fixtures";
 
-// PGlite has one connection, so two writers cannot wait on each other here.
-// The test pins the order of the calls instead: every expense this writer
-// will lock is locked before the record is claimed.
+// PGlite has one connection, so writers cannot contend here. The test asserts
+// call order instead: every expense lock precedes the claim.
 const { dbHolder, calls } = vi.hoisted(() => ({
   dbHolder: {
     current: null as unknown as Awaited<

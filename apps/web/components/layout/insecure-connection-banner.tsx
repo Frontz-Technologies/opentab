@@ -20,10 +20,8 @@ function shouldWarn(): boolean {
   }
 }
 
-// Shown on every page, login included, when the browser reports an insecure
-// context: plain HTTP on a host other than localhost. OpenTab still works
-// there, so this warns instead of blocking. Dismissal lasts for the browser
-// tab's session only, so the warning comes back on the next visit.
+// Warns on plain HTTP outside localhost; OpenTab still works, so we don't
+// block. Dismissal lasts only for the tab session.
 export function InsecureConnectionBanner() {
   const t = useTranslations("insecureConnection");
   // Server snapshot is false: the server cannot know the browser's context.

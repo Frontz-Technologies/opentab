@@ -12,11 +12,10 @@ export type PdfDecision =
   | { state: "pending"; reason: string; delayMs: number };
 
 /**
- * The retry table. `attempts` counts the request just made. Terminal at once:
- * blocked links, login pages, 401/403, too large, not a PDF. "Not there yet"
- * (404/410, a page without a link) gets one more try a day later, then
- * `unavailable`. Transient trouble (timeout, network, 5xx, 429) is tried five
- * times, then `failed`.
+ * Retry table; attempts counts the request just made. Terminal: blocked links,
+ * login pages, 401/403, too large, not a PDF. 404/410 or no link: one retry a
+ * day later, then unavailable. Transient (timeout, network, 5xx, 429): five
+ * tries, then failed.
  */
 export function classifyOutcome(
   out: FetchOutcome,

@@ -18,17 +18,9 @@ import {
   INVOICE_STATUS,
 } from "@opentab/db/schema";
 
-// Defence-in-depth on invoices/actions.ts. publishInvoice /
-// sendInvoice / markAsPaid / cancelInvoice / the transaction inside
-// createInvoice pre-fetch the invoice with an orgId-scoped SELECT,
-// but every subsequent UPDATE must also carry
-// eq(invoices.orgId, session.org.id) so the mutation itself is the
-// authority — a pre-check alone has TOCTOU exposure and breaks if a
-// future caller drops it.
-//
-// These tests assert the MUTATION fails to reach Org B's row, so the
-// assertions check Org B's row state directly, not just the action
-// return value.
+// Invoice mutations must carry eq(invoices.orgId, session.org.id); the
+// orgId-scoped pre-fetch alone has TOCTOU exposure. Assertions read Org B's row
+// directly, not just the action result.
 
 const { dbHolder, getSessionMock } = vi.hoisted(() => ({
   dbHolder: {
@@ -343,13 +335,8 @@ describe("invoices actions — cross-org isolation", () => {
   });
 });
 
-// Direct-query parity for the invoice-item read paths. invoice_item
-// has no orgId column — scope flows through invoice.orgId. The
-// detail page (apps/web/app/(app)/invoices/[id]/page.tsx) and the
-// PDF route fetch items by invoiceId AFTER the parent invoice was
-// orgId-checked, so the line-item read is safe by parent FK. This
-// test pins that contract: a scoped parent SELECT first, items
-// after, returns nothing for a foreign-org id.
+// invoice_item has no orgId column; scope flows through invoice.orgId. Items
+// are read by invoiceId after the parent invoice is orgId-checked.
 describe("invoice line-items via parent — cross-org isolation", () => {
   let db: Awaited<ReturnType<typeof createTestDb>>["db"];
   let teardown: () => Promise<void>;
@@ -424,9 +411,8 @@ describe("invoice line-items via parent — cross-org isolation", () => {
       );
     expect(parent).toBeUndefined();
 
-    // Defensive — if a future refactor reordered the queries, this
-    // would still flag it: the parent gate keeps Org A from reaching
-    // Org B's items.
+    // Parent gate blocks Org A from reaching Org B's items if query order
+    // changes.
     if (parent) {
       const items = await db
         .select()

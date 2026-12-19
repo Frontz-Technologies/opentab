@@ -170,9 +170,8 @@ function passes(kind: KeyKind, value: unknown): boolean {
 }
 
 /**
- * Remote redaction: the message is scrubbed and only allow-listed keys whose
- * values pass their check are kept. Dropped key names (names only, at most
- * 10) go in `droppedKeys` so a developer can see what to add.
+ * Scrub the message and keep only allow-listed keys whose values pass their
+ * check. Dropped key names (names only, at most 10) go in droppedKeys.
  */
 export function redactRemote(
   message: string,

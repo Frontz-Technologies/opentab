@@ -5,9 +5,8 @@ import type { MyDataCounterpart } from "./types";
 const DEFAULT_COUNTRY = "GR";
 
 /**
- * Removes the country prefix from a VAT number. myDATA carries the country in
- * its own element, so the number is sent bare. Greece is written "EL" in VIES
- * but also seen as "GR".
+ * Strips the country prefix from a VAT number; myDATA carries the country
+ * separately. Greece appears as both "EL" and "GR".
  */
 export function stripVatPrefix(vatNumber: string, countryCode: string): string {
   const cleaned = vatNumber.trim().replace(/\s/g, "").toUpperCase();
@@ -19,10 +18,8 @@ export function stripVatPrefix(vatNumber: string, countryCode: string): string {
 }
 
 /**
- * Country the client is reported under in myDATA.
- * Fallback order when the contact has no country: the VAT number (a VIES
- * prefix such as "DE" or "EL", or 9 digits for Greece), then "GR", which is
- * what the plugin reported for every client before the country was passed in.
+ * Country the client is reported under in myDATA. Falls back to the VAT number
+ * prefix (or 9 digits for Greece), then "GR".
  */
 export function resolveCounterpartCountry(
   contactCountryCode: string | null,
@@ -45,8 +42,8 @@ interface CounterpartSource {
 }
 
 /**
- * The myDATA counterpart for a client, or undefined for a consumer (no VAT
- * number). myDATA rejects a name for a Greek counterpart (error 220), so name
+ * myDATA counterpart for a client; undefined for a consumer without a VAT
+ * number. myDATA rejects a name for a Greek counterpart (error 220), so name
  * and address are sent for foreign clients only.
  */
 export function buildCounterpart(

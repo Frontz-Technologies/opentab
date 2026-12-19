@@ -32,15 +32,11 @@ const {
   users,
 } = schema;
 
-// Credit notes seeded against a small subset of PAID/SENT invoices so
-// the dashboard P&L visibly subtracts them. Three is enough to exercise
-// the list, detail, and CSV-activity surfaces without polluting the
-// demo with negative-revenue noise.
+// Seed credit notes on a few PAID/SENT invoices so the P&L subtracts them.
+// Three exercises list, detail, and CSV without negative-revenue noise.
 const CREDIT_NOTE_COUNT = 3;
 
-// Activity types used by the seed. Kept inline (not imported from
-// @/lib/entities/activity) to avoid coupling the demo seed to an
-// app-side module — populate.ts is intentionally db-only.
+// Inline to keep populate.ts db-only, not coupled to @/lib/entities/activity.
 const ACTIVITY = {
   CREATED: "invoice.created",
   SENT: "invoice.sent",
@@ -48,9 +44,8 @@ const ACTIVITY = {
   CANCELLED: "invoice.cancelled",
 } as const;
 
-// VAT rate mapping for GR tax categories. Kept local to demo — the
-// real runtime derives this per country provider, but the demo only
-// needs a representative number so the math looks right.
+// GR VAT rates, local to the demo: the real runtime derives them per country
+// provider.
 const VAT_RATES: Record<string, string> = {
   standard: "24",
   reduced: "13",
@@ -60,10 +55,8 @@ const VAT_RATES: Record<string, string> = {
   reverse_charge: "0",
 };
 
-// Invoice-line quantity range per product unit. Uniform rng.int(1, 60) on
-// fixed-price items (e.g. "Tech due-diligence report", €4,500 flat) would
-// blow a single line up to €270K and wreck the dashboard P&L — so the
-// range is unit-aware.
+// Unit-aware ranges: a flat rng.int(1, 60) on €4,500 fixed-price items would
+// inflate one line to €270K and wreck the dashboard P&L.
 function pickInvoiceQty(unit: string, rng: Rng): number {
   switch (unit) {
     case "hour":
@@ -81,10 +74,8 @@ function pickInvoiceQty(unit: string, rng: Rng): number {
   }
 }
 
-// Expense-row amount range per expense-group code. Without this the
-// dashboard shows €600/month in expenses when the narrative claims €38K
-// (payroll alone is ~€6.6K/month in a real tech SME). Keyed on the
-// stable `groupCode` (not the country-prefixed `code`).
+// Keyed on the stable groupCode, not the country-prefixed code. Without these
+// the demo shows €600/month in expenses vs a €38K narrative.
 const EXPENSE_AMOUNT_BY_GROUP: Record<string, [number, number]> = {
   salaries: [2800, 3800], // monthly payroll per engineer
   rent: [1800, 1800], // monthly office rent
@@ -131,9 +122,8 @@ export async function populateOrgDemo(
   const rng = createRng(seed);
   const today = new Date();
 
-  // Fixes the silent-zero-expenses bug: expense categories are seeded
-  // lazily on /expenses/* route visits, so a freshly-provisioned demo org
-  // had none and seedExpenses hit its empty-array guard.
+  // Expense categories seed lazily on /expenses/* visits, so a fresh demo org
+  // has none until this runs.
   await ensureCategoriesSeeded(orgId, DEMO_ORG.countryCode, db);
 
   const insertedContacts = await seedContacts(db, orgId, rng);
@@ -325,21 +315,16 @@ async function seedInvoices(
 ): Promise<void> {
   if (clients.length === 0) return;
 
-  // Look up the demo org's owning user once so the seeded activities
-  // attribute to a real user rather than the system. Falls back to
-  // null (isSystem=true) if the demo user hasn't been provisioned yet
-  // — first-run ordering of seed vs user creation isn't guaranteed.
+  // Attribute activities to the demo user; null means isSystem=true. Seed vs
+  // user-creation order on first run isn't guaranteed.
   const [demoUser] = await db
     .select({ id: users.id })
     .from(users)
     .where(eq(users.email, "demo@opentab.dev"));
   const seedUserId: string | null = demoUser?.id ?? null;
 
-  // Distribute INVOICE_COUNT across 8 months using REVENUE_CURVE
-  // weights so newer months have more volume — gives the dashboard a
-  // believable upward hockey-stick. Uses the largest-remainder method
-  // to guarantee the per-month counts sum to exactly INVOICE_COUNT
-  // (plain Math.round drifts by ±1, which the postcondition catches).
+  // Largest-remainder split of INVOICE_COUNT by REVENUE_CURVE weights:
+  // Math.round drifts ±1 and the postcondition catches it.
   const totalWeight = REVENUE_CURVE.reduce((a, b) => a + b, 0);
   const raw = REVENUE_CURVE.map((w) => (w / totalWeight) * INVOICE_COUNT);
   const perMonth = raw.map((n) => Math.floor(n));
@@ -381,9 +366,8 @@ async function seedInvoices(
 
       const lineCount = rng.int(1, 3);
       const chosen = rng.pickN(productRows, lineCount);
-      // GR-domestic invoice → use the product's VAT band (standard/reduced).
-      // Everything else (EU B2B cross-border or non-EU) → 0% manually.
-      // No reverse-charge schema flag per product decision.
+      // GR-domestic invoices use the product's VAT band; all others 0%. No
+      // reverse-charge flag in the schema, so it's set by hand.
       const clientVatRate = client.countryCode === "GR" ? null : ("0" as const);
       const itemsInput = chosen.map((p) => {
         const qty = pickInvoiceQty(p.unit, rng);
@@ -451,9 +435,7 @@ async function seedInvoices(
       }
       const balance = (parseFloat(total) - parseFloat(amountPaid)).toFixed(2);
 
-      // Drafts (status=1) seed with no invoice number — they hold a
-      // slot in the table but don't reserve a number until they're
-      // published/sent. This mirrors real run-time behaviour.
+      // Drafts (status=1) hold a row but reserve no number until published.
       const seededNumber =
         status === 1 ? null : `INV-${year}-${String(number).padStart(4, "0")}`;
       const [inv] = await db
@@ -500,11 +482,8 @@ async function seedInvoices(
         })),
       );
 
-      // Activity backfill: synthesize a plausible audit trail matching
-      // this invoice's terminal status. created → (sent) →
-      // (paid|cancelled). Timestamps are anchored to issueDate /
-      // paidAt so the CSV reads like a real timeline. status codes:
-      // 1=DRAFT, 2=SENT, 3=PARTIAL, 4=PAID, 5=CANCELLED.
+      // Audit trail matching terminal status, anchored to issueDate/paidAt.
+      // Status codes: 1=DRAFT, 2=SENT, 3=PARTIAL, 4=PAID, 5=CANCELLED.
       const activityRows: Array<typeof activities.$inferInsert> = [];
       const createdAt = new Date(issueDate.getTime() - 60_000); // ~1 min before issue
       activityRows.push({
@@ -542,9 +521,8 @@ async function seedInvoices(
         });
       }
       if (status === 5) {
-        // Cancelled invoices flip from whatever they were before; the
-        // demo doesn't track that intermediate state, so anchor the
-        // cancel slightly after issueDate.
+        // Demo doesn't track the pre-cancel state; anchor the cancel after
+        // issueDate.
         activityRows.push({
           orgId,
           entityType: "invoice",
@@ -558,16 +536,12 @@ async function seedInvoices(
       }
       await db.insert(activities).values(activityRows);
 
-      // Only non-DRAFT seeded invoices consume a sequence number —
-      // drafts hold the row but no number, matching real run-time
-      // behaviour.
       if (status !== 1) number++;
     }
   }
 
-  // Seed a next-number row for invoices so post-clear creation resumes
-  // cleanly (a real app would also seed for quotes/expenses; scoped to
-  // what the demo exercises).
+  // Seed the next-number row so creation after a clear resumes cleanly. Quotes
+  // and expenses are out of demo scope.
   await db
     .insert(invoiceSequences)
     .values({ orgId, type: "invoice", nextNumber: number, prefix: "INV-" })
@@ -581,10 +555,8 @@ const CREDIT_NOTE_REASONS = [
   "other",
 ] as const;
 
-// Picks up to CREDIT_NOTE_COUNT PAID/SENT invoices and issues a
-// SENT credit note against each. Each credit refunds a single random
-// line (not the full invoice) so the dashboard P&L still shows
-// positive net revenue. Activity rows are backfilled.
+// Issue SENT credit notes for up to CREDIT_NOTE_COUNT PAID/SENT invoices. Each
+// refunds one random line, so net revenue stays positive.
 async function seedCreditNotes(
   db: Db,
   orgId: string,
@@ -750,9 +722,8 @@ async function seedExpenses(
     const category = rng.pick(categories);
     const qty = "1";
     const unitPrice = pickExpenseUnitPrice(category.groupCode, rng);
-    // GR-domestic supplier → 24%. Everything else (EU cross-border AWS/Hetzner,
-    // non-EU US) → 0%. Suppliers that are null (e.g. payroll rows seeded
-    // without a counterpart) → 0% — payroll is out-of-scope for VAT.
+    // GR-domestic suppliers are 24%; cross-border ones are 0%. Null suppliers
+    // (payroll rows) are 0% — payroll is out of VAT scope.
     const taxRate = supplier?.countryCode === "GR" ? "24" : "0";
     const calc = calculateLineTotal({
       quantity: qty,
@@ -795,10 +766,8 @@ async function seedExpenses(
     number++;
   }
 
-  // Seed the next-number row for expenses so a user creating their
-  // first expense in the demo org continues from EXP-<EXPENSE_COUNT+1>
-  // instead of colliding with the seeded EXP-0001. Symmetric with the
-  // invoice-sequence seed inside seedInvoices.
+  // Seed the expense next-number row so the first user-created expense
+  // continues from EXP-<EXPENSE_COUNT+1> instead of colliding with EXP-0001.
   await db
     .insert(invoiceSequences)
     .values({ orgId, type: "expense", nextNumber: number, prefix: "EXP-" })
@@ -814,10 +783,8 @@ function toDateStr(d: Date): string {
   return d.toISOString().slice(0, 10);
 }
 
-// Postcondition guardrail — after every seed* completes, re-query each
-// entity count filtered by orgId and compare to what populateOrgDemo
-// claims in its return value. Catches future silent-skip regressions
-// (the class of bug that let seedExpenses ship producing 0 rows).
+// Re-query each entity count by orgId and compare to populateOrgDemo's return
+// value; catches silent skips that produce 0 rows.
 async function assertPopulateResult(
   db: Db,
   orgId: string,
@@ -877,9 +844,8 @@ export async function clearOrgData(
   db: Db,
   orgId: string,
 ): Promise<{ deleted: Record<string, number> }> {
-  // Delete in reverse FK order. Preserve organisation, memberships,
-  // user preferences, and AI settings — the demo-org stays alive, just
-  // empty of business records.
+  // Delete in reverse FK order. Keep organisation, memberships, preferences,
+  // and AI settings so the demo org stays alive, empty of business records.
   const counts: Record<string, number> = {};
 
   // assistant chat threads quote the records below, so they go with them
@@ -923,9 +889,8 @@ export async function clearOrgData(
     .where(eq(schema.expenses.orgId, orgId));
   counts.expenses = (deletedExp as { rowCount?: number }).rowCount ?? 0;
 
-  // credit notes + line items (deleted before invoices because the
-  // credit_note.invoice_id FK uses ON DELETE SET NULL but deleting the
-  // child first keeps the audit trail tidy)
+  // Delete credit note items before invoices to keep the audit trail tidy; the
+  // FK is ON DELETE SET NULL.
   await db.execute(sql`
     DELETE FROM ${schema.creditNoteItems}
     WHERE credit_note_id IN (SELECT id FROM ${schema.creditNotes} WHERE org_id = ${orgId})

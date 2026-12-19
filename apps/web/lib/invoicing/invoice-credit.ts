@@ -53,9 +53,8 @@ export function summariseCredit(
 }
 
 /**
- * The credit notes against one invoice (any status, oldest first) and the
- * credit figures. Both queries are scoped by the organisation, so another
- * organisation's invoice id gives null. Reads only.
+ * Credit notes for one invoice, any status, oldest first, plus credit totals.
+ * Scoped by orgId, so another organisation's invoice id returns null.
  */
 export async function loadInvoiceCredit(
   db: Pick<Db, "select">,

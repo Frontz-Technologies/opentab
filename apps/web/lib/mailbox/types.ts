@@ -3,9 +3,9 @@ import type { MessageStructureObject } from "imapflow";
 import type { RunCounts } from "./tally";
 
 /**
- * The only error values that leave the module. Server reply text, banners and
- * library messages are never returned or logged: they can echo the user name
- * or server internals.
+ * Only error values that leave the module. Server reply text, banners and
+ * library messages are never returned or logged: they can echo the user name or
+ * internals.
  */
 export type MailboxErrorCode =
   | "unsafe_host"
@@ -89,9 +89,8 @@ export interface PollOptions {
     name?: string;
   }) => void | Promise<void>;
   /**
-   * Counts the handler collects. The caller keeps this object and changes it
-   * during the run; it is read once, at the end, and merged into the saved
-   * counts.
+   * Caller keeps this object and mutates it during the run; read once at the
+   * end and merged into the saved counts.
    */
   tally?: Partial<RunCounts>;
 }

@@ -101,12 +101,8 @@ export async function createCreditNote(formData: FormData) {
     return { success: false, error: { contactId: ["Contact not found"] } };
   }
 
-  // Validate the optional invoiceId + every line-item productId
-  // belong to the session org BEFORE the INSERT. The Zod schema
-  // accepts any UUID; without these guards a cross-org id would
-  // either trip the FK constraint (opaque) or, for productId,
-  // silently link the line to another org's product. contactId is
-  // already same-org-scoped by the SELECT above.
+  // Zod accepts any UUID: verify invoiceId and productIds against orgId before
+  // the INSERT, or a foreign productId links to another org's product.
   try {
     if (data.invoiceId) {
       await assertInvoiceInOrg(db, data.invoiceId, orgId);
@@ -130,11 +126,7 @@ export async function createCreditNote(formData: FormData) {
   const refusal = await creditFormRefusal(db, orgId, data, totals.total);
   if (refusal) return refusal;
 
-  // Snapshot the FX rate at save time so historical reports stay
-  // stable even if ECB later revises a published rate. When the
-  // credit-note currency matches the org default currency, getFxRate's
-  // identity branch returns 1 — kept explicit so the fallthrough is
-  // obvious to future readers.
+  // Freeze the FX rate at save time; ECB may later revise a published rate.
   let exchangeRate = "1.000000";
   if (
     isSupportedCurrency(data.currencyCode) &&
@@ -148,9 +140,7 @@ export async function createCreditNote(formData: FormData) {
     exchangeRate = fx.rate.toFixed(6);
   }
 
-  // Header + N item rows in a single transaction so a mid-loop
-  // failure (e.g. numeric overflow on an item) rolls back the header
-  // and the user is not left with a half-built credit note.
+  // Single transaction: a mid-loop failure must roll back the header too.
   const creditNote = await db.transaction(async (tx) => {
     const [cn] = await tx
       .insert(creditNotes)
@@ -278,9 +268,7 @@ export async function updateCreditNote(id: string, formData: FormData) {
 
   const data = parsed.data;
 
-  // Validate contactId + the optional invoiceId + every line-item
-  // productId belong to the session org BEFORE the UPDATE. Mirror of
-  // the createCreditNote guard.
+  // Verify contactId, invoiceId and productIds against orgId before UPDATE.
   try {
     await assertContactInOrg(db, data.contactId, orgId);
     if (data.invoiceId) {
@@ -314,9 +302,8 @@ export async function updateCreditNote(id: string, formData: FormData) {
   const refusal = await creditFormRefusal(db, orgId, data, totals.total, id);
   if (refusal) return refusal;
 
-  // Refresh the FX snapshot only when currency or issue date changed
-  // since the previous version. Otherwise keep the original rate so
-  // historical reports stay deterministic for unrelated edits.
+  // Refresh the FX snapshot only when currency or issueDate changed; other
+  // edits keep the original rate for deterministic reports.
   let nextExchangeRate = existing.exchangeRate;
   const currencyChanged = data.currencyCode !== existing.currencyCode;
   const dateChanged = data.issueDate !== existing.issueDate;
@@ -333,11 +320,8 @@ export async function updateCreditNote(id: string, formData: FormData) {
     nextExchangeRate = fx.rate.toFixed(6);
   }
 
-  // Wrap header update + delete-then-reinsert items in one
-  // transaction so a mid-loop failure cannot leave the credit note
-  // with the old items deleted and only a prefix of the new items
-  // inserted. The edit path is more dangerous than create — the
-  // deletion comes BEFORE the inserts.
+  // Items are deleted before reinserted, so a mid-loop failure leaves a partial
+  // set; one transaction keeps it atomic.
   const saved = await db.transaction(async (tx) => {
     // Only a draft may be overwritten: a note another tab just published
     // matches no row here.
@@ -373,9 +357,7 @@ export async function updateCreditNote(id: string, formData: FormData) {
       .returning({ id: creditNotes.id });
     if (updated.length === 0) return false;
 
-    // creditNoteItems has no orgId column. The L195 pre-check
-    // verified orgId, so creditNoteId is session-verified; scope flows
-    // through the parent.
+    // creditNoteItems has no orgId; parent creditNoteId is org-verified.
     await tx
       .delete(creditNoteItems)
       .where(eq(creditNoteItems.creditNoteId, id));

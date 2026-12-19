@@ -8,10 +8,8 @@ export interface IntrospectedField {
 }
 
 /**
- * Walks a zod object schema and extracts a flat field list suitable
- * for rendering the generic integration credentials form. Supports
- * strings, enums, booleans, and numbers. Anything more exotic should
- * ship its own settingsPage component.
+ * Extracts a flat field list from a zod object schema for the generic
+ * credentials form; exotic types need their own settingsPage.
  */
 export function introspectZodSchema(schema: z.ZodSchema): IntrospectedField[] {
   const anySchema = schema as unknown as { shape?: unknown; _def?: unknown };

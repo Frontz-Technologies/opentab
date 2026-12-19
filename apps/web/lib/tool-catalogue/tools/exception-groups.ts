@@ -20,9 +20,8 @@ const KIND_BY_EXCEPTION: Partial<Record<ExceptionKind, ExpenseIssueKind>> = {
 };
 
 /**
- * Groups exception rows by expense. Rows without an expense (invoice side,
- * unprocessed source records) and kinds not asked for are left out. An
- * expense lists each of its kinds once, in the order of `EXPENSE_ISSUE_KINDS`.
+ * Groups exception rows by expense; rows without an expense are dropped. Each
+ * expense lists its kinds once, in EXPENSE_ISSUE_KINDS order.
  */
 export function groupByExpense(
   rows: ExceptionRow[],

@@ -57,10 +57,9 @@ async function readPassword(request: Request): Promise<string | null> {
 }
 
 /**
- * The password form posts here. A plain route handler, not a server action:
- * the page sends no referrer, so the browser's Origin is `null`, which a
- * server action would refuse. Every outcome is a 303 back to the page. Wrong
- * password, unknown link and locked link are the same redirect.
+ * Plain route handler, not a server action: the page sends no referrer, so
+ * Origin is null, which a server action would refuse. Wrong password, unknown
+ * link and locked link all redirect identically.
  */
 export async function POST(
   request: Request,

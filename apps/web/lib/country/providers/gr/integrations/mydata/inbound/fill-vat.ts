@@ -1,8 +1,6 @@
-// A mail draft has one 0% line, so a bill that the tax office reports later
-// links to an expense that the VAT report misses. When the link is made, this
-// gives that expense the lines and VAT the tax office has, as the builder
-// would have made them for a new expense. Only what is missing is filled in:
-// the total, category, notes and files stay.
+// A mail draft has one 0% line, so the VAT report misses it. When a tax office
+// bill links to it, this fills in the bill's lines and VAT; total, category,
+// notes and files stay.
 
 import { ZodError } from "zod";
 import {
@@ -27,10 +25,9 @@ import {
 } from "./received-builder";
 
 /**
- * What a fill of the row would write, prepared without a transaction: the
- * document's lines, computed and summed. Null when the row is not a tax
- * office purchase the fill can serve, or the lines do not build or validate.
- * Throws on anything else, as the fill path does.
+ * What a fill would write, prepared without a transaction. Null when the row is
+ * not a tax office purchase the fill can serve, or the lines do not build or
+ * validate. Throws on anything else.
  */
 function prepareFill(row: InboundDocument): PreparedVatFill | null {
   // A transmitted purchase is built with the same per-type VAT rules.
@@ -83,12 +80,10 @@ const fill = async (tx: Tx, row: InboundDocument, expenseId: string) => {
 };
 
 /**
- * Runs in the transaction of a link, with the expense locked. Does nothing
- * unless the row is a tax office document and the expense still shows the
- * missing-VAT to-do untouched, in the same currency, and the document's lines
- * add up to the expense's own total. Safe to repeat: once filled, the VAT is
- * no longer missing. `prepare` says what the fill would write before the
- * link, for a screening that must know first.
+ * Runs in the link transaction with the expense locked; safe to repeat. Does
+ * nothing unless the row is a tax office document, the expense still has its
+ * untouched missing-VAT to-do, the currency matches, and the lines sum to the
+ * expense total.
  */
 export const fillMissingVat: AfterLink = Object.assign(fill, {
   prepare: prepareFill,

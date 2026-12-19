@@ -57,9 +57,8 @@ class CardBoundary extends Component<
 }
 
 /**
- * The card for a stored or fresh tool result, or `fallback` when the tool
- * has no card, the output no longer matches what the card reads (an older or
- * newer tool version) or the card fails to render.
+ * Card for a stored or fresh tool result; falls back when the tool has no card,
+ * the output no longer matches it, or the card fails to render.
  */
 export function ToolResultCard({
   toolName,

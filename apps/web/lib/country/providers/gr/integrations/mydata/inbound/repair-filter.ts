@@ -1,6 +1,5 @@
-// Which stored rows the repair step will pick up. One definition, used by the
-// repair step to select them and by the cancellation step to know whether the
-// repair step will flag a row itself or whether it must be flagged now.
+// Rows the repair step selects. Cancellation shares it to tell if repair flags
+// a row or must flag it now.
 
 import {
   and,
@@ -36,12 +35,10 @@ function gaveUpMarks(cursor: MydataCursor): string[] {
 }
 
 /**
- * Rows of this direction that are still UNMATCHED with no target and are
- * created: only the types that become records (so rows that
- * stay unmatched on purpose cannot fill a batch and starve the others), a
- * currency that can be created (an issued document only becomes an invoice in
- * euro; a purchase of the business is built like a received document), no flag of any status for a person to deal with, and not a MARK that
- * gave up.
+ * Unmatched rows with no target that repair can create: record types only, so
+ * intentionally unmatched rows cannot starve a batch; a currency it can build
+ * (an issued document becomes an invoice only in euro); no flag of any status;
+ * not a failed MARK.
  */
 export function repairableRows(
   orgId: string,

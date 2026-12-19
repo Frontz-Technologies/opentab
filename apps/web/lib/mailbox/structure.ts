@@ -5,9 +5,8 @@ export const MAX_STRUCTURE_PARTS = 500;
 export const MAX_STRUCTURE_DEPTH = 20;
 
 /**
- * Returns the structure when it is small enough to hand to a caller that walks
- * it, or null. Walks with a stack, so a deep tree cannot overflow the call
- * stack here either.
+ * Returns the structure when it fits the size limit, else null. Walks
+ * iteratively so a deep tree cannot overflow the call stack.
  */
 export function limitStructure(
   root: MessageStructureObject | undefined | null,

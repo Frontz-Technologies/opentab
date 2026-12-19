@@ -24,9 +24,8 @@ import { getCountryProvider } from "@/lib/country";
 import { isDirectSubmissionEnabled } from "@/lib/config";
 import { storedErrorText } from "@/lib/stored-transport-error";
 
-// Unified with the list-view map in ../invoice-list.tsx — same states,
-// same tokens (semantic, not raw Tailwind), same chips across detail
-// and list surfaces.
+// Status chips must match ../invoice-list.tsx: same states, same semantic
+// tokens.
 const statusColors: Record<number, string> = {
   [INVOICE_STATUS.DRAFT]:
     "bg-surface-container-highest text-on-surface-variant",

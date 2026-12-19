@@ -43,9 +43,8 @@ export interface ExceptionActionsProps {
   /** A mail file nobody read: after "Create expense" the user types the amount. */
   readState?: string | null;
   /**
-   * What "Use myDATA values" would change, set only when the server would
-   * accept it: the amounts to send back (`change`) and the same, formatted,
-   * for the confirm dialog (`shown`).
+   * Amounts "Use myDATA values" would apply, set only when the server would
+   * accept it: change to send, shown formatted for the confirm dialog.
    */
   useSource?: { change: SourceChange; shown: SourceChange } | null;
   /** Active categories, for the "missing category" row. */
@@ -66,9 +65,8 @@ export function ExceptionActions(props: ExceptionActionsProps) {
   // and the one that replaces the user's lines.
   const [confirm, setConfirmKind] = useState<ConfirmKind>("ignore");
   const [confirmOpen, setConfirmOpen] = useState(false);
-  // The amounts the dialog shows and the change it applies are kept from the
-  // click: a refresh while it is open must not swap in values the user never
-  // saw, and the action's refresh drops `useSource` from the closing dialog.
+  // Snapshot at click: a refresh while open must not swap in unseen values. The
+  // action's refresh drops useSource from the closing dialog.
   const [snapshot, setSnapshot] = useState<
     { change: SourceChange; shown: SourceChange } | undefined
   >();

@@ -49,10 +49,8 @@ function storeId(id: string) {
 }
 
 /**
- * Thread list and the active thread of the assistant. The tab remembers its
- * active thread, so a reload restores it; a new tab starts a new chat and
- * the picker brings older ones back. Nothing is read until `enabled` (the
- * panel was opened once).
+ * Thread list and active thread; a reload restores the tab's active thread.
+ * Nothing is read until `enabled` (the panel was opened once).
  */
 export function useAiThreads(enabled: boolean): {
   active: ActiveThread;

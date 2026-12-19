@@ -1,8 +1,6 @@
 /**
- * 31 currencies supported by opentab v1: EUR (the ECB pivot) + the 30
- * currencies the European Central Bank publishes daily reference rates
- * for. Adding a new currency here without first verifying coverage in
- * the active FX provider will produce silent rate-fetch failures.
+ * 31 currencies: EUR (the ECB pivot) plus the 30 the ECB rates daily. Verify FX
+ * provider coverage before adding one; gaps fail silently.
  */
 export const SUPPORTED_CURRENCIES = [
   { code: "AUD", name: "Australian Dollar" },

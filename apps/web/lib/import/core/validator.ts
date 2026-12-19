@@ -17,9 +17,8 @@ import {
 } from "./amount";
 import type { NumberFormat } from "@/lib/validation";
 
-// Rewrites each amount column in `projected` to dot-decimal text
-// ("1.234,56" becomes "1234.56") and returns one error per unreadable or
-// missing required amount. An unreadable amount never becomes 0.
+// Reads amount columns in the user's number format as dot-decimal text; one
+// error per unreadable or missing amount; never silently 0.
 function readAmounts(
   projected: Record<string, string>,
   descriptor: ImporterDescriptor<Record<string, unknown>>,
@@ -71,9 +70,8 @@ function readAmounts(
   return errors;
 }
 
-// The text of one row-schema issue. The few the user can cause with a file
-// (a date that does not exist, text longer than its column, a name too long
-// for the display name) are translated; the rest keep the schema's message.
+// Translate only issues the user can cause with a file (bad date, text too
+// long); the rest keep the schema's message.
 function issueText(issue: z.core.$ZodIssue, texts: AmountMessages): string {
   if (issue.message === NAME_TOO_LONG) {
     return texts.nameTooLong(DISPLAY_NAME_MAX);
@@ -88,13 +86,6 @@ function issueText(issue: z.core.$ZodIssue, texts: AmountMessages): string {
   return issue.message;
 }
 
-// For each parsed row:
-//   1. Project the raw row through the user's mapping (header →
-//      canonical field). Skipped columns drop out.
-//   2. Read the amount columns in the user's number format; a bad one
-//      blocks the row. Then Zod-parse against the descriptor's rowSchema.
-//   3. On success, compute the idempotency key; emit "ok".
-//   4. On failure, emit "blocked" with the field-level messages.
 export function validateRows<T extends Record<string, unknown>>(
   rows: Record<string, string>[],
   mapping: Record<string, string | null>,

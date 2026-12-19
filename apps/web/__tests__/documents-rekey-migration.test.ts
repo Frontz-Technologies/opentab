@@ -12,9 +12,8 @@ import {
 import { draftKeyFor } from "@/lib/documents";
 import { seedOrg, seedExpense } from "./helpers/documents-fixtures";
 
-// An expense made for an inbound record was keyed `doc:<record id>` or by the
-// myDATA builder's hash of organisation, source and MARK. The migration gives
-// both the key `draftKeyFor` makes now, so one format is read.
+// Inbound expense keys arrive as doc:<record id> or the myDATA hash of
+// organisation, source, MARK; migration rekeys both to draftKeyFor's format.
 
 type TestDb = Awaited<ReturnType<typeof createTestDb>>["db"];
 

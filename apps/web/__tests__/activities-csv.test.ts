@@ -83,9 +83,8 @@ describe("activitiesToCsv — RFC-4180 serializer", () => {
   });
 
   it("guards against CSV-injection on actor_email starting with a formula trigger", async () => {
-    // actor_email with leading `=` `+` `-` `@` `\t` `\r` is
-    // interpreted as a formula by Excel / Numbers / Sheets.
-    // Prefix with `'` per OWASP.
+    // Leading = + - @ \t \r makes Excel/Numbers/Sheets treat the value as a
+    // formula; prefix with ' per OWASP.
     const csv = activitiesToCsv([
       {
         createdAt: new Date("2026-04-25T13:00:00Z"),
@@ -107,10 +106,8 @@ describe("activitiesToCsv — RFC-4180 serializer", () => {
       },
     ]);
     const lines = csv.split("\r\n");
-    // The leading apostrophe must be present. Each field also gets
-    // quoted because the apostrophe-prefixed value contains a `=` /
-    // `+` / `@` followed by other content with `,` so quoting kicks
-    // in as well — but the assertion is on the apostrophe.
+    // The apostrophe is what matters; the value is also quoted because it
+    // contains a comma.
     expect(lines[1]).toContain("'=cmd");
     expect(lines[2]).toContain("'+15551234567");
     expect(lines[3]).toContain("'@notreal");

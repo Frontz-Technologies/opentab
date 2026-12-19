@@ -25,9 +25,8 @@ const TEST_TIMEOUTS = {
 const MAX_FOLDERS = 500;
 const MAX_FOLDER_PATH = 255;
 
-// A first test, before anything is saved, has no row to read a time from, so
-// the last test per org is also kept here. One server instance only, which
-// still caps abuse from a single instance.
+// A pre-save test has no row time, so the last test per org is tracked in
+// memory too. Single instance only, which still caps abuse from one server.
 const lastTestByOrg = new Map<string, Date>();
 
 function throttled(orgId: string, rowTime: Date | null): boolean {
@@ -61,10 +60,10 @@ function resolveConnection(
 }
 
 /**
- * Connects, lists the folders with their message counts, and closes. Uses the
- * posted password, or the stored one when the field is blank and host, port,
- * security and user name all match the saved account. Limited to one test per
- * 15 seconds per org, also before the first save.
+ * Connects, lists folders with message counts, and closes. Uses the posted
+ * password, or the stored one when the field is blank and host, port, security
+ * and user match the saved account. Throttled to one test per 15 seconds per
+ * org, including before the first save.
  */
 export async function testMailboxConnection(
   orgId: string,

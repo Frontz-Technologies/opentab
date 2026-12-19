@@ -9,10 +9,9 @@ const MIN_GAP_MS = 60 * 1000;
 export type RequestPollOutcome = "queued" | "too_soon" | "not_configured";
 
 /**
- * Asks for a poll right away ("Read now"), also after a refused login. Same
- * queue id as the tick: a run that is waiting or running is not doubled.
- * Starting runs more often than once a minute is refused. The caller has
- * already checked the user's right to do this.
+ * Requests a poll immediately, including after a refused login. Shares the
+ * tick's queue id, so a waiting or running run is not doubled; more than one
+ * run per minute is refused. Caller has already checked the user's right.
  */
 export async function requestMailboxPoll(
   orgId: string,

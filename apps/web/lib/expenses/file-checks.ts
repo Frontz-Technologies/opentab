@@ -7,9 +7,8 @@ export type ReceiptCheck =
   | { ok: false; code: "empty" | "tooLarge" | "type" };
 
 /**
- * The type of a receipt file, read from its first bytes. A file name or a
- * browser-reported type is never trusted: an executable renamed to `.pdf`
- * has no PDF signature and is refused.
+ * Trusts only the file's first bytes, not its name or browser-reported type. An
+ * executable renamed to .pdf has no PDF signature and is refused.
  */
 export function sniffReceiptType(
   bytes: Uint8Array,

@@ -25,9 +25,8 @@ function hostOf(clientId: string): string {
 }
 
 /**
- * The apps this user has agreed to. These rows belong to the user, not to an
- * organisation, so the user id is the whole scope. The name comes from a
- * document anyone can publish: it is cleaned here and shown as plain text.
+ * Rows are scoped by user id alone, not organisation. The app name comes from a
+ * document anyone can publish: cleaned here, rendered as plain text.
  */
 export async function listConnections(
   db: Db,
@@ -61,11 +60,9 @@ export async function listConnections(
 }
 
 /**
- * Ends one app's access for one user, for good: its access tokens, its
- * refresh tokens and the consent go in one transaction, so a failure leaves
- * all of them in place and a second run changes nothing. Only this user's
- * rows for this client are touched. A token already handed out stops at the
- * per-call check, which needs the consent; a refresh needs the refresh token.
+ * Revokes access tokens, refresh tokens and consent in one transaction: a
+ * failure leaves all in place, and a rerun changes nothing. Tokens already
+ * issued stop at the per-call consent check.
  */
 export async function revokeConnection(
   db: Db,

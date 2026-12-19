@@ -3,9 +3,8 @@ import type { InboundDocumentDirection } from "@opentab/db/schema";
 export type DocType = "invoice" | "credit_note";
 
 /**
- * What the engine compares, built only from stored columns (never from a raw
- * payload). Amounts are decimal text in the document's currency and unsigned:
- * a credit note is told apart by `docType`.
+ * Compares stored columns only, never a raw payload. Amounts are unsigned
+ * decimal text in the document's currency; credit notes differ by `docType`.
  */
 export interface DocumentIdentity {
   direction: InboundDocumentDirection;
@@ -54,14 +53,11 @@ export type Target =
   | { type: "pending"; index: number };
 
 /**
- * Why a decision is a review: `source_differs` (the same UID or MARK is booked
- * with other values), `several` (several documents fit), `values_differ` (the
- * same number, another amount, currency or VAT), `no_date` (same number and
- * values, the arriving document has no date), `series` (a bare number against
- * one with a series), `no_tax_id` (a tax ID is missing on one side),
- * `number_missing` (a number is missing on one side), `cancelled` (the
- * matching invoice or credit note is cancelled and never takes a record),
- * `needs_person` (a document that needs a person never links).
+ * Why a decision is a review: source_differs (same UID or MARK booked with
+ * other values), several (several documents fit), values_differ (same number,
+ * other amount, currency or VAT), no_date (arriving document has no date),
+ * series (bare number vs one with a series), no_tax_id / number_missing
+ * (missing on one side). cancelled and needs_person never take a record.
  */
 export const REVIEW_REASONS = [
   "source_differs",
@@ -78,9 +74,8 @@ export const REVIEW_REASONS = [
 export type ReviewReason = (typeof REVIEW_REASONS)[number];
 
 /**
- * Why an `amount_mismatch` card was raised by a write rather than by a
- * decision: `lines_differ` (a draft was booked from a record whose lines add
- * up to another total), `draft_vat_differs` (a fresh draft would book other
+ * Why a write raised an amount_mismatch: lines_differ (a draft's record lines
+ * add up to another total), draft_vat_differs (a fresh draft would book other
  * VAT, so none was made).
  */
 export const WRITE_REASONS = ["lines_differ", "draft_vat_differs"] as const;

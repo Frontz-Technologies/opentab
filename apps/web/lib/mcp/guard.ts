@@ -19,11 +19,8 @@ function refuse(status: number, message: string): Response {
 }
 
 /**
- * Checks that run before the token is looked at: the `Host` must be exactly
- * the public host, an `Origin` (browsers send one) must be exactly the public
- * origin, and the body may not be announced larger than the cap. The SDK's
- * own helpers run too; they compare host names only, the exact checks add the
- * port. Returns the refusal, or null when the request may go on.
+ * Exact Host/Origin match plus body-size cap; SDK helpers compare host names
+ * only, so these add the port. Returns the refusal, or null to continue.
  */
 export function guardRequest(
   request: Request,

@@ -1,8 +1,7 @@
 import { z } from "zod";
 
-// A control character (a line break in particular) has no place in a login
-// name, password or folder name, and would only ever be an attempt to inject
-// into the IMAP command line.
+// Control characters, especially line breaks, in a login, password or folder
+// name are IMAP command injection attempts.
 const NO_CONTROL = /^[^\x00-\x1f\x7f]*$/;
 
 // Shape only. Network rules (port policy, address ranges) live in `lib/mailbox`.
