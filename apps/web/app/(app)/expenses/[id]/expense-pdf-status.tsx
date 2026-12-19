@@ -1,3 +1,4 @@
+import { can, type Role } from "@/lib/permissions";
 import { getPdfStateForExpense } from "@/lib/document-fetch";
 import { PdfFetchStatus } from "./pdf-fetch-status";
 
@@ -9,7 +10,7 @@ export async function ExpensePdfStatus({
 }: {
   orgId: string;
   expenseId: string;
-  role: string;
+  role: Role;
 }) {
   const pdfState = await getPdfStateForExpense(orgId, expenseId);
   if (!pdfState) return null;
@@ -17,7 +18,7 @@ export async function ExpensePdfStatus({
     <PdfFetchStatus
       documentId={pdfState.documentId}
       state={pdfState.state}
-      canRetry={role === "owner" || role === "admin"}
+      canRetry={can(role, "settings.manage")}
     />
   );
 }

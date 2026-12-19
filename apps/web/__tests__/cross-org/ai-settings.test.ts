@@ -105,7 +105,9 @@ describe("aiSettings — cross-org isolation", () => {
   it("Org A calling deleteApiKey(orgB.id) is rejected and Org B's key survives", async () => {
     getSessionMock.mockResolvedValue(ownerSession(orgAId));
 
-    await expect(deleteApiKey(orgBId)).rejects.toThrow("Forbidden");
+    await expect(deleteApiKey(orgBId)).resolves.toMatchObject({
+      error: "forbidden",
+    });
 
     const [row] = await dbHolder.current
       .select()

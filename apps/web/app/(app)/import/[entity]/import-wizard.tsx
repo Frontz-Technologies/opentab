@@ -16,6 +16,7 @@ import {
   MAX_HEADERS,
   MAX_HEADER_CHARS,
 } from "@/lib/import/core/samples";
+import { isForbidden } from "@/components/forms/is-forbidden";
 import { WizardStepper } from "@/components/import/wizard-stepper";
 import { UploadDropzone } from "@/components/import/upload-dropzone";
 import {
@@ -118,6 +119,7 @@ function reducer(state: State, action: Action): State {
 
 export function ImportWizard({ entityKey, entityLabel, fields }: WizardProps) {
   const t = useTranslations("import");
+  const tCommon = useTranslations("common");
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [state, dispatch] = useReducer(reducer, {
@@ -161,7 +163,9 @@ export function ImportWizard({ entityKey, entityLabel, fields }: WizardProps) {
       formData.set("file", file);
       const result = await uploadImportCsv(formData);
       if (!result.ok) {
-        toast.error(result.error);
+        toast.error(
+          isForbidden(result) ? tCommon("noPermission") : result.error,
+        );
         dispatch({ type: "PARSE_ERROR" });
         return;
       }
@@ -204,8 +208,12 @@ export function ImportWizard({ entityKey, entityLabel, fields }: WizardProps) {
   }
 
   async function handleSampleDownload() {
-    const csv = await getSampleCsv(entityKey);
-    const blob = new Blob([csv], { type: "text/csv" });
+    const sample = await getSampleCsv(entityKey);
+    if (!sample.success) {
+      toast.error(tCommon("noPermission"));
+      return;
+    }
+    const blob = new Blob([sample.csv], { type: "text/csv" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -224,6 +232,10 @@ export function ImportWizard({ entityKey, entityLabel, fields }: WizardProps) {
         skippedByUser: Array.from(state.skipped),
         autoCreateToggles: { contact: state.autoCreateContact },
       });
+      if (isForbidden(result)) {
+        toast.error(tCommon("noPermission"));
+        return;
+      }
       dispatch({ type: "RESULT", result });
     });
   }

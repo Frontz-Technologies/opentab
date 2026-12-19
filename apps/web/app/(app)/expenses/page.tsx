@@ -1,3 +1,4 @@
+import { can } from "@/lib/permissions";
 import { getTranslations } from "next-intl/server";
 import { redirect } from "next/navigation";
 import Link from "next/link";
@@ -77,7 +78,7 @@ export default async function ExpensesPage({
         categories: CategoryOption[];
       }
     | undefined;
-  if (needs && session.role !== "accountant") {
+  if (needs && can(session.role, "books.write")) {
     const issueKinds = await listExpenseIssueKinds(
       orgId,
       expenseRows.map((e) => e.id),

@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { getSession } from "@/lib/session";
+import { authorize, authorizeSession } from "@/lib/permissions";
 import {
   buildShareEmail,
   buildShareLink,
@@ -38,10 +38,7 @@ export type ShareActionError =
 
 /** Only owners and admins may share, regenerate, email or revoke a link. */
 async function getSharer() {
-  const session = await getSession();
-  if (!session) throw new Error("Unauthorized");
-  if (session.role !== "owner" && session.role !== "admin") return null;
-  return session;
+  return authorizeSession("settings.manage");
 }
 
 export type CreateShareResult =

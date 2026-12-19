@@ -8,7 +8,7 @@ import {
   type MailboxFolder,
 } from "@/lib/mailbox";
 import { saveMailboxSchema, testMailboxSchema } from "@/lib/entities";
-import { getSession } from "@/lib/session";
+import { authorize } from "@/lib/permissions";
 import type { MailboxActionCode } from "./error-message";
 
 /**
@@ -24,10 +24,8 @@ const SETTINGS_PATH = "/settings/integrations/mailbox";
 
 /** The org of the signed-in owner or admin, from the session only. */
 async function adminOrgId(): Promise<string | null> {
-  const session = await getSession();
-  if (!session) return null;
-  if (session.role !== "owner" && session.role !== "admin") return null;
-  return session.org.id;
+  const principal = await authorize("settings.manage");
+  return principal?.orgId ?? null;
 }
 
 function refresh() {

@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getSession } from "@/lib/session";
+import { authorize, authorizeSession } from "@/lib/permissions";
 import {
   createBuildingPackage,
   isFuturePeriod,
@@ -17,7 +17,7 @@ export type StartBuildResult =
   | { success: true; packageId: string }
   | {
       success: false;
-      error: "invalidPeriod" | "futurePeriod" | "enqueueFailed";
+      error: "forbidden" | "invalidPeriod" | "futurePeriod" | "enqueueFailed";
     };
 
 /**
@@ -25,8 +25,8 @@ export type StartBuildResult =
  * running returns that build instead of starting another.
  */
 export async function startBuild(period: string): Promise<StartBuildResult> {
-  const session = await getSession();
-  if (!session) throw new Error("Unauthorized");
+  const session = await authorizeSession("books.export");
+  if (!session) return { success: false, error: "forbidden" };
 
   const parsed = periodSchema.safeParse(period);
   if (!parsed.success) return { success: false, error: "invalidPeriod" };

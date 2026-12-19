@@ -1,3 +1,4 @@
+import { can } from "@/lib/permissions";
 import { redirect, notFound } from "next/navigation";
 import { getSession } from "@/lib/session";
 import { IMPORTERS } from "@/lib/import/importers";
@@ -11,7 +12,7 @@ export default async function ImportPage({
   const { entity } = await params;
   const session = await getSession();
   if (!session) redirect("/login");
-  if (session.role !== "owner" && session.role !== "admin") {
+  if (!can(session.role, "settings.manage")) {
     redirect(`/${entity}`);
   }
   const importer = IMPORTERS[entity];

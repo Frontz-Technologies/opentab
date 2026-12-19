@@ -98,16 +98,14 @@ describe("uploadImportCsv", () => {
     if (!result.ok) expect(result.error).toBe("No file supplied");
   });
 
-  it("returns ok=false with 'Unauthorized' when there is no session", async () => {
+  it("rejects with 'Unauthorized' when there is no session", async () => {
     getSessionMock.mockResolvedValueOnce(null);
     const fd = new FormData();
     fd.set("file", new File(["a,b\n1,2"], "x.csv", { type: "text/csv" }));
-    const result = await uploadImportCsv(fd);
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.error).toBe("Unauthorized");
+    await expect(uploadImportCsv(fd)).rejects.toThrow("Unauthorized");
   });
 
-  it("returns ok=false with 'Forbidden' for a member role", async () => {
+  it("returns ok=false with 'forbidden' for a member role", async () => {
     getSessionMock.mockResolvedValueOnce({
       ...ownerSession(),
       user: { id: "u2", email: "u2@e", role: "member" },
@@ -117,7 +115,7 @@ describe("uploadImportCsv", () => {
     fd.set("file", new File(["a,b\n1,2"], "x.csv", { type: "text/csv" }));
     const result = await uploadImportCsv(fd);
     expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.error).toBe("Forbidden");
+    if (!result.ok) expect(result.error).toBe("forbidden");
   });
 });
 

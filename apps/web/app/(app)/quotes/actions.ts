@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getSession } from "@/lib/session";
+import { authorize, FORBIDDEN, authorizeSession } from "@/lib/permissions";
 import { todayForSession } from "@/lib/tool-catalogue";
 import {
   quotes,
@@ -66,8 +66,8 @@ const quoteSchema = z.object({
 });
 
 export async function createQuote(formData: FormData) {
-  const session = await getSession();
-  if (!session) throw new Error("Unauthorized");
+  const session = await authorizeSession("books.write");
+  if (!session) return { success: false as const, error: FORBIDDEN };
 
   let rawItems: unknown;
   try {
@@ -200,8 +200,8 @@ export async function createQuote(formData: FormData) {
 }
 
 export async function updateQuote(id: string, formData: FormData) {
-  const session = await getSession();
-  if (!session) throw new Error("Unauthorized");
+  const session = await authorizeSession("books.write");
+  if (!session) return { success: false as const, error: FORBIDDEN };
 
   const [existing] = await db
     .select()
@@ -344,13 +344,13 @@ export async function updateQuote(id: string, formData: FormData) {
 }
 
 export async function sendQuote(id: string) {
-  const session = await getSession();
-  if (!session) throw new Error("Unauthorized");
+  const principal = await authorize("books.write");
+  if (!principal) return { success: false as const, error: FORBIDDEN };
 
   await db
     .update(quotes)
     .set({ status: QUOTE_STATUS.SENT, updatedAt: new Date() })
-    .where(and(eq(quotes.id, id), eq(quotes.orgId, session.org.id)));
+    .where(and(eq(quotes.id, id), eq(quotes.orgId, principal.orgId)));
 
   revalidatePath("/quotes");
   revalidatePath(`/quotes/${id}`);
@@ -358,13 +358,13 @@ export async function sendQuote(id: string) {
 }
 
 export async function acceptQuote(id: string) {
-  const session = await getSession();
-  if (!session) throw new Error("Unauthorized");
+  const principal = await authorize("books.write");
+  if (!principal) return { success: false as const, error: FORBIDDEN };
 
   await db
     .update(quotes)
     .set({ status: QUOTE_STATUS.ACCEPTED, updatedAt: new Date() })
-    .where(and(eq(quotes.id, id), eq(quotes.orgId, session.org.id)));
+    .where(and(eq(quotes.id, id), eq(quotes.orgId, principal.orgId)));
 
   revalidatePath("/quotes");
   revalidatePath(`/quotes/${id}`);
@@ -372,13 +372,13 @@ export async function acceptQuote(id: string) {
 }
 
 export async function rejectQuote(id: string) {
-  const session = await getSession();
-  if (!session) throw new Error("Unauthorized");
+  const principal = await authorize("books.write");
+  if (!principal) return { success: false as const, error: FORBIDDEN };
 
   await db
     .update(quotes)
     .set({ status: QUOTE_STATUS.REJECTED, updatedAt: new Date() })
-    .where(and(eq(quotes.id, id), eq(quotes.orgId, session.org.id)));
+    .where(and(eq(quotes.id, id), eq(quotes.orgId, principal.orgId)));
 
   revalidatePath("/quotes");
   revalidatePath(`/quotes/${id}`);
@@ -386,8 +386,8 @@ export async function rejectQuote(id: string) {
 }
 
 export async function convertToInvoice(id: string) {
-  const session = await getSession();
-  if (!session) throw new Error("Unauthorized");
+  const session = await authorizeSession("books.write");
+  if (!session) return { success: false as const, error: FORBIDDEN };
 
   const [quote] = await db
     .select()
@@ -462,13 +462,13 @@ export async function convertToInvoice(id: string) {
 }
 
 export async function deleteQuote(id: string) {
-  const session = await getSession();
-  if (!session) throw new Error("Unauthorized");
+  const principal = await authorize("books.write");
+  if (!principal) return { success: false as const, error: FORBIDDEN };
 
   const [quote] = await db
     .select()
     .from(quotes)
-    .where(and(eq(quotes.id, id), eq(quotes.orgId, session.org.id)));
+    .where(and(eq(quotes.id, id), eq(quotes.orgId, principal.orgId)));
 
   if (!quote) return { success: false, error: "Quote not found" };
   if (quote.status !== QUOTE_STATUS.DRAFT) {
@@ -477,7 +477,7 @@ export async function deleteQuote(id: string) {
 
   await db
     .delete(quotes)
-    .where(and(eq(quotes.id, id), eq(quotes.orgId, session.org.id)));
+    .where(and(eq(quotes.id, id), eq(quotes.orgId, principal.orgId)));
 
   revalidatePath("/quotes");
   return { success: true };

@@ -1,3 +1,4 @@
+import { can } from "@/lib/permissions";
 import { getTranslations } from "next-intl/server";
 import { redirect, notFound } from "next/navigation";
 import Link from "next/link";
@@ -35,7 +36,7 @@ export default async function EditExpensePage({
     .where(and(eq(expenses.id, id), eq(expenses.orgId, session.org.id)));
   if (!expense) notFound();
   // Accountants read expenses but do not change them.
-  if (session.role === "accountant") redirect(`/expenses/${id}`);
+  if (!can(session.role, "books.write")) redirect(`/expenses/${id}`);
 
   const t = await getTranslations("expenses");
   const orgId = session.org.id;

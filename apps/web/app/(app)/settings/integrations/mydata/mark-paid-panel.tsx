@@ -34,7 +34,6 @@ interface Preview {
 }
 
 const ERROR_KEY = {
-  forbidden: "actionForbidden",
   noCredentials: "noCredentials",
   invalidDate: "invalidDate",
   invalidInput: "invalidDate",
@@ -45,6 +44,15 @@ const ERROR_KEY = {
 /** Preview, then confirm, marking imported unpaid sales invoices as paid. */
 export function MarkPaidPanel({ today, currency }: Props) {
   const t = useTranslations("integrations.mydata.markPaid");
+  const tCommon = useTranslations("common");
+  const errorText = (
+    result: { error: "forbidden" | keyof typeof ERROR_KEY } | null,
+  ) =>
+    !result
+      ? t("failed")
+      : result.error === "forbidden"
+        ? tCommon("noPermission")
+        : t(ERROR_KEY[result.error]);
   const format = useFormatter();
   const [pending, startTransition] = useTransition();
   const [date, setDate] = useState("");
@@ -66,7 +74,7 @@ export function MarkPaidPanel({ today, currency }: Props) {
     startTransition(async () => {
       const result = await previewMarkImportedPaid(date).catch(() => null);
       if (!result || !result.ok) {
-        setMessage(t(result ? ERROR_KEY[result.error] : "failed"));
+        setMessage(errorText(result));
       } else if (result.preview.count === 0) {
         setPreview(null);
         setMessage(t("nothing"));
@@ -92,7 +100,7 @@ export function MarkPaidPanel({ today, currency }: Props) {
         toast.success(t("done", { count: result.count }));
         return;
       }
-      setMessage(t(result ? ERROR_KEY[result.error] : "failed"));
+      setMessage(errorText(result));
       // Show the numbers as they are now, never mark what was not previewed.
       setPreview(
         result?.error === "changed"

@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
+import { toast } from "sonner";
 import type {
   Contact,
   ExpenseCategory,
@@ -29,7 +30,6 @@ import {
 
 const SAVE_ERROR_CODES = [
   "notFound",
-  "forbidden",
   "referenceNotFound",
   "amountLocked",
   "itemsRequired",
@@ -175,6 +175,10 @@ export function ExpenseEditForm(props: ExpenseEditFormProps) {
         // Keep what was typed. After "changed elsewhere" the next save
         // knowingly overwrites the newer version.
         if ("version" in result && result.version) setVersion(result.version);
+        if (firstCode(result.error) === "forbidden") {
+          toast.error(tCommon("noPermission"));
+          return;
+        }
         setError(messageFor(firstCode(result.error)));
       } catch {
         setError(t("saveError.saveFailed"));

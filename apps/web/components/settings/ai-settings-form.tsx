@@ -2,6 +2,8 @@
 
 import { useState, useTransition, useCallback } from "react";
 import { useTranslations } from "next-intl";
+import { toast } from "sonner";
+import { isForbidden } from "@/components/forms/is-forbidden";
 import { CheckCircle2, Lock, XCircle } from "lucide-react";
 import {
   updateAiSettings,
@@ -120,6 +122,7 @@ export function AiSettingsForm({
   baseUrlRejected,
 }: AiSettingsFormProps) {
   const t = useTranslations("settingsAi");
+  const tCommon = useTranslations("common");
   const [isPending, startTransition] = useTransition();
   const [status, setStatus] = useState<{
     text: string;
@@ -159,8 +162,9 @@ export function AiSettingsForm({
     (model: string) => {
       if (!model.trim()) return;
       setIsLoadingCaps(true);
-      checkModelCapabilities(model.trim(), capabilityBaseUrl).then((caps) => {
-        setCapabilities(caps);
+      checkModelCapabilities(model.trim(), capabilityBaseUrl).then((result) => {
+        // A refused role keeps the previous capabilities; the save refuses too.
+        if (result.success) setCapabilities(result.capabilities);
         setIsLoadingCaps(false);
       });
     },
@@ -197,6 +201,8 @@ export function AiSettingsForm({
           text: result.keyCleared ? t("keyClearedNotice") : t("saved"),
           isError: false,
         });
+      } else if (isForbidden(result)) {
+        toast.error(tCommon("noPermission"));
       } else {
         const errObj = result.error as Record<string, string[]> | undefined;
         setBaseUrlError(baseUrlErrorKey(errObj?.baseUrl?.[0]));
@@ -209,13 +215,21 @@ export function AiSettingsForm({
   function handleTest() {
     startTransition(async () => {
       const result = await testAiConnection(orgId);
+      if (isForbidden(result)) {
+        toast.error(tCommon("noPermission"));
+        return;
+      }
       setStatus({ text: t(testMessageKey(result)), isError: !result.success });
     });
   }
 
   function handleDelete() {
     startTransition(async () => {
-      await deleteApiKey(orgId);
+      const result = await deleteApiKey(orgId);
+      if (isForbidden(result)) {
+        toast.error(tCommon("noPermission"));
+        return;
+      }
       setStatus({ text: t("deleted"), isError: false });
     });
   }

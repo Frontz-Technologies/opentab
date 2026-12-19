@@ -3,6 +3,8 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
+import { toast as notify } from "sonner";
+import { isForbidden } from "@/components/forms/is-forbidden";
 import type { Product } from "@opentab/db/schema";
 import type { VatRate } from "@/lib/country";
 import { FormCheckbox } from "@/components/ui/form-checkbox";
@@ -62,11 +64,15 @@ export function ProductForm({ product, vatRates }: ProductFormProps) {
             router.push("/products");
           }
         } else {
-          const errorMsg =
-            result.error && typeof result.error === "object"
-              ? Object.values(result.error).flat().join(", ")
-              : "Validation failed";
-          setToast({ type: "error", message: errorMsg });
+          if (isForbidden(result)) {
+            notify.error(tCommon("noPermission"));
+          } else {
+            const errorMsg =
+              result.error && typeof result.error === "object"
+                ? Object.values(result.error).flat().join(", ")
+                : "Validation failed";
+            setToast({ type: "error", message: errorMsg });
+          }
         }
       } catch {
         setToast({ type: "error", message: "Failed to save product" });

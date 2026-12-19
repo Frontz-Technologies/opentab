@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { toast } from "sonner";
+import { isForbidden } from "@/components/forms/is-forbidden";
 import { createContact } from "../../contacts/actions";
 
 interface SaveSupplierBannerProps {
@@ -18,6 +20,7 @@ export function SaveSupplierBanner({
   supplierVat,
 }: SaveSupplierBannerProps) {
   const t = useTranslations("expenses");
+  const tCommon = useTranslations("common");
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [dismissed, setDismissed] = useState(false);
@@ -35,6 +38,8 @@ export function SaveSupplierBanner({
       if (result.success) {
         router.refresh();
         setDismissed(true);
+      } else if (isForbidden(result)) {
+        toast.error(tCommon("noPermission"));
       }
     });
   }

@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
+import { isForbidden } from "@/components/forms/is-forbidden";
 import { UserCircle2 } from "lucide-react";
 import { SettingsSection } from "@/components/settings/settings-section";
 import { PasswordInput } from "@/components/ui/password-input";
@@ -35,7 +36,11 @@ export function AccountForm({ initialData }: AccountFormProps) {
     const formData = new FormData(e.currentTarget);
     startTransition(async () => {
       try {
-        await updateProfile(formData);
+        const result = await updateProfile(formData);
+        if (isForbidden(result)) {
+          showToast("error", tCommon("noPermission"));
+          return;
+        }
         showToast("success", t("profileSaved"));
       } catch {
         showToast("error", "Failed to update profile");

@@ -4,9 +4,11 @@ import { useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Receipt, Send, Trash2 } from "lucide-react";
+import { toast } from "sonner";
 import type { Quote } from "@opentab/db/schema";
 import { QUOTE_STATUS } from "@opentab/db/schema";
 import { Button } from "@/components/ui/button";
+import { isForbidden } from "@/components/forms/is-forbidden";
 import {
   sendQuote,
   acceptQuote,
@@ -21,6 +23,7 @@ interface QuoteActionsProps {
 
 export function QuoteActions({ quote }: QuoteActionsProps) {
   const t = useTranslations("quotes");
+  const tCommon = useTranslations("common");
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
@@ -36,6 +39,7 @@ export function QuoteActions({ quote }: QuoteActionsProps) {
     if (!confirm(confirmMessage)) return;
     startTransition(async () => {
       const result = await action(quote.id);
+      if (isForbidden(result)) toast.error(tCommon("noPermission"));
       if (result.success) {
         if (redirectTo) {
           router.push(redirectTo);

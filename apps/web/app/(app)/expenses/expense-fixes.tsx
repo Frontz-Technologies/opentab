@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { isForbidden } from "@/components/forms/is-forbidden";
 import type { CategoryOption } from "../documents/category-picker";
 import { RowExtras } from "../documents/row-extras";
 import type { ExpenseIssueKind } from "@/lib/documents";
@@ -27,6 +28,7 @@ export function ExpenseFixes({
   categories: CategoryOption[];
 }) {
   const t = useTranslations("expenses.needs");
+  const tCommon = useTranslations("common");
   const router = useRouter();
   const [pending, startTransition] = useTransition();
 
@@ -35,7 +37,7 @@ export function ExpenseFixes({
       try {
         const result = await markNoVat(expenseId);
         if (result.success) toast.success(t("done"));
-        else if (result.error === "forbidden") toast.error(t("forbidden"));
+        else if (isForbidden(result)) toast.error(tCommon("noPermission"));
         else if (result.error === "invalid") toast.error(t("error"));
         else toast.error(t("notFound"));
       } catch {

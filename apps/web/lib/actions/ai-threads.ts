@@ -9,6 +9,7 @@ import {
 } from "@/lib/ai-threads";
 import { threadIdSchema } from "@/lib/entities";
 import { getSession } from "@/lib/session";
+import { authorize } from "@/lib/permissions";
 
 /** The signed-in user's saved assistant threads, newest first. */
 export async function listAiThreads(): Promise<ThreadSummary[]> {
@@ -30,11 +31,11 @@ export async function loadAiThread(
 
 /** Deletes one of the signed-in user's threads. */
 export async function deleteAiThread(input: unknown): Promise<{ ok: boolean }> {
-  const session = await getSession();
-  if (!session) return { ok: false };
+  const principal = await authorize("self.manage");
+  if (!principal) return { ok: false };
   const parsed = threadIdSchema.safeParse(input);
   if (!parsed.success) return { ok: false };
   return {
-    ok: await deleteThread(session.org.id, session.user.id, parsed.data.id),
+    ok: await deleteThread(principal.orgId, principal.userId, parsed.data.id),
   };
 }

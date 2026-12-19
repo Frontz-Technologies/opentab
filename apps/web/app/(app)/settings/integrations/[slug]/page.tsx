@@ -2,6 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { and, eq } from "drizzle-orm";
 import { getSession } from "@/lib/session";
+import { can } from "@/lib/permissions";
 import { db } from "@/lib/db";
 import { countryIntegrationCredentials } from "@opentab/db/schema";
 import { getCountryProvider } from "@/lib/country";
@@ -18,6 +19,10 @@ export default async function IntegrationSettingsPage({ params }: Props) {
   const { slug } = await params;
   const session = await getSession();
   if (!session) redirect("/login");
+  // Credentials are for owners and admins; others go back to the list.
+  if (!can(session.role, "settings.manage")) {
+    redirect("/settings/integrations");
+  }
 
   const provider = getCountryProvider(session.org.countryCode);
   const integration = provider.integrations.find(
