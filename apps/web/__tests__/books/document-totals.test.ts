@@ -2,6 +2,8 @@ import { describe, it, expect } from "vitest";
 import {
   computeDocument,
   totalsFromRows,
+  InvalidTotalsInputError,
+  type DocumentTaxInput,
   type LineInput,
   type TaxInput,
 } from "@/lib/books/totals";
@@ -102,28 +104,92 @@ describe("computeDocument", () => {
     expect(result.totals.taxInclusiveTotal).toBe("50.00");
   });
 
-  it("spreads a fixed stamp duty by line net and adds it to the payable", () => {
-    const stamp: TaxInput = {
-      taxType: "stamp_duty",
-      categoryCode: null,
-      rate: null,
-      amount: "3.60",
-    };
+  it("spreads a document-level fee over the lines by net", () => {
     const result = computeDocument({
       currency: "EUR",
       pricesIncludeTax: false,
       lines: [
-        line(1, "1", "60.00", [vat("0", "Z"), stamp]),
-        line(2, "1", "40.00", [vat("0", "Z"), stamp]),
+        line(1, "1", "30.00", [vat("0", "Z")]),
+        line(2, "1", "70.00", [vat("0", "Z")]),
       ],
+      documentTaxes: [{ taxType: "fee", categoryCode: null, amount: "5.00" }],
     });
 
     expect(result.lines.map((l) => l.taxes[1].amount)).toEqual([
-      "2.16",
-      "1.44",
+      "1.50",
+      "3.50",
     ]);
-    expect(result.totals.otherTaxTotal).toBe("3.60");
-    expect(result.totals.payableTotal).toBe("103.60");
+    expect(result.lines[0].taxes[1].baseAmount).toBe("30.00");
+    expect(result.totals.otherTaxTotal).toBe("5.00");
+    expect(result.totals.payableTotal).toBe("105.00");
+  });
+
+  it("puts the whole fee on the first line when all nets are zero", () => {
+    const result = computeDocument({
+      currency: "EUR",
+      pricesIncludeTax: false,
+      lines: [line(1, "0", "10.00", []), line(2, "0", "10.00", [])],
+      documentTaxes: [
+        { taxType: "stamp_duty", categoryCode: null, amount: "0.60" },
+      ],
+    });
+
+    expect(result.lines.map((l) => l.taxes[0].amount)).toEqual([
+      "0.60",
+      "0.00",
+    ]);
+  });
+
+  it("treats equal rates written differently as one VAT group", () => {
+    const result = computeDocument({
+      currency: "EUR",
+      pricesIncludeTax: false,
+      lines: [
+        line(1, "1", "0.10", [vat("24")]),
+        line(2, "1", "0.10", [vat("24.0000")]),
+      ],
+    });
+
+    expect(result.totals.vatTotal).toBe("0.05");
+  });
+
+  it("refuses negative quantity, price, rate and fee", () => {
+    const run = (l: LineInput, documentTaxes: DocumentTaxInput[] = []) =>
+      computeDocument({
+        currency: "EUR",
+        pricesIncludeTax: false,
+        lines: [l],
+        documentTaxes,
+      });
+
+    expect(() => run(line(1, "-1", "10.00", []))).toThrow(
+      InvalidTotalsInputError,
+    );
+    expect(() => run(line(1, "1", "-10.00", []))).toThrow(
+      InvalidTotalsInputError,
+    );
+    expect(() => run(line(1, "1", "10.00", [vat("-24")]))).toThrow(
+      InvalidTotalsInputError,
+    );
+    expect(() =>
+      run(line(1, "1", "10.00", []), [
+        { taxType: "fee", categoryCode: null, amount: "-1.00" },
+      ]),
+    ).toThrow(InvalidTotalsInputError);
+  });
+
+  it("refuses a rate-less tax on a line other than VAT", () => {
+    expect(() =>
+      computeDocument({
+        currency: "EUR",
+        pricesIncludeTax: false,
+        lines: [
+          line(1, "1", "10.00", [
+            { taxType: "fee", categoryCode: null, rate: null },
+          ]),
+        ],
+      }),
+    ).toThrow(InvalidTotalsInputError);
   });
 
   it("rounds the line net once, from quantity times price", () => {

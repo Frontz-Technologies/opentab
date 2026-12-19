@@ -14,10 +14,15 @@
 // money and totals (A2a)
 export { Money, minorUnits, roundAmount, sumAmounts } from "./money";
 export { allocateLargestRemainder } from "./allocate";
-export { computeDocument, totalsFromRows } from "./totals";
+export {
+  computeDocument,
+  InvalidTotalsInputError,
+  totalsFromRows,
+} from "./totals";
 export type {
   ComputedLine,
   ComputedTax,
+  DocumentTaxInput,
   LineInput,
   TaxInput,
   TaxType,

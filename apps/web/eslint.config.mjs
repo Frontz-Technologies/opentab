@@ -30,6 +30,16 @@ const STRICT_LIB_MODULES = [
   "document-fetch",
   "dashboard-widgets",
   "sequences",
+  "books",
+];
+
+// Flat config replaces rule options per file, so every no-restricted-imports
+// block repeats these paths.
+const RESTRICTED_IMPORT_PATHS = [
+  {
+    name: "decimal.js",
+    message: "Import Money from @/lib/books instead.",
+  },
 ];
 
 const eslintConfig = [
@@ -187,12 +197,7 @@ const eslintConfig = [
       "no-restricted-imports": [
         "error",
         {
-          paths: [
-            {
-              name: "decimal.js",
-              message: "Import Money from @/lib/books instead.",
-            },
-          ],
+          paths: RESTRICTED_IMPORT_PATHS,
         },
       ],
     },
@@ -208,6 +213,7 @@ const eslintConfig = [
       "no-restricted-imports": [
         "error",
         {
+          paths: RESTRICTED_IMPORT_PATHS,
           patterns: [
             {
               group: [

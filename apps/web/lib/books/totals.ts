@@ -5,9 +5,14 @@ export type TaxType = "vat" | "withholding" | "stamp_duty" | "fee" | "other";
 export type TaxInput = {
   taxType: TaxType;
   categoryCode: string | null;
+  /** Null only for a VAT row that is "not subject": no rate, no amount. */
   rate: string | null;
-  /** Fixed amount for a tax without a rate (fee, stamp duty, "not subject"). */
-  amount?: string;
+};
+/** A fixed amount for the whole document, spread over the lines by net. */
+export type DocumentTaxInput = {
+  taxType: Exclude<TaxType, "vat" | "withholding">;
+  categoryCode: string | null;
+  amount: string;
 };
 export type LineInput = {
   position: number;
@@ -31,16 +36,28 @@ export type Totals = {
   payableTotal: string;
 };
 
+export class InvalidTotalsInputError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "InvalidTotalsInputError";
+  }
+}
+
 const ZERO = "0.00";
 const HUNDRED = new Money(100);
 
 type Row = { id: number; lineIndex: number; tax: TaxInput };
 
+/** Equal rates group together however they are written ("24" and "24.0000"). */
+function rateKey(rate: string | null): string {
+  return rate === null ? "" : new Money(rate).toString();
+}
+
 /** Groups tax rows by type|category|rate, keeping input order inside each group. */
 function groupRows(rows: Row[]): Map<string, Row[]> {
   const groups = new Map<string, Row[]>();
   for (const row of rows) {
-    const key = `${row.tax.taxType}|${row.tax.categoryCode}|${row.tax.rate}`;
+    const key = `${row.tax.taxType}|${row.tax.categoryCode}|${rateKey(row.tax.rate)}`;
     const bucket = groups.get(key);
     if (bucket) bucket.push(row);
     else groups.set(key, [row]);
@@ -59,7 +76,7 @@ function inclusiveNets(
   lines.forEach((line, i) => {
     const vat = line.taxes.find((t) => t.taxType === "vat");
     if (!vat || vat.rate === null) return;
-    const key = `${vat.categoryCode}|${vat.rate}`;
+    const key = `${vat.categoryCode}|${rateKey(vat.rate)}`;
     const group = groups.get(key);
     if (group) group.indexes.push(i);
     else groups.set(key, { rate: vat.rate, indexes: [i] });
@@ -80,22 +97,45 @@ function inclusiveNets(
   return nets;
 }
 
+function assertNotNegative(value: string, what: string): void {
+  if (new Money(value).isNegative()) {
+    throw new InvalidTotalsInputError(`${what} cannot be negative`);
+  }
+}
+
+function validate(lines: LineInput[], documentTaxes: DocumentTaxInput[]) {
+  for (const line of lines) {
+    if (line.taxes.filter((t) => t.taxType === "vat").length > 1) {
+      throw new InvalidTotalsInputError(
+        `Line ${line.position} has more than one VAT row`,
+      );
+    }
+    assertNotNegative(line.quantity, "Quantity");
+    assertNotNegative(line.unitPrice, "Unit price");
+    for (const tax of line.taxes) {
+      if (tax.rate !== null) assertNotNegative(tax.rate, "Tax rate");
+      else if (tax.taxType !== "vat") {
+        throw new InvalidTotalsInputError(
+          `A ${tax.taxType} tax needs a rate; use a document tax for a fixed amount`,
+        );
+      }
+    }
+  }
+  for (const tax of documentTaxes) assertNotNegative(tax.amount, "Tax amount");
+}
+
 export function computeDocument(input: {
   currency: string;
   pricesIncludeTax: boolean;
   lines: LineInput[];
+  documentTaxes?: DocumentTaxInput[];
 }): { lines: ComputedLine[]; totals: Totals } {
-  const { currency, pricesIncludeTax, lines } = input;
+  const { currency, pricesIncludeTax, lines, documentTaxes = [] } = input;
+  validate(lines, documentTaxes);
 
-  const gross = lines.map((line) => {
-    if (line.taxes.filter((t) => t.taxType === "vat").length > 1) {
-      throw new Error(`Line ${line.position} has more than one VAT row`);
-    }
-    return roundAmount(
-      new Money(line.quantity).times(line.unitPrice),
-      currency,
-    );
-  });
+  const gross = lines.map((line) =>
+    roundAmount(new Money(line.quantity).times(line.unitPrice), currency),
+  );
   const nets = pricesIncludeTax
     ? inclusiveNets(lines, gross, currency)
     : gross.slice();
@@ -131,23 +171,6 @@ export function computeDocument(input: {
       group.forEach((r, k) => {
         amounts[r.id] = parts[k];
       });
-    } else {
-      const groupAmount = first.amount ?? ZERO;
-      for (const r of group) {
-        if (!new Money(r.tax.amount ?? ZERO).eq(groupAmount)) {
-          throw new Error(`Fixed tax rows disagree on amount: ${groupAmount}`);
-        }
-      }
-      const sumNets = sumAmounts(groupNets);
-      const shares = new Money(sumNets).isZero()
-        ? groupNets.map(() => "0")
-        : groupNets.map((n) =>
-            new Money(groupAmount).times(n).div(sumNets).toFixed(),
-          );
-      const parts = allocateLargestRemainder(groupAmount, shares, currency);
-      group.forEach((r, k) => {
-        amounts[r.id] = parts[k];
-      });
     }
   }
 
@@ -161,6 +184,23 @@ export function computeDocument(input: {
       ...r.tax,
       baseAmount: nets[r.lineIndex],
       amount: amounts[r.id],
+    });
+  }
+
+  const sumNets = sumAmounts(nets);
+  for (const tax of documentTaxes) {
+    const shares = new Money(sumNets).isZero()
+      ? nets.map(() => "0")
+      : nets.map((n) => new Money(tax.amount).times(n).div(sumNets).toFixed());
+    const parts = allocateLargestRemainder(tax.amount, shares, currency);
+    computed.forEach((line, i) => {
+      line.taxes.push({
+        taxType: tax.taxType,
+        categoryCode: tax.categoryCode,
+        rate: null,
+        baseAmount: nets[i],
+        amount: parts[i],
+      });
     });
   }
 

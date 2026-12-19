@@ -8,30 +8,31 @@ import { Money, minorUnits } from "./money";
 export function allocateLargestRemainder(
   total: string,
   shares: string[],
-  currency = "EUR",
+  currency: string,
 ): string[] {
   const unit = new Money(10).pow(-minorUnits(currency));
-  const totalUnits = new Money(total).div(unit).toDecimalPlaces(0).toNumber();
+  const totalUnits = new Money(total).div(unit).toDecimalPlaces(0);
 
   if (shares.length === 0) {
-    if (totalUnits === 0) return [];
+    if (totalUnits.isZero()) return [];
     throw new Error("Cannot allocate a non-zero total to zero shares");
   }
 
   const units = shares.map((share) => new Money(share).div(unit));
   if (units.every((u) => u.isZero())) {
     return shares.map((_, index) =>
-      new Money(index === 0 ? totalUnits : 0).times(unit).toFixed(2),
+      (index === 0 ? totalUnits : new Money(0)).times(unit).toFixed(2),
     );
   }
 
   const floors = units.map((u) => u.floor());
-  const remaining =
-    totalUnits -
-    floors.reduce((sum, f) => sum.plus(f), new Money(0)).toNumber();
-  if (remaining < 0 || remaining > shares.length) {
+  const remainingUnits = totalUnits.minus(
+    floors.reduce((sum, f) => sum.plus(f), new Money(0)),
+  );
+  if (remainingUnits.isNegative() || remainingUnits.gt(shares.length)) {
     throw new Error("Total does not match the sum of shares");
   }
+  const remaining = remainingUnits.toNumber();
 
   const extra = new Set(
     units
