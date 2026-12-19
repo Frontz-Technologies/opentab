@@ -120,7 +120,7 @@ describe("report aggregation queries", () => {
   }
 
   describe("revenue queries", () => {
-    it("sums only SENT/PARTIAL/PAID invoices within date range", async () => {
+    it("sums only SENT/PAID invoices within date range", async () => {
       // Create invoices in range with various statuses
       await createInvoice({
         status: INVOICE_STATUS.SENT,
@@ -133,7 +133,7 @@ describe("report aggregation queries", () => {
         issueDate: "2026-04-15",
       });
       await createInvoice({
-        status: INVOICE_STATUS.PARTIAL,
+        status: INVOICE_STATUS.SENT,
         total: "500.00",
         issueDate: "2026-04-20",
       });
@@ -142,7 +142,7 @@ describe("report aggregation queries", () => {
         SELECT COALESCE(SUM(total::numeric), 0) AS total, COUNT(*)::int AS count
         FROM invoice
         WHERE org_id = ${orgId}
-          AND status IN (2, 3, 4)
+          AND status IN (2, 4)
           AND issue_date BETWEEN '2026-04-01' AND '2026-04-30'
       `);
       const rows = (result as any).rows as Record<string, unknown>[];
@@ -166,7 +166,7 @@ describe("report aggregation queries", () => {
         SELECT COALESCE(SUM(total::numeric), 0) AS total
         FROM invoice
         WHERE org_id = ${orgId}
-          AND status IN (2, 3, 4)
+          AND status IN (2, 4)
           AND issue_date BETWEEN '2026-05-01' AND '2026-05-31'
       `);
       const rows = (result as any).rows as Record<string, unknown>[];
@@ -184,7 +184,7 @@ describe("report aggregation queries", () => {
         SELECT COALESCE(SUM(total::numeric), 0) AS total
         FROM invoice
         WHERE org_id = ${orgId}
-          AND status IN (2, 3, 4)
+          AND status IN (2, 4)
           AND issue_date BETWEEN '2026-06-01' AND '2026-06-30'
       `);
       const rows = (result as any).rows as Record<string, unknown>[];
@@ -220,7 +220,7 @@ describe("report aggregation queries", () => {
           COALESCE(SUM(total::numeric), 0) AS total, COUNT(*)::int AS invoice_count
         FROM invoice
         WHERE org_id = ${orgId}
-          AND status IN (2, 3, 4)
+          AND status IN (2, 4)
           AND issue_date BETWEEN '2026-07-01' AND '2026-07-31'
         GROUP BY contact_id, contact_name
         ORDER BY SUM(total::numeric) DESC
@@ -312,7 +312,7 @@ describe("report aggregation queries", () => {
           COALESCE(SUM(CASE WHEN due_date < CURRENT_DATE THEN 1 ELSE 0 END), 0)::int AS overdue_count
         FROM invoice
         WHERE org_id = ${orgId}
-          AND status IN (2, 3)
+          AND status = 2
           AND balance::numeric > 0
       `);
       const rows = (result as any).rows as Record<string, unknown>[];
@@ -359,7 +359,7 @@ describe("report aggregation queries", () => {
         FROM invoice_item ii
         JOIN invoice i ON i.id = ii.invoice_id
         WHERE i.org_id = ${orgId}
-          AND i.status IN (2, 3, 4)
+          AND i.status IN (2, 4)
           AND i.issue_date BETWEEN '2026-10-01' AND '2026-10-31'
         GROUP BY ii.tax_rate
         ORDER BY ii.tax_rate DESC
@@ -379,7 +379,7 @@ describe("report aggregation queries", () => {
         SELECT COALESCE(SUM(total::numeric), 0) AS total, COUNT(*)::int AS count
         FROM invoice
         WHERE org_id = ${orgId}
-          AND status IN (2, 3, 4)
+          AND status IN (2, 4)
           AND issue_date BETWEEN '2099-01-01' AND '2099-12-31'
       `);
       const rows = (result as any).rows as Record<string, unknown>[];
@@ -405,7 +405,7 @@ describe("report aggregation queries", () => {
         SELECT COALESCE(SUM(total::numeric), 0) AS total, COUNT(*)::int AS count
         FROM invoice
         WHERE org_id = ${orgId}
-          AND status IN (2, 3, 4)
+          AND status IN (2, 4)
           AND issue_date BETWEEN '2026-11-01' AND '2026-11-30'
       `);
       const rows = (result as any).rows as Record<string, unknown>[];

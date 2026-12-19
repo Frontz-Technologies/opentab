@@ -36,7 +36,7 @@ describe("isInvoiceOverdue", () => {
     ).toBe(false);
     expect(
       isInvoiceOverdue(
-        { status: S.PARTIAL, dueDate: "2020-01-01", balance: "0.00" },
+        { status: S.SENT, dueDate: "2020-01-01", balance: "0.00" },
         TODAY,
       ),
     ).toBe(false);

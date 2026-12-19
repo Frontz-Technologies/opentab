@@ -980,7 +980,6 @@
     "status": "Estado",
     "statusDraft": "Borrador",
     "statusSent": "Enviada",
-    "statusPartial": "Parcial",
     "statusPaid": "Pagada",
     "statusCancelled": "Cancelada",
     "statusOverdue": "Vencida",

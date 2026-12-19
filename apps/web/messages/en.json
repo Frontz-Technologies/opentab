@@ -980,7 +980,6 @@
     "status": "Status",
     "statusDraft": "Draft",
     "statusSent": "Sent",
-    "statusPartial": "Partial",
     "statusPaid": "Paid",
     "statusCancelled": "Cancelled",
     "statusOverdue": "Overdue",

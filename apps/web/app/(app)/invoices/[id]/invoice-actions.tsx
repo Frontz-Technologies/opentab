@@ -56,7 +56,6 @@ function retryErrorKey(code: string | undefined) {
 
 const CREDITABLE_STATUSES: number[] = [
   INVOICE_STATUS.SENT,
-  INVOICE_STATUS.PARTIAL,
   INVOICE_STATUS.PAID,
   INVOICE_STATUS.CANCELLED,
 ];
@@ -128,8 +127,7 @@ export function InvoiceActions({
         <span className="text-sm text-on-surface-variant">
           {t("importedReadOnly")}
         </span>
-        {(invoice.status === INVOICE_STATUS.SENT ||
-          invoice.status === INVOICE_STATUS.PARTIAL) && (
+        {invoice.status === INVOICE_STATUS.SENT && (
           <Button
             size="sm"
             onClick={() => handleAction(markAsPaid, t("paidConfirm"))}
@@ -191,7 +189,6 @@ export function InvoiceActions({
         </>
       )}
       {(invoice.status === INVOICE_STATUS.SENT ||
-        invoice.status === INVOICE_STATUS.PARTIAL ||
         invoice.status === INVOICE_STATUS.PUBLISHED) && (
         <>
           <Button

@@ -31,9 +31,9 @@ export async function seedPartialPayments(db: TestDb): Promise<void> {
       dueDate,
     });
 
-  await inv("Alpha Foods", S.PARTIAL, "1000.00", "400.00", "2026-04-20");
+  await inv("Alpha Foods", S.SENT, "1000.00", "400.00", "2026-04-20");
   await inv("Beta Labs", S.SENT, "500.00", "500.00", "2026-06-20");
-  await inv("Beta Labs", S.PARTIAL, "800.00", "300.00", "2026-05-30");
+  await inv("Beta Labs", S.SENT, "800.00", "300.00", "2026-05-30");
   await inv("Gamma Studio", S.SENT, "250.00", "250.00", "2026-07-15");
   await inv("Gamma Studio", S.PUBLISHED, "600.00", "600.00", "2026-08-14");
   await inv("Delta Oy", S.SENT, "120.00", "120.00", null);

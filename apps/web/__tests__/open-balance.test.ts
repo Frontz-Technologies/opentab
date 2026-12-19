@@ -162,7 +162,7 @@ describe("open balance after credit notes", () => {
 
   it("clamps at zero when the credit is above what is still owed", async () => {
     const inv = await seedInvoice({
-      status: INVOICE_STATUS.PARTIAL,
+      status: INVOICE_STATUS.SENT,
       amountPaid: "700.00",
       balance: "300.00",
     });
@@ -236,7 +236,7 @@ describe("open balance after credit notes", () => {
 
   it("keeps a partly paid invoice at balance minus credit", async () => {
     const inv = await seedInvoice({
-      status: INVOICE_STATUS.PARTIAL,
+      status: INVOICE_STATUS.SENT,
       amountPaid: "400.00",
       balance: "600.00",
     });

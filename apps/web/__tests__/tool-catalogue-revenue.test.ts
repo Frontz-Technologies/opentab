@@ -16,7 +16,7 @@ import {
 
 // Today is 2026-07-15. April 2026 is the period under test.
 // Counted in April (net of VAT, base currency):
-//   04-01 SENT 100 gross with VAT 20 = 80, 04-10 PAID 200, 04-15 PARTIAL 300,
+//   04-01 SENT 100 gross with VAT 20 = 80, 04-10 PAID 200, 04-15 SENT 300,
 //   04-22 PUBLISHED 600 gross with VAT 120 = 480,
 //   04-30 SENT USD 1000 at 0.9 = 900, minus PUBLISHED credit note 50
 //   = 80 + 200 + 300 + 480 + 900 - 50 = 1910 over 5 invoices.
@@ -57,7 +57,7 @@ describe("get_revenue_summary", () => {
     await inv("2026-03-31", S.SENT, "1000.00");
     await inv("2026-04-01", S.SENT, "100.00", { taxAmount: "20.00" });
     await inv("2026-04-10", S.PAID, "200.00");
-    await inv("2026-04-15", S.PARTIAL, "300.00");
+    await inv("2026-04-15", S.SENT, "300.00");
     await inv("2026-04-20", S.DRAFT, "400.00");
     await inv("2026-04-21", S.CANCELLED, "500.00");
     await inv("2026-04-22", S.PUBLISHED, "600.00", { taxAmount: "120.00" });
@@ -118,12 +118,7 @@ describe("get_revenue_summary", () => {
   it("reads the basis from the reports module", async () => {
     const out = await run(APRIL);
     expect(out.meta.basis).toEqual(REVENUE_BASIS);
-    expect(out.meta.basis.statuses).toEqual([
-      "sent",
-      "partially_paid",
-      "paid",
-      "published",
-    ]);
+    expect(out.meta.basis.statuses).toEqual(["sent", "paid", "published"]);
   });
 
   it("compares with the same dates one year earlier", async () => {

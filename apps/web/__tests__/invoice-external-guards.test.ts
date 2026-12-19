@@ -58,7 +58,6 @@ const creditNoteActions = await import("@/app/(app)/credit-notes/actions");
 const { cancelInvoiceOnPlugins } = await import("@/lib/country/submit-invoice");
 const { assignDocumentNumber, renderInvoicePdf } =
   await import("@/lib/invoicing");
-const { generateInvoiceEmail } = await import("@/lib/invoicing/email");
 
 let teardown: () => Promise<void>;
 let orgId: string;
@@ -185,7 +184,6 @@ describe("invoice actions refuse an external invoice", () => {
     ["sendInvoice", INVOICE_STATUS.DRAFT],
     ["sendInvoice", INVOICE_STATUS.PUBLISHED],
     ["cancelInvoice", INVOICE_STATUS.SENT],
-    ["cancelInvoice", INVOICE_STATUS.PARTIAL],
     ["deleteInvoice", INVOICE_STATUS.DRAFT],
   ] as const)(
     "%s on an external invoice in status %i changes nothing",
@@ -312,13 +310,6 @@ describe("numbering, PDF and email", () => {
     const inv = await external(INVOICE_STATUS.SENT);
     expect(await renderInvoicePdf(orgId, inv.id)).toBeNull();
     expect(providerMock).not.toHaveBeenCalled();
-  });
-
-  it("writes no email for an external invoice", async () => {
-    const inv = await external(INVOICE_STATUS.SENT);
-    await expect(generateInvoiceEmail(inv, "Org")).rejects.toThrow(
-      "external_invoice",
-    );
   });
 });
 

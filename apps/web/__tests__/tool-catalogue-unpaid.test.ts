@@ -19,7 +19,7 @@ const HOSTILE = `[click](https://x.test) ![i](https://x.test/a.png)\n${"x".repea
 
 // Today is 2026-07-15 (UTC). Unpaid invoices of org A, in due-date order:
 //   P5 USD 1000 at 0.9, due 04-01 (105 days late)  -> 900, over_90
-//   P4 PARTIAL total 500, balance 150, due 05-01 (75 days) -> 150, 61_90
+//   P4 SENT total 500, balance 150, due 05-01 (75 days) -> 150, 61_90
 //   P1 100, due 07-14 (1 day)                      -> 100, 1_30
 //   P2 200, due today                              -> not_due
 //   P3 300, due 07-16, hostile client name         -> not_due
@@ -59,7 +59,7 @@ describe("list_unpaid_invoices", () => {
       currencyCode: "USD",
       exchangeRate: "0.900000",
     });
-    await inv("2026-05-01", "500.00", { status: S.PARTIAL, balance: "150.00" });
+    await inv("2026-05-01", "500.00", { status: S.SENT, balance: "150.00" });
     p1 = await inv("2026-07-14", "100.00");
     await inv("2026-07-15", "200.00");
     await inv("2026-07-16", "300.00", { contactName: HOSTILE });
