@@ -167,7 +167,7 @@ root `docker-compose.yml`:
 - `db-sync` applies the committed migrations in one transaction. A migration
   that fails leaves the schema as it was and the stack does not start. A
   database first created by the old `db:push` setup has no migration history:
-  `db-sync` refuses it with an "already exists" error. A database made by the
+  `db-sync` refuses it: it logs that objects "already exist" and exits with an error. A database made by the
   earlier migrations is refused the same way: see
   [Reset to the squashed schema](#reset-to-the-squashed-schema).
 - `OPENTAB_PULL_POLICY` is new (default `always`).
@@ -216,7 +216,7 @@ the one-time reset below.
 
 The migration history was squashed into one baseline (the schema, then the
 expense groups). A database created by the earlier migrations cannot take it:
-`db-sync` fails with an "already exists" error, rolls back and the stack does
+`db-sync` logs that objects "already exist", exits with an error, rolls back and the stack does
 not start. The old schema stays as it was, so nothing is half applied, but the
 database has to be reset once. Data in it is not carried over.
 
@@ -243,7 +243,9 @@ database has to be reset once. Data in it is not carried over.
    and enter the manual entries you noted.
 
 For the dev stack, run `docker compose -f docker/docker-compose.dev.yml down -v`
-and then `up`: the dev entrypoint runs `pnpm db:migrate` on the empty database.
+and then `up --build`: the dev entrypoint runs `pnpm db:migrate` on the empty database.
+Rebuild the image, because one built from an older checkout still runs the removed
+`db:push` and exits.
 
 ## Nightly database backup and restore
 
