@@ -261,7 +261,11 @@ function numberMissing(ctx: Ctx, pool: Candidate[]): Decision | null {
   return found.length > 0 ? reviewOf("number_missing", found, id) : null;
 }
 
-/** The nearest expense of the same supplier within a week, when a number is missing. */
+/**
+ * The nearest expense of the same supplier within a week, when a number is
+ * missing. In one currency the amounts must agree; across currencies they
+ * cannot be compared, so the suggestion stays.
+ */
 function suggestionFor(ctx: Ctx, pool: Candidate[]): string | null {
   const { id } = ctx;
   if (id.issueDate === null) return null;
@@ -278,6 +282,7 @@ function suggestionFor(ctx: Ctx, pool: Candidate[]): string | null {
       continue;
     }
     if (!close(ctx, c, DUPLICATE_DAYS)) continue;
+    if (currencyAgrees(ctx, c) && !amountAgrees(ctx, c)) continue;
     const apart = daysApart(c.identity.issueDate, id.issueDate);
     if (apart < best) {
       best = apart;

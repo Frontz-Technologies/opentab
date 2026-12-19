@@ -230,6 +230,51 @@ describe("decide", () => {
     ).toEqual({ kind: "new" });
   });
 
+  it("SC-4 files as new, with no suggestion, when the currency is the same and the amount differs", () => {
+    expect(
+      decide(idn({ number: "", issueDate: "2026-03-13", amount: "50.00" }), {
+        booked: [],
+        pool: [exp("e1", { number: "", amount: "124.00" })],
+      }),
+    ).toEqual({ kind: "new" });
+    expect(
+      decide(idn({ issueDate: "2026-03-13", amount: "50.00" }), {
+        booked: [],
+        pool: [exp("e1", { number: "", amount: "124.00" })],
+      }),
+    ).toEqual({ kind: "new" });
+  });
+
+  it("SC-4 keeps the suggestion across currencies, whatever the amounts", () => {
+    expect(
+      decide(
+        idn({
+          number: "",
+          issueDate: "2026-03-13",
+          currency: "USD",
+          amount: "150.00",
+        }),
+        {
+          booked: [],
+          pool: [exp("e1", { number: "", currency: "EUR", amount: "124.00" })],
+        },
+      ),
+    ).toEqual({ kind: "new", suggestion: { expenseId: "e1" } });
+  });
+
+  it("SC-4 suggests the expense that agrees, not a nearer one with another amount", () => {
+    const same = { number: "", partyTaxId: "" };
+    expect(
+      decide(idn({ ...same, issueDate: "2026-03-13", amount: "50.00" }), {
+        booked: [],
+        pool: [
+          exp("e1", { ...same, issueDate: "2026-03-10", amount: "50.00" }),
+          exp("e2", { ...same, issueDate: "2026-03-12", amount: "99.00" }),
+        ],
+      }),
+    ).toEqual({ kind: "new", suggestion: { expenseId: "e1" } });
+  });
+
   it("suggests the nearest expense of the same supplier when the number is missing", () => {
     const same = { number: "", amount: "50.00", partyTaxId: "" };
     expect(

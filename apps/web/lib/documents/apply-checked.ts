@@ -3,6 +3,7 @@ import { withOrgLock } from "./lock";
 import { reconcileDocument } from "./reconcile";
 import type { Decision } from "./reconcile-types";
 import { choiceOf } from "./settle-purchase";
+import { raiseSuggestion } from "./suggest";
 
 export type CheckedResult =
   | { kind: "saved"; id: string; replayed: boolean }
@@ -11,6 +12,25 @@ export type CheckedResult =
       kind: "existing";
       decision: Extract<Decision, { kind: "link" | "review" }>;
     };
+
+/** The document's insert, followed by the card that names the older expense. */
+function withCard(
+  orgId: string,
+  doc: ReconciledDoc,
+  olderId: string,
+): ReconciledDoc {
+  return {
+    ...doc,
+    insert: async (tx, key) => {
+      const id = await doc.insert(tx, key);
+      if (typeof id === "string") {
+        const amount = doc.identity.amount ?? "0";
+        await raiseSuggestion(tx, orgId, { rowId: null, amount }, id, olderId);
+      }
+      return id;
+    },
+  };
+}
 
 /**
  * Saves a document a person typed, after checking it against what they have.
@@ -21,7 +41,9 @@ export type CheckedResult =
  * 3. a match with an expense, or a review, is returned as `existing` and
  *    nothing is written;
  * 4. otherwise it is saved as new, and linked to a waiting record whose values
- *    and VAT agree (`applyReconciled`).
+ *    and VAT agree (`applyReconciled`). When it may be an expense the user has
+ *    without a number, its "possibly the same as" card is raised in the same
+ *    transaction as the insert (never blocks the save).
  *
  * The key must be unique to one form attempt. Nothing is sent to a tax system.
  */
@@ -40,8 +62,8 @@ export function applyChecked(
     );
     if (replayed) return { kind: "saved", id: replayed, replayed: true };
 
-    const now = separate
-      ? ({ kind: "new" } as const)
+    const now: Decision = separate
+      ? { kind: "new" }
       : await reconcileDocument(orgId, doc.identity);
     if (
       now.kind === "review" ||
@@ -49,7 +71,11 @@ export function applyChecked(
     ) {
       return { kind: "existing", decision: now };
     }
-    const result = await applyReconciled(orgId, doc, {
+    const toWrite =
+      now.kind === "new" && now.suggestion
+        ? withCard(orgId, doc, now.suggestion.expenseId)
+        : doc;
+    const result = await applyReconciled(orgId, toWrite, {
       resolve: choiceOf(now),
       idempotencyKey,
     });

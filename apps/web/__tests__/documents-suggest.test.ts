@@ -69,13 +69,13 @@ describe("suggested_match card", () => {
 
   const newOrg = () => seedOrg(db(), `suggest-${(n += 1)}-${randomUUID()}`);
 
-  /** The older expense: number A-77, 100.00, three days before the record. */
+  /** The older expense: number A-77, 90.00, three days before the record. */
   const older = (org: string) =>
     seedExpense(db(), org, {
       supplierInvoiceNumber: "A-77",
       expenseDate: "2026-03-07",
-      total: "100.00",
-      subtotal: "100.00",
+      total: "90.00",
+      subtotal: "90.00",
       taxAmount: "0.00",
     });
 
@@ -335,8 +335,8 @@ describe("suggested_match card", () => {
       const o = await seedExpense(db(), org, {
         supplierInvoiceNumber: "A-77",
         expenseDate: "2026-03-07",
-        total: "100.00",
-        subtotal: "100.00",
+        total: "90.00",
+        subtotal: "90.00",
         taxAmount: "0.00",
         taxRate: "0.00",
       });
@@ -378,8 +378,8 @@ describe("suggested_match card", () => {
       supplierInvoiceNumber: "",
       expenseNumber: "EXP-LABEL-1",
       expenseDate: "2026-03-07",
-      total: "100.00",
-      subtotal: "100.00",
+      total: "90.00",
+      subtotal: "90.00",
       taxAmount: "0.00",
     });
     const row = await arriving(org);

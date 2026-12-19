@@ -342,7 +342,7 @@ describe("settlePurchase", () => {
     const org = await newOrg();
     const e1 = await seedExpense(db(), org, {
       supplierInvoiceNumber: "X-9",
-      total: "200.00",
+      total: "124.00",
     });
     const held = await storedRow(db(), org, {
       source: "mydata_transmitted",
@@ -364,7 +364,7 @@ describe("settlePurchase", () => {
     const other = await newOrg();
     await seedExpense(db(), other, {
       supplierInvoiceNumber: "X-9",
-      total: "200.00",
+      total: "124.00",
     });
     const received = await storedRow(db(), other, {
       documentNumber: "",
@@ -378,8 +378,8 @@ describe("settlePurchase", () => {
     const third = await newOrg();
     await seedExpense(db(), third, {
       supplierInvoiceNumber: "X-9",
-      total: "-200.00",
-      subtotal: "-200.00",
+      total: "-50.00",
+      subtotal: "-50.00",
       taxAmount: "0.00",
     });
     const credit = await creditRow(third, {

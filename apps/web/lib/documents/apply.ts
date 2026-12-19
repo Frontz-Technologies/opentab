@@ -7,7 +7,7 @@ import {
   organisations,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
-import { lockExpense } from "@/lib/expenses";
+import { lockExpense, nextVersion } from "@/lib/expenses";
 import { assertExpenseCategoryInOrg } from "@/lib/security";
 import { bookedVatAgrees } from "./booked-vat";
 import { claimRow, expenseHeldBy, inOneTransaction, openFlagOn } from "./claim";
@@ -85,7 +85,7 @@ async function fillExpense(
   if (Object.keys(set).length > 0) {
     await tx
       .update(expenses)
-      .set(set)
+      .set({ ...set, updatedAt: nextVersion(expense.updatedAt) })
       .where(and(eq(expenses.id, expenseId), eq(expenses.orgId, orgId)));
   }
   return expenseId;
