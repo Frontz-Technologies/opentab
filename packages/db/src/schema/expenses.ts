@@ -20,7 +20,6 @@ export const EXPENSE_SOURCE = {
   MANUAL: "manual",
   EMAIL: "email",
   AI_EXTRACT: "ai_extract",
-  RECURRING: "recurring",
   MYDATA: "mydata",
   MAILBOX: "mailbox",
 } as const;

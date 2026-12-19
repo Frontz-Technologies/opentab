@@ -74,16 +74,6 @@ describe("deriveBadges", () => {
     ).toEqual(["mydata", "email"]);
   });
 
-  it("gives a recurring expense the OpenTab badge", () => {
-    expect(
-      deriveBadges({
-        type: "expense",
-        expenseSource: EXPENSE_SOURCE.RECURRING,
-        linkedSources: [],
-      }),
-    ).toEqual(["opentab"]);
-  });
-
   it("derives a source row's badge from its own source", () => {
     expect(
       deriveBadges({

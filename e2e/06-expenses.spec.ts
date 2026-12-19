@@ -123,14 +123,11 @@ test.describe("Expenses", () => {
     await page.screenshot({ path: "e2e/screenshots/expense-list-created.png" });
   });
 
-  test("recurring expenses page renders", async () => {
-    await goReady(page, "/recurring-expenses");
-    await expect(
-      page.getByRole("heading", { name: /Recurring Expenses/i }),
-    ).toBeVisible();
-    await page.screenshot({
-      path: "e2e/screenshots/recurring-expenses.png",
-    });
+  test("removed recurring pages return 404", async () => {
+    for (const path of ["/recurring-expenses", "/recurring"]) {
+      const res = await page.request.get(path);
+      expect(res.status()).toBe(404);
+    }
   });
 
   test("expense categories management page renders", async () => {
