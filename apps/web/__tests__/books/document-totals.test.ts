@@ -178,6 +178,31 @@ describe("computeDocument", () => {
     ).toThrow(InvalidTotalsInputError);
   });
 
+  it("refuses a document tax with more decimals than the currency has", () => {
+    const run = (currency: string, amount: string) =>
+      computeDocument({
+        currency,
+        pricesIncludeTax: false,
+        lines: [line(1, "1", "10", [])],
+        documentTaxes: [{ taxType: "fee", categoryCode: null, amount }],
+      });
+
+    expect(() => run("EUR", "1.234")).toThrow(InvalidTotalsInputError);
+    expect(() => run("JPY", "3.60")).toThrow(InvalidTotalsInputError);
+    expect(() => run("JPY", "3.00")).not.toThrow();
+  });
+
+  it("refuses a document tax when there are no lines", () => {
+    expect(() =>
+      computeDocument({
+        currency: "EUR",
+        pricesIncludeTax: false,
+        lines: [],
+        documentTaxes: [{ taxType: "fee", categoryCode: null, amount: "1.00" }],
+      }),
+    ).toThrow(InvalidTotalsInputError);
+  });
+
   it("refuses a rate-less tax on a line other than VAT", () => {
     expect(() =>
       computeDocument({

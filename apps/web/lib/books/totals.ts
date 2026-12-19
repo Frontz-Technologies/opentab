@@ -1,4 +1,4 @@
-import { Money, roundAmount, sumAmounts } from "./money";
+import { Money, minorUnits, roundAmount, sumAmounts } from "./money";
 import { allocateLargestRemainder } from "./allocate";
 
 export type TaxType = "vat" | "withholding" | "stamp_duty" | "fee" | "other";
@@ -103,7 +103,11 @@ function assertNotNegative(value: string, what: string): void {
   }
 }
 
-function validate(lines: LineInput[], documentTaxes: DocumentTaxInput[]) {
+function validate(
+  lines: LineInput[],
+  documentTaxes: DocumentTaxInput[],
+  currency: string,
+) {
   for (const line of lines) {
     if (line.taxes.filter((t) => t.taxType === "vat").length > 1) {
       throw new InvalidTotalsInputError(
@@ -121,7 +125,17 @@ function validate(lines: LineInput[], documentTaxes: DocumentTaxInput[]) {
       }
     }
   }
-  for (const tax of documentTaxes) assertNotNegative(tax.amount, "Tax amount");
+  if (documentTaxes.length > 0 && lines.length === 0) {
+    throw new InvalidTotalsInputError("A document tax needs at least one line");
+  }
+  for (const tax of documentTaxes) {
+    assertNotNegative(tax.amount, "Tax amount");
+    if (new Money(tax.amount).decimalPlaces() > minorUnits(currency)) {
+      throw new InvalidTotalsInputError(
+        `Tax amount has more decimals than ${currency} allows`,
+      );
+    }
+  }
 }
 
 export function computeDocument(input: {
@@ -131,7 +145,7 @@ export function computeDocument(input: {
   documentTaxes?: DocumentTaxInput[];
 }): { lines: ComputedLine[]; totals: Totals } {
   const { currency, pricesIncludeTax, lines, documentTaxes = [] } = input;
-  validate(lines, documentTaxes);
+  validate(lines, documentTaxes, currency);
 
   const gross = lines.map((line) =>
     roundAmount(new Money(line.quantity).times(line.unitPrice), currency),
