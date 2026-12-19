@@ -1,4 +1,4 @@
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
@@ -6,9 +6,8 @@ import * as schema from "./schema/index";
 
 export type TestDatabase = ReturnType<typeof drizzle<typeof schema>>;
 
-const migrationsFolder = fileURLToPath(
-  new URL("../migrations", import.meta.url),
-);
+// `__dirname` and not `import.meta.url`, which is not a file URL in jsdom tests.
+const migrationsFolder = join(__dirname, "..", "migrations");
 
 let template: Promise<Blob> | undefined;
 
