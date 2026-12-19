@@ -21,8 +21,8 @@ else
   echo "Database '$DB_NAME' exists."
 fi
 
-echo "Pushing database schema..."
-pnpm --filter @opentab/db db:push
+echo "Applying database migrations..."
+pnpm --filter @opentab/db db:migrate
 
 echo "Starting dev server..."
 # Bypass turbo and spawn next dev directly. Turbo 2.9.6's env passthrough

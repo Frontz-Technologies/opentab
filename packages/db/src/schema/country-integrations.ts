@@ -109,9 +109,6 @@ export const countryIntegrationSubmissions = pgTable(
     invoiceId: uuid("invoice_id").references(() => invoices.id, {
       onDelete: "cascade",
     }),
-    expenseId: uuid("expense_id").references(() => expenses.id, {
-      onDelete: "cascade",
-    }),
     creditNoteId: uuid("credit_note_id").references(() => creditNotes.id, {
       onDelete: "cascade",
     }),

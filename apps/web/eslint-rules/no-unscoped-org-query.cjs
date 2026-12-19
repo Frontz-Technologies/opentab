@@ -26,8 +26,6 @@ const ORG_OWNED_TABLES = new Set([
   "mailboxAccounts",
   "products",
   "quotes",
-  "recurringExpenses",
-  "recurringInvoices",
 ]);
 
 /** @type {import("eslint").Rule.RuleModule} */

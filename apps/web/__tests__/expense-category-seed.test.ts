@@ -83,9 +83,7 @@ describe("seedExpenseCategories race safety", () => {
     expect(cats.length).toBe(20);
   });
 
-  it("re-seeding upserts groups so type/name corrections propagate", async () => {
-    // Simulate dev-DB drift: a prior seed left `taxes_contributions` as
-    // 'operating_expense'; the next run must fix it via on-conflict-do-update.
+  it("does not write expense groups: the baseline migration owns them", async () => {
     await db
       .update(expenseGroups)
       .set({ type: "operating_expense" })
@@ -93,7 +91,7 @@ describe("seedExpenseCategories race safety", () => {
 
     const [org] = await db
       .insert(organisations)
-      .values({ name: "Upsert Check", slug: "upsert", countryCode: "GR" })
+      .values({ name: "Group Check", slug: "group-check", countryCode: "GR" })
       .returning();
     await seedExpenseCategories(org.id, "GR", db);
 
@@ -101,10 +99,6 @@ describe("seedExpenseCategories race safety", () => {
       .select({ type: expenseGroups.type })
       .from(expenseGroups)
       .where(eq(expenseGroups.code, "taxes_contributions"));
-    expect(row.type).toBe("other");
-
-    // And: the total group count stays at 20 (no duplicates introduced).
-    const groups = await db.select().from(expenseGroups);
-    expect(groups.length).toBe(20);
+    expect(row.type).toBe("operating_expense");
   });
 });

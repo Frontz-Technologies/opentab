@@ -40,10 +40,10 @@ prod-ps:
 
 # ── Database ─────────────────────────────────────────────────────────────────
 
-.PHONY: db-push db-shell
+.PHONY: db-migrate db-shell
 
-db-push:
-	$(DEV_COMPOSE) exec app pnpm --filter @opentab/db db:push
+db-migrate:
+	$(DEV_COMPOSE) exec app pnpm --filter @opentab/db db:migrate
 
 db-shell:
 	$(DEV_COMPOSE) exec postgres psql -U $${POSTGRES_USER:-opentab} -d $${POSTGRES_DB:-opentab_dev}

@@ -4,7 +4,7 @@ umask 077
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 
-pnpm --filter @opentab/db db:push
+pnpm --filter @opentab/db db:migrate
 age-keygen -o "$scratch/identity" >/dev/null 2>&1
 age-keygen -o "$scratch/wrong-identity" >/dev/null 2>&1
 export BACKUP_AGE_PUBLIC_KEY

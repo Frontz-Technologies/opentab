@@ -1,1 +1,0 @@
-ALTER TABLE "ai_settings" ADD COLUMN "base_url" text;

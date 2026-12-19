@@ -1,7 +1,7 @@
 import { db as defaultDb } from "@/lib/db";
 import type { Db } from "@opentab/db";
 import { expenseCategories } from "@opentab/db/schema";
-import { eq, count, sql } from "drizzle-orm";
+import { eq, count } from "drizzle-orm";
 
 type SeedCategoryData = {
   groupCode: string;
@@ -356,26 +356,8 @@ export async function seedExpenseCategories(
 
   if (result.value > 0) return;
 
-  // Seeds expense groups (system table) via upsert. A count===0 gate would skip
-  // new seed rows and type/name changes.
-  const { expenseGroups, EXPENSE_GROUPS_SEED } =
-    await import("@opentab/db/schema");
-  await db
-    .insert(expenseGroups)
-    .values(EXPENSE_GROUPS_SEED)
-    .onConflictDoUpdate({
-      target: expenseGroups.code,
-      set: {
-        nameEn: sql`excluded.name_en`,
-        nameEs: sql`excluded.name_es`,
-        nameEl: sql`excluded.name_el`,
-        nameDe: sql`excluded.name_de`,
-        sortOrder: sql`excluded.sort_order`,
-        type: sql`excluded.type`,
-        typeColor: sql`excluded.type_color`,
-      },
-    });
-
+  // The expense groups these categories point at are system rows owned by the
+  // baseline migration; they exist before any organisation does.
   const seed = COUNTRY_SEED_MAP[countryCode ?? ""] ?? INTL_CATEGORIES;
 
   await db

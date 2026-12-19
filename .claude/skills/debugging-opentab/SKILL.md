@@ -8,7 +8,7 @@ description: Reproduce bugs, verify changes in the running app, run E2E tests, a
 ## Run the app
 
 - Start Postgres and Redis as described in the running-local-stack skill, then run `pnpm dev` from the repo root. Wait for `/api/healthz` before testing. The first visit to a route can take longer while Next.js compiles it.
-- If manual testing will change data, create a disposable local database. Set `DATABASE_URL` to that database for both `pnpm db:push` and `pnpm dev`. Check the target before pushing the schema.
+- If manual testing will change data, create a disposable local database. Set `DATABASE_URL` to that database for both `pnpm db:migrate` and `pnpm dev`. Check the target before migrating.
 - Set `NEXT_PUBLIC_APP_URL` to the URL you'll open if you use a tunnel or another port. Set feature flags in the process environment or local env file before starting.
 - Stop the server with Ctrl-C when finished.
 

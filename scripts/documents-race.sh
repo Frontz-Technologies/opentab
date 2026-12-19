@@ -3,7 +3,7 @@
 #
 # Usage: scripts/documents-race.sh postgres://user:pass@localhost:5432/opentab_race
 #
-# Use a throwaway database: it applies the schema (pnpm db:push) and the
+# Use a throwaway database: it applies the migrations (pnpm db:migrate) and the
 # checks create and delete their own organisations. Needs `pnpm install` done.
 set -euo pipefail
 
@@ -16,5 +16,5 @@ cd "$(dirname "$0")/.."
 export DATABASE_URL="$1"
 export DOCUMENTS_RACE=1
 
-pnpm db:push
+pnpm db:migrate
 pnpm --filter @opentab/web exec vitest run --maxWorkers=1 __tests__/documents-race.test.ts __tests__/jobs/outbox-race.test.ts
