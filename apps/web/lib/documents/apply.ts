@@ -27,11 +27,10 @@ import { keyOf, sameDecision } from "./same-decision";
 
 export type { WriteFailure };
 
-/** How the arriving document reaches the books. */
 export interface ReconciledDoc {
   entity: "expense";
   identity: DocumentIdentity;
-  /** Insert in tx under key, no FX or network. Returns the id, or a failure (rolls the tx back). */
+  /** Insert in tx under key, no FX or network; a failure rolls the tx back. */
   insert(tx: Tx, idempotencyKey: string): Promise<string | WriteFailure>;
   /** Attach to an existing expense in tx. Absent: only empty fields of `fill` are set. */
   link?(tx: Tx, expenseId: string): Promise<string | WriteFailure>;
@@ -40,10 +39,9 @@ export interface ReconciledDoc {
 export interface ApplyOptions {
   /** The decision a person saw; when it moved, nothing is written (`changed`). */
   expect?: Decision;
-  /** The person's choice, applied without deciding again (with `expect`: after checking it). */
+  /** The person's choice, applied without deciding again (after checking `expect`). */
   resolve?: { kind: "new" } | { kind: "link"; target: Target };
   idempotencyKey: string;
-  /** What a link without `doc.link` may still fill; only empty fields change. */
   fill?: { categoryId?: string; description?: string; paymentDate?: string };
   reconcile?: ReconcileOptions;
 }
@@ -53,7 +51,6 @@ export type ApplyResult =
   | { kind: "review"; decision: Extract<Decision, { kind: "review" }> }
   | { kind: "changed"; decision: Decision };
 
-/** Runs `work` in one transaction; a failure or a null rolls everything back. */
 async function writeInTx(
   work: (tx: Tx) => Promise<string | WriteFailure | null>,
 ): Promise<string | WriteFailure | null> {
@@ -65,7 +62,6 @@ async function writeInTx(
   return outcome;
 }
 
-/** Fills only the fields the expense leaves empty. Null when it is gone. */
 async function fillExpense(
   tx: Tx,
   orgId: string,
@@ -93,7 +89,7 @@ async function fillExpense(
 
 /**
  * What differs between the expense a write failed against and the arriving
- * document. Null when there is no such expense in this org.
+ * document. Null when it is not in this org.
  */
 async function differencesAgainst(
   orgId: string,
@@ -112,7 +108,6 @@ async function differencesAgainst(
   );
 }
 
-/** A link target must still exist: an expense, or a waiting record without a flag. */
 async function targetExists(orgId: string, target: Target): Promise<boolean> {
   if (target.type === "expense") {
     const [e] = await db
@@ -139,12 +134,10 @@ async function targetExists(orgId: string, target: Target): Promise<boolean> {
 }
 
 /**
- * Writes the new expense and links the waiting record to it when their
- * values and VAT agree; otherwise the expense is written alone and the waiting
- * record stays waiting (a person's link to it then does not link it). The
- * expense the key already holds is locked first, then both rows
- * in id order, so two arrivals of one pair cannot wait on
- * each other. Null when the waiting record is gone or taken.
+ * Writes the new expense and links the waiting record to it when values and VAT
+ * agree; otherwise the expense stands alone. Lock order: the expense the key
+ * already holds, then both rows in id order, so two arrivals of one pair cannot
+ * wait on each other. Null when the waiting record is gone or taken.
  */
 async function insertAndLinkWaiting(
   tx: Tx,
@@ -153,7 +146,6 @@ async function insertAndLinkWaiting(
   key: string,
   waitingId: string,
 ): Promise<string | WriteFailure | null> {
-  // The expense the key already holds is locked before the records, as everywhere.
   const held = await expenseHeldBy(tx, orgId, key);
   if (held) await lockExpense(tx, orgId, held);
   const ids = [doc.identity.rowId, waitingId].filter(
@@ -179,11 +171,8 @@ async function insertAndLinkWaiting(
   if (!waiting) return null;
   const id = await doc.insert(tx, key);
   if (typeof id !== "string") return id;
-  // A waiting record with other values or VAT than the new expense is not linked
-  // here: it stays waiting, and its own turn links it with the usual VAT fill
-  // or raises a card that names the expense.
-  // Compared with what was booked, not with the arriving document: a file
-  // nobody read has no amount to check.
+  // A waiting record with other values or VAT stays waiting; its own turn links
+  // it. Compared with what was booked: a file nobody read has no amount to check.
   const [booked] = await tx
     .select({ expense: expenses, countryCode: organisations.countryCode })
     .from(expenses)
@@ -212,8 +201,7 @@ async function insertAndLinkWaiting(
 
 /**
  * The expense an earlier call of this same document made under this key. The
- * key is shared by UID siblings, so a record that is not linked to the found
- * expense is not a retry: reconcile decides (link, or review on another amount).
+ * key is shared by UID siblings, so an unlinked record is not a retry.
  */
 export async function findReplay(
   orgId: string,
@@ -221,7 +209,7 @@ export async function findReplay(
   identity: DocumentIdentity,
   resolve: ApplyOptions["resolve"],
 ): Promise<string | null> {
-  // A link to an expense is a person's choice to attach, not a retry.
+  // A link to an expense is a person's choice, not a retry.
   if (resolve?.kind === "link" && resolve.target.type === "expense") {
     return null;
   }
@@ -245,7 +233,6 @@ export async function findReplay(
   return row?.matchedExpenseId === found.id ? found.id : null;
 }
 
-/** A person's link target must be one that was offered, and still exist. */
 async function targetOffered(
   orgId: string,
   target: Target,
@@ -291,7 +278,6 @@ async function applyLocked(
     decision:
       now ?? (await reconcileDocument(orgId, doc.identity, options.reconcile)),
   });
-  /** Null: the row or expense was gone. A failure rolled the write back. */
   const finish = async (
     written: string | WriteFailure | null,
     kind: "created" | "linked",
@@ -299,7 +285,6 @@ async function applyLocked(
   ): Promise<ApplyResult> => {
     if (typeof written === "string") return { kind, id: written };
     if (written === null || written.failed === "lost") return changed();
-    // The expense the failure names is a candidate only when it is in this org.
     const first = candidates[0];
     const id =
       written.expenseId ?? (first?.type === "expense" ? first.id : undefined);
@@ -354,27 +339,22 @@ async function applyLocked(
 }
 
 /**
- * The one write path of a document that arrives: it takes the organisation's
- * turn (`withOrgLock`), then, in order:
- * 1. an expense already made under `idempotencyKey` is returned as `created`
- *    with `replayed`, and nothing else happens, when this document is already
- *    linked to it (or has no stored record). Not for a link to an expense, nor
- *    for a UID sibling that shares the key: it goes on to the decision, which
- *    links it or reviews it. A doc without `rowId` must pass a key unique to
- *    that document, because its replay is by key alone;
- * 2. with `expect`, or without `resolve`, the decision is made again; when it
- *    is not the same as `expect` (`sameDecision`) nothing is written and the
- *    result is `changed`;
- * 3. a review is returned, never written;
- * 4. a new document is inserted by `doc.insert`; a link to an expense goes
- *    through `doc.link`, or fills only the empty `fill` fields; a link to a
- *    waiting record inserts the expense and links that record to it, in one
- *    transaction, when the values and VAT agree (else the expense stands alone);
- * 5. a hook returning `{ failed }` rolls the transaction back: `lost` is
- *    `changed`, `amount_differs` is a `values_differ` review.
+ * The one write path of a document that arrives, in the organisation's turn
+ * (`withOrgLock`):
+ * 1. An expense already made under `idempotencyKey` is returned as `created`
+ *    with `replayed` when the document is already linked to it (or has no
+ *    stored record). Not for a link to an expense or a UID sibling sharing the
+ *    key. A doc without `rowId` needs a key unique to it: replay is by key alone.
+ * 2. With `expect`, or without `resolve`, the decision is made again; if it
+ *    differs from `expect` nothing is written and the result is `changed`.
+ * 3. A review is returned, never written.
+ * 4. A new document goes through `doc.insert`; a link to an expense through
+ *    `doc.link` or the empty `fill` fields; a link to a waiting record inserts
+ *    the expense and links it, in one transaction, when values and VAT agree.
+ * 5. A hook returning `{ failed }` rolls back: `lost` is `changed`,
+ *    `amount_differs` is a `values_differ` review.
  *
- * Never submits anything to a tax system. Every query is scoped to `orgId`.
- * Await nested calls one at a time.
+ * Never submits anything to a tax system. Await nested calls one at a time.
  */
 export function applyReconciled(
   orgId: string,

@@ -130,46 +130,39 @@ async function linkSubmitted(
 
 export interface IngestOptions {
   /**
-   * Prepares the expense of an unmatched purchase record before it is
-   * written, instead of the default one-item draft: it runs only when a draft
-   * is needed, may throw `BuildError`, and returns null when a person must
-   * decide. It must be safe to run twice for one row.
+   * Prepares the expense of an unmatched purchase instead of the default draft;
+   * null when a person must decide. May throw `BuildError`; must be safe to run twice.
    */
   prepare?: (row: InboundDocument) => Promise<DraftPlan | null>;
   /**
-   * Creates the external invoice for an unmatched issued record. Without it
-   * an issued record stays unmatched. It must be safe to run twice for one
-   * row, and it must never number, send or submit the invoice.
+   * Creates the external invoice for an unmatched issued record. Must be safe
+   * to run twice and must never number, send or submit the invoice.
    */
   buildInvoice?: (row: InboundDocument) => Promise<{ invoiceId: string }>;
   /**
-   * Creates the external credit note for an issued credit note record that
-   * matches nothing. Without it a credit note stays unmatched. Same rules as
-   * `buildInvoice`.
+   * Creates the external credit note for an unmatched issued credit note.
+   * Same rules as `buildInvoice`.
    */
   buildCreditNote?: (row: InboundDocument) => Promise<{ creditNoteId: string }>;
   /**
-   * Runs in the transaction of an automatic link to an expense, with the
-   * expense locked, so a source can fill in what the expense lacks.
+   * Runs in the link transaction with the expense locked, so a source can fill
+   * in what the expense lacks.
    */
   afterLink?: AfterLink;
-  /** Match and link as usual, but never draft: the row stays unmatched. */
+  /** Match and link as usual, but never draft. */
   manualOnly?: boolean;
-  /** Store the row as IGNORED with this reason; nothing else happens. */
+  /** Store the row as IGNORED with this reason. */
   ignoreReason?: string;
   /**
-   * Match, link and flag as usual, but when nothing matches store the row as
-   * IGNORED with this reason instead of drafting or leaving it unmatched.
+   * Like `manualOnly`, but a row that matches nothing is stored as IGNORED with
+   * this reason.
    */
   ignoreIfUnmatched?: string;
 }
 
 /**
- * An issued document becomes an invoice only in euro. The myDATA
- * documentation says the rate is the one "against euro" but never says the
- * amounts are always euro, so a document in another currency stays unmatched
- * for a person to see, like an unsupported currency on the received side.
- * No currency means euro (the default of the format).
+ * An issued document becomes an invoice only in euro: the myDATA docs never say
+ * amounts are always euro. No currency means euro.
  */
 export function isEuroOrUnstated(currency: string | null): boolean {
   return currency === null || currency.toUpperCase() === "EUR";
@@ -197,10 +190,8 @@ async function hasOpenFlag(
 }
 
 /**
- * Whether an UNMATCHED row is meant to stay that way: a credit note, a row
- * with an open flag, or one that cannot be drafted at a real exchange rate.
- * The repair step of a sync leaves exactly these rows alone. A caller that
- * builds credit notes (`buildsCreditNotes`) does not count them as such.
+ * Whether an UNMATCHED row is meant to stay that way: a credit note (unless
+ * `buildsCreditNotes`), an open flag, or no real exchange rate.
  */
 export async function isLegitimatelyUnmatched(
   orgId: string,
@@ -225,8 +216,7 @@ export async function isLegitimatelyUnmatched(
     return true;
   }
   if (await hasOpenFlag(orgId, rowId)) return true;
-  // A sale becomes an invoice only in euro; a purchase is drafted like a
-  // received document, in any currency with a rate.
+  // A sale needs euro; a purchase is drafted in any currency with a rate.
   if (
     row.source === INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED &&
     !isTransmittedPurchase(row)
@@ -240,21 +230,13 @@ export async function isLegitimatelyUnmatched(
 }
 
 /**
- * Stores one source record and links or drafts it. Calling it again with the
- * same `(source, externalRef)` returns `duplicate`, or `ignored` when the
- * user deleted the linked document. Nothing here issues or submits an
- * invoice: transmitted records are only linked to existing invoices.
+ * Stores one source record and links or drafts it. The same
+ * `(source, externalRef)` returns `duplicate`, or `ignored` when the user
+ * deleted the linked document.
  *
- * The draft expense is prepared first (FX rate and number use their own
- * connections), then the claim of the row, the expense insert and the link are
- * one transaction: a crash leaves the row UNMATCHED and no draft, which
- * `listExceptions` reports.
- *
- * Ingests of one organisation take turns (`withOrgLock`), so two sources
- * cannot both draft an expense for the same document. The record is checked
- * before the wait, so a bad one stores nothing. When the turn does not come
- * in time it throws `OrgLockTimeoutError` before anything is stored; the
- * caller can run the whole record again.
+ * Ingests of one organisation take turns (`withOrgLock`), so two sources cannot
+ * both draft an expense for one document. The record is validated before the
+ * wait. A lock timeout throws `OrgLockTimeoutError` before anything is stored.
  */
 export async function ingestSourceRecord(
   orgId: string,
@@ -295,23 +277,17 @@ async function ingestLocked(
 }
 
 /**
- * Everything after the row is stored: match against what the user already
- * has (link, or raise a flag), then draft. Shared by a fresh ingest, a stored
- * file that is read later (`completeSourceRecord`) and the repair of a row
- * that a crash left half-finished, so each is matched and flagged exactly like
- * a new one before anything is drafted. The caller holds the organisation's
- * lock. The row must hold the amount and date.
+ * Matches a stored row against what the user already has (link or flag), then
+ * drafts. The caller holds the organisation's lock.
  */
 export async function settleStoredRow(
   orgId: string,
   row: StoredRow,
   options: IngestOptions = {},
 ): Promise<IngestOutcome> {
-  // A record with a stored review reason is never matched, linked or drafted
-  // by a machine.
+  // A record with a stored review reason is never handled by a machine.
   if (row.reviewReason !== null) return settleSourceReview(orgId, row, options);
-  // The invoice OpenTab itself sent under this MARK comes back as a record of
-  // the tax office, a purchase or a sale: it is that invoice, not a new document.
+  // The tax office returns an invoice OpenTab sent: link it, not a new document.
   if (row.kind !== SOURCE_RECORD_KIND.CREDIT_NOTE) {
     const invoiceId = await findSubmittedInvoice(orgId, row.externalRef);
     if (invoiceId) {
@@ -326,15 +302,12 @@ export async function settleStoredRow(
 }
 
 /**
- * Finishes a stored row that is still UNMATCHED with no target, for example
- * after a crash between the insert and the link. Returns null when the row is
- * not in that state. A flag that already exists is not raised twice.
+ * Finishes a stored row that is still UNMATCHED with no target (for example
+ * after a crash between insert and link); null when it is not in that state.
  *
- * Runs in the organisation's turn (`withOrgLock`), like ingest, and reads the
- * row again inside it: of two parallel resumes the second finds the row
- * linked and returns null. The link step claims the row only while it is
- * still UNMATCHED, so a row the user ignored meanwhile stays ignored. Throws
- * `OrgLockTimeoutError` before anything changes when the turn does not come.
+ * Reads the row again inside the lock, so of two parallel resumes the second
+ * finds it linked. The link step claims the row only while UNMATCHED, so a row
+ * the user ignored stays ignored.
  */
 export async function resumeSourceRecord(
   orgId: string,

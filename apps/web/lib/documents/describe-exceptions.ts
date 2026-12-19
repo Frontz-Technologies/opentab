@@ -30,13 +30,9 @@ import {
 } from "./types";
 
 /**
- * What the cards say about an amount mismatch, chosen from the row's own data:
- * the reason stored on a record that needs a person first (the amounts are
- * never set from it); then the amounts, whenever the flag has an expense or an invoice of
- * the user's; a flag with neither says only what the source states, because
- * nothing was booked. An issued record (a sale or an issued credit note) never
- * gets expense copy: with no owner it says nothing about amounts. A review
- * reason only ever comes from the row.
+ * What the cards say about an amount mismatch. A stored review reason wins
+ * (amounts are never set from it); a flag with no expense or invoice states
+ * only the source's amounts; an issued record never gets expense copy.
  */
 export type MismatchReason =
   | SourceReviewReason
@@ -46,54 +42,45 @@ export type MismatchReason =
   | "no_amount"
   | "cancelled";
 
-/** An exception row with what the page shows about the document behind it. */
 export type ExceptionView = ExceptionRow & {
   number: string | null;
   counterparty: string | null;
   amount: string | null;
   currency: string | null;
-  /** The source document's currency behind a flag, when there is one. */
   documentCurrency: string | null;
-  /** Stored file name of a source record. */
   fileName: string | null;
-  /** For a source record: `credit_note`, `invoice` or `receipt`. */
   recordKind: string | null;
-  /** Source rows only: why "Create expense" is not offered, if it is not. */
+  /** Source rows only: why "Create expense" is not offered. */
   draftBlockedBy: NotDraftableReason | null;
-  /** Source rows only: how far reading an unread mail file got, if it is unread. */
+  /** Source rows only: how far reading an unread mail file got. */
   readState: ReadState | null;
-  /** Where the source record came from, for a record or a flag on one. */
   recordSource: string | null;
-  /** Why a person must decide this record (stored on it): amounts are never set from it. */
   reviewReason: SourceReviewReason | null;
   /**
-   * What the record is linked to: the flag's own targets, else what its
-   * source row is matched to now. Title link and cancelled text read it.
+   * What the record is linked to: the flag's own targets, else what its source
+   * row is matched to now.
    */
   target: CardTarget;
-  /** What the cards say about a mismatch row: the real reason, chosen from the row. */
   reason: MismatchReason;
-  /** The buttons this card shows, from the one table in `card-actions.ts`; none when the table refuses the card. */
+  /** The buttons this card shows; none when `card-actions.ts` refuses the card. */
   buttons: CardButton[];
-  /** `suggested_match`: the older expense, as labels; null when it is not in the org. */
+  /** `suggested_match`: the older expense, as labels; null when not in the org. */
   related: RelatedLabel | null;
-  /** `several`: the documents that fit, labelled for the card; ones not in the org are left out. */
+  /** `several`: the documents that fit; ones not in the org are left out. */
   candidates: CandidateLabel[];
-  /** Documents that fit but were not kept on the flag (it stores a few); they are only counted. */
+  /** Documents that fit but were not kept on the flag (it stores a few). */
   candidatesCut: number;
   /**
-   * What "Use myDATA values" would change, as the record's amounts will be
-   * written; null when the button is not offered (see `prepareSourceOverwrite`).
+   * What "Use myDATA values" would change; null when the button is not offered
+   * (see `prepareSourceOverwrite`).
    */
   sourceChange: SourceChange | null;
 };
 
 export type RelatedLabel = Partial<Omit<CandidateLabel, "differences">>;
 
-/** One document a `several` card lists: labels only, no ids. */
 export type CandidateLabel = {
   number: string | null;
-  /** ISO day. */
   day: string | null;
   amount: string | null;
   currency: string | null;
@@ -101,7 +88,6 @@ export type CandidateLabel = {
 };
 
 type Described = Partial<Omit<ExceptionView, keyof ExceptionRow>> & {
-  /** ISO issue day of an expense, invoice or credit note. */
   day?: string | null;
 };
 
@@ -111,7 +97,6 @@ const unique = (ids: (string | null)[]) => [
 
 type ParkReason = typeof import("@/lib/country").creditParkReason;
 
-/** Why a stored record can never be drafted, judged from the row alone. */
 function blockedBy(
   doc: InboundDocument,
   readState: ReadState | null,
@@ -135,9 +120,8 @@ function blockedBy(
 }
 
 /**
- * The card's test for "Use myDATA values", over rows already loaded. A record
- * whose lines cannot be prepared (the country throws) gets no button; the
- * other rows of the list still render.
+ * The card's test for "Use myDATA values" over rows already loaded. A record
+ * whose lines cannot be prepared (the country throws) gets no button.
  */
 function sourceChecker(
   expenseById: Map<string, Expense>,
@@ -175,11 +159,9 @@ function sourceChecker(
   };
 }
 
-/** The rows the cards point at, one query per table, each scoped to `orgId`. */
 async function loadByIds(orgId: string, rows: ExceptionRow[]) {
   const ids = (pick: (r: ExceptionRow) => string | null) =>
     unique(rows.map(pick));
-  /** The documents a `several` card lists. */
   const candidateIds = (type: "expense" | "invoice" | "credit_note") =>
     rows.flatMap((r) =>
       (r.flagDetail?.candidates ?? [])
@@ -198,8 +180,7 @@ async function loadByIds(orgId: string, rows: ExceptionRow[]) {
           ),
         )
     : [];
-  // A source row's own links are loaded too, so a card shows them only when
-  // they are documents of this organisation.
+  // A source row's own links are loaded too, so a card shows only this org's.
   const expenseIds = unique([
     ...rows.map((r) => r.expenseId),
     ...rows.map((r) => r.relatedExpenseId),
@@ -249,14 +230,12 @@ async function loadByIds(orgId: string, rows: ExceptionRow[]) {
 }
 
 /**
- * Adds number, counterparty and amount to exception rows, for the to-do list.
- * Batched queries (one per table), each scoped to `orgId`; a row whose document is not
- * in the org simply gets no details.
+ * Adds number, counterparty and amount to exception rows. Batched queries,
+ * each scoped to `orgId`; a document not in the org gets no details.
  */
 export async function describeExceptions(
   orgId: string,
   rows: ExceptionRow[],
-  /** The country's fill, so the card knows the VAT a fill would book. */
   afterLink?: AfterLink,
 ): Promise<ExceptionView[]> {
   const [expenseRows, invoiceRows, creditNoteRows, docRows] = await loadByIds(
@@ -334,7 +313,6 @@ export async function describeExceptions(
     ]),
   );
 
-  // The overwrite is judged on what it would leave, from rows already loaded.
   const expenseById = new Map(expenseRows.map((e) => [e.id, e]));
   const docById = new Map(docRows.map((d) => [d.id, d]));
   const sourceChange = sourceChecker(
@@ -354,7 +332,6 @@ export async function describeExceptions(
         currentExpense: (id) => (id ? expenseById.get(id) : undefined),
         directionOf: (id) =>
           id && docById.get(id)?.direction === "sale" ? "sale" : "purchase",
-        // Issued by the user, not received: no purchase supplier, no expense source.
         isIssued: (id) => {
           const doc = id ? docById.get(id) : undefined;
           return (
@@ -366,7 +343,6 @@ export async function describeExceptions(
   );
 }
 
-/** The card's target by the shared rule, over the documents loaded for this organisation. */
 function targetOf(
   row: ExceptionRow,
   doc: InboundDocument | undefined,
@@ -383,7 +359,6 @@ function targetOf(
   });
 }
 
-/** What the cards say about a mismatch, from the row alone (see `MismatchReason`). */
 function reasonOf(
   row: ExceptionRow,
   reviewReason: SourceReviewReason | null,
@@ -397,7 +372,6 @@ function reasonOf(
   return row.flagDetail?.documentVat ? "no_expense_vat" : "no_expense_amount";
 }
 
-/** The card compares with the expense as it is now: an edit after the flag shows. */
 function withCurrentExpense(
   detail: FlagDetail | null,
   current: { total: string; taxAmount: string } | undefined,
@@ -418,8 +392,8 @@ function withCurrentExpense(
 }
 
 /**
- * A source record's own amounts carry its kind's sign (a credit note shows a
- * minus). The expense side is stored signed already, so it is left alone.
+ * A source record's amounts carry its kind's sign (a credit note shows a
+ * minus); the expense side is stored signed already.
  */
 function withSourceSign(
   detail: FlagDetail | null,
@@ -433,7 +407,6 @@ function withSourceSign(
   };
 }
 
-/** The documents a `several` card lists; one not found in the org is left out. */
 function labelCandidates(
   row: ExceptionRow,
   byId: {
@@ -471,7 +444,6 @@ function relatedLabel(
   return byExpense.get(row.relatedExpenseId ?? "") ?? null;
 }
 
-/** Documents that fit a `several` card but were not kept on its flag. */
 function candidatesCutOf(row: ExceptionRow): number {
   const detail = row.flagDetail;
   return Math.max(
@@ -480,7 +452,6 @@ function candidatesCutOf(row: ExceptionRow): number {
   );
 }
 
-/** One row with what is known about its expense, invoice or document. */
 function withDetails(
   row: ExceptionRow,
   byId: {
@@ -494,14 +465,13 @@ function withDetails(
     sourceChange: (row: ExceptionRow) => SourceChange | null;
     isIssued: (docId: string | null) => boolean;
     directionOf: (docId: string | null) => "purchase" | "sale";
-    /** The expense's total and VAT as they are now, not as they were when the flag was raised. */
+    /** The expense's total and VAT as they are now, not when the flag was raised. */
     currentExpense: (
       expenseId: string | null,
     ) => { total: string; taxAmount: string } | undefined;
   },
 ): ExceptionView {
   const { byExpense, byInvoice, byCreditNote, byDoc } = byId;
-  // A flag on an unread file needs the file's read state too.
   const doc = row.inboundDocumentId
     ? byDoc.get(row.inboundDocumentId)
     : undefined;
@@ -546,7 +516,7 @@ function withDetails(
   };
 }
 
-/** The buttons of an open flag, judged on the checked target, never the raw flag ids. */
+/** Judged on the checked target, never the raw flag ids. */
 function buttonsOf(
   row: ExceptionRow,
   card: Parameters<typeof cardFactsOf>[1],
@@ -565,8 +535,8 @@ function buttonsOf(
 }
 
 /**
- * Describes the rows of grouped exceptions in one pass, so only the rows that
- * are shown cost a query. Group order and totals are kept.
+ * Describes the rows of grouped exceptions in one pass, so only the shown rows
+ * cost a query.
  */
 export async function describeGroups(
   orgId: string,

@@ -57,19 +57,14 @@ export type ResolveFlagResult =
   | { kind: "resolved" }
   | { kind: "dismissed" }
   | { kind: "created"; expenseId: string }
-  /** "Not a duplicate" found an expense that already holds these values and linked to it. */
   | { kind: "linked"; expenseId: string }
   | { kind: "not_found" }
-  /** "Use myDATA values": the amounts differ from what the dialog showed. */
   | { kind: "changed" }
-  /** "Use myDATA values" without the user or the amounts the dialog showed. */
   | { kind: "invalid" }
   | { kind: "unsupported"; reason?: NotDraftableReason };
 
 /**
- * Marking the card as done settles the source row too, so it does not linger
- * as an unprocessed record. The row is only ignored once its last open flag
- * is settled.
+ * Settles the source row too, once its last open flag is settled.
  */
 async function ignoreUnlinkedSource(orgId: string, inboundDocumentId: string) {
   await db
@@ -89,7 +84,6 @@ async function ignoreUnlinkedSource(orgId: string, inboundDocumentId: string) {
     );
 }
 
-/** "Not a duplicate": drafts the received record as its own expense. */
 async function resolveNotDuplicate(
   orgId: string,
   flag: {
@@ -129,14 +123,11 @@ async function resolveNotDuplicate(
 }
 
 /**
- * "It is a duplicate" and "Keep mine" mean the record belongs to the expense
- * the card is about, whatever its source: the record is linked to it and its file
- * attached, once, with the amounts left as they are (method `entered`, so no
- * amount lock). `afterLink` then fills what the expense lacks. One
- * transaction: a second click, a second tab or an expense that is gone changes
- * nothing and is `not_found`. A record linked elsewhere meanwhile can never
- * link, so its card closes and nothing is linked. The link takes the expense
- * lock inside the org, so a file never reaches another organisation's expense.
+ * Links the record to the card's expense, once, with the amounts left as they
+ * are (method `entered`, so no amount lock). One transaction: a second click or
+ * a gone expense is `not_found`; a record linked elsewhere meanwhile closes the
+ * card without linking. The link locks the expense inside the org, so a file
+ * never reaches another organisation's expense.
  */
 async function linkRecordToExpense(
   orgId: string,
@@ -156,7 +147,7 @@ async function linkRecordToExpense(
   if (!doc) return { kind: "not_found" };
   const done = await db
     .transaction(async (tx) => {
-      // The link locks the expense, then the record; the card closes last.
+      // Lock order: the expense, then the record; the card closes last.
       const linked = await linkDocumentToExpense(
         tx,
         orgId,
@@ -195,8 +186,7 @@ async function linkRecordToExpense(
 }
 
 /**
- * What the flag's card is about, by the same rule the page uses to pick its
- * buttons (`cardTarget`), over the documents that are in the org.
+ * What the flag's card is about, by the rule the page uses to pick its buttons.
  */
 async function loadCard(
   orgId: string,
@@ -261,9 +251,8 @@ async function loadCard(
 }
 
 /**
- * The expense and record a "Keep mine" or "It is a duplicate" on this flag
- * links, or null when it only closes the card. `several` names only the first
- * of the documents that fit, so it never links.
+ * The expense and record a "Keep mine" or "It is a duplicate" links, or null
+ * when it only closes the card. `several` never links.
  */
 function linkTargetOf(
   flag: typeof documentFlags.$inferSelect,
@@ -282,7 +271,6 @@ function linkTargetOf(
     : null;
 }
 
-/** Whether the one button table lets this action run on the flag's card. */
 function cardAllows(
   flag: typeof documentFlags.$inferSelect,
   card: Awaited<ReturnType<typeof loadCard>>,
@@ -307,9 +295,7 @@ function cardAllows(
 }
 
 /**
- * Closes the flag in its own transaction. Nothing is linked and no expense
- * changes: only a link fills in what an expense lacks. False when the flag was
- * settled elsewhere meanwhile.
+ * Closes the flag only, linking nothing. False when it was settled elsewhere.
  */
 function closeOnly(
   orgId: string,
@@ -319,7 +305,6 @@ function closeOnly(
   return db.transaction((tx) => closeFlag(tx, orgId, flagId, status));
 }
 
-/** "Mark as done" and "It is a duplicate" dismiss the card; the other buttons resolve it. */
 function statusOf(action: FlagAction) {
   return action === "dismiss" || action === "duplicate"
     ? DOCUMENT_FLAG_STATUS.DISMISSED
@@ -327,8 +312,7 @@ function statusOf(action: FlagAction) {
 }
 
 /**
- * Of the buttons that reach here, only "Keep mine" and "It is a duplicate"
- * link; "Mark as done" never does. Null when the card is only closed.
+ * Only "Keep mine" and "It is a duplicate" link. Null when the card is only closed.
  */
 async function linkingAction(
   orgId: string,
@@ -345,21 +329,10 @@ async function linkingAction(
 }
 
 /**
- * Settles one open flag with the action a button of its card runs. Any action
- * `cardButtons` does not allow for the card is `unsupported` and changes
- * nothing, and so is a review flag with no reason.
- * - `use_source` ("Use myDATA values", `amount_mismatch`): replaces the
- *   expense's lines with the record's and links the row with method `manual`
- *   (see `overwriteWithSourceLines`); `unsupported` when
- *   `prepareSourceOverwrite` refuses, `changed` when the amounts differ from
- *   the dialog's, `invalid` without a user or those amounts.
- * - `keep` ("Keep mine") and `duplicate` ("It is a duplicate"): link the record to the card's expense, values untouched.
- * - `not_duplicate` ("Not a duplicate"): books the record as its own expense
- *   and closes the flag; `unsupported` (flag stays open) when it cannot be
- *   booked; `linked` when an expense of the same UID or MARK already holds it.
- * - `dismiss` ("Mark as done"): closes the flag and ignores an unlinked record
- *   once no other open flag points at it.
- * Scoped to `orgId`; a flagId that is not a UUID is `not_found`.
+ * Settles one open flag with the action of a card button. An action the card
+ * does not allow, or a review flag with no reason, is `unsupported` and changes
+ * nothing. A `use_source` without `context` is `invalid`; `not_duplicate` is
+ * `linked` when an expense with the same UID or MARK already holds the record.
  */
 export async function resolveFlag(
   orgId: string,
@@ -426,10 +399,9 @@ export type ConfirmNoVatResult =
   { kind: "confirmed" } | { kind: "not_found" } | { kind: "unsupported" };
 
 /**
- * The one place that raises `amount_mismatch`, in the caller's transaction: a
- * flag of this kind for the same source row is never raised twice, open or
- * handled. Returns the flag's id and whether it is new. `closeFlagId` is the
- * flag this one supersedes, and is closed only when the returned flag is open.
+ * The one place that raises `amount_mismatch`, in the caller's transaction; a
+ * source row never gets a second one, open or handled. `closeFlagId` is the
+ * flag this one supersedes, closed only when the returned flag is open.
  */
 export async function raiseAmountMismatch(
   tx: Tx,
@@ -443,7 +415,6 @@ export async function raiseAmountMismatch(
     documentVat?: string | null;
     canonicalVat?: string | null;
     differences?: Difference[];
-    /** Why the card was raised (a decision reason, or the write that raised it). */
     reason: FlagReason;
     closeFlagId?: string;
   },
@@ -490,8 +461,8 @@ export async function raiseAmountMismatch(
       target.inboundDocumentId,
       DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
     ));
-  // The caller's rollback undid the close of the flag the user settled, so the
-  // row keeps exactly one open card; a handled flag leaves the named one open.
+  // The caller's rollback undid the close of the settled flag: keep exactly one
+  // open card per row.
   const open = inserted || existing?.status === DOCUMENT_FLAG_STATUS.OPEN;
   if (target.closeFlagId && id !== target.closeFlagId && open) {
     await closeFlag(
@@ -505,12 +476,8 @@ export async function raiseAmountMismatch(
 }
 
 /**
- * Records that a zero-VAT expense is correct, so it never shows up as
- * `expense_missing_vat` again. Idempotent, also for parallel calls: the
- * expense row is locked while the flag is checked and added. Only an expense
- * that matches `missingVatCondition` (an earlier confirmation included) can be
- * confirmed; any other is `unsupported` and gets no flag.
- * `not_found` when the expense is not in the org.
+ * Records that a zero-VAT expense is correct. Idempotent under parallel calls:
+ * the expense row is locked while the flag is checked and added.
  */
 export async function confirmNoVat(
   orgId: string,
