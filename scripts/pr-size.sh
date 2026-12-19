@@ -10,10 +10,18 @@ limit=800
 
 skip='(^|/)__tests__/|(^|/)__fixtures__/|(^|/)fixtures?/|[.](test|spec)[.][^/]*$|^e2e/|^apps/web/messages/|^packages/db/migrations/|(^|/)(pnpm-lock[.]yaml|package-lock[.]json|yarn[.]lock|bun[.]lockb?)$|[.]md$'
 
+# A stacked branch can share two merge bases with the base; base...HEAD then
+# picks one and counts lines the base already has. Diff against the merge instead.
+range=("$base...HEAD")
+if [ "$(git merge-base --all "$base" HEAD | wc -l)" -gt 1 ]; then
+  merged=$(git merge-tree --write-tree "$base" HEAD | head -n 1) || true
+  range=("$base" "$merged")
+fi
+
 # -M makes a pure rename count 0 and a rename with edits count only the edits.
 # -z prints a rename as "added<TAB>deleted<TAB><NUL>old<NUL>new<NUL>"; tr turns
 # the NULs into newlines, so awk reads the old and new path from the next lines.
-counted=$(git diff --numstat -M -z "$base...HEAD" | tr '\0' '\n' |
+counted=$(git diff --numstat -M -z "${range[@]}" | tr '\0' '\n' |
   awk -F'\t' -v skip="$skip" '
     function emit(add, del, path) {
       if (add != "-" && add + del > 0 && path !~ skip) print add + del "\t" path

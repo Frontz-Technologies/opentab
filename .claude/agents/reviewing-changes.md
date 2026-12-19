@@ -38,7 +38,7 @@ Answer each of these first, in writing, whatever the caller asks you to focus on
 - **Stopped meanwhile.** In each job, loop or slow call: where does it look again whether the user has paused, disconnected or deleted?
 - **Limits.** What exactly is counted, and how far can one step jump past it?
 - **One owner.** Which other component or tab holds its own copy of a value this change saves? Can it save the old one back?
-- **Numbers.** Count the days in each date range. Do currency and language come from the organisation and the user?
+- **Numbers.** Count the days in each date range. Do currency and language come from the organisation and the user? A date the user types or a document gives is checked as a real day (`z.iso.date()`): `Date.parse("2026-02-30")` gives 2 March.
 
 ### Conventions
 
