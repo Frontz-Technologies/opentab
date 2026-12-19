@@ -25,10 +25,9 @@ playwright-report/
 # Matches the legacy `core` filename plus Linux's `core.<pid>` pattern.
 core
 core.*
-# The CSV import engine (#215) lives at apps/web/lib/import/core/ —
-# keep tracked. Negation must come AFTER the broad rules above.
-!apps/web/lib/import/core/
-!apps/web/lib/import/core/**
+# Source directories named core/ (lib/import/core, lib/capabilities/core)
+# stay tracked. Negation must come AFTER the broad rules above.
+!**/core/
 
 # Playwright specs write screenshots here
 e2e/screenshots/

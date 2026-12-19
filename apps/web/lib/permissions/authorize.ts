@@ -11,6 +11,33 @@ async function currentSession(): Promise<SessionContext> {
   return session;
 }
 
+function principalOf(session: SessionContext): Principal {
+  return {
+    orgId: session.org.id,
+    userId: session.user.id,
+    role: session.role,
+  };
+}
+
+/** The signed-in user as a `Principal`. Throws `Unauthorized` with no session. */
+export async function getPrincipal(): Promise<Principal> {
+  return principalOf(await currentSession());
+}
+
+/**
+ * The principal plus the organisation and locale facts the session already
+ * holds, for building an execution context without another query.
+ */
+export async function getPrincipalContext() {
+  const session = await currentSession();
+  return {
+    principal: principalOf(session),
+    countryCode: session.org.countryCode,
+    baseCurrency: session.org.defaultCurrency,
+    locale: session.user.locale,
+  };
+}
+
 /**
  * Checks the signed-in user's role against the permission map. Throws
  * `Unauthorized` with no session; returns null when the role lacks the
@@ -19,13 +46,8 @@ async function currentSession(): Promise<SessionContext> {
 export async function authorize(
   permission: Permission,
 ): Promise<Principal | null> {
-  const session = await currentSession();
-  if (!can(session.role, permission)) return null;
-  return {
-    orgId: session.org.id,
-    userId: session.user.id,
-    role: session.role,
-  };
+  const principal = await getPrincipal();
+  return can(principal.role, permission) ? principal : null;
 }
 
 /**
