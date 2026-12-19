@@ -34,10 +34,7 @@ export function deriveBadges(input: BadgeInput): DocumentBadge[] {
     input.hasManualAttachment === true ||
     (input.type === "expense" &&
       UPLOADED_EXPENSE_SOURCES.includes(input.expenseSource ?? ""));
-  const inApp =
-    (input.type === "invoice" && input.invoiceOrigin !== "external") ||
-    (input.type === "expense" &&
-      input.expenseSource === EXPENSE_SOURCE.RECURRING);
+  const inApp = input.type === "invoice" && input.invoiceOrigin !== "external";
 
   const badges: DocumentBadge[] = [];
   if (fromMydata) badges.push("mydata");

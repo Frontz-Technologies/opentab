@@ -123,16 +123,6 @@ test.describe("Expenses", () => {
     await page.screenshot({ path: "e2e/screenshots/expense-list-created.png" });
   });
 
-  test("recurring expenses page renders", async () => {
-    await goReady(page, "/recurring-expenses");
-    await expect(
-      page.getByRole("heading", { name: /Recurring Expenses/i }),
-    ).toBeVisible();
-    await page.screenshot({
-      path: "e2e/screenshots/recurring-expenses.png",
-    });
-  });
-
   test("expense categories management page renders", async () => {
     await goReady(page, "/expenses/categories");
     await expect(
