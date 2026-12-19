@@ -14,6 +14,7 @@ import {
 /** Read now, Re-read the folder, Pause or Resume. */
 export function MailboxControls({ enabled }: { enabled: boolean }) {
   const t = useTranslations("settings.mailbox.controls");
+  const tCommon = useTranslations("common");
   const [pending, startTransition] = useTransition();
 
   function run(call: () => Promise<ControlResult>, done: string) {
@@ -21,6 +22,8 @@ export function MailboxControls({ enabled }: { enabled: boolean }) {
       try {
         const result = await call();
         if (result.ok) toast.success(done);
+        else if (result.code === "forbidden")
+          toast.error(tCommon("noPermission"));
         else toast.error(t(`errors.${result.code}`));
       } catch {
         toast.error(t("errors.unavailable"));

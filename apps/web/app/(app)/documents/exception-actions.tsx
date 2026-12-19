@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { isForbidden } from "@/components/forms/is-forbidden";
 import type { CardButton, SourceChange } from "@/lib/documents";
 import type { CategoryOption } from "./category-picker";
 import { RowExtras, hasRowExtras } from "./row-extras";
@@ -59,6 +60,7 @@ type ConfirmKind = "ignore" | "done" | "useSource";
 /** The buttons for one to-do row. Only client component of the page. */
 export function ExceptionActions(props: ExceptionActionsProps) {
   const t = useTranslations("documents");
+  const tCommon = useTranslations("common");
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   // One confirm dialog serves the ways of leaving the list without a decision
@@ -100,8 +102,8 @@ export function ExceptionActions(props: ExceptionActionsProps) {
             ? toast.info
             : toast.error;
         show(t(`notDraftable.${outcome.reason}`));
-      } else if (outcome.error === "forbidden") {
-        toast.error(t("result.forbidden"));
+      } else if (isForbidden(outcome)) {
+        toast.error(tCommon("noPermission"));
       } else if (outcome.error === "changed") {
         toast.error(t("result.changed"));
       } else if (outcome.error === "unsupported") {

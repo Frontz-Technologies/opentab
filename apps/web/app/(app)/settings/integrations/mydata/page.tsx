@@ -30,7 +30,8 @@ export default async function MyDataIntegrationPage() {
     ? todayInZone(new Date(), (await getToolContext(session)).timeZone)
     : "";
 
-  const batches = credentials && canManage ? await getRecentBulkBatches() : [];
+  const recent = credentials && canManage ? await getRecentBulkBatches() : null;
+  const batches = recent?.ok ? recent.batches : [];
 
   return (
     <>

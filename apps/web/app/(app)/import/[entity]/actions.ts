@@ -455,7 +455,7 @@ async function addDocumentLines(
 // beforeunload uses /api/import/cleanup: Server Actions can't take beacons.
 export async function cleanupImport(args: { importId: string }) {
   const principal = await authorize("settings.manage");
-  if (!principal) return { ok: false };
+  if (!principal) return { ok: false, error: "forbidden" };
   // Only touches `${orgId}/imports/tmp/`.
   if (!isValidImportId(args.importId)) return { ok: false };
   const key = `${principal.orgId}/imports/tmp/${args.importId}.csv`;

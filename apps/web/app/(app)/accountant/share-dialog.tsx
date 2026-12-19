@@ -42,6 +42,7 @@ export function ShareDialog({
     ? formatUserDate(new Date(sharedUntil), format)
     : "";
   const t = useTranslations("accountantShare.dialog");
+  const tCommon = useTranslations("common");
   const router = useRouter();
   const inFlight = useRef(false);
   const [open, setOpen] = useState(false);
@@ -160,7 +161,9 @@ export function ShareDialog({
               />
               {error && (
                 <p role="alert" className="text-sm text-error">
-                  {t(`error.${error}`)}
+                  {error === "forbidden"
+                    ? tCommon("noPermission")
+                    : t(`error.${error}`)}
                 </p>
               )}
               <div className="flex flex-wrap gap-2">

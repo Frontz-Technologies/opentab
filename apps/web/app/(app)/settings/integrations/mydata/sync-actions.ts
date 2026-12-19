@@ -234,7 +234,13 @@ export async function getBatchInvoices(
 /** The latest bulk changes of the organisation. Owner and admin only. */
 export async function getRecentBulkBatches() {
   const principal = await authorize("settings.manage");
-  if (!principal) return [];
+  if (!principal) return { ok: false as const, error: "forbidden" as const };
   const batches = await listBulkBatches(principal.orgId);
-  return batches.map((b) => ({ ...b, createdAt: b.createdAt.toISOString() }));
+  return {
+    ok: true as const,
+    batches: batches.map((b) => ({
+      ...b,
+      createdAt: b.createdAt.toISOString(),
+    })),
+  };
 }

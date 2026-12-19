@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { format, parseISO } from "date-fns";
+import { isForbidden } from "@/components/forms/is-forbidden";
 import { UnsavedChangesGuard } from "@/components/forms/unsaved-changes-guard";
 import { EmptyEntityHint } from "@/components/forms/empty-entity-hint";
 import { RequiredFieldsHint } from "@/components/forms/required-fields-hint";
@@ -87,7 +88,6 @@ const FILE_ERROR_CODES = [
   "tooLarge",
   "type",
   "usedElsewhere",
-  "forbidden",
 ] as const;
 type FileErrorCode = (typeof FILE_ERROR_CODES)[number];
 const isFileError = (code: unknown): code is FileErrorCode =>
@@ -96,7 +96,9 @@ const isFileError = (code: unknown): code is FileErrorCode =>
 function formatExpenseError(
   error: FieldErrors | string | undefined,
   t: (key: KnownErrorKey | `fileError.${FileErrorCode}`) => string,
+  noPermission: string,
 ): string {
+  if (isForbidden({ error })) return noPermission;
   if (typeof error === "string") {
     return isFileError(error) ? t(`fileError.${error}`) : error;
   }
@@ -626,7 +628,13 @@ export function ExpenseForm({
           setIsUploading(false);
           return;
         }
-        setError(formatExpenseError(result.error ?? "Upload failed", t));
+        setError(
+          formatExpenseError(
+            result.error ?? "Upload failed",
+            t,
+            tCommon("noPermission"),
+          ),
+        );
         setIsUploading(false);
         return;
       }
@@ -835,7 +843,9 @@ export function ExpenseForm({
           setError(null);
           setFound({ view: result.match, form: identity });
         } else {
-          setError(formatExpenseError(result.error, t));
+          setError(
+            formatExpenseError(result.error, t, tCommon("noPermission")),
+          );
         }
       } catch (err) {
         if (err instanceof Error && /no rate available/i.test(err.message)) {
@@ -893,7 +903,9 @@ export function ExpenseForm({
           submittedRef.current = true;
           router.push(`/expenses/${expenseId}`);
         } else {
-          setAddError(formatExpenseError(result.error, t));
+          setAddError(
+            formatExpenseError(result.error, t, tCommon("noPermission")),
+          );
         }
       } catch (err) {
         // A server error carries a digest; anything else is a lost answer.

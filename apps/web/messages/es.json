@@ -527,7 +527,6 @@
         "not_configured": "Todavía no hay ningún buzón conectado.",
         "handler_failed": "No se pudo procesar un archivo. Se volverá a intentar más tarde.",
         "concurrent_run": "El buzón se leyó dos veces a la vez. Se volverá a intentar.",
-        "forbidden": "Solo un propietario o un administrador puede cambiar el buzón.",
         "unknown": "Algo salió mal. Inténtalo de nuevo en un minuto."
       },
       "privacy": {
@@ -592,7 +591,6 @@
         "imported": "Añadido a la lista de pendientes de Documentos.",
         "unnamed": "Archivo sin nombre",
         "errors": {
-          "forbidden": "Solo un propietario o un administrador puede hacerlo.",
           "invalid": "No funcionó. Recarga la página e inténtalo de nuevo.",
           "not_configured": "Conecta primero un buzón y comprueba que esté activado.",
           "too_soon": "Espera un minuto antes de volver a leer.",
@@ -1378,7 +1376,6 @@
       "ignored": "Registro ignorado.",
       "notFound": "Ya se gestionó o ya no está disponible. La lista se actualizó.",
       "unsupported": "Esta acción no está disponible para este elemento.",
-      "forbidden": "Tu rol no puede modificar documentos.",
       "changed": "Los importes han cambiado. Revísalos de nuevo.",
       "error": "Algo salió mal. Inténtalo de nuevo.",
       "categorySaved": "Categoría guardada.",
@@ -1403,7 +1400,6 @@
       "fix": "Corregir",
       "markNoVat": "Marcar como sin IVA",
       "done": "Hecho.",
-      "forbidden": "Tu rol no puede modificar gastos.",
       "notFound": "Ya se gestionó o ya no está disponible. La lista se actualizó.",
       "error": "Algo salió mal. Inténtalo de nuevo."
     },
@@ -1514,7 +1510,6 @@
     "keepSavedAmounts": "Mantener los importes guardados",
     "saveError": {
       "notFound": "Este gasto ya no existe.",
-      "forbidden": "Su rol no permite cambiar gastos.",
       "referenceNotFound": "No se encontró el proveedor o la categoría. Elíjalo de nuevo.",
       "amountLocked": "El total y la moneda vienen de un documento recibido y no se pueden cambiar.",
       "rateUnavailable": "No se pudo obtener el tipo de cambio. Inténtelo de nuevo en breve o cambie la moneda o la fecha.",
@@ -1563,7 +1558,6 @@
       "hint": "Todavía no se ha rellenado nada con tu recibo."
     },
     "fileError": {
-      "forbidden": "Su rol no permite cambiar gastos.",
       "notFound": "Este gasto o archivo ya no existe.",
       "empty": "El archivo está vacío.",
       "tooLarge": "El archivo supera los 10 MB.",
@@ -1762,7 +1756,6 @@
         "deleteTitle": "¿Eliminar las credenciales de myDATA?",
         "deleteBody": "La sincronización se detiene. Los documentos y facturas ya importados se quedan en OpenTab.",
         "deleteAction": "Eliminar credenciales",
-        "actionForbidden": "Solo el propietario o un administrador puede hacerlo.",
         "actionNoCredentials": "Conecta myDATA primero.",
         "actionBusy": "Había otro cambio en curso. Inténtalo de nuevo.",
         "actionRunning": "Ya hay una sincronización en curso. Inténtalo de nuevo cuando termine.",
@@ -1784,7 +1777,6 @@
         "invalidDate": "Elige una fecha hasta hoy.",
         "nothing": "Nada que cambiar: no queda ninguna factura importada impagada antes de esa fecha.",
         "changed": "Las facturas cambiaron desde la vista previa. No se marcó nada. Revisa las nuevas cifras y confirma de nuevo.",
-        "actionForbidden": "Solo un propietario o administrador puede hacerlo.",
         "noCredentials": "Conecta myDATA primero.",
         "range": "Emitidas entre {from} y {to}.",
         "history": {
@@ -2097,7 +2089,6 @@
         "revoked": "Se dejó de compartir"
       },
       "error": {
-        "forbidden": "Solo un propietario o administrador puede compartir paquetes.",
         "invalid": "Revise los valores e inténtelo de nuevo.",
         "notFound": "Este paquete o enlace ya no está disponible.",
         "failed": "No se pudo completar. Inténtelo de nuevo.",

@@ -136,6 +136,7 @@ describe("retry and status of a PDF fetch", () => {
     });
     expect(await retryPdfFetchAction({ documentId: doc.id })).toEqual({
       success: false,
+      error: "forbidden",
     });
     sessionMock.mockResolvedValue({
       user: { id: "u1" },

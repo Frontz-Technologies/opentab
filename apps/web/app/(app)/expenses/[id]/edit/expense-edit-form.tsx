@@ -29,7 +29,6 @@ import {
 
 const SAVE_ERROR_CODES = [
   "notFound",
-  "forbidden",
   "referenceNotFound",
   "amountLocked",
   "itemsRequired",
@@ -130,6 +129,7 @@ export function ExpenseEditForm(props: ExpenseEditFormProps) {
   const shown = attempted ? fieldErrors : null;
 
   function messageFor(code: string | null): string {
+    if (code === "forbidden") return tCommon("noPermission");
     if (code === "categoryRequired") return t("categoryRequired");
     if (code && (SAVE_ERROR_CODES as readonly string[]).includes(code)) {
       return t(`saveError.${code as SaveErrorCode}`);

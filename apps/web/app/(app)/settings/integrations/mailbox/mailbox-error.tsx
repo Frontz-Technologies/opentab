@@ -18,6 +18,7 @@ export function MailboxError({
   preset: string;
 }) {
   const t = useTranslations("settings.mailbox");
+  const tCommon = useTranslations("common");
   const refused = code === "auth_failed";
   const microsoft = refused && isMicrosoftHost(host);
   return (
@@ -25,7 +26,11 @@ export function MailboxError({
       role="alert"
       className="space-y-1 rounded-xl bg-error/10 px-4 py-3 text-sm text-error"
     >
-      <p>{t(mailboxErrorKey(code))}</p>
+      <p>
+        {code === "forbidden"
+          ? tCommon("noPermission")
+          : t(mailboxErrorKey(code))}
+      </p>
       {microsoft && (
         <p>
           {t("presets.passwordNotAccepted")}{" "}

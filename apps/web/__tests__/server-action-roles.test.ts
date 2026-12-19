@@ -1,7 +1,13 @@
 import fs from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { PERMISSIONS, type Permission, type Role } from "@/lib/permissions";
+import { isForbidden } from "@/components/forms/is-forbidden";
+import {
+  ForbiddenError,
+  PERMISSIONS,
+  type Permission,
+  type Role,
+} from "@/lib/permissions";
 import { ACTIONS, WRITE_ROUTES } from "./helpers/action-permissions";
 
 const state = vi.hoisted(() => ({
@@ -108,26 +114,11 @@ function refusedRoles(permission: Permission | "public"): Role[] {
 }
 
 function isRefusal(value: unknown): boolean {
-  if (Array.isArray(value)) return value.length === 0;
-  if (!value || typeof value !== "object") return false;
-  const v = value as Record<string, unknown>;
-  const error = v.error;
-  const inError =
-    error === "forbidden" ||
-    (typeof error === "object" &&
-      error !== null &&
-      JSON.stringify(error).includes("forbidden"));
-  return (
-    inError || v.code === "forbidden" || v.success === false || v.ok === false
-  );
+  return isForbidden(value);
 }
 
 function isForbiddenThrow(err: unknown): boolean {
-  return (
-    err instanceof Error &&
-    ((err as { code?: string }).code === "forbidden" ||
-      /Forbidden/.test(err.message))
-  );
+  return err instanceof ForbiddenError;
 }
 
 beforeEach(() => {
