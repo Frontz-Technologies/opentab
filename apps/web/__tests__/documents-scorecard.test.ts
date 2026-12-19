@@ -134,13 +134,12 @@ describe("getScorecard", () => {
     orgC = await seedOrg(ctx.db, "scorecard-c");
 
     // December: two arrived (one on the last day, one without a file),
-    // one mailbox, two entered, one recurring (left out).
+    // one mailbox, two entered.
     await add(orgA, "mydata", "2026-12-31");
     await add(orgA, "mydata", "2026-12-02", false);
     await add(orgA, "mailbox", "2026-12-15");
     await add(orgA, "manual", "2026-12-10");
     await add(orgA, "ai_extract", "2026-12-11");
-    await add(orgA, "recurring", "2026-12-10");
     // November: one arrived on the last day, one entered on the first.
     await add(orgA, "mydata", "2026-11-30");
     await add(orgA, "email", "2026-11-01");
@@ -184,7 +183,6 @@ describe("getScorecard", () => {
              count(*) filter (where source in ('mydata', 'mailbox'))::int as arrived
       from ${expenses}
       where org_id = ${orgId}
-        and source <> 'recurring'
         and expense_date between '2026-07-01' and '2026-12-31'
       group by 1
     `)) as unknown as { rows?: unknown[] } & Record<string, unknown>[];
@@ -220,7 +218,7 @@ describe("getScorecard", () => {
     expect(dec.inProgress).toBe(true);
   });
 
-  it("leaves out recurring expenses, shows no share for an empty month", async () => {
+  it("shows no share for an empty month", async () => {
     const card = await getScorecard(orgA, TODAY);
 
     expect(card.months[5].total).toBe(5);

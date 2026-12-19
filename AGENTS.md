@@ -61,7 +61,6 @@ apps/web/
 │   │   ├── products/   # Product/service CRUD
 │   │   ├── invoices/   # Invoice CRUD + country e-invoicing submission
 │   │   ├── quotes/     # Estimate CRUD + conversion
-│   │   ├── recurring-expenses/ # Recurring expense management
 │   │   ├── reports/    # Reports overview, P&L, VAT, tax projection
 │   │   ├── settings/   # Company settings, country integrations + credentials
 │   │   └── dashboard/  # Dashboard with KPIs

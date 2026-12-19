@@ -1,5 +1,5 @@
-import { and, between, eq, ne, sql } from "drizzle-orm";
-import { EXPENSE_SOURCE, expenses } from "@opentab/db/schema";
+import { and, between, eq, sql } from "drizzle-orm";
+import { expenses } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { listExceptions } from "./exceptions";
 import { SOURCE_RECORD_EXPENSE_SOURCES } from "./expense-source";
@@ -10,7 +10,7 @@ export const SCORECARD_MONTHS = 6;
 export type ScorecardMonth = {
   /** "YYYY-MM". */
   month: string;
-  /** Expenses dated in the month, recurring ones left out. */
+  /** Expenses dated in the month. */
   total: number;
   /** Of those, the ones created from a tax-authority or mailbox record. */
   arrived: number;
@@ -99,11 +99,7 @@ export async function getScorecard(
       })
       .from(expenses)
       .where(
-        and(
-          eq(expenses.orgId, orgId),
-          between(expenses.expenseDate, from, to),
-          ne(expenses.source, EXPENSE_SOURCE.RECURRING),
-        ),
+        and(eq(expenses.orgId, orgId), between(expenses.expenseDate, from, to)),
       )
       .groupBy(monthKey),
     listExceptions(orgId, { period: { from, to } }),
