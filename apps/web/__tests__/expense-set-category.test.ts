@@ -9,7 +9,7 @@ import {
 } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
-import { expenseCategories, expenseGroups, expenses } from "@opentab/db/schema";
+import { expenseCategories, expenses } from "@opentab/db/schema";
 import { seedExpense, seedOrg } from "./helpers/documents-fixtures";
 
 const { dbHolder, getSessionMock } = vi.hoisted(() => ({
@@ -54,10 +54,6 @@ describe("setExpenseCategory", () => {
     teardown = ctx.teardown;
     orgId = await seedOrg(ctx.db, "set-cat");
     otherOrgId = await seedOrg(ctx.db, "set-cat-other");
-    await ctx.db
-      .insert(expenseGroups)
-      .values({ code: "other", nameEn: "Other" })
-      .onConflictDoNothing();
     const [c1] = await ctx.db
       .insert(expenseCategories)
       .values({ orgId, groupCode: "other", code: "S-1", name: "One" })

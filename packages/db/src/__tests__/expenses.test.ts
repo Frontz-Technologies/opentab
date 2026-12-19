@@ -5,12 +5,9 @@ import {
   expenseItems,
   expenseAttachments,
   expenseCategories,
-  recurringExpenses,
-  recurringExpenseItems,
   contacts,
   organisations,
   users,
-  RECURRING_EXPENSE_STATUS,
 } from "../schema/index";
 import { eq } from "drizzle-orm";
 
@@ -223,109 +220,6 @@ describe("expenses schema", () => {
       .select()
       .from(expenses)
       .where(eq(expenses.orgId, tempOrg.id));
-
-    expect(remaining.length).toBe(0);
-  });
-});
-
-describe("recurring expenses schema", () => {
-  let db: TestDatabase;
-  let teardown: () => Promise<void>;
-  let orgId: string;
-
-  beforeAll(async () => {
-    const result = await createTestDb();
-    db = result.db;
-    teardown = result.teardown;
-
-    await db.insert(users).values({
-      id: "user-2",
-      email: "test2@example.com",
-      name: "Test User 2",
-    });
-
-    const [org] = await db
-      .insert(organisations)
-      .values({ name: "Test Org 2", slug: "test-org-rexp" })
-      .returning();
-    orgId = org.id;
-  });
-
-  afterAll(async () => {
-    await teardown();
-  });
-
-  it("creates a recurring expense", async () => {
-    const [rec] = await db
-      .insert(recurringExpenses)
-      .values({
-        orgId,
-        startDate: "2026-05-01",
-        nextRunDate: "2026-05-01",
-        description: "Monthly rent",
-      })
-      .returning();
-
-    expect(rec.status).toBe(RECURRING_EXPENSE_STATUS.ACTIVE);
-    expect(rec.frequency).toBe(4); // MONTHLY
-    expect(rec.autoConfirm).toBe(false);
-  });
-
-  it("creates recurring expense with items", async () => {
-    const [rec] = await db
-      .insert(recurringExpenses)
-      .values({
-        orgId,
-        startDate: "2026-05-01",
-        nextRunDate: "2026-05-01",
-      })
-      .returning();
-
-    const [item] = await db
-      .insert(recurringExpenseItems)
-      .values({
-        recurringExpenseId: rec.id,
-        sortOrder: 0,
-        name: "Office Rent",
-        quantity: "1",
-        unitPrice: "500.00",
-        taxRate: "24.00",
-        taxAmount: "120.00",
-        lineTotal: "620.00",
-      })
-      .returning();
-
-    expect(item.recurringExpenseId).toBe(rec.id);
-    expect(item.name).toBe("Office Rent");
-  });
-
-  it("cascades delete items when recurring expense deleted", async () => {
-    const [rec] = await db
-      .insert(recurringExpenses)
-      .values({
-        orgId,
-        startDate: "2026-06-01",
-        nextRunDate: "2026-06-01",
-      })
-      .returning();
-
-    await db.insert(recurringExpenseItems).values({
-      recurringExpenseId: rec.id,
-      sortOrder: 0,
-      name: "Item to delete",
-      quantity: "1",
-      unitPrice: "100.00",
-      taxRate: "0.00",
-      taxAmount: "0.00",
-      lineTotal: "100.00",
-    });
-
-    await db.delete(recurringExpenses).where(eq(recurringExpenses.id, rec.id));
-
-    const remaining = await db
-      .select()
-      .from(recurringExpenseItems)
-      .where(eq(recurringExpenseItems.recurringExpenseId, rec.id));
 
     expect(remaining.length).toBe(0);
   });

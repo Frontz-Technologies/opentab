@@ -9,7 +9,6 @@ import {
   creditNotes,
   creditNoteItems,
   expenses,
-  expenseGroups,
   expenseCategories,
 } from "@opentab/db/schema";
 
@@ -96,10 +95,6 @@ describe("commitImport: re-import, category and exchange rate", () => {
       .returning();
     orgId = org.id;
     await ctx.db.insert(contacts).values({ orgId, displayName: "Acme Co" });
-    await ctx.db
-      .insert(expenseGroups)
-      .values({ code: "other", nameEn: "Other" })
-      .onConflictDoNothing();
     const [category] = await ctx.db
       .insert(expenseCategories)
       .values({ orgId, groupCode: "other", code: "TRAVEL", name: "Travel" })

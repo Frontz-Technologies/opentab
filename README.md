@@ -14,7 +14,7 @@ Create professional invoices in seconds. Convert quotes to invoices with one cli
 
 ### Smart Expense Tracking
 
-Snap a photo of a receipt and AI extracts the supplier, amounts, and tax details automatically. Expenses are matched to suppliers via VAT number, duplicates are caught by file hash, and recurring costs are tracked on autopilot. Forward receipts by email and they appear in your dashboard.
+Snap a photo of a receipt and AI extracts the supplier, amounts, and tax details automatically. Expenses are matched to suppliers via VAT number and duplicates are caught by file hash. Forward receipts by email and they appear in your dashboard.
 
 ### Financial Reports & Insights
 
@@ -126,10 +126,10 @@ opentab/
 
    Export the same `DATABASE_URL` in the shell before running the schema command below. Start a local Redis instance before running the app.
 
-5. **Push the database schema**:
+5. **Apply the database migrations**:
 
    ```bash
-   pnpm db:push
+   pnpm db:migrate
    ```
 
 6. **Start the dev server**:
@@ -198,7 +198,7 @@ pnpm e2e
 | 2     | Contacts & Products — CRUD, VAT lookup, country support    | Done   |
 | 3     | Invoicing — Creation, PDF, AI emails, quotes               | Done   |
 | 4     | myDATA — Greek e-invoicing, transmission, MARK/QR          | Done   |
-| 5     | Expenses — AI extraction, categories, recurring, email     | Done   |
+| 5     | Expenses — AI extraction, categories, email                | Done   |
 | 6     | Reports — KPIs, charts, P&L, VAT, tax projection           | Done   |
 | 7     | AI Assistant — Chat panel, function calling, financial Q&A | Done   |
 | 8     | Country plugin API — pluggable per-country tax & filings   | Done   |

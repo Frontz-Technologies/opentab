@@ -6,7 +6,6 @@ import {
   documentFlags,
   expenseAttachments,
   expenseCategories,
-  expenseGroups,
   expenses,
   inboundDocuments,
   invoiceAttachments,
@@ -42,10 +41,6 @@ describe("listExceptions", () => {
     dbHolder.current = ctx.db;
     teardown = ctx.teardown;
     orgId = await seedOrg(ctx.db, "exceptions-a", "GR");
-    await ctx.db
-      .insert(expenseGroups)
-      .values({ code: "other", nameEn: "Other" })
-      .onConflictDoNothing();
     const [cat] = await ctx.db
       .insert(expenseCategories)
       .values({ orgId, groupCode: "other", name: "Other", code: "other" })

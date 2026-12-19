@@ -13,7 +13,6 @@ import { createTestDb } from "@opentab/db/test-utils";
 import {
   organisations,
   contacts,
-  expenseGroups,
   expenseCategories,
   expenses,
 } from "@opentab/db/schema";
@@ -80,11 +79,6 @@ describe("expenses actions — write-side FK validation", () => {
       .returning();
     orgAId = a.id;
     orgBId = b.id;
-
-    await ctx.db
-      .insert(expenseGroups)
-      .values({ code: "other", nameEn: "Other" })
-      .onConflictDoNothing();
 
     const [catA] = await ctx.db
       .insert(expenseCategories)

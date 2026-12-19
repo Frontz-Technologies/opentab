@@ -95,7 +95,6 @@ export const invoices = pgTable(
     internalNotes: text("internal_notes"),
     sentAt: timestamp("sent_at"),
     paidAt: timestamp("paid_at"),
-    recurringInvoiceId: uuid("recurring_invoice_id"),
     quoteId: uuid("quote_id"),
     // Per-org dedup key for CSV imports. Null for any invoice not
     // created via /import/invoices; partial unique index below.

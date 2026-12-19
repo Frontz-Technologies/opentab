@@ -15,7 +15,7 @@ function loadPostgres(rootDir: string) {
 }
 
 /**
- * Creates the local e2e database if missing and pushes the schema to it.
+ * Creates the local e2e database if missing and applies the migrations to it.
  * `E2E_DATABASE_URL` is set by playwright.config.ts for local runs only, so
  * CI (which has its own service DB) skips this. Only touches the
  * `opentab_e2e` database: it refuses any other name.
@@ -41,15 +41,11 @@ async function prepareLocalDatabase(
   } finally {
     await sql.end();
   }
-  execFileSync(
-    "pnpm",
-    ["--filter", "@opentab/db", "exec", "drizzle-kit", "push", "--force"],
-    {
-      env: { ...process.env, DATABASE_URL: url },
-      stdio: "inherit",
-      shell: process.platform === "win32",
-    },
-  );
+  execFileSync("pnpm", ["--filter", "@opentab/db", "db:migrate"], {
+    env: { ...process.env, DATABASE_URL: url },
+    stdio: "inherit",
+    shell: process.platform === "win32",
+  });
 }
 
 /**

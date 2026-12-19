@@ -1,6 +1,6 @@
 {
-  "id": "59daa918-df5a-4563-b437-4b9b08d0f43b",
-  "prevId": "ad12a698-22ac-4a46-b13a-f32827e5f36e",
+  "id": "b9ab7828-fb06-42fa-a490-50cf6c596852",
+  "prevId": "495baaaa-c72f-45be-b8f2-55dbbb254821",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -1207,12 +1207,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "expense_id": {
-          "name": "expense_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "credit_note_id": {
           "name": "credit_note_id",
           "type": "uuid",
@@ -1400,15 +1394,6 @@
           "tableFrom": "country_integration_submission",
           "columnsFrom": ["invoice_id"],
           "tableTo": "invoice",
-          "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
-        },
-        "country_integration_submission_expense_id_expense_id_fk": {
-          "name": "country_integration_submission_expense_id_expense_id_fk",
-          "tableFrom": "country_integration_submission",
-          "columnsFrom": ["expense_id"],
-          "tableTo": "expense",
           "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "cascade"
@@ -1900,6 +1885,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "related_expense_id": {
+          "name": "related_expense_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "credit_note_id": {
+          "name": "credit_note_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "inbound_document_id": {
           "name": "inbound_document_id",
           "type": "uuid",
@@ -1955,6 +1952,34 @@
           "with": {},
           "method": "btree",
           "concurrently": false
+        },
+        "document_flag_open_kind_idx": {
+          "name": "document_flag_open_kind_idx",
+          "columns": [
+            {
+              "expression": "org_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "inbound_document_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "kind",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "with": {},
+          "method": "btree",
+          "where": "\"document_flag\".\"status\" = 'open'",
+          "concurrently": false
         }
       },
       "foreignKeys": {
@@ -1981,6 +2006,24 @@
           "tableFrom": "document_flag",
           "columnsFrom": ["expense_id"],
           "tableTo": "expense",
+          "columnsTo": ["id"],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        },
+        "document_flag_related_expense_id_expense_id_fk": {
+          "name": "document_flag_related_expense_id_expense_id_fk",
+          "tableFrom": "document_flag",
+          "columnsFrom": ["related_expense_id"],
+          "tableTo": "expense",
+          "columnsTo": ["id"],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        },
+        "document_flag_credit_note_id_credit_note_id_fk": {
+          "name": "document_flag_credit_note_id_credit_note_id_fk",
+          "tableFrom": "document_flag",
+          "columnsFrom": ["credit_note_id"],
+          "tableTo": "credit_note",
           "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "cascade"
@@ -2648,24 +2691,12 @@
           "primaryKey": false,
           "notNull": false
         },
-        "recurring_expense_id": {
-          "name": "recurring_expense_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "source": {
           "name": "source",
           "type": "varchar(20)",
           "primaryKey": false,
           "notNull": true,
           "default": "'manual'"
-        },
-        "file_hash": {
-          "name": "file_hash",
-          "type": "varchar(64)",
-          "primaryKey": false,
-          "notNull": false
         },
         "import_idempotency_key": {
           "name": "import_idempotency_key",
@@ -2757,27 +2788,6 @@
             },
             {
               "expression": "expense_date",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        },
-        "expense_org_hash_idx": {
-          "name": "expense_org_hash_idx",
-          "columns": [
-            {
-              "expression": "org_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "file_hash",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -3874,12 +3884,6 @@
         "paid_at": {
           "name": "paid_at",
           "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "recurring_invoice_id": {
-          "name": "recurring_invoice_id",
-          "type": "uuid",
           "primaryKey": false,
           "notNull": false
         },
@@ -6112,654 +6116,6 @@
         "quote_contact_id_contact_id_fk": {
           "name": "quote_contact_id_contact_id_fk",
           "tableFrom": "quote",
-          "columnsFrom": ["contact_id"],
-          "tableTo": "contact",
-          "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.recurring_expense_item": {
-      "name": "recurring_expense_item",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "recurring_expense_id": {
-          "name": "recurring_expense_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "sort_order": {
-          "name": "sort_order",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "name": {
-          "name": "name",
-          "type": "varchar(255)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "description": {
-          "name": "description",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "quantity": {
-          "name": "quantity",
-          "type": "numeric(12, 4)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'1'"
-        },
-        "unit_price": {
-          "name": "unit_price",
-          "type": "numeric(12, 2)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'0.00'"
-        },
-        "tax_rate": {
-          "name": "tax_rate",
-          "type": "numeric(5, 2)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'0.00'"
-        },
-        "tax_amount": {
-          "name": "tax_amount",
-          "type": "numeric(12, 2)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'0.00'"
-        },
-        "line_total": {
-          "name": "line_total",
-          "type": "numeric(12, 2)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'0.00'"
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "recurring_expense_item_parent_idx": {
-          "name": "recurring_expense_item_parent_idx",
-          "columns": [
-            {
-              "expression": "recurring_expense_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        }
-      },
-      "foreignKeys": {
-        "recurring_expense_item_recurring_expense_id_recurring_expense_id_fk": {
-          "name": "recurring_expense_item_recurring_expense_id_recurring_expense_id_fk",
-          "tableFrom": "recurring_expense_item",
-          "columnsFrom": ["recurring_expense_id"],
-          "tableTo": "recurring_expense",
-          "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.recurring_expense": {
-      "name": "recurring_expense",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "org_id": {
-          "name": "org_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "contact_id": {
-          "name": "contact_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "category_id": {
-          "name": "category_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "status": {
-          "name": "status",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 1
-        },
-        "frequency": {
-          "name": "frequency",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 4
-        },
-        "start_date": {
-          "name": "start_date",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "end_date": {
-          "name": "end_date",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "next_run_date": {
-          "name": "next_run_date",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "remaining_cycles": {
-          "name": "remaining_cycles",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "auto_confirm": {
-          "name": "auto_confirm",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "currency_code": {
-          "name": "currency_code",
-          "type": "varchar(3)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'EUR'"
-        },
-        "uses_inclusive_tax": {
-          "name": "uses_inclusive_tax",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "description": {
-          "name": "description",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "notes": {
-          "name": "notes",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "recurring_expense_org_id_idx": {
-          "name": "recurring_expense_org_id_idx",
-          "columns": [
-            {
-              "expression": "org_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        },
-        "recurring_expense_org_status_idx": {
-          "name": "recurring_expense_org_status_idx",
-          "columns": [
-            {
-              "expression": "org_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "status",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        },
-        "recurring_expense_next_run_idx": {
-          "name": "recurring_expense_next_run_idx",
-          "columns": [
-            {
-              "expression": "next_run_date",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "status",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        }
-      },
-      "foreignKeys": {
-        "recurring_expense_org_id_organisation_id_fk": {
-          "name": "recurring_expense_org_id_organisation_id_fk",
-          "tableFrom": "recurring_expense",
-          "columnsFrom": ["org_id"],
-          "tableTo": "organisation",
-          "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
-        },
-        "recurring_expense_contact_id_contact_id_fk": {
-          "name": "recurring_expense_contact_id_contact_id_fk",
-          "tableFrom": "recurring_expense",
-          "columnsFrom": ["contact_id"],
-          "tableTo": "contact",
-          "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
-        },
-        "recurring_expense_category_id_expense_category_id_fk": {
-          "name": "recurring_expense_category_id_expense_category_id_fk",
-          "tableFrom": "recurring_expense",
-          "columnsFrom": ["category_id"],
-          "tableTo": "expense_category",
-          "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.recurring_invoice_item": {
-      "name": "recurring_invoice_item",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "recurring_invoice_id": {
-          "name": "recurring_invoice_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "product_id": {
-          "name": "product_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "sort_order": {
-          "name": "sort_order",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "name": {
-          "name": "name",
-          "type": "varchar(255)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "description": {
-          "name": "description",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "quantity": {
-          "name": "quantity",
-          "type": "numeric(12, 4)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'1'"
-        },
-        "unit_price": {
-          "name": "unit_price",
-          "type": "numeric(12, 2)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'0.00'"
-        },
-        "unit": {
-          "name": "unit",
-          "type": "varchar(50)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "tax_category": {
-          "name": "tax_category",
-          "type": "varchar(50)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'standard'"
-        },
-        "tax_rate": {
-          "name": "tax_rate",
-          "type": "numeric(5, 2)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'0.00'"
-        },
-        "tax_amount": {
-          "name": "tax_amount",
-          "type": "numeric(12, 2)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'0.00'"
-        },
-        "line_total": {
-          "name": "line_total",
-          "type": "numeric(12, 2)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'0.00'"
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "recurring_item_recurring_id_idx": {
-          "name": "recurring_item_recurring_id_idx",
-          "columns": [
-            {
-              "expression": "recurring_invoice_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        }
-      },
-      "foreignKeys": {
-        "recurring_invoice_item_recurring_invoice_id_recurring_invoice_id_fk": {
-          "name": "recurring_invoice_item_recurring_invoice_id_recurring_invoice_id_fk",
-          "tableFrom": "recurring_invoice_item",
-          "columnsFrom": ["recurring_invoice_id"],
-          "tableTo": "recurring_invoice",
-          "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.recurring_invoice": {
-      "name": "recurring_invoice",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "org_id": {
-          "name": "org_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "contact_id": {
-          "name": "contact_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 1
-        },
-        "frequency": {
-          "name": "frequency",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 5
-        },
-        "start_date": {
-          "name": "start_date",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "end_date": {
-          "name": "end_date",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "next_send_date": {
-          "name": "next_send_date",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "remaining_cycles": {
-          "name": "remaining_cycles",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "auto_send": {
-          "name": "auto_send",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "uses_inclusive_tax": {
-          "name": "uses_inclusive_tax",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "currency_code": {
-          "name": "currency_code",
-          "type": "varchar(3)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'EUR'"
-        },
-        "notes": {
-          "name": "notes",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "terms": {
-          "name": "terms",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "recurring_invoice_org_id_idx": {
-          "name": "recurring_invoice_org_id_idx",
-          "columns": [
-            {
-              "expression": "org_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        },
-        "recurring_invoice_org_status_idx": {
-          "name": "recurring_invoice_org_status_idx",
-          "columns": [
-            {
-              "expression": "org_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "status",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        },
-        "recurring_invoice_next_send_idx": {
-          "name": "recurring_invoice_next_send_idx",
-          "columns": [
-            {
-              "expression": "next_send_date",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "status",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        }
-      },
-      "foreignKeys": {
-        "recurring_invoice_org_id_organisation_id_fk": {
-          "name": "recurring_invoice_org_id_organisation_id_fk",
-          "tableFrom": "recurring_invoice",
-          "columnsFrom": ["org_id"],
-          "tableTo": "organisation",
-          "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
-        },
-        "recurring_invoice_contact_id_contact_id_fk": {
-          "name": "recurring_invoice_contact_id_contact_id_fk",
-          "tableFrom": "recurring_invoice",
           "columnsFrom": ["contact_id"],
           "tableTo": "contact",
           "columnsTo": ["id"],

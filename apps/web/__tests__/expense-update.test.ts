@@ -11,7 +11,6 @@ import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   expenseCategories,
-  expenseGroups,
   expenseItems,
   expenses,
   inboundDocuments,
@@ -74,10 +73,6 @@ describe("updateExpense", () => {
     teardown = ctx.teardown;
     orgId = await seedOrg(ctx.db, "exp-upd");
     otherOrgId = await seedOrg(ctx.db, "exp-upd-other");
-    await ctx.db
-      .insert(expenseGroups)
-      .values({ code: "other", nameEn: "Other" })
-      .onConflictDoNothing();
     const [c1] = await ctx.db
       .insert(expenseCategories)
       .values({ orgId, groupCode: "other", code: "U-1", name: "One" })
@@ -289,16 +284,14 @@ describe("updateExpense", () => {
     ]);
   });
 
-  it("leaves number, source and hash alone", async () => {
+  it("leaves number and source alone", async () => {
     const e = await seedExpense(dbHolder.current, orgId, {
       source: "mydata",
-      fileHash: "abc",
     });
     await updateExpense(e.id, form([line()], { notes: "y" }));
     const row = await rowOf(e.id);
     expect(row.expenseNumber).toBe(e.expenseNumber);
     expect(row.source).toBe("mydata");
-    expect(row.fileHash).toBe("abc");
   });
 
   it("refuses a save from a stale page, then accepts the new version", async () => {

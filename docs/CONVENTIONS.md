@@ -81,8 +81,7 @@ their WHERE clause by `orgId` even when a preceding SELECT was scoped
 **Org-owned tables** (non-exhaustive): `expenses`, `expense_attachment`,
 `expense_category`, `invoices`, `invoice_item`, `quotes`, `quote_item`,
 `credit_notes`, `credit_note_item`, `contacts`, `products`,
-`recurring_invoice`, `recurring_invoice_item`, `recurring_expense`,
-`recurring_expense_item`, `country_integration_credential`,
+`country_integration_credential`,
 `country_integration_submission`, `ai_settings`. Per-user tables like
 `user_preferences` filter by `userId`; the user belonging to the right
 org is implied by `getSession()`.
@@ -306,7 +305,7 @@ Breaking changes: append `!` after the type and explain in the body:
 feat!: change org membership to support multiple roles
 
 BREAKING CHANGE: org_memberships.role is now an enum.
-The production entrypoint runs `pnpm db:migrate` (the committed migrations) on start, the dev entrypoint runs `pnpm db:push`. Run `pnpm db:generate` after a schema change and commit the migration.
+The production entrypoint runs `pnpm db:migrate` (the committed migrations) on start, and so do the dev entrypoint and the local e2e setup. Run `pnpm db:generate` after a schema change and commit the migration.
 ```
 
 ---

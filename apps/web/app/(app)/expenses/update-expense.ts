@@ -267,8 +267,8 @@ function resolveAmounts(
 
 /**
  * Saves an edited expense in one transaction: header, then all lines. Caller
- * has checked the role. Leaves expense_number, source, recurring_expense_id,
- * file_hash, import_idempotency_key and attachments unchanged.
+ * has checked the role. Leaves expense_number, source,
+ * import_idempotency_key and attachments unchanged.
  */
 export async function runUpdateExpense(
   org: { id: string; defaultCurrency: string },

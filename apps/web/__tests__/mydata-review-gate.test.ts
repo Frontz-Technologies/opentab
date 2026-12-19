@@ -7,9 +7,7 @@ import {
   beforeEach,
   vi,
 } from "vitest";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { eq, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   documentFlags,
@@ -144,26 +142,6 @@ const serve = (
         ),
       ),
   );
-const runMigration = async () => {
-  const file = join(
-    __dirname,
-    "..",
-    "..",
-    "..",
-    "packages",
-    "db",
-    "migrations",
-    "20261216164403_source_review_reset.sql",
-  );
-  const statements = readFileSync(file, "utf8")
-    .split("--> statement-breakpoint")
-    .map((s) => s.trim())
-    .filter((s) => s.length > 0);
-  for (const stmt of statements) {
-    await db().execute(sql.raw(stmt));
-  }
-};
-
 beforeAll(async () => {
   const ctx = await createTestDb();
   dbHolder.current = ctx.db;
@@ -294,129 +272,5 @@ describe("AC-6: Mark as done on a review flag", () => {
       INBOUND_DOCUMENT_STATUS.IGNORED,
     );
     expect(await expenseRows()).toHaveLength(0);
-  });
-});
-
-describe("AC-8: after the migration a normal sync brings a stopped 14.1 back", () => {
-  it("re-links the row once the reset migration has run", async () => {
-    serve("transmitted", reconciled(1));
-    await sync();
-    const [row] = await sourceRows();
-    // The state an older version left: stopped, flagged, nothing booked.
-    await db()
-      .update(inboundDocuments)
-      .set({
-        matchedExpenseId: null,
-        status: INBOUND_DOCUMENT_STATUS.UNMATCHED,
-        amount: "224.00",
-        reviewReason: null,
-        sourceGrossAmount: null,
-        selfAssessedVat: null,
-      })
-      .where(eq(inboundDocuments.id, row!.id));
-    await db().delete(expenses).where(eq(expenses.orgId, orgId));
-    await db().insert(documentFlags).values({
-      orgId,
-      kind: "amount_mismatch",
-      inboundDocumentId: row!.id,
-    });
-
-    // The server only returns records above the cursor, so nothing comes back
-    // until the migration has rewound it.
-    serve("transmitted", reconciled(1));
-    await sync();
-    expect(await expenseRows()).toHaveLength(0);
-
-    await runMigration();
-
-    await sync();
-    const booked = await expenseRows();
-    expect(booked).toHaveLength(1);
-    expect(booked[0]!.total).toBe("100.00");
-    expect(booked[0]!.taxAmount).toBe("0.00");
-    const [source] = await sourceRows();
-    expect(source!.matchedExpenseId).toBe(booked[0]!.id);
-    expect(source!.amount).toBe("100.00");
-    expect(source!.sourceGrossAmount).toBe("224.00");
-    expect(source!.selfAssessedVat).toBe("24.00");
-    expect(source!.reviewReason).toBeNull();
-    expect(await flagRows()).toHaveLength(0);
-  });
-});
-
-describe("AC-8: rows stored by an older reader heal after the migration and a sync", () => {
-  const receivedInvoice = () =>
-    invoice(mark(1), { type: "1.1", lines: [{ net: "100.00", vat: "24.00" }] });
-
-  it("a stale received row is flagged, not linked, to a typed expense with another VAT", async () => {
-    const mine = await seedExpense(db(), orgId, {
-      contactName: "Supplier SA",
-      contactVatNumber: "123456789",
-      supplierInvoiceNumber: "A 0001",
-      expenseDate: `${year}-03-10`,
-      total: "124.00",
-      subtotal: "114.00",
-      taxAmount: "10.00",
-    });
-    serve("received", receivedInvoice());
-    await sync();
-    const [row] = await sourceRows();
-    // The state an older reader left: the VAT it books was never stored.
-    await db().delete(documentFlags).where(eq(documentFlags.orgId, orgId));
-    await db()
-      .update(inboundDocuments)
-      .set({
-        bookedVat: null,
-        matchedExpenseId: null,
-        status: INBOUND_DOCUMENT_STATUS.UNMATCHED,
-      })
-      .where(eq(inboundDocuments.id, row!.id));
-
-    await runMigration();
-    await sync();
-
-    const rows = await sourceRows();
-    expect(rows).toHaveLength(1);
-    expect(rows[0]!.matchedExpenseId).toBeNull();
-    expect(rows[0]!.bookedVat).toBe("24.00");
-    expect(rows[0]!.id).not.toBe(row!.id);
-    const flags = await flagRows();
-    expect(flags).toHaveLength(1);
-    expect(flags[0]).toMatchObject({
-      kind: "amount_mismatch",
-      expenseId: mine.id,
-    });
-    expect(await expenseRows()).toHaveLength(1);
-  });
-
-  it("a linked row gets its booked VAT back on the re-read, its expense unchanged", async () => {
-    const mine = await seedExpense(db(), orgId, {
-      contactName: "Supplier SA",
-      contactVatNumber: "123456789",
-      supplierInvoiceNumber: "A 0001",
-      expenseDate: `${year}-03-10`,
-      total: "124.00",
-      subtotal: "100.00",
-      taxAmount: "24.00",
-    });
-    serve("received", receivedInvoice());
-    await sync();
-    const [row] = await sourceRows();
-    expect(row!.matchedExpenseId).toBe(mine.id);
-    await db()
-      .update(inboundDocuments)
-      .set({ bookedVat: null })
-      .where(eq(inboundDocuments.id, row!.id));
-
-    await runMigration();
-    await sync();
-
-    const [after] = await sourceRows();
-    expect(after!.id).toBe(row!.id);
-    expect(after!.bookedVat).toBe("24.00");
-    expect(after!.matchedExpenseId).toBe(mine.id);
-    const [expense] = await expenseRows();
-    expect(expense).toMatchObject({ total: "124.00", taxAmount: "24.00" });
-    expect(await flagRows()).toHaveLength(0);
   });
 });

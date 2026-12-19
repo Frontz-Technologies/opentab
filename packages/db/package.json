@@ -9,7 +9,6 @@
     "./test-utils": "./src/test-utils.ts"
   },
   "scripts": {
-    "db:push": "drizzle-kit push",
     "db:generate": "drizzle-kit generate && prettier --write --log-level warn migrations/meta",
     "db:migrate": "drizzle-kit migrate",
     "db:check": "drizzle-kit check",

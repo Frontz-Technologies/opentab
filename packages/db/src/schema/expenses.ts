@@ -57,9 +57,7 @@ export const expenses = pgTable(
     contactVatNumber: varchar("contact_vat_number", { length: 50 }),
     description: text("description"),
     notes: text("notes"),
-    recurringExpenseId: uuid("recurring_expense_id"),
     source: varchar("source", { length: 20 }).notNull().default("manual"),
-    fileHash: varchar("file_hash", { length: 64 }),
     // Per-org dedup key for CSV imports. Null for any expense not
     // created via /import/expenses; partial unique index below.
     importIdempotencyKey: varchar("import_idempotency_key", { length: 64 }),
@@ -71,7 +69,6 @@ export const expenses = pgTable(
     index("expense_org_contact_idx").on(table.orgId, table.contactId),
     index("expense_org_category_idx").on(table.orgId, table.categoryId),
     index("expense_org_date_idx").on(table.orgId, table.expenseDate),
-    index("expense_org_hash_idx").on(table.orgId, table.fileHash),
     uniqueIndex("expense_org_number_idx").on(table.orgId, table.expenseNumber),
     uniqueIndex("expense_import_idempotency_idx")
       .on(table.orgId, table.importIdempotencyKey)

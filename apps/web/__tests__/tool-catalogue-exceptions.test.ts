@@ -7,7 +7,6 @@ import {
   documentFlags,
   expenseAttachments,
   expenseCategories,
-  expenseGroups,
   expenses,
   organisations,
   EXPENSE_SOURCE,
@@ -89,10 +88,6 @@ describe("list_expense_exceptions", () => {
       .update(organisations)
       .set({ countryCode: "GR" })
       .where(eq(organisations.id, ORG_A));
-    await db
-      .insert(expenseGroups)
-      .values({ code: "other", nameEn: "Other" })
-      .onConflictDoNothing();
     const [cat] = await db
       .insert(expenseCategories)
       .values({

@@ -108,9 +108,9 @@ The emerald primary is the brand anchor across both themes. In light mode, the p
 
 - **`error`** → inline form-error banners only (`bg-error/10 text-error` + `role="alert"`).
 - **`tertiary`** → hard-danger states visible as chips or inline indicators (overdue invoices, rejected quotes, cancelled items). Also the destructive-action button fills (Reset, Delete) via `tertiary-container`.
-- **`warning`** → soft caution states that aren't failures but need attention (partial payment, paused recurring, published-but-not-settled, supplier/contact type chip, demo-mode banner). Never use raw Tailwind `amber-*` — always `warning` / `warning-container`.
+- **`warning`** → soft caution states that aren't failures but need attention (partial payment, published-but-not-settled, supplier/contact type chip, demo-mode banner). Never use raw Tailwind `amber-*` — always `warning` / `warning-container`.
 
-**Status chip canonical mapping** (invoices / quotes / recurring / contacts):
+**Status chip canonical mapping** (invoices / quotes / contacts):
 
 | State                        | Token pair                                              |
 | ---------------------------- | ------------------------------------------------------- |

@@ -4,7 +4,6 @@ import {
   organisations,
   contacts,
   expenseCategories,
-  expenseGroups,
   invoices,
   products,
 } from "@opentab/db/schema";
@@ -62,10 +61,6 @@ describe("assert-same-org helpers", () => {
     contactBId = contactB.id;
 
     // Expense categories require a parent expense_group. Seed one.
-    await db
-      .insert(expenseGroups)
-      .values({ code: "other", nameEn: "Other" })
-      .onConflictDoNothing();
     const [catA] = await db
       .insert(expenseCategories)
       .values({

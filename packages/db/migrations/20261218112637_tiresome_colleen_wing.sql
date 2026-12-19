@@ -1,5 +1,0 @@
--- One open card of a kind per record: keep the oldest of any open duplicates first.
-DELETE FROM "document_flag" f USING "document_flag" g WHERE f."status" = 'open' AND g."status" = 'open' AND f."org_id" = g."org_id" AND f."inbound_document_id" = g."inbound_document_id" AND f."kind" = g."kind" AND (g."created_at", g."id") < (f."created_at", f."id");--> statement-breakpoint
-ALTER TABLE "document_flag" ADD COLUMN "related_expense_id" uuid;--> statement-breakpoint
-ALTER TABLE "document_flag" ADD CONSTRAINT "document_flag_related_expense_id_expense_id_fk" FOREIGN KEY ("related_expense_id") REFERENCES "public"."expense"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-CREATE UNIQUE INDEX "document_flag_open_kind_idx" ON "document_flag" USING btree ("org_id","inbound_document_id","kind") WHERE "document_flag"."status" = 'open';

@@ -14,7 +14,6 @@ import { createTranslator } from "next-intl";
 import {
   contacts,
   expenseCategories,
-  expenseGroups,
   expenses,
   inboundDocuments,
 } from "@opentab/db/schema";
@@ -138,10 +137,6 @@ describe("checkReceiptMatch", () => {
     const ctx = await createTestDb();
     dbHolder.current = ctx.db;
     teardown = ctx.teardown;
-    await ctx.db
-      .insert(expenseGroups)
-      .values({ code: "other", nameEn: "Other" })
-      .onConflictDoNothing();
   });
   afterAll(async () => teardown());
 

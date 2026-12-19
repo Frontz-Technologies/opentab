@@ -101,4 +101,39 @@ describe("migrations", () => {
       rmSync(behindFolder, { recursive: true, force: true });
     }
   }, 60_000);
+
+  it("a database that was not reset is refused and keeps its old schema", async () => {
+    // What an install made before the squash looks like: its tables exist and its
+    // history holds an older migration. The baseline must fail loudly and roll back.
+    const client = new PGlite();
+    try {
+      await client.exec(`
+        CREATE TABLE "user" ("id" text PRIMARY KEY);
+        CREATE SCHEMA drizzle;
+        CREATE TABLE drizzle.__drizzle_migrations (id serial PRIMARY KEY, hash text NOT NULL, created_at bigint);
+        INSERT INTO drizzle.__drizzle_migrations (hash, created_at) VALUES ('legacy', 1);
+      `);
+      const failure = await migrate(drizzle(client), { migrationsFolder }).then(
+        () => undefined,
+        (error: Error) => error,
+      );
+      // drizzle wraps the Postgres error: the reason is on `cause`.
+      expect(String((failure?.cause as Error | undefined)?.message)).toMatch(
+        /already exists/,
+      );
+
+      const { rows } = await client.query<{ table_name: string }>(
+        "select table_name from information_schema.tables where table_schema = 'public'",
+      );
+      expect(rows.map((r) => r.table_name)).toEqual(["user"]);
+
+      // The baseline starts with CREATE TYPE: those roll back with the tables.
+      const types = await client.query(
+        "select typname from pg_type where typname = 'contact_classification'",
+      );
+      expect(types.rows).toEqual([]);
+    } finally {
+      await client.close();
+    }
+  }, 60_000);
 });

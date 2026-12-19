@@ -11,7 +11,6 @@ import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   expenseCategories,
-  expenseGroups,
   expenseItems,
   expenses,
   inboundDocuments,
@@ -62,10 +61,6 @@ describe("updateExpense on an expense without line items", () => {
     teardown = ctx.teardown;
     orgId = await seedOrg(ctx.db, "exp-itemless");
     session.org.id = orgId;
-    await ctx.db
-      .insert(expenseGroups)
-      .values({ code: "other", nameEn: "Other" })
-      .onConflictDoNothing();
     const [c] = await ctx.db
       .insert(expenseCategories)
       .values({ orgId, groupCode: "other", code: "IL-1", name: "One" })

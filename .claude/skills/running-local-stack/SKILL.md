@@ -1,6 +1,6 @@
 ---
 name: running-local-stack
-description: Start, stop, restart and debug the OpenTab local dev stack - Docker dev compose (app, worker, postgres, redis, gotenberg, optional MinIO), host `pnpm dev`, DB schema push and psql shell, the job-queue worker, and runtime env-var problems. Use whenever the user says run/start/stop/restart the app or stack, `make dev`, docker compose, ports in use, "app won't start", db:push, worker not processing jobs, or a new env var is undefined/missing at runtime or works in one mode but not another, even if they do not name the stack explicitly.
+description: Start, stop, restart and debug the OpenTab local dev stack - Docker dev compose (app, worker, postgres, redis, gotenberg, optional MinIO), host `pnpm dev`, DB migrations and psql shell, the job-queue worker, and runtime env-var problems. Use whenever the user says run/start/stop/restart the app or stack, `make dev`, docker compose, ports in use, "app won't start", db:migrate, worker not processing jobs, or a new env var is undefined/missing at runtime or works in one mode but not another, even if they do not name the stack explicitly.
 ---
 
 # Running the local stack
@@ -22,13 +22,13 @@ Sign-in in development works from any `http://localhost:<port>` or `http://127.0
 5. Services and host ports are defined in `docker/docker-compose.dev.yml`; check there if a port is already in use.
 6. `make clean` runs `down -v` on the dev stack: it deletes the dev volumes (DB data). Use only when a reset is intended.
 
-What the app container does on start (`docker/entrypoint.dev.sh`): waits for postgres, creates the DB if missing, runs `db:push`, then starts Next via `pnpm --filter @opentab/web dev`. It deliberately bypasses turbo (see the comment in that script). The worker is a separate container (`pnpm --filter @opentab/web worker`). Source is bind-mounted, so code edits hot-reload; dependency or Dockerfile changes need `make dev-build`.
+What the app container does on start (`docker/entrypoint.dev.sh`): waits for postgres, creates the DB if missing, runs `db:migrate`, then starts Next via `pnpm --filter @opentab/web dev`. It deliberately bypasses turbo (see the comment in that script). The worker is a separate container (`pnpm --filter @opentab/web worker`). Source is bind-mounted, so code edits hot-reload; dependency or Dockerfile changes need `make dev-build`.
 
 ## B. Host `pnpm dev`
 
 - Run `pnpm dev` at repo root: turbo runs `dev` and `worker` in parallel.
 - Postgres and redis are not started for you. Start them separately (for example `docker compose -f docker/docker-compose.dev.yml up postgres redis -d`) and point `DATABASE_URL`/`REDIS_URL` at localhost via an env file (see `.env.example`, `apps/web/.env.example`). The sample in `docker/.env.dev.sample` uses container hostnames that do not resolve from the host.
-- Apply the schema to your local dev DB: `pnpm db:push`. Never point it at a shared or production DB.
+- Apply the migrations to your local dev DB: `pnpm db:migrate`. A dev DB made by the old `db:push` fails: the migrator logs that objects "already exist" and exits. Drop it (`make clean` for the Docker stack) and start again with a rebuilt image (`up --build`).
 - Run a second checkout with `PORT=<n> pnpm dev`. Set `NEXT_PUBLIC_APP_URL` to the URL you'll open in the browser so sign-in uses the right origin. Turbo passes `PORT` to the `dev` task only.
 - Stop with Ctrl-C, or `pnpm dev:stop` when the process is detached or in another terminal. `pnpm dev:stop` ends only this checkout's `next dev`/`next start` and worker, found by this checkout's path in their command line. It leaves other checkouts and unrelated processes alone, so do not use `pkill -f worker`.
 - Unit tests size their worker pool to the machine (half the cores), so they can run next to a dev server. Do not run them while a heavy build (`next build`, a Docker build) is running: PGlite tests are CPU heavy and time out under load.
@@ -41,8 +41,8 @@ What the app container does on start (`docker/entrypoint.dev.sh`): waits for pos
 
 ## Database
 
-- Docker: `make db-push` (runs db:push inside the app container), `make db-shell` (psql in the postgres container).
-- Schema is code (`packages/db/src/schema/`). `pnpm db:push` diffs and applies it. For schema changes follow the changing-db-schema skill.
+- Docker: `make db-migrate` (runs db:migrate inside the app container), `make db-shell` (psql in the postgres container).
+- Schema is code (`packages/db/src/schema/`). `pnpm db:generate` writes the migration and `pnpm db:migrate` applies it. For schema changes follow the changing-db-schema skill.
 
 ## Debugging checklist
 
