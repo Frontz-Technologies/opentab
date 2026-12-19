@@ -400,7 +400,7 @@ async function seedInvoices(
       // Status distribution skewed by recency: older → more likely paid.
       const monthsOld = 7 - m;
       const statusRoll = rng.next();
-      let status: 1 | 2 | 3 | 4 | 5;
+      let status: 1 | 2 | 4 | 5;
       let amountPaid: string;
       let sentAt: Date | null = null;
       let paidAt: Date | null = null;
@@ -411,7 +411,7 @@ async function seedInvoices(
           sentAt = issueDate;
           paidAt = dueDate;
         } else if (statusRoll < 0.9) {
-          status = 3; // partial
+          status = 2; // sent, part paid
           amountPaid = (parseFloat(total) * 0.4).toFixed(2);
           sentAt = issueDate;
         } else {
@@ -483,7 +483,7 @@ async function seedInvoices(
       );
 
       // Audit trail matching terminal status, anchored to issueDate/paidAt.
-      // Status codes: 1=DRAFT, 2=SENT, 3=PARTIAL, 4=PAID, 5=CANCELLED.
+      // Status codes: 1=DRAFT, 2=SENT, 4=PAID, 5=CANCELLED.
       const activityRows: Array<typeof activities.$inferInsert> = [];
       const createdAt = new Date(issueDate.getTime() - 60_000); // ~1 min before issue
       activityRows.push({
@@ -575,7 +575,7 @@ async function seedCreditNotes(
     .from(invoices)
     .where(eq(invoices.orgId, orgId));
 
-  // Take only invoices in a refundable status (SENT=2, PARTIAL=3, PAID=4).
+  // Take only invoices in a refundable status (SENT=2, PAID=4).
   // status filter happens in JS to avoid pulling drizzle-pg `inArray`.
   const refundable = candidates;
   if (refundable.length === 0) return 0;

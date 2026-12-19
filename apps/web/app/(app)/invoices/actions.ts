@@ -493,7 +493,6 @@ export async function markAsPaid(id: string) {
   }
   if (
     invoice.status !== INVOICE_STATUS.SENT &&
-    invoice.status !== INVOICE_STATUS.PARTIAL &&
     invoice.status !== INVOICE_STATUS.PUBLISHED
   ) {
     log.warn("attempted mark-as-paid on invalid status", {
@@ -503,7 +502,7 @@ export async function markAsPaid(id: string) {
     });
     return {
       success: false,
-      error: "Only published, sent or partial invoices can be marked as paid",
+      error: "Only published or sent invoices can be marked as paid.",
     };
   }
 

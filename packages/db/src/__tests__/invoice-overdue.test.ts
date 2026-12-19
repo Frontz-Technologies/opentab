@@ -6,7 +6,7 @@ const owed = { balance: "100.00" };
 
 describe("isInvoiceOverdue", () => {
   it("is true for an unpaid status with a balance, due before today", () => {
-    for (const status of [S.SENT, S.PARTIAL, S.PUBLISHED]) {
+    for (const status of [S.SENT, S.PUBLISHED]) {
       expect(
         isInvoiceOverdue({ status, dueDate: "2026-12-09", ...owed }, TODAY),
       ).toBe(true);
@@ -33,7 +33,7 @@ describe("isInvoiceOverdue", () => {
     ).toBe(false);
     expect(
       isInvoiceOverdue(
-        { status: S.PARTIAL, dueDate: "2020-01-01", balance: "0.00" },
+        { status: S.SENT, dueDate: "2020-01-01", balance: "0.00" },
         TODAY,
       ),
     ).toBe(false);

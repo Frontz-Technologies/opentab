@@ -18,7 +18,7 @@ import { contacts } from "./contacts";
 export const INVOICE_STATUS = {
   DRAFT: 1,
   SENT: 2,
-  PARTIAL: 3,
+  // 3 was PARTIAL: never reuse the number.
   PAID: 4,
   CANCELLED: 5,
   PUBLISHED: 6,
@@ -30,7 +30,6 @@ export const INVOICE_STATUS = {
  */
 export const UNPAID_INVOICE_STATUSES = [
   INVOICE_STATUS.SENT,
-  INVOICE_STATUS.PARTIAL,
   INVOICE_STATUS.PUBLISHED,
 ] as const;
 

@@ -13,7 +13,6 @@ import {
 /** Invoice statuses counted as revenue (database values). */
 export const REVENUE_INVOICE_STATUSES = [
   INVOICE_STATUS.SENT,
-  INVOICE_STATUS.PARTIAL,
   INVOICE_STATUS.PAID,
   INVOICE_STATUS.PUBLISHED,
 ] as const;
@@ -30,7 +29,6 @@ export const OUTSTANDING_INVOICE_STATUSES = UNPAID_INVOICE_STATUSES;
 const INVOICE_STATUS_NAMES = {
   [INVOICE_STATUS.DRAFT]: "draft",
   [INVOICE_STATUS.SENT]: "sent",
-  [INVOICE_STATUS.PARTIAL]: "partially_paid",
   [INVOICE_STATUS.PAID]: "paid",
   [INVOICE_STATUS.CANCELLED]: "cancelled",
   [INVOICE_STATUS.PUBLISHED]: "published",
