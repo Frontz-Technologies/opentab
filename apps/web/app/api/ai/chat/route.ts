@@ -10,7 +10,7 @@ import { getAiSettingsSecret, isAiChatEnabled } from "@/lib/ai/settings";
 import { dropUnknownToolParts, isFeatureEnabled } from "@/lib/ai";
 import { AI_STREAM_FAILURE_TEXT } from "@/lib/ai-shared";
 import { chatProviderOptions, createChatModel } from "@/lib/ai/provider";
-import { chatRateLimit } from "@/lib/rate-limit";
+import { chatRateLimit, type RateLimitResult } from "@/lib/rate-limit";
 import { getSystemPrompt } from "@/lib/ai/system-prompt";
 import { createTools } from "@/lib/ai/tools";
 import { describeError, prepareTurn, saveOnEnd } from "@/lib/ai-threads";
@@ -45,6 +45,18 @@ async function readBody(req: Request): Promise<unknown> {
   }
 }
 
+function rateLimitRefusal(
+  limit: Extract<RateLimitResult, { ok: false }>,
+  orgId: string,
+): Response {
+  const headers = { "retry-after": String(limit.retryAfterSec) };
+  if (limit.unavailable) {
+    return new Response("Try again later", { status: 503, headers });
+  }
+  log.warn("AI rate limit exceeded", { orgId });
+  return new Response("AI rate limit exceeded", { status: 429, headers });
+}
+
 export async function POST(req: Request): Promise<Response> {
   if (!isFeatureEnabled("chat")) {
     return new Response("Not Found", { status: 404 });
@@ -71,19 +83,7 @@ export async function POST(req: Request): Promise<Response> {
   }
 
   const rateLimit = await chatRateLimit.consume(orgId);
-  if (!rateLimit.ok) {
-    if (rateLimit.unavailable) {
-      return new Response("Try again later", {
-        status: 503,
-        headers: { "retry-after": String(rateLimit.retryAfterSec) },
-      });
-    }
-    log.warn("AI rate limit exceeded", { orgId });
-    return new Response("AI rate limit exceeded", {
-      status: 429,
-      headers: { "retry-after": String(rateLimit.retryAfterSec) },
-    });
-  }
+  if (!rateLimit.ok) return rateLimitRefusal(rateLimit, orgId);
 
   log.info("AI chat request", {
     orgId,
