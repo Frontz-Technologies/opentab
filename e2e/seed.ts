@@ -624,7 +624,8 @@ export async function setTestOrgCountry(
   countryCode: string,
 ): Promise<void> {
   const { orgId } = await getTestOrg(email);
-  await getSql`UPDATE organisation SET country_code = ${countryCode} WHERE id = ${orgId}`;
+  const sql = getSql();
+  await sql`UPDATE organisation SET country_code = ${countryCode} WHERE id = ${orgId}`;
 }
 
 /**
