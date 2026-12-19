@@ -110,6 +110,19 @@ describe("upsertUserPreferences", () => {
     expect((await rows())[0]!.density).toBe("compact");
   });
 
+  it("returns the forbidden result and saves nothing for a role without self.manage", async () => {
+    getSessionMock.mockResolvedValue({
+      user: { id: ME },
+      org: { id: "o1" },
+      role: "nobody",
+    });
+    expect(await upsertUserPreferences({ theme: "light" })).toEqual({
+      success: false,
+      error: "forbidden",
+    });
+    expect(await rows()).toHaveLength(0);
+  });
+
   it("refuses a value of the wrong type and saves nothing", async () => {
     await expect(upsertFromClient({ theme: 123 })).rejects.toThrow();
     await expect(

@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
+import { isForbidden } from "@/components/forms/is-forbidden";
 import { SettingsSection } from "@/components/settings/settings-section";
 import { FormCheckbox } from "@/components/ui/form-checkbox";
 import {
@@ -46,7 +47,12 @@ export function GeneralForm({ initialData }: GeneralFormProps) {
     e.preventDefault();
     const formData = new FormData(e.currentTarget);
     startTransition(async () => {
-      await updateGeneralSettings(formData);
+      const result = await updateGeneralSettings(formData);
+      if (isForbidden(result)) {
+        setToast(tCommon("noPermission"));
+        setTimeout(() => setToast(null), 4000);
+        return;
+      }
       setToast(t("saved"));
       setTimeout(() => setToast(null), 4000);
     });

@@ -2,18 +2,15 @@
 
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
-import {
-  authorize,
-  FORBIDDEN,
-  ForbiddenError,
-  authorizeSession,
-} from "@/lib/permissions";
+import { authorize, FORBIDDEN, authorizeSession } from "@/lib/permissions";
 import { auth } from "@/lib/auth-server";
 import { resetDemoOrg } from "@/lib/demo/ensure";
 import { isDemoModeEnabled } from "@/lib/demo/ensure";
 
 export async function updateProfile(formData: FormData) {
-  if (!(await authorize("self.manage"))) throw new ForbiddenError();
+  if (!(await authorize("self.manage"))) {
+    return { success: false as const, error: FORBIDDEN };
+  }
 
   const name = formData.get("name") as string;
   if (!name?.trim()) throw new Error("Name is required");
@@ -24,7 +21,7 @@ export async function updateProfile(formData: FormData) {
   });
 
   revalidatePath("/settings/account");
-  return { success: true };
+  return { success: true as const };
 }
 
 // Resets the org's business data to the demo baseline. Requires

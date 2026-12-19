@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { authorize, ForbiddenError, authorizeSession } from "@/lib/permissions";
+import { authorize, FORBIDDEN, authorizeSession } from "@/lib/permissions";
 import { organisations } from "@opentab/db";
 import { eq } from "drizzle-orm";
 import { detectCountryFromTaxId } from "@/lib/utils";
@@ -43,7 +43,7 @@ const VAT_STATUS_TO_REGISTERED = {
 
 export async function updateCompanySettings(formData: FormData) {
   const session = await authorizeSession("settings.manage");
-  if (!session) throw new ForbiddenError();
+  if (!session) return { success: false as const, error: FORBIDDEN };
 
   const parsed = companySettingsSchema.safeParse({
     name: formData.get("name"),
@@ -151,7 +151,7 @@ export async function updateOrgTaxSettings(
   settings: z.infer<typeof taxSettingsSchema>,
 ) {
   const principal = await authorize("settings.manage");
-  if (!principal) throw new ForbiddenError();
+  if (!principal) return { success: false as const, error: FORBIDDEN };
 
   const parsed = taxSettingsSchema.safeParse(settings);
   if (!parsed.success) {

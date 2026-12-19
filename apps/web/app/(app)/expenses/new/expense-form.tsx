@@ -96,9 +96,7 @@ const isFileError = (code: unknown): code is FileErrorCode =>
 function formatExpenseError(
   error: FieldErrors | string | undefined,
   t: (key: KnownErrorKey | `fileError.${FileErrorCode}`) => string,
-  noPermission: string,
 ): string {
-  if (isForbidden({ error })) return noPermission;
   if (typeof error === "string") {
     return isFileError(error) ? t(`fileError.${error}`) : error;
   }
@@ -247,6 +245,12 @@ export function ExpenseForm({
   const [clearDialogOpen, setClearDialogOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const tCommon = useTranslations("common");
+  /** A refusal is a toast like on every other form; true when it was one. */
+  const refused = (error: unknown) => {
+    if (!isForbidden({ error })) return false;
+    toast.error(tCommon("noPermission"));
+    return true;
+  };
 
   const selectedContact = contacts.find((c) => c.id === contactId);
 
@@ -628,13 +632,9 @@ export function ExpenseForm({
           setIsUploading(false);
           return;
         }
-        setError(
-          formatExpenseError(
-            result.error ?? "Upload failed",
-            t,
-            tCommon("noPermission"),
-          ),
-        );
+        if (!refused(result.error)) {
+          setError(formatExpenseError(result.error ?? "Upload failed", t));
+        }
         setIsUploading(false);
         return;
       }
@@ -843,9 +843,9 @@ export function ExpenseForm({
           setError(null);
           setFound({ view: result.match, form: identity });
         } else {
-          setError(
-            formatExpenseError(result.error, t, tCommon("noPermission")),
-          );
+          if (!refused(result.error)) {
+            setError(formatExpenseError(result.error, t));
+          }
         }
       } catch (err) {
         if (err instanceof Error && /no rate available/i.test(err.message)) {
@@ -903,9 +903,9 @@ export function ExpenseForm({
           submittedRef.current = true;
           router.push(`/expenses/${expenseId}`);
         } else {
-          setAddError(
-            formatExpenseError(result.error, t, tCommon("noPermission")),
-          );
+          if (!refused(result.error)) {
+            setAddError(formatExpenseError(result.error, t));
+          }
         }
       } catch (err) {
         // A server error carries a digest; anything else is a lost answer.

@@ -10,7 +10,6 @@ import { contacts } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { defineCapability, type Capability } from "@/lib/capabilities";
 import {
-  ForbiddenError,
   PERMISSIONS,
   can,
   type Permission,
@@ -187,24 +186,5 @@ describe("R3 on agent and mcp", () => {
       ok: false,
       error: { nextActions: ["create_contact"] },
     });
-  });
-});
-
-describe("one error model", () => {
-  it("maps a stray ForbiddenError to forbidden and writes nothing", async () => {
-    const execute = executorFor(
-      createContactDef({
-        handler: async (ctx) => {
-          await ctx.db
-            .insert(contacts)
-            .values({ orgId: ctx.principal.orgId, displayName: "x" });
-          throw new ForbiddenError();
-        },
-      }),
-    );
-    const before = await contactCount(db);
-    const result = await execute("create_contact", { name: "A" }, ctxFor(db));
-    expect(result).toMatchObject({ ok: false, error: { code: "forbidden" } });
-    expect(await contactCount(db)).toBe(before);
   });
 });

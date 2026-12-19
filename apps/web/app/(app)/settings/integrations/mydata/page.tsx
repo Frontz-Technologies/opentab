@@ -68,10 +68,12 @@ export default async function MyDataIntegrationPage() {
             />
           </div>
         )}
-        <MyDataSettingsForm
-          credentials={credentials}
-          savedStartDate={status.startDate}
-        />
+        {canManage && (
+          <MyDataSettingsForm
+            credentials={credentials}
+            savedStartDate={status.startDate}
+          />
+        )}
       </main>
     </>
   );

@@ -150,7 +150,7 @@ describe("company settings: tax profile", () => {
     as(orgA, "member");
     await expect(
       updateCompanySettings(form({ entityType: "ae" })),
-    ).rejects.toThrow("Forbidden");
+    ).resolves.toMatchObject({ error: "forbidden" });
     getSessionMock.mockResolvedValue(null);
     await expect(
       updateCompanySettings(form({ entityType: "ae" })),

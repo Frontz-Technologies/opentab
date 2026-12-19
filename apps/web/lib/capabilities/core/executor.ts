@@ -2,7 +2,7 @@ import { TransactionRollbackError } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { commandScope } from "@/lib/db-scope";
 import { createLogger } from "@/lib/logging";
-import { can, ForbiddenError } from "@/lib/permissions";
+import { can } from "@/lib/permissions";
 import type { Capability } from "./define";
 import type { ExecutionContext, HandlerContext } from "./context";
 import {
@@ -91,7 +91,6 @@ function errorResult(
   if (e instanceof CapabilityError) {
     return fail(cleanNextActions(registry, toErrorDto(e), ctx.channel), where);
   }
-  if (e instanceof ForbiddenError) return forbidden(where);
   // Database errors carry SQL and the org id, and the model reads this
   // text: the result is generic, the log has the name, and outside
   // production the message, so a guard violation is findable.
