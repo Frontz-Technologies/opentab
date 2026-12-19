@@ -191,7 +191,8 @@ async function hasOpenFlag(
 
 /**
  * Whether an UNMATCHED row is meant to stay that way: a credit note (unless
- * `buildsCreditNotes`), an open flag, or no real exchange rate.
+ * `buildsCreditNotes`), an open flag, or no real exchange rate. The sync repair
+ * leaves these rows alone.
  */
 export async function isLegitimatelyUnmatched(
   orgId: string,
@@ -236,7 +237,7 @@ export async function isLegitimatelyUnmatched(
  *
  * Ingests of one organisation take turns (`withOrgLock`), so two sources cannot
  * both draft an expense for one document. The record is validated before the
- * wait. A lock timeout throws `OrgLockTimeoutError` before anything is stored.
+ * wait. Never issues or submits an invoice. A lock timeout throws `OrgLockTimeoutError` before anything is stored.
  */
 export async function ingestSourceRecord(
   orgId: string,
@@ -277,8 +278,8 @@ async function ingestLocked(
 }
 
 /**
- * Matches a stored row against what the user already has (link or flag), then
- * drafts. The caller holds the organisation's lock.
+ * Matches a stored row (with its amount and date) against what the user has
+ * (link or flag), then drafts. The caller holds the organisation's lock.
  */
 export async function settleStoredRow(
   orgId: string,
