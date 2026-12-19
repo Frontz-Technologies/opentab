@@ -185,6 +185,9 @@ importers:
       qrcode:
         specifier: ^1.5.4
         version: 1.5.4
+      rate-limiter-flexible:
+        specifier: ^11.8.0
+        version: 11.8.0
       react:
         specifier: ^19.3.1
         version: 19.3.1
@@ -6481,6 +6484,9 @@ packages:
   range-parser@1.2.1:
     resolution: {integrity: sha512-Hrgsx+orqoygnmhFbKaHE6c296J+HTAQXoxEF6gNupROmmGJRoyzfG3ccAveqCBrwr/2yxQ5BVd/GTl5agOwSg==}
     engines: {node: '>= 0.6'}
+
+  rate-limiter-flexible@11.8.0:
+    resolution: {integrity: sha512-QCPNS1I5ZauF0Aaupbk2N+3z1wekRX2E2azB5lW89cBd7H5I64ylTwBvJMudeyHeBG86xoQZJ5L3c5mRWbRarw==}
 
   raw-body@3.0.2:
     resolution: {integrity: sha512-K5zQjDllxWkf7Z5xJdV0/B0WTNqx6vxG70zJE4N0kBs4LovmEYWJzQGxC9bS9RAKu3bgM40lrd5zoLJ12MQ5BA==}
@@ -13893,6 +13899,8 @@ snapshots:
   quick-format-unescaped@4.0.4: {}
 
   range-parser@1.2.1: {}
+
+  rate-limiter-flexible@11.8.0: {}
 
   raw-body@3.0.2:
     dependencies:

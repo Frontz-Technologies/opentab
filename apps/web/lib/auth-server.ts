@@ -7,6 +7,7 @@ import { db } from "./db";
 import { deriveTrustedOrigins } from "./auth-trusted-origins";
 import { createLogger } from "./logging/logger";
 import { mcpAuthOptions } from "./mcp";
+import { createAuthRateLimitStorage } from "./rate-limit";
 
 const log = createLogger("auth");
 
@@ -68,6 +69,8 @@ export const auth = betterAuth({
       trustedProxies,
     },
   },
+  // Shared across instances. When Redis is down sign-in is refused (429).
+  rateLimit: { customStorage: createAuthRateLimitStorage() },
   database: drizzleAdapter(db, {
     provider: "pg",
     schema,

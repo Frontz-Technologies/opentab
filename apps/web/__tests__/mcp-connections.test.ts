@@ -23,6 +23,7 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 import { createMcpPost, listConnections, revokeConnection } from "@/lib/mcp";
 import { disconnectApp } from "@/app/(app)/settings/integrations/connected-apps/actions";
+import { fakeRateLimit } from "./helpers/fake-rate-limit";
 import {
   setupMcpAuth,
   signUp,
@@ -50,7 +51,12 @@ describe("MCP connected apps", () => {
     h = await setupMcpAuth();
     db = h.db as unknown as Db;
     dbHolder.current = db;
-    post = createMcpPost({ auth: h.auth as never, config: h.config, db });
+    post = createMcpPost({
+      auth: h.auth as never,
+      config: h.config,
+      db,
+      rateLimit: fakeRateLimit(1000),
+    });
     a = await signUp(h, "a@example.test");
     b = await signUp(h, "b@example.test", "accountant");
     member = await signUp(h, "m@example.test", "member");

@@ -10,7 +10,7 @@ import { getAiSettingsSecret, isAiChatEnabled } from "@/lib/ai/settings";
 import { dropUnknownToolParts, isFeatureEnabled } from "@/lib/ai";
 import { AI_STREAM_FAILURE_TEXT } from "@/lib/ai-shared";
 import { chatProviderOptions, createChatModel } from "@/lib/ai/provider";
-import { aiRateLimiter } from "@/lib/ai/rate-limiter";
+import { chatRateLimit } from "@/lib/rate-limit";
 import { getSystemPrompt } from "@/lib/ai/system-prompt";
 import { createTools } from "@/lib/ai/tools";
 import { describeError, prepareTurn, saveOnEnd } from "@/lib/ai-threads";
@@ -70,13 +70,19 @@ export async function POST(req: Request): Promise<Response> {
     return new Response("AI not configured", { status: 400 });
   }
 
-  const rateLimit = aiRateLimiter.check(orgId);
-  if (!rateLimit.allowed) {
-    log.warn("AI rate limit exceeded", {
-      orgId,
-      remaining: rateLimit.remaining,
+  const rateLimit = await chatRateLimit.consume(orgId);
+  if (!rateLimit.ok) {
+    if (rateLimit.unavailable) {
+      return new Response("Try again later", {
+        status: 503,
+        headers: { "retry-after": String(rateLimit.retryAfterSec) },
+      });
+    }
+    log.warn("AI rate limit exceeded", { orgId });
+    return new Response("AI rate limit exceeded", {
+      status: 429,
+      headers: { "retry-after": String(rateLimit.retryAfterSec) },
     });
-    return new Response("AI rate limit exceeded", { status: 429 });
   }
 
   log.info("AI chat request", {
