@@ -88,15 +88,34 @@ function walk(dir: string): string[] {
   return out;
 }
 
-const USE_SERVER =
-  /^(?:\s*(?:\/\/[^\n]*|\/\*[\s\S]*?\*\/)\s*)*["']use server["']/;
+/** True when the first statement is a "use server" directive (comments before it are skipped). */
+function startsWithUseServer(source: string): boolean {
+  let i = 0;
+  for (;;) {
+    while (i < source.length && /\s/.test(source[i]!)) i++;
+    if (source.startsWith("//", i)) {
+      const end = source.indexOf("\n", i);
+      if (end === -1) return false;
+      i = end + 1;
+    } else if (source.startsWith("/*", i)) {
+      const end = source.indexOf("*/", i + 2);
+      if (end === -1) return false;
+      i = end + 2;
+    } else {
+      break;
+    }
+  }
+  return (
+    source.startsWith('"use server"', i) || source.startsWith("'use server'", i)
+  );
+}
 
 function actionFiles(): string[] {
   return [
     ...walk(path.join(WEB_ROOT, "app")),
     ...walk(path.join(WEB_ROOT, "lib")),
   ]
-    .filter((f) => USE_SERVER.test(fs.readFileSync(f, "utf8")))
+    .filter((f) => startsWithUseServer(fs.readFileSync(f, "utf8")))
     .map((f) => path.relative(WEB_ROOT, f).split(path.sep).join("/"))
     .sort();
 }
