@@ -1,4 +1,5 @@
-import type { Kind } from "./kinds";
+import { DIRECTION, type Kind } from "./kinds";
+import { Money } from "./money";
 
 export type DocState = {
   kind: Kind;
@@ -27,13 +28,8 @@ export const KIND_STATUSES: Record<Kind, readonly string[]> = {
   supplier_credit: ["booked", "void"],
 };
 
-// Money is decimal strings: compare by digits, never via Number().
-const isZero = (s: string): boolean => !/[1-9]/.test(s);
-const isPositive = (s: string): boolean =>
-  !s.startsWith("-") && /[1-9]/.test(s);
-
-const noPayments = (d: DocState): boolean => isZero(d.paidTotal);
-const hasOpenBalance = (d: DocState): boolean => isPositive(d.openBalance);
+const noPayments = (d: DocState): boolean => new Money(d.paidTotal).isZero();
+const hasOpenBalance = (d: DocState): boolean => new Money(d.openBalance).gt(0);
 
 const saleDraftEntries: readonly ActionEntry[] = [
   { action: "update", from: ["draft"], to: null },
@@ -117,6 +113,10 @@ export const ACTIONS: Record<Kind, readonly ActionEntry[]> = {
   ],
 };
 
+// Purchase documents are always external; only sale documents are restricted.
+const isExternalSale = (d: DocState): boolean =>
+  d.issuer === "external" && DIRECTION[d.kind] === "sale";
+
 const EXTERNAL_ACTIONS: readonly string[] = ["record_payment", "void"];
 
 export function allowedActions(d: DocState): string[] {
@@ -126,7 +126,7 @@ export function allowedActions(d: DocState): string[] {
       (e) =>
         e.from.includes(d.status) &&
         (e.when === undefined || e.when(d)) &&
-        (d.issuer === "opentab" || EXTERNAL_ACTIONS.includes(e.action)),
+        (!isExternalSale(d) || EXTERNAL_ACTIONS.includes(e.action)),
     )
     .map((e) => e.action);
 }

@@ -27,7 +27,7 @@ export function unitCodeFor(word: string | null): UnitCode | null {
   return UNIT_LOOKUP[word];
 }
 
-// Goods/service split for myDATA: hour, day and service units are services.
+// Goods/service split: hour, day and service units are services.
 export function isServiceUnit(code: UnitCode | null): boolean {
   return code === "HUR" || code === "DAY" || code === "E48";
 }

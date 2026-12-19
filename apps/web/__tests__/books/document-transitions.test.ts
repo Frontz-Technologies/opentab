@@ -49,10 +49,23 @@ describe("allowedActions", () => {
     });
   });
 
-  it("invoice issued fully paid -> send only", () => {
-    expect(
-      allowedActions(doc({ status: "issued", paidTotal: "124.00" })),
-    ).toEqual(["send"]);
+  it("invoice issued fully paid -> send only; void names void_payment", () => {
+    const d = doc({ status: "issued", paidTotal: "124.00" });
+    expect(allowedActions(d)).toEqual(["send"]);
+    expect(resolveAction(d, "record_payment")).toEqual({
+      ok: false,
+      allowed: ["send"],
+    });
+    expect(resolveAction(d, "void")).toEqual({
+      ok: false,
+      allowed: ["send", "void_payment"],
+    });
+  });
+
+  it("rejects a money value that is not a number", () => {
+    expect(() =>
+      allowedActions(doc({ status: "issued", paidTotal: "abc" })),
+    ).toThrow();
   });
 
   it("invoice issued zero-total -> send, void", () => {
@@ -103,18 +116,27 @@ describe("allowedActions", () => {
   it("bill booked with open balance -> update, record_payment, void", () => {
     expect(
       allowedActions(
-        doc({ kind: "bill", status: "booked", openBalance: "10.00" }),
+        doc({
+          kind: "bill",
+          status: "booked",
+          issuer: "external",
+          openBalance: "10.00",
+        }),
       ),
     ).toEqual(["update", "record_payment", "void"]);
   });
 
   it("bill void -> no actions", () => {
-    expect(allowedActions(doc({ kind: "bill", status: "void" }))).toEqual([]);
+    expect(
+      allowedActions(doc({ kind: "bill", status: "void", issuer: "external" })),
+    ).toEqual([]);
   });
 
   it("supplier_credit booked -> update, void", () => {
     expect(
-      allowedActions(doc({ kind: "supplier_credit", status: "booked" })),
+      allowedActions(
+        doc({ kind: "supplier_credit", status: "booked", issuer: "external" }),
+      ),
     ).toEqual(["update", "void"]);
   });
 
