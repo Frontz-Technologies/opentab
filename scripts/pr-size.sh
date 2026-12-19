@@ -15,7 +15,7 @@ skip='(^|/)__tests__/|(^|/)__fixtures__/|(^|/)fixtures?/|[.](test|spec)[.][^/]*$
 range=("$base...HEAD")
 if [ "$(git merge-base --all "$base" HEAD | wc -l)" -gt 1 ]; then
   merged=$(git merge-tree --write-tree "$base" HEAD | head -n 1) || true
-  range=("$base" "$merged")
+  [ -z "$merged" ] || range=("$base" "$merged")
 fi
 
 # -M makes a pure rename count 0 and a rename with edits count only the edits.
