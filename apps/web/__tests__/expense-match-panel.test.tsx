@@ -110,6 +110,23 @@ describe("ExpenseMatchPanel", () => {
     expect(props.onSeparate).toHaveBeenCalledTimes(1);
   });
 
+  it("says why a file was refused, next to the buttons", () => {
+    renderPanel({ match: one, hasFile: true, error: "That file is used." });
+    expect(screen.getByText("That file is used.")).toBeTruthy();
+  });
+
+  it("for a receipt just read: tells nothing is filled in yet and offers to use it as new", () => {
+    const props = renderPanel({ mode: "upload", hasFile: true, match: one });
+    expect(
+      screen.getByText("Nothing from your receipt is filled in yet."),
+    ).toBeTruthy();
+    expect(screen.queryByText("Save as separate expense")).toBeNull();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Use it as a new expense" }),
+    );
+    expect(props.onSeparate).toHaveBeenCalledTimes(1);
+  });
+
   it("disables the buttons while busy", () => {
     renderPanel({ busy: true });
     for (const b of screen.getAllByRole("button")) {

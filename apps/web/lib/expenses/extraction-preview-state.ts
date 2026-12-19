@@ -4,6 +4,7 @@ export interface CurrentFormState {
   contactId: string;
   supplierName: string;
   supplierVat: string;
+  supplierInvoiceNumber: string;
   expenseDate: string;
   currencyCode: string;
   description: string;
@@ -14,6 +15,7 @@ export interface CurrentFormState {
 export interface ExtractedData {
   vendorName: string | null;
   vendorVat: string | null;
+  documentNumber: string | null;
   date: string | null;
   currency: string | null;
   description: string | null;
@@ -26,6 +28,7 @@ export type PreviewableFieldName =
   | "contactId"
   | "supplierName"
   | "supplierVat"
+  | "supplierInvoiceNumber"
   | "expenseDate"
   | "currencyCode"
   | "description"
@@ -35,6 +38,7 @@ export type Snapshot = Partial<{
   contactId: string;
   supplierName: string;
   supplierVat: string;
+  supplierInvoiceNumber: string;
   expenseDate: string;
   currencyCode: string;
   description: string;
@@ -75,6 +79,22 @@ function canFillCurrency(
   return state.currencyCode === defaultCurrency && !userSet.currency;
 }
 
+/** The receipt's number fills an empty field; a number the user typed is never replaced. */
+function previewNumber(
+  state: CurrentFormState,
+  data: ExtractedData,
+  out: {
+    next: CurrentFormState;
+    previewFields: Set<PreviewableFieldName>;
+    snapshot: Snapshot;
+  },
+) {
+  if (!data.documentNumber || state.supplierInvoiceNumber) return;
+  out.snapshot.supplierInvoiceNumber = state.supplierInvoiceNumber;
+  out.next.supplierInvoiceNumber = data.documentNumber;
+  out.previewFields.add("supplierInvoiceNumber");
+}
+
 export function acceptExtractionPreview(input: AcceptInput): AcceptOutput {
   const { state, defaultCurrency, supplierMatch, data, builtItems } = input;
   const userSet = input.userSet ?? {};
@@ -107,6 +127,8 @@ export function acceptExtractionPreview(input: AcceptInput): AcceptOutput {
       }
     }
   }
+
+  previewNumber(state, data, { next, previewFields, snapshot });
 
   if (data.date && canFillDate(state, userSet)) {
     snapshot.expenseDate = state.expenseDate;
@@ -165,6 +187,11 @@ export function discardPreview(input: DiscardInput): DiscardOutput {
       next.supplierName = snapshot.supplierName;
     } else if (name === "supplierVat" && snapshot.supplierVat !== undefined) {
       next.supplierVat = snapshot.supplierVat;
+    } else if (
+      name === "supplierInvoiceNumber" &&
+      snapshot.supplierInvoiceNumber !== undefined
+    ) {
+      next.supplierInvoiceNumber = snapshot.supplierInvoiceNumber;
     } else if (name === "expenseDate" && snapshot.expenseDate !== undefined) {
       next.expenseDate = snapshot.expenseDate;
     } else if (name === "currencyCode" && snapshot.currencyCode !== undefined) {

@@ -15,6 +15,7 @@ const { uploadMock } = vi.hoisted(() => ({ uploadMock: vi.fn() }));
 vi.mock("@/app/(app)/expenses/actions", () => ({
   createExpense: vi.fn(),
   uploadAndExtractReceipt: uploadMock,
+  checkReceiptMatch: vi.fn().mockResolvedValue({ success: true, match: null }),
   cleanupTempAttachment: vi.fn(),
   lookupVat: vi.fn(),
   findContactByVat: vi.fn(),

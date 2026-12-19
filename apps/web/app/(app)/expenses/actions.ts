@@ -173,6 +173,7 @@ import { lockExpense } from "@/lib/expenses";
 import { enqueueInTx } from "@/lib/jobs";
 import { createLogger } from "@/lib/logging";
 import { runUpdateExpense } from "./update-expense";
+import { runCheckReceiptMatch, type ReceiptForm } from "./check-receipt-match";
 import { isOrgTempKey } from "@/lib/storage";
 
 const log = createLogger("expenses");
@@ -484,6 +485,8 @@ export interface UploadedFileInfo {
 export type ReceiptExtractedData = {
   vendorName: string | null;
   vendorVat: string | null;
+  /** The invoice or receipt number as printed. */
+  documentNumber: string | null;
   date: string | null;
   totalAmount: string | null;
   currency: string | null;
@@ -668,6 +671,7 @@ export async function uploadAndExtractReceipt(
         extractedData = {
           vendorName: raw.vendorName,
           vendorVat: raw.vendorVat,
+          documentNumber: raw.documentNumber,
           date: raw.date,
           totalAmount: raw.totalAmount,
           currency: raw.currency,
@@ -714,6 +718,16 @@ export async function uploadAndExtractReceipt(
   });
 
   return { success: true, fileInfo, extractedData, supplierMatch };
+}
+
+/**
+ * After a receipt is read and before the form is filled: the panel for a
+ * document the user has already, or `null`. Read only; the save checks again.
+ */
+export async function checkReceiptMatch(fields: ReceiptForm) {
+  const session = await getWriterSession();
+  if (!session) return { success: false as const, error: "forbidden" as const };
+  return runCheckReceiptMatch(session, fields);
 }
 
 export async function cleanupTempAttachment(filePath: string) {
