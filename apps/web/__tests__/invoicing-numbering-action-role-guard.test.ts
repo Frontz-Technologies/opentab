@@ -53,26 +53,26 @@ describe("updateInvoiceNumbering role guard", () => {
     expect(dbSpy).not.toHaveBeenCalled();
   });
 
-  it("throws Forbidden for member sessions", async () => {
+  it("returns forbidden for member sessions", async () => {
     getSessionMock.mockResolvedValue({
       org: { id: "org-1" },
       user: { id: "user-1" },
       role: "member",
     });
-    await expect(updateInvoiceNumbering(makeFormData())).rejects.toThrow(
-      /Forbidden/,
+    await expect(updateInvoiceNumbering(makeFormData())).resolves.toMatchObject(
+      { error: "forbidden" },
     );
     expect(dbSpy).not.toHaveBeenCalled();
   });
 
-  it("throws Forbidden for accountant sessions", async () => {
+  it("returns forbidden for accountant sessions", async () => {
     getSessionMock.mockResolvedValue({
       org: { id: "org-1" },
       user: { id: "user-1" },
       role: "accountant",
     });
-    await expect(updateInvoiceNumbering(makeFormData())).rejects.toThrow(
-      /Forbidden/,
+    await expect(updateInvoiceNumbering(makeFormData())).resolves.toMatchObject(
+      { error: "forbidden" },
     );
     expect(dbSpy).not.toHaveBeenCalled();
   });

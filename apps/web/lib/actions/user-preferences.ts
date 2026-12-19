@@ -8,6 +8,7 @@ import {
   type UpdateUserPreferencesInput,
 } from "@/lib/entities";
 import { getSession } from "@/lib/session";
+import { authorize, FORBIDDEN } from "@/lib/permissions";
 
 export async function getUserPreferences() {
   const session = await getSession();
@@ -22,28 +23,28 @@ export async function getUserPreferences() {
 }
 
 export async function upsertUserPreferences(input: UpdateUserPreferencesInput) {
-  const session = await getSession();
-  if (!session) throw new Error("Not authenticated");
+  const principal = await authorize("self.manage");
+  if (!principal) return { success: false as const, error: FORBIDDEN };
 
   const data = updateUserPreferencesSchema.parse(input);
 
   const [existing] = await db
     .select()
     .from(userPreferences)
-    .where(eq(userPreferences.userId, session.user.id));
+    .where(eq(userPreferences.userId, principal.userId));
 
   if (existing) {
     const [updated] = await db
       .update(userPreferences)
       .set({ ...data, updatedAt: new Date() })
-      .where(eq(userPreferences.userId, session.user.id))
+      .where(eq(userPreferences.userId, principal.userId))
       .returning();
-    return updated;
+    return { success: true as const, preferences: updated };
   }
 
   const [created] = await db
     .insert(userPreferences)
-    .values({ ...data, userId: session.user.id })
+    .values({ ...data, userId: principal.userId })
     .returning();
-  return created;
+  return { success: true as const, preferences: created };
 }

@@ -19,10 +19,11 @@ export const MAILBOX_ERROR_CODES = [
   "handler_failed",
   "concurrent_run",
   "unknown",
-  "forbidden",
 ] as const;
 
-export type MailboxActionCode = (typeof MAILBOX_ERROR_CODES)[number];
+/** A refused role is shown with `common.noPermission`, so it has no message key. */
+export type MailboxActionCode =
+  (typeof MAILBOX_ERROR_CODES)[number] | "forbidden";
 
 const KNOWN = new Set<string>(MAILBOX_ERROR_CODES);
 

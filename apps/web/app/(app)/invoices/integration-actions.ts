@@ -1,15 +1,15 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getSession } from "@/lib/session";
+import { authorize, FORBIDDEN, authorizeSession } from "@/lib/permissions";
 import {
   submitInvoiceThroughPlugins,
   cancelInvoiceOnPlugins,
 } from "@/lib/country/submit-invoice";
 
 export async function retryIntegrationSubmission(invoiceId: string) {
-  const session = await getSession();
-  if (!session) throw new Error("Unauthorized");
+  const session = await authorizeSession("books.write");
+  if (!session) return { success: false as const, error: FORBIDDEN };
 
   const results = await submitInvoiceThroughPlugins(invoiceId, {
     id: session.org.id,
@@ -32,8 +32,8 @@ export async function retryIntegrationSubmission(invoiceId: string) {
 }
 
 export async function cancelIntegrationSubmission(invoiceId: string) {
-  const session = await getSession();
-  if (!session) throw new Error("Unauthorized");
+  const session = await authorizeSession("books.write");
+  if (!session) return { success: false as const, error: FORBIDDEN };
 
   const results = await cancelInvoiceOnPlugins(invoiceId, {
     id: session.org.id,

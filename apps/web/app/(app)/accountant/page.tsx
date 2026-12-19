@@ -1,3 +1,4 @@
+import { can } from "@/lib/permissions";
 import { getTranslations } from "next-intl/server";
 import { PageHeader } from "@/components/layout/page-header";
 import { SyncStatusNotice } from "@/components/sync-status-notice";
@@ -51,7 +52,7 @@ export default async function AccountantPage({
       getScorecard(session.org.id, today),
       listPackages(session.org.id, period),
       listLiveShares(session.org.id, period),
-      session.role === "owner" || session.role === "admin"
+      can(session.role, "settings.manage")
         ? getMailboxAccountView(session.org.id)
         : null,
       getUserFormatPrefs(session),
@@ -95,7 +96,7 @@ export default async function AccountantPage({
           packages={packages}
           liveShares={liveShares}
           format={format}
-          canShare={session.role === "owner" || session.role === "admin"}
+          canShare={can(session.role, "settings.manage")}
         />
         <AutoRefresh active={building} />
       </main>

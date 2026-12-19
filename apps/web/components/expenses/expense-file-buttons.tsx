@@ -16,7 +16,9 @@ import {
 /** The one place that turns an action error code into translated text. */
 function useFileErrorText() {
   const t = useTranslations("expenses");
-  return (code: ExpenseFileError) => t(`fileError.${code}`);
+  const tCommon = useTranslations("common");
+  return (code: ExpenseFileError) =>
+    code === "forbidden" ? tCommon("noPermission") : t(`fileError.${code}`);
 }
 
 /** Picks a file and attaches it to the expense. Used on the detail page and the to-do rows. */

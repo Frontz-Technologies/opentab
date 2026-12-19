@@ -77,7 +77,7 @@ apps/web/
 │   ├── invoicing/      # Calculations, numbering, PDF, email
 │   ├── reports/        # Aggregation queries, cache, tax, insights, export
 │   ├── ...             # Auth, DB, session, utils
-│   └── (strict modules) # Newer features: logging, security, sentry, storage, fx, net-safety, ai-threads, tool-catalogue, documents, accountant-package, mailbox, mcp, document-fetch, dashboard-widgets, sequences (`STRICT_LIB_MODULES`, `apps/web/eslint.config.mjs`)
+│   └── (strict modules) # Newer features: logging, security, sentry, storage, fx, net-safety, ai-threads, tool-catalogue, documents, accountant-package, mailbox, mcp, document-fetch, dashboard-widgets, sequences, permissions (`STRICT_LIB_MODULES`, `apps/web/eslint.config.mjs`)
 ├── hooks/              # Client-side hooks
 └── messages/           # i18n translation files
 
@@ -122,7 +122,7 @@ e2e/                    # Playwright end-to-end tests (specs, fixtures.ts, helpe
 
 Task playbooks live in `.claude/skills/<name>/SKILL.md` and load automatically by description — invoke by name if one does not trigger. How to write or edit one: `.claude/skills/AGENTS.md`.
 
-Folders may carry their own `AGENTS.md` with local rules, read when you work there: `e2e/`, `apps/web/lib/tool-catalogue/`, `apps/web/__tests__/assistant-eval/`, `apps/web/lib/country/providers/gr/integrations/mydata/`, `apps/web/app/(app)/settings/integrations/`, `apps/web/lib/mailbox/`, `apps/web/__tests__/`, `apps/web/lib/country/providers/`, `.claude/skills/`.
+Folders may carry their own `AGENTS.md` with local rules, read when you work there: `e2e/`, `apps/web/lib/tool-catalogue/`, `apps/web/lib/capabilities/`, `apps/web/__tests__/assistant-eval/`, `apps/web/lib/country/providers/gr/integrations/mydata/`, `apps/web/app/(app)/settings/integrations/`, `apps/web/lib/mailbox/`, `apps/web/__tests__/`, `apps/web/lib/country/providers/`, `.claude/skills/`.
 
 - `running-local-stack` — start/stop/debug the dev stack, DB, worker, env vars. `.claude/skills/running-local-stack/SKILL.md`
 - `checking-changes` — format, lint, typecheck and unit tests before a commit or PR. `.claude/skills/checking-changes/SKILL.md`

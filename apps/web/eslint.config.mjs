@@ -30,6 +30,8 @@ const STRICT_LIB_MODULES = [
   "document-fetch",
   "dashboard-widgets",
   "sequences",
+  "permissions",
+  "capabilities",
   "books",
 ];
 

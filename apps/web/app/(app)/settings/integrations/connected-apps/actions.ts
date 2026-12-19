@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { getSession } from "@/lib/session";
+import { authorize, FORBIDDEN } from "@/lib/permissions";
 import { isMcpEnabled, revokeConnection } from "@/lib/mcp";
 import { createLogger } from "@/lib/logging";
 
@@ -19,14 +19,14 @@ export type DisconnectResult = { ok: true } | { ok: false; error: string };
  */
 export async function disconnectApp(input: unknown): Promise<DisconnectResult> {
   if (!isMcpEnabled()) return { ok: false, error: "notAvailable" };
-  const session = await getSession();
-  // No role check: it only removes the caller's own rows, and a user whose
-  // role changed since they connected must still be able to cut the app off.
-  if (!session) return { ok: false, error: "notAvailable" };
+  // Every role may disconnect: it only removes the caller's own rows, and a
+  // user whose role changed since they connected must still cut the app off.
+  const principal = await authorize("self.manage");
+  if (!principal) return { ok: false, error: FORBIDDEN };
   const parsed = disconnectSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "invalid" };
   try {
-    await revokeConnection(db, session.user.id, parsed.data.clientId);
+    await revokeConnection(db, principal.userId, parsed.data.clientId);
   } catch (e) {
     log.error("disconnect failed", {
       error: e instanceof Error ? e.message : String(e),

@@ -1,3 +1,4 @@
+import { can } from "@/lib/permissions";
 import { getTranslations } from "next-intl/server";
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/layout/page-header";
@@ -69,17 +70,16 @@ export default async function DocumentsPage({
   });
   const orgId = session.org.id;
   // Only an owner or admin can open the mailbox settings and fix it.
-  const mailbox =
-    session.role === "owner" || session.role === "admin"
-      ? await getMailboxAccountView(orgId)
-      : null;
+  const mailbox = can(session.role, "settings.manage")
+    ? await getMailboxAccountView(orgId)
+    : null;
   const numberFormat = await getUserNumberFormat(session.user.id);
   const period = { from: filters.from, to: filters.to };
 
   const exceptions = await listExceptions(orgId, { period });
   let body;
   if (filters.tab === "todo") {
-    const canEdit = session.role !== "accountant";
+    const canEdit = can(session.role, "books.write");
     // A new organisation has no categories until one is first needed.
     if (canEdit) {
       await ensureCategoriesSeeded(orgId, session.org.countryCode);

@@ -276,7 +276,7 @@ describe("updateAiSettings base URL", () => {
       getSessionMock.mockResolvedValue(session(orgAId, role));
       await expect(
         updateAiSettings(input({ baseUrl: "https://new.example.com/v1" })),
-      ).rejects.toThrow("Forbidden");
+      ).resolves.toMatchObject({ error: "forbidden" });
       expect((await readRow(orgAId)).baseUrl).toBe(
         "https://old.example.com/v1",
       );

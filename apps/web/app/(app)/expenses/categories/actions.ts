@@ -1,14 +1,14 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getSession } from "@/lib/session";
+import { authorize, FORBIDDEN } from "@/lib/permissions";
 import { expenseCategories } from "@opentab/db/schema";
 import { eq, and } from "drizzle-orm";
 import { db } from "@/lib/db";
 
 export async function deleteCategory(id: string) {
-  const session = await getSession();
-  if (!session) throw new Error("Unauthorized");
+  const principal = await authorize("books.write");
+  if (!principal) return { success: false as const, error: FORBIDDEN };
 
   // Default categories are the per-group fallback; deleting one would leave a
   // group with zero categories, which the new-expense form cannot recover from.
@@ -18,7 +18,7 @@ export async function deleteCategory(id: string) {
     .where(
       and(
         eq(expenseCategories.id, id),
-        eq(expenseCategories.orgId, session.org.id),
+        eq(expenseCategories.orgId, principal.orgId),
       ),
     )
     .limit(1);
@@ -37,7 +37,7 @@ export async function deleteCategory(id: string) {
     .where(
       and(
         eq(expenseCategories.id, id),
-        eq(expenseCategories.orgId, session.org.id),
+        eq(expenseCategories.orgId, principal.orgId),
       ),
     );
 
@@ -46,8 +46,8 @@ export async function deleteCategory(id: string) {
 }
 
 export async function toggleCategory(id: string) {
-  const session = await getSession();
-  if (!session) throw new Error("Unauthorized");
+  const principal = await authorize("books.write");
+  if (!principal) return { success: false as const, error: FORBIDDEN };
 
   const [cat] = await db
     .select()
@@ -55,7 +55,7 @@ export async function toggleCategory(id: string) {
     .where(
       and(
         eq(expenseCategories.id, id),
-        eq(expenseCategories.orgId, session.org.id),
+        eq(expenseCategories.orgId, principal.orgId),
       ),
     );
 
@@ -67,7 +67,7 @@ export async function toggleCategory(id: string) {
     .where(
       and(
         eq(expenseCategories.id, id),
-        eq(expenseCategories.orgId, session.org.id),
+        eq(expenseCategories.orgId, principal.orgId),
       ),
     );
 

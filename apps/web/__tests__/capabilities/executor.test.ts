@@ -1,0 +1,289 @@
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+vi.mock("@/lib/db", async () =>
+  (await import("../helpers/shared-db-mock")).sharedDbModule(),
+);
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+
+import { z } from "zod";
+import { contacts } from "@opentab/db/schema";
+import type { Db } from "@opentab/db";
+import { CapabilityError, defineCapability } from "@/lib/capabilities";
+import { setSharedDb } from "../helpers/shared-db-mock";
+import {
+  contactCount,
+  createContactDef,
+  ctxFor,
+  executorFor,
+  setupDb,
+} from "../helpers/capability-fixtures";
+
+let db: Db;
+let teardown: () => Promise<void>;
+beforeAll(async () => {
+  ({ db, teardown } = await setupDb());
+  setSharedDb(db);
+});
+afterAll(() => teardown());
+
+describe("input", () => {
+  it("returns field issues for bad input and runs no handler", async () => {
+    const handler = vi.fn();
+    const execute = executorFor(createContactDef({ handler }));
+    const result = await execute("create_contact", { name: "" }, ctxFor(db));
+    expect(result).toMatchObject({
+      ok: false,
+      error: { code: "invalid_input", issues: [{ path: "name" }] },
+    });
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it("treats a missing input as an empty object", async () => {
+    const execute = executorFor(createContactDef());
+    const result = await execute("create_contact", undefined, ctxFor(db));
+    expect(result).toMatchObject({
+      ok: false,
+      error: { code: "invalid_input" },
+    });
+  });
+
+  it("refuses when isAvailable is false", async () => {
+    const execute = executorFor(createContactDef({ isAvailable: () => false }));
+    const result = await execute("create_contact", { name: "A" }, ctxFor(db));
+    expect(result).toMatchObject({ ok: false, error: { code: "unavailable" } });
+  });
+});
+
+describe("errors", () => {
+  it("rolls back a command whose handler throws a CapabilityError", async () => {
+    const execute = executorFor(
+      createContactDef({
+        handler: async (ctx) => {
+          await ctx.db
+            .insert(contacts)
+            .values({ orgId: ctx.principal.orgId, displayName: "x" });
+          throw new CapabilityError("conflict", "Already exists");
+        },
+      }),
+    );
+    const before = await contactCount(db);
+    const result = await execute("create_contact", { name: "A" }, ctxFor(db));
+    expect(result).toEqual({
+      ok: false,
+      error: { code: "conflict", message: "Already exists" },
+    });
+    expect(await contactCount(db)).toBe(before);
+  });
+
+  it("hides the detail of an unexpected error and logs it", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const execute = executorFor(
+      createContactDef({
+        handler: async () => {
+          throw new Error("select * from contacts where org_id = '1111'");
+        },
+      }),
+    );
+    const result = await execute("create_contact", { name: "A" }, ctxFor(db));
+    expect(result).toMatchObject({ ok: false, error: { code: "internal" } });
+    expect(JSON.stringify(result)).not.toContain("select");
+    const line = String(spy.mock.calls[0]?.[0]);
+    expect(line).toContain("capability.internal");
+    spy.mockRestore();
+  });
+
+  it("returns internal when the output breaks its schema", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const execute = executorFor(
+      createContactDef({ handler: async () => ({ id: 5 }) }),
+    );
+    const before = await contactCount(db);
+    const result = await execute("create_contact", { name: "A" }, ctxFor(db));
+    expect(result).toMatchObject({ ok: false, error: { code: "internal" } });
+    expect(await contactCount(db)).toBe(before);
+    spy.mockRestore();
+  });
+});
+
+describe("after commit", () => {
+  it("runs hooks in order after the commit", async () => {
+    const order: string[] = [];
+    const execute = executorFor(
+      createContactDef({
+        handler: async (ctx) => {
+          ctx.afterCommit(() => order.push("a"));
+          ctx.afterCommit(async () => void order.push("b"));
+          return { id: "x" };
+        },
+      }),
+    );
+    const result = await execute("create_contact", { name: "A" }, ctxFor(db));
+    expect(result.ok).toBe(true);
+    expect(order).toEqual(["a", "b"]);
+  });
+
+  it("stops at a hook that throws a CapabilityError and returns it", async () => {
+    const later = vi.fn();
+    const execute = executorFor(
+      createContactDef({
+        handler: async (ctx) => {
+          await ctx.db
+            .insert(contacts)
+            .values({ orgId: ctx.principal.orgId, displayName: "kept" });
+          ctx.afterCommit(() => {
+            throw new CapabilityError("external_failed", "Queue is down");
+          });
+          ctx.afterCommit(later);
+          return { id: "x" };
+        },
+      }),
+    );
+    const before = await contactCount(db);
+    const result = await execute("create_contact", { name: "A" }, ctxFor(db));
+    expect(result).toMatchObject({
+      ok: false,
+      error: { code: "external_failed" },
+    });
+    expect(later).not.toHaveBeenCalled();
+    expect(await contactCount(db)).toBe(before + 1);
+  });
+
+  it("keeps the result when another hook error happens", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const execute = executorFor(
+      createContactDef({
+        handler: async (ctx) => {
+          ctx.afterCommit(() => {
+            throw new Error("boom");
+          });
+          return { id: "x" };
+        },
+      }),
+    );
+    const result = await execute("create_contact", { name: "A" }, ctxFor(db));
+    expect(result).toEqual({ ok: true, data: { id: "x" } });
+    spy.mockRestore();
+  });
+});
+
+describe("output size", () => {
+  const big = (bytes: number) =>
+    defineCapability({
+      name: "get_blob",
+      entity: "contact",
+      operation: "act",
+      action: "blob",
+      target: "entity",
+      effect: "read",
+      title: "t",
+      description: "d",
+      input: z.object({}),
+      output: z.object({ text: z.string() }),
+      risk: "R0",
+      permission: "books.read",
+      surfaces: ["web", "agent", "mcp"],
+      // JSON adds 11 bytes: {"text":""}
+      handler: async () => ({ text: "a".repeat(bytes - 11) }),
+    });
+
+  it("allows 32 KiB for an agent and refuses one byte more", async () => {
+    const ok = await executorFor(big(32 * 1024))(
+      "get_blob",
+      {},
+      ctxFor(db, { channel: "agent" }),
+    );
+    expect(ok.ok).toBe(true);
+    const over = await executorFor(big(32 * 1024 + 1))(
+      "get_blob",
+      {},
+      ctxFor(db, { channel: "agent" }),
+    );
+    expect(over).toMatchObject({
+      ok: false,
+      error: { code: "output_too_large" },
+    });
+  });
+
+  it("does not limit the web channel", async () => {
+    const result = await executorFor(big(32 * 1024 + 1))(
+      "get_blob",
+      {},
+      ctxFor(db),
+    );
+    expect(result.ok).toBe(true);
+  });
+});
+
+describe("failure logging", () => {
+  const cases: [string, () => Promise<unknown>][] = [
+    [
+      "forbidden",
+      () =>
+        executorFor(createContactDef())(
+          "create_contact",
+          { name: "A" },
+          ctxFor(db, { role: "accountant" }),
+        ),
+    ],
+    [
+      "invalid_input",
+      () => executorFor(createContactDef())("create_contact", {}, ctxFor(db)),
+    ],
+    ["invalid_input", () => executorFor()("nope", {}, ctxFor(db))],
+    [
+      "unavailable",
+      () =>
+        executorFor(createContactDef({ surfaces: ["web"] }))(
+          "create_contact",
+          { name: "A" },
+          ctxFor(db, { channel: "agent" }),
+        ),
+    ],
+    [
+      "dry_run_unsupported",
+      () =>
+        executorFor(createContactDef({ dryRun: false }))(
+          "create_contact",
+          { name: "A" },
+          ctxFor(db),
+          { dryRun: true },
+        ),
+    ],
+    [
+      "conflict",
+      () =>
+        executorFor(
+          createContactDef({
+            handler: async () => {
+              throw new CapabilityError("conflict", "Already exists");
+            },
+          }),
+        )("create_contact", { name: "A" }, ctxFor(db)),
+    ],
+    [
+      "internal",
+      () =>
+        executorFor(
+          createContactDef({
+            handler: async () => {
+              throw new Error("boom");
+            },
+          }),
+        )("create_contact", { name: "A" }, ctxFor(db)),
+    ],
+  ];
+
+  it.each(cases)("logs one line for %s", async (code, run) => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const result = await run();
+    expect(result).toMatchObject({ ok: false, error: { code } });
+    const lines = [...warn.mock.calls, ...error.mock.calls].map((c) =>
+      String(c[0]),
+    );
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain(`capability.${code}`);
+    warn.mockRestore();
+    error.mockRestore();
+  });
+});

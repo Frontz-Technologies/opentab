@@ -423,7 +423,9 @@ describe("ai threads store", () => {
       getSessionMock.mockResolvedValue(null);
       expect(await listAiThreads()).toEqual([]);
       expect(await loadAiThread({ id: ID.a1 })).toBeNull();
-      expect(await deleteAiThread({ id: ID.a1 })).toEqual({ ok: false });
+      await expect(deleteAiThread({ id: ID.a1 })).rejects.toThrow(
+        "Unauthorized",
+      );
     });
 
     it("let the owner list, load and delete", async () => {

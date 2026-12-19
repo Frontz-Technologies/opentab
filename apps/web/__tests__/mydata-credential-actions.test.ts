@@ -75,6 +75,7 @@ describe("myDATA credential actions", () => {
   beforeEach(async () => {
     orgId = await seedOrg(dbHolder.current, `cred-actions-${++n}`);
     m.getSession.mockResolvedValue({
+      user: { id: "u1" },
       role: "owner",
       org: { id: orgId, countryCode: "GR" },
     });

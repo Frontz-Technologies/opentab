@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { useTranslations } from "next-intl";
+import { toast } from "sonner";
 import {
   Dialog,
   DialogContent,
@@ -11,6 +12,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { isForbidden } from "@/components/forms/is-forbidden";
 import type { SupplierContactOption } from "./supplier-combobox";
 
 export interface ContactQuickCreatePrefill {
@@ -84,7 +86,8 @@ export function ContactQuickCreateDialog({
       onSaved(out.contact);
       onOpenChange(false);
     } else {
-      setError(out.error ?? "Save failed");
+      if (isForbidden(out)) toast.error(tCommon("noPermission"));
+      else setError(out.error ?? "Save failed");
     }
   }
 

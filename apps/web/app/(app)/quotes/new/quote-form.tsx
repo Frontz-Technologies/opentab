@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import type { Contact, Product } from "@opentab/db/schema";
 import { Button } from "@/components/ui/button";
+import { isForbidden } from "@/components/forms/is-forbidden";
 import { Checkbox } from "@/components/ui/checkbox";
 import { CurrencyCombobox } from "@/components/ui/currency-combobox";
 import type { SupportedCurrencyCode } from "@/lib/currency";
@@ -129,7 +130,8 @@ export function QuoteForm({
         if (result.success) {
           router.push("/quotes");
         } else {
-          setError(JSON.stringify(result.error));
+          if (isForbidden(result)) toast.error(tCommon("noPermission"));
+          else setError(JSON.stringify(result.error));
         }
       } catch (err) {
         if (err instanceof Error && /no rate available/i.test(err.message)) {

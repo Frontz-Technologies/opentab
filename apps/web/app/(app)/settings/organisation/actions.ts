@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getSession } from "@/lib/session";
+import { authorize, FORBIDDEN, authorizeSession } from "@/lib/permissions";
 import { organisations } from "@opentab/db";
 import { eq } from "drizzle-orm";
 import { detectCountryFromTaxId } from "@/lib/utils";
@@ -42,12 +42,8 @@ const VAT_STATUS_TO_REGISTERED = {
 } as const;
 
 export async function updateCompanySettings(formData: FormData) {
-  const session = await getSession();
-  if (!session) throw new Error("Unauthorized");
-
-  if (session.role !== "owner" && session.role !== "admin") {
-    throw new Error("Forbidden");
-  }
+  const session = await authorizeSession("settings.manage");
+  if (!session) return { success: false as const, error: FORBIDDEN };
 
   const parsed = companySettingsSchema.safeParse({
     name: formData.get("name"),
@@ -154,11 +150,8 @@ export async function updateCompanySettings(formData: FormData) {
 export async function updateOrgTaxSettings(
   settings: z.infer<typeof taxSettingsSchema>,
 ) {
-  const session = await getSession();
-  if (!session) throw new Error("Unauthorized");
-  if (session.role !== "owner" && session.role !== "admin") {
-    throw new Error("Forbidden");
-  }
+  const principal = await authorize("settings.manage");
+  if (!principal) return { success: false as const, error: FORBIDDEN };
 
   const parsed = taxSettingsSchema.safeParse(settings);
   if (!parsed.success) {
@@ -171,7 +164,7 @@ export async function updateOrgTaxSettings(
       taxSettings: mergedTaxSettings(parsed.data),
       updatedAt: new Date(),
     })
-    .where(eq(organisations.id, session.org.id));
+    .where(eq(organisations.id, principal.orgId));
 
   revalidatePath("/reports/tax-projection");
   revalidatePath("/settings/organisation");

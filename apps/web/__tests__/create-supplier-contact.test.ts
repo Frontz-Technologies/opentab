@@ -57,6 +57,8 @@ describe("createSupplierContact", () => {
     vi.resetAllMocks();
     eqCalls.length = 0;
     sessionMock.mockResolvedValue({
+      user: { id: "u1" },
+      role: "owner",
       org: { id: "org-1", countryCode: "GR" },
     });
   });

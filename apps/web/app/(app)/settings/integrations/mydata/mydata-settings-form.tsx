@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
+import { isForbidden } from "@/components/forms/is-forbidden";
 import { storedErrorsText } from "@/lib/stored-transport-error";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -49,6 +50,7 @@ export function MyDataSettingsForm({
 }: MyDataSettingsFormProps) {
   const t = useTranslations("integrations.mydata");
   const tCommon = useTranslations("integrations.common");
+  const tPermission = useTranslations("common");
   const tSync = useTranslations("integrations.mydata.sync");
   const tTransport = useTranslations("invoices");
   const [isPending, startTransition] = useTransition();
@@ -78,7 +80,9 @@ export function MyDataSettingsForm({
       // useEffect-based toast before it runs.
       if (result.success) {
         toast.success(t("saveSuccess"));
-      } else if (result.error) {
+      } else if (isForbidden(result)) {
+        toast.error(tPermission("noPermission"));
+      } else if (typeof result.error === "object") {
         setFieldErrors(result.error);
         const summary = Object.values(result.error).flat().join(". ");
         toast.error(summary || t("saveFailed"));
@@ -96,6 +100,8 @@ export function MyDataSettingsForm({
       setTestResult(result);
       if (result.success) {
         toast.success(t("testSuccess"));
+      } else if (isForbidden(raw)) {
+        toast.error(tPermission("noPermission"));
       } else {
         toast.error(
           t("testFailed", { error: result.error ?? "Unknown error" }),
@@ -107,8 +113,9 @@ export function MyDataSettingsForm({
   function handleDelete() {
     setConfirmDelete(false);
     startTransition(async () => {
-      await deleteMyDataCredentials();
-      toast.success(t("deleteSuccess"));
+      const result = await deleteMyDataCredentials();
+      if (isForbidden(result)) toast.error(tPermission("noPermission"));
+      else toast.success(t("deleteSuccess"));
     });
   }
 

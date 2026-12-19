@@ -78,6 +78,7 @@ describe("generic integration actions", () => {
   beforeEach(async () => {
     orgId = await seedOrg(dbHolder.current, `generic-own-page-${++n}`);
     m.getSession.mockResolvedValue({
+      user: { id: "u1" },
       role: "owner",
       org: { id: orgId, countryCode: "GR" },
     });

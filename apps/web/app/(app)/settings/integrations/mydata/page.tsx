@@ -1,3 +1,4 @@
+import { can } from "@/lib/permissions";
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { getSession } from "@/lib/session";
@@ -22,14 +23,16 @@ export default async function MyDataIntegrationPage() {
 
   const t = await getTranslations("integrations.mydata");
   const tInt = await getTranslations("settingsIntegrations");
+  const tCommon = await getTranslations("common");
   const credentials = await getMyDataCredentialsStatus();
   const status = await getMyDataSyncStatus();
-  const canManage = session.role === "owner" || session.role === "admin";
+  const canManage = can(session.role, "settings.manage");
   const today = canManage
     ? todayInZone(new Date(), (await getToolContext(session)).timeZone)
     : "";
 
-  const batches = credentials && canManage ? await getRecentBulkBatches() : [];
+  const recent = credentials && canManage ? await getRecentBulkBatches() : null;
+  const batches = recent?.ok ? recent.batches : [];
 
   return (
     <>
@@ -66,10 +69,20 @@ export default async function MyDataIntegrationPage() {
             />
           </div>
         )}
-        <MyDataSettingsForm
-          credentials={credentials}
-          savedStartDate={status.startDate}
-        />
+        {!canManage && (
+          <p
+            role="status"
+            className="rounded-2xl bg-surface-container-low p-6 text-sm text-on-surface-variant"
+          >
+            {tCommon("noPermission")}
+          </p>
+        )}
+        {canManage && (
+          <MyDataSettingsForm
+            credentials={credentials}
+            savedStartDate={status.startDate}
+          />
+        )}
       </main>
     </>
   );

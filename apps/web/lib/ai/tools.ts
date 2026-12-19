@@ -2,6 +2,7 @@ import type { SessionContext } from "@/lib/session";
 import { createCreateDraftInvoiceTool } from "@/lib/ai/tools/create-draft-invoice";
 import { createCreateDraftExpenseTool } from "@/lib/ai/tools/create-draft-expense";
 import { getCountryProvider } from "@/lib/country";
+import { can } from "@/lib/permissions";
 import type { AiTool } from "@/lib/country/types";
 import {
   catalogueTools,
@@ -26,16 +27,13 @@ function wrapCountryTool(tool: AiTool, orgId: string) {
  * Chat tools: read-only catalogue, draft tools for roles that may write, and
  * country tools. The catalogue comes last so nothing can shadow its names.
  */
-export function createTools(
-  ctx: ToolContext,
-  options: CreateToolsOptions = { role: "owner" },
-) {
+export function createTools(ctx: ToolContext, options: CreateToolsOptions) {
   const orgId = ctx.orgId;
   const drafts = {
     createDraftInvoice: createCreateDraftInvoiceTool(orgId),
     createDraftExpense: createCreateDraftExpenseTool(orgId),
   };
-  const writeTools = options.role === "accountant" ? {} : drafts;
+  const writeTools = can(options.role, "books.write") ? drafts : {};
 
   const provider = getCountryProvider(options.countryCode ?? null);
   const countryTools: Record<string, unknown> = {};
