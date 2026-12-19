@@ -1,5 +1,6 @@
 import type { z } from "zod";
 import type { Db } from "@opentab/db";
+import type { Role } from "@/lib/permissions";
 
 /**
  * Caller identity built server-side from the session or an MCP token; never
@@ -8,7 +9,7 @@ import type { Db } from "@opentab/db";
 export type ToolContext = {
   orgId: string;
   userId: string;
-  role: "owner" | "admin" | "member" | "accountant";
+  role: Role;
   countryCode: string | null;
   locale: string;
   /** The organisation's base currency; every amount is in it. */

@@ -44,8 +44,8 @@ export async function createSupplierContact(input: {
   postalCode?: string;
   taxOffice?: string;
 }) {
-  const session = await getSession();
-  if (!session) throw new Error("Unauthorized");
+  const session = await getWriterSession();
+  if (!session) return { success: false as const, error: FORBIDDEN };
 
   if (!input.supplierName.trim()) {
     return { success: false as const, error: "Name is required" };
@@ -113,6 +113,7 @@ export async function createSupplierContact(input: {
   };
 }
 import { getSession } from "@/lib/session";
+import { authorize, FORBIDDEN } from "@/lib/permissions";
 import {
   contacts,
   expenseAttachments,
@@ -174,13 +175,14 @@ import { isOrgTempKey } from "@/lib/storage";
 const log = createLogger("expenses");
 
 /**
- * The session of a user who may change expenses, or null for an accountant
- * (read only). Throws when nobody is signed in.
+ * The session of a user who may change expenses, or null when the role may not
+ * write. Throws when nobody is signed in.
  */
 async function getWriterSession() {
+  if (!(await authorize("books.write"))) return null;
   const session = await getSession();
   if (!session) throw new Error("Unauthorized");
-  return session.role === "accountant" ? null : session;
+  return session;
 }
 
 /**
@@ -716,8 +718,8 @@ export async function checkReceiptMatch(fields: ReceiptForm) {
 }
 
 export async function cleanupTempAttachment(filePath: string) {
-  const session = await getSession();
-  if (!session) throw new Error("Unauthorized");
+  const session = await getWriterSession();
+  if (!session) return { success: false, error: FORBIDDEN };
 
   // Only the caller's own temp files
   if (!isOrgTempKey(session.org.id, filePath)) return { success: false };

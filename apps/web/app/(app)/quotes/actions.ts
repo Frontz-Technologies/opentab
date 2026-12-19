@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getSession } from "@/lib/session";
+import { authorize, FORBIDDEN } from "@/lib/permissions";
 import { todayForSession } from "@/lib/tool-catalogue";
 import {
   quotes,
@@ -66,6 +67,8 @@ const quoteSchema = z.object({
 });
 
 export async function createQuote(formData: FormData) {
+  const principal = await authorize("books.write");
+  if (!principal) return { success: false as const, error: FORBIDDEN };
   const session = await getSession();
   if (!session) throw new Error("Unauthorized");
 
@@ -99,11 +102,11 @@ export async function createQuote(formData: FormData) {
   // Contact and every line-item productId must belong to the session org before
   // the INSERT.
   try {
-    await assertContactInOrg(db, data.contactId, session.org.id);
+    await assertContactInOrg(db, data.contactId, principal.orgId);
     const productIds = data.items
       .map((i) => i.productId)
       .filter((id): id is string => !!id);
-    await assertProductsInOrg(db, productIds, session.org.id);
+    await assertProductsInOrg(db, productIds, principal.orgId);
   } catch (err) {
     if (err instanceof Error && err.message === CROSS_ORG_ACCESS_ERROR) {
       return {
@@ -142,14 +145,14 @@ export async function createQuote(formData: FormData) {
   const quote = await db.transaction(async (tx) => {
     const [quoteNumber] = await nextSequenceNumbers(
       tx,
-      session.org.id,
+      principal.orgId,
       "quote",
       1,
     );
     const [created] = await tx
       .insert(quotes)
       .values({
-        orgId: session.org.id,
+        orgId: principal.orgId,
         contactId: data.contactId,
         quoteNumber,
         issueDate: data.issueDate,
@@ -200,13 +203,15 @@ export async function createQuote(formData: FormData) {
 }
 
 export async function updateQuote(id: string, formData: FormData) {
+  const principal = await authorize("books.write");
+  if (!principal) return { success: false as const, error: FORBIDDEN };
   const session = await getSession();
   if (!session) throw new Error("Unauthorized");
 
   const [existing] = await db
     .select()
     .from(quotes)
-    .where(and(eq(quotes.id, id), eq(quotes.orgId, session.org.id)));
+    .where(and(eq(quotes.id, id), eq(quotes.orgId, principal.orgId)));
 
   if (!existing) return { success: false, error: { _: ["Quote not found"] } };
   if (existing.status !== QUOTE_STATUS.DRAFT) {
@@ -246,11 +251,11 @@ export async function updateQuote(id: string, formData: FormData) {
   // Validate contactId + every line-item productId belong to the
   // session org BEFORE the UPDATE. Mirror of the createQuote guard.
   try {
-    await assertContactInOrg(db, data.contactId, session.org.id);
+    await assertContactInOrg(db, data.contactId, principal.orgId);
     const productIds = data.items
       .map((i) => i.productId)
       .filter((id): id is string => !!id);
-    await assertProductsInOrg(db, productIds, session.org.id);
+    await assertProductsInOrg(db, productIds, principal.orgId);
   } catch (err) {
     if (err instanceof Error && err.message === CROSS_ORG_ACCESS_ERROR) {
       return {
@@ -311,7 +316,7 @@ export async function updateQuote(id: string, formData: FormData) {
         terms: data.terms || null,
         updatedAt: new Date(),
       })
-      .where(and(eq(quotes.id, id), eq(quotes.orgId, session.org.id)));
+      .where(and(eq(quotes.id, id), eq(quotes.orgId, principal.orgId)));
 
     await tx.delete(quoteItems).where(eq(quoteItems.quoteId, id));
     for (const item of data.items) {
@@ -344,13 +349,13 @@ export async function updateQuote(id: string, formData: FormData) {
 }
 
 export async function sendQuote(id: string) {
-  const session = await getSession();
-  if (!session) throw new Error("Unauthorized");
+  const principal = await authorize("books.write");
+  if (!principal) return { success: false as const, error: FORBIDDEN };
 
   await db
     .update(quotes)
     .set({ status: QUOTE_STATUS.SENT, updatedAt: new Date() })
-    .where(and(eq(quotes.id, id), eq(quotes.orgId, session.org.id)));
+    .where(and(eq(quotes.id, id), eq(quotes.orgId, principal.orgId)));
 
   revalidatePath("/quotes");
   revalidatePath(`/quotes/${id}`);
@@ -358,13 +363,13 @@ export async function sendQuote(id: string) {
 }
 
 export async function acceptQuote(id: string) {
-  const session = await getSession();
-  if (!session) throw new Error("Unauthorized");
+  const principal = await authorize("books.write");
+  if (!principal) return { success: false as const, error: FORBIDDEN };
 
   await db
     .update(quotes)
     .set({ status: QUOTE_STATUS.ACCEPTED, updatedAt: new Date() })
-    .where(and(eq(quotes.id, id), eq(quotes.orgId, session.org.id)));
+    .where(and(eq(quotes.id, id), eq(quotes.orgId, principal.orgId)));
 
   revalidatePath("/quotes");
   revalidatePath(`/quotes/${id}`);
@@ -372,13 +377,13 @@ export async function acceptQuote(id: string) {
 }
 
 export async function rejectQuote(id: string) {
-  const session = await getSession();
-  if (!session) throw new Error("Unauthorized");
+  const principal = await authorize("books.write");
+  if (!principal) return { success: false as const, error: FORBIDDEN };
 
   await db
     .update(quotes)
     .set({ status: QUOTE_STATUS.REJECTED, updatedAt: new Date() })
-    .where(and(eq(quotes.id, id), eq(quotes.orgId, session.org.id)));
+    .where(and(eq(quotes.id, id), eq(quotes.orgId, principal.orgId)));
 
   revalidatePath("/quotes");
   revalidatePath(`/quotes/${id}`);
@@ -386,13 +391,15 @@ export async function rejectQuote(id: string) {
 }
 
 export async function convertToInvoice(id: string) {
+  const principal = await authorize("books.write");
+  if (!principal) return { success: false as const, error: FORBIDDEN };
   const session = await getSession();
   if (!session) throw new Error("Unauthorized");
 
   const [quote] = await db
     .select()
     .from(quotes)
-    .where(and(eq(quotes.id, id), eq(quotes.orgId, session.org.id)));
+    .where(and(eq(quotes.id, id), eq(quotes.orgId, principal.orgId)));
 
   if (!quote) return { success: false, error: "Quote not found" };
   if (quote.status !== QUOTE_STATUS.ACCEPTED) {
@@ -409,7 +416,7 @@ export async function convertToInvoice(id: string) {
   const [invoice] = await db
     .insert(invoices)
     .values({
-      orgId: session.org.id,
+      orgId: principal.orgId,
       contactId: quote.contactId,
       invoiceNumber: null,
       issueDate: await todayForSession(session),
@@ -454,7 +461,7 @@ export async function convertToInvoice(id: string) {
       invoiceId: invoice.id,
       updatedAt: new Date(),
     })
-    .where(and(eq(quotes.id, id), eq(quotes.orgId, session.org.id)));
+    .where(and(eq(quotes.id, id), eq(quotes.orgId, principal.orgId)));
 
   revalidatePath("/quotes");
   revalidatePath("/invoices");
@@ -462,13 +469,13 @@ export async function convertToInvoice(id: string) {
 }
 
 export async function deleteQuote(id: string) {
-  const session = await getSession();
-  if (!session) throw new Error("Unauthorized");
+  const principal = await authorize("books.write");
+  if (!principal) return { success: false as const, error: FORBIDDEN };
 
   const [quote] = await db
     .select()
     .from(quotes)
-    .where(and(eq(quotes.id, id), eq(quotes.orgId, session.org.id)));
+    .where(and(eq(quotes.id, id), eq(quotes.orgId, principal.orgId)));
 
   if (!quote) return { success: false, error: "Quote not found" };
   if (quote.status !== QUOTE_STATUS.DRAFT) {
@@ -477,7 +484,7 @@ export async function deleteQuote(id: string) {
 
   await db
     .delete(quotes)
-    .where(and(eq(quotes.id, id), eq(quotes.orgId, session.org.id)));
+    .where(and(eq(quotes.id, id), eq(quotes.orgId, principal.orgId)));
 
   revalidatePath("/quotes");
   return { success: true };

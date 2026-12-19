@@ -11,6 +11,7 @@ import { getToolContext, todayInZone } from "@/lib/tool-catalogue";
 import { countryIntegrationCredentials } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { getSession } from "@/lib/session";
+import { authorize } from "@/lib/permissions";
 import { enqueueMydataSync, QueueUnavailableError } from "@/lib/jobs";
 import { createLogger } from "@/lib/logging";
 import { MYDATA_SETTINGS_PATH } from "./paths";
@@ -51,11 +52,9 @@ async function managerOrg(): Promise<
     }
   | { error: "forbidden" | "noCredentials" }
 > {
+  if (!(await authorize("settings.manage"))) return { error: "forbidden" };
   const session = await getSession();
   if (!session) throw new Error("Unauthorized");
-  if (session.role !== "owner" && session.role !== "admin") {
-    return { error: "forbidden" };
-  }
   const [cred] = await db
     .select({ id: countryIntegrationCredentials.id })
     .from(countryIntegrationCredentials)
@@ -222,25 +221,21 @@ export async function getBatchInvoices(
   | { ok: true; invoices: BatchInvoice[]; total: number }
   | { ok: false; error: "forbidden" | "invalidInput" }
 > {
-  const session = await getSession();
-  if (!session) throw new Error("Unauthorized");
-  if (session.role !== "owner" && session.role !== "admin") {
-    return { ok: false, error: "forbidden" };
-  }
+  const principal = await authorize("settings.manage");
+  if (!principal) return { ok: false, error: "forbidden" };
   const parsed = batchPageSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "invalidInput" };
   const { batchId, page } = parsed.data;
   return {
     ok: true,
-    ...(await listBatchInvoices(session.org.id, batchId, page)),
+    ...(await listBatchInvoices(principal.orgId, batchId, page)),
   };
 }
 
 /** The latest bulk changes of the organisation. Owner and admin only. */
 export async function getRecentBulkBatches() {
-  const session = await getSession();
-  if (!session) throw new Error("Unauthorized");
-  if (session.role !== "owner" && session.role !== "admin") return [];
-  const batches = await listBulkBatches(session.org.id);
+  const principal = await authorize("settings.manage");
+  if (!principal) return [];
+  const batches = await listBulkBatches(principal.orgId);
   return batches.map((b) => ({ ...b, createdAt: b.createdAt.toISOString() }));
 }

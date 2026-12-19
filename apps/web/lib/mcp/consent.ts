@@ -1,10 +1,9 @@
+import { can, type Role } from "@/lib/permissions";
 import { sanitizeUntrusted } from "@/lib/tool-catalogue";
 
 /** Roles that may connect an outside app. Members are refused. */
-const MCP_ROLES = ["owner", "admin", "accountant"] as const;
-
 export function canUseMcp(role: string): boolean {
-  return (MCP_ROLES as readonly string[]).includes(role);
+  return can(role as Role, "mcp.use");
 }
 
 /** Scopes a request may carry: the one data scope, and refresh tokens. */

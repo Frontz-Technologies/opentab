@@ -2,6 +2,7 @@ import type { SessionContext } from "@/lib/session";
 import { createCreateDraftInvoiceTool } from "@/lib/ai/tools/create-draft-invoice";
 import { createCreateDraftExpenseTool } from "@/lib/ai/tools/create-draft-expense";
 import { getCountryProvider } from "@/lib/country";
+import { can } from "@/lib/permissions";
 import type { AiTool } from "@/lib/country/types";
 import {
   catalogueTools,
@@ -35,7 +36,7 @@ export function createTools(
     createDraftInvoice: createCreateDraftInvoiceTool(orgId),
     createDraftExpense: createCreateDraftExpenseTool(orgId),
   };
-  const writeTools = options.role === "accountant" ? {} : drafts;
+  const writeTools = can(options.role, "books.write") ? drafts : {};
 
   const provider = getCountryProvider(options.countryCode ?? null);
   const countryTools: Record<string, unknown> = {};

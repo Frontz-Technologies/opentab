@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { and, eq } from "drizzle-orm";
 import { getSession } from "@/lib/session";
+import { authorize, FORBIDDEN } from "@/lib/permissions";
 import { db } from "@/lib/db";
 import {
   creditNotes,
@@ -49,10 +50,12 @@ import {
 const log = createLogger("credit-notes");
 
 export async function createCreditNote(formData: FormData) {
+  const principal = await authorize("books.write");
+  if (!principal) return { success: false as const, error: FORBIDDEN };
   const session = await getSession();
   if (!session) throw new Error("Unauthorized");
 
-  const orgId = session.org.id;
+  const orgId = principal.orgId;
   log.info("credit note creation started", { orgId });
 
   let rawItems: unknown;
@@ -196,7 +199,7 @@ export async function createCreditNote(formData: FormData) {
     orgId,
     entityType: ENTITY_TYPE.CREDIT_NOTE,
     entityId: creditNote.id,
-    userId: session.user.id,
+    userId: principal.userId,
     type: ACTIVITY_TYPE.CREDIT_NOTE_CREATED,
     payload: {
       status: CREDIT_NOTE_STATUS.DRAFT,
@@ -218,10 +221,12 @@ export async function createCreditNote(formData: FormData) {
 }
 
 export async function updateCreditNote(id: string, formData: FormData) {
+  const principal = await authorize("books.write");
+  if (!principal) return { success: false as const, error: FORBIDDEN };
   const session = await getSession();
   if (!session) throw new Error("Unauthorized");
 
-  const orgId = session.org.id;
+  const orgId = principal.orgId;
 
   const [existing] = await db
     .select()
@@ -394,10 +399,10 @@ export async function updateCreditNote(id: string, formData: FormData) {
 }
 
 export async function publishCreditNote(id: string) {
-  const session = await getSession();
-  if (!session) throw new Error("Unauthorized");
+  const principal = await authorize("books.write");
+  if (!principal) return { success: false as const, error: FORBIDDEN };
 
-  const orgId = session.org.id;
+  const orgId = principal.orgId;
   const [cn] = await db
     .select()
     .from(creditNotes)
@@ -423,7 +428,7 @@ export async function publishCreditNote(id: string) {
     orgId,
     entityType: ENTITY_TYPE.CREDIT_NOTE,
     entityId: id,
-    userId: session.user.id,
+    userId: principal.userId,
     type: ACTIVITY_TYPE.CREDIT_NOTE_PUBLISHED,
     payload: {
       from: CREDIT_NOTE_STATUS.DRAFT,
@@ -437,10 +442,12 @@ export async function publishCreditNote(id: string) {
 }
 
 export async function sendCreditNote(id: string) {
+  const principal = await authorize("books.write");
+  if (!principal) return { success: false as const, error: FORBIDDEN };
   const session = await getSession();
   if (!session) throw new Error("Unauthorized");
 
-  const orgId = session.org.id;
+  const orgId = principal.orgId;
   const [cn] = await db
     .select()
     .from(creditNotes)
@@ -470,7 +477,7 @@ export async function sendCreditNote(id: string) {
     orgId,
     entityType: ENTITY_TYPE.CREDIT_NOTE,
     entityId: id,
-    userId: session.user.id,
+    userId: principal.userId,
     type: ACTIVITY_TYPE.CREDIT_NOTE_SENT,
     payload: {
       from: cn.status,
@@ -486,7 +493,7 @@ export async function sendCreditNote(id: string) {
       taxId: session.org.taxId ?? null,
       countryCode: session.org.countryCode ?? null,
     },
-    session.user.id,
+    principal.userId,
   );
 
   revalidatePath("/credit-notes");
@@ -495,10 +502,10 @@ export async function sendCreditNote(id: string) {
 }
 
 export async function cancelCreditNote(id: string) {
-  const session = await getSession();
-  if (!session) throw new Error("Unauthorized");
+  const principal = await authorize("books.write");
+  if (!principal) return { success: false as const, error: FORBIDDEN };
 
-  const orgId = session.org.id;
+  const orgId = principal.orgId;
   const [cn] = await db
     .select()
     .from(creditNotes)
@@ -518,7 +525,7 @@ export async function cancelCreditNote(id: string) {
     orgId,
     entityType: ENTITY_TYPE.CREDIT_NOTE,
     entityId: id,
-    userId: session.user.id,
+    userId: principal.userId,
     type: ACTIVITY_TYPE.CREDIT_NOTE_CANCELLED,
     payload: { from: cn.status, to: CREDIT_NOTE_STATUS.CANCELLED },
   });
@@ -529,10 +536,10 @@ export async function cancelCreditNote(id: string) {
 }
 
 export async function deleteCreditNote(id: string) {
-  const session = await getSession();
-  if (!session) throw new Error("Unauthorized");
+  const principal = await authorize("books.write");
+  if (!principal) return { success: false as const, error: FORBIDDEN };
 
-  const orgId = session.org.id;
+  const orgId = principal.orgId;
   const [cn] = await db
     .select()
     .from(creditNotes)
@@ -553,7 +560,7 @@ export async function deleteCreditNote(id: string) {
     orgId,
     entityType: ENTITY_TYPE.CREDIT_NOTE,
     entityId: id,
-    userId: session.user.id,
+    userId: principal.userId,
     type: ACTIVITY_TYPE.CREDIT_NOTE_DELETED,
     payload: { status: cn.status },
   });

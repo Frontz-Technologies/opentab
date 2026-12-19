@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getSession } from "@/lib/session";
+import { authorize, ForbiddenError } from "@/lib/permissions";
 import { db } from "@/lib/db";
 import { invoiceSequences, updateInvoiceNumberingSchema } from "@/lib/entities";
 import { createLogger } from "@/lib/logging";
@@ -9,16 +9,10 @@ import { createLogger } from "@/lib/logging";
 const log = createLogger("invoice-numbering");
 
 export async function updateInvoiceNumbering(formData: FormData) {
-  const session = await getSession();
-  if (!session) throw new Error("Unauthorized");
+  const principal = await authorize("settings.manage");
+  if (!principal) throw new ForbiddenError();
 
-  // Owner|admin only: numbering sets the org-wide prefix/pattern for every
-  // future invoice number, so members and accountants must not call it.
-  if (session.role !== "owner" && session.role !== "admin") {
-    throw new Error("Forbidden");
-  }
-
-  const orgId = session.org.id;
+  const orgId = principal.orgId;
 
   const parsed = updateInvoiceNumberingSchema.safeParse({
     prefix: formData.get("prefix"),

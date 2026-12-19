@@ -5,7 +5,7 @@ import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { aiSettings } from "@opentab/db/schema";
 import { db } from "@/lib/db";
-import { getSession } from "@/lib/session";
+import { authorize, ForbiddenError } from "@/lib/permissions";
 import { encryptApiKey } from "@/lib/ai/encryption";
 import { createAiProvider } from "@/lib/ai/provider";
 import { createLogger } from "@/lib/logging";
@@ -25,12 +25,6 @@ import {
 import { updateAiSettingsSchema } from "@/lib/entities";
 
 const log = createLogger("ai-settings");
-
-function assertSettingsAdmin(role: string) {
-  if (role !== "owner" && role !== "admin") {
-    throw new Error("Forbidden");
-  }
-}
 
 type StoredKey = {
   apiKeyEncrypted: string | null;
@@ -99,11 +93,10 @@ function hostOf(url: string | null): string | null {
 }
 
 export async function updateAiSettings(input: unknown) {
-  const session = await getSession();
-  if (!session) throw new Error("Unauthorized");
-  assertSettingsAdmin(session.role);
+  const principal = await authorize("settings.manage");
+  if (!principal) throw new ForbiddenError();
 
-  const orgId = session.org.id;
+  const orgId = principal.orgId;
   log.info("AI settings update started", { orgId });
 
   const parsed = updateAiSettingsSchema.safeParse(input);
@@ -208,11 +201,10 @@ export async function updateAiSettings(input: unknown) {
 }
 
 export async function deleteApiKey(orgId: string) {
-  const session = await getSession();
-  if (!session) throw new Error("Unauthorized");
-  assertSettingsAdmin(session.role);
+  const principal = await authorize("settings.manage");
+  if (!principal) throw new ForbiddenError();
   // Reject a caller-supplied orgId that differs from the session org.
-  if (orgId !== session.org.id) throw new Error("Forbidden");
+  if (orgId !== principal.orgId) throw new ForbiddenError();
 
   await db
     .update(aiSettings)
@@ -222,19 +214,18 @@ export async function deleteApiKey(orgId: string) {
       apiKeyLast4: null,
       updatedAt: new Date(),
     })
-    .where(eq(aiSettings.orgId, session.org.id));
+    .where(eq(aiSettings.orgId, principal.orgId));
 
-  log.info("API key deleted", { orgId: session.org.id });
+  log.info("API key deleted", { orgId: principal.orgId });
 
   revalidatePath("/settings/integrations/ai");
   return { success: true };
 }
 
 export async function testAiConnection(orgId: string) {
-  const session = await getSession();
-  if (!session) throw new Error("Unauthorized");
-  assertSettingsAdmin(session.role);
-  if (session.org.id !== orgId) throw new Error("Forbidden");
+  const principal = await authorize("settings.manage");
+  if (!principal) throw new ForbiddenError();
+  if (principal.orgId !== orgId) throw new ForbiddenError();
 
   // Probe extraction first (OCR needs a working key); fall back to chat.
   const extraction = await getAiSettingsSecretResult(orgId, "extraction");
@@ -289,8 +280,6 @@ export async function checkModelCapabilities(
   model: string,
   baseUrl?: string | null,
 ): Promise<ModelCapabilities> {
-  const session = await getSession();
-  if (!session) throw new Error("Unauthorized");
-  assertSettingsAdmin(session.role);
+  if (!(await authorize("settings.manage"))) throw new ForbiddenError();
   return getModelCapabilities(model, baseUrl);
 }

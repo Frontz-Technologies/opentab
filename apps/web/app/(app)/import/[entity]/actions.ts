@@ -3,7 +3,7 @@
 import { randomUUID } from "crypto";
 import { revalidatePath } from "next/cache";
 import { and, eq, inArray, sql } from "drizzle-orm";
-import { getSession } from "@/lib/session";
+import { authorize, FORBIDDEN, ForbiddenError } from "@/lib/permissions";
 import { db } from "@/lib/db";
 import {
   storeImportTempFile,
@@ -65,12 +65,6 @@ interface CommitArgs {
   autoCreateToggles: Record<string, boolean>;
 }
 
-function ensureOwnerOrAdmin(role: string | undefined) {
-  if (role !== "owner" && role !== "admin") {
-    throw new Error("Forbidden");
-  }
-}
-
 export interface ParsedSummary {
   importId: string;
   headers: string[];
@@ -83,13 +77,8 @@ const SAMPLE_ROW_CAP = 50;
 export async function uploadImportCsv(
   formData: FormData,
 ): Promise<{ ok: true; parsed: ParsedSummary } | { ok: false; error: string }> {
-  const session = await getSession();
-  if (!session) return { ok: false, error: "Unauthorized" };
-  try {
-    ensureOwnerOrAdmin(session.role);
-  } catch {
-    return { ok: false, error: "Forbidden" };
-  }
+  const principal = await authorize("settings.manage");
+  if (!principal) return { ok: false, error: FORBIDDEN };
 
   const file = formData.get("file");
   if (!(file instanceof Blob)) {
@@ -110,7 +99,7 @@ export async function uploadImportCsv(
   }
 
   const importId = `tmp_${randomUUID()}`;
-  await storeImportTempFile(session.org.id, importId, buffer, originalName);
+  await storeImportTempFile(principal.orgId, importId, buffer, originalName);
 
   return {
     ok: true,
@@ -301,11 +290,20 @@ async function resolveCommitRows(
 }
 
 export async function commitImport(args: CommitArgs) {
-  const session = await getSession();
-  if (!session) throw new Error("Unauthorized");
-  ensureOwnerOrAdmin(session.role);
+  const principal = await authorize("settings.manage");
+  if (!principal) {
+    return {
+      created: 0,
+      skippedDup: 0,
+      skippedByUser: 0,
+      failed: 0,
+      errorCsv: null,
+      ok: false as const,
+      error: FORBIDDEN,
+    };
+  }
 
-  const orgId = session.org.id;
+  const orgId = principal.orgId;
   const importer = getImporter(args.entityKey);
 
   if (!isValidImportId(args.importId)) {
@@ -357,7 +355,7 @@ export async function commitImport(args: CommitArgs) {
 
   // Amounts are read the way this user writes numbers, as in the money input.
   const t = await getTranslations("import");
-  const numberFormat = (await getUserNumberFormat(session.user.id)) ?? "eu";
+  const numberFormat = (await getUserNumberFormat(principal.userId)) ?? "eu";
   const validated = validateRows(
     parsed.rows,
     args.mapping,
@@ -410,7 +408,7 @@ export async function commitImport(args: CommitArgs) {
     orgId,
     entityType: ENTITY_TYPE.IMPORT,
     entityId: orgId,
-    userId: session.user.id,
+    userId: principal.userId,
     type: ACTIVITY_TYPE.IMPORT_RUN_COMPLETED,
     payload: {
       entity: args.entityKey,
@@ -454,15 +452,11 @@ async function addDocumentLines(
 // Idempotently deletes an in-flight import's temp CSV when the user leaves.
 // beforeunload uses /api/import/cleanup: Server Actions can't take beacons.
 export async function cleanupImport(args: { importId: string }) {
-  const session = await getSession();
-  if (!session) return { ok: false };
-  // Only touches `${session.org.id}/imports/tmp/`; owner/admin only, like the
-  // other import actions.
-  if (session.role !== "owner" && session.role !== "admin") {
-    return { ok: false };
-  }
+  const principal = await authorize("settings.manage");
+  if (!principal) return { ok: false };
+  // Only touches `${orgId}/imports/tmp/`.
   if (!isValidImportId(args.importId)) return { ok: false };
-  const key = `${session.org.id}/imports/tmp/${args.importId}.csv`;
+  const key = `${principal.orgId}/imports/tmp/${args.importId}.csv`;
   await deleteTempFile(key);
   return { ok: true };
 }
@@ -880,9 +874,7 @@ async function insertLineItemsForHeaderImport(
 // Server-rendered sample CSV — header row only, derived from the
 // descriptor's fields list. Required fields come first.
 export async function getSampleCsv(entityKey: string): Promise<string> {
-  const session = await getSession();
-  if (!session) throw new Error("Unauthorized");
-  ensureOwnerOrAdmin(session.role);
+  if (!(await authorize("settings.manage"))) throw new ForbiddenError();
 
   const importer = getImporter(entityKey);
   const required = importer.fields.filter((f) => f.required).map((f) => f.name);
@@ -896,9 +888,8 @@ export async function getAiSuggestions(
   entityKey: string,
   input: AiSuggestionsInput,
 ): Promise<AiSuggestion[]> {
-  const session = await getSession();
-  if (!session) return [];
-  if (session.role !== "owner" && session.role !== "admin") return [];
+  const principal = await authorize("settings.manage");
+  if (!principal) return [];
 
   const parsed = aiSuggestionsInputSchema.safeParse({ ...input, entityKey });
   if (!parsed.success) {
@@ -910,10 +901,10 @@ export async function getAiSuggestions(
 
   // The organisation's AI switch overrides a deployment key, as in mail
   // reading: off means no suggestions. No settings row: the key applies.
-  const settings = await getAiSettings(session.org.id);
+  const settings = await getAiSettings(principal.orgId);
   if (settings && !settings.enabled) return [];
 
-  const aiSecrets = await getAiSettingsSecret(session.org.id, "extraction");
+  const aiSecrets = await getAiSettingsSecret(principal.orgId, "extraction");
   if (!aiSecrets?.apiKey) return [];
 
   return getAiColumnMatches({

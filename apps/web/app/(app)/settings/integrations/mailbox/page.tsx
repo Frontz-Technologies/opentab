@@ -1,3 +1,4 @@
+import { can } from "@/lib/permissions";
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { PageHeader } from "@/components/layout/page-header";
@@ -24,7 +25,7 @@ export default async function MailboxSettingsPage() {
   if (!session) redirect("/login");
 
   // Only an owner or admin can change what is read from the mailbox.
-  if (session.role !== "owner" && session.role !== "admin") {
+  if (!can(session.role, "settings.manage")) {
     redirect("/settings/integrations");
   }
 

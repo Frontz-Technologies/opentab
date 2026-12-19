@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getSession } from "@/lib/session";
+import { authorize, FORBIDDEN } from "@/lib/permissions";
 import {
   contacts,
   createContactSchema,
@@ -27,10 +28,10 @@ function computeDisplayName(
 }
 
 export async function createContact(formData: FormData) {
-  const session = await getSession();
-  if (!session) throw new Error("Unauthorized");
+  const principal = await authorize("books.write");
+  if (!principal) return { success: false as const, error: FORBIDDEN };
 
-  const orgId = session.org.id;
+  const orgId = principal.orgId;
   log.info("contact creation started", { orgId });
 
   const parsed = createContactSchema.safeParse({
@@ -87,7 +88,7 @@ export async function createContact(formData: FormData) {
   const [contact] = await db
     .insert(contacts)
     .values({
-      orgId: session.org.id,
+      orgId: principal.orgId,
       type: data.type,
       classification: data.classification,
       company: data.company || null,
@@ -124,10 +125,10 @@ export async function createContact(formData: FormData) {
 }
 
 export async function updateContact(id: string, formData: FormData) {
-  const session = await getSession();
-  if (!session) throw new Error("Unauthorized");
+  const principal = await authorize("books.write");
+  if (!principal) return { success: false as const, error: FORBIDDEN };
 
-  const orgId = session.org.id;
+  const orgId = principal.orgId;
   log.info("contact update started", { orgId, contactId: id });
 
   const parsed = updateContactSchema.safeParse({
@@ -195,7 +196,7 @@ export async function updateContact(id: string, formData: FormData) {
       notes: data.notes || null,
       updatedAt: new Date(),
     })
-    .where(and(eq(contacts.id, id), eq(contacts.orgId, session.org.id)));
+    .where(and(eq(contacts.id, id), eq(contacts.orgId, principal.orgId)));
 
   log.info("contact updated", { orgId, contactId: id });
 
@@ -205,14 +206,14 @@ export async function updateContact(id: string, formData: FormData) {
 }
 
 export async function deleteContact(id: string) {
-  const session = await getSession();
-  if (!session) throw new Error("Unauthorized");
+  const principal = await authorize("books.write");
+  if (!principal) return { success: false as const, error: FORBIDDEN };
 
-  const orgId = session.org.id;
+  const orgId = principal.orgId;
 
   await db
     .delete(contacts)
-    .where(and(eq(contacts.id, id), eq(contacts.orgId, session.org.id)));
+    .where(and(eq(contacts.id, id), eq(contacts.orgId, principal.orgId)));
 
   log.info("contact deleted", { orgId, contactId: id });
 

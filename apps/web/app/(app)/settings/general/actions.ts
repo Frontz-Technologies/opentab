@@ -1,10 +1,12 @@
 "use server";
 
 import { cookies } from "next/headers";
+import { authorize, ForbiddenError } from "@/lib/permissions";
 import { upsertUserPreferences } from "@/lib/actions/user-preferences";
 import { revalidatePath } from "next/cache";
 
 export async function updateGeneralSettings(formData: FormData) {
+  if (!(await authorize("self.manage"))) throw new ForbiddenError();
   const locale = formData.get("locale") as string;
 
   await upsertUserPreferences({

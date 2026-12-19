@@ -1,3 +1,4 @@
+import { can } from "@/lib/permissions";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { redirect } from "next/navigation";
@@ -46,10 +47,9 @@ export default async function InboxPage({
   });
   const orgId = session.org.id;
   // Only an owner or admin can open the mailbox settings and fix it.
-  const mailbox =
-    session.role === "owner" || session.role === "admin"
-      ? await getMailboxAccountView(orgId)
-      : null;
+  const mailbox = can(session.role, "settings.manage")
+    ? await getMailboxAccountView(orgId)
+    : null;
   const numberFormat = await getUserNumberFormat(session.user.id);
 
   const [items, expenseCounts] = await Promise.all([
@@ -121,7 +121,7 @@ export default async function InboxPage({
         ) : null}
         <InboxList
           rows={rows}
-          canEdit={session.role !== "accountant"}
+          canEdit={can(session.role, "books.write")}
           numberFormat={numberFormat}
         />
         <Pagination

@@ -30,6 +30,7 @@ const STRICT_LIB_MODULES = [
   "document-fetch",
   "dashboard-widgets",
   "sequences",
+  "permissions",
 ];
 
 const eslintConfig = [

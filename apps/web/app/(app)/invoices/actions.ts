@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getSession } from "@/lib/session";
+import { authorize, FORBIDDEN } from "@/lib/permissions";
 import {
   invoices,
   invoiceItems,
@@ -48,10 +49,10 @@ import {
 const log = createLogger("invoices");
 
 export async function createInvoice(formData: FormData) {
-  const session = await getSession();
-  if (!session) throw new Error("Unauthorized");
+  const principal = await authorize("books.write");
+  if (!principal) return { success: false as const, error: FORBIDDEN };
 
-  const orgId = session.org.id;
+  const orgId = principal.orgId;
   log.info("invoice creation started", { orgId });
 
   let rawItems: unknown;
@@ -83,7 +84,7 @@ export async function createInvoice(formData: FormData) {
     return { success: false, error: parsed.error.flatten().fieldErrors };
   }
 
-  const { invoice } = await createDraftInvoice(session.org.id, parsed.data);
+  const { invoice } = await createDraftInvoice(principal.orgId, parsed.data);
 
   const publish = formData.get("publish") === "true";
   // Publishing assigns the number in the same transaction as the status flip,
@@ -110,7 +111,7 @@ export async function createInvoice(formData: FormData) {
     orgId,
     entityType: ENTITY_TYPE.INVOICE,
     entityId: invoice.id,
-    userId: session.user.id,
+    userId: principal.userId,
     type: ACTIVITY_TYPE.INVOICE_CREATED,
     payload: {
       status: publish ? INVOICE_STATUS.PUBLISHED : INVOICE_STATUS.DRAFT,
@@ -123,7 +124,7 @@ export async function createInvoice(formData: FormData) {
       orgId,
       entityType: ENTITY_TYPE.INVOICE,
       entityId: invoice.id,
-      userId: session.user.id,
+      userId: principal.userId,
       type: ACTIVITY_TYPE.INVOICE_PUBLISHED,
       payload: { from: INVOICE_STATUS.DRAFT, to: INVOICE_STATUS.PUBLISHED },
     });
@@ -140,16 +141,18 @@ export async function createInvoice(formData: FormData) {
 }
 
 export async function updateInvoice(id: string, formData: FormData) {
+  const principal = await authorize("books.write");
+  if (!principal) return { success: false as const, error: FORBIDDEN };
   const session = await getSession();
   if (!session) throw new Error("Unauthorized");
 
-  const orgId = session.org.id;
+  const orgId = principal.orgId;
   log.info("invoice update started", { orgId, invoiceId: id });
 
   const [existing] = await db
     .select()
     .from(invoices)
-    .where(and(eq(invoices.id, id), eq(invoices.orgId, session.org.id)));
+    .where(and(eq(invoices.id, id), eq(invoices.orgId, principal.orgId)));
 
   if (!existing) {
     log.warn("invoice not found for update", { orgId, invoiceId: id });
@@ -268,7 +271,7 @@ export async function updateInvoice(id: string, formData: FormData) {
       internalNotes: data.internalNotes || null,
       updatedAt: new Date(),
     })
-    .where(and(eq(invoices.id, id), eq(invoices.orgId, session.org.id)));
+    .where(and(eq(invoices.id, id), eq(invoices.orgId, principal.orgId)));
 
   // invoice_item has no orgId column; scope flows through the parent, verified
   // by the org check above.
@@ -308,7 +311,7 @@ export async function updateInvoice(id: string, formData: FormData) {
     orgId,
     entityType: ENTITY_TYPE.INVOICE,
     entityId: id,
-    userId: session.user.id,
+    userId: principal.userId,
     type: ACTIVITY_TYPE.INVOICE_UPDATED,
     payload: { itemCount: data.items.length, total: totals.total },
   });
@@ -319,16 +322,18 @@ export async function updateInvoice(id: string, formData: FormData) {
 }
 
 export async function sendInvoice(id: string) {
+  const principal = await authorize("books.write");
+  if (!principal) return { success: false as const, error: FORBIDDEN };
   const session = await getSession();
   if (!session) throw new Error("Unauthorized");
 
-  const orgId = session.org.id;
+  const orgId = principal.orgId;
   log.info("invoice send started", { orgId, invoiceId: id });
 
   const [invoice] = await db
     .select()
     .from(invoices)
-    .where(and(eq(invoices.id, id), eq(invoices.orgId, session.org.id)));
+    .where(and(eq(invoices.id, id), eq(invoices.orgId, principal.orgId)));
 
   if (!invoice) {
     log.warn("invoice not found for send", { orgId, invoiceId: id });
@@ -370,11 +375,11 @@ export async function sendInvoice(id: string) {
   const submissionResults = await submitInvoiceThroughPlugins(
     id,
     {
-      id: session.org.id,
+      id: principal.orgId,
       taxId: session.org.taxId,
       countryCode: session.org.countryCode,
     },
-    session.user.id,
+    principal.userId,
   );
   for (const r of submissionResults) {
     if (r.errorCode === DIRECT_SUBMISSION_DISABLED_CODE) continue;
@@ -401,7 +406,7 @@ export async function sendInvoice(id: string) {
     orgId,
     entityType: ENTITY_TYPE.INVOICE,
     entityId: id,
-    userId: session.user.id,
+    userId: principal.userId,
     type: ACTIVITY_TYPE.INVOICE_SENT,
     payload: {
       from: invoice.status,
@@ -416,15 +421,15 @@ export async function sendInvoice(id: string) {
 }
 
 export async function publishInvoice(id: string) {
-  const session = await getSession();
-  if (!session) throw new Error("Unauthorized");
+  const principal = await authorize("books.write");
+  if (!principal) return { success: false as const, error: FORBIDDEN };
 
-  const orgId = session.org.id;
+  const orgId = principal.orgId;
 
   const [invoice] = await db
     .select()
     .from(invoices)
-    .where(and(eq(invoices.id, id), eq(invoices.orgId, session.org.id)));
+    .where(and(eq(invoices.id, id), eq(invoices.orgId, principal.orgId)));
 
   if (!invoice) {
     log.warn("invoice not found for publish", { orgId, invoiceId: id });
@@ -461,7 +466,7 @@ export async function publishInvoice(id: string) {
     orgId,
     entityType: ENTITY_TYPE.INVOICE,
     entityId: id,
-    userId: session.user.id,
+    userId: principal.userId,
     type: ACTIVITY_TYPE.INVOICE_PUBLISHED,
     payload: { from: INVOICE_STATUS.DRAFT, to: INVOICE_STATUS.PUBLISHED },
   });
@@ -472,15 +477,15 @@ export async function publishInvoice(id: string) {
 }
 
 export async function markAsPaid(id: string) {
-  const session = await getSession();
-  if (!session) throw new Error("Unauthorized");
+  const principal = await authorize("books.write");
+  if (!principal) return { success: false as const, error: FORBIDDEN };
 
-  const orgId = session.org.id;
+  const orgId = principal.orgId;
 
   const [invoice] = await db
     .select()
     .from(invoices)
-    .where(and(eq(invoices.id, id), eq(invoices.orgId, session.org.id)));
+    .where(and(eq(invoices.id, id), eq(invoices.orgId, principal.orgId)));
 
   if (!invoice) {
     log.warn("invoice not found for mark-as-paid", { orgId, invoiceId: id });
@@ -513,7 +518,7 @@ export async function markAsPaid(id: string) {
     orgId,
     entityType: ENTITY_TYPE.INVOICE,
     entityId: id,
-    userId: session.user.id,
+    userId: principal.userId,
     type: ACTIVITY_TYPE.INVOICE_PAID,
     payload: paidActivityPayload(invoice),
   });
@@ -524,15 +529,17 @@ export async function markAsPaid(id: string) {
 }
 
 export async function cancelInvoice(id: string) {
+  const principal = await authorize("books.write");
+  if (!principal) return { success: false as const, error: FORBIDDEN };
   const session = await getSession();
   if (!session) throw new Error("Unauthorized");
 
-  const orgId = session.org.id;
+  const orgId = principal.orgId;
 
   const [invoice] = await db
     .select()
     .from(invoices)
-    .where(and(eq(invoices.id, id), eq(invoices.orgId, session.org.id)));
+    .where(and(eq(invoices.id, id), eq(invoices.orgId, principal.orgId)));
 
   if (!invoice) {
     log.warn("invoice not found for cancel", { orgId, invoiceId: id });
@@ -555,7 +562,7 @@ export async function cancelInvoice(id: string) {
     .where(and(eq(invoices.id, id), eq(invoices.orgId, orgId)));
 
   const cancellations = await cancelInvoiceOnPlugins(id, {
-    id: session.org.id,
+    id: principal.orgId,
     taxId: session.org.taxId,
     countryCode: session.org.countryCode,
   });
@@ -577,7 +584,7 @@ export async function cancelInvoice(id: string) {
     orgId,
     entityType: ENTITY_TYPE.INVOICE,
     entityId: id,
-    userId: session.user.id,
+    userId: principal.userId,
     type: ACTIVITY_TYPE.INVOICE_CANCELLED,
     payload: { from: invoice.status, to: INVOICE_STATUS.CANCELLED },
   });
@@ -588,15 +595,15 @@ export async function cancelInvoice(id: string) {
 }
 
 export async function deleteInvoice(id: string) {
-  const session = await getSession();
-  if (!session) throw new Error("Unauthorized");
+  const principal = await authorize("books.write");
+  if (!principal) return { success: false as const, error: FORBIDDEN };
 
-  const orgId = session.org.id;
+  const orgId = principal.orgId;
 
   const [invoice] = await db
     .select()
     .from(invoices)
-    .where(and(eq(invoices.id, id), eq(invoices.orgId, session.org.id)));
+    .where(and(eq(invoices.id, id), eq(invoices.orgId, principal.orgId)));
 
   if (!invoice) {
     log.warn("invoice not found for delete", { orgId, invoiceId: id });
@@ -637,7 +644,7 @@ export async function deleteInvoice(id: string) {
       );
     await tx
       .delete(invoices)
-      .where(and(eq(invoices.id, id), eq(invoices.orgId, session.org.id)));
+      .where(and(eq(invoices.id, id), eq(invoices.orgId, principal.orgId)));
     return true;
   });
   if (!deleted) {
@@ -652,7 +659,7 @@ export async function deleteInvoice(id: string) {
     orgId,
     entityType: ENTITY_TYPE.INVOICE,
     entityId: id,
-    userId: session.user.id,
+    userId: principal.userId,
     type: ACTIVITY_TYPE.INVOICE_DELETED,
     payload: { status: invoice.status },
   });

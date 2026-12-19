@@ -1,3 +1,4 @@
+import { can } from "@/lib/permissions";
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { getSession } from "@/lib/session";
@@ -24,7 +25,7 @@ export default async function MyDataIntegrationPage() {
   const tInt = await getTranslations("settingsIntegrations");
   const credentials = await getMyDataCredentialsStatus();
   const status = await getMyDataSyncStatus();
-  const canManage = session.role === "owner" || session.role === "admin";
+  const canManage = can(session.role, "settings.manage");
   const today = canManage
     ? todayInZone(new Date(), (await getToolContext(session)).timeZone)
     : "";

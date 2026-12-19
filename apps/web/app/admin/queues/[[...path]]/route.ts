@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getSession } from "@/lib/session";
+import { authorize } from "@/lib/permissions";
 import { getRegisteredQueues } from "@/lib/jobs/queues";
 
 // Bull Board's Express adapter doesn't bridge into the Next App Router (req/res
@@ -9,11 +9,8 @@ async function gate(): Promise<{ ok: true } | { ok: false; status: number }> {
   if (process.env.ENABLE_QUEUE_DASHBOARD !== "true") {
     return { ok: false, status: 404 };
   }
-  const session = await getSession();
-  if (!session) return { ok: false, status: 404 };
-  if (session.role !== "owner" && session.role !== "admin") {
-    return { ok: false, status: 404 };
-  }
+  const principal = await authorize("settings.manage").catch(() => null);
+  if (!principal) return { ok: false, status: 404 };
   return { ok: true };
 }
 
