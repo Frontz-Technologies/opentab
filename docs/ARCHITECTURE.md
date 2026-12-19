@@ -201,7 +201,7 @@ Tests use `@electric-sql/pglite` — an in-process WebAssembly PostgreSQL build.
 
 - No external database needed for tests
 - Tests run in CI without Docker
-- Schema is applied fresh per test suite via the hardcoded DDL in `packages/db/src/test-utils.ts` (the live DB gets the committed migrations via `db:migrate` at deploy time)
+- Each test database is built from the committed migrations in `packages/db/migrations`, the same SQL `db:migrate` runs at deploy time; `packages/db/src/test-utils.ts` migrates once per worker and loads a copy for each test
 - `packages/db/src/test-utils.ts` exports helpers for setting up and tearing down PGlite instances
 
 ---
