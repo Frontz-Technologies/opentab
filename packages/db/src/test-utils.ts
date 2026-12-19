@@ -6,12 +6,12 @@ import * as schema from "./schema/index";
 
 export type TestDatabase = ReturnType<typeof drizzle<typeof schema>>;
 
-// `__dirname` and not `import.meta.url`, which is not a file URL in jsdom tests.
-const migrationsFolder = join(__dirname, "..", "migrations");
+// `import.meta.dirname` and not `import.meta.url`, which is not a file URL in jsdom tests.
+const migrationsFolder = join(import.meta.dirname, "..", "migrations");
 
 let template: Promise<Blob> | undefined;
 
-// Runs the migrations that deploys run, once per worker. Every test database
+// Runs the migrations that deploys run, once per test file. Every test database
 // is then loaded from this dump, which is much faster than migrating again.
 function buildTemplate(): Promise<Blob> {
   template ??= (async () => {
