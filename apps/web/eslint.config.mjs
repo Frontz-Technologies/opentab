@@ -179,6 +179,24 @@ const eslintConfig = [
       ],
     },
   },
+  // decimal.js is configured once (half up, 40 digits) in lib/books/money.ts.
+  {
+    files: ["**/*.{ts,tsx}"],
+    ignores: ["lib/books/money.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "decimal.js",
+              message: "Import Money from @/lib/books instead.",
+            },
+          ],
+        },
+      ],
+    },
+  },
   // Widgets show what the tool catalogue returns; they never compute a figure
   // from report queries themselves.
   {
