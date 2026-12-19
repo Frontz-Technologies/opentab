@@ -30,6 +30,16 @@ const STRICT_LIB_MODULES = [
   "document-fetch",
   "dashboard-widgets",
   "sequences",
+  "books",
+];
+
+// Flat config replaces rule options per file, so every no-restricted-imports
+// block repeats these paths.
+const RESTRICTED_IMPORT_PATHS = [
+  {
+    name: "decimal.js",
+    message: "Import Money from @/lib/books instead.",
+  },
 ];
 
 const eslintConfig = [
@@ -179,6 +189,19 @@ const eslintConfig = [
       ],
     },
   },
+  // decimal.js is configured once (half up, 40 digits) in lib/books/money.ts.
+  {
+    files: ["**/*.{ts,tsx}"],
+    ignores: ["lib/books/money.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: RESTRICTED_IMPORT_PATHS,
+        },
+      ],
+    },
+  },
   // Widgets show what the tool catalogue returns; they never compute a figure
   // from report queries themselves.
   {
@@ -190,6 +213,7 @@ const eslintConfig = [
       "no-restricted-imports": [
         "error",
         {
+          paths: RESTRICTED_IMPORT_PATHS,
           patterns: [
             {
               group: [
