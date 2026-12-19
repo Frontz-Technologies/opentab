@@ -50,11 +50,8 @@ export type NotDraftableReason =
   | "incomplete"
   | "reading"
   | "flagged"
-  /** A record with a stored review reason: a person decides, nothing is drafted. */
   | "source_review"
-  /** A possible duplicate was just found and flagged by this call. */
   | "duplicate_found"
-  /** The same document was found with a different total: the difference is flagged. */
   | "amount_mismatch"
   /** "Same document" found the new expense edited: it stays, and the person decides. */
   | "draft_edited";
@@ -65,12 +62,12 @@ export type PrepareFromRow = (
 ) => Promise<DraftPlan | { refused: NotDraftableReason }>;
 
 export interface CreateFromSourceOptions {
-  /** The open flag the person settles; closed in the transaction of the write. */
+  /** The open flag the person settles; closed in the write's transaction. */
   closeFlagId?: string;
-  /** The expense on that flag: "Not a duplicate" never links back to it. */
+  /** The expense on that flag; "Not a duplicate" never links back to it. */
   rejectedExpenseId?: string | null;
   afterLink?: AfterLink;
-  /** Plans a received credit note (negative lines); without it one is refused. Other records ignore it. */
+  /** Plans a received credit note (negative lines); without it one is refused. */
   prepare?: PrepareFromRow;
 }
 
@@ -84,43 +81,22 @@ export type CreateFromSourceResult =
 export const USER_IGNORED_REASON = "user_ignored";
 
 /**
- * Books a stored, still unmatched source record as an expense, through the
- * one write path (`writeRow`), and links the record to it.
+ * Books a stored, unmatched source record as an expense and links it. One that
+ * cannot be booked (or has an open flag other than `closeFlagId`) is `unsupported`.
  *
- * Only received invoices and receipts qualify, and the purchases the business
- * recorded as buyer (their supplier is the issuer). A received credit note
- * qualifies only when the caller passes `prepare` (a mailed one never does).
- * An issued record (a sale), a record with a stored review reason, a record in
- * a currency with no usable exchange rate and a record from a source other
- * than the mailbox without an amount or date come back `unsupported` with the
- * reason. A record with an open flag is refused too, unless `closeFlagId`
- * names that flag: it is then closed in the same transaction as the write.
+ * A mailbox file nobody could read is booked with what was read (else 0.00),
+ * with link method `entered`, so the user types or checks the amount.
  *
- * A mailbox file nobody could read (no amount or date) is booked with what
- * was read (the supplier, number and a total that looked right), 0.00 if
- * nothing, so the user types or checks the amount. The date is the
- * document's, else the mail's, else the fetch day. A currency that is unknown
- * or has no rate becomes the organisation's. The link method `entered` keeps
- * the amount editable. It is refused while the file is still being read.
+ * A review that names an expense raises a card instead and the call says
+ * `duplicate_found` or `amount_mismatch`.
  *
- * Runs in the organisation's turn (`withOrgLock`) and decides with
- * `reconcileDocument`. The same document may already be an expense: the record
- * is then linked and `exists` carries that expense's id. A review that names
- * an expense raises a card (`possible_duplicate`, or `amount_mismatch` when
- * the values differ) and the call says `duplicate_found` or `amount_mismatch`.
- * A review that names only waiting records books a new expense.
+ * With `closeFlagId` ("Not a duplicate") the choice goes through
+ * `chooseForNotDuplicate`: never a link back to `rejectedExpenseId`.
  *
- * With `closeFlagId` ("Not a duplicate") the person has rejected the card, so
- * the choice goes through `chooseForNotDuplicate`: a link only by UID or MARK
- * to an expense other than `rejectedExpenseId`, else a new expense under the
- * record's own key. When the turn does not come in time it throws
- * `OrgLockTimeoutError` and nothing has changed.
- *
- * Safe against a double click and two tabs, and against the reader saving its
- * amount at the same time. The row is read again inside the turn, and the
- * draft, the claim of the row and the link are one transaction: a failure at
- * any step leaves no draft and no change. The claim only succeeds while the
- * row is still unmatched (and, for an unread file, still without an amount).
+ * Runs in the organisation's turn (`withOrgLock`) and reads the row again
+ * inside it. The draft, the claim and the link are one transaction, and the
+ * claim only succeeds while the row is still unmatched (an unread file: still
+ * without an amount), so a double click or a parallel reader save books nothing twice.
  */
 export async function createExpenseFromSourceRecord(
   orgId: string,
@@ -133,7 +109,7 @@ export async function createExpenseFromSourceRecord(
   );
 }
 
-/** A row nobody could read: no amount or no date. */
+/** No amount or no date: nobody could read the file. */
 const isUnread = (row: InboundDocument) => !row.amount || !row.issueDate;
 
 const unsupported = (reason: NotDraftableReason): CreateFromSourceResult => ({
@@ -180,15 +156,13 @@ async function hasOpenFlag(orgId: string, rowId: string): Promise<boolean> {
   return Boolean(flagged);
 }
 
-/** What the steps after the checks share. */
 interface Draft {
   orgId: string;
   row: InboundDocument;
   options: CreateFromSourceOptions;
   unread: boolean;
-  /** The total a file nobody read still shows, if any. */
+  /** The total saved in an unread file's payload, if any. */
   saved: string | null;
-  /** The amount a card shows for this record. */
   shown: string;
   /** The older expense a new draft may be (a card is raised with the draft). */
   suggestion?: { expenseId: string };
@@ -221,7 +195,6 @@ async function createLocked(
   if (!options.closeFlagId && (await hasOpenFlag(orgId, row.id))) {
     return unsupported("flagged");
   }
-  // An invoice OpenTab sent is not an expense.
   if (
     !isReceivedCreditNoteRow(row) &&
     (await findSubmittedInvoice(orgId, row.externalRef))
@@ -261,7 +234,6 @@ async function createLocked(
 type Step = { choice: Choice } | { stop: CreateFromSourceResult };
 const NEW: Step = { choice: { kind: "new" } };
 
-/** The write to make, or the card that stops it. */
 async function choose(d: Draft, decision: Decision): Promise<Step> {
   const { row, options } = d;
   if (options.closeFlagId) {
@@ -284,7 +256,6 @@ async function choose(d: Draft, decision: Decision): Promise<Step> {
     : NEW;
 }
 
-/** Raises the card of a decision a person must make, and refuses the write. */
 async function hold(
   d: Draft,
   kind: string,
@@ -308,7 +279,6 @@ async function hold(
   return { stop: unsupported(reason) };
 }
 
-/** The plan of a new expense, or why none can be made. */
 async function planOf(d: Draft): Promise<DraftPlan | CreateFromSourceResult> {
   const { orgId, row, options, unread } = d;
   const record = {
@@ -323,8 +293,8 @@ async function planOf(d: Draft): Promise<DraftPlan | CreateFromSourceResult> {
     const plan = await options.prepare(row);
     return "refused" in plan ? unsupported(plan.refused) : plan;
   }
-  // Without a usable rate the read number would be taken in the wrong
-  // currency: the user types the amount instead.
+  // Without a usable rate the read number would be in the wrong currency, so
+  // the user types the amount.
   const fallback = row.amount === null ? { amount: "0.00" } : {};
   return {
     prepared: await prepareExpenseFromRecord(
@@ -334,7 +304,6 @@ async function planOf(d: Draft): Promise<DraftPlan | CreateFromSourceResult> {
   };
 }
 
-/** Writes the choice in one transaction and says what happened. */
 async function writeChoice(
   d: Draft,
   choice: Choice,
@@ -378,9 +347,8 @@ async function writeChoice(
 }
 
 /**
- * The write was refused after the check: a reusable or fresh draft would book
- * a different VAT. The card supersedes the flag the person settled, which the
- * rollback left open.
+ * The write was refused after the check: the draft would book a different VAT.
+ * The new card supersedes the settled flag, which the rollback left open.
  */
 async function refuse(
   d: Draft,
@@ -428,10 +396,7 @@ async function refuse(
 
 /**
  * Marks an unmatched source record as ignored so it leaves the to-do list.
- * Allowed for every kind and side, credit notes and issued records included.
- * One conditional update: it only touches a row of this org that is still
- * unmatched and has no open flag, so a second call or a stale tab returns
- * `not_found` and changes nothing.
+ * One conditional update, so a second call or a stale tab changes nothing.
  */
 export async function ignoreSourceRecord(
   orgId: string,

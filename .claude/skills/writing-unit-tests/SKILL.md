@@ -15,6 +15,10 @@ Write the test before the change and watch it fail once.
 
 Read `references/tdd.md` before writing tests.
 
+## Property tests
+
+When one rule must hold for many valid inputs (totals, rounding, date ranges), add a fast-check property next to the worked examples, as in `apps/web/__tests__/invoicing-calculations.test.ts`. Give each assertion a message that names the rule, so a failure shows which rule broke and for which input.
+
 ## Where tests live
 
 - `apps/web` tests go in `apps/web/__tests__/` (glob `__tests__/**/*.test.{ts,tsx}`). Group tests in a subfolder by area, for example `cross-org/`, `jobs/`, `ai/` or `import/`. Name files kebab-case ending `.test.ts`. React component tests are `.test.tsx` and start with `// @vitest-environment jsdom`.

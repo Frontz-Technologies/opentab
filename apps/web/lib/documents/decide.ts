@@ -11,17 +11,16 @@ import type {
   Target,
 } from "./reconcile-types";
 
-/** The window for a copy of one document that arrives another way. */
 export const DUPLICATE_DAYS = 7;
 /** A supplier restarts its numbers each year, so a number only matches nearby. */
 export const WINDOW_DAYS = 90;
 
 export interface DecideInput {
-  /** Stored records with the same UID or MARK already linked to a booked transaction. target = that transaction; identity = the sibling record's. */
+  /** Stored records with the same UID or MARK already linked to a booking; identity is the sibling's. */
   booked: Candidate[];
-  /** Existing documents of the same direction and doc type (expenses, waiting source records, pending items). */
+  /** Existing documents of the same direction and doc type. */
   pool: Candidate[];
-  /** Expense ids that may still receive the missing VAT of the arriving document: their VAT counts as agreeing. */
+  /** Expenses that may still receive the arriving document's missing VAT: it counts as agreeing. */
   fillable?: ReadonlySet<string>;
 }
 
@@ -35,7 +34,6 @@ const targetKey = (t: Target) =>
 
 const sameTarget = (a: Target, b: Target) => targetKey(a) === targetKey(b);
 
-/** Only documents of the same direction and doc type are ever compared. */
 const sameDoc = (id: DocumentIdentity, c: Candidate) =>
   c.identity.direction === id.direction && c.identity.docType === id.docType;
 
@@ -55,7 +53,6 @@ const review = (
   differences: Difference[],
 ): Review => ({ kind: "review", reason, candidates, differences });
 
-/** Several documents fit: one review that also says what differs on each. */
 const severalOf = (
   found: Candidate[],
   differencesOf: (c: Candidate) => Difference[],
@@ -72,7 +69,6 @@ const severalOf = (
   };
 };
 
-/** The tax ID is stated and the candidate has the same one. */
 const taxEqual = (ctx: Ctx, c: Candidate) =>
   ctx.id.partyTaxId !== "" && c.identity.partyTaxId === ctx.id.partyTaxId;
 
@@ -96,20 +92,18 @@ const vatAgrees = (ctx: Ctx, c: Candidate) =>
 const valuesAgree = (ctx: Ctx, c: Candidate) =>
   amountAgrees(ctx, c) && currencyAgrees(ctx, c) && vatAgrees(ctx, c);
 
-/** Both dates stated and at most `days` apart. */
 const close = (ctx: Ctx, c: Candidate, days: number) =>
   ctx.id.issueDate !== null &&
   c.identity.issueDate !== null &&
   withinDays(c.identity.issueDate, ctx.id.issueDate, days);
 
-/** `a` carries a series and its bare number is exactly `b`'s number. */
 const bareIs = (a: DocumentIdentity, b: DocumentIdentity) =>
   !!a.bareNumber && a.number !== b.number && a.bareNumber === b.number;
 
 /**
  * True when one number is the other with a series prefix: "12" against
- * "TPY12" is the same document, "112" is not. A stored bare number settles
- * it exactly, also when the series ends in a digit ("TDA1" and "15").
+ * "TPY12" is the same document, "112" is not. A stored bare number decides
+ * first, so a series ending in a digit still works.
  */
 function isSeriesOf(a: DocumentIdentity, b: DocumentIdentity): boolean {
   if (bareIs(a, b) || bareIs(b, a)) return true;
@@ -121,7 +115,6 @@ function isSeriesOf(a: DocumentIdentity, b: DocumentIdentity): boolean {
   return before !== undefined && !/\d/.test(before);
 }
 
-/** Review of the candidates a rule found, with the differences of the first. */
 const reviewOf = (
   reason: ReviewReason,
   found: Candidate[],
@@ -134,8 +127,8 @@ const reviewOf = (
   );
 
 /**
- * The sibling nearest the arriving record: fewest value differences, then the
- * smallest amount delta, then the first in the list (the oldest).
+ * The sibling nearest the arriving record: fewest differences, then smallest
+ * amount delta, then the oldest.
  */
 function closestHit(
   hits: Candidate[],
@@ -152,7 +145,6 @@ function closestHit(
   });
 }
 
-/** Tier 1: the same UID or MARK is already booked. */
 function bySourceId(
   id: DocumentIdentity,
   booked: Candidate[],
@@ -177,7 +169,6 @@ function bySourceId(
     );
   }
   const closest = closestHit(hits, id, diffsOf);
-  // A cancelled sibling is the reason, whatever else differs.
   return review(
     closest.identity.cancelled ? "cancelled" : "source_differs",
     [closest.target],
@@ -185,7 +176,6 @@ function bySourceId(
   );
 }
 
-/** Tier 2: the same number from the same supplier. */
 function byNumber(ctx: Ctx, pool: Candidate[]): Decision | null {
   const { id } = ctx;
   if (id.number === "") return null;
@@ -205,7 +195,6 @@ function byNumber(ctx: Ctx, pool: Candidate[]): Decision | null {
       withinDays(c.identity.issueDate, issued, WINDOW_DAYS),
   );
   if (inWindow.length === 0) return null;
-  // Of several documents with this number only one may agree on every value.
   const exact = inWindow.filter((c) => valuesAgree(ctx, c));
   if (exact.length === 1) {
     return { kind: "link", target: exact[0].target, via: "number_amount" };
@@ -216,7 +205,6 @@ function byNumber(ctx: Ctx, pool: Candidate[]): Decision | null {
   return reviewOf("values_differ", inWindow, id);
 }
 
-/** Tiers 3 and 4: a series, or a tax ID (a number missing on one side is `suggestionFor`'s). */
 function byNearMiss(ctx: Ctx, pool: Candidate[]): Decision | null {
   const { id } = ctx;
   const series = pool.filter(
@@ -242,11 +230,9 @@ function byNearMiss(ctx: Ctx, pool: Candidate[]): Decision | null {
             close(ctx, c, DUPLICATE_DAYS),
         );
   if (noTaxId.length > 0) return reviewOf("no_tax_id", noTaxId, id);
-  // A number missing on one side is a suggestion (`suggestionFor`), not a review.
   return null;
 }
 
-/** The tax ID, amount and currency agree within a week and one side has no number. */
 function numberMissing(ctx: Ctx, pool: Candidate[]): Decision | null {
   const { id } = ctx;
   if (id.amount === null || id.issueDate === null) return null;
@@ -263,8 +249,8 @@ function numberMissing(ctx: Ctx, pool: Candidate[]): Decision | null {
 
 /**
  * The nearest expense of the same supplier within a week, when a number is
- * missing. In one currency the amounts must agree; across currencies they
- * cannot be compared, so the suggestion stays.
+ * missing. In one currency the amounts must agree; across currencies the
+ * suggestion stays.
  */
 function suggestionFor(ctx: Ctx, pool: Candidate[]): string | null {
   const { id } = ctx;
@@ -277,7 +263,6 @@ function suggestionFor(ctx: Ctx, pool: Candidate[]): string | null {
     const sameSupplier =
       taxEqual(ctx, c) ||
       (name !== "" && name === normalizeSupplierName(c.identity.partyName));
-    // Two different numbers are two documents.
     if (!sameSupplier || !(id.number === "" || c.identity.number === "")) {
       continue;
     }
@@ -310,8 +295,8 @@ function decideInner(id: DocumentIdentity, input: DecideInput): Decision {
 }
 
 /**
- * Review of one sale document that does not take the record: that it is
- * cancelled (the reason whatever else differs), or what differs.
+ * Review of one sale document that does not take the record: cancelled, or
+ * what differs.
  */
 export function reviewValues(found: Candidate[], id: DocumentIdentity): Review {
   const differences = diffIdentities(found[0].identity, id);
@@ -323,15 +308,14 @@ export function reviewValues(found: Candidate[], id: DocumentIdentity): Review {
   );
 }
 
-/** `number` is the record's number, or the record's number without its series. */
 const isSaleNumber = (id: DocumentIdentity, number: string) =>
   number !== "" &&
   (number === id.number || (!!id.bareNumber && number === id.bareNumber));
 
 /**
  * An existing invoice or credit note (`ours`) is the arriving sale (`theirs`):
- * same number, same client tax ID (two empty ones are equal), an amount before
- * or after withholding, the same currency, a VAT it books, and not cancelled.
+ * same number, client tax ID (two empty ones are equal), currency and VAT, an
+ * amount before or after withholding, and not cancelled.
  */
 export function saleAgrees(
   ours: DocumentIdentity,
@@ -353,9 +337,8 @@ export function saleAgrees(
 }
 
 /**
- * Sales keep today's number rule: a live document that agrees on every value
- * links whatever the date or the client; any other document with this number
- * goes to a person.
+ * A live document that agrees on every value links whatever the date or the
+ * client; any other document with this number goes to a person.
  */
 function bySaleNumber(
   id: DocumentIdentity,
@@ -389,10 +372,8 @@ function decideSale(id: DocumentIdentity, input: DecideInput): Decision {
 }
 
 /**
- * Decides what to do with an arriving document: link it to an existing one,
- * send it to a person with the candidates and the differences, or file it as
- * new (with a suggested expense when one is obvious). Pure: no I/O. A
- * document that needs a person, on either side, never links.
+ * Decides what to do with an arriving document: link it, send it to a person
+ * with the candidates and differences, or file it as new. Pure: no I/O.
  */
 export function decide(id: DocumentIdentity, input: DecideInput): Decision {
   const result =
@@ -401,7 +382,7 @@ export function decide(id: DocumentIdentity, input: DecideInput): Decision {
   const known = [...input.pool, ...input.booked].filter((c) =>
     sameTarget(c.target, result.target),
   );
-  // A cancelled invoice or credit note never takes a record, by any tier.
+  // A cancelled invoice or credit note never takes a record, whichever rule matched.
   if (known.some((c) => c.identity.cancelled)) {
     return review("cancelled", [result.target], []);
   }

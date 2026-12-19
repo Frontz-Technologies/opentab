@@ -15,7 +15,7 @@ A TypeScript and React developer who knows the stack but not this codebase or th
 
 1. Explain why, or what breaks without it. Don't restate the code.
 2. The first sentence states the rule or intent. Edge cases come after.
-3. Shorter wins: cut a 4-line comment to 2 if nothing is lost.
+3. Shorter wins: a comment or JSDoc fits in two lines. Only a subtle constraint (an ordering, a race, a security rule) may take more.
 4. Several cases read better as a short list after a one-line summary.
 5. Define or replace project jargon ("org context", "deep module") unless it is defined nearby.
 6. Names stand alone: a function, hook, component or test title says what it does without reading the body. Test titles describe behaviour ("rejects an invoice without line items"), not internals.
