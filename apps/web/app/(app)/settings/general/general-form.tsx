@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
+import { toast } from "sonner";
 import { isForbidden } from "@/components/forms/is-forbidden";
 import { SettingsSection } from "@/components/settings/settings-section";
 import { FormCheckbox } from "@/components/ui/form-checkbox";
@@ -30,7 +31,6 @@ export function GeneralForm({ initialData }: GeneralFormProps) {
   const t = useTranslations("settingsGeneral");
   const tCommon = useTranslations("common");
   const [isPending, startTransition] = useTransition();
-  const [toast, setToast] = useState<string | null>(null);
   const [locale, setLocale] = useState<string>(initialData.locale);
   const [dateFormat, setDateFormat] = useState<string>(initialData.dateFormat);
   const [numberFormat, setNumberFormat] = useState<string>(
@@ -49,23 +49,15 @@ export function GeneralForm({ initialData }: GeneralFormProps) {
     startTransition(async () => {
       const result = await updateGeneralSettings(formData);
       if (isForbidden(result)) {
-        setToast(tCommon("noPermission"));
-        setTimeout(() => setToast(null), 4000);
+        toast.error(tCommon("noPermission"));
         return;
       }
-      setToast(t("saved"));
-      setTimeout(() => setToast(null), 4000);
+      toast.success(t("saved"));
     });
   }
 
   return (
     <form onSubmit={handleSubmit} className="space-y-8">
-      {toast && (
-        <div className="px-4 py-3 rounded-xl text-sm font-medium bg-primary/10 text-primary">
-          {toast}
-        </div>
-      )}
-
       <SettingsSection title={t("language")}>
         <Select value={locale} onValueChange={(v) => setLocale(v)}>
           <SelectTrigger className="w-full">

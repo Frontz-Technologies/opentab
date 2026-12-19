@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
+import { toast } from "sonner";
 import { isForbidden } from "@/components/forms/is-forbidden";
 import { ImageIcon } from "lucide-react";
 import {
@@ -118,10 +119,6 @@ export function CompanyForm({ initialData, efkaOptions }: CompanyFormProps) {
   );
   const [firstYear, setFirstYear] = useState<string>(initialData.firstYear);
   const isPartnership = entityType === "oe" || entityType === "ee";
-  const [toast, setToast] = useState<{
-    type: "success" | "error";
-    message: string;
-  } | null>(null);
 
   function handleTaxIdBlur(e: React.FocusEvent<HTMLInputElement>) {
     const value = e.target.value;
@@ -136,37 +133,19 @@ export function CompanyForm({ initialData, efkaOptions }: CompanyFormProps) {
     startTransition(async () => {
       try {
         const result = await updateCompanySettings(formData);
-        setToast(
-          result.success
-            ? { type: "success", message: t("saved") }
-            : {
-                type: "error",
-                message: isForbidden(result)
-                  ? tCommon("noPermission")
-                  : t("saveFailed"),
-              },
-        );
+        if (result.success) toast.success(t("saved"));
+        else
+          toast.error(
+            isForbidden(result) ? tCommon("noPermission") : t("saveFailed"),
+          );
       } catch {
-        setToast({ type: "error", message: t("saveFailed") });
+        toast.error(t("saveFailed"));
       }
-      setTimeout(() => setToast(null), 4000);
     });
   }
 
   return (
     <>
-      {toast && (
-        <div
-          className={`mb-6 px-4 py-3 rounded-xl text-sm font-medium ${
-            toast.type === "success"
-              ? "bg-primary/10 text-primary"
-              : "bg-destructive/10 text-destructive"
-          }`}
-        >
-          {toast.message}
-        </div>
-      )}
-
       <form onSubmit={handleSubmit} className="space-y-10">
         {/* Company Info */}
         <section className="bg-surface-container-low rounded-2xl p-6 border border-outline-variant/10 space-y-5">
