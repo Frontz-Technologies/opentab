@@ -10,7 +10,7 @@ Self-hosted, privacy-first, and built for the EU.
 
 ### Invoicing & Quotes
 
-Create professional invoices in seconds. Convert quotes to invoices with one click, set up recurring billing for retainer clients, and let AI draft the email for you. Auto-numbering, PDF generation, and full status tracking from draft to paid.
+Create professional invoices in seconds. Convert quotes to invoices with one click, and let AI draft the email for you. Auto-numbering, PDF generation, and full status tracking from draft to paid.
 
 ### Smart Expense Tracking
 
@@ -196,7 +196,7 @@ pnpm e2e
 | ----- | ---------------------------------------------------------- | ------ |
 | 1     | Foundation — Auth, dashboard, settings, design system      | Done   |
 | 2     | Contacts & Products — CRUD, VAT lookup, country support    | Done   |
-| 3     | Invoicing — Creation, PDF, AI emails, quotes, recurring    | Done   |
+| 3     | Invoicing — Creation, PDF, AI emails, quotes               | Done   |
 | 4     | myDATA — Greek e-invoicing, transmission, MARK/QR          | Done   |
 | 5     | Expenses — AI extraction, categories, recurring, email     | Done   |
 | 6     | Reports — KPIs, charts, P&L, VAT, tax projection           | Done   |
