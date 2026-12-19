@@ -1,8 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getSession } from "@/lib/session";
-import { authorize, FORBIDDEN } from "@/lib/permissions";
+import { authorize, FORBIDDEN, authorizeSession } from "@/lib/permissions";
 import {
   invoices,
   invoiceItems,
@@ -141,18 +140,16 @@ export async function createInvoice(formData: FormData) {
 }
 
 export async function updateInvoice(id: string, formData: FormData) {
-  const principal = await authorize("books.write");
-  if (!principal) return { success: false as const, error: FORBIDDEN };
-  const session = await getSession();
-  if (!session) throw new Error("Unauthorized");
+  const session = await authorizeSession("books.write");
+  if (!session) return { success: false as const, error: FORBIDDEN };
 
-  const orgId = principal.orgId;
+  const orgId = session.org.id;
   log.info("invoice update started", { orgId, invoiceId: id });
 
   const [existing] = await db
     .select()
     .from(invoices)
-    .where(and(eq(invoices.id, id), eq(invoices.orgId, principal.orgId)));
+    .where(and(eq(invoices.id, id), eq(invoices.orgId, session.org.id)));
 
   if (!existing) {
     log.warn("invoice not found for update", { orgId, invoiceId: id });
@@ -271,7 +268,7 @@ export async function updateInvoice(id: string, formData: FormData) {
       internalNotes: data.internalNotes || null,
       updatedAt: new Date(),
     })
-    .where(and(eq(invoices.id, id), eq(invoices.orgId, principal.orgId)));
+    .where(and(eq(invoices.id, id), eq(invoices.orgId, session.org.id)));
 
   // invoice_item has no orgId column; scope flows through the parent, verified
   // by the org check above.
@@ -311,7 +308,7 @@ export async function updateInvoice(id: string, formData: FormData) {
     orgId,
     entityType: ENTITY_TYPE.INVOICE,
     entityId: id,
-    userId: principal.userId,
+    userId: session.user.id,
     type: ACTIVITY_TYPE.INVOICE_UPDATED,
     payload: { itemCount: data.items.length, total: totals.total },
   });
@@ -322,18 +319,16 @@ export async function updateInvoice(id: string, formData: FormData) {
 }
 
 export async function sendInvoice(id: string) {
-  const principal = await authorize("books.write");
-  if (!principal) return { success: false as const, error: FORBIDDEN };
-  const session = await getSession();
-  if (!session) throw new Error("Unauthorized");
+  const session = await authorizeSession("books.write");
+  if (!session) return { success: false as const, error: FORBIDDEN };
 
-  const orgId = principal.orgId;
+  const orgId = session.org.id;
   log.info("invoice send started", { orgId, invoiceId: id });
 
   const [invoice] = await db
     .select()
     .from(invoices)
-    .where(and(eq(invoices.id, id), eq(invoices.orgId, principal.orgId)));
+    .where(and(eq(invoices.id, id), eq(invoices.orgId, session.org.id)));
 
   if (!invoice) {
     log.warn("invoice not found for send", { orgId, invoiceId: id });
@@ -375,11 +370,11 @@ export async function sendInvoice(id: string) {
   const submissionResults = await submitInvoiceThroughPlugins(
     id,
     {
-      id: principal.orgId,
+      id: session.org.id,
       taxId: session.org.taxId,
       countryCode: session.org.countryCode,
     },
-    principal.userId,
+    session.user.id,
   );
   for (const r of submissionResults) {
     if (r.errorCode === DIRECT_SUBMISSION_DISABLED_CODE) continue;
@@ -406,7 +401,7 @@ export async function sendInvoice(id: string) {
     orgId,
     entityType: ENTITY_TYPE.INVOICE,
     entityId: id,
-    userId: principal.userId,
+    userId: session.user.id,
     type: ACTIVITY_TYPE.INVOICE_SENT,
     payload: {
       from: invoice.status,
@@ -528,17 +523,15 @@ export async function markAsPaid(id: string) {
 }
 
 export async function cancelInvoice(id: string) {
-  const principal = await authorize("books.write");
-  if (!principal) return { success: false as const, error: FORBIDDEN };
-  const session = await getSession();
-  if (!session) throw new Error("Unauthorized");
+  const session = await authorizeSession("books.write");
+  if (!session) return { success: false as const, error: FORBIDDEN };
 
-  const orgId = principal.orgId;
+  const orgId = session.org.id;
 
   const [invoice] = await db
     .select()
     .from(invoices)
-    .where(and(eq(invoices.id, id), eq(invoices.orgId, principal.orgId)));
+    .where(and(eq(invoices.id, id), eq(invoices.orgId, session.org.id)));
 
   if (!invoice) {
     log.warn("invoice not found for cancel", { orgId, invoiceId: id });
@@ -561,7 +554,7 @@ export async function cancelInvoice(id: string) {
     .where(and(eq(invoices.id, id), eq(invoices.orgId, orgId)));
 
   const cancellations = await cancelInvoiceOnPlugins(id, {
-    id: principal.orgId,
+    id: session.org.id,
     taxId: session.org.taxId,
     countryCode: session.org.countryCode,
   });
@@ -583,7 +576,7 @@ export async function cancelInvoice(id: string) {
     orgId,
     entityType: ENTITY_TYPE.INVOICE,
     entityId: id,
-    userId: principal.userId,
+    userId: session.user.id,
     type: ACTIVITY_TYPE.INVOICE_CANCELLED,
     payload: { from: invoice.status, to: INVOICE_STATUS.CANCELLED },
   });

@@ -10,8 +10,8 @@ import { z } from "zod";
 import { getToolContext, todayInZone } from "@/lib/tool-catalogue";
 import { countryIntegrationCredentials } from "@opentab/db/schema";
 import { db } from "@/lib/db";
-import { getSession } from "@/lib/session";
-import { authorize } from "@/lib/permissions";
+import { authorize, authorizeSession } from "@/lib/permissions";
+import type { SessionContext } from "@/lib/session";
 import { enqueueMydataSync, QueueUnavailableError } from "@/lib/jobs";
 import { createLogger } from "@/lib/logging";
 import { MYDATA_SETTINGS_PATH } from "./paths";
@@ -48,13 +48,12 @@ const startDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 async function managerOrg(): Promise<
   | {
       orgId: string;
-      session: NonNullable<Awaited<ReturnType<typeof getSession>>>;
+      session: SessionContext;
     }
   | { error: "forbidden" | "noCredentials" }
 > {
-  if (!(await authorize("settings.manage"))) return { error: "forbidden" };
-  const session = await getSession();
-  if (!session) throw new Error("Unauthorized");
+  const session = await authorizeSession("settings.manage");
+  if (!session) return { error: "forbidden" };
   const [cred] = await db
     .select({ id: countryIntegrationCredentials.id })
     .from(countryIntegrationCredentials)

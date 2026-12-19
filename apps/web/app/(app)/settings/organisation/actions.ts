@@ -1,8 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getSession } from "@/lib/session";
-import { authorize, ForbiddenError } from "@/lib/permissions";
+import { authorize, ForbiddenError, authorizeSession } from "@/lib/permissions";
 import { organisations } from "@opentab/db";
 import { eq } from "drizzle-orm";
 import { detectCountryFromTaxId } from "@/lib/utils";
@@ -43,10 +42,8 @@ const VAT_STATUS_TO_REGISTERED = {
 } as const;
 
 export async function updateCompanySettings(formData: FormData) {
-  const principal = await authorize("settings.manage");
-  if (!principal) throw new ForbiddenError();
-  const session = await getSession();
-  if (!session) throw new Error("Unauthorized");
+  const session = await authorizeSession("settings.manage");
+  if (!session) throw new ForbiddenError();
 
   const parsed = companySettingsSchema.safeParse({
     name: formData.get("name"),
@@ -143,7 +140,7 @@ export async function updateCompanySettings(formData: FormData) {
       setupCompletedSteps: completedSteps,
       updatedAt: new Date(),
     })
-    .where(eq(organisations.id, principal.orgId));
+    .where(eq(organisations.id, session.org.id));
 
   revalidatePath("/dashboard");
   revalidatePath("/settings/organisation");

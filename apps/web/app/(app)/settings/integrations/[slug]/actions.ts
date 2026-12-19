@@ -2,8 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { eq, and } from "drizzle-orm";
-import { getSession } from "@/lib/session";
-import { authorize, ForbiddenError } from "@/lib/permissions";
+import { authorize, ForbiddenError, authorizeSession } from "@/lib/permissions";
 import { db } from "@/lib/db";
 import { countryIntegrationCredentials } from "@opentab/db/schema";
 import { getCountryProvider } from "@/lib/country";
@@ -39,10 +38,8 @@ export async function saveIntegrationCredentials(
   slug: string,
   formData: FormData,
 ) {
-  const principal = await authorize("settings.manage");
-  if (!principal) throw new ForbiddenError();
-  const session = await getSession();
-  if (!session) throw new Error("Unauthorized");
+  const session = await authorizeSession("settings.manage");
+  if (!session) throw new ForbiddenError();
 
   const match = findIntegrationBySlug(session.org.countryCode, slug);
   if (!match) {
@@ -76,7 +73,7 @@ export async function saveIntegrationCredentials(
     .from(countryIntegrationCredentials)
     .where(
       and(
-        eq(countryIntegrationCredentials.orgId, principal.orgId),
+        eq(countryIntegrationCredentials.orgId, session.org.id),
         eq(countryIntegrationCredentials.countryCode, countryCode),
         eq(countryIntegrationCredentials.kind, integration.kind),
       ),
@@ -96,41 +93,39 @@ export async function saveIntegrationCredentials(
       .where(
         and(
           eq(countryIntegrationCredentials.id, existing.id),
-          eq(countryIntegrationCredentials.orgId, principal.orgId),
+          eq(countryIntegrationCredentials.orgId, session.org.id),
         ),
       );
     log.info("credentials updated", {
-      orgId: principal.orgId,
+      orgId: session.org.id,
       countryCode,
       kind: integration.kind,
     });
   } else {
     await db.insert(countryIntegrationCredentials).values({
-      orgId: principal.orgId,
+      orgId: session.org.id,
       countryCode,
       kind: integration.kind,
       configJson: encrypted,
       isActive: true,
     });
     log.info("credentials created", {
-      orgId: principal.orgId,
+      orgId: session.org.id,
       countryCode,
       kind: integration.kind,
     });
   }
 
   // Lets an integration react to a save.
-  await integration.onCredentialsSaved?.(principal.orgId);
+  await integration.onCredentialsSaved?.(session.org.id);
 
   revalidatePath(`/settings/integrations/${slug}`);
   return { success: true };
 }
 
 export async function testIntegrationConnection(slug: string) {
-  const principal = await authorize("settings.manage");
-  if (!principal) throw new ForbiddenError();
-  const session = await getSession();
-  if (!session) throw new Error("Unauthorized");
+  const session = await authorizeSession("settings.manage");
+  if (!session) throw new ForbiddenError();
 
   const match = findIntegrationBySlug(session.org.countryCode, slug);
   if (!match) return { success: false, error: "Integration not found" };
@@ -145,7 +140,7 @@ export async function testIntegrationConnection(slug: string) {
     .from(countryIntegrationCredentials)
     .where(
       and(
-        eq(countryIntegrationCredentials.orgId, principal.orgId),
+        eq(countryIntegrationCredentials.orgId, session.org.id),
         eq(countryIntegrationCredentials.countryCode, countryCode),
         eq(countryIntegrationCredentials.kind, integration.kind),
       ),
@@ -164,7 +159,7 @@ export async function testIntegrationConnection(slug: string) {
     );
   } catch (error) {
     log.error("test-connection: decrypt failed", {
-      orgId: principal.orgId,
+      orgId: session.org.id,
       countryCode,
       kind: integration.kind,
       errorMessage: error instanceof Error ? error.message : String(error),
@@ -177,10 +172,10 @@ export async function testIntegrationConnection(slug: string) {
 
   const done = log.time("test-connection");
   const result = await integration.validateCredentials(decrypted, {
-    orgId: principal.orgId,
+    orgId: session.org.id,
   });
   done("test-connection finished", {
-    orgId: principal.orgId,
+    orgId: session.org.id,
     countryCode,
     kind: integration.kind,
     ok: result.ok,
@@ -194,7 +189,7 @@ export async function testIntegrationConnection(slug: string) {
       .where(
         and(
           eq(countryIntegrationCredentials.id, cred.id),
-          eq(countryIntegrationCredentials.orgId, principal.orgId),
+          eq(countryIntegrationCredentials.orgId, session.org.id),
         ),
       );
     return { success: true };
@@ -207,10 +202,8 @@ export async function testIntegrationConnection(slug: string) {
 }
 
 export async function deleteIntegrationCredentials(slug: string) {
-  const principal = await authorize("settings.manage");
-  if (!principal) throw new ForbiddenError();
-  const session = await getSession();
-  if (!session) throw new Error("Unauthorized");
+  const session = await authorizeSession("settings.manage");
+  if (!session) throw new ForbiddenError();
 
   const match = findIntegrationBySlug(session.org.countryCode, slug);
   if (!match) return { success: false, error: "Integration not found" };
@@ -220,19 +213,19 @@ export async function deleteIntegrationCredentials(slug: string) {
     .delete(countryIntegrationCredentials)
     .where(
       and(
-        eq(countryIntegrationCredentials.orgId, principal.orgId),
+        eq(countryIntegrationCredentials.orgId, session.org.id),
         eq(countryIntegrationCredentials.countryCode, countryCode),
         eq(countryIntegrationCredentials.kind, integration.kind),
       ),
     );
 
   log.info("credentials deleted", {
-    orgId: principal.orgId,
+    orgId: session.org.id,
     countryCode,
     kind: integration.kind,
   });
 
-  await integration.onCredentialsRemoved?.(principal.orgId);
+  await integration.onCredentialsRemoved?.(session.org.id);
 
   revalidatePath(`/settings/integrations/${slug}`);
   return { success: true };

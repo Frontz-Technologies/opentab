@@ -113,7 +113,7 @@ export async function createSupplierContact(input: {
   };
 }
 import { getSession } from "@/lib/session";
-import { authorize, FORBIDDEN } from "@/lib/permissions";
+import { authorize, FORBIDDEN, authorizeSession } from "@/lib/permissions";
 import {
   contacts,
   expenseAttachments,
@@ -179,10 +179,7 @@ const log = createLogger("expenses");
  * write. Throws when nobody is signed in.
  */
 async function getWriterSession() {
-  if (!(await authorize("books.write"))) return null;
-  const session = await getSession();
-  if (!session) throw new Error("Unauthorized");
-  return session;
+  return authorizeSession("books.write");
 }
 
 /**

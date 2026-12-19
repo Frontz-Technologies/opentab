@@ -10,4 +10,4 @@ export { PERMISSIONS, can } from "./permissions";
 export type { Permission, Role } from "./permissions";
 export { ForbiddenError, FORBIDDEN } from "./errors";
 export type { Principal } from "./principal";
-export { authorize } from "./authorize";
+export { authorize, authorizeSession } from "./authorize";
