@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const getSession = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/session", () => ({ getSession }));
 
-import { authorize } from "@/lib/permissions";
+import { authorize, getPrincipalContext } from "@/lib/permissions";
 
 function session(role: string) {
   return { user: { id: "u1" }, org: { id: "o1" }, role };
@@ -37,5 +37,28 @@ describe("authorize", () => {
     getSession.mockResolvedValue(session("owner"));
     const principal = await authorize("account.manage");
     expect(Object.keys(principal!).sort()).toEqual(["orgId", "role", "userId"]);
+  });
+});
+
+describe("getPrincipalContext", () => {
+  beforeEach(() => getSession.mockReset());
+
+  it("returns the principal with the session's org and locale facts", async () => {
+    getSession.mockResolvedValue({
+      user: { id: "u1", locale: "el" },
+      org: { id: "o1", countryCode: "GR", defaultCurrency: "EUR" },
+      role: "member",
+    });
+    await expect(getPrincipalContext()).resolves.toEqual({
+      principal: { orgId: "o1", userId: "u1", role: "member" },
+      countryCode: "GR",
+      baseCurrency: "EUR",
+      locale: "el",
+    });
+  });
+
+  it("throws with no session", async () => {
+    getSession.mockResolvedValue(null);
+    await expect(getPrincipalContext()).rejects.toThrow("Unauthorized");
   });
 });

@@ -1,0 +1,159 @@
+import { describe, expect, it, vi } from "vitest";
+import { z } from "zod";
+import {
+  defineCapability,
+  defineEntity,
+  defineRegistry,
+  registry,
+  type Capability,
+} from "@/lib/capabilities";
+import { contractViolations } from "../helpers/capability-contract";
+
+vi.mock("@/lib/db", async () =>
+  (await import("../helpers/shared-db-mock")).sharedDbModule(),
+);
+
+const contact = defineEntity({
+  name: "contact",
+  title: "Contact",
+  description: "d",
+  singleton: false,
+});
+const settings = defineEntity({
+  name: "settings",
+  title: "Settings",
+  description: "d",
+  singleton: true,
+});
+
+function cap(over: Record<string, unknown> = {}): Capability {
+  return {
+    ...defineCapability({
+      name: "create_contact",
+      entity: "contact",
+      operation: "create",
+      effect: "write",
+      title: "t",
+      description: "d",
+      input: z.object({ name: z.string() }),
+      output: z.object({ id: z.string() }),
+      risk: "R1",
+      permission: "books.write",
+      surfaces: ["web", "agent"],
+      handler: async () => ({ id: "x" }),
+    }),
+    ...over,
+  } as Capability;
+}
+
+const check = (...caps: Capability[]) =>
+  contractViolations({ entities: [contact, settings], capabilities: caps });
+
+describe("registry contract", () => {
+  it("holds for the real registry", () => {
+    expect(contractViolations(registry)).toEqual([]);
+  });
+
+  it("accepts a well formed set", () => {
+    const get = cap({
+      name: "get_contact",
+      operation: "get",
+      effect: "read",
+      risk: "R0",
+      input: z.object({ id: z.uuid() }),
+    });
+    expect(check(cap(), get)).toEqual([]);
+  });
+
+  it("accepts a hidden capability with no surfaces", () => {
+    expect(check(cap({ surfaces: [] }))).toEqual([]);
+  });
+
+  it("flags an organisation id in the input, nested too", () => {
+    expect(check(cap({ input: z.object({ orgId: z.string() }) }))).toEqual([
+      expect.stringContaining("organisation id"),
+    ]);
+    const nested = z.object({
+      filters: z.object({ organisationId: z.string() }),
+    });
+    expect(check(cap({ input: nested }))).toEqual([
+      expect.stringContaining("organisation id"),
+    ]);
+  });
+
+  it("flags R3 offered to the agent or mcp", () => {
+    expect(check(cap({ risk: "R3", surfaces: ["web", "mcp"] }))).toEqual([
+      expect.stringContaining("R3"),
+    ]);
+  });
+
+  it("flags a read that is not R0 and the other way round", () => {
+    const v = check(
+      cap({ name: "search_contact", operation: "search", effect: "read" }),
+    );
+    expect(v).toEqual([expect.stringContaining("R0")]);
+  });
+
+  it("flags a missing id, except for a singleton", () => {
+    const update = (entity: string) =>
+      cap({
+        name: "update_thing",
+        entity,
+        operation: "update",
+        input: z.object({ x: z.string() }),
+      });
+    expect(check(update("contact"))).toEqual([expect.stringContaining('"id"')]);
+    expect(check(update("settings"))).toEqual([]);
+  });
+
+  it("flags an entity-target act with an id and a record-target act without", () => {
+    const act = (target: "record" | "entity", input: z.ZodObject) =>
+      cap({
+        name: "send_thing",
+        operation: "act",
+        action: "send",
+        target,
+        input,
+      });
+    expect(check(act("entity", z.object({ id: z.uuid() })))).toEqual([
+      expect.stringContaining('"id"'),
+    ]);
+    expect(check(act("record", z.object({})))).toEqual([
+      expect.stringContaining('"id"'),
+    ]);
+    expect(check(act("record", z.object({ id: z.uuid() })))).toEqual([]);
+  });
+
+  it("flags a duplicate operation per entity and a wrong effect", () => {
+    expect(check(cap(), cap({ name: "add_contact" }))).toEqual([
+      expect.stringContaining("more than one create"),
+    ]);
+    expect(check(cap({ effect: "read", risk: "R0" }))).toEqual([
+      expect.stringContaining('effect "write"'),
+    ]);
+  });
+
+  it("flags a create output without id and an output with a date", () => {
+    expect(check(cap({ output: z.object({ name: z.string() }) }))).toEqual([
+      expect.stringContaining("id"),
+    ]);
+    expect(
+      check(cap({ output: z.object({ id: z.string(), at: z.date() }) })),
+    ).toEqual([expect.stringContaining("JSON-representable")]);
+  });
+
+  it("flags a bad name, an unregistered entity", () => {
+    const v = check(cap({ name: "Create", entity: "ghost" }));
+    expect(v).toHaveLength(2);
+  });
+
+  it("rejects duplicates when the registry is built", () => {
+    expect(() => defineRegistry([contact], [cap(), cap()])).toThrow(
+      "duplicate capability name",
+    );
+    expect(() => defineRegistry([contact, contact], [])).toThrow(
+      "duplicate entity name",
+    );
+    expect(() => defineRegistry([], [cap()])).toThrow("unknown entity");
+  });
+});
