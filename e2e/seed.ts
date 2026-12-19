@@ -618,6 +618,15 @@ export async function getTestOrg(
   return { userId: rows[0].user_id, orgId: rows[0].org_id };
 }
 
+/** Puts the e2e account's organisation in a country, so its provider's integrations show. */
+export async function setTestOrgCountry(
+  email: string,
+  countryCode: string,
+): Promise<void> {
+  const { orgId } = await getTestOrg(email);
+  await getSql`UPDATE organisation SET country_code = ${countryCode} WHERE id = ${orgId}`;
+}
+
 /**
  * Where the app under test reads stored files: UPLOADS_DIR, else `uploads`
  * in the web app's working directory (CI and the local Playwright server both

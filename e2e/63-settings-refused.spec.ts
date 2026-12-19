@@ -1,5 +1,5 @@
 import { expect, test, goReady } from "./fixtures";
-import { setTestUserRole } from "./seed";
+import { closeSeed, setTestOrgCountry, setTestUserRole } from "./seed";
 
 const NO_PERMISSION = "You don't have permission to do this.";
 
@@ -29,6 +29,7 @@ test("a role without settings.manage gets no editable organisation or myDATA for
   page,
   account,
 }) => {
+  await setTestOrgCountry(account.email, "GR");
   // Control: the owner gets the form, so the empty page below is the role's doing.
   await goReady(page, "/settings/integrations/mydata");
   await expect(page).toHaveURL(/\/settings\/integrations\/mydata$/);
@@ -46,6 +47,7 @@ test("a role without settings.manage gets no editable organisation or myDATA for
     await expect(page.locator('input[name="subscriptionKey"]')).toHaveCount(0);
   } finally {
     await setTestUserRole("owner", account.email);
+    await closeSeed();
   }
 });
 
