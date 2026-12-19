@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const getSession = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/session", () => ({ getSession }));
 
-import { authorize, ForbiddenError } from "@/lib/permissions";
+import { authorize, ForbiddenError, getPrincipal } from "@/lib/permissions";
 
 function session(role: string) {
   return { user: { id: "u1" }, org: { id: "o1" }, role };
@@ -37,6 +37,24 @@ describe("authorize", () => {
     getSession.mockResolvedValue(session("owner"));
     const principal = await authorize("account.manage");
     expect(Object.keys(principal!).sort()).toEqual(["orgId", "role", "userId"]);
+  });
+});
+
+describe("getPrincipal", () => {
+  beforeEach(() => getSession.mockReset());
+
+  it("returns the principal whatever the role", async () => {
+    getSession.mockResolvedValue(session("accountant"));
+    await expect(getPrincipal()).resolves.toEqual({
+      orgId: "o1",
+      userId: "u1",
+      role: "accountant",
+    });
+  });
+
+  it("throws with no session", async () => {
+    getSession.mockResolvedValue(null);
+    await expect(getPrincipal()).rejects.toThrow("Unauthorized");
   });
 });
 

@@ -31,6 +31,7 @@ const STRICT_LIB_MODULES = [
   "dashboard-widgets",
   "sequences",
   "permissions",
+  "capabilities",
 ];
 
 const eslintConfig = [
