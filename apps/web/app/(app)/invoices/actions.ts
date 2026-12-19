@@ -497,7 +497,7 @@ export async function markAsPaid(id: string) {
     });
     return {
       success: false,
-      error: "Only published, sent or partial invoices can be marked as paid",
+      error: "Only published or sent invoices can be marked as paid.",
     };
   }
 
