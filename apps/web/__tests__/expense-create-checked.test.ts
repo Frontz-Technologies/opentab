@@ -243,6 +243,16 @@ describe("createExpense checks a typed expense", () => {
     expect(await count()).toBe(1);
   });
 
+  it("saves a typed expense with no number although a booked one has a number, and shows no panel", async () => {
+    await seedExpense(db(), orgId);
+    const result = await createExpense(
+      form(randomUUID(), { supplierInvoiceNumber: "" }),
+    );
+    expect(result).toMatchObject({ success: true });
+    expect(result.success && "match" in result).toBe(false);
+    expect(await count()).toBe(2);
+  });
+
   it("saves it apart when the user says so", async () => {
     await seedExpense(db(), orgId);
     const result = await createExpense(form(randomUUID(), { separate: "1" }));
@@ -325,7 +335,10 @@ describe("createExpense checks a typed expense", () => {
         ),
       );
     expect(rows).toHaveLength(1);
-    expect(storage.deleteStoredFile).toHaveBeenCalledTimes(1);
+    // Only the copy this save moved goes; the record keeps its own file.
+    expect(storage.deleteStoredFile.mock.calls).toEqual([
+      [`${orgId}/expenses/x.pdf`],
+    ]);
   });
 
   it("puts a linked waiting record back to waiting when the file is refused, and the same attempt saves again", async () => {

@@ -1582,10 +1582,20 @@
       "item": "{number} · {day} · {amount}",
       "more": "and {count} more",
       "openIt": "Open it",
+      "addFile": "Add my file to it",
       "separate": "Save as separate expense",
       "busy": "The system is busy. Try again in a moment.",
       "alreadySaved": "Already saved.",
-      "unreachable": "Could not reach the server. Your entry is kept, press Save again."
+      "diff": {
+        "amount": "Amount: you typed {yours}, on record {source}",
+        "vat": "VAT: you typed {yours}, on record {source}",
+        "currency": "Currency: you typed {yours}, on record {source}",
+        "date": "Date: you typed {yours}, on record {source}",
+        "number": "Number: you typed {yours}, on record {source}",
+        "party": "Contact: you typed {yours}, on record {source}"
+      },
+      "unreachable": "Could not reach the server. Your entry is kept, press Save again.",
+      "unreachableAdd": "Could not reach the server. Press Add my file to it again."
     },
     "fileError": {
       "forbidden": "Your role cannot change expenses.",

@@ -52,6 +52,18 @@ async function claimFileHash(tx: FileTx, orgId: string, sha: string) {
   );
 }
 
+/** What the expense already holds: whether it is full, and whether these bytes are on it. */
+async function heldFiles(tx: FileTx, expenseId: string, sha: string) {
+  const held = await tx
+    .select({ hash: expenseAttachments.fileHash })
+    .from(expenseAttachments)
+    .where(eq(expenseAttachments.expenseId, expenseId));
+  return {
+    full: held.length >= MAX_EXPENSE_FILES,
+    same: held.some((a) => a.hash === sha),
+  };
+}
+
 /**
  * Where the same bytes are already stored for another expense or received
  * document of the org, or null. `expenseId` is set when another expense holds
@@ -142,12 +154,9 @@ export async function addFileToExpense(
       if (!(await lockExpense(tx, orgId, expenseId))) {
         return refused("notFound");
       }
-      const held = await tx
-        .select({ hash: expenseAttachments.fileHash })
-        .from(expenseAttachments)
-        .where(eq(expenseAttachments.expenseId, expenseId));
-      if (held.length >= MAX_EXPENSE_FILES) return refused("tooMany");
-      if (held.some((a) => a.hash === sha)) return refused("alreadyAttached");
+      const held = await heldFiles(tx, expenseId, sha);
+      if (held.same) return refused("alreadyAttached");
+      if (held.full) return refused("tooMany");
       await claimFileHash(tx, orgId, sha);
       const used = await usedElsewhere(tx, orgId, expenseId, sha);
       if (used) return { ...refused("usedElsewhere"), ...used };
@@ -204,16 +213,9 @@ export async function attachStoredFile(
       return { kind: "refused" as const };
     }
     await claimFileHash(tx, orgId, row.fileHash);
-    const [held] = await tx
-      .select({ id: expenseAttachments.id })
-      .from(expenseAttachments)
-      .where(
-        and(
-          eq(expenseAttachments.expenseId, expenseId),
-          eq(expenseAttachments.fileHash, row.fileHash),
-        ),
-      );
-    if (held) return { kind: "already" as const };
+    const held = await heldFiles(tx, expenseId, row.fileHash);
+    if (held.same) return { kind: "already" as const };
+    if (held.full) return { kind: "refused" as const };
     const used = await usedElsewhere(tx, orgId, expenseId, row.fileHash);
     if (used) return { kind: "refused" as const, ...used };
     await tx

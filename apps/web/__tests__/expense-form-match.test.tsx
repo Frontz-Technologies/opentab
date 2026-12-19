@@ -10,14 +10,16 @@ import {
 import { NextIntlClientProvider } from "next-intl";
 import en from "../messages/en.json";
 
-const { uploadMock, createMock, pushMock } = vi.hoisted(() => ({
+const { uploadMock, createMock, addMock, pushMock } = vi.hoisted(() => ({
   uploadMock: vi.fn(),
   createMock: vi.fn(),
+  addMock: vi.fn(),
   pushMock: vi.fn(),
 }));
 
 vi.mock("@/app/(app)/expenses/actions", () => ({
   createExpense: createMock,
+  addReceiptToExpense: addMock,
   uploadAndExtractReceipt: uploadMock,
   cleanupTempAttachment: vi.fn(),
   lookupVat: vi.fn(),
@@ -52,6 +54,7 @@ const match = {
       id: "e1",
       type: "expense",
       title: "TPY12 · Mar 10, 2026 · €124.00",
+      lines: [],
     },
   ],
   more: 0,
@@ -158,7 +161,10 @@ describe("new expense form: match panel", () => {
       error: { _: ["alreadyRecorded"] },
       match: {
         ...match,
-        items: [...match.items, { id: "r1", type: "source", title: "R" }],
+        items: [
+          ...match.items,
+          { id: "r1", type: "source", title: "R", lines: [] },
+        ],
       },
     });
     await filledForm();
@@ -253,6 +259,41 @@ describe("new expense form: match panel", () => {
     expect(sent(1).get("attemptId")).not.toBe(sent(0).get("attemptId"));
   });
 
+  it("uses a new attempt id when another file was attached after a lost answer", async () => {
+    createMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    createMock.mockResolvedValueOnce({ success: true, expense: { id: "e9" } });
+    // One fixed id everywhere, so the line item is the same each time the
+    // file is read and only the attachment differs; a call is a new attempt id.
+    const uuid = vi
+      .spyOn(crypto, "randomUUID")
+      .mockReturnValue("11111111-1111-4111-8111-111111111111");
+    const container = await filledForm();
+    await act(async () => fireEvent.click(save()));
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: "Remove" })),
+    );
+    const first = (await uploadMock.mock.results[0].value).fileInfo;
+    uploadMock.mockResolvedValueOnce({
+      ...(await uploadMock.mock.results[0].value),
+      fileInfo: { ...first, filePath: "org/tmp/t2.pdf", fileHash: "h2" },
+    });
+    const input = container.querySelector(
+      'input[type="file"]',
+    ) as HTMLInputElement;
+    await act(async () =>
+      fireEvent.change(input, {
+        target: {
+          files: [new File(["y"], "r2.pdf", { type: "application/pdf" })],
+        },
+      }),
+    );
+    const before = uuid.mock.calls.length;
+    await act(async () => fireEvent.click(save()));
+    expect(JSON.parse(sent(1).get("attachment") as string).fileHash).toBe("h2");
+    expect(uuid.mock.calls.length).toBe(before + 1);
+    uuid.mockRestore();
+  });
+
   it("keeps the form when the answer is not a server error (a gateway page)", async () => {
     createMock.mockRejectedValueOnce(
       new Error("An unexpected response was received from the server."),
@@ -274,5 +315,131 @@ describe("new expense form: match panel", () => {
     await expect(act(async () => fireEvent.click(save()))).rejects.toThrow(
       "boom",
     );
+  });
+});
+
+describe("new expense form: Add my file to it", () => {
+  const same = {
+    success: false,
+    error: { _: ["alreadyRecorded"] },
+    match,
+  };
+
+  it("adds the uploaded file to the expense found and opens it", async () => {
+    createMock.mockResolvedValue(same);
+    addMock.mockResolvedValue({ success: true });
+    await filledForm();
+    await act(async () => fireEvent.click(save()));
+    await act(async () =>
+      fireEvent.click(
+        screen.getByRole("button", { name: "Add my file to it" }),
+      ),
+    );
+    expect(addMock).toHaveBeenCalledTimes(1);
+    expect(addMock.mock.calls[0][0]).toBe("e1");
+    expect(JSON.parse(addMock.mock.calls[0][1])).toMatchObject({
+      filePath: "org/tmp/t.pdf",
+      fileName: "r.pdf",
+    });
+    expect(pushMock).toHaveBeenCalledWith("/expenses/e1");
+  });
+
+  it("keeps the panel and the file when the answer is lost, and a second click opens the expense", async () => {
+    createMock.mockResolvedValue(same);
+    addMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    addMock.mockResolvedValueOnce({ success: true, already: true });
+    await filledForm();
+    await act(async () => fireEvent.click(save()));
+    await act(async () =>
+      fireEvent.click(
+        screen.getByRole("button", { name: "Add my file to it" }),
+      ),
+    );
+    expect(
+      screen.getByText(
+        "Could not reach the server. Press Add my file to it again.",
+      ),
+    ).toBeTruthy();
+    expect(screen.getByTestId("expense-match-panel")).toBeTruthy();
+    expect(pushMock).not.toHaveBeenCalled();
+    await act(async () =>
+      fireEvent.click(
+        screen.getByRole("button", { name: "Add my file to it" }),
+      ),
+    );
+    expect(addMock).toHaveBeenCalledTimes(2);
+    expect(addMock.mock.calls[1]).toEqual(addMock.mock.calls[0]);
+    expect(pushMock).toHaveBeenCalledWith("/expenses/e1");
+  });
+
+  it("does not hide an error the server reported behind the connection message", async () => {
+    createMock.mockResolvedValue(same);
+    addMock.mockRejectedValueOnce(
+      Object.assign(new Error("boom"), { digest: "123" }),
+    );
+    await filledForm();
+    await act(async () => fireEvent.click(save()));
+    await expect(
+      act(async () =>
+        fireEvent.click(
+          screen.getByRole("button", { name: "Add my file to it" }),
+        ),
+      ),
+    ).rejects.toThrow("boom");
+  });
+
+  it("shows why a file was refused and keeps the panel", async () => {
+    createMock.mockResolvedValue(same);
+    addMock.mockResolvedValue({
+      success: false,
+      error: { attachment: ["usedElsewhere"] },
+    });
+    await filledForm();
+    await act(async () => fireEvent.click(save()));
+    await act(async () =>
+      fireEvent.click(
+        screen.getByRole("button", { name: "Add my file to it" }),
+      ),
+    );
+    expect(
+      screen.getByText(
+        "This file is already attached to another expense or document.",
+      ),
+    ).toBeTruthy();
+    expect(screen.getByTestId("expense-match-panel")).toBeTruthy();
+    expect(pushMock).not.toHaveBeenCalled();
+  });
+
+  it("shows the reason when a storage error stops the file", async () => {
+    createMock.mockResolvedValue(same);
+    addMock.mockResolvedValue({
+      success: false,
+      error: { attachment: ["failed"] },
+    });
+    await filledForm();
+    await act(async () => fireEvent.click(save()));
+    await act(async () =>
+      fireEvent.click(
+        screen.getByRole("button", { name: "Add my file to it" }),
+      ),
+    );
+    expect(
+      screen.getByText("Could not change the file. Try again."),
+    ).toBeTruthy();
+  });
+
+  it("offers no button once the file is removed", async () => {
+    createMock.mockResolvedValue(same);
+    await filledForm();
+    await act(async () => fireEvent.click(save()));
+    expect(
+      screen.getByRole("button", { name: "Add my file to it" }),
+    ).toBeTruthy();
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: "Remove" })),
+    );
+    expect(
+      screen.queryByRole("button", { name: "Add my file to it" }),
+    ).toBeNull();
   });
 });

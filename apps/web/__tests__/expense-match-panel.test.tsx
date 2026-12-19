@@ -16,11 +16,13 @@ const match: MatchView = {
       id: "e1",
       type: "expense",
       title: "TPY12 · Mar 10, 2026 · €124.00",
+      lines: ["Amount: you typed €150,00, on record €124,00"],
     },
     {
       id: "r1",
       type: "source",
       title: "TPY12 · Mar 10, 2026 · €130.00",
+      lines: [],
     },
   ],
   more: 2,
@@ -32,7 +34,9 @@ function renderPanel(
   const props = {
     match,
     busy: false,
+    hasFile: false,
     onOpen: vi.fn(),
+    onAddFile: vi.fn(),
     onSeparate: vi.fn(),
     ...over,
   };
@@ -58,6 +62,43 @@ describe("ExpenseMatchPanel", () => {
     expect(open).toHaveLength(2);
     fireEvent.click(open[1]);
     expect(props.onOpen).toHaveBeenCalledWith(match.items[1]);
+    expect(screen.queryByText(/Add my file/)).toBeNull();
+  });
+
+  it("shows what differs under each match", () => {
+    renderPanel();
+    expect(
+      screen.getByText("Amount: you typed €150,00, on record €124,00"),
+    ).toBeTruthy();
+  });
+
+  const one: MatchView = { ...match, items: [match.items[0]], more: 0 };
+
+  it("adds the file to the one expense it is the same as, when a file is attached", () => {
+    const props = renderPanel({ match: one, hasFile: true });
+    fireEvent.click(screen.getByRole("button", { name: "Add my file to it" }));
+    expect(props.onAddFile).toHaveBeenCalledWith("e1");
+  });
+
+  it.each([
+    ["no file is attached", { match: one, hasFile: false }],
+    ["the matches are several", { match, hasFile: true }],
+    [
+      "the match is a similar one",
+      { match: { ...one, kind: "similar" as const }, hasFile: true },
+    ],
+    [
+      "the match is a waiting record",
+      {
+        match: {
+          ...one,
+          items: [{ ...one.items[0], type: "source" as const }],
+        },
+        hasFile: true,
+      },
+    ],
+  ])("offers no Add my file when %s", (_why, over) => {
+    renderPanel(over);
     expect(screen.queryByText(/Add my file/)).toBeNull();
   });
 

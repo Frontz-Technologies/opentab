@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { fillLineItem, pickFirstCategory } from "./helpers";
+import { RECEIPT_PNG, fillLineItem, pickFirstCategory } from "./helpers";
 import { TYPED, seedBookedExpense } from "./typed-expense-rows";
 
 // A typed expense is checked against what the user already has. A match shows
@@ -54,6 +54,34 @@ test("a typed expense with another number saves without a panel", async ({
   await expect(page.getByTestId("expense-match-panel")).toHaveCount(0);
   await expect(page.locator('[data-testid="expense-row"]:visible')).toHaveCount(
     2,
+  );
+});
+
+test("a typed expense with a file that matches one expense can add the file to it", async ({
+  page,
+  account,
+  gotoReady,
+}) => {
+  await seedBookedExpense(account.email);
+  await gotoReady("/expenses/new");
+  await typeExpense(page, TYPED.number);
+  await page.locator('input[type="file"]').setInputFiles({
+    name: "typed-receipt.png",
+    mimeType: "image/png",
+    buffer: RECEIPT_PNG,
+  });
+  await expect(page.getByText("typed-receipt.png")).toBeVisible();
+  await page.getByTestId("expense-save").click();
+
+  const panel = page.getByTestId("expense-match-panel");
+  await expect(panel).toBeVisible();
+  await panel.getByRole("button", { name: "Add my file to it" }).click();
+
+  await page.waitForURL(/\/expenses\/[0-9a-f-]{36}$/);
+  await expect(page.getByText("typed-receipt.png")).toBeVisible();
+  await gotoReady("/expenses");
+  await expect(page.locator('[data-testid="expense-row"]:visible')).toHaveCount(
+    1,
   );
 });
 

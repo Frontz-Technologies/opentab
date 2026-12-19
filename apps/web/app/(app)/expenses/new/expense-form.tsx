@@ -53,6 +53,7 @@ import {
 } from "@/lib/expenses/extraction-preview-state";
 import {
   createExpense,
+  addReceiptToExpense,
   uploadAndExtractReceipt,
   cleanupTempAttachment,
   lookupVat,
@@ -76,6 +77,10 @@ type KnownErrorKey = (typeof KNOWN_ERROR_KEYS)[number] | "match.busy";
 
 /** Codes of a refused receipt file: the same texts as on a saved expense. */
 const FILE_ERROR_CODES = [
+  "notFound",
+  "failed",
+  "tooMany",
+  "alreadyAttached",
   "empty",
   "tooLarge",
   "type",
@@ -668,6 +673,9 @@ export function ExpenseForm({
     formData.set("description", description);
     formData.set("notes", notes);
     formData.set("items", JSON.stringify(items));
+    if (uploadedFile) {
+      formData.set("attachment", JSON.stringify(uploadedFile));
+    }
     const entry = JSON.stringify([...formData.entries()]);
     let sendId = attemptId;
     if (lostSend.current !== null && lostSend.current !== entry) {
@@ -677,9 +685,6 @@ export function ExpenseForm({
     lostSend.current = null;
     formData.set("attemptId", sendId);
     if (separate) formData.set("separate", "1");
-    if (uploadedFile) {
-      formData.set("attachment", JSON.stringify(uploadedFile));
-    }
 
     startTransition(async () => {
       try {
@@ -714,6 +719,30 @@ export function ExpenseForm({
         // and the attempt id, so Save again is a replay and not a second expense.
         lostSend.current = entry;
         setError(t("match.unreachable"));
+      }
+    });
+  }
+
+  /** "Add my file to it": the uploaded file goes to the expense the panel named. */
+  function handleAddFile(expenseId: string) {
+    if (!uploadedFile) return;
+    startTransition(async () => {
+      try {
+        const result = await addReceiptToExpense(
+          expenseId,
+          JSON.stringify(uploadedFile),
+        );
+        if (result.success) {
+          submittedRef.current = true;
+          router.push(`/expenses/${expenseId}`);
+        } else {
+          setError(formatExpenseError(result.error, t));
+        }
+      } catch (err) {
+        // A server error carries a digest; anything else is a lost answer.
+        // Clicking again is safe: the same file on the same expense is "already".
+        if ((err as { digest?: unknown } | null)?.digest) throw err;
+        setError(t("match.unreachableAdd"));
       }
     });
   }
@@ -1163,12 +1192,14 @@ export function ExpenseForm({
       {match && (
         <ExpenseMatchPanel
           match={match}
+          hasFile={uploadedFile !== null}
           busy={isPending}
           onOpen={(item) =>
             router.push(
               item.type === "expense" ? `/expenses/${item.id}` : "/inbox",
             )
           }
+          onAddFile={handleAddFile}
           onSeparate={() => handleSubmit(true)}
         />
       )}
