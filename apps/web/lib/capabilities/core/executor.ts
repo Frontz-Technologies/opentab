@@ -1,6 +1,5 @@
 import { TransactionRollbackError } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
-import type { Db } from "@opentab/db";
 import { commandScope } from "@/lib/db-scope";
 import { createLogger } from "@/lib/logging";
 import { can, ForbiddenError } from "@/lib/permissions";
@@ -20,16 +19,37 @@ const log = createLogger("capabilities");
 /** Largest serialized output a query may return to an agent or MCP client. */
 const MAX_OUTPUT_BYTES = 32 * 1024;
 
-const fail = (error: CapabilityErrorDto): CapabilityResult<never> => ({
-  ok: false,
-  error,
-});
+type Where = { def: Capability | null; ctx: ExecutionContext };
 
-const forbidden = () =>
-  fail({
-    code: "forbidden",
-    message: "You do not have permission to do this.",
+/**
+ * The one way out for every refusal and failure: logs once with
+ * `capability.<code>` and returns the result. `reason` replaces the code in
+ * the log line when the code alone does not say why; `detail` adds fields.
+ */
+function fail(
+  error: CapabilityErrorDto,
+  { def, ctx }: Where,
+  extra: { reason?: string; detail?: Record<string, unknown> } = {},
+): CapabilityResult<never> {
+  log[error.code === "internal" ? "error" : "warn"]("capability failed", {
+    errorCode: `capability.${extra.reason ?? error.code}`,
+    message: error.message,
+    capability: def?.name,
+    orgId: ctx.principal.orgId,
+    channel: ctx.channel,
+    ...extra.detail,
   });
+  return { ok: false, error };
+}
+
+const forbidden = (where: Where) =>
+  fail(
+    {
+      code: "forbidden",
+      message: "You do not have permission to do this.",
+    },
+    where,
+  );
 
 const isOutside = (channel: ExecutionContext["channel"]) =>
   channel === "agent" || channel === "mcp";
@@ -67,30 +87,32 @@ function errorResult(
   def: Capability,
   ctx: ExecutionContext,
 ): CapabilityResult<never> {
+  const where = { def, ctx };
   if (e instanceof CapabilityError) {
-    return fail(cleanNextActions(registry, toErrorDto(e), ctx.channel));
+    return fail(cleanNextActions(registry, toErrorDto(e), ctx.channel), where);
   }
-  if (e instanceof ForbiddenError) return forbidden();
+  if (e instanceof ForbiddenError) return forbidden(where);
   // Database errors carry SQL and the org id, and the model reads this
-  // text: log the detail, return a generic message.
-  log.error("capability failed", {
-    errorCode: "capability.internal",
-    capability: def.name,
-    orgId: ctx.principal.orgId,
-    errorName: e instanceof Error ? e.name : typeof e,
-  });
-  return fail({
-    code: "internal",
-    message: `${def.name} could not be completed.`,
-  });
+  // text: the result is generic, the log has the name, and outside
+  // production the message, so a guard violation is findable.
+  return fail(
+    {
+      code: "internal",
+      message: `${def.name} could not be completed.`,
+    },
+    where,
+    {
+      detail: {
+        errorName: e instanceof Error ? e.name : typeof e,
+        ...(process.env.NODE_ENV !== "production" && e instanceof Error
+          ? { errorMessage: e.message }
+          : {}),
+      },
+    },
+  );
 }
 
-function invalidOutput(def: Capability, ctx: ExecutionContext) {
-  log.error("capability output failed its schema", {
-    errorCode: "capability.invalid_output",
-    capability: def.name,
-    orgId: ctx.principal.orgId,
-  });
+function invalidOutput(def: Capability) {
   return new CapabilityError(
     "internal",
     `${def.name} produced an invalid result.`,
@@ -112,14 +134,17 @@ async function runQuery(
   };
   try {
     const checked = def.output.safeParse(await def.handler(hctx, input));
-    if (!checked.success) throw invalidOutput(def, ctx);
+    if (!checked.success) throw invalidOutput(def);
     if (isOutside(ctx.channel)) {
       const bytes = Buffer.byteLength(JSON.stringify(checked.data));
       if (bytes > MAX_OUTPUT_BYTES) {
-        return fail({
-          code: "output_too_large",
-          message: `${def.name} output is ${bytes} bytes, the limit is ${MAX_OUTPUT_BYTES}. Narrow the request.`,
-        });
+        return fail(
+          {
+            code: "output_too_large",
+            message: `${def.name} output is ${bytes} bytes, the limit is ${MAX_OUTPUT_BYTES}. Narrow the request.`,
+          },
+          { def, ctx },
+        );
       }
     }
     return { ok: true, data: checked.data };
@@ -136,34 +161,38 @@ async function runCommand(
   dryRun: boolean,
 ): Promise<CapabilityResult<unknown>> {
   if (dryRun && def.dryRun === false) {
-    return fail({
-      code: "dry_run_unsupported",
-      message: `${def.name} cannot be previewed.`,
-    });
+    return fail(
+      {
+        code: "dry_run_unsupported",
+        message: `${def.name} cannot be previewed.`,
+      },
+      { def, ctx },
+    );
   }
   const hooks: (() => unknown)[] = [];
   let planned = undefined as { value: unknown } | undefined;
-  // Read outside the scope: the shared-db guard throws inside it.
-  const begin = ctx.db.transaction.bind(ctx.db) as Db["transaction"];
   let output: unknown;
   try {
-    output = await commandScope.run({ capability: def.name }, () =>
-      begin(async (tx) => {
-        const hctx: HandlerContext = {
-          ...ctx,
-          db: tx,
-          dryRun,
-          afterCommit: (fn) => void hooks.push(fn),
-        };
-        const checked = def.output.safeParse(await def.handler(hctx, input));
-        if (!checked.success) throw invalidOutput(def, ctx);
-        if (dryRun) {
-          planned = { value: checked.data };
-          tx.rollback();
-        }
-        return checked.data;
-      }),
-    );
+    // The scope covers the handler, not the call that opens the transaction.
+    output = await ctx.db.transaction(async (tx) => {
+      const hctx: HandlerContext = {
+        ...ctx,
+        db: tx,
+        dryRun,
+        afterCommit: (fn) => void hooks.push(fn),
+      };
+      const checked = def.output.safeParse(
+        await commandScope.run({ capability: def.name }, () =>
+          def.handler(hctx, input),
+        ),
+      );
+      if (!checked.success) throw invalidOutput(def);
+      if (dryRun) {
+        planned = { value: checked.data };
+        tx.rollback();
+      }
+      return checked.data;
+    });
   } catch (e) {
     if (planned && e instanceof TransactionRollbackError) {
       return { ok: true, data: planned.value, dryRun: true };
@@ -200,7 +229,7 @@ async function runCommand(
       });
     }
   }
-  return hookError ? fail(hookError) : { ok: true, data: output };
+  return hookError ? fail(hookError, { def, ctx }) : { ok: true, data: output };
 }
 
 /** Builds `execute` over one registry; the app binds it to the real one. */
@@ -213,42 +242,60 @@ export function createExecutor(registry: Registry) {
   ): Promise<CapabilityResult<unknown>> {
     const def = registry.get(name);
     if (!def) {
-      return fail({
-        code: "invalid_input",
-        message: `Unknown capability ${name}.`,
-      });
+      return fail(
+        {
+          code: "invalid_input",
+          message: `Unknown capability ${name}.`,
+        },
+        { def: null, ctx },
+      );
     }
+    const where = { def, ctx };
     if (!def.surfaces.includes(ctx.channel)) {
-      return fail({
-        code: "unavailable",
-        message: `${def.name} is not available here.`,
-      });
+      return fail(
+        {
+          code: "unavailable",
+          message: `${def.name} is not available here.`,
+        },
+        where,
+      );
+    }
+    // Commands compose through lib functions inside one handler: a nested
+    // command would escape the outer transaction, dry run and hooks.
+    if (def.effect !== "read" && commandScope.getStore()) {
+      return fail(
+        {
+          code: "internal",
+          message: `${def.name} cannot run inside another command.`,
+        },
+        where,
+        { reason: "nested_command" },
+      );
     }
     // A wrong definition must not expose R3 to an agent or MCP client.
-    if (def.risk === "R3" && isOutside(ctx.channel)) {
-      log.warn("R3 capability refused on this channel", {
-        errorCode: "capability.forbidden",
-        capability: def.name,
-        channel: ctx.channel,
-      });
-      return forbidden();
-    }
+    if (def.risk === "R3" && isOutside(ctx.channel)) return forbidden(where);
     // Permission before parsing, so a refused role learns nothing about input.
-    if (!can(ctx.principal.role, def.permission)) return forbidden();
+    if (!can(ctx.principal.role, def.permission)) return forbidden(where);
     try {
       if (def.isAvailable && !(await def.isAvailable(ctx))) {
-        return fail({
-          code: "unavailable",
-          message: `${def.name} is not available right now.`,
-        });
+        return fail(
+          {
+            code: "unavailable",
+            message: `${def.name} is not available right now.`,
+          },
+          where,
+        );
       }
       const parsed = def.input.safeParse(rawInput ?? {});
       if (!parsed.success) {
-        return fail({
-          code: "invalid_input",
-          message: `Invalid input for ${def.name}.`,
-          issues: issuesFromZod(parsed.error),
-        });
+        return fail(
+          {
+            code: "invalid_input",
+            message: `Invalid input for ${def.name}.`,
+            issues: issuesFromZod(parsed.error),
+          },
+          where,
+        );
       }
       return def.effect === "read"
         ? await runQuery(registry, def, parsed.data, ctx)

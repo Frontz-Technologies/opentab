@@ -84,6 +84,21 @@ describe("surface", () => {
     expect(result).toMatchObject({ ok: false, error: { code: "unavailable" } });
   });
 
+  it("refuses a hidden capability (no surfaces) on every channel", async () => {
+    const execute = executorFor(createContactDef({ surfaces: [] }));
+    for (const channel of ["web", "agent", "mcp"] as const) {
+      const result = await execute(
+        "create_contact",
+        { name: "A" },
+        ctxFor(db, { channel }),
+      );
+      expect(result).toMatchObject({
+        ok: false,
+        error: { code: "unavailable" },
+      });
+    }
+  });
+
   it("refuses an unknown capability", async () => {
     const result = await executorFor()("nope", {}, ctxFor(db));
     expect(result).toMatchObject({

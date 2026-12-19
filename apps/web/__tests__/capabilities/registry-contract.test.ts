@@ -65,6 +65,10 @@ describe("registry contract", () => {
     expect(check(cap(), get)).toEqual([]);
   });
 
+  it("accepts a hidden capability with no surfaces", () => {
+    expect(check(cap({ surfaces: [] }))).toEqual([]);
+  });
+
   it("flags an organisation id in the input, nested too", () => {
     expect(check(cap({ input: z.object({ orgId: z.string() }) }))).toEqual([
       expect.stringContaining("organisation id"),
@@ -138,9 +142,9 @@ describe("registry contract", () => {
     ).toEqual([expect.stringContaining("JSON-representable")]);
   });
 
-  it("flags a bad name, an unregistered entity and no surfaces", () => {
-    const v = check(cap({ name: "Create", entity: "ghost", surfaces: [] }));
-    expect(v).toHaveLength(3);
+  it("flags a bad name, an unregistered entity", () => {
+    const v = check(cap({ name: "Create", entity: "ghost" }));
+    expect(v).toHaveLength(2);
   });
 
   it("rejects duplicates when the registry is built", () => {

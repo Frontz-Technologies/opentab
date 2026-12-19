@@ -101,4 +101,75 @@ describe("shared db guard", () => {
     );
     expect(result.ok).toBe(true);
   });
+
+  it("fails a function captured outside the command and called inside", async () => {
+    const select = sharedDb.select;
+    const execute = executorFor(
+      createContactDef({
+        handler: async () => {
+          await select().from(contacts);
+          return { id: "x" };
+        },
+      }),
+    );
+    const result = await execute(
+      "create_contact",
+      { name: "A" },
+      ctxFor(sharedDb),
+    );
+    expect(result).toMatchObject({ ok: false, error: { code: "internal" } });
+  });
+
+  it("fails a sub-object captured outside the command and used inside", async () => {
+    const { query } = sharedDb;
+    const execute = executorFor(
+      createContactDef({
+        handler: async () => {
+          await query.contacts.findMany();
+          return { id: "x" };
+        },
+      }),
+    );
+    const result = await execute(
+      "create_contact",
+      { name: "A" },
+      ctxFor(sharedDb),
+    );
+    expect(result).toMatchObject({ ok: false, error: { code: "internal" } });
+  });
+
+  it("fails a query builder started outside the command", async () => {
+    const builder = sharedDb.select().from(contacts);
+    const execute = executorFor(
+      createContactDef({
+        handler: async () => {
+          await builder;
+          return { id: "x" };
+        },
+      }),
+    );
+    const result = await execute(
+      "create_contact",
+      { name: "A" },
+      ctxFor(sharedDb),
+    );
+    expect(result).toMatchObject({ ok: false, error: { code: "internal" } });
+  });
+
+  it("logs the guard message outside production", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const execute = executorFor(
+      createContactDef({
+        handler: async () => {
+          await helperUsingSharedDb("bypass");
+          return { id: "x" };
+        },
+      }),
+    );
+    await execute("create_contact", { name: "A" }, ctxFor(sharedDb));
+    expect(String(spy.mock.calls[0]?.[0])).toContain(
+      "shared db used inside capability create_contact",
+    );
+    spy.mockRestore();
+  });
 });

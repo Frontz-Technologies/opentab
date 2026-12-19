@@ -98,3 +98,35 @@ describe("dry run", () => {
     expect(result).toMatchObject({ ok: false, error: { code: "forbidden" } });
   });
 });
+
+describe("nested commands", () => {
+  it("refuses a command started inside a command, even a dry run", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const innerHook = vi.fn();
+    let inner: unknown;
+    const execute = executorFor(
+      createContactDef({
+        revalidate: () => ["/contacts"],
+        handler: async (ctx) => {
+          ctx.afterCommit(innerHook);
+          inner = await execute("create_contact", { name: "inner" }, ctx);
+          if (!(inner as { ok: boolean }).ok) throw new Error("nested");
+          return { id: "x" };
+        },
+      }),
+    );
+    const before = await contactCount(db);
+    const result = await execute("create_contact", { name: "A" }, ctxFor(db), {
+      dryRun: true,
+    });
+    expect(inner).toMatchObject({ ok: false, error: { code: "internal" } });
+    expect(result).toMatchObject({ ok: false, error: { code: "internal" } });
+    expect(await contactCount(db)).toBe(before);
+    expect(innerHook).not.toHaveBeenCalled();
+    expect(revalidatePath).not.toHaveBeenCalled();
+    expect(spy.mock.calls.map((c) => String(c[0])).join("\n")).toContain(
+      "capability.nested_command",
+    );
+    spy.mockRestore();
+  });
+});

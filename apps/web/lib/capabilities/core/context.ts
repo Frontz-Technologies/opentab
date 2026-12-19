@@ -1,10 +1,10 @@
 import { eq } from "drizzle-orm";
-import { organisations, userPreferences, users } from "@opentab/db/schema";
+import { users } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { db as sharedDb } from "@/lib/db";
 import { getCountryProvider } from "@/lib/country";
 import { currentTraceId } from "@/lib/logging";
-import { getPrincipal, type Principal } from "@/lib/permissions";
+import { getPrincipalContext, type Principal } from "@/lib/permissions";
 import type { Surface } from "./define";
 
 export type Actor =
@@ -92,34 +92,18 @@ export function buildContext(input: BuildContextInput): ExecutionContext {
   };
 }
 
-const LOCALES = ["en", "el", "es"];
-
 /** Context for the signed-in user. Throws `Unauthorized` with no session. */
 export async function contextForWeb(): Promise<ExecutionContext> {
-  const principal = await getPrincipal();
-  const [org] = await sharedDb
-    .select({
-      countryCode: organisations.countryCode,
-      baseCurrency: organisations.defaultCurrency,
-    })
-    .from(organisations)
-    .where(eq(organisations.id, principal.orgId))
-    .limit(1);
+  const facts = await getPrincipalContext();
   const [user] = await sharedDb
-    .select({ timezone: users.timezone, locale: userPreferences.locale })
+    .select({ timezone: users.timezone })
     .from(users)
-    .leftJoin(userPreferences, eq(userPreferences.userId, users.id))
-    .where(eq(users.id, principal.userId))
+    .where(eq(users.id, facts.principal.userId))
     .limit(1);
-  if (!org) throw new Error("Unauthorized");
-  const countryCode = org.countryCode ?? null;
   return buildContext({
-    principal,
-    countryCode,
-    baseCurrency: org.baseCurrency,
-    locale: user?.locale && LOCALES.includes(user.locale) ? user.locale : "en",
+    ...facts,
     timeZone: user?.timezone,
-    defaultTimeZone: getCountryProvider(countryCode).defaultTimeZone,
+    defaultTimeZone: getCountryProvider(facts.countryCode).defaultTimeZone,
     traceId: currentTraceId() ?? null,
     db: sharedDb,
   });

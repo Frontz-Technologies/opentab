@@ -36,7 +36,6 @@ export function contractViolations(
     const bad = (msg: string) => violations.push(`${name}: ${msg}`);
 
     if (!NAME_PATTERN.test(name)) bad("name is not snake_case verb_noun");
-    if (c.surfaces.length === 0) bad("surfaces is empty");
     if (!entityNames.has(entity)) bad(`entity "${entity}" is not registered`);
 
     if (operation === "act") {

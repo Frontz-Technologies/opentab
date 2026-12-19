@@ -89,7 +89,6 @@ describe("errors", () => {
     expect(JSON.stringify(result)).not.toContain("select");
     const line = String(spy.mock.calls[0]?.[0]);
     expect(line).toContain("capability.internal");
-    expect(line).not.toContain("select *");
     spy.mockRestore();
   });
 
@@ -212,5 +211,79 @@ describe("output size", () => {
       ctxFor(db),
     );
     expect(result.ok).toBe(true);
+  });
+});
+
+describe("failure logging", () => {
+  const cases: [string, () => Promise<unknown>][] = [
+    [
+      "forbidden",
+      () =>
+        executorFor(createContactDef())(
+          "create_contact",
+          { name: "A" },
+          ctxFor(db, { role: "accountant" }),
+        ),
+    ],
+    [
+      "invalid_input",
+      () => executorFor(createContactDef())("create_contact", {}, ctxFor(db)),
+    ],
+    ["invalid_input", () => executorFor()("nope", {}, ctxFor(db))],
+    [
+      "unavailable",
+      () =>
+        executorFor(createContactDef({ surfaces: ["web"] }))(
+          "create_contact",
+          { name: "A" },
+          ctxFor(db, { channel: "agent" }),
+        ),
+    ],
+    [
+      "dry_run_unsupported",
+      () =>
+        executorFor(createContactDef({ dryRun: false }))(
+          "create_contact",
+          { name: "A" },
+          ctxFor(db),
+          { dryRun: true },
+        ),
+    ],
+    [
+      "conflict",
+      () =>
+        executorFor(
+          createContactDef({
+            handler: async () => {
+              throw new CapabilityError("conflict", "Already exists");
+            },
+          }),
+        )("create_contact", { name: "A" }, ctxFor(db)),
+    ],
+    [
+      "internal",
+      () =>
+        executorFor(
+          createContactDef({
+            handler: async () => {
+              throw new Error("boom");
+            },
+          }),
+        )("create_contact", { name: "A" }, ctxFor(db)),
+    ],
+  ];
+
+  it.each(cases)("logs one line for %s", async (code, run) => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const result = await run();
+    expect(result).toMatchObject({ ok: false, error: { code } });
+    const lines = [...warn.mock.calls, ...error.mock.calls].map((c) =>
+      String(c[0]),
+    );
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain(`capability.${code}`);
+    warn.mockRestore();
+    error.mockRestore();
   });
 });

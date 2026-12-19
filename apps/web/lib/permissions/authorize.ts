@@ -11,13 +11,30 @@ async function currentSession(): Promise<SessionContext> {
   return session;
 }
 
-/** The signed-in user as a `Principal`. Throws `Unauthorized` with no session. */
-export async function getPrincipal(): Promise<Principal> {
-  const session = await currentSession();
+function principalOf(session: SessionContext): Principal {
   return {
     orgId: session.org.id,
     userId: session.user.id,
     role: session.role,
+  };
+}
+
+/** The signed-in user as a `Principal`. Throws `Unauthorized` with no session. */
+export async function getPrincipal(): Promise<Principal> {
+  return principalOf(await currentSession());
+}
+
+/**
+ * The principal plus the organisation and locale facts the session already
+ * holds, for building an execution context without another query.
+ */
+export async function getPrincipalContext() {
+  const session = await currentSession();
+  return {
+    principal: principalOf(session),
+    countryCode: session.org.countryCode,
+    baseCurrency: session.org.defaultCurrency,
+    locale: session.user.locale,
   };
 }
 
