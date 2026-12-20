@@ -178,6 +178,13 @@ describe.skipIf(!enabled)("tenant transaction on a pooled connection", () => {
 
   it("runs a nested query read-only and gives the command read-write back", async () => {
     const db = appPool(1);
+    const sent: string[] = [];
+    (
+      (db as unknown as { $client: unknown }).$client as unknown as {
+        options: { debug: unknown };
+      }
+    ).options.debug = (_c: number, q: string) =>
+      sent.push(q.replace(/\s+/g, " ").slice(0, 90));
     let code: string | undefined;
     let after: string | null = null;
     const base = {
@@ -254,6 +261,7 @@ describe.skipIf(!enabled)("tenant transaction on a pooled connection", () => {
         db,
       }),
     );
+    console.log("PROBE_STATEMENTS " + JSON.stringify(sent));
     expect(result.ok).toBe(true);
     expect(code).toBe("25006");
     expect(after).toBe(orgA);
@@ -268,5 +276,68 @@ describe.skipIf(!enabled)("tenant transaction on a pooled connection", () => {
     await owner
       .delete(contacts)
       .where(eq(contacts.displayName, "after nested read"));
+  });
+
+  // Probe only: how read-only behaves around savepoints on this server.
+  it("probes read-only around savepoints", async () => {
+    const pool = appPool(1);
+    const c = await (
+      (pool as unknown as { $client: unknown }).$client as unknown as {
+        reserve: () => Promise<{
+          unsafe: (q: string) => Promise<unknown>;
+          release: () => void;
+        }>;
+      }
+    ).reserve();
+    const run = async (q: string) => {
+      try {
+        const r = (await c.unsafe(q)) as { transaction_read_only?: string }[];
+        return r?.[0]?.transaction_read_only ?? "ok";
+      } catch (e) {
+        return (e as { code?: string }).code ?? "err";
+      }
+    };
+    await c.unsafe("create temp table probe_t(x int)");
+    const cases: Record<string, string[]> = {
+      a: ["savepoint s", "set transaction read only", "select 1", "release s"],
+      b: [
+        "savepoint s",
+        "set transaction read only",
+        "select 1",
+        "rollback to s",
+        "release s",
+      ],
+      c: [
+        "savepoint s",
+        "set transaction read only",
+        "insert into probe_t values (1)",
+        "rollback to s",
+        "release s",
+      ],
+      d: [
+        "savepoint s",
+        "set local transaction_read_only = on",
+        "select 1",
+        "rollback to s",
+        "release s",
+      ],
+    };
+    const out: Record<string, unknown> = {
+      version: ((await c.unsafe("select version() as v")) as { v: string }[])[0]
+        .v,
+    };
+    for (const [name, steps] of Object.entries(cases)) {
+      await c.unsafe("begin");
+      const stepResults = [];
+      for (const q of steps) stepResults.push(await run(q));
+      out[name] = {
+        steps: stepResults,
+        show: await run("show transaction_read_only"),
+        insert: await run("insert into probe_t values (2)"),
+      };
+      await c.unsafe("rollback");
+    }
+    c.release();
+    console.log("PROBE_JSON " + JSON.stringify(out));
   });
 });
