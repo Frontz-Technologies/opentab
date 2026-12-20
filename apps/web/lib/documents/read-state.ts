@@ -15,7 +15,7 @@ export type StoredReadState = (typeof READ_STATE)[keyof typeof READ_STATE];
 export type ReadState = "reading" | "waiting_ai" | "stopped" | "unreadable";
 
 /** A file still `pending` after this long is taken as lost, not being read. */
-export const PENDING_MAX_MS = 60 * 60 * 1000;
+const PENDING_MAX_MS = 60 * 60 * 1000;
 
 const STORED = new Set<string>(Object.values(READ_STATE));
 

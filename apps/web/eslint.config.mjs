@@ -1,6 +1,7 @@
 import { createRequire } from "module";
 
 const require = createRequire(import.meta.url);
+const noSharedDbImport = require("./eslint-rules/no-shared-db-import.cjs");
 const nextConfig = require("eslint-config-next");
 const noUnscopedOrgQuery = require("./eslint-rules/no-unscoped-org-query.cjs");
 const boundaries = require("eslint-plugin-boundaries");
@@ -33,6 +34,9 @@ const STRICT_LIB_MODULES = [
   "permissions",
   "capabilities",
   "books",
+  "tenancy",
+  "rate-limit",
+  "redis",
 ];
 
 // Flat config replaces rule options per file, so every no-restricted-imports
@@ -203,6 +207,16 @@ const eslintConfig = [
         },
       ],
     },
+  },
+  // The shared connection is being retired: new code takes a tenant `db`
+  // (lib/tenancy). The rule's shrink-only list names the files that still
+  // import it (eslint-rules/legacy-shared-db-importers.json).
+  {
+    files: ["**/*.{ts,tsx}"],
+    plugins: {
+      "opentab-db": { rules: { "no-shared-db-import": noSharedDbImport } },
+    },
+    rules: { "opentab-db/no-shared-db-import": "error" },
   },
   // Widgets show what the tool catalogue returns; they never compute a figure
   // from report queries themselves.

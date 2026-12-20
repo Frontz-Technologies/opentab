@@ -38,7 +38,7 @@ type RecordActivity = (entry: {
 /** A send with no answer for 15 minutes counts as unclear. */
 const staleSql = sql`${submissions.updatedAt} < now() - interval '15 minutes'`;
 
-export type RetryGate =
+type RetryGate =
   | { action: "send" }
   | { action: "check"; submissionId: string }
   | { action: "refuse" };
@@ -49,7 +49,7 @@ export type RetryGate =
  * it, so concurrent clicks give one claim and the other `refuse`; pending under
  * 15 minutes also gives `refuse`.
  */
-export async function gateRetry(
+async function gateRetry(
   orgId: string,
   invoiceId: string,
   kind: string,
@@ -113,7 +113,7 @@ export async function gateRetry(
     : { action: "check", submissionId: last.id };
 }
 
-export type CheckOutcome =
+type CheckOutcome =
   | { outcome: "confirmed"; externalId: string }
   | { outcome: "send" }
   | { outcome: "unknown" };
@@ -123,7 +123,7 @@ export type CheckOutcome =
  * Found: CONFIRMED, no send. Not found: stays claimed. Unknown: back to failed
  * (still unclear), no send.
  */
-export async function resolveClaimed(args: {
+async function resolveClaimed(args: {
   integration: Integration;
   input: IntegrationInvoiceInput;
   submissionId: string;

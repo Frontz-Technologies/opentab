@@ -55,7 +55,7 @@ describe("shared db guard", () => {
   });
 
   it("names the capability in the thrown error", async () => {
-    const { commandScope } = await import("@/lib/db-scope");
+    const { commandScope } = await import("@/lib/tenancy");
     await expect(
       commandScope.run({ capability: "create_contact" }, () =>
         helperUsingSharedDb("x"),
@@ -84,12 +84,21 @@ describe("shared db guard", () => {
     expect(await contactCount(db)).toBe(before + 1);
   });
 
-  it("allows the shared db outside a command and in after-commit hooks", async () => {
+  it("allows the shared db outside a command", async () => {
     await expect(helperUsingSharedDb("outside")).resolves.toBeUndefined();
+  });
+
+  it("gives an after-commit hook the db, and fails a hook using the shared db", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
     const execute = executorFor(
       createContactDef({
         handler: async (ctx) => {
-          ctx.afterCommit(() => helperUsingSharedDb("hook"));
+          ctx.afterCommit(({ inOrg }) =>
+            inOrg((hookDb) => helperUsingGiven(hookDb, "hook")),
+          );
+          ctx.afterCommit(({ inOrg }) =>
+            inOrg(() => helperUsingSharedDb("hook-shared")),
+          );
           return { id: "x" };
         },
       }),
@@ -100,6 +109,10 @@ describe("shared db guard", () => {
       ctxFor(sharedDb),
     );
     expect(result.ok).toBe(true);
+    const names = (await db.select().from(contacts)).map((r) => r.displayName);
+    expect(names).toContain("hook");
+    expect(names).not.toContain("hook-shared");
+    spy.mockRestore();
   });
 
   it("fails a function captured outside the command and called inside", async () => {

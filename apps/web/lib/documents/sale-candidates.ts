@@ -23,7 +23,7 @@ import { windowOf } from "./sql-window";
 import { taxIdSql } from "./tax-id-sql";
 
 /** The digits of a number with leading zeros of each run dropped: "A-001/0002" gives "12". */
-export const digitKeySql = (column: AnyColumn): SQL<string> =>
+const digitKeySql = (column: AnyColumn): SQL<string> =>
   sql<string>`regexp_replace(regexp_replace(${column}, '(^|[^0-9])0+', '\\1', 'g'), '[^0-9]', '', 'g')`;
 
 interface SaleColumns {

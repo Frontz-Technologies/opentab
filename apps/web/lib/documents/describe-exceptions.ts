@@ -33,7 +33,7 @@ import {
  * What the cards say about an amount mismatch. A stored review reason wins;
  * an issued record never gets expense copy.
  */
-export type MismatchReason =
+type MismatchReason =
   | SourceReviewReason
   | "amounts"
   | "no_expense_vat"
@@ -76,9 +76,9 @@ export type ExceptionView = ExceptionRow & {
   sourceChange: SourceChange | null;
 };
 
-export type RelatedLabel = Partial<Omit<CandidateLabel, "differences">>;
+type RelatedLabel = Partial<Omit<CandidateLabel, "differences">>;
 
-export type CandidateLabel = {
+type CandidateLabel = {
   number: string | null;
   day: string | null;
   amount: string | null;

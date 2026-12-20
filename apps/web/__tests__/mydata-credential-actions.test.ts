@@ -48,6 +48,7 @@ vi.mock("@/lib/jobs", () => ({
 
 process.env.ENCRYPTION_KEY ||= randomBytes(32).toString("hex");
 
+const { enabledIntegrations } = await import("@/lib/country");
 const mydata =
   await import("../app/(app)/settings/integrations/mydata/actions");
 
@@ -137,6 +138,57 @@ describe("myDATA credential actions", () => {
       });
     });
   }
+
+  it("saving over an inactive credential enables myDATA again", async () => {
+    await mydata.saveMyDataCredentials(form());
+    await dbHolder.current
+      .update(countryIntegrationCredentials)
+      .set({ isActive: false })
+      .where(eq(countryIntegrationCredentials.orgId, orgId));
+    const org = { id: orgId, countryCode: "GR" };
+    expect(await enabledIntegrations(dbHolder.current, org)).toEqual([]);
+
+    await mydata.saveMyDataCredentials(form());
+
+    const kinds = (await enabledIntegrations(dbHolder.current, org)).map(
+      (i) => i.kind,
+    );
+    expect(kinds).toContain("mydata");
+  });
+
+  it("reconnecting an inactive credential uses the chosen start date", async () => {
+    const first = form();
+    first.set("startDate", "2025-01-01");
+    await mydata.saveMyDataCredentials(first);
+    await dbHolder.current
+      .update(countryIntegrationCredentials)
+      .set({ isActive: false })
+      .where(eq(countryIntegrationCredentials.orgId, orgId));
+
+    const again = form();
+    again.set("startDate", "2024-03-01");
+    await mydata.saveMyDataCredentials(again);
+
+    expect((await mydata.getMyDataSyncStatus()).startDate).toBe("2024-03-01");
+  });
+
+  it("deleting an inactive credential removes it and does not enable myDATA", async () => {
+    await mydata.saveMyDataCredentials(form());
+    await dbHolder.current
+      .update(countryIntegrationCredentials)
+      .set({ isActive: false })
+      .where(eq(countryIntegrationCredentials.orgId, orgId));
+
+    await mydata.deleteMyDataCredentials();
+
+    const rows = await dbHolder.current
+      .select()
+      .from(countryIntegrationCredentials)
+      .where(eq(countryIntegrationCredentials.orgId, orgId));
+    expect(rows).toHaveLength(0);
+    const org = { id: orgId, countryCode: "GR" };
+    expect(await enabledIntegrations(dbHolder.current, org)).toEqual([]);
+  });
 
   describe("revalidation", () => {
     it("revalidates the myDATA settings page after a save", async () => {

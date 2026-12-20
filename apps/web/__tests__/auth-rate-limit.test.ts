@@ -17,6 +17,12 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
+// This file tests which client a bucket belongs to, not Redis.
+vi.mock("@/lib/rate-limit", async () => {
+  const { fakeAuthStorage } = await import("./helpers/fake-rate-limit");
+  return { createAuthRateLimitStorage: () => fakeAuthStorage() };
+});
+
 const appUrl = "https://opentab.example.test";
 
 async function loadAuthRoute(trustedProxies: string | undefined) {

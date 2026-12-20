@@ -1,7 +1,7 @@
 import { MAX_ATTEMPT_ENTRIES, type MydataCursor } from "./cursor";
 import { compareMark, maxMark, minMark } from "./cursor-marks";
 
-export const MAX_RECORD_ATTEMPTS = 5;
+const MAX_RECORD_ATTEMPTS = 5;
 
 export interface PageResult {
   /** Token for the next page, or null when the chain is over. */

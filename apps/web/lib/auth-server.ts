@@ -7,6 +7,7 @@ import { db } from "./db";
 import { deriveTrustedOrigins } from "./auth-trusted-origins";
 import { createLogger } from "./logging/logger";
 import { mcpAuthOptions } from "./mcp";
+import { createAuthRateLimitStorage } from "./rate-limit";
 
 const log = createLogger("auth");
 
@@ -67,6 +68,14 @@ export const auth = betterAuth({
       ipAddressHeaders: trustedProxies.length ? ["x-forwarded-for"] : [],
       trustedProxies,
     },
+  },
+  // Shared across instances. When Redis is down every path is refused
+  // (429) except session reads. Sign-out is never limited.
+  rateLimit: {
+    customStorage: createAuthRateLimitStorage({
+      secret: process.env.BETTER_AUTH_SECRET,
+    }),
+    customRules: { "/sign-out": false },
   },
   database: drizzleAdapter(db, {
     provider: "pg",

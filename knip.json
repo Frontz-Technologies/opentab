@@ -7,14 +7,18 @@
     "apps/web": {
       "entry": [
         "lib/*/index.ts",
-        "worker.ts",
         "scripts/*.ts",
         "instrumentation*.ts",
         "__tests__/fixtures/worker-imports.ts",
         "__tests__/stubs/server-only.ts"
       ],
       "ignoreDependencies": ["shadcn", "postcss-load-config"],
-      "ignoreBinaries": ["age", "pg_dump"]
+      "ignoreBinaries": ["age", "pg_dump"],
+      "ignoreIssues": {
+        "lib/entities/*.ts": ["duplicates"],
+        "eslint-rules/no-shared-db-import.cjs": ["exports"],
+        "components/ui/**": ["exports", "types"]
+      }
     },
     "packages/country-kit": {
       "entry": ["src/index.ts"]
@@ -23,7 +27,7 @@
       "entry": ["src/index.ts"]
     },
     "packages/db": {
-      "entry": ["src/seed.ts", "src/test-utils.ts"]
+      "entry": ["src/seed.ts"]
     }
   }
 }

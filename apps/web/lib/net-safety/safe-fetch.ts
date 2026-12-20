@@ -66,7 +66,7 @@ export interface SafeFetchStreamResponse {
   url: string;
 }
 
-export const SAFE_FETCH_DEFAULTS = {
+const SAFE_FETCH_DEFAULTS = {
   maxRedirects: 5,
   maxBytes: 10 * 1024 * 1024,
   timeoutMs: 15_000,

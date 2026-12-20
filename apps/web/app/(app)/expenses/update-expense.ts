@@ -21,7 +21,7 @@ const log = createLogger("expenses");
  * Error codes of an expense save. The form turns each into translated text.
  * `changedElsewhere` comes with the current `version`.
  */
-export type UpdateExpenseCode =
+type UpdateExpenseCode =
   | "notFound"
   | "referenceNotFound"
   | "amountLocked"

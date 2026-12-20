@@ -1,9 +1,9 @@
 import { requireMcpAuth } from "@better-auth/mcp";
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import type { Db } from "@opentab/db";
-import { createRateLimiter } from "@/lib/ai-shared";
 import { db as sharedDb } from "@/lib/db";
 import { createLogger } from "@/lib/logging";
+import { mcpRateLimit, type RateLimit } from "@/lib/rate-limit";
 import {
   catalogueTools,
   getToolContextForUser,
@@ -17,8 +17,6 @@ import { guardRequest, MAX_BODY_BYTES } from "./guard";
 
 const log = createLogger("mcp");
 
-const CALLS_PER_MINUTE = 30;
-
 type Auth = Parameters<typeof requireMcpAuth>[0];
 
 export interface McpRouteDeps {
@@ -26,6 +24,8 @@ export interface McpRouteDeps {
   config: McpConfig;
   /** Database for the per-call checks and the tools. Tests only. */
   db?: Db;
+  /** Call limit. Tests only. */
+  rateLimit?: RateLimit;
 }
 
 function jsonError(
@@ -48,11 +48,7 @@ function jsonError(
  * Context comes from the verified user, never from caller-supplied data.
  */
 export function createMcpPost(deps: McpRouteDeps) {
-  const { auth, config, db } = deps;
-  const limiter = createRateLimiter({
-    max: CALLS_PER_MINUTE,
-    windowMs: 60_000,
-  });
+  const { auth, config, db, rateLimit = mcpRateLimit } = deps;
   const contexts = new WeakMap<Request, ToolContext>();
 
   const mcpHandler = createMcpHandler(
@@ -73,9 +69,12 @@ export function createMcpPost(deps: McpRouteDeps) {
     async (request, claims) => {
       const sub = String(claims.sub);
       const clientId = String(claims.azp);
-      const limit = limiter.check(`${sub}:${clientId}`);
-      if (!limit.allowed) {
-        return jsonError(429, "Too many requests", { "retry-after": "60" });
+      const limit = await rateLimit.consume(`${sub}:${clientId}`);
+      if (!limit.ok) {
+        const headers = { "retry-after": String(limit.retryAfterSec) };
+        return limit.unavailable
+          ? jsonError(503, "Try again later", headers)
+          : jsonError(429, "Too many requests", headers);
       }
       const access = await checkAccess(claims, db ?? sharedDb);
       if (!access.ok) {

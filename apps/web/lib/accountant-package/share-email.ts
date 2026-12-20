@@ -3,7 +3,7 @@ import { getShareTranslator } from "./share-i18n";
 export type ShareLocale = "en" | "el" | "es";
 
 /** Control characters and line separators become spaces; the result is cut to `max`. */
-export function sanitizeHeaderText(s: string, max: number): string {
+function sanitizeHeaderText(s: string, max: number): string {
   return s
     .replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, " ")
     .replace(/\s+/g, " ")
@@ -11,7 +11,7 @@ export function sanitizeHeaderText(s: string, max: number): string {
     .slice(0, max);
 }
 
-export function escapeHtml(s: string): string {
+function escapeHtml(s: string): string {
   return s
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")

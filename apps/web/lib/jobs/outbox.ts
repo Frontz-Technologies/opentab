@@ -8,7 +8,7 @@ import { QUEUE, type QueueName, type JobPayload } from "./types";
 const log = createLogger("jobs:outbox");
 
 /** Max delivery attempts before a row is marked failed (failedAt) and abandoned. */
-export const OUTBOX_MAX_ATTEMPTS = 10;
+const OUTBOX_MAX_ATTEMPTS = 10;
 
 /**
  * Insert a single outbox row inside an existing transaction.

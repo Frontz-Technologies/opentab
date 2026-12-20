@@ -42,17 +42,12 @@ export { isValidStartDate } from "./inbound/cursor";
 export { encrypt } from "./encryption";
 export { rescanHistory } from "./inbound/start-date";
 export { getSyncStatus, isSyncRunning } from "./inbound/status";
-export type { DirectionStatus, SyncStatus } from "./inbound/status";
 export { confirmMarkPaid, previewMarkPaid } from "./inbound/mark-paid";
-export type { MarkPaidPreview, MarkPaidResult } from "./inbound/mark-paid";
+export type { MarkPaidPreview } from "./inbound/mark-paid";
 export { fillMissingVat } from "./inbound/fill-vat";
 export { prepareReceivedFromRow } from "./inbound/received-builder";
-export {
-  BATCH_PAGE_SIZE,
-  listBatchInvoices,
-  listBulkBatches,
-} from "./inbound/bulk-history";
-export type { BatchInvoice, BulkBatch } from "./inbound/bulk-history";
+export { listBatchInvoices, listBulkBatches } from "./inbound/bulk-history";
+export type { BatchInvoice } from "./inbound/bulk-history";
 
 const log = createLogger("mydata");
 

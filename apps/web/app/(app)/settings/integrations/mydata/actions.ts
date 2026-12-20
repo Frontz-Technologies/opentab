@@ -7,6 +7,7 @@ import { authorize, FORBIDDEN } from "@/lib/permissions";
 import { countryIntegrationCredentials } from "@opentab/db/schema";
 import { eq, and } from "drizzle-orm";
 import { db } from "@/lib/db";
+import { enabledIntegrations } from "@/lib/country";
 import { z } from "zod";
 import {
   MydataIntegration,
@@ -91,6 +92,8 @@ export async function saveMyDataCredentials(formData: FormData) {
       .update(countryIntegrationCredentials)
       .set({
         configJson,
+        // Saving reconnects: an inactive credential becomes active again.
+        isActive: true,
         updatedAt: new Date(),
       })
       .where(
@@ -118,8 +121,8 @@ export async function saveMyDataCredentials(formData: FormData) {
     });
   }
 
-  // The first run uses the chosen date, so it is written before scheduling.
-  if (!existing && startDate) {
+  // The first run, or a reconnect, uses the chosen date: written before scheduling.
+  if ((!existing || !existing.isActive) && startDate) {
     await setStartDate(principal.orgId, startDate).catch((err) =>
       log.warn("could not set the start date", {
         orgId: principal.orgId,
@@ -216,9 +219,13 @@ export async function getMyDataCredentialsStatus() {
   if (!cred) return null;
 
   const cfg = cred.configJson as MydataCredConfig;
+  const enabled = (await enabledIntegrations(db, session.org)).some(
+    (i) => i.kind === MYDATA,
+  );
 
   return {
     id: cred.id,
+    enabled,
     aadeUserId: cfg.aadeUserId,
     environment: cfg.environment,
     isActive: cred.isActive,

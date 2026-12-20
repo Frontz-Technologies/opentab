@@ -44,16 +44,6 @@ export function oversizedBuffer(bytes: number): Buffer {
   return Buffer.from(head + "a".repeat(fill) + tail, "utf8");
 }
 
-/** Replaces the first occurrence of `target` with a planted marker. */
-export function withPlantedMarker(
-  xml: string,
-  target: string,
-  marker: string,
-): string {
-  if (!xml.includes(target)) throw new Error("target not found in fixture");
-  return xml.replace(target, marker);
-}
-
 /** One small fictional invoice; `over` swaps a few fields for a test. */
 export function invoiceXml(
   mark: string,

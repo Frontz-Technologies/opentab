@@ -1,7 +1,7 @@
 // Maps Better Auth client errors to translated messages for the auth pages.
 // Messages stay neutral: none reveals whether an account exists.
 
-export type AuthErrorKey =
+type AuthErrorKey =
   | "rateLimited"
   | "rateLimitedNoWait"
   | "invalidCredentials"

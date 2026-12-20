@@ -24,7 +24,7 @@ export interface InsightCard {
 }
 
 /** One VAT period of the card; the texts pick the part they need. */
-export interface VatCardPeriod {
+interface VatCardPeriod {
   /** Output minus input VAT: negative is a credit. */
   net: number;
   year: number;

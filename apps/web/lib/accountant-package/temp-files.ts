@@ -7,7 +7,7 @@ import { deleteStoredFile, listLocalFiles } from "@/lib/storage";
 const log = createLogger("accountant-package-temp-files");
 
 /** A temp file is only swept once it is this old, far past any live build. */
-export const TEMP_FILE_MIN_AGE_HOURS = 24;
+const TEMP_FILE_MIN_AGE_HOURS = 24;
 
 /**
  * Killed builds leave `<uuid>.zip.<uuid>.tmp`: putFileStream's temp name,

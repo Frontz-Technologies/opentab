@@ -39,13 +39,17 @@ interface CredentialStatus {
 }
 
 interface MyDataSettingsFormProps {
+  /** The stored credential, active or not. */
   credentials: CredentialStatus | null;
+  /** The integration is on (active credential); Test and sync need it. Defaults to a stored credential. */
+  enabled?: boolean;
   /** Start date already saved for the organisation, offered again when reconnecting. */
   savedStartDate?: string;
 }
 
 export function MyDataSettingsForm({
   credentials,
+  enabled = credentials !== null,
   savedStartDate,
 }: MyDataSettingsFormProps) {
   const t = useTranslations("integrations.mydata");
@@ -121,7 +125,7 @@ export function MyDataSettingsForm({
 
   // Derived badge state: red if no credentials, amber if last test failed,
   // emerald if last test (or a save) succeeded.
-  const badgeState: "connected" | "failing" | "notConnected" = !credentials
+  const badgeState: "connected" | "failing" | "notConnected" = !enabled
     ? "notConnected"
     : testResult && !testResult.success
       ? "failing"
@@ -225,7 +229,7 @@ export function MyDataSettingsForm({
           <p className="text-on-surface/50 text-xs">{t("environmentHelp")}</p>
         </div>
 
-        {!credentials && (
+        {!enabled && (
           <div className="space-y-2">
             <Label htmlFor="startDate">{tSync("startDateLabel")}</Label>
             <Input
@@ -282,16 +286,18 @@ export function MyDataSettingsForm({
           >
             {t("save")}
           </Button>
+          {enabled && (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={handleTest}
+              disabled={isPending}
+            >
+              {t("testConnection")}
+            </Button>
+          )}
           {credentials && (
             <>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={handleTest}
-                disabled={isPending}
-              >
-                {t("testConnection")}
-              </Button>
               <Button
                 type="button"
                 variant="outline"
