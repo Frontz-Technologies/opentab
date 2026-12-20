@@ -7,6 +7,7 @@ import { authorize, FORBIDDEN } from "@/lib/permissions";
 import { countryIntegrationCredentials } from "@opentab/db/schema";
 import { eq, and } from "drizzle-orm";
 import { db } from "@/lib/db";
+import { enabledIntegrations } from "@/lib/country";
 import { z } from "zod";
 import {
   MydataIntegration,
@@ -218,9 +219,13 @@ export async function getMyDataCredentialsStatus() {
   if (!cred) return null;
 
   const cfg = cred.configJson as MydataCredConfig;
+  const enabled = (await enabledIntegrations(db, session.org)).some(
+    (i) => i.kind === MYDATA,
+  );
 
   return {
     id: cred.id,
+    enabled,
     aadeUserId: cfg.aadeUserId,
     environment: cfg.environment,
     isActive: cred.isActive,
