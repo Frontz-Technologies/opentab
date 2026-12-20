@@ -123,7 +123,34 @@ test("settings, inactive credential: Not Connected, setup form, no sync controls
     shown(page.getByText("Not Connected", { exact: true })),
   ).toBeVisible();
   await expect(shown(page.getByLabel("AADE User ID"))).toBeVisible();
+  // A reconnect picks the sync start date again; Test is for a live credential.
+  await expect(shown(page.getByLabel("Start date"))).toBeVisible();
+  await expect(
+    shown(page.getByRole("button", { name: "Test Connection" })),
+  ).toHaveCount(0);
   await expect(
     shown(page.getByRole("button", { name: "Sync now" })),
+  ).toHaveCount(0);
+});
+
+test("settings, inactive credential: Delete is offered and does not reconnect", async ({
+  page,
+  account,
+  gotoReady,
+}) => {
+  await seedMydataStatus(account.email, { ...synced, inactive: true });
+  await gotoReady("/settings/integrations/mydata");
+  await shown(
+    page.getByRole("button", { name: "Delete", exact: true }),
+  ).click();
+  await shown(page.getByRole("dialog"))
+    .getByRole("button", { name: "Delete credentials" })
+    .click();
+  await expect(shown(page.getByText("Credentials deleted"))).toBeVisible();
+  await expect(
+    shown(page.getByText("Not Connected", { exact: true })),
+  ).toBeVisible();
+  await expect(
+    shown(page.getByRole("button", { name: "Delete", exact: true })),
   ).toHaveCount(0);
 });

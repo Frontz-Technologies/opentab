@@ -120,8 +120,8 @@ export async function saveMyDataCredentials(formData: FormData) {
     });
   }
 
-  // The first run uses the chosen date, so it is written before scheduling.
-  if (!existing && startDate) {
+  // The first run, or a reconnect, uses the chosen date: written before scheduling.
+  if ((!existing || !existing.isActive) && startDate) {
     await setStartDate(principal.orgId, startDate).catch((err) =>
       log.warn("could not set the start date", {
         orgId: principal.orgId,

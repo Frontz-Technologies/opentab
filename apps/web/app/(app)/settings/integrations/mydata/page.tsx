@@ -29,11 +29,10 @@ export default async function MyDataIntegrationPage() {
   // Connected means enabled (active credential), not just a stored row: an
   // inactive credential shows the setup form and no sync status or controls.
   const stored = await getMyDataCredentialsStatus();
-  const credentials = (await enabledIntegrations(db, session.org)).some(
+  const enabled = (await enabledIntegrations(db, session.org)).some(
     (i) => i.kind === "mydata",
-  )
-    ? stored
-    : null;
+  );
+  const credentials = enabled ? stored : null;
   const status = await getMyDataSyncStatus();
   const canManage = can(session.role, "settings.manage");
   const today = canManage
@@ -88,7 +87,8 @@ export default async function MyDataIntegrationPage() {
         )}
         {canManage && (
           <MyDataSettingsForm
-            credentials={credentials}
+            credentials={stored}
+            enabled={enabled}
             savedStartDate={status.startDate}
           />
         )}
