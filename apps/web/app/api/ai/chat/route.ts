@@ -116,7 +116,6 @@ export async function POST(req: Request): Promise<Response> {
 
   const tools = createTools(toolContext, {
     role: session.role,
-    countryCode: session.org.countryCode,
   });
   // Saved threads can hold results of tools this version no longer offers.
   const history = dropUnknownToolParts(

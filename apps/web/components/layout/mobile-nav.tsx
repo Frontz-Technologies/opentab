@@ -12,12 +12,6 @@ import {
 } from "lucide-react";
 import { MobileMoreSheet } from "./mobile-more-sheet";
 
-interface IntegrationNavEntry {
-  kind: string;
-  label: string;
-  slug: string;
-}
-
 interface MobileNavItem {
   icon: LucideIcon;
   labelKey: string;
@@ -31,11 +25,7 @@ const navItems: readonly MobileNavItem[] = [
   { icon: Contact, labelKey: "contacts", href: "/contacts" },
 ] as const;
 
-export function MobileNav({
-  integrationNav,
-}: {
-  integrationNav?: IntegrationNavEntry[];
-}) {
+export function MobileNav() {
   const pathname = usePathname();
   const t = useTranslations("nav");
 
@@ -69,7 +59,7 @@ export function MobileNav({
             </Link>
           );
         })}
-        <MobileMoreSheet integrationNav={integrationNav} />
+        <MobileMoreSheet />
       </div>
     </nav>
   );
