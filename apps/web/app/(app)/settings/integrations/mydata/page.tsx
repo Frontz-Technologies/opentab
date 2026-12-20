@@ -9,13 +9,15 @@ import { SyncStatusCard } from "./sync-status-card";
 import { MarkPaidPanel } from "./mark-paid-panel";
 import { BulkHistory } from "./bulk-history";
 import { getRecentBulkBatches } from "./sync-actions";
+import { db } from "@/lib/db";
 import { getToolContext, todayInZone } from "@/lib/tool-catalogue";
 
 export default async function MyDataIntegrationPage() {
   const session = await getSession();
   if (!session) redirect("/login");
 
-  const { getCountryProvider } = await import("@/lib/country");
+  const { getCountryProvider, enabledIntegrations } =
+    await import("@/lib/country");
   const provider = getCountryProvider(session.org.countryCode);
   if (!provider.integrations.some((i) => i.kind === "mydata")) {
     redirect("/settings/integrations");
@@ -24,7 +26,14 @@ export default async function MyDataIntegrationPage() {
   const t = await getTranslations("integrations.mydata");
   const tInt = await getTranslations("settingsIntegrations");
   const tCommon = await getTranslations("common");
-  const credentials = await getMyDataCredentialsStatus();
+  // Connected means enabled (active credential), not just a stored row: an
+  // inactive credential shows the setup form and no sync status or controls.
+  const stored = await getMyDataCredentialsStatus();
+  const credentials = (await enabledIntegrations(db, session.org)).some(
+    (i) => i.kind === "mydata",
+  )
+    ? stored
+    : null;
   const status = await getMyDataSyncStatus();
   const canManage = can(session.role, "settings.manage");
   const today = canManage

@@ -307,7 +307,17 @@ export default async function InvoiceDetailPage({
         </div>
       )}
 
-      {hasMyData && (
+      {hasMyData &&
+        !mydataEnabled &&
+        mydataStatus === COUNTRY_INTEGRATION_SUBMISSION_STATUS.CONFIRMED &&
+        mydataMark && (
+          <p className="text-sm text-on-surface/60">
+            {t("mydataReported")}{" "}
+            <span className="font-mono text-on-surface">{mydataMark}</span>
+          </p>
+        )}
+
+      {hasMyData && mydataEnabled && (
         <div className="bg-surface-container rounded-xl p-6 space-y-4">
           <div className="flex items-center justify-between">
             <h3 className="font-headline text-lg font-semibold text-on-surface">
