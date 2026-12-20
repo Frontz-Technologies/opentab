@@ -9,8 +9,8 @@ interface AuthRule {
 }
 
 export interface AuthStorageOptions {
-  /** Keys the Redis key hash. Defaults to the Better Auth secret. */
-  secret?: string;
+  /** Keys the Redis key hash: the secret Better Auth itself uses. */
+  secret: string | undefined;
   redis?: IORedis;
 }
 
@@ -32,7 +32,7 @@ function pathOf(key: string): string {
  * IP nor reset tokens that appear in paths, and every instance derives the
  * same key. When the store is down, only the session reads above are allowed.
  */
-export function createAuthRateLimitStorage(options: AuthStorageOptions = {}) {
+export function createAuthRateLimitStorage(options: AuthStorageOptions) {
   const limits = new Map<string, RateLimit>();
   return {
     async consume(key: string, rule: AuthRule) {
@@ -47,10 +47,13 @@ export function createAuthRateLimitStorage(options: AuthStorageOptions = {}) {
         });
         limits.set(id, limit);
       }
-      const hashed = createHmac(
-        "sha256",
-        options.secret ?? process.env.BETTER_AUTH_SECRET ?? "",
-      )
+      // Thrown on use, not at import, so a build without the secret still works.
+      if (!options.secret) {
+        throw new Error(
+          "BETTER_AUTH_SECRET is required to key the auth limits",
+        );
+      }
+      const hashed = createHmac("sha256", options.secret)
         .update(key)
         .digest("hex");
       const res = await limit.consume(hashed);

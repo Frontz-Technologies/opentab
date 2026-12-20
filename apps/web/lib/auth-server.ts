@@ -72,7 +72,9 @@ export const auth = betterAuth({
   // Shared across instances. When Redis is down every path is refused
   // (429) except session reads. Sign-out is never limited.
   rateLimit: {
-    customStorage: createAuthRateLimitStorage(),
+    customStorage: createAuthRateLimitStorage({
+      secret: process.env.BETTER_AUTH_SECRET,
+    }),
     customRules: { "/sign-out": false },
   },
   database: drizzleAdapter(db, {

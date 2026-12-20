@@ -37,9 +37,11 @@ export function UserMenu({ name, email }: UserMenuProps) {
   const t = useTranslations("auth");
 
   const handleLogout = async () => {
-    const { error } = await signOut();
     // Stay signed in on a failed sign-out: the session is still valid.
-    if (error) {
+    try {
+      const { error } = await signOut();
+      if (error) throw error;
+    } catch {
       toast.error(t("logoutFailed"));
       return;
     }

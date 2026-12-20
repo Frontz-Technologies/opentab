@@ -50,4 +50,16 @@ describe("UserMenu logout", () => {
     );
     expect(push).not.toHaveBeenCalled();
   });
+
+  it("toasts and stays put when the request itself fails", async () => {
+    signOut.mockRejectedValue(new Error("network"));
+    openMenu();
+    fireEvent.click(await screen.findByText("Log out"));
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        "Could not log out. Please try again.",
+      ),
+    );
+    expect(push).not.toHaveBeenCalled();
+  });
 });

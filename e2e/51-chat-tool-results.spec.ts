@@ -87,30 +87,38 @@ async function send(page: Page, text: string) {
   await page.getByRole("button", { name: "Send message" }).click();
 }
 
-test.describe("AI chat tool results", () => {
-  let session: Cookies = [];
+// The chat allows 20 requests a minute per organisation and 5 more in any 10
+// seconds, so a spec that sends many turns spreads them over several
+// organisations, at most four turns each. Every run (and every CI repeat)
+// signs up its own users.
+function describeWithOrg(name: string, tests: () => void) {
+  test.describe(name, () => {
+    let session: Cookies = [];
 
-  // The chat allows 20 requests a minute per organisation, and this spec sends
-  // about that many, so every run (and every CI repeat) signs up its own user.
-  test.beforeAll(async ({ browser }) => {
-    const page = await browser.newPage();
-    try {
-      await signUp(page);
-      await saveDummyAiKey(page);
-      await seedInvoice(page);
-      await seedExpense(page);
-      await seedCountry(page);
-      session = await page.context().cookies();
-    } finally {
-      await page.close();
-    }
+    test.beforeAll(async ({ browser }) => {
+      const page = await browser.newPage();
+      try {
+        await signUp(page);
+        await saveDummyAiKey(page);
+        await seedInvoice(page);
+        await seedExpense(page);
+        await seedCountry(page);
+        session = await page.context().cookies();
+      } finally {
+        await page.close();
+      }
+    });
+
+    test.beforeEach(async ({ page, gotoReady }) => {
+      await page.context().addCookies(session);
+      await gotoReady("/dashboard");
+    });
+
+    tests();
   });
+}
 
-  test.beforeEach(async ({ page, gotoReady }) => {
-    await page.context().addCookies(session);
-    await gotoReady("/dashboard");
-  });
-
+describeWithOrg("AI chat tool results: revenue", () => {
   test("a catalogue tool runs and the answer quotes its number", async ({
     page,
   }) => {
@@ -156,7 +164,9 @@ test.describe("AI chat tool results", () => {
       ).toBeLessThanOrEqual(375);
     }
   });
+});
 
+describeWithOrg("AI chat tool results: clients, unpaid and expenses", () => {
   test("the clients card lists the seeded client as a row", async ({
     page,
   }) => {
@@ -189,6 +199,43 @@ test.describe("AI chat tool results", () => {
   for (const [tool, title] of [
     ["get_expense_breakdown", "Expenses by category"],
     ["list_expense_exceptions", "Expenses to check"],
+  ]) {
+    test(`${tool} shows a card that fits a phone screen`, async ({ page }) => {
+      await page.setViewportSize({ width: 375, height: 700 });
+      await openChat(page);
+      await send(page, `[e2e:tool:${tool}] show me`);
+
+      const bubble = page.getByTestId("ai-assistant-message").last();
+      const card = bubble.getByTestId("tool-card");
+      await expect(card).toContainText(title);
+      await expect(card).toContainText("Source:");
+      await expect(bubble).not.toContainText(tool);
+      if (tool === "get_expense_breakdown") {
+        await expect(card.getByTestId("tool-bar-rows")).toBeVisible();
+      }
+      if (tool === "get_vat_position") {
+        await expect(card).toContainText("VAT on sales");
+        await expect(card).not.toContainText("not VAT registered");
+        await expect(card).toContainText("has not ended yet");
+        await expect(card).toContainText("carried forward");
+      }
+      if (tool === "get_tax_set_aside") {
+        // The amounts depend on the tax profile and the date, so only what
+        // holds for every organisation is asserted here.
+        await expect(card).toContainText("Profit this year so far");
+        await expect(card).toContainText("not tax advice");
+      }
+      const box = await card.boundingBox();
+      expect(box!.x + box!.width).toBeLessThanOrEqual(375);
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBeLessThanOrEqual(375);
+    });
+  }
+});
+
+describeWithOrg("AI chat tool results: VAT, sync, documents, tax", () => {
+  for (const [tool, title] of [
     ["get_vat_position", "VAT position"],
     ["get_sync_status", "Connector sync"],
     ["search_documents", "Documents found"],
@@ -226,7 +273,9 @@ test.describe("AI chat tool results", () => {
       ).toBeLessThanOrEqual(375);
     });
   }
+});
 
+describeWithOrg("AI chat tool results: desktop width and failure", () => {
   // The chat panel is narrow even on a wide screen: a figure and its "rough
   // estimate" tag must each stay on one line there, never split mid-number.
   for (const tool of ["get_vat_position", "get_tax_set_aside"]) {

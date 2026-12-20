@@ -32,7 +32,10 @@ describe("auth paths with the rate limit store down", () => {
       emailAndPassword: { enabled: true },
       rateLimit: {
         enabled: true,
-        customStorage: createAuthRateLimitStorage({ redis }),
+        customStorage: createAuthRateLimitStorage({
+          secret: "test-secret",
+          redis,
+        }),
         // Same rule as lib/auth-server.ts.
         customRules: { "/sign-out": false },
       },

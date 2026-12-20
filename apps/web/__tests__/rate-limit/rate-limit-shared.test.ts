@@ -3,6 +3,11 @@ import IORedis from "ioredis";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createAuthRateLimitStorage, createRateLimit } from "@/lib/rate-limit";
 
+const { warn } = vi.hoisted(() => ({ warn: vi.fn() }));
+vi.mock("@/lib/logging", () => ({
+  createLogger: () => ({ warn, info: vi.fn(), error: vi.fn(), debug: vi.fn() }),
+}));
+
 vi.setConfig({ testTimeout: 15_000 });
 
 const url = process.env.REDIS_URL;
@@ -131,8 +136,8 @@ describe.skipIf(!process.env.CI && !url)(
     it("shares the sign-in limit across instances", async () => {
       const key = `ip-${run}|/sign-in/email`;
       const rule = { window: 10, max: 3 };
-      const a = createAuthRateLimitStorage({ redis: redisA });
-      const b = createAuthRateLimitStorage({ redis: redisB });
+      const a = createAuthRateLimitStorage({ secret: "s", redis: redisA });
+      const b = createAuthRateLimitStorage({ secret: "s", redis: redisB });
       for (let i = 0; i < 3; i++) {
         expect((await (i % 2 ? b : a).consume(key, rule)).allowed).toBe(true);
       }
@@ -160,7 +165,10 @@ describe.skipIf(!process.env.CI && !url)(
     });
 
     it("limits a non-credential auth path while the store is up", async () => {
-      const storage = createAuthRateLimitStorage({ redis: redisA });
+      const storage = createAuthRateLimitStorage({
+        secret: "s",
+        redis: redisA,
+      });
       const key = `ip-${run}|/get-session`;
       const rule = { window: 10, max: 2 };
       await storage.consume(key, rule);
@@ -169,11 +177,11 @@ describe.skipIf(!process.env.CI && !url)(
     });
 
     it("caps what a long-window boundary lets through", async () => {
-      const burst = { points: 2, windowSec: 1 };
+      const burst = { points: 2, windowSec: 2 };
       const l = createRateLimit({
         name: `burst-${run}`,
         points: 4,
-        windowSec: 2,
+        windowSec: 3,
         burst,
         redis: redisA,
       });
@@ -189,13 +197,39 @@ describe.skipIf(!process.env.CI && !url)(
           .poll(() => Date.now() >= start + ms, { timeout: 5000, interval: 20 })
           .toBe(true);
       expect(await flood()).toBe(2);
-      await until(1300);
+      await until(2500);
       const beforeBoundary = await flood();
-      // The long window ends at about 2000 ms and the burst window is still
+      // The long window ends at about 3000 ms and the burst window is still
       // spent: a long-window limit alone would let 4 more through here.
-      await until(2150);
+      await until(3500);
       const afterBoundary = await flood();
       expect(beforeBoundary + afterBoundary).toBeLessThanOrEqual(burst.points);
+    });
+
+    it("warns once per outage, and again for the next one", async () => {
+      const down = new IORedis("redis://127.0.0.1:1", {
+        enableOfflineQueue: false,
+        lazyConnect: true,
+        retryStrategy: () => null,
+      });
+      down.on("error", () => {});
+      try {
+        const mk = (redis: IORedis) =>
+          createRateLimit({ name: `warn-${run}`, ...rule, redis });
+        const refused = mk(down);
+        const live = mk(redisA);
+        const outageWarnings = () =>
+          warn.mock.calls.filter(([m]) => m === "rate_limit.store_unavailable")
+            .length;
+        warn.mockClear();
+        for (let i = 0; i < 5; i++) await refused.consume(`k-${run}`);
+        expect(outageWarnings()).toBe(1);
+        expect((await live.consume(`k-${run}`)).ok).toBe(true);
+        await refused.consume(`k-${run}`);
+        expect(outageWarnings()).toBe(2);
+      } finally {
+        down.disconnect();
+      }
     });
 
     it("never reports a wait under one second", async () => {

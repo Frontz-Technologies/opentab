@@ -63,7 +63,10 @@ describe("rate limit with the store down", () => {
   it("answers the auth storage with not allowed instead of throwing", async () => {
     const { createAuthRateLimitStorage, UNAVAILABLE_RETRY_SEC } =
       await import("@/lib/rate-limit");
-    const storage = createAuthRateLimitStorage({ redis: deadRedis() });
+    const storage = createAuthRateLimitStorage({
+      secret: "test-secret",
+      redis: deadRedis(),
+    });
     expect(
       await storage.consume("ip|/sign-in/email", { window: 10, max: 3 }),
     ).toEqual({ allowed: false, retryAfter: UNAVAILABLE_RETRY_SEC });

@@ -44,7 +44,10 @@ describe("sign-in with the rate limit store down", () => {
       emailAndPassword: { enabled: true },
       rateLimit: {
         enabled: true,
-        customStorage: createAuthRateLimitStorage({ redis }),
+        customStorage: createAuthRateLimitStorage({
+          secret: "test-secret",
+          redis,
+        }),
       },
     });
 
