@@ -4,7 +4,9 @@
 // Usage: node scripts/quality-gate.mjs [--base <ref>]   (default origin/main)
 //
 // Lints every changed file under apps/web with the rules of
-// apps/web/eslint.quality.config.mjs (its own file globs and ignores apply), at
+// apps/web/eslint.quality.config.mjs, and every changed file of a country
+// package (packages/country-*) with that package's own eslint.config.mjs
+// (its own file globs and ignores apply), at
 // HEAD and, for modified or renamed files, at the merge base. Fails when a
 // file has more findings than before, or a new file has any. Untouched files
 // and the report-only summary (scripts/quality-summary.mjs) are not affected.
@@ -18,6 +20,7 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const WEB = "apps/web/";
+const PACKAGE = /^packages\/country-[^/]+\//;
 
 // `git diff --name-status -M` lines: "A\tpath", "M\tpath", "R087\told\tnew".
 export function parseNameStatus(output) {
@@ -106,18 +109,33 @@ async function main() {
       "--diff-filter=AMR",
       `${mergeBase}...HEAD`,
     ]),
-  ).filter((e) => e.path.startsWith(WEB));
+  ).filter((e) => e.path.startsWith(WEB) || PACKAGE.test(e.path));
 
-  const webDir = resolve(ROOT, WEB);
-  const { ESLint } = createRequire(resolve(webDir, "package.json"))("eslint");
-  const eslint = new ESLint({
-    cwd: webDir,
-    overrideConfigFile: resolve(webDir, "eslint.quality.config.mjs"),
-  });
+  const linters = new Map();
+  // One ESLint per workspace: the web app with its quality config, a country
+  // package with its own config (found from its folder).
+  const linterFor = (path) => {
+    const dir = path.startsWith(WEB) ? WEB : PACKAGE.exec(path)[0];
+    if (!linters.has(dir)) {
+      const cwd = resolve(ROOT, dir);
+      const { ESLint } = createRequire(resolve(cwd, "package.json"))("eslint");
+      linters.set(
+        dir,
+        new ESLint({
+          cwd,
+          ...(dir === WEB && {
+            overrideConfigFile: resolve(cwd, "eslint.quality.config.mjs"),
+          }),
+        }),
+      );
+    }
+    return linters.get(dir);
+  };
 
   const files = [];
   for (const e of changed) {
     const filePath = resolve(ROOT, e.path);
+    const eslint = linterFor(e.path);
     // No config for the path means it is outside the quality globs or ignored.
     if (
       (await eslint.isPathIgnored(filePath)) ||

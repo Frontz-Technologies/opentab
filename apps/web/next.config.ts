@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { readFileSync } from "node:fs";
 import createNextIntlPlugin from "next-intl/plugin";
 
 const withNextIntl = createNextIntlPlugin("./i18n/request.ts");
@@ -6,12 +7,21 @@ const withNextIntl = createNextIntlPlugin("./i18n/request.ts");
 const appUrl = process.env.NEXT_PUBLIC_APP_URL;
 const devOrigins = appUrl ? [new URL(appUrl).hostname] : [];
 
+// Every workspace package the app depends on ships TypeScript source, so
+// adding a country package needs only its dependency line.
+const { dependencies } = JSON.parse(
+  readFileSync(new URL("./package.json", import.meta.url), "utf8"),
+) as { dependencies: Record<string, string> };
+const workspacePackages = Object.keys(dependencies).filter((name) =>
+  name.startsWith("@opentab/"),
+);
+
 const nextConfig: NextConfig = {
   // Local e2e builds into its own dir (NEXT_DIST_DIR=.next-e2e in
   // playwright.config.ts) so they never overwrite a running `next dev`.
   distDir: process.env.NEXT_DIST_DIR || ".next",
   allowedDevOrigins: devOrigins,
-  transpilePackages: ["@opentab/db"],
+  transpilePackages: workspacePackages,
   // The package build runs in the worker; keep archiver out of the bundle.
   serverExternalPackages: ["archiver"],
   experimental: {

@@ -9,7 +9,7 @@ import type {
   TaxProjectionInput,
   TaxProjectionResult,
   BracketBreakdown,
-} from "@/lib/reports/tax/types";
+} from "@opentab/country-kit";
 
 function getAge(birthDate: string, atDate: Date): number {
   const birth = new Date(birthDate);

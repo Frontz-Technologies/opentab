@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import type { IntegrationInvoiceInput } from "../lib/country/types";
+import type { IntegrationInvoiceInput } from "@opentab/country-kit";
 
 const { sendInvoicesMock, findSentInvoiceMock } = vi.hoisted(() => ({
   sendInvoicesMock: vi.fn(),

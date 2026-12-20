@@ -1,4 +1,4 @@
-import type { CountryProvider, TaxCodeMapping } from "../types";
+import type { CountryProvider, TaxCodeMapping } from "@opentab/country-kit";
 
 export const internationalProvider: CountryProvider = {
   code: "INTL",

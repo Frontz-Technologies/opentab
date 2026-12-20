@@ -1,5 +1,4 @@
-import type { BracketBreakdown } from "@/lib/reports/tax/types";
-import type { EntityType } from "@/lib/reports/tax/types";
+import type { BracketBreakdown, EntityType } from "@opentab/country-kit";
 
 function formatEur(n: number): string {
   return `\u20AC${n.toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;

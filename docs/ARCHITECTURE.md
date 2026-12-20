@@ -321,8 +321,10 @@ OpenTab is an EU-wide bookkeeping tool. The core platform is country-agnostic; e
 
 ```
 apps/web/lib/country/
-├── index.ts                       # getCountryProvider(code) — switch on country code
-├── types.ts                       # CountryProvider + Integration contracts
+├── index.ts                       # getCountryProvider(code), registry built from countries.ts
+├── countries.ts                   # the one registration file (COUNTRIES)
+├── registry.ts                    # createCountryRegistry: duplicate codes and kinds throw
+├── host.ts                        # the host port a country package receives
 └── providers/
     ├── international.ts           # Fallback for orgs outside the EU country list
     ├── gr.ts                      # Greek provider (VAT rates, tax offices, brackets, EFKA)
@@ -346,43 +348,47 @@ apps/web/lib/country/
 
 Future countries follow the same pattern: `providers/de.ts` + `providers/de/integrations/xrechnung/*`, etc.
 
+### Country packages
+
+The contract lives in `packages/country-kit` (`@opentab/country-kit`, depends on zod only): `CountryProvider`, `Integration`, `defineCountry`, versioned tax-table types (`taxTableFor`, `TaxTableMissingError`, `validateTaxTable`), the country-neutral `SourceDocument`, and the `CountryHost` port. A country is one package (`packages/country-<code>`) with its own lint, typecheck and test scripts. It may import only the kit and its own dependencies, never `@/` or `@opentab/db` (ESLint, `packages/eslint.country.mjs`).
+
+- Registration: add the package as a dependency of `apps/web` and one line in `apps/web/lib/country/countries.ts`. `next.config.ts` transpiles every `@opentab/*` dependency, so nothing else changes.
+- Host: `createCountryHost` gives each package one `CountryHost`. `fetch` reaches only the hosts its integrations declare in `outboundHosts` (https) plus the operator's `OUTBOUND_ALLOWED_HOSTS`; `credentials.load` refuses a kind the package did not declare; errors carry fixed codes, never a URL or secret. The port grows with its callers.
+- `packages/country-fixture` is a test-only country (`ZZ`); `__tests__/country/country-contract.test.ts` runs the same contract checks over it and over Greece.
+
 ### CountryProvider contract
 
 Each provider declares what the country supports. The interface covers:
 
-| Field                                            | Purpose                                                                      |
-| ------------------------------------------------ | ---------------------------------------------------------------------------- |
-| `code`, `name`                                   | ISO country code + display name                                              |
-| `capabilities`                                   | Feature flags (eInvoicing, taxProjection, vatReport, expenseClassification…) |
-| `vatRates`                                       | Allowed VAT rates with default                                               |
-| `validateTaxId`                                  | Regex / checksum for country VAT/tax ID                                      |
-| `lookupCompany`                                  | Optional: public tax-authority lookup (AADE for GR, Gov.uk for UK, …)        |
-| `documentTypes`                                  | Country-recognised document kinds (invoice / credit note / …)                |
-| `requiredContactFields`                          | Country-specific contact fields (e.g. DE steueridentifikationsnummer)        |
-| `lineItemExtensions`                             | Per-country line-item extensions (e.g. withholding on service rows in GR)    |
-| `taxRegimes`                                     | OSS, reverse-charge, exempt regimes the country understands                  |
-| `numberingRules`                                 | Series / branch / prefix rules the country expects                           |
-| `vatReport` / `taxProjection` / `returnSchedule` | Report-pipeline hooks (delegation targets for `/reports`)                    |
-| `aiTools` / `aiContext` / `aiKnowledgeSource`    | AI-agent surface: tools the LLM can call, system-prompt context, RAG source  |
-| `integrations`                                   | Array of `Integration` — e-invoicing, VAT-filing, authority connectors       |
-| `mapGroupToTaxCode`                              | Map the universal expense groups to the country's tax-code catalogue         |
+| Field                   | Purpose                                                                      |
+| ----------------------- | ---------------------------------------------------------------------------- |
+| `code`, `name`          | ISO country code + display name                                              |
+| `capabilities`          | Feature flags (eInvoicing, taxProjection, vatReport, expenseClassification…) |
+| `vatRates`              | Allowed VAT rates with default                                               |
+| `validateTaxId`         | Regex / checksum for country VAT/tax ID                                      |
+| `lookupCompany`         | Optional: public tax-authority lookup (AADE for GR, Gov.uk for UK, …)        |
+| `documentTypes`         | Country-recognised document kinds (invoice / credit note / …)                |
+| `requiredContactFields` | Country-specific contact fields (e.g. DE steueridentifikationsnummer)        |
+| `lineItemExtensions`    | Per-country line-item extensions (e.g. withholding on service rows in GR)    |
+| `taxRegimes`            | OSS, reverse-charge, exempt regimes the country understands                  |
+| `numberingRules`        | Series / branch / prefix rules the country expects                           |
+| `taxProjection`         | Report-pipeline hook (delegation target for `/reports`)                      |
+| `aiContext`             | System-prompt context for the AI agent                                       |
+| `init(host)`            | Called once by the registry with the host port of this country               |
+| `integrations`          | Array of `Integration` — e-invoicing, VAT-filing, authority connectors       |
+| `mapGroupToTaxCode`     | Map the universal expense groups to the country's tax-code catalogue         |
 
 ### Integration contract
 
 An `Integration` is a concrete connector (GR myDATA, DE XRechnung, ES Verifactu, ES TicketBAI, IT FatturaPA, FR Chorus Pro…). It implements whichever of these hooks make sense for the authority:
 
-| Hook                  | Purpose                                                                   |
-| --------------------- | ------------------------------------------------------------------------- |
-| `validate`            | Pre-submission validation of an invoice / org                             |
-| `submit`              | Push to the authority; returns an `externalId` + optional QR URL          |
-| `getStatus`           | Re-query the authority for a previously-submitted document                |
-| `renderOnPdf`         | Return PDF blocks (e.g. QR + MARK) for the invoice PDF                    |
-| `attachToPdf`         | Hybrid PDF/A-3 embedded XML (XRechnung, FatturaPA, Factur-X…)             |
-| `renderInvoiceStatus` | Invoice-detail status chip component                                      |
-| `dashboardModule`     | Integration's own dashboard at `/integrations/{slug}` (sidebar auto-adds) |
-| `settingsPage`        | Integration's own settings at `/settings/integrations/{slug}`             |
-| `syncInbound`         | Pull inbound docs into `inbound_document` on declared cadence             |
-| `aiTools`             | Integration-scoped AI tools (e.g. "lookup mydata status")                 |
+| Hook           | Purpose                                                          |
+| -------------- | ---------------------------------------------------------------- |
+| `validate`     | Pre-submission validation of an invoice / org                    |
+| `submit`       | Push to the authority; returns an `externalId` + optional QR URL |
+| `getStatus`    | Re-query the authority for a previously-submitted document       |
+| `renderOnPdf`  | Return PDF blocks (e.g. QR + MARK) for the invoice PDF           |
+| `settingsPage` | Integration's own settings at `/settings/integrations/{slug}`    |
 
 All credentials, submissions, and inbound payloads flow through the three generic tables (`country_integration_credential`, `country_integration_submission`, `inbound_document`) — no country- or kind-specific columns anywhere in the schema.
 
@@ -404,8 +410,6 @@ A deployment can turn direct submission off with `EINVOICING_DIRECT_SUBMISSION=o
 
 ### UI slot pattern
 
-- Sidebar iterates `provider.integrations.filter(i => i.dashboardModule)` and injects nav items.
-- `/integrations/[slug]` dynamic route dispatches to `integration.dashboardModule.component`.
 - `/settings/integrations/[slug]` dispatches to `integration.settingsPage`.
 - PDF template exposes regions (header / body / totals / footer / tail); each `renderOnPdf` result is placed in its declared region.
 - AI system prompt composes: base prompt + `provider.aiContext` + each `integration.aiContext`.
@@ -444,7 +448,7 @@ Each group also carries an accounting-classification `type` enum (`operating_exp
 - `queries.ts` — core aggregation queries (revenue, expenses, net income, outstanding) scoped by org and date range
 - `periods.ts` — period utilities (month/quarter/year boundaries, comparison periods)
 - `types.ts` — shared TypeScript types for report data
-- `tax/types.ts` — shared tax projection types (country-specific calculators live under `lib/country/providers/*`)
+- `tax/types.ts` — org tax settings; the projection types live in `@opentab/country-kit` (country-specific calculators live under `lib/country/providers/*`)
 - `insights/` — AI-powered financial insight generation via OpenRouter
 - `export/` — report export utilities
 - `cache.ts` — cache wrapper for expensive aggregations (currently a pass-through; no Redis caching)

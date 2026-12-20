@@ -13,7 +13,7 @@ import {
   isDirectSubmissionEnabled,
   DIRECT_SUBMISSION_DISABLED_CODE,
 } from "@/lib/config";
-import type { IntegrationCreditNoteInput } from "@/lib/country/types";
+import type { IntegrationCreditNoteInput } from "@opentab/country-kit";
 import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
 import { recordActivity } from "@/lib/activities/record";
 import { createLogger } from "@/lib/logging";

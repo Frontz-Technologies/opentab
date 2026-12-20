@@ -1,7 +1,6 @@
-import type {
-  TaxProjectionInput,
-  TaxProjectionResult,
-} from "@/lib/reports/tax/types";
+import type { ZodType } from "zod";
+import type { TaxProjectionInput, TaxProjectionResult } from "./tax-projection";
+import type { CountryHost } from "./host";
 
 export interface VatRate {
   rate: number;
@@ -103,41 +102,6 @@ export interface NumberingRule {
   label: string;
   pattern?: string;
   required?: boolean;
-}
-
-export interface VatReportInput {
-  orgId: string;
-  periodStart: string;
-  periodEnd: string;
-}
-
-export interface VatReportResult {
-  orgId: string;
-  periodStart: string;
-  periodEnd: string;
-  totals: Record<string, number>;
-  lines: Array<{ code: string; label: string; amount: number }>;
-}
-
-export interface ReturnDeadline {
-  code: string;
-  label: string;
-  cadence: "monthly" | "quarterly" | "annual" | "custom";
-  dayOfMonth?: number;
-}
-
-export interface AiTool {
-  name: string;
-  description: string;
-  inputSchema: Record<string, unknown>;
-  handler: (input: unknown, ctx: { orgId: string }) => Promise<unknown>;
-}
-
-export interface AiKnowledgeSource {
-  id: string;
-  title: string;
-  url?: string;
-  summary: string;
 }
 
 export interface IntegrationValidateResult {
@@ -244,19 +208,9 @@ export interface IntegrationStatusResult {
   detail?: string;
 }
 
-export interface IntegrationDashboardModule {
-  slot: "summary" | "alerts" | "actions";
-  component: string;
-}
-
 export interface IntegrationSettingsPage {
   slug: string;
   component: string;
-}
-
-export interface IntegrationInboundSync {
-  cadence: "hourly" | "daily" | "weekly" | "manual";
-  run: (ctx: { orgId: string }) => Promise<{ fetched: number }>;
 }
 
 export interface Integration {
@@ -267,7 +221,7 @@ export interface Integration {
   // Credential lifecycle (Phase 3 wires a generic settings form)
   requiresCredentials?: boolean;
   /** Runtime-validated shape of config_json. Parsed server-side on save. */
-  configSchema?: import("zod").ZodSchema;
+  configSchema?: ZodType;
   /**
    * Fields listed here stay plaintext; everything else is encrypted by default,
    * so a new field is safe if unlisted.
@@ -308,17 +262,8 @@ export interface Integration {
     invoice: { invoiceNumber: string };
     submission: { externalId: string | null; qrUrl: string | null };
   }): string | Promise<string>;
-  attachToPdf?(ctx: {
-    invoice: { invoiceNumber: string };
-    submission: { externalId: string | null };
-  }): { mime: string; data: Uint8Array };
 
-  // Invoice detail UI — path to a lazy-imported status chip component (Phase 3)
-  renderInvoiceStatus?: string;
-
-  dashboardModule?: IntegrationDashboardModule;
   settingsPage?: IntegrationSettingsPage;
-  syncInbound?: IntegrationInboundSync;
 
   /**
    * Called after credentials were saved or removed, from the generic
@@ -327,7 +272,12 @@ export interface Integration {
   onCredentialsSaved?: (orgId: string) => Promise<void>;
   onCredentialsRemoved?: (orgId: string) => Promise<void>;
 
-  aiTools?: AiTool[];
+  /**
+   * Hosts this integration may call, as bare host names (https only). The
+   * host port refuses any other address, apart from an operator's
+   * OUTBOUND_ALLOWED_HOSTS entry.
+   */
+  outboundHosts?: string[];
 }
 
 export interface CountryProvider {
@@ -379,11 +329,13 @@ export interface CountryProvider {
   taxRegimes: TaxRegime[];
   numberingRules: NumberingRule[];
 
-  vatReport?(input: VatReportInput): Promise<VatReportResult>;
   taxProjection?(input: TaxProjectionInput): TaxProjectionResult;
-  returnSchedule?: ReturnDeadline[];
 
-  aiTools?: AiTool[];
   aiContext?(ctx: { orgId: string }): Promise<string>;
-  aiKnowledgeSource?: AiKnowledgeSource[];
+
+  /**
+   * Called once when the registry accepts the country. The host is limited
+   * to this country's integration kinds and outbound hosts.
+   */
+  init?(host: CountryHost): void;
 }

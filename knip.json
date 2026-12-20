@@ -11,6 +11,12 @@
       "ignoreDependencies": ["shadcn", "postcss-load-config"],
       "ignoreBinaries": ["age", "pg_dump"]
     },
+    "packages/country-kit": {
+      "entry": ["src/index.ts"]
+    },
+    "packages/country-fixture": {
+      "entry": ["src/index.ts"]
+    },
     "packages/db": {
       "entry": ["src/seed.ts", "src/test-utils.ts"]
     }

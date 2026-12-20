@@ -198,6 +198,7 @@ jobs:
         run: |
           pnpm --filter @opentab/web typecheck
           pnpm --filter @opentab/db exec tsc --noEmit
+          pnpm --filter "./packages/country-*" typecheck
 
       - name: Typecheck e2e specs
         run: pnpm e2e:typecheck

@@ -1,4 +1,4 @@
-import type { CompanyLookupResult } from "../types";
+import type { CompanyLookupResult } from "@opentab/country-kit";
 
 const VIES_URL =
   "https://ec.europa.eu/taxation_customs/vies/rest-api/check-vat-number";

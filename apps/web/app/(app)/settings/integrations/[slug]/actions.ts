@@ -6,7 +6,7 @@ import { authorize, FORBIDDEN, authorizeSession } from "@/lib/permissions";
 import { db } from "@/lib/db";
 import { countryIntegrationCredentials } from "@opentab/db/schema";
 import { getCountryProvider } from "@/lib/country";
-import type { Integration } from "@/lib/country/types";
+import type { Integration } from "@opentab/country-kit";
 import { encryptConfig, decryptConfig } from "@/lib/country/crypto";
 import { createLogger } from "@/lib/logging";
 import { throttleTestConnection } from "@/lib/country/test-connection-throttle";

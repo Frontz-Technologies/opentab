@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import type {
   IntegrationCreditNoteInput,
   IntegrationInvoiceInput,
-} from "../lib/country/types";
+} from "@opentab/country-kit";
 
 const { sendInvoicesMock, findMarkMock, cancelMock } = vi.hoisted(() => ({
   cancelMock: vi.fn(),

@@ -13,7 +13,10 @@ import {
   isDirectSubmissionEnabled,
   DIRECT_SUBMISSION_DISABLED_CODE,
 } from "@/lib/config";
-import type { Integration, IntegrationInvoiceInput } from "@/lib/country/types";
+import type {
+  Integration,
+  IntegrationInvoiceInput,
+} from "@opentab/country-kit";
 import { createLogger } from "@/lib/logging";
 import { refuseExternalCancel } from "./external-invoice-refusal";
 import {
