@@ -187,6 +187,10 @@ describe.skipIf(!enabled)("tenant transaction on a pooled connection", () => {
     ).options.debug = (_c: number, q: string) =>
       log.push("SQL " + q.replace(/\s+/g, " ").slice(0, 60));
     const outcome = (label: string, e: unknown) => {
+      if (!e) {
+        log.push(label + ": ok");
+        return undefined;
+      }
       const err = e as {
         code?: string;
         cause?: { code?: string; message?: string };
@@ -194,7 +198,7 @@ describe.skipIf(!enabled)("tenant transaction on a pooled connection", () => {
       log.push(
         `${label}: ${e ? (err.cause?.code ?? err.code) + " " + (err.cause?.message ?? "") : "ok"}`,
       );
-      return err.cause?.code ?? err.code;
+      return err?.cause?.code ?? err?.code;
     };
     let nestedCode: string | undefined;
     const base = {
