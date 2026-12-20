@@ -5,7 +5,7 @@ export const chatRateLimit = createRateLimit({
   name: "ai-chat",
   points: 20,
   windowSec: 60,
-  burst: { points: 5, windowSec: 10 },
+  burst: { points: 10, windowSec: 10 },
 });
 
 /** MCP calls per user and client. */
