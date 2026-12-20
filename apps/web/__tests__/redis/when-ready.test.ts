@@ -1,7 +1,7 @@
 import { EventEmitter } from "node:events";
 import type IORedis from "ioredis";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { whenReady } from "@/lib/rate-limit/redis";
+import { whenReady } from "@/lib/redis";
 
 vi.mock("@/lib/logging", () => ({
   createLogger: () => ({ warn: vi.fn(), info: vi.fn() }),
@@ -51,5 +51,17 @@ describe("whenReady", () => {
       "redis reconnecting",
     );
     expect(redis.listenerCount("ready")).toBe(1);
+  });
+});
+
+describe("whenReady from a ready client", () => {
+  it("refuses at once after a drop when the first call found it ready", async () => {
+    vi.useFakeTimers();
+    const redis = fakeRedis("ready");
+    await whenReady(redis as unknown as IORedis);
+    redis.status = "reconnecting";
+    await expect(whenReady(redis as unknown as IORedis)).rejects.toThrow(
+      "redis reconnecting",
+    );
   });
 });
