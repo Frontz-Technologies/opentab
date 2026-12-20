@@ -10,7 +10,7 @@
 | ------------------- | ------------------------- | --------------------------------------- |
 | Component files     | kebab-case                | `user-menu.tsx`, `invoice-card.tsx`     |
 | Page files          | Next.js convention        | `page.tsx`, `layout.tsx`, `loading.tsx` |
-| Hook files          | kebab-case, `use-` prefix | `use-session.ts`, `use-invoices.ts`     |
+| Hook files          | kebab-case, `use-` prefix | `use-mobile.ts`, `use-invoices.ts`      |
 | Utility files       | kebab-case                | `format-currency.ts`, `cn.ts`           |
 | Server action files | kebab-case                | `create-invoice.ts`                     |
 | Test files          | same name + `.test`       | `invoice-card.test.tsx`                 |
@@ -222,7 +222,6 @@ Each group is separated by a blank line. Prettier does not enforce this — it i
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 
-import { useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
 
 import { db } from "@opentab/db";
