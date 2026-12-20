@@ -2,7 +2,7 @@ import type { CountryProvider } from "./types";
 
 /**
  * Checks the shape a registry relies on and returns the provider unchanged:
- * a two-letter upper-case code, one default VAT rate or none, unique
+ * an upper-case code of two to four letters, one default VAT rate or none, unique
  * integration kinds.
  */
 export function defineCountry<P extends CountryProvider>(provider: P): P {

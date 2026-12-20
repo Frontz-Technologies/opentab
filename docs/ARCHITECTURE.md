@@ -350,10 +350,9 @@ Future countries follow the same pattern: `providers/de.ts` + `providers/de/inte
 
 ### Country packages
 
-The contract lives in `packages/country-kit` (`@opentab/country-kit`, depends on zod only): `CountryProvider`, `Integration`, `defineCountry`, versioned tax-table types (`taxTableFor`, `TaxTableMissingError`, `validateTaxTable`), the country-neutral `SourceDocument`, and the `CountryHost` port. A country is one package (`packages/country-<code>`) with its own lint, typecheck and test scripts. It may import only the kit and its own dependencies, never `@/` or `@opentab/db` (ESLint, `packages/eslint.country.mjs`).
+The contract lives in `packages/country-kit` (`@opentab/country-kit`, depends on zod only): `CountryProvider`, `Integration`, `defineCountry`, versioned tax-table types (`taxTableFor`, `TaxTableMissingError`, `validateTaxTable`), the country-neutral `SourceDocument`. A country is one package (`packages/country-<code>`) with its own lint, typecheck and test scripts. It may import only the kit and its own dependencies, never `@/` or `@opentab/db` (ESLint, `packages/eslint.country.mjs`).
 
 - Registration: add the package as a dependency of `apps/web` and one line in `apps/web/lib/country/countries.ts`. `next.config.ts` transpiles every `@opentab/*` dependency, so nothing else changes.
-- Host: `createCountryHost` gives each package one `CountryHost`. `fetch` reaches only the hosts its integrations declare in `outboundHosts` (https) plus the operator's `OUTBOUND_ALLOWED_HOSTS`; `credentials.load` refuses a kind the package did not declare; errors carry fixed codes, never a URL or secret. The port grows with its callers.
 - `packages/country-fixture` is a test-only country (`ZZ`); `__tests__/country/country-contract.test.ts` runs the same contract checks over it and over Greece.
 
 ### CountryProvider contract
@@ -372,9 +371,7 @@ Each provider declares what the country supports. The interface covers:
 | `lineItemExtensions`    | Per-country line-item extensions (e.g. withholding on service rows in GR)    |
 | `taxRegimes`            | OSS, reverse-charge, exempt regimes the country understands                  |
 | `numberingRules`        | Series / branch / prefix rules the country expects                           |
-| `taxProjection`         | Report-pipeline hook (delegation target for `/reports`)                      |
 | `aiContext`             | System-prompt context for the AI agent                                       |
-| `init(host)`            | Called once by the registry with the host port of this country               |
 | `integrations`          | Array of `Integration` — e-invoicing, VAT-filing, authority connectors       |
 | `mapGroupToTaxCode`     | Map the universal expense groups to the country's tax-code catalogue         |
 

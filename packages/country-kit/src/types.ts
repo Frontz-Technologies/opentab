@@ -1,6 +1,5 @@
 import type { ZodType } from "zod";
 import type { TaxProjectionInput, TaxProjectionResult } from "./tax-projection";
-import type { CountryHost } from "./host";
 
 export interface VatRate {
   rate: number;
@@ -271,13 +270,6 @@ export interface Integration {
    */
   onCredentialsSaved?: (orgId: string) => Promise<void>;
   onCredentialsRemoved?: (orgId: string) => Promise<void>;
-
-  /**
-   * Hosts this integration may call, as bare host names (https only). The
-   * host port refuses any other address, apart from an operator's
-   * OUTBOUND_ALLOWED_HOSTS entry.
-   */
-  outboundHosts?: string[];
 }
 
 export interface CountryProvider {
@@ -329,13 +321,5 @@ export interface CountryProvider {
   taxRegimes: TaxRegime[];
   numberingRules: NumberingRule[];
 
-  taxProjection?(input: TaxProjectionInput): TaxProjectionResult;
-
   aiContext?(ctx: { orgId: string }): Promise<string>;
-
-  /**
-   * Called once when the registry accepts the country. The host is limited
-   * to this country's integration kinds and outbound hosts.
-   */
-  init?(host: CountryHost): void;
 }

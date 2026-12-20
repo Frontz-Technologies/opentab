@@ -1,8 +1,7 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect } from "vitest";
 import {
   defineCountry,
   type CountryProvider,
-  type CountryHost,
 } from "@opentab/country-kit";
 import { fixtureCountry } from "@opentab/country-fixture";
 import { COUNTRIES } from "@/lib/country/countries";
@@ -18,7 +17,7 @@ const CAPABILITY_KEYS = [
 ] as const;
 
 const providers: CountryProvider[] = [
-  ...COUNTRIES,
+  ...COUNTRIES.map((load) => load()),
   fixtureCountry,
   internationalProvider,
 ];
@@ -106,37 +105,26 @@ describe("fixture country", () => {
 });
 
 describe("createCountryRegistry", () => {
-  const hostFor = vi.fn(() => ({}) as unknown as CountryHost);
+  const loaded = COUNTRIES.map((load) => load());
 
   it("registers the fixture beside Greece with no core change", () => {
-    const registry = createCountryRegistry(
-      [...COUNTRIES, fixtureCountry],
-      hostFor,
-    );
+    const registry = createCountryRegistry([...loaded, fixtureCountry]);
     expect(registry.get("ZZ")).toBe(fixtureCountry);
-    expect(registry.get("GR")).toBe(COUNTRIES.find((c) => c.code === "GR"));
+    expect(registry.get("GR")).toBe(loaded.find((c) => c.code === "GR"));
     expect(registry.get("XX")).toBeUndefined();
-    expect(registry.all()).toHaveLength(COUNTRIES.length + 1);
-  });
-
-  it("calls init once with the host built for that provider", () => {
-    const host = {} as CountryHost;
-    const init = vi.fn();
-    const provider: CountryProvider = { ...fixtureCountry, code: "QQ", init };
-    createCountryRegistry([provider], () => host);
-    expect(init).toHaveBeenCalledExactlyOnceWith(host);
+    expect(registry.all()).toHaveLength(loaded.length + 1);
   });
 
   it("throws on a repeated country code", () => {
     expect(() =>
-      createCountryRegistry([fixtureCountry, fixtureCountry], hostFor),
+      createCountryRegistry([fixtureCountry, fixtureCountry]),
     ).toThrow(/registered twice/);
   });
 
   it("throws on an integration kind two countries declare", () => {
     const other: CountryProvider = { ...fixtureCountry, code: "QQ" };
     expect(() =>
-      createCountryRegistry([fixtureCountry, other], hostFor),
+      createCountryRegistry([fixtureCountry, other]),
     ).toThrow(/integration kind/i);
   });
 });

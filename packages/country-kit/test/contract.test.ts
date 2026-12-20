@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  HostError,
   defineCountry,
   sourceDocumentSchema,
   type CountryProvider,
@@ -52,14 +51,6 @@ describe("defineCountry", () => {
         ],
       }),
     ).toThrow(/twice/);
-  });
-});
-
-describe("HostError", () => {
-  it("carries only its code", () => {
-    const err = new HostError("host_not_allowed");
-    expect(err.code).toBe("host_not_allowed");
-    expect(err.message).toBe("host_not_allowed");
   });
 });
 

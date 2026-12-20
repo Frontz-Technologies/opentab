@@ -1,12 +1,11 @@
 import { defineCountry, type Integration } from "@opentab/country-kit";
 
-/** Test integration: a sync-style kind with no network calls. */
+/** Test integration: a kind with no network calls. */
 const zzSync: Integration = {
   kind: "zz-sync",
   label: "ZZ Sync",
   description: "Fixture integration for the country contract test.",
   requiresCredentials: false,
-  outboundHosts: ["sync.zz.example"],
 };
 
 /** A fictional country. Registering it must need no change in core. */

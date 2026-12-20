@@ -10,12 +10,10 @@ import {
 
 type CreateToolsOptions = {
   role: SessionContext["role"];
-  countryCode?: string | null;
 };
 
 /**
- * Chat tools: read-only catalogue, draft tools for roles that may write, and
- * country tools. The catalogue comes last so nothing can shadow its names.
+ * Chat tools: read-only catalogue, and draft tools for roles that may write. The catalogue comes last so nothing can shadow its names.
  */
 export function createTools(ctx: ToolContext, options: CreateToolsOptions) {
   const orgId = ctx.orgId;

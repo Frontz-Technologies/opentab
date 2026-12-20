@@ -8,11 +8,8 @@ describe("fixture country", () => {
     expect(fixtureCountry.getDefaultVatRate()).toBe(defaults[0].rate);
   });
 
-  it("declares one sync integration with its outbound host", () => {
+  it("declares one integration kind", () => {
     expect(fixtureCountry.integrations.map((i) => i.kind)).toEqual(["zz-sync"]);
-    expect(fixtureCountry.integrations[0].outboundHosts).toEqual([
-      "sync.zz.example",
-    ]);
   });
 
   it("checks the tax id format", () => {
