@@ -291,7 +291,10 @@ export const greeceProvider: CountryProvider = {
   // Until then the tax set-aside falls back to these and labels the figure.
   taxRules: { year: 2026, reviewedOn: null },
 
-  integrations: [MydataIntegration],
+  // A getter: the myDATA module can be mid-load when this object is built.
+  get integrations() {
+    return [MydataIntegration];
+  },
   documentTypes: [],
   requiredContactFields: [],
   lineItemExtensions: [],
