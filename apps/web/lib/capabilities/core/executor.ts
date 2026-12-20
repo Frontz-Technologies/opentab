@@ -282,7 +282,8 @@ let savepointCounter = 0;
  * RELEASE but undoes it on ROLLBACK TO. A read has no effects to keep, so the
  * savepoint is always rolled back, then released: the command gets read-write
  * back, and a SQL error the caller ignores cannot leave its transaction
- * aborted.
+ * aborted. On postgres.js the transaction still remembers the failed query
+ * and fails at the end, so the command fails loudly, never a silent rollback.
  */
 async function inSavepoint(
   parent: Db,

@@ -179,28 +179,8 @@ describe.skipIf(!enabled)("tenant transaction on a pooled connection", () => {
   // Runs create_it, whose handler calls the nested read "peek".
   async function nestedScenario(sneaky: boolean) {
     const db = appPool(1);
-    const log: string[] = [];
-    (
-      (db as unknown as { $client: unknown }).$client as unknown as {
-        options: { debug: unknown };
-      }
-    ).options.debug = (_c: number, q: string) =>
-      log.push("SQL " + q.replace(/\s+/g, " ").slice(0, 60));
-    const outcome = (label: string, e: unknown) => {
-      if (!e) {
-        log.push(label + ": ok");
-        return undefined;
-      }
-      const err = e as {
-        code?: string;
-        cause?: { code?: string; message?: string };
-      };
-      log.push(
-        `${label}: ${e ? (err.cause?.code ?? err.code) + " " + (err.cause?.message ?? "") : "ok"}`,
-      );
-      return err?.cause?.code ?? err?.code;
-    };
     let nestedCode: string | undefined;
+    let readOnly: string | undefined;
     const base = {
       entity: "contact",
       title: "t",
@@ -223,9 +203,9 @@ describe.skipIf(!enabled)("tenant transaction on a pooled connection", () => {
             await ctx.db
               .insert(contacts)
               .values({ orgId: orgA, displayName: "sneaky" });
-            outcome("nested write", null);
           } catch (e) {
-            nestedCode = outcome("nested write", e);
+            const err = e as { code?: string; cause?: { code?: string } };
+            nestedCode = err.cause?.code ?? err.code;
           }
         }
         return {};
@@ -238,19 +218,13 @@ describe.skipIf(!enabled)("tenant transaction on a pooled connection", () => {
       effect: "write",
       risk: "R1",
       handler: async (ctx) => {
-        const nested = await execute("peek", {}, ctx);
-        log.push("nested result ok=" + nested.ok);
-        try {
-          await ctx.db
-            .insert(contacts)
-            .values({ orgId: orgA, displayName: "after nested read" });
-          outcome("command write", null);
-        } catch (e) {
-          outcome("command write", e);
-          throw e;
-        }
+        await execute("peek", {}, ctx);
+        await ctx.db
+          .insert(contacts)
+          .values({ orgId: orgA, displayName: "after nested read" });
         const ro = await ctx.db.execute(sql`show transaction_read_only`);
-        log.push("show " + JSON.stringify((ro as unknown as object[])[0]));
+        readOnly = (ro as unknown as { transaction_read_only: string }[])[0]
+          .transaction_read_only;
         return {};
       },
     });
@@ -279,9 +253,6 @@ describe.skipIf(!enabled)("tenant transaction on a pooled connection", () => {
         db,
       }),
     );
-    console.log(
-      "PROBE_LOG " + (sneaky ? "B" : "A") + " " + JSON.stringify(log),
-    );
     const rows = await owner
       .select()
       .from(contacts)
@@ -289,19 +260,24 @@ describe.skipIf(!enabled)("tenant transaction on a pooled connection", () => {
     await owner
       .delete(contacts)
       .where(eq(contacts.displayName, "after nested read"));
-    return { result, nestedCode, written: rows.length };
+    return { result, nestedCode, readOnly, written: rows.length };
   }
 
   it("lets the command write after a nested read", async () => {
     const r = await nestedScenario(false);
     expect(r.result.ok).toBe(true);
+    expect(r.readOnly).toBe("off");
     expect(r.written).toBe(1);
   });
 
-  it("refuses a write in a nested read, and the command still writes", async () => {
+  // postgres.js remembers the first failed query of a transaction, even one
+  // the handler caught, and fails the whole transaction with it at the end.
+  // So a nested write is refused (25006) and the command fails loudly: it is
+  // never a silent ok with a rolled-back write.
+  it("refuses a write in a nested read and fails the command loudly", async () => {
     const r = await nestedScenario(true);
     expect(r.nestedCode).toBe("25006");
-    expect(r.result.ok).toBe(true);
-    expect(r.written).toBe(1);
+    expect(r.result).toMatchObject({ ok: false, error: { code: "internal" } });
+    expect(r.written).toBe(0);
   });
 });
