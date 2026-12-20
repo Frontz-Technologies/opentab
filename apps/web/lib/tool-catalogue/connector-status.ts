@@ -1,29 +1,34 @@
 import { and, eq, notLike, or, sql } from "drizzle-orm";
 import type { SQL } from "drizzle-orm";
-import {
-  connectorSyncStates,
-  countryIntegrationCredentials,
-  mailboxAccounts,
-} from "@opentab/db/schema";
+import { connectorSyncStates, mailboxAccounts } from "@opentab/db/schema";
 import { db as defaultDb } from "@/lib/db";
+import { enabledIntegrations } from "@/lib/country";
 import type { CaveatCode } from "./meta";
 import type { ToolContext } from "./types";
 
 /**
- * connector_sync_state rows that still count: myDATA rows need an active myDATA
- * credential, mailbox rows need their own mailbox account.
+ * connector_sync_state rows that still count: myDATA rows need myDATA enabled
+ * for the org (`mydataEnabled`), mailbox rows need their own mailbox account.
  */
-export function connectedStates(orgId: string): SQL {
+export function connectedStates(orgId: string, mydataEnabled: boolean): SQL {
   return and(
-    or(
-      notLike(connectorSyncStates.connector, "mydata:%"),
-      sql`exists (select 1 from ${countryIntegrationCredentials} where ${countryIntegrationCredentials.orgId} = ${orgId} and ${countryIntegrationCredentials.kind} = 'mydata' and ${countryIntegrationCredentials.isActive} = true)`,
-    ),
+    mydataEnabled
+      ? undefined
+      : notLike(connectorSyncStates.connector, "mydata:%"),
     or(
       notLike(connectorSyncStates.connector, "mailbox:%"),
       sql`exists (select 1 from ${mailboxAccounts} where ${mailboxAccounts.orgId} = ${orgId} and 'mailbox:' || ${mailboxAccounts.id}::text = ${connectorSyncStates.connector})`,
     ),
   ) as SQL;
+}
+
+/** Whether myDATA is on for the caller's organisation. */
+export async function mydataEnabledFor(ctx: ToolContext): Promise<boolean> {
+  const enabled = await enabledIntegrations(ctx.db ?? defaultDb, {
+    id: ctx.orgId,
+    countryCode: ctx.countryCode,
+  });
+  return enabled.some((i) => i.kind === "mydata");
 }
 
 /**
@@ -32,15 +37,7 @@ export function connectedStates(orgId: string): SQL {
  */
 export async function syncCaveats(ctx: ToolContext): Promise<CaveatCode[]> {
   const db = ctx.db ?? defaultDb;
-  const credentials = await db
-    .select({ kind: countryIntegrationCredentials.kind })
-    .from(countryIntegrationCredentials)
-    .where(
-      and(
-        eq(countryIntegrationCredentials.orgId, ctx.orgId),
-        eq(countryIntegrationCredentials.isActive, true),
-      ),
-    );
+  const mydataEnabled = await mydataEnabledFor(ctx);
   const states = await db
     .select({
       connector: connectorSyncStates.connector,
@@ -49,7 +46,10 @@ export async function syncCaveats(ctx: ToolContext): Promise<CaveatCode[]> {
     })
     .from(connectorSyncStates)
     .where(
-      and(eq(connectorSyncStates.orgId, ctx.orgId), connectedStates(ctx.orgId)),
+      and(
+        eq(connectorSyncStates.orgId, ctx.orgId),
+        connectedStates(ctx.orgId, mydataEnabled),
+      ),
     );
   const [mailbox] = await db
     .select({ id: mailboxAccounts.id })
@@ -57,12 +57,12 @@ export async function syncCaveats(ctx: ToolContext): Promise<CaveatCode[]> {
     .where(eq(mailboxAccounts.orgId, ctx.orgId))
     .limit(1);
 
-  if (credentials.length === 0 && states.length === 0 && !mailbox) {
+  if (!mydataEnabled && states.length === 0 && !mailbox) {
     return ["no_connectors"];
   }
   // A connected myDATA that has no row for one of its two kinds never ran it.
   const mydataMissing =
-    credentials.some((c) => c.kind === "mydata") &&
+    mydataEnabled &&
     ["mydata:received", "mydata:transmitted"].some(
       (name) => !states.some((s) => s.connector === name),
     );

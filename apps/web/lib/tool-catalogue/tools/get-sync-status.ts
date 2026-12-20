@@ -7,7 +7,11 @@ import {
 } from "@opentab/db/schema";
 import { db as defaultDb } from "@/lib/db";
 import { REVENUE_BASIS } from "@/lib/reports";
-import { connectedStates, syncCaveats } from "../connector-status";
+import {
+  connectedStates,
+  mydataEnabledFor,
+  syncCaveats,
+} from "../connector-status";
 import { metaSchema, buildMeta, type CaveatCode } from "../meta";
 import { defineCatalogueTool } from "../types";
 import {
@@ -65,6 +69,7 @@ export const getSyncStatus = defineCatalogueTool({
   handler: async (ctx) => {
     const db = ctx.db ?? defaultDb;
     const now = ctx.now();
+    const mydataEnabled = await mydataEnabledFor(ctx);
     // Every query is scoped by the caller's organisation.
     const rows = await db
       .select({
@@ -78,7 +83,7 @@ export const getSyncStatus = defineCatalogueTool({
       .where(
         and(
           eq(connectorSyncStates.orgId, ctx.orgId),
-          connectedStates(ctx.orgId),
+          connectedStates(ctx.orgId, mydataEnabled),
         ),
       )
       // myDATA first, so a long mailbox list never pushes it out of the cap.
@@ -87,17 +92,6 @@ export const getSyncStatus = defineCatalogueTool({
         asc(connectorSyncStates.connector),
       )
       .limit(MAX_ROWS);
-    const [mydata] = await db
-      .select({ id: countryIntegrationCredentials.id })
-      .from(countryIntegrationCredentials)
-      .where(
-        and(
-          eq(countryIntegrationCredentials.orgId, ctx.orgId),
-          eq(countryIntegrationCredentials.kind, "mydata"),
-          eq(countryIntegrationCredentials.isActive, true),
-        ),
-      )
-      .limit(1);
     const [mailbox] = await db
       .select({ id: mailboxAccounts.id })
       .from(mailboxAccounts)
@@ -110,7 +104,7 @@ export const getSyncStatus = defineCatalogueTool({
       if (c) connectors.push(c);
     }
     // A configured connector that has not run yet has no row.
-    if (mydata) {
+    if (mydataEnabled) {
       for (const kind of ["mydata_received", "mydata_transmitted"] as const) {
         if (!connectors.some((c) => c.kind === kind)) {
           connectors.push(neverSyncedConnector(kind));

@@ -3,7 +3,7 @@ import { and, eq, min } from "drizzle-orm";
 import { connectorSyncStates } from "@opentab/db/schema";
 import { db as defaultDb } from "@/lib/db";
 import type { ReportBasis } from "@/lib/reports";
-import { connectedStates } from "./connector-status";
+import { connectedStates, mydataEnabledFor } from "./connector-status";
 import type { ToolContext } from "./types";
 import { todayInZone } from "./period";
 
@@ -106,11 +106,15 @@ export type MetaSource = Meta["sources"][number];
 
 /** Oldest `last_success_at` over the org's connectors, `null` with none. */
 async function oldestSync(ctx: ToolContext): Promise<string | null> {
+  const mydataEnabled = await mydataEnabledFor(ctx);
   const [row] = await (ctx.db ?? defaultDb)
     .select({ oldest: min(connectorSyncStates.lastSuccessAt) })
     .from(connectorSyncStates)
     .where(
-      and(eq(connectorSyncStates.orgId, ctx.orgId), connectedStates(ctx.orgId)),
+      and(
+        eq(connectorSyncStates.orgId, ctx.orgId),
+        connectedStates(ctx.orgId, mydataEnabled),
+      ),
     );
   return row?.oldest ? new Date(row.oldest).toISOString() : null;
 }

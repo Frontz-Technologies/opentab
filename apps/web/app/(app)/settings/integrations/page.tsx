@@ -7,9 +7,7 @@ import { getSession } from "@/lib/session";
 import { PageHeader } from "@/components/layout/page-header";
 import { IntegrationCard } from "@/components/settings/integration-card";
 import { db } from "@/lib/db";
-import { countryIntegrationCredentials } from "@opentab/db/schema";
-import { and, eq } from "drizzle-orm";
-import { getCountryProvider } from "@/lib/country";
+import { enabledIntegrations, getCountryProvider } from "@/lib/country";
 import { getAiSettings } from "@/lib/ai/settings";
 import { getEnvAiApiKey } from "@/lib/ai";
 import { getMailboxAccountView } from "@/lib/mailbox";
@@ -32,23 +30,10 @@ export default async function IntegrationsPage() {
     (i) => i.settingsPage,
   );
 
-  const credentialRows =
-    configurableIntegrations.length > 0
-      ? await db
-          .select({
-            kind: countryIntegrationCredentials.kind,
-            isActive: countryIntegrationCredentials.isActive,
-          })
-          .from(countryIntegrationCredentials)
-          .where(
-            and(
-              eq(countryIntegrationCredentials.orgId, session.org.id),
-              eq(countryIntegrationCredentials.countryCode, provider.code),
-            ),
-          )
-      : [];
   const configuredByKind = new Set(
-    credentialRows.filter((r) => r.isActive).map((r) => r.kind),
+    configurableIntegrations.length > 0
+      ? (await enabledIntegrations(db, session.org)).map((i) => i.kind)
+      : [],
   );
 
   const aiSettings = isOwnerOrAdmin

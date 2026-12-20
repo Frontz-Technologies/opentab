@@ -10,6 +10,7 @@ export type {
   TaxCodeMapping,
 } from "./types";
 
+export { enabledIntegrations } from "./enablement";
 export { encryptField, decryptField } from "./crypto";
 export { throttleTestConnection } from "./test-connection-throttle";
 export {
