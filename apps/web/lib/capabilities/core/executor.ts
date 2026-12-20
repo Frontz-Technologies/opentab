@@ -330,6 +330,21 @@ function inTenantScope(
   );
 }
 
+/** After the commit: a failing `revalidate` is logged and never fails the call. */
+function refreshScreens(def: Capability, pending: Pending) {
+  try {
+    const { input, output } = pending.committed ?? {};
+    for (const path of def.revalidate?.(input, output) ?? []) {
+      revalidatePath(path);
+    }
+  } catch {
+    log.warn("revalidate failed", {
+      errorCode: "capability.revalidate_failed",
+      capability: def.name,
+    });
+  }
+}
+
 /** Builds `execute` over one registry; the app binds it to the real one. */
 export function createExecutor(registry: Registry) {
   return async function execute(
@@ -398,19 +413,7 @@ export function createExecutor(registry: Registry) {
 
     const hookError = await runHooks(registry, def, ctx, pending.hooks);
     // The command committed, so screens refresh even when a hook failed.
-    if (ctx.channel !== "job") {
-      try {
-        const { input, output } = pending.committed ?? {};
-        for (const path of def.revalidate?.(input, output) ?? []) {
-          revalidatePath(path);
-        }
-      } catch {
-        log.warn("revalidate failed", {
-          errorCode: "capability.revalidate_failed",
-          capability: def.name,
-        });
-      }
-    }
+    if (ctx.channel !== "job") refreshScreens(def, pending);
     return hookError ? fail(hookError, where) : { ok: true, data: result.data };
   };
 }
