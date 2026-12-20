@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  assertCountryProvider,
+  CountryContractError,
   defineCountry,
   sourceDocumentSchema,
   type CountryProvider,
@@ -54,6 +56,41 @@ describe("defineCountry", () => {
         ],
       }),
     ).toThrow(/unique/);
+  });
+});
+
+describe("assertCountryProvider", () => {
+  it("names the country and each failing field", () => {
+    const bad = { ...base, name: "", vatRates: [{ rate: "x" }] };
+    try {
+      assertCountryProvider(bad as unknown as CountryProvider);
+      expect.unreachable();
+    } catch (error) {
+      expect(error).toBeInstanceOf(CountryContractError);
+      const { country, issues } = error as CountryContractError;
+      expect(country).toBe("ZZ");
+      expect(issues.some((i) => i.startsWith("name"))).toBe(true);
+      expect(issues.some((i) => i.startsWith("vatRates"))).toBe(true);
+    }
+  });
+
+  it("reports a provider without a code", () => {
+    const { code: _code, ...rest } = base;
+    expect(() =>
+      assertCountryProvider(rest as unknown as CountryProvider),
+    ).toThrow(/\(no code\)/);
+  });
+
+  it("rejects a non-function tax id check and unlabelled integrations", () => {
+    expect(() =>
+      assertCountryProvider({ ...base, validateTaxId: 1 } as never),
+    ).toThrow(/validateTaxId/);
+    expect(() =>
+      assertCountryProvider({
+        ...base,
+        integrations: [{ kind: "a" }],
+      } as never),
+    ).toThrow(/label/);
   });
 });
 
