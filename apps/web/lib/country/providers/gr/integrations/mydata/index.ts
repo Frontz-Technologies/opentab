@@ -30,7 +30,6 @@ import {
 } from "./classification-codes";
 import type { MyDataConfig, MyDataInvoice, MyDataInvoiceDetail } from "./types";
 import { createLogger } from "@/lib/logging";
-import { enqueueMydataSync } from "@/lib/jobs";
 
 import {
   onMydataCredentialsRemoved,
@@ -621,28 +620,11 @@ export const MydataIntegration: Integration = {
     return parts.join("\n");
   },
 
-  renderInvoiceStatus: "./render-status",
-
   settingsPage: {
     slug: "mydata",
     component: "./settings-form",
   },
 
-  dashboardModule: {
-    slot: "summary",
-    component: "./dashboard",
-  },
-
   onCredentialsSaved: onMydataCredentialsSaved,
   onCredentialsRemoved: onMydataCredentialsRemoved,
-
-  syncInbound: {
-    cadence: "daily",
-    // Only queues the sync; the worker runs it one at a time and drops
-    // duplicate requests. fetched stays 0 here; the count lives in sync state.
-    async run(ctx) {
-      await enqueueMydataSync(ctx.orgId, "manual");
-      return { fetched: 0 };
-    },
-  },
 };

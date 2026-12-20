@@ -26,26 +26,26 @@ export interface CompanyLookupResult {
   companyStatus?: string;
 }
 
-interface TaxBracket {
+export interface TaxBracket {
   min: number;
   max: number;
   rate: number;
 }
 
-interface CorporateTaxRates {
+export interface CorporateTaxRates {
   corporateRate: number;
   dividendRate: number;
   prepaymentRate: number;
   prepaymentFirstYear: number;
 }
 
-interface SocialSecurityCategory {
+export interface SocialSecurityCategory {
   level: number;
   monthly: number;
   label: string;
 }
 
-interface SocialSecurityConfig {
+export interface SocialSecurityConfig {
   selfEmployed: {
     categories: SocialSecurityCategory[];
     defaultCategory: number;
@@ -57,7 +57,7 @@ interface SocialSecurityConfig {
   };
 }
 
-interface DocumentTypeParams {
+export interface DocumentTypeParams {
   contactCountryCode: string | null;
   contactVatNumber: string | null;
   isService: boolean;
@@ -73,71 +73,36 @@ export interface TaxCodeMapping {
   deductibilityNote?: string;
 }
 
-interface DocumentTypeSpec {
+export interface DocumentTypeSpec {
   code: string;
   label: string;
   nature: "invoice" | "credit_note" | "debit_note" | "receipt";
 }
 
-interface RequiredContactField {
+export interface RequiredContactField {
   key: string;
   label: string;
   validator?: (value: string) => boolean;
 }
 
-interface LineItemExtensionField {
+export interface LineItemExtensionField {
   key: string;
   label: string;
   kind: "string" | "number" | "boolean" | "date";
   required?: boolean;
 }
 
-interface TaxRegime {
+export interface TaxRegime {
   code: string;
   label: string;
   appliesTo: "issuer" | "counterpart" | "both";
 }
 
-interface NumberingRule {
+export interface NumberingRule {
   kind: "series" | "branch" | "prefix";
   label: string;
   pattern?: string;
   required?: boolean;
-}
-
-interface VatReportInput {
-  orgId: string;
-  periodStart: string;
-  periodEnd: string;
-}
-
-interface VatReportResult {
-  orgId: string;
-  periodStart: string;
-  periodEnd: string;
-  totals: Record<string, number>;
-  lines: Array<{ code: string; label: string; amount: number }>;
-}
-
-interface ReturnDeadline {
-  code: string;
-  label: string;
-  cadence: "monthly" | "quarterly" | "annual" | "custom";
-  dayOfMonth?: number;
-}
-
-export interface AiTool {
-  name: string;
-  description: string;
-  inputSchema: Record<string, unknown>;
-  handler: (input: unknown, ctx: { orgId: string }) => Promise<unknown>;
-}
-
-interface AiKnowledgeSource {
-  id: string;
-  title: string;
-  url?: string;
-  summary: string;
 }
 
 export interface IntegrationValidateResult {
@@ -239,24 +204,14 @@ export type FindSentResult =
   | { state: "not_found" }
   | { state: "unknown" };
 
-interface IntegrationStatusResult {
+export interface IntegrationStatusResult {
   status: "pending" | "submitted" | "confirmed" | "failed" | "cancelled";
   detail?: string;
 }
 
-interface IntegrationDashboardModule {
-  slot: "summary" | "alerts" | "actions";
-  component: string;
-}
-
-interface IntegrationSettingsPage {
+export interface IntegrationSettingsPage {
   slug: string;
   component: string;
-}
-
-interface IntegrationInboundSync {
-  cadence: "hourly" | "daily" | "weekly" | "manual";
-  run: (ctx: { orgId: string }) => Promise<{ fetched: number }>;
 }
 
 export interface Integration {
@@ -308,17 +263,8 @@ export interface Integration {
     invoice: { invoiceNumber: string };
     submission: { externalId: string | null; qrUrl: string | null };
   }): string | Promise<string>;
-  attachToPdf?(ctx: {
-    invoice: { invoiceNumber: string };
-    submission: { externalId: string | null };
-  }): { mime: string; data: Uint8Array };
 
-  // Invoice detail UI — path to a lazy-imported status chip component (Phase 3)
-  renderInvoiceStatus?: string;
-
-  dashboardModule?: IntegrationDashboardModule;
   settingsPage?: IntegrationSettingsPage;
-  syncInbound?: IntegrationInboundSync;
 
   /**
    * Called after credentials were saved or removed, from the generic
@@ -326,8 +272,6 @@ export interface Integration {
    */
   onCredentialsSaved?: (orgId: string) => Promise<void>;
   onCredentialsRemoved?: (orgId: string) => Promise<void>;
-
-  aiTools?: AiTool[];
 }
 
 export interface CountryProvider {
@@ -379,11 +323,5 @@ export interface CountryProvider {
   taxRegimes: TaxRegime[];
   numberingRules: NumberingRule[];
 
-  vatReport?(input: VatReportInput): Promise<VatReportResult>;
-  taxProjection?(input: TaxProjectionInput): TaxProjectionResult;
-  returnSchedule?: ReturnDeadline[];
-
-  aiTools?: AiTool[];
   aiContext?(ctx: { orgId: string }): Promise<string>;
-  aiKnowledgeSource?: AiKnowledgeSource[];
 }
