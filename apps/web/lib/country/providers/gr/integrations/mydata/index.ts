@@ -8,7 +8,7 @@ import {
   type IntegrationInvoiceInput,
   type IntegrationSubmitResult,
   type IntegrationValidateResult,
-} from "@/lib/country/types";
+} from "@opentab/country-kit";
 import { db } from "@/lib/db";
 import {
   countryIntegrationSubmissions,

@@ -1,4 +1,8 @@
-import type { CountryProvider, TaxOffice, TaxCodeMapping } from "../types";
+import type {
+  CountryProvider,
+  TaxOffice,
+  TaxCodeMapping,
+} from "@opentab/country-kit";
 import { resolveDocumentType } from "./gr/integrations/mydata/document-types";
 import { resolveClassification } from "./gr/integrations/mydata/classification-codes";
 import { calculateGreekTax } from "./gr/tax-calculator";

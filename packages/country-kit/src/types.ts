@@ -1,7 +1,5 @@
-import type {
-  TaxProjectionInput,
-  TaxProjectionResult,
-} from "@/lib/reports/tax/types";
+import type { ZodType } from "zod";
+import type { TaxProjectionInput, TaxProjectionResult } from "./tax-projection";
 
 export interface VatRate {
   rate: number;
@@ -222,7 +220,7 @@ export interface Integration {
   // Credential lifecycle (Phase 3 wires a generic settings form)
   requiresCredentials?: boolean;
   /** Runtime-validated shape of config_json. Parsed server-side on save. */
-  configSchema?: import("zod").ZodSchema;
+  configSchema?: ZodType;
   /**
    * Fields listed here stay plaintext; everything else is encrypted by default,
    * so a new field is safe if unlisted.

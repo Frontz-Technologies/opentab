@@ -20,6 +20,12 @@
         "components/ui/**": ["exports", "types"]
       }
     },
+    "packages/country-kit": {
+      "entry": ["src/index.ts"]
+    },
+    "packages/country-fixture": {
+      "entry": ["src/index.ts"]
+    },
     "packages/db": {
       "entry": ["src/seed.ts"]
     }

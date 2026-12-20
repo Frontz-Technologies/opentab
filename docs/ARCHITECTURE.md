@@ -321,8 +321,9 @@ OpenTab is an EU-wide bookkeeping tool. The core platform is country-agnostic; e
 
 ```
 apps/web/lib/country/
-├── index.ts                       # getCountryProvider(code) — switch on country code
-├── types.ts                       # CountryProvider + Integration contracts
+├── index.ts                       # getCountryProvider(code), registry built from countries.ts
+├── countries.ts                   # the one registration file (COUNTRIES)
+├── registry.ts                    # createCountryRegistry: duplicate codes and kinds throw
 └── providers/
     ├── international.ts           # Fallback for orgs outside the EU country list
     ├── gr.ts                      # Greek provider (VAT rates, tax offices, brackets, EFKA)
@@ -345,6 +346,13 @@ apps/web/lib/country/
 ```
 
 Future countries follow the same pattern: `providers/de.ts` + `providers/de/integrations/xrechnung/*`, etc.
+
+### Country packages
+
+The contract lives in `packages/country-kit` (`@opentab/country-kit`, depends on zod only): `CountryProvider`, `Integration`, `defineCountry`, the country-neutral `SourceDocument`. A country is one package (`packages/country-<code>`) with its own lint, typecheck and test scripts. It may import only the kit and its own dependencies, never `@/` or `@opentab/db` (ESLint, `packages/eslint.country.mjs`).
+
+- Registration: add the package as a dependency of `apps/web` and one line in `apps/web/lib/country/countries.ts`. `next.config.ts` transpiles every `@opentab/*` dependency, so nothing else changes.
+- `packages/country-fixture` is a test-only country (`ZZ`); `__tests__/country/country-contract.test.ts` runs the same contract checks over it and over Greece.
 
 ### CountryProvider contract
 
@@ -436,7 +444,7 @@ Each group also carries an accounting-classification `type` enum (`operating_exp
 - `queries.ts` — core aggregation queries (revenue, expenses, net income, outstanding) scoped by org and date range
 - `periods.ts` — period utilities (month/quarter/year boundaries, comparison periods)
 - `types.ts` — shared TypeScript types for report data
-- `tax/types.ts` — shared tax projection types (country-specific calculators live under `lib/country/providers/*`)
+- `tax/types.ts` — org tax settings; the projection types live in `@opentab/country-kit` (country-specific calculators live under `lib/country/providers/*`)
 - `insights/` — AI-powered financial insight generation via OpenRouter
 - `export/` — report export utilities
 - `cache.ts` — cache wrapper for expensive aggregations (currently a pass-through; no Redis caching)

@@ -4,7 +4,7 @@ import {
   getDefaultProjectionInput,
   pickBrackets,
 } from "../lib/country/providers/gr/tax-calculator";
-import type { TaxProjectionInput } from "../lib/reports/tax/types";
+import type { TaxProjectionInput } from "@opentab/country-kit";
 import {
   GREEK_EFKA_2026,
   GREEK_EFKA_UNEMPLOYMENT_LEVY_MONTHLY,

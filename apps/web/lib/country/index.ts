@@ -1,6 +1,7 @@
-import type { CountryProvider } from "./types";
+import type { CountryProvider } from "@opentab/country-kit";
 import { internationalProvider } from "./providers/international";
-import { greeceProvider } from "./providers/gr";
+import { COUNTRIES } from "./countries";
+import { createCountryRegistry, type CountryRegistry } from "./registry";
 
 export type {
   CountryProvider,
@@ -8,7 +9,7 @@ export type {
   TaxOffice,
   CompanyLookupResult,
   TaxCodeMapping,
-} from "./types";
+} from "@opentab/country-kit";
 
 export { enabledIntegrations } from "./enablement";
 export { encryptField, decryptField } from "./crypto";
@@ -24,12 +25,16 @@ export {
 } from "./providers/gr/integrations/mydata/inbound/purchase-record";
 export { creditParkReason } from "./providers/gr/integrations/mydata/inbound/park-reason";
 
-// Loaders, so no provider is read while the import graph is still loading.
-const providers = new Map<string, () => CountryProvider>([
-  ["GR", () => greeceProvider],
-]);
+// Built on first use: a provider module can import this index while
+// countries.ts is still loading, so no provider is read at import time.
+let registry: CountryRegistry | undefined;
+
+function countryRegistry(): CountryRegistry {
+  registry ??= createCountryRegistry(COUNTRIES.map((load) => load()));
+  return registry;
+}
 
 export function getCountryProvider(code: string | null): CountryProvider {
   if (!code) return internationalProvider;
-  return providers.get(code)?.() ?? internationalProvider;
+  return countryRegistry().get(code) ?? internationalProvider;
 }

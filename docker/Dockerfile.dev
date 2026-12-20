@@ -9,6 +9,8 @@ WORKDIR /app
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml turbo.json ./
 COPY apps/web/package.json apps/web/
 COPY packages/db/package.json packages/db/
+COPY packages/country-kit/package.json packages/country-kit/
+COPY packages/country-fixture/package.json packages/country-fixture/
 
 RUN pnpm install --frozen-lockfile
 

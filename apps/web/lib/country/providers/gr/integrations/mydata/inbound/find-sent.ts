@@ -1,4 +1,4 @@
-import type { FindSentResult } from "@/lib/country/types";
+import type { FindSentResult } from "@opentab/country-kit";
 import { createLogger } from "@/lib/logging";
 import type { MyDataConfig } from "../types";
 import { MydataInboundError } from "./errors";

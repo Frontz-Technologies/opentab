@@ -18,7 +18,7 @@ import {
   type FindSentResult,
   type Integration,
   type IntegrationInvoiceInput,
-} from "@/lib/country/types";
+} from "@opentab/country-kit";
 
 /** Clears the error of an earlier attempt when a row ends confirmed. */
 export const NO_ERROR = { errorCode: null, errorMessage: null } as const;
