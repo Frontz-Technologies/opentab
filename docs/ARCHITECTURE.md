@@ -461,7 +461,7 @@ Each group also carries an accounting-classification `type` enum (`operating_exp
 
 ### Cache Strategy
 
-Report queries can be expensive for organisations with large transaction volumes. `lib/reports/cache.ts` exposes `getCachedOrCompute` / `invalidateReportCache` as the seam for caching, but caching is not implemented yet: it calls `compute()` directly and invalidation is a no-op, so queries run against PostgreSQL.
+Report queries can be expensive for organisations with large transaction volumes. `lib/reports/cache.ts` exposes `getCachedOrCompute` as the seam for caching, but caching is not implemented yet: it calls `compute()` directly, so queries run against PostgreSQL.
 
 ### UI Components
 
