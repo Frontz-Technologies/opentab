@@ -13,6 +13,7 @@ import {
 import { sql } from "drizzle-orm";
 import { organisations } from "./organisations";
 import { users } from "./users";
+import { orgIsolation } from "./tenancy";
 
 export const ACCOUNTANT_PACKAGE_STATUS = {
   BUILDING: "building",
@@ -78,6 +79,7 @@ export const accountantPackages = pgTable(
       "accountant_package_share_secrets_check",
       sql`(${table.shareTokenHash} IS NULL) = (${table.sharePasswordHash} IS NULL)`,
     ),
+    orgIsolation(table.orgId),
   ],
 );
 

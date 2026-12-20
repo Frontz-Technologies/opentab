@@ -18,6 +18,7 @@ import { organisations } from "./organisations";
 import { invoices } from "./invoices";
 import { expenses } from "./expenses";
 import { creditNotes } from "./credit-notes";
+import { orgIsolation } from "./tenancy";
 
 export const COUNTRY_INTEGRATION_SUBMISSION_STATUS = {
   PENDING: 1,
@@ -94,6 +95,7 @@ export const countryIntegrationCredentials = pgTable(
       table.countryCode,
       table.kind,
     ),
+    orgIsolation(table.orgId),
   ],
 );
 
@@ -143,6 +145,7 @@ export const countryIntegrationSubmissions = pgTable(
     index("country_integration_submission_external_id_idx").on(
       table.externalId,
     ),
+    orgIsolation(table.orgId),
   ],
 );
 
@@ -256,6 +259,7 @@ export const inboundDocuments = pgTable(
       "inbound_document_direction_check",
       sql`${table.direction} IN ('purchase', 'sale')`,
     ),
+    orgIsolation(table.orgId),
   ],
 );
 
