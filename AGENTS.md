@@ -81,7 +81,7 @@ apps/web/
 ├── hooks/              # Client-side hooks
 └── messages/           # i18n translation files
 
-packages/country-kit/   # country contract, tax-table types, host port (zod only)
+packages/country-kit/   # country contract (zod only)
 packages/country-fixture/ # test-only country "ZZ"; countries register in apps/web/lib/country/countries.ts
 
 packages/db/

@@ -324,7 +324,6 @@ apps/web/lib/country/
 ├── index.ts                       # getCountryProvider(code), registry built from countries.ts
 ├── countries.ts                   # the one registration file (COUNTRIES)
 ├── registry.ts                    # createCountryRegistry: duplicate codes and kinds throw
-├── host.ts                        # the host port a country package receives
 └── providers/
     ├── international.ts           # Fallback for orgs outside the EU country list
     ├── gr.ts                      # Greek provider (VAT rates, tax offices, brackets, EFKA)
@@ -350,7 +349,7 @@ Future countries follow the same pattern: `providers/de.ts` + `providers/de/inte
 
 ### Country packages
 
-The contract lives in `packages/country-kit` (`@opentab/country-kit`, depends on zod only): `CountryProvider`, `Integration`, `defineCountry`, versioned tax-table types (`taxTableFor`, `TaxTableMissingError`, `validateTaxTable`), the country-neutral `SourceDocument`. A country is one package (`packages/country-<code>`) with its own lint, typecheck and test scripts. It may import only the kit and its own dependencies, never `@/` or `@opentab/db` (ESLint, `packages/eslint.country.mjs`).
+The contract lives in `packages/country-kit` (`@opentab/country-kit`, depends on zod only): `CountryProvider`, `Integration`, `defineCountry`, the country-neutral `SourceDocument`. A country is one package (`packages/country-<code>`) with its own lint, typecheck and test scripts. It may import only the kit and its own dependencies, never `@/` or `@opentab/db` (ESLint, `packages/eslint.country.mjs`).
 
 - Registration: add the package as a dependency of `apps/web` and one line in `apps/web/lib/country/countries.ts`. `next.config.ts` transpiles every `@opentab/*` dependency, so nothing else changes.
 - `packages/country-fixture` is a test-only country (`ZZ`); `__tests__/country/country-contract.test.ts` runs the same contract checks over it and over Greece.
