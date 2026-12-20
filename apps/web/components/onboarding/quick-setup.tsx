@@ -15,6 +15,8 @@ import {
 
 interface QuickSetupProps {
   completedSteps: string[];
+  /** Kinds the org's country provider declares; gates integration steps. */
+  integrationKinds: string[];
 }
 
 interface SetupStep {
@@ -23,6 +25,8 @@ interface SetupStep {
   labelKey: string;
   href: string;
   enabled: boolean;
+  /** Shown only when the provider declares this integration kind. */
+  integrationKind?: string;
 }
 
 const steps: SetupStep[] = [
@@ -49,6 +53,7 @@ const steps: SetupStep[] = [
   },
   {
     id: "connect_mydata",
+    integrationKind: "mydata",
     icon: RefreshCw,
     labelKey: "connectMydata",
     href: "#",
@@ -63,11 +68,21 @@ const steps: SetupStep[] = [
   },
 ];
 
-export function QuickSetup({ completedSteps }: QuickSetupProps) {
+export function visibleSetupSteps(integrationKinds: string[]): SetupStep[] {
+  return steps.filter(
+    (s) => !s.integrationKind || integrationKinds.includes(s.integrationKind),
+  );
+}
+
+export function QuickSetup({
+  completedSteps,
+  integrationKinds,
+}: QuickSetupProps) {
+  const shown = visibleSetupSteps(integrationKinds);
   const t = useTranslations("quickSetup");
   const tCommon = useTranslations("common");
-  const totalEnabled = steps.filter((s) => s.enabled).length;
-  const completedCount = steps.filter(
+  const totalEnabled = shown.filter((s) => s.enabled).length;
+  const completedCount = shown.filter(
     (s) => s.enabled && completedSteps.includes(s.id),
   ).length;
   const progress = totalEnabled > 0 ? (completedCount / totalEnabled) * 100 : 0;
@@ -91,7 +106,7 @@ export function QuickSetup({ completedSteps }: QuickSetupProps) {
         />
       </div>
       <div className="-mx-2 divide-y divide-outline-variant/10">
-        {steps.map((step) => {
+        {shown.map((step) => {
           const isCompleted = completedSteps.includes(step.id);
           if (step.enabled) {
             return (

@@ -9,6 +9,7 @@ import { DashboardClient } from "./dashboard-client";
 import { EmptyKpiCards } from "./empty-kpi-cards";
 import { getDashboardData, hasAnyData } from "./actions";
 import type { PeriodKey } from "@/lib/reports/types";
+import { getCountryProvider } from "@/lib/country";
 
 export default async function DashboardPage({
   searchParams,
@@ -61,6 +62,7 @@ export default async function DashboardPage({
                 completedSteps={
                   (session.org.setupCompletedSteps as string[]) || []
                 }
+                integrationKinds={declaredKinds(session.org.countryCode)}
               />
             </div>
           </div>
@@ -96,8 +98,13 @@ async function DashboardWithData({
       <div>
         <QuickSetup
           completedSteps={(session.org.setupCompletedSteps as string[]) || []}
+          integrationKinds={declaredKinds(session.org.countryCode)}
         />
       </div>
     </div>
   );
+}
+
+function declaredKinds(countryCode: string | null): string[] {
+  return getCountryProvider(countryCode).integrations.map((i) => i.kind);
 }

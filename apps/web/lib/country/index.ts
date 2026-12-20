@@ -10,6 +10,7 @@ export type {
   TaxCodeMapping,
 } from "./types";
 
+export { enabledIntegrations } from "./enablement";
 export { encryptField, decryptField } from "./crypto";
 export { throttleTestConnection } from "./test-connection-throttle";
 export {
@@ -23,10 +24,12 @@ export {
 } from "./providers/gr/integrations/mydata/inbound/purchase-record";
 export { creditParkReason } from "./providers/gr/integrations/mydata/inbound/park-reason";
 
-const providers = new Map<string, CountryProvider>();
-providers.set("GR", greeceProvider);
+// Loaders, so no provider is read while the import graph is still loading.
+const providers = new Map<string, () => CountryProvider>([
+  ["GR", () => greeceProvider],
+]);
 
 export function getCountryProvider(code: string | null): CountryProvider {
   if (!code) return internationalProvider;
-  return providers.get(code) ?? internationalProvider;
+  return providers.get(code)?.() ?? internationalProvider;
 }

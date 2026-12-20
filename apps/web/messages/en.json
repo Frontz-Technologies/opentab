@@ -1045,6 +1045,7 @@
     "saveAction": "Save",
     "unit": "Unit",
     "mydataConfirmed": "Confirmed",
+    "mydataReported": "Reported to myDATA, MARK:",
     "mydataPending": "Pending",
     "mydataFailed": "Failed",
     "mydataCancelled": "Cancelled",

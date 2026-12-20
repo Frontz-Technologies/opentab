@@ -28,7 +28,17 @@ function databaseUrl(): string {
  */
 export async function seedInvoiceWithSubmission(
   email: string,
-  opts: { number: string; status: number; qrUrl: string | null },
+  opts: {
+    number: string;
+    status: number;
+    qrUrl: string | null;
+    credential?: "active" | "inactive" | "none";
+    extra?: {
+      status: number;
+      errorMessage?: string;
+      externalId?: string | null;
+    }[];
+  },
 ): Promise<string> {
   const postgres = loadPostgres();
   const sql = postgres(databaseUrl(), { max: 1, onnotice: () => {} });
@@ -40,6 +50,20 @@ export async function seedInvoiceWithSubmission(
     if (!membership) throw new Error("[e2e] user has no organisation");
     const orgId = membership.org_id as string;
     await sql`update organisation set country_code = 'GR' where id = ${orgId}`;
+    const credential = opts.credential ?? "active";
+    if (credential !== "none") {
+      await sql`
+        delete from country_integration_credential where org_id = ${orgId}`;
+      await sql`
+        insert into country_integration_credential
+          (org_id, country_code, kind, is_active, config_json)
+        values (${orgId}, 'GR', 'mydata', ${credential === "active"},
+          ${sql.json({
+            aadeUserId: "e2e-user",
+            subscriptionKey: "not-a-valid-ciphertext",
+            environment: "production",
+          })})`;
+    }
     const [contact] = await sql`
       insert into contact (org_id, display_name)
       values (${orgId}, 'E2E QR client') returning id`;
@@ -55,6 +79,14 @@ export async function seedInvoiceWithSubmission(
         (org_id, country_code, kind, invoice_id, status, external_id, qr_url)
       values (${orgId}, 'GR', 'mydata', ${invoice.id}, ${opts.status},
         '400000000000001', ${opts.qrUrl})`;
+    for (const row of opts.extra ?? []) {
+      await sql`
+        insert into country_integration_submission
+          (org_id, country_code, kind, invoice_id, status, external_id,
+           error_message)
+        values (${orgId}, 'GR', 'mydata', ${invoice.id}, ${row.status},
+          ${row.externalId ?? null}, ${row.errorMessage ?? null})`;
+    }
     return invoice.id as string;
   } finally {
     await sql.end();

@@ -69,6 +69,8 @@ export function countsRow(over: Record<string, unknown> = {}) {
 export interface MydataSeed {
   /** False: a Greek organisation that has not connected myDATA. */
   credential?: boolean;
+  /** True: the credential exists but is switched off (not enabled). */
+  inactive?: boolean;
   /** True: a credential but no sync state row yet. */
   neverSynced?: boolean;
   environment: "sandbox" | "production";
@@ -105,8 +107,8 @@ export async function seedMydataStatus(
     if (seed.credential === false) return;
     await sql`
       insert into country_integration_credential
-        (org_id, country_code, kind, config_json)
-      values (${orgId}, 'GR', 'mydata', ${sql.json({
+        (org_id, country_code, kind, is_active, config_json)
+      values (${orgId}, 'GR', 'mydata', ${!seed.inactive}, ${sql.json({
         aadeUserId: "e2e-user",
         subscriptionKey: "not-a-valid-ciphertext",
         environment: seed.environment,
