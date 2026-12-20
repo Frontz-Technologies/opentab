@@ -1,12 +1,11 @@
 import { TransactionRollbackError } from "drizzle-orm";
-import { revalidatePath } from "next/cache";
 import type { Db } from "@opentab/db";
-import { commandScope } from "@/lib/db-scope";
+import { revalidatePath } from "next/cache";
 import { createLogger } from "@/lib/logging";
 import { can } from "@/lib/permissions";
-import { currentTenant, inOrg } from "@/lib/tenancy";
+import { commandScope, currentTenant, inOrg } from "@/lib/tenancy";
 import type { Capability } from "./define";
-import type { ExecutionContext, HandlerContext } from "./context";
+import type { ExecutionContext, HandlerContext, HookScope } from "./context";
 import {
   CapabilityError,
   issuesFromZod,
@@ -122,7 +121,7 @@ function invalidOutput(def: Capability) {
 
 /** What the scoped part of one run leaves for after the commit. */
 type Pending = {
-  hooks: ((db: Db) => unknown)[];
+  hooks: ((scope: HookScope) => unknown)[];
   planned?: { value: unknown };
   revalidate: string[];
 };
@@ -241,8 +240,9 @@ async function runScoped(
 }
 
 /**
- * After the commit: each hook in its own tenant transaction. A hook may fail
- * the result with a CapabilityError; any other failure is logged only.
+ * After the commit: each hook runs with no transaction open, and gets an
+ * `inOrg` bound to the caller's organisation for its own database work. A hook
+ * may fail the result with a CapabilityError; any other failure is logged only.
  */
 async function runHooks(
   registry: Registry,
@@ -250,13 +250,15 @@ async function runHooks(
   ctx: ExecutionContext,
   hooks: Pending["hooks"],
 ): Promise<CapabilityErrorDto | undefined> {
+  const scope: HookScope = {
+    inOrg: (fn) =>
+      inOrg({ orgId: ctx.principal.orgId, userId: ctx.principal.userId }, fn, {
+        base: ctx.db,
+      }),
+  };
   for (const hook of hooks) {
     try {
-      await inOrg(
-        { orgId: ctx.principal.orgId, userId: ctx.principal.userId },
-        async (db) => hook(db),
-        { base: ctx.db },
-      );
+      await hook(scope);
     } catch (e) {
       if (e instanceof CapabilityError) {
         return cleanNextActions(registry, toErrorDto(e), ctx.channel);
@@ -269,6 +271,31 @@ async function runHooks(
     }
   }
   return undefined;
+}
+
+class SavepointRollback {
+  constructor(readonly result: CapabilityResult<unknown>) {}
+}
+
+/**
+ * Runs a nested query in a savepoint. A failed result rolls the savepoint
+ * back, so a SQL error the caller ignores cannot leave the command's
+ * transaction aborted.
+ */
+async function inSavepoint(
+  parent: Db,
+  run: (db: Db) => Promise<CapabilityResult<unknown>>,
+): Promise<CapabilityResult<unknown>> {
+  try {
+    return await parent.transaction(async (tx) => {
+      const result = await run(tx);
+      if (!result.ok) throw new SavepointRollback(result);
+      return result;
+    });
+  } catch (e) {
+    if (e instanceof SavepointRollback) return e.result;
+    throw e;
+  }
 }
 
 /**
@@ -288,13 +315,8 @@ function inTenantScope(
     if (open.orgId !== ctx.principal.orgId) {
       throw new Error("capability called for another organisation");
     }
-    return runScoped(
-      registry,
-      def,
-      rawInput,
-      { ...ctx, db: open.db },
-      dryRun,
-      pending,
+    return inSavepoint(open.db, (db) =>
+      runScoped(registry, def, rawInput, { ...ctx, db }, dryRun, pending),
     );
   }
   return inOrg(

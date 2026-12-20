@@ -55,7 +55,7 @@ describe("shared db guard", () => {
   });
 
   it("names the capability in the thrown error", async () => {
-    const { commandScope } = await import("@/lib/db-scope");
+    const { commandScope } = await import("@/lib/tenancy");
     await expect(
       commandScope.run({ capability: "create_contact" }, () =>
         helperUsingSharedDb("x"),
@@ -93,8 +93,12 @@ describe("shared db guard", () => {
     const execute = executorFor(
       createContactDef({
         handler: async (ctx) => {
-          ctx.afterCommit((hookDb) => helperUsingGiven(hookDb, "hook"));
-          ctx.afterCommit(() => helperUsingSharedDb("hook-shared"));
+          ctx.afterCommit(({ inOrg }) =>
+            inOrg((hookDb) => helperUsingGiven(hookDb, "hook")),
+          );
+          ctx.afterCommit(({ inOrg }) =>
+            inOrg(() => helperUsingSharedDb("hook-shared")),
+          );
           return { id: "x" };
         },
       }),

@@ -253,15 +253,17 @@ describe("executor in a tenant scope", () => {
           await ctx.db
             .insert(contacts)
             .values({ orgId: ctx.principal.orgId, displayName: "N6" });
-          ctx.afterCommit(async (hookDb) => {
-            hookOrg = currentTenant()?.orgId;
-            hookSaw = (await hookDb.select().from(contacts)).map(
-              (r) => r.displayName,
-            );
-            await hookDb
-              .insert(contacts)
-              .values({ orgId: ctx.principal.orgId, displayName: "N6 hook" });
-          });
+          ctx.afterCommit(({ inOrg }) =>
+            inOrg(async (hookDb) => {
+              hookOrg = currentTenant()?.orgId;
+              hookSaw = (await hookDb.select().from(contacts)).map(
+                (r) => r.displayName,
+              );
+              await hookDb
+                .insert(contacts)
+                .values({ orgId: ctx.principal.orgId, displayName: "N6 hook" });
+            }),
+          );
           return { id: "x" };
         },
       }),
@@ -279,11 +281,13 @@ describe("executor in a tenant scope", () => {
     const execute = executorFor(
       createContactDef({
         handler: async (ctx) => {
-          ctx.afterCommit(async (hookDb) => {
-            await hookDb
-              .insert(contacts)
-              .values({ orgId: ORG_B, displayName: "N7 hook" });
-          });
+          ctx.afterCommit(({ inOrg }) =>
+            inOrg(async (hookDb) => {
+              await hookDb
+                .insert(contacts)
+                .values({ orgId: ORG_B, displayName: "N7 hook" });
+            }),
+          );
           return { id: "x" };
         },
       }),
@@ -292,5 +296,100 @@ describe("executor in a tenant scope", () => {
     spy.mockRestore();
     expect(result.ok).toBe(true);
     expect(await names(ORG_B)).not.toContain("N7 hook");
+  });
+
+  it("refuses a command started from a hook's scope", async () => {
+    let nested: CapabilityResult<unknown> | undefined;
+    const execute = executorFor(
+      createContactDef({
+        handler: async (ctx) => {
+          ctx.afterCommit(({ inOrg }) =>
+            inOrg(async () => {
+              nested = await execute("create_contact", { name: "N8b" }, ctx);
+            }),
+          );
+          return { id: "x" };
+        },
+      }),
+    );
+    const result = await execute("create_contact", { name: "N8" }, ctxFor(db));
+    expect(result.ok).toBe(true);
+    expect(nested).toMatchObject({ ok: false, error: { code: "internal" } });
+    expect(await names(ORG)).not.toContain("N8b");
+  });
+
+  it("refuses a query whose context names another organisation", async () => {
+    const result = await inOrg(
+      { orgId: ORG_B },
+      async () => executorFor(listDef)("list_contacts", {}, ctxFor(db)),
+      { base: db },
+    );
+    expect(result).toMatchObject({ ok: false, error: { code: "internal" } });
+  });
+
+  it("holds no transaction while a hook does no database work", async () => {
+    let tenant: unknown = "unset";
+    let opened = -1;
+    const spy = vi.spyOn(db, "transaction");
+    const execute = executorFor(
+      createContactDef({
+        handler: async (ctx) => {
+          ctx.afterCommit(() => {
+            tenant = currentTenant();
+            opened = spy.mock.calls.length;
+          });
+          return { id: "x" };
+        },
+      }),
+    );
+    const result = await execute("create_contact", { name: "N8c" }, ctxFor(db));
+    const total = spy.mock.calls.length;
+    spy.mockRestore();
+    expect(result.ok).toBe(true);
+    expect(tenant).toBeUndefined();
+    expect(total).toBe(opened);
+  });
+
+  it("keeps the command committed when a nested query fails on SQL and the handler ignores it", async () => {
+    const badDef = defineCapability({
+      name: "bad_query",
+      entity: "contact",
+      operation: "search",
+      effect: "read",
+      title: "Bad query",
+      description: "Runs a query that fails.",
+      input: z.object({}),
+      output: z.object({ names: z.array(z.string()) }),
+      risk: "R0",
+      permission: "books.read",
+      surfaces: ["web", "agent", "mcp"],
+      handler: async (ctx) => {
+        await ctx.db.execute(sql`select * from no_such_table`);
+        return { names: [] };
+      },
+    });
+    const execute = executorFor(
+      createContactDef({
+        handler: async (ctx) => {
+          await ctx.db
+            .insert(contacts)
+            .values({ orgId: ctx.principal.orgId, displayName: "N9" });
+          await execute("bad_query", {}, ctx);
+          await ctx.db
+            .insert(contacts)
+            .values({ orgId: ctx.principal.orgId, displayName: "N9 after" });
+          return { id: "x" };
+        },
+      }),
+      listDef,
+      badDef,
+    );
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const result = await execute("create_contact", { name: "N9" }, ctxFor(db));
+    spy.mockRestore();
+    expect(result.ok).toBe(true);
+    expect(await names(ORG)).toEqual(
+      expect.arrayContaining(["N9", "N9 after"]),
+    );
   });
 });

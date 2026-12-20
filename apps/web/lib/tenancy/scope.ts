@@ -1,13 +1,9 @@
-import { AsyncLocalStorage } from "node:async_hooks";
 import { sql } from "drizzle-orm";
 import type { Db } from "@opentab/db";
+import { appDb } from "./pool";
+import { store } from "./store";
 
 export type TenantIdentity = { orgId: string; userId?: string | null };
-
-/** The open tenant transaction of the current async call chain. */
-export type ActiveTenant = { orgId: string; userId: string | null; db: Db };
-
-const store = new AsyncLocalStorage<ActiveTenant>();
 
 export class NestedTenantScopeError extends Error {
   constructor() {
@@ -16,14 +12,9 @@ export class NestedTenantScopeError extends Error {
   }
 }
 
-/** The open tenant scope, or undefined outside one. */
-export function currentTenant(): ActiveTenant | undefined {
-  return store.getStore();
-}
-
 export type InOrgOptions = {
-  /** The pool the transaction opens on. */
-  base: Db;
+  /** The pool the transaction opens on; defaults to the app pool. */
+  base?: Db;
   readOnly?: boolean;
 };
 
@@ -37,7 +28,7 @@ export type InOrgOptions = {
 export async function inOrg<T>(
   identity: TenantIdentity,
   fn: (db: Db) => Promise<T>,
-  { base, readOnly = false }: InOrgOptions,
+  { base = appDb, readOnly = false }: InOrgOptions = {},
 ): Promise<T> {
   if (store.getStore()) throw new NestedTenantScopeError();
   const userId = identity.userId ?? null;

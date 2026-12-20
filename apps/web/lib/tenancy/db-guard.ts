@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { Db } from "@opentab/db";
-import { currentTenant } from "@/lib/tenancy";
+import { currentTenant } from "./store";
 
 /** Set while the executor runs a command's handler: the nested-command check. */
 export const commandScope = new AsyncLocalStorage<{ capability: string }>();

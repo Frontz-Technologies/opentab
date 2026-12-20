@@ -2,8 +2,9 @@
  * Pooled-connection checks for the tenant transaction. PGlite has one
  * connection, so these need real PostgreSQL: they run only when TENANCY_PG=1
  * and DATABASE_URL names a migrated database owned by a superuser. CI runs
- * them in their own step. The runtime role gets a login for the run and loses
- * it again afterwards.
+ * them in their own step, and fails them there when TENANCY_PG is missing.
+ * The run logs in as a temporary member of the runtime role; the role itself
+ * is never altered.
  */
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -14,6 +15,7 @@ import { inOrg } from "@/lib/tenancy";
 
 const enabled = process.env.TENANCY_PG === "1";
 const PASSWORD = "tenancy-pg-test";
+const ROLE = `tenancy_pg_${randomUUID().slice(0, 8).replace(/-/g, "")}`;
 
 const orgA = randomUUID();
 const orgB = randomUUID();
@@ -23,7 +25,7 @@ const pools: ReturnType<typeof createDb>[] = [];
 
 function appPool(max: number): Db {
   const url = new URL(process.env.DATABASE_URL!);
-  url.username = "opentab_app";
+  url.username = ROLE;
   url.password = PASSWORD;
   const pool = createDb(url.toString(), { max });
   pools.push(pool);
@@ -37,11 +39,18 @@ async function setting(db: Db): Promise<string | null> {
   return (rows as unknown as { v: string | null }[])[0]?.v ?? null;
 }
 
+// In CI a skipped file would hide a dropped TENANCY_PG: fail instead.
+it.runIf(!enabled && !!process.env.CI)("runs with TENANCY_PG=1 in CI", () => {
+  throw new Error("TENANCY_PG=1 is required in CI");
+});
+
 describe.skipIf(!enabled)("tenant transaction on a pooled connection", () => {
   beforeAll(async () => {
     owner = createDb(process.env.DATABASE_URL!, { max: 1 });
     await owner.execute(
-      sql`alter role opentab_app login password 'tenancy-pg-test'`,
+      sql.raw(
+        `create role ${ROLE} login in role opentab_app password '${PASSWORD}'`,
+      ),
     );
     await owner.insert(organisations).values([
       { id: orgA, name: "A", slug: `a-${orgA}`, defaultCurrency: "EUR" },
@@ -58,9 +67,9 @@ describe.skipIf(!enabled)("tenant transaction on a pooled connection", () => {
     await owner
       .delete(organisations)
       .where(inArray(organisations.id, [orgA, orgB]));
-    await owner.execute(sql`alter role opentab_app nologin`);
-    for (const pool of [owner, ...pools])
-      await pool.$client.end({ timeout: 5 });
+    for (const pool of pools) await pool.$client.end({ timeout: 5 });
+    await owner.execute(sql.raw(`drop role if exists ${ROLE}`));
+    await owner.$client.end({ timeout: 5 });
   });
 
   it("does not carry the organisation to the next use of the connection", async () => {

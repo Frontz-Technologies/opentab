@@ -1,6 +1,7 @@
 import { createRequire } from "module";
 
 const require = createRequire(import.meta.url);
+const legacySharedDbImporters = require("./eslint-rules/legacy-shared-db-importers.json");
 const nextConfig = require("eslint-config-next");
 const noUnscopedOrgQuery = require("./eslint-rules/no-unscoped-org-query.cjs");
 const boundaries = require("eslint-plugin-boundaries");
@@ -206,13 +207,19 @@ const eslintConfig = [
     },
   },
   // The shared connection is being retired: new code takes a tenant `db`
-  // (lib/tenancy). Counted by the lint ceiling, so it only shrinks.
+  // (lib/tenancy). Shrink-only list of the files that still import it: remove
+  // a file when it stops importing the shared db; never add one.
   {
     files: ["**/*.{ts,tsx}"],
-    ignores: ["lib/tenancy/**", "__tests__/**", "e2e/**"],
+    ignores: [
+      "lib/tenancy/**",
+      "__tests__/**",
+      "e2e/**",
+      ...legacySharedDbImporters.map((f) => f.replace(/[()[\]]/g, "\\$&")),
+    ],
     rules: {
       "no-restricted-syntax": [
-        "warn",
+        "error",
         {
           selector:
             "ImportDeclaration[source.value=/^(@\\/lib|\\.{1,2})\\/db$/]",
