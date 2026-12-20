@@ -447,9 +447,4 @@ export const WRITE_ROUTES: {
     method: "POST",
     permission: "settings.manage",
   },
-  {
-    file: "app/admin/queues/[[...path]]/route.ts",
-    method: "POST",
-    permission: "settings.manage",
-  },
 ];

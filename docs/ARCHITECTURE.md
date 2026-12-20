@@ -350,39 +350,33 @@ Future countries follow the same pattern: `providers/de.ts` + `providers/de/inte
 
 Each provider declares what the country supports. The interface covers:
 
-| Field                                            | Purpose                                                                      |
-| ------------------------------------------------ | ---------------------------------------------------------------------------- |
-| `code`, `name`                                   | ISO country code + display name                                              |
-| `capabilities`                                   | Feature flags (eInvoicing, taxProjection, vatReport, expenseClassification…) |
-| `vatRates`                                       | Allowed VAT rates with default                                               |
-| `validateTaxId`                                  | Regex / checksum for country VAT/tax ID                                      |
-| `lookupCompany`                                  | Optional: public tax-authority lookup (AADE for GR, Gov.uk for UK, …)        |
-| `documentTypes`                                  | Country-recognised document kinds (invoice / credit note / …)                |
-| `requiredContactFields`                          | Country-specific contact fields (e.g. DE steueridentifikationsnummer)        |
-| `lineItemExtensions`                             | Per-country line-item extensions (e.g. withholding on service rows in GR)    |
-| `taxRegimes`                                     | OSS, reverse-charge, exempt regimes the country understands                  |
-| `numberingRules`                                 | Series / branch / prefix rules the country expects                           |
-| `vatReport` / `taxProjection` / `returnSchedule` | Report-pipeline hooks (delegation targets for `/reports`)                    |
-| `aiTools` / `aiContext` / `aiKnowledgeSource`    | AI-agent surface: tools the LLM can call, system-prompt context, RAG source  |
-| `integrations`                                   | Array of `Integration` — e-invoicing, VAT-filing, authority connectors       |
-| `mapGroupToTaxCode`                              | Map the universal expense groups to the country's tax-code catalogue         |
+| Field                   | Purpose                                                                      |
+| ----------------------- | ---------------------------------------------------------------------------- |
+| `code`, `name`          | ISO country code + display name                                              |
+| `capabilities`          | Feature flags (eInvoicing, taxProjection, vatReport, expenseClassification…) |
+| `vatRates`              | Allowed VAT rates with default                                               |
+| `validateTaxId`         | Regex / checksum for country VAT/tax ID                                      |
+| `lookupCompany`         | Optional: public tax-authority lookup (AADE for GR, Gov.uk for UK, …)        |
+| `documentTypes`         | Country-recognised document kinds (invoice / credit note / …)                |
+| `requiredContactFields` | Country-specific contact fields (e.g. DE steueridentifikationsnummer)        |
+| `lineItemExtensions`    | Per-country line-item extensions (e.g. withholding on service rows in GR)    |
+| `taxRegimes`            | OSS, reverse-charge, exempt regimes the country understands                  |
+| `numberingRules`        | Series / branch / prefix rules the country expects                           |
+| `aiContext`             | System-prompt context for the AI agent                                       |
+| `integrations`          | Array of `Integration` — e-invoicing, VAT-filing, authority connectors       |
+| `mapGroupToTaxCode`     | Map the universal expense groups to the country's tax-code catalogue         |
 
 ### Integration contract
 
 An `Integration` is a concrete connector (GR myDATA, DE XRechnung, ES Verifactu, ES TicketBAI, IT FatturaPA, FR Chorus Pro…). It implements whichever of these hooks make sense for the authority:
 
-| Hook                  | Purpose                                                                   |
-| --------------------- | ------------------------------------------------------------------------- |
-| `validate`            | Pre-submission validation of an invoice / org                             |
-| `submit`              | Push to the authority; returns an `externalId` + optional QR URL          |
-| `getStatus`           | Re-query the authority for a previously-submitted document                |
-| `renderOnPdf`         | Return PDF blocks (e.g. QR + MARK) for the invoice PDF                    |
-| `attachToPdf`         | Hybrid PDF/A-3 embedded XML (XRechnung, FatturaPA, Factur-X…)             |
-| `renderInvoiceStatus` | Invoice-detail status chip component                                      |
-| `dashboardModule`     | Integration's own dashboard at `/integrations/{slug}` (sidebar auto-adds) |
-| `settingsPage`        | Integration's own settings at `/settings/integrations/{slug}`             |
-| `syncInbound`         | Pull inbound docs into `inbound_document` on declared cadence             |
-| `aiTools`             | Integration-scoped AI tools (e.g. "lookup mydata status")                 |
+| Hook           | Purpose                                                          |
+| -------------- | ---------------------------------------------------------------- |
+| `validate`     | Pre-submission validation of an invoice / org                    |
+| `submit`       | Push to the authority; returns an `externalId` + optional QR URL |
+| `getStatus`    | Re-query the authority for a previously-submitted document       |
+| `renderOnPdf`  | Return PDF blocks (e.g. QR + MARK) for the invoice PDF           |
+| `settingsPage` | Integration's own settings at `/settings/integrations/{slug}`    |
 
 All credentials, submissions, and inbound payloads flow through the three generic tables (`country_integration_credential`, `country_integration_submission`, `inbound_document`) — no country- or kind-specific columns anywhere in the schema.
 
@@ -404,8 +398,6 @@ A deployment can turn direct submission off with `EINVOICING_DIRECT_SUBMISSION=o
 
 ### UI slot pattern
 
-- Sidebar iterates `provider.integrations.filter(i => i.dashboardModule)` and injects nav items.
-- `/integrations/[slug]` dynamic route dispatches to `integration.dashboardModule.component`.
 - `/settings/integrations/[slug]` dispatches to `integration.settingsPage`.
 - PDF template exposes regions (header / body / totals / footer / tail); each `renderOnPdf` result is placed in its declared region.
 - AI system prompt composes: base prompt + `provider.aiContext` + each `integration.aiContext`.
