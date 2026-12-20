@@ -1,4 +1,9 @@
 export * from "./types";
 export * from "./tax-projection";
 export * from "./source-document";
-export { defineCountry } from "./define";
+export {
+  defineCountry,
+  assertCountryProvider,
+  countryProviderSchema,
+  CountryContractError,
+} from "./define";

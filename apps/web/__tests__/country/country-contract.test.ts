@@ -20,7 +20,7 @@ const providers: CountryProvider[] = [
 ];
 
 describe.each(providers)("country contract: $code", (provider) => {
-  it("has an upper-case code of two to four letters", () => {
+  it("has an upper-case code", () => {
     expect(provider.code).toMatch(/^[A-Z]{2,4}$/);
   });
 

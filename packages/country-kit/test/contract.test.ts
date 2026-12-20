@@ -32,7 +32,10 @@ describe("defineCountry", () => {
   });
 
   it("rejects a bad code, two defaults and a repeated kind", () => {
-    expect(() => defineCountry({ ...base, code: "z" })).toThrow(/upper-case/);
+    expect(() => defineCountry({ ...base, code: "z" })).toThrow(
+      /two upper-case/,
+    );
+    expect(() => defineCountry({ ...base, code: "ZZZ" })).toThrow(/ZZZ/);
     expect(() =>
       defineCountry({
         ...base,
@@ -50,7 +53,7 @@ describe("defineCountry", () => {
           { kind: "a", label: "B" },
         ],
       }),
-    ).toThrow(/twice/);
+    ).toThrow(/unique/);
   });
 });
 

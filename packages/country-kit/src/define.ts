@@ -1,26 +1,85 @@
+import { z } from "zod";
 import type { CountryProvider } from "./types";
 
+const fn = z.custom<(...args: never[]) => unknown>(
+  (value) => typeof value === "function",
+  "must be a function",
+);
+
 /**
- * Checks the shape a registry relies on and returns the provider unchanged:
- * an upper-case code of two to four letters, one default VAT rate or none, unique
- * integration kinds.
+ * The shape every registered country provider must have. Extra fields are
+ * allowed; the provider itself is returned unchanged after a successful parse.
+ * Registered codes are exactly two upper-case letters, as the database columns
+ * store two. The INTL fallback is not registered, so it is not parsed here.
  */
-export function defineCountry<P extends CountryProvider>(provider: P): P {
-  if (!/^[A-Z]{2,4}$/.test(provider.code)) {
-    throw new Error(
-      `Country code "${provider.code}" is not upper-case letters`,
+export const countryProviderSchema = z.looseObject({
+  code: z.string().regex(/^[A-Z]{2}$/, "must be two upper-case letters"),
+  name: z.string().trim().min(1, "must not be empty"),
+  capabilities: z.object({
+    taxOfficeList: z.boolean(),
+    eInvoicing: z.boolean(),
+    taxProjection: z.boolean(),
+    vatReport: z.boolean(),
+    expenseClassification: z.boolean(),
+  }),
+  vatRates: z
+    .array(
+      z.object({
+        rate: z.number(),
+        label: z.string(),
+        isDefault: z.boolean(),
+      }),
+    )
+    .refine((rates) => rates.filter((r) => r.isDefault).length <= 1, {
+      message: "more than one default VAT rate",
+    }),
+  validateTaxId: fn,
+  getDefaultVatRate: fn,
+  integrations: z
+    .array(
+      z.looseObject({
+        kind: z.string().trim().min(1, "must not be empty"),
+        label: z.string().trim().min(1, "must not be empty"),
+      }),
+    )
+    .refine((list) => new Set(list.map((i) => i.kind)).size === list.length, {
+      message: "integration kinds must be unique",
+    }),
+  documentTypes: z.array(z.unknown()),
+  requiredContactFields: z.array(z.unknown()),
+  lineItemExtensions: z.array(z.unknown()),
+  taxRegimes: z.array(z.unknown()),
+  numberingRules: z.array(z.unknown()),
+});
+
+/** A provider that breaks the contract: names the country and each issue. */
+export class CountryContractError extends Error {
+  constructor(
+    readonly country: string,
+    readonly issues: string[],
+  ) {
+    super(
+      `Country ${country} breaks the provider contract: ${issues.join("; ")}`,
     );
+    this.name = "CountryContractError";
   }
-  const defaults = provider.vatRates.filter((r) => r.isDefault).length;
-  if (defaults > 1) {
-    throw new Error(`${provider.code}: more than one default VAT rate`);
-  }
-  const kinds = new Set<string>();
-  for (const { kind } of provider.integrations) {
-    if (kinds.has(kind)) {
-      throw new Error(`${provider.code}: integration kind "${kind}" twice`);
-    }
-    kinds.add(kind);
-  }
+}
+
+/** Parses a provider against the contract; throws CountryContractError. */
+export function assertCountryProvider(provider: CountryProvider): void {
+  const result = countryProviderSchema.safeParse(provider);
+  if (result.success) return;
+  const code = (provider as { code?: unknown }).code;
+  throw new CountryContractError(
+    typeof code === "string" ? code : "(no code)",
+    result.error.issues.map((i) =>
+      [...i.path, i.message].join(i.path.length ? ": " : ""),
+    ),
+  );
+}
+
+/** Checks the contract and returns the provider unchanged. */
+export function defineCountry<P extends CountryProvider>(provider: P): P {
+  assertCountryProvider(provider);
   return provider;
 }

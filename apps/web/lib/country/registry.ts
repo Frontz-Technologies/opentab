@@ -1,4 +1,7 @@
-import type { CountryProvider } from "@opentab/country-kit";
+import {
+  assertCountryProvider,
+  type CountryProvider,
+} from "@opentab/country-kit";
 
 export interface CountryRegistry {
   /** The provider for a code, or undefined when none is registered. */
@@ -7,8 +10,9 @@ export interface CountryRegistry {
 }
 
 /**
- * Builds the registry from a list of providers. Throws on a repeated country
- * code or integration kind.
+ * Builds the registry from a list of providers. Each provider is checked
+ * against the kit's contract first (CountryContractError). Throws on a
+ * repeated country code or integration kind.
  */
 export function createCountryRegistry(
   countries: CountryProvider[],
@@ -16,6 +20,7 @@ export function createCountryRegistry(
   const byCode = new Map<string, CountryProvider>();
   const kinds = new Map<string, string>();
   for (const country of countries) {
+    assertCountryProvider(country);
     if (byCode.has(country.code)) {
       throw new Error(`Country ${country.code} is registered twice`);
     }
