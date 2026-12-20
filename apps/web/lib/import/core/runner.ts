@@ -11,7 +11,7 @@ export { oversizedDocumentBlocker } from "./document-limits";
 const log = createLogger("import:runner");
 
 const BATCH_SIZE = 100;
-export type DbInstance = Db;
+type DbInstance = Db;
 
 export interface RunImportArgs<T extends Record<string, unknown>> {
   orgId: string;

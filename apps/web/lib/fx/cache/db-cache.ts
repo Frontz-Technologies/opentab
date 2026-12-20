@@ -4,7 +4,7 @@ import { fxRateCache } from "@opentab/db/schema";
 import { FX_PIVOT } from "../constants";
 import type { SupportedCurrencyCode } from "@/lib/currency";
 
-export const FX_FALLBACK_WINDOW_DAYS = 7;
+const FX_FALLBACK_WINDOW_DAYS = 7;
 
 export function fmtDate(d: Date): string {
   return d.toISOString().slice(0, 10);

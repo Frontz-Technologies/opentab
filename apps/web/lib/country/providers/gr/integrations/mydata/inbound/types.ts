@@ -19,13 +19,13 @@ export type { Continuation };
 export type ParsedInvoice = z.output<typeof invoiceSchema>;
 export type ParsedParty = z.output<typeof partySchema>;
 export type ParsedCancellation = z.output<typeof cancelledInvoiceSchema>;
-export type ParsedIncomeClassificationDoc = z.output<
+type ParsedIncomeClassificationDoc = z.output<
   typeof incomeClassificationDocSchema
 >;
-export type ParsedExpensesClassificationDoc = z.output<
+type ParsedExpensesClassificationDoc = z.output<
   typeof expensesClassificationDocSchema
 >;
-export type ParsedPaymentMethodDoc = z.output<typeof paymentMethodDocSchema>;
+type ParsedPaymentMethodDoc = z.output<typeof paymentMethodDocSchema>;
 
 export type RequestedDocList =
   | "invoices"

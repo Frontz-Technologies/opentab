@@ -13,7 +13,7 @@ import { gunzipSync } from "node:zlib";
 type Item = { header: unknown; payload: unknown };
 
 /** Envelope: a header line, then pairs of item-header and payload lines. */
-export function parseEnvelope(text: string): Item[] {
+function parseEnvelope(text: string): Item[] {
   const lines = text.split("\n").filter(Boolean);
   const items: Item[] = [];
   for (let i = 1; i + 1 < lines.length; i += 2) {

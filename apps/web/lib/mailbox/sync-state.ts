@@ -4,7 +4,7 @@ import { connectorSyncStates, mailboxAccounts } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 
 /** `connector_sync_state.connector` value for one mailbox. */
-export function mailboxConnector(accountId: string): string {
+function mailboxConnector(accountId: string): string {
   return `mailbox:${accountId}`;
 }
 

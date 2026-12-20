@@ -13,7 +13,7 @@ const toCents = (v: string) => Math.round(Number(v) * 100);
  * Whether a tax office record may set an expense's amounts. Refuses records
  * needing a person to decide VAT, and a currency other than the expense's.
  */
-export function canOverwriteFromSource(input: {
+function canOverwriteFromSource(input: {
   /** The record comes from the tax office: a received record, or a transmitted purchase. */
   fromTaxOffice: boolean;
   amount: string | null;

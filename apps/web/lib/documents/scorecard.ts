@@ -5,7 +5,7 @@ import { listExceptions } from "./exceptions";
 import { SOURCE_RECORD_EXPENSE_SOURCES } from "./expense-source";
 
 /** How many months the scorecard covers, ending with the month of `today`. */
-export const SCORECARD_MONTHS = 6;
+const SCORECARD_MONTHS = 6;
 
 export type ScorecardMonth = {
   /** "YYYY-MM". */

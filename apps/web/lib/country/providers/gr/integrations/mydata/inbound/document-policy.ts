@@ -4,14 +4,14 @@
 
 export type PolicyDirection = "received" | "issued";
 
-export type PolicyAction =
+type PolicyAction =
   | "expense" // received money document: becomes an expense
   | "invoice" // issued income document: becomes an external invoice
   | "credit" // 5.1, 5.2 and 11.4 are built; the other credit types are left for the user
   | "unmatched" // stored for the user to create or ignore, never drafted
   | "ignore";
 
-export type PolicyKind = "invoice" | "receipt" | "credit_note";
+type PolicyKind = "invoice" | "receipt" | "credit_note";
 
 export const IGNORE_REASON = {
   TYPE_NOT_USED: "type_not_used",

@@ -60,7 +60,7 @@ export function isBlank(value: unknown): boolean {
 }
 
 /** Normalises a single child, an array, or an empty element to an array. */
-export function toArray(value: unknown): unknown[] {
+function toArray(value: unknown): unknown[] {
   if (value === undefined || isBlank(value)) return [];
   return Array.isArray(value) ? value : [value];
 }

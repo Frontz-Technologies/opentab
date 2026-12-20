@@ -33,7 +33,7 @@ const COUNTED = [CREDIT_NOTE_STATUS.PUBLISHED, CREDIT_NOTE_STATUS.SENT];
 const toCents = (amount: string) => Math.round(Number(amount) * 100);
 const fromCents = (cents: number) => (Math.max(cents, 0) / 100).toFixed(2);
 
-export interface CreditCheckInput {
+interface CreditCheckInput {
   orgId: string;
   invoiceId: string;
   contactId: string;
@@ -49,7 +49,7 @@ export interface CreditCheckInput {
  * returns CHANGED. Callers that publish or send lock the invoice row first
  * (lockCreditNoteForTransition).
  */
-export async function checkCreditAgainstInvoice(
+async function checkCreditAgainstInvoice(
   exec: DbOrTx,
   input: CreditCheckInput,
 ): Promise<CreditCheckResult> {

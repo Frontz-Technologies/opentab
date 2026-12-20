@@ -130,7 +130,7 @@ export async function saveStartDate(date: string): Promise<SyncActionResult> {
   return { ok: true };
 }
 
-export type MarkPaidError =
+type MarkPaidError =
   "forbidden" | "noCredentials" | "invalidDate" | "invalidInput" | "nothing";
 
 export type MarkPaidPreviewResult =

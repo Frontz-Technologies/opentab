@@ -13,7 +13,7 @@ import { checkLineTotals } from "./vat-groups";
  * What a purchase does with its VAT: `book` it as input VAT, move it into the
  * cost (`to_cost`, tax 0), or leave the record to a person (`review`).
  */
-export type PurchaseTreatment = "book" | "to_cost" | "review";
+type PurchaseTreatment = "book" | "to_cost" | "review";
 
 type Line = ParsedInvoice["invoiceDetails"][number];
 

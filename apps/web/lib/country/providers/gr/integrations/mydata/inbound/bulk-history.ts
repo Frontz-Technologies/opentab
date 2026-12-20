@@ -6,8 +6,8 @@ import { users } from "@opentab/db/schema";
 // Read side of confirmMarkPaid: batches of imported invoices marked paid.
 // Queries are org-scoped, so another org's batch id finds nothing.
 
-export const BATCH_LIST_LIMIT = 10;
-export const BATCH_PAGE_SIZE = 50;
+const BATCH_LIST_LIMIT = 10;
+const BATCH_PAGE_SIZE = 50;
 
 export interface BulkBatch {
   batchId: string;

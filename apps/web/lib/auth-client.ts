@@ -13,4 +13,4 @@ export const authClient = createAuthClient({
   plugins: [oauthProviderClient()],
 });
 
-export const { signIn, signUp, signOut, useSession } = authClient;
+export const { signIn, signUp, signOut } = authClient;

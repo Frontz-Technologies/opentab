@@ -14,7 +14,7 @@ import { checkPdfUrl } from "./url-policy";
 
 const log = createLogger("document-fetch");
 
-export const SWEEP_LIMITS = {
+const SWEEP_LIMITS = {
   requests: 40,
   perOrg: 10,
   perHost: 20,

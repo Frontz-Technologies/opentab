@@ -2,7 +2,7 @@ import type { LineItem } from "@/components/invoicing/line-items-builder";
 import { calculateLineTotal } from "@/lib/invoicing/calculations";
 import { randomUUID } from "@/lib/random-uuid";
 
-export interface ExtractedLineItemInput {
+interface ExtractedLineItemInput {
   name: string;
   quantity: string;
   unitPrice: string;

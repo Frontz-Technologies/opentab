@@ -26,7 +26,7 @@ const UNRECOVERABLE = new Set([
 ]);
 
 /** Delay before the follow-up run of a sync that stopped at its page cap. */
-export const CONTINUE_DELAY_MS = 60_000;
+const CONTINUE_DELAY_MS = 60_000;
 
 /** Short code stored as `last_error`: the code and AADE error numbers only. */
 function errorCode(err: MydataInboundError): string {

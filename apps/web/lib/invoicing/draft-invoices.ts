@@ -36,7 +36,7 @@ const draftInvoiceItemSchema = z.object({
   taxRate: taxRateString,
 });
 
-export const createDraftInvoiceInputSchema = z.object({
+const createDraftInvoiceInputSchema = z.object({
   contactId: z.string().uuid(),
   issueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   dueDate: z

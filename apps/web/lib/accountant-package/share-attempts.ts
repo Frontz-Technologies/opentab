@@ -5,7 +5,7 @@ import { dbNow, dbNowPlusSeconds } from "./share-clock";
 import { shareIsActive } from "./share-state";
 
 export const MAX_FAILED_ATTEMPTS = 5;
-export const LOCK_SECONDS = 15 * 60;
+const LOCK_SECONDS = 15 * 60;
 
 export interface ClaimedAttempt {
   id: string;

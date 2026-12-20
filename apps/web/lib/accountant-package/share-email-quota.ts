@@ -4,8 +4,8 @@ import { db } from "@/lib/db";
 import { ENTITY_TYPE } from "@/lib/entities";
 import { SHARE_EVENT } from "./share-audit";
 
-export const MAX_EMAILS_PER_PACKAGE = 3;
-export const MAX_EMAILS_PER_ORG_PER_HOUR = 10;
+const MAX_EMAILS_PER_PACKAGE = 3;
+const MAX_EMAILS_PER_ORG_PER_HOUR = 10;
 
 export type EmailReservation =
   { ok: true; id: string } | { ok: false; reason: "packageLimit" | "orgLimit" };
