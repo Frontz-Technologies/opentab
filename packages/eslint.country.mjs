@@ -1,11 +1,13 @@
 // Shared ESLint config of the country packages. Each package passes its own
-// `typescript-eslint` in, so this file needs no dependencies of its own.
+// `typescript-eslint` and its folder in, so this file needs no dependencies.
 // Complexity and size rules are errors here, so the quality gate and
 // `pnpm lint` agree for these packages.
-export function countryPackageConfig(tseslint) {
+export function countryPackageConfig(tseslint, rootDir) {
   return tseslint.config(
     { ignores: ["node_modules/**", "coverage/**", "test/**"] },
     ...tseslint.configs.recommended,
+    // Without a root, the parser stops when run from the repo root (quality gate).
+    { languageOptions: { parserOptions: { tsconfigRootDir: rootDir } } },
     {
       files: ["src/**/*.ts"],
       rules: {
