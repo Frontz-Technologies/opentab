@@ -87,6 +87,38 @@ async function send(page: Page, text: string) {
   await page.getByRole("button", { name: "Send message" }).click();
 }
 
+async function expectPhoneCard(page: Page, tool: string, title: string) {
+  await page.setViewportSize({ width: 375, height: 700 });
+  await openChat(page);
+  await send(page, `[e2e:tool:${tool}] show me`);
+
+  const bubble = page.getByTestId("ai-assistant-message").last();
+  const card = bubble.getByTestId("tool-card");
+  await expect(card).toContainText(title);
+  await expect(card).toContainText("Source:");
+  await expect(bubble).not.toContainText(tool);
+  if (tool === "get_expense_breakdown") {
+    await expect(card.getByTestId("tool-bar-rows")).toBeVisible();
+  }
+  if (tool === "get_vat_position") {
+    await expect(card).toContainText("VAT on sales");
+    await expect(card).not.toContainText("not VAT registered");
+    await expect(card).toContainText("has not ended yet");
+    await expect(card).toContainText("carried forward");
+  }
+  if (tool === "get_tax_set_aside") {
+    // The amounts depend on the tax profile and the date, so only what
+    // holds for every organisation is asserted here.
+    await expect(card).toContainText("Profit this year so far");
+    await expect(card).toContainText("not tax advice");
+  }
+  const box = await card.boundingBox();
+  expect(box!.x + box!.width).toBeLessThanOrEqual(375);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(375);
+}
+
 // The chat allows 20 requests a minute per organisation and 5 more in any 10
 // seconds, so a spec that sends many turns spreads them over several
 // organisations, at most four turns each. Every run (and every CI repeat)
@@ -201,35 +233,7 @@ describeWithOrg("AI chat tool results: clients, unpaid and expenses", () => {
     ["list_expense_exceptions", "Expenses to check"],
   ]) {
     test(`${tool} shows a card that fits a phone screen`, async ({ page }) => {
-      await page.setViewportSize({ width: 375, height: 700 });
-      await openChat(page);
-      await send(page, `[e2e:tool:${tool}] show me`);
-
-      const bubble = page.getByTestId("ai-assistant-message").last();
-      const card = bubble.getByTestId("tool-card");
-      await expect(card).toContainText(title);
-      await expect(card).toContainText("Source:");
-      await expect(bubble).not.toContainText(tool);
-      if (tool === "get_expense_breakdown") {
-        await expect(card.getByTestId("tool-bar-rows")).toBeVisible();
-      }
-      if (tool === "get_vat_position") {
-        await expect(card).toContainText("VAT on sales");
-        await expect(card).not.toContainText("not VAT registered");
-        await expect(card).toContainText("has not ended yet");
-        await expect(card).toContainText("carried forward");
-      }
-      if (tool === "get_tax_set_aside") {
-        // The amounts depend on the tax profile and the date, so only what
-        // holds for every organisation is asserted here.
-        await expect(card).toContainText("Profit this year so far");
-        await expect(card).toContainText("not tax advice");
-      }
-      const box = await card.boundingBox();
-      expect(box!.x + box!.width).toBeLessThanOrEqual(375);
-      expect(
-        await page.evaluate(() => document.documentElement.scrollWidth),
-      ).toBeLessThanOrEqual(375);
+      await expectPhoneCard(page, tool, title);
     });
   }
 });
@@ -242,35 +246,7 @@ describeWithOrg("AI chat tool results: VAT, sync, documents, tax", () => {
     ["get_tax_set_aside", "Tax set-aside estimate"],
   ]) {
     test(`${tool} shows a card that fits a phone screen`, async ({ page }) => {
-      await page.setViewportSize({ width: 375, height: 700 });
-      await openChat(page);
-      await send(page, `[e2e:tool:${tool}] show me`);
-
-      const bubble = page.getByTestId("ai-assistant-message").last();
-      const card = bubble.getByTestId("tool-card");
-      await expect(card).toContainText(title);
-      await expect(card).toContainText("Source:");
-      await expect(bubble).not.toContainText(tool);
-      if (tool === "get_expense_breakdown") {
-        await expect(card.getByTestId("tool-bar-rows")).toBeVisible();
-      }
-      if (tool === "get_vat_position") {
-        await expect(card).toContainText("VAT on sales");
-        await expect(card).not.toContainText("not VAT registered");
-        await expect(card).toContainText("has not ended yet");
-        await expect(card).toContainText("carried forward");
-      }
-      if (tool === "get_tax_set_aside") {
-        // The amounts depend on the tax profile and the date, so only what
-        // holds for every organisation is asserted here.
-        await expect(card).toContainText("Profit this year so far");
-        await expect(card).toContainText("not tax advice");
-      }
-      const box = await card.boundingBox();
-      expect(box!.x + box!.width).toBeLessThanOrEqual(375);
-      expect(
-        await page.evaluate(() => document.documentElement.scrollWidth),
-      ).toBeLessThanOrEqual(375);
+      await expectPhoneCard(page, tool, title);
     });
   }
 });
