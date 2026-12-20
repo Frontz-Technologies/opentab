@@ -38,12 +38,18 @@ const rule = {
   },
   create(context) {
     if (isExempt(context.filename)) return {};
+    const check = (node, source) => {
+      if (isSharedDbSource(source)) {
+        context.report({ node, messageId: "sharedDb" });
+      }
+    };
     return {
-      ImportDeclaration(node) {
-        if (isSharedDbSource(node.source.value)) {
-          context.report({ node, messageId: "sharedDb" });
-        }
-      },
+      ImportDeclaration: (node) => check(node, node.source.value),
+      ExportNamedDeclaration: (node) =>
+        node.source && check(node, node.source.value),
+      ExportAllDeclaration: (node) => check(node, node.source.value),
+      ImportExpression: (node) =>
+        node.source.type === "Literal" && check(node, node.source.value),
     };
   },
 };
