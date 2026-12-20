@@ -1,11 +1,8 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { Db } from "@opentab/db";
 
-/** What the nested queries of one tenant scope share, across their copies. */
-export type NestedState = {
-  /** Nested queries run one at a time: the tail of the line. */
-  tail: Promise<unknown>;
-  /** The first nested query that hit an SQL error, if any. */
+/** The first nested query that hit an SQL error; shared by every level. */
+export type NestedFailure = {
   failure?: { capability: string; sqlState: string };
 };
 
@@ -14,9 +11,11 @@ export type ActiveTenant = {
   orgId: string;
   userId: string | null;
   db: Db;
-  nested: NestedState;
-  /** True while a nested query runs: queries it starts are already serial. */
-  inNestedQuery?: boolean;
+  nested: NestedFailure;
+  /** Nested queries of this level run one at a time: the tail of the line. */
+  line: { tail: Promise<unknown> };
+  /** The nested query this level belongs to; unset in the scope's own code. */
+  within?: string;
 };
 
 export const store = new AsyncLocalStorage<ActiveTenant>();
@@ -29,4 +28,13 @@ export function currentTenant(): ActiveTenant | undefined {
 /** Runs `fn` with `tenant` as the open scope (a copy that shares its state). */
 export function runInTenant<T>(tenant: ActiveTenant, fn: () => T): T {
   return store.run(tenant, fn);
+}
+
+/** Records a nested query's SQL error; the first one is kept. */
+export function markNestedFailure(
+  tenant: ActiveTenant,
+  capability: string,
+  sqlState: string,
+) {
+  tenant.nested.failure ??= { capability, sqlState };
 }

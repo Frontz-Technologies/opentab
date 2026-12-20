@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import type { Db } from "@opentab/db";
 import { appDb } from "./pool";
-import { store, type NestedState } from "./store";
+import { store, type NestedFailure } from "./store";
 
 export type TenantIdentity = { orgId: string; userId?: string | null };
 
@@ -48,19 +48,34 @@ export async function inOrg<T>(
       await tx.execute(
         sql`select set_config('app.org_id', ${identity.orgId}, true), set_config('app.user_id', ${userId ?? ""}, true)`,
       );
-      const nested: NestedState = { tail: Promise.resolve() };
-      const out = await store.run(
-        { orgId: identity.orgId, userId, db: tx, nested },
-        () => fn(tx),
-      );
-      // Throwing inside the transaction rolls the whole scope back.
+      const nested: NestedFailure = {};
+      let out: T | undefined;
+      let thrown: unknown;
+      let threw = false;
+      try {
+        out = await store.run(
+          {
+            orgId: identity.orgId,
+            userId,
+            db: tx,
+            nested,
+            line: { tail: Promise.resolve() },
+          },
+          () => fn(tx),
+        );
+      } catch (e) {
+        thrown = e;
+        threw = true;
+      }
+      // Checked on return and on throw (a dry run throws): the scope aborts.
       if (nested.failure) {
         throw new TenantScopeAbortedError(
           nested.failure.capability,
           nested.failure.sqlState,
         );
       }
-      return out;
+      if (threw) throw thrown;
+      return out as T;
     },
     readOnly ? { accessMode: "read only" } : undefined,
   );

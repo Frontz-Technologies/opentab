@@ -7,6 +7,7 @@ import {
   commandScope,
   currentTenant,
   inOrg,
+  markNestedFailure,
   runInTenant,
   TenantScopeAbortedError,
   type ActiveTenant,
@@ -174,6 +175,10 @@ async function runQuery(
     }
     return { ok: true, data: checked.data };
   } catch (e) {
+    // A nested query fails the command; keep its own SQLSTATE for the log.
+    const tenant = currentTenant();
+    const state = sqlStateOf(e);
+    if (tenant?.within && state) markNestedFailure(tenant, def.name, state);
     return errorResult(registry, e, def, ctx);
   }
 }
@@ -319,9 +324,8 @@ async function inSavepoint(
 ): Promise<CapabilityResult<unknown>> {
   const parent = tenant.db;
   const name = `opentab_sp_${++savepointCounter}`;
-  const mark = (sqlState: string) => {
-    tenant.nested.failure ??= { capability, sqlState };
-  };
+  const mark = (sqlState: string) =>
+    markNestedFailure(tenant, capability, sqlState);
   await parent.execute(sql.raw(`savepoint ${name}`));
   try {
     await parent.execute(sql`set transaction read only`);
@@ -363,13 +367,15 @@ function inTenantScope(
       inSavepoint(open, def.name, (db) =>
         runScoped(registry, def, rawInput, { ...ctx, db }, dryRun, pending),
       );
-    // A query started by a nested query is already inside the line.
-    if (open.inNestedQuery) return nest();
-    // One nested query at a time: Promise.all cannot interleave savepoints.
-    const turn = open.nested.tail.then(() =>
-      runInTenant({ ...open, inNestedQuery: true }, nest),
+    // One nested query at a time per level: Promise.all cannot interleave
+    // savepoints. A query started inside a nested query gets its own line.
+    const turn = open.line.tail.then(() =>
+      runInTenant(
+        { ...open, line: { tail: Promise.resolve() }, within: def.name },
+        nest,
+      ),
     );
-    open.nested.tail = turn.catch(() => undefined);
+    open.line.tail = turn.catch(() => undefined);
     return turn;
   }
   return inOrg(

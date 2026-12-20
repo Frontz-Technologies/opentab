@@ -8,6 +8,6 @@ export {
   TenantScopeAbortedError,
 } from "./scope";
 export type { InOrgOptions, TenantIdentity } from "./scope";
-export { currentTenant, runInTenant } from "./store";
+export { currentTenant, markNestedFailure, runInTenant } from "./store";
 export type { ActiveTenant } from "./store";
 export { commandScope, guardSharedDb } from "./db-guard";

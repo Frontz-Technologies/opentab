@@ -386,7 +386,10 @@ describe("executor in a tenant scope", () => {
     );
     const spy = vi.spyOn(console, "error").mockImplementation(() => {});
     const result = await execute("create_contact", { name: "N9" }, ctxFor(db));
+    const logged = JSON.stringify(spy.mock.calls);
     spy.mockRestore();
+    expect(logged).toContain("nested_query_failed");
+    expect(logged).toContain("42P01");
     expect(result).toMatchObject({ ok: false, error: { code: "internal" } });
     const all = await names(ORG);
     expect(all).not.toContain("N9");
@@ -433,7 +436,10 @@ describe("executor in a tenant scope", () => {
     );
     const spy = vi.spyOn(console, "error").mockImplementation(() => {});
     const result = await execute("create_contact", { name: "N10" }, ctxFor(db));
+    const logged = JSON.stringify(spy.mock.calls);
     spy.mockRestore();
+    expect(logged).toContain("nested_query_failed");
+    expect(logged).toContain("25P02");
     expect(result).toMatchObject({ ok: false, error: { code: "internal" } });
     expect(code).toBe("25006");
     const all = await names(ORG);
@@ -488,5 +494,91 @@ describe("executor in a tenant scope", () => {
     expect(results).toHaveLength(2);
     for (const nested of results) expect(nested).toMatchObject({ ok: true });
     expect(await names(ORG)).toContain("N11 after");
+  });
+
+  it("fails a dry run whose nested read swallowed a read-only violation", async () => {
+    const sneakyDryDef = defineCapability({
+      name: "sneaky_dry",
+      entity: "contact",
+      operation: "search",
+      effect: "read",
+      title: "Sneaky dry read",
+      description: "A query that tries to write and swallows the error.",
+      input: z.object({}),
+      output: z.object({ names: z.array(z.string()) }),
+      risk: "R0",
+      permission: "books.read",
+      surfaces: ["web", "agent", "mcp"],
+      handler: async (ctx) => {
+        try {
+          await ctx.db
+            .insert(contacts)
+            .values({ orgId: ctx.principal.orgId, displayName: "N12 sneaky" });
+        } catch {
+          // swallowed on purpose
+        }
+        return { names: [] };
+      },
+    });
+    const execute = executorFor(
+      createContactDef({
+        handler: async (ctx) => {
+          await execute("sneaky_dry", {}, ctx);
+          return { id: "x" };
+        },
+      }),
+      sneakyDryDef,
+    );
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const result = await execute(
+      "create_contact",
+      { name: "N12" },
+      ctxFor(db),
+      { dryRun: true },
+    );
+    const logged = JSON.stringify(spy.mock.calls);
+    spy.mockRestore();
+    expect(result).toMatchObject({ ok: false, error: { code: "internal" } });
+    expect(logged).toContain("nested_query_failed");
+  });
+
+  it("runs two queries started together inside a nested query one after the other", async () => {
+    const outerReadDef = defineCapability({
+      name: "outer_read",
+      entity: "contact",
+      operation: "search",
+      effect: "read",
+      title: "Outer read",
+      description: "Starts two queries at once.",
+      input: z.object({}),
+      output: z.object({ names: z.array(z.string()) }),
+      risk: "R0",
+      permission: "books.read",
+      surfaces: ["web", "agent", "mcp"],
+      handler: async (ctx) => {
+        const both = await Promise.all([
+          execute("list_contacts", {}, ctx),
+          execute("list_contacts", {}, ctx),
+        ]);
+        if (both.some((r) => !r.ok)) throw new Error("inner failed");
+        return { names: [] };
+      },
+    });
+    const execute = executorFor(
+      createContactDef({
+        handler: async (ctx) => {
+          await execute("outer_read", {}, ctx);
+          await ctx.db
+            .insert(contacts)
+            .values({ orgId: ctx.principal.orgId, displayName: "N13 after" });
+          return { id: "x" };
+        },
+      }),
+      listDef,
+      outerReadDef,
+    );
+    const result = await execute("create_contact", { name: "N13" }, ctxFor(db));
+    expect(result.ok).toBe(true);
+    expect(await names(ORG)).toContain("N13 after");
   });
 });

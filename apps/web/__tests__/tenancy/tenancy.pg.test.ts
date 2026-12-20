@@ -249,6 +249,7 @@ describe.skipIf(!enabled)("tenant transaction on a pooled connection", () => {
         [peek, create],
       ),
     );
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
     const result = await execute(
       "create_it",
       {},
@@ -261,6 +262,8 @@ describe.skipIf(!enabled)("tenant transaction on a pooled connection", () => {
         db,
       }),
     );
+    const logged = JSON.stringify(spy.mock.calls);
+    spy.mockRestore();
     const rows = await owner
       .select()
       .from(contacts)
@@ -268,7 +271,7 @@ describe.skipIf(!enabled)("tenant transaction on a pooled connection", () => {
     await owner
       .delete(contacts)
       .where(eq(contacts.displayName, "after nested read"));
-    return { result, nestedCode, readOnly, written: rows.length };
+    return { result, nestedCode, readOnly, logged, written: rows.length };
   }
 
   it("lets the command write after a nested read", async () => {
@@ -291,6 +294,7 @@ describe.skipIf(!enabled)("tenant transaction on a pooled connection", () => {
     const r = await nestedScenario(true);
     expect(r.nestedCode).toBe("25006");
     expect(r.result).toMatchObject({ ok: false, error: { code: "internal" } });
+    expect(r.logged).toContain("nested_query_failed");
     expect(r.written).toBe(0);
   });
 });
