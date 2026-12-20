@@ -29,9 +29,7 @@ import { createFlag } from "@/lib/documents/create-flag";
 import { describeExceptions, listExceptions } from "@/lib/documents";
 
 const base = "../lib/country/providers/gr/integrations/mydata/inbound";
-const { flagCancelled, applyCancelledTarget } = await import(
-  `${base}/record-dispatch`
-);
+const { applyCancelledTarget } = await import(`${base}/record-dispatch`);
 
 const db = () => dbHolder.current;
 let teardown: () => Promise<void>;
@@ -104,7 +102,6 @@ describe("a flag names its credit note", () => {
     const target = { inboundDocumentId: row.id, creditNoteId: cn.id };
     await applyCancelledTarget(orgId, target);
     await applyCancelledTarget(orgId, target);
-    await flagCancelled(orgId, target);
     expect(await flagsOf()).toMatchObject([
       { kind: "cancelled_in_source", creditNoteId: cn.id },
     ]);
