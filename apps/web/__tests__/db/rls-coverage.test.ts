@@ -1,4 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { readdirSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { sql } from "drizzle-orm";
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
 
@@ -119,7 +121,8 @@ async function orgTablesMissingPolicy(): Promise<string[]> {
          and exists (select 1 from pg_index i
                  join pg_class t2 on t2.oid = i.indrelid
                  join pg_attribute a on a.attrelid = t2.oid and a.attnum = i.indkey[0]
-                 where t2.relname = tables.table_name and a.attname = 'org_id')
+                 join pg_namespace n2 on n2.oid = t2.relnamespace
+                 where n2.nspname = 'public' and t2.relname = tables.table_name and a.attname = 'org_id')
        )
      order by 1`,
   );
@@ -257,5 +260,67 @@ describe("row-level security coverage", () => {
     expect(fn.names).toEqual(["p_token_hash", "package_id", "package_org_id"]);
     expect(fn.app).toBe(true);
     expect(fn.system).toBe(false);
+  });
+
+  it("the checker reports an org table with a policy but no org_id index", async () => {
+    await db.execute(sql.raw("create table tmp_noidx (org_id uuid)"));
+    try {
+      await db.execute(
+        sql.raw("alter table tmp_noidx enable row level security"),
+      );
+      await db.execute(
+        sql.raw(`create policy org_isolation on tmp_noidx for all
+         using (org_id = nullif(current_setting('app.org_id', true), '')::uuid)
+         with check (org_id = nullif(current_setting('app.org_id', true), '')::uuid)`),
+      );
+      expect(await orgTablesMissingPolicy()).toEqual(["tmp_noidx"]);
+    } finally {
+      await db.execute(sql.raw("drop table tmp_noidx"));
+    }
+  });
+
+  it("the checker reports an org table with policy and index but RLS disabled", async () => {
+    await db.execute(sql.raw("create table tmp_norls (org_id uuid)"));
+    try {
+      await db.execute(sql.raw("create index on tmp_norls (org_id)"));
+      await db.execute(
+        sql.raw(`create policy org_isolation on tmp_norls for all
+         using (org_id = nullif(current_setting('app.org_id', true), '')::uuid)
+         with check (org_id = nullif(current_setting('app.org_id', true), '')::uuid)`),
+      );
+      expect(await orgTablesMissingPolicy()).toEqual(["tmp_norls"]);
+    } finally {
+      await db.execute(sql.raw("drop table tmp_norls"));
+    }
+  });
+
+  it("the roles migration resets roles that exist with wrong flags", async () => {
+    await db.execute(sql.raw("alter role opentab_app login bypassrls"));
+    await db.execute(sql.raw("alter role opentab_system login nobypassrls"));
+    const dir = resolve(__dirname, "../../../../packages/db/migrations");
+    const rolesFile = readdirSync(dir).find((f) => f.endsWith("_roles.sql"));
+    const file = readFileSync(resolve(dir, rolesFile ?? "missing"), "utf8");
+    const roleStatements = file
+      .split("--> statement-breakpoint")
+      .filter((s) => /\b(CREATE|ALTER) ROLE\b/.test(s));
+    expect(roleStatements.join("")).toContain("ALTER ROLE");
+    for (const stmt of roleStatements) await db.execute(sql.raw(stmt));
+    const rows = await q<Record<string, unknown>>(
+      "select rolname, rolbypassrls, rolsuper, rolcanlogin from pg_roles where rolname in ('opentab_app','opentab_system') order by 1",
+    );
+    expect(rows).toEqual([
+      {
+        rolname: "opentab_app",
+        rolbypassrls: false,
+        rolsuper: false,
+        rolcanlogin: false,
+      },
+      {
+        rolname: "opentab_system",
+        rolbypassrls: true,
+        rolsuper: false,
+        rolcanlogin: false,
+      },
+    ]);
   });
 });

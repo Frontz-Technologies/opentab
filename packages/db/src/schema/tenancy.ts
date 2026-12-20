@@ -20,29 +20,42 @@ export const orgIsolation = (orgId: AnyPgColumn) =>
 const rowOfOrg = (id: AnyPgColumn): SQL => sql`${id} = ${currentOrg}`;
 
 /**
- * An organisation is visible to a transaction that names it, and to a user
- * context for the organisation the user belongs to (session and role lookups
- * run before the org is known). Writes need the org context.
+ * An organisation is read, written and deleted only in a transaction that names it.
+ * A second, read-only policy lets a user context find the organisation it belongs to
+ * (session and role lookups run before the org is known).
  */
-export const organisationPolicies = (id: AnyPgColumn) =>
+export const organisationPolicies = (id: AnyPgColumn) => [
   pgPolicy("org_isolation", {
     as: "permissive",
     for: "all",
     to: "public",
-    using: sql`${rowOfOrg(id)} or ${id} in (select "org_id" from "org_membership" where "user_id" = ${currentUser})`,
+    using: rowOfOrg(id),
     withCheck: rowOfOrg(id),
-  });
+  }),
+  pgPolicy("user_lookup", {
+    as: "permissive",
+    for: "select",
+    to: "public",
+    using: sql`${id} in (select "org_id" from "org_membership" where "user_id" = ${currentUser})`,
+  }),
+];
 
 /**
- * A membership is visible for the current org and for the current user, so a
- * user can find their own org. Writes need the org context: a user context
- * alone cannot add a membership.
+ * A membership is read, written and deleted only for the current org. A second,
+ * read-only policy lets a user context see its own memberships, so it can find its org.
  */
-export const membershipPolicies = (orgId: AnyPgColumn, userId: AnyPgColumn) =>
+export const membershipPolicies = (orgId: AnyPgColumn, userId: AnyPgColumn) => [
   pgPolicy("org_isolation", {
     as: "permissive",
     for: "all",
     to: "public",
-    using: sql`${orgId} = ${currentOrg} or ${userId} = ${currentUser}`,
+    using: sql`${orgId} = ${currentOrg}`,
     withCheck: sql`${orgId} = ${currentOrg}`,
-  });
+  }),
+  pgPolicy("user_lookup", {
+    as: "permissive",
+    for: "select",
+    to: "public",
+    using: sql`${userId} = ${currentUser}`,
+  }),
+];

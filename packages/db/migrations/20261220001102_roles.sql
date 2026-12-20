@@ -12,6 +12,10 @@ BEGIN
 	END IF;
 END
 $$;--> statement-breakpoint
+-- Roles are cluster-wide and outlive a database reset, so a role that already exists may carry
+-- other flags. Set them every time; a non-superuser owner fails here, loudly.
+ALTER ROLE opentab_app NOLOGIN NOSUPERUSER NOBYPASSRLS;--> statement-breakpoint
+ALTER ROLE opentab_system NOLOGIN NOSUPERUSER BYPASSRLS;--> statement-breakpoint
 GRANT USAGE ON SCHEMA public TO opentab_app, opentab_system;--> statement-breakpoint
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO opentab_app;--> statement-breakpoint
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO opentab_app;--> statement-breakpoint

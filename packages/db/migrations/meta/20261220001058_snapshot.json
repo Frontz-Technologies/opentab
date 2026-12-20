@@ -1,5 +1,5 @@
 {
-  "id": "77221e9a-2826-4fac-9a72-fa7bd9181ef4",
+  "id": "5cf4d734-2bea-4512-8c7e-48b434baa872",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -5644,8 +5644,15 @@
           "as": "PERMISSIVE",
           "for": "ALL",
           "to": ["public"],
-          "using": "\"org_membership\".\"org_id\" = nullif(current_setting('app.org_id', true), '')::uuid or \"org_membership\".\"user_id\" = nullif(current_setting('app.user_id', true), '')",
+          "using": "\"org_membership\".\"org_id\" = nullif(current_setting('app.org_id', true), '')::uuid",
           "withCheck": "\"org_membership\".\"org_id\" = nullif(current_setting('app.org_id', true), '')::uuid"
+        },
+        "user_lookup": {
+          "name": "user_lookup",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": ["public"],
+          "using": "\"org_membership\".\"user_id\" = nullif(current_setting('app.user_id', true), '')"
         }
       },
       "checkConstraints": {},
@@ -5811,8 +5818,15 @@
           "as": "PERMISSIVE",
           "for": "ALL",
           "to": ["public"],
-          "using": "\"organisation\".\"id\" = nullif(current_setting('app.org_id', true), '')::uuid or \"organisation\".\"id\" in (select \"org_id\" from \"org_membership\" where \"user_id\" = nullif(current_setting('app.user_id', true), ''))",
+          "using": "\"organisation\".\"id\" = nullif(current_setting('app.org_id', true), '')::uuid",
           "withCheck": "\"organisation\".\"id\" = nullif(current_setting('app.org_id', true), '')::uuid"
+        },
+        "user_lookup": {
+          "name": "user_lookup",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": ["public"],
+          "using": "\"organisation\".\"id\" in (select \"org_id\" from \"org_membership\" where \"user_id\" = nullif(current_setting('app.user_id', true), ''))"
         }
       },
       "checkConstraints": {},

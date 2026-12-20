@@ -35,7 +35,7 @@ export const orgMemberships = pgTable(
   (table) => [
     unique("org_membership_user_id_unique").on(table.userId),
     index("org_membership_org_id_idx").on(table.orgId),
-    membershipPolicies(table.orgId, table.userId),
+    ...membershipPolicies(table.orgId, table.userId),
   ],
 );
 

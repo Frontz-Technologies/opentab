@@ -173,4 +173,48 @@ describe("row-level security isolation", () => {
     );
     expect(denied).toBe(true);
   });
+
+  it("org context A sees only organisation A", async () => {
+    await inContext({ orgId: a.orgId }, async (tx) => {
+      const orgs = await tx.execute(sql`select id from organisation`);
+      expect(orgs.rows.map((r) => r.id)).toEqual([a.orgId]);
+      expect(await count(tx, "organisation", `where id = '${b.orgId}'`)).toBe(
+        0,
+      );
+    });
+  });
+
+  it("a user context cannot delete or update its organisation", async () => {
+    const del = await inContext({ userId: a.userId }, (tx) =>
+      tx.execute(sql.raw(`delete from organisation where id = '${a.orgId}'`)),
+    );
+    expect(del.affectedRows ?? 0).toBe(0);
+    const upd = await inContext({ userId: a.userId }, (tx) =>
+      tx.execute(
+        sql.raw(`update organisation set name = name where id = '${a.orgId}'`),
+      ),
+    );
+    expect(upd.affectedRows ?? 0).toBe(0);
+    expect(await count(db, "organisation", `where id = '${a.orgId}'`)).toBe(1);
+  });
+
+  it("a user context cannot delete or update its membership", async () => {
+    const del = await inContext({ userId: a.userId }, (tx) =>
+      tx.execute(
+        sql.raw(`delete from org_membership where org_id = '${a.orgId}'`),
+      ),
+    );
+    expect(del.affectedRows ?? 0).toBe(0);
+    const upd = await inContext({ userId: a.userId }, (tx) =>
+      tx.execute(
+        sql.raw(
+          `update org_membership set org_id = org_id where org_id = '${a.orgId}'`,
+        ),
+      ),
+    );
+    expect(upd.affectedRows ?? 0).toBe(0);
+    expect(
+      await count(db, "org_membership", `where org_id = '${a.orgId}'`),
+    ).toBeGreaterThanOrEqual(1);
+  });
 });

@@ -45,7 +45,7 @@ export const organisations = pgTable(
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },
-  (table) => [organisationPolicies(table.id)],
+  (table) => [...organisationPolicies(table.id)],
 );
 
 export type Organisation = typeof organisations.$inferSelect;
