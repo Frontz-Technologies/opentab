@@ -48,6 +48,7 @@ vi.mock("@/lib/jobs", () => ({
 
 process.env.ENCRYPTION_KEY ||= randomBytes(32).toString("hex");
 
+const { enabledIntegrations } = await import("@/lib/country");
 const mydata =
   await import("../app/(app)/settings/integrations/mydata/actions");
 
@@ -137,6 +138,23 @@ describe("myDATA credential actions", () => {
       });
     });
   }
+
+  it("saving over an inactive credential enables myDATA again", async () => {
+    await mydata.saveMyDataCredentials(form());
+    await dbHolder.current
+      .update(countryIntegrationCredentials)
+      .set({ isActive: false })
+      .where(eq(countryIntegrationCredentials.orgId, orgId));
+    const org = { id: orgId, countryCode: "GR" };
+    expect(await enabledIntegrations(dbHolder.current, org)).toEqual([]);
+
+    await mydata.saveMyDataCredentials(form());
+
+    const kinds = (await enabledIntegrations(dbHolder.current, org)).map(
+      (i) => i.kind,
+    );
+    expect(kinds).toContain("mydata");
+  });
 
   describe("revalidation", () => {
     it("revalidates the myDATA settings page after a save", async () => {

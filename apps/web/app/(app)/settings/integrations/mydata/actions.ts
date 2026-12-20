@@ -91,6 +91,8 @@ export async function saveMyDataCredentials(formData: FormData) {
       .update(countryIntegrationCredentials)
       .set({
         configJson,
+        // Saving reconnects: an inactive credential becomes active again.
+        isActive: true,
         updatedAt: new Date(),
       })
       .where(
