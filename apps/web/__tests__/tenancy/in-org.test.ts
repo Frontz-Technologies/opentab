@@ -581,4 +581,47 @@ describe("executor in a tenant scope", () => {
     expect(result.ok).toBe(true);
     expect(await names(ORG)).toContain("N13 after");
   });
+
+  it("refuses a nested query for another user of the same organisation", async () => {
+    const peek = vi.fn();
+    const peekDef = defineCapability({
+      name: "peek_users",
+      entity: "contact",
+      operation: "search",
+      effect: "read",
+      title: "Peek",
+      description: "Counts calls.",
+      input: z.object({}),
+      output: z.object({ names: z.array(z.string()) }),
+      risk: "R0",
+      permission: "books.read",
+      surfaces: ["web", "agent", "mcp"],
+      handler: async () => {
+        peek();
+        return { names: [] };
+      },
+    });
+    let nested: CapabilityResult<unknown> | undefined;
+    const execute = executorFor(
+      createContactDef({
+        handler: async (ctx) => {
+          const other = {
+            ...ctx,
+            principal: { ...ctx.principal, userId: ORG_B },
+          };
+          nested = await execute("peek_users", {}, other);
+          return { id: "x" };
+        },
+      }),
+      peekDef,
+    );
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const result = await execute("create_contact", { name: "N14" }, ctxFor(db));
+    const logged = JSON.stringify(spy.mock.calls);
+    spy.mockRestore();
+    expect(result.ok).toBe(true);
+    expect(nested).toMatchObject({ ok: false, error: { code: "internal" } });
+    expect(logged).toContain("tenant_user_mismatch");
+    expect(peek).not.toHaveBeenCalled();
+  });
 });

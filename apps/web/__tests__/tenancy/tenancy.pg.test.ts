@@ -8,7 +8,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { createDb, type Db } from "@opentab/db";
 import { contacts, organisations } from "@opentab/db/schema";
 import { z } from "zod";
@@ -178,6 +178,9 @@ describe.skipIf(!enabled)("tenant transaction on a pooled connection", () => {
 
   // Runs create_it, whose handler calls the nested read "peek".
   async function nestedScenario(sneaky: boolean, parallel = false) {
+    await owner
+      .insert(contacts)
+      .values({ orgId: orgB, displayName: "after nested read" });
     const db = appPool(1);
     let nestedCode: string | undefined;
     let readOnly: string | undefined;
@@ -264,14 +267,25 @@ describe.skipIf(!enabled)("tenant transaction on a pooled connection", () => {
     );
     const logged = JSON.stringify(spy.mock.calls);
     spy.mockRestore();
-    const rows = await owner
+    const mine = and(
+      eq(contacts.orgId, orgA),
+      eq(contacts.displayName, "after nested read"),
+    );
+    const rows = await owner.select().from(contacts).where(mine);
+    await owner.delete(contacts).where(mine);
+    // The cleanup is scoped to the fixture org: the other org's row stays.
+    const other = await owner
       .select()
       .from(contacts)
-      .where(eq(contacts.displayName, "after nested read"));
-    await owner
-      .delete(contacts)
-      .where(eq(contacts.displayName, "after nested read"));
-    return { result, nestedCode, readOnly, logged, written: rows.length };
+      .where(eq(contacts.orgId, orgB));
+    return {
+      result,
+      nestedCode,
+      readOnly,
+      logged,
+      written: rows.length,
+      otherKept: other.some((c) => c.displayName === "after nested read"),
+    };
   }
 
   it("lets the command write after a nested read", async () => {
@@ -279,6 +293,7 @@ describe.skipIf(!enabled)("tenant transaction on a pooled connection", () => {
     expect(r.result.ok).toBe(true);
     expect(r.readOnly).toBe("off");
     expect(r.written).toBe(1);
+    expect(r.otherKept).toBe(true);
   });
 
   it("runs two nested reads started together one after the other", async () => {

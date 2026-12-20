@@ -363,6 +363,18 @@ function inTenantScope(
     if (open.orgId !== ctx.principal.orgId) {
       throw new Error("capability called for another organisation");
     }
+    if (open.userId !== (ctx.principal.userId ?? null)) {
+      return Promise.resolve(
+        fail(
+          {
+            code: "internal",
+            message: `${def.name} could not be completed.`,
+          },
+          { def, ctx },
+          { reason: "tenant_user_mismatch" },
+        ),
+      );
+    }
     const nest = () =>
       inSavepoint(open, def.name, (db) =>
         runScoped(registry, def, rawInput, { ...ctx, db }, dryRun, pending),
