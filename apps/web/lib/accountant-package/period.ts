@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 /** Regex for the YYYY-MM period format. */
-export const PERIOD_PATTERN = /^(\d{4})-(0[1-9]|1[0-2])$/;
+const PERIOD_PATTERN = /^(\d{4})-(0[1-9]|1[0-2])$/;
 
 /** True when value is a string matching PERIOD_PATTERN with year 2000..2100. */
 export function isValidPeriod(value: unknown): value is string {

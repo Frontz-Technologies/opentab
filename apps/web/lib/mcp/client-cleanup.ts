@@ -13,7 +13,7 @@ const PAGE = 1000;
  * Stored on document read, before sign-in, so anyone can create rows. Delete
  * clients idle over a day with no consent and no token.
  */
-export async function deleteIdleClients(
+async function deleteIdleClients(
   adapter: Adapter,
   now: number = Date.now(),
 ): Promise<number> {

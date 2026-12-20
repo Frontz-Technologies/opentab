@@ -21,7 +21,7 @@ export const ALL_MYDATA_CONNECTORS: MydataConnector[] = [
   MYDATA_CONNECTOR.transmitted,
 ];
 
-export const SYNC_ERROR = {
+const SYNC_ERROR = {
   AUTH: "auth",
   CREDENTIALS_REMOVED: "credentials_removed",
 } as const;
@@ -223,7 +223,7 @@ function isAuthError(lastError: string | null): boolean {
 }
 
 /** After an `auth` error, scheduled runs retry once in this long. */
-export const AUTH_RETRY_MS = 24 * 60 * 60 * 1000;
+const AUTH_RETRY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * AADE can reject a valid key temporarily, so an auth error never blocks for

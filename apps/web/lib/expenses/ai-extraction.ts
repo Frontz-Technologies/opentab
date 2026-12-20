@@ -11,8 +11,6 @@ import { isFeatureEnabled } from "../ai/features";
 
 // Re-export for any external callers that imported this from
 // lib/expenses/ai-extraction (canonical home is lib/validation/money).
-export { normalizeMoneyString };
-
 const log = createLogger("ai-extraction");
 
 const loggedSchemaKeys = new Set<string>();
@@ -39,7 +37,7 @@ function logSchemaOnce(categoryCodes: readonly string[]): void {
   }
 }
 
-export interface ExtractedLineItem {
+interface ExtractedLineItem {
   name: string;
   quantity: string;
   unitPrice: string;
@@ -60,7 +58,7 @@ export interface ExtractedExpenseData {
   lineItems: ExtractedLineItem[];
 }
 
-export const EXTRACTED_DOCUMENT_TYPES = [
+const EXTRACTED_DOCUMENT_TYPES = [
   "invoice",
   "receipt",
   "credit_note",

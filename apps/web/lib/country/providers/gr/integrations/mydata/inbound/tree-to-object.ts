@@ -5,7 +5,7 @@ export type ObjectValue =
   string | ObjectValue[] | { [key: string]: ObjectValue };
 
 /** Namespaces a `RequestedDoc` page may use (AADE spells "Classificaton" so). */
-export const REQUESTED_DOC_NAMESPACES: ReadonlySet<string> = new Set([
+const REQUESTED_DOC_NAMESPACES: ReadonlySet<string> = new Set([
   "http://www.aade.gr/myDATA/invoice/v1.0",
   "https://www.aade.gr/myDATA/incomeClassificaton/v1.0",
   "https://www.aade.gr/myDATA/expensesClassificaton/v1.0",

@@ -30,7 +30,7 @@ type Link = Extract<Decision, { kind: "link" }>;
 type Review = Extract<Decision, { kind: "review" }>;
 
 /** A missing number holds the record as a possible duplicate; any other review is a number conflict. */
-export function saleFlagKind(decision: Review) {
+function saleFlagKind(decision: Review) {
   return decision.reason === "number_missing"
     ? DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE
     : DOCUMENT_FLAG_KIND.NUMBER_CONFLICT;

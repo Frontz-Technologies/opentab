@@ -4,3 +4,5 @@
 cba27fafcf847a6132c441dbd1a95902b0eac7fc:apps/web/lib/accountant-package/share-secrets.ts:generic-api-key:5
 # False positive: a made-up token in a log redaction test, not a secret.
 2f4f089959c5be8e649593532c1ab9054ec4aed4:apps/web/__tests__/logging/remote-request-path.test.ts:generic-api-key:7
+# False positive: a made-up HMAC key in a rate limit test, not a secret.
+3b041a8384214f09dab81426546820dee8a7cffb:apps/web/__tests__/rate-limit/rate-limit-shared.test.ts:generic-api-key:145

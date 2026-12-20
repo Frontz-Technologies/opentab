@@ -25,7 +25,7 @@ const getAiSettingsSecretMock = vi.fn();
 const isAiChatEnabledMock = vi.fn();
 const createChatModelMock = vi.fn();
 const getSystemPromptMock = vi.fn();
-const aiRateLimiterCheckMock = vi.fn();
+const chatRateLimitConsumeMock = vi.fn();
 const createDraftExpenseMock = vi.fn();
 const createDraftInvoiceMock = vi.fn();
 
@@ -53,10 +53,8 @@ vi.mock("@/lib/ai/system-prompt", () => ({
   getSystemPrompt: getSystemPromptMock,
 }));
 
-vi.mock("@/lib/ai/rate-limiter", () => ({
-  aiRateLimiter: {
-    check: aiRateLimiterCheckMock,
-  },
+vi.mock("@/lib/rate-limit", () => ({
+  chatRateLimit: { consume: chatRateLimitConsumeMock },
 }));
 
 // Small caps, so a turn can be accepted just under them and answered over them.
@@ -323,7 +321,7 @@ describe("POST /api/ai/chat", () => {
     process.env.NEXT_PUBLIC_FEATURE_AI_CHAT = "on";
     vi.stubEnv("BETTER_AUTH_SECRET", "test-secret-at-least-32-characters!!");
     vi.resetAllMocks();
-    aiRateLimiterCheckMock.mockReturnValue({ allowed: true, remaining: 19 });
+    chatRateLimitConsumeMock.mockResolvedValue({ ok: true, remaining: 19 });
     getSystemPromptMock.mockResolvedValue("system prompt");
     isAiChatEnabledMock.mockResolvedValue(true);
     getAiSettingsSecretMock.mockResolvedValue({
@@ -362,10 +360,28 @@ describe("POST /api/ai/chat", () => {
   });
 
   it("returns 429 when the org exceeds the AI rate limit", async () => {
-    aiRateLimiterCheckMock.mockReturnValue({ allowed: false, remaining: 0 });
+    chatRateLimitConsumeMock.mockResolvedValue({
+      ok: false,
+      unavailable: false,
+      retryAfterSec: 12,
+    });
     const response = await send(userMessage("hi"));
 
     expect(response.status).toBe(429);
+    expect(response.headers.get("retry-after")).toBe("12");
+    expectModelNotRun();
+  });
+
+  it("returns 503 when the rate limit store is down", async () => {
+    chatRateLimitConsumeMock.mockResolvedValue({
+      ok: false,
+      unavailable: true,
+      retryAfterSec: 5,
+    });
+    const response = await send(userMessage("hi"));
+
+    expect(response.status).toBe(503);
+    expect(response.headers.get("retry-after")).toBe("5");
     expectModelNotRun();
   });
 

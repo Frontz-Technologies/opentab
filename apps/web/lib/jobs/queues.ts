@@ -6,11 +6,7 @@ import {
   QueueUnavailableError,
   withDeadline,
 } from "./deadline";
-import {
-  getProducerConnection,
-  requireRedisUrl,
-  waitForReady,
-} from "./producer";
+import { getFailFastRedis, requireRedisUrl, waitForReady } from "../redis";
 import { QUEUE, type QueueName, type JobPayload } from "./types";
 
 const log = createLogger("jobs");
@@ -78,7 +74,7 @@ async function withProducer<T>(
   try {
     return await withDeadline(
       (async () => {
-        const client = getProducerConnection();
+        const client = getFailFastRedis();
         await waitForReady(client);
         live();
         return fn(client, live);

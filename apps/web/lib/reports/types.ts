@@ -2,7 +2,7 @@ export type PeriodKey = "month" | "30days" | "quarter" | "year" | "all";
 
 export type DateRange = { start: Date; end: Date };
 
-export interface KpiData {
+interface KpiData {
   value: number;
   previousValue: number | null;
   changePercent: number | null;

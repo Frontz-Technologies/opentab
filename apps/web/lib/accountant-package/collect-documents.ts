@@ -17,7 +17,7 @@ import { monthRange } from "./period";
 /** `unmatched` holds source records that never became an invoice or expense. */
 export type PackageSection = "issued" | "received" | "unmatched";
 
-export type PackageSource =
+type PackageSource =
   | { kind: "invoice-render"; id: string }
   | { kind: "credit-note-render"; id: string }
   | { kind: "stored"; key: string; mimeType: string; fileName: string }
@@ -43,7 +43,7 @@ export type PackageEntry = {
  * A key is readable only under the org's own folder, with no parent segment. A
  * bad path reads as a missing file, never another org's data.
  */
-export function isOrgFileKey(orgId: string, key: string): boolean {
+function isOrgFileKey(orgId: string, key: string): boolean {
   return (
     key.startsWith(`${orgId}/`) &&
     !key.includes("\\") &&

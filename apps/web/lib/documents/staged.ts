@@ -203,7 +203,7 @@ export async function listWaitingSources(
 }
 
 /** How many times the sweep re-queues a read file that never settled. */
-export const MAX_SETTLE_TRIES = 5;
+const MAX_SETTLE_TRIES = 5;
 
 const unsettled = (orgId: string, before: Date) =>
   and(

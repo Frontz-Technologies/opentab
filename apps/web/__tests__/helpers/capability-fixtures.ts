@@ -17,9 +17,9 @@ import {
 import type { Role } from "@/lib/permissions";
 
 export const ORG = "11111111-1111-4111-8111-111111111111";
-export const USER = "33333333-3333-4333-8333-333333333333";
+const USER = "33333333-3333-4333-8333-333333333333";
 
-export const contactEntity = defineEntity({
+const contactEntity = defineEntity({
   name: "contact",
   title: "Contact",
   description: "A customer or supplier.",
