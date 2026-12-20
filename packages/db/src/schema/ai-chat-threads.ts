@@ -1,6 +1,7 @@
 import { index, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { organisations } from "./organisations";
 import { users } from "./users";
+import { orgIsolation } from "./tenancy";
 
 /**
  * One AI assistant conversation, private to its user in one organisation.
@@ -27,6 +28,7 @@ export const aiChatThreads = pgTable(
       table.userId,
       table.updatedAt,
     ),
+    orgIsolation(table.orgId),
   ],
 );
 

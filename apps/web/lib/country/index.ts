@@ -1,8 +1,6 @@
 import type { CountryProvider } from "@opentab/country-kit";
 import { internationalProvider } from "./providers/international";
 import { COUNTRIES } from "./countries";
-import { createCountryHost } from "./host";
-import { defaultHostDeps } from "./default-host-deps";
 import { createCountryRegistry, type CountryRegistry } from "./registry";
 
 export type {
@@ -13,6 +11,7 @@ export type {
   TaxCodeMapping,
 } from "@opentab/country-kit";
 
+export { enabledIntegrations } from "./enablement";
 export { encryptField, decryptField } from "./crypto";
 export { throttleTestConnection } from "./test-connection-throttle";
 export {
@@ -27,13 +26,11 @@ export {
 export { creditParkReason } from "./providers/gr/integrations/mydata/inbound/park-reason";
 
 // Built on first use: a provider module can import this index while
-// countries.ts is still loading, so COUNTRIES is not readable at import time.
+// countries.ts is still loading, so no provider is read at import time.
 let registry: CountryRegistry | undefined;
 
 function countryRegistry(): CountryRegistry {
-  registry ??= createCountryRegistry(COUNTRIES, (provider) =>
-    createCountryHost(provider, defaultHostDeps),
-  );
+  registry ??= createCountryRegistry(COUNTRIES.map((load) => load()));
   return registry;
 }
 

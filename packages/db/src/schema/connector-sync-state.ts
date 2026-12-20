@@ -8,6 +8,7 @@ import {
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 import { organisations } from "./organisations";
+import { orgIsolation } from "./tenancy";
 
 export const connectorSyncStates = pgTable(
   "connector_sync_state",
@@ -31,6 +32,7 @@ export const connectorSyncStates = pgTable(
       table.orgId,
       table.connector,
     ),
+    orgIsolation(table.orgId),
   ],
 );
 

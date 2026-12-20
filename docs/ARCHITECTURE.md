@@ -475,8 +475,6 @@ Report queries can be expensive for organisations with large transaction volumes
 - `insight-cards-row.tsx` — AI insight summary cards
 - `period-selector.tsx` — month/quarter/year period picker
 - `charts/` — Recharts-based chart components (revenue trend, expense breakdown, income comparison)
-- `tax-bracket-table.tsx` — Greek tax bracket visualisation
-- `tax-projection-slider.tsx` — interactive income slider for tax projection
 
 ### Report Pages
 

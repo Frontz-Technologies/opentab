@@ -1,4 +1,4 @@
-import type { CountryHost, CountryProvider } from "@opentab/country-kit";
+import type { CountryProvider } from "@opentab/country-kit";
 
 export interface CountryRegistry {
   /** The provider for a code, or undefined when none is registered. */
@@ -7,12 +7,11 @@ export interface CountryRegistry {
 }
 
 /**
- * Builds the registry from a list of providers and hands each its host. Throws
- * on a repeated country code or integration kind.
+ * Builds the registry from a list of providers. Throws on a repeated country
+ * code or integration kind.
  */
 export function createCountryRegistry(
   countries: CountryProvider[],
-  hostFor: (provider: CountryProvider) => CountryHost,
 ): CountryRegistry {
   const byCode = new Map<string, CountryProvider>();
   const kinds = new Map<string, string>();
@@ -31,7 +30,6 @@ export function createCountryRegistry(
     }
     byCode.set(country.code, country);
   }
-  for (const country of byCode.values()) country.init?.(hostFor(country));
   return {
     get: (code) => byCode.get(code),
     all: () => [...byCode.values()],

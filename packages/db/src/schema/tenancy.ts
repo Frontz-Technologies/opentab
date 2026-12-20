@@ -1,0 +1,61 @@
+import { sql, type SQL } from "drizzle-orm";
+import { pgPolicy, type AnyPgColumn } from "drizzle-orm/pg-core";
+
+// The only home of the row-level security expressions. The app sets the org and
+// user per transaction (`set_config(..., true)`); outside a scope the setting is
+// unset or '', and nullif turns both into NULL, so no row matches.
+const currentOrg = sql`nullif(current_setting('app.org_id', true), '')::uuid`;
+const currentUser = sql`nullif(current_setting('app.user_id', true), '')`;
+
+/** Policy for a table with an `org_id` column: rows of the current org only. */
+export const orgIsolation = (orgId: AnyPgColumn) =>
+  pgPolicy("org_isolation", {
+    as: "permissive",
+    for: "all",
+    to: "public",
+    using: sql`${orgId} = ${currentOrg}`,
+    withCheck: sql`${orgId} = ${currentOrg}`,
+  });
+
+const rowOfOrg = (id: AnyPgColumn): SQL => sql`${id} = ${currentOrg}`;
+
+/**
+ * An organisation is read, written and deleted only in a transaction that names it.
+ * A second, read-only policy lets a user context find the organisation it belongs to
+ * (session and role lookups run before the org is known).
+ */
+export const organisationPolicies = (id: AnyPgColumn) => [
+  pgPolicy("org_isolation", {
+    as: "permissive",
+    for: "all",
+    to: "public",
+    using: rowOfOrg(id),
+    withCheck: rowOfOrg(id),
+  }),
+  pgPolicy("user_lookup", {
+    as: "permissive",
+    for: "select",
+    to: "public",
+    using: sql`${id} in (select "org_id" from "org_membership" where "user_id" = ${currentUser})`,
+  }),
+];
+
+/**
+ * A membership is read, written and deleted only for the current org. A second,
+ * read-only policy lets a user context see its own memberships, so it can find its org.
+ */
+export const membershipPolicies = (orgId: AnyPgColumn, userId: AnyPgColumn) => [
+  pgPolicy("org_isolation", {
+    as: "permissive",
+    for: "all",
+    to: "public",
+    using: sql`${orgId} = ${currentOrg}`,
+    withCheck: sql`${orgId} = ${currentOrg}`,
+  }),
+  pgPolicy("user_lookup", {
+    as: "permissive",
+    for: "select",
+    to: "public",
+    using: sql`${userId} = ${currentUser}`,
+  }),
+];

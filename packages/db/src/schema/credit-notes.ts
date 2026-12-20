@@ -15,6 +15,7 @@ import { sql } from "drizzle-orm";
 import { organisations } from "./organisations";
 import { contacts } from "./contacts";
 import { invoices } from "./invoices";
+import { orgIsolation } from "./tenancy";
 
 export const CREDIT_NOTE_STATUS = {
   DRAFT: 1,
@@ -97,6 +98,7 @@ export const creditNotes = pgTable(
     uniqueIndex("credit_note_import_idempotency_idx")
       .on(t.orgId, t.importIdempotencyKey)
       .where(sql`${t.importIdempotencyKey} IS NOT NULL`),
+    orgIsolation(t.orgId),
   ],
 );
 

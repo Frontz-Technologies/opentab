@@ -1,0 +1,90 @@
+import { randomUUID } from "node:crypto";
+import { sql } from "drizzle-orm";
+import type { TestDatabase } from "@opentab/db/test-utils";
+
+export interface SeededOrg {
+  orgId: string;
+  userId: string;
+  label: string;
+}
+
+/** Inserts one row in every org table for a new org. Run as the table owner. */
+export async function seedOrg(
+  db: TestDatabase,
+  label: string,
+): Promise<SeededOrg> {
+  const orgId = randomUUID();
+  const userId = `u-${label}`;
+  const email = `user-${label}@example.test`;
+  const name = `Contact ${label}`;
+  const day = "2026-01-01";
+
+  await db.execute(
+    sql`insert into "user" (id, email, name) values (${userId}, ${email}, ${`User ${label}`})`,
+  );
+  await db.execute(
+    sql`insert into organisation (id, name, slug) values (${orgId}, ${`Org ${label}`}, ${`org-${label}`})`,
+  );
+  await db.execute(
+    sql`insert into org_membership (user_id, org_id) values (${userId}, ${orgId})`,
+  );
+  const contactRes = await db.execute(
+    sql`insert into contact (org_id, display_name) values (${orgId}, ${name}) returning id`,
+  );
+  const contactId = contactRes.rows[0].id as string;
+  await db.execute(
+    sql`insert into product (org_id, name) values (${orgId}, ${`Product ${label}`})`,
+  );
+  await db.execute(
+    sql`insert into expense_category (org_id, group_code, code, name) values (${orgId}, 'rent', ${`rent-${label}`}, ${`Rent ${label}`})`,
+  );
+  const invoiceRes = await db.execute(
+    sql`insert into invoice (org_id, contact_id, issue_date, contact_name) values (${orgId}, ${contactId}, ${day}, ${name}) returning id`,
+  );
+  const invoiceId = invoiceRes.rows[0].id as string;
+  await db.execute(
+    sql`insert into credit_note (org_id, contact_id, invoice_id, issue_date, contact_name, reason) values (${orgId}, ${contactId}, ${invoiceId}, ${day}, ${name}, 'x')`,
+  );
+  await db.execute(
+    sql`insert into quote (org_id, contact_id, quote_number, issue_date, contact_name) values (${orgId}, ${contactId}, ${`Q-${label}`}, ${day}, ${name})`,
+  );
+  await db.execute(
+    sql`insert into expense (org_id, expense_number, expense_date) values (${orgId}, ${`E-${label}`}, ${day})`,
+  );
+  await db.execute(
+    sql`insert into inbound_document (org_id, country_code, kind, direction) values (${orgId}, 'GR', 'invoice', 'purchase')`,
+  );
+  await db.execute(
+    sql`insert into document_flag (org_id, kind) values (${orgId}, 'test')`,
+  );
+  await db.execute(
+    sql`insert into invoice_number_sequence (org_id, type) values (${orgId}, 'invoice')`,
+  );
+  await db.execute(
+    sql`insert into activities (org_id, entity_type, entity_id, type) values (${orgId}, 'invoice', ${invoiceId}, 'created')`,
+  );
+  await db.execute(
+    sql`insert into ai_chat_thread (org_id, user_id, title, messages_json) values (${orgId}, ${userId}, ${`Thread ${label}`}, '[]')`,
+  );
+  await db.execute(sql`insert into ai_settings (org_id) values (${orgId})`);
+  await db.execute(
+    sql`insert into connector_sync_state (org_id, connector) values (${orgId}, 'test')`,
+  );
+  await db.execute(
+    sql`insert into country_integration_credential (org_id, country_code, kind, config_json) values (${orgId}, 'GR', 'mydata', '{}'::jsonb)`,
+  );
+  await db.execute(
+    sql`insert into country_integration_submission (org_id, country_code, kind) values (${orgId}, 'GR', 'invoice')`,
+  );
+  await db.execute(
+    sql`insert into mailbox_account (org_id, preset, host, port, username, password_encrypted) values (${orgId}, 'custom', 'imap.example.test', 993, ${email}, 'x')`,
+  );
+  await db.execute(
+    sql`insert into job_outbox (org_id, queue, payload) values (${orgId}, 'test', '{}'::jsonb)`,
+  );
+  await db.execute(
+    sql`insert into accountant_package (org_id, period) values (${orgId}, '2026-01')`,
+  );
+
+  return { orgId, userId, label };
+}

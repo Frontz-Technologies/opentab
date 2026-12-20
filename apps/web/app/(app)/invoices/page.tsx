@@ -9,7 +9,6 @@ import {
   invoices,
   countryIntegrationSubmissions,
   COUNTRY_INTEGRATION_SUBMISSION_STATUS,
-  countryIntegrationCredentials,
 } from "@opentab/db/schema";
 import {
   eq,
@@ -21,7 +20,7 @@ import {
   getTableColumns,
 } from "drizzle-orm";
 import { openBalance } from "@/lib/reports";
-import { getCountryProvider } from "@/lib/country";
+import { enabledIntegrations, getCountryProvider } from "@/lib/country";
 import { isDirectSubmissionEnabled } from "@/lib/config";
 import { getToolContext, todayInZone } from "@/lib/tool-catalogue";
 import { InvoiceList } from "./invoice-list";
@@ -71,27 +70,11 @@ export default async function InvoicesPage({
 
   const provider = getCountryProvider(session.org.countryCode);
   // With direct submission switched off there is no submission UI or status.
-  const mydataIntegration = isDirectSubmissionEnabled()
-    ? provider.integrations.find((i) => i.kind === "mydata")
-    : undefined;
-  // The myDATA column requires connected ΑΑΔΕ credentials, not just a country
-  // provider that declares the integration.
-  const mydataConnected = mydataIntegration
-    ? (
-        await db
-          .select({ id: countryIntegrationCredentials.id })
-          .from(countryIntegrationCredentials)
-          .where(
-            and(
-              eq(countryIntegrationCredentials.orgId, session.org.id),
-              eq(countryIntegrationCredentials.countryCode, provider.code),
-              eq(countryIntegrationCredentials.kind, "mydata"),
-              eq(countryIntegrationCredentials.isActive, true),
-            ),
-          )
-          .limit(1)
-      ).length > 0
-    : false;
+  const mydataConnected =
+    isDirectSubmissionEnabled() &&
+    (await enabledIntegrations(db, session.org)).some(
+      (i) => i.kind === "mydata",
+    );
   const mydataStatusByInvoice: Record<string, number | null> = {};
   if (mydataConnected && allInvoices.length > 0) {
     const submissions = await db

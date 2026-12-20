@@ -5,11 +5,10 @@
 // organisation. None of them submits, cancels or issues an invoice.
 
 import { revalidatePath } from "next/cache";
-import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { getToolContext, todayInZone } from "@/lib/tool-catalogue";
-import { countryIntegrationCredentials } from "@opentab/db/schema";
 import { db } from "@/lib/db";
+import { enabledIntegrations } from "@/lib/country";
 import { authorize, authorizeSession } from "@/lib/permissions";
 import type { SessionContext } from "@/lib/session";
 import { enqueueMydataSync, QueueUnavailableError } from "@/lib/jobs";
@@ -54,17 +53,10 @@ async function managerOrg(): Promise<
 > {
   const session = await authorizeSession("settings.manage");
   if (!session) return { error: "forbidden" };
-  const [cred] = await db
-    .select({ id: countryIntegrationCredentials.id })
-    .from(countryIntegrationCredentials)
-    .where(
-      and(
-        eq(countryIntegrationCredentials.orgId, session.org.id),
-        eq(countryIntegrationCredentials.kind, "mydata"),
-        eq(countryIntegrationCredentials.isActive, true),
-      ),
-    );
-  return cred ? { orgId: session.org.id, session } : { error: "noCredentials" };
+  const enabled = await enabledIntegrations(db, session.org);
+  return enabled.some((i) => i.kind === "mydata")
+    ? { orgId: session.org.id, session }
+    : { error: "noCredentials" };
 }
 
 /** Queues a run for the org; false when the queue (Redis) is unreachable. */

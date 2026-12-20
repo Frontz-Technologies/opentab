@@ -131,7 +131,7 @@ describe("mark imported invoices as paid", () => {
     for (const f of Object.values(m)) f.mockReset();
     m.getSession.mockResolvedValue({
       role: "owner",
-      org: { id: orgId },
+      org: { id: orgId, countryCode: "GR" },
       user: { id: "u1" },
     });
   });
@@ -458,7 +458,7 @@ describe("mark imported invoices as paid", () => {
       await seed();
       m.getSession.mockResolvedValue({
         role,
-        org: { id: orgId },
+        org: { id: orgId, countryCode: "GR" },
         user: { id: "u1" },
       });
       expect(await bulk.previewMarkImportedPaid(CUTOFF)).toEqual({
