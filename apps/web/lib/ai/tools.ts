@@ -10,7 +10,6 @@ import {
 
 type CreateToolsOptions = {
   role: SessionContext["role"];
-  countryCode?: string | null;
 };
 
 /**
