@@ -3,10 +3,7 @@ import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import postgres from "postgres";
 import * as schema from "./schema/index";
 
-export function createDb(
-  connectionString: string,
-  options: { max?: number } = {},
-) {
+export function createDb(connectionString: string, options?: { max?: number }) {
   const client = postgres(connectionString, options);
   return drizzle(client, { schema });
 }
