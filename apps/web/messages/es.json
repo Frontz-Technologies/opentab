@@ -297,6 +297,7 @@
     "login": "Iniciar sesión",
     "register": "Crear cuenta",
     "logout": "Cerrar sesión",
+    "logoutFailed": "No se pudo cerrar la sesión. Inténtalo de nuevo.",
     "settings": "Ajustes",
     "email": "Correo electrónico",
     "password": "Contraseña",

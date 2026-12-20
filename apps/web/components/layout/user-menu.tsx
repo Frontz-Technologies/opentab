@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
+import { toast } from "sonner";
 import { LogOut, Settings } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
@@ -36,7 +37,12 @@ export function UserMenu({ name, email }: UserMenuProps) {
   const t = useTranslations("auth");
 
   const handleLogout = async () => {
-    await signOut();
+    const { error } = await signOut();
+    // Stay signed in on a failed sign-out: the session is still valid.
+    if (error) {
+      toast.error(t("logoutFailed"));
+      return;
+    }
     router.push("/login");
   };
 

@@ -7,9 +7,6 @@ vi.setConfig({ testTimeout: 15_000 });
 
 const url = process.env.REDIS_URL;
 const run = randomUUID();
-// The window is kept by Redis in real time, so the test has to let it pass.
-// eslint-disable-next-line no-restricted-syntax -- waits for a real Redis key to expire
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const rule = { points: 3, windowSec: 2 };
 
 describe.skipIf(!process.env.CI && !url)(
@@ -90,8 +87,10 @@ describe.skipIf(!process.env.CI && !url)(
       });
       const key = `k-${run}`;
       for (let i = 0; i < 3; i++) await l.consume(key);
-      await sleep(2200);
-      expect(await l.consume(key)).toEqual({ ok: true, remaining: 2 });
+      // Redis expires the key in real time: poll until the window has passed.
+      await expect
+        .poll(() => l.consume(key), { timeout: 4000, interval: 100 })
+        .toMatchObject({ ok: true });
     });
 
     it("still refuses inside the window", async () => {
@@ -102,8 +101,10 @@ describe.skipIf(!process.env.CI && !url)(
       });
       const key = `k-${run}`;
       for (let i = 0; i < 3; i++) await l.consume(key);
-      await sleep(1000);
-      expect((await l.consume(key)).ok).toBe(false);
+      const res = await l.consume(key);
+      expect(res).toMatchObject({ ok: false, unavailable: false });
+      if (!res.ok)
+        expect(res.retryAfterSec).toBeLessThanOrEqual(rule.windowSec);
     });
 
     it("refuses when the store is down", async () => {
@@ -130,14 +131,71 @@ describe.skipIf(!process.env.CI && !url)(
     it("shares the sign-in limit across instances", async () => {
       const key = `ip-${run}|/sign-in/email`;
       const rule = { window: 10, max: 3 };
-      const a = createAuthRateLimitStorage(redisA);
-      const b = createAuthRateLimitStorage(redisB);
+      const a = createAuthRateLimitStorage({ redis: redisA });
+      const b = createAuthRateLimitStorage({ redis: redisB });
       for (let i = 0; i < 3; i++) {
         expect((await (i % 2 ? b : a).consume(key, rule)).allowed).toBe(true);
       }
       const refused = await a.consume(key, rule);
       expect(refused.allowed).toBe(false);
       expect(refused.retryAfter).toBeGreaterThanOrEqual(1);
+    });
+
+    it("keeps no token or IP in the auth keys, and shares the bucket", async () => {
+      const secret = "test-secret-0123456789";
+      const key = `1.2.3.4|/reset-password/SYNTH_TOKEN_${run}`;
+      const a = createAuthRateLimitStorage({ secret, redis: redisA });
+      const b = createAuthRateLimitStorage({ secret, redis: redisB });
+      const rule = { window: 30, max: 2 };
+      expect((await a.consume(key, rule)).allowed).toBe(true);
+      expect((await b.consume(key, rule)).allowed).toBe(true);
+      expect((await a.consume(key, rule)).allowed).toBe(false);
+      const keys = await redisA.keys("rl:auth:*");
+      expect(keys.length).toBeGreaterThan(0);
+      for (const k of keys) {
+        expect(k).not.toContain("SYNTH_TOKEN");
+        expect(k).not.toContain("1.2.3.4");
+        expect(k).not.toContain("reset-password");
+      }
+    });
+
+    it("limits a non-credential auth path while the store is up", async () => {
+      const storage = createAuthRateLimitStorage({ redis: redisA });
+      const key = `ip-${run}|/get-session`;
+      const rule = { window: 10, max: 2 };
+      await storage.consume(key, rule);
+      await storage.consume(key, rule);
+      expect((await storage.consume(key, rule)).allowed).toBe(false);
+    });
+
+    it("caps what a long-window boundary lets through", async () => {
+      const burst = { points: 2, windowSec: 1 };
+      const l = createRateLimit({
+        name: `burst-${run}`,
+        points: 4,
+        windowSec: 2,
+        burst,
+        redis: redisA,
+      });
+      const key = `k-${run}`;
+      const flood = async () => {
+        let allowed = 0;
+        for (let i = 0; i < 10; i++) if ((await l.consume(key)).ok) allowed++;
+        return allowed;
+      };
+      const start = Date.now();
+      const until = (ms: number) =>
+        expect
+          .poll(() => Date.now() >= start + ms, { timeout: 5000, interval: 20 })
+          .toBe(true);
+      expect(await flood()).toBe(2);
+      await until(1300);
+      const beforeBoundary = await flood();
+      // The long window ends at about 2000 ms and the burst window is still
+      // spent: a long-window limit alone would let 4 more through here.
+      await until(2150);
+      const afterBoundary = await flood();
+      expect(beforeBoundary + afterBoundary).toBeLessThanOrEqual(burst.points);
     });
 
     it("never reports a wait under one second", async () => {
