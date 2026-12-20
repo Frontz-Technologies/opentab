@@ -20,7 +20,7 @@ export function hashToken(token: string): string {
  * Ends every token a client holds for one user: access tokens first (they point
  * at their refresh token), then refresh tokens. Used when a consent goes away.
  */
-export async function endClientTokens(
+async function endClientTokens(
   adapter: Adapter,
   userId: string,
   clientId: string,

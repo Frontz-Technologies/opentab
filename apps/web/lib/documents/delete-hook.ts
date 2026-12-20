@@ -3,7 +3,7 @@ import { inboundDocuments, INBOUND_DOCUMENT_STATUS } from "@opentab/db/schema";
 import { isUuid } from "./ids";
 import type { Tx } from "./link";
 
-export const USER_DELETED_REASON = "user_deleted";
+const USER_DELETED_REASON = "user_deleted";
 
 /**
  * Call inside the delete transaction, before the canonical row is removed. The

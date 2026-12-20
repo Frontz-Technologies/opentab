@@ -17,9 +17,7 @@ import { TEST_USER } from "./helpers";
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
-export function resolveSeedDatabaseUrl(
-  env: NodeJS.ProcessEnv = process.env,
-): string {
+function resolveSeedDatabaseUrl(env: NodeJS.ProcessEnv = process.env): string {
   const url = env.E2E_DATABASE_URL || (env.CI ? env.DATABASE_URL : undefined);
   if (!url) {
     throw new Error(

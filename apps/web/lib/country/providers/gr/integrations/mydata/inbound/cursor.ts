@@ -12,10 +12,10 @@ const markString = z
   .regex(/^\d{1,19}$/)
   .refine(isValidMark);
 
-export const CONTINUATION_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+const CONTINUATION_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 export const MAX_ATTEMPT_ENTRIES = 200;
 /** AADE's first documents with a MARK are from 2021. */
-export const EARLIEST_START_DATE = "2021-01-01";
+const EARLIEST_START_DATE = "2021-01-01";
 
 const continuationSchema = z.object({
   nextPartitionKey: z.string().min(1).max(1024),

@@ -1,4 +1,4 @@
-export type EntityType = "freelancer" | "oe" | "ee" | "ike" | "epe" | "ae";
+type EntityType = "freelancer" | "oe" | "ee" | "ike" | "epe" | "ae";
 
 export interface TaxProjectionInput {
   annualRevenue: number;

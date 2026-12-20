@@ -78,7 +78,7 @@ export type CreateFromSourceResult =
   | { kind: "not_found" }
   | { kind: "unsupported"; reason: NotDraftableReason };
 
-export const USER_IGNORED_REASON = "user_ignored";
+const USER_IGNORED_REASON = "user_ignored";
 
 /**
  * Books a stored, unmatched source record as an expense and links it. One that

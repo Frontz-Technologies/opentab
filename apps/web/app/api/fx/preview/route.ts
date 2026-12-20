@@ -2,31 +2,18 @@ import { NextResponse } from "next/server";
 import { getSession } from "@/lib/session";
 import { getFxRateWithFallback } from "@/lib/fx";
 import { isSupportedCurrency } from "@/lib/currency";
-
-// Rate limit is process-local: each Next.js instance gets its own bucket, so
-// the ceiling is RATE_LIMIT * instanceCount.
-const RATE_LIMIT = 30;
-const RATE_WINDOW_MS = 60_000;
-const buckets = new Map<string, { count: number; resetAt: number }>();
-
-function checkRate(userId: string): boolean {
-  const now = Date.now();
-  const bucket = buckets.get(userId);
-  if (!bucket || bucket.resetAt <= now) {
-    buckets.set(userId, { count: 1, resetAt: now + RATE_WINDOW_MS });
-    return true;
-  }
-  if (bucket.count >= RATE_LIMIT) return false;
-  bucket.count += 1;
-  return true;
-}
+import { fxPreviewRateLimit } from "@/lib/rate-limit";
 
 export async function GET(req: Request) {
   const session = await getSession();
   if (!session)
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  if (!checkRate(session.user.id)) {
-    return new NextResponse(null, { status: 429 });
+  const limit = await fxPreviewRateLimit.consume(session.user.id);
+  if (!limit.ok) {
+    return new NextResponse(null, {
+      status: limit.unavailable ? 503 : 429,
+      headers: { "retry-after": String(limit.retryAfterSec) },
+    });
   }
 
   const url = new URL(req.url);

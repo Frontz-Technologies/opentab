@@ -46,14 +46,14 @@ beforeEach(() => {
   process.env.REDIS_URL = "redis://localhost:6379";
 });
 
-describe("jobs producer", () => {
+describe("shared redis client", () => {
   it("passes fail-fast options and no retryStrategy", async () => {
     const IORedis = (await import("ioredis")).default as unknown as {
       lastOpts?: Record<string, unknown>;
     };
-    const mod = await import("../../lib/jobs/producer");
+    const mod = await import("../../lib/redis");
 
-    mod.getProducerConnection();
+    mod.getFailFastRedis();
 
     const opts = IORedis.lastOpts!;
     expect(opts.enableOfflineQueue).toBe(false);
@@ -65,20 +65,19 @@ describe("jobs producer", () => {
   });
 
   it("returns the same instance twice", async () => {
-    const mod = await import("../../lib/jobs/producer");
-    expect(mod.getProducerConnection()).toBe(mod.getProducerConnection());
+    const mod = await import("../../lib/redis");
+    expect(mod.getFailFastRedis()).toBe(mod.getFailFastRedis());
   });
 
   it("warns once per outage and logs recovery on ready", async () => {
-    const mod = await import("../../lib/jobs/producer");
-    const client = mod.getProducerConnection() as unknown as FakeClient;
+    const mod = await import("../../lib/redis");
+    const client = mod.getFailFastRedis() as unknown as FakeClient;
 
     for (let i = 0; i < 5; i++) client.emit("error", new Error("boom"));
     expect(logs.warn).toHaveBeenCalledTimes(1);
-    expect(logs.warn).toHaveBeenCalledWith(
-      "redis unavailable for job producer",
-      { errorMessage: "boom" },
-    );
+    expect(logs.warn).toHaveBeenCalledWith("redis unavailable", {
+      errorMessage: "boom",
+    });
 
     client.goReady();
     expect(logs.info).toHaveBeenCalledTimes(1);
@@ -88,8 +87,8 @@ describe("jobs producer", () => {
   });
 
   it("logs the joined messages of an AggregateError with an empty message", async () => {
-    const mod = await import("../../lib/jobs/producer");
-    const client = mod.getProducerConnection() as unknown as FakeClient;
+    const mod = await import("../../lib/redis");
+    const client = mod.getFailFastRedis() as unknown as FakeClient;
     client.emit(
       "error",
       new AggregateError(
@@ -103,15 +102,14 @@ describe("jobs producer", () => {
       ),
     );
     expect(logs.warn).toHaveBeenCalledTimes(1);
-    expect(logs.warn).toHaveBeenCalledWith(
-      "redis unavailable for job producer",
-      { errorMessage: "ECONNREFUSED, connect ECONNREFUSED 127.0.0.1:6379" },
-    );
+    expect(logs.warn).toHaveBeenCalledWith("redis unavailable", {
+      errorMessage: "ECONNREFUSED, connect ECONNREFUSED 127.0.0.1:6379",
+    });
   });
 
   it("logs the code of an AggregateError entry when another entry is null", async () => {
-    const mod = await import("../../lib/jobs/producer");
-    const client = mod.getProducerConnection() as unknown as FakeClient;
+    const mod = await import("../../lib/redis");
+    const client = mod.getFailFastRedis() as unknown as FakeClient;
     client.emit(
       "error",
       new AggregateError(
@@ -120,43 +118,40 @@ describe("jobs producer", () => {
       ),
     );
     expect(logs.warn).toHaveBeenCalledTimes(1);
-    expect(logs.warn).toHaveBeenCalledWith(
-      "redis unavailable for job producer",
-      { errorMessage: "ECONNREFUSED" },
-    );
+    expect(logs.warn).toHaveBeenCalledWith("redis unavailable", {
+      errorMessage: "ECONNREFUSED",
+    });
   });
 
   it("logs the error name when no entry has a message or code", async () => {
-    const mod = await import("../../lib/jobs/producer");
-    const client = mod.getProducerConnection() as unknown as FakeClient;
+    const mod = await import("../../lib/redis");
+    const client = mod.getFailFastRedis() as unknown as FakeClient;
     client.emit("error", new AggregateError([new Error("")], ""));
     expect(logs.warn).toHaveBeenCalledTimes(1);
-    expect(logs.warn).toHaveBeenCalledWith(
-      "redis unavailable for job producer",
-      { errorMessage: "AggregateError" },
-    );
+    expect(logs.warn).toHaveBeenCalledWith("redis unavailable", {
+      errorMessage: "AggregateError",
+    });
   });
 
   it("does not throw on a non-Error value", async () => {
-    const mod = await import("../../lib/jobs/producer");
-    const client = mod.getProducerConnection() as unknown as FakeClient;
+    const mod = await import("../../lib/redis");
+    const client = mod.getFailFastRedis() as unknown as FakeClient;
     client.emit("error", "boom" as unknown as Error);
     expect(logs.warn).toHaveBeenCalledTimes(1);
-    expect(logs.warn).toHaveBeenCalledWith(
-      "redis unavailable for job producer",
-      { errorMessage: "unknown error" },
-    );
+    expect(logs.warn).toHaveBeenCalledWith("redis unavailable", {
+      errorMessage: "unknown error",
+    });
   });
 
   it("throws when REDIS_URL is unset", async () => {
     delete process.env.REDIS_URL;
-    const mod = await import("../../lib/jobs/producer");
+    const mod = await import("../../lib/redis");
     expect(() => mod.requireRedisUrl()).toThrow(/REDIS_URL/);
   });
 
   it("waitForReady resolves at once when ready, otherwise waits for ready", async () => {
-    const mod = await import("../../lib/jobs/producer");
-    const client = mod.getProducerConnection() as unknown as FakeClient;
+    const mod = await import("../../lib/redis");
+    const client = mod.getFailFastRedis() as unknown as FakeClient;
     let done = false;
     void mod.waitForReady(client as never).then(() => void (done = true));
     await Promise.resolve();
@@ -169,8 +164,8 @@ describe("jobs producer", () => {
   });
 
   it("waitForReady adds one listener however many callers wait", async () => {
-    const mod = await import("../../lib/jobs/producer");
-    const client = mod.getProducerConnection() as unknown as FakeClient;
+    const mod = await import("../../lib/redis");
+    const client = mod.getFailFastRedis() as unknown as FakeClient;
     const before = client.listenerCount("ready");
     for (let i = 0; i < 30; i++) void mod.waitForReady(client as never);
     expect(client.listenerCount("ready")).toBe(before + 1);

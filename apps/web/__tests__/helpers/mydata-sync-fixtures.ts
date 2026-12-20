@@ -3,7 +3,7 @@ import type {
   RequestedDocPage,
 } from "../../lib/country/providers/gr/integrations/mydata/inbound/types";
 
-export interface LineSpec {
+interface LineSpec {
   net: string;
   vat: string;
   cat?: string;

@@ -16,6 +16,7 @@ import {
   orgMemberships,
 } from "@opentab/db/schema";
 import { createMcpPost } from "@/lib/mcp";
+import { downRateLimit, fakeRateLimit } from "./helpers/fake-rate-limit";
 import {
   catalogueTools,
   getToolContextForUser,
@@ -65,6 +66,7 @@ describe("POST /api/mcp", () => {
       auth: h.auth as never,
       config: h.config,
       db: h.db as unknown as Db,
+      rateLimit: fakeRateLimit(30),
     });
     a = await signUp(h, "a@example.test");
     b = await signUp(h, "b@example.test", "accountant");
@@ -411,6 +413,21 @@ describe("POST /api/mcp", () => {
       expect(retry).toBe("60");
       // Another user is not affected.
       expect((await callTool(conn.a.accessToken)).status).toBe(200);
+    });
+
+    it("answers 503 with Retry-After when the rate limit store is down", async () => {
+      const down = createMcpPost({
+        auth: h.auth as never,
+        config: h.config,
+        db: h.db as unknown as Db,
+        rateLimit: downRateLimit,
+      });
+      const res = await down(
+        mcpRequest(h, rpc("tools/list"), { token: conn.a.accessToken }),
+      );
+      expect(res.status).toBe(503);
+      expect(res.headers.get("retry-after")).toBe("5");
+      await res.text();
     });
   });
 

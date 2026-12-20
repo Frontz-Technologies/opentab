@@ -141,9 +141,7 @@ jobs:
         run: pnpm lint:count
 
       - name: Unused code report (knip)
-        # Report-only: findings go to the job summary. Flip to blocking once
-        # the current list is cleaned up.
-        continue-on-error: true
+        # Findings go to the job summary; the compact run below fails the job.
         run: |
           pnpm knip --reporter markdown > knip.md || true
           cat knip.md >> "$GITHUB_STEP_SUMMARY"

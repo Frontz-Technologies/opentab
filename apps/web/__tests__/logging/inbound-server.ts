@@ -16,7 +16,7 @@ export const CLIENT_HEADERS = {
   "x-trace-id": "client-chosen",
 };
 
-export interface Seen {
+interface Seen {
   /** Trace id of the span active when the handler starts, if any. */
   activeTraceId: string | undefined;
   isolationScope: unknown;

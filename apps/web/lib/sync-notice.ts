@@ -1,5 +1,5 @@
 /** A connector that has read nothing for this long is taken as stopped. */
-export const SYNC_STALE_MS = 24 * 60 * 60 * 1000;
+const SYNC_STALE_MS = 24 * 60 * 60 * 1000;
 
 export interface SyncRow {
   /** The connector is switched on. A paused one never raises a notice. */

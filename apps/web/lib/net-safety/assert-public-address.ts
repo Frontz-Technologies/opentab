@@ -35,7 +35,7 @@ export interface PublicAddress {
  * True for a public unicast address. Unwraps IPv4-mapped IPv6 first; invalid IP
  * strings return false.
  */
-export function isPublicIp(ip: string): boolean {
+function isPublicIp(ip: string): boolean {
   let addr: ipaddr.IPv4 | ipaddr.IPv6;
   try {
     addr = ipaddr.parse(ip);

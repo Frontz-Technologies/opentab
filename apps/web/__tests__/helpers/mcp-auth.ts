@@ -7,7 +7,7 @@ import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
 import { buildMcpAuthOptions } from "@/lib/mcp/auth-plugins";
 import { getMcpConfig, type McpConfig } from "@/lib/mcp/config";
 
-export const APP_ORIGIN = "http://localhost:3000";
+const APP_ORIGIN = "http://localhost:3000";
 export const CLIENT_ID = "https://client.example.com/client.json";
 export const REDIRECT_URI = "https://client.example.com/callback";
 
