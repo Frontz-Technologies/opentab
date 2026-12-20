@@ -177,7 +177,7 @@ describe.skipIf(!enabled)("tenant transaction on a pooled connection", () => {
   });
 
   // Runs create_it, whose handler calls the nested read "peek".
-  async function nestedScenario(sneaky: boolean) {
+  async function nestedScenario(sneaky: boolean, parallel = false) {
     const db = appPool(1);
     let nestedCode: string | undefined;
     let readOnly: string | undefined;
@@ -218,7 +218,15 @@ describe.skipIf(!enabled)("tenant transaction on a pooled connection", () => {
       effect: "write",
       risk: "R1",
       handler: async (ctx) => {
-        await execute("peek", {}, ctx);
+        if (parallel) {
+          const both = await Promise.all([
+            execute("peek", {}, ctx),
+            execute("peek", {}, ctx),
+          ]);
+          if (both.some((r) => !r.ok)) throw new Error("parallel peek failed");
+        } else {
+          await execute("peek", {}, ctx);
+        }
         await ctx.db
           .insert(contacts)
           .values({ orgId: orgA, displayName: "after nested read" });
@@ -270,10 +278,15 @@ describe.skipIf(!enabled)("tenant transaction on a pooled connection", () => {
     expect(r.written).toBe(1);
   });
 
-  // postgres.js remembers the first failed query of a transaction, even one
-  // the handler caught, and fails the whole transaction with it at the end.
-  // So a nested write is refused (25006) and the command fails loudly: it is
-  // never a silent ok with a rolled-back write.
+  it("runs two nested reads started together one after the other", async () => {
+    const r = await nestedScenario(false, true);
+    expect(r.result.ok).toBe(true);
+    expect(r.written).toBe(1);
+  });
+
+  // A nested query that hit an SQL error fails the whole command, even when
+  // its handler swallowed the error: a nested write is refused (25006) and
+  // nothing is written.
   it("refuses a write in a nested read and fails the command loudly", async () => {
     const r = await nestedScenario(true);
     expect(r.nestedCode).toBe("25006");

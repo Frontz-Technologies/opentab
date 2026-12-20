@@ -350,7 +350,7 @@ describe("executor in a tenant scope", () => {
     expect(total).toBe(opened);
   });
 
-  it("keeps the command committed when a nested query fails on SQL and the handler ignores it", async () => {
+  it("rolls the command back when a nested query fails on SQL and the handler ignores it", async () => {
     const badDef = defineCapability({
       name: "bad_query",
       entity: "contact",
@@ -387,13 +387,13 @@ describe("executor in a tenant scope", () => {
     const spy = vi.spyOn(console, "error").mockImplementation(() => {});
     const result = await execute("create_contact", { name: "N9" }, ctxFor(db));
     spy.mockRestore();
-    expect(result.ok).toBe(true);
-    expect(await names(ORG)).toEqual(
-      expect.arrayContaining(["N9", "N9 after"]),
-    );
+    expect(result).toMatchObject({ ok: false, error: { code: "internal" } });
+    const all = await names(ORG);
+    expect(all).not.toContain("N9");
+    expect(all).not.toContain("N9 after");
   });
 
-  it("makes a nested query read-only, and the command can write after it", async () => {
+  it("rolls the command back when a nested query swallows a read-only violation", async () => {
     let code: string | undefined;
     const sneakyDef = defineCapability({
       name: "sneaky_read",
@@ -431,11 +431,62 @@ describe("executor in a tenant scope", () => {
       }),
       sneakyDef,
     );
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
     const result = await execute("create_contact", { name: "N10" }, ctxFor(db));
-    expect(result.ok).toBe(true);
+    spy.mockRestore();
+    expect(result).toMatchObject({ ok: false, error: { code: "internal" } });
     expect(code).toBe("25006");
     const all = await names(ORG);
-    expect(all).toContain("N10 after");
     expect(all).not.toContain("N10 sneaky");
+    expect(all).not.toContain("N10 after");
+  });
+
+  it("lets the command write after a nested query that succeeded", async () => {
+    const execute = executorFor(
+      createContactDef({
+        handler: async (ctx) => {
+          const nested = await execute("list_contacts", {}, ctx);
+          expect(nested).toMatchObject({ ok: true });
+          await ctx.db
+            .insert(contacts)
+            .values({ orgId: ctx.principal.orgId, displayName: "N10b after" });
+          return { id: "x" };
+        },
+      }),
+      listDef,
+    );
+    const result = await execute(
+      "create_contact",
+      { name: "N10b" },
+      ctxFor(db),
+    );
+    expect(result.ok).toBe(true);
+    expect(await names(ORG)).toContain("N10b after");
+  });
+
+  it("runs two nested queries in parallel without interleaving savepoints", async () => {
+    const results: CapabilityResult<unknown>[] = [];
+    const execute = executorFor(
+      createContactDef({
+        handler: async (ctx) => {
+          results.push(
+            ...(await Promise.all([
+              execute("list_contacts", {}, ctx),
+              execute("list_contacts", {}, ctx),
+            ])),
+          );
+          await ctx.db
+            .insert(contacts)
+            .values({ orgId: ctx.principal.orgId, displayName: "N11 after" });
+          return { id: "x" };
+        },
+      }),
+      listDef,
+    );
+    const result = await execute("create_contact", { name: "N11" }, ctxFor(db));
+    expect(result.ok).toBe(true);
+    expect(results).toHaveLength(2);
+    for (const nested of results) expect(nested).toMatchObject({ ok: true });
+    expect(await names(ORG)).toContain("N11 after");
   });
 });

@@ -3,7 +3,14 @@ import type { Db } from "@opentab/db";
 import { revalidatePath } from "next/cache";
 import { createLogger } from "@/lib/logging";
 import { can } from "@/lib/permissions";
-import { commandScope, currentTenant, inOrg } from "@/lib/tenancy";
+import {
+  commandScope,
+  currentTenant,
+  inOrg,
+  runInTenant,
+  TenantScopeAbortedError,
+  type ActiveTenant,
+} from "@/lib/tenancy";
 import type { Capability } from "./define";
 import type { ExecutionContext, HandlerContext, HookScope } from "./context";
 import {
@@ -91,6 +98,16 @@ function errorResult(
   const where = { def, ctx };
   if (e instanceof CapabilityError) {
     return fail(cleanNextActions(registry, toErrorDto(e), ctx.channel), where);
+  }
+  if (e instanceof TenantScopeAbortedError) {
+    return fail(
+      { code: "internal", message: `${def.name} could not be completed.` },
+      where,
+      {
+        reason: "nested_query_failed",
+        detail: { nested: e.capability, sqlState: e.sqlState },
+      },
+    );
   }
   // Database errors carry SQL and the org id, and the model reads this
   // text: the result is generic, the log has the name, and outside
@@ -276,24 +293,49 @@ async function runHooks(
 
 let savepointCounter = 0;
 
+/** The SQLSTATE of a database error (wrapped by drizzle or bare), if any. */
+function sqlStateOf(e: unknown): string | undefined {
+  const err = e as { code?: unknown; cause?: { code?: unknown } };
+  const code = err?.cause?.code ?? err?.code;
+  return typeof code === "string" && /^[0-9A-Z]{5}$/.test(code)
+    ? code
+    : undefined;
+}
+
 /**
  * Runs a nested query in a read-only savepoint (a write fails with SQLSTATE
- * 25006). `SET TRANSACTION` is transaction-local, and Postgres keeps it on
- * RELEASE but undoes it on ROLLBACK TO. A read has no effects to keep, so the
- * savepoint is always rolled back, then released: the command gets read-write
- * back, and a SQL error the caller ignores cannot leave its transaction
- * aborted. On postgres.js the transaction still remembers the failed query
- * and fails at the end, so the command fails loudly, never a silent rollback.
+ * 25006). The savepoint is always rolled back, then released: a read has no
+ * effects to keep, and the command gets read-write back.
+ *
+ * Contract: a nested query that hit an SQL error fails the whole command, even
+ * when the query or its caller swallowed the error. The error is seen either
+ * as a throw, or by a `select 1` probe that fails with 25P02 (the savepoint is
+ * aborted). The scope is then marked and `inOrg` rolls everything back.
  */
 async function inSavepoint(
-  parent: Db,
+  tenant: ActiveTenant,
+  capability: string,
   run: (db: Db) => Promise<CapabilityResult<unknown>>,
 ): Promise<CapabilityResult<unknown>> {
+  const parent = tenant.db;
   const name = `opentab_sp_${++savepointCounter}`;
+  const mark = (sqlState: string) => {
+    tenant.nested.failure ??= { capability, sqlState };
+  };
   await parent.execute(sql.raw(`savepoint ${name}`));
   try {
     await parent.execute(sql`set transaction read only`);
-    return await run(parent);
+    const result = await run(parent);
+    try {
+      await parent.execute(sql`select 1`);
+    } catch (e) {
+      mark(sqlStateOf(e) ?? "25P02");
+    }
+    return result;
+  } catch (e) {
+    const state = sqlStateOf(e);
+    if (state) mark(state);
+    throw e;
   } finally {
     await parent.execute(sql.raw(`rollback to savepoint ${name}`));
     await parent.execute(sql.raw(`release savepoint ${name}`));
@@ -317,9 +359,18 @@ function inTenantScope(
     if (open.orgId !== ctx.principal.orgId) {
       throw new Error("capability called for another organisation");
     }
-    return inSavepoint(open.db, (db) =>
-      runScoped(registry, def, rawInput, { ...ctx, db }, dryRun, pending),
+    const nest = () =>
+      inSavepoint(open, def.name, (db) =>
+        runScoped(registry, def, rawInput, { ...ctx, db }, dryRun, pending),
+      );
+    // A query started by a nested query is already inside the line.
+    if (open.inNestedQuery) return nest();
+    // One nested query at a time: Promise.all cannot interleave savepoints.
+    const turn = open.nested.tail.then(() =>
+      runInTenant({ ...open, inNestedQuery: true }, nest),
     );
+    open.nested.tail = turn.catch(() => undefined);
+    return turn;
   }
   return inOrg(
     { orgId: ctx.principal.orgId, userId: ctx.principal.userId },

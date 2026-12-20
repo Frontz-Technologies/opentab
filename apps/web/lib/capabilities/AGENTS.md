@@ -6,7 +6,7 @@ Every action goes through `execute` (or `runAction` for a server action). It che
 - A definition has `entity`, `operation`, `effect`, `risk` and a `permission` from `@/lib/permissions`. Do not add a second permission list. The contract test (`__tests__/capabilities/registry-contract.test.ts`) checks the shape rules.
 - Org ids never come from input. Filter every query by `ctx.principal.orgId`.
 - Commands write only through `ctx.db`, the transaction. Helpers a command calls take `db: Db` as their first argument. In test and dev the shared `@/lib/db` throws inside a command or a tenant scope (`lib/tenancy/db-guard.ts`); tests mock it with `__tests__/helpers/shared-db-mock.ts`.
-- A query called inside a running scope (a command's handler, a hook) runs on that transaction; a command there is refused.
+- A query called inside a running scope (a command's handler, a hook) runs on that transaction; a command there is refused. Nested queries run one at a time, read-only. One that hits an SQL error fails the whole command (`internal`, reason `nested_query_failed`), even if its handler swallowed the error.
 - Outside calls (email, enqueue) go in `ctx.afterCommit`, which runs each hook after commit with no transaction open and passes it `{ inOrg }`, bound to the caller's organisation: wrap only the hook's own DB work in `inOrg(db => ...)`, never the network call. A hook may throw `CapabilityError`; the hook owns its compensation.
 - Fail with `throw new CapabilityError(code, message, { nextActions })`. `message` is English for a model: no SQL, ids or stack. Unknown errors become `internal`.
 - R3 (permanent delete, tax credentials, tax settings) is web only, and the executor refuses it on agent and MCP at run time.

@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import type { Db } from "@opentab/db";
 import { appDb } from "./pool";
-import { store } from "./store";
+import { store, type NestedState } from "./store";
 
 export type TenantIdentity = { orgId: string; userId?: string | null };
 
@@ -9,6 +9,17 @@ export class NestedTenantScopeError extends Error {
   constructor() {
     super("A tenant scope is already open; use the db it gave you.");
     this.name = "NestedTenantScopeError";
+  }
+}
+
+/** A nested query hit an SQL error: the whole scope rolls back. */
+export class TenantScopeAbortedError extends Error {
+  constructor(
+    readonly capability: string,
+    readonly sqlState: string,
+  ) {
+    super(`Nested query ${capability} failed (SQLSTATE ${sqlState}).`);
+    this.name = "TenantScopeAbortedError";
   }
 }
 
@@ -37,7 +48,19 @@ export async function inOrg<T>(
       await tx.execute(
         sql`select set_config('app.org_id', ${identity.orgId}, true), set_config('app.user_id', ${userId ?? ""}, true)`,
       );
-      return store.run({ orgId: identity.orgId, userId, db: tx }, () => fn(tx));
+      const nested: NestedState = { tail: Promise.resolve() };
+      const out = await store.run(
+        { orgId: identity.orgId, userId, db: tx, nested },
+        () => fn(tx),
+      );
+      // Throwing inside the transaction rolls the whole scope back.
+      if (nested.failure) {
+        throw new TenantScopeAbortedError(
+          nested.failure.capability,
+          nested.failure.sqlState,
+        );
+      }
+      return out;
     },
     readOnly ? { accessMode: "read only" } : undefined,
   );
