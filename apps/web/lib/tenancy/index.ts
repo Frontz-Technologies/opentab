@@ -6,5 +6,4 @@ export { inOrg, NestedTenantScopeError } from "./scope";
 export type { InOrgOptions, TenantIdentity } from "./scope";
 export { currentTenant } from "./store";
 export type { ActiveTenant } from "./store";
-export { appDb } from "./pool";
 export { commandScope, guardSharedDb } from "./db-guard";

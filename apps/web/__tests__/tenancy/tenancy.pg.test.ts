@@ -32,11 +32,30 @@ function appPool(max: number): Db {
   return pool as unknown as Db;
 }
 
-async function setting(db: Db): Promise<string | null> {
+async function setting(
+  db: Db,
+  name: "app.org_id" | "app.user_id" = "app.org_id",
+): Promise<string | null> {
   const rows = await db.execute<{ v: string | null }>(
-    sql`select current_setting('app.org_id', true) as v`,
+    sql`select current_setting(${name}, true) as v`,
   );
   return (rows as unknown as { v: string | null }[])[0]?.v ?? null;
+}
+
+/** Resolves once `parties` callers arrived; rejects when one waits too long. */
+function barrier(parties: number, timeoutMs = 2000): () => Promise<void> {
+  let arrived = 0;
+  let release!: () => void;
+  const all = new Promise<void>((resolve) => (release = resolve));
+  return () => {
+    if (++arrived >= parties) release();
+    return Promise.race([
+      all,
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error("barrier timed out")), timeoutMs),
+      ),
+    ]);
+  };
 }
 
 // In CI a skipped file would hide a dropped TENANCY_PG: fail instead.
@@ -87,25 +106,48 @@ describe.skipIf(!enabled)("tenant transaction on a pooled connection", () => {
 
   it("keeps two organisations apart when their scopes overlap", async () => {
     const db = appPool(2);
-    const read = (orgId: string) =>
+    const arrive = barrier(2);
+    const read = (orgId: string, userId: string) =>
       inOrg(
-        { orgId },
+        { orgId, userId },
         async (tx) => {
-          await tx.execute(sql`select pg_sleep(0.3)`);
-          return (await tx.select().from(contacts)).map((r) => r.displayName);
+          const mine = async () => ({
+            org: await setting(tx, "app.org_id"),
+            user: await setting(tx, "app.user_id"),
+            names: (await tx.select().from(contacts)).map((r) => r.displayName),
+          });
+          const before = await mine();
+          // Both transactions are open here at the same time.
+          await arrive();
+          return { before, after: await mine() };
         },
         { base: db },
       );
-    const [a, b] = await Promise.all([read(orgA), read(orgB)]);
-    expect(a).toEqual(["A contact"]);
-    expect(b).toEqual(["B contact"]);
+    const userA = randomUUID();
+    const userB = randomUUID();
+    const [a, b] = await Promise.all([read(orgA, userA), read(orgB, userB)]);
+    const seen = (org: string, user: string, name: string) => ({
+      org,
+      user,
+      names: [name],
+    });
+    expect(a).toEqual({
+      before: seen(orgA, userA, "A contact"),
+      after: seen(orgA, userA, "A contact"),
+    });
+    expect(b).toEqual({
+      before: seen(orgB, userB, "B contact"),
+      after: seen(orgB, userB, "B contact"),
+    });
+    expect(await setting(db, "app.org_id")).toBe("");
+    expect(await setting(db, "app.user_id")).toBe("");
   });
 
   it("rolls back on an error and leaves no setting behind", async () => {
     const db = appPool(1);
     await expect(
       inOrg(
-        { orgId: orgA },
+        { orgId: orgA, userId: randomUUID() },
         async (tx) => {
           await tx
             .insert(contacts)
@@ -116,10 +158,52 @@ describe.skipIf(!enabled)("tenant transaction on a pooled connection", () => {
       ),
     ).rejects.toThrow("boom");
     expect(await setting(db)).toBe("");
+    expect(await setting(db, "app.user_id")).toBe("");
     const rows = await owner
       .select()
       .from(contacts)
       .where(eq(contacts.orgId, orgA));
     expect(rows.map((r) => r.displayName)).toEqual(["A contact"]);
+  });
+
+  it("makes a savepoint read-only, and RELEASE restores read-write", async () => {
+    const db = appPool(1);
+    let code: string | undefined;
+    await inOrg(
+      { orgId: orgA },
+      async (tx) => {
+        await tx
+          .transaction(async (sp) => {
+            await sp.execute(sql`set transaction read only`);
+            await sp.insert(contacts).values({ orgId: orgA, displayName: "x" });
+          })
+          .catch((e) => {
+            const err = e as { code?: string; cause?: { code?: string } };
+            code = err.cause?.code ?? err.code;
+          });
+        await tx.transaction(async (sp) => {
+          await sp.execute(sql`set transaction read only`);
+          await sp.select().from(contacts);
+        });
+        await tx
+          .insert(contacts)
+          .values({ orgId: orgA, displayName: "after savepoint" });
+      },
+      { base: db },
+    );
+    expect(code).toBe("25006");
+    const rows = await owner
+      .select()
+      .from(contacts)
+      .where(eq(contacts.orgId, orgA));
+    expect(rows.map((r) => r.displayName).sort()).toEqual([
+      "A contact",
+      "after savepoint",
+    ]);
+    await owner
+      .delete(contacts)
+      .where(
+        sql`${contacts.orgId} = ${orgA} and ${contacts.displayName} = 'after savepoint'`,
+      );
   });
 });

@@ -6,13 +6,15 @@ import listed from "../../eslint-rules/legacy-shared-db-importers.json";
 
 const { isSharedDbSource } = createRequire(import.meta.url)(
   "../../eslint-rules/no-shared-db-import.cjs",
-) as { isSharedDbSource: (source: string) => boolean };
+) as { isSharedDbSource: (source: string, fromFile: string) => boolean };
 
 const WEB_ROOT = path.resolve(__dirname, "..", "..");
 const IMPORT_SOURCE = /from\s+["']([^"']+)["']/g;
 
-function importsSharedDb(text: string): boolean {
-  return [...text.matchAll(IMPORT_SOURCE)].some((m) => isSharedDbSource(m[1]));
+function importsSharedDb(text: string, file: string): boolean {
+  return [...text.matchAll(IMPORT_SOURCE)].some((m) =>
+    isSharedDbSource(m[1], file),
+  );
 }
 
 // The list shrinks only: a file that no longer imports the shared db must
@@ -22,14 +24,17 @@ describe("legacy shared-db importers list", () => {
     const stale = (listed as string[]).filter((file) => {
       const full = path.join(WEB_ROOT, file);
       return (
-        !fs.existsSync(full) || !importsSharedDb(fs.readFileSync(full, "utf8"))
+        !fs.existsSync(full) ||
+        !importsSharedDb(fs.readFileSync(full, "utf8"), full)
       );
     });
     expect(stale).toEqual([]);
   });
 
   it("only shrinks", () => {
-    expect((listed as string[]).length).toBeLessThanOrEqual(171);
+    // 171 importers by alias, plus scripts/run-tool.ts, which imports the
+    // pool by a relative path the earlier rule did not resolve.
+    expect((listed as string[]).length).toBeLessThanOrEqual(172);
   });
 
   it("is sorted and has no duplicates", () => {

@@ -169,5 +169,6 @@
   "lib/tool-catalogue/tools/get-sync-status.ts",
   "lib/tool-catalogue/tools/get-tax-set-aside.ts",
   "lib/tool-catalogue/tools/get-vat-position.ts",
-  "lib/tool-catalogue/tools/list-expense-exceptions.ts"
+  "lib/tool-catalogue/tools/list-expense-exceptions.ts",
+  "scripts/run-tool.ts"
 ]

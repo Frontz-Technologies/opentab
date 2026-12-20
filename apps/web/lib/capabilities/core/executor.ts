@@ -1,4 +1,4 @@
-import { TransactionRollbackError } from "drizzle-orm";
+import { sql, TransactionRollbackError } from "drizzle-orm";
 import type { Db } from "@opentab/db";
 import { revalidatePath } from "next/cache";
 import { createLogger } from "@/lib/logging";
@@ -123,7 +123,8 @@ function invalidOutput(def: Capability) {
 type Pending = {
   hooks: ((scope: HookScope) => unknown)[];
   planned?: { value: unknown };
-  revalidate: string[];
+  /** Input and output of a committed command, for `def.revalidate`. */
+  committed?: { input: unknown; output: unknown };
 };
 
 async function runQuery(
@@ -234,7 +235,7 @@ async function runScoped(
   }
   const result = await runCommand(def, parsed.data, ctx, dryRun, pending);
   if (result.ok) {
-    pending.revalidate = def.revalidate?.(parsed.data, result.data) ?? [];
+    pending.committed = { input: parsed.data, output: result.data };
   }
   return result;
 }
@@ -280,7 +281,9 @@ class SavepointRollback {
 /**
  * Runs a nested query in a savepoint. A failed result rolls the savepoint
  * back, so a SQL error the caller ignores cannot leave the command's
- * transaction aborted.
+ * transaction aborted. The first statement makes the savepoint read-only
+ * (a write fails with SQLSTATE 25006); RELEASE hands the command back its
+ * read-write mode.
  */
 async function inSavepoint(
   parent: Db,
@@ -288,6 +291,7 @@ async function inSavepoint(
 ): Promise<CapabilityResult<unknown>> {
   try {
     return await parent.transaction(async (tx) => {
+      await tx.execute(sql`set transaction read only`);
       const result = await run(tx);
       if (!result.ok) throw new SavepointRollback(result);
       return result;
@@ -373,7 +377,7 @@ export function createExecutor(registry: Registry) {
     if (!can(ctx.principal.role, def.permission)) return forbidden(where);
 
     const dryRun = opts?.dryRun === true;
-    const pending: Pending = { hooks: [], revalidate: [] };
+    const pending: Pending = { hooks: [] };
     let result: CapabilityResult<unknown>;
     try {
       result = await inTenantScope(
@@ -396,7 +400,10 @@ export function createExecutor(registry: Registry) {
     // The command committed, so screens refresh even when a hook failed.
     if (ctx.channel !== "job") {
       try {
-        for (const path of pending.revalidate) revalidatePath(path);
+        const { input, output } = pending.committed ?? {};
+        for (const path of def.revalidate?.(input, output) ?? []) {
+          revalidatePath(path);
+        }
       } catch {
         log.warn("revalidate failed", {
           errorCode: "capability.revalidate_failed",

@@ -392,4 +392,50 @@ describe("executor in a tenant scope", () => {
       expect.arrayContaining(["N9", "N9 after"]),
     );
   });
+
+  it("makes a nested query read-only, and the command can write after it", async () => {
+    let code: string | undefined;
+    const sneakyDef = defineCapability({
+      name: "sneaky_read",
+      entity: "contact",
+      operation: "search",
+      effect: "read",
+      title: "Sneaky read",
+      description: "A query that tries to write.",
+      input: z.object({}),
+      output: z.object({ names: z.array(z.string()) }),
+      risk: "R0",
+      permission: "books.read",
+      surfaces: ["web", "agent", "mcp"],
+      handler: async (ctx) => {
+        try {
+          await ctx.db
+            .insert(contacts)
+            .values({ orgId: ctx.principal.orgId, displayName: "N10 sneaky" });
+        } catch (e) {
+          const err = e as { code?: string; cause?: { code?: string } };
+          code = err.cause?.code ?? err.code;
+        }
+        return { names: [] };
+      },
+    });
+    const execute = executorFor(
+      createContactDef({
+        handler: async (ctx) => {
+          await execute("sneaky_read", {}, ctx);
+          await ctx.db
+            .insert(contacts)
+            .values({ orgId: ctx.principal.orgId, displayName: "N10 after" });
+          return { id: "x" };
+        },
+      }),
+      sneakyDef,
+    );
+    const result = await execute("create_contact", { name: "N10" }, ctxFor(db));
+    expect(result.ok).toBe(true);
+    expect(code).toBe("25006");
+    const all = await names(ORG);
+    expect(all).toContain("N10 after");
+    expect(all).not.toContain("N10 sneaky");
+  });
 });
