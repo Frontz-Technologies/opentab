@@ -13,6 +13,7 @@ Schema lives in Drizzle (`packages/db/src/schema/`). Three other places must sta
 - Export it (and its inferred types) from `packages/db/src/schema/index.ts`. Apps import via `@opentab/db/schema`.
 - Column, index or FK change: edit the existing table file.
 - Org-owned data (anything one organisation must not see of another's): add an `orgId` column with an FK to organisations, as the existing org tables do. Line/item tables inherit scope through their parent FK and carry no `orgId` of their own.
+- Every org-owned table also gets the row-level security policy: add `orgIsolation(table.orgId)` (from `./tenancy`) to its extra-config array and an index that starts with `org_id`. `apps/web/__tests__/db/rls-coverage.test.ts` fails without them. Add one row for the table to `seedOrg` in `apps/web/__tests__/helpers/tenant-fixture.ts`, or `rls-isolation.test.ts` fails. A table that is not org data goes in `GLOBAL_TABLES` in the coverage test, with a reason.
 
 ## 2. Tests get it from the migration
 

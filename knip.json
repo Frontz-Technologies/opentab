@@ -1,12 +1,17 @@
 {
   "$schema": "https://unpkg.com/knip@5/schema.json",
   "workspaces": {
+    ".": {
+      "ignore": ["scripts/backup-qa/**", "e2e/eslint.config.mjs"]
+    },
     "apps/web": {
       "entry": [
         "lib/*/index.ts",
         "worker.ts",
         "scripts/*.ts",
-        "instrumentation*.ts"
+        "instrumentation*.ts",
+        "__tests__/fixtures/worker-imports.ts",
+        "__tests__/stubs/server-only.ts"
       ],
       "ignoreDependencies": ["shadcn", "postcss-load-config"],
       "ignoreBinaries": ["age", "pg_dump"]

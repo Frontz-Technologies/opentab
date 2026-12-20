@@ -10,6 +10,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { organisations } from "./organisations";
 import { expenseGroups } from "./expense-groups";
+import { orgIsolation } from "./tenancy";
 
 export const expenseCategories = pgTable(
   "expense_category",
@@ -35,6 +36,7 @@ export const expenseCategories = pgTable(
     uniqueIndex("expense_category_org_code_idx").on(table.orgId, table.code),
     index("expense_category_org_group_idx").on(table.orgId, table.groupCode),
     index("expense_category_org_active_idx").on(table.orgId, table.active),
+    orgIsolation(table.orgId),
   ],
 );
 

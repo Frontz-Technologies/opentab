@@ -15,6 +15,7 @@ import { sql } from "drizzle-orm";
 import { organisations } from "./organisations";
 import { contacts } from "./contacts";
 import { expenseCategories } from "./expense-categories";
+import { orgIsolation } from "./tenancy";
 
 export const EXPENSE_SOURCE = {
   MANUAL: "manual",
@@ -73,6 +74,7 @@ export const expenses = pgTable(
     uniqueIndex("expense_import_idempotency_idx")
       .on(table.orgId, table.importIdempotencyKey)
       .where(sql`${table.importIdempotencyKey} IS NOT NULL`),
+    orgIsolation(table.orgId),
   ],
 );
 

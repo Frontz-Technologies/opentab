@@ -9,6 +9,7 @@ import {
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 import { organisations } from "./organisations";
+import { orgIsolation } from "./tenancy";
 
 export const invoiceSequences = pgTable(
   "invoice_number_sequence",
@@ -29,6 +30,7 @@ export const invoiceSequences = pgTable(
   },
   (table) => [
     uniqueIndex("invoice_seq_org_type_idx").on(table.orgId, table.type),
+    orgIsolation(table.orgId),
   ],
 );
 

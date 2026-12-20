@@ -14,6 +14,7 @@ import {
 import { sql } from "drizzle-orm";
 import { organisations } from "./organisations";
 import { contacts } from "./contacts";
+import { orgIsolation } from "./tenancy";
 
 export const INVOICE_STATUS = {
   DRAFT: 1,
@@ -113,6 +114,7 @@ export const invoices = pgTable(
     uniqueIndex("invoice_import_idempotency_idx")
       .on(table.orgId, table.importIdempotencyKey)
       .where(sql`${table.importIdempotencyKey} IS NOT NULL`),
+    orgIsolation(table.orgId),
   ],
 );
 
