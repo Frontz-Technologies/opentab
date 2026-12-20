@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/select";
 
 /** A folder with this many messages gets the same warning as the Inbox. */
-export const BIG_FOLDER_MESSAGES = 500;
+const BIG_FOLDER_MESSAGES = 500;
 
 export interface FolderOption {
   path: string;
@@ -29,10 +29,7 @@ interface FolderFieldProps {
 }
 
 /** True when reading this folder is likely to pull in unrelated mail. */
-export function isBroadFolder(
-  value: string,
-  folders: FolderOption[] | null,
-): boolean {
+function isBroadFolder(value: string, folders: FolderOption[] | null): boolean {
   if (value.trim().toUpperCase() === "INBOX") return true;
   const count = folders?.find((f) => f.path === value)?.messages;
   return typeof count === "number" && count > BIG_FOLDER_MESSAGES;

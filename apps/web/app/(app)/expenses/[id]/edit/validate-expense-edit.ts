@@ -8,8 +8,8 @@ const REQUIRED_LINE_FIELDS = {
   taxRate: "lineTaxRateRequired",
 } as const;
 
-export type LineField = keyof typeof REQUIRED_LINE_FIELDS;
-export type LineErrorKey = (typeof REQUIRED_LINE_FIELDS)[LineField];
+type LineField = keyof typeof REQUIRED_LINE_FIELDS;
+type LineErrorKey = (typeof REQUIRED_LINE_FIELDS)[LineField];
 
 export interface ExpenseEditFieldErrors {
   expenseDate: boolean;

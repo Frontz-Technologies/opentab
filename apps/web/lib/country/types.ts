@@ -26,26 +26,26 @@ export interface CompanyLookupResult {
   companyStatus?: string;
 }
 
-export interface TaxBracket {
+interface TaxBracket {
   min: number;
   max: number;
   rate: number;
 }
 
-export interface CorporateTaxRates {
+interface CorporateTaxRates {
   corporateRate: number;
   dividendRate: number;
   prepaymentRate: number;
   prepaymentFirstYear: number;
 }
 
-export interface SocialSecurityCategory {
+interface SocialSecurityCategory {
   level: number;
   monthly: number;
   label: string;
 }
 
-export interface SocialSecurityConfig {
+interface SocialSecurityConfig {
   selfEmployed: {
     categories: SocialSecurityCategory[];
     defaultCategory: number;
@@ -57,7 +57,7 @@ export interface SocialSecurityConfig {
   };
 }
 
-export interface DocumentTypeParams {
+interface DocumentTypeParams {
   contactCountryCode: string | null;
   contactVatNumber: string | null;
   isService: boolean;
@@ -73,45 +73,45 @@ export interface TaxCodeMapping {
   deductibilityNote?: string;
 }
 
-export interface DocumentTypeSpec {
+interface DocumentTypeSpec {
   code: string;
   label: string;
   nature: "invoice" | "credit_note" | "debit_note" | "receipt";
 }
 
-export interface RequiredContactField {
+interface RequiredContactField {
   key: string;
   label: string;
   validator?: (value: string) => boolean;
 }
 
-export interface LineItemExtensionField {
+interface LineItemExtensionField {
   key: string;
   label: string;
   kind: "string" | "number" | "boolean" | "date";
   required?: boolean;
 }
 
-export interface TaxRegime {
+interface TaxRegime {
   code: string;
   label: string;
   appliesTo: "issuer" | "counterpart" | "both";
 }
 
-export interface NumberingRule {
+interface NumberingRule {
   kind: "series" | "branch" | "prefix";
   label: string;
   pattern?: string;
   required?: boolean;
 }
 
-export interface VatReportInput {
+interface VatReportInput {
   orgId: string;
   periodStart: string;
   periodEnd: string;
 }
 
-export interface VatReportResult {
+interface VatReportResult {
   orgId: string;
   periodStart: string;
   periodEnd: string;
@@ -119,7 +119,7 @@ export interface VatReportResult {
   lines: Array<{ code: string; label: string; amount: number }>;
 }
 
-export interface ReturnDeadline {
+interface ReturnDeadline {
   code: string;
   label: string;
   cadence: "monthly" | "quarterly" | "annual" | "custom";
@@ -133,7 +133,7 @@ export interface AiTool {
   handler: (input: unknown, ctx: { orgId: string }) => Promise<unknown>;
 }
 
-export interface AiKnowledgeSource {
+interface AiKnowledgeSource {
   id: string;
   title: string;
   url?: string;
@@ -239,22 +239,22 @@ export type FindSentResult =
   | { state: "not_found" }
   | { state: "unknown" };
 
-export interface IntegrationStatusResult {
+interface IntegrationStatusResult {
   status: "pending" | "submitted" | "confirmed" | "failed" | "cancelled";
   detail?: string;
 }
 
-export interface IntegrationDashboardModule {
+interface IntegrationDashboardModule {
   slot: "summary" | "alerts" | "actions";
   component: string;
 }
 
-export interface IntegrationSettingsPage {
+interface IntegrationSettingsPage {
   slug: string;
   component: string;
 }
 
-export interface IntegrationInboundSync {
+interface IntegrationInboundSync {
   cadence: "hourly" | "daily" | "weekly" | "manual";
   run: (ctx: { orgId: string }) => Promise<{ fetched: number }>;
 }

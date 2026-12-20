@@ -15,11 +15,11 @@ import { parseCursor } from "./cursor";
 import { describeSyncError, type SyncErrorView } from "./describe-error";
 import { MYDATA_CONNECTOR, type MydataConnector } from "./sync-state";
 
-export type SyncDirection = "received" | "transmitted";
+type SyncDirection = "received" | "transmitted";
 export type SyncPhase = "never" | "running" | "ok" | "error";
 
 /** No run writes for this long: a started run is taken as stopped. */
-export const RUNNING_STALE_MS = 10 * 60 * 1000;
+const RUNNING_STALE_MS = 10 * 60 * 1000;
 
 const DIRECTIONS: {
   direction: SyncDirection;
@@ -46,7 +46,7 @@ const WAITING_KINDS = [
   "issued_missing_pdf",
 ] as const satisfies readonly ExceptionKind[];
 
-export type WaitingKind = (typeof WAITING_KINDS)[number];
+type WaitingKind = (typeof WAITING_KINDS)[number];
 
 const num = z.number().int().min(0).catch(0);
 const countsSchema = z.object({
@@ -69,7 +69,7 @@ const countsSchema = z.object({
 const MARK = /^\d{1,19}$/;
 const MAX_MARKS = 20;
 
-export interface DirectionStatus {
+interface DirectionStatus {
   direction: SyncDirection;
   created: number;
   createdCredit: number;

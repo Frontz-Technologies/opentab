@@ -485,7 +485,7 @@ export type ReceiptExtractedData = {
   lineItems: ExtractedExpenseData["lineItems"];
 };
 
-export type ReceiptSupplierMatch = {
+type ReceiptSupplierMatch = {
   contactId: string;
   displayName: string;
 };

@@ -26,7 +26,7 @@ import { createLogger } from "@/lib/logging";
 
 const log = createLogger("accountant-share-actions");
 
-export type ShareActionError =
+type ShareActionError =
   | "forbidden"
   | "invalid"
   | "notFound"

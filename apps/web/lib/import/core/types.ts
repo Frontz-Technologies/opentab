@@ -66,7 +66,7 @@ export interface ImporterDescriptor<T extends Record<string, unknown>> {
 }
 
 // State held by the React wizard between Map and Preview/Commit.
-export interface WizardState {
+interface WizardState {
   parsed: { headers: string[]; rows: Record<string, string>[] } | null;
   mapping: Record<string, string | null>;
   autoCreateToggles: Record<string, boolean>;

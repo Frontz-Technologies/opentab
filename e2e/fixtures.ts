@@ -32,7 +32,7 @@ function appOrigin(): string {
 // Each test account signs up from its own address. The app only reads the header
 // when TRUSTED_PROXIES lists the connecting address (set in playwright.config.ts
 // and e2e.yml); otherwise all sign-ups share one bucket and get a 429.
-export function testAddress(): string {
+function testAddress(): string {
   return `10.${randomInt(256)}.${randomInt(256)}.${randomInt(1, 255)}`;
 }
 
@@ -63,7 +63,7 @@ export async function signUp(page: Page): Promise<Account> {
  * over by React. The second part matters under a `loading.tsx` or Suspense
  * boundary, which hydrates after the root (see ./hydration).
  */
-export async function waitForHydration(page: Page): Promise<void> {
+async function waitForHydration(page: Page): Promise<void> {
   await expect(page.locator("html[data-hydrated='true']")).toBeAttached();
   await page.waitForFunction(controlsHydrated, undefined, {
     timeout: 20_000,

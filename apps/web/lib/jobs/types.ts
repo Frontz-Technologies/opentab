@@ -20,7 +20,7 @@ export type QueueName = (typeof QUEUE)[keyof typeof QUEUE];
 
 // Payload shape per queue. Add a new entry when adding a new queue;
 // the `enqueue<Q>` helper picks the matching shape via this map.
-export interface JobPayloadMap {
+interface JobPayloadMap {
   [QUEUE.CLEANUP_TEMP_FILES]: { ageHours: number };
   [QUEUE.DELETE_EXPENSE_FILES]: {
     orgId: string;

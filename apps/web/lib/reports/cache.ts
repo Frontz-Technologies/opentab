@@ -6,6 +6,6 @@ export async function getCachedOrCompute<T>(
   return compute();
 }
 
-export async function invalidateReportCache(_orgId: string): Promise<void> {
+async function invalidateReportCache(_orgId: string): Promise<void> {
   // No-op without Redis
 }

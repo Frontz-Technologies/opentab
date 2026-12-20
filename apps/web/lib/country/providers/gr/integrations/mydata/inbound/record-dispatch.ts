@@ -91,7 +91,7 @@ export async function findSourceRow(
  * Raises `cancelled_in_source` on a linked target. Never raised twice for the
  * same source row, open or handled.
  */
-export async function flagCancelled(
+async function flagCancelled(
   orgId: string,
   target: {
     inboundDocumentId: string;

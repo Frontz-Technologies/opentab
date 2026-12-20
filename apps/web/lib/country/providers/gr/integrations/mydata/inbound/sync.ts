@@ -45,7 +45,7 @@ const log = createLogger("mydata-sync");
 /** Why a run started; the same values as the job payload. */
 export type MydataSyncTrigger = "schedule" | "manual" | "continue";
 
-export type MydataSyncStatus =
+type MydataSyncStatus =
   | "completed"
   | "partial"
   | "rate_limited"

@@ -9,7 +9,7 @@ import { db } from "@/lib/db";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** A build that has been `building` longer than this is given up. */
-export const STALE_BUILD_MINUTES = 30;
+const STALE_BUILD_MINUTES = 30;
 
 /**
  * Stale building rows are failed so a lost job cannot block the month. Age uses

@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { formatMoney, type FormatMoneyOptions } from "@/lib/currency";
 import type { InvoiceCredit } from "@/lib/invoicing";
 
-export interface CreditNoteRow {
+interface CreditNoteRow {
   id: string;
   creditNoteNumber: string | null;
   issueDate: string;

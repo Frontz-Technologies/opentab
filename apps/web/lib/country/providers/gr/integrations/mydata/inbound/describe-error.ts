@@ -2,7 +2,7 @@
 // translate. The page never shows raw codes or response text; an unknown code
 // that is a plain identifier is echoed in a details line.
 
-export type SyncErrorGroup =
+type SyncErrorGroup =
   | "auth"
   | "credentialsRemoved"
   | "unreachable"

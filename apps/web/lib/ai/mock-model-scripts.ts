@@ -76,7 +76,7 @@ export const MOCK_SLOW_DELTAS = [
   "golf ",
   "hotel ",
 ];
-export const MOCK_SLOW_TEXT = MOCK_SLOW_DELTAS.join("");
+const MOCK_SLOW_TEXT = MOCK_SLOW_DELTAS.join("");
 
 function finish(unified: "stop" | "tool-calls"): MockChunk {
   return {

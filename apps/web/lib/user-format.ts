@@ -1,7 +1,7 @@
 import { localizeSeparators, type NumberFormat } from "@/lib/validation/money";
 
 /** The date formats a user can pick in the general settings. */
-export type UserDateFormat = "DD/MM/YYYY" | "MM/DD/YYYY" | "YYYY-MM-DD";
+type UserDateFormat = "DD/MM/YYYY" | "MM/DD/YYYY" | "YYYY-MM-DD";
 
 /** What a screen needs to show times and sizes the way the user saved them. */
 export interface UserFormatPrefs {

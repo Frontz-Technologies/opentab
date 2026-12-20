@@ -22,7 +22,7 @@ import { packageStorageKey } from "./storage-key";
 const log = createLogger("accountant-package");
 
 /** How long a built ZIP stays downloadable. */
-export const PACKAGE_RETENTION_DAYS = 30;
+const PACKAGE_RETENTION_DAYS = 30;
 const LOG_EVERY_ENTRIES = 25;
 /** How long a failed build waits for its upload to wind down. */
 const ABORT_WAIT_MS = 10_000;

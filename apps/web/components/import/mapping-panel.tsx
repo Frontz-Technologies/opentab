@@ -19,7 +19,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-export interface MappingField {
+interface MappingField {
   name: string;
   required: boolean;
 }

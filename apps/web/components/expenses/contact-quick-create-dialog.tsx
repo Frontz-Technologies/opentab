@@ -15,7 +15,7 @@ import { Button } from "@/components/ui/button";
 import { isForbidden } from "@/components/forms/is-forbidden";
 import type { SupplierContactOption } from "./supplier-combobox";
 
-export interface ContactQuickCreatePrefill {
+interface ContactQuickCreatePrefill {
   supplierName: string;
   supplierVat: string;
   address?: string;

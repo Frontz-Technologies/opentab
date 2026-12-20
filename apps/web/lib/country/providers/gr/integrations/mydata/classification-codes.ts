@@ -1,9 +1,6 @@
 import type { MyDataClassification, MyDataPaymentMethod } from "./types";
 
-export const MYDATA_INCOME_CLASSIFICATIONS: Record<
-  string,
-  MyDataClassification
-> = {
+const MYDATA_INCOME_CLASSIFICATIONS: Record<string, MyDataClassification> = {
   category1_1: {
     code: "category1_1",
     name: "Έσοδα από πώληση εμπορευμάτων",
@@ -26,7 +23,7 @@ export const MYDATA_INCOME_CLASSIFICATIONS: Record<
   },
 };
 
-export const MYDATA_INCOME_TYPES: Record<string, MyDataClassification> = {
+const MYDATA_INCOME_TYPES: Record<string, MyDataClassification> = {
   E3_561_001: {
     code: "E3_561_001",
     name: "Πωλήσεις αγαθών & υπηρεσιών - Χονδρική",
@@ -54,10 +51,7 @@ export const MYDATA_INCOME_TYPES: Record<string, MyDataClassification> = {
   },
 };
 
-export const MYDATA_EXPENSE_CLASSIFICATIONS: Record<
-  string,
-  MyDataClassification
-> = {
+const MYDATA_EXPENSE_CLASSIFICATIONS: Record<string, MyDataClassification> = {
   category2_1: {
     code: "category2_1",
     name: "Αγορές εμπορευμάτων",
@@ -100,10 +94,7 @@ export const MYDATA_EXPENSE_CLASSIFICATIONS: Record<
   },
 };
 
-export const MYDATA_CLASSIFICATION_MATRIX: Record<
-  string,
-  Record<string, string[]>
-> = {
+const MYDATA_CLASSIFICATION_MATRIX: Record<string, Record<string, string[]>> = {
   "1.1": {
     category1_1: ["E3_561_001"],
     category1_3: ["E3_561_001"],
@@ -123,7 +114,7 @@ export const MYDATA_CLASSIFICATION_MATRIX: Record<
   "11.2": { category1_3: ["E3_561_002"] },
 };
 
-export const MYDATA_PAYMENT_METHODS: Record<number, MyDataPaymentMethod> = {
+const MYDATA_PAYMENT_METHODS: Record<number, MyDataPaymentMethod> = {
   1: {
     code: 1,
     name: "Επαγγελματικός λογαριασμός",

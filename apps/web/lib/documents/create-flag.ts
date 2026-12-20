@@ -32,7 +32,7 @@ export function candidatesOf(decision: {
 }
 
 /** How many candidates a flag keeps: the card prints a few and counts the rest. */
-export const MAX_CANDIDATES = 50;
+const MAX_CANDIDATES = 50;
 
 /**
  * Raises a flag against a source row; returns the existing flag's id when an

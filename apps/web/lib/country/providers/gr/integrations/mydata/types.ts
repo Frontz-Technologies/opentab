@@ -4,13 +4,13 @@ export interface MyDataConfig {
   environment: "production" | "sandbox";
 }
 
-export interface MyDataIssuer {
+interface MyDataIssuer {
   vatNumber: string;
   country: string;
   branch: number;
 }
 
-export interface MyDataAddress {
+interface MyDataAddress {
   postalCode: string;
   city: string;
 }
@@ -24,7 +24,7 @@ export interface MyDataCounterpart {
   address?: MyDataAddress;
 }
 
-export interface MyDataInvoiceHeader {
+interface MyDataInvoiceHeader {
   series: string;
   aa: string;
   issueDate: string;
@@ -32,7 +32,7 @@ export interface MyDataInvoiceHeader {
   currency: string;
 }
 
-export interface MyDataIncomeClassification {
+interface MyDataIncomeClassification {
   classificationType: string;
   classificationCategory: string;
   amount: string;
@@ -48,12 +48,12 @@ export interface MyDataInvoiceDetail {
   incomeClassification?: MyDataIncomeClassification;
 }
 
-export interface MyDataPaymentMethodDetail {
+interface MyDataPaymentMethodDetail {
   type: number;
   amount: string;
 }
 
-export interface MyDataInvoiceSummary {
+interface MyDataInvoiceSummary {
   totalNetValue: string;
   totalVatAmount: string;
   totalWithheldAmount: string;
@@ -109,7 +109,7 @@ export interface MyDataPaymentMethod {
   nameEn: string;
 }
 
-export interface MyDataVatCategory {
+interface MyDataVatCategory {
   rate: number;
   category: number;
   label: string;

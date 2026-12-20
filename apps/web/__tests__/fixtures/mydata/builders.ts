@@ -45,7 +45,7 @@ export function oversizedBuffer(bytes: number): Buffer {
 }
 
 /** Replaces the first occurrence of `target` with a planted marker. */
-export function withPlantedMarker(
+function withPlantedMarker(
   xml: string,
   target: string,
   marker: string,

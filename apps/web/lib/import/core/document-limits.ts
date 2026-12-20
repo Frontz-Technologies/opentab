@@ -5,7 +5,7 @@ type Row = RowResult<Record<string, unknown>>;
 
 // A document is saved in one statement. postgres-js refuses a statement with
 // more than 65534 parameters, which a document of about 4,000 rows reaches.
-export const MAX_DOCUMENT_ROWS = 1000;
+const MAX_DOCUMENT_ROWS = 1000;
 
 const NUMBER_FIELD: Record<string, string> = {
   invoices: "invoiceNumber",

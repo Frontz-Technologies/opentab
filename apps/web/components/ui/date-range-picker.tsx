@@ -14,8 +14,6 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 
-export type { DateRange };
-
 export interface DateRangePickerProps {
   value?: DateRange;
   onChange: (range: DateRange | undefined) => void;

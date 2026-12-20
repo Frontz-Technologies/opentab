@@ -14,7 +14,7 @@ const RATE_BY_CATEGORY: Readonly<Record<number, string>> = {
 };
 
 /** Category 8: records without VAT (payroll, amortisations); not a sale or purchase. */
-export const VAT_CATEGORY_NO_VAT_RECORD = 8;
+const VAT_CATEGORY_NO_VAT_RECORD = 8;
 
 /**
  * Rate for a category, or null for category 8 and for codes this version does
