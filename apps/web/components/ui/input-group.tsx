@@ -148,4 +148,11 @@ function InputGroupTextarea({
   );
 }
 
-export { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput };
+export {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupText,
+  InputGroupInput,
+  InputGroupTextarea,
+};

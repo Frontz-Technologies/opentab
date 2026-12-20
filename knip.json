@@ -15,7 +15,8 @@
       "ignoreDependencies": ["shadcn", "postcss-load-config"],
       "ignoreBinaries": ["age", "pg_dump"],
       "ignoreIssues": {
-        "lib/entities/*.ts": ["duplicates"]
+        "lib/entities/*.ts": ["duplicates"],
+        "components/ui/**": ["exports", "types"]
       }
     },
     "packages/db": {

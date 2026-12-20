@@ -13,9 +13,6 @@ const RATE_BY_CATEGORY: Readonly<Record<number, string>> = {
   10: "4.00", // article 31, law 5057/2023
 };
 
-/** Category 8: records without VAT (payroll, amortisations); not a sale or purchase. */
-const VAT_CATEGORY_NO_VAT_RECORD = 8;
-
 /**
  * Rate for a category, or null for category 8 and for codes this version does
  * not know. Callers treat null as 0 percent and keep the code in the text.

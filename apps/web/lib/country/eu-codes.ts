@@ -30,7 +30,3 @@ export const EU_COUNTRY_CODES = new Set<string>([
 
 // VIES prefixes diverge from ISO 3166-1 alpha-2: VIES uses EL where ISO is GR.
 export const VIES_TO_ISO_PREFIX = new Map<string, string>([["EL", "GR"]]);
-
-function isEuCountry(code: string): boolean {
-  return EU_COUNTRY_CODES.has(code);
-}

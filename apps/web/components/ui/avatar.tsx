@@ -99,4 +99,11 @@ function AvatarGroupCount({
   );
 }
 
-export { Avatar, AvatarFallback };
+export {
+  Avatar,
+  AvatarImage,
+  AvatarFallback,
+  AvatarGroup,
+  AvatarGroupCount,
+  AvatarBadge,
+};

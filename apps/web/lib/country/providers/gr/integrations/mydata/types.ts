@@ -109,12 +109,6 @@ export interface MyDataPaymentMethod {
   nameEn: string;
 }
 
-interface MyDataVatCategory {
-  rate: number;
-  category: number;
-  label: string;
-}
-
 export interface DocumentTypeParams {
   contactCountryCode: string | null;
   contactVatNumber: string | null;

@@ -64,13 +64,3 @@ export interface ImporterDescriptor<T extends Record<string, unknown>> {
   // Returns a stable hash key tuple. Engine SHA-256s the joined string.
   idempotencyKeyParts(row: T, orgId: string): string[];
 }
-
-// State held by the React wizard between Map and Preview/Commit.
-interface WizardState {
-  parsed: { headers: string[]; rows: Record<string, string>[] } | null;
-  mapping: Record<string, string | null>;
-  autoCreateToggles: Record<string, boolean>;
-  validatedRows: RowResult<Record<string, unknown>>[];
-  skippedByUser: Set<number>; // rowNumber set
-  result: ImportRunResult | null;
-}
