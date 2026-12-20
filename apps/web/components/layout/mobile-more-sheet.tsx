@@ -11,18 +11,11 @@ import {
   FolderArchive,
   MoreHorizontal,
   Package,
-  RefreshCw,
   Settings,
   Undo2,
   type LucideIcon,
 } from "lucide-react";
 import { Sheet, SheetTrigger, SheetContent } from "@/components/ui/sheet";
-
-interface IntegrationNavEntry {
-  kind: string;
-  label: string;
-  slug: string;
-}
 
 type MoreItem =
   | { icon: LucideIcon; labelKey: string; href: string }
@@ -38,25 +31,12 @@ const baseItems: MoreItem[] = [
   { icon: Settings, labelKey: "settings", href: "/settings" },
 ];
 
-interface MobileMoreSheetProps {
-  integrationNav?: IntegrationNavEntry[];
-}
-
-export function MobileMoreSheet({ integrationNav }: MobileMoreSheetProps) {
+export function MobileMoreSheet() {
   const pathname = usePathname();
   const t = useTranslations("nav");
   const [open, setOpen] = useState(false);
 
-  const items: MoreItem[] = [...baseItems];
-  if (integrationNav) {
-    for (const entry of integrationNav) {
-      items.push({
-        icon: RefreshCw,
-        literalLabel: entry.label,
-        href: `/integrations/${entry.slug}`,
-      });
-    }
-  }
+  const items = baseItems;
 
   const isActive = items.some(
     (item) => pathname === item.href || pathname.startsWith(item.href + "/"),
