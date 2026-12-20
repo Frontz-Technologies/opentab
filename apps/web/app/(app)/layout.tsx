@@ -13,7 +13,6 @@ import { DemoBanner } from "@/components/demo/demo-banner";
 import { NumberFormatProvider } from "@/components/providers/number-format-provider";
 import { db } from "@/lib/db";
 import { getSession } from "@/lib/session";
-import { getCountryProvider } from "@/lib/country";
 import { isFeatureEnabled } from "@/lib/ai";
 
 export default async function AppLayout({
@@ -40,15 +39,6 @@ export default async function AppLayout({
     console.warn("[AppLayout] numberFormat lookup failed, using eu", err);
   }
 
-  const provider = getCountryProvider(session.org.countryCode);
-  const integrationNav = provider.integrations
-    .filter((i) => i.dashboardModule)
-    .map((i) => ({
-      kind: i.kind,
-      label: i.label,
-      slug: i.settingsPage?.slug ?? i.kind,
-    }));
-
   return (
     <NumberFormatProvider value={numberFormat}>
       <TooltipProvider>
@@ -61,10 +51,7 @@ export default async function AppLayout({
             } as React.CSSProperties
           }
         >
-          <AppSidebar
-            orgName={session.org.name}
-            integrationNav={integrationNav}
-          />
+          <AppSidebar orgName={session.org.name} />
           <SidebarInset
             className={
               // Bottom padding clears the mobile nav, plus the AI button when
@@ -79,7 +66,7 @@ export default async function AppLayout({
           </SidebarInset>
           <AiChatButton />
           <AiChatPanel />
-          <MobileNav integrationNav={integrationNav} />
+          <MobileNav />
           <Toaster richColors position="top-right" />
         </SidebarProvider>
       </TooltipProvider>

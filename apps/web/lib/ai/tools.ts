@@ -1,9 +1,7 @@
 import type { SessionContext } from "@/lib/session";
 import { createCreateDraftInvoiceTool } from "@/lib/ai/tools/create-draft-invoice";
 import { createCreateDraftExpenseTool } from "@/lib/ai/tools/create-draft-expense";
-import { getCountryProvider } from "@/lib/country";
 import { can } from "@/lib/permissions";
-import type { AiTool } from "@/lib/country/types";
 import {
   catalogueTools,
   toAiSdkTools,
@@ -15,17 +13,8 @@ type CreateToolsOptions = {
   countryCode?: string | null;
 };
 
-function wrapCountryTool(tool: AiTool, orgId: string) {
-  return {
-    description: tool.description,
-    inputSchema: tool.inputSchema,
-    execute: async (input: unknown) => tool.handler(input, { orgId }),
-  };
-}
-
 /**
- * Chat tools: read-only catalogue, draft tools for roles that may write, and
- * country tools. The catalogue comes last so nothing can shadow its names.
+ * Chat tools: read-only catalogue, and draft tools for roles that may write. The catalogue comes last so nothing can shadow its names.
  */
 export function createTools(ctx: ToolContext, options: CreateToolsOptions) {
   const orgId = ctx.orgId;
@@ -35,20 +24,8 @@ export function createTools(ctx: ToolContext, options: CreateToolsOptions) {
   };
   const writeTools = can(options.role, "books.write") ? drafts : {};
 
-  const provider = getCountryProvider(options.countryCode ?? null);
-  const countryTools: Record<string, unknown> = {};
-  for (const tool of provider.aiTools ?? []) {
-    countryTools[tool.name] = wrapCountryTool(tool, orgId);
-  }
-  for (const integration of provider.integrations) {
-    for (const tool of integration.aiTools ?? []) {
-      countryTools[tool.name] = wrapCountryTool(tool, orgId);
-    }
-  }
-
   return {
     ...writeTools,
-    ...countryTools,
     ...toAiSdkTools(catalogueTools, ctx),
   } as typeof drafts;
 }

@@ -42,19 +42,6 @@ describe("AI tools", () => {
     expect(names).not.toContain("getOutstandingInvoices");
   });
 
-  it("keeps catalogue names out of reach of country tools", async () => {
-    const { getCountryProvider } = await import("@/lib/country");
-    const catalogueNames = new Set(catalogueTools.map((t) => t.name));
-    for (const code of ["GR", null]) {
-      const provider = getCountryProvider(code);
-      const names = [
-        ...(provider.aiTools ?? []),
-        ...provider.integrations.flatMap((i) => i.aiTools ?? []),
-      ].map((t) => t.name);
-      expect(names.filter((n) => catalogueNames.has(n))).toEqual([]);
-    }
-  });
-
   it("exposes write tools only for non-accountant roles", async () => {
     const { createTools } = await import("@/lib/ai/tools");
 

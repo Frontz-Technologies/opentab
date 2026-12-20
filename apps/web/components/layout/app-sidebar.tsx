@@ -11,7 +11,6 @@ import {
   LayoutDashboard,
   Package,
   ReceiptText,
-  RefreshCw,
   Settings,
   Wallet,
   Undo2,
@@ -33,15 +32,8 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@/components/ui/sidebar";
-interface IntegrationNavEntry {
-  kind: string;
-  label: string;
-  slug: string;
-}
-
 interface AppSidebarProps {
   orgName: string;
-  integrationNav?: IntegrationNavEntry[];
 }
 
 interface NavItem {
@@ -93,23 +85,11 @@ const navGroups: NavGroup[] = [
   },
 ];
 
-export function AppSidebar({ orgName, integrationNav }: AppSidebarProps) {
+export function AppSidebar({ orgName }: AppSidebarProps) {
   const pathname = usePathname();
   const t = useTranslations("nav");
   const { state, toggleSidebar } = useSidebar();
   const isCollapsed = state === "collapsed";
-
-  const groups: NavGroup[] = [...navGroups];
-  if (integrationNav && integrationNav.length > 0) {
-    groups.push({
-      labelKey: "integrations",
-      items: integrationNav.map((entry) => ({
-        icon: RefreshCw,
-        label: entry.label,
-        href: `/integrations/${entry.slug}`,
-      })),
-    });
-  }
 
   return (
     <Sidebar
@@ -138,7 +118,7 @@ export function AppSidebar({ orgName, integrationNav }: AppSidebarProps) {
       </SidebarHeader>
 
       <SidebarContent className="px-2">
-        {groups.map((group, groupIdx) => {
+        {navGroups.map((group, groupIdx) => {
           const groupLabel = group.labelKey
             ? t(group.labelKey)
             : group.literalLabel;
