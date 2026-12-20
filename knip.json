@@ -16,6 +16,7 @@
       "ignoreBinaries": ["age", "pg_dump"],
       "ignoreIssues": {
         "lib/entities/*.ts": ["duplicates"],
+        "eslint-rules/no-shared-db-import.cjs": ["exports"],
         "components/ui/**": ["exports", "types"]
       }
     },

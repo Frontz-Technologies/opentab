@@ -35,8 +35,18 @@ export type ExecutionContext = {
 /** What a handler receives: `db` is the command's transaction. */
 export type HandlerContext = ExecutionContext & {
   dryRun: boolean;
-  /** Runs after commit, in order; not on a dry run. */
-  afterCommit(fn: () => unknown): void;
+  /**
+   * Runs after commit, in order; not on a dry run. A hook runs with no open
+   * transaction, so it may call out (mail, queue). Its database work goes
+   * through the bound `inOrg`, which opens a tenant transaction for that
+   * organisation and nothing else.
+   */
+  afterCommit(fn: (scope: HookScope) => unknown): void;
+};
+
+/** What an after-commit hook gets: tenant transactions for its own DB work. */
+export type HookScope = {
+  inOrg<T>(fn: (db: Db) => Promise<T>): Promise<T>;
 };
 
 function validZone(zone: string | null | undefined): string {

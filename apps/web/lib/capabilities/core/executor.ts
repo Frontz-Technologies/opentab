@@ -1,10 +1,19 @@
-import { TransactionRollbackError } from "drizzle-orm";
+import { sql, TransactionRollbackError } from "drizzle-orm";
+import type { Db } from "@opentab/db";
 import { revalidatePath } from "next/cache";
-import { commandScope } from "@/lib/db-scope";
 import { createLogger } from "@/lib/logging";
 import { can } from "@/lib/permissions";
+import {
+  commandScope,
+  currentTenant,
+  inOrg,
+  markNestedFailure,
+  runInTenant,
+  TenantScopeAbortedError,
+  type ActiveTenant,
+} from "@/lib/tenancy";
 import type { Capability } from "./define";
-import type { ExecutionContext, HandlerContext } from "./context";
+import type { ExecutionContext, HandlerContext, HookScope } from "./context";
 import {
   CapabilityError,
   issuesFromZod,
@@ -91,6 +100,16 @@ function errorResult(
   if (e instanceof CapabilityError) {
     return fail(cleanNextActions(registry, toErrorDto(e), ctx.channel), where);
   }
+  if (e instanceof TenantScopeAbortedError) {
+    return fail(
+      { code: "internal", message: `${def.name} could not be completed.` },
+      where,
+      {
+        reason: "nested_query_failed",
+        detail: { nested: e.capability, sqlState: e.sqlState },
+      },
+    );
+  }
   // Database errors carry SQL and the org id, and the model reads this
   // text: the result is generic, the log has the name, and outside
   // production the message, so a guard violation is findable.
@@ -117,6 +136,14 @@ function invalidOutput(def: Capability) {
     `${def.name} produced an invalid result.`,
   );
 }
+
+/** What the scoped part of one run leaves for after the commit. */
+type Pending = {
+  hooks: ((scope: HookScope) => unknown)[];
+  planned?: { value: unknown };
+  /** Input and output of a committed command, for `def.revalidate`. */
+  committed?: { input: unknown; output: unknown };
+};
 
 async function runQuery(
   registry: Registry,
@@ -148,16 +175,24 @@ async function runQuery(
     }
     return { ok: true, data: checked.data };
   } catch (e) {
+    // A nested query fails the command; keep its own SQLSTATE for the log.
+    const tenant = currentTenant();
+    const state = sqlStateOf(e);
+    if (tenant?.within && state) markNestedFailure(tenant, def.name, state);
     return errorResult(registry, e, def, ctx);
   }
 }
 
+/**
+ * Runs the handler on `ctx.db`, which is already the command's transaction.
+ * Throws on failure so the transaction rolls back.
+ */
 async function runCommand(
-  registry: Registry,
   def: Capability,
   input: unknown,
   ctx: ExecutionContext,
   dryRun: boolean,
+  pending: Pending,
 ): Promise<CapabilityResult<unknown>> {
   if (dryRun && def.dryRun === false) {
     return fail(
@@ -168,45 +203,88 @@ async function runCommand(
       { def, ctx },
     );
   }
-  const hooks: (() => unknown)[] = [];
-  let planned = undefined as { value: unknown } | undefined;
-  let output: unknown;
-  try {
-    // The scope covers the handler, not the call that opens the transaction.
-    output = await ctx.db.transaction(async (tx) => {
-      const hctx: HandlerContext = {
-        ...ctx,
-        db: tx,
-        dryRun,
-        afterCommit: (fn) => void hooks.push(fn),
-      };
-      const checked = def.output.safeParse(
-        await commandScope.run({ capability: def.name }, () =>
-          def.handler(hctx, input),
-        ),
-      );
-      if (!checked.success) throw invalidOutput(def);
-      if (dryRun) {
-        planned = { value: checked.data };
-        tx.rollback();
-      }
-      return checked.data;
-    });
-  } catch (e) {
-    if (planned && e instanceof TransactionRollbackError) {
-      return { ok: true, data: planned.value, dryRun: true };
-    }
-    return errorResult(registry, e, def, ctx);
+  const hctx: HandlerContext = {
+    ...ctx,
+    dryRun,
+    afterCommit: (fn) => void pending.hooks.push(fn),
+  };
+  // The scope covers the handler, not the checks around it.
+  const checked = def.output.safeParse(
+    await commandScope.run({ capability: def.name }, () =>
+      def.handler(hctx, input),
+    ),
+  );
+  if (!checked.success) throw invalidOutput(def);
+  if (dryRun) {
+    pending.planned = { value: checked.data };
+    throw new TransactionRollbackError();
   }
+  return { ok: true, data: checked.data };
+}
 
-  let hookError: CapabilityErrorDto | undefined;
+/** The availability check, the input check and the handler, on `ctx.db`. */
+async function runScoped(
+  registry: Registry,
+  def: Capability,
+  rawInput: unknown,
+  ctx: ExecutionContext,
+  dryRun: boolean,
+  pending: Pending,
+): Promise<CapabilityResult<unknown>> {
+  const where = { def, ctx };
+  if (def.isAvailable && !(await def.isAvailable(ctx))) {
+    return fail(
+      {
+        code: "unavailable",
+        message: `${def.name} is not available right now.`,
+      },
+      where,
+    );
+  }
+  const parsed = def.input.safeParse(rawInput ?? {});
+  if (!parsed.success) {
+    return fail(
+      {
+        code: "invalid_input",
+        message: `Invalid input for ${def.name}.`,
+        issues: issuesFromZod(parsed.error),
+      },
+      where,
+    );
+  }
+  if (def.effect === "read") {
+    return runQuery(registry, def, parsed.data, ctx);
+  }
+  const result = await runCommand(def, parsed.data, ctx, dryRun, pending);
+  if (result.ok) {
+    pending.committed = { input: parsed.data, output: result.data };
+  }
+  return result;
+}
+
+/**
+ * After the commit: each hook runs with no transaction open, and gets an
+ * `inOrg` bound to the caller's organisation for its own database work. A hook
+ * may fail the result with a CapabilityError; any other failure is logged only.
+ */
+async function runHooks(
+  registry: Registry,
+  def: Capability,
+  ctx: ExecutionContext,
+  hooks: Pending["hooks"],
+): Promise<CapabilityErrorDto | undefined> {
+  const scope: HookScope = {
+    inOrg: (fn) =>
+      inOrg({ orgId: ctx.principal.orgId, userId: ctx.principal.userId }, fn, {
+        base: ctx.db,
+      }),
+  };
   for (const hook of hooks) {
     try {
-      await hook();
+      await hook(scope);
     } catch (e) {
       if (e instanceof CapabilityError) {
-        hookError = cleanNextActions(registry, toErrorDto(e), ctx.channel);
-        break;
+        return cleanNextActions(registry, toErrorDto(e), ctx.channel);
       }
       log.error("after-commit hook failed", {
         errorCode: "capability.after_commit_failed",
@@ -215,20 +293,123 @@ async function runCommand(
       });
     }
   }
-  // The command committed, so screens refresh even when a hook failed.
-  if (ctx.channel !== "job") {
+  return undefined;
+}
+
+let savepointCounter = 0;
+
+/** The SQLSTATE of a database error (wrapped by drizzle or bare), if any. */
+function sqlStateOf(e: unknown): string | undefined {
+  const err = e as { code?: unknown; cause?: { code?: unknown } };
+  const code = err?.cause?.code ?? err?.code;
+  return typeof code === "string" && /^[0-9A-Z]{5}$/.test(code)
+    ? code
+    : undefined;
+}
+
+/**
+ * Runs a nested query in a read-only savepoint (a write fails with SQLSTATE
+ * 25006). The savepoint is always rolled back, then released: a read has no
+ * effects to keep, and the command gets read-write back.
+ *
+ * Contract: a nested query that hit an SQL error fails the whole command, even
+ * when the query or its caller swallowed the error. The error is seen either
+ * as a throw, or by a `select 1` probe that fails with 25P02 (the savepoint is
+ * aborted). The scope is then marked and `inOrg` rolls everything back.
+ */
+async function inSavepoint(
+  tenant: ActiveTenant,
+  capability: string,
+  run: (db: Db) => Promise<CapabilityResult<unknown>>,
+): Promise<CapabilityResult<unknown>> {
+  const parent = tenant.db;
+  const name = `opentab_sp_${++savepointCounter}`;
+  const mark = (sqlState: string) =>
+    markNestedFailure(tenant, capability, sqlState);
+  await parent.execute(sql.raw(`savepoint ${name}`));
+  try {
+    await parent.execute(sql`set transaction read only`);
+    const result = await run(parent);
     try {
-      for (const path of def.revalidate?.(input, output) ?? []) {
-        revalidatePath(path);
-      }
-    } catch {
-      log.warn("revalidate failed", {
-        errorCode: "capability.revalidate_failed",
-        capability: def.name,
-      });
+      await parent.execute(sql`select 1`);
+    } catch (e) {
+      mark(sqlStateOf(e) ?? "25P02");
     }
+    return result;
+  } catch (e) {
+    const state = sqlStateOf(e);
+    if (state) mark(state);
+    throw e;
+  } finally {
+    await parent.execute(sql.raw(`rollback to savepoint ${name}`));
+    await parent.execute(sql.raw(`release savepoint ${name}`));
   }
-  return hookError ? fail(hookError, { def, ctx }) : { ok: true, data: output };
+}
+
+/**
+ * One tenant transaction per top-level call. A query called inside a running
+ * scope (a command's handler or a hook) runs on that transaction instead.
+ */
+function inTenantScope(
+  registry: Registry,
+  def: Capability,
+  rawInput: unknown,
+  ctx: ExecutionContext,
+  dryRun: boolean,
+  pending: Pending,
+): Promise<CapabilityResult<unknown>> {
+  const open = currentTenant();
+  if (open) {
+    if (open.orgId !== ctx.principal.orgId) {
+      throw new Error("capability called for another organisation");
+    }
+    if (open.userId !== (ctx.principal.userId ?? null)) {
+      return Promise.resolve(
+        fail(
+          {
+            code: "internal",
+            message: `${def.name} could not be completed.`,
+          },
+          { def, ctx },
+          { reason: "tenant_user_mismatch" },
+        ),
+      );
+    }
+    const nest = () =>
+      inSavepoint(open, def.name, (db) =>
+        runScoped(registry, def, rawInput, { ...ctx, db }, dryRun, pending),
+      );
+    // One nested query at a time per level: Promise.all cannot interleave
+    // savepoints. A query started inside a nested query gets its own line.
+    const turn = open.line.tail.then(() =>
+      runInTenant(
+        { ...open, line: { tail: Promise.resolve() }, within: def.name },
+        nest,
+      ),
+    );
+    open.line.tail = turn.catch(() => undefined);
+    return turn;
+  }
+  return inOrg(
+    { orgId: ctx.principal.orgId, userId: ctx.principal.userId },
+    (db) => runScoped(registry, def, rawInput, { ...ctx, db }, dryRun, pending),
+    { base: ctx.db, readOnly: def.effect === "read" },
+  );
+}
+
+/** After the commit: a failing `revalidate` is logged and never fails the call. */
+function refreshScreens(def: Capability, pending: Pending) {
+  try {
+    const { input, output } = pending.committed ?? {};
+    for (const path of def.revalidate?.(input, output) ?? []) {
+      revalidatePath(path);
+    }
+  } catch {
+    log.warn("revalidate failed", {
+      errorCode: "capability.revalidate_failed",
+      capability: def.name,
+    });
+  }
 }
 
 /** Builds `execute` over one registry; the app binds it to the real one. */
@@ -260,8 +441,9 @@ export function createExecutor(registry: Registry) {
       );
     }
     // Commands compose through lib functions inside one handler: a nested
-    // command would escape the outer transaction, dry run and hooks.
-    if (def.effect !== "read" && commandScope.getStore()) {
+    // command (also from an after-commit hook) would escape the outer
+    // transaction, dry run and hooks.
+    if (def.effect !== "read" && (commandScope.getStore() || currentTenant())) {
       return fail(
         {
           code: "internal",
@@ -275,38 +457,30 @@ export function createExecutor(registry: Registry) {
     if (def.risk === "R3" && isOutside(ctx.channel)) return forbidden(where);
     // Permission before parsing, so a refused role learns nothing about input.
     if (!can(ctx.principal.role, def.permission)) return forbidden(where);
+
+    const dryRun = opts?.dryRun === true;
+    const pending: Pending = { hooks: [] };
+    let result: CapabilityResult<unknown>;
     try {
-      if (def.isAvailable && !(await def.isAvailable(ctx))) {
-        return fail(
-          {
-            code: "unavailable",
-            message: `${def.name} is not available right now.`,
-          },
-          where,
-        );
-      }
-      const parsed = def.input.safeParse(rawInput ?? {});
-      if (!parsed.success) {
-        return fail(
-          {
-            code: "invalid_input",
-            message: `Invalid input for ${def.name}.`,
-            issues: issuesFromZod(parsed.error),
-          },
-          where,
-        );
-      }
-      return def.effect === "read"
-        ? await runQuery(registry, def, parsed.data, ctx)
-        : await runCommand(
-            registry,
-            def,
-            parsed.data,
-            ctx,
-            opts?.dryRun === true,
-          );
+      result = await inTenantScope(
+        registry,
+        def,
+        rawInput,
+        ctx,
+        dryRun,
+        pending,
+      );
     } catch (e) {
+      if (pending.planned && e instanceof TransactionRollbackError) {
+        return { ok: true, data: pending.planned.value, dryRun: true };
+      }
       return errorResult(registry, e, def, ctx);
     }
+    if (!result.ok || def.effect === "read") return result;
+
+    const hookError = await runHooks(registry, def, ctx, pending.hooks);
+    // The command committed, so screens refresh even when a hook failed.
+    if (ctx.channel !== "job") refreshScreens(def, pending);
+    return hookError ? fail(hookError, where) : { ok: true, data: result.data };
   };
 }

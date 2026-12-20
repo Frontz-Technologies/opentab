@@ -201,10 +201,22 @@ jobs:
         run: pnpm e2e:typecheck
 
       - name: Run tests with coverage
-        run: pnpm test -- --coverage
+        # *.pg.test.ts run in the next step, against a real Postgres.
+        run: pnpm test -- --coverage --exclude "**/*.pg.test.ts"
         env:
           DATABASE_URL: postgresql://opentab:test@localhost:5432/opentab_test
           REDIS_URL: redis://localhost:6379
+
+      - name: Real Postgres tests
+        # PGlite has one connection, so tests of pooled connections need the
+        # service container. Files named *.pg.test.ts skip themselves unless
+        # TENANCY_PG=1, and fail when CI is set without it.
+        run: |
+          pnpm db:migrate
+          pnpm --filter @opentab/web exec vitest run pg.test
+        env:
+          DATABASE_URL: postgresql://opentab:test@localhost:5432/opentab_test
+          TENANCY_PG: "1"
 
       - name: Build
         run: pnpm build
