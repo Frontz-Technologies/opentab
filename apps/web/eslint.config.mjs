@@ -1,7 +1,7 @@
 import { createRequire } from "module";
 
 const require = createRequire(import.meta.url);
-const legacySharedDbImporters = require("./eslint-rules/legacy-shared-db-importers.json");
+const noSharedDbImport = require("./eslint-rules/no-shared-db-import.cjs");
 const nextConfig = require("eslint-config-next");
 const noUnscopedOrgQuery = require("./eslint-rules/no-unscoped-org-query.cjs");
 const boundaries = require("eslint-plugin-boundaries");
@@ -207,27 +207,14 @@ const eslintConfig = [
     },
   },
   // The shared connection is being retired: new code takes a tenant `db`
-  // (lib/tenancy). Shrink-only list of the files that still import it: remove
-  // a file when it stops importing the shared db; never add one.
+  // (lib/tenancy). The rule's shrink-only list names the files that still
+  // import it (eslint-rules/legacy-shared-db-importers.json).
   {
     files: ["**/*.{ts,tsx}"],
-    ignores: [
-      "lib/tenancy/**",
-      "__tests__/**",
-      "e2e/**",
-      ...legacySharedDbImporters.map((f) => f.replace(/[()[\]]/g, "\\$&")),
-    ],
-    rules: {
-      "no-restricted-syntax": [
-        "error",
-        {
-          selector:
-            "ImportDeclaration[source.value=/^(@\\/lib|\\.{1,2})\\/db$/]",
-          message:
-            "Do not import the shared db: take a `db: Db` parameter or use inOrg from @/lib/tenancy.",
-        },
-      ],
+    plugins: {
+      "opentab-db": { rules: { "no-shared-db-import": noSharedDbImport } },
     },
+    rules: { "opentab-db/no-shared-db-import": "error" },
   },
   // Widgets show what the tool catalogue returns; they never compute a figure
   // from report queries themselves.
