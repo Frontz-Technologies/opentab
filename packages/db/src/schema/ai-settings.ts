@@ -8,6 +8,7 @@ import {
   varchar,
 } from "drizzle-orm/pg-core";
 import { organisations } from "./organisations";
+import { orgIsolation } from "./tenancy";
 
 export const aiSettings = pgTable(
   "ai_settings",
@@ -29,7 +30,10 @@ export const aiSettings = pgTable(
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },
-  (table) => [uniqueIndex("ai_settings_org_id_idx").on(table.orgId)],
+  (table) => [
+    uniqueIndex("ai_settings_org_id_idx").on(table.orgId),
+    orgIsolation(table.orgId),
+  ],
 );
 
 export type AiSettings = typeof aiSettings.$inferSelect;

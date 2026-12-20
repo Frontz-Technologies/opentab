@@ -13,6 +13,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { organisations } from "./organisations";
 import { contacts } from "./contacts";
+import { orgIsolation } from "./tenancy";
 
 export const QUOTE_STATUS = {
   DRAFT: 1,
@@ -66,6 +67,7 @@ export const quotes = pgTable(
     index("quote_org_id_idx").on(table.orgId),
     index("quote_org_status_idx").on(table.orgId, table.status),
     uniqueIndex("quote_org_number_idx").on(table.orgId, table.quoteNumber),
+    orgIsolation(table.orgId),
   ],
 );
 

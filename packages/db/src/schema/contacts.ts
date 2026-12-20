@@ -12,6 +12,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { organisations } from "./organisations";
+import { orgIsolation } from "./tenancy";
 
 export const contactTypeEnum = pgEnum("contact_type", [
   "client",
@@ -69,6 +70,7 @@ export const contacts = pgTable(
     uniqueIndex("contact_import_idempotency_idx")
       .on(table.orgId, table.importIdempotencyKey)
       .where(sql`${table.importIdempotencyKey} IS NOT NULL`),
+    orgIsolation(table.orgId),
   ],
 );
 

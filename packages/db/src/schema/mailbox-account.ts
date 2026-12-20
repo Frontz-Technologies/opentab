@@ -9,6 +9,7 @@ import {
   varchar,
 } from "drizzle-orm/pg-core";
 import { organisations } from "./organisations";
+import { orgIsolation } from "./tenancy";
 
 export const MAILBOX_SECURITY = {
   TLS: "tls",
@@ -35,7 +36,10 @@ export const mailboxAccounts = pgTable(
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },
-  (table) => [uniqueIndex("mailbox_account_org_idx").on(table.orgId)],
+  (table) => [
+    uniqueIndex("mailbox_account_org_idx").on(table.orgId),
+    orgIsolation(table.orgId),
+  ],
 );
 
 export type MailboxAccount = typeof mailboxAccounts.$inferSelect;

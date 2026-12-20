@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
+import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import * as schema from "./schema/index";
@@ -40,4 +41,16 @@ export async function createTestDb(): Promise<{
       await pglite.close();
     },
   };
+}
+
+export type TestRole = "opentab_app" | "opentab_system";
+
+// Tests connect as the superuser, which skips row-level security. Switch to a
+// runtime role to see what that role sees; one statement per call.
+export async function asRole(db: TestDatabase, role: TestRole): Promise<void> {
+  await db.execute(sql`set role ${sql.identifier(role)}`);
+}
+
+export async function resetRole(db: TestDatabase): Promise<void> {
+  await db.execute(sql`reset role`);
 }

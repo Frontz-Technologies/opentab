@@ -9,6 +9,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { organisations } from "./organisations";
+import { orgIsolation } from "./tenancy";
 
 /**
  * Work to queue after a database change commits. Row id is the queue job id, so
@@ -41,6 +42,7 @@ export const jobOutbox = pgTable(
       .on(table.nextAttemptAt)
       .where(sql`${table.failedAt} IS NULL`),
     index("job_outbox_org_idx").on(table.orgId),
+    orgIsolation(table.orgId),
   ],
 );
 
