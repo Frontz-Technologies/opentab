@@ -20,6 +20,8 @@ export interface HostDeps {
       maxBytes?: number;
       timeoutMs?: number;
       allowListedHosts: true;
+      /** Checked on the first URL and on every redirect hop. */
+      hostAllowed(url: URL): boolean;
     },
   ): Promise<HostFetchResponse>;
   /** Operator's OUTBOUND_ALLOWED_HOSTS as `host:port` keys. */
@@ -54,6 +56,11 @@ export function createCountryHost(
     ),
   );
 
+  // Also handed to the fetch, which applies it to every redirect hop.
+  const hostAllowed = (url: URL): boolean =>
+    (url.protocol === "https:" && declaredHosts.has(url.hostname)) ||
+    deps.operatorHosts().has(`${url.hostname}:${urlPort(url)}`);
+
   return {
     async fetch(rawUrl, init) {
       let url: URL;
@@ -62,14 +69,13 @@ export function createCountryHost(
       } catch {
         throw new HostError("host_not_allowed");
       }
-      const operatorListed = deps
-        .operatorHosts()
-        .has(`${url.hostname}:${urlPort(url)}`);
-      const declared =
-        url.protocol === "https:" && declaredHosts.has(url.hostname);
-      if (!declared && !operatorListed) throw new HostError("host_not_allowed");
+      if (!hostAllowed(url)) throw new HostError("host_not_allowed");
       try {
-        return await deps.fetch(url.href, { ...init, allowListedHosts: true });
+        return await deps.fetch(url.href, {
+          ...init,
+          allowListedHosts: true,
+          hostAllowed,
+        });
       } catch {
         // The cause can hold the URL or a header; the package gets a code.
         throw new HostError("fetch_failed");

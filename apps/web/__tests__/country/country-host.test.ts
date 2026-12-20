@@ -49,10 +49,10 @@ describe("createCountryHost fetch", () => {
       method: "GET",
     });
 
-    expect(deps.fetch).toHaveBeenCalledWith("https://sync.zz.example/a", {
-      method: "GET",
-      allowListedHosts: true,
-    });
+    expect(deps.fetch).toHaveBeenCalledWith(
+      "https://sync.zz.example/a",
+      expect.objectContaining({ method: "GET", allowListedHosts: true }),
+    );
     expect(res.body.toString()).toBe("ok");
   });
 
@@ -68,6 +68,17 @@ describe("createCountryHost fetch", () => {
       code: "host_not_allowed",
     });
     expect(deps.fetch).not.toHaveBeenCalled();
+  });
+
+  it("hands the fetch a gate that also refuses redirect targets", async () => {
+    const deps = makeDeps({ operatorHosts: () => new Set(["localhost:9000"]) });
+    await createCountryHost(provider, deps).fetch("https://sync.zz.example/a");
+
+    const init = vi.mocked(deps.fetch).mock.calls[0][1];
+    expect(init.hostAllowed(new URL("https://sync.zz.example/b"))).toBe(true);
+    expect(init.hostAllowed(new URL("http://sync.zz.example/b"))).toBe(false);
+    expect(init.hostAllowed(new URL("https://evil.example/b"))).toBe(false);
+    expect(init.hostAllowed(new URL("http://localhost:9000/b"))).toBe(true);
   });
 
   it("allows an operator-listed host", async () => {
