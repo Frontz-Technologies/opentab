@@ -69,8 +69,8 @@ export const auth = betterAuth({
       trustedProxies,
     },
   },
-  // Shared across instances. When Redis is down credential paths are refused
-  // (429) and other paths are allowed. Sign-out is never limited.
+  // Shared across instances. When Redis is down every path is refused
+  // (429) except session reads. Sign-out is never limited.
   rateLimit: {
     customStorage: createAuthRateLimitStorage(),
     customRules: { "/sign-out": false },

@@ -100,6 +100,14 @@ describe("auth paths with the rate limit store down", () => {
     expect(res.status).toBe(429);
   });
 
+  it.each(["/oauth2/token", "/new-plugin/x"])(
+    "refuses an unlisted path (%s)",
+    async (path) => {
+      const res = await call(path, { method: "POST", body: "{}" });
+      expect(res.status).toBe(429);
+    },
+  );
+
   it("signs out, and the session is gone afterwards", async () => {
     const out = await call("/sign-out", { method: "POST", body: "{}" });
     expect(out.status).toBe(200);

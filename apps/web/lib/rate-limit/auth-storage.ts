@@ -15,12 +15,11 @@ export interface AuthStorageOptions {
 }
 
 /**
- * Paths where a spent or unreachable limit must refuse: credentials and
- * account changes. Every other auth path is allowed when the store is down,
- * so an outage does not lock signed-in users out of the app.
+ * Read-only paths that keep an existing session working. They are allowed
+ * when the store is down; every other path, including ones a plugin adds
+ * later, is refused. Exact match on the path Better Auth puts in the key.
  */
-const FAIL_CLOSED_PATH =
-  /^\/(sign-in|sign-up|change-|request-password-reset|reset-password|forget-password|verify-email|send-verification-email)/;
+const FAIL_OPEN_PATHS = new Set(["/get-session", "/list-sessions"]);
 
 /** Better Auth builds the key as `<ip>|<path>`. */
 function pathOf(key: string): string {
@@ -31,8 +30,7 @@ function pathOf(key: string): string {
  * Better Auth `rateLimit.customStorage` on Redis, one fixed window per rule.
  * The Redis key is an HMAC of Better Auth's key: it holds neither the client
  * IP nor reset tokens that appear in paths, and every instance derives the
- * same key. When the store is down, credential paths are refused and other
- * paths are allowed.
+ * same key. When the store is down, only the session reads above are allowed.
  */
 export function createAuthRateLimitStorage(options: AuthStorageOptions = {}) {
   const limits = new Map<string, RateLimit>();
@@ -57,7 +55,7 @@ export function createAuthRateLimitStorage(options: AuthStorageOptions = {}) {
         .digest("hex");
       const res = await limit.consume(hashed);
       if (res.ok) return { allowed: true, retryAfter: null };
-      if (res.unavailable && !FAIL_CLOSED_PATH.test(pathOf(key))) {
+      if (res.unavailable && FAIL_OPEN_PATHS.has(pathOf(key))) {
         return { allowed: true, retryAfter: null };
       }
       return { allowed: false, retryAfter: res.retryAfterSec };
