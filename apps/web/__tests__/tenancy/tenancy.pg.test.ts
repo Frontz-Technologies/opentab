@@ -7,11 +7,21 @@
  * is never altered.
  */
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { eq, inArray, sql } from "drizzle-orm";
 import { createDb, type Db } from "@opentab/db";
 import { contacts, organisations } from "@opentab/db/schema";
+import { z } from "zod";
 import { inOrg } from "@/lib/tenancy";
+import {
+  buildContext,
+  createExecutor,
+  defineCapability,
+  defineEntity,
+  defineRegistry,
+} from "@/lib/capabilities";
+
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 const enabled = process.env.TENANCY_PG === "1";
 const PASSWORD = "tenancy-pg-test";
@@ -166,44 +176,97 @@ describe.skipIf(!enabled)("tenant transaction on a pooled connection", () => {
     expect(rows.map((r) => r.displayName)).toEqual(["A contact"]);
   });
 
-  it("makes a savepoint read-only, and RELEASE restores read-write", async () => {
+  it("runs a nested query read-only and gives the command read-write back", async () => {
     const db = appPool(1);
     let code: string | undefined;
-    await inOrg(
-      { orgId: orgA },
-      async (tx) => {
-        await tx
-          .transaction(async (sp) => {
-            await sp.execute(sql`set transaction read only`);
-            await sp.insert(contacts).values({ orgId: orgA, displayName: "x" });
-          })
-          .catch((e) => {
-            const err = e as { code?: string; cause?: { code?: string } };
-            code = err.cause?.code ?? err.code;
-          });
-        await tx.transaction(async (sp) => {
-          await sp.execute(sql`set transaction read only`);
-          await sp.select().from(contacts);
-        });
-        await tx
-          .insert(contacts)
-          .values({ orgId: orgA, displayName: "after savepoint" });
+    let after: string | null = null;
+    const base = {
+      entity: "contact",
+      title: "t",
+      description: "d",
+      input: z.object({}),
+      output: z.object({}),
+      permission: "books.write",
+      surfaces: ["web"],
+    } as const;
+    const peek = defineCapability({
+      ...base,
+      name: "peek",
+      operation: "search",
+      effect: "read",
+      risk: "R0",
+      handler: async (ctx) => {
+        await ctx.db.select().from(contacts);
+        try {
+          await ctx.db
+            .insert(contacts)
+            .values({ orgId: orgA, displayName: "sneaky" });
+        } catch (e) {
+          const err = e as { code?: string; cause?: { code?: string } };
+          code = err.cause?.code ?? err.code;
+        }
+        return {};
       },
-      { base: db },
+    });
+    const create = defineCapability({
+      ...base,
+      name: "create_it",
+      operation: "create",
+      effect: "write",
+      risk: "R1",
+      handler: async (ctx) => {
+        await execute("peek", {}, ctx);
+        await ctx.db
+          .insert(contacts)
+          .values({ orgId: orgA, displayName: "after nested read" });
+        after = await setting(ctx.db as Db, "app.org_id");
+        const ro = await ctx.db.execute<{ v: string }>(
+          sql`show transaction_read_only`,
+        );
+        expect(
+          (ro as unknown as { transaction_read_only: string }[])[0],
+        ).toEqual({ transaction_read_only: "off" });
+        return {};
+      },
+    });
+    const execute = createExecutor(
+      defineRegistry(
+        [
+          defineEntity({
+            name: "contact",
+            title: "C",
+            description: "c",
+            singleton: false,
+          }),
+        ],
+        [peek, create],
+      ),
     );
+    const result = await execute(
+      "create_it",
+      {},
+      buildContext({
+        principal: { orgId: orgA, userId: randomUUID(), role: "owner" },
+        countryCode: "GR",
+        baseCurrency: "EUR",
+        locale: "en",
+        timeZone: "UTC",
+        db,
+      }),
+    );
+    expect(result.ok).toBe(true);
     expect(code).toBe("25006");
+    expect(after).toBe(orgA);
     const rows = await owner
       .select()
       .from(contacts)
       .where(eq(contacts.orgId, orgA));
     expect(rows.map((r) => r.displayName).sort()).toEqual([
       "A contact",
-      "after savepoint",
+      "after nested read",
     ]);
     await owner
       .delete(contacts)
-      .where(
-        sql`${contacts.orgId} = ${orgA} and ${contacts.displayName} = 'after savepoint'`,
-      );
+      .where(eq(contacts.displayName, "after nested read"));
   });
 });

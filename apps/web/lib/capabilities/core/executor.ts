@@ -274,31 +274,28 @@ async function runHooks(
   return undefined;
 }
 
-class SavepointRollback {
-  constructor(readonly result: CapabilityResult<unknown>) {}
-}
+let savepointCounter = 0;
 
 /**
- * Runs a nested query in a savepoint. A failed result rolls the savepoint
- * back, so a SQL error the caller ignores cannot leave the command's
- * transaction aborted. The first statement makes the savepoint read-only
- * (a write fails with SQLSTATE 25006); RELEASE hands the command back its
- * read-write mode.
+ * Runs a nested query in a read-only savepoint (a write fails with SQLSTATE
+ * 25006). `SET TRANSACTION` is transaction-local, and Postgres keeps it on
+ * RELEASE but undoes it on ROLLBACK TO. A read has no effects to keep, so the
+ * savepoint is always rolled back, then released: the command gets read-write
+ * back, and a SQL error the caller ignores cannot leave its transaction
+ * aborted.
  */
 async function inSavepoint(
   parent: Db,
   run: (db: Db) => Promise<CapabilityResult<unknown>>,
 ): Promise<CapabilityResult<unknown>> {
+  const name = `opentab_sp_${++savepointCounter}`;
+  await parent.execute(sql.raw(`savepoint ${name}`));
   try {
-    return await parent.transaction(async (tx) => {
-      await tx.execute(sql`set transaction read only`);
-      const result = await run(tx);
-      if (!result.ok) throw new SavepointRollback(result);
-      return result;
-    });
-  } catch (e) {
-    if (e instanceof SavepointRollback) return e.result;
-    throw e;
+    await parent.execute(sql`set transaction read only`);
+    return await run(parent);
+  } finally {
+    await parent.execute(sql.raw(`rollback to savepoint ${name}`));
+    await parent.execute(sql.raw(`release savepoint ${name}`));
   }
 }
 
