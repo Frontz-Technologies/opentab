@@ -10,7 +10,10 @@ import {
 import { randomBytes } from "crypto";
 import { and, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
-import { connectorSyncStates } from "@opentab/db/schema";
+import {
+  connectorSyncStates,
+  countryIntegrationCredentials,
+} from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
 import { QueueUnavailableError } from "../lib/jobs/deadline";
 
@@ -59,6 +62,9 @@ vi.mock(
 
 process.env.ENCRYPTION_KEY ||= randomBytes(32).toString("hex");
 
+// The registry loads before the myDATA module, as in the app, so the Greek
+// provider sees the myDATA integration when it is built.
+await import("@/lib/country");
 const credentialActions =
   await import("../app/(app)/settings/integrations/mydata/actions");
 const { markRunStarted } =
@@ -162,6 +168,18 @@ describe("myDATA sync actions", () => {
         error: "noCredentials",
       });
       expect(m.enqueueMydataSync).not.toHaveBeenCalled();
+    });
+
+    it("a credential stored for another country does not count", async () => {
+      await connect();
+      await db()
+        .update(countryIntegrationCredentials)
+        .set({ countryCode: "DE" })
+        .where(eq(countryIntegrationCredentials.orgId, orgId));
+      expect(await syncActions.syncNow()).toEqual({
+        ok: false,
+        error: "noCredentials",
+      });
     });
 
     it("another organisation's credentials do not count", async () => {

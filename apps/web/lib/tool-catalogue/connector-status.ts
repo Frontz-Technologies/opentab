@@ -35,9 +35,12 @@ export async function mydataEnabledFor(ctx: ToolContext): Promise<boolean> {
  * Caveats for documents that live outside OpenTab until a connector syncs them.
  * A missing document must not read as zero.
  */
-export async function syncCaveats(ctx: ToolContext): Promise<CaveatCode[]> {
+export async function syncCaveats(
+  ctx: ToolContext,
+  knownMydataEnabled?: boolean,
+): Promise<CaveatCode[]> {
   const db = ctx.db ?? defaultDb;
-  const mydataEnabled = await mydataEnabledFor(ctx);
+  const mydataEnabled = knownMydataEnabled ?? (await mydataEnabledFor(ctx));
   const states = await db
     .select({
       connector: connectorSyncStates.connector,

@@ -1,10 +1,6 @@
 import { z } from "zod";
 import { and, asc, eq, sql } from "drizzle-orm";
-import {
-  connectorSyncStates,
-  countryIntegrationCredentials,
-  mailboxAccounts,
-} from "@opentab/db/schema";
+import { connectorSyncStates, mailboxAccounts } from "@opentab/db/schema";
 import { db as defaultDb } from "@/lib/db";
 import { REVENUE_BASIS } from "@/lib/reports";
 import {
@@ -117,7 +113,7 @@ export const getSyncStatus = defineCatalogueTool({
     }
     connectors.sort((a, b) => a.kind.localeCompare(b.kind));
 
-    const caveats: CaveatCode[] = await syncCaveats(ctx);
+    const caveats: CaveatCode[] = await syncCaveats(ctx, mydataEnabled);
 
     const successes = connectors
       .map((c) => c.lastSuccessAt)

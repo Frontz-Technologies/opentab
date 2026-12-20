@@ -15,12 +15,13 @@ import { eq, and, asc, desc, sql } from "drizzle-orm";
 import { Badge } from "@/components/ui/badge";
 import { MoneyWithBase } from "@/components/ui/money-with-base";
 import { InvoiceActions } from "./invoice-actions";
+import { mydataActionStatus } from "./mydata-actions";
 import { CreditNotesSection } from "./credit-notes-section";
 import { loadInvoiceCredit } from "@/lib/invoicing";
 import { getUserNumberFormat } from "../../documents/user-number-format";
 import { MydataQr } from "./mydata-qr";
 import { MYDATA_DOCUMENT_TYPES } from "@/lib/country/providers/gr/integrations/mydata/document-types";
-import { getCountryProvider } from "@/lib/country";
+import { enabledIntegrations, getCountryProvider } from "@/lib/country";
 import { isDirectSubmissionEnabled } from "@/lib/config";
 import { storedErrorText } from "@/lib/stored-transport-error";
 
@@ -68,6 +69,11 @@ export default async function InvoiceDetailPage({
   const mydataIntegration = isDirectSubmissionEnabled()
     ? provider.integrations.find((i) => i.kind === "mydata")
     : undefined;
+  const mydataEnabled =
+    mydataIntegration !== undefined &&
+    (await enabledIntegrations(db, session.org)).some(
+      (i) => i.kind === "mydata",
+    );
   let latestTransmission:
     typeof countryIntegrationSubmissions.$inferSelect | null = null;
   if (mydataIntegration) {
@@ -129,7 +135,7 @@ export default async function InvoiceDetailPage({
         </div>
         <InvoiceActions
           invoice={invoice}
-          mydataStatus={mydataStatus}
+          mydataStatus={mydataActionStatus(mydataEnabled, mydataStatus)}
           fullyCredited={creditData?.credit.fullyCredited ?? false}
         />
       </div>
