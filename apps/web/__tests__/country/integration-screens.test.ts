@@ -1,26 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { integrationNavItems } from "@/lib/country/enablement";
 import { visibleSetupSteps } from "@/components/onboarding/quick-setup";
 import { mydataActionStatus } from "../../app/(app)/invoices/[id]/mydata-actions";
-import { greeceProvider } from "@/lib/country/providers/gr";
 import { internationalProvider } from "@/lib/country/providers/international";
-
-describe("integrationNavItems", () => {
-  it("is empty for no integrations", () => {
-    expect(integrationNavItems([])).toEqual([]);
-  });
-
-  it("lists mydata, which declares a dashboard module", () => {
-    const items = integrationNavItems(greeceProvider.integrations);
-    expect(items.some((i) => i.kind === "mydata")).toBe(true);
-  });
-
-  it("drops integrations without a dashboard module", () => {
-    expect(integrationNavItems([{ kind: "x", label: "X" } as never])).toEqual(
-      [],
-    );
-  });
-});
 
 describe("visibleSetupSteps", () => {
   it("includes connect_mydata when mydata is declared", () => {

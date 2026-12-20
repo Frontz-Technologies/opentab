@@ -30,16 +30,3 @@ export async function enabledIntegrations(
   const active = new Set(rows.map((r) => r.kind));
   return provider.integrations.filter((i) => active.has(i.kind));
 }
-
-/** Sidebar entries for the integrations that are on and have a dashboard module. */
-export function integrationNavItems(
-  integrations: Integration[],
-): { kind: string; label: string; slug: string }[] {
-  return integrations
-    .filter((i) => i.dashboardModule)
-    .map((i) => ({
-      kind: i.kind,
-      label: i.label,
-      slug: i.settingsPage?.slug ?? i.kind,
-    }));
-}

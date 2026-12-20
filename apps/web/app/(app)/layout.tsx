@@ -13,7 +13,7 @@ import { DemoBanner } from "@/components/demo/demo-banner";
 import { NumberFormatProvider } from "@/components/providers/number-format-provider";
 import { db } from "@/lib/db";
 import { getSession } from "@/lib/session";
-import { enabledIntegrations, integrationNavItems } from "@/lib/country";
+import { getCountryProvider } from "@/lib/country";
 import { isFeatureEnabled } from "@/lib/ai";
 
 export default async function AppLayout({
@@ -40,9 +40,14 @@ export default async function AppLayout({
     console.warn("[AppLayout] numberFormat lookup failed, using eu", err);
   }
 
-  const integrationNav = integrationNavItems(
-    await enabledIntegrations(db, session.org),
-  );
+  const provider = getCountryProvider(session.org.countryCode);
+  const integrationNav = provider.integrations
+    .filter((i) => i.dashboardModule)
+    .map((i) => ({
+      kind: i.kind,
+      label: i.label,
+      slug: i.settingsPage?.slug ?? i.kind,
+    }));
 
   return (
     <NumberFormatProvider value={numberFormat}>
