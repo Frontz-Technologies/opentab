@@ -1,0 +1,12 @@
+# tenancy
+
+Postgres row-level security reads `app.org_id` and `app.user_id`. `inOrg` is the only code that sets them.
+
+- `inOrg({ orgId, userId }, fn, { base, readOnly })` opens (`base` defaults to `appDb`, the app pool in `pool.ts`, not in the barrel; `@/lib/db` is the only bridge and re-exports it until the shared db is retired) one transaction, sets both with a parameterised `set_config(..., true)` and runs `fn(db)`. The setting ends with the transaction.
+- One scope per unit of work. A nested `inOrg` throws `NestedTenantScopeError`; helpers take `db: Db` and use the one they are given.
+- Never wrap a network call (S3, mail, model, tax API) in a scope.
+- The capability executor opens one scope per top-level `execute`. A query called inside it runs on that transaction.
+- Never set the org with a session-level `SET` or `set_config(..., false)`: a pooled connection would keep it. A source test checks this.
+- New code never imports `@/lib/db`: ESLint errors, with a shrink-only list in `eslint-rules/legacy-shared-db-importers.json`.
+- In test and dev the shared `@/lib/db` throws inside a scope (`lib/tenancy/db-guard.ts`).
+- Real-Postgres checks: `__tests__/tenancy/tenancy.pg.test.ts` (own CI step).

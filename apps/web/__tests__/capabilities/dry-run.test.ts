@@ -74,6 +74,52 @@ describe("dry run", () => {
     expect(revalidatePath).toHaveBeenCalledWith("/contacts");
   });
 
+  it("keeps the command committed when revalidate throws", async () => {
+    const spy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const execute = executorFor(
+      createContactDef({
+        revalidate: () => {
+          throw new Error("bad path");
+        },
+        handler: async (ctx, input) => {
+          const { contacts } = await import("@opentab/db/schema");
+          const [row] = await ctx.db
+            .insert(contacts)
+            .values({
+              orgId: ctx.principal.orgId,
+              displayName: (input as { name: string }).name,
+            })
+            .returning({ id: contacts.id });
+          return { id: row.id };
+        },
+      }),
+    );
+    const before = await contactCount(db);
+    const result = await execute("create_contact", { name: "RV1" }, ctxFor(db));
+    expect(result).toMatchObject({ ok: true });
+    expect(await contactCount(db)).toBe(before + 1);
+    expect(spy.mock.calls.map((c) => String(c[0])).join("\n")).toContain(
+      "capability.revalidate_failed",
+    );
+    spy.mockRestore();
+  });
+
+  it("does not call revalidate on a job call", async () => {
+    const revalidate = vi.fn(() => ["/contacts"]);
+    const execute = executorFor(
+      createContactDef({ revalidate, surfaces: ["web", "job"] }),
+    );
+    vi.mocked(revalidatePath).mockClear();
+    const result = await execute(
+      "create_contact",
+      { name: "A" },
+      ctxFor(db, { channel: "job" }),
+    );
+    expect(result).toMatchObject({ ok: true });
+    expect(revalidate).not.toHaveBeenCalled();
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
   it("refuses a dry run when the capability opts out", async () => {
     const execute = executorFor(createContactDef({ dryRun: false }));
     const before = await contactCount(db);
