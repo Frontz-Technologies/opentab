@@ -33,6 +33,8 @@ const STRICT_LIB_MODULES = [
   "permissions",
   "capabilities",
   "books",
+  "rate-limit",
+  "redis",
 ];
 
 // Flat config replaces rule options per file, so every no-restricted-imports
