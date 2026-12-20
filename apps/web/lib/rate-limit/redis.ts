@@ -33,3 +33,31 @@ export function getRateLimitRedis(): IORedis {
   client = created;
   return created;
 }
+
+const FIRST_CONNECT_WAIT_MS = 2000;
+
+/**
+ * The client has no offline queue, so a call made while it is still making
+ * its first connection would be refused. Wait for that connection; a client
+ * that lost an earlier one stays refused, so an outage does not slow requests.
+ */
+export async function whenReady(redis: IORedis): Promise<void> {
+  if (redis.status === "ready") return;
+  if (redis.status === "wait") {
+    await redis.connect();
+    return;
+  }
+  if (redis.status !== "connecting" && redis.status !== "connect") {
+    throw new Error(`redis ${redis.status}`);
+  }
+  await new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(
+      () => reject(new Error("redis not ready")),
+      FIRST_CONNECT_WAIT_MS,
+    );
+    redis.once("ready", () => {
+      clearTimeout(timer);
+      resolve();
+    });
+  });
+}

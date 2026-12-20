@@ -1,7 +1,7 @@
 import type IORedis from "ioredis";
 import { RateLimiterRedis } from "rate-limiter-flexible";
 import { createLogger } from "@/lib/logging";
-import { getRateLimitRedis } from "./redis";
+import { getRateLimitRedis, whenReady } from "./redis";
 
 const log = createLogger("rate-limit");
 
@@ -36,8 +36,10 @@ export function createRateLimit(options: RateLimitOptions): RateLimit {
   return {
     async consume(key) {
       try {
+        const redis = options.redis ?? getRateLimitRedis();
+        await whenReady(redis);
         limiter ??= new RateLimiterRedis({
-          storeClient: options.redis ?? getRateLimitRedis(),
+          storeClient: redis,
           keyPrefix: `rl:${options.name}`,
           points: options.points,
           duration: options.windowSec,
