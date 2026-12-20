@@ -9,6 +9,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { organisations } from "./organisations";
 import { users } from "./users";
+import { orgIsolation } from "./tenancy";
 
 // Polymorphic audit log: one row per state-changing event on any entity.
 // entityId has no FK because the target table varies by entityType; orphans are
@@ -32,14 +33,11 @@ export const activities = pgTable(
       .notNull()
       .defaultNow(),
   },
-  (t) => ({
-    byEntity: index("activities_entity_idx").on(
-      t.entityType,
-      t.entityId,
-      t.createdAt,
-    ),
-    byOrg: index("activities_org_idx").on(t.orgId, t.createdAt),
-  }),
+  (t) => [
+    index("activities_entity_idx").on(t.entityType, t.entityId, t.createdAt),
+    index("activities_org_idx").on(t.orgId, t.createdAt),
+    orgIsolation(t.orgId),
+  ],
 );
 
 export type Activity = typeof activities.$inferSelect;

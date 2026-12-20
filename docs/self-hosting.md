@@ -214,8 +214,8 @@ the one-time reset below.
 
 ## Reset to the squashed schema
 
-The migration history was squashed into one baseline (the schema, then the
-expense groups). A database created by the earlier migrations cannot take it:
+The migration history was squashed into one baseline (the schema with its row-level
+security policies, the expense groups, then the runtime roles). A database created by the earlier migrations cannot take it:
 `db-sync` logs that objects "already exist", exits with an error, rolls back and the stack does
 not start. The old schema stays as it was, so nothing is half applied, but the
 database has to be reset once. Data in it is not carried over.
