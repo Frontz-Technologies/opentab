@@ -2,7 +2,7 @@ import { and, eq } from "drizzle-orm";
 import type { Db } from "@opentab/db";
 import { countryIntegrationCredentials } from "@opentab/db/schema";
 import { getCountryProvider } from "./index";
-import type { Integration } from "./types";
+import type { Integration } from "@opentab/country-kit";
 
 /**
  * The integrations that are on for one organisation: its country provider

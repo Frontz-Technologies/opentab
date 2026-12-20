@@ -1,8 +1,5 @@
 import { describe, it, expect } from "vitest";
-import {
-  defineCountry,
-  type CountryProvider,
-} from "@opentab/country-kit";
+import { defineCountry, type CountryProvider } from "@opentab/country-kit";
 import { fixtureCountry } from "@opentab/country-fixture";
 import { COUNTRIES } from "@/lib/country/countries";
 import { internationalProvider } from "@/lib/country/providers/international";
@@ -123,9 +120,9 @@ describe("createCountryRegistry", () => {
 
   it("throws on an integration kind two countries declare", () => {
     const other: CountryProvider = { ...fixtureCountry, code: "QQ" };
-    expect(() =>
-      createCountryRegistry([fixtureCountry, other]),
-    ).toThrow(/integration kind/i);
+    expect(() => createCountryRegistry([fixtureCountry, other])).toThrow(
+      /integration kind/i,
+    );
   });
 });
 
