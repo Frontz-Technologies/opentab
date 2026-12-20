@@ -142,7 +142,7 @@ describe.skipIf(!process.env.CI && !url)(
     });
 
     it("keeps no token or IP in the auth keys, and shares the bucket", async () => {
-      const secret = "test-secret-0123456789";
+      const secret = `hmac-${run}`;
       const key = `1.2.3.4|/reset-password/SYNTH_TOKEN_${run}`;
       const a = createAuthRateLimitStorage({ secret, redis: redisA });
       const b = createAuthRateLimitStorage({ secret, redis: redisB });
