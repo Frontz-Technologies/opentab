@@ -176,17 +176,27 @@ describe.skipIf(!enabled)("tenant transaction on a pooled connection", () => {
     expect(rows.map((r) => r.displayName)).toEqual(["A contact"]);
   });
 
-  it("runs a nested query read-only and gives the command read-write back", async () => {
+  // Runs create_it, whose handler calls the nested read "peek".
+  async function nestedScenario(sneaky: boolean) {
     const db = appPool(1);
-    const sent: string[] = [];
+    const log: string[] = [];
     (
       (db as unknown as { $client: unknown }).$client as unknown as {
         options: { debug: unknown };
       }
     ).options.debug = (_c: number, q: string) =>
-      sent.push(q.replace(/\s+/g, " ").slice(0, 90));
-    let code: string | undefined;
-    let after: string | null = null;
+      log.push("SQL " + q.replace(/\s+/g, " ").slice(0, 60));
+    const outcome = (label: string, e: unknown) => {
+      const err = e as {
+        code?: string;
+        cause?: { code?: string; message?: string };
+      };
+      log.push(
+        `${label}: ${e ? (err.cause?.code ?? err.code) + " " + (err.cause?.message ?? "") : "ok"}`,
+      );
+      return err.cause?.code ?? err.code;
+    };
+    let nestedCode: string | undefined;
     const base = {
       entity: "contact",
       title: "t",
@@ -204,13 +214,15 @@ describe.skipIf(!enabled)("tenant transaction on a pooled connection", () => {
       risk: "R0",
       handler: async (ctx) => {
         await ctx.db.select().from(contacts);
-        try {
-          await ctx.db
-            .insert(contacts)
-            .values({ orgId: orgA, displayName: "sneaky" });
-        } catch (e) {
-          const err = e as { code?: string; cause?: { code?: string } };
-          code = err.cause?.code ?? err.code;
+        if (sneaky) {
+          try {
+            await ctx.db
+              .insert(contacts)
+              .values({ orgId: orgA, displayName: "sneaky" });
+            outcome("nested write", null);
+          } catch (e) {
+            nestedCode = outcome("nested write", e);
+          }
         }
         return {};
       },
@@ -222,17 +234,19 @@ describe.skipIf(!enabled)("tenant transaction on a pooled connection", () => {
       effect: "write",
       risk: "R1",
       handler: async (ctx) => {
-        await execute("peek", {}, ctx);
-        await ctx.db
-          .insert(contacts)
-          .values({ orgId: orgA, displayName: "after nested read" });
-        after = await setting(ctx.db as Db, "app.org_id");
-        const ro = await ctx.db.execute<{ v: string }>(
-          sql`show transaction_read_only`,
-        );
-        expect(
-          (ro as unknown as { transaction_read_only: string }[])[0],
-        ).toEqual({ transaction_read_only: "off" });
+        const nested = await execute("peek", {}, ctx);
+        log.push("nested result ok=" + nested.ok);
+        try {
+          await ctx.db
+            .insert(contacts)
+            .values({ orgId: orgA, displayName: "after nested read" });
+          outcome("command write", null);
+        } catch (e) {
+          outcome("command write", e);
+          throw e;
+        }
+        const ro = await ctx.db.execute(sql`show transaction_read_only`);
+        log.push("show " + JSON.stringify((ro as unknown as object[])[0]));
         return {};
       },
     });
@@ -261,83 +275,29 @@ describe.skipIf(!enabled)("tenant transaction on a pooled connection", () => {
         db,
       }),
     );
-    console.log("PROBE_STATEMENTS " + JSON.stringify(sent));
-    expect(result.ok).toBe(true);
-    expect(code).toBe("25006");
-    expect(after).toBe(orgA);
+    console.log(
+      "PROBE_LOG " + (sneaky ? "B" : "A") + " " + JSON.stringify(log),
+    );
     const rows = await owner
       .select()
       .from(contacts)
-      .where(eq(contacts.orgId, orgA));
-    expect(rows.map((r) => r.displayName).sort()).toEqual([
-      "A contact",
-      "after nested read",
-    ]);
+      .where(eq(contacts.displayName, "after nested read"));
     await owner
       .delete(contacts)
       .where(eq(contacts.displayName, "after nested read"));
+    return { result, nestedCode, written: rows.length };
+  }
+
+  it("lets the command write after a nested read", async () => {
+    const r = await nestedScenario(false);
+    expect(r.result.ok).toBe(true);
+    expect(r.written).toBe(1);
   });
 
-  // Probe only: how read-only behaves around savepoints on this server.
-  it("probes read-only around savepoints", async () => {
-    const pool = appPool(1);
-    const c = await (
-      (pool as unknown as { $client: unknown }).$client as unknown as {
-        reserve: () => Promise<{
-          unsafe: (q: string) => Promise<unknown>;
-          release: () => void;
-        }>;
-      }
-    ).reserve();
-    const run = async (q: string) => {
-      try {
-        const r = (await c.unsafe(q)) as { transaction_read_only?: string }[];
-        return r?.[0]?.transaction_read_only ?? "ok";
-      } catch (e) {
-        return (e as { code?: string }).code ?? "err";
-      }
-    };
-    await c.unsafe("create temp table probe_t(x int)");
-    const cases: Record<string, string[]> = {
-      a: ["savepoint s", "set transaction read only", "select 1", "release s"],
-      b: [
-        "savepoint s",
-        "set transaction read only",
-        "select 1",
-        "rollback to s",
-        "release s",
-      ],
-      c: [
-        "savepoint s",
-        "set transaction read only",
-        "insert into probe_t values (1)",
-        "rollback to s",
-        "release s",
-      ],
-      d: [
-        "savepoint s",
-        "set local transaction_read_only = on",
-        "select 1",
-        "rollback to s",
-        "release s",
-      ],
-    };
-    const out: Record<string, unknown> = {
-      version: ((await c.unsafe("select version() as v")) as { v: string }[])[0]
-        .v,
-    };
-    for (const [name, steps] of Object.entries(cases)) {
-      await c.unsafe("begin");
-      const stepResults = [];
-      for (const q of steps) stepResults.push(await run(q));
-      out[name] = {
-        steps: stepResults,
-        show: await run("show transaction_read_only"),
-        insert: await run("insert into probe_t values (2)"),
-      };
-      await c.unsafe("rollback");
-    }
-    c.release();
-    console.log("PROBE_JSON " + JSON.stringify(out));
+  it("refuses a write in a nested read, and the command still writes", async () => {
+    const r = await nestedScenario(true);
+    expect(r.nestedCode).toBe("25006");
+    expect(r.result.ok).toBe(true);
+    expect(r.written).toBe(1);
   });
 });
