@@ -9,7 +9,7 @@ import {
   invoices,
 } from "@/lib/entities";
 import { organisations } from "@opentab/db/schema";
-import { openBalance } from "@/lib/reports";
+import { openBalance } from "@/lib/reports/sql";
 
 // Mark imported invoices before a date as paid. Local payment state only: never
 // submits, cancels or issues an invoice, or calls the tax authority.

@@ -62,9 +62,6 @@ vi.mock(
 
 process.env.ENCRYPTION_KEY ||= randomBytes(32).toString("hex");
 
-// The registry loads before the myDATA module, as in the app, so the Greek
-// provider sees the myDATA integration when it is built.
-await import("@/lib/country");
 const credentialActions =
   await import("../app/(app)/settings/integrations/mydata/actions");
 const { markRunStarted } =
