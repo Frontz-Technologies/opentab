@@ -19,7 +19,7 @@ describe("AI tools and the accountant share link", () => {
             baseCurrency: "EUR",
             role,
           }),
-          { role, countryCode: "GR" },
+          { role },
         ),
       );
       // Control: the registry is not empty and the filter can see names.
