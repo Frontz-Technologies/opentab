@@ -77,7 +77,7 @@ apps/web/
 │   ├── invoicing/      # Calculations, numbering, PDF, email
 │   ├── reports/        # Aggregation queries, cache, tax, insights, export
 │   ├── ...             # Auth, DB, session, utils
-│   └── (strict modules) # Newer features: logging, security, sentry, storage, fx, net-safety, ai-threads, tool-catalogue, documents, accountant-package, mailbox, mcp, document-fetch, dashboard-widgets, sequences, permissions (`STRICT_LIB_MODULES`, `apps/web/eslint.config.mjs`)
+│   └── (strict modules) # Newer features: logging, security, sentry, storage, fx, net-safety, ai-threads, tool-catalogue, documents, accountant-package, mailbox, mcp, document-fetch, dashboard-widgets, sequences, permissions, tenancy (`STRICT_LIB_MODULES`, `apps/web/eslint.config.mjs`)
 ├── hooks/              # Client-side hooks
 └── messages/           # i18n translation files
 
@@ -174,6 +174,7 @@ Older code in the repo still uses patterns we are moving away from. Agents copy 
 | Hardcoded English in server action results (`error: "Not found"`) or JSX               | Strings through next-intl (`adding-i18n-strings` skill). Actions return a message key or code that the UI translates                                     | Review                                                                                                  |
 | `btn-gradient` buttons in six legacy settings and entity forms                         | Design-system `Button` variants (`applying-design-system` skill)                                                                                         | `opentab-design/no-hardcoded-colors`, with a shrink-only exemption list in `apps/web/eslint.config.mjs` |
 | Very large files (some forms and `actions.ts` files are over 600 lines)                | Keep new files small. Split an action file by operation when you add to it                                                                               | Review                                                                                                  |
+| Importing the shared `db` from `@/lib/db`                                              | A `db: Db` parameter, `ctx.db`, or `inOrg` from `@/lib/tenancy` (`apps/web/lib/tenancy/AGENTS.md`)                                                       | `no-restricted-syntax` ESLint warning, counted by the lint ceiling                                      |
 | Money formatted with ad hoc `Intl.NumberFormat` or local `formatEur` helpers           | One shared formatter from `@/lib/currency` (add it there if missing)                                                                                     | Review                                                                                                  |
 
 When you finish migrating something, remove its row, or tighten the rule that enforces it (for example add the module to `STRICT_LIB_MODULES`).

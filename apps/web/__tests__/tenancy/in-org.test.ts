@@ -1,0 +1,296 @@
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+
+vi.mock("@/lib/db", async () =>
+  (await import("../helpers/shared-db-mock")).sharedDbModule(),
+);
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+
+import { z } from "zod";
+import { eq, sql } from "drizzle-orm";
+import {
+  asRole,
+  createTestDb,
+  resetRole,
+  type TestDatabase,
+} from "@opentab/db/test-utils";
+import { contacts, organisations } from "@opentab/db/schema";
+import type { Db } from "@opentab/db";
+import { currentTenant, inOrg, NestedTenantScopeError } from "@/lib/tenancy";
+import { defineCapability, type CapabilityResult } from "@/lib/capabilities";
+import { db as sharedDb } from "@/lib/db";
+import {
+  createContactDef,
+  ctxFor,
+  executorFor,
+  ORG,
+  USER,
+} from "../helpers/capability-fixtures";
+import { setSharedDb } from "../helpers/shared-db-mock";
+
+const ORG_B = "22222222-2222-4222-8222-222222222222";
+const A = { orgId: ORG, userId: USER };
+
+let db: Db;
+let raw: TestDatabase;
+let teardown: () => Promise<void>;
+
+async function setting(): Promise<string | null> {
+  const res = await raw.execute(
+    sql`select current_setting('app.org_id', true) as v`,
+  );
+  return (res.rows as { v: string | null }[])[0]?.v ?? null;
+}
+
+// Runs as the owner, which sees every row.
+async function names(orgId: string): Promise<string[]> {
+  await resetRole(raw);
+  const rows = await db
+    .select()
+    .from(contacts)
+    .where(eq(contacts.orgId, orgId));
+  return rows.map((r) => r.displayName);
+}
+
+const listDef = defineCapability({
+  name: "list_contacts",
+  entity: "contact",
+  operation: "search",
+  effect: "read",
+  title: "List contacts",
+  description: "Lists contacts.",
+  input: z.object({}),
+  output: z.object({ names: z.array(z.string()) }),
+  risk: "R0",
+  permission: "books.read",
+  surfaces: ["web", "agent", "mcp"],
+  // No org filter: row-level security alone keeps the other org out.
+  handler: async (ctx) => {
+    const rows = await ctx.db
+      .select({ displayName: contacts.displayName })
+      .from(contacts);
+    return { names: rows.map((r) => r.displayName) };
+  },
+});
+
+beforeAll(async () => {
+  const test = await createTestDb();
+  raw = test.db;
+  db = test.db as unknown as Db;
+  teardown = test.teardown;
+  await db.insert(organisations).values([
+    { id: ORG, name: "a", slug: "a", defaultCurrency: "EUR" },
+    { id: ORG_B, name: "b", slug: "b", defaultCurrency: "EUR" },
+  ]);
+  await db.insert(contacts).values([
+    { orgId: ORG, displayName: "A contact" },
+    { orgId: ORG_B, displayName: "B contact" },
+  ]);
+  setSharedDb(db);
+});
+afterAll(() => teardown());
+beforeEach(() => asRole(raw, "opentab_app"));
+afterEach(() => resetRole(raw));
+
+describe("inOrg", () => {
+  it("shows only the organisation's rows", async () => {
+    const rows = await inOrg(A, (tx) => tx.select().from(contacts), {
+      base: db,
+    });
+    expect(rows.map((r) => r.displayName)).toEqual(["A contact"]);
+    const other = await inOrg(
+      { orgId: ORG_B },
+      (tx) => tx.select().from(contacts),
+      { base: db },
+    );
+    expect(other.map((r) => r.displayName)).toEqual(["B contact"]);
+  });
+
+  it("ends the setting with the transaction", async () => {
+    await inOrg(A, async () => undefined, { base: db });
+    expect(await setting()).toBeOneOf(["", null]);
+  });
+
+  it("refuses a nested scope", async () => {
+    await expect(
+      inOrg(
+        A,
+        () => inOrg({ orgId: ORG_B }, async () => undefined, { base: db }),
+        { base: db },
+      ),
+    ).rejects.toThrow(NestedTenantScopeError);
+  });
+
+  it("refuses a write in a read-only scope", async () => {
+    await expect(
+      inOrg(
+        A,
+        (tx) => tx.insert(contacts).values({ orgId: ORG, displayName: "nope" }),
+        { base: db, readOnly: true },
+      ),
+    ).rejects.toThrow();
+    expect(await names(ORG)).not.toContain("nope");
+  });
+
+  it("rolls back and rethrows when the function throws", async () => {
+    await expect(
+      inOrg(
+        A,
+        async (tx) => {
+          await tx
+            .insert(contacts)
+            .values({ orgId: ORG, displayName: "rolled back" });
+          throw new Error("boom");
+        },
+        { base: db },
+      ),
+    ).rejects.toThrow("boom");
+    expect(await names(ORG)).not.toContain("rolled back");
+    await asRole(raw, "opentab_app");
+    expect(await setting()).toBeOneOf(["", null]);
+  });
+
+  it("throws when the shared db is used inside the scope", async () => {
+    await expect(
+      inOrg(A, () => sharedDb.select().from(contacts), { base: db }),
+    ).rejects.toThrow("shared db used inside");
+  });
+});
+
+describe("executor in a tenant scope", () => {
+  it("reads through row-level security", async () => {
+    const result = await executorFor(listDef)("list_contacts", {}, ctxFor(db));
+    expect(result).toEqual({ ok: true, data: { names: ["A contact"] } });
+  });
+
+  it("lets isAvailable see the organisation's rows", async () => {
+    const seen: string[][] = [];
+    const execute = executorFor(
+      createContactDef({
+        isAvailable: async (ctx) => {
+          const rows = await ctx.db.select().from(contacts);
+          seen.push(rows.map((r) => r.displayName));
+          return rows.length === 1;
+        },
+      }),
+    );
+    const result = await execute("create_contact", { name: "N1" }, ctxFor(db));
+    expect(result.ok).toBe(true);
+    expect(seen[0]).toEqual(["A contact"]);
+  });
+
+  it("refuses when isAvailable says no, and writes nothing", async () => {
+    const execute = executorFor(
+      createContactDef({ isAvailable: async () => false }),
+    );
+    const result = await execute("create_contact", { name: "N2" }, ctxFor(db));
+    expect(result).toMatchObject({ ok: false, error: { code: "unavailable" } });
+    expect(await names(ORG)).not.toContain("N2");
+  });
+
+  it("leaves nothing behind after a dry run", async () => {
+    const execute = executorFor(createContactDef());
+    const result = await execute("create_contact", { name: "N3" }, ctxFor(db), {
+      dryRun: true,
+    });
+    expect(result).toMatchObject({ ok: true, dryRun: true });
+    expect(await names(ORG)).not.toContain("N3");
+    await asRole(raw, "opentab_app");
+    expect(await setting()).toBeOneOf(["", null]);
+  });
+
+  it("runs a query inside a command on the command's transaction", async () => {
+    let nested: CapabilityResult<unknown> | undefined;
+    let sameDb = false;
+    const execute = executorFor(
+      createContactDef({
+        handler: async (ctx) => {
+          nested = await execute("list_contacts", {}, ctx);
+          sameDb = currentTenant()?.db === ctx.db;
+          return { id: "x" };
+        },
+      }),
+      listDef,
+    );
+    const result = await execute("create_contact", { name: "N4" }, ctxFor(db));
+    expect(result.ok).toBe(true);
+    expect(nested).toMatchObject({ ok: true });
+    expect((nested as { data: { names: string[] } }).data.names).not.toContain(
+      "B contact",
+    );
+    expect(sameDb).toBe(true);
+  });
+
+  it("refuses a command inside a command", async () => {
+    let nested: CapabilityResult<unknown> | undefined;
+    const execute = executorFor(
+      createContactDef({
+        handler: async (ctx) => {
+          nested = await execute("create_contact", { name: "N5b" }, ctx);
+          return { id: "x" };
+        },
+      }),
+    );
+    await execute("create_contact", { name: "N5" }, ctxFor(db));
+    expect(nested).toMatchObject({ ok: false, error: { code: "internal" } });
+    expect(await names(ORG)).not.toContain("N5b");
+  });
+
+  it("runs a hook after commit in its own scope, under the organisation", async () => {
+    let hookOrg: string | undefined;
+    let hookSaw: string[] = [];
+    const execute = executorFor(
+      createContactDef({
+        handler: async (ctx) => {
+          await ctx.db
+            .insert(contacts)
+            .values({ orgId: ctx.principal.orgId, displayName: "N6" });
+          ctx.afterCommit(async (hookDb) => {
+            hookOrg = currentTenant()?.orgId;
+            hookSaw = (await hookDb.select().from(contacts)).map(
+              (r) => r.displayName,
+            );
+            await hookDb
+              .insert(contacts)
+              .values({ orgId: ctx.principal.orgId, displayName: "N6 hook" });
+          });
+          return { id: "x" };
+        },
+      }),
+    );
+    const result = await execute("create_contact", { name: "N6" }, ctxFor(db));
+    expect(result.ok).toBe(true);
+    expect(hookOrg).toBe(ORG);
+    expect(hookSaw).toEqual(expect.arrayContaining(["A contact", "N6"]));
+    expect(hookSaw).not.toContain("B contact");
+    expect(await names(ORG)).toContain("N6 hook");
+  });
+
+  it("does not let a hook write to another organisation", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const execute = executorFor(
+      createContactDef({
+        handler: async (ctx) => {
+          ctx.afterCommit(async (hookDb) => {
+            await hookDb
+              .insert(contacts)
+              .values({ orgId: ORG_B, displayName: "N7 hook" });
+          });
+          return { id: "x" };
+        },
+      }),
+    );
+    const result = await execute("create_contact", { name: "N7" }, ctxFor(db));
+    spy.mockRestore();
+    expect(result.ok).toBe(true);
+    expect(await names(ORG_B)).not.toContain("N7 hook");
+  });
+});

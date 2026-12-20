@@ -33,6 +33,7 @@ const STRICT_LIB_MODULES = [
   "permissions",
   "capabilities",
   "books",
+  "tenancy",
 ];
 
 // Flat config replaces rule options per file, so every no-restricted-imports
@@ -200,6 +201,23 @@ const eslintConfig = [
         "error",
         {
           paths: RESTRICTED_IMPORT_PATHS,
+        },
+      ],
+    },
+  },
+  // The shared connection is being retired: new code takes a tenant `db`
+  // (lib/tenancy). Counted by the lint ceiling, so it only shrinks.
+  {
+    files: ["**/*.{ts,tsx}"],
+    ignores: ["lib/tenancy/**", "__tests__/**", "e2e/**"],
+    rules: {
+      "no-restricted-syntax": [
+        "warn",
+        {
+          selector:
+            "ImportDeclaration[source.value=/^(@\\/lib|\\.{1,2})\\/db$/]",
+          message:
+            "Do not import the shared db: take a `db: Db` parameter or use inOrg from @/lib/tenancy.",
         },
       ],
     },

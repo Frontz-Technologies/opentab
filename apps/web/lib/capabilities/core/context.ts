@@ -35,8 +35,11 @@ export type ExecutionContext = {
 /** What a handler receives: `db` is the command's transaction. */
 export type HandlerContext = ExecutionContext & {
   dryRun: boolean;
-  /** Runs after commit, in order; not on a dry run. */
-  afterCommit(fn: () => unknown): void;
+  /**
+   * Runs after commit, in order; not on a dry run. Each hook runs in its own
+   * tenant transaction and gets that transaction's `db`.
+   */
+  afterCommit(fn: (db: Db) => unknown): void;
 };
 
 function validZone(zone: string | null | undefined): string {
