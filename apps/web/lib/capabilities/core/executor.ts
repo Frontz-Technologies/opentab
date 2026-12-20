@@ -271,6 +271,39 @@ async function runHooks(
   return undefined;
 }
 
+/**
+ * One tenant transaction per top-level call. A query called inside a running
+ * scope (a command's handler or a hook) runs on that transaction instead.
+ */
+function inTenantScope(
+  registry: Registry,
+  def: Capability,
+  rawInput: unknown,
+  ctx: ExecutionContext,
+  dryRun: boolean,
+  pending: Pending,
+): Promise<CapabilityResult<unknown>> {
+  const open = currentTenant();
+  if (open) {
+    if (open.orgId !== ctx.principal.orgId) {
+      throw new Error("capability called for another organisation");
+    }
+    return runScoped(
+      registry,
+      def,
+      rawInput,
+      { ...ctx, db: open.db },
+      dryRun,
+      pending,
+    );
+  }
+  return inOrg(
+    { orgId: ctx.principal.orgId, userId: ctx.principal.userId },
+    (db) => runScoped(registry, def, rawInput, { ...ctx, db }, dryRun, pending),
+    { base: ctx.db, readOnly: def.effect === "read" },
+  );
+}
+
 /** Builds `execute` over one registry; the app binds it to the real one. */
 export function createExecutor(registry: Registry) {
   return async function execute(
@@ -321,29 +354,14 @@ export function createExecutor(registry: Registry) {
     const pending: Pending = { hooks: [], revalidate: [] };
     let result: CapabilityResult<unknown>;
     try {
-      const open = currentTenant();
-      if (open) {
-        // A query inside a running scope (a command's handler or a hook)
-        // runs on that transaction and opens no new one.
-        if (open.orgId !== ctx.principal.orgId) {
-          throw new Error("capability called for another organisation");
-        }
-        result = await runScoped(
-          registry,
-          def,
-          rawInput,
-          { ...ctx, db: open.db },
-          dryRun,
-          pending,
-        );
-      } else {
-        result = await inOrg(
-          { orgId: ctx.principal.orgId, userId: ctx.principal.userId },
-          (db) =>
-            runScoped(registry, def, rawInput, { ...ctx, db }, dryRun, pending),
-          { base: ctx.db, readOnly: def.effect === "read" },
-        );
-      }
+      result = await inTenantScope(
+        registry,
+        def,
+        rawInput,
+        ctx,
+        dryRun,
+        pending,
+      );
     } catch (e) {
       if (pending.planned && e instanceof TransactionRollbackError) {
         return { ok: true, data: pending.planned.value, dryRun: true };
