@@ -205,7 +205,6 @@ describe("write routes", () => {
   it.each(cases)(
     "%s as %s",
     async (file, role) => {
-      vi.stubEnv("ENABLE_QUEUE_DASHBOARD", "true");
       state.role = role;
       const mod = await load(file);
       const post = mod.POST as (req: Request) => Promise<Response>;
