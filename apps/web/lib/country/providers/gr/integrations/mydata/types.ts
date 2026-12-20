@@ -103,12 +103,6 @@ export interface MyDataClassification {
   nameEn: string;
 }
 
-export interface MyDataPaymentMethod {
-  code: number;
-  name: string;
-  nameEn: string;
-}
-
 export interface DocumentTypeParams {
   contactCountryCode: string | null;
   contactVatNumber: string | null;
