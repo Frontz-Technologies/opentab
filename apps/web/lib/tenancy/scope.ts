@@ -1,0 +1,44 @@
+import { sql } from "drizzle-orm";
+import type { Db } from "@opentab/db";
+import { appDb } from "./pool";
+import { store } from "./store";
+
+export type TenantIdentity = { orgId: string; userId?: string | null };
+
+export class NestedTenantScopeError extends Error {
+  constructor() {
+    super("A tenant scope is already open; use the db it gave you.");
+    this.name = "NestedTenantScopeError";
+  }
+}
+
+export type InOrgOptions = {
+  /** The pool the transaction opens on; defaults to the app pool. */
+  base?: Db;
+  readOnly?: boolean;
+};
+
+/**
+ * Runs `fn` in one transaction whose `app.org_id` and `app.user_id` are set
+ * with `set_config(..., true)`: the setting ends with the transaction, so a
+ * pooled connection never carries it to the next request. Row-level security
+ * reads these two settings. Never wrap a network call: keep the scope to one
+ * unit of work.
+ */
+export async function inOrg<T>(
+  identity: TenantIdentity,
+  fn: (db: Db) => Promise<T>,
+  { base = appDb, readOnly = false }: InOrgOptions = {},
+): Promise<T> {
+  if (store.getStore()) throw new NestedTenantScopeError();
+  const userId = identity.userId ?? null;
+  return base.transaction(
+    async (tx) => {
+      await tx.execute(
+        sql`select set_config('app.org_id', ${identity.orgId}, true), set_config('app.user_id', ${userId ?? ""}, true)`,
+      );
+      return store.run({ orgId: identity.orgId, userId, db: tx }, () => fn(tx));
+    },
+    readOnly ? { accessMode: "read only" } : undefined,
+  );
+}
