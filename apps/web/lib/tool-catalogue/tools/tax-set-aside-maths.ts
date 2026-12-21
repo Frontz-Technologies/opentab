@@ -1,4 +1,5 @@
 import type {
+  CountryProvider,
   TaxProjectionInput,
   TaxProjectionResult,
   TaxTableMissing,
@@ -121,14 +122,13 @@ type Calculate = (
 /** A year with no tax table gives no figure, whatever the settings are. */
 export function withTableCheck(
   status: SetAsideStatus,
-  missing: Omit<TaxTableMissing, "error"> | null,
-): {
-  status: SetAsideStatus;
-  missingTable: Omit<TaxTableMissing, "error"> | null;
-} {
-  const missingTable = status === "ok" ? missing : null;
+  provider: Pick<CountryProvider, "missingTaxTable">,
+  taxYear: number,
+) {
+  const missingTable =
+    status === "ok" ? (provider.missingTaxTable?.(taxYear) ?? null) : null;
   return {
-    status: missingTable ? "rules_not_available" : status,
+    status: missingTable ? ("rules_not_available" as const) : status,
     missingTable,
   };
 }

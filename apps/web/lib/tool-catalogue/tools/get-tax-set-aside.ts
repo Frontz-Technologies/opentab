@@ -157,7 +157,8 @@ export const getTaxSetAside = defineCatalogueTool({
     // A year with no tax table gives no figure, whatever the settings are.
     const { status, missingTable } = withTableCheck(
       baseStatus,
-      provider.missingTaxTable?.(taxYear) ?? null,
+      provider,
+      taxYear,
     );
     let scenarios = null;
     if (status === "ok" && calculate) {
