@@ -63,6 +63,9 @@ jobs:
       - name: Docs reference existing files
         run: pnpm --filter @opentab/web exec vitest run __tests__/docs-references.test.ts
 
+      - name: Docs name real commands, variables and routes
+        run: node scripts/docs-check.mjs
+
   check:
     name: Lint, Test & Build
     needs: changes
