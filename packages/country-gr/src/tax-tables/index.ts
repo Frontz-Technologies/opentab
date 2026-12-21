@@ -40,7 +40,6 @@ export interface CorporateValues {
   corporateRate: number;
   dividendRate: number;
   prepaymentRate: number;
-  prepaymentFirstYear: number;
 }
 
 export const vatTable = vat as TaxTable<{ rates: VatRate[] }>;

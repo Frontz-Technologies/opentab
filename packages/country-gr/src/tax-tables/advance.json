@@ -6,8 +6,8 @@
       "toYear": 2026,
       "values": { "freelancerRate": 0.55 },
       "source": {
-        "url": "https://www.aade.gr/sites/default/files/2026-03/Odigies_E1_2026_0.pdf",
-        "title": "AADE: E1 return instructions for tax year 2025, advance of 55% of the business tax"
+        "url": "https://www.aade.gr/egkyklioi-kai-apofaseis/o-3055-19-11-2026",
+        "title": "AADE O.3055/2026 (Law 5355/2026 art. 12, art. 53(6)): advance 55% until tax year 2026"
       },
       "reviewedOn": "2026-12-21"
     },
@@ -16,8 +16,8 @@
       "toYear": null,
       "values": { "freelancerRate": 0.5 },
       "source": {
-        "url": "https://minfin.gov.gr/stadiaki-katargisi-tis-prokatavolis-forou-gia-eleftherous-epangelmaties-kai-epicheiriseis-meiosi-kata-10-posostiaies-monades-etisios-apo-to-2027/",
-        "title": "Ministry of Finance: phase-out of the advance from 2027 (announces 45% for 2026, 35% for 2027; value 50% here is unverified)"
+        "url": "https://www.aade.gr/egkyklioi-kai-apofaseis/o-3055-19-11-2026",
+        "title": "AADE O.3055/2026 (Law 5355/2026 art. 12, art. 53(6)): advance 50% from tax year 2027; a later Ministry announcement of 45% and 35% has no Gazette text yet"
       },
       "reviewedOn": "2026-12-21"
     }
