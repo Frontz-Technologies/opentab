@@ -40,6 +40,7 @@ export const countryProviderSchema = z.looseObject({
       z.looseObject({
         kind: z.string().trim().min(1, "must not be empty"),
         label: z.string().trim().min(1, "must not be empty"),
+        outboundHosts: z.array(z.string()).optional(),
       }),
     )
     .refine((list) => new Set(list.map((i) => i.kind)).size === list.length, {
@@ -51,6 +52,17 @@ export const countryProviderSchema = z.looseObject({
   taxRegimes: z.array(z.unknown()),
   numberingRules: z.array(z.unknown()),
 });
+
+/** The URL form of a bare host name, or undefined when it has a port, path or other part. */
+function bareHostname(host: string): string | undefined {
+  if (/[\s/\\?#@:[\]%]/.test(host)) return undefined;
+  try {
+    const url = new URL(`https://${host}`);
+    return url.hostname === "" ? undefined : url.hostname;
+  } catch {
+    return undefined;
+  }
+}
 
 /** A provider that breaks the contract: names the country and each issue. */
 export class CountryContractError extends Error {
@@ -78,8 +90,24 @@ export function assertCountryProvider(provider: CountryProvider): void {
   );
 }
 
-/** Checks the contract and returns the provider unchanged. */
+/** Declared outbound hosts must be bare host names; a unicode name becomes its punycode. */
+function normaliseOutboundHosts(provider: CountryProvider): void {
+  const bad: string[] = [];
+  for (const integration of provider.integrations) {
+    if (!integration.outboundHosts) continue;
+    integration.outboundHosts = integration.outboundHosts.map((host) => {
+      const name = bareHostname(host);
+      if (name === undefined)
+        bad.push(`${integration.kind}: outbound host is not a bare host name`);
+      return name ?? host;
+    });
+  }
+  if (bad.length) throw new CountryContractError(provider.code, bad);
+}
+
+/** Checks the contract, normalises outbound hosts, and returns the provider. */
 export function defineCountry<P extends CountryProvider>(provider: P): P {
   assertCountryProvider(provider);
+  normaliseOutboundHosts(provider);
   return provider;
 }

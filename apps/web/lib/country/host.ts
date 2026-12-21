@@ -22,13 +22,9 @@ export interface HostDeps {
       hostAllowed(url: URL): boolean;
     },
   ): Promise<HostFetchResponse>;
-  /** Operator's OUTBOUND_ALLOWED_HOSTS as `host:port` keys. */
-  operatorHosts(): ReadonlySet<string>;
+  /** True when the operator's OUTBOUND_ALLOWED_HOSTS lists the URL's host and port. */
+  isOperatorListed(url: URL): boolean;
   logger(name: string): HostLogger;
-}
-
-function urlPort(url: URL): number {
-  return url.port ? Number(url.port) : url.protocol === "http:" ? 80 : 443;
 }
 
 /** Declared hosts compare in their URL form, so a unicode name matches its punycode. */
@@ -52,9 +48,9 @@ export function createCountryHost(
 
   const hostAllowed = (url: URL): boolean =>
     (url.protocol === "https:" &&
-      urlPort(url) === 443 &&
+      url.port === "" &&
       declaredHosts.has(url.hostname)) ||
-    deps.operatorHosts().has(`${url.hostname}:${urlPort(url)}`);
+    deps.isOperatorListed(url);
 
   return {
     async fetch(rawUrl, init) {
@@ -67,8 +63,14 @@ export function createCountryHost(
       if (!hostAllowed(url)) throw new HostError("host_not_allowed");
       let refusedHop = false;
       try {
+        // Named fields only: a caller's extra keys (allowPrivate, signal, ...) never reach core.
         return await deps.fetch(url.href, {
-          ...init,
+          method: init?.method,
+          headers: init?.headers,
+          body: init?.body,
+          maxBytes: init?.maxBytes,
+          timeoutMs: init?.timeoutMs,
+          maxRedirects: init?.maxRedirects,
           allowListedHosts: true,
           hostAllowed: (hop) => {
             const ok = hostAllowed(hop);

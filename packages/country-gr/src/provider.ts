@@ -11,6 +11,8 @@ import {
   missingGreekTaxTable,
   RULES_YEAR,
 } from "./tax-calculator";
+import { resolveClassification } from "./mydata/classification-codes";
+import { resolveDocumentType } from "./mydata/document-types";
 import { corporateTable, socialSecurityTable, vatTable } from "./tax-tables";
 
 const greekTaxOffices: TaxOffice[] = [
@@ -186,8 +188,8 @@ const GREEK_GROUP_TAX_MAP: Record<string, TaxCodeMapping> = {
 };
 
 /**
- * The Greek provider without its integrations and myDATA document-type
- * resolvers: those still live in core until they move into this package.
+ * The Greek provider without its integrations: those still live in core
+ * until they move into this package.
  */
 export const greekProvider: CountryProvider = defineCountry({
   code: "GR",
@@ -205,6 +207,9 @@ export const greekProvider: CountryProvider = defineCountry({
   vatRates: taxTableFor(vatTable, RULES_YEAR).values.rates,
 
   taxOffices: greekTaxOffices,
+
+  resolveDocumentType,
+  resolveClassification,
 
   validateTaxId(taxId: string): boolean {
     const cleaned = taxId.replace(/\s/g, "");

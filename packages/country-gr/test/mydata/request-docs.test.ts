@@ -119,20 +119,23 @@ describe("requestPage: URL and request shape", () => {
     expect(init.maxBytes).toBe(16 * 1024 * 1024);
   });
 
-  it("maps a bad allowlist to a non-retried server_error", async () => {
-    safeFetchMock.mockRejectedValue(new HostError("setup"));
-    const err = await failure(
-      requestPage(
-        mydataTransport,
-        config,
-        "RequestDocs",
-        { mark: "0" },
-        opts(),
-      ),
-    );
-    expect(err.code).toBe("server_error");
-    expect(safeFetchMock).toHaveBeenCalledTimes(1);
-  });
+  it.each(["setup", "host_not_allowed"] as const)(
+    "maps a %s host error to a non-retried server_error",
+    async (code) => {
+      safeFetchMock.mockRejectedValue(new HostError(code));
+      const err = await failure(
+        requestPage(
+          mydataTransport,
+          config,
+          "RequestDocs",
+          { mark: "0" },
+          opts(),
+        ),
+      );
+      expect(err.code).toBe("server_error");
+      expect(safeFetchMock).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it("makes no call for an invalid query or a header-unsafe user id", async () => {
     expect(

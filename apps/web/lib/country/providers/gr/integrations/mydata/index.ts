@@ -15,7 +15,11 @@ import {
   COUNTRY_INTEGRATION_SUBMISSION_STATUS,
 } from "@opentab/db/schema";
 import { mydataTransport } from "./transport";
-import { MyDataClient, MyDataApiError } from "@opentab/country-gr/mydata";
+import {
+  MYDATA_HOSTS,
+  MyDataClient,
+  MyDataApiError,
+} from "@opentab/country-gr/mydata";
 import {
   classifyTransportError,
   MyDataTransportError,
@@ -242,7 +246,7 @@ export const MydataIntegration: Integration = {
   requiresCredentials: true,
   configSchema: mydataConfigSchema,
   publicFields: ["aadeUserId", "environment"],
-  outboundHosts: ["mydatapi.aade.gr", "mydataapidev.aade.gr"],
+  outboundHosts: [...MYDATA_HOSTS],
 
   async validateCredentials(raw, ctx): Promise<IntegrationValidateResult> {
     let config: MyDataConfig;

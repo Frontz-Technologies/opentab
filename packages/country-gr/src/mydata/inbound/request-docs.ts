@@ -56,9 +56,11 @@ function buildUrl(
 
 /** Maps a transport failure to an error. Never keeps the original message. */
 function transportError(err: unknown): MydataInboundError {
-  // A bad allowlist is a setup fault, not a network one: do not retry it.
+  // A bad allowlist or a refused host is a setup fault, not a network one: do not retry it.
   if (err instanceof HostError) {
-    if (err.code === "setup") return new MydataInboundError("server_error");
+    if (err.code === "setup" || err.code === "host_not_allowed") {
+      return new MydataInboundError("server_error");
+    }
     if (err.code === "timeout") return new MydataInboundError("timeout");
     if (err.code === "too_large") return new MydataInboundError("too_large");
     if (err.code === "redirect") return new MydataInboundError("redirect");

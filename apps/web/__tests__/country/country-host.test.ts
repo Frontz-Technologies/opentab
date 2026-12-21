@@ -21,7 +21,7 @@ function makeDeps(overrides: Partial<HostDeps> = {}): HostDeps {
       headers: {},
       body: Buffer.from("ok"),
     })),
-    operatorHosts: () => new Set<string>(),
+    isOperatorListed: () => false,
     logger: vi.fn(() => ({
       info() {},
       warn() {},
@@ -64,7 +64,9 @@ describe("createCountryHost fetch", () => {
   });
 
   it("hands the fetch a gate that also refuses redirect targets", async () => {
-    const deps = makeDeps({ operatorHosts: () => new Set(["localhost:9000"]) });
+    const deps = makeDeps({
+      isOperatorListed: (u) => u.host === "localhost:9000",
+    });
     await createCountryHost(provider, deps).fetch("https://sync.zz.example/a");
 
     const init = vi.mocked(deps.fetch).mock.calls[0][1];
@@ -75,7 +77,9 @@ describe("createCountryHost fetch", () => {
   });
 
   it("allows an operator-listed host", async () => {
-    const deps = makeDeps({ operatorHosts: () => new Set(["localhost:9000"]) });
+    const deps = makeDeps({
+      isOperatorListed: (u) => u.host === "localhost:9000",
+    });
     const host = createCountryHost(provider, deps);
 
     await host.fetch("http://localhost:9000/x");
@@ -137,6 +141,33 @@ describe("createCountryHost fetch", () => {
     await expect(host.fetch("https://sync.zz.example/a")).rejects.toMatchObject(
       { code: "timeout" },
     );
+  });
+});
+
+describe("createCountryHost init", () => {
+  it("passes only the named init fields to core", async () => {
+    const deps = makeDeps();
+    const init = {
+      method: "POST",
+      body: "x",
+      maxBytes: 5,
+      allowPrivate: true,
+      allowedPorts: [22],
+      signal: new AbortController().signal,
+    } as never;
+    await createCountryHost(provider, deps).fetch(
+      "https://sync.zz.example/a",
+      init,
+    );
+
+    const sent = vi.mocked(deps.fetch).mock.calls[0][1] as Record<
+      string,
+      unknown
+    >;
+    expect(sent).not.toHaveProperty("allowPrivate");
+    expect(sent).not.toHaveProperty("allowedPorts");
+    expect(sent).not.toHaveProperty("signal");
+    expect(sent).toMatchObject({ method: "POST", body: "x", maxBytes: 5 });
   });
 });
 

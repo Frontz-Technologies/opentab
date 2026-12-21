@@ -2,6 +2,7 @@ import { HostError } from "@opentab/country-kit";
 import { createLogger } from "@/lib/logging";
 import {
   AllowlistError,
+  isListed,
   OutboundConfigError,
   outboundAllowlist,
   safeFetch,
@@ -39,6 +40,6 @@ export const defaultHostDeps: HostDeps = {
       throw fetchFailure(err) ?? err;
     }
   },
-  operatorHosts: () => outboundAllowlist(),
+  isOperatorListed: (url) => isListed(outboundAllowlist(), url),
   logger: createLogger,
 };
