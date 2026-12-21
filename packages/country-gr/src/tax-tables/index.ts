@@ -62,4 +62,4 @@ export const TAX_TABLES: TaxTable<unknown>[] = [
 
 // Checked when the package loads, so a bad edit fails loudly, not in a report.
 // The future-review-date rule needs a clock and is checked in the tests.
-for (const table of TAX_TABLES) validateTaxTable(table, "9999-12-31");
+for (const table of TAX_TABLES) validateTaxTable(table);

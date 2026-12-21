@@ -83,21 +83,24 @@ function assertHistoryKept(
 
 /**
  * Throws when the table is not fit to ship: a field is missing or malformed,
- * a review date lies after `today` (ISO date), or the year ranges overlap or
- * leave more than one entry open-ended. With `previous` (the table as
- * released), entries that start in or before the current year may change only
- * `toYear` and `reviewedOn`.
+ * a review date lies after `today` (ISO date, rule skipped when omitted), or
+ * the year ranges overlap or leave more than one entry open-ended. With
+ * `previous` (the table as released, needs `today`), entries that start in or
+ * before the current year may change only `toYear` and `reviewedOn`.
  */
 export function validateTaxTable(
   table: TaxTable<unknown>,
-  today: string,
+  today?: string,
   previous?: TaxTable<unknown>,
 ): void {
-  if (previous) assertHistoryKept(table, previous, today);
+  if (previous) {
+    if (!today) throw new Error(`${table.id}: history check needs today`);
+    assertHistoryKept(table, previous, today);
+  }
   const parsed = tableSchema.parse(table);
   const sorted = [...parsed.entries].sort((a, b) => a.fromYear - b.fromYear);
   sorted.forEach((e, i) => {
-    if (e.reviewedOn > today) {
+    if (today && e.reviewedOn > today) {
       throw new Error(
         `${table.id}: reviewedOn ${e.reviewedOn} is in the future`,
       );

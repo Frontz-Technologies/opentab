@@ -1,6 +1,5 @@
 import {
   taxTableFor,
-  type TaxTable,
   TaxTableMissingError,
   type TaxProjectionInput,
   type TaxProjectionResult,
@@ -10,6 +9,7 @@ import {
 import {
   advanceTable,
   corporateTable,
+  TAX_TABLES,
   incomeTaxTable,
   socialSecurityTable,
   type IncomeTaxBandData,
@@ -86,13 +86,7 @@ function sumBracketTax(
 export function missingGreekTaxTable(
   year: number,
 ): Omit<TaxTableMissing, "error"> | null {
-  const tables: TaxTable<unknown>[] = [
-    incomeTaxTable,
-    corporateTable,
-    socialSecurityTable,
-    advanceTable,
-  ];
-  for (const table of tables) {
+  for (const table of TAX_TABLES) {
     try {
       taxTableFor(table, year);
     } catch (e) {

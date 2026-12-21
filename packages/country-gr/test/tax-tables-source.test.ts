@@ -94,9 +94,26 @@ describe("tax tables source", () => {
 describe("missingGreekTaxTable", () => {
   it("names the first table without an entry for the year", () => {
     expect(missingGreekTaxTable(2024)).toEqual({
-      table: "gr.income_tax",
+      table: "gr.vat",
       year: 2024,
     });
+  });
+
+  it("checks every table in TAX_TABLES", () => {
+    const covers = (
+      e: { fromYear: number; toYear: number | null },
+      y: number,
+    ) => y >= e.fromYear && (e.toYear === null || y <= e.toYear);
+    for (const t of TAX_TABLES) {
+      const year = Math.min(...t.entries.map((e) => e.fromYear)) - 1;
+      const expected = TAX_TABLES.find(
+        (x) => !x.entries.some((e) => covers(e, year)),
+      );
+      expect(missingGreekTaxTable(year)).toEqual({
+        table: expected?.id,
+        year,
+      });
+    }
   });
 
   it("is null for years the tables cover", () => {

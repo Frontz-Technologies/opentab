@@ -96,6 +96,18 @@ describe("validateTaxTable", () => {
   });
 });
 
+describe("validateTaxTable without today", () => {
+  const future = table([{ fromYear: 2025, reviewedOn: "2999-01-01" }]);
+
+  it("skips the future-date rule", () => {
+    expect(() => validateTaxTable(future)).not.toThrow();
+  });
+
+  it("applies it when today is given", () => {
+    expect(() => validateTaxTable(future, TODAY)).toThrow();
+  });
+});
+
 describe("validateTaxTable history", () => {
   const previous = table([{ fromYear: 2025, toYear: 2026 }]);
 
