@@ -9,7 +9,7 @@ const provider = {
       kind: "zz-sync",
       label: "x",
       publicFields: ["region"],
-      outboundHosts: ["Sync.ZZ.example"],
+      outboundHosts: ["sync.zz.example"],
     },
   ],
 } as unknown as CountryProvider;
