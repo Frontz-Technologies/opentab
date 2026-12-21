@@ -120,9 +120,10 @@ type Calculate = (
 
 /** The missing-table result for a year, or null when the tables cover it. */
 export function missingTaxTable(
-  calculate: Calculate,
+  calculate: Calculate | undefined,
   input: Omit<TaxProjectionInput, "annualRevenue" | "deductibleExpenses">,
 ): TaxTableMissing | null {
+  if (!calculate) return null;
   const probe = calculate({
     ...input,
     annualRevenue: 0,

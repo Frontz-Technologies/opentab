@@ -43,6 +43,16 @@ const NOTES: Record<Exclude<SetAsideStatus, "ok">, string> = {
     "A tax estimate is not available for this country in OpenTab.",
 };
 
+function noteFor(
+  status: SetAsideStatus,
+  missingTable: { table: string; year: number } | null,
+): string | null {
+  if (missingTable) {
+    return `No ${missingTable.table} tax table for ${missingTable.year}. No tax amount is given.`;
+  }
+  return status === "ok" ? null : NOTES[status];
+}
+
 // With the fallback caveat and two sync caveats the list reaches MAX_CAVEATS (meta.ts).
 const ESTIMATE_CAVEATS: CaveatCode[] = [
   "tax_freelancer_only",
@@ -146,7 +156,7 @@ export const getTaxSetAside = defineCatalogueTool({
     const entityType = calculatorEntity(settings.entityType);
     // A year with no tax table gives no figure, whatever the settings are.
     const missingTable =
-      baseStatus === "ok" && calculate
+      baseStatus === "ok"
         ? missingTaxTable(calculate, {
             entityType,
             efkaCategory: 1,
@@ -196,11 +206,7 @@ export const getTaxSetAside = defineCatalogueTool({
       status,
       isEstimate: true as const,
       statement: STATEMENT as typeof STATEMENT,
-      note: missingTable
-        ? `No ${missingTable.table} tax table for ${missingTable.year}. No tax amount is given.`
-        : status === "ok"
-          ? null
-          : NOTES[status],
+      note: noteFor(status, missingTable),
       taxYear,
       currency: ctx.baseCurrency,
       rules: {
