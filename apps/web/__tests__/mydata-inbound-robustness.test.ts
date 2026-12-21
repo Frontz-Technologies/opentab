@@ -9,7 +9,7 @@ import {
   fixture,
   invoiceXml,
   invoicePage,
-} from "../../../../packages/country-gr/test/fixtures/mydata/builders";
+} from "../../../packages/country-gr/test/fixtures/mydata/builders";
 
 // These tests parse very large pages, which takes longer on a busy CI runner.
 vi.setConfig({ testTimeout: 30_000 });
