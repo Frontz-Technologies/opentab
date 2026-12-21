@@ -9,18 +9,14 @@ import socialSecurity from "./social-security.json";
 import corporate from "./corporate.json";
 import advance from "./advance.json";
 
-/** Hosts a source link may use: official government pages only. */
+/** Hosts a source link may use (with or without "www."): official government pages only. */
 export const SOURCE_HOSTS = [
   "aade.gr",
-  "www.aade.gr",
   "efka.gov.gr",
-  "www.efka.gov.gr",
-  "minfin.gr",
-  "www.minfin.gr",
   "minfin.gov.gr",
+  "minfin.gr",
   "api.et.gr",
   "et.gr",
-  "www.et.gr",
 ];
 
 /** `max: null` is the open top band. */

@@ -43,7 +43,7 @@ describe("tax tables source", () => {
       for (const e of t.entries) {
         const url = new URL(e.source.url);
         expect(url.protocol).toBe("https:");
-        expect(SOURCE_HOSTS).toContain(url.host);
+        expect(SOURCE_HOSTS).toContain(url.host.replace(/^www\./, ""));
       }
     }
   });
