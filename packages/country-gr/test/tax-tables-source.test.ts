@@ -7,7 +7,7 @@ import {
   incomeTaxTable,
   advanceTable,
 } from "../src/tax-tables";
-import { calculateGreekTax } from "../src/tax-calculator";
+import { calculateGreekTax, missingGreekTaxTable } from "../src/tax-calculator";
 
 const today = new Date().toISOString().slice(0, 10);
 
@@ -29,6 +29,12 @@ describe("tax tables source", () => {
   it("every table validates", () => {
     for (const t of TAX_TABLES) {
       expect(() => validateTaxTable(t, today)).not.toThrow();
+    }
+  });
+
+  it("no entry is marked reviewed in the future", () => {
+    for (const t of TAX_TABLES) {
+      for (const e of t.entries) expect(e.reviewedOn <= today).toBe(true);
     }
   });
 
@@ -82,5 +88,20 @@ describe("tax tables source", () => {
   it("VAT rates for 2026", () => {
     const rates = taxTableFor(vatTable, 2026).values.rates.map((r) => r.rate);
     expect(rates).toEqual([24, 13, 6, 0]);
+  });
+});
+
+describe("missingGreekTaxTable", () => {
+  it("names the first table without an entry for the year", () => {
+    expect(missingGreekTaxTable(2024)).toEqual({
+      table: "gr.income_tax",
+      year: 2024,
+    });
+  });
+
+  it("is null for years the tables cover", () => {
+    for (const year of [2025, 2026, 2031]) {
+      expect(missingGreekTaxTable(year)).toBeNull();
+    }
   });
 });

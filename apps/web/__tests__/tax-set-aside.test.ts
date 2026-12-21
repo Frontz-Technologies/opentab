@@ -498,8 +498,7 @@ describe("get_tax_set_aside", () => {
 
     it("gives no figure and names the table when the tax table is missing", async () => {
       const provider = getCountryProvider("GR");
-      const spy = vi.spyOn(provider, "calculateTax").mockReturnValue({
-        error: "tax_table_missing",
+      const spy = vi.spyOn(provider, "missingTaxTable").mockReturnValue({
         table: "gr.income_tax",
         year: 2026,
       });

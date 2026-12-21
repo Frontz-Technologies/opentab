@@ -121,28 +121,16 @@ type Calculate = (
 /** A year with no tax table gives no figure, whatever the settings are. */
 export function withTableCheck(
   status: SetAsideStatus,
-  calculate: Calculate | undefined,
-  rules: Omit<TaxProjectionInput, "annualRevenue" | "deductibleExpenses">,
-): { status: SetAsideStatus; missingTable: TaxTableMissing | null } {
-  const missingTable =
-    status === "ok" ? missingTaxTable(calculate, rules) : null;
+  missing: Omit<TaxTableMissing, "error"> | null,
+): {
+  status: SetAsideStatus;
+  missingTable: Omit<TaxTableMissing, "error"> | null;
+} {
+  const missingTable = status === "ok" ? missing : null;
   return {
     status: missingTable ? "rules_not_available" : status,
     missingTable,
   };
-}
-
-function missingTaxTable(
-  calculate: Calculate | undefined,
-  input: Omit<TaxProjectionInput, "annualRevenue" | "deductibleExpenses">,
-): TaxTableMissing | null {
-  if (!calculate) return null;
-  const probe = calculate({
-    ...input,
-    annualRevenue: 0,
-    deductibleExpenses: 0,
-  });
-  return "error" in probe ? probe : null;
 }
 
 /** One scenario from the calculator; a missing table here is a bug (checked before). */

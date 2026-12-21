@@ -13,11 +13,31 @@
               "monthly": 260.77,
               "label": "Κατηγορία 1 (ελάχιστη)"
             },
-            { "level": 2, "monthly": 310.93, "label": "Κατηγορία 2" },
-            { "level": 3, "monthly": 370.63, "label": "Κατηγορία 3" },
-            { "level": 4, "monthly": 443.47, "label": "Κατηγορία 4" },
-            { "level": 5, "monthly": 529.45, "label": "Κατηγορία 5" },
-            { "level": 6, "monthly": 685.87, "label": "Κατηγορία 6 (μέγιστη)" }
+            {
+              "level": 2,
+              "monthly": 310.93,
+              "label": "Κατηγορία 2"
+            },
+            {
+              "level": 3,
+              "monthly": 370.63,
+              "label": "Κατηγορία 3"
+            },
+            {
+              "level": 4,
+              "monthly": 443.47,
+              "label": "Κατηγορία 4"
+            },
+            {
+              "level": 5,
+              "monthly": 529.45,
+              "label": "Κατηγορία 5"
+            },
+            {
+              "level": 6,
+              "monthly": 685.87,
+              "label": "Κατηγορία 6 (μέγιστη)"
+            }
           ],
           "defaultCategory": 1
         },
@@ -28,8 +48,8 @@
         }
       },
       "source": {
-        "url": "https://www.efka.gov.gr/",
-        "title": "e-EFKA: 2026 contribution circular (also applied to 2025 until a 2025 entry is added)"
+        "url": "https://efka.gov.gr/el/egkyklioi-kai-genika-eggrapha/egkyklios-62026",
+        "title": "e-EFKA circular 6/2026: 2026 contributions of the self-employed, class 1 to 6 (also applied to 2025)"
       },
       "reviewedOn": "2026-12-21"
     }

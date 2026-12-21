@@ -4,6 +4,7 @@ import { getTranslations } from "next-intl/server";
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/layout/page-header";
 import { getCountryProvider } from "@/lib/country";
+import { getToolContext, todayInZone } from "@/lib/tool-catalogue";
 import { ReportsTabs } from "../reports-tabs";
 
 export default async function TaxProjectionPage() {
@@ -14,16 +15,10 @@ export default async function TaxProjectionPage() {
     redirect("/reports");
   }
 
-  // A year with no tax table says so, in the user's language.
-  const probe = provider.calculateTax?.({
-    annualRevenue: 0,
-    deductibleExpenses: 0,
-    entityType: "freelancer",
-    efkaCategory: 1,
-    isFirstYear: false,
-    taxYear: new Date().getFullYear(),
-  });
-  const missing = probe && "error" in probe ? probe : null;
+  // The tax year is the year on the user's own calendar.
+  const ctx = await getToolContext(session);
+  const taxYear = Number(todayInZone(ctx.now(), ctx.timeZone).slice(0, 4));
+  const missing = provider.missingTaxTable?.(taxYear) ?? null;
 
   const t = await getTranslations("taxProjection");
   const tNav = await getTranslations("nav");

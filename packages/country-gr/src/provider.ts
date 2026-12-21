@@ -8,6 +8,7 @@ import {
 import {
   calculateGreekTax,
   incomeTaxBands,
+  missingGreekTaxTable,
   RULES_YEAR,
 } from "./tax-calculator";
 import { corporateTable, socialSecurityTable, vatTable } from "./tax-tables";
@@ -219,6 +220,7 @@ export const greekProvider: CountryProvider = defineCountry({
   },
 
   calculateTax: calculateGreekTax,
+  missingTaxTable: missingGreekTaxTable,
 
   incomeTaxBrackets: incomeTaxBands(RULES_YEAR),
   corporateTax: taxTableFor(corporateTable, RULES_YEAR).values,

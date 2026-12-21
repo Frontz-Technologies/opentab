@@ -6,16 +6,36 @@
       "toYear": 2025,
       "values": {
         "bands": [
-          { "min": 0, "max": 10000, "rate": 0.09 },
-          { "min": 10001, "max": 20000, "rate": 0.22 },
-          { "min": 20001, "max": 30000, "rate": 0.28 },
-          { "min": 30001, "max": 40000, "rate": 0.36 },
-          { "min": 40001, "max": null, "rate": 0.44 }
+          {
+            "min": 0,
+            "max": 10000,
+            "rate": 0.09
+          },
+          {
+            "min": 10001,
+            "max": 20000,
+            "rate": 0.22
+          },
+          {
+            "min": 20001,
+            "max": 30000,
+            "rate": 0.28
+          },
+          {
+            "min": 30001,
+            "max": 40000,
+            "rate": 0.36
+          },
+          {
+            "min": 40001,
+            "max": null,
+            "rate": 0.44
+          }
         ]
       },
       "source": {
-        "url": "https://www.et.gr/",
-        "title": "Government Gazette: ν. 4172/2013 art. 15, 2025 scale"
+        "url": "https://www.aade.gr/sites/default/files/2026-03/Odigies_E1_2026_0.pdf",
+        "title": "AADE: E1 return instructions for tax year 2025, five-band scale with 44% above 40,000"
       },
       "reviewedOn": "2026-12-21"
     },
@@ -24,17 +44,41 @@
       "toYear": null,
       "values": {
         "bands": [
-          { "min": 0, "max": 10000, "rate": 0.09 },
-          { "min": 10001, "max": 20000, "rate": 0.2 },
-          { "min": 20001, "max": 30000, "rate": 0.26 },
-          { "min": 30001, "max": 40000, "rate": 0.34 },
-          { "min": 40001, "max": 60000, "rate": 0.39 },
-          { "min": 60001, "max": null, "rate": 0.44 }
+          {
+            "min": 0,
+            "max": 10000,
+            "rate": 0.09
+          },
+          {
+            "min": 10001,
+            "max": 20000,
+            "rate": 0.2
+          },
+          {
+            "min": 20001,
+            "max": 30000,
+            "rate": 0.26
+          },
+          {
+            "min": 30001,
+            "max": 40000,
+            "rate": 0.34
+          },
+          {
+            "min": 40001,
+            "max": 60000,
+            "rate": 0.39
+          },
+          {
+            "min": 60001,
+            "max": null,
+            "rate": 0.44
+          }
         ]
       },
       "source": {
-        "url": "https://www.et.gr/",
-        "title": "Government Gazette: ν. 4172/2013 art. 15 as amended by ν. 5246/2025, 2026 scale"
+        "url": "https://api.et.gr/apiFEK/1/2025/198/pdf",
+        "title": "Government Gazette A' 198/11.11.2025: ν. 5246/2025, scale 9/20/26/34/39/44% from tax year 2026"
       },
       "reviewedOn": "2026-12-21"
     }

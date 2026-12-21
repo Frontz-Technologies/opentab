@@ -1,5 +1,6 @@
 import {
   taxTableFor,
+  type TaxTable,
   TaxTableMissingError,
   type TaxProjectionInput,
   type TaxProjectionResult,
@@ -81,6 +82,29 @@ function sumBracketTax(
   return { incomeTax, bracketBreakdown };
 }
 
+/** The first Greek tax table with no entry for `year`, or null. */
+export function missingGreekTaxTable(
+  year: number,
+): Omit<TaxTableMissing, "error"> | null {
+  const tables: TaxTable<unknown>[] = [
+    incomeTaxTable,
+    corporateTable,
+    socialSecurityTable,
+    advanceTable,
+  ];
+  for (const table of tables) {
+    try {
+      taxTableFor(table, year);
+    } catch (e) {
+      if (e instanceof TaxTableMissingError) {
+        return { table: e.table, year: e.year };
+      }
+      throw e;
+    }
+  }
+  return null;
+}
+
 /** A year with no table gives the typed `tax_table_missing` result. */
 export function calculateGreekTax(
   input: TaxProjectionInput,
@@ -155,7 +179,7 @@ function computeGreekTax(input: TaxProjectionInput): TaxProjectionResult {
         : corporate.prepaymentRate;
   const taxPrepayment = Math.round(incomeTax * prepaymentRate * 100) / 100;
 
-  const efkaCategories = taxTableFor(socialSecurityTable, RULES_YEAR).values
+  const efkaCategories = taxTableFor(socialSecurityTable, taxYear).values
     .selfEmployed.categories;
   const categoryIndex = Math.max(
     0,

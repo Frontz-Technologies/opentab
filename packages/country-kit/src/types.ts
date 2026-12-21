@@ -307,6 +307,8 @@ export interface CountryProvider {
   mapGroupToTaxCode?(groupCode: string): TaxCodeMapping | null;
 
   // Tax projection (Phase 6)
+  /** The first tax table with no entry for `year`, or null when all cover it. */
+  missingTaxTable?(year: number): Omit<TaxTableMissing, "error"> | null;
   calculateTax?(
     input: TaxProjectionInput,
   ): TaxProjectionResult | TaxTableMissing;

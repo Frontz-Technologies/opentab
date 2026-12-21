@@ -77,6 +77,9 @@ importers:
       '@modelcontextprotocol/server':
         specifier: 2.5.0
         version: 2.5.0
+      '@opentab/country-gr':
+        specifier: workspace:*
+        version: link:../../packages/country-gr
       '@opentab/country-kit':
         specifier: workspace:*
         version: link:../../packages/country-kit
@@ -222,9 +225,6 @@ importers:
       '@opentab/country-fixture':
         specifier: workspace:*
         version: link:../../packages/country-fixture
-      '@opentab/country-gr':
-        specifier: workspace:*
-        version: link:../../packages/country-gr
       '@tailwindcss/postcss':
         specifier: ^4.3.5
         version: 4.3.5
@@ -10644,7 +10644,7 @@ snapshots:
       obug: 3.0.0
       std-env: 4.3.0
       tinyrainbow: 3.2.0
-      vitest: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@22.19.17)(@vitest/coverage-v8@5.1.2)(jsdom@31.3.0(@noble/hashes@2.5.0))(msw@2.13.2(@types/node@22.19.17)(typescript@5.9.3))(vite@7.3.8(@types/node@22.19.17)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))
+      vitest: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@22.20.8)(@vitest/coverage-v8@5.1.2)(jsdom@31.3.0(@noble/hashes@2.5.0))(msw@2.13.2(@types/node@22.20.8)(typescript@5.9.3))(vite@7.3.8(@types/node@22.20.8)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))
 
   '@vitest/istanbul-lib-coverage@2.1.1': {}
 

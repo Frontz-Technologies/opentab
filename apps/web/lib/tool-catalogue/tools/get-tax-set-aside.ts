@@ -155,12 +155,10 @@ export const getTaxSetAside = defineCatalogueTool({
 
     const entityType = calculatorEntity(settings.entityType);
     // A year with no tax table gives no figure, whatever the settings are.
-    const { status, missingTable } = withTableCheck(baseStatus, calculate, {
-      entityType,
-      efkaCategory: 1,
-      isFirstYear: false,
-      taxYear,
-    });
+    const { status, missingTable } = withTableCheck(
+      baseStatus,
+      provider.missingTaxTable?.(taxYear) ?? null,
+    );
     let scenarios = null;
     if (status === "ok" && calculate) {
       const rules = {
