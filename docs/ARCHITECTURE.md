@@ -572,10 +572,8 @@ This is a **server-side trust boundary**. Users who need a stricter guarantee (e
 
 `maskConfig(config, publicFields)` redacts every non-public field value to `"***"`. All log statements that touch a decrypted config MUST pass it through `maskConfig` first. Never log raw `configJson` or a decrypted bundle.
 
-### Rotation playbook
+### Key rotation
 
-1. Generate a new key: `openssl rand -hex 32`
-2. Add it as `ENCRYPTION_KEY_NEW` alongside the existing `ENCRYPTION_KEY`
-3. Run the admin `re-encrypt` command (deferred — land when first rotation is needed). It walks every `country_integration_credential` row, decrypts with the old key, re-encrypts with the new key, writes back atomically.
-4. Swap `ENCRYPTION_KEY_NEW` → `ENCRYPTION_KEY` and retire the old key.
-5. Backups: `ENCRYPTION_KEY` MUST be stored separately from `pg_dump` output. A compromised backup with the key in the same tarball is equivalent to plaintext.
+Key rotation is not part of the current release.
+
+Backups: `ENCRYPTION_KEY` MUST be stored separately from `pg_dump` output. A compromised backup with the key in the same tarball is equivalent to plaintext.

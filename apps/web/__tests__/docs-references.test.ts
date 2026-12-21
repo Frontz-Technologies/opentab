@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
+import { checkDocs, docFiles } from "../../../scripts/docs-check-lib.mjs";
 
 // Docs and agent skills must not reference missing files or pnpm scripts.
 // Agents follow these literally, so a bad path fails here, not in a run.
@@ -13,6 +14,7 @@ const IGNORED = new Set<string>([
   "docker/.env",
   // Created locally from apps/web/.env.example; gitignored.
   "apps/web/.env.local",
+  "apps/web/.env",
   // Generic name for any skill file, used in prose in .claude/skills/AGENTS.md.
   "SKILL.md",
 ]);
@@ -37,46 +39,6 @@ const EXACT = new Set([
   "playwright.config.ts",
   "knip.json",
 ]);
-// pnpm subcommands and tools run through pnpm, not package scripts.
-const BUILTINS = new Set([
-  "add",
-  "dlx",
-  "exec",
-  "install",
-  "i",
-  "why",
-  "outdated",
-  "update",
-  "approve-builds",
-  "store",
-  "env",
-  "vitest",
-  "tsc",
-  "eslint",
-  "playwright",
-  "drizzle-kit",
-  "prettier",
-  "next",
-  "tsx",
-  "knip",
-  "turbo",
-]);
-
-function mdFiles(): string[] {
-  const files = ["AGENTS.md", "CONTRIBUTING.md"];
-  for (const e of fs.readdirSync(path.join(root, "docs"))) {
-    if (e.endsWith(".md")) files.push(`docs/${e}`);
-  }
-  const skillsDir = path.join(root, ".claude", "skills");
-  for (const e of fs.readdirSync(skillsDir)) {
-    if (fs.existsSync(path.join(skillsDir, e, "SKILL.md"))) {
-      files.push(`.claude/skills/${e}/SKILL.md`);
-    }
-  }
-  files.push(...folderGuides());
-  return files;
-}
-
 // Folder guides: every nested AGENTS.md tracked by git, so the paths they name
 // can't rot. The root one is already listed; worktrees are skipped.
 function folderGuides(): string[] {
@@ -107,13 +69,6 @@ function exists(base: string, c: string): boolean {
   return ["", ".ts", ".tsx", "/index.ts", "/index.tsx"].some((ext) =>
     fs.existsSync(path.join(base, c + ext)),
   );
-}
-
-function codeSpans(text: string): string[] {
-  const fenced = [...text.matchAll(/```[\s\S]*?```/g)].map((m) => m[0]);
-  const rest = text.replace(/```[\s\S]*?```/g, "");
-  const inline = [...rest.matchAll(/`([^`\n]+)`/g)].map((m) => m[1]);
-  return [...inline, ...fenced];
 }
 
 // Links resolve against the file's own folder only. In folder guides, bare
@@ -176,15 +131,10 @@ function checkGuideRefs(relPath: string, text: string): string[] {
   return missing;
 }
 
-function scripts(file: string): Record<string, string> {
-  const pkg = JSON.parse(fs.readFileSync(path.join(root, file), "utf-8"));
-  return pkg.scripts ?? {};
-}
-
 describe("docs and skills references", () => {
   it("point at paths that exist", () => {
     const missing: string[] = [];
-    for (const rel of mdFiles()) {
+    for (const rel of docFiles(root)) {
       missing.push(
         ...checkGuideRefs(rel, fs.readFileSync(path.join(root, rel), "utf-8")),
       );
@@ -317,28 +267,10 @@ describe("docs and skills references", () => {
     expect(listed.sort()).toEqual(expected);
   });
 
-  it("name pnpm scripts that exist", () => {
-    const rootScripts = scripts("package.json");
-    const web = scripts("apps/web/package.json");
-    const db = scripts("packages/db/package.json");
-    const missing: string[] = [];
-    for (const rel of mdFiles()) {
-      const text = fs.readFileSync(path.join(root, rel), "utf-8");
-      for (const span of codeSpans(text)) {
-        for (const m of span.matchAll(
-          /\bpnpm\s+(?:run\s+)?(?:--filter\s+(\S+)\s+)?([a-z][\w:-]*)/g,
-        )) {
-          const [, filter, script] = m;
-          if (BUILTINS.has(script)) continue;
-          const pool = filter?.includes("web")
-            ? web
-            : filter?.includes("db")
-              ? db
-              : { ...rootScripts, ...web, ...db };
-          if (!(script in pool)) missing.push(`${rel}: pnpm ${script}`);
-        }
-      }
-    }
-    expect([...new Set(missing)]).toEqual([]);
+  it("name pnpm scripts, variables and routes that exist", () => {
+    const missing = checkDocs(root)
+      .filter((r) => !r.found)
+      .map((r) => `${r.doc}: ${r.kind} ${r.name}`);
+    expect(missing).toEqual([]);
   });
 });
