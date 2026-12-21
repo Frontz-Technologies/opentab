@@ -7,7 +7,7 @@ import type {
 import { roundMoney, utcDate } from "./shared";
 
 /** The full-year scenario starts on this day of the year (1 January is day 1). */
-export const MIN_DAY_FOR_ANNUALISING = 60;
+const MIN_DAY_FOR_ANNUALISING = 60;
 
 const DAY_MS = 86_400_000;
 
@@ -134,7 +134,7 @@ export function withTableCheck(
 }
 
 /** One scenario from the calculator, or its typed `tax_table_missing` result. */
-export function scenarioFor(
+function scenarioFor(
   calculate: Calculate,
   rules: Omit<TaxProjectionInput, "annualRevenue" | "deductibleExpenses">,
   revenue: number,
