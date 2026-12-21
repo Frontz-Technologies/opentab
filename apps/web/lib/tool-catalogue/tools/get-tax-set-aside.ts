@@ -2,7 +2,6 @@ import { eq } from "drizzle-orm";
 import { organisations } from "@opentab/db/schema";
 import { db as defaultDb } from "@/lib/db";
 import { getCountryProvider } from "@/lib/country";
-import type { TaxTableMissing } from "@opentab/country-kit";
 import {
   REVENUE_BASIS,
   describeBasis,
@@ -21,11 +20,8 @@ import {
 } from "./get-tax-set-aside.schema";
 import { roundMoney, utcDate } from "./shared";
 import {
-  MIN_DAY_FOR_ANNUALISING,
-  annualise,
   calculatorEntity,
-  dayOfYear,
-  scenarioFor,
+  buildScenarios,
   setAsideStatus,
   withTableCheck,
   type SetAsideStatus,
@@ -166,30 +162,16 @@ export const getTaxSetAside = defineCatalogueTool({
         isFirstYear: settings.isFirstYear ?? false,
         taxYear,
       };
-      const tax = (r: number, e: number, months: number) =>
-        scenarioFor(calculate, rules, r, e, months);
-      const { day, daysInYear } = dayOfYear(today);
-      const early = day < MIN_DAY_FOR_ANNUALISING;
-      const yearToDate = tax(revenue, expenses, Number(today.slice(5, 7)));
-      const annualised = early
-        ? null
-        : tax(
-            annualise(revenue, day, daysInYear),
-            annualise(expenses, day, daysInYear),
-            12,
-          );
-      // The calculator's typed result: no figures, the same as the table check.
-      const typed = [yearToDate, annualised].find((s) => s && "error" in s);
-      if (typed && "error" in typed) {
+      const built = buildScenarios(
+        calculate,
+        rules,
+        { revenue, expenses },
+        today,
+      );
+      if ("missing" in built) {
         status = "rules_not_available";
-        missingTable = { table: typed.table, year: typed.year };
-      } else if (yearToDate && !("error" in yearToDate)) {
-        scenarios = {
-          yearToDate,
-          annualised: annualised as Exclude<typeof annualised, TaxTableMissing>,
-          annualisedUnavailable: early ? ("too_early_in_year" as const) : null,
-        };
-      }
+        missingTable = built.missing;
+      } else scenarios = built;
     }
 
     const fallback = rulesYear !== null && rulesYear < taxYear;
