@@ -6,26 +6,10 @@
       "toYear": null,
       "values": {
         "rates": [
-          {
-            "rate": 24,
-            "label": "Standard (24%)",
-            "isDefault": true
-          },
-          {
-            "rate": 13,
-            "label": "Reduced (13%)",
-            "isDefault": false
-          },
-          {
-            "rate": 6,
-            "label": "Super-reduced (6%)",
-            "isDefault": false
-          },
-          {
-            "rate": 0,
-            "label": "Exempt (0%)",
-            "isDefault": false
-          }
+          { "rate": 24, "label": "Standard (24%)", "isDefault": true },
+          { "rate": 13, "label": "Reduced (13%)", "isDefault": false },
+          { "rate": 6, "label": "Super-reduced (6%)", "isDefault": false },
+          { "rate": 0, "label": "Exempt (0%)", "isDefault": false }
         ]
       },
       "source": {
