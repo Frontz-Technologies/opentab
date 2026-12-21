@@ -1,6 +1,5 @@
 import fs from "node:fs";
 import path from "node:path";
-import { execFileSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import { checkDocs, docFiles } from "../../../scripts/docs-check-lib.mjs";
 
@@ -14,6 +13,7 @@ const IGNORED = new Set<string>([
   "docker/.env",
   // Created locally from apps/web/.env.example; gitignored.
   "apps/web/.env.local",
+  // Same, the copy the README tells you to make; gitignored.
   "apps/web/.env",
   // Generic name for any skill file, used in prose in .claude/skills/AGENTS.md.
   "SKILL.md",
@@ -39,19 +39,6 @@ const EXACT = new Set([
   "playwright.config.ts",
   "knip.json",
 ]);
-// Folder guides: every nested AGENTS.md tracked by git, so the paths they name
-// can't rot. The root one is already listed; worktrees are skipped.
-function folderGuides(): string[] {
-  return execFileSync("git", ["ls-files", "*AGENTS.md"], {
-    cwd: root,
-    encoding: "utf-8",
-  })
-    .split("\n")
-    .map((l) => l.trim())
-    .filter((p) => p && path.posix.basename(p) === "AGENTS.md")
-    .filter((p) => p.includes("/") && !p.startsWith(".claude/worktrees/"));
-}
-
 function cleanCandidate(raw: string): string | null {
   let c = raw
     .trim()
@@ -261,7 +248,7 @@ describe("docs and skills references", () => {
     const listed = [...(line as string).matchAll(/`([^`]+)`/g)]
       .map((m) => m[1])
       .filter((span) => span.endsWith("/"));
-    const expected = folderGuides()
+    const expected = listFolderGuides(root)
       .map((g) => path.posix.dirname(g) + "/")
       .sort();
     expect(listed.sort()).toEqual(expected);

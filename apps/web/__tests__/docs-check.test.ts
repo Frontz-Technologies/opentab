@@ -86,8 +86,16 @@ describe("extractNames", () => {
     ).toEqual([]);
   });
 
-  it("extracts env vars from inline spans", () => {
-    expect(extractNames("`REDIS_URL`").envVars).toEqual(["REDIS_URL"]);
+  it("keeps a bare name apart from a variable the doc sets", () => {
+    const bare = extractNames("`GLOBAL_TABLES`");
+    expect(bare.envNames).toEqual(["GLOBAL_TABLES"]);
+    expect(bare.envVars).toEqual([]);
+    expect(extractNames("```\nGLOBAL_TABLES=1\n```").envVars).toEqual([
+      "GLOBAL_TABLES",
+    ]);
+    expect(extractNames("`REDIS_URL=redis://x`").envVars).toEqual([
+      "REDIS_URL",
+    ]);
   });
 
   it("extracts env vars from member expressions", () => {

@@ -191,11 +191,17 @@ function segMatches(fileSegs, routeSegs, fi, ri, catchAll) {
   );
 }
 
-/** Pnpm scripts, env var names and routes a markdown file mentions. */
+/**
+ * Pnpm scripts, env var names and routes a markdown file mentions. `envVars`
+ * are variables the doc sets or reads (`VAR=`, `-e VAR=`, YAML key,
+ * `process.env.VAR`); `envNames` are bare `NAME` spans, which may be any
+ * constant.
+ */
 export function extractNames(markdown) {
   const { inline, fenced } = splitSpans(markdown);
   const commands = [];
   const envVars = new Set();
+  const envNames = new Set();
   const routes = new Set();
   const seenCmd = new Set();
   const addRoute = (span) => {
@@ -205,7 +211,8 @@ export function extractNames(markdown) {
   for (const span of inline) {
     scanCommands(span, seenCmd, commands);
     const env = ENV_SPAN_RE.exec(span);
-    if (env) envVars.add(env[1]);
+    if (env && span.includes("=")) envVars.add(env[1]);
+    else if (env) envNames.add(env[1]);
     for (const m of span.matchAll(ENV_PROCESS_RE)) envVars.add(m[1]);
     addRoute(span);
     urlRoutes(span).forEach(addRoute);
@@ -216,7 +223,12 @@ export function extractNames(markdown) {
     for (const m of line.matchAll(ENV_PROCESS_RE)) envVars.add(m[1]);
     urlRoutes(line).forEach(addRoute);
   }
-  return { commands, envVars: [...envVars], routes: [...routes] };
+  return {
+    commands,
+    envVars: [...envVars],
+    envNames: [...envNames],
+    routes: [...routes],
+  };
 }
 
 /** True if a documented route is, or is a prefix of, a page or route handler. */
@@ -238,15 +250,26 @@ const git = (root, ...args) =>
     .split("\n")
     .filter(Boolean);
 
+/** Nested AGENTS.md files tracked by git; worktree copies are skipped. */
+export function folderGuides(root) {
+  return git(root, "ls-files", "*AGENTS.md").filter(
+    (f) =>
+      f.includes("/") &&
+      f.endsWith("/AGENTS.md") &&
+      !f.startsWith(".claude/worktrees/"),
+  );
+}
+
 /** Every doc to check: root guides, docs/, skills and the folder AGENTS.md files. */
 export function docFiles(root) {
   const tracked = git(root, "ls-files", "*.md");
+  const folders = new Set(folderGuides(root));
   return tracked.filter(
     (f) =>
       ["AGENTS.md", "CONTRIBUTING.md", "README.md"].includes(f) ||
       /^docs\/[^/]+\.md$/.test(f) ||
       /^\.claude\/skills\/[^/]+\/SKILL\.md$/.test(f) ||
-      (f.endsWith("/AGENTS.md") && !f.startsWith(".claude/worktrees/")),
+      folders.has(f),
   );
 }
 
@@ -288,10 +311,24 @@ function loadFacts(root) {
       ...ENV_SOURCES,
     ),
   );
+  // A bare `NAME` may be a constant in code or in a test, so tests count.
+  const anyTokens = new Set(
+    git(
+      root,
+      "grep",
+      "-ohIE",
+      "\\b[A-Z][A-Z0-9]*(_[A-Z0-9]+)+\\b",
+      "--",
+      ".",
+      ":!*.md",
+      ":!pnpm-lock.yaml",
+    ),
+  );
   return {
     packages,
     union,
     envTokens,
+    anyTokens,
     routeFiles: git(root, "ls-files", "apps/web/app"),
   };
 }
@@ -321,6 +358,8 @@ export function checkDocs(root) {
     }
     for (const name of names.envVars)
       rows.push({ doc, name, kind: "env", found: facts.envTokens.has(name) });
+    for (const name of names.envNames)
+      rows.push({ doc, name, kind: "name", found: facts.anyTokens.has(name) });
     for (const name of names.routes)
       rows.push({
         doc,
