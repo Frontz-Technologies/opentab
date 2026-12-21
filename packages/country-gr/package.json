@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./mydata": "./src/mydata/index.ts"
   },
   "scripts": {
     "lint": "eslint .",
@@ -13,7 +14,10 @@
     "check": "pnpm lint && pnpm typecheck && pnpm test"
   },
   "dependencies": {
-    "@opentab/country-kit": "workspace:*"
+    "@opentab/country-kit": "workspace:*",
+    "fast-xml-parser": "^5.12.1",
+    "saxes": "6.0.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^22.20.7",

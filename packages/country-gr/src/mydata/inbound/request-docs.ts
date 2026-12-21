@@ -1,8 +1,6 @@
-import { AllowlistError, safeFetch, SafeFetchError } from "@/lib/net-safety";
-import { createLogger } from "@/lib/logging";
-import { mydataBaseUrl } from "../base-url";
+import { HostError } from "@opentab/country-kit";
 import { MYDATA_BASE_URLS } from "../endpoints";
-import type { MyDataConfig } from "../types";
+import type { MyDataConfig, MyDataTransport } from "../types";
 import { MydataInboundError } from "./errors";
 import { parseRequestedDoc } from "./parser";
 import {
@@ -12,8 +10,6 @@ import {
 } from "./request-query";
 import { parseRetryAfter } from "./retry-after";
 import type { RequestedDocPage } from "./types";
-
-const log = createLogger("mydata-inbound");
 
 /** Constants for every call; tune after a real sandbox page. */
 export const REQUEST_LIMITS = {
@@ -48,34 +44,24 @@ function printableAscii(value: string): boolean {
 }
 
 function buildUrl(
+  transport: MyDataTransport,
   config: MyDataConfig,
   operation: MydataReadOperation,
   query: RequestDocsQuery,
 ): string {
   // The path is fixed; only the validated query string varies.
-  const base = mydataBaseUrl(config.environment);
+  const base = transport.baseUrl(config.environment);
   return `${base}/${operation}?${buildRequestQuery(query)}`;
 }
 
 /** Maps a transport failure to an error. Never keeps the original message. */
 function transportError(err: unknown): MydataInboundError {
   // A bad allowlist is a setup fault, not a network one: do not retry it.
-  if (err instanceof AllowlistError) {
-    return new MydataInboundError("server_error");
-  }
-  if (err instanceof SafeFetchError) {
-    if (err.message === "Request timed out") {
-      return new MydataInboundError("timeout");
-    }
-    if (err.message === "Response too large") {
-      return new MydataInboundError("too_large");
-    }
-    if (
-      err.message === "Too many redirects" ||
-      err.message === "Redirects are not allowed"
-    ) {
-      return new MydataInboundError("redirect");
-    }
+  if (err instanceof HostError) {
+    if (err.code === "setup") return new MydataInboundError("server_error");
+    if (err.code === "timeout") return new MydataInboundError("timeout");
+    if (err.code === "too_large") return new MydataInboundError("too_large");
+    if (err.code === "redirect") return new MydataInboundError("redirect");
   }
   return new MydataInboundError("network");
 }
@@ -116,6 +102,7 @@ function backoffMs(attempt: number, random: () => number): number {
 
 /** One attempt. Returns the parsed page or throws a `MydataInboundError`. */
 async function attemptOnce(
+  transport: MyDataTransport,
   config: MyDataConfig,
   url: string,
   now: () => number,
@@ -125,7 +112,7 @@ async function attemptOnce(
 > {
   let res;
   try {
-    res = await safeFetch(url, {
+    res = await transport.host.fetch(url, {
       method: "GET",
       headers: {
         "aade-user-id": config.aadeUserId,
@@ -133,7 +120,6 @@ async function attemptOnce(
         Accept: "text/plain",
       },
       maxRedirects: 0,
-      allowListedHosts: true,
       timeoutMs: REQUEST_LIMITS.timeoutMs,
       maxBytes: REQUEST_LIMITS.maxBytes,
     });
@@ -170,13 +156,20 @@ async function attemptOnce(
  * `rate_limited` with `retryAfterMs` when Retry-After exceeds 60 s.
  */
 export async function requestPage(
+  transport: MyDataTransport,
   config: MyDataConfig,
   operation: MydataReadOperation,
   query: RequestDocsQuery,
   options: RequestOptions = {},
 ): Promise<RequestedDocPage> {
   try {
-    return await requestPageUnguarded(config, operation, query, options);
+    return await requestPageUnguarded(
+      transport,
+      config,
+      operation,
+      query,
+      options,
+    );
   } catch (err) {
     if (err instanceof MydataInboundError) throw err;
     // Whatever else broke, nothing from it (message, cause) is passed on.
@@ -185,6 +178,7 @@ export async function requestPage(
 }
 
 async function requestPageUnguarded(
+  transport: MyDataTransport,
   config: MyDataConfig,
   operation: MydataReadOperation,
   query: RequestDocsQuery,
@@ -197,13 +191,13 @@ async function requestPageUnguarded(
   ) {
     throw new MydataInboundError("invalid_query");
   }
-  const url = buildUrl(config, operation, query);
+  const url = buildUrl(transport, config, operation, query);
   const sleep = options.sleep ?? defaultSleep;
   const now = options.now ?? Date.now;
   const random = options.random ?? Math.random;
 
   for (let attempt = 1; ; attempt++) {
-    const outcome = await attemptOnce(config, url, now);
+    const outcome = await attemptOnce(transport, config, url, now);
     if ("page" in outcome) return outcome.page;
 
     const { error, waitMs } = outcome;
@@ -220,7 +214,9 @@ async function requestPageUnguarded(
     if (!isRetryable(error) || attempt >= REQUEST_LIMITS.maxAttempts) {
       throw error;
     }
-    log.warn("myDATA read retry", { operation, attempt, code: error.code });
+    transport.host
+      .log("mydata-inbound")
+      .warn("myDATA read retry", { operation, attempt, code: error.code });
     await sleep(waitMs ?? backoffMs(attempt, random));
   }
 }
@@ -231,6 +227,7 @@ async function requestPageUnguarded(
  * `maxPages`.
  */
 export async function* iteratePages(
+  transport: MyDataTransport,
   config: MyDataConfig,
   operation: MydataReadOperation,
   query: RequestDocsQuery,
@@ -244,7 +241,13 @@ export async function* iteratePages(
 
   let current = query;
   for (let count = 0; count < maxPages; count++) {
-    const page = await requestPage(config, operation, current, options);
+    const page = await requestPage(
+      transport,
+      config,
+      operation,
+      current,
+      options,
+    );
     yield page;
     if (!page.continuation) return;
     const key = keyOf(page.continuation);

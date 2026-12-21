@@ -30,7 +30,7 @@ import {
 import { describeSyncError } from "@/lib/country/providers/gr/integrations/mydata/inbound/describe-error";
 import { okHeadlineKey } from "../app/(app)/settings/integrations/mydata/headline-key";
 import { emptyCursor } from "@/lib/country/providers/gr/integrations/mydata/inbound/cursor";
-import type { MydataInboundErrorCode } from "@/lib/country/providers/gr/integrations/mydata/inbound/errors";
+import type { MydataInboundErrorCode } from "@opentab/country-gr/mydata";
 
 const NOW = new Date("2026-03-10T12:00:00Z");
 const ago = (ms: number) => new Date(NOW.getTime() - ms);

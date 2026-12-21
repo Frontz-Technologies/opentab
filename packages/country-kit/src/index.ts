@@ -8,3 +8,5 @@ export {
   CountryContractError,
 } from "./define";
 export * from "./tax-table";
+export * from "./host";
+export * from "./stored-transport-error";

@@ -2,13 +2,13 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const { pagesMock } = vi.hoisted(() => ({ pagesMock: vi.fn() }));
 
-vi.mock(
-  "../lib/country/providers/gr/integrations/mydata/inbound/request-docs",
-  () => ({ iteratePages: pagesMock }),
-);
+vi.mock("@opentab/country-gr/mydata", async (orig) => ({
+  ...(await orig<object>()),
+  iteratePages: pagesMock,
+}));
 
 import { findSentInvoice } from "../lib/country/providers/gr/integrations/mydata/inbound/find-sent";
-import { MydataInboundError } from "../lib/country/providers/gr/integrations/mydata/inbound/errors";
+import { MydataInboundError } from "@opentab/country-gr/mydata";
 
 const config = {
   aadeUserId: "test-user",
@@ -48,6 +48,7 @@ describe("findSentInvoice", () => {
     pagesMock.mockImplementation(pages([emptyPage]));
     await findSentInvoice(config, expected);
     expect(pagesMock).toHaveBeenCalledWith(
+      expect.anything(),
       config,
       "RequestTransmittedDocs",
       { mark: "0", dateFrom: "2025-03-14", dateTo: "2025-03-14" },

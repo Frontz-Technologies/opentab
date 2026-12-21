@@ -48,6 +48,12 @@ export interface SafeFetchOptions {
    * a listed host needs the previous hop listed too.
    */
   allowListedHosts?: boolean;
+  /**
+   * Extra gate for every URL: the first one and each redirect hop. A hop it
+   * refuses fails the call, so a redirect cannot leave the caller's own host
+   * list. Unset: no extra gate.
+   */
+  hostAllowed?: (url: URL) => boolean;
 }
 
 export interface SafeFetchResponse {
@@ -66,7 +72,7 @@ export interface SafeFetchStreamResponse {
   url: string;
 }
 
-const SAFE_FETCH_DEFAULTS = {
+export const SAFE_FETCH_DEFAULTS = {
   maxRedirects: 5,
   maxBytes: 10 * 1024 * 1024,
   timeoutMs: 15_000,
@@ -265,6 +271,7 @@ interface ParseRules {
   allowlist?: Allowlist;
   /** The previous hop was listed (always true for the first hop). */
   chainListed: boolean;
+  hostAllowed?: (url: URL) => boolean;
 }
 
 /** Parses a URL and enforces the https-only, no-credentials rules. */
@@ -278,6 +285,9 @@ function parseSafeUrl(
     parsed = new URL(raw, base);
   } catch {
     throw new SafeFetchError("Invalid URL");
+  }
+  if (rules.hostAllowed && !rules.hostAllowed(parsed)) {
+    throw new SafeFetchError("URL host is not allowed");
   }
   const listed =
     rules.allowlist !== undefined &&
@@ -352,6 +362,7 @@ async function openResponse(
     allowedPorts: opts.allowedPorts,
     allowlist,
     chainListed,
+    hostAllowed: opts.hostAllowed,
   });
   let current = url;
   let { url: parsed, listed } = parseSafeUrl(url, undefined, rules(true));

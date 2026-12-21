@@ -50,10 +50,10 @@ vi.mock("@/lib/country/submit-invoice", () => ({
   submitInvoiceThroughPlugins: m.submit,
   cancelInvoiceOnPlugins: m.cancel,
 }));
-vi.mock(
-  "@/lib/country/providers/gr/integrations/mydata/client",
-  async (orig) => ({ ...(await orig<object>()), MyDataClient: m.client }),
-);
+vi.mock("@opentab/country-gr/mydata", async (orig) => ({
+  ...(await orig<object>()),
+  MyDataClient: m.client,
+}));
 
 const queries = await import("../lib/reports/queries");
 const lib = await import("../lib/country/providers/gr/integrations/mydata");

@@ -2,7 +2,7 @@
 // follow-up runs add to them. Lists are capped so a bad feed cannot grow the
 // row; totals stay exact.
 
-import type { AmountReason } from "./xsd-numbers";
+import type { AmountReason } from "@opentab/country-gr/mydata";
 
 export interface SyncCounts {
   created: number;

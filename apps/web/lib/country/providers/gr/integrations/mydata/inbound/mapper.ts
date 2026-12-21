@@ -1,6 +1,6 @@
 import type { SourceReviewReason } from "@/lib/documents";
 import { isPurchase, readAmounts, type MydataDirection } from "./interpret";
-import type { ParsedInvoice } from "./types";
+import type { ParsedInvoice } from "@opentab/country-gr/mydata";
 
 export type { MydataDirection };
 

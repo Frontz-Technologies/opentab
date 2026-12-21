@@ -3,7 +3,7 @@ import {
   storedErrorText,
   storedErrorsText,
   storedTransportCode,
-} from "@/lib/stored-transport-error";
+} from "@opentab/country-kit";
 
 const t = (key: string) => `translated:${key}`;
 

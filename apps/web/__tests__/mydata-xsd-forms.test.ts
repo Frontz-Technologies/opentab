@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseRequestedDoc } from "../lib/country/providers/gr/integrations/mydata/inbound/parser";
+import { parseRequestedDoc } from "@opentab/country-gr/mydata";
 import { fixture } from "./fixtures/mydata/builders";
 
 const base = fixture("single-invoice-no-list.xml").toString("utf8");

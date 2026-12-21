@@ -1,4 +1,4 @@
-import { mydataBaseUrl } from "./base-url";
+import type { HostFetchResponse, HostLogger } from "@opentab/country-kit";
 import type {
   PageIteratorOptions,
   RequestOptions,
@@ -10,17 +10,18 @@ import {
 } from "./inbound/request-docs";
 import type { RequestDocsQuery } from "./inbound/request-query";
 import type { RequestedDocPage } from "./inbound/types";
-import type { MyDataConfig, MyDataInvoice, SendInvoiceResult } from "./types";
+import type {
+  MyDataConfig,
+  MyDataInvoice,
+  MyDataTransport,
+  SendInvoiceResult,
+} from "./types";
 import { buildInvoicesDoc } from "./xml-builder";
 import { parseResponse } from "./xml-parser";
-import { createLogger } from "@/lib/logging";
-import { safeFetch } from "@/lib/net-safety";
 import {
   classifyTransportError,
   MyDataTransportError,
 } from "./transport-error";
-
-const log = createLogger("mydata-client");
 
 /**
  * A request the authority already accepted must not be reported failed and
@@ -37,15 +38,21 @@ interface MyDataReply {
 export class MyDataClient {
   private baseUrl: string;
   private config: MyDataConfig;
+  private transport: MyDataTransport;
+  private log: HostLogger;
   private aadeUserId: string;
   private subscriptionKey: string;
 
-  constructor(config: MyDataConfig) {
+  constructor(config: MyDataConfig, transport: MyDataTransport) {
     this.config = config;
+    this.transport = transport;
+    this.log = transport.host.log("mydata-client");
     try {
-      this.baseUrl = mydataBaseUrl(config.environment);
+      this.baseUrl = transport.baseUrl(config.environment);
     } catch (error) {
-      log.warn("base url refused", { code: classifyTransportError(error) });
+      this.log.warn("base url refused", {
+        code: classifyTransportError(error),
+      });
       throw new MyDataTransportError(classifyTransportError(error));
     }
     this.aadeUserId = config.aadeUserId;
@@ -61,8 +68,7 @@ export class MyDataClient {
   }
 
   /**
-   * safeFetch enforces https (or a listed override), pins the resolved address,
-   * and rejects redirects, so the key headers only reach the origin they were
+   * The host port enforces https (or a listed override) and rejects redirects, so the key headers only reach the origin they were
    * built for.
    */
   private async call(
@@ -70,21 +76,20 @@ export class MyDataClient {
     method: "GET" | "POST",
     body?: string,
   ): Promise<MyDataReply> {
-    let res: Awaited<ReturnType<typeof safeFetch>>;
+    let res: HostFetchResponse;
     try {
-      res = await safeFetch(endpoint, {
+      res = await this.transport.host.fetch(endpoint, {
         method,
         headers: { ...this.getHeaders(), "Accept-Encoding": "identity" },
         body,
         maxRedirects: 0,
-        allowListedHosts: true,
         timeoutMs: REQUEST_TIMEOUT_MS,
         maxBytes: REQUEST_LIMITS.maxBytes,
       });
     } catch (error) {
       // The original text can name a host or an address: keep only a code.
       const code = classifyTransportError(error);
-      log.warn("call failed", { method, code });
+      this.log.warn("call failed", { method, code });
       throw new MyDataTransportError(code);
     }
     return { status: res.status, text: res.body.toString("utf8") };
@@ -106,7 +111,7 @@ export class MyDataClient {
     const requestXml = buildInvoicesDoc(invoices);
 
     const endpoint = `${this.baseUrl}/SendInvoicesDoc`;
-    const done = log.time("sendInvoicesDoc");
+    const done = this.log.time("sendInvoicesDoc");
     const response = await this.call(endpoint, "POST", requestXml);
 
     const responseXml = response.text;
@@ -124,7 +129,7 @@ export class MyDataClient {
 
   async checkCredentials(): Promise<void> {
     const endpoint = `${this.baseUrl}/RequestTransmittedDocs?mark=0`;
-    const done = log.time("checkCredentials");
+    const done = this.log.time("checkCredentials");
     const response = await this.call(endpoint, "GET");
     done("RequestTransmittedDocs response", {
       endpoint,
@@ -139,7 +144,13 @@ export class MyDataClient {
     query: RequestDocsQuery,
     options?: RequestOptions,
   ): Promise<RequestedDocPage> {
-    return requestPage(this.config, "RequestDocs", query, options);
+    return requestPage(
+      this.transport,
+      this.config,
+      "RequestDocs",
+      query,
+      options,
+    );
   }
 
   /** Documents transmitted by this entity (read-only). */
@@ -147,7 +158,13 @@ export class MyDataClient {
     query: RequestDocsQuery,
     options?: RequestOptions,
   ): Promise<RequestedDocPage> {
-    return requestPage(this.config, "RequestTransmittedDocs", query, options);
+    return requestPage(
+      this.transport,
+      this.config,
+      "RequestTransmittedDocs",
+      query,
+      options,
+    );
   }
 
   /** Pages of one read operation, one at a time; see `iteratePages`. */
@@ -156,7 +173,7 @@ export class MyDataClient {
     query: RequestDocsQuery,
     options?: PageIteratorOptions,
   ): AsyncGenerator<RequestedDocPage> {
-    return iteratePages(this.config, operation, query, options);
+    return iteratePages(this.transport, this.config, operation, query, options);
   }
 
   async cancelInvoice(mark: string): Promise<{
@@ -164,7 +181,7 @@ export class MyDataClient {
     responseXml: string;
   }> {
     const endpoint = `${this.baseUrl}/CancelInvoice?mark=${encodeURIComponent(mark)}`;
-    const done = log.time("cancelInvoice");
+    const done = this.log.time("cancelInvoice");
     const response = await this.call(endpoint, "POST");
 
     const responseXml = response.text;

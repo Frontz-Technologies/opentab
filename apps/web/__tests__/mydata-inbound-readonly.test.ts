@@ -2,22 +2,42 @@ import { describe, it, expect } from "vitest";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-const dir = join(
-  __dirname,
-  "..",
-  "lib",
-  "country",
-  "providers",
-  "gr",
-  "integrations",
-  "mydata",
-  "inbound",
-);
-const files = readdirSync(dir).filter((f) => f.endsWith(".ts"));
+// The read side lives in the package; the sync loop and builders in core.
+const dirs = [
+  join(
+    __dirname,
+    "..",
+    "..",
+    "..",
+    "packages",
+    "country-gr",
+    "src",
+    "mydata",
+    "inbound",
+  ),
+  join(
+    __dirname,
+    "..",
+    "lib",
+    "country",
+    "providers",
+    "gr",
+    "integrations",
+    "mydata",
+    "inbound",
+  ),
+];
+const where = new Map<string, string>();
+for (const dir of dirs) {
+  for (const f of readdirSync(dir)) {
+    if (f.endsWith(".ts")) where.set(f, dir);
+  }
+}
+const files = [...where.keys()];
 
 /** Source with comments removed, so a doc comment cannot trip or hide a check. */
 function code(name: string): string {
-  return readFileSync(join(dir, name), "utf8")
+  return readFileSync(join(where.get(name)!, name), "utf8")
     .replace(/\/\*[\s\S]*?\*\//g, "")
     .replace(/(^|[^:])\/\/.*$/gm, "$1");
 }

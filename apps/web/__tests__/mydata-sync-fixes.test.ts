@@ -58,23 +58,17 @@ vi.mock(
   "@/lib/country/providers/gr/integrations/mydata/inbound/credentials",
   () => ({ loadMydataConfig: m.loadMydataConfig }),
 );
-vi.mock(
-  "@/lib/country/providers/gr/integrations/mydata/inbound/request-docs",
-  async (orig) => {
-    const actual =
-      await orig<
-        typeof import("../lib/country/providers/gr/integrations/mydata/inbound/request-docs")
-      >();
-    return {
-      ...actual,
-      REQUEST_LIMITS: { ...actual.REQUEST_LIMITS, defaultMaxPages: 3 },
-      requestPage: (c: unknown, op: string, q: unknown) =>
-        op === "RequestTransmittedDocs"
-          ? m.transmitted(c, op, q)
-          : m.requestPage(c, op, q),
-    };
-  },
-);
+vi.mock("@opentab/country-gr/mydata", async (orig) => {
+  const actual = await orig<typeof import("@opentab/country-gr/mydata")>();
+  return {
+    ...actual,
+    REQUEST_LIMITS: { ...actual.REQUEST_LIMITS, defaultMaxPages: 3 },
+    requestPage: (_t: unknown, c: unknown, op: string, q: unknown) =>
+      op === "RequestTransmittedDocs"
+        ? m.transmitted(c, op, q)
+        : m.requestPage(c, op, q),
+  };
+});
 
 const base = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { runMydataSync } = await import(`${base}/sync`);

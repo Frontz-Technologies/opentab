@@ -29,8 +29,7 @@ process.env.ENCRYPTION_KEY ||= randomBytes(32).toString("hex");
 const { encryptField } = await import("../../lib/country/crypto");
 const { loadMydataConfig } =
   await import("../../lib/country/providers/gr/integrations/mydata/inbound/credentials");
-const { MydataInboundError } =
-  await import("../../lib/country/providers/gr/integrations/mydata/inbound/errors");
+const { MydataInboundError } = await import("@opentab/country-gr/mydata");
 
 const KEY_A = "fictional-key-org-a";
 const KEY_B = "fictional-key-org-b";

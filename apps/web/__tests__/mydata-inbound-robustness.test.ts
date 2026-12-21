@@ -1,10 +1,10 @@
 import { describe, it, expect, vi } from "vitest";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { parseRequestedDoc } from "../lib/country/providers/gr/integrations/mydata/inbound/parser";
-import { MydataInboundError } from "../lib/country/providers/gr/integrations/mydata/inbound/errors";
+import { parseRequestedDoc } from "@opentab/country-gr/mydata";
+import { MydataInboundError } from "@opentab/country-gr/mydata";
 import { toSourceRecord } from "../lib/country/providers/gr/integrations/mydata/inbound/mapper";
-import { XML_LIMITS } from "../lib/country/providers/gr/integrations/mydata/inbound/xml-tree";
+import { XML_LIMITS } from "@opentab/country-gr/mydata";
 import { fixture, invoiceXml, invoicePage } from "./fixtures/mydata/builders";
 
 // These tests parse very large pages, which takes longer on a busy CI runner.

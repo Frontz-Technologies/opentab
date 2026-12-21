@@ -20,10 +20,10 @@ import { CreditNotesSection } from "./credit-notes-section";
 import { loadInvoiceCredit } from "@/lib/invoicing";
 import { getUserNumberFormat } from "../../documents/user-number-format";
 import { MydataQr } from "./mydata-qr";
-import { MYDATA_DOCUMENT_TYPES } from "@/lib/country/providers/gr/integrations/mydata/document-types";
+import { MYDATA_DOCUMENT_TYPES } from "@opentab/country-gr/mydata";
 import { enabledIntegrations, getCountryProvider } from "@/lib/country";
 import { isDirectSubmissionEnabled } from "@/lib/config";
-import { storedErrorText } from "@/lib/stored-transport-error";
+import { storedErrorText } from "@opentab/country-kit";
 
 // Status chips must match ../invoice-list.tsx: same states, same semantic
 // tokens.

@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { parseRequestedDoc } from "../lib/country/providers/gr/integrations/mydata/inbound/parser";
-import { MydataInboundError } from "../lib/country/providers/gr/integrations/mydata/inbound/errors";
-import { XML_LIMITS } from "../lib/country/providers/gr/integrations/mydata/inbound/xml-tree";
+import { parseRequestedDoc } from "@opentab/country-gr/mydata";
+import { MydataInboundError } from "@opentab/country-gr/mydata";
+import { XML_LIMITS } from "@opentab/country-gr/mydata";
 import {
   deepXml,
   entityBombXml,

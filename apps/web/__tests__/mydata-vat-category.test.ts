@@ -8,7 +8,7 @@ import {
   fromCents,
   toCents,
 } from "../lib/country/providers/gr/integrations/mydata/inbound/money-cents";
-import { MYDATA_VAT_CATEGORIES } from "../lib/country/providers/gr/integrations/mydata/classification-codes";
+import { MYDATA_VAT_CATEGORIES } from "@opentab/country-gr/mydata";
 
 describe("vatRateForCategory", () => {
   it("matches the spec table, including 9 (3%) and 10 (4%)", () => {

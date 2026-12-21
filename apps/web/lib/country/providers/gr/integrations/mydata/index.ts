@@ -14,21 +14,26 @@ import {
   countryIntegrationSubmissions,
   COUNTRY_INTEGRATION_SUBMISSION_STATUS,
 } from "@opentab/db/schema";
-import { MyDataClient, MyDataApiError } from "./client";
+import { mydataTransport } from "./transport";
+import { MyDataClient, MyDataApiError } from "@opentab/country-gr/mydata";
 import {
   classifyTransportError,
   MyDataTransportError,
-} from "./transport-error";
-import { TRANSPORT_MESSAGE_PREFIX } from "@/lib/stored-transport-error";
+} from "@opentab/country-gr/mydata";
+import { TRANSPORT_MESSAGE_PREFIX } from "@opentab/country-kit";
 import { decryptCredentials } from "./inbound/credentials";
 import { findSentInvoice } from "./inbound/find-sent";
-import { resolveDocumentType } from "./document-types";
+import { resolveDocumentType } from "@opentab/country-gr/mydata";
 import { buildCounterpart, resolveCounterpartCountry } from "./counterpart";
 import {
   resolveClassification,
   MYDATA_VAT_CATEGORIES,
-} from "./classification-codes";
-import type { MyDataConfig, MyDataInvoice, MyDataInvoiceDetail } from "./types";
+} from "@opentab/country-gr/mydata";
+import type {
+  MyDataConfig,
+  MyDataInvoice,
+  MyDataInvoiceDetail,
+} from "@opentab/country-gr/mydata";
 import { createLogger } from "@/lib/logging";
 
 import {
@@ -237,6 +242,7 @@ export const MydataIntegration: Integration = {
   requiresCredentials: true,
   configSchema: mydataConfigSchema,
   publicFields: ["aadeUserId", "environment"],
+  outboundHosts: ["mydatapi.aade.gr", "mydataapidev.aade.gr"],
 
   async validateCredentials(raw, ctx): Promise<IntegrationValidateResult> {
     let config: MyDataConfig;
@@ -262,7 +268,7 @@ export const MydataIntegration: Integration = {
     }
 
     try {
-      const client = new MyDataClient(config);
+      const client = new MyDataClient(config, mydataTransport);
       await client.checkCredentials();
       log.info("validateCredentials: ok", {
         orgId: ctx.orgId,
@@ -344,7 +350,7 @@ export const MydataIntegration: Integration = {
     }
 
     try {
-      const client = new MyDataClient(config);
+      const client = new MyDataClient(config, mydataTransport);
       const { results, requestXml, responseXml } = await client.sendInvoices([
         myDataInvoice,
       ]);
@@ -495,7 +501,7 @@ export const MydataIntegration: Integration = {
     }
 
     try {
-      const client = new MyDataClient(config);
+      const client = new MyDataClient(config, mydataTransport);
       const { results, requestXml, responseXml } = await client.sendInvoices([
         myDataInvoice,
       ]);
@@ -568,7 +574,7 @@ export const MydataIntegration: Integration = {
       };
     }
     try {
-      const client = new MyDataClient(config);
+      const client = new MyDataClient(config, mydataTransport);
       const { result, responseXml } = await client.cancelInvoice(externalId);
       if (result.statusCode === "Success") {
         return {

@@ -1,7 +1,7 @@
 import { greekProvider } from "@opentab/country-gr";
 import type { CountryProvider } from "@opentab/country-kit";
-import { resolveDocumentType } from "./gr/integrations/mydata/document-types";
-import { resolveClassification } from "./gr/integrations/mydata/classification-codes";
+import { resolveDocumentType } from "@opentab/country-gr/mydata";
+import { resolveClassification } from "@opentab/country-gr/mydata";
 import { MydataIntegration } from "./gr/integrations/mydata";
 
 /** The package's provider plus the myDATA parts that still live in core. */

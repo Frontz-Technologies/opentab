@@ -24,7 +24,7 @@ import {
   notesOf,
 } from "./issued-builder";
 import { BuildError } from "./received-builder";
-import type { ParsedInvoice } from "./types";
+import type { ParsedInvoice } from "@opentab/country-gr/mydata";
 import { checkLineTotals } from "./vat-groups";
 
 /** The stored external invoice named in `correlatedInvoices`, if any. */
