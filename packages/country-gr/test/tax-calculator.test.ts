@@ -449,12 +449,12 @@ describe("calculateGreekTax", () => {
 
 describe("getDefaultProjectionInput", () => {
   it("extrapolates annual revenue from YTD", () => {
-    const projected = getDefaultProjectionInput(25000, 6, 1);
+    const projected = getDefaultProjectionInput(25000, 6);
     expect(projected).toBe(50000);
   });
 
   it("handles zero months elapsed", () => {
-    const projected = getDefaultProjectionInput(0, 0, 1);
+    const projected = getDefaultProjectionInput(0, 0);
     expect(projected).toBe(0);
   });
 });

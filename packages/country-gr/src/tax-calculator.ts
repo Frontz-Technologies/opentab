@@ -189,7 +189,6 @@ function computeGreekTax(input: TaxProjectionInput): TaxProjectionResult {
 export function getDefaultProjectionInput(
   ytdRevenue: number,
   monthsElapsed: number,
-  _efkaCategory: number,
 ): number {
   if (monthsElapsed <= 0) return ytdRevenue;
   return Math.round((ytdRevenue / monthsElapsed) * 12 * 100) / 100;
