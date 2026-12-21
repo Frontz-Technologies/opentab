@@ -26,7 +26,7 @@ import {
   dayOfYear,
   scenarioFor,
   setAsideStatus,
-  missingTaxTable,
+  withTableCheck,
   type SetAsideStatus,
 } from "./tax-set-aside-maths";
 
@@ -155,18 +155,12 @@ export const getTaxSetAside = defineCatalogueTool({
 
     const entityType = calculatorEntity(settings.entityType);
     // A year with no tax table gives no figure, whatever the settings are.
-    const missingTable =
-      baseStatus === "ok"
-        ? missingTaxTable(calculate, {
-            entityType,
-            efkaCategory: 1,
-            isFirstYear: false,
-            taxYear,
-          })
-        : null;
-    const status: SetAsideStatus = missingTable
-      ? "rules_not_available"
-      : baseStatus;
+    const { status, missingTable } = withTableCheck(baseStatus, calculate, {
+      entityType,
+      efkaCategory: 1,
+      isFirstYear: false,
+      taxYear,
+    });
     let scenarios = null;
     if (status === "ok" && calculate) {
       const rules = {
