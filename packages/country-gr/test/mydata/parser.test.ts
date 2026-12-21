@@ -1,14 +1,14 @@
 import { describe, it, expect } from "vitest";
-import { parseRequestedDoc } from "@opentab/country-gr/mydata";
-import { MydataInboundError } from "@opentab/country-gr/mydata";
-import { XML_LIMITS } from "@opentab/country-gr/mydata";
+import { parseRequestedDoc } from "../../src/mydata";
+import { MydataInboundError } from "../../src/mydata";
+import { XML_LIMITS } from "../../src/mydata";
 import {
   deepXml,
   entityBombXml,
   fixture,
   oversizedBuffer,
   wideXml,
-} from "./fixtures/mydata/builders";
+} from "../fixtures/mydata/builders";
 
 const NS = "http://www.aade.gr/myDATA/invoice/v1.0";
 

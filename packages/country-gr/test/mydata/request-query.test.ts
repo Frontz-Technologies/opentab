@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { buildRequestQuery, toMydataDate } from "@opentab/country-gr/mydata";
-import { MydataInboundError } from "@opentab/country-gr/mydata";
-import { parseRetryAfter } from "@opentab/country-gr/mydata";
+import { buildRequestQuery, toMydataDate } from "../../src/mydata";
+import { MydataInboundError } from "../../src/mydata";
+import { parseRetryAfter } from "../../src/mydata";
 
 function rejects(query: Parameters<typeof buildRequestQuery>[0]) {
   try {

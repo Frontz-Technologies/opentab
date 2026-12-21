@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { z } from "zod";
 import { parseRequestedDoc } from "@opentab/country-gr/mydata";
 import { toSourceRecord } from "../lib/country/providers/gr/integrations/mydata/inbound/mapper";
-import { fixture } from "./fixtures/mydata/builders";
+import { fixture } from "../../../../packages/country-gr/test/fixtures/mydata/builders";
 import { invoice } from "./helpers/mydata-sync-fixtures";
 
 // Same rules as `sourceRecordSchema` in the documents module (#419). When that

@@ -5,7 +5,11 @@ import { parseRequestedDoc } from "@opentab/country-gr/mydata";
 import { MydataInboundError } from "@opentab/country-gr/mydata";
 import { toSourceRecord } from "../lib/country/providers/gr/integrations/mydata/inbound/mapper";
 import { XML_LIMITS } from "@opentab/country-gr/mydata";
-import { fixture, invoiceXml, invoicePage } from "./fixtures/mydata/builders";
+import {
+  fixture,
+  invoiceXml,
+  invoicePage,
+} from "../../../../packages/country-gr/test/fixtures/mydata/builders";
 
 // These tests parse very large pages, which takes longer on a busy CI runner.
 vi.setConfig({ testTimeout: 30_000 });

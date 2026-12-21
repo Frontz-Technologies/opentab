@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseResponse } from "@opentab/country-gr/mydata";
+import { parseResponse } from "../../src/mydata";
 
 describe("mydata xml-parser", () => {
   it("parses a successful response", () => {

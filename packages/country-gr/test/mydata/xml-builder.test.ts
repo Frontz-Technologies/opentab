@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { buildInvoicesDoc } from "@opentab/country-gr/mydata";
-import type { MyDataInvoice } from "@opentab/country-gr/mydata";
+import { buildInvoicesDoc } from "../../src/mydata";
+import type { MyDataInvoice } from "../../src/mydata";
 
 function makeInvoice(overrides: Partial<MyDataInvoice> = {}): MyDataInvoice {
   return {

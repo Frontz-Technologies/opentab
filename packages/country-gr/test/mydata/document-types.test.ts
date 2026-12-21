@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { resolveDocumentType } from "@opentab/country-gr/mydata";
-import { resolveClassification } from "@opentab/country-gr/mydata";
+import { resolveDocumentType } from "../../src/mydata";
+import { resolveClassification } from "../../src/mydata";
 
 describe("resolveDocumentType", () => {
   it("Greek B2B service → 2.1", () => {

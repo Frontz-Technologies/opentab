@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseXsdAmount } from "@opentab/country-gr/mydata";
+import { parseXsdAmount } from "../../src/mydata";
 
 describe("parseXsdAmount", () => {
   it.each([

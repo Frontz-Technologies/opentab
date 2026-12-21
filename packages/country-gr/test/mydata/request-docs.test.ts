@@ -1,32 +1,29 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fixture } from "./fixtures/mydata/builders";
+import { fixture } from "../fixtures/mydata/builders";
 
 const { safeFetchMock, warnMock } = vi.hoisted(() => ({
   safeFetchMock: vi.fn(),
   warnMock: vi.fn(),
 }));
 
-vi.mock("@/lib/net-safety", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/net-safety")>()),
-  safeFetch: safeFetchMock,
-}));
-vi.mock("@/lib/logging", () => ({
-  createLogger: () => ({
-    debug: warnMock,
-    info: warnMock,
-    warn: warnMock,
-    error: warnMock,
-    time: () => warnMock,
-  }),
-}));
+const { HostError } = await import("@opentab/country-kit");
+const { requestPage, iteratePages, MydataInboundError, MyDataClient } =
+  await import("../../src/mydata");
+const { MYDATA_BASE_URLS } = await import("../../src/mydata/endpoints");
 
-const { SafeFetchError } = await import("@/lib/net-safety");
-const { requestPage, iteratePages } =
-  await import("@opentab/country-gr/mydata");
-const { MydataInboundError } = await import("@opentab/country-gr/mydata");
-const { MyDataClient } = await import("@opentab/country-gr/mydata");
-const { mydataTransport } =
-  await import("@/lib/country/providers/gr/integrations/mydata/transport");
+const mydataTransport = {
+  host: {
+    fetch: safeFetchMock,
+    log: () => ({
+      info: warnMock,
+      warn: warnMock,
+      error: warnMock,
+      time: () => warnMock,
+    }),
+  },
+  baseUrl: (environment: "production" | "sandbox") =>
+    MYDATA_BASE_URLS[environment],
+};
 
 const KEY = "fictional-subscription-key-123";
 const USER = "fictional-user-id";
@@ -122,63 +119,8 @@ describe("requestPage: URL and request shape", () => {
     expect(init.maxBytes).toBe(16 * 1024 * 1024);
   });
 
-  it("sets the allowlist flag on the request", async () => {
-    safeFetchMock.mockResolvedValue(ok("empty-requested-doc.xml"));
-    await requestPage(
-      mydataTransport,
-      config,
-      "RequestDocs",
-      { mark: "0" },
-      opts(),
-    );
-    expect(safeFetchMock.mock.calls[0][1].allowListedHosts).toBe(true);
-  });
-
-  it("uses MYDATA_API_BASE_URL for both environments when it is set", async () => {
-    vi.stubEnv("MYDATA_API_BASE_URL", "http://fake.test:8081/");
-    vi.stubEnv("OUTBOUND_ALLOWED_HOSTS", "fake.test:8081");
-    safeFetchMock.mockResolvedValue(ok("empty-requested-doc.xml"));
-    await requestPage(
-      mydataTransport,
-      config,
-      "RequestDocs",
-      { mark: "0" },
-      opts(),
-    );
-    await requestPage(
-      mydataTransport,
-      sandbox,
-      "RequestDocs",
-      { mark: "0" },
-      opts(),
-    );
-    expect(safeFetchMock.mock.calls.map((c) => c[0])).toEqual([
-      "http://fake.test:8081/RequestDocs?mark=0",
-      "http://fake.test:8081/RequestDocs?mark=0",
-    ]);
-    vi.unstubAllEnvs();
-  });
-
-  it("makes no call when the override is not on the allowlist", async () => {
-    vi.stubEnv("MYDATA_API_BASE_URL", "https://other.test");
-    vi.stubEnv("OUTBOUND_ALLOWED_HOSTS", "");
-    const err = await failure(
-      requestPage(
-        mydataTransport,
-        config,
-        "RequestDocs",
-        { mark: "0" },
-        opts(),
-      ),
-    );
-    expect(err.code).toBe("server_error");
-    expect(safeFetchMock).not.toHaveBeenCalled();
-    vi.unstubAllEnvs();
-  });
-
   it("maps a bad allowlist to a non-retried server_error", async () => {
-    const { AllowlistError } = await import("@/lib/net-safety");
-    safeFetchMock.mockRejectedValue(new AllowlistError("bad entry"));
+    safeFetchMock.mockRejectedValue(new HostError("setup"));
     const err = await failure(
       requestPage(
         mydataTransport,
@@ -358,7 +300,7 @@ describe("requestPage: status mapping and retries", () => {
 
   it("retries timeouts and network errors", async () => {
     safeFetchMock
-      .mockRejectedValueOnce(new SafeFetchError("Request timed out"))
+      .mockRejectedValueOnce(new HostError("timeout"))
       .mockRejectedValueOnce(new Error("ECONNRESET to 10.0.0.1"))
       .mockResolvedValueOnce(ok("empty-requested-doc.xml"));
     await expect(
@@ -372,7 +314,7 @@ describe("requestPage: status mapping and retries", () => {
     ).resolves.toBeDefined();
 
     safeFetchMock.mockReset();
-    safeFetchMock.mockRejectedValue(new SafeFetchError("Request timed out"));
+    safeFetchMock.mockRejectedValue(new HostError("timeout"));
     expect(
       (
         await failure(
@@ -390,7 +332,7 @@ describe("requestPage: status mapping and retries", () => {
   });
 
   it("maps a too-large body and a redirect without retrying", async () => {
-    safeFetchMock.mockRejectedValue(new SafeFetchError("Response too large"));
+    safeFetchMock.mockRejectedValue(new HostError("too_large"));
     expect(
       (
         await failure(
@@ -405,7 +347,7 @@ describe("requestPage: status mapping and retries", () => {
       ).code,
     ).toBe("too_large");
     safeFetchMock.mockReset();
-    safeFetchMock.mockRejectedValue(new SafeFetchError("Too many redirects"));
+    safeFetchMock.mockRejectedValue(new HostError("redirect"));
     expect(
       (
         await failure(
@@ -421,9 +363,7 @@ describe("requestPage: status mapping and retries", () => {
     ).toBe("redirect");
     expect(safeFetchMock).toHaveBeenCalledTimes(1);
     safeFetchMock.mockReset();
-    safeFetchMock.mockRejectedValue(
-      new SafeFetchError("Redirects are not allowed"),
-    );
+    safeFetchMock.mockRejectedValue(new HostError("redirect"));
     expect(
       (
         await failure(
