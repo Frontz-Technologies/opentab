@@ -26,6 +26,9 @@
     "packages/country-fixture": {
       "entry": ["src/index.ts"]
     },
+    "packages/country-gr": {
+      "entry": ["src/index.ts"]
+    },
     "packages/db": {
       "entry": ["src/seed.ts"]
     }

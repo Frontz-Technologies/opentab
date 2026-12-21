@@ -1,0 +1,25 @@
+{
+  "id": "gr.advance",
+  "entries": [
+    {
+      "fromYear": 2025,
+      "toYear": 2026,
+      "values": { "freelancerRate": 0.55 },
+      "source": {
+        "url": "https://www.aade.gr/egkyklioi-kai-apofaseis/o-3055-19-11-2026",
+        "title": "AADE O.3055/2026 (Law 5355/2026 art. 12, art. 53(6)): advance 55% until tax year 2026"
+      },
+      "reviewedOn": "2026-12-21"
+    },
+    {
+      "fromYear": 2027,
+      "toYear": null,
+      "values": { "freelancerRate": 0.5 },
+      "source": {
+        "url": "https://www.aade.gr/egkyklioi-kai-apofaseis/o-3055-19-11-2026",
+        "title": "AADE O.3055/2026 (Law 5355/2026 art. 12, art. 53(6)): advance 50% from tax year 2027; a later Ministry announcement of 45% and 35% has no Gazette text yet"
+      },
+      "reviewedOn": "2026-12-21"
+    }
+  ]
+}

@@ -1,15 +1,28 @@
 import {
-  GREEK_INCOME_TAX_BRACKETS_BY_YEAR,
-  GREEK_CORPORATE_TAX,
-  GREEK_EFKA_2026,
-  greekAdvanceRate,
-  type IncomeTaxBand,
-} from "@/lib/country/providers/gr";
-import type {
-  TaxProjectionInput,
-  TaxProjectionResult,
-  BracketBreakdown,
+  taxTableFor,
+  TaxTableMissingError,
+  type TaxProjectionInput,
+  type TaxProjectionResult,
+  type TaxTableMissing,
+  type BracketBreakdown,
 } from "@opentab/country-kit";
+import {
+  advanceTable,
+  corporateTable,
+  TAX_TABLES,
+  incomeTaxTable,
+  socialSecurityTable,
+  type IncomeTaxBandData,
+} from "./tax-tables";
+
+export type IncomeTaxBand = { min: number; max: number; rate: number };
+
+/** The bands of one table year, with the open top band as Infinity. */
+export function incomeTaxBands(taxYear: number): IncomeTaxBand[] {
+  return taxTableFor(incomeTaxTable, taxYear).values.bands.map(
+    (b: IncomeTaxBandData) => ({ ...b, max: b.max ?? Infinity }),
+  );
+}
 
 function getAge(birthDate: string, atDate: Date): number {
   const birth = new Date(birthDate);
@@ -24,23 +37,10 @@ function getAge(birthDate: string, atDate: Date): number {
   return age;
 }
 
-const RULES_YEAR = 2026;
-const FIRST_SUPPORTED_YEAR = 2025;
+/** The year the provider's displayed rules describe. */
+export const RULES_YEAR = 2026;
 // The 2025 scale has no youth bands.
 const YOUTH_BANDS_FROM_YEAR = 2026;
-
-/** Bands of the latest table year at or before `taxYear`. */
-export function pickBrackets(
-  table: Record<number, IncomeTaxBand[]>,
-  taxYear: number,
-): IncomeTaxBand[] {
-  const keys = Object.keys(table).map(Number);
-  const best = keys.filter((k) => k <= taxYear).sort((a, b) => b - a)[0];
-  if (best === undefined) {
-    throw new Error(`No Greek tax rules for tax year ${taxYear}`);
-  }
-  return table[best];
-}
 
 function getBracketRate(bracket: IncomeTaxBand, age: number | null): number {
   if (age === null) return bracket.rate;
@@ -82,18 +82,47 @@ function sumBracketTax(
   return { incomeTax, bracketBreakdown };
 }
 
+/** The first Greek tax table with no entry for `year`, or null. */
+export function missingGreekTaxTable(
+  year: number,
+): Omit<TaxTableMissing, "error"> | null {
+  for (const table of TAX_TABLES) {
+    try {
+      taxTableFor(table, year);
+    } catch (e) {
+      if (e instanceof TaxTableMissingError) {
+        return { table: e.table, year: e.year };
+      }
+      throw e;
+    }
+  }
+  return null;
+}
+
+/** A year with no table gives the typed `tax_table_missing` result. */
 export function calculateGreekTax(
   input: TaxProjectionInput,
-): TaxProjectionResult {
+): TaxProjectionResult | TaxTableMissing {
+  try {
+    return computeGreekTax(input);
+  } catch (e) {
+    if (e instanceof TaxTableMissingError) {
+      return { error: "tax_table_missing", table: e.table, year: e.year };
+    }
+    throw e;
+  }
+}
+
+function computeGreekTax(input: TaxProjectionInput): TaxProjectionResult {
   const taxableIncome = Math.max(
     0,
     input.annualRevenue - input.deductibleExpenses,
   );
 
   const taxYear = input.taxYear ?? RULES_YEAR;
-  if (taxYear < FIRST_SUPPORTED_YEAR) {
-    throw new Error(`No Greek tax rules for tax year ${taxYear}`);
-  }
+  // The scale decides first, so a year before the tables names this table.
+  const bands = incomeTaxBands(taxYear);
+  const corporate = taxTableFor(corporateTable, taxYear).values;
 
   let incomeTax: number;
   let dividendTax: number | null = null;
@@ -105,12 +134,11 @@ export function calculateGreekTax(
       input.birthDate && taxYear >= YOUTH_BANDS_FROM_YEAR
         ? getAge(input.birthDate, new Date(taxYear, 11, 31))
         : null;
-    const brackets = pickBrackets(GREEK_INCOME_TAX_BRACKETS_BY_YEAR, taxYear);
 
     ({ incomeTax, bracketBreakdown } = sumBracketTax(
       taxableIncome,
       age,
-      brackets,
+      bands,
     ));
   } else {
     // Legal entities (IKE, EPE, AE and partnerships OE, EE): flat 22% under
@@ -119,34 +147,33 @@ export function calculateGreekTax(
     // 3): 80% of the tax, halved for a new entity's first 3 years unless it
     // came from a conversion or merger. The 5% distribution tax depends on
     // books and payout for OE and EE, so their dividendTax is null.
-    incomeTax =
-      Math.round(taxableIncome * GREEK_CORPORATE_TAX.corporateRate * 100) / 100;
+    incomeTax = Math.round(taxableIncome * corporate.corporateRate * 100) / 100;
     if (input.entityType !== "oe" && input.entityType !== "ee") {
       dividendTax =
-        Math.round(
-          (taxableIncome - incomeTax) * GREEK_CORPORATE_TAX.dividendRate * 100,
-        ) / 100;
+        Math.round((taxableIncome - incomeTax) * corporate.dividendRate * 100) /
+        100;
     }
     bracketBreakdown = [
       {
         from: 0,
         to: taxableIncome,
-        rate: GREEK_CORPORATE_TAX.corporateRate,
+        rate: corporate.corporateRate,
         taxAmount: incomeTax,
       },
     ];
   }
 
-  // A freelancer's first year pays half the advance rate of that year.
-  const prepaymentRate =
+  // A first-year business pays half the advance rate (AADE handbook p. 43:
+  // half of the applicable advance for new entities, not a separate rate).
+  const baseRate =
     input.entityType === "freelancer"
-      ? greekAdvanceRate(taxYear) * (input.isFirstYear ? 0.5 : 1)
-      : input.isFirstYear
-        ? GREEK_CORPORATE_TAX.prepaymentFirstYear
-        : GREEK_CORPORATE_TAX.prepaymentRate;
+      ? taxTableFor(advanceTable, taxYear).values.freelancerRate
+      : corporate.prepaymentRate;
+  const prepaymentRate = baseRate * (input.isFirstYear ? 0.5 : 1);
   const taxPrepayment = Math.round(incomeTax * prepaymentRate * 100) / 100;
 
-  const efkaCategories = GREEK_EFKA_2026.selfEmployed.categories;
+  const efkaCategories = taxTableFor(socialSecurityTable, taxYear).values
+    .selfEmployed.categories;
   const categoryIndex = Math.max(
     0,
     Math.min(input.efkaCategory - 1, efkaCategories.length - 1),
@@ -179,7 +206,6 @@ export function calculateGreekTax(
 export function getDefaultProjectionInput(
   ytdRevenue: number,
   monthsElapsed: number,
-  _efkaCategory: number,
 ): number {
   if (monthsElapsed <= 0) return ytdRevenue;
   return Math.round((ytdRevenue / monthsElapsed) * 12 * 100) / 100;

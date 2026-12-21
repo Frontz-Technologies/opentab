@@ -82,6 +82,7 @@ apps/web/
 └── messages/           # i18n translation files
 
 packages/country-kit/   # country contract (zod only)
+packages/country-gr/    # Greek provider, tax calculator, sourced tax tables (JSON)
 packages/country-fixture/ # test-only country "ZZ"; countries register in apps/web/lib/country/countries.ts
 
 packages/db/

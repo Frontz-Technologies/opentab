@@ -43,6 +43,7 @@ services:
       - /app/packages/db/node_modules
       - /app/packages/country-kit/node_modules
       - /app/packages/country-fixture/node_modules
+      - /app/packages/country-gr/node_modules
       - /app/apps/web/.next
       - /app/apps/web/.env
       - /app/apps/web/.env.local
@@ -69,6 +70,7 @@ services:
       - /app/packages/db/node_modules
       - /app/packages/country-kit/node_modules
       - /app/packages/country-fixture/node_modules
+      - /app/packages/country-gr/node_modules
       - /app/apps/web/.env
       - /app/apps/web/.env.local
     networks:

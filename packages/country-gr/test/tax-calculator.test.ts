@@ -1,14 +1,25 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
-  calculateGreekTax,
+  calculateGreekTax as calculate,
   getDefaultProjectionInput,
-  pickBrackets,
-} from "../lib/country/providers/gr/tax-calculator";
-import type { TaxProjectionInput } from "@opentab/country-kit";
-import {
-  GREEK_EFKA_2026,
-  GREEK_EFKA_UNEMPLOYMENT_LEVY_MONTHLY,
-} from "../lib/country/providers/gr";
+} from "../src/tax-calculator";
+import { socialSecurityTable } from "../src";
+import { taxTableFor } from "@opentab/country-kit";
+import type {
+  TaxProjectionInput,
+  TaxProjectionResult,
+} from "@opentab/country-kit";
+
+const efka = taxTableFor(socialSecurityTable, 2026).values;
+const GREEK_EFKA_2026 = efka;
+const GREEK_EFKA_UNEMPLOYMENT_LEVY_MONTHLY = efka.unemploymentLevyMonthly;
+
+/** The calculator, for years that have tables: the result, never the error. */
+function calculateGreekTax(input: TaxProjectionInput): TaxProjectionResult {
+  const result = calculate(input);
+  if ("error" in result) throw new Error(result.error);
+  return result;
+}
 
 function makeInput(
   overrides: Partial<TaxProjectionInput> = {},
@@ -387,8 +398,12 @@ describe("calculateGreekTax", () => {
       },
     );
 
-    it("a year before 2025 is an error", () => {
-      expect(() => calculateGreekTax(makeInput({ taxYear: 2024 }))).toThrow();
+    it("a year before 2025 is a typed tax_table_missing result", () => {
+      expect(calculate(makeInput({ taxYear: 2024 }))).toEqual({
+        error: "tax_table_missing",
+        table: "gr.income_tax",
+        year: 2024,
+      });
     });
   });
 
@@ -432,38 +447,14 @@ describe("calculateGreekTax", () => {
   });
 });
 
-describe("pickBrackets", () => {
-  const a = [{ min: 0, max: Infinity, rate: 0.1 }];
-  const b = [{ min: 0, max: Infinity, rate: 0.2 }];
-  const c = [{ min: 0, max: Infinity, rate: 0.3 }];
-  const table = { 2025: a, 2026: b, 2030: c };
-
-  it.each([
-    [2025, a],
-    [2026, b],
-    [2027, b],
-    [2029, b],
-    [2030, c],
-    [2031, c],
-  ])("tax year %i uses the latest table at or before it", (year, expected) => {
-    expect(pickBrackets(table, year)).toBe(expected);
-  });
-
-  it("throws when no table starts at or before the year", () => {
-    expect(() => pickBrackets(table, 2024)).toThrow(
-      "No Greek tax rules for tax year 2024",
-    );
-  });
-});
-
 describe("getDefaultProjectionInput", () => {
   it("extrapolates annual revenue from YTD", () => {
-    const projected = getDefaultProjectionInput(25000, 6, 1);
+    const projected = getDefaultProjectionInput(25000, 6);
     expect(projected).toBe(50000);
   });
 
   it("handles zero months elapsed", () => {
-    const projected = getDefaultProjectionInput(0, 0, 1);
+    const projected = getDefaultProjectionInput(0, 0);
     expect(projected).toBe(0);
   });
 });

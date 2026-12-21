@@ -1629,6 +1629,7 @@
     "title": "Proyección fiscal",
     "comingSoonTitle": "Próximamente",
     "comingSoonSubtext": "La proyección fiscal se está rediseñando. La reactivaremos cuando la nueva versión esté lista.",
+    "tableMissing": "Aún no hay una tabla de impuestos para {year}, por lo que no puede mostrarse ninguna estimación. Aparecerá en cuanto se añadan las reglas fiscales de ese año.",
     "year": "2026",
     "entityType": "Tipo de entidad",
     "freelancer": "Freelancer",

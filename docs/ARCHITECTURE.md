@@ -326,9 +326,8 @@ apps/web/lib/country/
 ├── registry.ts                    # createCountryRegistry: duplicate codes and kinds throw
 └── providers/
     ├── international.ts           # Fallback for orgs outside the EU country list
-    ├── gr.ts                      # Greek provider (VAT rates, tax offices, brackets, EFKA)
+    ├── greece.ts                  # Greek provider: package facts + core myDATA parts
     └── gr/
-        ├── tax-calculator.ts       # GR income tax calculator
         └── integrations/
             └── mydata/
                 ├── client.ts        # AADE SOAP client
@@ -343,6 +342,11 @@ apps/web/lib/country/
                 │                    #   never submits, cancels or classifies
                 ├── encryption.ts
                 └── services/aade.ts  # AFM lookup SOAP call
+packages/country-gr/
+├── src/provider.ts            # Greek provider facts (VAT rates, offices, brackets, EFKA)
+├── src/tax-calculator.ts      # calculateGreekTax, missingGreekTaxTable, RULES_YEAR
+├── src/tax-tables/            # one JSON file per table (vat, income-tax, social-security, corporate, advance) + index.ts that loads and checks them
+└── test/                      # calculator goldens, provider, tax-tables-source
 ```
 
 Future countries follow the same pattern: `providers/de.ts` + `providers/de/integrations/xrechnung/*`, etc.

@@ -1,0 +1,19 @@
+{
+  "id": "gr.corporate",
+  "entries": [
+    {
+      "fromYear": 2025,
+      "toYear": null,
+      "values": {
+        "corporateRate": 0.22,
+        "dividendRate": 0.05,
+        "prepaymentRate": 0.8
+      },
+      "source": {
+        "url": "https://minfin.gov.gr/synentefxi-typou-tou-ypourgou-ethnikis-oikonomias-kai-oikonomikon-kyriakou-pierrakaki-kai-tis-politikis-igesias-tou-ypethoo-gia-tin-exeidikefsi-ton-oikonomikon-metron-pou-exangelthikan-apo-ton-proth-5/",
+        "title": "Ministry of Finance, Sept 2025: 22% profits, 5% dividends, 80% advance in force for 2025; later years carried forward without a source"
+      },
+      "reviewedOn": "2026-12-21"
+    }
+  ]
+}

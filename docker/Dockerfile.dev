@@ -11,6 +11,7 @@ COPY apps/web/package.json apps/web/
 COPY packages/db/package.json packages/db/
 COPY packages/country-kit/package.json packages/country-kit/
 COPY packages/country-fixture/package.json packages/country-fixture/
+COPY packages/country-gr/package.json packages/country-gr/
 
 RUN pnpm install --frozen-lockfile
 

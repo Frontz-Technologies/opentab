@@ -1,14 +1,13 @@
 # Country providers (tax rules, integrations)
 
-`apps/web/lib/country/providers/gr.ts` is the Greek provider; `apps/web/lib/country/providers/gr/tax-calculator.ts` holds `calculateGreekTax`.
+Greek provider facts and the tax calculator live in `packages/country-gr`: `packages/country-gr/src/provider.ts` (provider) and `packages/country-gr/src/tax-calculator.ts` (`calculateGreekTax`, exports `RULES_YEAR`, `incomeTaxBands`); `apps/web/lib/country/providers/greece.ts` only adds the myDATA parts that still live in core.
 
-## Yearly tax update (each January)
+## Yearly tax update
 
-1. `gr.ts`: if the scale changed, add one entry for the new year to `GREEK_INCOME_TAX_BRACKETS_BY_YEAR`. `pickBrackets` uses the latest year at or before the tax year, so no other bracket line changes, unless a band edge moves: then check `getBracketRate` in `gr/tax-calculator.ts`.
-2. `gr.ts`: add `GREEK_EFKA_<year>` (e-EFKA circular total plus `GREEK_EFKA_UNEMPLOYMENT_LEVY_MONTHLY`).
-3. `gr.ts`: check `greekAdvanceRate(taxYear)`. `GREEK_CORPORATE_TAX.prepaymentRate` is not year-aware: check it too.
-4. `gr.ts`: point `incomeTaxBrackets`, `socialSecurity` and `taxRules.year` at the new year. Update `describeBrackets()` and the "(2026)" label in `aiContext`. `reviewedOn` stays null until an accountant checks.
-5. `gr/tax-calculator.ts`: bump `RULES_YEAR` and the EFKA table it reads (`GREEK_EFKA_2026` today). `YOUTH_BANDS_FROM_YEAR` is not bumped: it is the first year with youth bands.
-6. Update `apps/web/__tests__/gr-tax-calculator.test.ts`, `apps/web/__tests__/efka-options.test.ts`, `apps/web/__tests__/tax-set-aside.test.ts`, `apps/web/__tests__/country-provider.test.ts` and the goldens (`apps/web/__tests__/assistant-eval/README.md`).
+1. Tax data is JSON in `packages/country-gr/src/tax-tables/`: one file per table (VAT, income tax, social security, corporate, advance), loaded and checked by `packages/country-gr/src/tax-tables/index.ts` with `validateTaxTable` from `@opentab/country-kit`. Each entry has `fromYear`, `toYear` (`null` = open-ended newest entry), `values`, `source` (`url` https, host in `SOURCE_HOSTS` there, `title`) and `reviewedOn` (ISO date a person last checked the source link, not owner confirmation of the values; never in the future).
+2. A new year: add an entry only when values changed; close the previous open-ended entry by setting its `toYear` to the last year it applied and give the new entry `toYear: null`. Entries starting in or before the current year keep values and source; only `toYear` and `reviewedOn` may change.
+3. A tax year with no entry gives the typed result `tax_table_missing` `{table, year}`, shown translated (en, el, es: `taxProjection.tableMissing`) on the tax projection page and as `rules_not_available` in the tax set-aside tool.
+4. Bump `RULES_YEAR` in `packages/country-gr/src/tax-calculator.ts` (the year the provider shows); the AI context label "(2026)" in `packages/country-gr/src/provider.ts` must follow. `taxRules.reviewedOn` in `packages/country-gr/src/provider.ts` stays null until an accountant checks.
+5. Update tests: `packages/country-gr/test/tax-calculator.test.ts`, `packages/country-gr/test/tax-tables-source.test.ts`, `apps/web/__tests__/efka-options.test.ts`, `apps/web/__tests__/tax-set-aside.test.ts`, `apps/web/__tests__/country-provider.test.ts`, and the goldens (`apps/web/__tests__/assistant-eval/README.md`).
 
-The youth bands use the age on 31 December of the tax year, never today's date.
+Youth bands use the age on 31 December of the tax year, never today's date.

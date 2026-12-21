@@ -1,8 +1,13 @@
-import type { TaxProjectionResult } from "@/lib/reports";
+import type {
+  CountryProvider,
+  TaxProjectionInput,
+  TaxProjectionResult,
+  TaxTableMissing,
+} from "@opentab/country-kit";
 import { roundMoney, utcDate } from "./shared";
 
 /** The full-year scenario starts on this day of the year (1 January is day 1). */
-export const MIN_DAY_FOR_ANNUALISING = 60;
+const MIN_DAY_FOR_ANNUALISING = 60;
 
 const DAY_MS = 86_400_000;
 
@@ -107,5 +112,88 @@ export function toScenario(
     setAsideNow: roundMoney(
       incomeTaxForYear + advanceDueNextYear + efkaForYear,
     ),
+  };
+}
+
+type Calculate = (
+  input: TaxProjectionInput,
+) => TaxProjectionResult | TaxTableMissing;
+
+/** A year with no tax table gives no figure, whatever the settings are. */
+export function withTableCheck(
+  status: SetAsideStatus,
+  provider: Pick<CountryProvider, "missingTaxTable">,
+  taxYear: number,
+) {
+  const missingTable =
+    status === "ok" ? (provider.missingTaxTable?.(taxYear) ?? null) : null;
+  return {
+    status: missingTable ? ("rules_not_available" as const) : status,
+    missingTable,
+  };
+}
+
+/** One scenario from the calculator, or its typed `tax_table_missing` result. */
+function scenarioFor(
+  calculate: Calculate,
+  rules: Omit<TaxProjectionInput, "annualRevenue" | "deductibleExpenses">,
+  revenue: number,
+  expenses: number,
+  months: number,
+) {
+  const result = calculate({
+    ...rules,
+    annualRevenue: revenue,
+    deductibleExpenses: expenses,
+  });
+  if ("error" in result) return result;
+  return toScenario(result, revenue, expenses, months);
+}
+
+type BuiltScenarios =
+  | { missing: { table: string; year: number } }
+  | {
+      missing?: undefined;
+      yearToDate: ReturnType<typeof toScenario>;
+      annualised: ReturnType<typeof toScenario> | null;
+      annualisedUnavailable: "too_early_in_year" | null;
+    };
+
+/**
+ * Year-to-date and annualised scenarios, or the calculator's typed
+ * `tax_table_missing` result as `{ missing }`: then no figures are given.
+ */
+export function buildScenarios(
+  calculate: Calculate,
+  rules: Omit<TaxProjectionInput, "annualRevenue" | "deductibleExpenses">,
+  totals: { revenue: number; expenses: number },
+  today: string,
+): BuiltScenarios {
+  const { revenue, expenses } = totals;
+  const { day, daysInYear } = dayOfYear(today);
+  const early = day < MIN_DAY_FOR_ANNUALISING;
+  const yearToDate = scenarioFor(
+    calculate,
+    rules,
+    revenue,
+    expenses,
+    Number(today.slice(5, 7)),
+  );
+  const annualised = early
+    ? null
+    : scenarioFor(
+        calculate,
+        rules,
+        annualise(revenue, day, daysInYear),
+        annualise(expenses, day, daysInYear),
+        12,
+      );
+  for (const s of [yearToDate, annualised]) {
+    if (s && "error" in s) return { missing: { table: s.table, year: s.year } };
+  }
+  return {
+    yearToDate: yearToDate as ReturnType<typeof toScenario>,
+    annualised: annualised as ReturnType<typeof toScenario> | null,
+    annualisedUnavailable: early ? ("too_early_in_year" as const) : null,
   };
 }

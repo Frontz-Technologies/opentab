@@ -4,6 +4,7 @@ import { getTranslations } from "next-intl/server";
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/layout/page-header";
 import { getCountryProvider } from "@/lib/country";
+import { getToolContext, todayInZone } from "@/lib/tool-catalogue";
 import { ReportsTabs } from "../reports-tabs";
 
 export default async function TaxProjectionPage() {
@@ -13,6 +14,11 @@ export default async function TaxProjectionPage() {
   if (!provider.capabilities.taxProjection) {
     redirect("/reports");
   }
+
+  // The tax year is the year on the user's own calendar.
+  const ctx = await getToolContext(session);
+  const taxYear = Number(todayInZone(ctx.now(), ctx.timeZone).slice(0, 4));
+  const missing = provider.missingTaxTable?.(taxYear) ?? null;
 
   const t = await getTranslations("taxProjection");
   const tNav = await getTranslations("nav");
@@ -33,7 +39,9 @@ export default async function TaxProjectionPage() {
             {t("comingSoonTitle")}
           </h3>
           <p className="text-sm text-on-surface-variant max-w-md">
-            {t("comingSoonSubtext")}
+            {missing
+              ? t("tableMissing", { year: missing.year })
+              : t("comingSoonSubtext")}
           </p>
         </div>
       </main>

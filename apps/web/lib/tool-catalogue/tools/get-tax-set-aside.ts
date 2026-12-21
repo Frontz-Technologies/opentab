@@ -20,12 +20,10 @@ import {
 } from "./get-tax-set-aside.schema";
 import { roundMoney, utcDate } from "./shared";
 import {
-  MIN_DAY_FOR_ANNUALISING,
-  annualise,
   calculatorEntity,
-  dayOfYear,
+  buildScenarios,
   setAsideStatus,
-  toScenario,
+  withTableCheck,
   type SetAsideStatus,
 } from "./tax-set-aside-maths";
 
@@ -41,6 +39,16 @@ const NOTES: Record<Exclude<SetAsideStatus, "ok">, string> = {
   unsupported_country:
     "A tax estimate is not available for this country in OpenTab.",
 };
+
+function noteFor(
+  status: SetAsideStatus,
+  missingTable: { table: string; year: number } | null,
+): string | null {
+  if (missingTable) {
+    return `No ${missingTable.table} tax table for ${missingTable.year}. No tax amount is given.`;
+  }
+  return status === "ok" ? null : NOTES[status];
+}
 
 // With the fallback caveat and two sync caveats the list reaches MAX_CAVEATS (meta.ts).
 const ESTIMATE_CAVEATS: CaveatCode[] = [
@@ -133,7 +141,7 @@ export const getTaxSetAside = defineCatalogueTool({
     const expenses = roundMoney(exp.total);
     const calculate = provider.calculateTax;
     const rulesYear = provider.taxRules?.year ?? null;
-    const { status, missingSettings } = setAsideStatus({
+    const { status: baseStatus, missingSettings } = setAsideStatus({
       supportsTaxProjection: provider.capabilities.taxProjection && !!calculate,
       rulesYear,
       taxYear,
@@ -143,35 +151,27 @@ export const getTaxSetAside = defineCatalogueTool({
     });
 
     const entityType = calculatorEntity(settings.entityType);
+    // A year with no tax table gives no figure, whatever the settings are.
+    const checked = withTableCheck(baseStatus, provider, taxYear);
+    let { status, missingTable } = checked;
     let scenarios = null;
     if (status === "ok" && calculate) {
-      const tax = (r: number, e: number, months: number) =>
-        toScenario(
-          calculate({
-            annualRevenue: r,
-            deductibleExpenses: e,
-            entityType,
-            efkaCategory: settings.efkaCategory ?? 1,
-            isFirstYear: settings.isFirstYear ?? false,
-            taxYear,
-          }),
-          r,
-          e,
-          months,
-        );
-      const { day, daysInYear } = dayOfYear(today);
-      const early = day < MIN_DAY_FOR_ANNUALISING;
-      scenarios = {
-        yearToDate: tax(revenue, expenses, Number(today.slice(5, 7))),
-        annualised: early
-          ? null
-          : tax(
-              annualise(revenue, day, daysInYear),
-              annualise(expenses, day, daysInYear),
-              12,
-            ),
-        annualisedUnavailable: early ? ("too_early_in_year" as const) : null,
+      const rules = {
+        entityType,
+        efkaCategory: settings.efkaCategory ?? 1,
+        isFirstYear: settings.isFirstYear ?? false,
+        taxYear,
       };
+      const built = buildScenarios(
+        calculate,
+        rules,
+        { revenue, expenses },
+        today,
+      );
+      if (built.missing) {
+        status = "rules_not_available";
+        missingTable = built.missing;
+      } else scenarios = built;
     }
 
     const fallback = rulesYear !== null && rulesYear < taxYear;
@@ -188,7 +188,7 @@ export const getTaxSetAside = defineCatalogueTool({
       status,
       isEstimate: true as const,
       statement: STATEMENT as typeof STATEMENT,
-      note: status === "ok" ? null : NOTES[status],
+      note: noteFor(status, missingTable),
       taxYear,
       currency: ctx.baseCurrency,
       rules: {

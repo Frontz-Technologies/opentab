@@ -1629,6 +1629,7 @@
     "title": "Tax Projection",
     "comingSoonTitle": "Coming soon",
     "comingSoonSubtext": "Tax projection is getting a redesign. We'll turn it back on once the new version is ready.",
+    "tableMissing": "There is no tax table for {year} yet, so no estimate can be shown. It will appear once the tax rules for that year are added.",
     "year": "2026",
     "entityType": "Entity Type",
     "freelancer": "Freelancer",

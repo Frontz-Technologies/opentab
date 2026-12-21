@@ -1,0 +1,22 @@
+{
+  "id": "gr.vat",
+  "entries": [
+    {
+      "fromYear": 2025,
+      "toYear": null,
+      "values": {
+        "rates": [
+          { "rate": 24, "label": "Standard (24%)", "isDefault": true },
+          { "rate": 13, "label": "Reduced (13%)", "isDefault": false },
+          { "rate": 6, "label": "Super-reduced (6%)", "isDefault": false },
+          { "rate": 0, "label": "Exempt (0%)", "isDefault": false }
+        ]
+      },
+      "source": {
+        "url": "https://www.aade.gr/en/services-information/useful-guides/commencement-business-activity/basic-vat-rates",
+        "title": "AADE: basic VAT rates 24%, 13%, 6% (VAT Code ν. 2859/2000 art. 21); the 0% row (myDATA category 7) has no provision cited"
+      },
+      "reviewedOn": "2026-12-21"
+    }
+  ]
+}
