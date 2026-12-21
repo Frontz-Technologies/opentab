@@ -150,6 +150,15 @@ export function scenarioFor(
   return toScenario(result, revenue, expenses, months);
 }
 
+type BuiltScenarios =
+  | { missing: { table: string; year: number } }
+  | {
+      missing?: undefined;
+      yearToDate: ReturnType<typeof toScenario>;
+      annualised: ReturnType<typeof toScenario> | null;
+      annualisedUnavailable: "too_early_in_year" | null;
+    };
+
 /**
  * Year-to-date and annualised scenarios, or the calculator's typed
  * `tax_table_missing` result as `{ missing }`: then no figures are given.
@@ -159,7 +168,7 @@ export function buildScenarios(
   rules: Omit<TaxProjectionInput, "annualRevenue" | "deductibleExpenses">,
   totals: { revenue: number; expenses: number },
   today: string,
-) {
+): BuiltScenarios {
   const { revenue, expenses } = totals;
   const { day, daysInYear } = dayOfYear(today);
   const early = day < MIN_DAY_FOR_ANNUALISING;

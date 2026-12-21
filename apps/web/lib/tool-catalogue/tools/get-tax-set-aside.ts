@@ -168,7 +168,7 @@ export const getTaxSetAside = defineCatalogueTool({
         { revenue, expenses },
         today,
       );
-      if ("missing" in built) {
+      if (built.missing) {
         status = "rules_not_available";
         missingTable = built.missing;
       } else scenarios = built;
