@@ -1,14 +1,14 @@
 import { describe, it, expect } from "vitest";
-import { parseRequestedDoc } from "../lib/country/providers/gr/integrations/mydata/inbound/parser";
-import { MydataInboundError } from "../lib/country/providers/gr/integrations/mydata/inbound/errors";
-import { XML_LIMITS } from "../lib/country/providers/gr/integrations/mydata/inbound/xml-tree";
+import { parseRequestedDoc } from "../../src/mydata";
+import { MydataInboundError } from "../../src/mydata";
+import { XML_LIMITS } from "../../src/mydata";
 import {
   deepXml,
   entityBombXml,
   fixture,
   oversizedBuffer,
   wideXml,
-} from "./fixtures/mydata/builders";
+} from "../fixtures/mydata/builders";
 
 const NS = "http://www.aade.gr/myDATA/invoice/v1.0";
 

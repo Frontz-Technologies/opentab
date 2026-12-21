@@ -1,5 +1,5 @@
 import { detectCountryFromTaxId } from "@/lib/utils";
-import type { MyDataCounterpart } from "./types";
+import type { MyDataCounterpart } from "@opentab/country-gr/mydata";
 
 /** Country used when the client has none and the VAT number has no usable prefix. */
 const DEFAULT_COUNTRY = "GR";

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseXsdAmount } from "@/lib/country/providers/gr/integrations/mydata/inbound/xsd-numbers";
+import { parseXsdAmount } from "../../src/mydata";
 
 describe("parseXsdAmount", () => {
   it.each([

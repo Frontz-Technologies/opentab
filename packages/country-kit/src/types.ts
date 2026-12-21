@@ -229,6 +229,8 @@ export interface Integration {
    * so a new field is safe if unlisted.
    */
   publicFields?: string[];
+  /** Hosts this integration may call over HTTPS (port 443). The host port refuses any other. */
+  outboundHosts?: string[];
   validateCredentials?(
     credentials: unknown,
     ctx: { orgId: string },

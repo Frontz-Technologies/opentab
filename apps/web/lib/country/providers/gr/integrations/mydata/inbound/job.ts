@@ -2,7 +2,7 @@ import { UnrecoverableError } from "bullmq";
 import { z } from "zod";
 import { createLogger } from "@/lib/logging";
 import { enqueueMydataSync, unscheduleMydataSync } from "@/lib/jobs";
-import { MydataInboundError } from "./errors";
+import { MydataInboundError } from "@opentab/country-gr/mydata";
 import { runMydataSync } from "./sync";
 import { recordSyncError } from "./sync-state";
 

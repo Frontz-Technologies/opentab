@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { isForbidden } from "@/components/forms/is-forbidden";
-import { storedErrorsText } from "@/lib/stored-transport-error";
+import { storedErrorsText } from "@opentab/country-kit";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";

@@ -1,32 +1,29 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fixture } from "./fixtures/mydata/builders";
+import { fixture } from "../fixtures/mydata/builders";
 
 const { safeFetchMock, warnMock } = vi.hoisted(() => ({
   safeFetchMock: vi.fn(),
   warnMock: vi.fn(),
 }));
 
-vi.mock("@/lib/net-safety", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/net-safety")>()),
-  safeFetch: safeFetchMock,
-}));
-vi.mock("@/lib/logging", () => ({
-  createLogger: () => ({
-    debug: warnMock,
-    info: warnMock,
-    warn: warnMock,
-    error: warnMock,
-    time: () => warnMock,
-  }),
-}));
+const { HostError } = await import("@opentab/country-kit");
+const { requestPage, iteratePages, MydataInboundError, MyDataClient } =
+  await import("../../src/mydata");
+const { MYDATA_BASE_URLS } = await import("../../src/mydata/endpoints");
 
-const { SafeFetchError } = await import("@/lib/net-safety");
-const { requestPage, iteratePages } =
-  await import("../lib/country/providers/gr/integrations/mydata/inbound/request-docs");
-const { MydataInboundError } =
-  await import("../lib/country/providers/gr/integrations/mydata/inbound/errors");
-const { MyDataClient } =
-  await import("../lib/country/providers/gr/integrations/mydata/client");
+const mydataTransport = {
+  host: {
+    fetch: safeFetchMock,
+    log: () => ({
+      info: warnMock,
+      warn: warnMock,
+      error: warnMock,
+      time: () => warnMock,
+    }),
+  },
+  baseUrl: (environment: "production" | "sandbox") =>
+    MYDATA_BASE_URLS[environment],
+};
 
 const KEY = "fictional-subscription-key-123";
 const USER = "fictional-user-id";
@@ -90,6 +87,7 @@ describe("requestPage: URL and request shape", () => {
   ] as const)("%s %s goes to the exact URL by GET", async (env, op, url) => {
     safeFetchMock.mockResolvedValue(ok("empty-requested-doc.xml"));
     await requestPage(
+      mydataTransport,
       { ...config, environment: env },
       op,
       { mark: "0" },
@@ -103,7 +101,13 @@ describe("requestPage: URL and request shape", () => {
 
   it("sends the headers and the safe-fetch limits", async () => {
     safeFetchMock.mockResolvedValue(ok("empty-requested-doc.xml"));
-    await requestPage(config, "RequestDocs", { mark: "0" }, opts());
+    await requestPage(
+      mydataTransport,
+      config,
+      "RequestDocs",
+      { mark: "0" },
+      opts(),
+    );
     const init = safeFetchMock.mock.calls[0][1];
     expect(init.headers).toEqual({
       "aade-user-id": USER,
@@ -115,53 +119,39 @@ describe("requestPage: URL and request shape", () => {
     expect(init.maxBytes).toBe(16 * 1024 * 1024);
   });
 
-  it("sets the allowlist flag on the request", async () => {
-    safeFetchMock.mockResolvedValue(ok("empty-requested-doc.xml"));
-    await requestPage(config, "RequestDocs", { mark: "0" }, opts());
-    expect(safeFetchMock.mock.calls[0][1].allowListedHosts).toBe(true);
-  });
-
-  it("uses MYDATA_API_BASE_URL for both environments when it is set", async () => {
-    vi.stubEnv("MYDATA_API_BASE_URL", "http://fake.test:8081/");
-    vi.stubEnv("OUTBOUND_ALLOWED_HOSTS", "fake.test:8081");
-    safeFetchMock.mockResolvedValue(ok("empty-requested-doc.xml"));
-    await requestPage(config, "RequestDocs", { mark: "0" }, opts());
-    await requestPage(sandbox, "RequestDocs", { mark: "0" }, opts());
-    expect(safeFetchMock.mock.calls.map((c) => c[0])).toEqual([
-      "http://fake.test:8081/RequestDocs?mark=0",
-      "http://fake.test:8081/RequestDocs?mark=0",
-    ]);
-    vi.unstubAllEnvs();
-  });
-
-  it("makes no call when the override is not on the allowlist", async () => {
-    vi.stubEnv("MYDATA_API_BASE_URL", "https://other.test");
-    vi.stubEnv("OUTBOUND_ALLOWED_HOSTS", "");
-    const err = await failure(
-      requestPage(config, "RequestDocs", { mark: "0" }, opts()),
-    );
-    expect(err.code).toBe("server_error");
-    expect(safeFetchMock).not.toHaveBeenCalled();
-    vi.unstubAllEnvs();
-  });
-
-  it("maps a bad allowlist to a non-retried server_error", async () => {
-    const { AllowlistError } = await import("@/lib/net-safety");
-    safeFetchMock.mockRejectedValue(new AllowlistError("bad entry"));
-    const err = await failure(
-      requestPage(config, "RequestDocs", { mark: "0" }, opts()),
-    );
-    expect(err.code).toBe("server_error");
-    expect(safeFetchMock).toHaveBeenCalledTimes(1);
-  });
+  it.each(["setup", "host_not_allowed"] as const)(
+    "maps a %s host error to a non-retried server_error",
+    async (code) => {
+      safeFetchMock.mockRejectedValue(new HostError(code));
+      const err = await failure(
+        requestPage(
+          mydataTransport,
+          config,
+          "RequestDocs",
+          { mark: "0" },
+          opts(),
+        ),
+      );
+      expect(err.code).toBe("server_error");
+      expect(safeFetchMock).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it("makes no call for an invalid query or a header-unsafe user id", async () => {
     expect(
-      (await failure(requestPage(config, "RequestDocs", { mark: "x" }))).code,
+      (
+        await failure(
+          requestPage(mydataTransport, config, "RequestDocs", { mark: "x" }),
+        )
+      ).code,
     ).toBe("invalid_query");
     const bad = { ...config, aadeUserId: "user\r\nX-Evil: 1" };
     expect(
-      (await failure(requestPage(bad, "RequestDocs", { mark: "0" }))).code,
+      (
+        await failure(
+          requestPage(mydataTransport, bad, "RequestDocs", { mark: "0" }),
+        )
+      ).code,
     ).toBe("invalid_query");
     expect(safeFetchMock).not.toHaveBeenCalled();
   });
@@ -169,6 +159,7 @@ describe("requestPage: URL and request shape", () => {
   it("gives invalid_query at once for a lone surrogate in a continuation key", async () => {
     const err = await failure(
       requestPage(
+        mydataTransport,
         config,
         "RequestDocs",
         {
@@ -187,6 +178,7 @@ describe("requestPage: URL and request shape", () => {
       const o = opts();
       const err = await failure(
         requestPage(
+          mydataTransport,
           { ...config, environment } as never,
           "RequestDocs",
           { mark: "0" },
@@ -201,16 +193,21 @@ describe("requestPage: URL and request shape", () => {
 
   it("turns an unexpected exception into a MydataInboundError without its text", async () => {
     // Reading the header happens outside the transport try/catch.
-    safeFetchMock.mockResolvedValue({
-      status: 200,
-      get headers(): never {
-        throw new TypeError("PLANTED-BODY-TEXT");
+    const planted = {
+      ...mydataTransport,
+      host: {
+        ...mydataTransport.host,
+        fetch: async () => ({
+          status: 200,
+          get headers(): never {
+            throw new TypeError("PLANTED-BODY-TEXT");
+          },
+          body: Buffer.from("<x/>"),
+        }),
       },
-      body: Buffer.from("<x/>"),
-      url: "",
-    });
+    };
     const err = await failure(
-      requestPage(config, "RequestDocs", { mark: "0" }, opts()),
+      requestPage(planted, config, "RequestDocs", { mark: "0" }, opts()),
     );
     expect(err.code).toBe("server_error");
     expect(`${err.message}${err.stack}${JSON.stringify(err)}`).not.toContain(
@@ -223,14 +220,26 @@ describe("requestPage: URL and request shape", () => {
       ok("empty-requested-doc.xml", { "content-encoding": "gzip" }),
     );
     const err = await failure(
-      requestPage(config, "RequestDocs", { mark: "0" }, opts()),
+      requestPage(
+        mydataTransport,
+        config,
+        "RequestDocs",
+        { mark: "0" },
+        opts(),
+      ),
     );
     expect(err.code).toBe("unsupported_encoding");
     safeFetchMock.mockResolvedValue(
       ok("empty-requested-doc.xml", { "content-encoding": "identity" }),
     );
     await expect(
-      requestPage(config, "RequestDocs", { mark: "0" }, opts()),
+      requestPage(
+        mydataTransport,
+        config,
+        "RequestDocs",
+        { mark: "0" },
+        opts(),
+      ),
     ).resolves.toBeDefined();
   });
 });
@@ -246,7 +255,7 @@ describe("requestPage: status mapping and retries", () => {
     safeFetchMock.mockResolvedValue(status(code));
     const o = opts();
     const err = await failure(
-      requestPage(config, "RequestDocs", { mark: "0" }, o),
+      requestPage(mydataTransport, config, "RequestDocs", { mark: "0" }, o),
     );
     expect(err.code).toBe(expected);
     expect(err.status).toBe(code);
@@ -260,7 +269,7 @@ describe("requestPage: status mapping and retries", () => {
       safeFetchMock.mockResolvedValue(status(code));
       const o = opts();
       const err = await failure(
-        requestPage(config, "RequestDocs", { mark: "0" }, o),
+        requestPage(mydataTransport, config, "RequestDocs", { mark: "0" }, o),
       );
       expect(safeFetchMock).toHaveBeenCalledTimes(3);
       expect(o.sleep).toHaveBeenCalledTimes(2);
@@ -271,7 +280,9 @@ describe("requestPage: status mapping and retries", () => {
   it("backs off 1 s then 2 s (no jitter in the test)", async () => {
     safeFetchMock.mockResolvedValue(status(503));
     const o = opts();
-    await failure(requestPage(config, "RequestDocs", { mark: "0" }, o));
+    await failure(
+      requestPage(mydataTransport, config, "RequestDocs", { mark: "0" }, o),
+    );
     expect(o.sleep.mock.calls.map((c) => c[0])).toEqual([1000, 2000]);
   });
 
@@ -280,6 +291,7 @@ describe("requestPage: status mapping and retries", () => {
       .mockResolvedValueOnce(status(503))
       .mockResolvedValueOnce(ok("single-invoice-no-list.xml"));
     const page = await requestPage(
+      mydataTransport,
       config,
       "RequestDocs",
       { mark: "0" },
@@ -291,42 +303,82 @@ describe("requestPage: status mapping and retries", () => {
 
   it("retries timeouts and network errors", async () => {
     safeFetchMock
-      .mockRejectedValueOnce(new SafeFetchError("Request timed out"))
+      .mockRejectedValueOnce(new HostError("timeout"))
       .mockRejectedValueOnce(new Error("ECONNRESET to 10.0.0.1"))
       .mockResolvedValueOnce(ok("empty-requested-doc.xml"));
     await expect(
-      requestPage(config, "RequestDocs", { mark: "0" }, opts()),
+      requestPage(
+        mydataTransport,
+        config,
+        "RequestDocs",
+        { mark: "0" },
+        opts(),
+      ),
     ).resolves.toBeDefined();
 
     safeFetchMock.mockReset();
-    safeFetchMock.mockRejectedValue(new SafeFetchError("Request timed out"));
+    safeFetchMock.mockRejectedValue(new HostError("timeout"));
     expect(
-      (await failure(requestPage(config, "RequestDocs", { mark: "0" }, opts())))
-        .code,
+      (
+        await failure(
+          requestPage(
+            mydataTransport,
+            config,
+            "RequestDocs",
+            { mark: "0" },
+            opts(),
+          ),
+        )
+      ).code,
     ).toBe("timeout");
     expect(safeFetchMock).toHaveBeenCalledTimes(3);
   });
 
   it("maps a too-large body and a redirect without retrying", async () => {
-    safeFetchMock.mockRejectedValue(new SafeFetchError("Response too large"));
+    safeFetchMock.mockRejectedValue(new HostError("too_large"));
     expect(
-      (await failure(requestPage(config, "RequestDocs", { mark: "0" }, opts())))
-        .code,
+      (
+        await failure(
+          requestPage(
+            mydataTransport,
+            config,
+            "RequestDocs",
+            { mark: "0" },
+            opts(),
+          ),
+        )
+      ).code,
     ).toBe("too_large");
     safeFetchMock.mockReset();
-    safeFetchMock.mockRejectedValue(new SafeFetchError("Too many redirects"));
+    safeFetchMock.mockRejectedValue(new HostError("redirect"));
     expect(
-      (await failure(requestPage(config, "RequestDocs", { mark: "0" }, opts())))
-        .code,
+      (
+        await failure(
+          requestPage(
+            mydataTransport,
+            config,
+            "RequestDocs",
+            { mark: "0" },
+            opts(),
+          ),
+        )
+      ).code,
     ).toBe("redirect");
     expect(safeFetchMock).toHaveBeenCalledTimes(1);
     safeFetchMock.mockReset();
-    safeFetchMock.mockRejectedValue(
-      new SafeFetchError("Redirects are not allowed"),
-    );
+    safeFetchMock.mockRejectedValue(new HostError("redirect"));
     expect(
-      (await failure(requestPage(config, "RequestDocs", { mark: "0" }, opts())))
-        .code,
+      (
+        await failure(
+          requestPage(
+            mydataTransport,
+            config,
+            "RequestDocs",
+            { mark: "0" },
+            opts(),
+          ),
+        )
+      ).code,
     ).toBe("redirect");
     expect(safeFetchMock).toHaveBeenCalledTimes(1);
   });
@@ -339,7 +391,7 @@ describe("requestPage: status mapping and retries", () => {
       )
       .mockResolvedValueOnce(ok("empty-requested-doc.xml"));
     const o = opts();
-    await requestPage(config, "RequestDocs", { mark: "0" }, o);
+    await requestPage(mydataTransport, config, "RequestDocs", { mark: "0" }, o);
     expect(o.sleep.mock.calls.map((c) => c[0])).toEqual([7000, 30_000]);
   });
 
@@ -347,7 +399,7 @@ describe("requestPage: status mapping and retries", () => {
     safeFetchMock.mockResolvedValue(status(429, { "retry-after": "3600" }));
     const o = opts();
     const err = await failure(
-      requestPage(config, "RequestDocs", { mark: "0" }, o),
+      requestPage(mydataTransport, config, "RequestDocs", { mark: "0" }, o),
     );
     expect(err.code).toBe("rate_limited");
     expect(err.retryAfterMs).toBe(3_600_000);
@@ -362,14 +414,20 @@ describe("requestPage: status mapping and retries", () => {
       )
       .mockResolvedValueOnce(ok("empty-requested-doc.xml"));
     const o = opts();
-    await requestPage(config, "RequestDocs", { mark: "0" }, o);
+    await requestPage(mydataTransport, config, "RequestDocs", { mark: "0" }, o);
     expect(o.sleep.mock.calls.map((c) => c[0])).toEqual([0]);
   });
 
   it("does not retry a body that fails to parse", async () => {
     safeFetchMock.mockResolvedValue(status(200, {}, "<html>gateway</html>"));
     const err = await failure(
-      requestPage(config, "RequestDocs", { mark: "0" }, opts()),
+      requestPage(
+        mydataTransport,
+        config,
+        "RequestDocs",
+        { mark: "0" },
+        opts(),
+      ),
     );
     expect(err.code).toBe("invalid_document");
     expect(safeFetchMock).toHaveBeenCalledTimes(1);
@@ -390,7 +448,13 @@ describe("requestPage: errors and logs hold no secrets or body", () => {
       safeFetchMock.mockReset();
       safeFetchMock.mockResolvedValue(res);
       const err = await failure(
-        requestPage(config, "RequestDocs", { mark: "123456" }, opts()),
+        requestPage(
+          mydataTransport,
+          config,
+          "RequestDocs",
+          { mark: "123456" },
+          opts(),
+        ),
       );
       const surface = [
         err.message,
@@ -415,7 +479,13 @@ describe("requestPage: errors and logs hold no secrets or body", () => {
       new Error(`connect failed ${KEY} ${MARKER}`),
     );
     const err = await failure(
-      requestPage(config, "RequestDocs", { mark: "1" }, opts()),
+      requestPage(
+        mydataTransport,
+        config,
+        "RequestDocs",
+        { mark: "1" },
+        opts(),
+      ),
     );
     expect(`${err.message}${JSON.stringify(err)}${err.stack}`).not.toContain(
       KEY,
@@ -431,6 +501,7 @@ describe("iteratePages", () => {
       .mockResolvedValueOnce(ok("received-page-2.xml"));
     const pages = [];
     for await (const page of iteratePages(
+      mydataTransport,
       config,
       "RequestDocs",
       { mark: "0" },
@@ -448,7 +519,13 @@ describe("iteratePages", () => {
 
   it("yields one page at a time (the next request waits for the caller)", async () => {
     safeFetchMock.mockResolvedValue(ok("received-page-2.xml"));
-    const it = iteratePages(config, "RequestDocs", { mark: "0" }, opts());
+    const it = iteratePages(
+      mydataTransport,
+      config,
+      "RequestDocs",
+      { mark: "0" },
+      opts(),
+    );
     expect(safeFetchMock).not.toHaveBeenCalled();
     await it.next();
     expect(safeFetchMock).toHaveBeenCalledTimes(1);
@@ -459,6 +536,7 @@ describe("iteratePages", () => {
     const seen: unknown[] = [];
     const run = async () => {
       for await (const p of iteratePages(
+        mydataTransport,
         config,
         "RequestDocs",
         { mark: "0" },
@@ -484,6 +562,7 @@ describe("iteratePages", () => {
     });
     const pages = [];
     for await (const p of iteratePages(
+      mydataTransport,
       config,
       "RequestDocs",
       { mark: "0" },
@@ -510,6 +589,7 @@ describe("iteratePages", () => {
       .mockResolvedValueOnce(ok("empty-requested-doc.xml"));
     const pages = [];
     for await (const p of iteratePages(
+      mydataTransport,
       config,
       "RequestDocs",
       { mark: "0" },
@@ -525,7 +605,7 @@ describe("iteratePages", () => {
 describe("MyDataClient read methods and sandbox base", () => {
   it("requestDocs and requestTransmittedDocs use the fixed read URLs", async () => {
     safeFetchMock.mockResolvedValue(ok("empty-requested-doc.xml"));
-    const client = new MyDataClient(sandbox);
+    const client = new MyDataClient(sandbox, mydataTransport);
     await client.requestDocs({ mark: "0" });
     await client.requestTransmittedDocs({ mark: "0" });
     expect(safeFetchMock.mock.calls.map((c) => c[0])).toEqual([
@@ -541,8 +621,8 @@ describe("MyDataClient read methods and sandbox base", () => {
       body: Buffer.from(""),
       url: "",
     });
-    await new MyDataClient(sandbox).checkCredentials();
-    await new MyDataClient(config).checkCredentials();
+    await new MyDataClient(sandbox, mydataTransport).checkCredentials();
+    await new MyDataClient(config, mydataTransport).checkCredentials();
     expect(safeFetchMock.mock.calls.map((c) => c[0])).toEqual([
       "https://mydataapidev.aade.gr/RequestTransmittedDocs?mark=0",
       "https://mydatapi.aade.gr/myDATA/RequestTransmittedDocs?mark=0",

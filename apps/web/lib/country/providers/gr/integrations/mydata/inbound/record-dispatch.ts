@@ -39,7 +39,7 @@ import { toSourceRecord, type MydataDirection } from "./mapper";
 import { fillMissingVat } from "./fill-vat";
 import { BuildError, prepareReceived } from "./received-builder";
 import { willBeRepaired } from "./repair-filter";
-import type { ParsedInvoice } from "./types";
+import type { ParsedInvoice } from "@opentab/country-gr/mydata";
 
 export interface RecordContext {
   orgId: string;

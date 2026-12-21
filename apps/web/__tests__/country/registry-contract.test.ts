@@ -32,6 +32,16 @@ describe("createCountryRegistry contract", () => {
     expect(error.issues.length).toBeGreaterThan(0);
   });
 
+  it("rejects a declared outbound host with a port", () => {
+    const error = contractError({
+      ...fixtureCountry,
+      integrations: [
+        { kind: "zz-x", label: "X", outboundHosts: ["b.example:8443"] },
+      ],
+    });
+    expect(error.message).toMatch(/outbound host/);
+  });
+
   it("rejects a lower-case code", () => {
     expect(contractError({ ...fixtureCountry, code: "gr" }).message).toContain(
       "gr",

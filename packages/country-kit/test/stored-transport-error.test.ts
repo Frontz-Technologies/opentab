@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  storedErrorText,
-  storedErrorsText,
-  storedTransportCode,
-} from "@/lib/stored-transport-error";
+import { storedErrorText, storedErrorsText, storedTransportCode } from "../src";
 
 const t = (key: string) => `translated:${key}`;
 

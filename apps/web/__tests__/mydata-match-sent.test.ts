@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { matchSent } from "../lib/country/providers/gr/integrations/mydata/inbound/find-sent";
-import type { RequestedDocPage } from "../lib/country/providers/gr/integrations/mydata/inbound/types";
+import type { RequestedDocPage } from "@opentab/country-gr/mydata";
 
 const expected = {
   series: "INV",

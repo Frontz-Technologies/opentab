@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-const dir = join(__dirname, "fixtures", "mydata");
+const dir = join(__dirname, "..", "fixtures", "mydata");
 const xmlFiles = readdirSync(dir).filter((f) => f.endsWith(".xml"));
 
 describe("myDATA fixtures are fictional", () => {

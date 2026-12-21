@@ -3,7 +3,7 @@
 import { useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { storedErrorText } from "@/lib/stored-transport-error";
+import { storedErrorText } from "@opentab/country-kit";
 import { toast } from "sonner";
 import { isForbidden } from "@/components/forms/is-forbidden";
 import {

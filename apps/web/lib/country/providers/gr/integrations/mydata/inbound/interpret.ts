@@ -6,7 +6,7 @@
 import { SOURCE_REVIEW_REASON, type SourceReviewReason } from "@/lib/documents";
 import { purchaseVatRule } from "./document-policy";
 import { fromCents, ONE, toCents, ZERO } from "./money-cents";
-import type { ParsedInvoice } from "./types";
+import type { ParsedInvoice } from "@opentab/country-gr/mydata";
 import { checkLineTotals } from "./vat-groups";
 
 /**

@@ -24,7 +24,8 @@ vi.mock("@/lib/db", () => ({
 vi.mock("../lib/country/providers/gr/integrations/mydata/encryption", () => ({
   decrypt: (v: string) => v,
 }));
-vi.mock("../lib/country/providers/gr/integrations/mydata/client", () => ({
+vi.mock("@opentab/country-gr/mydata", async (orig) => ({
+  ...(await orig<object>()),
   MyDataApiError: class extends Error {},
   MyDataClient: class {
     sendInvoices = sendInvoicesMock;
@@ -33,8 +34,8 @@ vi.mock("../lib/country/providers/gr/integrations/mydata/client", () => ({
 }));
 
 import { MydataIntegration } from "../lib/country/providers/gr/integrations/mydata";
-import { MyDataTransportError } from "../lib/country/providers/gr/integrations/mydata/transport-error";
-import type { MyDataInvoice } from "../lib/country/providers/gr/integrations/mydata/types";
+import { MyDataTransportError } from "@opentab/country-gr/mydata";
+import type { MyDataInvoice } from "@opentab/country-gr/mydata";
 
 const CREDENTIALS = {
   aadeUserId: "test-user",

@@ -1,11 +1,15 @@
 import { describe, it, expect, vi } from "vitest";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { parseRequestedDoc } from "../lib/country/providers/gr/integrations/mydata/inbound/parser";
-import { MydataInboundError } from "../lib/country/providers/gr/integrations/mydata/inbound/errors";
+import { parseRequestedDoc } from "@opentab/country-gr/mydata";
+import { MydataInboundError } from "@opentab/country-gr/mydata";
 import { toSourceRecord } from "../lib/country/providers/gr/integrations/mydata/inbound/mapper";
-import { XML_LIMITS } from "../lib/country/providers/gr/integrations/mydata/inbound/xml-tree";
-import { fixture, invoiceXml, invoicePage } from "./fixtures/mydata/builders";
+import { XML_LIMITS } from "@opentab/country-gr/mydata";
+import {
+  fixture,
+  invoiceXml,
+  invoicePage,
+} from "../../../packages/country-gr/test/fixtures/mydata/builders";
 
 // These tests parse very large pages, which takes longer on a busy CI runner.
 vi.setConfig({ testTimeout: 30_000 });
@@ -220,7 +224,17 @@ describe("mapper truncation", () => {
 });
 
 describe("fuzz: every leaf of every good fixture", () => {
-  const dir = join(__dirname, "fixtures", "mydata");
+  const dir = join(
+    __dirname,
+    "..",
+    "..",
+    "..",
+    "packages",
+    "country-gr",
+    "test",
+    "fixtures",
+    "mydata",
+  );
   const files = readdirSync(dir).filter(
     (f) =>
       f.endsWith(".xml") && !f.startsWith("bad-") && !f.startsWith("response-"),

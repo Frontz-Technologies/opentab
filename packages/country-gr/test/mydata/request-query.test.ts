@@ -1,10 +1,7 @@
 import { describe, it, expect } from "vitest";
-import {
-  buildRequestQuery,
-  toMydataDate,
-} from "../lib/country/providers/gr/integrations/mydata/inbound/request-query";
-import { MydataInboundError } from "../lib/country/providers/gr/integrations/mydata/inbound/errors";
-import { parseRetryAfter } from "../lib/country/providers/gr/integrations/mydata/inbound/retry-after";
+import { buildRequestQuery, toMydataDate } from "../../src/mydata";
+import { MydataInboundError } from "../../src/mydata";
+import { parseRetryAfter } from "../../src/mydata";
 
 function rejects(query: Parameters<typeof buildRequestQuery>[0]) {
   try {

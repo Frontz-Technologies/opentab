@@ -24,7 +24,7 @@ import type {
   ParsedInvoice,
   RejectedRecord,
   RequestedDocPage,
-} from "./types";
+} from "@opentab/country-gr/mydata";
 
 export interface PageOutcome {
   cursor: MydataCursor;

@@ -1,7 +1,7 @@
 import type {
   ParsedInvoice,
   RequestedDocPage,
-} from "../../lib/country/providers/gr/integrations/mydata/inbound/types";
+} from "@opentab/country-gr/mydata";
 
 interface LineSpec {
   net: string;

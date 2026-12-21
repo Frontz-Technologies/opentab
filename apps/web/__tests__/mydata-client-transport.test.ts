@@ -1,9 +1,10 @@
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { MyDataClient } from "@/lib/country/providers/gr/integrations/mydata/client";
-import type { MyDataTransportError } from "@/lib/country/providers/gr/integrations/mydata/transport-error";
-import { storedTransportCode } from "@/lib/stored-transport-error";
+import { MyDataClient } from "@opentab/country-gr/mydata";
+import { mydataTransport } from "@/lib/country/providers/gr/integrations/mydata/transport";
+import type { MyDataTransportError } from "@opentab/country-gr/mydata";
+import { storedTransportCode } from "@opentab/country-kit";
 
 // Real local servers with dummy keys; the first redirects to the second, a
 // different origin. No outside host is called.
@@ -85,7 +86,9 @@ describe("myDATA client transport", () => {
       configure(firstAddress, firstAddress);
       firstReply = { status: 200, body: "<ResponseDoc></ResponseDoc>" };
 
-      await calls[name](new MyDataClient(config)).catch(() => undefined);
+      await calls[name](new MyDataClient(config, mydataTransport)).catch(
+        () => undefined,
+      );
 
       expect(firstSeen).toHaveLength(1);
       expect(firstSeen[0].headers["aade-user-id"]).toBe("dummy-user");
@@ -103,9 +106,9 @@ describe("myDATA client transport", () => {
         location: `http://${secondAddress}/collect`,
       };
 
-      await expect(calls[name](new MyDataClient(config))).rejects.toMatchObject(
-        { code: "redirect" },
-      );
+      await expect(
+        calls[name](new MyDataClient(config, mydataTransport)),
+      ).rejects.toMatchObject({ code: "redirect" });
 
       expect(firstSeen).toHaveLength(1);
       expect(secondSeen).toHaveLength(0);
@@ -120,7 +123,9 @@ describe("myDATA client transport", () => {
     configure(firstAddress, firstAddress);
     firstReply = { status: 200, body: SUCCESS };
 
-    const out = await new MyDataClient(config).sendInvoices([]);
+    const out = await new MyDataClient(config, mydataTransport).sendInvoices(
+      [],
+    );
 
     expect(out.responseXml).toBe(SUCCESS);
     expect(out.results[0]).toMatchObject({
@@ -133,7 +138,9 @@ describe("myDATA client transport", () => {
     configure(firstAddress, firstAddress);
     firstReply = { status: 200, body: SUCCESS };
 
-    const out = await new MyDataClient(config).cancelInvoice("400000000000000");
+    const out = await new MyDataClient(config, mydataTransport).cancelInvoice(
+      "400000000000000",
+    );
 
     expect(out.responseXml).toBe(SUCCESS);
     expect(out.result.statusCode).toBe("Success");
@@ -143,7 +150,7 @@ describe("myDATA client transport", () => {
   it("refuses to build a client for an override that is not listed", () => {
     configure(firstAddress, secondAddress);
 
-    expect(() => new MyDataClient(config)).toThrow(
+    expect(() => new MyDataClient(config, mydataTransport)).toThrow(
       expect.objectContaining({ code: "setup" }),
     );
     expect(firstSeen).toHaveLength(0);
@@ -156,7 +163,7 @@ describe("myDATA client transport", () => {
     await new Promise((r) => closed.close(r));
     configure(address, address);
 
-    const error = await new MyDataClient(config)
+    const error = await new MyDataClient(config, mydataTransport)
       .checkCredentials()
       .catch((e: Error) => e);
 
@@ -172,7 +179,7 @@ describe("myDATA client transport", () => {
     firstReply = { status: 200, body: "x".repeat(17 * 1024 * 1024) };
 
     await expect(
-      new MyDataClient(config).checkCredentials(),
+      new MyDataClient(config, mydataTransport).checkCredentials(),
     ).rejects.toMatchObject({ code: "too_large" });
   });
 
@@ -181,7 +188,7 @@ describe("myDATA client transport", () => {
     firstReply = { status: 401 };
 
     await expect(
-      new MyDataClient(config).checkCredentials(),
+      new MyDataClient(config, mydataTransport).checkCredentials(),
     ).rejects.toMatchObject({ name: "MyDataApiError", statusCode: 401 });
     expect(KEY_HEADERS.every((h) => firstSeen[0].headers[h])).toBe(true);
   });

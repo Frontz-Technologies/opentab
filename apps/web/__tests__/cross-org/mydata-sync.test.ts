@@ -60,16 +60,13 @@ vi.mock(
   "@/lib/country/providers/gr/integrations/mydata/inbound/credentials",
   () => ({ loadMydataConfig: m.loadMydataConfig }),
 );
-vi.mock(
-  "@/lib/country/providers/gr/integrations/mydata/inbound/request-docs",
-  async (orig) => ({
-    ...(await orig<object>()),
-    requestPage: (c: unknown, op: string, q: unknown) =>
-      op === "RequestTransmittedDocs"
-        ? m.transmitted(c, op, q)
-        : m.requestPage(c, op, q),
-  }),
-);
+vi.mock("@opentab/country-gr/mydata", async (orig) => ({
+  ...(await orig<object>()),
+  requestPage: (_t: unknown, c: unknown, op: string, q: unknown) =>
+    op === "RequestTransmittedDocs"
+      ? m.transmitted(c, op, q)
+      : m.requestPage(c, op, q),
+}));
 
 const { runMydataSync } =
   await import("../../lib/country/providers/gr/integrations/mydata/inbound/sync");

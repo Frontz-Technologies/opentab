@@ -5,7 +5,7 @@
 // never submits, cancels or issues.
 
 import { createLogger } from "@/lib/logging";
-import type { MyDataConfig } from "../types";
+import type { MyDataConfig } from "@opentab/country-gr/mydata";
 import { emptyCounts, mergeCounts, type SyncCounts } from "./counts";
 import {
   accountKeyFor,
@@ -20,11 +20,12 @@ import {
   restartFromGivenUp,
 } from "./cursor-advance";
 import { loadMydataConfig } from "./credentials";
-import { MydataInboundError } from "./errors";
+import { MydataInboundError } from "@opentab/country-gr/mydata";
 import { processPage } from "./page-processor";
 import type { RecordContext } from "./record-dispatch";
 import { completeUnfinished } from "./repair";
-import { REQUEST_LIMITS, requestPage } from "./request-docs";
+import { REQUEST_LIMITS, requestPage } from "@opentab/country-gr/mydata";
+import { mydataTransport } from "../transport";
 import {
   finishRun,
   isAuthBlocked,
@@ -35,8 +36,8 @@ import {
   saveCursor,
   type MydataConnector,
 } from "./sync-state";
-import type { MydataReadOperation } from "./request-query";
-import type { RequestedDocPage } from "./types";
+import type { MydataReadOperation } from "@opentab/country-gr/mydata";
+import type { RequestedDocPage } from "@opentab/country-gr/mydata";
 
 export { setStartDate } from "./start-date";
 
@@ -134,7 +135,7 @@ async function fetchPage(
   }
   if (token) loop.seen.add(tokenKey(token));
   try {
-    return await requestPage(config, run.dir.operation, {
+    return await requestPage(mydataTransport, config, run.dir.operation, {
       mark: run.cursor.baselineMark,
       ...(token ? { continuation: token } : {}),
     });

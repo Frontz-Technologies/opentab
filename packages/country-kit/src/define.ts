@@ -40,6 +40,16 @@ export const countryProviderSchema = z.looseObject({
       z.looseObject({
         kind: z.string().trim().min(1, "must not be empty"),
         label: z.string().trim().min(1, "must not be empty"),
+        outboundHosts: z
+          .array(
+            z
+              .string()
+              .refine(
+                isCanonicalHost,
+                "outbound host is not a canonical bare host name",
+              ),
+          )
+          .optional(),
       }),
     )
     .refine((list) => new Set(list.map((i) => i.kind)).size === list.length, {
@@ -51,6 +61,16 @@ export const countryProviderSchema = z.looseObject({
   taxRegimes: z.array(z.unknown()),
   numberingRules: z.array(z.unknown()),
 });
+
+/** True for a host already in URL form: lower-case, punycode, no port, path or other part. */
+function isCanonicalHost(host: string): boolean {
+  if (/[\s/\\?#@:[\]%]/.test(host)) return false;
+  try {
+    return new URL(`https://${host}`).hostname === host;
+  } catch {
+    return false;
+  }
+}
 
 /** A provider that breaks the contract: names the country and each issue. */
 export class CountryContractError extends Error {

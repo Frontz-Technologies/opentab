@@ -1,12 +1,8 @@
 import {
+  HostError,
   TRANSPORT_MESSAGE_PREFIX,
   type StoredTransportCode,
-} from "@/lib/stored-transport-error";
-import {
-  AllowlistError,
-  OutboundConfigError,
-  SafeFetchError,
-} from "@/lib/net-safety";
+} from "@opentab/country-kit";
 
 /** Why a myDATA call did not get an answer. Fixed set, safe to store and show. */
 export type MyDataTransportCode = StoredTransportCode;
@@ -29,18 +25,9 @@ export class MyDataTransportError extends Error {
 /** Maps any failure of a call, or of building the client, to a fixed code. */
 export function classifyTransportError(err: unknown): MyDataTransportCode {
   if (err instanceof MyDataTransportError) return err.code;
-  if (err instanceof AllowlistError || err instanceof OutboundConfigError) {
-    return "setup";
-  }
-  if (err instanceof SafeFetchError) {
-    if (err.message === "Request timed out") return "timeout";
-    if (err.message === "Response too large") return "too_large";
-    if (
-      err.message === "Too many redirects" ||
-      err.message === "Redirects are not allowed"
-    ) {
-      return "redirect";
-    }
+  if (err instanceof HostError) {
+    if (err.code === "host_not_allowed" || err.code === "setup") return "setup";
+    if (err.code !== "fetch_failed") return err.code;
   }
   return "network";
 }

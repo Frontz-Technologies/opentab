@@ -1,5 +1,3 @@
-import type { MyDataClassification } from "./types";
-
 const MYDATA_CLASSIFICATION_MATRIX: Record<string, Record<string, string[]>> = {
   "1.1": {
     category1_1: ["E3_561_001"],

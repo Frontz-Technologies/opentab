@@ -6,8 +6,8 @@ import {
   organisations,
 } from "@opentab/db/schema";
 import { decrypt } from "../encryption";
-import type { MyDataConfig } from "../types";
-import { MydataInboundError } from "./errors";
+import type { MyDataConfig } from "@opentab/country-gr/mydata";
+import { MydataInboundError } from "@opentab/country-gr/mydata";
 
 interface MydataCredentials {
   aadeUserId: string;

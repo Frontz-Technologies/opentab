@@ -19,7 +19,7 @@ import { documentPolicy, paidByCashOrCard } from "./document-policy";
 import { computeExternalTotals, externalExtrasNote } from "./external-totals";
 import { fromCents, toCents } from "./money-cents";
 import { BuildError } from "./received-builder";
-import type { ParsedInvoice } from "./types";
+import type { ParsedInvoice } from "@opentab/country-gr/mydata";
 import { checkLineTotals, groupDetailsByVat } from "./vat-groups";
 
 /** Days from the issue date to the due date: AADE has none. */

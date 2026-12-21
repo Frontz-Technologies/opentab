@@ -52,13 +52,10 @@ vi.mock("@/lib/jobs", () => ({
   enqueueMydataSync: m.enqueueMydataSync,
   QueueUnavailableError,
 }));
-vi.mock(
-  "@/lib/country/providers/gr/integrations/mydata/client",
-  async (orig) => ({
-    ...(await orig<object>()),
-    MyDataClient: m.client,
-  }),
-);
+vi.mock("@opentab/country-gr/mydata", async (orig) => ({
+  ...(await orig<object>()),
+  MyDataClient: m.client,
+}));
 
 process.env.ENCRYPTION_KEY ||= randomBytes(32).toString("hex");
 

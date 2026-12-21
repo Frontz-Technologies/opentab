@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { interpretPurchase } from "../lib/country/providers/gr/integrations/mydata/inbound/interpret";
-import type { ParsedInvoice } from "../lib/country/providers/gr/integrations/mydata/inbound/types";
+import type { ParsedInvoice } from "@opentab/country-gr/mydata";
 import { invoice, type InvoiceSpec } from "./helpers/mydata-sync-fixtures";
 
 type Line = ParsedInvoice["invoiceDetails"][number];

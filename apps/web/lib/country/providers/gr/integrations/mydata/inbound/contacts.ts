@@ -6,7 +6,7 @@ import { and, asc, eq, isNull, or, sql } from "drizzle-orm";
 import { contacts, organisations } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { normalizeTaxId, taxIdSql } from "@/lib/documents";
-import type { ParsedParty } from "./types";
+import type { ParsedParty } from "@opentab/country-gr/mydata";
 
 export interface ClientContact {
   id: string;

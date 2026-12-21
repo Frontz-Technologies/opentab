@@ -142,3 +142,34 @@ describe("sourceDocumentSchema", () => {
     expect(() => sourceDocumentSchema.parse(bad)).toThrow();
   });
 });
+
+describe("defineCountry outboundHosts", () => {
+  const withHost = (host: string) => ({
+    ...base,
+    integrations: [{ kind: "a", label: "A", outboundHosts: [host] }],
+  });
+
+  it("rejects a host with a port", () => {
+    expect(() => defineCountry(withHost("b.example:8443"))).toThrow(
+      CountryContractError,
+    );
+  });
+
+  it("rejects a host containing a path", () => {
+    expect(() => defineCountry(withHost("c.example/x"))).toThrow(
+      CountryContractError,
+    );
+  });
+
+  it.each(["Sync.Example", "bücher.example"])(
+    "rejects %s, not canonical",
+    (h) => {
+      expect(() => defineCountry(withHost(h))).toThrow(CountryContractError);
+    },
+  );
+
+  it("accepts a canonical host", () => {
+    const p = withHost("xn--bcher-kva.example");
+    expect(defineCountry(p)).toBe(p);
+  });
+});

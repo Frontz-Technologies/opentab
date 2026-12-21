@@ -1,3 +1,12 @@
+import type { CountryHost } from "@opentab/country-kit";
+
+/** What the myDATA calls need from core: the host port and the resolved base URL. */
+export interface MyDataTransport {
+  host: CountryHost;
+  /** The base URL of an environment, or the operator's listed override; throws when the override is not listed. */
+  baseUrl(environment: MyDataConfig["environment"]): string;
+}
+
 export interface MyDataConfig {
   aadeUserId: string;
   subscriptionKey: string;

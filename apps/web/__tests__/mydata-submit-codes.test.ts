@@ -10,7 +10,8 @@ vi.mock("@/lib/db", () => ({ db: {} }));
 vi.mock("../lib/country/providers/gr/integrations/mydata/encryption", () => ({
   decrypt: (v: string) => v,
 }));
-vi.mock("../lib/country/providers/gr/integrations/mydata/client", () => ({
+vi.mock("@opentab/country-gr/mydata", async (orig) => ({
+  ...(await orig<object>()),
   MyDataApiError: class extends Error {
     constructor(
       message: string,
@@ -30,8 +31,8 @@ vi.mock(
 );
 
 import { MydataIntegration } from "../lib/country/providers/gr/integrations/mydata";
-import { MyDataApiError } from "../lib/country/providers/gr/integrations/mydata/client";
-import { MyDataTransportError } from "../lib/country/providers/gr/integrations/mydata/transport-error";
+import { MyDataApiError } from "@opentab/country-gr/mydata";
+import { MyDataTransportError } from "@opentab/country-gr/mydata";
 
 const CREDENTIALS = {
   aadeUserId: "test-user",

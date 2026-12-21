@@ -21,7 +21,7 @@ vi.mock("@/lib/jobs", () => ({
 }));
 
 import { processMydataSync } from "../lib/country/providers/gr/integrations/mydata/inbound/job";
-import { MydataInboundError } from "../lib/country/providers/gr/integrations/mydata/inbound/errors";
+import { MydataInboundError } from "@opentab/country-gr/mydata";
 
 const ORG = "11111111-1111-4111-8111-111111111111";
 const payload = { orgId: ORG, trigger: "schedule" };

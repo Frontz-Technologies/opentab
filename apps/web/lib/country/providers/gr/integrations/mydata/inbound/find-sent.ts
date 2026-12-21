@@ -1,9 +1,10 @@
 import type { FindSentResult } from "@opentab/country-kit";
 import { createLogger } from "@/lib/logging";
-import type { MyDataConfig } from "../types";
-import { MydataInboundError } from "./errors";
-import { iteratePages } from "./request-docs";
-import type { RequestedDocPage } from "./types";
+import type { MyDataConfig } from "@opentab/country-gr/mydata";
+import { MydataInboundError } from "@opentab/country-gr/mydata";
+import { iteratePages } from "@opentab/country-gr/mydata";
+import { mydataTransport } from "../transport";
+import type { RequestedDocPage } from "@opentab/country-gr/mydata";
 
 const log = createLogger("mydata-find-sent");
 
@@ -88,6 +89,7 @@ export async function findSentInvoice(
       dateTo: expected.issueDate,
     };
     for await (const page of iteratePages(
+      mydataTransport,
       config,
       "RequestTransmittedDocs",
       query,
