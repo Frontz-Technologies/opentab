@@ -1,0 +1,20 @@
+{
+  "id": "gr.corporate",
+  "entries": [
+    {
+      "fromYear": 2025,
+      "toYear": null,
+      "values": {
+        "corporateRate": 0.22,
+        "dividendRate": 0.05,
+        "prepaymentRate": 0.8,
+        "prepaymentFirstYear": 0.4
+      },
+      "source": {
+        "url": "https://www.et.gr/",
+        "title": "Government Gazette: ν. 4172/2013 art. 58, 64 and 71"
+      },
+      "reviewedOn": "2026-12-21"
+    }
+  ]
+}

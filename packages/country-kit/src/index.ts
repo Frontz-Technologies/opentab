@@ -7,3 +7,4 @@ export {
   countryProviderSchema,
   CountryContractError,
 } from "./define";
+export * from "./tax-table";

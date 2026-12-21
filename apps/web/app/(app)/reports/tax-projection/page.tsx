@@ -14,6 +14,17 @@ export default async function TaxProjectionPage() {
     redirect("/reports");
   }
 
+  // A year with no tax table says so, in the user's language.
+  const probe = provider.calculateTax?.({
+    annualRevenue: 0,
+    deductibleExpenses: 0,
+    entityType: "freelancer",
+    efkaCategory: 1,
+    isFirstYear: false,
+    taxYear: new Date().getFullYear(),
+  });
+  const missing = probe && "error" in probe ? probe : null;
+
   const t = await getTranslations("taxProjection");
   const tNav = await getTranslations("nav");
 
@@ -33,7 +44,9 @@ export default async function TaxProjectionPage() {
             {t("comingSoonTitle")}
           </h3>
           <p className="text-sm text-on-surface-variant max-w-md">
-            {t("comingSoonSubtext")}
+            {missing
+              ? t("tableMissing", { year: missing.year })
+              : t("comingSoonSubtext")}
           </p>
         </div>
       </main>

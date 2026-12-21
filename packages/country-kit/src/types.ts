@@ -1,5 +1,9 @@
 import type { ZodType } from "zod";
-import type { TaxProjectionInput, TaxProjectionResult } from "./tax-projection";
+import type {
+  TaxProjectionInput,
+  TaxProjectionResult,
+  TaxTableMissing,
+} from "./tax-projection";
 
 export interface VatRate {
   rate: number;
@@ -303,7 +307,9 @@ export interface CountryProvider {
   mapGroupToTaxCode?(groupCode: string): TaxCodeMapping | null;
 
   // Tax projection (Phase 6)
-  calculateTax?(input: TaxProjectionInput): TaxProjectionResult;
+  calculateTax?(
+    input: TaxProjectionInput,
+  ): TaxProjectionResult | TaxTableMissing;
 
   // Tax data (Phase 4 defines, Phase 6 uses)
   incomeTaxBrackets?: TaxBracket[];

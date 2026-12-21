@@ -1,12 +1,16 @@
-import type {
-  CountryProvider,
-  TaxOffice,
-  TaxCodeMapping,
+import {
+  taxTableFor,
+  defineCountry,
+  type CountryProvider,
+  type TaxOffice,
+  type TaxCodeMapping,
 } from "@opentab/country-kit";
-import { resolveDocumentType } from "./gr/integrations/mydata/document-types";
-import { resolveClassification } from "./gr/integrations/mydata/classification-codes";
-import { calculateGreekTax } from "./gr/tax-calculator";
-import { MydataIntegration } from "./gr/integrations/mydata";
+import {
+  calculateGreekTax,
+  incomeTaxBands,
+  RULES_YEAR,
+} from "./tax-calculator";
+import { corporateTable, socialSecurityTable, vatTable } from "./tax-tables";
 
 const greekTaxOffices: TaxOffice[] = [
   { code: "1101", name: "Α' Αθηνών" },
@@ -79,87 +83,19 @@ const greekTaxOffices: TaxOffice[] = [
   { code: "1172", name: "Χολαργού" },
 ];
 
-export type IncomeTaxBand = { min: number; max: number; rate: number };
-
-const GREEK_INCOME_TAX_BRACKETS_2026: IncomeTaxBand[] = [
-  { min: 0, max: 10000, rate: 0.09 },
-  { min: 10001, max: 20000, rate: 0.2 },
-  { min: 20001, max: 30000, rate: 0.26 },
-  { min: 30001, max: 40000, rate: 0.34 },
-  { min: 40001, max: 60000, rate: 0.39 },
-  { min: 60001, max: Infinity, rate: 0.44 },
-];
-
-// 2025 scale, before the 2026 reform: five bands, no youth bands.
-const GREEK_INCOME_TAX_BRACKETS_2025: IncomeTaxBand[] = [
-  { min: 0, max: 10000, rate: 0.09 },
-  { min: 10001, max: 20000, rate: 0.22 },
-  { min: 20001, max: 30000, rate: 0.28 },
-  { min: 30001, max: 40000, rate: 0.36 },
-  { min: 40001, max: Infinity, rate: 0.44 },
-];
-
-/** Scale per tax year. A tax year uses the latest entry at or before it. */
-export const GREEK_INCOME_TAX_BRACKETS_BY_YEAR: Record<
-  number,
-  IncomeTaxBand[]
-> = {
-  2025: GREEK_INCOME_TAX_BRACKETS_2025,
-  2026: GREEK_INCOME_TAX_BRACKETS_2026,
-};
-
-/** Advance on next year's tax as a share of this year's tax: 55% up to tax year 2026, 50% from 2027. */
-export function greekAdvanceRate(taxYear: number): number {
-  return taxYear <= 2026 ? 0.55 : 0.5;
-}
-
-/** "0k-10k 9%, 10k-20k 20%, ..., 60k+ 44%", built from the table above. */
+/** "0k-10k 9%, 10k-20k 20%, ..., 60k+ 44%", built from the table. */
 function describeBrackets(): string {
-  return GREEK_INCOME_TAX_BRACKETS_2026.map((b, i) => {
-    const from = i === 0 ? 0 : GREEK_INCOME_TAX_BRACKETS_2026[i - 1].max;
-    const rate = `${Math.round(b.rate * 100)}%`;
-    return b.max === Infinity
-      ? `${from / 1000}k+ ${rate}`
-      : `${from / 1000}k-${b.max / 1000}k ${rate}`;
-  }).join(", ");
+  const bands = incomeTaxBands(RULES_YEAR);
+  return bands
+    .map((b, i) => {
+      const from = i === 0 ? 0 : bands[i - 1].max;
+      const rate = `${Math.round(b.rate * 100)}%`;
+      return b.max === Infinity
+        ? `${from / 1000}k+ ${rate}`
+        : `${from / 1000}k-${b.max / 1000}k ${rate}`;
+    })
+    .join(", ");
 }
-
-/**
- * Rates for IKE, EPE and AE. Advance: 80% (art. 71 par. 1 ν. 4172/2013), 40%
- * for a new entity in its first three financial years (par. 3); isFirstYear
- * excludes conversions and mergers. Dividend: 5% (art. 64 par. 1(a) with art.
- * 40 par. 1, as replaced by art. 24 ν. 4646/2019) on profit after the 22% tax,
- * assuming full payout. Not modelled: 55% for partnership joint ventures (art.
- * 71 par. 2), 100% for credit institutions.
- */
-export const GREEK_CORPORATE_TAX = {
-  corporateRate: 0.22,
-  dividendRate: 0.05,
-  prepaymentRate: 0.8,
-  prepaymentFirstYear: 0.4,
-};
-
-// Each `monthly` below is the e-EFKA circular total plus this monthly levy (EUR).
-export const GREEK_EFKA_UNEMPLOYMENT_LEVY_MONTHLY = 10;
-
-export const GREEK_EFKA_2026 = {
-  selfEmployed: {
-    categories: [
-      { level: 1, monthly: 260.77, label: "Κατηγορία 1 (ελάχιστη)" },
-      { level: 2, monthly: 310.93, label: "Κατηγορία 2" },
-      { level: 3, monthly: 370.63, label: "Κατηγορία 3" },
-      { level: 4, monthly: 443.47, label: "Κατηγορία 4" },
-      { level: 5, monthly: 529.45, label: "Κατηγορία 5" },
-      { level: 6, monthly: 685.87, label: "Κατηγορία 6 (μέγιστη)" },
-    ],
-    defaultCategory: 1,
-  },
-  employed: {
-    employerRate: 0.2179,
-    employeeRate: 0.1387,
-    monthlyCap: 7761.14,
-  },
-};
 
 const GREEK_GROUP_TAX_MAP: Record<string, TaxCodeMapping> = {
   rent: {
@@ -248,7 +184,11 @@ const GREEK_GROUP_TAX_MAP: Record<string, TaxCodeMapping> = {
   },
 };
 
-export const greeceProvider: CountryProvider = {
+/**
+ * The Greek provider without its integrations and myDATA document-type
+ * resolvers: those still live in core until they move into this package.
+ */
+export const greekProvider: CountryProvider = defineCountry({
   code: "GR",
   name: "Greece",
   defaultTimeZone: "Europe/Athens",
@@ -261,12 +201,7 @@ export const greeceProvider: CountryProvider = {
     expenseClassification: true,
   },
 
-  vatRates: [
-    { rate: 24, label: "Standard (24%)", isDefault: true },
-    { rate: 13, label: "Reduced (13%)", isDefault: false },
-    { rate: 6, label: "Super-reduced (6%)", isDefault: false },
-    { rate: 0, label: "Exempt (0%)", isDefault: false },
-  ],
+  vatRates: taxTableFor(vatTable, RULES_YEAR).values.rates,
 
   taxOffices: greekTaxOffices,
 
@@ -279,26 +214,20 @@ export const greeceProvider: CountryProvider = {
     return 24;
   },
 
-  resolveDocumentType,
-  resolveClassification,
-
   mapGroupToTaxCode(groupCode: string): TaxCodeMapping | null {
     return GREEK_GROUP_TAX_MAP[groupCode] ?? null;
   },
 
   calculateTax: calculateGreekTax,
 
-  incomeTaxBrackets: GREEK_INCOME_TAX_BRACKETS_2026,
-  corporateTax: GREEK_CORPORATE_TAX,
-  socialSecurity: GREEK_EFKA_2026,
-  // Rates are 2026 and unreviewed; update them before 1 January each year.
-  // Until then the tax set-aside falls back to these and labels the figure.
-  taxRules: { year: 2026, reviewedOn: null },
+  incomeTaxBrackets: incomeTaxBands(RULES_YEAR),
+  corporateTax: taxTableFor(corporateTable, RULES_YEAR).values,
+  socialSecurity: taxTableFor(socialSecurityTable, RULES_YEAR).values,
+  // Table entries carry their own sources and review dates; this label stays
+  // "unreviewed" until an accountant checks the figures.
+  taxRules: { year: RULES_YEAR, reviewedOn: null },
 
-  // A getter: the myDATA module can be mid-load when this object is built.
-  get integrations() {
-    return [MydataIntegration];
-  },
+  integrations: [],
   documentTypes: [],
   requiredContactFields: [],
   lineItemExtensions: [],
@@ -312,4 +241,4 @@ export const greeceProvider: CountryProvider = {
       `- Income tax brackets (2026): ${describeBrackets()}`,
       "- Tax prepayment may apply to freelancers and companies.",
     ].join("\n"),
-};
+});

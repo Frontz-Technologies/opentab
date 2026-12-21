@@ -326,7 +326,7 @@ apps/web/lib/country/
 ├── registry.ts                    # createCountryRegistry: duplicate codes and kinds throw
 └── providers/
     ├── international.ts           # Fallback for orgs outside the EU country list
-    ├── gr.ts                      # Greek provider (VAT rates, tax offices, brackets, EFKA)
+    ├── gr.ts                      # Greek provider: package facts (packages/country-gr) + core myDATA parts
     └── gr/
         ├── tax-calculator.ts       # GR income tax calculator
         └── integrations/

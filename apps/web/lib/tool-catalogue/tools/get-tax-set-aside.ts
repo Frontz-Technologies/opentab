@@ -133,7 +133,7 @@ export const getTaxSetAside = defineCatalogueTool({
     const expenses = roundMoney(exp.total);
     const calculate = provider.calculateTax;
     const rulesYear = provider.taxRules?.year ?? null;
-    const { status, missingSettings } = setAsideStatus({
+    const { status: baseStatus, missingSettings } = setAsideStatus({
       supportsTaxProjection: provider.capabilities.taxProjection && !!calculate,
       rulesYear,
       taxYear,
@@ -143,22 +143,36 @@ export const getTaxSetAside = defineCatalogueTool({
     });
 
     const entityType = calculatorEntity(settings.entityType);
+    // A year with no tax table gives no figure, whatever the settings are.
+    const probe =
+      baseStatus === "ok" && calculate
+        ? calculate({
+            annualRevenue: 0,
+            deductibleExpenses: 0,
+            entityType,
+            efkaCategory: 1,
+            isFirstYear: false,
+            taxYear,
+          })
+        : null;
+    const missingTable = probe && "error" in probe ? probe : null;
+    const status: SetAsideStatus = missingTable
+      ? "rules_not_available"
+      : baseStatus;
     let scenarios = null;
     if (status === "ok" && calculate) {
-      const tax = (r: number, e: number, months: number) =>
-        toScenario(
-          calculate({
-            annualRevenue: r,
-            deductibleExpenses: e,
-            entityType,
-            efkaCategory: settings.efkaCategory ?? 1,
-            isFirstYear: settings.isFirstYear ?? false,
-            taxYear,
-          }),
-          r,
-          e,
-          months,
-        );
+      const tax = (r: number, e: number, months: number) => {
+        const result = calculate({
+          annualRevenue: r,
+          deductibleExpenses: e,
+          entityType,
+          efkaCategory: settings.efkaCategory ?? 1,
+          isFirstYear: settings.isFirstYear ?? false,
+          taxYear,
+        });
+        if ("error" in result) throw new Error(result.error);
+        return toScenario(result, r, e, months);
+      };
       const { day, daysInYear } = dayOfYear(today);
       const early = day < MIN_DAY_FOR_ANNUALISING;
       scenarios = {
@@ -188,7 +202,11 @@ export const getTaxSetAside = defineCatalogueTool({
       status,
       isEstimate: true as const,
       statement: STATEMENT as typeof STATEMENT,
-      note: status === "ok" ? null : NOTES[status],
+      note: missingTable
+        ? `No ${missingTable.table} tax table for ${missingTable.year}. No tax amount is given.`
+        : status === "ok"
+          ? null
+          : NOTES[status],
       taxYear,
       currency: ctx.baseCurrency,
       rules: {

@@ -34,6 +34,7 @@ vi.mock("@/lib/session", () => ({
 }));
 
 import { getPnlReport } from "@/app/(app)/reports/actions";
+import type { TaxProjectionResult } from "@opentab/country-kit";
 import { getCountryProvider } from "@/lib/country";
 import en from "../messages/en.json";
 import el from "../messages/el.json";
@@ -298,7 +299,7 @@ describe("get_tax_set_aside", () => {
       entityType: "freelancer",
       efkaCategory: 6,
       isFirstYear: true,
-    });
+    }) as TaxProjectionResult;
     expect(out.scenarios.annualised.incomeTaxForYear).toBe(direct.incomeTax);
     expect(out.scenarios.annualised.efkaForYear).toBe(direct.efkaAnnual);
     expect(out.scenarios.annualised.advanceDueNextYear).toBe(
@@ -493,6 +494,25 @@ describe("get_tax_set_aside", () => {
       expect(old.taxYear).toBe(2025);
       expect(old.rules.fallback).toBe(false);
       noAmounts(old);
+    });
+
+    it("gives no figure and names the table when the tax table is missing", async () => {
+      const provider = getCountryProvider("GR");
+      const spy = vi.spyOn(provider, "calculateTax").mockReturnValue({
+        error: "tax_table_missing",
+        table: "gr.income_tax",
+        year: 2026,
+      });
+      try {
+        const out = await run(ORG_C);
+        expect(out.status).toBe("rules_not_available");
+        expect(out.note).toBe(
+          "No gr.income_tax tax table for 2026. No tax amount is given.",
+        );
+        noAmounts(out);
+      } finally {
+        spy.mockRestore();
+      }
     });
 
     it("refuses a currency other than euro", async () => {

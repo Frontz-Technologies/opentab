@@ -1,0 +1,37 @@
+{
+  "id": "gr.social_security",
+  "entries": [
+    {
+      "fromYear": 2025,
+      "toYear": null,
+      "values": {
+        "unemploymentLevyMonthly": 10,
+        "selfEmployed": {
+          "categories": [
+            {
+              "level": 1,
+              "monthly": 260.77,
+              "label": "Κατηγορία 1 (ελάχιστη)"
+            },
+            { "level": 2, "monthly": 310.93, "label": "Κατηγορία 2" },
+            { "level": 3, "monthly": 370.63, "label": "Κατηγορία 3" },
+            { "level": 4, "monthly": 443.47, "label": "Κατηγορία 4" },
+            { "level": 5, "monthly": 529.45, "label": "Κατηγορία 5" },
+            { "level": 6, "monthly": 685.87, "label": "Κατηγορία 6 (μέγιστη)" }
+          ],
+          "defaultCategory": 1
+        },
+        "employed": {
+          "employerRate": 0.2179,
+          "employeeRate": 0.1387,
+          "monthlyCap": 7761.14
+        }
+      },
+      "source": {
+        "url": "https://www.efka.gov.gr/",
+        "title": "e-EFKA: 2026 contribution circular (also applied to 2025 until a 2025 entry is added)"
+      },
+      "reviewedOn": "2026-12-21"
+    }
+  ]
+}

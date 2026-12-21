@@ -32,3 +32,10 @@ export interface TaxProjectionResult {
   effectiveRate: number;
   bracketBreakdown: BracketBreakdown[];
 }
+
+/** A tax estimate for a year with no table: a typed result, not a crash. */
+export interface TaxTableMissing {
+  error: "tax_table_missing";
+  table: string;
+  year: number;
+}

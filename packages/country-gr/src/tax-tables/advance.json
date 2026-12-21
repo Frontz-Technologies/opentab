@@ -1,0 +1,25 @@
+{
+  "id": "gr.advance",
+  "entries": [
+    {
+      "fromYear": 2025,
+      "toYear": 2026,
+      "values": { "freelancerRate": 0.55 },
+      "source": {
+        "url": "https://www.et.gr/",
+        "title": "Government Gazette: ν. 4172/2013 art. 71, advance on next year's tax"
+      },
+      "reviewedOn": "2026-12-21"
+    },
+    {
+      "fromYear": 2027,
+      "toYear": null,
+      "values": { "freelancerRate": 0.5 },
+      "source": {
+        "url": "https://www.et.gr/",
+        "title": "Government Gazette: ν. 4172/2013 art. 71, advance on next year's tax"
+      },
+      "reviewedOn": "2026-12-21"
+    }
+  ]
+}

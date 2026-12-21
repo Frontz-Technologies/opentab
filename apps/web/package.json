@@ -84,6 +84,7 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@opentab/country-fixture": "workspace:*",
+    "@opentab/country-gr": "workspace:*",
     "@vitest/coverage-v8": "5.1.2",
     "eslint": "^9.39.4",
     "eslint-config-next": "^16.5.2",
