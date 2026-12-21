@@ -1,7 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { checkDocs, docFiles } from "../../../scripts/docs-check-lib.mjs";
+import {
+  checkDocs,
+  docFiles,
+  folderGuides as listFolderGuides,
+} from "../../../scripts/docs-check-lib.mjs";
 
 // Docs and agent skills must not reference missing files or pnpm scripts.
 // Agents follow these literally, so a bad path fails here, not in a run.
