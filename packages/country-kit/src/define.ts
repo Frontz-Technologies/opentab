@@ -40,7 +40,16 @@ export const countryProviderSchema = z.looseObject({
       z.looseObject({
         kind: z.string().trim().min(1, "must not be empty"),
         label: z.string().trim().min(1, "must not be empty"),
-        outboundHosts: z.array(z.string()).optional(),
+        outboundHosts: z
+          .array(
+            z
+              .string()
+              .refine(
+                isCanonicalHost,
+                "outbound host is not a canonical bare host name",
+              ),
+          )
+          .optional(),
       }),
     )
     .refine((list) => new Set(list.map((i) => i.kind)).size === list.length, {
@@ -53,14 +62,13 @@ export const countryProviderSchema = z.looseObject({
   numberingRules: z.array(z.unknown()),
 });
 
-/** The URL form of a bare host name, or undefined when it has a port, path or other part. */
-function bareHostname(host: string): string | undefined {
-  if (/[\s/\\?#@:[\]%]/.test(host)) return undefined;
+/** True for a host already in URL form: lower-case, punycode, no port, path or other part. */
+function isCanonicalHost(host: string): boolean {
+  if (/[\s/\\?#@:[\]%]/.test(host)) return false;
   try {
-    const url = new URL(`https://${host}`);
-    return url.hostname === "" ? undefined : url.hostname;
+    return new URL(`https://${host}`).hostname === host;
   } catch {
-    return undefined;
+    return false;
   }
 }
 
@@ -90,24 +98,8 @@ export function assertCountryProvider(provider: CountryProvider): void {
   );
 }
 
-/** Declared outbound hosts must be bare host names; a unicode name becomes its punycode. */
-function normaliseOutboundHosts(provider: CountryProvider): void {
-  const bad: string[] = [];
-  for (const integration of provider.integrations) {
-    if (!integration.outboundHosts) continue;
-    integration.outboundHosts = integration.outboundHosts.map((host) => {
-      const name = bareHostname(host);
-      if (name === undefined)
-        bad.push(`${integration.kind}: outbound host is not a bare host name`);
-      return name ?? host;
-    });
-  }
-  if (bad.length) throw new CountryContractError(provider.code, bad);
-}
-
-/** Checks the contract, normalises outbound hosts, and returns the provider. */
+/** Checks the contract and returns the provider unchanged. */
 export function defineCountry<P extends CountryProvider>(provider: P): P {
   assertCountryProvider(provider);
-  normaliseOutboundHosts(provider);
   return provider;
 }

@@ -27,11 +27,6 @@ export interface HostDeps {
   logger(name: string): HostLogger;
 }
 
-/** Declared hosts compare in their URL form, so a unicode name matches its punycode. */
-function hostnameOf(host: string): string {
-  return new URL(`https://${host}`).hostname;
-}
-
 /**
  * The port one country package gets: it may call the hosts its integrations
  * declare (https, port 443) plus the operator's own list, nothing else.
@@ -41,9 +36,7 @@ export function createCountryHost(
   deps: HostDeps,
 ): CountryHost {
   const declaredHosts = new Set(
-    provider.integrations.flatMap((i) =>
-      (i.outboundHosts ?? []).map(hostnameOf),
-    ),
+    provider.integrations.flatMap((i) => i.outboundHosts ?? []),
   );
 
   const hostAllowed = (url: URL): boolean =>

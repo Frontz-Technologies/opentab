@@ -161,15 +161,15 @@ describe("defineCountry outboundHosts", () => {
     );
   });
 
-  it("normalises uppercase hosts to lowercase", () => {
-    const country = defineCountry(withHost("Sync.Example"));
-    expect(country.integrations[0].outboundHosts).toEqual(["sync.example"]);
-  });
+  it.each(["Sync.Example", "bücher.example"])(
+    "rejects %s, not canonical",
+    (h) => {
+      expect(() => defineCountry(withHost(h))).toThrow(CountryContractError);
+    },
+  );
 
-  it("punycodes unicode hosts", () => {
-    const country = defineCountry(withHost("bücher.example"));
-    expect(country.integrations[0].outboundHosts).toEqual([
-      "xn--bcher-kva.example",
-    ]);
+  it("accepts a canonical host", () => {
+    const p = withHost("xn--bcher-kva.example");
+    expect(defineCountry(p)).toBe(p);
   });
 });
