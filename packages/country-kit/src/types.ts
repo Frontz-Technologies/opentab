@@ -38,7 +38,6 @@ interface CorporateTaxRates {
   corporateRate: number;
   dividendRate: number;
   prepaymentRate: number;
-  prepaymentFirstYear: number;
 }
 
 interface SocialSecurityCategory {

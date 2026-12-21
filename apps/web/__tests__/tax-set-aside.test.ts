@@ -514,6 +514,28 @@ describe("get_tax_set_aside", () => {
       }
     });
 
+    it("gives no figure when the calculator returns the typed missing-table result", async () => {
+      const provider = getCountryProvider("GR");
+      const hook = provider.missingTaxTable;
+      const calc = vi.spyOn(provider, "calculateTax").mockReturnValue({
+        error: "tax_table_missing",
+        table: "gr.advance",
+        year: 2026,
+      });
+      provider.missingTaxTable = undefined;
+      try {
+        const out = await run(ORG_C);
+        expect(out.status).toBe("rules_not_available");
+        expect(out.note).toBe(
+          "No gr.advance tax table for 2026. No tax amount is given.",
+        );
+        noAmounts(out);
+      } finally {
+        provider.missingTaxTable = hook;
+        calc.mockRestore();
+      }
+    });
+
     it("refuses a currency other than euro", async () => {
       const out = await run(ORG_A, NOW, { baseCurrency: "USD" });
       expect(out.status).toBe("currency_not_supported");

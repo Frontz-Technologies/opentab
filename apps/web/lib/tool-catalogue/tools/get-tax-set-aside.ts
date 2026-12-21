@@ -20,11 +20,8 @@ import {
 } from "./get-tax-set-aside.schema";
 import { roundMoney, utcDate } from "./shared";
 import {
-  MIN_DAY_FOR_ANNUALISING,
-  annualise,
   calculatorEntity,
-  dayOfYear,
-  scenarioFor,
+  buildScenarios,
   setAsideStatus,
   withTableCheck,
   type SetAsideStatus,
@@ -155,11 +152,8 @@ export const getTaxSetAside = defineCatalogueTool({
 
     const entityType = calculatorEntity(settings.entityType);
     // A year with no tax table gives no figure, whatever the settings are.
-    const { status, missingTable } = withTableCheck(
-      baseStatus,
-      provider,
-      taxYear,
-    );
+    const checked = withTableCheck(baseStatus, provider, taxYear);
+    let { status, missingTable } = checked;
     let scenarios = null;
     if (status === "ok" && calculate) {
       const rules = {
@@ -168,21 +162,16 @@ export const getTaxSetAside = defineCatalogueTool({
         isFirstYear: settings.isFirstYear ?? false,
         taxYear,
       };
-      const tax = (r: number, e: number, months: number) =>
-        scenarioFor(calculate, rules, r, e, months);
-      const { day, daysInYear } = dayOfYear(today);
-      const early = day < MIN_DAY_FOR_ANNUALISING;
-      scenarios = {
-        yearToDate: tax(revenue, expenses, Number(today.slice(5, 7))),
-        annualised: early
-          ? null
-          : tax(
-              annualise(revenue, day, daysInYear),
-              annualise(expenses, day, daysInYear),
-              12,
-            ),
-        annualisedUnavailable: early ? ("too_early_in_year" as const) : null,
-      };
+      const built = buildScenarios(
+        calculate,
+        rules,
+        { revenue, expenses },
+        today,
+      );
+      if (built.missing) {
+        status = "rules_not_available";
+        missingTable = built.missing;
+      } else scenarios = built;
     }
 
     const fallback = rulesYear !== null && rulesYear < taxYear;

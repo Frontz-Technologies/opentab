@@ -163,14 +163,13 @@ function computeGreekTax(input: TaxProjectionInput): TaxProjectionResult {
     ];
   }
 
-  // A freelancer's first year pays half the advance rate of that year.
-  const prepaymentRate =
+  // A first-year business pays half the advance rate (AADE handbook p. 43:
+  // half of the applicable advance for new entities, not a separate rate).
+  const baseRate =
     input.entityType === "freelancer"
-      ? taxTableFor(advanceTable, taxYear).values.freelancerRate *
-        (input.isFirstYear ? 0.5 : 1)
-      : input.isFirstYear
-        ? corporate.prepaymentFirstYear
-        : corporate.prepaymentRate;
+      ? taxTableFor(advanceTable, taxYear).values.freelancerRate
+      : corporate.prepaymentRate;
+  const prepaymentRate = baseRate * (input.isFirstYear ? 0.5 : 1);
   const taxPrepayment = Math.round(incomeTax * prepaymentRate * 100) / 100;
 
   const efkaCategories = taxTableFor(socialSecurityTable, taxYear).values

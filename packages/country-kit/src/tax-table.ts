@@ -6,7 +6,7 @@ export interface TaxTableEntry<T> {
   toYear: number | null;
   values: T;
   source: { url: string; title: string };
-  /** ISO date an owner last confirmed the values against the source. */
+  /** ISO date a person last checked the source link; not owner confirmation of the values. */
   reviewedOn: string;
 }
 
@@ -68,15 +68,24 @@ function assertHistoryKept(
   today: string,
 ): void {
   const currentYear = Number(today.slice(0, 4));
+  const cover = (t: TaxTable<unknown>, year: number) =>
+    t.entries.find(
+      (e) => year >= e.fromYear && (e.toYear === null || year <= e.toYear),
+    );
   for (const old of previous.entries) {
     if (old.fromYear > currentYear) continue;
-    const kept = table.entries.find((e) => e.fromYear === old.fromYear);
-    const same =
-      kept &&
-      JSON.stringify([kept.values, kept.source]) ===
-        JSON.stringify([old.values, old.source]);
-    if (!same) {
-      throw new Error(`${table.id}: entry ${old.fromYear} must not change`);
+    const last = Math.min(old.toYear ?? currentYear, currentYear);
+    for (let year = old.fromYear; year <= last; year++) {
+      const kept = cover(table, year);
+      const was = cover(previous, year);
+      const same =
+        kept &&
+        was &&
+        JSON.stringify([kept.values, kept.source]) ===
+          JSON.stringify([was.values, was.source]);
+      if (!same) {
+        throw new Error(`${table.id}: year ${year} must not change`);
+      }
     }
   }
 }
