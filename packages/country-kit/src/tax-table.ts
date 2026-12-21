@@ -1,16 +1,11 @@
 import { z } from "zod";
 
-export interface TaxTableSource {
-  url: string;
-  title: string;
-}
-
 export interface TaxTableEntry<T> {
   fromYear: number;
   /** Last year the entry applies to; null while it is the open-ended newest. */
   toYear: number | null;
   values: T;
-  source: TaxTableSource;
+  source: { url: string; title: string };
   /** ISO date an owner last confirmed the values against the source. */
   reviewedOn: string;
 }

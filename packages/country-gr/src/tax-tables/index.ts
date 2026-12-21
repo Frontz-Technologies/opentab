@@ -26,16 +26,13 @@ export interface IncomeTaxBandData {
   rate: number;
 }
 
-export interface EfkaCategory {
-  level: number;
-  monthly: number;
-  label: string;
-}
-
 export interface SocialSecurityValues {
   /** Monthly levy already included in each category's `monthly`. */
   unemploymentLevyMonthly: number;
-  selfEmployed: { categories: EfkaCategory[]; defaultCategory: number };
+  selfEmployed: {
+    categories: Array<{ level: number; monthly: number; label: string }>;
+    defaultCategory: number;
+  };
   employed: { employerRate: number; employeeRate: number; monthlyCap: number };
 }
 
