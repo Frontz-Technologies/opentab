@@ -1,6 +1,6 @@
 # Country providers (tax rules, integrations)
 
-Greek provider facts and the tax calculator live in `packages/country-gr`: `src/provider.ts` (provider) and `src/tax-calculator.ts` (`calculateGreekTax`, exports `RULES_YEAR`, `incomeTaxBands`); `apps/web/lib/country/providers/gr.ts` only adds the myDATA parts that still live in core.
+Greek provider facts and the tax calculator live in `packages/country-gr`: `src/provider.ts` (provider) and `src/tax-calculator.ts` (`calculateGreekTax`, exports `RULES_YEAR`, `incomeTaxBands`); `apps/web/lib/country/providers/greece.ts` only adds the myDATA parts that still live in core.
 
 ## Yearly tax update
 

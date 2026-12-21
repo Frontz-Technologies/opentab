@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { buildToolContext, todayInZone } from "@/lib/tool-catalogue";
-import { greeceProvider } from "@/lib/country/providers/gr";
+import { greeceProvider } from "@/lib/country/providers/greece";
 import { internationalProvider } from "@/lib/country/providers/international";
 
 const build = (timeZone: string | null, defaultTimeZone?: string) =>

@@ -24,8 +24,9 @@ import {
   annualise,
   calculatorEntity,
   dayOfYear,
+  scenarioFor,
   setAsideStatus,
-  toScenario,
+  missingTaxTable,
   type SetAsideStatus,
 } from "./tax-set-aside-maths";
 
@@ -144,35 +145,28 @@ export const getTaxSetAside = defineCatalogueTool({
 
     const entityType = calculatorEntity(settings.entityType);
     // A year with no tax table gives no figure, whatever the settings are.
-    const probe =
+    const missingTable =
       baseStatus === "ok" && calculate
-        ? calculate({
-            annualRevenue: 0,
-            deductibleExpenses: 0,
+        ? missingTaxTable(calculate, {
             entityType,
             efkaCategory: 1,
             isFirstYear: false,
             taxYear,
           })
         : null;
-    const missingTable = probe && "error" in probe ? probe : null;
     const status: SetAsideStatus = missingTable
       ? "rules_not_available"
       : baseStatus;
     let scenarios = null;
     if (status === "ok" && calculate) {
-      const tax = (r: number, e: number, months: number) => {
-        const result = calculate({
-          annualRevenue: r,
-          deductibleExpenses: e,
-          entityType,
-          efkaCategory: settings.efkaCategory ?? 1,
-          isFirstYear: settings.isFirstYear ?? false,
-          taxYear,
-        });
-        if ("error" in result) throw new Error(result.error);
-        return toScenario(result, r, e, months);
+      const rules = {
+        entityType,
+        efkaCategory: settings.efkaCategory ?? 1,
+        isFirstYear: settings.isFirstYear ?? false,
+        taxYear,
       };
+      const tax = (r: number, e: number, months: number) =>
+        scenarioFor(calculate, rules, r, e, months);
       const { day, daysInYear } = dayOfYear(today);
       const early = day < MIN_DAY_FOR_ANNUALISING;
       scenarios = {

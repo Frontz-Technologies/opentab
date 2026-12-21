@@ -1,4 +1,8 @@
-import type { TaxProjectionResult } from "@/lib/reports";
+import type {
+  TaxProjectionInput,
+  TaxProjectionResult,
+  TaxTableMissing,
+} from "@opentab/country-kit";
 import { roundMoney, utcDate } from "./shared";
 
 /** The full-year scenario starts on this day of the year (1 January is day 1). */
@@ -108,4 +112,38 @@ export function toScenario(
       incomeTaxForYear + advanceDueNextYear + efkaForYear,
     ),
   };
+}
+
+type Calculate = (
+  input: TaxProjectionInput,
+) => TaxProjectionResult | TaxTableMissing;
+
+/** The missing-table result for a year, or null when the tables cover it. */
+export function missingTaxTable(
+  calculate: Calculate,
+  input: Omit<TaxProjectionInput, "annualRevenue" | "deductibleExpenses">,
+): TaxTableMissing | null {
+  const probe = calculate({
+    ...input,
+    annualRevenue: 0,
+    deductibleExpenses: 0,
+  });
+  return "error" in probe ? probe : null;
+}
+
+/** One scenario from the calculator; a missing table here is a bug (checked before). */
+export function scenarioFor(
+  calculate: Calculate,
+  rules: Omit<TaxProjectionInput, "annualRevenue" | "deductibleExpenses">,
+  revenue: number,
+  expenses: number,
+  months: number,
+) {
+  const result = calculate({
+    ...rules,
+    annualRevenue: revenue,
+    deductibleExpenses: expenses,
+  });
+  if ("error" in result) throw new Error(result.error);
+  return toScenario(result, revenue, expenses, months);
 }

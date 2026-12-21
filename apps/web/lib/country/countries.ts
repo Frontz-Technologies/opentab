@@ -1,5 +1,5 @@
 import type { CountryProvider } from "@opentab/country-kit";
-import { greeceProvider } from "./providers/gr";
+import { greeceProvider } from "./providers/greece";
 
 /**
  * The one registration point: a country is added here, with its package as a
