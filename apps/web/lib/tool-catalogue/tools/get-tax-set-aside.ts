@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { organisations } from "@opentab/db/schema";
 import { db as defaultDb } from "@/lib/db";
 import { getCountryProvider } from "@/lib/country";
+import type { TaxTableMissing } from "@opentab/country-kit";
 import {
   REVENUE_BASIS,
   describeBasis,
@@ -155,11 +156,8 @@ export const getTaxSetAside = defineCatalogueTool({
 
     const entityType = calculatorEntity(settings.entityType);
     // A year with no tax table gives no figure, whatever the settings are.
-    const { status, missingTable } = withTableCheck(
-      baseStatus,
-      provider,
-      taxYear,
-    );
+    const checked = withTableCheck(baseStatus, provider, taxYear);
+    let { status, missingTable } = checked;
     let scenarios = null;
     if (status === "ok" && calculate) {
       const rules = {
@@ -172,17 +170,26 @@ export const getTaxSetAside = defineCatalogueTool({
         scenarioFor(calculate, rules, r, e, months);
       const { day, daysInYear } = dayOfYear(today);
       const early = day < MIN_DAY_FOR_ANNUALISING;
-      scenarios = {
-        yearToDate: tax(revenue, expenses, Number(today.slice(5, 7))),
-        annualised: early
-          ? null
-          : tax(
-              annualise(revenue, day, daysInYear),
-              annualise(expenses, day, daysInYear),
-              12,
-            ),
-        annualisedUnavailable: early ? ("too_early_in_year" as const) : null,
-      };
+      const yearToDate = tax(revenue, expenses, Number(today.slice(5, 7)));
+      const annualised = early
+        ? null
+        : tax(
+            annualise(revenue, day, daysInYear),
+            annualise(expenses, day, daysInYear),
+            12,
+          );
+      // The calculator's typed result: no figures, the same as the table check.
+      const typed = [yearToDate, annualised].find((s) => s && "error" in s);
+      if (typed && "error" in typed) {
+        status = "rules_not_available";
+        missingTable = { table: typed.table, year: typed.year };
+      } else if (yearToDate && !("error" in yearToDate)) {
+        scenarios = {
+          yearToDate,
+          annualised: annualised as Exclude<typeof annualised, TaxTableMissing>,
+          annualisedUnavailable: early ? ("too_early_in_year" as const) : null,
+        };
+      }
     }
 
     const fallback = rulesYear !== null && rulesYear < taxYear;

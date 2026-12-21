@@ -133,6 +133,32 @@ describe("validateTaxTable history", () => {
     expect(() => validateTaxTable(next, TODAY, previous)).toThrow();
   });
 
+  it("rejects splitting a covered span with a changed rate", () => {
+    const prev = table([
+      { fromYear: 2024, toYear: 2026, values: { rate: 55 } },
+    ]);
+    const next = table([
+      { fromYear: 2024, toYear: 2024, values: { rate: 55 } },
+      { fromYear: 2025, toYear: null, values: { rate: 50 } },
+    ]);
+    expect(() => validateTaxTable(next, TODAY, prev)).toThrow();
+  });
+
+  it("rejects shortening a span without a replacement", () => {
+    const prev = table([{ fromYear: 2024, toYear: 2026 }]);
+    const next = table([{ fromYear: 2024, toYear: 2025 }]);
+    expect(() => validateTaxTable(next, TODAY, prev)).toThrow();
+  });
+
+  it("allows a split with the same values and source", () => {
+    const prev = table([{ fromYear: 2024, toYear: 2026 }]);
+    const next = table([
+      { fromYear: 2024, toYear: 2025 },
+      { fromYear: 2026, toYear: null },
+    ]);
+    expect(() => validateTaxTable(next, TODAY, prev)).not.toThrow();
+  });
+
   it("lets a future entry change", () => {
     const prev = table([{ fromYear: 2027, toYear: null }]);
     const next = table([

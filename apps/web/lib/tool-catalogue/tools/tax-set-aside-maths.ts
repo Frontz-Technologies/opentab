@@ -133,7 +133,7 @@ export function withTableCheck(
   };
 }
 
-/** One scenario from the calculator; a missing table here is a bug (checked before). */
+/** One scenario from the calculator, or its typed `tax_table_missing` result. */
 export function scenarioFor(
   calculate: Calculate,
   rules: Omit<TaxProjectionInput, "annualRevenue" | "deductibleExpenses">,
@@ -146,6 +146,6 @@ export function scenarioFor(
     annualRevenue: revenue,
     deductibleExpenses: expenses,
   });
-  if ("error" in result) throw new Error(result.error);
+  if ("error" in result) return result;
   return toScenario(result, revenue, expenses, months);
 }
