@@ -224,7 +224,17 @@ describe("mapper truncation", () => {
 });
 
 describe("fuzz: every leaf of every good fixture", () => {
-  const dir = join(__dirname, "fixtures", "mydata");
+  const dir = join(
+    __dirname,
+    "..",
+    "..",
+    "..",
+    "packages",
+    "country-gr",
+    "test",
+    "fixtures",
+    "mydata",
+  );
   const files = readdirSync(dir).filter(
     (f) =>
       f.endsWith(".xml") && !f.startsWith("bad-") && !f.startsWith("response-"),
