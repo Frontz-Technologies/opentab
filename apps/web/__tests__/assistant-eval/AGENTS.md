@@ -5,6 +5,6 @@
 - Add rows to a new fixture, not an old one: each fixture feeds many goldens. Name every new golden in `README.md`.
 - Every golden carries the tool's `HEADLINE_FIELDS` (in the test). Arrays must match in length; objects match partly.
 - The report page query (`getRevenue`, `getOutstanding`, and `getMonthChecklist` in `lib/accountant-package/checklist.ts`) must give the same number.
-- Tax goldens stay "unverified" (`reviewStatus: "unreviewed"` in the golden) until `taxRules.reviewedOn` is set in `lib/country/providers/gr.ts`.
+- Tax goldens stay "unverified" (`reviewStatus: "unreviewed"` in the golden) until `taxRules.reviewedOn` is set in `packages/country-gr/src/provider.ts`.
 
 Run: `pnpm --filter @opentab/web exec vitest run __tests__/assistant-eval`
