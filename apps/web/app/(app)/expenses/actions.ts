@@ -528,6 +528,43 @@ async function readReceiptUpload(file: File): Promise<
   return { ok: true, buffer, check };
 }
 
+type ExtractAttempt = {
+  raw: Awaited<ReturnType<typeof extractReceiptData>>;
+  aiError?: "ai_budget_exceeded" | "ai_config";
+};
+
+/** The file is already stored: a budget or config error keeps it so the user can attach it by hand. */
+async function extractKeepingFile(
+  orgId: string,
+  aiSecrets: NonNullable<Awaited<ReturnType<typeof getAiSettingsSecret>>>,
+  buffer: Buffer,
+  mimeType: string,
+  categories: { code: string; name: string }[],
+): Promise<ExtractAttempt> {
+  try {
+    const raw = await extractReceiptData(
+      buffer,
+      mimeType,
+      aiSecrets.apiKey,
+      aiSecrets.model,
+      categories.map((c) => ({ code: c.code, name: c.name })),
+      aiSecrets.baseUrl,
+      undefined,
+      { orgId, feature: "extraction", keySource: aiSecrets.keySource },
+    );
+    return { raw };
+  } catch (err) {
+    if (err instanceof AiBudgetExceededError) {
+      return { raw: null, aiError: "ai_budget_exceeded" };
+    }
+    if (err instanceof AiConfigError) {
+      log.error("ai extraction not configured", { orgId });
+      return { raw: null, aiError: "ai_config" };
+    }
+    throw err;
+  }
+}
+
 export async function uploadAndExtractReceipt(
   formData: FormData,
 ): Promise<UploadReceiptResult> {
@@ -633,33 +670,15 @@ export async function uploadAndExtractReceipt(
         );
 
       const extractTimer = log.time("ai-extraction");
-      let raw: Awaited<ReturnType<typeof extractReceiptData>> = null;
-      try {
-        raw = await extractReceiptData(
-          buffer,
-          mimeType,
-          aiSecrets.apiKey,
-          aiSecrets.model,
-          activeCategories.map((c) => ({ code: c.code, name: c.name })),
-          aiSecrets.baseUrl,
-          undefined,
-          {
-            orgId: session.org.id,
-            feature: "extraction",
-            keySource: aiSecrets.keySource,
-          },
-        );
-      } catch (err) {
-        // The file is already stored: keep it so the user can attach it by hand.
-        if (err instanceof AiBudgetExceededError) {
-          aiError = "ai_budget_exceeded";
-        } else if (err instanceof AiConfigError) {
-          log.error("ai extraction not configured", { orgId: session.org.id });
-          aiError = "ai_config";
-        } else {
-          throw err;
-        }
-      }
+      const attempt = await extractKeepingFile(
+        session.org.id,
+        aiSecrets,
+        buffer,
+        mimeType,
+        activeCategories,
+      );
+      const raw = attempt.raw;
+      aiError = attempt.aiError;
       extractTimer(
         raw ? "ai extraction succeeded" : "ai extraction returned no data",
         {
@@ -689,16 +708,10 @@ export async function uploadAndExtractReceipt(
       }
 
       // Try supplier matching if we got a VAT number or name
-      if (raw?.vendorVat) {
+      if (raw?.vendorVat || raw?.vendorName) {
         supplierMatch = await matchSupplier(
           session.org.id,
-          raw.vendorVat,
-          raw.vendorName,
-        );
-      } else if (raw?.vendorName) {
-        supplierMatch = await matchSupplier(
-          session.org.id,
-          null,
+          raw.vendorVat || null,
           raw.vendorName,
         );
       }

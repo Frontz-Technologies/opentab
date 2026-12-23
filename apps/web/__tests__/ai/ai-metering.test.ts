@@ -393,7 +393,8 @@ describe("meteredModel", () => {
       // 10 bytes of text: ceil(10 / 3) = 4 output tokens.
       const row = await stop("hello you!");
       expect(row).toMatchObject({ status: "aborted", output_tokens: 4 });
-      expect(Number(row.input_tokens)).toBeGreaterThan(0);
+      // "Be brief." and "Hello" are 14 bytes: ceil(14 / 2) = 7 input tokens.
+      expect(Number(row.input_tokens)).toBe(7);
       expect(Number(row.cost_micros)).toBeGreaterThan(0);
     });
 

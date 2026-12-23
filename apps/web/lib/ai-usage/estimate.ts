@@ -13,12 +13,15 @@ export type Usage = {
 /**
  * A call whose usage was not reported (a stopped or broken stream, or an
  * endpoint that sends no totals) is still billed by the provider. Its row
- * stores an estimate instead of zero: UTF-8 bytes / 3, rounded up. That is
- * deliberately a little high, because Greek and other non-Latin text takes
- * more tokens per byte than English. File parts (base64) are never counted, so
+ * stores an estimate instead of zero: UTF-8 bytes, rounded up, divided by 2 for
+ * the input and by 3 for the output. Both are deliberately a little high,
+ * because Greek and other non-Latin text takes more tokens per byte than English. File parts (base64) are never counted, so
  * a call that sends a file is under-estimated.
  */
-const BYTES_PER_TOKEN = 3;
+// Measured: bytes / 3 came out 16 to 25% below the billed input, because tool definitions are dense JSON.
+const INPUT_BYTES_PER_TOKEN = 2;
+// Measured: bytes / 3 was close to the billed output.
+const OUTPUT_BYTES_PER_TOKEN = 3;
 
 const bytes = (value: unknown): number =>
   Buffer.byteLength(
@@ -26,7 +29,8 @@ const bytes = (value: unknown): number =>
     "utf8",
   );
 
-const tokensFromBytes = (n: number): number => Math.ceil(n / BYTES_PER_TOKEN);
+const tokensFromBytes = (n: number, bytesPerToken: number): number =>
+  Math.ceil(n / bytesPerToken);
 
 /** Bytes of what the call sends: system prompt, text, tool calls and results, tool definitions. */
 function promptBytes(params: Params): number {
@@ -100,11 +104,15 @@ export function withEstimate(
 ): Usage {
   return {
     inputTokens: {
-      total: usage?.inputTokens.total ?? tokensFromBytes(promptBytes(params)),
+      total:
+        usage?.inputTokens.total ??
+        tokensFromBytes(promptBytes(params), INPUT_BYTES_PER_TOKEN),
       cacheRead: usage?.inputTokens.cacheRead,
     },
     outputTokens: {
-      total: usage?.outputTokens.total ?? tokensFromBytes(answer),
+      total:
+        usage?.outputTokens.total ??
+        tokensFromBytes(answer, OUTPUT_BYTES_PER_TOKEN),
       reasoning: usage?.outputTokens.reasoning,
     },
   };
