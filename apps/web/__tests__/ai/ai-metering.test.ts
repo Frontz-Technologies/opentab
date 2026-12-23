@@ -624,5 +624,35 @@ describe("meteredModel", () => {
         Number((await rows(ORG_A))[0].input_tokens),
       ).toBeGreaterThanOrEqual(100);
     });
+
+    it.each(["AbortError", "TimeoutError"])(
+      "stores %s as aborted, with the input estimated for generate and 0 for another failure",
+      async (name) => {
+        const fails = (error: Error) =>
+          new MockLanguageModelV4({
+            provider: "test",
+            modelId: "m1",
+            doGenerate: async () => {
+              throw error;
+            },
+          });
+        const run = (error: Error) =>
+          meteredModel(fails(error), meta(), { base: db })
+            .doGenerate(call)
+            .catch(() => undefined);
+        await run(Object.assign(new Error("stop"), { name }));
+        expect((await rows(ORG_A))[0]).toMatchObject({
+          status: "aborted",
+          output_tokens: 0,
+        });
+        expect(Number((await rows(ORG_A))[0].input_tokens)).toBeGreaterThan(0);
+        await asOwner(() => raw.execute(sql`delete from ai_usage`));
+        await run(new Error("boom"));
+        expect((await rows(ORG_A))[0]).toMatchObject({
+          status: "error",
+          input_tokens: 0,
+        });
+      },
+    );
   });
 });

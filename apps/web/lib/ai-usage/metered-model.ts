@@ -24,7 +24,7 @@ export type UsageMeta = {
 };
 
 const isAbort = (error: unknown) =>
-  error instanceof Error && error.name === "AbortError";
+  error instanceof Error && /^(Abort|Timeout)Error$/.test(error.name);
 
 /**
  * Wraps a model so every call is checked against the monthly budget first and
@@ -65,7 +65,10 @@ export function meteredModel(
         );
         return result;
       } catch (error) {
-        await record(isAbort(error) ? "aborted" : "error");
+        // A sent request that was aborted or timed out may be billed for its input.
+        if (isAbort(error))
+          await record("aborted", undefined, (u) => withEstimate(u, params, 0));
+        else await record("error");
         throw error;
       }
     },
