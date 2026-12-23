@@ -113,7 +113,7 @@ describe("the demo account marker", () => {
   });
 
   it("is set on the demo user, and ensure sets the known password again", async () => {
-    // Somebody got there first with a password of their own.
+    // The demo address already has an account with a different password.
     await signUp(DEMO_USER.email, "someone-elses-password");
     await ensureDemoAccount();
     expect((await demoRow())!.isDemo).toBe(true);
