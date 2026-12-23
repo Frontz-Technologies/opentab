@@ -56,7 +56,7 @@ import {
 const log = createLogger("invoices");
 
 const RATE_FAILED = {
-  success: false,
+  success: false as const,
   error: { _: [RATE_UNAVAILABLE_CODE] },
 };
 const NOT_FOUND_MESSAGE = "Referenced contact or product not found";

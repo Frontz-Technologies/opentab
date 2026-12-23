@@ -61,7 +61,7 @@ export async function recordActivityInTx(
     type: input.type,
     payload: input.payload ?? null,
     isSystem: input.userId === null,
-    // Not the transaction start: two entries of one save keep their order.
+    // Not the transaction start: keeps two entries of one save in order.
     createdAt: sql`clock_timestamp()`,
   });
 }

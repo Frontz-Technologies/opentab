@@ -121,9 +121,7 @@ export async function createDraftInvoice(
     org?.defaultCurrency ?? "EUR",
     data.issueDate,
   );
-  if (exchangeRate === null) {
-    throw new Error(`No exchange rate available for ${data.currencyCode}`);
-  }
+  if (exchangeRate === null) throw new Error("No exchange rate available");
   return inOrg({ orgId }, (db) =>
     saveDraftInvoice(db, orgId, data, exchangeRate),
   );
