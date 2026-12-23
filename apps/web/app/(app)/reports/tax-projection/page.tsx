@@ -4,7 +4,8 @@ import { getTranslations } from "next-intl/server";
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/layout/page-header";
 import { getCountryProvider } from "@/lib/country";
-import { getToolContext, todayInZone } from "@/lib/tool-catalogue";
+import { getToolContext } from "@/lib/tool-catalogue";
+import { todayInZone } from "@/lib/reports";
 import { ReportsTabs } from "../reports-tabs";
 
 export default async function TaxProjectionPage() {

@@ -8,7 +8,8 @@ import {
   markPackageFailed,
   periodSchema,
 } from "@/lib/accountant-package";
-import { getToolContext, todayInZone } from "@/lib/tool-catalogue";
+import { getToolContext } from "@/lib/tool-catalogue";
+import { todayInZone } from "@/lib/reports";
 import { createLogger } from "@/lib/logging";
 
 const log = createLogger("accountant-actions");

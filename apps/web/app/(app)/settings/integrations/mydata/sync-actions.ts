@@ -6,7 +6,8 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { getToolContext, todayInZone } from "@/lib/tool-catalogue";
+import { getToolContext } from "@/lib/tool-catalogue";
+import { todayInZone } from "@/lib/reports";
 import { db } from "@/lib/db";
 import { enabledIntegrations } from "@/lib/country";
 import { authorize, authorizeSession } from "@/lib/permissions";

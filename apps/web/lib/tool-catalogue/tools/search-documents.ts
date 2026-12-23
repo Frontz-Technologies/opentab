@@ -3,7 +3,7 @@ import { cleanSearchQuery, searchDocuments } from "@/lib/documents";
 import { REVENUE_BASIS } from "@/lib/reports";
 import { syncCaveats } from "../connector-status";
 import { metaSchema, buildMeta, type MetaSource } from "../meta";
-import { sanitizeUntrusted, untrustedText } from "../sanitize";
+import { sanitizeUntrusted, untrustedText } from "@/lib/security";
 import { ToolError, defineCatalogueTool } from "../types";
 
 const MAX_LIMIT = 50;

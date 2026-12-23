@@ -22,7 +22,8 @@ import {
 import { openBalance } from "@/lib/reports";
 import { enabledIntegrations, getCountryProvider } from "@/lib/country";
 import { isDirectSubmissionEnabled } from "@/lib/config";
-import { getToolContext, todayInZone } from "@/lib/tool-catalogue";
+import { getToolContext } from "@/lib/tool-catalogue";
+import { todayInZone } from "@/lib/reports";
 import { InvoiceList } from "./invoice-list";
 import { overdueWhere } from "./overdue-where";
 import { Pagination } from "@/components/ui/pagination";

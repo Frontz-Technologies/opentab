@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 import { getCountryProvider } from "@/lib/country";
 import type { SessionContext } from "@/lib/session";
 import type { ToolContext } from "./types";
-import { todayInZone } from "./period";
+import { todayInZone } from "@/lib/reports";
 
 function validZone(zone: string | null | undefined): string {
   if (!zone) return "UTC";

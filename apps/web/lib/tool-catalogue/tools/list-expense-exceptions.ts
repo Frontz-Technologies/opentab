@@ -6,8 +6,8 @@ import { listExceptions } from "@/lib/documents";
 import { expenseBasis } from "@/lib/reports";
 import { syncCaveats } from "../connector-status";
 import { metaSchema, buildMeta, type CaveatCode } from "../meta";
-import { PERIOD_PRESETS } from "../period";
-import { sanitizeUntrusted, untrustedText } from "../sanitize";
+import { PERIOD_PRESETS } from "@/lib/reports";
+import { sanitizeUntrusted, untrustedText } from "@/lib/security";
 import { defineCatalogueTool, type ToolContext } from "../types";
 import {
   EXPENSE_ISSUE_KINDS,

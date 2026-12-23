@@ -14,7 +14,7 @@ import {
 import { syncCaveats } from "../connector-status";
 import { countOpenFlagsInPeriod } from "./count-open-flags";
 import { buildMeta, type CaveatCode } from "../meta";
-import { todayInZone } from "../period";
+import { todayInZone } from "@/lib/reports";
 import { defineCatalogueTool, type ToolContext } from "../types";
 import { inputSchema, outputSchema } from "./get-vat-position.schema";
 import { roundMoney, utcDate } from "./shared";

@@ -14,8 +14,8 @@ import {
   type CaveatCode,
   type MetaSource,
 } from "../meta";
-import { todayInZone } from "../period";
-import { sanitizeUntrusted, untrustedText } from "../sanitize";
+import { todayInZone } from "@/lib/reports";
+import { sanitizeUntrusted, untrustedText } from "@/lib/security";
 import { defineCatalogueTool, ToolError } from "../types";
 
 /** Rows returned per list. The counts are always exact. */

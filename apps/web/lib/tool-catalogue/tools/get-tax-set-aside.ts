@@ -11,7 +11,7 @@ import {
 } from "@/lib/reports";
 import { syncCaveats } from "../connector-status";
 import { buildMeta, type CaveatCode } from "../meta";
-import { todayInZone } from "../period";
+import { todayInZone } from "@/lib/reports";
 import { defineCatalogueTool, type ToolContext } from "../types";
 import {
   STATEMENT,

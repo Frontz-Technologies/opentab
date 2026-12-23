@@ -2,7 +2,8 @@
 
 import { getTranslations } from "next-intl/server";
 import { getSession } from "@/lib/session";
-import { getToolContext, todayInZone } from "@/lib/tool-catalogue";
+import { getToolContext } from "@/lib/tool-catalogue";
+import { todayInZone } from "@/lib/reports";
 import type { DashboardData, PeriodKey } from "@/lib/reports/types";
 import {
   periodToDateRange,

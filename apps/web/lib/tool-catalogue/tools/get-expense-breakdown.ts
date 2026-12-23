@@ -6,8 +6,8 @@ import {
   resolveReclaimsVat,
 } from "@/lib/reports";
 import { metaSchema, buildMeta, type CaveatCode } from "../meta";
-import { todayInZone } from "../period";
-import { untrustedText } from "../sanitize";
+import { todayInZone } from "@/lib/reports";
+import { untrustedText } from "@/lib/security";
 import { defineCatalogueTool } from "../types";
 import { mergeCategoryRows } from "./expense-breakdown-merge";
 import {

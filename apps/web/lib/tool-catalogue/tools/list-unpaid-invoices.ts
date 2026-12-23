@@ -7,8 +7,8 @@ import {
   listOutstandingInvoices,
 } from "@/lib/reports";
 import { metaSchema, buildMeta } from "../meta";
-import { todayInZone } from "../period";
-import { sanitizeUntrusted, untrustedText } from "../sanitize";
+import { todayInZone } from "@/lib/reports";
+import { sanitizeUntrusted, untrustedText } from "@/lib/security";
 import { defineCatalogueTool } from "../types";
 import { roundMoney } from "./shared";
 

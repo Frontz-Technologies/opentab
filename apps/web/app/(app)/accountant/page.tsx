@@ -5,7 +5,8 @@ import { SyncStatusNotice } from "@/components/sync-status-notice";
 import { getMailboxAccountView } from "@/lib/mailbox";
 import { getScorecard } from "@/lib/documents";
 import { getSession } from "@/lib/session";
-import { getToolContext, todayInZone } from "@/lib/tool-catalogue";
+import { getToolContext } from "@/lib/tool-catalogue";
+import { todayInZone } from "@/lib/reports";
 import { mailboxErrorKey } from "../settings/integrations/mailbox/error-message";
 import {
   defaultPeriod,

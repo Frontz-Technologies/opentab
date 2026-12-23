@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { PERIOD_PRESETS, resolvePeriod, todayInZone } from "../period";
-import type { ResolvedPeriod } from "../period";
+import { PERIOD_PRESETS, resolvePeriod, todayInZone } from "@/lib/reports";
+import type { ResolvedPeriod } from "@/lib/reports";
 import { ToolError, type ToolContext } from "../types";
 
 /** Input fields shared by the period-based tools. */

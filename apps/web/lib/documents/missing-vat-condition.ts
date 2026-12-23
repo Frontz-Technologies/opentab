@@ -1,5 +1,6 @@
 import { and, eq, notExists, sql } from "drizzle-orm";
 import type { SQL } from "drizzle-orm";
+import { QueryBuilder } from "drizzle-orm/pg-core";
 import {
   contacts,
   documentFlags,
@@ -8,8 +9,10 @@ import {
   organisations,
   DOCUMENT_FLAG_KIND,
 } from "@opentab/db/schema";
-import { db } from "@/lib/db";
 import { vatStatedBySource } from "./vat-stated";
+
+/** Builds subqueries only; nothing here runs, so it needs no connection. */
+const qb = new QueryBuilder();
 
 /**
  * Missing-VAT rule as a condition on `expenses`: items exist, all at zero rate,
@@ -21,7 +24,7 @@ export function missingVatCondition(
   /** Also match an expense already confirmed, so a second confirm stays idempotent. */
   options: { includeConfirmed?: boolean } = {},
 ): SQL {
-  const confirmedNoVat = db
+  const confirmedNoVat = qb
     .select({ one: sql`1` })
     .from(documentFlags)
     .where(
@@ -31,11 +34,11 @@ export function missingVatCondition(
         eq(documentFlags.kind, DOCUMENT_FLAG_KIND.VAT_ZERO_CONFIRMED),
       ),
     );
-  const hasItem = db
+  const hasItem = qb
     .select({ one: sql`1` })
     .from(expenseItems)
     .where(eq(expenseItems.expenseId, expenses.id));
-  const hasTax = db
+  const hasTax = qb
     .select({ one: sql`1` })
     .from(expenseItems)
     .where(
@@ -44,7 +47,7 @@ export function missingVatCondition(
         sql`${expenseItems.taxRate}::numeric <> 0`,
       ),
     );
-  const foreignSupplier = db
+  const foreignSupplier = qb
     .select({ one: sql`1` })
     .from(contacts)
     .where(
@@ -59,6 +62,6 @@ export function missingVatCondition(
     sql`exists (${hasItem})`,
     notExists(hasTax),
     notExists(foreignSupplier),
-    notExists(vatStatedBySource(db, orgId, expenses.id)),
+    notExists(vatStatedBySource(qb, orgId, expenses.id)),
   ) as SQL;
 }

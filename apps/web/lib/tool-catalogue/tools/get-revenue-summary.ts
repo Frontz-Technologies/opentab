@@ -6,7 +6,7 @@ import {
   getRevenueByPeriod,
 } from "@/lib/reports";
 import { metaSchema, buildMeta } from "../meta";
-import { monthsBetween } from "../period";
+import { monthsBetween } from "@/lib/reports";
 import { defineCatalogueTool } from "../types";
 import {
   periodFor,

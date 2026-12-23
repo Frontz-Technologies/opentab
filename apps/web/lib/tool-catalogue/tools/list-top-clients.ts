@@ -9,7 +9,7 @@ import {
   positiveTotalOf,
 } from "@/lib/reports";
 import { metaSchema, buildMeta } from "../meta";
-import { sanitizeUntrusted, untrustedText } from "../sanitize";
+import { sanitizeUntrusted, untrustedText } from "@/lib/security";
 import { defineCatalogueTool } from "../types";
 import {
   periodFor,

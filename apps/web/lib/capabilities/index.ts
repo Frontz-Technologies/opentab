@@ -13,7 +13,13 @@ export type {
 } from "./core/define";
 export { defineEntity } from "./core/entities";
 export type { EntityDef } from "./core/entities";
-export { buildContext, contextForWeb } from "./core/context";
+export {
+  buildContext,
+  contextForAgent,
+  contextForMcp,
+  contextForWeb,
+  todayFor,
+} from "./core/context";
 export type {
   Actor,
   BuildContextInput,

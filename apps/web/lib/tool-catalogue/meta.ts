@@ -5,7 +5,7 @@ import { db as defaultDb } from "@/lib/db";
 import type { ReportBasis } from "@/lib/reports";
 import { connectedStates, mydataEnabledFor } from "./connector-status";
 import type { ToolContext } from "./types";
-import { todayInZone } from "./period";
+import { todayInZone } from "@/lib/reports";
 
 const MAX_SOURCES = 25;
 const MAX_CAVEATS = 16;
