@@ -3,7 +3,11 @@ import { createContact, fillLineItem, pickClient } from "./helpers";
 
 // A VAT rate of 1000 passes the form and is refused by the database. The user
 // keeps the filled form, sees a message, and no invoice or line is saved.
-test("a refused save keeps the form and shows a message", async ({ page }) => {
+test("a refused save keeps the form and shows a message", async ({
+  page,
+  account,
+}) => {
+  void account;
   await createContact(page, { company: "Refused Save Client" });
   await goReady(page, "/invoices/new");
   await pickClient(page, "Refused Save Client");
