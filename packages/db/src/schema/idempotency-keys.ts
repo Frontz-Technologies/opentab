@@ -13,8 +13,10 @@ import { orgIsolation } from "./tenancy";
 import { users } from "./users";
 
 /**
- * The answer of a command run with a key. Written in the command's transaction and purged
- * daily once older than 24 hours, so a key lives at least 24 hours.
+ * The answer of a command run with a key, kept so a retry gets the same answer. The row is
+ * claimed and its response stored in the command's transaction; `completed_at` and a stored
+ * failure are written afterwards, in a scope of their own. A key is never released: the daily
+ * purge removes it once it is older than 24 hours, so a key lives at least 24 hours.
  */
 export const idempotencyKeys = pgTable(
   "idempotency_key",

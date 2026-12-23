@@ -116,7 +116,7 @@ describe("audit_event rights of opentab_app (append-only)", () => {
 });
 
 describe("idempotency_key rights", () => {
-  it("lets opentab_app claim, answer and release a key of its organisation", async () => {
+  it("lets opentab_app claim and answer a key of its organisation, and refuses to delete it", async () => {
     await asApp(a.orgId, async (tx) => {
       await tx.execute(
         sql`insert into idempotency_key (org_id, user_id, key, capability, input_hash)
@@ -125,11 +125,16 @@ describe("idempotency_key rights", () => {
       await tx.execute(
         sql`update idempotency_key set response = '{"ok":true}'::jsonb, completed_at = now() where key = 'rights-1'`,
       );
-      const del = await tx.execute(
-        sql`delete from idempotency_key where key = 'rights-1'`,
-      );
-      expect(del.affectedRows).toBe(1);
     });
+    // A key is never released: only the daily purge removes one.
+    expect(
+      await sqlstate(
+        asApp(a.orgId, (tx) =>
+          tx.execute(sql`delete from idempotency_key where key = 'rights-1'`),
+        ),
+      ),
+    ).toBe("42501");
+    expect(await n("idempotency_key", "where key = 'rights-1'")).toBe(1);
   });
 
   it("lets opentab_system delete by age and read the age, never an answer", async () => {
@@ -179,7 +184,7 @@ describe("deletion", () => {
     ).toBeGreaterThan(0);
   });
 
-  it("removes a deleted user's keys and leaves their audit rows unchanged", async () => {
+  it("removes a deleted user's keys and leaves their audit rows unchanged, as opentab_app", async () => {
     const d = await seedOrg(db, "ar-d");
     const before = (
       await db.execute(
@@ -187,10 +192,13 @@ describe("deletion", () => {
       )
     ).rows;
     expect(before).toHaveLength(1);
-    await db.execute(
-      sql`delete from org_membership where user_id = ${d.userId}`,
-    );
-    await db.execute(sql`delete from "user" where id = ${d.userId}`);
+    // As opentab_app: the cascade must work without a DELETE right on the key table.
+    await asApp(d.orgId, async (tx) => {
+      await tx.execute(
+        sql`delete from org_membership where user_id = ${d.userId}`,
+      );
+      await tx.execute(sql`delete from "user" where id = ${d.userId}`);
+    });
     expect(await n("idempotency_key", `where org_id = '${d.orgId}'`)).toBe(0);
     const after = (
       await db.execute(

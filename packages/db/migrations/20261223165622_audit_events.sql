@@ -35,7 +35,7 @@ ALTER TABLE "idempotency_key" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "audit_event" ADD CONSTRAINT "audit_event_org_id_organisation_id_fk" FOREIGN KEY ("org_id") REFERENCES "public"."organisation"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "idempotency_key" ADD CONSTRAINT "idempotency_key_org_id_organisation_id_fk" FOREIGN KEY ("org_id") REFERENCES "public"."organisation"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "idempotency_key" ADD CONSTRAINT "idempotency_key_user_id_user_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."user"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-CREATE INDEX "audit_event_org_occurred_idx" ON "audit_event" USING btree ("org_id","occurred_at" DESC NULLS LAST);--> statement-breakpoint
+CREATE INDEX "audit_event_org_occurred_idx" ON "audit_event" USING btree ("org_id","occurred_at");--> statement-breakpoint
 CREATE INDEX "idempotency_key_created_idx" ON "idempotency_key" USING btree ("created_at");--> statement-breakpoint
 CREATE POLICY "org_isolation" ON "audit_event" AS PERMISSIVE FOR ALL TO public USING ("audit_event"."org_id" = nullif(current_setting('app.org_id', true), '')::uuid) WITH CHECK ("audit_event"."org_id" = nullif(current_setting('app.org_id', true), '')::uuid);--> statement-breakpoint
 CREATE POLICY "org_isolation" ON "idempotency_key" AS PERMISSIVE FOR ALL TO public USING ("idempotency_key"."org_id" = nullif(current_setting('app.org_id', true), '')::uuid) WITH CHECK ("idempotency_key"."org_id" = nullif(current_setting('app.org_id', true), '')::uuid);

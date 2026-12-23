@@ -37,7 +37,9 @@ export const auditEvents = pgTable(
     traceId: varchar("trace_id", { length: 32 }),
   },
   (t) => [
-    index("audit_event_org_occurred_idx").on(t.orgId, t.occurredAt.desc()),
+    // Ascending on purpose: PostgreSQL reads it backwards for `order by occurred_at desc`.
+    // A `.desc()` index is DESC NULLS LAST, which that query cannot use.
+    index("audit_event_org_occurred_idx").on(t.orgId, t.occurredAt),
     check(
       "audit_event_actor_kind_check",
       sql`${t.actorKind} in ('user', 'agent', 'mcp_client', 'system')`,

@@ -26,6 +26,8 @@ const APP_TABLE_RIGHTS = {
   expense_group: "SELECT",
   // Append-only: the app adds and reads audit rows, never changes or removes one.
   audit_event: "SELECT, INSERT",
+  // A key is never released; only the daily purge (opentab_system) removes one.
+  idempotency_key: "SELECT, INSERT, UPDATE",
 };
 
 // opentab_system: one entry per sweep. Columns are the routing keys the sweep reads;

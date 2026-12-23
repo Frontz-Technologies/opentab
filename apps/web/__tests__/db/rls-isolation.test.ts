@@ -58,6 +58,9 @@ async function count(ex: Executor, table: string, where = ""): Promise<number> {
   return Number(res.rows[0]?.n ?? 0);
 }
 
+/** Tables on which opentab_app holds no DELETE right (packages/db/scripts/access.mjs). */
+const NO_DELETE_RIGHT = new Set(["audit_event", "idempotency_key"]);
+
 /** True when the statement is refused by row-level security (SQLSTATE 42501). */
 async function deniedByRls(run: Promise<unknown>): Promise<boolean> {
   try {
@@ -134,16 +137,17 @@ describe("row-level security isolation", () => {
   it("org A cannot delete org B rows", async () => {
     for (const table of orgTables) {
       const before = await count(db, table, `where org_id = '${b.orgId}'`);
-      // audit_event has no DELETE right at all: refused before any row is looked at.
-      const res = await inContext({ orgId: a.orgId }, (tx) =>
+      const del = inContext({ orgId: a.orgId }, (tx) =>
         tx.execute(
           sql.raw(`delete from "${table}" where org_id = '${b.orgId}'`),
         ),
-      ).catch((err) => {
-        if (table !== "audit_event") throw err;
-        return { affectedRows: 0 };
-      });
-      expect(res.affectedRows ?? 0, table).toBe(0);
+      );
+      if (NO_DELETE_RIGHT.has(table)) {
+        // No DELETE right at all: refused with 42501 before any row is looked at.
+        expect(await deniedByRls(del), table).toBe(true);
+      } else {
+        expect((await del).affectedRows ?? 0, table).toBe(0);
+      }
       expect(await count(db, table, `where org_id = '${b.orgId}'`), table).toBe(
         before,
       );

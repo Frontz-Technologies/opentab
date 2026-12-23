@@ -73,7 +73,9 @@ describe.skipIf(!enabled)("access.mjs on PostgreSQL", () => {
       `create role ${APP_LOGIN} login in role opentab_app password '${PASSWORD}'`,
     );
     await admin.unsafe(
-      `create role ${SYS_LOGIN} login in role opentab_system password '${PASSWORD}'`,
+      // As docs/self-hosting.md describes the worker login: BYPASSRLS on the login itself,
+      // because membership in opentab_system does not pass it on.
+      `create role ${SYS_LOGIN} login bypassrls in role opentab_system password '${PASSWORD}'`,
     );
     await admin.unsafe(`create role ${MID}`);
   });
@@ -153,14 +155,10 @@ describe.skipIf(!enabled)("access.mjs on PostgreSQL", () => {
       "42501",
     );
     expect(await code(sys.unsafe("select * from audit_event"))).toBe("42501");
-    // BYPASSRLS belongs to opentab_system itself and is not inherited by a login that is a
-    // member, so the sweep runs as the role (the deployment logs in as it).
-    const deleted = await sys.begin(async (tx) => {
-      await tx.unsafe("set local role opentab_system");
-      return tx.unsafe(
-        "delete from idempotency_key where created_at < now() - interval '24 hours' returning created_at",
-      );
-    });
+    // The sweep runs on the login itself, as the worker does: no role switch.
+    const deleted = await sys.unsafe(
+      "delete from idempotency_key where created_at < now() - interval '24 hours' returning created_at",
+    );
     expect(deleted).toHaveLength(1);
     const left =
       await owner`select key from idempotency_key where user_id = ${user.id}`;
