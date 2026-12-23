@@ -66,8 +66,9 @@ const log = createLogger("mydata");
 const VAT_EXEMPTION_REQUIRED_CODE = "VAT_EXEMPTION_REQUIRED";
 
 /**
- * Refusal for a 0% line, or null. No reason is stored per line yet, so AADE
- * would answer error 217; nothing is sent instead.
+ * Credit-note refusal for a 0% line, or null. No reason is stored per line
+ * yet, so AADE would answer error 217. Invoices are stopped in `validate`; a
+ * credit note has no preflight yet.
  */
 function refuseZeroRated(
   items: LineItem[],
@@ -331,6 +332,7 @@ export const MydataIntegration: Integration = {
     if (!input.orgTaxId) errors.push("Organisation has no tax ID");
     if (!input.invoice.invoiceNumber) errors.push("Invoice has no number");
     if (input.items.length === 0) errors.push("Invoice has no items");
+    errors.push(...zeroRatedLineErrors(input.items));
     return {
       ok: errors.length === 0,
       errors: errors.length ? errors : undefined,
@@ -345,9 +347,6 @@ export const MydataIntegration: Integration = {
         errorMessage: "Organisation has no tax ID",
       };
     }
-
-    const zeroRated = refuseZeroRated(input.items);
-    if (zeroRated) return zeroRated;
 
     const { documentType, classification, counterpartCountry } =
       resolveInvoiceKind(input);

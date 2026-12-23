@@ -1,0 +1,238 @@
+{
+  "id": "gr.vat-exemptions",
+  "entries": [
+    {
+      "fromYear": 2025,
+      "toYear": null,
+      "values": {
+        "exemptions": [
+          {
+            "id": "export-non-eu",
+            "label": "Export of goods outside the EU",
+            "categoryCode": "G",
+            "vatexCode": "VATEX-EU-G",
+            "provision": "Law 2859/2000 art. 24",
+            "deductible": true,
+            "myDataCode": 8
+          },
+          {
+            "id": "intra-eu-goods",
+            "label": "Intra-EU supply of goods",
+            "categoryCode": "K",
+            "vatexCode": "VATEX-EU-IC",
+            "provision": "Law 2859/2000 art. 28",
+            "deductible": true,
+            "myDataCode": 14
+          },
+          {
+            "id": "service-abroad",
+            "label": "Service with place of supply abroad",
+            "categoryCode": "O",
+            "vatexCode": "VATEX-EU-O",
+            "provision": "Law 2859/2000 art. 14",
+            "deductible": true,
+            "myDataCode": 4
+          },
+          {
+            "id": "medical-hospital",
+            "label": "Hospital and medical care",
+            "categoryCode": "E",
+            "vatexCode": "VATEX-EU-132-1B",
+            "provision": "Law 2859/2000 art. 22",
+            "deductible": false,
+            "myDataCode": 7
+          },
+          {
+            "id": "medical-professions",
+            "label": "Medical and paramedical professions",
+            "categoryCode": "E",
+            "vatexCode": "VATEX-EU-132-1C",
+            "provision": "Law 2859/2000 art. 22",
+            "deductible": false,
+            "myDataCode": 7
+          },
+          {
+            "id": "education",
+            "label": "Education and vocational training",
+            "categoryCode": "E",
+            "vatexCode": "VATEX-EU-132-1I",
+            "provision": "Law 2859/2000 art. 22",
+            "deductible": false,
+            "myDataCode": 7
+          },
+          {
+            "id": "insurance-financial",
+            "label": "Insurance and financial services",
+            "categoryCode": "E",
+            "vatexCode": "VATEX-EU-135-1",
+            "provision": "Law 2859/2000 art. 22",
+            "deductible": false,
+            "myDataCode": 7
+          }
+        ],
+        "myDataCodes": [
+          {
+            "code": 1,
+            "description": "Without VAT - article 2 and 3 of the VAT code",
+            "group": "unconfirmed"
+          },
+          {
+            "code": 2,
+            "description": "Without VAT - article 5 of the VAT code",
+            "group": "unconfirmed"
+          },
+          {
+            "code": 3,
+            "description": "Without VAT - article 13 of the VAT code",
+            "group": "unconfirmed"
+          },
+          {
+            "code": 4,
+            "description": "Without VAT - article 14 of the VAT code",
+            "group": "listed"
+          },
+          {
+            "code": 5,
+            "description": "Without VAT - article 16 of the VAT code",
+            "group": "unconfirmed"
+          },
+          {
+            "code": 6,
+            "description": "Without VAT - article 19 of the VAT code",
+            "group": "unconfirmed"
+          },
+          {
+            "code": 7,
+            "description": "Without VAT - article 22 of the VAT code",
+            "group": "listed"
+          },
+          {
+            "code": 8,
+            "description": "Without VAT - article 24 of the VAT code",
+            "group": "listed"
+          },
+          {
+            "code": 9,
+            "description": "Without VAT - article 25 of the VAT code",
+            "group": "unconfirmed"
+          },
+          {
+            "code": 10,
+            "description": "Without VAT - article 26 of the VAT code",
+            "group": "unconfirmed"
+          },
+          {
+            "code": 11,
+            "description": "Without VAT - article 27 of the VAT code",
+            "group": "unconfirmed"
+          },
+          {
+            "code": 12,
+            "description": "Without VAT - article 27 - Seagoing Vessels of the VAT code",
+            "group": "unconfirmed"
+          },
+          {
+            "code": 13,
+            "description": "Without VAT - article 27.1. - Seagoing Vessels of the VAT code",
+            "group": "unconfirmed"
+          },
+          {
+            "code": 14,
+            "description": "Without VAT - article 28 of the VAT code",
+            "group": "listed"
+          },
+          {
+            "code": 15,
+            "description": "Without VAT - article 39 of the VAT code",
+            "group": "unconfirmed"
+          },
+          {
+            "code": 16,
+            "description": "Without VAT - article 39a of the VAT code",
+            "group": "unconfirmed"
+          },
+          {
+            "code": 17,
+            "description": "Without VAT - article 40 of the VAT code",
+            "group": "unconfirmed"
+          },
+          {
+            "code": 18,
+            "description": "Without VAT - article 41 of the VAT code",
+            "group": "unconfirmed"
+          },
+          {
+            "code": 19,
+            "description": "Without VAT - article 47 of the VAT code",
+            "group": "unconfirmed"
+          },
+          {
+            "code": 20,
+            "description": "VAT included - article 43 of the VAT code",
+            "group": "unconfirmed"
+          },
+          {
+            "code": 21,
+            "description": "VAT included - article 44 of the VAT code",
+            "group": "unconfirmed"
+          },
+          {
+            "code": 22,
+            "description": "VAT included - article 45 of the VAT code",
+            "group": "unconfirmed"
+          },
+          {
+            "code": 23,
+            "description": "VAT included - article 46 of the VAT code",
+            "group": "unconfirmed"
+          },
+          {
+            "code": 24,
+            "description": "Without VAT - article 6 of the VAT code",
+            "group": "unconfirmed"
+          },
+          {
+            "code": 25,
+            "description": "Without VAT - POL.1029/1995",
+            "group": "unconfirmed"
+          },
+          {
+            "code": 26,
+            "description": "Without VAT - POL.1167/2015",
+            "group": "unconfirmed"
+          },
+          {
+            "code": 27,
+            "description": "Without VAT - Other VAT exceptions",
+            "group": "unconfirmed"
+          },
+          {
+            "code": 28,
+            "description": "Without VAT - Article 24 (b) (1) of the VAT Code (Tax Free)",
+            "group": "unconfirmed"
+          },
+          {
+            "code": 29,
+            "description": "Without VAT - Article 47b of the VAT Code (OSS non-EU scheme)",
+            "group": "oss"
+          },
+          {
+            "code": 30,
+            "description": "Without VAT - Article 47c of the VAT Code (OSS EU scheme)",
+            "group": "oss"
+          },
+          {
+            "code": 31,
+            "description": "Excluding VAT - Article 47d of the VAT Code (IOSS)",
+            "group": "oss"
+          }
+        ]
+      },
+      "source": {
+        "url": "https://www.aade.gr/sites/default/files/2024-10/ENG_myDATA%20API%20Documentation%20v1.0.9_official_erp.pdf",
+        "title": "AADE: myDATA REST API documentation v1.0.9 (July 2024), section 8.3 VAT Exemption Cause (codes and descriptions); AADE: transactions exempt from VAT (art. 22 to 29); category and VATEX codes from the EN 16931 code lists (UNCL 5305, VATEX)"
+      },
+      "reviewedOn": "2026-12-23"
+    }
+  ]
+}

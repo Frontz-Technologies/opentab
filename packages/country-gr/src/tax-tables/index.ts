@@ -4,6 +4,7 @@ import {
   type VatRate,
 } from "@opentab/country-kit";
 import vat from "./vat.json";
+import vatExemptions from "./vat-exemptions.json";
 import incomeTax from "./income-tax.json";
 import socialSecurity from "./social-security.json";
 import corporate from "./corporate.json";
@@ -64,16 +65,29 @@ export interface VatExemption {
   provision: string;
   /** Whether input VAT on the related costs is deductible. */
   deductible: boolean;
-  /** myDATA exemption category (API documentation v1.0.6, section 8.3). */
+  /** myDATA exemption category (API documentation v1.0.9, section 8.3). */
   myDataCode: number;
-  source: { url: string; title: string };
-  reviewedOn: string;
 }
 
-export const vatTable = vat as TaxTable<{
-  rates: VatRate[];
+/**
+ * One code of the official myDATA exemption list. `listed`: carried by an
+ * `exemptions` entry. `oss`: a One-Stop-Shop scheme, outside the Greek VAT.
+ * `unconfirmed`: the meaning of its article is not sourced here, so a received
+ * document keeps it as exempt (E) with the raw number.
+ */
+export interface MyDataExemptionCode {
+  code: number;
+  description: string;
+  group: "listed" | "oss" | "unconfirmed";
+}
+
+export interface VatExemptionValues {
   exemptions: VatExemption[];
-}>;
+  myDataCodes: MyDataExemptionCode[];
+}
+
+export const vatTable = vat as TaxTable<{ rates: VatRate[] }>;
+export const vatExemptionsTable = vatExemptions as TaxTable<VatExemptionValues>;
 export const incomeTaxTable = incomeTax as TaxTable<{
   bands: IncomeTaxBandData[];
 }>;
@@ -84,6 +98,7 @@ export const advanceTable = advance as TaxTable<{ freelancerRate: number }>;
 
 export const TAX_TABLES: TaxTable<unknown>[] = [
   vatTable,
+  vatExemptionsTable,
   incomeTaxTable,
   socialSecurityTable,
   corporateTable,

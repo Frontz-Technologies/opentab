@@ -49,13 +49,23 @@ export function storedErrorsText(
     .join("; ");
 }
 
-/** Text to show for a stored error: a transport code is translated, other text kept. */
+/** Stored message to `invoices` namespace key, for every stored text that is translated. */
+const STORED_MESSAGE_KEYS = new Map<string, StoredErrorKey>([
+  ...CODES.map(
+    (code) =>
+      [`${TRANSPORT_MESSAGE_PREFIX}${code}`, TRANSPORT_MESSAGE_KEYS[code]] as [
+        string,
+        StoredErrorKey,
+      ],
+  ),
+  [VAT_EXEMPTION_REQUIRED_MESSAGE, "vatExemptionRequired"],
+]);
+
+/** Text to show for a stored error: a known stored code is translated, other text kept. */
 export function storedErrorText(
   message: string,
   t: (key: StoredErrorKey) => string,
 ): string {
-  if (message === VAT_EXEMPTION_REQUIRED_MESSAGE)
-    return t("vatExemptionRequired");
-  const code = storedTransportCode(message);
-  return code ? t(TRANSPORT_MESSAGE_KEYS[code]) : message;
+  const key = STORED_MESSAGE_KEYS.get(message);
+  return key ? t(key) : message;
 }

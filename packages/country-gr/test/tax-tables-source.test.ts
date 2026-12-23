@@ -48,9 +48,10 @@ describe("tax tables source", () => {
     }
   });
 
-  it("has exactly the five expected tables", () => {
+  it("has exactly the six expected tables", () => {
     expect(TAX_TABLES.map((t) => t.id)).toEqual([
       "gr.vat",
+      "gr.vat-exemptions",
       "gr.income_tax",
       "gr.social_security",
       "gr.corporate",

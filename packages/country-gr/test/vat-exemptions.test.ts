@@ -1,13 +1,20 @@
 import { describe, it, expect } from "vitest";
-import { taxTableFor } from "@opentab/country-kit";
-import { vatTable, VAT_EXEMPTION_CATEGORIES } from "../src/tax-tables";
+import { taxTableFor, validateTaxTable } from "@opentab/country-kit";
+import {
+  vatTable,
+  vatExemptionsTable,
+  VAT_EXEMPTION_CATEGORIES,
+  SOURCE_HOSTS,
+} from "../src/tax-tables";
 import {
   myDataExemptionCode,
   fromMyDataExemptionCode,
   zeroRatedLineErrors,
 } from "../src/mydata";
 
-const { rates, exemptions } = taxTableFor(vatTable, 2026).values;
+const { rates } = taxTableFor(vatTable, 2026).values;
+const entry = taxTableFor(vatExemptionsTable, 2026);
+const { exemptions, myDataCodes } = entry.values;
 
 describe("AC-1 exemption entries", () => {
   it("has a category, provision, deduction right, myDATA code and source each", () => {
@@ -21,9 +28,6 @@ describe("AC-1 exemption entries", () => {
       expect(Number.isInteger(e.myDataCode)).toBe(true);
       expect(e.myDataCode).toBeGreaterThanOrEqual(1);
       expect(e.myDataCode).toBeLessThanOrEqual(31);
-      expect(e.source.url.startsWith("https://www.aade.gr/")).toBe(true);
-      expect(e.source.title.length).toBeGreaterThan(0);
-      expect(e.reviewedOn).toMatch(/^\d{4}-\d{2}-\d{2}$/);
       expect(ids.has(e.id)).toBe(false);
       ids.add(e.id);
       const key = `${e.categoryCode}|${e.vatexCode ?? ""}`;
@@ -31,6 +35,23 @@ describe("AC-1 exemption entries", () => {
       pairs.add(key);
       if (e.vatexCode !== null) expect(e.vatexCode).toMatch(/^VATEX-EU-/);
     }
+  });
+});
+
+describe("exemptions are their own sourced table", () => {
+  it("validates with an official source host and a review date", () => {
+    expect(vatExemptionsTable.id).toBe("gr.vat-exemptions");
+    expect(() =>
+      validateTaxTable(vatExemptionsTable, "2026-12-31"),
+    ).not.toThrow();
+    const url = new URL(entry.source.url);
+    expect(SOURCE_HOSTS).toContain(url.host.replace(/^www\./, ""));
+    expect(entry.source.title).toContain("v1.0.9");
+    expect(entry.reviewedOn).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  });
+
+  it("leaves the vat table with rates only", () => {
+    expect(Object.keys(taxTableFor(vatTable, 2026).values)).toEqual(["rates"]);
   });
 });
 
@@ -76,10 +97,47 @@ describe("AC-3 myDATA map", () => {
     });
   });
 
-  it("keeps an unknown code, and the OSS codes 29 and 30, as category O with the raw number", () => {
-    for (const n of [29, 30, 99]) {
+  it("lists all 31 official codes once, each with a group", () => {
+    expect(myDataCodes.map((c) => c.code)).toEqual(
+      Array.from({ length: 31 }, (_, i) => i + 1),
+    );
+    for (const c of myDataCodes) {
+      expect(c.description.length).toBeGreaterThan(0);
+      expect(["listed", "oss", "unconfirmed"]).toContain(c.group);
+    }
+    const listed = myDataCodes.filter((c) => c.group === "listed");
+    expect(listed.map((c) => c.code)).toEqual([4, 7, 8, 14]);
+    expect(new Set(exemptions.map((e) => e.myDataCode))).toEqual(
+      new Set(listed.map((c) => c.code)),
+    );
+  });
+
+  it("keeps the OSS and IOSS codes 29, 30 and 31 as category O with the raw number", () => {
+    for (const n of [29, 30, 31]) {
       expect(fromMyDataExemptionCode(n)).toEqual({
         categoryCode: "O",
+        vatexCode: null,
+        reasonText: `mydata:${n}`,
+      });
+    }
+  });
+
+  it("keeps every other official code as exempt (E) with the raw number", () => {
+    const others = myDataCodes.filter((c) => c.group === "unconfirmed");
+    expect(others.length).toBe(24);
+    for (const { code } of others) {
+      expect(fromMyDataExemptionCode(code)).toEqual({
+        categoryCode: "E",
+        vatexCode: null,
+        reasonText: `mydata:${code}`,
+      });
+    }
+  });
+
+  it("keeps a code outside the official list as exempt (E) with the raw number", () => {
+    for (const n of [0, 32, 99]) {
+      expect(fromMyDataExemptionCode(n)).toEqual({
+        categoryCode: "E",
         vatexCode: null,
         reasonText: `mydata:${n}`,
       });
