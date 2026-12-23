@@ -200,7 +200,7 @@ describe("applyAccess: owner without superuser", () => {
     const warnings: string[] = [];
     await grantAccess(d as never, (m) => warnings.push(m));
     expect(warnings.join("\n")).toMatch(
-      /other_owner\.theirs[\s\S]*ALTER TABLE "public"\."theirs" OWNER TO "dbowner"/,
+      /other_owner\.theirs[\s\S]*ALTER TABLE public\.theirs OWNER TO "dbowner"/,
     );
     const r = await pglite.query(
       "select has_table_privilege('opentab_app', 'public.contact', 'SELECT') as ok, has_table_privilege('opentab_app', 'public.theirs', 'SELECT') as theirs",
@@ -237,6 +237,77 @@ describe("applyAccess: owner without superuser", () => {
       inherit_option: false,
       set_option: false,
     });
+    await pglite.close();
+  });
+
+  const AS_OTHER = "set role other_owner;";
+
+  it("stops when a role of ours is a superuser it cannot fix", async () => {
+    const { pglite, d } = await ownerDb(
+      "nosuperuser createrole",
+      "create role opentab_system nologin superuser bypassrls",
+    );
+    await expect(grantAccess(d as never, () => {})).rejects.toThrow(
+      /opentab_system has wrong flags[\s\S]*ALTER ROLE "opentab_system" NOSUPERUSER[\s\S]*database-roles/,
+    );
+    await pglite.close();
+  });
+
+  it("only warns when opentab_system lacks BYPASSRLS", async () => {
+    const { pglite, d } = await ownerDb(
+      "nosuperuser createrole",
+      "create role opentab_system nologin nobypassrls",
+    );
+    const warnings: string[] = [];
+    await grantAccess(d as never, (m) => warnings.push(m));
+    expect(warnings.join("\n")).toMatch(/opentab_system has wrong flags/);
+    await pglite.close();
+  });
+
+  it("stops on a schema right that a refused REVOKE left in place", async () => {
+    const { pglite, d } = await ownerDb(
+      "nosuperuser createrole",
+      "create role opentab_app nologin; grant create on schema public to opentab_app",
+    );
+    await expect(grantAccess(d as never, () => {})).rejects.toThrow(
+      /REVOKE CREATE ON SCHEMA public FROM "opentab_app"/,
+    );
+    await pglite.close();
+  });
+
+  it("stops when PUBLIC holds EXECUTE on a SECURITY DEFINER function it cannot revoke", async () => {
+    const { pglite, d } = await ownerDb(
+      "nosuperuser createrole",
+      `${AS_OTHER} create function sd() returns int language sql security definer as 'select 1'; reset role`,
+    );
+    await expect(grantAccess(d as never, () => {})).rejects.toThrow(
+      /REVOKE EXECUTE ON FUNCTION public\.sd\(\) FROM PUBLIC/,
+    );
+    await pglite.close();
+  });
+
+  it("revokes PUBLIC EXECUTE even when no role can be created", async () => {
+    const { pglite, d } = await ownerDb("nosuperuser nocreaterole");
+    await pglite.exec(
+      "grant execute on function resolve_share_package(text) to public",
+    );
+    await grantAccess(d as never, () => {});
+    const r = await pglite.query(
+      "select has_function_privilege('public', 'resolve_share_package(text)', 'EXECUTE') as ok",
+    );
+    expect(r.rows).toEqual([{ ok: false }]);
+    await pglite.close();
+  });
+
+  it("stops on a table right wider than wanted that it cannot revoke", async () => {
+    const { pglite, d } = await ownerDb(
+      "nosuperuser createrole",
+      `create role opentab_system nologin bypassrls;
+       ${AS_OTHER} create table theirs (id int); grant insert on theirs to opentab_system; reset role`,
+    );
+    await expect(grantAccess(d as never, () => {})).rejects.toThrow(
+      /REVOKE INSERT ON TABLE public\.theirs FROM "opentab_system"/,
+    );
     await pglite.close();
   });
 });
