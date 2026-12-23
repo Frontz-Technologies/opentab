@@ -9,6 +9,11 @@ config({ path: ".env.local" });
 config(); // .env
 
 import { Worker, Queue } from "bullmq";
+import {
+  defineOrgJob,
+  defineSystemJob,
+  orgPayloadSchema,
+} from "./lib/jobs/define-job";
 import { QUEUE } from "./lib/jobs/types";
 import {
   getRedisConnection,
@@ -178,7 +183,7 @@ async function main() {
     : [
         new Worker(
           QUEUE.CLEANUP_TEMP_FILES,
-          async (job) => {
+          defineSystemJob(QUEUE.CLEANUP_TEMP_FILES, async ({ job }) => {
             // Each step runs even if the other fails; the first error is
             // rethrown so BullMQ still shows the job as failed.
             let firstError: unknown;
@@ -193,58 +198,82 @@ async function main() {
               firstError ??= err;
             }
             if (firstError) throw firstError;
-          },
+          }),
           { connection: getRedisConnection() },
         ),
         new Worker(
           QUEUE.DELETE_EXPENSE_FILES,
-          async (job) => processDeleteExpenseFiles(job.data),
+          defineOrgJob(
+            QUEUE.DELETE_EXPENSE_FILES,
+            orgPayloadSchema,
+            async (data) => processDeleteExpenseFiles(data),
+          ),
           { connection: getRedisConnection() },
         ),
         new Worker(
           QUEUE.FX_PREWARM_RATES,
-          async () => processFxPrewarmRates({}),
+          defineSystemJob(QUEUE.FX_PREWARM_RATES, ({ system }) =>
+            system.withGlobalTables((db) => processFxPrewarmRates({}, db)),
+          ),
           {
             connection: getRedisConnection(),
           },
         ),
         new Worker(
           QUEUE.FX_PRUNE_CACHE,
-          async (job) => processFxPruneCache(job.data),
+          defineSystemJob(QUEUE.FX_PRUNE_CACHE, ({ system, job }) =>
+            system.withGlobalTables((db) => processFxPruneCache(job.data, db)),
+          ),
           { connection: getRedisConnection() },
         ),
         new Worker(
           QUEUE.MYDATA_SYNC,
-          async (job) => processMydataSync(job.data),
+          defineOrgJob(QUEUE.MYDATA_SYNC, orgPayloadSchema, async (data) =>
+            processMydataSync(data),
+          ),
           { connection: getRedisConnection(), lockDuration: 60_000 },
         ),
         new Worker(
           QUEUE.MYDATA_RECONCILE,
-          async () => processMydataReconcile(),
+          defineSystemJob(QUEUE.MYDATA_RECONCILE, async () =>
+            processMydataReconcile(),
+          ),
           { connection: getRedisConnection() },
         ),
-        new Worker(QUEUE.OUTBOX_DRAIN, async () => processOutboxDrain(), {
-          connection: getRedisConnection(),
-        }),
-        new Worker(QUEUE.MAILBOX_POLL_TICK, async () => processMailboxTick(), {
-          connection: getRedisConnection(),
-        }),
+        new Worker(
+          QUEUE.OUTBOX_DRAIN,
+          defineSystemJob(QUEUE.OUTBOX_DRAIN, async () => processOutboxDrain()),
+          { connection: getRedisConnection() },
+        ),
+        new Worker(
+          QUEUE.MAILBOX_POLL_TICK,
+          defineSystemJob(QUEUE.MAILBOX_POLL_TICK, async () =>
+            processMailboxTick(),
+          ),
+          { connection: getRedisConnection() },
+        ),
         // Three mailboxes at once, so one slow or broken mailbox does not
         // hold up the others. A mailbox is never polled twice at once: the
         // queue drops a second add, and the cursor save refuses a rival run.
         new Worker(
           QUEUE.MAILBOX_POLL,
-          async (job) => processMailboxPoll(job.data),
+          defineOrgJob(QUEUE.MAILBOX_POLL, orgPayloadSchema, async (data) =>
+            processMailboxPoll(data),
+          ),
           { connection: getRedisConnection(), concurrency: 3 },
         ),
         // Reads mail files with AI: two at a time and ten a minute, so a mail
         // flood cannot run up the provider bill.
         new Worker(
           QUEUE.PROCESS_SOURCE_RECORD,
-          async (job) =>
-            processSourceRecord(job.data, {
-              finalAttempt: job.attemptsMade + 1 >= (job.opts.attempts ?? 1),
-            }),
+          defineOrgJob(
+            QUEUE.PROCESS_SOURCE_RECORD,
+            orgPayloadSchema,
+            async (data, { job }) =>
+              processSourceRecord(data, {
+                finalAttempt: job.attemptsMade + 1 >= (job.opts.attempts ?? 1),
+              }),
+          ),
           {
             connection: getRedisConnection(),
             concurrency: 2,
@@ -252,16 +281,23 @@ async function main() {
             lockDuration: 120_000,
           },
         ),
-        new Worker(QUEUE.DOCUMENT_FETCH, async () => processDocumentFetch(), {
-          connection: getRedisConnection(),
-          lockDuration: 60_000,
-        }),
+        new Worker(
+          QUEUE.DOCUMENT_FETCH,
+          defineSystemJob(QUEUE.DOCUMENT_FETCH, async () =>
+            processDocumentFetch(),
+          ),
+          { connection: getRedisConnection(), lockDuration: 60_000 },
+        ),
         new Worker(
           QUEUE.BUILD_ACCOUNTANT_PACKAGE,
-          async (job) =>
-            processBuildAccountantPackage(job.data, {
-              finalAttempt: job.attemptsMade + 1 >= (job.opts.attempts ?? 1),
-            }),
+          defineOrgJob(
+            QUEUE.BUILD_ACCOUNTANT_PACKAGE,
+            orgPayloadSchema,
+            async (data, { job }) =>
+              processBuildAccountantPackage(data, {
+                finalAttempt: job.attemptsMade + 1 >= (job.opts.attempts ?? 1),
+              }),
+          ),
           { connection: getRedisConnection(), concurrency: 1 },
         ),
       ];
@@ -282,9 +318,11 @@ async function main() {
   }
   if (backupEnabled) {
     workers.push(
-      new Worker(QUEUE.BACKUP, processBackup, {
-        connection: getRedisConnection(),
-      }),
+      new Worker(
+        QUEUE.BACKUP,
+        defineSystemJob(QUEUE.BACKUP, ({ job }) => processBackup(job)),
+        { connection: getRedisConnection() },
+      ),
     );
   }
 

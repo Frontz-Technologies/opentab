@@ -15,6 +15,17 @@ const ruleTester = new RuleTester({
 
 ruleTester.run("no-shared-db-import", rule, {
   valid: [
+    ...[
+      ["lib/jobs/outbox.ts", `import { system } from "@/lib/tenancy";`],
+      ["worker.ts", `import { system } from "@/lib/tenancy";`],
+      ["app/share/page.tsx", `import { system } from "@/lib/tenancy";`],
+      [
+        "lib/accountant-package/share-public.ts",
+        `import { system } from "@/lib/tenancy";`,
+      ],
+      ["__tests__/x.test.ts", `import { system } from "@/lib/tenancy";`],
+      ["lib/tenancy/system.ts", `import { systemDb } from "./system-pool";`],
+    ].map(([file, code]) => ({ code, filename: at(file) })),
     {
       code: `export { db } from "@/lib/db"; import("@/lib/db");`,
       filename: at(listed[0]),
@@ -41,6 +52,21 @@ ruleTester.run("no-shared-db-import", rule, {
     { code: `import { db } from "./db";`, filename: at("lib/x/index.ts") },
   ],
   invalid: [
+    ...[
+      `import { system } from "@/lib/tenancy";`,
+      `import { system } from "@/lib/tenancy/system";`,
+      `import { systemDb } from "@/lib/tenancy/system-pool";`,
+    ].map((code) => ({
+      code,
+      filename: at("lib/new-module/index.ts"),
+      errors: [{ messageId: "systemLookups" as const }],
+    })),
+    // A legacy shared-db file gets no system access.
+    {
+      code: `import { system } from "@/lib/tenancy";`,
+      filename: at(listed[0]),
+      errors: [{ messageId: "systemLookups" as const }],
+    },
     ...[
       `import { db } from "@/lib/db";`,
       `import { db } from "../db";`,

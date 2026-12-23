@@ -1,0 +1,87 @@
+import { and, eq, inArray, isNull, lte, sql } from "drizzle-orm";
+import type { Db } from "@opentab/db";
+import { jobOutbox } from "@opentab/db/schema";
+import { systemDb } from "./system-pool";
+
+/** A claimed outbox row: where to deliver it, never what a tenant stored. */
+export type ClaimedOutboxRow = {
+  id: string;
+  orgId: string;
+  queue: string;
+  payload: unknown;
+  attempts: number;
+};
+
+/**
+ * Lookups that run as the system role, across organisations. Each one is a
+ * named function that returns routing keys or runs one maintenance statement;
+ * no tenant row leaves this module. Only `lib/jobs` may use it (ESLint).
+ */
+export const system = {
+  /**
+   * Claims due outbox rows with SKIP LOCKED and pushes their next attempt
+   * back with exponential backoff, so a crashed drain retries later.
+   */
+  async claimDueOutboxRows(limit: number): Promise<ClaimedOutboxRow[]> {
+    const db = systemDb();
+    return db
+      .update(jobOutbox)
+      .set({
+        attempts: sql`${jobOutbox.attempts} + 1`,
+        nextAttemptAt: sql`now() + make_interval(secs => LEAST(3600, 60 * power(2, ${jobOutbox.attempts})))`,
+      })
+      .where(
+        inArray(
+          jobOutbox.id,
+          db
+            .select({ id: jobOutbox.id })
+            .from(jobOutbox)
+            .where(
+              and(
+                isNull(jobOutbox.failedAt),
+                lte(jobOutbox.nextAttemptAt, sql`now()`),
+              ),
+            )
+            .orderBy(jobOutbox.nextAttemptAt)
+            .limit(limit)
+            .for("update", { skipLocked: true }),
+        ),
+      )
+      .returning({
+        id: jobOutbox.id,
+        orgId: jobOutbox.orgId,
+        queue: jobOutbox.queue,
+        payload: jobOutbox.payload,
+        attempts: jobOutbox.attempts,
+      });
+  },
+
+  /** Removes a delivered outbox row. */
+  async deleteOutboxRow(row: { id: string; orgId: string }): Promise<void> {
+    await systemDb()
+      .delete(jobOutbox)
+      .where(and(eq(jobOutbox.id, row.id), eq(jobOutbox.orgId, row.orgId)));
+  },
+
+  /** Records a failed delivery; `giveUp` abandons the row. */
+  async markOutboxRowFailed(
+    row: { id: string; orgId: string },
+    lastError: string,
+    giveUp: boolean,
+  ): Promise<void> {
+    await systemDb()
+      .update(jobOutbox)
+      .set({ lastError, ...(giveUp ? { failedAt: new Date() } : {}) })
+      .where(and(eq(jobOutbox.id, row.id), eq(jobOutbox.orgId, row.orgId)));
+  },
+
+  /**
+   * Runs `fn` on tables that belong to no organisation (the exchange-rate
+   * cache). Never pass it a tenant table.
+   */
+  withGlobalTables<T>(fn: (db: Db) => Promise<T>): Promise<T> {
+    return fn(systemDb());
+  },
+};
+
+export type SystemLookups = typeof system;

@@ -30,6 +30,9 @@ vi.mock("@/lib/db", () => ({
     return dbHolder.current;
   },
 }));
+vi.mock("@/lib/tenancy/system-pool", () => ({
+  systemDb: () => dbHolder.current,
+}));
 // Fake queue that honours jobId like BullMQ: an add with an existing id is ignored.
 vi.mock("@/lib/jobs/queues", () => ({
   enqueue: vi.fn(
