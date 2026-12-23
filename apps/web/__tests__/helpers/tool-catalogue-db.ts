@@ -83,7 +83,12 @@ export async function runCatalogueTool(
 
 /** Every query the assistant and MCP serve. */
 export const catalogueTools = registry.capabilities.filter(
-  (c) => c.effect === "read",
+  (c) => c.entity === "insight",
+);
+
+/** Every query the assistant is offered: the catalogue and the queries of other areas. */
+export const agentQueries = registry.capabilities.filter(
+  (c) => c.effect === "read" && c.surfaces.includes("agent"),
 );
 
 export function ctxFor(

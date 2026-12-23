@@ -316,8 +316,7 @@ export const ACTIONS: Record<string, ActionEntry> = {
   "app/(app)/settings/integrations/[slug]/actions.ts#deleteIntegrationCredentials":
     { permission: "settings.manage", kind: "write" },
   "app/(app)/settings/integrations/connected-apps/actions.ts#disconnectApp": {
-    permission: "self.manage",
-    kind: "write",
+    capability: "disconnect_connected_app",
   },
   "app/(app)/settings/integrations/mailbox/actions.ts#saveMailbox": {
     permission: "settings.manage",

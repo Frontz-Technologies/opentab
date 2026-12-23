@@ -81,6 +81,22 @@ describe("registry contract", () => {
     ]);
   });
 
+  it("flags prepare on a db none capability", () => {
+    const read = {
+      name: "look_thing",
+      operation: "act",
+      action: "look",
+      target: "entity",
+      effect: "read",
+      risk: "R0",
+      db: "none",
+    };
+    expect(check(cap({ ...read, prepare: async () => 1 }))).toEqual([
+      expect.stringContaining("prepare"),
+    ]);
+    expect(check(cap(read))).toEqual([]);
+  });
+
   it("flags R3 offered to the agent or mcp", () => {
     expect(check(cap({ risk: "R3", surfaces: ["web", "mcp"] }))).toEqual([
       expect.stringContaining("R3"),

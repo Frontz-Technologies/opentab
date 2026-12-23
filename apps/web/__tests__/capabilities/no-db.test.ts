@@ -8,7 +8,8 @@ import { z } from "zod";
 import { db as sharedDb } from "@/lib/db";
 import type { Db } from "@opentab/db";
 import { defineCapability, type HandlerContext } from "@/lib/capabilities";
-import { currentTenant } from "@/lib/tenancy";
+import { currentTenant, guardSharedDb } from "@/lib/tenancy";
+import { sql } from "drizzle-orm";
 import { setSharedDb } from "../helpers/shared-db-mock";
 import {
   createContactDef,
@@ -37,7 +38,7 @@ function lookupDef(
     effect: "read",
     title: "Lookup thing",
     description: "Looks a thing up without a database.",
-    input: z.object({}),
+    input: z.object({}).strict(),
     output: z.object({ seen: z.boolean() }),
     risk: "R0",
     permission: "books.read",
@@ -59,6 +60,42 @@ describe('db: "none"', () => {
     const result = await execute("lookup_thing", {}, ctxFor(db));
     expect(result).toEqual({ ok: true, data: { seen: true } });
     expect(seenTenant).toBeUndefined();
+  });
+
+  // ctx.inOrg is how a db "none" read does its short database work.
+  it("scopes short database work with ctx.inOrg, also on a guarded pool", async () => {
+    const rows: unknown[] = [];
+    const execute = executorFor(
+      lookupDef(async (ctx) => {
+        const res = await ctx.inOrg((tx) => tx.execute(sql`select 1 as n`));
+        rows.push((res as { rows: unknown[] }).rows);
+        return { seen: true };
+      }),
+    );
+    for (const pool of [db, guardSharedDb(db)]) {
+      const result = await execute("lookup_thing", {}, ctxFor(pool));
+      expect(result).toEqual({ ok: true, data: { seen: true } });
+    }
+    expect(rows).toEqual([[{ n: 1 }], [{ n: 1 }]]);
+  });
+
+  it("checks permission and input before it runs", async () => {
+    let ran = false;
+    const execute = executorFor(
+      lookupDef(async () => {
+        ran = true;
+        return { seen: true };
+      }),
+    );
+    const bad = await execute("lookup_thing", { extra: 1 }, ctxFor(db));
+    const denied = await execute(
+      "lookup_thing",
+      {},
+      ctxFor(db, { role: "accountant", channel: "agent" }),
+    );
+    expect(bad.ok).toBe(false);
+    expect(denied.ok).toBe(false);
+    expect(ran).toBe(false);
   });
 
   it("fails with internal when the handler touches ctx.db", async () => {
