@@ -177,8 +177,8 @@ export async function checkMailboxHost(
 export async function saveMailboxAccount(
   orgId: string,
   input: SaveMailboxInput,
-  db: Db = sharedDb,
-  hostCheck?: MailboxHostCheck,
+  db: Db,
+  hostCheck: MailboxHostCheck,
 ): Promise<SaveMailboxOutcome> {
   const parsed = saveMailboxSchema.safeParse(input);
   if (!parsed.success) return { kind: "error", code: "invalid_input" };
@@ -189,7 +189,7 @@ export async function saveMailboxAccount(
   });
   if (!endpoint.ok) return { kind: "error", code: endpoint.code };
 
-  if ((hostCheck ?? (await checkMailboxHost(data.host))) === "unsafe") {
+  if (hostCheck === "unsafe") {
     return { kind: "error", code: "unsafe_host" };
   }
 

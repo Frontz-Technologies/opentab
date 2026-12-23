@@ -100,11 +100,8 @@ vi.mock("@/lib/ai", async (importOriginal) => ({
   },
 }));
 
-import {
-  processMailboxPoll,
-  resetMailboxCursor,
-  saveMailboxAccount,
-} from "@/lib/mailbox";
+import { processMailboxPoll, resetMailboxCursor } from "@/lib/mailbox";
+import { saveMailbox } from "./helpers/mailbox-save";
 import { listExceptions, stageSourceFile } from "@/lib/documents";
 
 const HOST = "imap.acme-books.test";
@@ -205,7 +202,7 @@ describe("mailbox poll job", () => {
       .values({ name: `Org ${n}`, slug: `run-org-${n}` })
       .returning();
     orgId = org.id;
-    const saved = await saveMailboxAccount(orgId, base);
+    const saved = await saveMailbox(dbHolder.current, orgId, base);
     if (saved.kind !== "ok") throw new Error("setup failed");
   });
 
@@ -353,7 +350,7 @@ describe("mailbox poll job", () => {
       await db()
         .delete(mailboxAccounts)
         .where(eq(mailboxAccounts.orgId, orgId));
-      await saveMailboxAccount(orgId, base);
+      await saveMailbox(dbHolder.current, orgId, base);
       return { id };
     });
     await processMailboxPoll({ orgId });
@@ -371,7 +368,7 @@ describe("mailbox poll job", () => {
       await db()
         .delete(inboundDocuments)
         .where(eq(inboundDocuments.orgId, orgId));
-      await saveMailboxAccount(orgId, base);
+      await saveMailbox(dbHolder.current, orgId, base);
       setMessages([threeFiles()]);
       const { enqueueSourceRead } = await import("@/lib/jobs");
       vi.mocked(enqueueSourceRead).mockImplementationOnce(async (_o, id) => {
@@ -393,7 +390,7 @@ describe("mailbox poll job", () => {
     vi.mocked(enqueueSourceRead).mockImplementationOnce(async (_o, id) => {
       queued.push(id);
       // A real save: a new login deletes the sync row of the old one.
-      await saveMailboxAccount(orgId, {
+      await saveMailbox(dbHolder.current, orgId, {
         ...base,
         username: "other@acme-books.test",
         password: "other-test-password",
@@ -420,7 +417,7 @@ describe("mailbox poll job", () => {
   it("writes no error about the old login when a run fails after the login was changed", async () => {
     setMessages([msg(1, "a")]);
     lookupMock.mockImplementationOnce(async () => {
-      await saveMailboxAccount(orgId, {
+      await saveMailbox(dbHolder.current, orgId, {
         ...base,
         username: "other@acme-books.test",
         password: "other-test-password",
