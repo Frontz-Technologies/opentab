@@ -34,6 +34,18 @@ vi.mock("sonner", () => ({
 
 import { ExpenseForm } from "@/app/(app)/expenses/new/expense-form";
 
+// jsdom shims for the currency list (Base UI / cmdk).
+if (typeof globalThis.ResizeObserver === "undefined") {
+  globalThis.ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as unknown as typeof ResizeObserver;
+}
+(
+  Element.prototype as unknown as { scrollIntoView: () => void }
+).scrollIntoView = () => {};
+
 const category = {
   id: "11111111-1111-4111-8111-111111111111",
   groupCode: "other",
@@ -150,7 +162,7 @@ describe("new expense: notice when the form is not the printed total", () => {
 
   it("goes away with Ignore", async () => {
     localStorage.removeItem("receiptAutofillPreference");
-    read({ totalAmount: "9.00" });
+    read({ totalAmount: "1,234.50" });
     await renderAndUpload();
     expect(notice()).not.toBeNull();
     await act(async () =>
@@ -164,6 +176,96 @@ describe("new expense: notice when the form is not the printed total", () => {
     await renderAndUpload();
     await act(async () =>
       fireEvent.click(screen.getByRole("button", { name: "Remove" })),
+    );
+    expect(notice()).toBeNull();
+  });
+
+  it("compares a read without lines: a printed total that was not taken over", async () => {
+    read({ totalAmount: "1,234.50", lineItems: [] });
+    await renderAndUpload();
+    expect(notice()?.textContent).toContain("could not be taken over");
+  });
+
+  it("compares lines the user typed before the read with the printed total", async () => {
+    localStorage.setItem("receiptAutofillPreference", "always");
+    read({ lineItems: [] });
+    const { container } = render(
+      <NextIntlClientProvider locale="en" messages={en}>
+        <ExpenseForm
+          contacts={[]}
+          groups={[]}
+          categories={[category] as never}
+          defaultCurrency="EUR"
+          defaultTaxRate="24"
+          aiExtractionAvailable
+        />
+      </NextIntlClientProvider>,
+    );
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: "Add item" })),
+    );
+    fireEvent.change(screen.getByLabelText("Unit price"), {
+      target: { value: "50.00" },
+    });
+    await act(async () =>
+      fireEvent.change(container.querySelector('input[type="file"]')!, {
+        target: {
+          files: [new File(["x"], "r.pdf", { type: "application/pdf" })],
+        },
+      }),
+    );
+    expect(notice()?.textContent).toContain("8,20");
+  });
+
+  it("says the total could not be read when lines were read without one", async () => {
+    read({ totalAmount: null });
+    await renderAndUpload();
+    expect(notice()?.textContent).toContain("could not be read");
+  });
+
+  it("keeps that notice when Always apply fills a second time", async () => {
+    localStorage.removeItem("receiptAutofillPreference");
+    read({ totalAmount: null });
+    await renderAndUpload();
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: "Always apply" })),
+    );
+    expect(notice()?.textContent).toContain("could not be read");
+  });
+
+  it("goes away when the currency is changed, and the amounts are not compared", async () => {
+    read({ totalAmount: "9.00" });
+    await renderAndUpload();
+    expect(notice()).not.toBeNull();
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: /EUR/ })),
+    );
+    await act(async () => fireEvent.click(await screen.findByText(/USD —/)));
+    expect(notice()).toBeNull();
+  });
+
+  it("goes away with Clear all, and does not come back with a new line", async () => {
+    read({ totalAmount: "1,234.50" });
+    await renderAndUpload();
+    expect(notice()).not.toBeNull();
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: "Clear all" })),
+    );
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: "Discard" })),
+    );
+    expect(notice()).toBeNull();
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: "Add item" })),
+    );
+    expect(notice()).toBeNull();
+  });
+
+  it("lets the user close the not-taken-over text", async () => {
+    read({ totalAmount: "1,234.50" });
+    await renderAndUpload();
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: "Dismiss" })),
     );
     expect(notice()).toBeNull();
   });
@@ -198,8 +300,8 @@ describe("new expense: a line whose VAT rate was not read", () => {
     await renderAndUpload();
     await act(async () => fireEvent.click(screen.getByTestId("expense-save")));
     expect(createMock).not.toHaveBeenCalled();
-    expect(screen.getByRole("alert").textContent).toContain(
-      "Choose a VAT rate for every line",
+    expect(screen.getAllByRole("alert").map((a) => a.textContent)).toContain(
+      "Choose a VAT rate for every line.",
     );
   });
 
@@ -211,6 +313,39 @@ describe("new expense: a line whose VAT rate was not read", () => {
     expect(rates()).toEqual(["24"]);
     expect(screen.queryByText("VAT rate not on the document")).toBeNull();
     expect(notice()).toBeNull();
+  });
+
+  it("puts the cursor in the rate field after Use 24%", async () => {
+    await renderAndUpload();
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: "Use 24%" })),
+    );
+    expect(document.activeElement).toBe(screen.getByLabelText("Tax %"));
+  });
+
+  it("marks the empty rate and says why after a refused Save", async () => {
+    await renderAndUpload();
+    await act(async () => fireEvent.click(screen.getByTestId("expense-save")));
+    const field = screen.getByLabelText("Tax %");
+    expect(field.getAttribute("aria-invalid")).toBe("true");
+    const described = document.getElementById(
+      field.getAttribute("aria-describedby") ?? "none",
+    );
+    expect(described?.textContent).toContain("Choose a VAT rate");
+  });
+
+  it("says the rate is empty, not missing from the document, when the user cleared it", async () => {
+    read({
+      totalAmount: "12.00",
+      lineItems: [
+        { name: "A", quantity: "1", unitPrice: "12.00", taxRate: "24" },
+      ],
+    });
+    await renderAndUpload();
+    fireEvent.change(screen.getByLabelText("Tax %"), { target: { value: "" } });
+    expect(rates()).toEqual([""]);
+    expect(screen.queryByText("VAT rate not on the document")).toBeNull();
+    expect(screen.getByText("No VAT rate chosen")).toBeTruthy();
   });
 
   it("takes No VAT as 0%, which is a choice", async () => {

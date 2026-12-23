@@ -261,7 +261,15 @@ export function ExpenseForm({
     totalAmount: string | null;
     vatAmount: string | null;
     currency: string | null;
+    /** This read put lines in the form. */
+    linesRead: boolean;
+    /** The lines of this read whose rate the document did not show. */
+    unratedIds: Set<string>;
+    /** The user closed the "not taken over" text. */
+    refusedDismissed: boolean;
   } | null>(null);
+  // Set by a refused Save: the rows without a rate say so.
+  const [showRateErrors, setShowRateErrors] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [clearDialogOpen, setClearDialogOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -400,6 +408,8 @@ export function ExpenseForm({
           usesInclusiveTax,
           totalAmount: receiptPrinted.totalAmount,
           vatAmount: receiptPrinted.vatAmount,
+          linesRead: receiptPrinted.linesRead,
+          refusedDismissed: receiptPrinted.refusedDismissed,
         })
       : null;
 
@@ -476,7 +486,6 @@ export function ExpenseForm({
         usesInclusiveTax: cur.usesInclusiveTax,
       },
       defaultCurrency,
-      defaultTaxRate,
       usesInclusiveTax: inclusive,
       supplierMatch: result.supplierMatch ?? null,
       data,
@@ -503,11 +512,25 @@ export function ExpenseForm({
     setPreviewLineItems(accepted.previewLineItems);
     setPreExtractionSnapshot(accepted.snapshot);
     setReceiptOrigin((prev) => recordReceiptOrigin(prev, accepted));
-    // A second fill finds the lines in place and adds none: it keeps the notice.
+    // Every fill records what the document printed. A second fill of the same
+    // read adds no lines: it keeps what the first one found.
     const data = result.extractedData;
-    if (data && accepted.previewLineItems.size > 0) {
+    if (data) {
       const { totalAmount, vatAmount, currency } = data;
-      setReceiptPrinted({ totalAmount, vatAmount, currency });
+      const added = accepted.nextState.items.filter((i) =>
+        accepted.previewLineItems.has(i.id),
+      );
+      setReceiptPrinted((prev) => ({
+        totalAmount,
+        vatAmount,
+        currency,
+        linesRead: added.length > 0 || !!prev?.linesRead,
+        unratedIds: new Set([
+          ...(prev?.unratedIds ?? []),
+          ...added.filter((i) => i.taxRate === "").map((i) => i.id),
+        ]),
+        refusedDismissed: !!prev?.refusedDismissed,
+      }));
     }
     return formIdentity(accepted.nextState);
   }
@@ -848,6 +871,7 @@ export function ExpenseForm({
     setPreExtractionSnapshot({});
     setReceiptOrigin(emptyReceiptOrigin());
     setReceiptPrinted(null);
+    setShowRateErrors(false);
     setError(null);
     setUploadMatch(null);
     setAddError(null);
@@ -871,7 +895,9 @@ export function ExpenseForm({
       setError(t("itemRequired"));
       return;
     }
-    if (items.some((i) => i.taxRate.trim() === "")) {
+    const unrated = items.some((i) => i.taxRate.trim() === "");
+    setShowRateErrors(unrated);
+    if (unrated) {
       setError(t("rateRequired"));
       return;
     }
@@ -1411,7 +1437,15 @@ export function ExpenseForm({
           </label>
         </div>
         {notice && (
-          <ReceiptNoticeBox notice={notice} currencyCode={currencyCode} />
+          <ReceiptNoticeBox
+            notice={notice}
+            currencyCode={currencyCode}
+            onDismissRefused={() =>
+              setReceiptPrinted((prev) =>
+                prev ? { ...prev, refusedDismissed: true } : prev,
+              )
+            }
+          />
         )}
         <LineItemsBuilder
           items={items}
@@ -1423,8 +1457,20 @@ export function ExpenseForm({
           previewIds={previewLineItems}
           onItemEdit={handleExitItemPreview}
           showDescription={false}
+          rowErrors={
+            showRateErrors
+              ? items.map((i) =>
+                  i.taxRate.trim() === ""
+                    ? { taxRate: t("rateRequired") }
+                    : undefined,
+                )
+              : undefined
+          }
           emptyRateHint={{
-            message: t("rateMissing"),
+            message: (id) =>
+              receiptPrinted?.unratedIds.has(id)
+                ? t("rateMissing")
+                : t("rateEmpty"),
             useLabel: t("rateUseDefault", { rate: defaultTaxRate }),
             noVatLabel: t("rateNone"),
           }}

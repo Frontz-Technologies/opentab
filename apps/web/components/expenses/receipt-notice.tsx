@@ -1,6 +1,6 @@
 "use client";
 
-import { Info } from "lucide-react";
+import { Info, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { formatMoney } from "@/lib/currency";
 import type { ReceiptNotice } from "@/lib/expenses/receipt-notice";
@@ -9,9 +9,12 @@ import type { ReceiptNotice } from "@/lib/expenses/receipt-notice";
 export function ReceiptNoticeBox({
   notice,
   currencyCode,
+  onDismissRefused,
 }: {
   notice: ReceiptNotice;
   currencyCode: string;
+  /** Closes the "not taken over" text: the user's own total is the form's. */
+  onDismissRefused: () => void;
 }) {
   const t = useTranslations("expenses");
   const money = (amount: string) => formatMoney(Number(amount), currencyCode);
@@ -42,8 +45,21 @@ export function ReceiptNoticeBox({
             })}
           </p>
         )}
+        {notice.totalMissing && <p>{t("receiptNoticeMissing")}</p>}
         {notice.totalRefused && (
-          <p>{t("receiptNoticeRefused", { printed: notice.totalRefused })}</p>
+          <p className="flex items-start justify-between gap-2">
+            <span>
+              {t("receiptNoticeRefused", { printed: notice.totalRefused })}
+            </span>
+            <button
+              type="button"
+              onClick={onDismissRefused}
+              aria-label={t("receiptNoticeDismiss")}
+              className="shrink-0 rounded p-0.5 text-on-surface-variant hover:text-on-surface"
+            >
+              <X aria-hidden="true" className="h-4 w-4" />
+            </button>
+          </p>
         )}
       </div>
     </div>

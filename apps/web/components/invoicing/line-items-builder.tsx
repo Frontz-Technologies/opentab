@@ -59,16 +59,20 @@ interface LineItemsBuilderProps {
    *  row is edited. Saved amounts may not recompute exactly. */
   recalcOnMount?: boolean;
   /** Texts for a row whose rate is empty, and one click to fill it in. Unset: no hint. */
-  emptyRateHint?: { message: string; useLabel: string; noVatLabel: string };
+  emptyRateHint?: {
+    message: (itemId: string) => string;
+    useLabel: string;
+    noVatLabel: string;
+  };
   /** Footer amounts to show instead of the ones computed from the rows, for a
    *  caller whose saved total follows another rule (kept saved lines). */
   footerTotals?: { subtotal: number; tax: number; total: number };
 }
 
-function FieldError({ message }: { message?: string }) {
+function FieldError({ message, id }: { message?: string; id?: string }) {
   if (!message) return null;
   return (
-    <p role="alert" className="mt-1 text-xs text-error">
+    <p id={id} role="alert" className="mt-1 text-xs text-error">
       {message}
     </p>
   );
@@ -122,6 +126,10 @@ export function LineItemsBuilder({
 }: LineItemsBuilderProps) {
   const t = useTranslations("invoices");
 
+  // The rate fields by row id: a click on a hint button removes the button, so
+  // the focus goes to the rate it filled.
+  const rateCells = useRef(new Map<string, HTMLElement>());
+
   const updateItem = useCallback(
     (index: number, field: keyof LineItem, value: string) => {
       const updated = [...items];
@@ -135,6 +143,15 @@ export function LineItemsBuilder({
     },
     [items, onChange, usesInclusiveTax, previewIds, onItemEdit],
   );
+
+  const fillRate = (index: number, rate: string) => {
+    updateItem(index, "taxRate", rate);
+    const id = items[index]?.id;
+    rateCells.current
+      .get(id ?? "")
+      ?.querySelector("input")
+      ?.focus();
+  };
 
   const addItem = useCallback(() => {
     const newItem = createEmptyItem(items.length, defaultTaxRate);
@@ -336,15 +353,30 @@ export function LineItemsBuilder({
                 />
                 <FieldError message={rowErrors?.[index]?.unitPrice} />
               </div>
-              <div className="min-w-0">
+              <div
+                className="min-w-0"
+                ref={(el) => {
+                  if (el) rateCells.current.set(item.id, el);
+                  else rateCells.current.delete(item.id);
+                }}
+              >
                 <span className={mobileLabel}>{t("taxRate")}</span>
                 <MoneyInput
                   value={item.taxRate}
                   onChange={(v) => updateItem(index, "taxRate", v)}
                   decimalScale={2}
                   aria-label={t("taxRate")}
+                  aria-invalid={rowErrors?.[index]?.taxRate ? true : undefined}
+                  aria-describedby={
+                    rowErrors?.[index]?.taxRate
+                      ? `${item.id}-rate-error`
+                      : undefined
+                  }
                 />
-                <FieldError message={rowErrors?.[index]?.taxRate} />
+                <FieldError
+                  message={rowErrors?.[index]?.taxRate}
+                  id={`${item.id}-rate-error`}
+                />
               </div>
               <div className="min-w-0">
                 <span className={mobileLabel}>{t("taxAmount")}</span>
@@ -391,12 +423,12 @@ export function LineItemsBuilder({
               </div>
               {emptyRateHint && item.taxRate.trim() === "" && (
                 <div className="col-span-2 md:col-span-full flex flex-wrap items-center gap-2 text-xs text-on-surface-variant">
-                  <span>{emptyRateHint.message}</span>
+                  <span>{emptyRateHint.message(item.id)}</span>
                   <Button
                     type="button"
                     size="sm"
                     variant="outline"
-                    onClick={() => updateItem(index, "taxRate", defaultTaxRate)}
+                    onClick={() => fillRate(index, defaultTaxRate)}
                   >
                     {emptyRateHint.useLabel}
                   </Button>
@@ -404,7 +436,7 @@ export function LineItemsBuilder({
                     type="button"
                     size="sm"
                     variant="outline"
-                    onClick={() => updateItem(index, "taxRate", "0")}
+                    onClick={() => fillRate(index, "0")}
                   >
                     {emptyRateHint.noVatLabel}
                   </Button>

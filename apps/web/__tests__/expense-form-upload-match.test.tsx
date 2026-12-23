@@ -242,6 +242,36 @@ describe("new expense form: the receipt matches a document", () => {
     ).toBeNull();
   });
 
+  it("does not skip the check once the blank rate is filled after Use it as a new expense", async () => {
+    createMock.mockResolvedValue({ success: true, expense: { id: "n1" } });
+    const data = (await uploadMock()).extractedData;
+    uploadMock.mockResolvedValue({
+      success: true,
+      fileInfo,
+      supplierMatch: null,
+      extractedData: {
+        ...data,
+        totalAmount: "12.00",
+        lineItems: [
+          { name: "A", quantity: "1", unitPrice: "12.00", taxRate: null },
+        ],
+      },
+    });
+    const { container } = renderForm();
+    await upload(container);
+    await act(async () =>
+      fireEvent.click(
+        container.querySelector("#usesInclusiveTax") as HTMLElement,
+      ),
+    );
+    await click("Use it as a new expense");
+    await click("Use 24%");
+    await act(async () => fireEvent.click(save()));
+    expect(
+      (createMock.mock.calls[0][0] as FormData).get("separate"),
+    ).toBeNull();
+  });
+
   it("does not skip the check when the form changed while the panel was open", async () => {
     createMock.mockResolvedValue({ success: true, expense: { id: "n1" } });
     const { container } = renderForm();

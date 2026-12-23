@@ -12,7 +12,16 @@ const notice = (
   usesInclusiveTax: boolean,
   totalAmount: string | null,
   vatAmount: string | null = null,
-) => receiptNoticeOf({ items, usesInclusiveTax, totalAmount, vatAmount });
+  extra: { linesRead?: boolean; refusedDismissed?: boolean } = {},
+) =>
+  receiptNoticeOf({
+    items,
+    usesInclusiveTax,
+    totalAmount,
+    vatAmount,
+    linesRead: false,
+    ...extra,
+  });
 
 describe("receiptNoticeOf: the form against the printed total", () => {
   it.each([
@@ -55,13 +64,49 @@ describe("receiptNoticeOf: the form against the printed total", () => {
       total: null,
       vat: null,
       totalRefused: "1,234.50",
+      totalMissing: false,
     });
   });
 
-  it("says nothing without a printed total or without lines", () => {
+  it("still says it without lines, and compares nothing", () => {
+    expect(notice([], true, "1,234.50")).toEqual({
+      total: null,
+      vat: null,
+      totalRefused: "1,234.50",
+      totalMissing: false,
+    });
+    expect(notice([], true, "12.00", "2.00")).toBeNull();
+  });
+
+  it("says nothing about a refused total the user dismissed", () => {
+    expect(
+      notice([line("12.00", "24")], true, "1,234.50", null, {
+        refusedDismissed: true,
+      }),
+    ).toBeNull();
+  });
+
+  it("says nothing without a printed total on lines the user typed", () => {
     expect(notice([line("12.00", "24")], true, null)).toBeNull();
     expect(notice([line("12.00", "24")], true, "  ")).toBeNull();
-    expect(notice([], true, "12.00")).toBeNull();
+  });
+
+  it("says the total could not be read when the lines came from the read", () => {
+    const read = { linesRead: true };
+    const expected = {
+      total: null,
+      vat: null,
+      totalRefused: null,
+      totalMissing: true,
+    };
+    expect(notice([line("12.00", "24")], true, null, null, read)).toEqual(
+      expected,
+    );
+    expect(notice([line("12.00", "24")], true, "  ", null, read)).toEqual(
+      expected,
+    );
+    expect(notice([], true, null, null, read)).toBeNull();
+    expect(notice([line("12.00", "24")], true, "12.00", null, read)).toBeNull();
   });
 });
 
