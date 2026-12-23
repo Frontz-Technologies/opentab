@@ -19,7 +19,8 @@ import { chatRateLimit, type RateLimitResult } from "@/lib/rate-limit";
 import { getSystemPrompt } from "@/lib/ai/system-prompt";
 import { createTools } from "@/lib/ai/tools";
 import { describeError, prepareTurn, saveOnEnd } from "@/lib/ai-threads";
-import { getToolContext, todayInZone } from "@/lib/tool-catalogue";
+import { getToolContext } from "@/lib/tool-catalogue";
+import { todayInZone } from "@/lib/reports";
 import { getSession } from "@/lib/session";
 import { createLogger } from "@/lib/logging";
 
@@ -106,7 +107,7 @@ export async function POST(req: Request): Promise<Response> {
   // Set up before the turn is saved: a failure here must leave the thread
   // as it was, so the user's retry (or approval) still works.
   const toolContext = await getToolContext(session);
-  const today = todayInZone(toolContext.now(), toolContext.timeZone);
+  const today = todayInZone(toolContext.now(), toolContext.org.timeZone);
   const body = await readBody(req);
   // The id only reaches an ai_usage row if the turn below accepts it.
   const threadId = bodyThreadId(body);

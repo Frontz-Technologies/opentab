@@ -81,9 +81,9 @@ const clock = vi.hoisted(() => ({
 vi.mock("@/lib/tool-catalogue", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/tool-catalogue")>()),
   getToolContext: async (session: { org: { id: string } }) => ({
-    orgId: session.org.id,
+    principal: { orgId: session.org.id },
     now: () => clock.now,
-    timeZone: clock.timeZone,
+    org: { timeZone: clock.timeZone },
   }),
 }));
 

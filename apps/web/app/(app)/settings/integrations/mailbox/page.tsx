@@ -89,7 +89,7 @@ export default async function MailboxSettingsPage() {
             sync={view.sync}
             reads={reads}
             limits={{ perRun: MAX_FILES_PER_RUN, perDay: MAX_FILES_PER_DAY }}
-            timeZone={toolContext.timeZone}
+            timeZone={toolContext.org.timeZone}
           />
         )}
         {view && <MailboxControls enabled={view.enabled} />}
