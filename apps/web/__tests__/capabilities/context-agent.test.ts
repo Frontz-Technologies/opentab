@@ -7,7 +7,12 @@ vi.mock("@/lib/db", () => ({
   db: { select: () => ({ from: () => ({ where: () => ({ limit }) }) }) },
 }));
 
-import { contextForAgent, contextForWeb, forThread } from "@/lib/capabilities";
+import {
+  CapabilityError,
+  contextForAgent,
+  contextForWeb,
+  forThread,
+} from "@/lib/capabilities";
 
 describe("contextForAgent", () => {
   beforeEach(() => {
@@ -35,11 +40,17 @@ describe("contextForAgent", () => {
   });
 
   it("forThread copies the context with the thread and leaves the source", async () => {
-    const source = await contextForWeb();
+    const source = await contextForAgent({ threadId: null });
     const ctx = forThread(source, "t9");
     expect(ctx.actor).toEqual({ kind: "agent", threadId: "t9" });
-    expect(ctx.channel).toBe(source.channel);
+    expect(ctx.channel).toBe("agent");
     expect(ctx.principal).toEqual(source.principal);
-    expect(source.actor).toEqual({ kind: "user" });
+    expect(source.actor).toEqual({ kind: "agent", threadId: null });
+  });
+
+  it("forThread refuses a context that is not the agent channel", async () => {
+    const web = await contextForWeb();
+    expect(() => forThread(web, "t9")).toThrow(CapabilityError);
+    expect(() => forThread(web, "t9")).toThrow(/agent channel/);
   });
 });
