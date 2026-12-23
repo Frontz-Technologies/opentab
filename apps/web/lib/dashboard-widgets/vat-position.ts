@@ -1,10 +1,6 @@
 import "server-only";
 import { cache } from "react";
-import {
-  executeTool,
-  getCatalogueTool,
-  type ToolContext,
-} from "@/lib/tool-catalogue";
+import { execute, type ExecutionContext } from "@/lib/capabilities";
 
 type Which = "current" | "previous";
 
@@ -18,14 +14,14 @@ const holderFor = cache(
  * second caller reuses the first promise, failures included.
  */
 export function getVatPositionOnce(
-  ctx: ToolContext,
+  ctx: ExecutionContext,
   which: Which,
 ): Promise<unknown> {
-  const holder = holderFor(ctx.orgId, which);
+  const holder = holderFor(ctx.principal.orgId, which);
   holder.run ??= (async () => {
-    const tool = getCatalogueTool("get_vat_position");
-    if (!tool) throw new Error("unknown tool get_vat_position");
-    return executeTool(tool, ctx, { which });
+    const result = await execute("get_vat_position", { which }, ctx);
+    if (!result.ok) throw new Error(result.error.message);
+    return result.data;
   })();
   return holder.run;
 }

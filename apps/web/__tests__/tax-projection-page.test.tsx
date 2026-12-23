@@ -26,7 +26,7 @@ vi.mock("@/app/(app)/reports/reports-tabs", () => ({
 vi.mock("@/lib/tool-catalogue", () => ({
   getToolContext: vi.fn(async () => ({
     now: () => new Date(`${h.today}T12:00:00Z`),
-    timeZone: "Europe/Athens",
+    org: { timeZone: "Europe/Athens" },
   })),
   todayInZone: (now: Date) => now.toISOString().slice(0, 10),
 }));

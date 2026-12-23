@@ -12,6 +12,7 @@ import {
   TenantScopeAbortedError,
   type ActiveTenant,
 } from "@/lib/tenancy";
+import type { ZodError } from "zod";
 import type { Capability } from "./define";
 import type { ExecutionContext, HandlerContext, HookScope } from "./context";
 import {
@@ -137,8 +138,10 @@ function invalidOutput(def: Capability) {
   );
 }
 
-/** What the scoped part of one run leaves for after the commit. */
+/** What one run carries into the scoped part, and leaves for after the commit. */
 type Pending = {
+  /** The result of `def.prepare`, the handler's third argument. */
+  prepared?: unknown;
   hooks: ((scope: HookScope) => unknown)[];
   planned?: { value: unknown };
   /** Input and output of a committed command, for `def.revalidate`. */
@@ -170,6 +173,7 @@ async function runQuery(
   def: Capability,
   input: unknown,
   ctx: ExecutionContext,
+  prepared: unknown,
 ): Promise<CapabilityResult<unknown>> {
   const hctx: HandlerContext = {
     ...ctx,
@@ -179,8 +183,11 @@ async function runQuery(
     },
     inOrg: scopeFor(ctx).inOrg,
   };
+  const started = Date.now();
   try {
-    const checked = def.output.safeParse(await def.handler(hctx, input));
+    const checked = def.output.safeParse(
+      await def.handler(hctx, input, prepared),
+    );
     if (!checked.success) throw invalidOutput(def);
     if (isOutside(ctx.channel)) {
       const bytes = Buffer.byteLength(JSON.stringify(checked.data));
@@ -193,6 +200,13 @@ async function runQuery(
           { def, ctx },
         );
       }
+      log.info("capability succeeded", {
+        capability: def.name,
+        orgId: ctx.principal.orgId,
+        channel: ctx.channel,
+        durationMs: Date.now() - started,
+        bytes,
+      });
     }
     return { ok: true, data: checked.data };
   } catch (e) {
@@ -233,7 +247,7 @@ async function runCommand(
   // The scope covers the handler, not the checks around it.
   const checked = def.output.safeParse(
     await commandScope.run({ capability: def.name }, () =>
-      def.handler(hctx, input),
+      def.handler(hctx, input, pending.prepared),
     ),
   );
   if (!checked.success) throw invalidOutput(def);
@@ -242,6 +256,12 @@ async function runCommand(
     throw new TransactionRollbackError();
   }
   return { ok: true, data: checked.data };
+}
+
+function invalidInput(def: Capability, ctx: ExecutionContext, e: ZodError) {
+  const message = `Invalid input for ${def.name}.`;
+  const issues = issuesFromZod(e);
+  return fail({ code: "invalid_input", message, issues }, { def, ctx });
 }
 
 /** The availability check, the input check and the handler, on `ctx.db`. */
@@ -264,18 +284,9 @@ async function runScoped(
     );
   }
   const parsed = def.input.safeParse(rawInput ?? {});
-  if (!parsed.success) {
-    return fail(
-      {
-        code: "invalid_input",
-        message: `Invalid input for ${def.name}.`,
-        issues: issuesFromZod(parsed.error),
-      },
-      where,
-    );
-  }
+  if (!parsed.success) return invalidInput(def, ctx, parsed.error);
   if (def.effect === "read") {
-    return runQuery(registry, def, parsed.data, ctx);
+    return runQuery(registry, def, parsed.data, ctx, pending.prepared);
   }
   const result = await runCommand(def, parsed.data, ctx, dryRun, pending);
   if (result.ok) {
@@ -376,6 +387,32 @@ function inTenantScope(
   pending: Pending,
 ): Promise<CapabilityResult<unknown>> {
   const open = currentTenant();
+  if (def.db === "none") {
+    // An outside call must never run inside a transaction, also not a caller's.
+    if (open) {
+      return Promise.resolve(
+        fail(
+          {
+            code: "internal",
+            message: `${def.name} could not be completed.`,
+          },
+          { def, ctx },
+          { reason: "outside_call_in_scope" },
+        ),
+      );
+    }
+    // The guard scope makes the shared `@/lib/db` throw too, not only ctx.db.
+    return commandScope.run({ capability: def.name }, () =>
+      runScoped(
+        registry,
+        def,
+        rawInput,
+        { ...ctx, db: noDb(ctx.db) },
+        dryRun,
+        pending,
+      ),
+    );
+  }
   if (open) {
     if (open.orgId !== ctx.principal.orgId) {
       throw new Error("capability called for another organisation");
@@ -407,21 +444,48 @@ function inTenantScope(
     open.line.tail = turn.catch(() => undefined);
     return turn;
   }
-  if (def.db === "none") {
-    return runScoped(
-      registry,
-      def,
-      rawInput,
-      { ...ctx, db: noDb(ctx.db) },
-      dryRun,
-      pending,
-    );
-  }
   return inOrg(
     { orgId: ctx.principal.orgId, userId: ctx.principal.userId },
     (db) => runScoped(registry, def, rawInput, { ...ctx, db }, dryRun, pending),
     { base: ctx.db, readOnly: def.effect === "read" },
   );
+}
+
+/**
+ * A nested command would escape the outer transaction, dry run and hooks; a
+ * capability with `prepare` must not hold a transaction during its outside call.
+ */
+function refuseNested(
+  def: Capability,
+  ctx: ExecutionContext,
+): CapabilityResult<unknown> | undefined {
+  const inside = commandScope.getStore() || currentTenant();
+  if (!inside || (def.effect === "read" && !def.prepare)) return undefined;
+  const message = `${def.name} cannot run inside another command.`;
+  return fail(
+    { code: "internal", message },
+    { def, ctx },
+    { reason: "nested_command" },
+  );
+}
+
+/** `def.prepare`, before any transaction; a failure is the call's result. */
+async function runPrepare(
+  registry: Registry,
+  def: Capability,
+  rawInput: unknown,
+  ctx: ExecutionContext,
+): Promise<{ prepared?: unknown } | { failed: CapabilityResult<unknown> }> {
+  if (!def.prepare) return {};
+  const parsed = def.input.safeParse(rawInput ?? {});
+  if (!parsed.success) {
+    return { failed: invalidInput(def, ctx, parsed.error) };
+  }
+  try {
+    return { prepared: await def.prepare(parsed.data) };
+  } catch (e) {
+    return { failed: errorResult(registry, e, def, ctx) };
+  }
 }
 
 /** After the commit: a failing `revalidate` is logged and never fails the call. */
@@ -437,6 +501,23 @@ function refreshScreens(def: Capability, pending: Pending) {
       capability: def.name,
     });
   }
+}
+
+/** A committed command runs its hooks and refreshes screens. */
+async function afterRun(
+  registry: Registry,
+  def: Capability,
+  ctx: ExecutionContext,
+  result: CapabilityResult<unknown>,
+  pending: Pending,
+): Promise<CapabilityResult<unknown>> {
+  if (!result.ok || def.effect === "read") return result;
+  const hookError = await runHooks(registry, def, ctx, pending.hooks);
+  // The command committed, so screens refresh even when a hook failed.
+  if (ctx.channel !== "job") refreshScreens(def, pending);
+  return hookError
+    ? fail(hookError, { def, ctx })
+    : { ok: true, data: result.data };
 }
 
 /** Builds `execute` over one registry; the app binds it to the real one. */
@@ -467,20 +548,8 @@ export function createExecutor(registry: Registry) {
         where,
       );
     }
-    // Commands compose through lib functions inside one handler: a nested
-    // command (also from an after-commit hook) would escape the outer
-    // transaction, dry run and hooks.
-    const inside = commandScope.getStore() || currentTenant();
-    if ((def.effect !== "read" || def.db === "none") && inside) {
-      return fail(
-        {
-          code: "internal",
-          message: `${def.name} cannot run inside another command.`,
-        },
-        where,
-        { reason: "nested_command" },
-      );
-    }
+    const nested = refuseNested(def, ctx);
+    if (nested) return nested;
     // A wrong definition must not expose R3 to an agent or MCP client.
     if (def.risk === "R3" && isOutside(ctx.channel)) return forbidden(where);
     // Permission before parsing, so a refused role learns nothing about input.
@@ -488,6 +557,9 @@ export function createExecutor(registry: Registry) {
 
     const dryRun = opts?.dryRun === true;
     const pending: Pending = { hooks: [] };
+    const prep = await runPrepare(registry, def, rawInput, ctx);
+    if ("failed" in prep) return prep.failed;
+    pending.prepared = prep.prepared;
     let result: CapabilityResult<unknown>;
     try {
       result = await inTenantScope(
@@ -504,11 +576,6 @@ export function createExecutor(registry: Registry) {
       }
       return errorResult(registry, e, def, ctx);
     }
-    if (!result.ok || def.effect === "read") return result;
-
-    const hookError = await runHooks(registry, def, ctx, pending.hooks);
-    // The command committed, so screens refresh even when a hook failed.
-    if (ctx.channel !== "job") refreshScreens(def, pending);
-    return hookError ? fail(hookError, where) : { ok: true, data: result.data };
+    return afterRun(registry, def, ctx, result, pending);
   };
 }

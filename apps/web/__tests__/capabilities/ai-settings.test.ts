@@ -6,6 +6,7 @@ vi.mock("@/lib/db", async () =>
 
 const seen = vi.hoisted(() => ({
   tenantOpen: undefined as boolean | undefined,
+  lookupTenantOpen: undefined as boolean | undefined,
 }));
 vi.mock("ai", async (importOriginal) => {
   const { currentTenant } = await import("@/lib/tenancy");
@@ -17,10 +18,16 @@ vi.mock("ai", async (importOriginal) => {
     }),
   };
 });
-vi.mock("@/lib/net-safety", () => ({
-  assertPublicAddress: vi.fn(async () => ({ address: "93.184.216.34" })),
-  UnsafeAddressError: class UnsafeAddressError extends Error {},
-}));
+vi.mock("@/lib/net-safety", async () => {
+  const { currentTenant } = await import("@/lib/tenancy");
+  return {
+    assertPublicAddress: vi.fn(async () => {
+      seen.lookupTenantOpen = currentTenant() !== undefined;
+      return { address: "93.184.216.34" };
+    }),
+    UnsafeAddressError: class UnsafeAddressError extends Error {},
+  };
+});
 vi.mock("@/lib/ai/encryption", () => ({
   encryptApiKey: (key: string) => ({
     encrypted: "cipher",
@@ -30,11 +37,11 @@ vi.mock("@/lib/ai/encryption", () => ({
   decryptApiKey: () => "decrypted-key",
 }));
 
-import { eq, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import type { Db } from "@opentab/db";
 import { aiSettings } from "@opentab/db/schema";
 import { createExecutor, registry } from "@/lib/capabilities";
-import { lockOrgWork } from "@/lib/tenancy";
+import { recordingDb } from "../helpers/recording-db";
 import { setSharedDb } from "../helpers/shared-db-mock";
 import { ORG, ctxFor, setupDb } from "../helpers/capability-fixtures";
 
@@ -100,15 +107,43 @@ describe("ai settings capabilities", () => {
     await execute("update_ai_settings", { apiKey: KEY }, ctxFor(db));
   });
 
-  it("takes the organisation's lock before it reads the row", async () => {
-    const held = await db.transaction(async (tx) => {
-      await lockOrgWork(tx as unknown as Db, "ai-settings", ORG);
-      const res = (await tx.execute(
-        sql`select count(*)::int as n from pg_locks where locktype = 'advisory'`,
-      )) as { rows: { n: number }[] };
-      return res.rows[0].n;
-    });
-    expect(held).toBeGreaterThan(0);
+  it("takes the organisation's lock before it reads the row, on every save", async () => {
+    for (const body of [
+      { enabled: true },
+      { apiKey: KEY },
+      { chatModel: "m-chat" },
+    ]) {
+      const { db: recording, calls } = recordingDb(db);
+      const r = await execute("update_ai_settings", body, ctxFor(recording));
+      expect(r.ok).toBe(true);
+      const lock = calls.indexOf("lock");
+      expect(lock).toBeGreaterThanOrEqual(0);
+      expect(calls.indexOf("select")).toBeGreaterThan(lock);
+    }
+  });
+
+  it("looks the endpoint up with no transaction open, and can be previewed", async () => {
+    seen.lookupTenantOpen = undefined;
+    const r = await execute(
+      "update_ai_settings",
+      { baseUrl: "https://llm.example.com/v1" },
+      ctxFor(db),
+    );
+    expect(r.ok).toBe(true);
+    expect(seen.lookupTenantOpen).toBe(false);
+    const planned = await execute(
+      "update_ai_settings",
+      { baseUrl: "https://other.example.com/v1" },
+      ctxFor(db),
+      { dryRun: true },
+    );
+    expect(planned.ok && planned.dryRun).toBe(true);
+    expect((await row()).baseUrl).toBe("https://llm.example.com/v1");
+  });
+
+  it("puts the key delete at tier R3, web only", () => {
+    const c = registry.get("delete_ai_api_key")!;
+    expect([c.risk, [...c.surfaces]]).toEqual(["R3", ["web"]]);
   });
 
   it("refuses unknown fields and keeps the key off the agent and mcp", async () => {

@@ -1,4 +1,3 @@
-import type { Capability } from "./core/define";
 import { defineRegistry } from "./core/registry";
 import { accountArea } from "./areas/account";
 import { expenseCategoryArea } from "./areas/expense-category";
@@ -8,29 +7,46 @@ import { connectedAppArea } from "./areas/connected-app";
 import { invoiceNumberingArea } from "./areas/invoice-numbering";
 import { mailboxArea } from "./areas/mailbox";
 import { organisationArea } from "./areas/organisation";
+import { contactArea } from "./areas/contact";
 import { productArea } from "./areas/product";
 import { userPreferencesArea } from "./areas/user-preferences";
+import { insightCapabilities, insightEntity } from "./areas/insights";
 
-/** Every entity and capability. Add each area to this list, one line per area. */
-const areas = [
-  productArea,
-  expenseCategoryArea,
-  invoiceNumberingArea,
-  userPreferencesArea,
-  accountArea,
-  organisationArea,
-  mailboxArea,
-  connectedAppArea,
-  aiSettingsArea,
-  aiThreadArea,
+/** Every entity and capability. Add each area here, one line per area. */
+const capabilities = [
+  ...insightCapabilities,
+  ...contactArea.capabilities,
+  ...productArea.capabilities,
+  ...expenseCategoryArea.capabilities,
+  ...invoiceNumberingArea.capabilities,
+  ...userPreferencesArea.capabilities,
+  ...accountArea.capabilities,
+  ...organisationArea.capabilities,
+  ...mailboxArea.capabilities,
+  ...connectedAppArea.capabilities,
+  ...aiSettingsArea.capabilities,
+  ...aiThreadArea.capabilities,
 ] as const;
 
 export const registry = defineRegistry(
-  areas.flatMap((a) => a.entities),
-  areas.flatMap((a): readonly Capability[] => a.capabilities),
+  [
+    insightEntity,
+    ...contactArea.entities,
+    ...productArea.entities,
+    ...expenseCategoryArea.entities,
+    ...invoiceNumberingArea.entities,
+    ...userPreferencesArea.entities,
+    ...accountArea.entities,
+    ...organisationArea.entities,
+    ...mailboxArea.entities,
+    ...connectedAppArea.entities,
+    ...aiSettingsArea.entities,
+    ...aiThreadArea.entities,
+  ],
+  [...capabilities],
 );
 
-type Registered = (typeof areas)[number]["capabilities"][number];
+type Registered = (typeof capabilities)[number];
 
 /** The name of every registered capability. */
 export type CapabilityName = Registered["name"];

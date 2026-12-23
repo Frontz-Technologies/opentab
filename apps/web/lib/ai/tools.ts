@@ -2,21 +2,20 @@ import type { SessionContext } from "@/lib/session";
 import { createCreateDraftInvoiceTool } from "@/lib/ai/tools/create-draft-invoice";
 import { createCreateDraftExpenseTool } from "@/lib/ai/tools/create-draft-expense";
 import { can } from "@/lib/permissions";
-import {
-  catalogueTools,
-  toAiSdkTools,
-  type ToolContext,
-} from "@/lib/tool-catalogue";
+import { toAiSdkTools, type ExecutionContext } from "@/lib/capabilities";
 
 type CreateToolsOptions = {
   role: SessionContext["role"];
 };
 
 /**
- * Chat tools: read-only catalogue, and draft tools for roles that may write. The catalogue comes last so nothing can shadow its names.
+ * Chat tools: read-only registry queries, and draft tools for roles that may write. The queries come last so nothing can shadow its names.
  */
-export function createTools(ctx: ToolContext, options: CreateToolsOptions) {
-  const orgId = ctx.orgId;
+export function createTools(
+  ctx: ExecutionContext,
+  options: CreateToolsOptions,
+) {
+  const orgId = ctx.principal.orgId;
   const drafts = {
     createDraftInvoice: createCreateDraftInvoiceTool(orgId),
     createDraftExpense: createCreateDraftExpenseTool(orgId),
@@ -25,6 +24,6 @@ export function createTools(ctx: ToolContext, options: CreateToolsOptions) {
 
   return {
     ...writeTools,
-    ...toAiSdkTools(catalogueTools, ctx),
+    ...toAiSdkTools(ctx),
   } as typeof drafts;
 }

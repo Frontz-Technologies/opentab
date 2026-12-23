@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { todayInZone } from "@/lib/tool-catalogue";
+import { todayInZone } from "@/lib/reports";
 import {
   defaultPeriod,
   isFuturePeriod,

@@ -43,7 +43,8 @@ const BASE_URL_CODES: Record<AiBaseUrlRejection, string> = {
 
 /**
  * The base URL the caller asks for, checked (this looks the host up, so it
- * runs before any lock): undefined keeps the stored one, null is the default.
+ * runs in `prepare`, before the transaction): undefined keeps the stored one,
+ * null is the default.
  */
 async function requestedBaseUrl(requested: string | null | undefined) {
   if (isBaseUrlDeploymentControlled() || requested === undefined) {
@@ -104,13 +105,12 @@ const updateAiSettings = defineCapability({
   risk: "R2",
   permission: "settings.manage",
   surfaces: ["web"],
-  // Checks the endpoint address (a DNS lookup) before it writes.
-  dryRun: false,
+  // The endpoint address check (a DNS lookup) runs before the transaction.
+  prepare: (next) => requestedBaseUrl(next.baseUrl),
   revalidate: () => ["/settings/integrations/ai"],
-  handler: async (ctx, next) => {
+  handler: async (ctx, next, url) => {
     const orgId = ctx.principal.orgId;
-    // The lookup and the encryption need no lock and no row.
-    const url = await requestedBaseUrl(next.baseUrl);
+    // The encryption needs no lock and no row.
     const entered = encryptedKey(next.apiKey);
     // One save at a time per organisation: the row is read, the key decision
     // made and the write done under this lock, also when there is no row yet.
@@ -157,7 +157,7 @@ const deleteApiKey = defineCapability({
   description: "Removes the stored API key. The other AI settings stay.",
   input: z.object({}).strict(),
   output: z.object({ deleted: z.boolean() }),
-  risk: "R2",
+  risk: "R3",
   permission: "settings.manage",
   surfaces: ["web"],
   revalidate: () => ["/settings/integrations/ai"],

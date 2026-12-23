@@ -13,19 +13,22 @@ import { eq } from "drizzle-orm";
 import { organisations, orgMemberships, users } from "@opentab/db/schema";
 import { db } from "../lib/db";
 import {
-  buildToolContext,
-  getCatalogueTool,
-  executeTool,
-  catalogueTools,
-  ToolError,
-} from "../lib/tool-catalogue";
+  buildContext,
+  execute,
+  registry,
+  type CapabilityName,
+} from "../lib/capabilities";
+import type { Principal } from "../lib/permissions";
 
 async function main() {
   const [, , toolName, slug, rawJson] = process.argv;
-  const tool = toolName ? getCatalogueTool(toolName) : undefined;
-  if (!tool || !slug) {
+  const tool = toolName ? registry.get(toolName) : undefined;
+  if (!tool || tool.effect !== "read" || !slug) {
     console.error(
-      `Usage: pnpm tsx scripts/run-tool.ts <tool> <org-slug> ['<json>']\nTools: ${catalogueTools.map((t) => t.name).join(", ")}`,
+      `Usage: pnpm tsx scripts/run-tool.ts <tool> <org-slug> ['<json>']\nTools: ${registry.capabilities
+        .filter((c) => c.effect === "read")
+        .map((c) => c.name)
+        .join(", ")}`,
     );
     process.exit(1);
   }
@@ -40,14 +43,8 @@ async function main() {
     process.exit(1);
   }
   const members = await db
-    .select({
-      userId: orgMemberships.userId,
-      role: orgMemberships.role,
-      timezone: users.timezone,
-      locale: users.locale,
-    })
+    .select({ userId: orgMemberships.userId, role: orgMemberships.role })
     .from(orgMemberships)
-    .innerJoin(users, eq(users.id, orgMemberships.userId))
     .where(eq(orgMemberships.orgId, org.id));
   const member = members.find((m) => m.role === "owner") ?? members[0];
   if (!member) {
@@ -55,22 +52,38 @@ async function main() {
     process.exit(1);
   }
 
-  const ctx = buildToolContext({
-    userId: member.userId,
-    locale: member.locale ?? "en",
-    orgId: org.id,
+  const [user] = await db
+    .select({ locale: users.locale, timezone: users.timezone })
+    .from(users)
+    .where(eq(users.id, member.userId))
+    .limit(1);
+  if (!user) {
+    console.error("Member has no user");
+    process.exit(1);
+  }
+  const ctx = buildContext({
+    principal: {
+      orgId: org.id,
+      userId: member.userId,
+      role: member.role as Principal["role"],
+    },
     countryCode: org.countryCode ?? null,
     baseCurrency: org.defaultCurrency,
-    role: member.role as "owner" | "admin" | "member" | "accountant",
-    timeZone: member.timezone,
+    locale: user.locale,
+    timeZone: user.timezone,
+    db,
   });
-  const out = await executeTool(tool, ctx, rawJson ? JSON.parse(rawJson) : {});
-  console.log(JSON.stringify(out, null, 2));
+  const result = await execute(
+    tool.name as CapabilityName,
+    rawJson ? JSON.parse(rawJson) : {},
+    ctx,
+  );
+  console.log(JSON.stringify(result.ok ? result.data : result.error, null, 2));
 }
 
 main()
   .then(() => process.exit(0))
   .catch((err) => {
-    console.error(err instanceof ToolError ? err.message : err);
+    console.error(err);
     process.exit(1);
   });

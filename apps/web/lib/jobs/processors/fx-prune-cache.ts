@@ -1,12 +1,10 @@
-import { db as defaultDb } from "@/lib/db";
-import type { Db } from "@opentab/db";
 import { runPruneCache } from "@/lib/fx";
 import type { JobPayload } from "../types";
 import { QUEUE } from "../types";
 
+/** The rate cache holds no tenant data: it runs on the app connection. */
 export async function processFxPruneCache(
   payload: JobPayload<typeof QUEUE.FX_PRUNE_CACHE>,
-  dbInstance: Db = defaultDb,
 ): Promise<void> {
-  await runPruneCache(payload.olderThanDays, dbInstance);
+  await runPruneCache(payload.olderThanDays);
 }

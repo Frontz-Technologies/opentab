@@ -1,11 +1,17 @@
 import { z } from "zod";
 
+export interface TaxTableSource {
+  url: string;
+  title: string;
+}
+
 export interface TaxTableEntry<T> {
   fromYear: number;
   /** Last year the entry applies to; null while it is the open-ended newest. */
   toYear: number | null;
   values: T;
-  source: { url: string; title: string };
+  /** Documents the figures come from; at least one. */
+  sources: TaxTableSource[];
   /** ISO date a person last checked the source link; not owner confirmation of the values. */
   reviewedOn: string;
 }
@@ -48,11 +54,13 @@ const httpsUrl = z
     message: "must be an https URL",
   });
 
+const sourceSchema = z.object({ url: httpsUrl, title: z.string().min(1) });
+
 const entrySchema = z.object({
   fromYear: z.number().int(),
   toYear: z.number().int().nullable(),
   values: z.unknown(),
-  source: z.object({ url: httpsUrl, title: z.string().min(1) }),
+  sources: z.array(sourceSchema).min(1),
   reviewedOn: isoDate,
 });
 
@@ -81,8 +89,8 @@ function assertHistoryKept(
       const same =
         kept &&
         was &&
-        JSON.stringify([kept.values, kept.source]) ===
-          JSON.stringify([was.values, was.source]);
+        JSON.stringify([kept.values, kept.sources]) ===
+          JSON.stringify([was.values, was.sources]);
       if (!same) {
         throw new Error(`${table.id}: year ${year} must not change`);
       }

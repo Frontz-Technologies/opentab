@@ -1,4 +1,6 @@
 import { RuleTester } from "eslint";
+import fs from "node:fs";
+import { describe, expect, it } from "vitest";
 import { createRequire } from "node:module";
 import path from "node:path";
 
@@ -15,6 +17,19 @@ const ruleTester = new RuleTester({
 
 ruleTester.run("no-shared-db-import", rule, {
   valid: [
+    ...[
+      ["lib/jobs/outbox.ts", `import { system } from "@/lib/tenancy/system";`],
+      [
+        "lib/jobs/backup/combined.ts",
+        `import { withBackupSnapshot } from "@/lib/tenancy/backup";`,
+      ],
+      [
+        "lib/jobs/processors/backup.ts",
+        `import { backupDatabaseUrl } from "@/lib/tenancy/backup";`,
+      ],
+      ["__tests__/x.test.ts", `import { system } from "@/lib/tenancy/system";`],
+      ["lib/tenancy/system.ts", `import { systemDb } from "./system-pool";`],
+    ].map(([file, code]) => ({ code, filename: at(file) })),
     {
       code: `export { db } from "@/lib/db"; import("@/lib/db");`,
       filename: at(listed[0]),
@@ -42,6 +57,49 @@ ruleTester.run("no-shared-db-import", rule, {
   ],
   invalid: [
     ...[
+      `import { system } from "@/lib/tenancy";`,
+      `import { system } from "@/lib/tenancy/system";`,
+      `import { systemDb } from "@/lib/tenancy/system-pool";`,
+    ].map((code) => ({
+      code,
+      filename: at("lib/new-module/index.ts"),
+      errors: [{ messageId: "systemLookups" as const }],
+    })),
+    // Only the job code may use the system role.
+    ...[
+      "worker.ts",
+      "app/share/page.tsx",
+      "lib/accountant-package/share-public.ts",
+    ].map((file) => ({
+      code: `import { system } from "@/lib/tenancy/system";`,
+      filename: at(file),
+      errors: [{ messageId: "systemLookups" as const }],
+    })),
+    ...[
+      `const m = import("@/lib/tenancy/system");`,
+      `export * from "@/lib/tenancy/system";`,
+    ].map((code) => ({
+      code,
+      filename: at("lib/new-module/index.ts"),
+      errors: [{ messageId: "systemLookups" as const }],
+    })),
+    // Only the backup code may use the backup lookup.
+    ...[
+      "lib/jobs/outbox.ts",
+      "worker.ts",
+      "lib/jobs/processors/fx-prune-cache.ts",
+    ].map((file) => ({
+      code: `import { withBackupSnapshot } from "@/lib/tenancy/backup";`,
+      filename: at(file),
+      errors: [{ messageId: "backupLookups" as const }],
+    })),
+    // A legacy shared-db file gets no system access.
+    {
+      code: `import { system } from "@/lib/tenancy";`,
+      filename: at(listed[0]),
+      errors: [{ messageId: "systemLookups" as const }],
+    },
+    ...[
       `import { db } from "@/lib/db";`,
       `import { db } from "../db";`,
       `export { db } from "@/lib/db";`,
@@ -62,4 +120,11 @@ ruleTester.run("no-shared-db-import", rule, {
       errors: [{ messageId: "sharedDb" as const }],
     },
   ],
+});
+
+describe("tenancy barrel", () => {
+  it("does not export the system role", () => {
+    const text = fs.readFileSync(at("lib/tenancy/index.ts"), "utf8");
+    expect(text).not.toMatch(/system/);
+  });
 });

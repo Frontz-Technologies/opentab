@@ -15,18 +15,14 @@ import {
   ORG_B,
   type TestDb,
 } from "./helpers/tool-catalogue-db";
+import { setSharedDb } from "./helpers/shared-db-mock";
 import { seedExpense, sourceRecord } from "./helpers/documents-fixtures";
 
 // Tools that use the documents module read the global db, so it is replaced
 // by the PGlite database the other tools get through their context.
-const { dbHolder } = vi.hoisted(() => ({
-  dbHolder: { current: null as unknown },
-}));
-vi.mock("@/lib/db", () => ({
-  get db() {
-    return dbHolder.current;
-  },
-}));
+vi.mock("@/lib/db", async () =>
+  (await import("./helpers/shared-db-mock")).sharedDbModule(),
+);
 
 // Ingesting a record locks, converts currency and queues jobs; none of that
 // is under test, so the lock, rates and queue are stubbed.
@@ -40,7 +36,8 @@ vi.mock("@/lib/fx", () => ({
 vi.mock("@/lib/jobs/queues", () => ({ enqueue: vi.fn() }));
 
 import { ingestSourceRecord } from "@/lib/documents";
-import { catalogueTools, executeTool } from "@/lib/tool-catalogue";
+import { catalogueTools, runCatalogueTool } from "./helpers/tool-catalogue-db";
+import type { z } from "zod";
 
 const ORG_EMPTY = "44444444-4444-4444-8444-444444444444";
 const SYNCED_AT = "2026-07-14T12:00:00.000Z";
@@ -170,7 +167,7 @@ describe("tool catalogue contract", () => {
 
   beforeAll(async () => {
     ({ db, teardown } = await setupToolDb());
-    dbHolder.current = db;
+    setSharedDb(db);
     await db
       .insert(organisations)
       .values({ id: ORG_EMPTY, name: "Empty", slug: "empty" });
@@ -190,17 +187,14 @@ describe("tool catalogue contract", () => {
   });
 
   it.each(catalogueTools.map((t) => [t.name, t] as const))(
-    "%s has a description, schemas, and read-only hints",
+    "%s has a description, schemas, and read-only effect",
     (name, tool) => {
       expect(tool.title.length).toBeGreaterThan(0);
       expect(tool.description.length).toBeGreaterThanOrEqual(40);
-      expect(tool.inputSchema.safeParse({}).success).toBe(true);
-      expect(Object.keys(tool.outputSchema.shape)).toContain("meta");
-      expect(tool.annotations).toEqual({
-        readOnlyHint: true,
-        openWorldHint: false,
-        idempotentHint: true,
-      });
+      expect(tool.input.safeParse({}).success).toBe(true);
+      expect(Object.keys((tool.output as z.ZodObject).shape)).toContain("meta");
+      expect(tool.effect).toBe("read");
+      expect(tool.risk).toBe("R0");
     },
   );
 
@@ -209,8 +203,12 @@ describe("tool catalogue contract", () => {
     async (name, tool) => {
       const before = await countRows();
       for (const org of [ORG_EMPTY, ORG_A, ORG_B]) {
-        const out = (await executeTool(tool, ctxFor(db, org), {})) as Out;
-        expect(tool.outputSchema.safeParse(out).success).toBe(true);
+        const out = (await runCatalogueTool(
+          tool.name,
+          ctxFor(db, org),
+          {},
+        )) as Out;
+        expect(tool.output.safeParse(out).success).toBe(true);
         // A collection source (such as "invoices") stands for many rows, so
         // only row-level sources can be compared with the count.
         const rowSources = out.meta.sources.filter(
@@ -226,10 +224,18 @@ describe("tool catalogue contract", () => {
   it.each(catalogueTools.map((t) => [t.name, t] as const))(
     "%s never returns another organisation's rows",
     async (name, tool) => {
-      const outA = (await executeTool(tool, ctxFor(db, ORG_A), {})) as Out;
-      const outB = (await executeTool(tool, ctxFor(db, ORG_B), {})) as Out;
-      const outEmpty = (await executeTool(
-        tool,
+      const outA = (await runCatalogueTool(
+        tool.name,
+        ctxFor(db, ORG_A),
+        {},
+      )) as Out;
+      const outB = (await runCatalogueTool(
+        tool.name,
+        ctxFor(db, ORG_B),
+        {},
+      )) as Out;
+      const outEmpty = (await runCatalogueTool(
+        tool.name,
         ctxFor(db, ORG_EMPTY),
         {},
       )) as Out;
@@ -276,9 +282,17 @@ describe("tool catalogue contract", () => {
   it.each(catalogueTools.map((t) => [t.name, t] as const))(
     "%s reports the last sync, or says why there is none",
     async (name, tool) => {
-      const synced = (await executeTool(tool, ctxFor(db, ORG_A), {})) as Out;
+      const synced = (await runCatalogueTool(
+        tool.name,
+        ctxFor(db, ORG_A),
+        {},
+      )) as Out;
       expect(synced.meta.lastSynced).toBe(SYNCED_AT);
-      const empty = (await executeTool(tool, ctxFor(db, ORG_EMPTY), {})) as Out;
+      const empty = (await runCatalogueTool(
+        tool.name,
+        ctxFor(db, ORG_EMPTY),
+        {},
+      )) as Out;
       expect(empty.meta.lastSynced).toBeNull();
       if (NO_SYNC_DATA.has(name)) return;
       const codes = empty.meta.caveats.map((c: Out) => c.code);

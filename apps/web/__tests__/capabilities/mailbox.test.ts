@@ -6,7 +6,21 @@ vi.mock("@/lib/db", async () =>
 
 const seen = vi.hoisted(() => ({
   tenantOpen: undefined as boolean | undefined,
+  lookupTenantOpen: undefined as boolean | undefined,
+  unsafe: false,
 }));
+vi.mock("@/lib/net-safety", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/net-safety")>();
+  const { currentTenant } = await import("@/lib/tenancy");
+  return {
+    ...real,
+    assertPublicAddress: vi.fn(async () => {
+      seen.lookupTenantOpen = currentTenant() !== undefined;
+      if (seen.unsafe) throw new real.UnsafeAddressError("private");
+      return { address: "93.184.216.34" };
+    }),
+  };
+});
 vi.mock("@/lib/mailbox", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/mailbox")>();
   const { currentTenant } = await import("@/lib/tenancy");
@@ -20,6 +34,7 @@ vi.mock("@/lib/mailbox", async (importOriginal) => {
 });
 
 import { eq } from "drizzle-orm";
+import type { Risk, Surface } from "@/lib/capabilities";
 import type { Db } from "@opentab/db";
 import { mailboxAccounts } from "@opentab/db/schema";
 import { createExecutor, registry } from "@/lib/capabilities";
@@ -107,6 +122,84 @@ describe("mailbox capabilities", () => {
     );
     expect(r.ok).toBe(true);
     expect(seen.tenantOpen).toBe(false);
+  });
+
+  it("looks the host up with no transaction open, and refuses a private one", async () => {
+    seen.lookupTenantOpen = undefined;
+    const ok = await execute("save_mailbox", form, ctxFor(db));
+    expect(ok.ok).toBe(true);
+    expect(seen.lookupTenantOpen).toBe(false);
+    seen.unsafe = true;
+    const refused = await execute(
+      "save_mailbox",
+      { ...form, host: "mail.private.test", password: "other-secret-1" },
+      ctxFor(db),
+    );
+    seen.unsafe = false;
+    expect(refused.ok).toBe(false);
+    const [row] = await db
+      .select()
+      .from(mailboxAccounts)
+      .where(eq(mailboxAccounts.orgId, ORG));
+    expect(row.host).toBe(form.host);
+  });
+
+  it("takes the organisation's lock before it reads the mailbox, on every save", async () => {
+    const calls: string[] = [];
+    const record = <T extends object>(tx: T): T =>
+      new Proxy(tx, {
+        get(target, prop) {
+          const value = Reflect.get(target, prop, target) as unknown;
+          if (typeof value !== "function") return value;
+          return (...args: unknown[]) => {
+            const text = String(prop);
+            if (text === "execute") {
+              calls.push(
+                JSON.stringify(args[0]).includes("pg_advisory_xact_lock")
+                  ? "lock"
+                  : "execute",
+              );
+            } else calls.push(text);
+            return (value as (...a: unknown[]) => unknown).apply(target, args);
+          };
+        },
+      });
+    const recording = new Proxy(db, {
+      get(target, prop) {
+        if (prop === "transaction") {
+          return (cb: (tx: Db) => Promise<unknown>, cfg: unknown) =>
+            target.transaction(
+              (tx) => cb(record(tx) as unknown as Db),
+              cfg as never,
+            );
+        }
+        return Reflect.get(target, prop, target) as unknown;
+      },
+    });
+    for (const password of [PASSWORD, ""]) {
+      calls.length = 0;
+      const r = await execute(
+        "save_mailbox",
+        { ...form, password },
+        ctxFor(recording),
+      );
+      expect(r.ok).toBe(true);
+      const lock = calls.indexOf("lock");
+      expect(lock).toBeGreaterThanOrEqual(0);
+      expect(calls.indexOf("select")).toBeGreaterThan(lock);
+    }
+  });
+
+  it("sets the risk tier and surfaces of every mailbox capability", async () => {
+    const { registry } = await import("@/lib/capabilities");
+    const tier = (name: string) => {
+      const c = registry.get(name)!;
+      return [c.risk, [...c.surfaces]] as [Risk, Surface[]];
+    };
+    expect(tier("set_mailbox_enabled")).toEqual(["R2", ["web", "agent"]]);
+    expect(tier("delete_mailbox")).toEqual(["R3", ["web"]]);
+    expect(tier("read_mailbox_now")[0]).toBe("R1");
+    expect(tier("reread_mailbox_folder")[0]).toBe("R1");
   });
 
   it("refuses a member for every mailbox capability", async () => {

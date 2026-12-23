@@ -38,17 +38,16 @@ const unpaid: PinnedWidget = {
   timeZone: "UTC",
 };
 
-function show(widgets: PinnedWidget[]) {
+function show(widgets: PinnedWidget[], chatEnabled = true) {
   render(
     <NextIntlClientProvider locale="en" messages={en}>
-      <PinnedWidgets widgets={widgets} />
+      <PinnedWidgets widgets={widgets} chatEnabled={chatEnabled} />
     </NextIntlClientProvider>,
   );
 }
 
 describe("PinnedWidgets", () => {
   beforeEach(() => {
-    vi.stubEnv("NEXT_PUBLIC_FEATURE_AI_CHAT", "on");
     act(() => useAiChatStore.setState({ isOpen: false, draft: null }));
   });
   afterEach(() => {
@@ -78,5 +77,10 @@ describe("PinnedWidgets", () => {
     const s = useAiChatStore.getState();
     expect(s.isOpen).toBe(true);
     expect(s.draft?.text).toBe(en.dashboard.widgets.unpaid.question);
+  });
+
+  it("shows no Ask about this button when chat is off", () => {
+    show([revenue, unpaid], false);
+    expect(screen.queryByRole("button", { name: /Ask about this/ })).toBeNull();
   });
 });
