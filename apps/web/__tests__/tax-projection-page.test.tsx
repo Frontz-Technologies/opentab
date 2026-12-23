@@ -23,12 +23,12 @@ vi.mock("@/app/(app)/reports/reports-tabs", () => ({
   ReportsTabs: () => null,
 }));
 
-vi.mock("@/lib/tool-catalogue", () => ({
-  getToolContext: vi.fn(async () => ({
+vi.mock("@/lib/capabilities", () => ({
+  contextForWeb: vi.fn(async () => ({
     now: () => new Date(`${h.today}T12:00:00Z`),
     org: { timeZone: "Europe/Athens" },
   })),
-  todayInZone: (now: Date) => now.toISOString().slice(0, 10),
+  todayFor: (ctx: { now: () => Date }) => ctx.now().toISOString().slice(0, 10),
 }));
 
 import TaxProjectionPage from "@/app/(app)/reports/tax-projection/page";

@@ -126,6 +126,7 @@
   "lib/documents/stage.ts",
   "lib/documents/staged.ts",
   "lib/documents/suggest.ts",
+  "lib/documents/vat-stated.ts",
   "lib/expenses/category-seed.ts",
   "lib/expenses/draft-expenses.ts",
   "lib/expenses/expense-files.ts",
@@ -160,7 +161,5 @@
   "lib/reports/vat.ts",
   "lib/security/assert-same-org.ts",
   "lib/session.ts",
-  "lib/tool-catalogue/context-user.ts",
-  "lib/tool-catalogue/context.ts",
   "scripts/run-tool.ts"
 ]

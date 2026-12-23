@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { authorize, FORBIDDEN, authorizeSession } from "@/lib/permissions";
-import { todayForSession } from "@/lib/tool-catalogue";
+import { contextForWeb, todayFor } from "@/lib/capabilities";
 import {
   quotes,
   quoteItems,
@@ -412,7 +412,7 @@ export async function convertToInvoice(id: string) {
       orgId: session.org.id,
       contactId: quote.contactId,
       invoiceNumber: null,
-      issueDate: await todayForSession(session),
+      issueDate: todayFor(await contextForWeb()),
       currencyCode: quote.currencyCode,
       exchangeRate: quote.exchangeRate,
       usesInclusiveTax: quote.usesInclusiveTax,
