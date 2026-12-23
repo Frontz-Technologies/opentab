@@ -1,0 +1,16 @@
+# Test-only additions to the production docker-compose.yml, used by
+# scripts/backup-qa/stack.sh: a local S3 server in place of real buckets, and a
+# stand-in for Gotenberg (no PDF is made in this test, so the image is not pulled).
+services:
+  objects:
+    image: motoserver/moto:5.1.15
+    environment:
+      S3_IGNORE_SUBDOMAIN_BUCKETNAME: "true"
+  gotenberg:
+    image: alpine:3
+    pull_policy: missing
+    command: ["sleep", "infinity"]
+  worker:
+    depends_on:
+      objects:
+        condition: service_started
