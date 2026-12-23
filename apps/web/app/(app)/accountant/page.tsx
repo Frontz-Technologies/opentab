@@ -5,7 +5,8 @@ import { SyncStatusNotice } from "@/components/sync-status-notice";
 import { getMailboxAccountView } from "@/lib/mailbox";
 import { getScorecard } from "@/lib/documents";
 import { getSession } from "@/lib/session";
-import { getToolContext, todayInZone } from "@/lib/tool-catalogue";
+import { getToolContext } from "@/lib/tool-catalogue";
+import { todayInZone } from "@/lib/reports";
 import { mailboxErrorKey } from "../settings/integrations/mailbox/error-message";
 import {
   defaultPeriod,
@@ -36,7 +37,7 @@ export default async function AccountantPage({
   // The user's own date (saved zone, else the country default), so the month
   // turns at their midnight, not UTC's.
   const ctx = await getToolContext(session);
-  const today = todayInZone(ctx.now(), ctx.timeZone);
+  const today = todayInZone(ctx.now(), ctx.org.timeZone);
   const requested = (await searchParams).period;
   const period =
     typeof requested === "string" &&

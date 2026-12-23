@@ -34,8 +34,11 @@ const h = vi.hoisted(() => ({
   flush: vi.fn(),
 }));
 
+const ORG = "3f1c2d4e-5a6b-4c7d-8e9f-0a1b2c3d4e5f";
+
 vi.mock("dotenv", () => ({ config: vi.fn() }));
 vi.mock("bullmq", () => ({
+  UnrecoverableError: class UnrecoverableError extends Error {},
   Worker: vi.fn().mockImplementation(function (
     this: Record<string, unknown>,
     name: string,
@@ -156,8 +159,8 @@ describe("worker wiring for the myDATA sync", () => {
     const w = h.workers.find((x) => x.name === "mydata-sync");
     expect(w).toBeDefined();
     expect(w!.opts).toMatchObject({ lockDuration: 60_000 });
-    await w!.handler({ data: { orgId: "o", trigger: "schedule" } });
-    expect(h.process).toHaveBeenCalledWith({ orgId: "o", trigger: "schedule" });
+    await w!.handler({ data: { orgId: ORG, trigger: "schedule" } });
+    expect(h.process).toHaveBeenCalledWith({ orgId: ORG, trigger: "schedule" });
   });
 
   it("limits the queue to one active job and reconciles schedulers at boot", async () => {
@@ -225,8 +228,8 @@ describe("worker wiring for the mailbox jobs", () => {
     await boot();
     const poll = h.workers.find((x) => x.name === "mailbox-poll")!;
     expect(poll.opts).toMatchObject({ concurrency: 3 });
-    await poll.handler({ data: { orgId: "o" } });
-    expect(h.poll).toHaveBeenCalledWith({ orgId: "o" });
+    await poll.handler({ data: { orgId: ORG } });
+    expect(h.poll).toHaveBeenCalledWith({ orgId: ORG });
     const read = h.workers.find((x) => x.name === "process-source-record")!;
     expect(read.opts).toMatchObject({
       concurrency: 2,
@@ -237,7 +240,7 @@ describe("worker wiring for the mailbox jobs", () => {
   it("marks only the last try of a read job as final", async () => {
     await boot();
     const read = h.workers.find((x) => x.name === "process-source-record")!;
-    const data = { orgId: "o", inboundDocumentId: "i" };
+    const data = { orgId: ORG, inboundDocumentId: "i" };
     await read.handler({ data, attemptsMade: 0, opts: { attempts: 3 } });
     await read.handler({ data, attemptsMade: 2, opts: { attempts: 3 } });
     expect(h.read.mock.calls.map((c) => c[1])).toEqual([

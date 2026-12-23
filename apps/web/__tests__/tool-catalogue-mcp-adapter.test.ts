@@ -8,7 +8,9 @@ import {
   type ToolContext,
 } from "@/lib/tool-catalogue";
 
-const ctx = { orgId: "org", userId: "user" } as unknown as ToolContext;
+const ctx = {
+  principal: { orgId: "org", userId: "user" },
+} as unknown as ToolContext;
 
 function fakeServer() {
   const registered = new Map<

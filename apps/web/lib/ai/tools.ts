@@ -16,7 +16,7 @@ type CreateToolsOptions = {
  * Chat tools: read-only catalogue, and draft tools for roles that may write. The catalogue comes last so nothing can shadow its names.
  */
 export function createTools(ctx: ToolContext, options: CreateToolsOptions) {
-  const orgId = ctx.orgId;
+  const orgId = ctx.principal.orgId;
   const drafts = {
     createDraftInvoice: createCreateDraftInvoiceTool(orgId),
     createDraftExpense: createCreateDraftExpenseTool(orgId),

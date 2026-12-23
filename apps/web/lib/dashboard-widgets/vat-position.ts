@@ -21,7 +21,7 @@ export function getVatPositionOnce(
   ctx: ToolContext,
   which: Which,
 ): Promise<unknown> {
-  const holder = holderFor(ctx.orgId, which);
+  const holder = holderFor(ctx.principal.orgId, which);
   holder.run ??= (async () => {
     const tool = getCatalogueTool("get_vat_position");
     if (!tool) throw new Error("unknown tool get_vat_position");

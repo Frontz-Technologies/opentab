@@ -6,7 +6,7 @@ import {
   getRevenueByPeriod,
 } from "@/lib/reports";
 import { metaSchema, buildMeta } from "../meta";
-import { monthsBetween } from "../period";
+import { monthsBetween } from "@/lib/reports";
 import { defineCatalogueTool } from "../types";
 import {
   periodFor,
@@ -54,15 +54,15 @@ export const getRevenueSummary = defineCatalogueTool({
   handler: async (ctx, input) => {
     const p = periodFor(ctx, input);
     const [cur, prev, buckets] = await Promise.all([
-      getRevenue(ctx.orgId, utcDate(p.start), utcDate(p.end), ctx.db),
+      getRevenue(ctx.principal.orgId, utcDate(p.start), utcDate(p.end), ctx.db),
       getRevenue(
-        ctx.orgId,
+        ctx.principal.orgId,
         utcDate(p.compare.start),
         utcDate(p.compare.end),
         ctx.db,
       ),
       getRevenueByPeriod(
-        ctx.orgId,
+        ctx.principal.orgId,
         utcDate(p.start),
         utcDate(p.end),
         "month",
@@ -76,7 +76,7 @@ export const getRevenueSummary = defineCatalogueTool({
     const previous = roundMoney(prev.total);
     return {
       period: { preset: p.preset, start: p.start, end: p.end },
-      currency: ctx.baseCurrency,
+      currency: ctx.org.baseCurrency,
       total,
       invoiceCount: cur.count,
       comparison: {
