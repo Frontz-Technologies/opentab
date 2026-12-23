@@ -66,7 +66,11 @@ describe("applyAccess: rights", () => {
     await run(
       "grant execute on function resolve_share_package(text) to public",
     );
-    await grantAccess(db);
+    const warnings: string[] = [];
+    await grantAccess(db, (m) => warnings.push(m));
+    expect(warnings.join()).toMatch(
+      /removed PUBLIC EXECUTE on public\.resolve_share_package[\s\S]*GRANT EXECUTE ON ROUTINE/,
+    );
     const r = await rows(
       "select has_function_privilege('opentab_system', 'public.resolve_share_package(text)', 'EXECUTE') as sys, has_function_privilege('opentab_app', 'public.resolve_share_package(text)', 'EXECUTE') as app",
     );
@@ -206,16 +210,35 @@ describe("applyAccess: owner without superuser", () => {
     await pglite.close();
   });
 
-  it("stops with a GRANT for the owner when a table belongs to another role", async () => {
-    const { pglite, d } = await ownerDb(
-      "nosuperuser createrole",
-      "set role other_owner; create table theirs (id int); reset role",
-    );
-    expect(await stopMessage(d)).toMatch(
-      /Run as other_owner: GRANT SELECT ON TABLE public\.theirs TO "opentab_app"/,
-    );
-    await pglite.close();
-  });
+  it.each([
+    ["roles missing", ""],
+    [
+      "roles present",
+      "create role opentab_app nologin; create role opentab_system nologin bypassrls;",
+    ],
+  ])(
+    "only warns about another tool's table and plain function in public, %s",
+    async (_n, roles) => {
+      const { pglite, d } = await ownerDb(
+        "nosuperuser createrole",
+        `${roles} set role other_owner; create table theirs (id int); create function plain() returns int language sql as 'select 1'; reset role`,
+      );
+      const warnings: string[] = [];
+      await grantAccess(d as never, (m) => warnings.push(m));
+      const all = warnings.join("\n");
+      expect(all).toMatch(
+        roles
+          ? /Run as other_owner: GRANT SELECT ON TABLE public\.theirs TO "opentab_app"/
+          : /is missing/,
+      );
+      expect(all).not.toMatch(/plain/);
+      const r = await pglite.query(
+        "select has_function_privilege('public', 'plain()', 'EXECUTE') as ok",
+      );
+      expect(r.rows).toEqual([{ ok: true }]);
+      await pglite.close();
+    },
+  );
 
   it("throws, with the SQL, when a wrong membership cannot be removed", async () => {
     const { pglite, d } = await ownerDb(
@@ -459,7 +482,11 @@ describe("applyAccess: scope and printed SQL", () => {
     await run(
       "grant execute on function resolve_share_package(text) to public",
     );
-    await grantAccess(db);
+    const warnings: string[] = [];
+    await grantAccess(db, (m) => warnings.push(m));
+    expect(warnings.join()).toMatch(
+      /removed PUBLIC SELECT on public\.contact[\s\S]*GRANT SELECT ON TABLE public\.contact TO <login>/,
+    );
     const r = await rows(
       `select 'table' as k, a.privilege_type as p from pg_class c, aclexplode(c.relacl) a where c.oid = 'public.contact'::regclass and a.grantee = 0
        union all select 'schema', a.privilege_type from pg_namespace n, aclexplode(n.nspacl) a where n.nspname = 'public' and a.grantee = 0
@@ -550,10 +577,6 @@ describe("applyAccess: scope and printed SQL", () => {
       `create role opentab_app nologin; set role other_owner; create table theirs (id int); grant select on theirs to opentab_app with grant option; reset role`,
     ],
     [
-      "a missing right on a foreign table",
-      "set role other_owner; create table theirs (id int); reset role",
-    ],
-    [
       "default privileges",
       "create role opentab_app nologin; alter default privileges for role other_owner in schema public grant select on tables to opentab_app",
     ],
@@ -566,9 +589,10 @@ describe("applyAccess: scope and printed SQL", () => {
 
   it("the printed SQL fixes a table owned by opentab_app", async () => {
     await run("alter table contact owner to opentab_app");
+    await run("alter table drizzle.__drizzle_migrations owner to opentab_app");
     const err = await grantAccess(db, () => {}).catch((e: Error) => e);
     expect((err as Error).message).toMatch(
-      /Run as a superuser: ALTER TABLE public\.contact OWNER TO/,
+      /Run as a superuser: REASSIGN OWNED BY "opentab_app" TO/,
     );
     await run(
       (err as Error).message.match(/^Run as a superuser: (.+)\.$/m)![1],

@@ -110,25 +110,26 @@ const ours = (cls, alias) =>
 const ACL_QUERY = `
   SELECT s.kind, s.obj, s.col, o.rolname AS owner, current_user AS me,
          CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE ge.rolname END AS grantee, gr.rolname AS grantor,
-         a.privilege_type AS priv, a.is_grantable AS grantable
+         a.privilege_type AS priv, a.is_grantable AS grantable, s.secdef,
+         pg_has_role(current_user, s.owner, 'USAGE') AS can
   FROM (
     SELECT CASE WHEN c.relkind = 'S' THEN 'SEQUENCE' ELSE 'TABLE' END AS kind, format('%I.%I', n.nspname, c.relname) AS obj,
-           '' AS col, c.relowner AS owner,
+           '' AS col, c.relowner AS owner, false AS secdef,
            coalesce(c.relacl, acldefault((CASE WHEN c.relkind = 'S' THEN 's' ELSE 'r' END)::"char", c.relowner)) AS acl
     FROM ${inRelations} WHERE ${ours("pg_class", "c")} AND c.relkind IN ('r', 'p', 'v', 'm', 'S')
     UNION ALL
-    SELECT 'COLUMN', format('%I.%I', n.nspname, c.relname), a.attname::text, c.relowner, a.attacl
+    SELECT 'COLUMN', format('%I.%I', n.nspname, c.relname), a.attname::text, c.relowner, false, a.attacl
     FROM ${inRelations} JOIN pg_attribute a ON a.attrelid = c.oid
     WHERE ${ours("pg_class", "c")} AND c.relkind IN ('r', 'p', 'v', 'm') AND a.attnum > 0 AND NOT a.attisdropped
     UNION ALL
-    SELECT 'ROUTINE', format('%I.%I(%s)', n.nspname, p.proname, pg_get_function_identity_arguments(p.oid)), '', p.proowner,
+    SELECT 'ROUTINE', format('%I.%I(%s)', n.nspname, p.proname, pg_get_function_identity_arguments(p.oid)), '', p.proowner, p.prosecdef,
            coalesce(p.proacl, acldefault('f', p.proowner))
     FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE ${ours("pg_proc", "p")} AND p.prokind <> 'a'
     UNION ALL
-    SELECT 'SCHEMA', quote_ident(n.nspname), '', n.nspowner, coalesce(n.nspacl, acldefault('n', n.nspowner))
+    SELECT 'SCHEMA', quote_ident(n.nspname), '', n.nspowner, false, coalesce(n.nspacl, acldefault('n', n.nspowner))
     FROM pg_namespace n WHERE n.nspname IN (${list(SCHEMAS)})
     UNION ALL
-    SELECT 'DATABASE', quote_ident(datname), '', datdba, coalesce(datacl, acldefault('d', datdba))
+    SELECT 'DATABASE', quote_ident(datname), '', datdba, false, coalesce(datacl, acldefault('d', datdba))
     FROM pg_database WHERE datname = current_database()
   ) s
   JOIN pg_roles o ON o.oid = s.owner
@@ -363,6 +364,8 @@ export async function applyAccess(run, { warn }) {
       (r) =>
         r.priv &&
         r.grantee !== r.owner &&
+        // A plain function keeps PostgreSQL's default PUBLIC EXECUTE; a SECURITY DEFINER one does not.
+        !(r.kind === "ROUTINE" && r.grantee === "PUBLIC" && !r.secdef) &&
         (!allowed.has(key(r)) || r.grantable),
     );
   const revokeSql = (r) =>
@@ -375,6 +378,7 @@ export async function applyAccess(run, { warn }) {
 
   // 5. Repair: remove what is not wanted (ours and PUBLIC), then grant what is, one statement
   // per kind, role, privilege and column.
+  const publicBefore = wide(rows).filter((r) => r.grantee === "PUBLIC");
   for (const r of wide(rows)) await attempt(asGrantor(r));
   for (const g of Map.groupBy(
     wantedList,
@@ -401,7 +405,18 @@ export async function applyAccess(run, { warn }) {
     problem(
       `${r.owner} owns ${r.obj}`,
       "a superuser",
-      `ALTER ${KW[r.kind]} ${r.obj} OWNER TO ${q(r.me)}`,
+      // One statement per role: a sequence linked to a table cannot be moved on its own.
+      `REASSIGN OWNED BY ${q(r.owner)} TO ${q(r.me)}`,
+    );
+  }
+  // PUBLIC rights we removed: say so, with what an operator gives their own reporting login instead.
+  const stillWide = new Set(wide(rows).map((r) => `${key(r)}|${r.grantor}`));
+  for (const r of publicBefore.filter(
+    (x) => !stillWide.has(`${key(x)}|${x.grantor}`),
+  )) {
+    const on = `${r.obj}${r.col ? `.${r.col}` : ""}`;
+    warn(
+      `removed PUBLIC ${r.priv} on ${on}. To let a reporting login read it, run as its owner: ${grantSql({ ...r, grantee: "<login>" }, [r.obj]).replace('"<login>"', "<login>")}. See ${DOCS}.`,
     );
   }
   const who = (role) =>
@@ -415,9 +430,7 @@ export async function applyAccess(run, { warn }) {
     );
   }
   const have = new Set(rows.filter((r) => r.priv).map(key));
-  const ownerOf = new Map(
-    objects.map((o) => [`${o.kind}|${o.obj}|${o.col}`, o.owner]),
-  );
+  const info = new Map(objects.map((o) => [`${o.kind}|${o.obj}|${o.col}`, o]));
   for (const e of wantedList) {
     // PUBLIC's USAGE on schema public counts.
     if (
@@ -426,11 +439,14 @@ export async function applyAccess(run, { warn }) {
     )
       continue;
     const on = `${e.obj}${e.col ? `.${e.col}` : ""}`;
-    problem(
-      `${e.grantee} lacks ${e.priv} on ${on}`,
-      who(ownerOf.get(`${e.kind}|${e.obj}|${e.col}`)),
-      grantSql(e, [e.obj]),
-    );
+    const o = info.get(`${e.kind}|${e.obj}|${e.col}`);
+    const fact = `${e.grantee} lacks ${e.priv} on ${on}`;
+    // An object of a role this user cannot act for is another tool's: the owner decides.
+    if (o.can) problem(fact, who(o.owner), grantSql(e, [e.obj]));
+    else
+      warn(
+        `${fact}; it belongs to ${o.owner}.\n${steps([[o.owner, [grantSql(e, [e.obj])]]])}`,
+      );
   }
   if (facts.size > 0) {
     const all = new Map([["a user with CREATEROLE", created], ...todo]);

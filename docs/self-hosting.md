@@ -139,6 +139,10 @@ schema, an extension's schema or objects, and a superuser who hands out rights o
 looked at, changed or warned about. `CONNECT` and `TEMPORARY` on the database and `USAGE` on schema
 `public` may come from PUBLIC; `CREATE` may not.
 
+`db-sync` removes PUBLIC rights in these two schemas (for example `SELECT` on a table) and logs one
+line for each, with the `GRANT` to give your own reporting login instead. A plain function keeps
+PostgreSQL's default `EXECUTE` for PUBLIC; only `SECURITY DEFINER` functions lose it.
+
 New tables get their rights at the next `db-sync`, so migrations contain no `GRANT`.
 
 ### Managed database whose owner is not a superuser
@@ -162,9 +166,11 @@ SQL to run (`Run as <user>: <SQL>`). That user runs the SQL, then `db-sync` runs
 - a role of ours or PUBLIC holds a right that is not listed, on a table, column, sequence, function,
   schema or the database. A right granted by a third role is removed by that role, so the SQL starts
   with `SET ROLE` for it and ends with `RESET ROLE`;
-- a listed right is missing and this user may not grant it (the table belongs to another role): the
-  owner runs the `GRANT`;
-- one of our roles owns an object: the SQL moves it to the user that runs `db-sync`;
+- a listed right is missing on an object whose owner this user can act for, and it could not grant it
+  (a table that belongs to another role this user cannot act for only gives a warning with the
+  owner's `GRANT`);
+- one of our roles owns an object: `REASSIGN OWNED BY` moves everything it owns to the user that runs
+  `db-sync`;
 - default privileges of another role name one of our roles.
 
 If `db-sync` had to create a role in the same run, the SQL starts with that `CREATE ROLE`, because
