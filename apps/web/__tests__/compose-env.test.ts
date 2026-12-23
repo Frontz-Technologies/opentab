@@ -17,6 +17,69 @@ function service(file: string, name: string): string {
   return rest.slice(0, end === -1 ? undefined : end).join("\n");
 }
 
+// Settings the app reads that production Compose deliberately does not forward.
+// A stale entry (now forwarded, or gone from turbo.json) fails too.
+const NOT_FORWARDED: Record<string, string> = {
+  NEXT_MANUAL_SIG_HANDLE: "development only: stops Next.js taking over signals",
+  NEXT_DIST_DIR: "build and e2e only: moves the Next.js output folder",
+  NEXT_PUBLIC_APP_URL:
+    "build time; the app falls back to APP_URL, which is forwarded",
+  NEXT_PUBLIC_DEMO_SAMPLE_DATA_ENABLED: "build time, development and e2e only",
+  DEMO_SAMPLE_DATA_ENABLED: "development and e2e only: the try-the-demo card",
+  MYDATA_SANDBOX_WRITE:
+    "development only: writes sandbox myDATA rows to the database",
+  OPENTAB_E2E_MOCK_MODEL:
+    "test only: turbo-env.test.ts keeps it out of Compose",
+  OPENROUTER_MODEL: "deprecated: read only to warn that it is no longer used",
+  UPLOADS_DIR: "local disk storage; production Compose requires an S3 bucket",
+  S3_PUBLIC_ENDPOINT:
+    "development only: browser-facing address of the local MinIO",
+  BACKUP_SET: "backup runner: docker/docker-compose.backup.yml",
+  BACKUP_RESTORE_DATABASE_URL: "backup runner: restore drill",
+  BACKUP_RESTORE_UPLOADS_DIR: "backup runner: restore drill",
+  BACKUP_RESTORE_S3_BUCKET: "backup runner: restore drill",
+  BACKUP_AGE_IDENTITY_FILE: "backup runner: restore drill",
+  RESTIC_REPOSITORY: "backup runner: docker/docker-compose.backup.yml",
+  RESTIC_PASSWORD_FILE: "backup runner: docker/docker-compose.backup.yml",
+};
+
+describe("production Compose forwards every setting", () => {
+  // Which of the two services reads a variable is not checked: "web or worker".
+  const forwarded = new Set(
+    ["web", "worker"].flatMap((name) =>
+      [
+        ...service("docker-compose.yml", name).matchAll(
+          /^ {6}([A-Z][A-Z0-9_]*):/gm,
+        ),
+      ].map((m) => m[1]),
+    ),
+  );
+  const turbo = JSON.parse(read("turbo.json")) as {
+    globalPassThroughEnv: string[];
+  };
+
+  it("has each turbo.json variable in web or worker, or on the exempt list", () => {
+    const missing = turbo.globalPassThroughEnv.filter(
+      (name) => !forwarded.has(name) && !(name in NOT_FORWARDED),
+    );
+    expect(
+      missing,
+      `Not forwarded by docker-compose.yml: ${missing.join(", ")}. Add "NAME: \${NAME:-}" to the environment of the service that reads it (plus docker/.env.sample), or add NAME with a reason to NOT_FORWARDED.`,
+    ).toEqual([]);
+  });
+
+  it("keeps no stale entry on the exempt list", () => {
+    const stale = Object.keys(NOT_FORWARDED).filter(
+      (name) =>
+        forwarded.has(name) || !turbo.globalPassThroughEnv.includes(name),
+    );
+    expect(
+      stale,
+      `Remove from NOT_FORWARDED (forwarded now, or not in turbo.json): ${stale.join(", ")}`,
+    ).toEqual([]);
+  });
+});
+
 describe("worker environment", () => {
   it("passes the extraction flag and model to the compose worker, as to the web service", () => {
     for (const name of ["web", "worker"]) {

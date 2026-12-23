@@ -23,7 +23,6 @@ const STRICT_LIB_MODULES = [
   "fx",
   "net-safety",
   "ai-threads",
-  "tool-catalogue",
   "documents",
   "accountant-package",
   "mailbox",
@@ -241,7 +240,7 @@ const eslintConfig = [
                 "../reports/*",
               ],
               message:
-                "Dashboard widgets read tool-catalogue results; do not import report queries.",
+                "Dashboard widgets read capability results; do not import report queries.",
             },
           ],
         },

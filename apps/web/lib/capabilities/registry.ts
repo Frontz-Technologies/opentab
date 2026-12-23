@@ -1,11 +1,28 @@
 import { defineRegistry } from "./core/registry";
+import { productArea } from "./areas/product";
 import { insightCapabilities, insightEntity } from "./areas/insights";
 
 /** Every entity and capability. Add each area here, one line per area. */
+const capabilities = [
+  ...insightCapabilities,
+  ...productArea.capabilities,
+] as const;
+
 export const registry = defineRegistry(
-  [insightEntity],
-  [...insightCapabilities],
+  [insightEntity, ...productArea.entities],
+  [...capabilities],
 );
+
+type Registered = (typeof capabilities)[number];
+
+/** The name of every registered capability. */
+export type CapabilityName = Registered["name"];
+
+/** What a registered capability returns on success. */
+export type CapabilityOutput<N extends CapabilityName> = Exclude<
+  Extract<Registered, { name: N }>["outputType"],
+  undefined
+>;
 
 export function getCapability(name: string) {
   return registry.get(name);

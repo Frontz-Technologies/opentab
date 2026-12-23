@@ -12,7 +12,7 @@ import {
   MAX_PARTS_PER_MESSAGE,
 } from "@/lib/mailbox";
 import { getSession } from "@/lib/session";
-import { getToolContext } from "@/lib/tool-catalogue";
+import { contextForWeb } from "@/lib/capabilities";
 import { getMailboxAiState } from "./ai-state";
 import { MailboxControls } from "./mailbox-controls";
 import { MailboxForm, type PresetOption } from "./mailbox-form";
@@ -40,7 +40,7 @@ export default async function MailboxSettingsPage() {
       : Promise.resolve({ waiting: 0, needsAttention: 0 }),
     view ? listNotInvoiceSources(orgId, 20) : Promise.resolve([]),
     // The user's own time zone, like the dashboard and the reports use.
-    getToolContext(session),
+    contextForWeb(),
   ]);
 
   // Only fields the form needs: no password, no counts.
