@@ -82,11 +82,11 @@ async function runQuery(
   }
 }
 
-/** The availability check, the input check and the handler, on `ctx.db`. */
+/** The availability check and the handler, on `ctx.db`; the input is parsed. */
 async function runScoped(
   registry: Registry,
   def: Capability,
-  rawInput: unknown,
+  input: unknown,
   ctx: ExecutionContext,
   dryRun: boolean,
   pending: Pending,
@@ -101,14 +101,12 @@ async function runScoped(
       where,
     );
   }
-  const parsed = def.input.safeParse(rawInput ?? {});
-  if (!parsed.success) return invalidInput(def, ctx, parsed.error);
   if (def.effect === "read") {
-    return runQuery(registry, def, parsed.data, ctx, pending.prepared);
+    return runQuery(registry, def, input, ctx, pending.prepared);
   }
-  const result = await runCommand(def, parsed.data, ctx, dryRun, pending);
+  const result = await runCommand(def, input, ctx, dryRun, pending);
   if (result.ok) {
-    pending.committed = { input: parsed.data, output: result.data };
+    pending.committed = { input, output: result.data };
   }
   return result;
 }
@@ -170,7 +168,7 @@ async function inSavepoint(
 function inTenantScope(
   registry: Registry,
   def: Capability,
-  rawInput: unknown,
+  input: unknown,
   ctx: ExecutionContext,
   dryRun: boolean,
   pending: Pending,
@@ -195,7 +193,7 @@ function inTenantScope(
       runScoped(
         registry,
         def,
-        rawInput,
+        input,
         { ...ctx, db: noDb(ctx.db) },
         dryRun,
         pending,
@@ -220,7 +218,7 @@ function inTenantScope(
     }
     const nest = () =>
       inSavepoint(open, def.name, (db) =>
-        runScoped(registry, def, rawInput, { ...ctx, db }, dryRun, pending),
+        runScoped(registry, def, input, { ...ctx, db }, dryRun, pending),
       );
     // One nested query at a time per level: Promise.all cannot interleave
     // savepoints. A query started inside a nested query gets its own line.
@@ -235,7 +233,7 @@ function inTenantScope(
   }
   return inOrg(
     { orgId: ctx.principal.orgId, userId: ctx.principal.userId },
-    (db) => runScoped(registry, def, rawInput, { ...ctx, db }, dryRun, pending),
+    (db) => runScoped(registry, def, input, { ...ctx, db }, dryRun, pending),
     { base: ctx.db, readOnly: def.effect === "read" },
   );
 }
@@ -293,21 +291,18 @@ export function createExecutor(registry: Registry) {
     // Permission before parsing, so a refused role learns nothing about input.
     if (!can(ctx.principal.role, def.permission)) return forbidden(where);
 
+    const parsed = def.input.safeParse(rawInput ?? {});
+    if (!parsed.success) return invalidInput(def, ctx, parsed.error);
+    const input = parsed.data;
+
     const dryRun = opts?.dryRun === true;
     const pending: Pending = { hooks: [] };
-    const prep = await runPrepare(registry, def, rawInput, ctx, dryRun);
+    const prep = await runPrepare(registry, def, input, ctx, dryRun);
     if ("failed" in prep) return prep.failed;
     pending.prepared = prep.prepared;
     let result: CapabilityResult<unknown>;
     try {
-      result = await inTenantScope(
-        registry,
-        def,
-        rawInput,
-        ctx,
-        dryRun,
-        pending,
-      );
+      result = await inTenantScope(registry, def, input, ctx, dryRun, pending);
     } catch (e) {
       if (pending.planned && e instanceof TransactionRollbackError) {
         return { ok: true, data: pending.planned.value, dryRun: true };

@@ -12,13 +12,7 @@ import {
 } from "./errors";
 import type { Registry } from "./registry";
 import { scopeFor } from "./scope";
-import {
-  errorResult,
-  cleanNextActions,
-  fail,
-  invalidInput,
-  invalidOutput,
-} from "./failure";
+import { errorResult, cleanNextActions, fail, invalidOutput } from "./failure";
 
 const log = createLogger("capabilities");
 
@@ -109,7 +103,7 @@ export async function runHooks(
 export async function runPrepare(
   registry: Registry,
   def: Capability,
-  rawInput: unknown,
+  input: unknown,
   ctx: ExecutionContext,
   dryRun: boolean,
 ): Promise<{ prepared?: unknown } | { failed: CapabilityResult<unknown> }> {
@@ -128,11 +122,7 @@ export async function runPrepare(
       const message = `${def.name} cannot be previewed.`;
       return { failed: fail({ code: "dry_run_unsupported", message }, where) };
     }
-    const parsed = def.input.safeParse(rawInput ?? {});
-    if (!parsed.success) {
-      return { failed: invalidInput(def, ctx, parsed.error) };
-    }
-    return { prepared: await def.prepare(parsed.data, ctx.principal.orgId) };
+    return { prepared: await def.prepare(input, ctx.principal.orgId) };
   } catch (e) {
     return { failed: errorResult(registry, e, def, ctx) };
   }

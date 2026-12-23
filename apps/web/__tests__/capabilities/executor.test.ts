@@ -364,4 +364,61 @@ describe("order of checks", () => {
     expect(nested).toMatchObject({ ok: false, error: { code: "internal" } });
     expect(result).toEqual({ ok: true, data: { id: "x" } });
   });
+
+  it("parses the input once, also for a command with prepare", async () => {
+    let parses = 0;
+    const counted = z.object({ name: z.string() }).refine(() => ++parses > 0);
+    const execute = executorFor(
+      createContactDef({
+        input: counted,
+        isAvailable: () => true,
+        prepare: async () => ({}),
+      }),
+    );
+    const result = await execute("create_contact", { name: "A" }, ctxFor(db));
+    expect(result.ok).toBe(true);
+    expect(parses).toBe(1);
+  });
+
+  it.each([
+    ["without prepare", {}],
+    ["with prepare", { prepare: async () => ({}) }],
+  ])(
+    "opens no transaction and checks no availability for bad input %s",
+    async (_label, extra) => {
+      const isAvailable = vi.fn(() => true);
+      const transaction = vi.spyOn(db, "transaction");
+      const execute = executorFor(createContactDef({ isAvailable, ...extra }));
+      const result = await execute("create_contact", {}, ctxFor(db));
+      expect(result).toMatchObject({
+        ok: false,
+        error: { code: "invalid_input" },
+      });
+      expect(isAvailable).not.toHaveBeenCalled();
+      expect(transaction).not.toHaveBeenCalled();
+      transaction.mockRestore();
+    },
+  );
+
+  it("gives invalid_input for bad input on a switched-off capability", async () => {
+    const execute = executorFor(createContactDef({ isAvailable: () => false }));
+    const result = await execute("create_contact", {}, ctxFor(db));
+    expect(result).toMatchObject({
+      ok: false,
+      error: { code: "invalid_input" },
+    });
+  });
+
+  it("refuses the permission before it parses the input", async () => {
+    let parses = 0;
+    const counted = z.object({ name: z.string() }).refine(() => ++parses > 0);
+    const execute = executorFor(createContactDef({ input: counted }));
+    const result = await execute(
+      "create_contact",
+      {},
+      ctxFor(db, { role: "accountant" }),
+    );
+    expect(result).toMatchObject({ ok: false, error: { code: "forbidden" } });
+    expect(parses).toBe(0);
+  });
 });
