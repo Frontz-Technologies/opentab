@@ -484,10 +484,11 @@ describe("meteredModel", () => {
     });
 
     it("estimates a generate call without usage from the prompt and the answer", async () => {
-      const model = mockModel(
-        "m1",
-        vi.fn(async () => ({ ...answer(), usage: none() })),
-      );
+      const model = new MockLanguageModelV4({
+        provider: "test",
+        modelId: "m1",
+        doGenerate: async () => ({ ...answer(), usage: none() }),
+      });
       await generateText({
         model: meteredModel(model, meta(), { base: db }),
         prompt: "Hello",
