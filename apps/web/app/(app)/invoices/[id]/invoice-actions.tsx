@@ -86,6 +86,19 @@ function IssueCreditNoteButton({
   );
 }
 
+type ActionResult = {
+  success: boolean;
+  error?: string;
+  staysAtMydata?: boolean;
+};
+
+// Cancelling a confirmed invoice goes to the tax authority only when sending is
+// on; when it is off the invoice stays valid there.
+function cancelConfirmKey(confirmed: boolean, sending: boolean) {
+  if (!confirmed) return "cancelConfirm";
+  return sending ? "cancelConfirmTax" : "cancelConfirmStaysAtMydata";
+}
+
 interface InvoiceActionsProps {
   invoice: Invoice;
   mydataStatus?: number | null;
@@ -109,19 +122,8 @@ export function InvoiceActions({
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
-  // Cancelling a confirmed invoice goes to the tax authority only when sending is
-  // on; when it is off the invoice stays valid there.
-  const cancelConfirmKey =
-    confirmedAtMydata && !sendsToTaxAuthority
-      ? "cancelConfirmStaysAtMydata"
-      : confirmedAtMydata
-        ? "cancelConfirmTax"
-        : "cancelConfirm";
-
   function handleAction(
-    action: (
-      id: string,
-    ) => Promise<{ success: boolean; error?: string; staysAtMydata?: boolean }>,
+    action: (id: string) => Promise<ActionResult>,
     confirmMessage: string,
     redirectTo?: string,
   ) {
@@ -229,7 +231,12 @@ export function InvoiceActions({
           <Button
             variant="outline"
             size="sm"
-            onClick={() => handleAction(cancelInvoice, t(cancelConfirmKey))}
+            onClick={() =>
+              handleAction(
+                cancelInvoice,
+                t(cancelConfirmKey(confirmedAtMydata, sendsToTaxAuthority)),
+              )
+            }
             disabled={isPending}
           >
             {t("cancel")}
