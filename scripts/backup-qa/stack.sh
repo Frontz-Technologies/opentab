@@ -94,7 +94,7 @@ select 'fn '||p.oid::regprocedure::text||' '||coalesce(p.proacl::text, '-') from
 union all
 select 'nsp '||nspname||' '||coalesce(nspacl::text, '-') from pg_namespace where nspname in ('public', 'drizzle')
 union all
-select 'defacl '||pg_get_userbyid(defaclrole)||' '||defaclobjtype||' '||defaclacl::text from pg_default_acl
+select 'defacl '||pg_get_userbyid(defaclrole)||' '||defaclobjtype::text||' '||defaclacl::text from pg_default_acl
 ) x(l) order by 1;
 SQL
 }
