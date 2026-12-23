@@ -22,13 +22,15 @@ const companyFields = z.object({
 /**
  * Company details with no tax meaning, and no currency or fiscal year (those
  * are web only). A patch: a field left out keeps its value; "" clears the text
- * fields. A call that names none of these fields is refused, so a call with
- * only tax or unknown fields never reports success with nothing changed.
+ * fields. The input is strict: any other field (tax, currency, unknown) is
+ * refused and named in the issue, never dropped with ok:true. A call with no
+ * field is refused too.
  */
-export const updateCompanySettingsSchema = companyFields.refine(
-  (v) => Object.values(v).some((x) => x !== undefined),
-  { error: NO_COMPANY_FIELDS_MESSAGE },
-);
+export const updateCompanySettingsSchema = companyFields
+  .strict()
+  .refine((v) => Object.values(v).some((x) => x !== undefined), {
+    error: NO_COMPANY_FIELDS_MESSAGE,
+  });
 
 /**
  * The whole organisation form: the company details, the base currency and

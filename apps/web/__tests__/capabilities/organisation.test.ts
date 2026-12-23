@@ -197,7 +197,7 @@ describe("update_company_settings", () => {
     expect((await row(ORG)).phone).toBeNull();
   });
 
-  it("cannot change tax fields, also from the agent and mcp", async () => {
+  it("refuses tax, currency and fiscal year fields on every channel and changes nothing", async () => {
     await tax(
       form({
         defaultCurrency: "USD",
@@ -217,19 +217,24 @@ describe("update_company_settings", () => {
     for (const channel of ["web", "agent", "mcp"] as const) {
       const r = await execute(
         "update_company_settings",
-        form({
+        {
+          name: "Renamed",
           defaultCurrency: "EUR",
           fiscalYearStart: "1",
           vatStatus: "no",
-          vatPeriod: "monthly",
-          entityType: "ike",
           taxId: "987654321",
-          taxAuthority: "B",
-          country: "ES",
-        }),
+        },
         ctxFor(db, { channel }),
       );
-      expect(r.ok).toBe(true);
+      expect(r).toMatchObject({ ok: false, error: { code: "invalid_input" } });
+      const text = !r.ok && JSON.stringify(r.error.issues);
+      for (const key of [
+        "defaultCurrency",
+        "fiscalYearStart",
+        "vatStatus",
+        "taxId",
+      ])
+        expect(text).toContain(key);
     }
     expect(await row(ORG)).toEqual(before);
   });
