@@ -186,6 +186,65 @@ describe.skipIf(!enabled)("access.mjs on PostgreSQL", () => {
     });
   });
 
+  describe("migration lock", () => {
+    const LOCK_DB = `access_pg_lock_${id}`;
+    const IDLE_DB = `access_pg_idle_${id}`;
+    const stderrTo = (out: string[]) =>
+      ({ write: (s: string) => out.push(s) > 0 }) as never;
+    const lockCount = async () => {
+      const [{ n }] = await admin`
+        select count(*)::int as n from pg_locks
+        where locktype = 'advisory' and objid = 924000
+          and database = (select oid from pg_database where datname = ${LOCK_DB})`;
+      return n as number;
+    };
+    beforeAll(async () => {
+      await admin.unsafe(`create database ${LOCK_DB}`);
+      await admin.unsafe(`create database ${IDLE_DB}`);
+    });
+    afterAll(async () => {
+      await admin.unsafe(`drop database if exists ${LOCK_DB} with (force)`);
+      await admin.unsafe(`drop database if exists ${IDLE_DB} with (force)`);
+    });
+
+    it("exits 1 with a message while another db-sync holds the lock, and is free after a kill", async () => {
+      const holder = connect(url(LOCK_DB));
+      const conn = await holder.reserve();
+      await conn.unsafe("begin");
+      await conn.unsafe("select pg_advisory_xact_lock(924000)");
+      const out: string[] = [];
+      expect(
+        await runMigrations(url(LOCK_DB), {
+          stderr: stderrTo(out),
+          lockWaitMs: 500,
+        }),
+      ).toBe(1);
+      expect(out.join("")).toContain("another db-sync is running");
+      expect(await lockCount()).toBe(1);
+      await admin.unsafe(
+        `select pg_terminate_backend(pid) from pg_locks where locktype = 'advisory' and objid = 924000 and granted`,
+      );
+      await holder.end({ timeout: 1 }).catch(() => {});
+      out.length = 0;
+      expect(await runMigrations(url(LOCK_DB), { stderr: stderrTo(out) })).toBe(
+        0,
+      );
+      expect(out).toEqual([]);
+      expect(await lockCount()).toBe(0);
+    });
+
+    it("keeps the lock holder alive through the run when the server has an idle-in-transaction timeout", async () => {
+      await admin.unsafe(
+        `alter database ${IDLE_DB} set idle_in_transaction_session_timeout = '200ms'`,
+      );
+      const out: string[] = [];
+      expect(await runMigrations(url(IDLE_DB), { stderr: stderrTo(out) })).toBe(
+        0,
+      );
+      expect(out).toEqual([]);
+    });
+  });
+
   it("lets two db-syncs run at once on an empty database", async () => {
     await admin.unsafe(`create database ${RACE_DB}`);
     const out: string[] = [];
