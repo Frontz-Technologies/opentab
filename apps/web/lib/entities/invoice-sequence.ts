@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { invoiceSequences } from "@opentab/db/schema";
+import { numberInput } from "./number-input";
 
 export { invoiceSequences };
 export type { InvoiceSequence, NewInvoiceSequence } from "@opentab/db/schema";
@@ -31,7 +32,7 @@ export const numberingPatternSchema = z
 /** A patch: a field left out keeps its value; "" or null clears the pattern. */
 export const updateInvoiceNumberingSchema = z.object({
   prefix: z.string().min(1).max(20).optional(),
-  digitCount: z.coerce.number().int().min(3).max(10).optional(),
+  digitCount: numberInput({ min: 3, max: 10, int: true }).optional(),
   includeYear: z
     .union([z.boolean(), z.enum(["true", "false"])])
     .transform((v) => v === true || v === "true")

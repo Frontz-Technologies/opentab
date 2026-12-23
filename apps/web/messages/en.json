@@ -31,7 +31,10 @@
       "invalidState": "This action is not possible in the current state.",
       "unavailable": "This is not available right now.",
       "externalFailed": "An outside service did not answer. Try again shortly.",
-      "generic": "Something went wrong. Try again."
+      "generic": "Something went wrong. Try again.",
+      "numberInvalid": "Enter a number.",
+      "numberNotWhole": "Enter a whole number.",
+      "numberOutOfRange": "Enter a number within the allowed range."
     }
   },
   "nav": {

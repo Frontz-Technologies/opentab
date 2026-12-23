@@ -34,9 +34,9 @@ vi.mock("@/lib/session", () => ({
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
-import { toggleCategory } from "@/app/(app)/expenses/categories/actions";
+import { setCategoryActive } from "@/app/(app)/expenses/categories/actions";
 
-describe("toggleCategory — cross-org isolation", () => {
+describe("setCategoryActive — cross-org isolation", () => {
   let teardown: () => Promise<void>;
   let orgAId: string;
   let orgBId: string;
@@ -116,7 +116,7 @@ describe("toggleCategory — cross-org isolation", () => {
   it("does not toggle Org B's category when called from Org A", async () => {
     getSessionMock.mockResolvedValue(ownerSession(orgAId));
 
-    const result = await toggleCategory(orgBCategoryId);
+    const result = await setCategoryActive(orgBCategoryId, false);
 
     // Org A doesn't own that id, so the action should refuse.
     expect(result.ok).toBe(false);
@@ -132,7 +132,7 @@ describe("toggleCategory — cross-org isolation", () => {
   it("does toggle Org B's category when called from Org B (sanity check)", async () => {
     getSessionMock.mockResolvedValue(ownerSession(orgBId));
 
-    const result = await toggleCategory(orgBCategoryId);
+    const result = await setCategoryActive(orgBCategoryId, false);
 
     expect(result.ok).toBe(true);
 

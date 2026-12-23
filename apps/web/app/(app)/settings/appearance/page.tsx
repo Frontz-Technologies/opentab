@@ -12,7 +12,11 @@ export default async function AppearanceSettingsPage() {
   const t = await getTranslations("settingsAppearance");
   const tNav = await getTranslations("nav");
   const result = await getUserPreferences();
-  const prefs = result.ok ? result.data : null;
+  // Only `data: null` (no row yet) means defaults. A failed read must not show
+  // defaults: saving them would overwrite the user's real preferences.
+  if (!result.ok)
+    throw new Error(`Could not read preferences: ${result.error.code}`);
+  const prefs = result.data;
 
   return (
     <>

@@ -8,6 +8,13 @@ const KEYS: Partial<Record<CapabilityErrorDto["code"], string>> = {
   external_failed: "capabilityErrors.externalFailed",
 };
 
+/** Issue messages that are codes, not text: the form shows the translation. */
+const ISSUE_KEYS: Record<string, string> = {
+  number_invalid: "capabilityErrors.numberInvalid",
+  number_not_whole: "capabilityErrors.numberNotWhole",
+  number_out_of_range: "capabilityErrors.numberOutOfRange",
+};
+
 /**
  * The text for a failed capability result. `t` translates keys of the `common`
  * namespace. A refused role gets `common.noPermission`; field errors show the
@@ -19,7 +26,11 @@ export function capabilityErrorMessage(
 ): string {
   if (error.code === "forbidden") return t("noPermission");
   if (error.code === "invalid_input" && error.issues?.length) {
-    return error.issues.map((i) => i.message).join(", ");
+    return error.issues
+      .map((i) =>
+        ISSUE_KEYS[i.message] ? t(ISSUE_KEYS[i.message]) : i.message,
+      )
+      .join(", ");
   }
   return t(KEYS[error.code] ?? "capabilityErrors.generic");
 }
