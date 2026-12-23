@@ -123,20 +123,21 @@ docker compose up -d worker
 ## Database roles
 
 The `db-sync` container (the one-shot `pnpm db:migrate` run) applies the migrations first, then runs
-`packages/db/scripts/access.mjs` at every start. That script creates the roles `opentab_app` (web and
-worker, row-level security applies) and `opentab_system` (cross-org sweeps, `BYPASSRLS`) when missing,
-resets their flags (`NOSUPERUSER`, and `BYPASSRLS` only for `opentab_system`), sets their table, column,
-sequence and function rights, removes memberships they must not have (both are members of nothing, for
-example not of each other or of `pg_read_all_data`) and drops default privileges that name them.
+`packages/db/scripts/access.mjs` at every start. It needs PostgreSQL 16 or newer and stops with a
+message on an older server. The script creates the roles `opentab_app` (web and worker, row-level
+security applies) and `opentab_system` (cross-org sweeps, `BYPASSRLS`) when missing, resets their flags
+(`NOSUPERUSER`, `NOCREATEROLE`, `NOCREATEDB`, `NOREPLICATION`, and `BYPASSRLS` only for
+`opentab_system`), grants the rights listed in the script, removes the rights it does not list (from
+the two roles and from PUBLIC), removes memberships they must not have (both are members of nothing,
+for example not of each other or of `pg_read_all_data`) and drops default privileges that name them.
 Logins that are members of `opentab_app` or `opentab_system`, such as the optional worker login, are
 left alone. Never make one login a member of both roles.
 
-After setting the rights, `db-sync` asks PostgreSQL what both roles can do (PUBLIC, ownership and grant
-options included) and stops when one holds more than listed, or owns an object. This needs
-PostgreSQL 15 or newer, where PUBLIC cannot create objects in schema `public`. `CONNECT` and
-`TEMPORARY` on the database are allowed; `CREATE` is not. The check guards against drift and mistakes
-in the application's own schemas. It does not look for a superuser who hands out rights on system
-catalogs on purpose, because whoever can do that already owns the database.
+Scope: the two schemas `public` and `drizzle` and the database itself, and drift or mistakes there
+(a restored database, a hand-run `GRANT`, a table owned by the wrong role). Another application's
+schema, an extension's schema or objects, and a superuser who hands out rights on purpose are not
+looked at, changed or warned about. `CONNECT` and `TEMPORARY` on the database and `USAGE` on schema
+`public` may come from PUBLIC; `CREATE` may not.
 
 New tables get their rights at the next `db-sync`, so migrations contain no `GRANT`.
 
@@ -151,13 +152,23 @@ CREATE ROLE opentab_system NOLOGIN NOSUPERUSER BYPASSRLS;
 CREATE ROLE opentab_app NOLOGIN NOSUPERUSER NOBYPASSRLS;
 ```
 
-A table owned by another role is listed in a warning with `ALTER TABLE ... OWNER TO <user that runs
-db-sync>`, for a superuser to run.
-
 ### When db-sync exits 1
 
-It exits 1 when a wrong membership cannot be removed. The message gives the `REVOKE` statement. A
-superuser runs it, then `db-sync` runs again.
+`db-sync` first repairs what its user may repair, then compares the database with the list once more.
+It exits 1 when something is left, and prints one line per problem and, for each user who can fix it, the
+SQL to run (`Run as <user>: <SQL>`). That user runs the SQL, then `db-sync` runs again. The cases:
+
+- a role of ours is a member of another role, or has the wrong flags (for example a superuser);
+- a role of ours or PUBLIC holds a right that is not listed, on a table, column, sequence, function,
+  schema or the database. A right granted by a third role is removed by that role, so the SQL starts
+  with `SET ROLE` for it and ends with `RESET ROLE`;
+- a listed right is missing and this user may not grant it (the table belongs to another role): the
+  owner runs the `GRANT`;
+- one of our roles owns an object: the SQL moves it to the user that runs `db-sync`;
+- default privileges of another role name one of our roles.
+
+If `db-sync` had to create a role in the same run, the SQL starts with that `CREATE ROLE`, because
+the failed run is rolled back.
 
 ## HTTPS access
 
