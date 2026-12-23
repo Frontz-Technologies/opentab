@@ -45,3 +45,5 @@ export { hashInput } from "./core/input-hash";
 export { defineRegistry } from "./core/registry";
 export type { Registry } from "./core/registry";
 export { registry, getCapability } from "./registry";
+export { toAiSdkTools } from "./adapters/ai-sdk";
+export { registerCapabilityTools } from "./adapters/mcp";
