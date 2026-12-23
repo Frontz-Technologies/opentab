@@ -91,6 +91,8 @@ interface InvoiceActionsProps {
   mydataStatus?: number | null;
   /** Sending also sends the invoice to the tax authority. */
   sendsToTaxAuthority?: boolean;
+  /** The tax system holds a confirmed copy, so cancelling here does not cancel it there. */
+  confirmedAtMydata?: boolean;
   /** The credit notes already cover the whole invoice: nothing left to credit. */
   fullyCredited?: boolean;
 }
@@ -99,6 +101,7 @@ export function InvoiceActions({
   invoice,
   mydataStatus,
   sendsToTaxAuthority = false,
+  confirmedAtMydata = false,
   fullyCredited = false,
 }: InvoiceActionsProps) {
   const t = useTranslations("invoices");
@@ -106,8 +109,19 @@ export function InvoiceActions({
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
+  // Cancelling a confirmed invoice goes to the tax authority only when sending is
+  // on; when it is off the invoice stays valid there.
+  const cancelConfirmKey =
+    confirmedAtMydata && !sendsToTaxAuthority
+      ? "cancelConfirmStaysAtMydata"
+      : confirmedAtMydata
+        ? "cancelConfirmTax"
+        : "cancelConfirm";
+
   function handleAction(
-    action: (id: string) => Promise<{ success: boolean; error?: string }>,
+    action: (
+      id: string,
+    ) => Promise<{ success: boolean; error?: string; staysAtMydata?: boolean }>,
     confirmMessage: string,
     redirectTo?: string,
   ) {
@@ -116,6 +130,9 @@ export function InvoiceActions({
       const result = await action(invoice.id);
       if (result.success && redirectTo) {
         router.push(redirectTo);
+      }
+      if (result.success && result.staysAtMydata) {
+        toast.warning(t("cancelStaysAtMydata"));
       }
       if (isForbidden(result)) toast.error(tCommon("noPermission"));
       else if (!result.success && result.error === EXTERNAL_INVOICE_CODE) {
@@ -212,7 +229,7 @@ export function InvoiceActions({
           <Button
             variant="outline"
             size="sm"
-            onClick={() => handleAction(cancelInvoice, t("cancelConfirm"))}
+            onClick={() => handleAction(cancelInvoice, t(cancelConfirmKey))}
             disabled={isPending}
           >
             {t("cancel")}

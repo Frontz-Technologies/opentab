@@ -13,9 +13,8 @@ import {
 } from "@opentab/db/schema";
 import { Badge } from "@/components/ui/badge";
 import { MoneyWithBase } from "@/components/ui/money-with-base";
-import { isDirectSubmissionEnabled } from "@/lib/config";
-import { enabledIntegrations } from "@/lib/country";
 import { CreditNoteActions } from "./credit-note-actions";
+import { loadCreditNoteTaxState } from "./credit-note-tax-state";
 
 const statusColors: Record<number, string> = {
   [CREDIT_NOTE_STATUS.DRAFT]:
@@ -39,16 +38,6 @@ async function getLinkedInvoiceNumber(
     .from(invoices)
     .where(and(eq(invoices.id, invoiceId), eq(invoices.orgId, orgId)));
   return inv?.invoiceNumber ?? null;
-}
-
-// Sending reaches the tax authority only when direct submission is on and myDATA is connected.
-async function sendsToTaxAuthority(
-  org: Parameters<typeof enabledIntegrations>[1],
-) {
-  return (
-    isDirectSubmissionEnabled() &&
-    (await enabledIntegrations(db, org)).some((i) => i.kind === "mydata")
-  );
 }
 
 export default async function CreditNoteDetailPage({
@@ -79,6 +68,8 @@ export default async function CreditNoteDetailPage({
     session.org.id,
   );
 
+  const taxState = await loadCreditNoteTaxState(db, session.org, cn.id);
+
   const statusLabels: Record<number, string> = {
     [CREDIT_NOTE_STATUS.DRAFT]: t("statusDraft"),
     [CREDIT_NOTE_STATUS.PUBLISHED]: t("statusPublished"),
@@ -103,10 +94,7 @@ export default async function CreditNoteDetailPage({
             {statusLabels[cn.status]}
           </Badge>
         </div>
-        <CreditNoteActions
-          creditNote={cn}
-          sendsToTaxAuthority={await sendsToTaxAuthority(session.org)}
-        />
+        <CreditNoteActions creditNote={cn} {...taxState} />
       </div>
 
       <div className="bg-surface-container rounded-xl p-6 space-y-4">

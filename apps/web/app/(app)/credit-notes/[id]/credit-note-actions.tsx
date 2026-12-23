@@ -20,16 +20,23 @@ import { creditRefusalMessage } from "../credit-refusal";
 export function CreditNoteActions({
   creditNote,
   sendsToTaxAuthority = false,
+  confirmedAtMydata = false,
 }: {
   creditNote: CreditNote;
   /** Sending also sends the credit note to the tax authority. */
   sendsToTaxAuthority?: boolean;
+  /** The tax system holds a confirmed copy; cancelling here does not cancel it there. */
+  confirmedAtMydata?: boolean;
 }) {
   const t = useTranslations("creditNotes");
   const tCommon = useTranslations("common");
   const numberFormat = useNumberFormat();
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
+
+  const cancelConfirmKey = confirmedAtMydata
+    ? "cancelConfirmStaysAtMydata"
+    : "cancelConfirm";
 
   function handleAction(
     action: (
@@ -126,7 +133,7 @@ export function CreditNoteActions({
           <Button
             variant="outline"
             size="sm"
-            onClick={() => handleAction(cancelCreditNote, t("cancelConfirm"))}
+            onClick={() => handleAction(cancelCreditNote, t(cancelConfirmKey))}
             disabled={isPending}
           >
             {t("cancel")}
@@ -137,7 +144,7 @@ export function CreditNoteActions({
         <Button
           variant="outline"
           size="sm"
-          onClick={() => handleAction(cancelCreditNote, t("cancelConfirm"))}
+          onClick={() => handleAction(cancelCreditNote, t(cancelConfirmKey))}
           disabled={isPending}
         >
           {t("cancel")}

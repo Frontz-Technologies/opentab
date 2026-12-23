@@ -22,7 +22,7 @@ See how your business is doing at a glance — revenue trends, expense breakdown
 
 ### Greek E-Invoicing (myDATA)
 
-Submit invoices directly to ΑΑΔΕ with automatic document type resolution, retry logic, and MARK number tracking. QR codes are embedded in your PDFs. Credentials are encrypted with AES-256-GCM.
+Import invoices and expenses from ΑΑΔΕ. Sending invoices to ΑΑΔΕ with automatic document type resolution, retry logic and MARK number tracking is off by default and needs `EINVOICING_DIRECT_SUBMISSION=on`; check that you may send documents this way first. QR codes are embedded in your PDFs. Credentials are encrypted with AES-256-GCM.
 
 ### AI Assistant
 

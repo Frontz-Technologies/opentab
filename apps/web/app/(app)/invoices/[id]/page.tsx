@@ -65,11 +65,13 @@ export default async function InvoiceDetailPage({
   const numberFormat = await getUserNumberFormat(session.user.id);
 
   const provider = getCountryProvider(session.org.countryCode);
-  // With direct submission switched off there is no submission UI or status.
-  const mydataIntegration = isDirectSubmissionEnabled()
-    ? provider.integrations.find((i) => i.kind === "mydata")
-    : undefined;
+  // With direct submission off there are no submission controls or status, but
+  // a MARK the tax system already gave stays visible.
+  const mydataIntegration = provider.integrations.find(
+    (i) => i.kind === "mydata",
+  );
   const mydataEnabled =
+    isDirectSubmissionEnabled() &&
     mydataIntegration !== undefined &&
     (await enabledIntegrations(db, session.org)).some(
       (i) => i.kind === "mydata",
@@ -137,6 +139,9 @@ export default async function InvoiceDetailPage({
           invoice={invoice}
           mydataStatus={mydataActionStatus(mydataEnabled, mydataStatus)}
           sendsToTaxAuthority={mydataEnabled}
+          confirmedAtMydata={
+            mydataStatus === COUNTRY_INTEGRATION_SUBMISSION_STATUS.CONFIRMED
+          }
           fullyCredited={creditData?.credit.fullyCredited ?? false}
         />
       </div>

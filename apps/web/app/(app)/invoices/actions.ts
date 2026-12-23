@@ -17,6 +17,10 @@ import {
   cancelInvoiceOnPlugins,
 } from "@/lib/country/submit-invoice";
 import { DIRECT_SUBMISSION_DISABLED_CODE } from "@/lib/config";
+import {
+  countryIntegrationSubmissions,
+  COUNTRY_INTEGRATION_SUBMISSION_STATUS,
+} from "@opentab/db/schema";
 import { eq, and } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
@@ -558,8 +562,27 @@ export async function cancelInvoice(id: string) {
     taxId: session.org.taxId,
     countryCode: session.org.countryCode,
   });
+  let staysAtMydata = false;
   for (const r of cancellations) {
-    if (r.errorCode === DIRECT_SUBMISSION_DISABLED_CODE) continue;
+    if (r.errorCode === DIRECT_SUBMISSION_DISABLED_CODE) {
+      // Sending is off: a copy the tax system confirmed stays valid there.
+      const [confirmed] = await db
+        .select({ id: countryIntegrationSubmissions.id })
+        .from(countryIntegrationSubmissions)
+        .where(
+          and(
+            eq(countryIntegrationSubmissions.orgId, orgId),
+            eq(countryIntegrationSubmissions.invoiceId, id),
+            eq(
+              countryIntegrationSubmissions.status,
+              COUNTRY_INTEGRATION_SUBMISSION_STATUS.CONFIRMED,
+            ),
+          ),
+        )
+        .limit(1);
+      staysAtMydata = confirmed !== undefined;
+      continue;
+    }
     if (!r.ok) {
       log.error("integration cancellation failed", {
         orgId,
@@ -583,7 +606,7 @@ export async function cancelInvoice(id: string) {
 
   revalidatePath("/invoices");
   revalidatePath(`/invoices/${id}`);
-  return { success: true };
+  return staysAtMydata ? { success: true, staysAtMydata } : { success: true };
 }
 
 export async function deleteInvoice(id: string) {

@@ -152,6 +152,8 @@ async function seedInvoice(
       invoiceNumber: status === INVOICE_STATUS.DRAFT ? null : `A-${++seq}`,
       issueDate: "2026-03-10",
       contactName: "Client",
+      subtotal: "100.00",
+      taxAmount: "24.00",
       total: "124.00",
       balance: "124.00",
     })
@@ -196,7 +198,9 @@ async function seedCreditNote(status: number) {
       issueDate: "2026-03-11",
       contactName: "Client",
       reason: "correction",
-      total: "10.00",
+      subtotal: "10.00",
+      taxAmount: "2.40",
+      total: "12.40",
     })
     .returning();
   return cn;
@@ -331,7 +335,10 @@ describe.each([
       STATUS.CONFIRMED,
       "400002",
     );
-    await invoiceActions.cancelInvoice(inv.id);
+    expect(await invoiceActions.cancelInvoice(inv.id)).toEqual({
+      success: true,
+      staysAtMydata: true,
+    });
     const [after] = await db()
       .select()
       .from(invoices)

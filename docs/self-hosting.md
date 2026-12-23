@@ -201,8 +201,11 @@ cannot be reached.
 
 Sending invoices and credit notes to a tax system (for example myDATA in
 Greece) is off by default. Sending a document in OpenTab then sets its status
-and number and makes the PDF and the e-mail, and nothing goes to the tax
-system. Importing from myDATA and the myDATA settings work as usual.
+and number, you can download its PDF, and nothing goes to the tax system.
+OpenTab sends no e-mail when you send a document. Documents that are waiting,
+failed or due for a retry are not sent. A document myDATA already confirmed can
+only be cancelled at myDATA while sending is off. Importing from myDATA and the
+myDATA settings work as usual.
 
 To turn sending on, set `EINVOICING_DIRECT_SUBMISSION=on` in `.env` (`true` and
 `1` also work) and restart the stack. Unset, empty and any other value mean off.
