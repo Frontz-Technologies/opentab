@@ -94,6 +94,18 @@ type ActionResult = {
 
 // Cancelling a confirmed invoice goes to the tax authority only when sending is
 // on; when it is off the invoice stays valid there.
+type Translate = ReturnType<typeof useTranslations>;
+
+function reportResult(result: ActionResult, t: Translate, tCommon: Translate) {
+  if (result.success && result.staysAtMydata) {
+    toast.warning(t("cancelStaysAtMydata"));
+  }
+  if (isForbidden(result)) toast.error(tCommon("noPermission"));
+  else if (!result.success && result.error === EXTERNAL_INVOICE_CODE) {
+    toast.error(tCommon("externalInvoiceRefused"));
+  }
+}
+
 function cancelConfirmKey(confirmed: boolean, sending: boolean) {
   if (!confirmed) return "cancelConfirm";
   return sending ? "cancelConfirmTax" : "cancelConfirmStaysAtMydata";
@@ -133,13 +145,7 @@ export function InvoiceActions({
       if (result.success && redirectTo) {
         router.push(redirectTo);
       }
-      if (result.success && result.staysAtMydata) {
-        toast.warning(t("cancelStaysAtMydata"));
-      }
-      if (isForbidden(result)) toast.error(tCommon("noPermission"));
-      else if (!result.success && result.error === EXTERNAL_INVOICE_CODE) {
-        toast.error(tCommon("externalInvoiceRefused"));
-      }
+      reportResult(result, t, tCommon);
     });
   }
 
