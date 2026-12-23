@@ -233,4 +233,53 @@ describe("extractReceiptData — NoObjectGeneratedError observability", () => {
 
     expect(result).toMatchObject({ totalAmount: "5", lineItems: [] });
   });
+
+  it("reads the structured call's own text before a second call", async () => {
+    const { extractReceiptData } =
+      await import("../lib/expenses/ai-extraction");
+    generateObjectMock.mockRejectedValueOnce(
+      new FakeNoObjectGeneratedError("bad", '{"totalAmount":12.5}'),
+    );
+
+    const result = await extractReceiptData(
+      Buffer.from("x"),
+      "image/png",
+      "apiKey",
+      "google/gemini-2.5-flash-lite",
+    );
+
+    expect(result).toMatchObject({ totalAmount: "12.5" });
+    expect(generateTextMock).not.toHaveBeenCalled();
+  });
+
+  it("puts the capability lookup under the same deadline", async () => {
+    const { extractReceiptData } =
+      await import("../lib/expenses/ai-extraction");
+    const { getModelCapabilities } = await import("@/lib/ai/settings");
+    generateObjectMock.mockResolvedValue({ object: {} });
+    await extractReceiptData(Buffer.from("x"), "image/png", "k", "m");
+
+    const signal = vi.mocked(getModelCapabilities).mock.calls.at(-1)![2];
+    expect(signal).toBe(generateObjectMock.mock.calls[0]![0].abortSignal);
+  });
+
+  it("gives a custom endpoint the longer limit its requests already have", async () => {
+    const { extractReceiptData } =
+      await import("../lib/expenses/ai-extraction");
+    const timeoutSpy = vi.spyOn(AbortSignal, "timeout");
+    generateObjectMock.mockResolvedValue({ object: {} });
+
+    await extractReceiptData(Buffer.from("x"), "image/png", "k", "m");
+    await extractReceiptData(
+      Buffer.from("x"),
+      "image/png",
+      "k",
+      "m",
+      [],
+      "http://llm.local/v1",
+    );
+
+    expect(timeoutSpy.mock.calls.map(([ms]) => ms)).toEqual([45_000, 180_000]);
+    timeoutSpy.mockRestore();
+  });
 });

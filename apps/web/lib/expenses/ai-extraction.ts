@@ -1,5 +1,6 @@
 import { generateObject, NoObjectGeneratedError, generateText } from "ai";
 import { z } from "zod";
+import { RESPONSE_HEAD_TIMEOUT_MS } from "@/lib/ai/pinned-fetch";
 import { createAiProvider } from "@/lib/ai/provider";
 import {
   getModelCapabilities,
@@ -279,13 +280,51 @@ Return ONLY valid JSON.`;
 }
 
 /**
- * One deadline for the whole read, structured try and text fallback together.
- * A slow PDF read takes well under 30 s; the cap stops a provider that keeps
- * refusing or falling back from holding the upload for minutes.
+ * One deadline for the whole read: capability lookup, structured call and text
+ * fallback. A slow PDF read takes well under 30 s, so the default provider gets
+ * 45 s and a refusing provider cannot hold the upload for minutes. A custom
+ * endpoint gets the limit its requests already have (a slow local model).
  */
-const EXTRACTION_TIMEOUT_MS = 45_000;
+const DEFAULT_EXTRACTION_TIMEOUT_MS = 45_000;
 /** One SDK retry (429, 5xx); the default 2 would stack on a refusing provider. */
 const EXTRACTION_MAX_RETRIES = 1;
+
+/** Parses a model's text answer; throws when it is not the expected shape. */
+function parseTextAnswer(
+  text: string,
+  categoryCodes: readonly string[],
+): ExtractedExpenseData {
+  const cleaned = text
+    .replace(/```json\n?/g, "")
+    .replace(/```\n?/g, "")
+    .trim();
+  const parsed = buildSchema(categoryCodes, "tolerant").parse(
+    JSON.parse(cleaned),
+  );
+  return normalizeExtractedData(parsed, categoryCodes);
+}
+
+function tryParseTextAnswer(
+  text: string | undefined,
+  categoryCodes: readonly string[],
+): ExtractedExpenseData | null {
+  if (!text) return null;
+  try {
+    return parseTextAnswer(text, categoryCodes);
+  } catch {
+    return null;
+  }
+}
+
+function logResult(message: string, model: string, d: ExtractedExpenseData) {
+  log.info(message, {
+    model,
+    hasVendor: !!d.vendorName,
+    hasTotal: !!d.totalAmount,
+    hasCategory: !!d.categoryCode,
+    lineItemCount: d.lineItems.length,
+  });
+}
 
 /** Thrown when `beforeSend` says the file may not leave after all. */
 export class ExtractionDeclined extends Error {
@@ -317,8 +356,15 @@ export async function extractReceiptData(
     );
   }
   try {
+    const abortSignal = AbortSignal.timeout(
+      baseUrl ? RESPONSE_HEAD_TIMEOUT_MS : DEFAULT_EXTRACTION_TIMEOUT_MS,
+    );
     const capTimer = log.time("capability-check");
-    const capabilities = await getModelCapabilities(model, baseUrl);
+    const capabilities = await getModelCapabilities(
+      model,
+      baseUrl,
+      abortSignal,
+    );
     capTimer("capabilities resolved", {
       model,
       text: capabilities.text,
@@ -345,7 +391,6 @@ export async function extractReceiptData(
     const content = buildContentBlocks(buffer, mimeType, strategy, prompt);
     const provider = createAiProvider(apiKey, model, baseUrl);
     const messages = [{ role: "user" as const, content: content as any }];
-    const abortSignal = AbortSignal.timeout(EXTRACTION_TIMEOUT_MS);
 
     const aiTimer = log.time("ai-api-call");
     try {
@@ -363,13 +408,7 @@ export async function extractReceiptData(
         model,
         mode: "generateObject",
       });
-      log.info("extraction result", {
-        model,
-        hasVendor: !!normalized.vendorName,
-        hasTotal: !!normalized.totalAmount,
-        hasCategory: !!normalized.categoryCode,
-        lineItemCount: normalized.lineItems.length,
-      });
+      logResult("extraction result", model, normalized);
       return normalized;
     } catch (structuredErr) {
       if (!NoObjectGeneratedError.isInstance(structuredErr))
@@ -380,6 +419,14 @@ export async function extractReceiptData(
         model,
         errorName: structuredErr.name,
       });
+      // The model often did answer, only not in the strict shape: read that
+      // answer before paying for a second call.
+      const answered = tryParseTextAnswer(structuredErr.text, categoryCodes);
+      if (answered) {
+        aiTimer("structured answer read as text", { model });
+        logResult("extraction result (structured text)", model, answered);
+        return answered;
+      }
     }
 
     // Fallback: generateText + manual JSON parse + Zod coercion
@@ -393,21 +440,8 @@ export async function extractReceiptData(
     });
     aiTimer("text fallback extraction", { model, responseLength: text.length });
 
-    const cleaned = text
-      .replace(/```json\n?/g, "")
-      .replace(/```\n?/g, "")
-      .trim();
-    const raw = JSON.parse(cleaned);
-    const parsed = buildSchema(categoryCodes, "tolerant").parse(raw);
-    const normalized = normalizeExtractedData(parsed, categoryCodes);
-
-    log.info("extraction result (fallback)", {
-      model,
-      hasVendor: !!normalized.vendorName,
-      hasTotal: !!normalized.totalAmount,
-      hasCategory: !!normalized.categoryCode,
-      lineItemCount: normalized.lineItems.length,
-    });
+    const normalized = parseTextAnswer(text, categoryCodes);
+    logResult("extraction result (fallback)", model, normalized);
 
     return normalized;
   } catch (err) {
