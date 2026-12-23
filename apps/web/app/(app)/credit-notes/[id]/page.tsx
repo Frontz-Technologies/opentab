@@ -13,6 +13,8 @@ import {
 } from "@opentab/db/schema";
 import { Badge } from "@/components/ui/badge";
 import { MoneyWithBase } from "@/components/ui/money-with-base";
+import { isDirectSubmissionEnabled } from "@/lib/config";
+import { enabledIntegrations } from "@/lib/country";
 import { CreditNoteActions } from "./credit-note-actions";
 
 const statusColors: Record<number, string> = {
@@ -67,6 +69,12 @@ export default async function CreditNoteDetailPage({
     session.org.id,
   );
 
+  const sendsToTaxAuthority =
+    isDirectSubmissionEnabled() &&
+    (await enabledIntegrations(db, session.org)).some(
+      (i) => i.kind === "mydata",
+    );
+
   const statusLabels: Record<number, string> = {
     [CREDIT_NOTE_STATUS.DRAFT]: t("statusDraft"),
     [CREDIT_NOTE_STATUS.PUBLISHED]: t("statusPublished"),
@@ -91,7 +99,10 @@ export default async function CreditNoteDetailPage({
             {statusLabels[cn.status]}
           </Badge>
         </div>
-        <CreditNoteActions creditNote={cn} />
+        <CreditNoteActions
+          creditNote={cn}
+          sendsToTaxAuthority={sendsToTaxAuthority}
+        />
       </div>
 
       <div className="bg-surface-container rounded-xl p-6 space-y-4">

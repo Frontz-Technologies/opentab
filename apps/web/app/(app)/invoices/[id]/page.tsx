@@ -136,6 +136,7 @@ export default async function InvoiceDetailPage({
         <InvoiceActions
           invoice={invoice}
           mydataStatus={mydataActionStatus(mydataEnabled, mydataStatus)}
+          sendsToTaxAuthority={mydataEnabled}
           fullyCredited={creditData?.credit.fullyCredited ?? false}
         />
       </div>

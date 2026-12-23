@@ -89,6 +89,8 @@ function IssueCreditNoteButton({
 interface InvoiceActionsProps {
   invoice: Invoice;
   mydataStatus?: number | null;
+  /** Sending also sends the invoice to the tax authority. */
+  sendsToTaxAuthority?: boolean;
   /** The credit notes already cover the whole invoice: nothing left to credit. */
   fullyCredited?: boolean;
 }
@@ -96,6 +98,7 @@ interface InvoiceActionsProps {
 export function InvoiceActions({
   invoice,
   mydataStatus,
+  sendsToTaxAuthority = false,
   fullyCredited = false,
 }: InvoiceActionsProps) {
   const t = useTranslations("invoices");
@@ -182,7 +185,12 @@ export function InvoiceActions({
         <>
           <Button
             size="sm"
-            onClick={() => handleAction(sendInvoice, t("sendConfirm"))}
+            onClick={() =>
+              handleAction(
+                sendInvoice,
+                t(sendsToTaxAuthority ? "sendConfirmTax" : "sendConfirm"),
+              )
+            }
             disabled={isPending}
           >
             <Send className="h-4 w-4 mr-1" />

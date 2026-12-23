@@ -197,6 +197,18 @@ Secure session cookies. From another device, verify that the HTTPS site opens
 and signing in works, and that the raw app port on the host's network address
 cannot be reached.
 
+## Optional: sending documents to a tax system
+
+Sending invoices and credit notes to a tax system (for example myDATA in
+Greece) is off by default. Sending a document in OpenTab then sets its status
+and number and makes the PDF and the e-mail, and nothing goes to the tax
+system. Importing from myDATA and the myDATA settings work as usual.
+
+To turn sending on, set `EINVOICING_DIRECT_SUBMISSION=on` in `.env` (`true` and
+`1` also work) and restart the stack. Unset, empty and any other value mean off.
+Whether you may send documents to a tax system this way is for you to check
+before you turn it on.
+
 ## Optional error monitoring
 
 To send events to an existing Sentry-compatible project, set `SENTRY_DSN` and

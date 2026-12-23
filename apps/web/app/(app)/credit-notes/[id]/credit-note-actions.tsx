@@ -17,7 +17,14 @@ import {
 import { useNumberFormat } from "@/components/providers/number-format-provider";
 import { creditRefusalMessage } from "../credit-refusal";
 
-export function CreditNoteActions({ creditNote }: { creditNote: CreditNote }) {
+export function CreditNoteActions({
+  creditNote,
+  sendsToTaxAuthority = false,
+}: {
+  creditNote: CreditNote;
+  /** Sending also sends the credit note to the tax authority. */
+  sendsToTaxAuthority?: boolean;
+}) {
   const t = useTranslations("creditNotes");
   const tCommon = useTranslations("common");
   const numberFormat = useNumberFormat();
@@ -106,7 +113,12 @@ export function CreditNoteActions({ creditNote }: { creditNote: CreditNote }) {
         <>
           <Button
             size="sm"
-            onClick={() => handleAction(sendCreditNote, t("sendConfirm"))}
+            onClick={() =>
+              handleAction(
+                sendCreditNote,
+                t(sendsToTaxAuthority ? "sendConfirmTax" : "sendConfirm"),
+              )
+            }
             disabled={isPending}
           >
             {t("send")}
