@@ -49,7 +49,6 @@ const PENDING_DOCUMENT_KIND = [
 /** Other areas, each PR of the capability layer takes some out. */
 const NOT_YET_MOVED = [
   "app/(app)/accountant/actions.ts",
-  "app/(app)/contacts/actions.ts",
   "app/(app)/accountant/share-actions.ts",
   "app/(app)/dashboard/actions.ts",
   "app/(app)/reports/actions.ts",
@@ -121,9 +120,12 @@ beforeEach(() => {
 });
 
 describe("capability coverage", () => {
-  it("moved at least the product file", () => {
+  it("moved at least the contact and product files", () => {
     expect(moved).toEqual(
-      expect.arrayContaining(["app/(app)/products/actions.ts"]),
+      expect.arrayContaining([
+        "app/(app)/contacts/actions.ts",
+        "app/(app)/products/actions.ts",
+      ]),
     );
   });
 
