@@ -5,9 +5,43 @@ import { S3Client } from "@aws-sdk/client-s3";
 import { Upload } from "@aws-sdk/lib-storage";
 import type { Job } from "bullmq";
 import { createLogger } from "@/lib/logging";
-import { backupDatabaseUrl } from "@/lib/tenancy/backup";
+import { backupConnection } from "@/lib/tenancy/backup";
 
 const log = createLogger("backup");
+
+/**
+ * A dump that is alive but stuck (a stopped process, a dead S3 connection) would hold the job
+ * and, in combined mode, the snapshot open for ever. Past this limit both processes are killed
+ * and the job fails like any other failed dump, with no file.
+ */
+const DUMP_TIME_LIMIT_MS = 4 * 60 * 60 * 1000;
+
+function stopAfterTimeLimit(
+  ...processes: ReturnType<typeof spawn>[]
+): () => void {
+  const timer = setTimeout(() => {
+    log.error("backup stopped: time limit reached", {
+      hours: DUMP_TIME_LIMIT_MS / 3_600_000,
+    });
+    // SIGKILL: a stopped process does not act on SIGTERM.
+    for (const proc of processes) proc.kill("SIGKILL");
+  }, DUMP_TIME_LIMIT_MS);
+  return () => clearTimeout(timer);
+}
+
+/** pg_dump arguments: the role (when there is one) and the connection without its password. */
+function dumpArgs(
+  role: string | undefined,
+  dsn: string,
+  snapshot?: string,
+): string[] {
+  return [
+    "-Fc",
+    ...(snapshot ? ["--snapshot", snapshot] : []),
+    ...(role ? [`--role=${role}`] : []),
+    dsn,
+  ];
+}
 
 /**
  * Exit 0 from `age -r <key> -o /dev/null` means the recipient is well-formed;
@@ -94,7 +128,7 @@ function timestampSlug(): string {
 }
 
 export async function processBackup(_job: Job): Promise<{ key: string }> {
-  const dbUrl = backupDatabaseUrl();
+  const { url: dbUrl, role } = backupConnection();
   const agePub = process.env.BACKUP_AGE_PUBLIC_KEY;
 
   if (process.env.BACKUP_MODE === "combined") {
@@ -104,19 +138,20 @@ export async function processBackup(_job: Job): Promise<{ key: string }> {
     const { postgresToolConnection } = await import("../backup/tools");
     const connection = postgresToolConnection(new URL(dbUrl));
     return processCombinedBackup(async (destination, snapshot) => {
-      const dump = spawn(
-        "pg_dump",
-        ["-Fc", "--snapshot", snapshot, connection.dsn],
-        {
-          stdio: ["ignore", "pipe", "ignore"],
-          env: connection.env,
-        },
-      );
+      const dump = spawn("pg_dump", dumpArgs(role, connection.dsn, snapshot), {
+        stdio: ["ignore", "pipe", "pipe"],
+        env: connection.env,
+      });
       const age = spawn("age", ["-r", agePub, "-o", destination], {
         stdio: ["pipe", "ignore", "ignore"],
       });
+      // The error goes to the log, as in database mode; the thrown error stays generic.
+      dump.stderr?.on("data", (c: Buffer) =>
+        log.warn("pg_dump stderr", { msg: c.toString() }),
+      );
       const dumpDone = waitForExit(dump, "pg_dump");
       const ageDone = waitForExit(age, "age");
+      const stopTimer = stopAfterTimeLimit(dump, age);
       try {
         await Promise.all([
           pipeline(dump.stdout, age.stdin),
@@ -128,6 +163,8 @@ export async function processBackup(_job: Job): Promise<{ key: string }> {
         age.kill();
         await Promise.allSettled([dumpDone, ageDone]);
         throw new Error("Could not produce the age-encrypted PostgreSQL dump");
+      } finally {
+        stopTimer();
       }
     });
   }
@@ -157,7 +194,7 @@ export async function processBackup(_job: Job): Promise<{ key: string }> {
   // The password goes through the environment, not the command line.
   const { postgresToolConnection } = await import("../backup/tools");
   const connection = postgresToolConnection(new URL(dbUrl));
-  const dump = spawn("pg_dump", ["-Fc", connection.dsn], {
+  const dump = spawn("pg_dump", dumpArgs(role, connection.dsn), {
     env: connection.env,
   });
   const age = spawn("age", ["-r", agePub]);
@@ -185,6 +222,7 @@ export async function processBackup(_job: Job): Promise<{ key: string }> {
   ]);
   exits.catch(() => {}); // reported when the body awaits it
 
+  const stopTimer = stopAfterTimeLimit(dump, age);
   const s3 = new S3Client({
     region,
     endpoint,
@@ -217,6 +255,8 @@ export async function processBackup(_job: Job): Promise<{ key: string }> {
     dump.kill();
     age.kill();
     throw failure() ?? err;
+  } finally {
+    stopTimer();
   }
 
   log.info("backup uploaded", { bucket, key });

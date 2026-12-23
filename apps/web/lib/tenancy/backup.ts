@@ -9,29 +9,42 @@ export type BackupFileRow = {
   sha256: string | null;
 };
 
+export const BACKUP_ROLE = "opentab_backup";
+
 /**
- * The login the dump and the file list run as: DATABASE_URL, as before.
- * A follow-up PR gives the backup its own login.
+ * The login the dump and the file list use, and the role they switch to.
+ * BACKUP_DATABASE_URL is used as it is (a login that can read everything).
+ * Otherwise the system login (or DATABASE_URL) switches to `opentab_backup`.
  */
-export function backupDatabaseUrl(): string {
-  const url = process.env.DATABASE_URL;
-  if (!url) throw new Error("DATABASE_URL is not set");
-  return url;
+export function backupConnection(): { url: string; role?: string } {
+  const own = process.env.BACKUP_DATABASE_URL;
+  if (own) return { url: own };
+  const url = process.env.SYSTEM_DATABASE_URL || process.env.DATABASE_URL;
+  if (!url) {
+    throw new Error(
+      "BACKUP_DATABASE_URL is not set, and neither are SYSTEM_DATABASE_URL and DATABASE_URL",
+    );
+  }
+  return { url, role: BACKUP_ROLE };
 }
 
 let pool: Db | undefined;
 
 /**
- * Opens a repeatable-read snapshot, lists every stored file and calls
+ * Opens a repeatable-read snapshot as the backup role, with row-level security off so that a
+ * login that cannot skip it fails instead of listing nothing. Lists every stored file and calls
  * `writeDump` with the snapshot id while it is open, so the dump and the file
  * list agree. Only the backup code may use it (ESLint).
  */
 export async function withBackupSnapshot(
   writeDump: (snapshot: string) => Promise<void>,
 ): Promise<BackupFileRow[]> {
-  pool ??= createDb(backupDatabaseUrl());
+  const { url, role } = backupConnection();
+  pool ??= createDb(url);
   return pool.transaction(
     async (tx) => {
+      if (role) await tx.execute(sql`set local role ${sql.identifier(role)}`);
+      await tx.execute(sql`set local row_security = off`);
       const exported = (await tx.execute(
         sql`select pg_export_snapshot() as snapshot`,
       )) as unknown as { snapshot: string }[];

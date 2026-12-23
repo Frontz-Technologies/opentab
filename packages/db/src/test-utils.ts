@@ -59,7 +59,7 @@ export async function createTestDb(): Promise<{
   };
 }
 
-export type TestRole = "opentab_app" | "opentab_system";
+export type TestRole = "opentab_app" | "opentab_system" | "opentab_backup";
 
 // Tests connect as the superuser, which skips row-level security. Switch to a
 // runtime role to see what that role sees; one statement per call.
