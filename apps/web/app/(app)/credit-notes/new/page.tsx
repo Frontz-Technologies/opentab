@@ -5,8 +5,10 @@ import { eq, and, desc, inArray } from "drizzle-orm";
 import { Plus, UserPlus } from "lucide-react";
 import { getSession } from "@/lib/session";
 import { db } from "@/lib/db";
-import { contacts, invoices } from "@opentab/db/schema";
-import { isExternalInvoice } from "@/lib/invoicing";
+import { contacts, invoiceItems, invoices } from "@opentab/db/schema";
+import { isExternalInvoice, sharedRate } from "@/lib/invoicing";
+import { enabledIntegrations, getCountryProvider } from "@/lib/country";
+import { contextForWeb, todayFor } from "@/lib/capabilities";
 import { CreditNoteForm } from "./credit-note-form";
 
 export default async function NewCreditNotePage({
@@ -53,6 +55,24 @@ export default async function NewCreditNotePage({
     prefilledInvoice = inv && !isExternalInvoice(inv) ? inv : null;
   }
 
+  // The first line starts with the rate every line of the invoice has, and
+  // with no rate when they differ. Without an invoice it starts with the
+  // country's usual rate, unless the credit note would go to a tax system:
+  // that one never carries a guess.
+  let startRate = "";
+  if (prefilledInvoice) {
+    const lines = await db
+      .select({ taxRate: invoiceItems.taxRate })
+      .from(invoiceItems)
+      .where(eq(invoiceItems.invoiceId, prefilledInvoice.id));
+    startRate = sharedRate(lines) ?? "";
+  } else if ((await enabledIntegrations(db, session.org)).length === 0) {
+    startRate = String(
+      getCountryProvider(session.org.countryCode ?? null).getDefaultVatRate(),
+    );
+  }
+  const today = todayFor(await contextForWeb());
+
   // No clients: render an empty state instead of a form. An empty <select>
   // would fail validation on submit.
   if (clientContacts.length === 0) {
@@ -87,6 +107,8 @@ export default async function NewCreditNotePage({
         contacts={clientContacts}
         defaultCurrency={session.org.defaultCurrency}
         prefilledInvoice={prefilledInvoice}
+        startRate={startRate}
+        today={today}
       />
     </div>
   );

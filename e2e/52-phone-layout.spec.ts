@@ -76,7 +76,7 @@ test.describe("Phone and tablet layout", () => {
     invoiceUrl = page.url();
     // A credit note for the same client (long email): the form picks the only contact.
     await goReady(page, "/credit-notes/new");
-    await page.locator("#cn-item-name-0").fill("Phone credit");
+    await page.getByPlaceholder("Item", { exact: true }).fill("Phone credit");
     await page.getByRole("button", { name: "Save credit note" }).click();
     await page.waitForURL(/\/credit-notes\/[0-9a-f-]{36}/, { timeout: 15000 });
     creditNoteUrl = page.url();
@@ -167,9 +167,9 @@ test.describe("Phone and tablet layout", () => {
         await goReady(page, "/credit-notes/new");
         await expect(page).toHaveURL("/credit-notes/new");
         // The form starts with one line row: fill it as a user would.
-        await page.locator("#cn-item-name-0").fill(LONG_ITEM);
-        await page.locator("#cn-item-qty-0").fill("1");
-        await page.locator("#cn-item-price-0").fill("100");
+        await page.getByPlaceholder("Item", { exact: true }).fill(LONG_ITEM);
+        await page.getByLabel("Qty", { exact: true }).fill("1");
+        await page.getByLabel("Unit price", { exact: true }).fill("100");
         await expectNoSidewaysScroll(
           page,
           `/credit-notes/new ${locale} ${width}`,
@@ -182,7 +182,7 @@ test.describe("Phone and tablet layout", () => {
     await setLocale(page, "el");
     await page.setViewportSize({ width: 320, height: 640 });
     await goReady(page, "/credit-notes/new");
-    const price = page.locator("#cn-item-price-0");
+    const price = page.getByLabel("Unit price", { exact: true });
     await price.fill("1250.50");
     await price.blur();
     const cut = await price.evaluate((el) => el.scrollWidth > el.clientWidth);

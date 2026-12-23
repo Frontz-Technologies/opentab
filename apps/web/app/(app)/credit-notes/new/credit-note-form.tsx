@@ -1,7 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
-import { format, parseISO } from "date-fns";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
@@ -9,10 +8,8 @@ import type { Invoice } from "@opentab/db/schema";
 import { Button } from "@/components/ui/button";
 import { isForbidden } from "@/components/forms/is-forbidden";
 import { Input } from "@/components/ui/input";
-import { MoneyInput } from "@/components/ui/money-input";
 import { CurrencyCombobox } from "@/components/ui/currency-combobox";
 import type { SupportedCurrencyCode } from "@/lib/currency";
-import { DatePicker } from "@/components/ui/date-picker";
 import {
   Select,
   SelectContent,
@@ -21,7 +18,15 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { CREDIT_NOTE_REASON } from "@opentab/db/schema";
+import {
+  LineItemsBuilder,
+  createEmptyItem,
+  useFocusFirstInvalid,
+  type LineItem,
+} from "@/components/invoicing/line-items-builder";
 import { EmptyEntityHint } from "@/components/forms/empty-entity-hint";
+import { DateField } from "@/components/forms/date-field";
+import { lineFieldErrors } from "@/lib/entities/document-line";
 import { EXTERNAL_INVOICE_CODE } from "@/lib/config";
 import { useNumberFormat } from "@/components/providers/number-format-provider";
 import { createCreditNote } from "../actions";
@@ -34,38 +39,26 @@ interface ContactRow {
   vatNumber: string | null;
 }
 
-interface LineItem {
-  sortOrder: number;
-  name: string;
-  description: string;
-  quantity: string;
-  unitPrice: string;
-  taxRate: string;
-  taxCategory: string;
-}
-
-const newLine = (sortOrder: number): LineItem => ({
-  sortOrder,
-  name: "",
-  description: "",
-  quantity: "1",
-  unitPrice: "0.00",
-  taxRate: "24.00",
-  taxCategory: "standard",
-});
-
 interface CreditNoteFormProps {
   contacts: ContactRow[];
   defaultCurrency: string;
   prefilledInvoice: Invoice | null;
+  /** The rate the first line starts with: empty when nothing says which. */
+  startRate: string;
+  /** Org-local calendar day, from the server. */
+  today: string;
 }
 
 export function CreditNoteForm({
   contacts,
   defaultCurrency,
   prefilledInvoice,
+  startRate,
+  today,
 }: CreditNoteFormProps) {
   const t = useTranslations("creditNotes");
+  const tInv = useTranslations("invoices");
+  const tLine = useTranslations("lineItems");
   const numberFormat = useNumberFormat();
   const tCommon = useTranslations("common");
   const router = useRouter();
@@ -74,15 +67,18 @@ export function CreditNoteForm({
   const [contactId, setContactId] = useState<string>(
     prefilledInvoice?.contactId ?? contacts[0]?.id ?? "",
   );
-  const [issueDate, setIssueDate] = useState(
-    new Date().toISOString().slice(0, 10),
-  );
+  const [issueDate, setIssueDate] = useState(today);
   const [currencyCode, setCurrencyCode] = useState(
     prefilledInvoice?.currencyCode ?? defaultCurrency,
   );
   const [reason, setReason] = useState<string>(CREDIT_NOTE_REASON.RETURN);
   const [reasonNote, setReasonNote] = useState("");
-  const [items, setItems] = useState<LineItem[]>([newLine(0)]);
+  const [items, setItems] = useState<LineItem[]>(() => [
+    createEmptyItem(0, startRate),
+  ]);
+  const [attempts, setAttempts] = useState(0);
+  const root = useRef<HTMLFormElement>(null);
+  useFocusFirstInvalid(root, attempts);
 
   const selectedContact = contacts.find((c) => c.id === contactId);
 
@@ -115,24 +111,15 @@ export function CreditNoteForm({
     };
   }, [currencyCode, issueDate, defaultCurrency]);
 
-  function updateItem(idx: number, patch: Partial<LineItem>) {
-    setItems((prev) =>
-      prev.map((it, i) => (i === idx ? { ...it, ...patch } : it)),
-    );
-  }
-
-  function addItem() {
-    setItems((prev) => [...prev, newLine(prev.length)]);
-  }
-
-  function removeItem(idx: number) {
-    setItems((prev) => prev.filter((_, i) => i !== idx));
-  }
-
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!selectedContact) {
       toast.error(t("validationFailed"));
+      return;
+    }
+    setAttempts((n) => n + 1);
+    if (!issueDate || lineFieldErrors(items)) {
+      toast.error(tLine("fixHighlighted"));
       return;
     }
     const formData = new FormData();
@@ -187,6 +174,7 @@ export function CreditNoteForm({
   return (
     <form
       onSubmit={handleSubmit}
+      ref={root}
       className="space-y-6 bg-surface-container rounded-xl p-6"
     >
       {prefilledInvoice && (
@@ -238,11 +226,15 @@ export function CreditNoteForm({
           >
             {t("issueDate")}
           </label>
-          <DatePicker
-            value={issueDate ? parseISO(issueDate) : undefined}
-            onChange={(d) => setIssueDate(d ? format(d, "yyyy-MM-dd") : "")}
+          <DateField
+            value={issueDate}
+            onChange={setIssueDate}
+            label={t("issueDate")}
             name="issueDate"
-            ariaLabel={t("issueDate")}
+            error={
+              attempts > 0 && !issueDate ? tInv("issueDateRequired") : undefined
+            }
+            errorId="issue-date-error"
           />
         </div>
         <div>
@@ -322,58 +314,14 @@ export function CreditNoteForm({
         <h3 className="font-label text-sm text-on-surface mb-1">
           {t("lineItems")}
         </h3>
-        {items.map((item, idx) => (
-          <div
-            key={idx}
-            className="grid grid-cols-[3rem_1fr_3.5rem] sm:grid-cols-[1fr_80px_120px_80px_auto] gap-2 items-center"
-          >
-            <Input
-              className="col-span-3 sm:col-span-1"
-              id={`cn-item-name-${idx}`}
-              aria-label={t("itemName")}
-              placeholder={t("itemName")}
-              value={item.name}
-              onChange={(e) => updateItem(idx, { name: e.target.value })}
-              required
-            />
-            <MoneyInput
-              id={`cn-item-qty-${idx}`}
-              aria-label={t("quantity")}
-              decimalScale={4}
-              value={item.quantity}
-              onChange={(v) => updateItem(idx, { quantity: v })}
-            />
-            <MoneyInput
-              id={`cn-item-price-${idx}`}
-              aria-label={t("unitPrice")}
-              decimalScale={2}
-              value={item.unitPrice}
-              onChange={(v) => updateItem(idx, { unitPrice: v })}
-            />
-            <MoneyInput
-              id={`cn-item-tax-${idx}`}
-              aria-label={t("taxRate")}
-              decimalScale={2}
-              value={item.taxRate}
-              onChange={(v) => updateItem(idx, { taxRate: v })}
-            />
-            {items.length > 1 && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="col-span-3 sm:col-span-1"
-                onClick={() => removeItem(idx)}
-                aria-label={t("removeItem")}
-              >
-                ×
-              </Button>
-            )}
-          </div>
-        ))}
-        <Button type="button" variant="outline" size="sm" onClick={addItem}>
-          + {t("addItem")}
-        </Button>
+        <LineItemsBuilder
+          items={items}
+          onChange={setItems}
+          defaultTaxRate={startRate}
+          usesInclusiveTax={false}
+          currencyCode={currencyCode}
+          fieldErrors={attempts ? lineFieldErrors(items) : undefined}
+        />
       </div>
 
       <Button type="submit" disabled={isPending}>
