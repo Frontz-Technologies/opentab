@@ -41,6 +41,16 @@ async function getLinkedInvoiceNumber(
   return inv?.invoiceNumber ?? null;
 }
 
+// Sending reaches the tax authority only when direct submission is on and myDATA is connected.
+async function sendsToTaxAuthority(
+  org: Parameters<typeof enabledIntegrations>[1],
+) {
+  return (
+    isDirectSubmissionEnabled() &&
+    (await enabledIntegrations(db, org)).some((i) => i.kind === "mydata")
+  );
+}
+
 export default async function CreditNoteDetailPage({
   params,
 }: {
@@ -69,12 +79,6 @@ export default async function CreditNoteDetailPage({
     session.org.id,
   );
 
-  const sendsToTaxAuthority =
-    isDirectSubmissionEnabled() &&
-    (await enabledIntegrations(db, session.org)).some(
-      (i) => i.kind === "mydata",
-    );
-
   const statusLabels: Record<number, string> = {
     [CREDIT_NOTE_STATUS.DRAFT]: t("statusDraft"),
     [CREDIT_NOTE_STATUS.PUBLISHED]: t("statusPublished"),
@@ -101,7 +105,7 @@ export default async function CreditNoteDetailPage({
         </div>
         <CreditNoteActions
           creditNote={cn}
-          sendsToTaxAuthority={sendsToTaxAuthority}
+          sendsToTaxAuthority={await sendsToTaxAuthority(session.org)}
         />
       </div>
 
