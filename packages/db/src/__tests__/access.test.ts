@@ -1,9 +1,12 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { join } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
+import { fuzzystrmatch } from "@electric-sql/pglite/contrib/fuzzystrmatch";
+import { pg_trgm } from "@electric-sql/pglite/contrib/pg_trgm";
 import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
+import { applyAccess } from "../../scripts/access.mjs";
 import { createTestDb, grantAccess } from "../test-utils";
 
 type Db = Awaited<ReturnType<typeof createTestDb>>["db"];
@@ -105,18 +108,13 @@ describe("applyAccess: rights", () => {
 });
 
 describe("applyAccess: effective rights", () => {
-  it("stops when a runtime role owns a table", async () => {
-    await run("alter table contact owner to opentab_app");
-    await expect(grantAccess(db, () => {})).rejects.toThrow(
-      /REASSIGN OWNED BY "opentab_app" TO/,
-    );
-  });
-
-  it("stops on a column right that PUBLIC gives to opentab_system", async () => {
+  it("repairs a column right that PUBLIC gives to opentab_system", async () => {
     await run("grant select (display_name) on contact to public");
-    await expect(grantAccess(db, () => {})).rejects.toThrow(
-      /REVOKE SELECT \("display_name"\) ON TABLE public\.contact FROM PUBLIC/,
+    await grantAccess(db, () => {});
+    const r = await rows(
+      "select 1 from information_schema.column_privileges where grantee = 'PUBLIC' and table_name = 'contact' and column_name = 'display_name'",
     );
+    expect(r).toHaveLength(0);
   });
 });
 
@@ -208,20 +206,14 @@ describe("applyAccess: owner without superuser", () => {
     await pglite.close();
   });
 
-  it("warns about a table owned by another role and rights the others", async () => {
+  it("stops with a GRANT for the owner when a table belongs to another role", async () => {
     const { pglite, d } = await ownerDb(
       "nosuperuser createrole",
       "set role other_owner; create table theirs (id int); reset role",
     );
-    const warnings: string[] = [];
-    await grantAccess(d as never, (m) => warnings.push(m));
-    expect(warnings.join("\n")).toMatch(
-      /other_owner\.theirs[\s\S]*ALTER TABLE public\.theirs OWNER TO "dbowner"/,
+    expect(await stopMessage(d)).toMatch(
+      /Run as other_owner: GRANT SELECT ON TABLE public\.theirs TO "opentab_app"/,
     );
-    const r = await pglite.query(
-      "select has_table_privilege('opentab_app', 'public.contact', 'SELECT') as ok, has_table_privilege('opentab_app', 'public.theirs', 'SELECT') as theirs",
-    );
-    expect(r.rows).toEqual([{ ok: true, theirs: false }]);
     await pglite.close();
   });
 
@@ -368,5 +360,219 @@ describe("applyAccess: owner without superuser", () => {
       /unexpected access warning/,
     );
     await pglite.close();
+  });
+});
+
+// Runs the SQL a failed applyAccess printed ("Run as <who>: <sql>." lines), as the user it names.
+async function runPrinted(pglite: PGlite, message: string) {
+  const lines = [...message.matchAll(/^Run as (.+?): (.+)\.$/gm)];
+  expect(lines.length).toBeGreaterThan(0);
+  for (const [, who, text] of lines) {
+    await pglite.exec("set session authorization postgres");
+    const found = await pglite.query(
+      "select 1 from pg_roles where rolname = $1",
+      [who],
+    );
+    if (found.rows.length > 0) await pglite.exec(`set role "${who}"`);
+    await pglite.exec(text);
+    await pglite.exec("reset role");
+    await pglite.exec("set session authorization dbowner");
+  }
+}
+const stopMessage = async (d: unknown) => {
+  try {
+    await grantAccess(d as never, () => {});
+  } catch (e) {
+    return (e as Error).message;
+  }
+  throw new Error("expected applyAccess to stop");
+};
+
+describe("applyAccess: scope and printed SQL", () => {
+  it("leaves another application's schema alone", async () => {
+    const { pglite, d } = await ownerDb(
+      "nosuperuser createrole",
+      `create schema other_app; create table other_app.t(id int); grant select on other_app.t to public;
+       create function other_app.sd() returns int language sql security definer as 'select 1';
+       grant all on schema other_app to public; create role opentab_system nologin bypassrls`,
+    );
+    const snap = async () => [
+      (
+        await pglite.query(
+          "select relname, relacl::text from pg_class where relnamespace='other_app'::regnamespace order by 1",
+        )
+      ).rows,
+      (
+        await pglite.query(
+          "select proacl::text from pg_proc where pronamespace='other_app'::regnamespace",
+        )
+      ).rows,
+      (
+        await pglite.query(
+          "select nspacl::text from pg_namespace where nspname='other_app'",
+        )
+      ).rows,
+    ];
+    const before = await snap();
+    const warnings: string[] = [];
+    await grantAccess(d as never, (m) => warnings.push(m));
+    expect(await snap()).toEqual(before);
+    expect(warnings).toEqual([]);
+    await pglite.close();
+  });
+
+  it("leaves an extension's schema and objects alone", async () => {
+    const pglite = new PGlite({ extensions: { pg_trgm, fuzzystrmatch } });
+    const d = drizzle(pglite);
+    await pglite.exec(
+      "create schema ext_s; create extension pg_trgm schema ext_s; create extension fuzzystrmatch",
+    );
+    await migrate(d, {
+      migrationsFolder: join(import.meta.dirname, "..", "..", "migrations"),
+    });
+    const snap = async () =>
+      (
+        await pglite.query(
+          "select p.oid::regprocedure::text as f, proacl::text from pg_proc p join pg_depend x on x.objid = p.oid and x.deptype = 'e' where pronamespace in ('ext_s'::regnamespace, 'public'::regnamespace) order by 1",
+        )
+      ).rows;
+    const before = await snap();
+    expect(before.length).toBeGreaterThan(10);
+    await grantAccess(d as never);
+    expect(await snap()).toEqual(before);
+    await pglite.close();
+  });
+
+  it("repairs a right that a third role granted", async () => {
+    await run("create role mid");
+    await run("grant select on contact to mid with grant option");
+    await run("set role mid");
+    await run("grant select on contact to opentab_system");
+    await run("reset role");
+    await grantAccess(db);
+    expect(await can("opentab_system", "SELECT", "contact")).toBe(false);
+  });
+
+  it("repairs the PUBLIC rights in our schemas and keeps schema USAGE", async () => {
+    await run("grant select on contact to public");
+    await run("grant create on schema public to public");
+    await run(
+      "grant execute on function resolve_share_package(text) to public",
+    );
+    await grantAccess(db);
+    const r = await rows(
+      `select 'table' as k, a.privilege_type as p from pg_class c, aclexplode(c.relacl) a where c.oid = 'public.contact'::regclass and a.grantee = 0
+       union all select 'schema', a.privilege_type from pg_namespace n, aclexplode(n.nspacl) a where n.nspname = 'public' and a.grantee = 0
+       union all select 'function', a.privilege_type from pg_proc p, aclexplode(p.proacl) a where p.proname = 'resolve_share_package' and a.grantee = 0`,
+    );
+    expect(r).toEqual([{ k: "schema", p: "USAGE" }]);
+  });
+
+  it.each([
+    [
+      "alter table expense_group rename to expense_group_x",
+      /APP_TABLE_RIGHTS names expense_group/,
+    ],
+    [
+      "alter table mailbox_account drop column enabled",
+      /mailbox_account\.enabled/,
+    ],
+    ["drop table job_outbox", /job_outbox/],
+  ])("throws on a wrong key in the list: %s", async (text, re) => {
+    await run(text);
+    await expect(grantAccess(db, () => {})).rejects.toThrow(re);
+  });
+
+  it("refuses a server below 16 before touching anything", async () => {
+    const mock = vi.fn(async () => [{ v: 150004 }]);
+    await expect(applyAccess(mock, { warn: () => {} })).rejects.toThrow(
+      /PostgreSQL 16/,
+    );
+    expect(mock).toHaveBeenCalledTimes(1);
+  });
+
+  it("tolerates losing a CREATE ROLE race", async () => {
+    const pglite = new PGlite();
+    const d = drizzle(pglite);
+    await migrate(d, {
+      migrationsFolder: join(import.meta.dirname, "..", "..", "migrations"),
+    });
+    await pglite.exec(
+      "create role opentab_app nologin; create role opentab_system nologin bypassrls",
+    );
+    let first = true;
+    const warnings: string[] = [];
+    await d.transaction((tx) =>
+      applyAccess(
+        async (text: string) => {
+          if (first && text.startsWith("SELECT rolname,")) {
+            first = false;
+            return [];
+          }
+          return (await tx.execute(sql.raw(text))).rows;
+        },
+        { warn: (m: string) => warnings.push(m) },
+      ),
+    );
+    expect(warnings).toEqual([]);
+    await pglite.close();
+  });
+
+  const BOTH =
+    "create role opentab_system nologin bypassrls; set role other_owner; create table theirs (id int);";
+  it.each([
+    [
+      "a membership it cannot remove",
+      "create role opentab_app nologin; grant pg_read_all_data to opentab_app",
+    ],
+    [
+      "a superuser role",
+      "create role opentab_system nologin superuser bypassrls",
+    ],
+    [
+      "a schema right",
+      "create role opentab_app nologin; grant create on schema public to opentab_app",
+    ],
+    [
+      "PUBLIC EXECUTE on a SECURITY DEFINER function",
+      "set role other_owner; create function sd() returns int language sql security definer as 'select 1'; reset role",
+    ],
+    [
+      "a wide table right",
+      `${BOTH} grant insert on theirs to opentab_system; reset role`,
+    ],
+    [
+      "a PUBLIC table right",
+      `${BOTH} grant select on theirs to public; reset role`,
+    ],
+    [
+      "a grant option",
+      `create role opentab_app nologin; set role other_owner; create table theirs (id int); grant select on theirs to opentab_app with grant option; reset role`,
+    ],
+    [
+      "a missing right on a foreign table",
+      "set role other_owner; create table theirs (id int); reset role",
+    ],
+    [
+      "default privileges",
+      "create role opentab_app nologin; alter default privileges for role other_owner in schema public grant select on tables to opentab_app",
+    ],
+  ])("the printed SQL fixes the stop: %s", async (_name, before) => {
+    const { pglite, d } = await ownerDb("nosuperuser createrole", before);
+    await runPrinted(pglite, await stopMessage(d));
+    await expect(grantAccess(d as never, () => {})).resolves.toBeUndefined();
+    await pglite.close();
+  });
+
+  it("the printed SQL fixes a table owned by opentab_app", async () => {
+    await run("alter table contact owner to opentab_app");
+    const err = await grantAccess(db, () => {}).catch((e: Error) => e);
+    expect((err as Error).message).toMatch(
+      /Run as a superuser: ALTER TABLE public\.contact OWNER TO/,
+    );
+    await run(
+      (err as Error).message.match(/^Run as a superuser: (.+)\.$/m)![1],
+    );
+    await expect(grantAccess(db, () => {})).resolves.toBeUndefined();
   });
 });
