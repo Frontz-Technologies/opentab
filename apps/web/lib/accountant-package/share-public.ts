@@ -1,6 +1,6 @@
 import { and, eq, sql } from "drizzle-orm";
 import { accountantPackages as t, organisations } from "@opentab/db/schema";
-import { db } from "@/lib/db";
+import { inShare } from "./share-scope";
 import { shareIsActive } from "./share-state";
 
 export interface ShareView {
@@ -18,19 +18,31 @@ export interface ShareView {
 export async function getShareView(
   tokenHash: string,
 ): Promise<ShareView | null> {
-  const [row] = await db
-    .select({
-      companyName: organisations.name,
-      period: t.period,
-      entryCount: t.entryCount,
-      fileSize: t.fileSize,
-      expiresAt: t.shareExpiresAt,
-    })
-    .from(t)
-    .innerJoin(organisations, eq(organisations.id, t.orgId))
-    .where(and(eq(t.shareTokenHash, tokenHash), shareIsActive));
-  if (!row?.expiresAt) return null;
-  return { ...row, expiresAt: row.expiresAt };
+  return inShare(
+    tokenHash,
+    async (db, packageId) => {
+      const [row] = await db
+        .select({
+          companyName: organisations.name,
+          period: t.period,
+          entryCount: t.entryCount,
+          fileSize: t.fileSize,
+          expiresAt: t.shareExpiresAt,
+        })
+        .from(t)
+        .innerJoin(organisations, eq(organisations.id, t.orgId))
+        .where(
+          and(
+            eq(t.id, packageId),
+            eq(t.shareTokenHash, tokenHash),
+            shareIsActive,
+          ),
+        );
+      if (!row?.expiresAt) return null;
+      return { ...row, expiresAt: row.expiresAt };
+    },
+    { readOnly: true },
+  );
 }
 
 export interface ClaimedDownload {
@@ -48,18 +60,26 @@ export interface ClaimedDownload {
 export async function claimDownload(
   tokenHash: string,
 ): Promise<ClaimedDownload | null> {
-  const [row] = await db
-    .update(t)
-    .set({ shareAccessCount: sql`${t.shareAccessCount} + 1` })
-    .where(and(eq(t.shareTokenHash, tokenHash), shareIsActive))
-    .returning({
-      id: t.id,
-      orgId: t.orgId,
-      period: t.period,
-      filePath: t.filePath,
-    });
-  if (!row?.filePath) return null;
-  return { ...row, filePath: row.filePath };
+  return inShare(tokenHash, async (db, packageId) => {
+    const [row] = await db
+      .update(t)
+      .set({ shareAccessCount: sql`${t.shareAccessCount} + 1` })
+      .where(
+        and(
+          eq(t.id, packageId),
+          eq(t.shareTokenHash, tokenHash),
+          shareIsActive,
+        ),
+      )
+      .returning({
+        id: t.id,
+        orgId: t.orgId,
+        period: t.period,
+        filePath: t.filePath,
+      });
+    if (!row?.filePath) return null;
+    return { ...row, filePath: row.filePath };
+  });
 }
 
 /** Gives a claimed download back, for example when the file could not be read. */
@@ -67,8 +87,11 @@ export async function releaseDownload(
   tokenHash: string,
   packageId: string,
 ): Promise<void> {
-  await db
-    .update(t)
-    .set({ shareAccessCount: sql`GREATEST(${t.shareAccessCount} - 1, 0)` })
-    .where(and(eq(t.id, packageId), eq(t.shareTokenHash, tokenHash)));
+  await inShare(tokenHash, async (db) => {
+    await db
+      .update(t)
+      .set({ shareAccessCount: sql`GREATEST(${t.shareAccessCount} - 1, 0)` })
+      .where(and(eq(t.id, packageId), eq(t.shareTokenHash, tokenHash)));
+    return null;
+  });
 }

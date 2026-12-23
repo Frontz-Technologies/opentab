@@ -17,6 +17,11 @@ vi.mock("@/lib/db", () => ({
     return dbHolder.current;
   },
 }));
+vi.mock("@/lib/tenancy/pool", () => ({
+  get appDb() {
+    return dbHolder.current;
+  },
+}));
 vi.mock("../lib/email/transport", () => ({ sendEmail: sendEmailMock }));
 
 const EMAIL = "reset-user@example.com";

@@ -1,13 +1,18 @@
 import { betterAuth } from "better-auth";
+import { APIError } from "better-auth/api";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { isIP } from "node:net";
 import * as schema from "@opentab/db/schema";
+import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
 import { generateUniqueSlug } from "./utils";
 import { db } from "./db";
 import { deriveTrustedOrigins } from "./auth-trusted-origins";
 import { createLogger } from "./logging/logger";
 import { mcpAuthOptions } from "./mcp";
 import { createAuthRateLimitStorage } from "./rate-limit";
+import { inOrg } from "./tenancy";
+import { isDemoAccountClosed, isDemoUserClosed } from "./demo";
 
 const log = createLogger("auth");
 
@@ -85,6 +90,8 @@ export const auth = betterAuth({
     enabled: true,
     revokeSessionsOnPasswordReset: true,
     sendResetPassword: async ({ user, url }) => {
+      // The demo account works only while the demo is on.
+      if (isDemoAccountClosed(user.email)) return;
       // Self-hosters without SMTP configured: log the reset URL so they
       // can copy it into the user's chat. Never block the reset flow.
       if (!process.env.EMAIL_SMTP_HOST) {
@@ -117,23 +124,47 @@ If you didn't request this, you can safely ignore this email.`,
     expiresIn: 60 * 60 * 24 * 30,
   },
   databaseHooks: {
+    // Every way in ends in a new session: password, reset, consent.
+    session: {
+      create: {
+        before: async (newSession) => {
+          if (await isDemoUserClosed(newSession.userId, db)) {
+            throw new APIError("FORBIDDEN", {
+              message: "The demo account works only while the demo is on.",
+            });
+          }
+        },
+      },
+    },
     user: {
       create: {
         after: async (user) => {
           const orgName = `${user.name}'s Company`;
           const slug = generateUniqueSlug(orgName);
 
-          const [org] = await db
-            .insert(schema.organisations)
-            .values({ name: orgName, slug })
-            .returning();
-
-          await db.insert(schema.orgMemberships).values({
-            userId: user.id,
-            orgId: org.id,
-            role: "owner",
-            acceptedAt: new Date(),
-          });
+          // The new organisation's id is chosen here so that both inserts run
+          // in a scope for it: row-level security allows nothing else.
+          const orgId = randomUUID();
+          try {
+            await inOrg({ orgId, userId: user.id }, async (tx) => {
+              await tx
+                .insert(schema.organisations)
+                .values({ id: orgId, name: orgName, slug });
+              await tx.insert(schema.orgMemberships).values({
+                userId: user.id,
+                orgId,
+                role: "owner",
+                acceptedAt: new Date(),
+              });
+            });
+          } catch (error) {
+            // This hook runs after the user row is committed. Without an
+            // organisation the account is unusable and a retry would be told
+            // the user exists, so remove the user (its account and sessions
+            // go with it) and let the sign-up fail.
+            await db.delete(schema.users).where(eq(schema.users.id, user.id));
+            throw error;
+          }
         },
       },
     },

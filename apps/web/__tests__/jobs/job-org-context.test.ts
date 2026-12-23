@@ -30,7 +30,6 @@ import type { Db } from "@opentab/db";
 import {
   defineOrgJob,
   defineSystemJob,
-  JobOrgMismatchError,
   orgPayloadSchema,
 } from "@/lib/jobs/define-job";
 import { setSharedDb } from "../helpers/shared-db-mock";
@@ -99,17 +98,15 @@ describe("defineOrgJob", () => {
     });
     expect(await run(handler, { orgId: ORG_A })).toEqual(["A contact"]);
   });
-
-  it("refuses another organisation", async () => {
-    const handler = defineOrgJob("q", orgPayloadSchema, async (_d, ctx) =>
-      ctx.inOrg((tx) => tx.select().from(contacts), {
+  it("ignores an orgId option and stays in its own organisation", async () => {
+    const handler = defineOrgJob("q", orgPayloadSchema, async (_d, ctx) => {
+      const rows = await ctx.inOrg((tx) => tx.select().from(contacts), {
         base: db,
         orgId: ORG_B,
-      }),
-    );
-    await expect(run(handler, { orgId: ORG_A })).rejects.toBeInstanceOf(
-      JobOrgMismatchError,
-    );
+      } as never);
+      return rows.map((r) => r.displayName);
+    });
+    expect(await run(handler, { orgId: ORG_A })).toEqual(["A contact"]);
   });
 });
 
