@@ -194,7 +194,10 @@ export const getTaxSetAside = defineCapability({
     }
 
     const fallback = rulesYear !== null && rulesYear < taxYear;
-    const startYearSet = settings.businessStartYear !== undefined;
+    // A company or partnership from a conversion or merger has no reduction to look up.
+    const startYearSet =
+      settings.businessStartYear !== undefined ||
+      (entityType !== "freelancer" && !!settings.formedByConversionOrMerger);
     const caveats: CaveatCode[] = scenarios
       ? estimateCaveats(advanceReduced, startYearSet, fallback, entityType)
       : [

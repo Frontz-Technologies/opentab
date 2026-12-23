@@ -26,6 +26,7 @@ const taxOk = (fallbackYear: number | null): PinnedWidget => ({
   currency: "EUR",
   setAside: 4321,
   fallbackYear,
+  startYearMissing: false,
   lastSynced: null,
   timeZone: "UTC",
 });
@@ -55,6 +56,14 @@ describe("PinnedWidgets, tax and VAT", () => {
     expect(screen.getByTestId("kpi-value").textContent).not.toContain("-");
   });
 
+  it("the tax widget says the full advance is assumed only when no start year is set", () => {
+    show([{ ...taxOk(null), startYearMissing: true }]);
+    expect(screen.getByText(/full advance is assumed/)).toBeTruthy();
+    cleanup();
+    show([taxOk(null)]);
+    expect(screen.queryByText(/full advance is assumed/)).toBeNull();
+  });
+
   it("the tax widget says Estimate", () => {
     show([
       {
@@ -63,6 +72,7 @@ describe("PinnedWidgets, tax and VAT", () => {
         currency: "EUR",
         setAside: 4321,
         fallbackYear: null,
+        startYearMissing: false,
         lastSynced: null,
         timeZone: "UTC",
       },

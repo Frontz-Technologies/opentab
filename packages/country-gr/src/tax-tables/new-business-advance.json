@@ -3,36 +3,24 @@
   "entries": [
     {
       "fromYear": 2025,
-      "toYear": 2026,
-      "values": { "share": 0.5, "companyYears": 3, "freelancerYears": 1 },
+      "toYear": null,
+      "values": {
+        "share": 0.5,
+        "companyYears": 3,
+        "freelancerYears": 1
+      },
       "sources": [
         {
-          "url": "https://www.aade.gr/sites/default/files/2017-11/N4172_2013.pdf",
-          "title": "Government Gazette A 167, 23 July 2013 (Law 4172/2013), art. 71 par. 3 as published: the advance is cut by 50% for new legal persons in their first three financial years from the start declaration, not for those from a conversion or merger"
+          "url": "https://www.aade.gr/sites/default/files/2026-11/%CE%91%CE%A0%CE%9F%CE%A3%CE%A0%CE%91%CE%A3%CE%9C%CE%91%20%CE%A6%CE%95%CE%9A.pdf",
+          "title": "Government Gazette A 188, 13 November 2026 (Law 5355/2026), art. 12, p. 8905: replaces only \"55%\" with \"50%\" in art. 69 par. 1 of Law 4172/2013; the paragraph as formed halves the advance when business income is earned for the first time"
         },
         {
-          "url": "https://www.aade.gr/sites/default/files/2017-11/N4172_2013.pdf",
-          "title": "Government Gazette A 167, 23 July 2013 (Law 4172/2013), art. 69 par. 1 as published (the wording before Law 5355/2026): the advance is halved when a return is filed for the first time"
+          "url": "https://www.aade.gr/sites/default/files/2026-11/%CE%91%CE%A0%CE%9F%CE%A3%CE%A0%CE%91%CE%A3%CE%9C%CE%91%20%CE%A6%CE%95%CE%9A.pdf",
+          "title": "Government Gazette A 188, 13 November 2026 (Law 5355/2026), art. 53 par. 6, p. 8927: art. 12 applies to the advance assessed for tax year 2027 and after"
         },
         {
           "url": "https://www.aade.gr/sites/default/files/2026-05/egxeiridio_erotiseon_apantiseon_forologias_may_2026.pdf",
           "title": "AADE Q&A handbook, May 2026, PDF p. 32 (question 26): the advance is halved for those who declare business income for the first time in the E1 tables G1 and G2"
-        },
-        {
-          "url": "https://www.aade.gr/sites/default/files/2026-05/egxeiridio_erotiseon_apantiseon_forologias_may_2026.pdf",
-          "title": "AADE Q&A handbook, May 2026, PDF p. 47 (legal persons, question 3): the advance of new legal persons is halved for the first three financial years from the start declaration"
-        }
-      ],
-      "reviewedOn": "2026-12-23"
-    },
-    {
-      "fromYear": 2027,
-      "toYear": null,
-      "values": { "share": 0.5, "companyYears": 3, "freelancerYears": 1 },
-      "sources": [
-        {
-          "url": "https://www.aade.gr/egkyklioi-kai-apofaseis/o-3055-19-11-2026",
-          "title": "AADE O.3055/2026: notifies Law 5355/2026 (Gazette A 188) art. 12, reduction of the advance of income tax from business activity of natural persons (amends art. 69 par. 1 of Law 4172/2013)"
         },
         {
           "url": "https://www.aade.gr/exypiretisi-enimerosi/hristikoi-odigoi/enarxi-epiheirimatikis-drastiriotitas/forologikes-apallages-elafrynseis",

@@ -141,6 +141,11 @@ function PinnedWidgetCard({
                   {t("vat.carryForward")}
                 </p>
               )}
+              {widget.startYearMissing && (
+                <p className="mt-1 text-xs text-on-surface-variant">
+                  {t("tax.startYearMissing")}
+                </p>
+              )}
               {footer}
             </>
           }

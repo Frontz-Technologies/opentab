@@ -741,6 +741,34 @@ describe("get_tax_set_aside", () => {
       expect(codesOf(await run(ORG_C))).not.toContain("tax_start_year_not_set");
     });
 
+    it("gives no start-year caveat to a company or partnership formed by conversion or merger, but does to a freelancer", async () => {
+      for (const [id, entityType, expected] of [
+        ["a5a5a5a5-a5a5-45a5-85a5-a5a5a5a5a5a5", "oe", false],
+        ["a6a6a6a6-a6a6-46a6-86a6-a6a6a6a6a6a6", "freelancer", true],
+      ] as const) {
+        await newOrg(id, {
+          entityType,
+          efkaCategory: 3,
+          formedByConversionOrMerger: true,
+        });
+        expect(codesOf(await run(id)).includes("tax_start_year_not_set")).toBe(
+          expected,
+        );
+      }
+    });
+
+    it("the pinned tax widget gets the flag from the real result", async () => {
+      const id = "a7a7a7a7-a7a7-47a7-87a7-a7a7a7a7a7a7";
+      await newOrg(id, { entityType: "freelancer", efkaCategory: 3 });
+      expect(buildTaxWidget(await run(id))).toMatchObject({
+        state: "ok",
+        startYearMissing: true,
+      });
+      expect(buildTaxWidget(await run(ORG_C))).toMatchObject({
+        startYearMissing: false,
+      });
+    });
+
     it("an organisation that saved the removed first-year answer is told the year is not set", async () => {
       const id = "a4a4a4a4-a4a4-44a4-84a4-a4a4a4a4a4a4";
       await newOrg(id, {

@@ -164,7 +164,7 @@ function computeGreekTax(input: TaxProjectionInput): TaxProjectionResult {
     ];
   }
 
-  // A new business pays a share of the advance (AADE handbook p. 43: half of
+  // A new business pays a share of the advance (AADE handbook May 2026, p. 47: half of
   // the applicable advance, not a separate rate) from its start year on, for
   // the table's number of years; a company from a conversion or merger never.
   const baseRate =
