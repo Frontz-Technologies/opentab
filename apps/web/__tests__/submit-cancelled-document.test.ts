@@ -99,6 +99,7 @@ describe("a cancelled or draft document is not sent", () => {
     await teardown();
   });
   beforeEach(() => {
+    vi.stubEnv("EINVOICING_DIRECT_SUBMISSION", "on");
     contactHook.run = async () => {};
     submit.mockReset().mockResolvedValue({ ok: true, externalId: "4000001" });
     submitCreditNote

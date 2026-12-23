@@ -15,7 +15,8 @@ import { sendOutcome } from "@/lib/country/send-outcome";
 /**
  * Why the tax authority does not have this credit note, when the last send
  * failed. A cancelled credit note shows nothing when the refusal is definite;
- * when nobody knows if it arrived, it shows a warning.
+ * when nobody knows if it arrived, it shows a warning, whether sending is on or
+ * off.
  */
 export async function SubmissionError({
   db,
@@ -26,7 +27,6 @@ export async function SubmissionError({
   orgId: string;
   creditNoteId: string;
 }) {
-  if (!isDirectSubmissionEnabled()) return null;
   const [note] = await db
     .select({ status: creditNotes.status })
     .from(creditNotes)
@@ -61,7 +61,10 @@ export async function SubmissionError({
       <Alert>{tInvoices("cancelledMaybeSent")}</Alert>
     ) : null;
   }
-  if (latest.status !== STATUS.FAILED) return null;
+  // With sending off nothing was refused: the failure is history.
+  if (!isDirectSubmissionEnabled() || latest.status !== STATUS.FAILED) {
+    return null;
+  }
 
   const t = await getTranslations("creditNotes");
   return (

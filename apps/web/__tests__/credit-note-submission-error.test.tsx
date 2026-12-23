@@ -1,5 +1,13 @@
 // @vitest-environment jsdom
-import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
@@ -43,6 +51,9 @@ beforeAll(async () => {
   [orgA, orgB] = orgs.map((o) => o.id);
 });
 afterAll(() => ctx.teardown());
+beforeEach(() => {
+  vi.stubEnv("EINVOICING_DIRECT_SUBMISSION", "on");
+});
 afterEach(() => {
   cleanup();
   vi.unstubAllEnvs();
@@ -143,10 +154,22 @@ it("warns on a cancelled credit note whose send is unclear", async () => {
   );
 });
 
-it("shows nothing while direct submission is off", async () => {
+it("shows no refusal while direct submission is off", async () => {
   vi.stubEnv("EINVOICING_DIRECT_SUBMISSION", "off");
   await show([{ status: STATUS.FAILED, errorMessage: "x" }]);
   expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("still warns on a cancelled credit note with an unclear send while direct submission is off", async () => {
+  vi.stubEnv("EINVOICING_DIRECT_SUBMISSION", "off");
+  await show(
+    [{ status: STATUS.FAILED, errorCode: "SEND_UNCLEAR", attemptCount: 1 }],
+    orgA,
+    CREDIT_NOTE_STATUS.CANCELLED,
+  );
+  expect(screen.getByRole("alert").textContent).toBe(
+    en.invoices.cancelledMaybeSent,
+  );
 });
 
 it("has every new text in en, el and es", () => {

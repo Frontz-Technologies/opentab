@@ -335,6 +335,16 @@ export default async function InvoiceDetailPage({
           </p>
         )}
 
+      {cancelledMaybeSent && (
+        <div
+          role="alert"
+          className="rounded-lg bg-error/10 px-3 py-2 text-xs text-error flex items-start gap-2"
+        >
+          <AlertCircle className="h-4 w-4" />
+          <span>{t("cancelledMaybeSent")}</span>
+        </div>
+      )}
+
       {hasMyData && mydataEnabled && (
         <div className="bg-surface-container rounded-xl p-6 space-y-4">
           <div className="flex items-center justify-between">
@@ -367,16 +377,6 @@ export default async function InvoiceDetailPage({
                     : t("mydataFailed")}
             </Badge>
           </div>
-
-          {cancelledMaybeSent && (
-            <div
-              role="alert"
-              className="rounded-lg bg-error/10 px-3 py-2 text-xs text-error flex items-start gap-2"
-            >
-              <AlertCircle className="h-4 w-4" />
-              <span>{t("cancelledMaybeSent")}</span>
-            </div>
-          )}
 
           {mydataStatus === COUNTRY_INTEGRATION_SUBMISSION_STATUS.FAILED &&
             mydataError && (
