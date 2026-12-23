@@ -147,7 +147,7 @@ export async function processBackup(_job: Job): Promise<{ key: string }> {
       });
       // The error goes to the log, as in database mode; the thrown error stays generic.
       dump.stderr?.on("data", (c: Buffer) =>
-        log.warn("pg_dump stderr", { msg: c.toString() }),
+        log.warn("pg_dump stderr", { stderr: c.toString() }),
       );
       const dumpDone = waitForExit(dump, "pg_dump");
       const ageDone = waitForExit(age, "age");
@@ -200,10 +200,10 @@ export async function processBackup(_job: Job): Promise<{ key: string }> {
   const age = spawn("age", ["-r", agePub]);
 
   dump.stderr.on("data", (c: Buffer) =>
-    log.warn("pg_dump stderr", { msg: c.toString() }),
+    log.warn("pg_dump stderr", { stderr: c.toString() }),
   );
   age.stderr.on("data", (c: Buffer) =>
-    log.warn("age stderr", { msg: c.toString() }),
+    log.warn("age stderr", { stderr: c.toString() }),
   );
 
   // Wire pg_dump → age. Watch for stdin write errors so a broken pipe

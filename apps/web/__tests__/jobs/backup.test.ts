@@ -258,6 +258,31 @@ describe("nightly backup job", () => {
     }
   });
 
+  it("logs what pg_dump printed, in both modes", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      for (const mode of ["database", "combined"]) {
+        warn.mockClear();
+        spawnMock.mockClear();
+        (spawnMock as unknown as { __reset: () => void }).__reset();
+        if (mode === "combined") await combinedDump();
+        else await processBackup({ data: {} } as never);
+        const dump = spawnMock.mock.results[1].value as EventEmitter & {
+          stderr: EventEmitter;
+        };
+        dump.stderr.emit(
+          "data",
+          Buffer.from("permission denied for table contact"),
+        );
+        expect(warn.mock.calls.join("\n"), mode).toContain(
+          "permission denied for table contact",
+        );
+      }
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
   it("leaves no timer behind after a good run", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     try {
