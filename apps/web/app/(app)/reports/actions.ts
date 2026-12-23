@@ -14,11 +14,12 @@ import {
 import {
   getVatPosition,
   percentChange,
+  resolvePeriod,
   resolveReclaimsVat,
+  type PeriodPreset,
 } from "@/lib/reports";
 import { getCountryProvider } from "@/lib/country";
-import { getToolContext } from "@/lib/tool-catalogue";
-import { resolvePeriod, todayInZone, type PeriodPreset } from "@/lib/reports";
+import { contextForWeb, todayFor } from "@/lib/capabilities";
 import { pnlToCsv } from "@/lib/reports/export/csv";
 
 const dateSchema = z.string().date();
@@ -49,10 +50,10 @@ export async function resolveReportPeriod(
   const key = reportPresetSchema.parse(preset);
   const session = await getSession();
   if (!session) throw new Error("Unauthorized");
-  const ctx = await getToolContext(session);
+  const ctx = await contextForWeb();
   const { start, end } = resolvePeriod(
     { period: REPORT_PRESETS[key] },
-    todayInZone(ctx.now(), ctx.org.timeZone),
+    todayFor(ctx),
   );
   return { start, end };
 }
@@ -67,8 +68,8 @@ export async function getPnlReport(
   const session = await getSession();
   if (!session) throw new Error("Unauthorized");
   const orgId = session.org.id;
-  const ctx = await getToolContext(session);
-  const today = todayInZone(ctx.now(), ctx.org.timeZone);
+  const ctx = await contextForWeb();
+  const today = todayFor(ctx);
 
   const start = new Date(startDate);
   const end = new Date(endDate);

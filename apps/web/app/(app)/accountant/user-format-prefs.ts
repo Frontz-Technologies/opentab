@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { userPreferences } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import type { SessionContext } from "@/lib/session";
-import { getToolContext } from "@/lib/tool-catalogue";
+import { contextForWeb } from "@/lib/capabilities";
 import { toUserDateFormat, type UserFormatPrefs } from "@/lib/user-format";
 
 /**
@@ -23,7 +23,7 @@ export async function getUserFormatPrefs(
         })
         .from(userPreferences)
         .where(eq(userPreferences.userId, session.user.id)),
-      getToolContext(session),
+      contextForWeb(),
     ]);
     return {
       dateFormat: toUserDateFormat(prefs?.dateFormat),
