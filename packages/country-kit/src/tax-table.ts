@@ -10,8 +10,8 @@ export interface TaxTableEntry<T> {
   /** Last year the entry applies to; null while it is the open-ended newest. */
   toYear: number | null;
   values: T;
-  /** One source, or several when the figures come from more than one document. */
-  source: TaxTableSource | TaxTableSource[];
+  /** Documents the figures come from; at least one. */
+  sources: TaxTableSource[];
   /** ISO date a person last checked the source link; not owner confirmation of the values. */
   reviewedOn: string;
 }
@@ -30,11 +30,6 @@ export class TaxTableMissingError extends Error {
   ) {
     super(`No ${table} tax table for ${year}`);
   }
-}
-
-/** The entry's sources as a list, whether it stores one or several. */
-export function sourcesOf<T>(entry: TaxTableEntry<T>): TaxTableSource[] {
-  return Array.isArray(entry.source) ? entry.source : [entry.source];
 }
 
 export function taxTableFor<T>(
@@ -65,7 +60,7 @@ const entrySchema = z.object({
   fromYear: z.number().int(),
   toYear: z.number().int().nullable(),
   values: z.unknown(),
-  source: z.union([sourceSchema, z.array(sourceSchema).min(1)]),
+  sources: z.array(sourceSchema).min(1),
   reviewedOn: isoDate,
 });
 
@@ -94,8 +89,8 @@ function assertHistoryKept(
       const same =
         kept &&
         was &&
-        JSON.stringify([kept.values, kept.source]) ===
-          JSON.stringify([was.values, was.source]);
+        JSON.stringify([kept.values, kept.sources]) ===
+          JSON.stringify([was.values, was.sources]);
       if (!same) {
         throw new Error(`${table.id}: year ${year} must not change`);
       }

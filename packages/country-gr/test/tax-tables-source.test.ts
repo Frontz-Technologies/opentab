@@ -2,7 +2,6 @@ import { describe, it, expect } from "vitest";
 import {
   validateTaxTable,
   taxTableFor,
-  sourcesOf,
   TaxTableMissingError,
 } from "@opentab/country-kit";
 import {
@@ -48,7 +47,7 @@ describe("tax tables source", () => {
   it("every entry source is https on an allowed host", () => {
     for (const t of TAX_TABLES) {
       for (const e of t.entries) {
-        for (const source of sourcesOf(e)) {
+        for (const source of e.sources) {
           const url = new URL(source.url);
           expect(url.protocol).toBe("https:");
           expect(SOURCE_HOSTS).toContain(url.host.replace(/^www\./, ""));
@@ -99,14 +98,12 @@ describe("tax tables source", () => {
     const e2026 = taxTableFor(socialSecurityTable, 2026);
     expect([e2025.fromYear, e2025.toYear]).toEqual([2025, 2025]);
     expect([e2026.fromYear, e2026.toYear]).toEqual([2026, null]);
-    expect(sourcesOf(e2025).map((x) => x.url)).toEqual([
+    expect(e2025.sources.map((x) => x.url)).toEqual([
       expect.stringContaining("2-2025"),
       expect.stringContaining("EGK_3_2025"),
     ]);
     expect(e2025.reviewedOn).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-    expect(sourcesOf(e2026)[0].title).not.toContain(
-      "2025 uses the same amounts",
-    );
+    expect(e2026.sources[0].title).not.toContain("2025 uses the same amounts");
     expect(e2025.values.unemploymentLevyMonthly).toBe(10);
   });
 

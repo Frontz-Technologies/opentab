@@ -45,7 +45,7 @@
           "monthlyCap": 7572.62
         }
       },
-      "source": [
+      "sources": [
         {
           "url": "https://www.efka.gov.gr/sites/default/files/2025-01/%CE%95%CE%B3%CE%BA%CF%8D%CE%BA%CE%BB%CE%B9%CE%BF%CF%82%202-2025.pdf",
           "title": "e-EFKA circular 2/2025: 2025 contributions, class 1 to 6, plus the 10 EUR levy"
@@ -103,10 +103,12 @@
           "monthlyCap": 7761.14
         }
       },
-      "source": {
-        "url": "https://efka.gov.gr/el/egkyklioi-kai-genika-eggrapha/egkyklios-62026",
-        "title": "e-EFKA circular 6/2026: 2026 contributions, class 1 to 6"
-      },
+      "sources": [
+        {
+          "url": "https://efka.gov.gr/el/egkyklioi-kai-genika-eggrapha/egkyklios-62026",
+          "title": "e-EFKA circular 6/2026: 2026 contributions, class 1 to 6"
+        }
+      ],
       "reviewedOn": "2026-12-21"
     }
   ]

@@ -2,7 +2,6 @@ import { describe, it, expect } from "vitest";
 import {
   taxTableFor,
   TaxTableMissingError,
-  sourcesOf,
   validateTaxTable,
   type TaxTable,
   type TaxTableEntry,
@@ -18,7 +17,7 @@ function table(entries: Entry[]): TaxTable<Values> {
       fromYear: e.fromYear,
       toYear: e.toYear ?? null,
       values: e.values ?? { rate: 1 },
-      source: e.source ?? { url: "https://example.gov/a", title: "Law" },
+      sources: e.sources ?? [{ url: "https://example.gov/a", title: "Law" }],
       reviewedOn: e.reviewedOn ?? "2026-01-10",
     })),
   };
@@ -64,8 +63,11 @@ describe("validateTaxTable", () => {
   });
 
   it.each([
-    ["an http source", { source: { url: "http://example.gov/a", title: "x" } }],
-    ["a missing source url", { source: { title: "x" } }],
+    [
+      "an http source",
+      { sources: [{ url: "http://example.gov/a", title: "x" }] },
+    ],
+    ["a missing source url", { sources: [{ title: "x" }] }],
     ["a missing reviewedOn", { reviewedOn: undefined }],
     ["an impossible date", { reviewedOn: "2025-13-01" }],
     ["a future review date", { reviewedOn: "2026-07-01" }],
@@ -175,32 +177,31 @@ describe("several sources per entry", () => {
   const b = { url: "https://example.gov/b", title: "Law B" };
 
   it("accepts an array of two sources", () => {
-    const t = table([{ fromYear: 2025, toYear: 2025, source: [a, b] }]);
+    const t = table([{ fromYear: 2025, toYear: 2025, sources: [a, b] }]);
     expect(() => validateTaxTable(t, TODAY)).not.toThrow();
   });
 
+  it("rejects an entry without sources", () => {
+    const t = table([{ fromYear: 2025, toYear: 2025 }]);
+    delete (t.entries[0] as { sources?: unknown }).sources;
+    expect(() => validateTaxTable(t, TODAY)).toThrow();
+  });
+
   it("rejects an empty source array", () => {
-    const t = table([{ fromYear: 2025, toYear: 2025, source: [] }]);
+    const t = table([{ fromYear: 2025, toYear: 2025, sources: [] }]);
     expect(() => validateTaxTable(t, TODAY)).toThrow();
   });
 
   it("rejects an http url inside a source array", () => {
     const bad = { url: "http://example.gov/b", title: "Law B" };
-    const t = table([{ fromYear: 2025, toYear: 2025, source: [a, bad] }]);
+    const t = table([{ fromYear: 2025, toYear: 2025, sources: [a, bad] }]);
     expect(() => validateTaxTable(t, TODAY)).toThrow();
   });
 
-  it("sourcesOf returns a single source as an array and arrays as-is", () => {
-    const single = table([{ fromYear: 2025, toYear: 2025, source: a }]);
-    expect(sourcesOf(single.entries[0])).toEqual([a]);
-    const multi = table([{ fromYear: 2025, toYear: 2025, source: [a, b] }]);
-    expect(sourcesOf(multi.entries[0])).toEqual([a, b]);
-  });
-
   it("a changed source array of a started entry is rejected", () => {
-    const previous = table([{ fromYear: 2025, toYear: 2025, source: [a, b] }]);
+    const previous = table([{ fromYear: 2025, toYear: 2025, sources: [a, b] }]);
     const c = { url: "https://example.gov/c", title: "Law B" };
-    const next = table([{ fromYear: 2025, toYear: 2025, source: [a, c] }]);
+    const next = table([{ fromYear: 2025, toYear: 2025, sources: [a, c] }]);
     expect(() => validateTaxTable(next, TODAY, previous)).toThrow(
       /must not change/,
     );
