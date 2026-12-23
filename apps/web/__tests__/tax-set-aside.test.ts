@@ -663,7 +663,10 @@ describe("get_tax_set_aside", () => {
           "sync_error",
         ]),
       );
-      expect(codes).toHaveLength(16);
+      // The longest list: 15 estimate caveats (with the start-year one) and two sync ones.
+      expect(codes).toHaveLength(17);
+      expect(codes).toContain("tax_start_year_not_set");
+      expect(codes.length).toBeLessThanOrEqual(20);
     });
   });
 
@@ -721,6 +724,33 @@ describe("get_tax_set_aside", () => {
         expect(out.scenarios.yearToDate.advanceDueNextYear).toBe(7040);
         expect(codesOf(out)).not.toContain("tax_first_year_advance_halved");
       }
+    });
+
+    it("says the full advance is assumed when no start year is set, for every entity type", async () => {
+      for (const [id, entityType] of [
+        ["a1a1a1a1-a1a1-41a1-81a1-a1a1a1a1a1a1", "freelancer"],
+        ["a2a2a2a2-a2a2-42a2-82a2-a2a2a2a2a2a2", "oe"],
+        ["a3a3a3a3-a3a3-43a3-83a3-a3a3a3a3a3a3", "ee"],
+      ] as const) {
+        await newOrg(id, { entityType, efkaCategory: 3 });
+        const codes = codesOf(await run(id));
+        expect(codes).toContain("tax_start_year_not_set");
+        expect(codes).not.toContain("tax_first_year_advance_halved");
+      }
+      // With a start year set, the unset caveat is gone.
+      expect(codesOf(await run(ORG_C))).not.toContain("tax_start_year_not_set");
+    });
+
+    it("an organisation that saved the removed first-year answer is told the year is not set", async () => {
+      const id = "a4a4a4a4-a4a4-44a4-84a4-a4a4a4a4a4a4";
+      await newOrg(id, {
+        entityType: "freelancer",
+        efkaCategory: 3,
+        isFirstYear: true,
+      });
+      const out = await run(id);
+      expect(codesOf(out)).toContain("tax_start_year_not_set");
+      expect(out.settings.businessStartYear).toBeNull();
     });
 
     it("keeps the minimum-income caveat when it is not the first year", async () => {

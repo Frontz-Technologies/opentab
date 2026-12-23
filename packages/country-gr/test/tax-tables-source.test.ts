@@ -95,23 +95,52 @@ describe("tax tables source", () => {
     expect(taxTableFor(advanceTable, 2027).values.freelancerRate).toBe(0.5);
   });
 
-  it("the new-business advance is half for 3 years, or 1 for a freelancer, with Gazette and AADE sources", () => {
-    const e = taxTableFor(newBusinessAdvanceTable, 2026);
-    expect(e.values).toEqual({
-      share: 0.5,
-      companyYears: 3,
-      freelancerYears: 1,
-    });
-    const urls = e.sources.map((x) => x.url);
-    expect(urls).toContain(
-      "https://www.aade.gr/sites/default/files/2017-11/N4172_2013.pdf",
+  it("the new-business advance is half for 3 years, or 1 for a freelancer, in every year", () => {
+    for (const year of [2025, 2026, 2027, 2030]) {
+      expect(taxTableFor(newBusinessAdvanceTable, year).values).toEqual({
+        share: 0.5,
+        companyYears: 3,
+        freelancerYears: 1,
+      });
+    }
+  });
+
+  it("the new-business advance has one entry up to 2026 and one from 2027, each with its own sources", () => {
+    const upTo2026 = taxTableFor(newBusinessAdvanceTable, 2026);
+    const from2027 = taxTableFor(newBusinessAdvanceTable, 2027);
+    expect([upTo2026.fromYear, upTo2026.toYear]).toEqual([2025, 2026]);
+    expect([from2027.fromYear, from2027.toYear]).toEqual([2027, null]);
+
+    const gazette2013 =
+      "https://www.aade.gr/sites/default/files/2017-11/N4172_2013.pdf";
+    const handbook =
+      "https://www.aade.gr/sites/default/files/2026-05/egxeiridio_erotiseon_apantiseon_forologias_may_2026.pdf";
+    const urls = (e: typeof upTo2026) => e.sources.map((s) => s.url);
+    // Before the tax year 2027 the 2013 wording applies: a return filed for the first time.
+    expect(urls(upTo2026)).toEqual(
+      expect.arrayContaining([gazette2013, handbook]),
     );
     expect(
-      urls.some((u) => u.includes("forologikes-apallages-elafrynseis")),
-    ).toBe(true);
+      upTo2026.sources.find((s) => s.title.includes("art. 69 par. 1"))?.title,
+    ).toContain("filed for the first time");
+    // From 2027 Law 5355/2026 art. 12 applies: business income earned for the first time.
+    expect(urls(from2027)).toEqual(
+      expect.arrayContaining([
+        "https://www.aade.gr/egkyklioi-kai-apofaseis/o-3055-19-11-2026",
+        handbook,
+      ]),
+    );
     expect(
-      urls.some((u) => u.includes("forol_egxeiridio_erotiseon_apantisewn2024")),
+      urls(from2027).some((u) =>
+        u.includes("forologikes-apallages-elafrynseis"),
+      ),
     ).toBe(true);
+    // The company rule (art. 71 par. 3) has a source in both.
+    for (const e of [upTo2026, from2027]) {
+      expect(e.sources.some((s) => s.title.includes("art. 71 par. 3"))).toBe(
+        true,
+      );
+    }
   });
 
   it("social security has a 2025-only entry from circular 2/2025", () => {

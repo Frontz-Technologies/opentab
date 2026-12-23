@@ -532,6 +532,82 @@ describe("new business advance", () => {
   });
 });
 
+describe("new business advance: worked cases", () => {
+  const advance = (overrides: Partial<TaxProjectionInput>) => {
+    const r = calculateGreekTax(makeInput(overrides));
+    return [r.taxPrepayment, r.advanceReduced];
+  };
+
+  // IKE, profit 33,333.33: tax 33,333.33 x 22% = 7,333.33. Full advance
+  // 7,333.33 x 80% = 5,866.66, half of the rate 7,333.33 x 40% = 2,933.33.
+  it("IKE: start year 2026 is year 1, 2024 year 3, 2023 year 4", () => {
+    const base = {
+      annualRevenue: 33333.33,
+      entityType: "ike" as const,
+      taxYear: 2026,
+    };
+    expect(advance({ ...base, businessStartYear: 2026 })).toEqual([
+      2933.33,
+      true,
+    ]);
+    expect(advance({ ...base, businessStartYear: 2024 })).toEqual([
+      2933.33,
+      true,
+    ]);
+    expect(advance({ ...base, businessStartYear: 2023 })).toEqual([
+      5866.66,
+      false,
+    ]);
+  });
+
+  // Freelancer, profit 23,456.78 in 2026: 900 + 2,000 + 3,456.78 x 26% = 3,798.76.
+  // Full advance 3,798.76 x 55% = 2,089.32, halved 3,798.76 x 27.5% = 1,044.66.
+  it("freelancer: halved in year 1, full in year 2 of 2026", () => {
+    const base = {
+      annualRevenue: 23456.78,
+      entityType: "freelancer" as const,
+      taxYear: 2026,
+    };
+    expect(advance({ ...base, businessStartYear: 2026 })).toEqual([
+      1044.66,
+      true,
+    ]);
+    expect(advance({ ...base, businessStartYear: 2025 })).toEqual([
+      2089.32,
+      false,
+    ]);
+  });
+
+  // Declared the start in December 2025, first business income in 2026: the
+  // user enters 2026. Tax 2,500, advance 2,500 x 55% x 1/2 = 687.50 in 2026,
+  // the full 1,375 in 2027 at 50%: 1,250.
+  it("freelancer: the year of the first income counts, not the year of the declaration", () => {
+    const base = { annualRevenue: 18000, entityType: "freelancer" as const };
+    expect(
+      advance({ ...base, taxYear: 2026, businessStartYear: 2026 }),
+    ).toEqual([687.5, true]);
+    expect(
+      advance({ ...base, taxYear: 2026, businessStartYear: 2025 }),
+    ).toEqual([1375, false]);
+    expect(
+      advance({ ...base, taxYear: 2027, businessStartYear: 2026 }),
+    ).toEqual([1250, false]);
+  });
+
+  // OE from a conversion: tax 33,333.33 x 22% = 7,333.33, advance x 80% = 5,866.66.
+  it("OE from a conversion or merger pays the full advance in its start year", () => {
+    expect(
+      advance({
+        annualRevenue: 33333.33,
+        entityType: "oe",
+        taxYear: 2026,
+        businessStartYear: 2026,
+        formedByConversionOrMerger: true,
+      }),
+    ).toEqual([5866.66, false]);
+  });
+});
+
 describe("getDefaultProjectionInput", () => {
   it("extrapolates annual revenue from YTD", () => {
     const projected = getDefaultProjectionInput(25000, 6);
