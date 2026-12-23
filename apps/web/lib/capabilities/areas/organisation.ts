@@ -5,7 +5,7 @@ import {
   updateCompanySettingsSchema,
   updateTaxProfileSchema,
 } from "@/lib/entities";
-import { mergedTaxSettings, taxSettingsSchema } from "@/lib/reports";
+import { mergedTaxSettings } from "@/lib/reports";
 import { detectCountryFromTaxId } from "@/lib/utils";
 import { defineCapability } from "../core/define";
 import { CapabilityError } from "../core/errors";
@@ -130,33 +130,7 @@ const updateTaxProfile = defineCapability({
   },
 });
 
-const updateTaxSettings = defineCapability({
-  name: "update_tax_settings",
-  entity: "organisation",
-  operation: "act",
-  action: "update_tax",
-  target: "entity",
-  effect: "write",
-  title: "Update tax settings",
-  description:
-    "Changes the tax profile used for the tax projection. Send only the keys to change.",
-  input: taxSettingsSchema,
-  output: z.object({ id: z.uuid() }),
-  // Tax settings are R3: never on the agent or MCP.
-  risk: "R3",
-  permission: "settings.manage",
-  surfaces: ["web"],
-  revalidate: () => ["/reports/tax-projection", "/settings/organisation"],
-  handler: async (ctx, data) => {
-    await ctx.db
-      .update(organisations)
-      .set({ taxSettings: mergedTaxSettings(data), updatedAt: ctx.now() })
-      .where(eq(organisations.id, ctx.principal.orgId));
-    return { id: ctx.principal.orgId };
-  },
-});
-
 export const organisationArea = {
   entities: [],
-  capabilities: [updateCompanySettings, updateTaxProfile, updateTaxSettings],
+  capabilities: [updateCompanySettings, updateTaxProfile],
 };

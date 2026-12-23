@@ -1,8 +1,8 @@
 import { z } from "zod";
 
-// A form sends "true", "false" or "on" for a checkbox; absent means unchanged.
+// A form sends "true", "false", "on" or "" for a checkbox; absent means unchanged.
 const flag = z
-  .union([z.boolean(), z.enum(["true", "false", "on"])])
+  .union([z.boolean(), z.enum(["true", "false", "on", ""])])
   .transform((v) => v === true || v === "true" || v === "on")
   .optional();
 
