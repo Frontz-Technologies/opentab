@@ -185,6 +185,15 @@ describe("new credit note form", () => {
     expect(document.activeElement).toBe(date);
   });
 
+  it("refuses a blank date alone and saves nothing", async () => {
+    renderForm("24", "");
+    name("Refund");
+    await save();
+
+    expect(create).not.toHaveBeenCalled();
+    expect(screen.getByText(en.invoices.issueDateRequired)).toBeTruthy();
+  });
+
   it("shows the total that is saved", async () => {
     renderForm("24");
     name("Refund");
