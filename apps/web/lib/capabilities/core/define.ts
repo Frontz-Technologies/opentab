@@ -27,11 +27,7 @@ type CapabilityShape = {
   isAvailable?: (ctx: ExecutionContext) => boolean | Promise<boolean>;
   /** false when the handler must call an outside service before it writes. */
   dryRun?: boolean;
-  /**
-   * "none" (a read only): no transaction is open while the handler runs, so it
-   * may call an outside service. `ctx.db` refuses use; the handler wraps each
-   * short piece of database work in `ctx.inOrg`. Default "tenant".
-   */
+  /** "none" (reads only): no transaction while the handler runs; use `ctx.inOrg`. */
   db?: "tenant" | "none";
 };
 

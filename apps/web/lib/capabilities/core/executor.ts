@@ -145,7 +145,6 @@ type Pending = {
   committed?: { input: unknown; output: unknown };
 };
 
-/** A `db` that refuses use: a `db: "none"` handler has no transaction. */
 const realDbOf = new WeakMap<Db, Db>();
 function noDb(real: Db): Db {
   const refusing = new Proxy({} as Db, {
@@ -157,7 +156,6 @@ function noDb(real: Db): Db {
   return refusing;
 }
 
-/** Tenant transactions for one organisation, for hooks and `db: "none"` reads. */
 function scopeFor(ctx: ExecutionContext): HookScope {
   return {
     inOrg: (fn) =>
@@ -410,7 +408,6 @@ function inTenantScope(
     return turn;
   }
   if (def.db === "none") {
-    // No transaction: the handler calls outside and opens its own scopes.
     return runScoped(
       registry,
       def,

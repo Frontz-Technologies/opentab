@@ -24,7 +24,6 @@ const mailboxEntity = defineEntity({
 
 const PAGES = ["/settings/integrations/mailbox", "/settings/integrations"];
 
-/** What each module code means to a caller; the form translates the reason. */
 const CODES: Record<MailboxErrorCode, [CapabilityErrorCode, string]> = {
   unsafe_host: ["invalid_input", "The mail server address is not allowed."],
   invalid_port: ["invalid_input", "The mail server port is not allowed."],
@@ -206,7 +205,6 @@ const rereadFolder = defineCapability({
     if (last !== undefined && ctx.now().getTime() - last < REREAD_GAP_MS) {
       throw reasonError("unavailable", "Re-read a minute ago.", "too_soon");
     }
-    // A paused mailbox never runs, so there is nothing to start again.
     const done =
       (await isMailboxEnabled(orgId, ctx.db)) &&
       (await resetMailboxCursor(orgId, ctx.db));
