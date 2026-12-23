@@ -16,6 +16,7 @@ import {
   contacts,
   countryIntegrationCredentials,
   countryIntegrationSubmissions,
+  creditNoteItems,
   creditNotes,
   invoiceItems,
   invoices,
@@ -165,7 +166,7 @@ async function seedInvoice(
     unitPrice: "100.00",
     taxRate: "24",
     taxAmount: "24.00",
-    lineTotal: "100.00",
+    lineTotal: "124.00",
   });
   if (submissionStatus !== undefined) {
     await db()
@@ -203,6 +204,15 @@ async function seedCreditNote(status: number) {
       total: "12.40",
     })
     .returning();
+  await db().insert(creditNoteItems).values({
+    creditNoteId: cn.id,
+    name: "Refund",
+    quantity: "1",
+    unitPrice: "10.00",
+    taxRate: "24",
+    taxAmount: "2.40",
+    lineTotal: "12.40",
+  });
   return cn;
 }
 

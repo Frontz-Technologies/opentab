@@ -1176,6 +1176,7 @@
     "sendConfirmTax": "Mark this credit note as sent? It will also be sent to the tax authority (myDATA).",
     "cancelConfirm": "Cancel this credit note?",
     "cancelConfirmStaysAtMydata": "Cancel this credit note here? It stays valid at myDATA, where it was already confirmed. Cancel it there too.",
+    "mydataReported": "Reported to myDATA, MARK:",
     "deleteConfirm": "Delete this draft credit note?",
     "downloadPdf": "Download PDF",
     "downloadActivityCsv": "Download activity (CSV)",

@@ -16,6 +16,7 @@ import {
   contacts,
   countryIntegrationCredentials,
   countryIntegrationSubmissions,
+  creditNoteItems,
   creditNotes,
   invoiceItems,
   invoices,
@@ -87,6 +88,10 @@ vi.mock("@/lib/capabilities", async (orig) => ({
 // Async client components cannot render here; they show no send control.
 vi.mock("@/app/(app)/settings/integrations/mydata/sync-status-card", () => ({
   SyncStatusCard: () => null,
+}));
+// Present once the credit note submission error is on the page (#954).
+vi.mock("@/app/(app)/credit-notes/[id]/submission-error", () => ({
+  SubmissionError: () => null,
 }));
 vi.mock("@/app/(app)/invoices/[id]/mydata-qr", () => ({
   MydataQr: () => null,
@@ -178,7 +183,7 @@ async function seedInvoice(status: number, subStatus: number) {
     unitPrice: "100.00",
     taxRate: "24",
     taxAmount: "24.00",
-    lineTotal: "100.00",
+    lineTotal: "124.00",
   });
   await db().insert(countryIntegrationSubmissions).values({
     orgId,
@@ -210,6 +215,15 @@ async function seedCreditNote(status: number) {
       total: "12.40",
     })
     .returning();
+  await db().insert(creditNoteItems).values({
+    creditNoteId: cn.id,
+    name: "Refund",
+    quantity: "1",
+    unitPrice: "10.00",
+    taxRate: "24",
+    taxAmount: "2.40",
+    lineTotal: "12.40",
+  });
   await db().insert(countryIntegrationSubmissions).values({
     orgId,
     countryCode: "GR",
@@ -314,6 +328,8 @@ describe.each([
   it("credit note page: send says nothing about the tax authority, cancel says it stays valid", async () => {
     const cn = await seedCreditNote(CREDIT_NOTE_STATUS.PUBLISHED);
     view(await CreditNotePage({ params: Promise.resolve({ id: cn.id }) }));
+    expect(text()).toContain(en.creditNotes.mydataReported);
+    expect(text()).toContain(MARK);
     fireEvent.click(screen.getByText(en.creditNotes.send));
     expect(confirmMock).toHaveBeenLastCalledWith(en.creditNotes.sendConfirm);
     fireEvent.click(screen.getByText(en.creditNotes.cancel));
@@ -353,6 +369,8 @@ describe("direct submission on", () => {
   it("credit note page: send says the document goes to the tax authority", async () => {
     const cn = await seedCreditNote(CREDIT_NOTE_STATUS.PUBLISHED);
     view(await CreditNotePage({ params: Promise.resolve({ id: cn.id }) }));
+    expect(text()).toContain(en.creditNotes.mydataReported);
+    expect(text()).toContain(MARK);
     fireEvent.click(screen.getByText(en.creditNotes.send));
     expect(confirmMock).toHaveBeenLastCalledWith(en.creditNotes.sendConfirmTax);
   });

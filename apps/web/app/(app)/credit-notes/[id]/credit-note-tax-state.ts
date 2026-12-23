@@ -21,7 +21,7 @@ export async function loadCreditNoteTaxState(
     isDirectSubmissionEnabled() &&
     (await enabledIntegrations(db, org)).some((i) => i.kind === "mydata");
   const [confirmed] = await db
-    .select({ id: countryIntegrationSubmissions.id })
+    .select({ mark: countryIntegrationSubmissions.externalId })
     .from(countryIntegrationSubmissions)
     .where(
       and(
@@ -34,5 +34,9 @@ export async function loadCreditNoteTaxState(
       ),
     )
     .limit(1);
-  return { sendsToTaxAuthority, confirmedAtMydata: confirmed !== undefined };
+  return {
+    sendsToTaxAuthority,
+    confirmedAtMydata: confirmed !== undefined,
+    mydataMark: confirmed?.mark ?? null,
+  };
 }

@@ -1176,6 +1176,7 @@
     "sendConfirmTax": "¿Marcar esta nota de crédito como enviada? También se enviará a la autoridad fiscal (myDATA).",
     "cancelConfirm": "¿Cancelar esta nota de crédito?",
     "cancelConfirmStaysAtMydata": "¿Cancelar esta nota de crédito aquí? Sigue siendo válida en myDATA, donde ya se confirmó. Cancélela también allí.",
+    "mydataReported": "Declarado a myDATA, MARK:",
     "deleteConfirm": "¿Eliminar este borrador de nota de crédito?",
     "downloadPdf": "Descargar PDF",
     "downloadActivityCsv": "Descargar actividad (CSV)",
