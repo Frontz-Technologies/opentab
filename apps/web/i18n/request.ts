@@ -13,23 +13,21 @@ function isValid(value: unknown): value is ValidLocale {
 }
 
 export default getRequestConfig(async () => {
-  const cookieStore = await cookies();
-  const cookieValue = cookieStore.get("locale")?.value;
-
-  let resolved: ValidLocale | undefined = isValid(cookieValue)
-    ? cookieValue
-    : undefined;
+  let resolved: ValidLocale | undefined;
+  try {
+    // A signed-in user's own language wins: the cookie belongs to the browser,
+    // and somebody else may have saved another language on it.
+    const stored = (await getSession())?.user.locale;
+    if (isValid(stored)) resolved = stored;
+  } catch (err) {
+    // i18n resolution should not be load-bearing for availability —
+    // fall through to the cookie, then "en", if the session lookup fails.
+    console.warn("[i18n] locale fallback session lookup failed", err);
+  }
 
   if (!resolved) {
-    try {
-      // The session already holds the stored language preference.
-      const stored = (await getSession())?.user.locale;
-      if (isValid(stored)) resolved = stored;
-    } catch (err) {
-      // i18n resolution should not be load-bearing for availability —
-      // fall through to "en" if the session lookup fails for any reason.
-      console.warn("[i18n] locale fallback session lookup failed", err);
-    }
+    const cookieValue = (await cookies()).get("locale")?.value;
+    if (isValid(cookieValue)) resolved = cookieValue;
   }
 
   const locale: ValidLocale = resolved ?? "en";

@@ -39,15 +39,36 @@ async function loadHandler() {
 }
 
 describe("i18n/request locale resolution", () => {
-  it("uses the cookie when present and valid", async () => {
+  it("uses the cookie when signed out", async () => {
     cookieGet.mockReturnValue({ value: "el" });
+    getSessionMock.mockResolvedValue(null);
 
     const handler = await loadHandler();
     const result = await handler();
 
     expect(result.locale).toBe("el");
-    // No session read needed when cookie is valid.
-    expect(getSessionMock).not.toHaveBeenCalled();
+  });
+
+  it("prefers the signed-in user's own language over the cookie", async () => {
+    // Somebody saved English on this browser; this user chose Greek.
+    cookieGet.mockReturnValue({ value: "en" });
+    getSessionMock.mockResolvedValue({ user: { id: "user-1", locale: "el" } });
+
+    const handler = await loadHandler();
+    const result = await handler();
+
+    expect(result.locale).toBe("el");
+  });
+
+  it("uses the cookie when the session read rejects", async () => {
+    cookieGet.mockReturnValue({ value: "es" });
+    getSessionMock.mockRejectedValue(new Error("boom"));
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+
+    const handler = await loadHandler();
+    const result = await handler();
+
+    expect(result.locale).toBe("es");
   });
 
   it("falls back to the session's stored locale when cookie is absent", async () => {

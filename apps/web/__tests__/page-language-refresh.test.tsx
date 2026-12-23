@@ -55,7 +55,7 @@ function inEnglish(ui: React.ReactElement) {
 describe("page language follows the user without a full page load", () => {
   it("re-renders the layout after signing in", async () => {
     mocks.signIn.mockResolvedValue({ data: {}, error: null });
-    inEnglish(<LoginForm publicRegistration={false} />);
+    inEnglish(<LoginForm publicRegistration={false} demoEnabled={false} />);
     fireEvent.change(screen.getByLabelText(/email/i), {
       target: { value: "ada@example.com" },
     });
@@ -70,7 +70,7 @@ describe("page language follows the user without a full page load", () => {
 
   it("does not refresh when sign-in fails", async () => {
     mocks.signIn.mockResolvedValue({ error: { status: 401 } });
-    inEnglish(<LoginForm publicRegistration={false} />);
+    inEnglish(<LoginForm publicRegistration={false} demoEnabled={false} />);
     fireEvent.submit(document.querySelector("form")!);
 
     await waitFor(() => expect(mocks.signIn).toHaveBeenCalled());
