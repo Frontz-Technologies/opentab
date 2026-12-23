@@ -16,11 +16,13 @@ vi.mock("@/lib/business-lookup/orchestrator", () => ({
   lookupCompany: vi.fn(),
 }));
 
+import { z } from "zod";
 import { eq } from "drizzle-orm";
 import { PgSelectBase } from "drizzle-orm/pg-core";
 import type { Db } from "@opentab/db";
 import { contacts, organisations } from "@opentab/db/schema";
 import { createExecutor, registry } from "@/lib/capabilities";
+import { createContactSchema } from "@/lib/entities/contact";
 import { currentTenant } from "@/lib/tenancy";
 import { lookupCompany } from "@/lib/business-lookup/orchestrator";
 import { setSharedDb } from "../helpers/shared-db-mock";
@@ -398,6 +400,35 @@ describe("contact payment terms are not coerced", () => {
       expect(await db.select().from(contacts)).toHaveLength(0);
     },
   );
+
+  it.each([
+    [1.5, "number_not_whole"],
+    ["1.5", "number_not_whole"],
+    [366, "number_out_of_range"],
+    [-1, "number_out_of_range"],
+  ])("create refuses %j payment terms with %s", async (terms, code) => {
+    const r = await execute(
+      "create_contact",
+      fields({ company: "A", defaultPaymentTerms: terms }),
+      ctxFor(db),
+    );
+    expect(r).toMatchObject({
+      ok: false,
+      error: { issues: [{ path: "defaultPaymentTerms", message: code }] },
+    });
+  });
+
+  it("shows the payment terms limits in the JSON schema", () => {
+    const json = z.toJSONSchema(createContactSchema, {
+      io: "input",
+      unrepresentable: "any",
+    }) as any;
+    expect(json.properties.defaultPaymentTerms.anyOf[0]).toMatchObject({
+      minimum: 0,
+      maximum: 365,
+      multipleOf: 1,
+    });
+  });
 
   const seedTerms = async () => {
     const id = await seed(ORG, "Acme");

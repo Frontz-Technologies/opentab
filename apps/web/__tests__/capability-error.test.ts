@@ -38,6 +38,8 @@ describe("capabilityErrorMessage: contact name", () => {
   it.each([
     ["contact_name_required", "company"],
     ["number_invalid", "unitPrice"],
+    ["number_not_whole", "defaultPaymentTerms"],
+    ["number_out_of_range", "unitPrice"],
   ])("translates %s per locale", (code, path) => {
     const error = {
       code: "invalid_input" as const,
