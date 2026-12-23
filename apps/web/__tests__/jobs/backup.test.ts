@@ -101,6 +101,7 @@ const { uploadDoneMock, spawnMock, S3ClientMock, UploadMock, handlers } =
 
 vi.mock("node:child_process", () => ({
   spawn: spawnMock,
+  execFile: vi.fn(),
 }));
 vi.mock("@aws-sdk/client-s3", () => ({
   S3Client: S3ClientMock,
@@ -119,6 +120,7 @@ describe("nightly backup job", () => {
     for (const k of Object.keys(handlers))
       delete (handlers as Record<string, unknown>)[k];
     process.env.DATABASE_URL = "postgres://u:p@h:5432/d";
+    delete process.env.SYSTEM_DATABASE_URL;
     process.env.BACKUP_S3_BUCKET = "test-bucket";
     process.env.BACKUP_S3_REGION = "test-region";
     process.env.BACKUP_S3_ENDPOINT = "https://s3.example.com";
@@ -139,6 +141,21 @@ describe("nightly backup job", () => {
       /^db\/\d{4}-\d{2}-\d{2}-\d{2}-\d{2}-\d{2}\.dump\.age$/,
     );
     expect(result.key).toBe(params.params.Key);
+  });
+
+  it("dumps through DATABASE_URL, not the system login, password in the environment only", async () => {
+    process.env.DATABASE_URL = "postgres://app:s3cret@h:5432/d";
+    process.env.SYSTEM_DATABASE_URL = "postgres://sys:other@h:5432/d";
+    await processBackup({ data: {} } as never);
+    const calls = spawnMock.mock.calls as unknown as [
+      string,
+      string[],
+      { env: Record<string, string> },
+    ][];
+    const dump = calls.find((c) => c[0] === "pg_dump")!;
+    expect(dump[1].join(" ")).toContain("app@h:5432/d");
+    expect(dump[1].join(" ")).not.toContain("s3cret");
+    expect(dump[2].env.PGPASSWORD).toBe("s3cret");
   });
 
   it("throws when BACKUP_AGE_PUBLIC_KEY is missing", async () => {

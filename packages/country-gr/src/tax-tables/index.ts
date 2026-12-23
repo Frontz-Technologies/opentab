@@ -1,4 +1,5 @@
 import {
+  taxTableFor,
   validateTaxTable,
   type TaxTable,
   type VatRate,
@@ -33,7 +34,12 @@ export interface SocialSecurityValues {
     categories: Array<{ level: number; monthly: number; label: string }>;
     defaultCategory: number;
   };
-  employed: { employerRate: number; employeeRate: number; monthlyCap: number };
+  /** Rates are left out for a year until a primary source confirms them. */
+  employed: {
+    employerRate?: number;
+    employeeRate?: number;
+    monthlyCap: number;
+  };
 }
 
 export interface CorporateValues {
@@ -62,3 +68,23 @@ export const TAX_TABLES: TaxTable<unknown>[] = [
 // Checked when the package loads, so a bad edit fails loudly, not in a report.
 // The future-review-date rule needs a clock and is checked in the tests.
 for (const table of TAX_TABLES) validateTaxTable(table);
+
+export interface EmployedRates {
+  employerRate: number;
+  employeeRate: number;
+  monthlyCap: number;
+}
+
+/** Employer and employee rates for a year, or a typed result when none is stored. */
+export function employedRatesFor(
+  year: number,
+): EmployedRates | { error: "employed_rates_missing"; year: number } {
+  const { employerRate, employeeRate, monthlyCap } = taxTableFor(
+    socialSecurityTable,
+    year,
+  ).values.employed;
+  if (employerRate === undefined || employeeRate === undefined) {
+    return { error: "employed_rates_missing", year };
+  }
+  return { employerRate, employeeRate, monthlyCap };
+}

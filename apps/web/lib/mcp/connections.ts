@@ -6,7 +6,7 @@ import {
   oauthRefreshToken,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { sanitizeUntrusted } from "@/lib/tool-catalogue";
+import { sanitizeUntrusted } from "@/lib/security";
 
 export interface ConnectedApp {
   clientId: string;

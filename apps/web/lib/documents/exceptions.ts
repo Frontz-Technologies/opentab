@@ -27,7 +27,8 @@ import {
   DOCUMENT_FLAG_STATUS,
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
-import { db } from "@/lib/db";
+import type { Db } from "@opentab/db";
+import { db as sharedDb } from "@/lib/db";
 import { bookedVatAgrees } from "./booked-vat";
 import { sortByGroup } from "./group-exceptions";
 import { isSourceRecordExpense } from "./expense-source";
@@ -115,6 +116,7 @@ function expenseRange(orgId: string, period?: ExceptionPeriod): SQL {
 }
 
 async function expenseExceptions(
+  db: Db,
   orgId: string,
   period?: ExceptionPeriod,
 ): Promise<ExceptionRow[]> {
@@ -159,6 +161,7 @@ async function expenseExceptions(
 }
 
 async function missingVatExceptions(
+  db: Db,
   orgId: string,
   period?: ExceptionPeriod,
 ): Promise<ExceptionRow[]> {
@@ -173,6 +176,7 @@ async function missingVatExceptions(
 }
 
 async function invoiceExceptions(
+  db: Db,
   orgId: string,
   period?: ExceptionPeriod,
 ): Promise<ExceptionRow[]> {
@@ -197,6 +201,7 @@ async function invoiceExceptions(
 }
 
 async function sourceExceptions(
+  db: Db,
   orgId: string,
   period?: ExceptionPeriod,
   keepUndated = false,
@@ -283,13 +288,14 @@ async function sourceExceptions(
 export async function listExceptions(
   orgId: string,
   options: { period?: ExceptionPeriod } = {},
+  db: Db = sharedDb,
 ): Promise<ExceptionRow[]> {
   const { period } = options;
   const [expenseRows, vatRows, invoiceRows, sourceRows] = await Promise.all([
-    expenseExceptions(orgId, period),
-    missingVatExceptions(orgId, period),
-    invoiceExceptions(orgId, period),
-    sourceExceptions(orgId, period),
+    expenseExceptions(db, orgId, period),
+    missingVatExceptions(db, orgId, period),
+    invoiceExceptions(db, orgId, period),
+    sourceExceptions(db, orgId, period),
   ]);
   return [...expenseRows, ...vatRows, ...invoiceRows, ...sourceRows];
 }
@@ -303,5 +309,7 @@ export async function listInbox(
   orgId: string,
   options: { period?: ExceptionPeriod } = {},
 ): Promise<ExceptionRow[]> {
-  return sortByGroup(await sourceExceptions(orgId, options.period, true));
+  return sortByGroup(
+    await sourceExceptions(sharedDb, orgId, options.period, true),
+  );
 }

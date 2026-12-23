@@ -6,7 +6,8 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { getToolContext, todayInZone } from "@/lib/tool-catalogue";
+import { getToolContext } from "@/lib/tool-catalogue";
+import { todayInZone } from "@/lib/reports";
 import { db } from "@/lib/db";
 import { enabledIntegrations } from "@/lib/country";
 import { authorize, authorizeSession } from "@/lib/permissions";
@@ -154,7 +155,7 @@ function validCutoff(value: string, today: string): boolean {
 async function manager() {
   const who = await managerOrg();
   if ("error" in who) return who;
-  const { timeZone } = await getToolContext(who.session);
+  const { timeZone } = (await getToolContext(who.session)).org;
   return {
     orgId: who.orgId,
     userId: who.session.user.id,

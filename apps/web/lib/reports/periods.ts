@@ -1,8 +1,4 @@
-import {
-  resolvePeriod,
-  yearEarlier,
-  type PeriodPreset,
-} from "@/lib/tool-catalogue";
+import { resolvePeriod, yearEarlier, type PeriodPreset } from "./period";
 import type { PeriodKey, DateRange } from "./types";
 
 const DAY_MS = 86_400_000;
