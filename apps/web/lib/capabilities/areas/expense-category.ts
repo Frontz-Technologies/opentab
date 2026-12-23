@@ -12,39 +12,37 @@ const expenseCategoryEntity = defineEntity({
   singleton: false,
 });
 
-const toggleExpenseCategory = defineCapability({
-  name: "toggle_expense_category",
+const setExpenseCategoryActive = defineCapability({
+  name: "set_expense_category_active",
   entity: "expense_category",
   operation: "act",
-  action: "toggle",
+  action: "set_active",
   target: "record",
   effect: "write",
-  title: "Toggle expense category",
-  description: "Turns a category on or off.",
-  input: z.object({ id: z.uuid() }),
+  title: "Turn expense category on or off",
+  description: "Sets a category on (true) or off (false).",
+  input: z.object({ id: z.uuid(), active: z.boolean() }),
   output: z.object({ id: z.uuid(), active: z.boolean() }),
   risk: "R1",
   permission: "books.write",
   surfaces: ["web", "agent", "mcp"],
   revalidate: () => ["/expenses/categories"],
-  handler: async (ctx, { id }) => {
-    const mine = and(
-      eq(expenseCategories.id, id),
-      eq(expenseCategories.orgId, ctx.principal.orgId),
-    );
-    const [row] = await ctx.db
-      .select({ active: expenseCategories.active })
-      .from(expenseCategories)
-      .where(mine);
-    if (!row) throw new CapabilityError("not_found", "Category not found");
+  handler: async (ctx, { id, active }) => {
+    // The caller sends the wanted state, so a repeated call changes nothing.
     const [updated] = await ctx.db
       .update(expenseCategories)
-      .set({ active: !row.active, updatedAt: ctx.now() })
-      .where(mine)
+      .set({ active, updatedAt: ctx.now() })
+      .where(
+        and(
+          eq(expenseCategories.id, id),
+          eq(expenseCategories.orgId, ctx.principal.orgId),
+        ),
+      )
       .returning({
         id: expenseCategories.id,
         active: expenseCategories.active,
       });
+    if (!updated) throw new CapabilityError("not_found", "Category not found");
     return updated;
   },
 });
@@ -79,7 +77,7 @@ const deleteExpenseCategory = defineCapability({
       throw new CapabilityError(
         "invalid_state",
         "Default categories can't be deleted. Turn the category off instead to keep the fallback for its group.",
-        { nextActions: ["toggle_expense_category"] },
+        { nextActions: ["set_expense_category_active"] },
       );
     }
     const [deleted] = await ctx.db
@@ -92,5 +90,5 @@ const deleteExpenseCategory = defineCapability({
 
 export const expenseCategoryArea = {
   entities: [expenseCategoryEntity],
-  capabilities: [toggleExpenseCategory, deleteExpenseCategory],
+  capabilities: [setExpenseCategoryActive, deleteExpenseCategory],
 };

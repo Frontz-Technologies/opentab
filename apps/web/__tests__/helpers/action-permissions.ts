@@ -177,8 +177,8 @@ export const ACTIONS: Record<string, ActionEntry> = {
   "app/(app)/expenses/categories/actions.ts#deleteCategory": {
     capability: "delete_expense_category",
   },
-  "app/(app)/expenses/categories/actions.ts#toggleCategory": {
-    capability: "toggle_expense_category",
+  "app/(app)/expenses/categories/actions.ts#setCategoryActive": {
+    capability: "set_expense_category_active",
   },
   "app/(app)/expenses/edit-actions.ts#addExpenseFile": {
     permission: "books.write",

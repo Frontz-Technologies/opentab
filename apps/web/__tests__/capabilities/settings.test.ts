@@ -99,17 +99,33 @@ const prefRow = async (userId = USER) =>
       .where(eq(userPreferences.userId, userId))
   )[0];
 
-describe("toggle_expense_category", () => {
-  it("flips active", async () => {
+describe("set_expense_category_active", () => {
+  it("sets active to the sent value, and a retry changes nothing", async () => {
     const { id } = await seedCategory(ORG, "a_rent");
-    const r = await execute("toggle_expense_category", { id }, ctxFor(db));
-    expect(r.ok).toBe(true);
-    expect((await catRow(id)).active).toBe(false);
+    for (let i = 0; i < 2; i++) {
+      const r = await execute(
+        "set_expense_category_active",
+        { id, active: false },
+        ctxFor(db),
+      );
+      expect(r.ok).toBe(true);
+      expect((await catRow(id)).active).toBe(false);
+    }
+    await execute(
+      "set_expense_category_active",
+      { id, active: true },
+      ctxFor(db),
+    );
+    expect((await catRow(id)).active).toBe(true);
   });
 
   it("does not find another org's category, and leaves it", async () => {
     const { id } = await seedCategory(OTHER, "b_rent");
-    const r = await execute("toggle_expense_category", { id }, ctxFor(db));
+    const r = await execute(
+      "set_expense_category_active",
+      { id, active: false },
+      ctxFor(db),
+    );
     expect(r).toMatchObject({ ok: false, error: { code: "not_found" } });
     expect((await catRow(id)).active).toBe(true);
   });
@@ -117,8 +133,8 @@ describe("toggle_expense_category", () => {
   it("is forbidden for a role without books.write", async () => {
     const { id } = await seedCategory(ORG, "a_rent");
     const r = await execute(
-      "toggle_expense_category",
-      { id },
+      "set_expense_category_active",
+      { id, active: false },
       ctxFor(db, { role: "accountant" }),
     );
     expect(r).toMatchObject({ ok: false, error: { code: "forbidden" } });
@@ -139,7 +155,9 @@ describe("delete_expense_category", () => {
     const { id } = await seedCategory(ORG, "a_rent", { isDefault: true });
     const r = await execute("delete_expense_category", { id }, ctxFor(db));
     expect(r).toMatchObject({ ok: false, error: { code: "invalid_state" } });
-    expect(!r.ok && r.error.nextActions).toContain("toggle_expense_category");
+    expect(!r.ok && r.error.nextActions).toContain(
+      "set_expense_category_active",
+    );
     expect(await catRow(id)).toBeDefined();
   });
 
@@ -265,6 +283,30 @@ describe("update_user_preferences", () => {
     );
     expect(r).toMatchObject({ ok: false, error: { code: "invalid_input" } });
     expect(await prefRow()).toBeUndefined();
+  });
+
+  it.each([
+    ["theme", "neon"],
+    ["density", "tiny"],
+    ["dateFormat", "YYYY/DD/MM"],
+    ["numberFormat", "xx"],
+    ["locale", "fr"],
+  ])("rejects an unlisted %s and stores nothing", async (field, value) => {
+    const r = await execute(
+      "update_user_preferences",
+      { [field]: value },
+      ctxFor(db),
+    );
+    expect(r).toMatchObject({ ok: false, error: { code: "invalid_input" } });
+    expect(await prefRow()).toBeUndefined();
+  });
+
+  it("still reads a stored value that is no longer a choice", async () => {
+    await db
+      .insert(userPreferences)
+      .values({ userId: USER, theme: "legacy-theme" });
+    const r = await execute("get_user_preferences", {}, ctxFor(db));
+    expect(r.ok && r.data).toMatchObject({ theme: "legacy-theme" });
   });
 
   it("sets the locale cookie on the web only", async () => {
