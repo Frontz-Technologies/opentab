@@ -10,5 +10,5 @@ Postgres row-level security reads `app.org_id` and `app.user_id`. `inOrg` is the
 - New code never imports `@/lib/db`: ESLint errors, with a shrink-only list in `eslint-rules/legacy-shared-db-importers.json`.
 - In test and dev the shared `@/lib/db` throws inside a scope (`lib/tenancy/db-guard.ts`).
 - Real-Postgres checks: `__tests__/tenancy/tenancy.pg.test.ts` (own CI step).
-- Jobs: `defineOrgJob` (a payload without a valid `orgId` fails at once, no retry, no query; the handler gets `inOrg` bound to that org) and `defineSystemJob` (sweeps; `system` lookups and `forEachOrg`) in `lib/jobs/define-job.ts`. Every `new Worker(` in `worker.ts` uses one of them.
-- `system` (`system.ts`, the `opentab_system` pool, `SYSTEM_DATABASE_URL` or `DATABASE_URL`): named lookups that return routing keys or run one maintenance statement. ESLint allows it only in `worker.ts`, `lib/jobs/`, `app/share/` and `lib/accountant-package/share-public.ts`.
+- Jobs: `defineOrgJob` (a payload without a valid `orgId` fails at once, no retry, no query; the handler gets `inOrg` bound to that org) and `defineSystemJob` (sweeps; `system` lookups and `forEachOrg`) in `lib/jobs/define-job.ts`. Every `new Worker(` in `apps/web/worker.ts` uses one of them.
+- `system` (`system.ts`, the `opentab_system` pool, `SYSTEM_DATABASE_URL` or `DATABASE_URL`): named lookups that return routing keys or run one maintenance statement. ESLint allows it only in `apps/web/worker.ts`, `lib/jobs/`, `app/share/` and `lib/accountant-package/share-public.ts`.

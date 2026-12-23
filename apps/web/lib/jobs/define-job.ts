@@ -12,7 +12,7 @@ import {
 const log = createLogger("jobs");
 
 /** `inOrg` bound to one organisation. */
-export type BoundInOrg = <T>(
+type BoundInOrg = <T>(
   fn: (db: Db) => Promise<T>,
   options?: InOrgOptions & { orgId?: string; userId?: string | null },
 ) => Promise<T>;
