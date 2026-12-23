@@ -185,21 +185,18 @@ export function InvoiceForm({
       const result = await createInvoice(formData);
       if (result.success) {
         router.push("/invoices");
-        return;
+      } else {
+        const codes =
+          typeof result.error === "object" && "_" in result.error
+            ? (result.error._ ?? [])
+            : [];
+        if (isForbidden(result)) toast.error(tCommon("noPermission"));
+        else if (codes.includes(RATE_UNAVAILABLE_CODE)) {
+          toast.error(tCommon("rateUnavailable", { currency: currencyCode }));
+        } else if (codes.includes(INVOICE_SAVE_FAILED_CODE)) {
+          setError(tCommon("invoiceSaveFailed"));
+        } else setError(JSON.stringify(result.error));
       }
-      if (isForbidden(result)) {
-        toast.error(tCommon("noPermission"));
-        return;
-      }
-      const codes =
-        typeof result.error === "object" && "_" in result.error
-          ? (result.error._ ?? [])
-          : [];
-      if (codes.includes(RATE_UNAVAILABLE_CODE)) {
-        toast.error(tCommon("rateUnavailable", { currency: currencyCode }));
-      } else if (codes.includes(INVOICE_SAVE_FAILED_CODE)) {
-        setError(tCommon("invoiceSaveFailed"));
-      } else setError(JSON.stringify(result.error));
     });
   }
 
