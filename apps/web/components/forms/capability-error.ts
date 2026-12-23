@@ -1,5 +1,5 @@
 import type { CapabilityErrorDto } from "@/lib/capabilities";
-import { DEMO_REASON } from "@/lib/permissions";
+import { DEMO_REASON } from "@/lib/permissions/demo-limits";
 
 const KEYS: Partial<Record<CapabilityErrorDto["code"], string>> = {
   not_found: "capabilityErrors.notFound",
