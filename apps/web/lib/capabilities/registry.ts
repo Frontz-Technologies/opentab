@@ -5,6 +5,7 @@ import { connectedAppArea } from "./areas/connected-app";
 import { invoiceNumberingArea } from "./areas/invoice-numbering";
 import { mailboxArea } from "./areas/mailbox";
 import { organisationArea } from "./areas/organisation";
+import { contactArea } from "./areas/contact";
 import { productArea } from "./areas/product";
 import { userPreferencesArea } from "./areas/user-preferences";
 import { insightCapabilities, insightEntity } from "./areas/insights";
@@ -12,6 +13,7 @@ import { insightCapabilities, insightEntity } from "./areas/insights";
 /** Every entity and capability. Add each area here, one line per area. */
 const capabilities = [
   ...insightCapabilities,
+  ...contactArea.capabilities,
   ...productArea.capabilities,
   ...expenseCategoryArea.capabilities,
   ...invoiceNumberingArea.capabilities,
@@ -25,6 +27,7 @@ const capabilities = [
 export const registry = defineRegistry(
   [
     insightEntity,
+    ...contactArea.entities,
     ...productArea.entities,
     ...expenseCategoryArea.entities,
     ...invoiceNumberingArea.entities,

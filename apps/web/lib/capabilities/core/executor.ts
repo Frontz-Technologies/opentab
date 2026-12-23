@@ -384,6 +384,32 @@ function inTenantScope(
   pending: Pending,
 ): Promise<CapabilityResult<unknown>> {
   const open = currentTenant();
+  if (def.db === "none") {
+    // An outside call must never run inside a transaction, also not a caller's.
+    if (open) {
+      return Promise.resolve(
+        fail(
+          {
+            code: "internal",
+            message: `${def.name} could not be completed.`,
+          },
+          { def, ctx },
+          { reason: "outside_call_in_scope" },
+        ),
+      );
+    }
+    // The guard scope makes the shared `@/lib/db` throw too, not only ctx.db.
+    return commandScope.run({ capability: def.name }, () =>
+      runScoped(
+        registry,
+        def,
+        rawInput,
+        { ...ctx, db: noDb(ctx.db) },
+        dryRun,
+        pending,
+      ),
+    );
+  }
   if (open) {
     if (open.orgId !== ctx.principal.orgId) {
       throw new Error("capability called for another organisation");
@@ -414,16 +440,6 @@ function inTenantScope(
     );
     open.line.tail = turn.catch(() => undefined);
     return turn;
-  }
-  if (def.db === "none") {
-    return runScoped(
-      registry,
-      def,
-      rawInput,
-      { ...ctx, db: noDb(ctx.db) },
-      dryRun,
-      pending,
-    );
   }
   return inOrg(
     { orgId: ctx.principal.orgId, userId: ctx.principal.userId },
@@ -479,7 +495,7 @@ export function createExecutor(registry: Registry) {
     // command (also from an after-commit hook) would escape the outer
     // transaction, dry run and hooks.
     const inside = commandScope.getStore() || currentTenant();
-    if ((def.effect !== "read" || def.db === "none") && inside) {
+    if (def.effect !== "read" && inside) {
       return fail(
         {
           code: "internal",

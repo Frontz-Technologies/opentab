@@ -32,6 +32,7 @@
       "unavailable": "No está disponible en este momento.",
       "externalFailed": "Un servicio externo no respondió. Inténtelo de nuevo en breve.",
       "generic": "Algo ha ido mal. Inténtelo de nuevo.",
+      "contactNameRequired": "Introduzca un nombre de empresa, un nombre de pila o un apellido.",
       "numberInvalid": "Introduzca un número.",
       "numberNotWhole": "Introduzca un número entero.",
       "numberOutOfRange": "Introduzca un número dentro del rango permitido.",
