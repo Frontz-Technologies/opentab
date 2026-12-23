@@ -324,6 +324,11 @@ export async function submitCreditNoteThroughPlugins(
         });
       }
     } else {
+      log.warn("submit-cn: not accepted", {
+        ...ctx,
+        submissionId: submission.id,
+        errorCode: result.errorCode,
+      });
       await db
         .update(countryIntegrationSubmissions)
         .set({

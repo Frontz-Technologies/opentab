@@ -1090,6 +1090,8 @@
     "transportRedirect": "The tax authority address answered with a redirect, which is not followed.",
     "transportSetup": "The tax authority address is not set up correctly. Check the server settings.",
     "vatExemptionRequired": "This document has a line at 0% VAT with no exemption reason, so nothing was sent to the tax authority. Sending 0% lines is not supported yet.",
+    "vatRateNotSupported": "This document has a line with a VAT rate that the tax authority has no category for, so nothing was sent. Check the VAT rate of each line.",
+    "lineTotalsMismatch": "The lines of this document do not add up to its totals, so nothing was sent to the tax authority.",
     "directSubmissionOff": "Direct submission to the tax system is turned off for this deployment.",
     "sendCheckFailed": "Could not check with the tax authority whether this invoice was already sent, so nothing was sent. Try again later.",
     "sendInProgress": "This invoice is still being sent. Wait a moment, then check its status.",
@@ -1138,6 +1140,7 @@
     "reasonNotePlaceholder": "Optional explanation",
     "creditsInvoice": "Credits invoice",
     "creditingInvoice": "Crediting invoice",
+    "submissionFailed": "The tax authority has not confirmed this credit note. Last error: {error}",
     "creditErrors": {
       "CREDIT_EXCEEDS_INVOICE": "The credit notes on this invoice would be more than the invoice total. You can still credit up to {amount}.",
       "CREDIT_CLIENT_MISMATCH": "A credit note must be for the same client as its invoice.",

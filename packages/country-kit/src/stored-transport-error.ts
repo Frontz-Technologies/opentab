@@ -25,6 +25,12 @@ export function storedTransportCode(
  */
 export const VAT_EXEMPTION_REQUIRED_MESSAGE = "vat:exemption_required";
 
+/** Stored text of a document refused before sending: the tax authority has no category for a line's VAT rate. */
+export const VAT_RATE_NOT_SUPPORTED_MESSAGE = "vat:rate_not_supported";
+
+/** Stored text of a document refused before sending: its lines do not add up to its totals. */
+export const LINE_TOTALS_MISMATCH_MESSAGE = "amounts:lines_mismatch";
+
 /** `invoices` namespace key for a transport code. */
 export const TRANSPORT_MESSAGE_KEYS = {
   network: "transportNetwork",
@@ -36,7 +42,10 @@ export const TRANSPORT_MESSAGE_KEYS = {
 
 /** Message keys a stored error can need. */
 export type StoredErrorKey =
-  (typeof TRANSPORT_MESSAGE_KEYS)[StoredTransportCode] | "vatExemptionRequired";
+  | (typeof TRANSPORT_MESSAGE_KEYS)[StoredTransportCode]
+  | "vatExemptionRequired"
+  | "vatRateNotSupported"
+  | "lineTotalsMismatch";
 
 /** `storedErrorText` for a list of messages joined with "; ". */
 export function storedErrorsText(
@@ -59,6 +68,8 @@ const STORED_MESSAGE_KEYS = new Map<string, StoredErrorKey>([
       ],
   ),
   [VAT_EXEMPTION_REQUIRED_MESSAGE, "vatExemptionRequired"],
+  [VAT_RATE_NOT_SUPPORTED_MESSAGE, "vatRateNotSupported"],
+  [LINE_TOTALS_MISMATCH_MESSAGE, "lineTotalsMismatch"],
 ]);
 
 /** Text to show for a stored error: a known stored code is translated, other text kept. */

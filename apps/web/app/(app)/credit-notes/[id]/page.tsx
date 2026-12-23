@@ -14,6 +14,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { MoneyWithBase } from "@/components/ui/money-with-base";
 import { CreditNoteActions } from "./credit-note-actions";
+import { SubmissionError } from "./submission-error";
 
 const statusColors: Record<number, string> = {
   [CREDIT_NOTE_STATUS.DRAFT]:
@@ -93,6 +94,7 @@ export default async function CreditNoteDetailPage({
         </div>
         <CreditNoteActions creditNote={cn} />
       </div>
+      <SubmissionError db={db} orgId={session.org.id} creditNoteId={cn.id} />
 
       <div className="bg-surface-container rounded-xl p-6 space-y-4">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">

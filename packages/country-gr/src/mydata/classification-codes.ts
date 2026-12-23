@@ -18,6 +18,10 @@ const MYDATA_CLASSIFICATION_MATRIX: Record<string, Record<string, string[]>> = {
   "11.2": { category1_3: ["E3_561_002"] },
 };
 
+/**
+ * Outbound rate to VAT category (AADE API document v2.0.2, table 8.2). 4% is
+ * also category 10 (article 31, law 5057/2023); the rate alone cannot tell.
+ */
 export const MYDATA_VAT_CATEGORIES: Record<
   number,
   { category: number; label: string }
@@ -28,8 +32,14 @@ export const MYDATA_VAT_CATEGORIES: Record<
   17: { category: 4, label: "Island Standard 17%" },
   9: { category: 5, label: "Island Reduced 9%" },
   4: { category: 6, label: "Island Super-reduced 4%" },
+  3: { category: 9, label: "Article 31, law 5057/2023, 3%" },
   0: { category: 7, label: "Exempt 0%" },
 };
+
+/** VAT category of a rate such as "24.00", or null when myDATA has none for it. */
+export function vatCategoryForRate(taxRate: string): number | null {
+  return MYDATA_VAT_CATEGORIES[Number(taxRate)]?.category ?? null;
+}
 
 export function resolveClassification(
   documentType: string,

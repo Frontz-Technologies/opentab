@@ -3,7 +3,9 @@ import {
   storedErrorText,
   storedErrorsText,
   storedTransportCode,
+  LINE_TOTALS_MISMATCH_MESSAGE,
   VAT_EXEMPTION_REQUIRED_MESSAGE,
+  VAT_RATE_NOT_SUPPORTED_MESSAGE,
 } from "../src";
 
 const t = (key: string) => `translated:${key}`;
@@ -34,6 +36,17 @@ describe("stored transport error", () => {
     expect(VAT_EXEMPTION_REQUIRED_MESSAGE).toBe("vat:exemption_required");
     expect(storedErrorText(VAT_EXEMPTION_REQUIRED_MESSAGE, t)).toBe(
       "translated:vatExemptionRequired",
+    );
+  });
+
+  it("translates the refusals of a line's VAT rate and amounts", () => {
+    expect(VAT_RATE_NOT_SUPPORTED_MESSAGE).toBe("vat:rate_not_supported");
+    expect(storedErrorText(VAT_RATE_NOT_SUPPORTED_MESSAGE, t)).toBe(
+      "translated:vatRateNotSupported",
+    );
+    expect(LINE_TOTALS_MISMATCH_MESSAGE).toBe("amounts:lines_mismatch");
+    expect(storedErrorText(LINE_TOTALS_MISMATCH_MESSAGE, t)).toBe(
+      "translated:lineTotalsMismatch",
     );
   });
 });
