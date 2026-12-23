@@ -46,6 +46,7 @@ describe("createPinnedFetch", () => {
     expect(opts.method).toBe("POST");
     expect(opts.maxRedirects).toBe(0);
     expect(opts.allowPrivate).toBe(false);
+    expect(opts.lookupKey).toBe("org-1");
     expect(opts.signal).toBe(signal);
     expect(opts.body).toBe('{"a":1}');
     expect(opts.headers.authorization).toBe("Bearer k");

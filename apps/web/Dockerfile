@@ -25,6 +25,8 @@ COPY apps/web/scripts apps/web/scripts
 COPY apps/web/worker.ts apps/web/tsconfig.json apps/web/
 WORKDIR /app/apps/web
 ENV NODE_ENV=production
+# Eight threads for name lookups (libuv uses half of them); see lib/net-safety.
+ENV UV_THREADPOOL_SIZE=16
 CMD ["node", "--conditions=react-server", "--import", "tsx", "./worker.ts"]
 
 # --- Builder stage ---
@@ -39,6 +41,8 @@ RUN pnpm --filter @opentab/web build
 # --- Runner stage ---
 FROM base AS runner
 ENV NODE_ENV=production
+# Eight threads for name lookups (libuv uses half of them); see lib/net-safety.
+ENV UV_THREADPOOL_SIZE=16
 ENV NEXT_TELEMETRY_DISABLED=1
 
 # Web entrypoint

@@ -211,6 +211,18 @@ describe("testAiConnection", () => {
     expect(generateTextMock).not.toHaveBeenCalled();
   });
 
+  it("answers timeout, not rejected, when the host name is not looked up in time", async () => {
+    assertPublicAddressMock.mockRejectedValue(
+      Object.assign(new Error("slow"), { code: "ETIMEDOUT" }),
+    );
+    process.env.AI_BASE_URL = "https://slow.example.com/v1";
+
+    const result = await testAiConnection();
+
+    expect(result).toEqual({ success: false, errorCode: "timeout" });
+    expect(generateTextMock).not.toHaveBeenCalled();
+  });
+
   it("reports a saved http URL as rejected once the private opt-in is off", async () => {
     await setRow(row({ baseUrl: "http://192.168.1.5/v1" }));
 

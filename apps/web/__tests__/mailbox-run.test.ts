@@ -106,6 +106,7 @@ import {
   saveMailboxAccount,
 } from "@/lib/mailbox";
 import { saveMailbox } from "./helpers/mailbox-save";
+import { forgetLookupKeys, recordLookupKeys } from "./helpers/lookup-keys";
 import { listExceptions, stageSourceFile } from "@/lib/documents";
 
 const HOST = "imap.acme-books.test";
@@ -208,6 +209,14 @@ describe("mailbox poll job", () => {
     orgId = org.id;
     const saved = await saveMailbox(dbHolder.current, orgId, base);
     if (saved.kind !== "ok") throw new Error("setup failed");
+  });
+
+  it("looks the mail host up with the organisation's key", async () => {
+    setMessages([msg(1, "one")]);
+    const keys = recordLookupKeys();
+    await processMailboxPoll({ orgId });
+    forgetLookupKeys();
+    expect(keys).toEqual([orgId]);
   });
 
   it("stores one unread file per new PDF, queues one read, and finds nothing the second time", async () => {

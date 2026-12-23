@@ -5,6 +5,7 @@ import {
   beforeAll,
   afterAll,
   beforeEach,
+  afterEach,
   vi,
 } from "vitest";
 import { eq } from "drizzle-orm";
@@ -16,6 +17,7 @@ import {
 } from "@opentab/db/schema";
 import { resetServer, server } from "./helpers/fake-imap";
 import { seedMailboxSync } from "./helpers/mailbox-sync";
+import { forgetLookupKeys, recordLookupKeys } from "./helpers/lookup-keys";
 
 // The settings page actions: owner or admin only, the org from the session,
 // and the password never in a result.
@@ -50,6 +52,8 @@ import {
 } from "@/app/(app)/settings/integrations/mailbox/actions";
 import { mailboxCodeOf } from "@/app/(app)/settings/integrations/mailbox/error-message";
 import type { CapabilityResult } from "@/lib/capabilities";
+import { currentTenant } from "@/lib/tenancy";
+import { sql } from "drizzle-orm";
 
 /** What the form sees: the old words, from the capability result. */
 const words = <T>(r: CapabilityResult<T>) =>
@@ -299,5 +303,68 @@ describe("mailbox settings actions", () => {
         .where(eq(connectorSyncStates.orgId, mine)),
     ).toHaveLength(0);
     expect(await rows(theirs)).toHaveLength(1);
+  });
+  describe("the organisation's share of name lookups", () => {
+    afterEach(forgetLookupKeys);
+
+    it("is used by the save and by Test", async () => {
+      const orgId = await newOrg();
+      asRole("owner", orgId);
+      const keys = recordLookupKeys();
+      await saveMailbox(form);
+      await testMailbox(form);
+      expect(keys).toEqual([orgId, orgId]);
+    });
+  });
+
+  describe("a name lookup that waits too long", () => {
+    const slow = () =>
+      Object.assign(new Error("DNS lookup timed out"), { code: "ETIMEDOUT" });
+
+    it("makes Test answer timeout and refuses nothing else", async () => {
+      const orgId = await newOrg();
+      asRole("owner", orgId);
+      lookupMock.mockRejectedValue(slow());
+      expect(await testMailbox(form)).toEqual({ ok: false, code: "timeout" });
+    });
+
+    it("still saves the mailbox, and a private address is still refused", async () => {
+      const orgId = await newOrg();
+      asRole("owner", orgId);
+      lookupMock.mockRejectedValue(slow());
+      expect(await saveMailbox(form)).toEqual({ ok: true });
+      expect(await rows(orgId)).toHaveLength(1);
+
+      const other = await newOrg();
+      asRole("owner", other);
+      lookupMock.mockResolvedValue([{ address: "10.0.0.5", family: 4 }]);
+      expect(await saveMailbox(form)).toMatchObject({ ok: false });
+      expect(await rows(other)).toHaveLength(0);
+    });
+
+    it("opens no transaction and takes no lock while the save waits", async () => {
+      const orgId = await newOrg();
+      asRole("owner", orgId);
+      let answer: () => void = () => {};
+      let tenantDuringLookup: unknown = "unset";
+      let locksDuringLookup = -1;
+      lookupMock.mockImplementationOnce(async () => {
+        tenantDuringLookup = currentTenant();
+        const held = await dbHolder.current.execute(
+          sql`select count(*)::int as n from pg_locks where locktype = 'advisory'`,
+        );
+        locksDuringLookup = (held.rows[0] as { n: number }).n;
+        await new Promise<void>((resolve) => {
+          answer = resolve;
+        });
+        return [{ address: "93.184.216.34", family: 4 }];
+      });
+      const saving = saveMailbox(form);
+      await vi.waitFor(() => expect(lookupMock).toHaveBeenCalled());
+      answer();
+      expect(await saving).toEqual({ ok: true });
+      expect(tenantDuringLookup).toBeUndefined();
+      expect(locksDuringLookup).toBe(0);
+    });
   });
 });

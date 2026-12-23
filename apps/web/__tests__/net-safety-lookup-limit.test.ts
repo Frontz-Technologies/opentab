@@ -4,7 +4,14 @@ const { lookupMock } = vi.hoisted(() => ({ lookupMock: vi.fn() }));
 
 vi.mock("node:dns/promises", () => ({ lookup: lookupMock }));
 
-import { assertPublicAddresses } from "@/lib/net-safety";
+import { fetchPdf } from "@/lib/document-fetch";
+import { defaultHostDeps } from "@/lib/country/default-host-deps";
+import {
+  assertPublicAddresses,
+  OPERATOR_LOOKUPS,
+  safeFetch,
+  SafeFetchError,
+} from "@/lib/net-safety";
 import {
   createLookupLimiter,
   lookupLimits,
@@ -142,6 +149,58 @@ describe("wait limit", () => {
     expect(outcome).toBe("pending");
     await vi.advanceTimersByTimeAsync(1);
     expect(outcome).toMatchObject({ code: "ETIMEDOUT" });
+  });
+});
+
+describe("a lookup that waited too long, seen by callers", () => {
+  /** Starts `work` with a stuck name and runs the clock past the wait limit. */
+  async function pastTheWait<T>(work: () => Promise<T>) {
+    vi.useFakeTimers();
+    holdStuckNames();
+    const result = work().then(
+      (value) => ({ value }),
+      (error: unknown) => ({ error }),
+    );
+    await vi.advanceTimersByTimeAsync(8_000);
+    return result;
+  }
+
+  it("makes safeFetch report that the request timed out", async () => {
+    const out = await pastTheWait(() =>
+      safeFetch("https://stuck.example.com/x", { lookupKey: "org-a" }),
+    );
+    expect(out).toMatchObject({ error: expect.any(SafeFetchError) });
+    expect((out as { error: Error }).error.message).toBe("Request timed out");
+  });
+
+  it("gives myDATA the timeout code", async () => {
+    const out = await pastTheWait(() =>
+      defaultHostDeps.fetch("https://stuck.example.com/x", {
+        allowListedHosts: true,
+        hostAllowed: () => true,
+      }),
+    );
+    expect(out).toMatchObject({ error: { code: "timeout" } });
+  });
+
+  it("gives document fetch a transient timeout", async () => {
+    const out = await pastTheWait(() =>
+      fetchPdf("https://stuck.example.com/f/a.pdf", safeFetch, "org-a"),
+    );
+    expect(out).toEqual({
+      value: { kind: "transient", reason: "timeout" },
+    });
+  });
+
+  it("runs operator hosts under one shared key", async () => {
+    holdStuckNames();
+    for (let i = 0; i < 10; i++) {
+      void lookupFor(OPERATOR_LOOKUPS, `stuck${i}.example.com`).catch(
+        () => undefined,
+      );
+    }
+    await new Promise((r) => setTimeout(r, 20));
+    expect(lookupMock).toHaveBeenCalledTimes(2);
   });
 });
 

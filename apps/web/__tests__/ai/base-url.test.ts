@@ -21,6 +21,24 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
+describe("validateAiBaseUrl lookups", () => {
+  it("says timeout for a lookup that waited too long, invalid for other errors", async () => {
+    const opts = { orgId: "org-1", allowPrivate: false };
+    assertPublicAddress.mockRejectedValueOnce(
+      Object.assign(new Error("slow"), { code: "ETIMEDOUT" }),
+    );
+    expect(
+      await validateAiBaseUrl("https://slow.example.com/v1", opts),
+    ).toEqual({ ok: false, reason: "timeout" });
+    assertPublicAddress.mockRejectedValueOnce(
+      Object.assign(new Error("gone"), { code: "ENOTFOUND" }),
+    );
+    expect(
+      await validateAiBaseUrl("https://gone.example.com/v1", opts),
+    ).toEqual({ ok: false, reason: "invalid" });
+  });
+});
+
 describe("validateAiBaseUrl", () => {
   it("resolves a public https URL and strips trailing slash", async () => {
     assertPublicAddress.mockResolvedValue(undefined);
