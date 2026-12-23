@@ -10,7 +10,7 @@ import {
 
 const held = vi.hoisted(() => ({
   db: undefined as unknown,
-  fetch: undefined as unknown as ReturnType<typeof vi.fn>,
+  fetch: vi.fn<(...args: unknown[]) => Promise<Response>>(),
 }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", async () =>
@@ -74,9 +74,9 @@ const completion = () =>
   );
 
 async function usageRows() {
-  const r = await db.execute(
+  const r = (await db.execute(
     sql`select feature, key_source, status from ai_usage where org_id = ${ORG}`,
-  );
+  )) as unknown as { rows: unknown[] };
   return r.rows as { feature: string; key_source: string; status: string }[];
 }
 
