@@ -1,19 +1,10 @@
 import { z } from "zod";
+import { salesLineSchema } from "./document-line";
 import { invoices, invoiceItems, INVOICE_STATUS } from "@opentab/db/schema";
 
 export { invoices, invoiceItems, INVOICE_STATUS };
 
-export const invoiceLineItemSchema = z.object({
-  productId: z.string().uuid().optional().or(z.literal("")),
-  sortOrder: z.coerce.number().int().min(0),
-  name: z.string().min(1).max(255),
-  description: z.string().optional().default(""),
-  quantity: z.string().regex(/^\d+(\.\d{1,4})?$/),
-  unitPrice: z.string().regex(/^\d+(\.\d{1,2})?$/),
-  unit: z.string().max(50).optional().default(""),
-  taxCategory: z.string().max(50).default("standard"),
-  taxRate: z.string().regex(/^\d+(\.\d{1,2})?$/),
-});
+export const invoiceLineItemSchema = salesLineSchema;
 
 export const createInvoiceSchema = z.object({
   contactId: z.string().uuid(),

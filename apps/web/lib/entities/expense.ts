@@ -1,18 +1,13 @@
 import { z } from "zod";
+import { lineSchema } from "./document-line";
 import { expenses, expenseItems } from "@opentab/db/schema";
 
 export { expenses, expenseItems };
 
-export const expenseLineItemSchema = z.object({
+export const expenseLineItemSchema = lineSchema.extend({
   // The stored line this one stands for, sent by the edit form. Client input:
   // the update only honours ids of the expense's own lines.
   id: z.string().max(64).optional(),
-  sortOrder: z.coerce.number().int().min(0),
-  name: z.string().min(1).max(255),
-  description: z.string().optional().default(""),
-  quantity: z.string().regex(/^\d+(\.\d{1,4})?$/),
-  unitPrice: z.string().regex(/^\d+(\.\d{1,2})?$/),
-  taxRate: z.string().regex(/^\d+(\.\d{1,2})?$/),
 });
 
 export const createExpenseSchema = z.object({

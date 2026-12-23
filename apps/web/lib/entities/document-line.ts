@@ -1,0 +1,59 @@
+import { z } from "zod";
+import { decimalInput } from "./number-input";
+
+/**
+ * The fields every document line has, and the one strict check of them. A
+ * quantity, price or rate that is empty, missing or unreadable is refused: the
+ * schema holds no default, so a caller that wants one passes it itself. Zero is
+ * a value. Client forms import this file, which must not pull in the db schema.
+ */
+export const lineSchema = z.object({
+  sortOrder: z.coerce.number().int().min(0),
+  name: z
+    .string()
+    .min(1)
+    .max(255)
+    .refine((s) => s.trim() !== ""),
+  description: z.string().optional().default(""),
+  quantity: decimalInput(4),
+  unitPrice: decimalInput(2),
+  taxRate: decimalInput(2),
+});
+
+/** A sales document line: also the catalogue product, unit and tax category. */
+export const salesLineSchema = lineSchema.extend({
+  productId: z.string().uuid().optional().or(z.literal("")),
+  unit: z.string().max(50).optional().default(""),
+  taxCategory: z.string().max(50).default("standard"),
+});
+
+export type LineField = "name" | "quantity" | "unitPrice" | "taxRate";
+const LINE_FIELDS: readonly LineField[] = [
+  "name",
+  "quantity",
+  "unitPrice",
+  "taxRate",
+];
+
+/**
+ * The fields of each line the save would refuse, in field order, or null when
+ * every line is fine. Row i is the line at index i.
+ */
+export function lineErrorsOf(
+  items: unknown[],
+  schema: z.ZodType = lineSchema,
+): LineField[][] | null {
+  const result = z.array(schema).safeParse(items);
+  if (result.success) return null;
+  const rows: LineField[][] = items.map(() => []);
+  for (const issue of result.error.issues) {
+    const [row, field] = issue.path;
+    if (typeof row !== "number" || !rows[row]) continue;
+    if (!LINE_FIELDS.includes(field as LineField)) continue;
+    if (!rows[row].includes(field as LineField))
+      rows[row].push(field as LineField);
+  }
+  for (const row of rows)
+    row.sort((a, b) => LINE_FIELDS.indexOf(a) - LINE_FIELDS.indexOf(b));
+  return rows;
+}

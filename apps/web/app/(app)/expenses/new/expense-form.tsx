@@ -42,6 +42,7 @@ import { ReceiptNoticeBox } from "@/components/expenses/receipt-notice";
 import { buildAutofilledLineItems } from "@/lib/expenses/autofill-line-items";
 import type { ExpenseSeed } from "@/lib/expenses/seed-from-source";
 import { GROUP_TYPE_MARKER } from "@/lib/expenses/group-type";
+import { lineErrorsOf } from "@/lib/entities/document-line";
 import {
   acceptExtractionPreview,
   discardPreview,
@@ -201,6 +202,7 @@ export function ExpenseForm({
 }: ExpenseFormProps) {
   const t = useTranslations("expenses");
   const tContacts = useTranslations("contacts");
+  const tLine = useTranslations("lineItems");
   const locale = useLocale();
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -293,7 +295,9 @@ export function ExpenseForm({
     refusedDismissed: boolean;
   } | null>(null);
   // Set by a refused Save: the rows without a rate say so.
-  const [showRateErrors, setShowRateErrors] = useState(false);
+  // Wrong lines are named once the user has tried to save.
+  const [showLineErrors, setShowLineErrors] = useState(false);
+  const [focusSignal, setFocusSignal] = useState(0);
   const [isUploading, setIsUploading] = useState(false);
   const [clearDialogOpen, setClearDialogOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -895,7 +899,7 @@ export function ExpenseForm({
     setPreExtractionSnapshot({});
     setReceiptOrigin(emptyReceiptOrigin());
     setReceiptPrinted(null);
-    setShowRateErrors(false);
+    setShowLineErrors(false);
     setError(null);
     setUploadMatch(null);
     setAddError(null);
@@ -919,10 +923,10 @@ export function ExpenseForm({
       setError(t("itemRequired"));
       return;
     }
-    const unrated = items.some((i) => i.taxRate.trim() === "");
-    setShowRateErrors(unrated);
-    if (unrated) {
-      setError(t("rateRequired"));
+    setShowLineErrors(true);
+    if (lineErrorsOf(items)) {
+      setError(tLine("fixHighlighted"));
+      setFocusSignal((n) => n + 1);
       return;
     }
 
@@ -1495,15 +1499,12 @@ export function ExpenseForm({
           previewIds={previewLineItems}
           onItemEdit={handleExitItemPreview}
           showDescription={false}
-          rowErrors={
-            showRateErrors
-              ? items.map((i) =>
-                  i.taxRate.trim() === ""
-                    ? { taxRate: t("rateRequired") }
-                    : undefined,
-                )
+          fieldErrors={
+            showLineErrors
+              ? lineErrorsOf(items)?.map((r) => (r.length ? r : undefined))
               : undefined
           }
+          focusSignal={focusSignal}
           emptyRateHint={{
             message: (id) =>
               receiptPrinted?.unratedIds.has(id)

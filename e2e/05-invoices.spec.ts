@@ -67,6 +67,33 @@ test.describe("Invoices", () => {
     await expect(page.getByRole("button", { name: "Add item" })).toBeVisible();
   });
 
+  test("a line with an empty quantity is refused at the line", async () => {
+    await pickClient(page, "Invoice Test Client");
+    await page.getByRole("button", { name: "Add item" }).click();
+    await fillLineItem(page, {
+      name: "Consulting work",
+      qty: "2",
+      price: "100",
+    });
+    await page.getByLabel("Qty", { exact: true }).last().fill("");
+
+    await page
+      .getByRole("button", { name: /Save|Draft/i })
+      .first()
+      .click();
+
+    const qty = page.getByLabel("Qty", { exact: true }).last();
+    await expect(qty).toHaveAttribute("aria-invalid", "true");
+    await expect(qty).toBeFocused();
+    await expect(
+      page.getByText("Enter a quantity: a number with up to 4 decimals."),
+    ).toBeVisible();
+    expect(page.url()).toContain("/invoices/new");
+
+    // Start the next test from a clean form.
+    await goReady(page, "/invoices/new");
+  });
+
   test("create a draft invoice with line items", async () => {
     // Select the test client
     await pickClient(page, "Invoice Test Client");

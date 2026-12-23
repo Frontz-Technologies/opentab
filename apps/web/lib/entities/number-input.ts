@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { toDotDecimal } from "@/lib/validation/money";
 
 /**
  * Stable reason codes for a refused number. They are the issue messages, so
@@ -48,4 +49,55 @@ export function numberInput<E extends Empty | undefined = undefined>({
   return z.union(arms as [z.ZodType, z.ZodType], {
     error: NUMBER_INVALID_MESSAGE,
   }) as never;
+}
+
+/**
+ * A written amount as a plain decimal string ("1.234,50" is "1234.5", "€10" is
+ * "10"), or null. Nothing is guessed and nothing is rounded: empty, negative,
+ * unreadable text and more than `max` decimals are null. A quantity written
+ * "1,234" is null too: it can mean 1.234 or 1234. Zero is a value.
+ */
+export function readDecimal(v: unknown, max: 2 | 4): string | null {
+  let text: string;
+  if (typeof v === "number") {
+    if (!Number.isFinite(v)) return null;
+    text = String(v);
+  } else if (typeof v === "string" && v.length <= 32) {
+    text = toDotDecimal(v.replace(/[€$£¥]/g, "").replace(/[\s  '’]/g, ""));
+    // "1,234" in a quantity is 1.234 or 1234. A price has too many decimals
+    // for it to be one, so only the quantity needs this check.
+    const typed = v.replace(/[€$£¥\s  '’]/g, "");
+    if (max === 4 && /^[1-9]\d{0,2},\d{3}$/.test(typed)) return null;
+  } else return null;
+
+  const m = /^(\d*)(?:\.(\d+))?$/.exec(text);
+  if (!m || (m[1] === "" && m[2] === undefined)) return null;
+  const whole = m[1];
+  const fraction = m[2] ?? "";
+  if (fraction.length > max) return null;
+  const int = whole.replace(/^0+(?=\d)/, "") || "0";
+  const frac = fraction.replace(/0+$/, "");
+  return frac ? `${int}.${frac}` : int;
+}
+
+/**
+ * A price, rate or quantity as a decimal string, read by `readDecimal`. Same
+ * refusal code as `numberInput`; its JSON schema (input side) is number or
+ * string.
+ */
+export function decimalInput(max: 2 | 4): z.ZodType<string> {
+  return z
+    .union([z.number(), z.string().max(32)], { error: NUMBER_INVALID_MESSAGE })
+    .transform((v, ctx) => {
+      const read = readDecimal(v, max);
+      if (read === null) {
+        ctx.issues.push({
+          code: "custom",
+          message: NUMBER_INVALID_MESSAGE,
+          input: v,
+        });
+        return z.NEVER;
+      }
+      return read;
+    }) as never;
 }

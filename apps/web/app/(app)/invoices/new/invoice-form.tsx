@@ -34,6 +34,7 @@ import {
 import { EmptyEntityHint } from "@/components/forms/empty-entity-hint";
 import { RequiredFieldsHint } from "@/components/forms/required-fields-hint";
 import { addDaysIso } from "@/lib/iso-date";
+import { lineErrorsOf, salesLineSchema } from "@/lib/entities/document-line";
 import { createInvoice } from "../actions";
 import { createContact } from "../../contacts/actions";
 
@@ -58,6 +59,7 @@ export function InvoiceForm({
 }: InvoiceFormProps) {
   const t = useTranslations("invoices");
   const tCommon = useTranslations("common");
+  const tLine = useTranslations("lineItems");
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
@@ -80,6 +82,10 @@ export function InvoiceForm({
   const [internalNotes, setInternalNotes] = useState("");
   const [items, setItems] = useState<LineItem[]>([]);
   const [error, setError] = useState<string | null>(null);
+  // Wrong lines are named once the user has tried to save.
+  const [attempted, setAttempted] = useState(false);
+  const [focusSignal, setFocusSignal] = useState(0);
+  const lineErrors = attempted ? lineErrorsOf(items, salesLineSchema) : null;
 
   const selectedContact = allContacts.find((c) => c.id === contactId);
 
@@ -151,6 +157,12 @@ export function InvoiceForm({
     }
     if (items.length === 0) {
       setError(t("itemRequired"));
+      return;
+    }
+    setAttempted(true);
+    if (lineErrorsOf(items, salesLineSchema)) {
+      setError(tLine("fixHighlighted"));
+      setFocusSignal((n) => n + 1);
       return;
     }
 
@@ -448,6 +460,8 @@ export function InvoiceForm({
           defaultTaxRate={defaultTaxRate}
           usesInclusiveTax={usesInclusiveTax}
           currencyCode={currencyCode}
+          fieldErrors={lineErrors?.map((r) => (r.length ? r : undefined))}
+          focusSignal={focusSignal}
         />
       </div>
 

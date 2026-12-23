@@ -82,3 +82,57 @@ describe("LineItemsBuilder footer totals", () => {
     expect(text).not.toMatch(/149[.,]9/);
   });
 });
+
+describe("LineItemsBuilder wrong fields", () => {
+  const item = (id: string) => ({
+    id,
+    productId: "",
+    sortOrder: 0,
+    name: "Widget",
+    description: "",
+    quantity: "",
+    unitPrice: "",
+    unit: "",
+    taxCategory: "standard",
+    taxRate: "",
+    taxAmount: "0.00",
+    lineTotal: "0.00",
+  });
+  const ui = (signal: number) =>
+    wrap(
+      <LineItemsBuilder
+        items={[item("a"), item("b")]}
+        onChange={() => {}}
+        products={[] as never[]}
+        defaultTaxRate="24"
+        usesInclusiveTax={false}
+        fieldErrors={[undefined, ["quantity", "unitPrice", "taxRate"]]}
+        focusSignal={signal}
+      />,
+    );
+
+  it("names each wrong field at its line, tied to the field", () => {
+    render(ui(0));
+    for (const [label, text] of [
+      ["Qty", /quantity/i],
+      ["Unit price", /price/i],
+      ["Tax %", /VAT rate/i],
+    ] as const) {
+      const input = screen.getAllByLabelText(label)[1];
+      expect(input.getAttribute("aria-invalid")).toBe("true");
+      const id = input.getAttribute("aria-describedby");
+      expect(id).toBeTruthy();
+      expect(document.getElementById(id as string)?.textContent).toMatch(text);
+    }
+    expect(
+      screen.getAllByLabelText("Qty")[0].getAttribute("aria-invalid"),
+    ).toBe(null);
+  });
+
+  it("moves the focus to the first wrong field when the signal changes", () => {
+    const { rerender } = render(ui(0));
+    expect(document.activeElement).toBe(document.body);
+    rerender(ui(1));
+    expect(document.activeElement).toBe(screen.getAllByLabelText("Qty")[1]);
+  });
+});

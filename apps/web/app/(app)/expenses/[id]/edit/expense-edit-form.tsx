@@ -17,6 +17,7 @@ import {
   LineItemsBuilder,
   type LineItem,
 } from "@/components/invoicing/line-items-builder";
+import { lineErrorsOf } from "@/lib/entities/document-line";
 import { updateExpense } from "../../actions";
 import { savedLineTotal } from "../../stored-line-match";
 import { SavedAmounts } from "./saved-amounts";
@@ -89,6 +90,7 @@ export function ExpenseEditForm(props: ExpenseEditFormProps) {
   const { expenseId, savedTotal, locked, initial } = props;
   const t = useTranslations("expenses");
   const tCommon = useTranslations("common");
+  const tLine = useTranslations("lineItems");
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
@@ -126,7 +128,10 @@ export function ExpenseEditForm(props: ExpenseEditFormProps) {
 
   // Blank fields are named once the user has tried to save.
   const [attempted, setAttempted] = useState(false);
-  const fieldErrors = validateExpenseEdit(values, !keepAmounts);
+  const fieldErrors = validateExpenseEdit(values);
+  // Lines are not checked while the saved amounts are kept.
+  const lineErrors = keepAmounts ? null : lineErrorsOf(values.items);
+  const [focusSignal, setFocusSignal] = useState(0);
   const shown = attempted ? fieldErrors : null;
 
   function messageFor(code: string | null): string {
@@ -143,7 +148,10 @@ export function ExpenseEditForm(props: ExpenseEditFormProps) {
       return setError(t("itemRequired"));
     }
     setAttempted(true);
-    if (hasFieldErrors(fieldErrors)) return setError(t("fixHighlighted"));
+    if (hasFieldErrors(fieldErrors) || lineErrors) {
+      setFocusSignal((n) => n + 1);
+      return setError(tLine("fixHighlighted"));
+    }
 
     const formData = new FormData();
     formData.set("version", version);
@@ -254,12 +262,12 @@ export function ExpenseEditForm(props: ExpenseEditFormProps) {
               tax: taxCents / 100,
               total: totalCents / 100,
             }}
-            rowErrors={shown?.lines.map((line) => ({
-              name: line.name && t(line.name),
-              quantity: line.quantity && t(line.quantity),
-              unitPrice: line.unitPrice && t(line.unitPrice),
-              taxRate: line.taxRate && t(line.taxRate),
-            }))}
+            fieldErrors={
+              attempted
+                ? lineErrors?.map((r) => (r.length ? r : undefined))
+                : undefined
+            }
+            focusSignal={focusSignal}
           />
           {totalMoved && (
             <p role="alert" className="mt-3 text-sm text-error">
