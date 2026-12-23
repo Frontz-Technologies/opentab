@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { headers } from "next/headers";
 import { auth } from "./auth-server";
 import {
@@ -46,41 +47,46 @@ export type SessionContext = {
   role: Role;
 };
 
-export async function getSession(): Promise<SessionContext | null> {
+/**
+ * The signed-in user's session, read once per rendered request: React's
+ * request cache shares it between the layout, the page and `authorize`, and a
+ * new request never sees an older one. Outside a render (a route handler or a
+ * server action) the cache does not apply, so a changed session (sign-out,
+ * role change) is read afresh.
+ */
+export const getSession = cache(async (): Promise<SessionContext | null> => {
   const session = await auth.api.getSession({
     headers: await headers(),
   });
 
   if (!session?.user) return null;
 
-  // One read-only scope for the user's own rows: the membership (which names
-  // the organisation) and the organisation behind it. The language is a stored
-  // preference, not a Better Auth user field.
-  const found = await inUser(
+  // One read-only statement in the user's own scope: the membership, the
+  // organisation behind it and the language preference (a stored preference,
+  // not a Better Auth user field).
+  const row = await inUser(
     session.user.id,
     async (db) => {
-      const [row] = await db
-        .select({ membership: orgMemberships, locale: userPreferences.locale })
+      const [found] = await db
+        .select({
+          membership: orgMemberships,
+          org: organisations,
+          locale: userPreferences.locale,
+        })
         .from(orgMemberships)
+        .innerJoin(organisations, eq(organisations.id, orgMemberships.orgId))
         .leftJoin(
           userPreferences,
           eq(userPreferences.userId, orgMemberships.userId),
         )
         .where(eq(orgMemberships.userId, session.user.id))
         .limit(1);
-      if (!row) return null;
-      const [org] = await db
-        .select()
-        .from(organisations)
-        .where(eq(organisations.id, row.membership.orgId))
-        .limit(1);
-      return org ? { row, org } : null;
+      return found ?? null;
     },
     { readOnly: true },
   );
-  if (!found) return null;
-  const { row, org } = found;
-  const { membership } = row;
+  if (!row) return null;
+  const { membership, org } = row;
 
   const taxSettings = parseTaxSettings(org.taxSettings);
 
@@ -119,4 +125,4 @@ export async function getSession(): Promise<SessionContext | null> {
     },
     role: membership.role as Role,
   };
-}
+});

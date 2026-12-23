@@ -3,6 +3,7 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { isIP } from "node:net";
 import * as schema from "@opentab/db/schema";
 import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
 import { generateUniqueSlug } from "./utils";
 import { db } from "./db";
 import { deriveTrustedOrigins } from "./auth-trusted-origins";
@@ -128,17 +129,26 @@ If you didn't request this, you can safely ignore this email.`,
           // The new organisation's id is chosen here so that both inserts run
           // in a scope for it: row-level security allows nothing else.
           const orgId = randomUUID();
-          await inOrg({ orgId, userId: user.id }, async (tx) => {
-            await tx
-              .insert(schema.organisations)
-              .values({ id: orgId, name: orgName, slug });
-            await tx.insert(schema.orgMemberships).values({
-              userId: user.id,
-              orgId,
-              role: "owner",
-              acceptedAt: new Date(),
+          try {
+            await inOrg({ orgId, userId: user.id }, async (tx) => {
+              await tx
+                .insert(schema.organisations)
+                .values({ id: orgId, name: orgName, slug });
+              await tx.insert(schema.orgMemberships).values({
+                userId: user.id,
+                orgId,
+                role: "owner",
+                acceptedAt: new Date(),
+              });
             });
-          });
+          } catch (error) {
+            // This hook runs after the user row is committed. Without an
+            // organisation the account is unusable and a retry would be told
+            // the user exists, so remove the user (its account and sessions
+            // go with it) and let the sign-up fail.
+            await db.delete(schema.users).where(eq(schema.users.id, user.id));
+            throw error;
+          }
         },
       },
     },

@@ -7,27 +7,15 @@ import { system, type SystemLookups } from "@/lib/tenancy/system";
 
 const log = createLogger("jobs");
 
-/** `inOrg` bound to one organisation. */
+/** `inOrg` bound to one organisation: a job cannot name another one. */
 type BoundInOrg = <T>(
   fn: (db: Db) => Promise<T>,
-  options?: InOrgOptions & { orgId?: string; userId?: string | null },
+  options?: InOrgOptions & { userId?: string | null },
 ) => Promise<T>;
 
-export class JobOrgMismatchError extends Error {
-  constructor() {
-    super("A job may only open a scope for its own organisation.");
-    this.name = "JobOrgMismatchError";
-  }
-}
-
 function bindInOrg(orgId: string): BoundInOrg {
-  return (fn, { orgId: other, userId, ...options } = {}) => {
-    if (other !== undefined && other !== orgId) {
-      log.error("jobs.tenant_org_mismatch", { orgId });
-      throw new JobOrgMismatchError();
-    }
-    return inOrg({ orgId, userId }, fn, options);
-  };
+  return (fn, { userId, ...options } = {}) =>
+    inOrg({ orgId, userId }, fn, options);
 }
 
 /** The minimum an org job's payload must carry. */
