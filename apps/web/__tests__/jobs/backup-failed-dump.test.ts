@@ -77,6 +77,7 @@ function run(opts: {
 }
 
 /** A send that happens after the job rejected must not be missed. */
+// eslint-disable-next-line no-restricted-syntax -- proves that no send happens late
 const settle = () => new Promise((resolve) => setTimeout(resolve, 150));
 
 const SMALL = 1024;
