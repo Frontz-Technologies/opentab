@@ -36,6 +36,34 @@ export async function getFileStream(key: string): Promise<Readable> {
   return createReadStream(path);
 }
 
+const RENAME_RETRY_CODES = new Set(["EPERM", "EACCES", "EBUSY"]);
+const RENAME_ATTEMPTS = 6;
+
+/**
+ * Windows refuses to replace a file that another handle holds for a moment: a
+ * second writer of the same key mid-rename, a virus scanner or the indexer
+ * looking at a fresh file. The lock clears in milliseconds, so retry a few
+ * times, then fail with the original error. Other errors fail at once.
+ */
+async function renameOverTarget(from: string, to: string): Promise<void> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await rename(from, to);
+      return;
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code;
+      if (
+        attempt >= RENAME_ATTEMPTS ||
+        !code ||
+        !RENAME_RETRY_CODES.has(code)
+      ) {
+        throw err;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 25 * attempt));
+    }
+  }
+}
+
 /**
  * On local disk, writes to a temp file and renames on success, so a failed
  * stream never leaves a partial file at the final key.
@@ -61,7 +89,7 @@ export async function putFileStream(
   const tmp = `${target}.${randomUUID()}.tmp`;
   try {
     await pipeline(stream, createWriteStream(tmp));
-    await rename(tmp, target);
+    await renameOverTarget(tmp, target);
   } catch (err) {
     await unlink(tmp).catch(() => undefined);
     throw err;

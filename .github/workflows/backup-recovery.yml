@@ -6,9 +6,12 @@ on:
       - ".github/workflows/backup-recovery.yml"
       - "apps/web/Dockerfile"
       - "apps/web/lib/jobs/**"
+      - "apps/web/lib/tenancy/**"
       - "apps/web/scripts/backup-*.ts"
       - "apps/web/worker.ts"
+      - "docker-compose.yml"
       - "docker/docker-compose.backup*.yml"
+      - "docker/docker-compose.stack-test.yml"
       - "packages/db/**"
       - "pnpm-lock.yaml"
       - "scripts/backup-qa/**"
@@ -34,3 +37,18 @@ jobs:
       - name: Stop disposable services
         if: always()
         run: docker compose -f docker/docker-compose.backup-test.yml down --volumes
+
+  stack:
+    name: Production stack backup and restore
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Use the Docker Hub mirror
+        run: |
+          echo '{"registry-mirrors":["https://mirror.gcr.io"]}' | sudo tee /etc/docker/daemon.json
+          sudo systemctl restart docker
+      - name: Build the production image
+        run: docker build -f apps/web/Dockerfile --target runner -t opentab:ci .
+      - name: Database setup, role separation, backup and restore
+        run: bash scripts/backup-qa/stack.sh

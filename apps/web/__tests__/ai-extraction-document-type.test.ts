@@ -38,6 +38,8 @@ describe("document number and type", () => {
       vendorVat: null,
       date: null,
       totalAmount: null,
+      netAmount: null,
+      vatAmount: null,
       currency: null,
       description: null,
       categoryCode: null,

@@ -190,7 +190,7 @@ describe("extractReceiptData — NoObjectGeneratedError observability", () => {
       new FakeNoObjectGeneratedError("bad", "t"),
     );
     generateTextMock.mockResolvedValue({
-      text: '```json\n{"vendorName":"Acme","totalAmount":12.5,"categoryCode":"hallucinated","lineItems":[{"name":"Tea","quantity":2,"unitPrice":3.25,"taxRate":24}]}\n```',
+      text: '```json\n{"vendorName":"Acme","totalAmount":12.5,"netAmount":10.08,"vatAmount":2.42,"categoryCode":"hallucinated","lineItems":[{"name":"Tea","quantity":2,"unitPrice":3.25,"taxRate":24}]}\n```',
     });
 
     const result = await extractReceiptData(
@@ -207,6 +207,8 @@ describe("extractReceiptData — NoObjectGeneratedError observability", () => {
     expect(result).toMatchObject({
       vendorName: "Acme",
       totalAmount: "12.5",
+      netAmount: "10.08",
+      vatAmount: "2.42",
       categoryCode: null,
       lineItems: [
         { name: "Tea", quantity: "2", unitPrice: "3.25", taxRate: "24" },

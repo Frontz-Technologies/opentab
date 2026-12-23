@@ -18,8 +18,8 @@ import { orgIsolation } from "./tenancy";
  * of a US dollar and is null when the model has no configured price.
  * When the provider reports no usage (a stopped or broken stream, or an
  * endpoint that sends no totals) the row holds an ESTIMATE: UTF-8 bytes / 2
- * for input and / 3 for output, rounded up, per missing total. Files are not counted, so a call that sends
- * one is under-estimated.
+ * for input and / 3 for output, rounded up, per missing total. Each file or image part adds a fixed
+ * charge, whatever its size (`FILE_PART_TOKENS`).
  */
 export const aiUsage = pgTable(
   "ai_usage",

@@ -16,6 +16,8 @@ const full = (overrides: Record<string, unknown> = {}) => ({
   vendorVat: null,
   date: null,
   totalAmount: null,
+  netAmount: null,
+  vatAmount: null,
   currency: null,
   description: null,
   categoryCode: null,
@@ -180,6 +182,8 @@ describe("normalizeExtractedData", () => {
       vendorVat: null,
       date: null,
       totalAmount: null,
+      netAmount: null,
+      vatAmount: null,
       currency: null,
       description: null,
       categoryCode: null,
@@ -187,6 +191,21 @@ describe("normalizeExtractedData", () => {
       documentType: null,
       lineItems: [],
     });
+  });
+
+  it("reads the printed net and VAT as text, from strings or numbers", () => {
+    const out = normalizeExtractedData({ netAmount: "6.86", vatAmount: 1.34 });
+    expect(out.netAmount).toBe("6.86");
+    expect(out.vatAmount).toBe("1.34");
+  });
+
+  it("requires net and VAT in the strict schema, as text", () => {
+    const schema = buildExtractionSchema([]);
+    expect(schema.safeParse(full({ netAmount: "6.86" })).success).toBe(true);
+    expect(schema.safeParse(full({ vatAmount: 1.34 })).success).toBe(false);
+    const payload = full() as Record<string, unknown>;
+    delete payload.netAmount;
+    expect(schema.safeParse(payload).success).toBe(false);
   });
 
   it("passes categoryCode through unchanged", () => {

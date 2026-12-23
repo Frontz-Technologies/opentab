@@ -1,3 +1,5 @@
+import { findAiLimitError } from "@/lib/ai-usage";
+
 /** Message codes for a failed AI connection test; the UI translates them. */
 export type AiConnectionErrorCode =
   | "unreachable"
@@ -79,9 +81,13 @@ function classifyOne(err: ErrorLike): AiConnectionErrorCode | null {
 export function classifyAiConnectionError(
   error: unknown,
 ): AiConnectionErrorCode {
+  const limit = findAiLimitError(error);
+  if (limit) {
+    return limit.code === "ai_budget_exceeded"
+      ? "budget_exceeded"
+      : "ai_config";
+  }
   for (const err of unwrap(error)) {
-    if (err.name === "AiBudgetExceededError") return "budget_exceeded";
-    if (err.name === "AiConfigError") return "ai_config";
     const code = classifyOne(err);
     if (code) return code;
   }
