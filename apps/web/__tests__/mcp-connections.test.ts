@@ -21,7 +21,8 @@ vi.mock("@/lib/db", () => ({
 vi.mock("@/lib/session", () => ({ getSession: getSessionMock }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
-import { createMcpPost, listConnections, revokeConnection } from "@/lib/mcp";
+import { createMcpPost } from "@/lib/capabilities";
+import { listConnections, revokeConnection } from "@/lib/mcp";
 import { disconnectApp } from "@/app/(app)/settings/integrations/connected-apps/actions";
 import { fakeRateLimit } from "./helpers/fake-rate-limit";
 import {
@@ -100,7 +101,7 @@ describe("MCP connected apps", () => {
       });
     sessionOf(a);
 
-    expect(await disconnectApp({ clientId: CLIENT_ID })).toEqual({ ok: true });
+    expect((await disconnectApp({ clientId: CLIENT_ID })).ok).toBe(true);
 
     // The token already handed out stops at the per-call check.
     expect((await listTools(conn.a.accessToken)).status).toBe(401);
@@ -114,7 +115,7 @@ describe("MCP connected apps", () => {
     expect(await listConnections(db, b.userId)).toHaveLength(1);
 
     // Twice is fine, and the same app can connect again.
-    expect(await disconnectApp({ clientId: CLIENT_ID })).toEqual({ ok: true });
+    expect((await disconnectApp({ clientId: CLIENT_ID })).ok).toBe(true);
     const again = await connect(h, a);
     expect((await listTools(again.accessToken)).status).toBe(200);
     expect((await refresh(h, conn.a.refreshToken)).status).toBe(400);
@@ -126,7 +127,9 @@ describe("MCP connected apps", () => {
       role: "owner",
       org: { id: "o1" },
     });
-    await disconnectApp({ clientId: CLIENT_ID, userId: b.userId });
+    await disconnectApp({ clientId: CLIENT_ID, userId: b.userId } as {
+      clientId: string;
+    });
     expect(await listConnections(db, b.userId)).toHaveLength(1);
   });
 
@@ -150,10 +153,8 @@ describe("MCP connected apps", () => {
       org: { id: "o1" },
       role: "accountant",
     });
-    expect(await disconnectApp({ clientId: 42 })).toEqual({
-      ok: false,
-      error: "invalid",
-    });
+    const bad = await disconnectApp({ clientId: 42 as unknown as string });
+    expect(bad.ok === false && bad.error.code).toBe("invalid_input");
     vi.stubEnv("FEATURE_MCP", "");
     expect((await disconnectApp({ clientId: CLIENT_ID })).ok).toBe(false);
     vi.stubEnv("FEATURE_MCP", "on");
@@ -173,7 +174,7 @@ describe("MCP connected apps", () => {
       role: "member",
     });
     expect(await listConnections(db, d.userId)).toHaveLength(1);
-    expect(await disconnectApp({ clientId: CLIENT_ID })).toEqual({ ok: true });
+    expect((await disconnectApp({ clientId: CLIENT_ID })).ok).toBe(true);
     expect(await listConnections(db, d.userId)).toEqual([]);
   });
 

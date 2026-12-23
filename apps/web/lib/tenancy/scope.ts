@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import type { Db } from "@opentab/db";
 import { appDb } from "./pool";
+import { commandScope } from "./db-guard";
 import { store, type NestedFailure } from "./store";
 
 export type TenantIdentity = { orgId: string; userId?: string | null };
@@ -39,9 +40,19 @@ export type InOrgOptions = {
 export async function inOrg<T>(
   identity: TenantIdentity,
   fn: (db: Db) => Promise<T>,
-  { base = appDb, readOnly = false }: InOrgOptions = {},
+  options: InOrgOptions = {},
 ): Promise<T> {
   if (store.getStore()) throw new NestedTenantScopeError();
+  // Outside any command scope: a `db: "none"` handler runs in one, and the
+  // guarded pool would refuse its short `inOrg` work.
+  return commandScope.exit(async () => await openScope(identity, fn, options));
+}
+
+async function openScope<T>(
+  identity: TenantIdentity,
+  fn: (db: Db) => Promise<T>,
+  { base = appDb, readOnly = false }: InOrgOptions,
+): Promise<T> {
   const userId = identity.userId ?? null;
   return base.transaction(
     async (tx) => {
