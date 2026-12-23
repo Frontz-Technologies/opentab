@@ -67,6 +67,21 @@ const SYSTEM_RIGHTS = [
 const APP_FUNCTIONS = ["resolve_share_package"];
 
 const schemas = (...lists) => [...new Set(lists.flat().map((o) => o.schema))];
+// How an ACL entry spells each privilege; an entry for PUBLIC has no role name before the `=`.
+const ACL_LETTER = {
+  SELECT: "r",
+  INSERT: "a",
+  UPDATE: "w",
+  DELETE: "d",
+  TRUNCATE: "D",
+  REFERENCES: "x",
+  TRIGGER: "t",
+  USAGE: "U",
+  CREATE: "C",
+  EXECUTE: "X",
+  CONNECT: "c",
+  TEMPORARY: "T",
+};
 const q = (name) => `"${name.replaceAll('"', '""')}"`;
 const inList = (names) => names.map((n) => `'${n}'`).join(", ");
 const KINDS = {
@@ -304,52 +319,145 @@ export async function applyAccess(run, { warn }) {
     );
   }
 
-  // 5. Read the real state back and compare it with the wanted one: a right that is wider than
-  // wanted stops the deploy, whichever statement left it. A missing right was warned about above.
-  const held = await run(`
-    SELECT 'TABLE' AS kind, format('%I.%I', n.nspname, c.relname) AS obj, '' AS col, g.rolname AS grantee, a.privilege_type AS priv, o.rolname AS owner
-    FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace JOIN pg_roles o ON o.oid = c.relowner,
-      aclexplode(c.relacl) a JOIN pg_roles g ON g.oid = a.grantee
-    WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f') AND g.rolname IN (${inList(NAMES)})
-    UNION ALL
-    SELECT 'SEQUENCE', format('%I.%I', n.nspname, c.relname), '', g.rolname, a.privilege_type, o.rolname
-    FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace JOIN pg_roles o ON o.oid = c.relowner,
-      aclexplode(c.relacl) a JOIN pg_roles g ON g.oid = a.grantee
-    WHERE c.relkind = 'S' AND g.rolname IN (${inList(NAMES)})
-    UNION ALL
-    SELECT 'COLUMN', format('%I.%I', n.nspname, c.relname), t.attname, g.rolname, a.privilege_type, o.rolname
-    FROM pg_attribute t JOIN pg_class c ON c.oid = t.attrelid JOIN pg_namespace n ON n.oid = c.relnamespace
-      JOIN pg_roles o ON o.oid = c.relowner, aclexplode(t.attacl) a JOIN pg_roles g ON g.oid = a.grantee
-    WHERE g.rolname IN (${inList(NAMES)})
-    UNION ALL
-    SELECT 'SCHEMA', format('%I', n.nspname), '', g.rolname, a.privilege_type, o.rolname
-    FROM pg_namespace n JOIN pg_roles o ON o.oid = n.nspowner, aclexplode(n.nspacl) a JOIN pg_roles g ON g.oid = a.grantee
-    WHERE g.rolname IN (${inList(NAMES)})
-    UNION ALL
-    SELECT 'FUNCTION', format('%I.%I(%s)', n.nspname, p.proname, pg_get_function_identity_arguments(p.oid)), '',
-           coalesce(g.rolname, 'PUBLIC'), a.privilege_type, o.rolname
-    FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace JOIN pg_roles o ON o.oid = p.proowner,
-      aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a LEFT JOIN pg_roles g ON g.oid = a.grantee
-    WHERE (g.rolname IN (${inList(NAMES)}) OR (a.grantee = 0 AND p.prosecdef))
-      AND ${ours} AND ${notExtension("pg_proc", "p")}`);
-  const tooWide = held.filter(
-    (h) => !wanted.has(`${h.kind}|${h.obj}|${h.col}|${h.grantee}|${h.priv}`),
-  );
-  const revokes = tooWide.map((h) => {
+  // 5. Ask PostgreSQL what our roles can do now, with PUBLIC, ownership and grant options counted
+  // (the has_*_privilege functions), and compare it with the wanted rights. A right wider than
+  // wanted stops the deploy, whichever statement or path left it; a missing one was warned about
+  // above. CONNECT and TEMPORARY on the database stay (PostgreSQL gives them to PUBLIC; a temp
+  // table lives in the session's own schema), CREATE on it does not. SET ROLE is covered by step 2.
+  const [{ db }] = await run("SELECT quote_ident(current_database()) AS db");
+  want("DATABASE", db, "opentab_app", "CONNECT, TEMPORARY");
+  want("DATABASE", db, "opentab_system", "CONNECT, TEMPORARY");
+  const probe = (
+    kind,
+    { from, obj, col = "''", id, fn, privs, owner, acl, where = "TRUE" },
+  ) => `
+    SELECT * FROM (
+      SELECT '${kind}' AS kind, ${obj} AS obj, ${col} AS col, r.rolname AS role, p.priv, ${owner} AS owner, ${acl}::text AS acl,
+             ${fn}(r.rolname, ${id}, p.priv) AS eff, ${fn}(r.rolname, ${id}, p.priv || ' WITH GRANT OPTION') AS go
+      FROM ${from} CROSS JOIN pg_roles r CROSS JOIN (VALUES ${privs.map((p) => `('${p}')`).join(", ")}) AS p(priv)
+      WHERE r.rolname IN (${inList(NAMES)}) AND ${where}) x
+    WHERE eff OR go`;
+  const rel = `pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace JOIN pg_roles o ON o.oid = c.relowner`;
+  const relName = `format('%I.%I', n.nspname, c.relname)`;
+  const relWhere = `${ours} AND ${notExtension("pg_class", "c")}`;
+  const TABLE_PRIVS = [
+    "SELECT",
+    "INSERT",
+    "UPDATE",
+    "DELETE",
+    "TRUNCATE",
+    "REFERENCES",
+    "TRIGGER",
+  ];
+  const effective = (
+    await Promise.all([
+      run(
+        probe("TABLE", {
+          from: rel,
+          obj: relName,
+          id: "c.oid",
+          fn: "has_table_privilege",
+          privs: TABLE_PRIVS,
+          owner: "o.rolname",
+          acl: "c.relacl",
+          where: `c.relkind IN ('r', 'p', 'v', 'm', 'f') AND ${relWhere}`,
+        }),
+      ),
+      run(
+        probe("SEQUENCE", {
+          from: rel,
+          obj: relName,
+          id: "c.oid",
+          fn: "has_sequence_privilege",
+          privs: ["USAGE", "SELECT", "UPDATE"],
+          owner: "o.rolname",
+          acl: "c.relacl",
+          where: `c.relkind = 'S' AND ${relWhere}`,
+        }),
+      ),
+      // A column right beyond the table's own can only sit in the column's ACL, so only those columns are probed.
+      run(
+        probe("COLUMN", {
+          from: `${rel} JOIN pg_attribute t ON t.attrelid = c.oid`,
+          obj: relName,
+          col: "t.attname",
+          id: "c.oid, t.attname",
+          fn: "has_column_privilege",
+          privs: ["SELECT", "INSERT", "UPDATE", "REFERENCES"],
+          owner: "o.rolname",
+          acl: "t.attacl",
+          where: `t.attacl IS NOT NULL AND NOT t.attisdropped AND ${relWhere} AND NOT has_table_privilege(r.rolname, c.oid, p.priv)`,
+        }),
+      ),
+      run(
+        probe("FUNCTION", {
+          from: `pg_proc f JOIN pg_namespace n ON n.oid = f.pronamespace JOIN pg_roles o ON o.oid = f.proowner`,
+          obj: `format('%I.%I(%s)', n.nspname, f.proname, pg_get_function_identity_arguments(f.oid))`,
+          id: "f.oid",
+          fn: "has_function_privilege",
+          privs: ["EXECUTE"],
+          owner: "o.rolname",
+          acl: "coalesce(f.proacl, acldefault('f', f.proowner))",
+          where: `f.prokind = 'f' AND ${ours} AND ${notExtension("pg_proc", "f")} AND (f.prosecdef OR has_function_privilege(r.rolname, f.oid, 'EXECUTE WITH GRANT OPTION'))`,
+        }),
+      ),
+      run(
+        probe("SCHEMA", {
+          from: "pg_namespace n JOIN pg_roles o ON o.oid = n.nspowner",
+          obj: "quote_ident(n.nspname)",
+          id: "n.oid",
+          fn: "has_schema_privilege",
+          privs: ["USAGE", "CREATE"],
+          owner: "o.rolname",
+          acl: "n.nspacl",
+          where: ours,
+        }),
+      ),
+      run(
+        probe("DATABASE", {
+          from: "pg_database d JOIN pg_roles o ON o.oid = d.datdba",
+          obj: "quote_ident(d.datname)",
+          id: "d.oid",
+          fn: "has_database_privilege",
+          privs: ["CREATE", "CONNECT", "TEMPORARY"],
+          owner: "o.rolname",
+          acl: "d.datacl",
+          where: "d.datname = current_database()",
+        }),
+      ),
+    ])
+  ).flat();
+  const key = (h) => `${h.kind}|${h.obj}|${h.col}|${h.role}|${h.priv}`;
+  // The command depends on where the right comes from: ownership, PUBLIC, or a direct grant.
+  const fix = (h) => {
+    if (h.owner === h.role)
+      return `ALTER ${h.kind === "COLUMN" ? "TABLE" : h.kind} ${h.obj} OWNER TO ${q(me)}`;
+    const priv = `${h.go && wanted.has(key(h)) ? "GRANT OPTION FOR " : ""}${h.priv}`;
     const on =
       h.kind === "COLUMN"
-        ? `${h.priv} (${q(h.col)}) ON TABLE ${h.obj}`
-        : `${h.priv} ON ${h.kind} ${h.obj}`;
-    return {
-      sql: `REVOKE ${on} FROM ${h.grantee === "PUBLIC" ? "PUBLIC" : q(h.grantee)}`,
-      owner: h.owner,
-    };
-  });
+        ? ` (${q(h.col)}) ON TABLE ${h.obj}`
+        : ` ON ${h.kind} ${h.obj}`;
+    return `REVOKE ${priv}${on} FROM ${new RegExp(`[{,]=[a-zA-Z*]*${ACL_LETTER[h.priv]}`).test(h.acl ?? "") ? "PUBLIC" : q(h.role)}`;
+  };
+  const tooWide = effective.filter((h) => h.go || !wanted.has(key(h)));
+  const revokes = tooWide.map((h) => ({ sql: fix(h), owner: h.owner }));
+  const owned = await run(`
+    SELECT r.rolname AS role FROM pg_shdepend d JOIN pg_roles r ON r.oid = d.refobjid
+    WHERE d.refclassid = 'pg_authid'::regclass AND d.deptype = 'o' AND r.rolname IN (${inList(NAMES)})
+      AND d.dbid IN (0, (SELECT oid FROM pg_database WHERE datname = current_database()))`);
+  for (const role of new Set(owned.map((o) => o.role))) {
+    revokes.push({
+      sql: `REASSIGN OWNED BY ${q(role)} TO ${q(me)}`,
+      owner: "a superuser",
+    });
+  }
   const leftDefaults = await readDefaults();
   for (const d of leftDefaults)
     revokes.push({ sql: defaultsSql(d), owner: d.owner });
   if (revokes.length > 0) {
-    const owners = [...new Set(revokes.map((r) => r.owner))];
+    const owners = [...new Set(revokes.map((r) => r.owner))].filter(
+      (o) => o !== "a superuser",
+    );
     throw new Error(
       `${revokes.length} right(s) are wider than wanted and this user cannot remove them. ${how(
         revokes.map((r) => r.sql),

@@ -104,6 +104,22 @@ describe("applyAccess: rights", () => {
   });
 });
 
+describe("applyAccess: effective rights", () => {
+  it("stops when a runtime role owns a table", async () => {
+    await run("alter table contact owner to opentab_app");
+    await expect(grantAccess(db, () => {})).rejects.toThrow(
+      /REASSIGN OWNED BY "opentab_app" TO/,
+    );
+  });
+
+  it("stops on a column right that PUBLIC gives to opentab_system", async () => {
+    await run("grant select (display_name) on contact to public");
+    await expect(grantAccess(db, () => {})).rejects.toThrow(
+      /REVOKE SELECT \("display_name"\) ON TABLE public\.contact FROM PUBLIC/,
+    );
+  });
+});
+
 describe("applyAccess: roles", () => {
   it("resets a wrong flag and keeps login", async () => {
     await run("alter role opentab_app bypassrls login");
@@ -307,6 +323,30 @@ describe("applyAccess: owner without superuser", () => {
     );
     await expect(grantAccess(d as never, () => {})).rejects.toThrow(
       /REVOKE INSERT ON TABLE public\.theirs FROM "opentab_system"/,
+    );
+    await pglite.close();
+  });
+
+  it("stops on a table right that PUBLIC gives, with a command for PUBLIC", async () => {
+    const { pglite, d } = await ownerDb(
+      "nosuperuser createrole",
+      `create role opentab_system nologin bypassrls;
+       ${AS_OTHER} create table theirs (id int); grant select on theirs to public; reset role`,
+    );
+    await expect(grantAccess(d as never, () => {})).rejects.toThrow(
+      /REVOKE SELECT ON TABLE public\.theirs FROM PUBLIC/,
+    );
+    await pglite.close();
+  });
+
+  it("stops on a grant option and names it", async () => {
+    const { pglite, d } = await ownerDb(
+      "nosuperuser createrole",
+      `create role opentab_app nologin;
+       ${AS_OTHER} create table theirs (id int); grant select on theirs to opentab_app with grant option; reset role`,
+    );
+    await expect(grantAccess(d as never, () => {})).rejects.toThrow(
+      /REVOKE GRANT OPTION FOR SELECT ON TABLE public\.theirs FROM "opentab_app"/,
     );
     await pglite.close();
   });

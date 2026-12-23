@@ -131,6 +131,11 @@ example not of each other or of `pg_read_all_data`) and drops default privileges
 Logins that are members of `opentab_app` or `opentab_system`, such as the optional worker login, are
 left alone. Never make one login a member of both roles.
 
+After setting the rights, `db-sync` asks PostgreSQL what both roles can do (PUBLIC, ownership and grant
+options included) and stops when one holds more than listed, or owns an object. This needs
+PostgreSQL 15 or newer, where PUBLIC cannot create objects in schema `public`. `CONNECT` and
+`TEMPORARY` on the database are allowed; `CREATE` is not.
+
 New tables get their rights at the next `db-sync`, so migrations contain no `GRANT`.
 
 ### Managed database whose owner is not a superuser
