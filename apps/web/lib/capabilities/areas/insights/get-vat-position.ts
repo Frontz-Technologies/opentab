@@ -1,6 +1,6 @@
+import type { Db } from "@opentab/db";
 import { eq } from "drizzle-orm";
 import { organisations } from "@opentab/db/schema";
-import { db as defaultDb } from "@/lib/db";
 import { getCountryProvider } from "@/lib/country";
 import { listExceptions } from "@/lib/documents";
 import {
@@ -11,11 +11,12 @@ import {
   resolveReclaimsVat,
   vatPeriodRange,
 } from "@/lib/reports";
-import { syncCaveats } from "../connector-status";
+import { syncCaveats } from "./connector-status";
 import { countOpenFlagsInPeriod } from "./count-open-flags";
-import { buildMeta, type CaveatCode } from "../meta";
+import { buildMeta, type CaveatCode } from "./meta";
 import { todayInZone } from "@/lib/reports";
-import { defineCatalogueTool, type ToolContext } from "../types";
+import { defineCapability } from "../../core/define";
+import type { ExecutionContext } from "../../core/context";
 import { inputSchema, outputSchema } from "./get-vat-position.schema";
 import { roundMoney, utcDate } from "./shared";
 
@@ -30,8 +31,8 @@ const UNSUPPORTED =
 type Registration = { registered: boolean; source: "setting" | "detected" };
 
 async function readRegistration(
-  ctx: ToolContext,
-  db: NonNullable<ToolContext["db"]>,
+  ctx: ExecutionContext,
+  db: Db,
 ): Promise<{ registration: Registration; taxSettings: unknown }> {
   const [org] = await db
     .select({
@@ -64,12 +65,7 @@ function daysBetween(from: string, to: string): number {
   return Math.round((utcDate(to).getTime() - utcDate(from).getTime()) / DAY_MS);
 }
 
-async function readDataGaps(
-  db: NonNullable<ToolContext["db"]>,
-  orgId: string,
-  from: string,
-  to: string,
-) {
+async function readDataGaps(db: Db, orgId: string, from: string, to: string) {
   const exceptions = await listExceptions(orgId, { period: { from, to } }, db);
   const count = (kind: string) =>
     new Set(
@@ -87,8 +83,16 @@ async function readDataGaps(
   };
 }
 
-export const getVatPositionTool = defineCatalogueTool({
+export const getVatPositionTool = defineCapability({
   name: "get_vat_position",
+  entity: "insight",
+  operation: "act",
+  action: "get_vat_position",
+  target: "entity",
+  effect: "read",
+  risk: "R0",
+  permission: "books.read",
+  surfaces: ["web", "agent", "mcp"],
   title: "VAT position",
   description:
     "VAT collected on sales (output), VAT paid on purchases (input) and the difference for the business's VAT filing period: which = current (default) or previous. " +
@@ -98,15 +102,10 @@ export const getVatPositionTool = defineCatalogueTool({
     "dataGaps counts documents that may be missing or in conflict (missing VAT, unprocessed source records, open flags).status not_vat_registered or unsupported_country has no figures: say so and use note. dueDate is always null: never state a deadline. " +
     describeBasis(REVENUE_BASIS) +
     " Amounts are VAT amounts per rate; sales are dated by issue date, purchases by expense date.",
-  inputSchema,
-  outputSchema,
-  annotations: {
-    readOnlyHint: true,
-    openWorldHint: false,
-    idempotentHint: true,
-  },
+  input: inputSchema,
+  output: outputSchema,
   handler: async (ctx, input) => {
-    const db = ctx.db ?? defaultDb;
+    const db = ctx.db;
     const provider = getCountryProvider(ctx.org.countryCode);
     const { registration, taxSettings } = await readRegistration(ctx, db);
     const today = todayInZone(ctx.now(), ctx.org.timeZone);

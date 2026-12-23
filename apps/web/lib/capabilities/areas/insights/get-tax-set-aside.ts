@@ -1,6 +1,5 @@
 import { eq } from "drizzle-orm";
 import { organisations } from "@opentab/db/schema";
-import { db as defaultDb } from "@/lib/db";
 import { getCountryProvider } from "@/lib/country";
 import {
   REVENUE_BASIS,
@@ -9,10 +8,11 @@ import {
   getRevenue,
   parseTaxSettings,
 } from "@/lib/reports";
-import { syncCaveats } from "../connector-status";
-import { buildMeta, type CaveatCode } from "../meta";
+import { syncCaveats } from "./connector-status";
+import { buildMeta, type CaveatCode } from "./meta";
 import { todayInZone } from "@/lib/reports";
-import { defineCatalogueTool, type ToolContext } from "../types";
+import { defineCapability } from "../../core/define";
+import type { ExecutionContext } from "../../core/context";
 import {
   STATEMENT,
   inputSchema,
@@ -101,16 +101,24 @@ function estimateCaveats(
   ];
 }
 
-async function readSettings(ctx: ToolContext) {
-  const [org] = await (ctx.db ?? defaultDb)
+async function readSettings(ctx: ExecutionContext) {
+  const [org] = await ctx.db
     .select({ taxSettings: organisations.taxSettings })
     .from(organisations)
     .where(eq(organisations.id, ctx.principal.orgId));
   return parseTaxSettings(org?.taxSettings);
 }
 
-export const getTaxSetAside = defineCatalogueTool({
+export const getTaxSetAside = defineCapability({
   name: "get_tax_set_aside",
+  entity: "insight",
+  operation: "act",
+  action: "get_tax_set_aside",
+  target: "entity",
+  effect: "read",
+  risk: "R0",
+  permission: "books.read",
+  surfaces: ["web", "agent", "mcp"],
   title: "Tax set-aside estimate",
   description:
     "A rough estimate of the income tax and social security (EFKA) to set aside for the current calendar year. " +
@@ -120,13 +128,8 @@ export const getTaxSetAside = defineCatalogueTool({
     "Only status ok has tax amounts: for another status say why (note, missingSettings) and give no amount. " +
     "If rules.fallback is true, the rules of rules.year are used for taxYear: say which year's rules the figure is based on. " +
     describeBasis(REVENUE_BASIS),
-  inputSchema,
-  outputSchema,
-  annotations: {
-    readOnlyHint: true,
-    openWorldHint: false,
-    idempotentHint: true,
-  },
+  input: inputSchema,
+  output: outputSchema,
   handler: async (ctx) => {
     const provider = getCountryProvider(ctx.org.countryCode);
     const today = todayInZone(ctx.now(), ctx.org.timeZone);

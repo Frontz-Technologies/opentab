@@ -7,6 +7,7 @@ import { currentTraceId } from "@/lib/logging";
 import { getPrincipalContext, type Principal } from "@/lib/permissions";
 import { todayInZone } from "@/lib/reports";
 import type { Surface } from "./define";
+import { CapabilityError } from "./errors";
 
 export type Actor =
   | { kind: "user" }
@@ -135,6 +136,20 @@ export async function contextForAgent(opts: {
     channel: "agent",
     approvalMode: opts.approvalMode,
   });
+}
+
+/** The same agent context for one chat thread. Refuses any other channel. */
+export function forThread(
+  ctx: ExecutionContext,
+  threadId: string,
+): ExecutionContext {
+  if (ctx.channel !== "agent") {
+    throw new CapabilityError(
+      "forbidden",
+      "forThread needs an agent channel context",
+    );
+  }
+  return { ...ctx, actor: { kind: "agent", threadId } };
 }
 
 /**
