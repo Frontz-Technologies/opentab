@@ -145,6 +145,28 @@ type Pending = {
   committed?: { input: unknown; output: unknown };
 };
 
+/** A `db` that refuses use: a `db: "none"` handler has no transaction. */
+const realDbOf = new WeakMap<Db, Db>();
+function noDb(real: Db): Db {
+  const refusing = new Proxy({} as Db, {
+    get() {
+      throw new Error("this capability has db none: use ctx.inOrg");
+    },
+  });
+  realDbOf.set(refusing, real);
+  return refusing;
+}
+
+/** Tenant transactions for one organisation, for hooks and `db: "none"` reads. */
+function scopeFor(ctx: ExecutionContext): HookScope {
+  return {
+    inOrg: (fn) =>
+      inOrg({ orgId: ctx.principal.orgId, userId: ctx.principal.userId }, fn, {
+        base: realDbOf.get(ctx.db) ?? ctx.db,
+      }),
+  };
+}
+
 async function runQuery(
   registry: Registry,
   def: Capability,
@@ -157,6 +179,7 @@ async function runQuery(
     afterCommit() {
       throw new Error(`${def.name} is a query and cannot use afterCommit`);
     },
+    inOrg: scopeFor(ctx).inOrg,
   };
   try {
     const checked = def.output.safeParse(await def.handler(hctx, input));
@@ -207,6 +230,7 @@ async function runCommand(
     ...ctx,
     dryRun,
     afterCommit: (fn) => void pending.hooks.push(fn),
+    inOrg: scopeFor(ctx).inOrg,
   };
   // The scope covers the handler, not the checks around it.
   const checked = def.output.safeParse(
@@ -273,12 +297,7 @@ async function runHooks(
   ctx: ExecutionContext,
   hooks: Pending["hooks"],
 ): Promise<CapabilityErrorDto | undefined> {
-  const scope: HookScope = {
-    inOrg: (fn) =>
-      inOrg({ orgId: ctx.principal.orgId, userId: ctx.principal.userId }, fn, {
-        base: ctx.db,
-      }),
-  };
+  const scope = scopeFor(ctx);
   for (const hook of hooks) {
     try {
       await hook(scope);
@@ -390,6 +409,17 @@ function inTenantScope(
     open.line.tail = turn.catch(() => undefined);
     return turn;
   }
+  if (def.db === "none") {
+    // No transaction: the handler calls outside and opens its own scopes.
+    return runScoped(
+      registry,
+      def,
+      rawInput,
+      { ...ctx, db: noDb(ctx.db) },
+      dryRun,
+      pending,
+    );
+  }
   return inOrg(
     { orgId: ctx.principal.orgId, userId: ctx.principal.userId },
     (db) => runScoped(registry, def, rawInput, { ...ctx, db }, dryRun, pending),
@@ -443,7 +473,8 @@ export function createExecutor(registry: Registry) {
     // Commands compose through lib functions inside one handler: a nested
     // command (also from an after-commit hook) would escape the outer
     // transaction, dry run and hooks.
-    if (def.effect !== "read" && (commandScope.getStore() || currentTenant())) {
+    const inside = commandScope.getStore() || currentTenant();
+    if ((def.effect !== "read" || def.db === "none") && inside) {
       return fail(
         {
           code: "internal",

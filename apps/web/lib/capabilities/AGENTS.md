@@ -12,3 +12,4 @@ Every action goes through `execute` (or `runAction` for a server action). It che
 - Fail with `throw new CapabilityError(code, message, { nextActions })`. `message` is English for a model: no SQL, ids or stack. Unknown errors become `internal`.
 - R3 (permanent delete, tax credentials, tax settings) is web only, and the executor refuses it on agent and MCP at run time.
 - Output schemas must convert with `z.toJSONSchema` (no `z.date()`).
+- A query that calls an outside service (mail server, model endpoint) sets `db: "none"`: no transaction is open while it runs, `ctx.db` throws, and it wraps each short database read or write in `ctx.inOrg(db => ...)`. Only a read may use it, and it cannot run inside a command.

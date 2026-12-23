@@ -40,7 +40,10 @@ import {
   processMailboxTick,
   REFUSED_RETRY_MS,
 } from "@/lib/mailbox/tick";
-import { requestMailboxPoll } from "@/lib/mailbox/request";
+import { planMailboxPoll } from "@/lib/mailbox/request";
+
+const requestMailboxPoll = async (orgId: string) =>
+  (await planMailboxPoll(dbHolder.current, orgId, new Date())).outcome;
 
 const NOW = new Date("2026-12-01T12:00:00Z");
 const ago = (ms: number) => new Date(NOW.getTime() - ms);
@@ -203,7 +206,6 @@ describe("processMailboxTick and requestMailboxPoll", () => {
       error: "auth_failed",
     });
     expect(await requestMailboxPoll(orgId)).toBe("queued");
-    expect(queued).toEqual([orgId]);
     const running = await mailbox({ startedMsAgo: 10_000 });
     expect(await requestMailboxPoll(running)).toBe("too_soon");
     const off = await mailbox({ enabled: false });

@@ -42,6 +42,8 @@ export type HandlerContext = ExecutionContext & {
    * organisation and nothing else.
    */
   afterCommit(fn: (scope: HookScope) => unknown): void;
+  /** For `db: "none"` capabilities; inside a transaction it throws. */
+  inOrg: HookScope["inOrg"];
 };
 
 /** What an after-commit hook gets: tenant transactions for its own DB work. */

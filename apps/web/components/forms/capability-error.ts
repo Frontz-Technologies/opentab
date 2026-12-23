@@ -36,3 +36,13 @@ export function capabilityErrorMessage(
   }
   return t(KEYS[error.code] ?? "capabilityErrors.generic");
 }
+
+/**
+ * The fixed reason word a handler put in the first issue (`path: "reason"`),
+ * for a screen that words its own failures. Never free text.
+ */
+export function capabilityReason(
+  error: CapabilityErrorDto,
+): string | undefined {
+  return error.issues?.find((i) => i.path === "reason")?.message;
+}

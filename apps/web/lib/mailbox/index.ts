@@ -37,7 +37,7 @@ export { OwnSideFault } from "./errors";
 export { processMailboxPoll } from "./run";
 export { removeExpiredNotInvoiceFiles } from "./expire";
 export { processMailboxTick, isMailboxDue } from "./tick";
-export { requestMailboxPoll } from "./request";
+export { planMailboxPoll } from "./request";
 export type { RequestPollOutcome } from "./request";
 export { isPrivateMailboxAllowed } from "./endpoint";
 export type {

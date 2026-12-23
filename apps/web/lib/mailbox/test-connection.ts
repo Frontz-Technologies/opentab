@@ -1,7 +1,8 @@
 import "server-only";
 import { and, eq } from "drizzle-orm";
 import { mailboxAccounts } from "@opentab/db/schema";
-import { db } from "@/lib/db";
+import type { Db } from "@opentab/db";
+import { db as sharedDb } from "@/lib/db";
 import { decryptField, throttleTestConnection } from "@/lib/country";
 import { testMailboxSchema, type TestMailboxInput } from "@/lib/entities";
 import { createLogger } from "@/lib/logging";
@@ -63,16 +64,18 @@ function resolveConnection(
  * Connects, lists folders with message counts, and closes. Uses the posted
  * password, or the stored one when the field is blank and host, port, security
  * and user match the saved account. Throttled to one test per 15 seconds per
- * org, including before the first save.
+ * org, including before the first save. The server is called with no
+ * transaction open: each piece of database work goes through `inOrg`.
  */
 export async function testMailboxConnection(
   orgId: string,
   input: TestMailboxInput,
+  inOrg: <T>(fn: (db: Db) => Promise<T>) => Promise<T> = (fn) => fn(sharedDb),
 ): Promise<TestMailboxOutcome> {
   const parsed = testMailboxSchema.safeParse(input);
   if (!parsed.success) return { kind: "error", code: "invalid_input" };
 
-  const row = await getAccountRow(orgId);
+  const row = await inOrg((db) => getAccountRow(orgId, db));
   if (throttled(orgId, row?.lastTestedAt ?? null)) {
     return { kind: "error", code: "throttled" };
   }
@@ -98,7 +101,7 @@ export async function testMailboxConnection(
     },
   );
 
-  if (row) await markTested(orgId, row.id, now);
+  if (row) await inOrg((db) => markTested(db, orgId, row.id, now));
   if (outcome.kind === "error") {
     log.info("mailbox test failed", { code: outcome.code });
     return outcome;
@@ -106,7 +109,7 @@ export async function testMailboxConnection(
   // The saved login works: the old error is gone. A typed password is not
   // saved yet, so it says nothing about the saved one.
   if (row && parsed.data.password === "" && sameDestination(row, parsed.data)) {
-    await clearSyncError(orgId, row.id);
+    await inOrg((db) => clearSyncError(orgId, row.id, db));
   }
   log.info("mailbox test ok", { folders: outcome.value.length });
   return {
@@ -117,6 +120,7 @@ export async function testMailboxConnection(
 }
 
 async function markTested(
+  db: Db,
   orgId: string,
   accountId: string,
   at: Date,

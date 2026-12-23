@@ -1,7 +1,8 @@
 import "server-only";
 import { and, eq } from "drizzle-orm";
 import { mailboxAccounts, type MailboxAccount } from "@opentab/db/schema";
-import { db } from "@/lib/db";
+import type { Db } from "@opentab/db";
+import { db as sharedDb } from "@/lib/db";
 import { encryptField, decryptField } from "@/lib/country";
 import { saveMailboxSchema, type SaveMailboxInput } from "@/lib/entities";
 import { assertPublicAddress, UnsafeAddressError } from "@/lib/net-safety";
@@ -15,6 +16,7 @@ import type {
 
 export async function getAccountRow(
   orgId: string,
+  db: Db = sharedDb,
 ): Promise<MailboxAccount | null> {
   const [row] = await db
     .select()
@@ -24,8 +26,11 @@ export async function getAccountRow(
 }
 
 /** True when the organisation has a mailbox and it is switched on. */
-export async function isMailboxEnabled(orgId: string): Promise<boolean> {
-  return (await getAccountRow(orgId))?.enabled === true;
+export async function isMailboxEnabled(
+  orgId: string,
+  db: Db = sharedDb,
+): Promise<boolean> {
+  return (await getAccountRow(orgId, db))?.enabled === true;
 }
 
 /**
@@ -35,6 +40,7 @@ export async function isMailboxEnabled(orgId: string): Promise<boolean> {
 export async function setMailboxAccountEnabled(
   orgId: string,
   enabled: boolean,
+  db: Db = sharedDb,
 ): Promise<boolean> {
   const updated = await db
     .update(mailboxAccounts)
@@ -119,10 +125,11 @@ function toView(
 /** The settings view of the org's mailbox. Never holds the password. */
 export async function getMailboxAccountView(
   orgId: string,
+  db: Db = sharedDb,
 ): Promise<MailboxAccountView | null> {
-  const row = await getAccountRow(orgId);
+  const row = await getAccountRow(orgId, db);
   if (!row) return null;
-  const state = await readSyncState(orgId, row.id);
+  const state = await readSyncState(orgId, row.id, db);
   return toView(
     row,
     state
@@ -144,6 +151,7 @@ export async function getMailboxAccountView(
 export async function saveMailboxAccount(
   orgId: string,
   input: SaveMailboxInput,
+  db: Db = sharedDb,
 ): Promise<SaveMailboxOutcome> {
   const parsed = saveMailboxSchema.safeParse(input);
   if (!parsed.success) return { kind: "error", code: "invalid_input" };
@@ -166,7 +174,7 @@ export async function saveMailboxAccount(
     }
   }
 
-  const existing = await getAccountRow(orgId);
+  const existing = await getAccountRow(orgId, db);
   const fields = {
     preset: data.preset,
     host: data.host,
@@ -213,23 +221,26 @@ export async function saveMailboxAccount(
 
   // A different server or user has its own folder numbering: start clean.
   if (existing && !sameDestination(existing, data)) {
-    await deleteSyncState(orgId, existing.id);
+    await deleteSyncState(orgId, existing.id, db);
   } else {
     // A save is the answer to an error: the next run shows a new one if the
     // login is still wrong.
-    await clearSyncError(orgId, saved.id);
+    await clearSyncError(orgId, saved.id, db);
   }
 
-  const view = await getMailboxAccountView(orgId);
+  const view = await getMailboxAccountView(orgId, db);
   if (!view || view.id !== saved.id) return { kind: "error", code: "unknown" };
   return { kind: "ok", account: view };
 }
 
 /** Removes the mailbox and its sync row (they share no foreign key). */
-export async function deleteMailboxAccount(orgId: string): Promise<boolean> {
-  const row = await getAccountRow(orgId);
+export async function deleteMailboxAccount(
+  orgId: string,
+  db: Db = sharedDb,
+): Promise<boolean> {
+  const row = await getAccountRow(orgId, db);
   if (!row) return false;
-  await deleteSyncState(orgId, row.id);
+  await deleteSyncState(orgId, row.id, db);
   const deleted = await db
     .delete(mailboxAccounts)
     .where(

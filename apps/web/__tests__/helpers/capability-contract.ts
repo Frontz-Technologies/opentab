@@ -61,6 +61,9 @@ export function contractViolations(
       if (effect !== expected)
         bad(`${operation} must have effect "${expected}"`);
     }
+    if (c.db === "none" && effect !== "read") {
+      bad('db "none" is for a read only');
+    }
     if ((effect === "read") !== (risk === "R0")) {
       bad('effect "read" if and only if risk "R0"');
     }

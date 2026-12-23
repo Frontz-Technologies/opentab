@@ -61,12 +61,14 @@ vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
 
+import { importNotInvoiceFile } from "@/app/(app)/settings/integrations/mailbox/import-actions";
 import {
-  importNotInvoiceFile,
   readMailboxNow,
   rereadMailboxFolder,
   setMailboxEnabled,
 } from "@/app/(app)/settings/integrations/mailbox/control-actions";
+import { capabilityReason } from "@/components/forms/capability-error";
+import type { CapabilityResult } from "@/lib/capabilities";
 import { saveMailboxAccount } from "@/lib/mailbox";
 import {
   ignoreStagedSource,
@@ -74,6 +76,12 @@ import {
   NOT_INVOICE_REASON,
   stageSourceFile,
 } from "@/lib/documents";
+
+/** "ok", the fixed reason of a refusal, or its error code. */
+const out = async (call: Promise<CapabilityResult<unknown>>) => {
+  const r = await call;
+  return r.ok ? "ok" : (capabilityReason(r.error) ?? r.error.code);
+};
 
 const NIL = "00000000-0000-4000-8000-000000000000";
 const form = {
@@ -155,13 +163,13 @@ describe("mailbox controls", () => {
     const orgId = await newOrgWithMailbox();
     for (const role of ["member", "accountant"]) {
       asRole(role, orgId);
-      const forbidden = { ok: false, code: "forbidden" };
-      expect(await readMailboxNow()).toEqual(forbidden);
-      expect(await rereadMailboxFolder()).toEqual(forbidden);
-      expect(await setMailboxEnabled(false)).toEqual(forbidden);
-      expect(await importNotInvoiceFile({ inboundDocumentId: NIL })).toEqual(
-        forbidden,
-      );
+      expect(await out(readMailboxNow())).toBe("forbidden");
+      expect(await out(rereadMailboxFolder())).toBe("forbidden");
+      expect(await out(setMailboxEnabled(false))).toBe("forbidden");
+      expect(await importNotInvoiceFile({ inboundDocumentId: NIL })).toEqual({
+        ok: false,
+        code: "forbidden",
+      });
     }
     getSessionMock.mockResolvedValue(null);
     await expect(setMailboxEnabled(false)).rejects.toThrow("Unauthorized");
@@ -173,7 +181,7 @@ describe("mailbox controls", () => {
     const orgId = await newOrgWithMailbox();
     asRole("admin", orgId);
     const before = await account(orgId);
-    expect(await setMailboxEnabled(false)).toEqual({ ok: true });
+    expect(await out(setMailboxEnabled(false))).toBe("ok");
     const paused = await account(orgId);
     expect(paused.enabled).toBe(false);
     expect(paused.passwordEncrypted).toBe(before.passwordEncrypted);
@@ -183,7 +191,7 @@ describe("mailbox controls", () => {
     // The action stamps `new Date()`: move the clock instead of sleeping.
     vi.useFakeTimers({ toFake: ["Date"], now: pausedAt + 5_000 });
     try {
-      expect(await setMailboxEnabled(true)).toEqual({ ok: true });
+      expect(await out(setMailboxEnabled(true))).toBe("ok");
     } finally {
       vi.useRealTimers();
     }
@@ -191,10 +199,7 @@ describe("mailbox controls", () => {
     expect(resumed.enabled).toBe(true);
     // The stale-notice grace day counts from this time.
     expect(resumed.updatedAt.getTime()).toBeGreaterThan(pausedAt);
-    expect(await setMailboxEnabled("yes")).toEqual({
-      ok: false,
-      code: "invalid",
-    });
+    expect(await out(setMailboxEnabled("yes"))).toBe("invalid_input");
   });
 
   it("answers with a translated code when the queue does not take the job", async () => {
@@ -202,10 +207,7 @@ describe("mailbox controls", () => {
     asRole("owner", orgId);
     queueDown.on = true;
     try {
-      expect(await readMailboxNow()).toEqual({
-        ok: false,
-        code: "unavailable",
-      });
+      expect(await out(readMailboxNow())).toBe("unavailable");
     } finally {
       queueDown.on = false;
     }
@@ -215,19 +217,16 @@ describe("mailbox controls", () => {
   it("reads now once a minute, and not for a paused mailbox", async () => {
     const orgId = await newOrgWithMailbox();
     asRole("owner", orgId);
-    expect(await readMailboxNow()).toEqual({ ok: true });
+    expect(await out(readMailboxNow())).toBe("ok");
     expect(queued).toEqual([orgId]);
     const acc = await account(orgId);
     await seedMailboxSync(dbHolder.current, orgId, {
       accountId: acc.id,
       lastStartedAt: new Date(),
     });
-    expect(await readMailboxNow()).toEqual({ ok: false, code: "too_soon" });
+    expect(await out(readMailboxNow())).toBe("too_soon");
     await setMailboxEnabled(false);
-    expect(await readMailboxNow()).toEqual({
-      ok: false,
-      code: "not_configured",
-    });
+    expect(await out(readMailboxNow())).toBe("not_configured");
   });
 
   it("a refused re-read does not start the one-minute wait", async () => {
@@ -237,15 +236,11 @@ describe("mailbox controls", () => {
       .values({ name: `Org ${n}`, slug: `mbx-ctl-${n}` })
       .returning();
     asRole("owner", org.id);
-    const none = { ok: false, code: "not_configured" };
-    expect(await rereadMailboxFolder()).toEqual(none);
-    expect(await rereadMailboxFolder()).toEqual(none);
+    expect(await out(rereadMailboxFolder())).toBe("not_configured");
+    expect(await out(rereadMailboxFolder())).toBe("not_configured");
     await saveMailboxAccount(org.id, form);
-    expect(await rereadMailboxFolder()).toEqual({ ok: true });
-    expect(await rereadMailboxFolder()).toEqual({
-      ok: false,
-      code: "too_soon",
-    });
+    expect(await out(rereadMailboxFolder())).toBe("ok");
+    expect(await out(rereadMailboxFolder())).toBe("too_soon");
   });
 
   it("does not re-read a paused mailbox, and keeps its cursor", async () => {
@@ -257,17 +252,14 @@ describe("mailbox controls", () => {
     });
     asRole("owner", orgId);
     await setMailboxEnabled(false);
-    expect(await rereadMailboxFolder()).toEqual({
-      ok: false,
-      code: "not_configured",
-    });
+    expect(await out(rereadMailboxFolder())).toBe("not_configured");
     const [state] = await dbHolder.current
       .select()
       .from(connectorSyncStates)
       .where(eq(connectorSyncStates.orgId, orgId));
     expect(state.cursorJson).toEqual({ uid: 9 });
     await setMailboxEnabled(true);
-    expect(await rereadMailboxFolder()).toEqual({ ok: true });
+    expect(await out(rereadMailboxFolder())).toBe("ok");
   });
 
   it("re-reads: clears the cursor and the mails given up, of its own org only", async () => {
@@ -285,11 +277,8 @@ describe("mailbox controls", () => {
     const myAcc = await seed(mine);
     const theirAcc = await seed(theirs);
     asRole("owner", mine);
-    expect(await rereadMailboxFolder()).toEqual({ ok: true });
-    expect(await rereadMailboxFolder()).toEqual({
-      ok: false,
-      code: "too_soon",
-    });
+    expect(await out(rereadMailboxFolder())).toBe("ok");
+    expect(await out(rereadMailboxFolder())).toBe("too_soon");
     const state = async (orgId: string, id: string) =>
       (
         await dbHolder.current
