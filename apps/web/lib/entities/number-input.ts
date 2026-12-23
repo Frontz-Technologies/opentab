@@ -108,7 +108,10 @@ export function readDecimal(v: unknown, max: 2 | 4): string | null {
  */
 export function decimalInput(max: 2 | 4): z.ZodType<string> {
   return z
-    .union([z.number(), z.string().max(32)], { error: NUMBER_INVALID_MESSAGE })
+    .union(
+      [z.number(), z.string().max(32, { error: NUMBER_INVALID_MESSAGE })],
+      { error: NUMBER_INVALID_MESSAGE },
+    )
     .transform((v, ctx) => {
       const read = readDecimal(v, max);
       if (read === null) {

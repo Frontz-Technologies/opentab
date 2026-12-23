@@ -7,13 +7,15 @@ import { decimalInput } from "./number-input";
  * schema holds no default, so a caller that wants one passes it itself. Zero is
  * a value. Client forms import this file, which must not pull in the db schema.
  */
+/** The reason code of a refused line name (empty, blank or too long). */
+export const NAME_INVALID_MESSAGE = "name_invalid";
+
 export const lineSchema = z.object({
   sortOrder: z.coerce.number().int().min(0),
   name: z
     .string()
-    .min(1)
-    .max(255)
-    .refine((s) => s.trim() !== ""),
+    .max(255, { error: NAME_INVALID_MESSAGE })
+    .refine((s) => s.trim() !== "", { error: NAME_INVALID_MESSAGE }),
   description: z.string().optional().default(""),
   quantity: decimalInput(4),
   unitPrice: decimalInput(2),

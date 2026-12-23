@@ -71,13 +71,17 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+const unrated = [
+  { name: "A", quantity: "1", unitPrice: "5.00", taxRate: null },
+];
+
 const intl = (ui: React.ReactNode) => (
   <NextIntlClientProvider locale="en" messages={en}>
     {ui}
   </NextIntlClientProvider>
 );
 
-async function uploadReceipt(lineItems: unknown[]) {
+function readReceipt(lineItems: unknown[]) {
   uploadMock.mockResolvedValue({
     success: true,
     fileInfo,
@@ -96,6 +100,23 @@ async function uploadReceipt(lineItems: unknown[]) {
       lineItems,
     },
   });
+}
+
+async function chooseFile(container: HTMLElement) {
+  const input = container.querySelector(
+    'input[type="file"]',
+  ) as HTMLInputElement;
+  await act(async () =>
+    fireEvent.change(input, {
+      target: {
+        files: [new File(["x"], "r.pdf", { type: "application/pdf" })],
+      },
+    }),
+  );
+}
+
+async function uploadReceipt(lineItems: unknown[]) {
+  readReceipt(lineItems);
   const { container } = render(
     intl(
       <ExpenseForm
@@ -108,16 +129,8 @@ async function uploadReceipt(lineItems: unknown[]) {
       />,
     ),
   );
-  const input = container.querySelector(
-    'input[type="file"]',
-  ) as HTMLInputElement;
-  await act(async () =>
-    fireEvent.change(input, {
-      target: {
-        files: [new File(["x"], "r.pdf", { type: "application/pdf" })],
-      },
-    }),
-  );
+  await chooseFile(container);
+  return container;
 }
 
 describe("new expense: a refused line is named at the line", () => {
@@ -208,6 +221,30 @@ const save = async () =>
   );
 const dateButton = () =>
   screen.getByRole("button", { name: en.expenses.expenseDate });
+
+describe("new expense: Clear all", () => {
+  it("clears the errors with the lines", async () => {
+    const container = await uploadReceipt(unrated);
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: "Save" })),
+    );
+    expect(screen.getByLabelText("Tax %").getAttribute("aria-invalid")).toBe(
+      "true",
+    );
+
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: "Clear all" })),
+    );
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: "Discard" })),
+    );
+    await chooseFile(container);
+
+    expect(
+      screen.getByLabelText("Tax %").getAttribute("aria-invalid"),
+    ).toBeNull();
+  });
+});
 
 describe("edit expense: a refused field is named where it is", () => {
   it("names the quantity and the rate and focuses the first", async () => {

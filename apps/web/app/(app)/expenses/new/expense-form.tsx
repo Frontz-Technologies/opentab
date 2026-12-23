@@ -294,7 +294,6 @@ export function ExpenseForm({
     /** The user closed the "not taken over" text. */
     refusedDismissed: boolean;
   } | null>(null);
-  // Set by a refused Save: the rows without a rate say so.
   // Wrong lines are named, and focused, once the user has tried to save.
   const [attempts, setAttempts] = useState(0);
   const [isUploading, setIsUploading] = useState(false);

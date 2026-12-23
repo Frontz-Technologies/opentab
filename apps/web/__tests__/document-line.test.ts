@@ -4,6 +4,7 @@ import {
   lineSchema,
   salesLineSchema,
   lineErrorsOf,
+  NAME_INVALID_MESSAGE,
 } from "@/lib/entities/document-line";
 import { createInvoiceSchema } from "@/lib/entities/invoice";
 import { createExpenseSchema } from "@/lib/entities/expense";
@@ -144,5 +145,31 @@ describe("lineErrorsOf", () => {
     expect(
       lineErrorsOf([{ ...line, productId: "not-a-uuid" }], salesLineSchema),
     ).not.toBeNull();
+  });
+});
+
+describe("long text", () => {
+  it("a price of over 32 characters says number_invalid, not Too big", () => {
+    const r = lineSchema.safeParse({ ...line, unitPrice: "1".repeat(40) });
+    expect(r.success).toBe(false);
+    if (!r.success) {
+      expect(r.error.issues.map((i) => i.message)).toEqual([
+        NUMBER_INVALID_MESSAGE,
+      ]);
+    }
+  });
+
+  it("a name of 256 characters is a wrong name, with a fixed code", () => {
+    const r = lineSchema.safeParse({ ...line, name: "n".repeat(256) });
+    expect(r.success).toBe(false);
+    if (!r.success) {
+      expect(r.error.issues.map((i) => i.message)).toEqual([
+        NAME_INVALID_MESSAGE,
+      ]);
+    }
+    expect(lineErrorsOf([{ ...line, name: "n".repeat(256) }])).toEqual([
+      ["name"],
+    ]);
+    expect(lineErrorsOf([{ ...line, name: " " }])).toEqual([["name"]]);
   });
 });
