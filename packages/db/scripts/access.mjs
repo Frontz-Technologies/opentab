@@ -298,6 +298,24 @@ export async function applyAccess(run, { warn }) {
     }
   }
 
+  // The worker switches to opentab_backup from its own login, which is this user unless
+  // SYSTEM_DATABASE_URL names another. A user that may not switch gets a success here and a
+  // failed backup later, so say it now.
+  const [{ me }] = await run("SELECT current_user AS me");
+  const canSwitch = roles.includes("opentab_backup")
+    ? (await run("SELECT pg_has_role('opentab_backup', 'SET') AS ok"))[0].ok
+    : false;
+  if (!canSwitch) {
+    const why = roles.includes("opentab_backup")
+      ? `${me} may not switch to opentab_backup`
+      : "opentab_backup does not exist";
+    const login =
+      "CREATE ROLE opentab_worker LOGIN PASSWORD '<password>' NOSUPERUSER BYPASSRLS IN ROLE opentab_system";
+    warn(
+      `backups will fail with "permission denied to set role": ${why}. Make SYSTEM_DATABASE_URL a login that is a member of opentab_system, or set BACKUP_DATABASE_URL to a login that can read every table.\n${steps([["a superuser", [login]]])}`,
+    );
+  }
+
   // 3. Default privileges: new tables get their rights from step 4, not from the owner's defaults.
   const defaultsSql = (d) =>
     `ALTER DEFAULT PRIVILEGES FOR ROLE ${q(d.owner)}${d.schema ? ` IN SCHEMA ${q(d.schema)}` : ""} REVOKE ALL ON ${DEFAULT_KINDS[d.kind]} FROM ${q(d.grantee)}`;

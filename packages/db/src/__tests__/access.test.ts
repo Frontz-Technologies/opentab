@@ -272,7 +272,8 @@ describe("applyAccess: owner without superuser", () => {
     const { pglite, d } = await ownerDb("nosuperuser nocreaterole");
     const warnings: string[] = [];
     await grantAccess(d as never, (m) => warnings.push(m));
-    expect(warnings).toHaveLength(3);
+    // One per missing role, and one that backups cannot switch to a role that is not there.
+    expect(warnings).toHaveLength(4);
     const r = await pglite.query(
       "select count(*)::int as n from pg_class where relname = 'contact'",
     );
@@ -339,6 +340,36 @@ describe("applyAccess: owner without superuser", () => {
       set_option: false,
     });
     await pglite.close();
+  });
+
+  const SWITCH_WARNING = (why: string) =>
+    `backups will fail with "permission denied to set role": ${why}. Make SYSTEM_DATABASE_URL a login that is a member of opentab_system, or set BACKUP_DATABASE_URL to a login that can read every table.\n` +
+    "Run as a superuser:\n" +
+    "CREATE ROLE opentab_worker LOGIN PASSWORD '<password>' NOSUPERUSER BYPASSRLS IN ROLE opentab_system;\n" +
+    "See docs/self-hosting.md#database-roles.";
+
+  it("warns when the owner may not switch to opentab_backup, with the way out", async () => {
+    const { pglite, d } = await ownerDb("nosuperuser createrole bypassrls");
+    const warnings: string[] = [];
+    await grantAccess(d as never, (m) => warnings.push(m));
+    expect(warnings).toEqual([
+      SWITCH_WARNING("dbowner may not switch to opentab_backup"),
+    ]);
+    await pglite.close();
+  });
+
+  it("warns that backups fail when opentab_backup is missing", async () => {
+    const { pglite, d } = await ownerDb("nosuperuser nocreaterole");
+    const warnings: string[] = [];
+    await grantAccess(d as never, (m) => warnings.push(m));
+    expect(warnings).toContain(SWITCH_WARNING("opentab_backup does not exist"));
+    await pglite.close();
+  });
+
+  it("gives a superuser owner no warning about backups", async () => {
+    const warnings: string[] = [];
+    await grantAccess(db, (m) => warnings.push(m));
+    expect(warnings).toEqual([]);
   });
 
   it("removes the creator's self-grant on opentab_backup and keeps its admin-only row", async () => {
@@ -550,9 +581,10 @@ describe("applyAccess: scope and printed SQL", () => {
     const warnings: string[] = [];
     await grantAccess(d as never, (m) => warnings.push(m));
     expect(await snap()).toEqual(before);
-    // Only opentab_backup is missing, which this owner may not create.
+    // Only opentab_backup is missing, which this owner may not create: its warning, and the one
+    // that backups cannot switch to it.
     expect(warnings.join()).not.toMatch(/other_app/);
-    expect(warnings).toHaveLength(1);
+    expect(warnings).toHaveLength(2);
     await pglite.close();
   });
 

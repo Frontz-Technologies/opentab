@@ -125,12 +125,13 @@ docker compose up -d worker
 The `db-sync` container (the one-shot `pnpm db:migrate` run) applies the migrations first, then runs
 `packages/db/scripts/access.mjs` at every start. It needs PostgreSQL 16 or newer and stops with a
 message on an older server. The script creates the roles `opentab_app` (web and worker, row-level
-security applies) and `opentab_system` (cross-org sweeps, `BYPASSRLS`) and `opentab_backup` (read-only, for backups, `BYPASSRLS`) when missing, resets their flags
-(`NOSUPERUSER`, `NOCREATEROLE`, `NOCREATEDB`, `NOREPLICATION`, and `BYPASSRLS` for the other two,
-`opentab_system`), grants the rights listed in the script, removes the rights it does not list (from
-the roles and from PUBLIC), removes memberships they must not have (they are members of nothing,
-for example not of each other or of `pg_read_all_data`; only `opentab_system` is a member of
-`opentab_backup`, with `SET` only, so nobody else can switch to it) and drops default privileges that name them.
+security applies), `opentab_system` (cross-org sweeps, `BYPASSRLS`) and `opentab_backup` (read-only,
+for backups, `BYPASSRLS`) when missing, resets their flags (`NOSUPERUSER`, `NOCREATEROLE`,
+`NOCREATEDB`, `NOREPLICATION`, and `BYPASSRLS` for `opentab_system` and `opentab_backup` only),
+grants the rights listed in the script, removes the rights it does not list (from the roles and from
+PUBLIC), removes memberships they must not have (they are members of nothing, for example not of each
+other or of `pg_read_all_data`; only `opentab_system` is a member of `opentab_backup`, with `SET`
+only, so nobody else can switch to it) and drops default privileges that name them.
 Logins that are members of `opentab_app` or `opentab_system`, such as the optional worker login, are
 left alone. Never make one login a member of both roles.
 
@@ -158,6 +159,12 @@ CREATE ROLE opentab_system NOLOGIN NOSUPERUSER BYPASSRLS;
 CREATE ROLE opentab_app NOLOGIN NOSUPERUSER NOBYPASSRLS;
 CREATE ROLE opentab_backup NOLOGIN NOSUPERUSER BYPASSRLS;
 ```
+
+Backups switch to `opentab_backup` from the worker's login, and only a member of `opentab_system` (or a
+superuser) may do that. When the `db-sync` user is neither, for example a `CREATEROLE` owner, `db-sync`
+succeeds and warns that backups will fail with `permission denied to set role`. Give the worker a login
+in `opentab_system` (the statement in "Optional: a separate login for the worker sweeps", set as
+`SYSTEM_DATABASE_URL`), or set `BACKUP_DATABASE_URL` to a login that can read every table.
 
 ### When db-sync exits 1
 

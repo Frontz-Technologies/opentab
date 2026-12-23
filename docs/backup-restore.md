@@ -21,7 +21,7 @@ leaves no hidden parts.
 
 ## Which login backups use
 
-- A standard Docker Compose install needs no new setting. The worker uses its system login (`SYSTEM_DATABASE_URL`, or `DATABASE_URL` when that is empty) and `pg_dump` switches to the role `opentab_backup` with `--role`. The role reads every table and sequence and writes nothing. `db-sync` creates it and repairs its rights at every start.
+- A standard Docker Compose install needs no new setting. The worker uses its system login (`SYSTEM_DATABASE_URL`, or `DATABASE_URL` when that is empty) and `pg_dump` switches to the role `opentab_backup` with `--role`. The role reads every table and sequence and writes nothing. `db-sync` creates it and repairs its rights at every start. The login must be a member of `opentab_system` or a superuser (the standard install is the superuser). If `db-sync` warns that its user may not switch to `opentab_backup`, as on a managed database whose owner is not a superuser, backups fail with `permission denied to set role` until `SYSTEM_DATABASE_URL` is a login in `opentab_system` (see "Optional: a separate login for the worker sweeps" in `docs/self-hosting.md`) or `BACKUP_DATABASE_URL` is set.
 - `BACKUP_DATABASE_URL`, when set, is used as it is, with no role switch. Use it on an external database where the role cannot be created (set it to the owner login, which can read its own tables), and on the separate combined runner, which then needs no `DATABASE_URL`.
 - On the combined runner, a superuser gives the role a login. Paste this at the `psql` prompt so it stays out of the shell history:
 
