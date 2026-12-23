@@ -1,5 +1,6 @@
 import { generateObject, NoObjectGeneratedError, generateText } from "ai";
 import { z } from "zod";
+import { RESPONSE_HEAD_TIMEOUT_MS } from "@/lib/ai/pinned-fetch";
 import { createAiProvider, type AiUsageContext } from "@/lib/ai/provider";
 import { isAiLimitError } from "@/lib/ai-usage";
 import {
@@ -85,75 +86,85 @@ export interface CategoryHint {
 }
 
 /**
- * Zod v4 z.toJSONSchema() cannot represent .transform(), so keep this a pure
- * data shape and coerce in normalizeExtractedData.
+ * The shape sent to the model: one plain object, every field required and
+ * "string or null", no optional fields. Claude 5.5 and earlier refuse
+ * "Schema is too complex for compilation" when many fields are optional or
+ * unions (limits: 24 optional, 16 union-typed parameters; see
+ * https://platform.claude.com/docs/en/build-with-claude/structured-outputs/earlier-models#complexity-limits).
+ * Numbers a model writes anyway are coerced in normalizeExtractedData. Zod v4
+ * z.toJSONSchema() cannot represent .transform(), so this stays pure data.
  */
-const scalar = z.union([z.string(), z.number(), z.null()]);
+type SchemaMode = "strict" | "tolerant";
 
-export function buildExtractionSchema(categoryCodes: readonly string[]) {
-  const categoryField =
-    categoryCodes.length > 0
-      ? z
-          .enum(categoryCodes as unknown as [string, ...string[]])
-          .nullable()
-          .optional()
-      : z.null().optional();
+/**
+ * The one field list, in two modes. "strict" is what the model is asked for:
+ * every field required, string or null. "tolerant" checks a text-fallback
+ * answer: numbers allowed, fields may be missing, but the shape must hold.
+ */
+function buildSchema(categoryCodes: readonly string[], mode: SchemaMode) {
+  const strict = mode === "strict";
+  const scalar = strict
+    ? z.string().nullable()
+    : z.union([z.string(), z.number()]).nullable().optional();
+  const category =
+    strict && categoryCodes.length > 0
+      ? z.enum(categoryCodes as unknown as [string, ...string[]]).nullable()
+      : strict
+        ? z.null()
+        : z.string().nullable().optional();
+  const documentType = strict
+    ? z.enum(EXTRACTED_DOCUMENT_TYPES).nullable()
+    : z.string().nullable().optional();
+  const lineItems = z.array(
+    z.object({
+      name: scalar,
+      quantity: scalar,
+      unitPrice: scalar,
+      taxRate: scalar,
+    }),
+  );
 
   return z.object({
-    vendorName: scalar.optional(),
-    vendorVat: scalar.optional(),
-    date: scalar.optional(),
-    totalAmount: scalar.optional(),
-    currency: scalar.optional(),
-    description: scalar.optional(),
-    categoryCode: categoryField,
-    documentNumber: scalar.optional(),
-    documentType: scalar.optional(),
-    lineItems: z
-      .array(
-        z.object({
-          name: scalar.optional(),
-          quantity: scalar.optional(),
-          unitPrice: scalar.optional(),
-          taxRate: scalar.optional(),
-        }),
-      )
-      .optional(),
+    vendorName: scalar,
+    vendorVat: scalar,
+    date: scalar,
+    totalAmount: scalar,
+    currency: scalar,
+    description: scalar,
+    categoryCode: category,
+    documentNumber: scalar,
+    documentType,
+    lineItems: strict ? lineItems : lineItems.optional(),
   });
 }
 
+export function buildExtractionSchema(categoryCodes: readonly string[]) {
+  return buildSchema(categoryCodes, "strict");
+}
+
 function coerceStringOrNull(v: unknown): string | null {
-  if (v == null) return null;
   if (typeof v === "string") return v;
   if (typeof v === "number") return String(v);
   return null;
 }
 
-function coerceString(v: unknown, fallback: string): string {
-  if (v == null) return fallback;
-  if (typeof v === "string") return v;
-  if (typeof v === "number") return String(v);
-  return fallback;
+function asRecord(v: unknown): Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v)
+    ? (v as Record<string, unknown>)
+    : {};
 }
 
-/** Turns the raw string|number|null extraction shape into string-or-null. */
-export function normalizeExtractedData(raw: {
-  vendorName?: string | number | null;
-  vendorVat?: string | number | null;
-  date?: string | number | null;
-  totalAmount?: string | number | null;
-  currency?: string | number | null;
-  description?: string | number | null;
-  categoryCode?: string | null;
-  documentNumber?: string | number | null;
-  documentType?: string | number | null;
-  lineItems?: {
-    name?: string | number | null;
-    quantity?: string | number | null;
-    unitPrice?: string | number | null;
-    taxRate?: string | number | null;
-  }[];
-}): ExtractedExpenseData {
+/**
+ * Turns a model's answer into string-or-null fields. Takes any parsed JSON:
+ * the structured path sends strings, the text fallback may get numbers, and a
+ * category outside `categoryCodes` (when given) becomes null.
+ */
+export function normalizeExtractedData(
+  input: unknown,
+  categoryCodes?: readonly string[],
+): ExtractedExpenseData {
+  const raw = asRecord(input);
+  const category = coerceStringOrNull(raw.categoryCode);
   return {
     vendorName: coerceStringOrNull(raw.vendorName),
     vendorVat: coerceStringOrNull(raw.vendorVat),
@@ -161,15 +172,23 @@ export function normalizeExtractedData(raw: {
     totalAmount: coerceStringOrNull(raw.totalAmount),
     currency: coerceStringOrNull(raw.currency),
     description: coerceStringOrNull(raw.description),
-    categoryCode: raw.categoryCode ?? null,
+    categoryCode:
+      category && categoryCodes && !categoryCodes.includes(category)
+        ? null
+        : category,
     documentNumber: coerceStringOrNull(raw.documentNumber),
     documentType: normalizeDocumentType(raw.documentType),
-    lineItems: (raw.lineItems ?? []).map((li) => ({
-      name: coerceString(li.name, ""),
-      quantity: normalizeMoneyString(li.quantity, "1", 4),
-      unitPrice: normalizeMoneyString(li.unitPrice, "0", 2),
-      taxRate: normalizeMoneyString(li.taxRate, "", 2) || null,
-    })),
+    lineItems: (Array.isArray(raw.lineItems) ? raw.lineItems : []).map(
+      (item) => {
+        const li = asRecord(item);
+        return {
+          name: coerceStringOrNull(li.name) ?? "",
+          quantity: normalizeMoneyString(li.quantity, "1", 4),
+          unitPrice: normalizeMoneyString(li.unitPrice, "0", 2),
+          taxRate: normalizeMoneyString(li.taxRate, "", 2) || null,
+        };
+      },
+    ),
   };
 }
 
@@ -239,17 +258,17 @@ Required JSON format:
   "vendorName": "string or null",
   "vendorVat": "string or null",
   "date": "YYYY-MM-DD or null",
-  "totalAmount": "number or string or null",
+  "totalAmount": "string or null",
   "currency": "3-letter ISO code or null",
   "description": "string or null",
   "categoryCode": "string code from the list below, or null",
   "documentNumber": "the invoice or receipt number as printed, or null",
   "documentType": "invoice, receipt, credit_note or other (not a bill or receipt at all), or null",
-  "lineItems": [{"name": "string", "quantity": "number", "unitPrice": "number", "taxRate": "number or null"}]
+  "lineItems": [{"name": "string or null", "quantity": "string or null", "unitPrice": "string or null", "taxRate": "string or null"}]
 }${categoryBlock}
 
-Numeric fields (totalAmount, quantity, unitPrice, taxRate) must be plain
-decimals: period as the decimal separator, no currency symbols, no thousand
+Numeric fields (totalAmount, quantity, unitPrice, taxRate) are written as
+strings holding plain decimals: period as the decimal separator, no currency symbols, no thousand
 separators. Round unitPrice, taxRate, and totalAmount to at most 2 decimals;
 quantity to at most 4 decimals. Examples: 3.99 not "3,99" or "3.99 €";
 0.99 not "0.9975"; 24 not "24%"; 1 not "1.00 pcs". taxRate is the VAT
@@ -259,6 +278,53 @@ explicit 0% VAT, a VAT exemption, or reverse charge without VAT charged).
 Otherwise, use null if you cannot determine the VAT percentage.
 
 Return ONLY valid JSON.`;
+}
+
+/**
+ * One deadline for the whole read: capability lookup, structured call and text
+ * fallback. A slow PDF read takes well under 30 s, so the default provider gets
+ * 45 s and a refusing provider cannot hold the upload for minutes. A custom
+ * endpoint gets the limit its requests already have (a slow local model).
+ */
+const DEFAULT_EXTRACTION_TIMEOUT_MS = 45_000;
+/** One SDK retry (429, 5xx); the default 2 would stack on a refusing provider. */
+const EXTRACTION_MAX_RETRIES = 1;
+
+/** Parses a model's text answer; throws when it is not the expected shape. */
+function parseTextAnswer(
+  text: string,
+  categoryCodes: readonly string[],
+): ExtractedExpenseData {
+  const cleaned = text
+    .replace(/```json\n?/g, "")
+    .replace(/```\n?/g, "")
+    .trim();
+  const parsed = buildSchema(categoryCodes, "tolerant").parse(
+    JSON.parse(cleaned),
+  );
+  return normalizeExtractedData(parsed, categoryCodes);
+}
+
+function tryParseTextAnswer(
+  text: string | undefined,
+  categoryCodes: readonly string[],
+): ExtractedExpenseData | null {
+  if (!text) return null;
+  try {
+    return parseTextAnswer(text, categoryCodes);
+  } catch {
+    return null;
+  }
+}
+
+function logResult(message: string, model: string, d: ExtractedExpenseData) {
+  log.info(message, {
+    model,
+    hasVendor: !!d.vendorName,
+    hasTotal: !!d.totalAmount,
+    hasCategory: !!d.categoryCode,
+    lineItemCount: d.lineItems.length,
+  });
 }
 
 /** Thrown when `beforeSend` says the file may not leave after all. */
@@ -292,8 +358,15 @@ export async function extractReceiptData(
     );
   }
   try {
+    const abortSignal = AbortSignal.timeout(
+      baseUrl ? RESPONSE_HEAD_TIMEOUT_MS : DEFAULT_EXTRACTION_TIMEOUT_MS,
+    );
     const capTimer = log.time("capability-check");
-    const capabilities = await getModelCapabilities(model, baseUrl);
+    const capabilities = await getModelCapabilities(
+      model,
+      baseUrl,
+      abortSignal,
+    );
     capTimer("capabilities resolved", {
       model,
       text: capabilities.text,
@@ -329,19 +402,15 @@ export async function extractReceiptData(
         schema: extractionSchema,
         messages,
         maxOutputTokens: 2000,
+        abortSignal,
+        maxRetries: EXTRACTION_MAX_RETRIES,
       });
-      const normalized = normalizeExtractedData(result.object);
+      const normalized = normalizeExtractedData(result.object, categoryCodes);
       aiTimer("structured extraction succeeded", {
         model,
         mode: "generateObject",
       });
-      log.info("extraction result", {
-        model,
-        hasVendor: !!normalized.vendorName,
-        hasTotal: !!normalized.totalAmount,
-        hasCategory: !!normalized.categoryCode,
-        lineItemCount: normalized.lineItems.length,
-      });
+      logResult("extraction result", model, normalized);
       return normalized;
     } catch (structuredErr) {
       if (!NoObjectGeneratedError.isInstance(structuredErr))
@@ -352,6 +421,14 @@ export async function extractReceiptData(
         model,
         errorName: structuredErr.name,
       });
+      // The model often did answer, only not in the strict shape: read that
+      // answer before paying for a second call.
+      const answered = tryParseTextAnswer(structuredErr.text, categoryCodes);
+      if (answered) {
+        aiTimer("structured answer read as text", { model });
+        logResult("extraction result (structured text)", model, answered);
+        return answered;
+      }
     }
 
     // Fallback: generateText + manual JSON parse + Zod coercion
@@ -360,24 +437,13 @@ export async function extractReceiptData(
       model: provider,
       messages,
       maxOutputTokens: 2000,
+      abortSignal,
+      maxRetries: EXTRACTION_MAX_RETRIES,
     });
     aiTimer("text fallback extraction", { model, responseLength: text.length });
 
-    const cleaned = text
-      .replace(/```json\n?/g, "")
-      .replace(/```\n?/g, "")
-      .trim();
-    const raw = JSON.parse(cleaned);
-    const parsed = extractionSchema.parse(raw);
-    const normalized = normalizeExtractedData(parsed);
-
-    log.info("extraction result (fallback)", {
-      model,
-      hasVendor: !!normalized.vendorName,
-      hasTotal: !!normalized.totalAmount,
-      hasCategory: !!normalized.categoryCode,
-      lineItemCount: normalized.lineItems.length,
-    });
+    const normalized = parseTextAnswer(text, categoryCodes);
+    logResult("extraction result (fallback)", model, normalized);
 
     return normalized;
   } catch (err) {

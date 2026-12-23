@@ -665,8 +665,8 @@ export async function uploadAndExtractReceipt(
         {
           model: aiSecrets.model,
           hasResult: !!raw,
-          vendorName: raw?.vendorName ?? null,
-          totalAmount: raw?.totalAmount ?? null,
+          hasVendor: !!raw?.vendorName,
+          hasTotal: !!raw?.totalAmount,
         },
       );
 

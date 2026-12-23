@@ -1,9 +1,9 @@
 export type AiFeature = "chat" | "extraction";
 
-// NEXT_PUBLIC_FEATURE_AI_CHAT gates both the client FAB and the server route,
-// so the two can never disagree.
+// FEATURE_AI_CHAT is a runtime setting. The layout reads it on the server and
+// passes it to the client FAB, so the button and the route use one reader.
 const ENV_FLAG: Record<AiFeature, string> = {
-  chat: "NEXT_PUBLIC_FEATURE_AI_CHAT",
+  chat: "FEATURE_AI_CHAT",
   extraction: "FEATURE_AI_EXTRACTION",
 };
 

@@ -15,6 +15,7 @@ import {
   createContactDef,
   ctxFor,
   executorFor,
+  ORG,
   setupDb,
 } from "../helpers/capability-fixtures";
 
@@ -285,5 +286,64 @@ describe("failure logging", () => {
     expect(lines[0]).toContain(`capability.${code}`);
     warn.mockRestore();
     error.mockRestore();
+  });
+});
+
+describe("success logging", () => {
+  const readDef = () =>
+    createContactDef({
+      name: "list_things",
+      effect: "read",
+      permission: "books.read" as never,
+      handler: async () => ({ id: "x" }),
+    });
+
+  const successLines = (spy: { mock: { calls: unknown[][] } }) =>
+    spy.mock.calls
+      .map((c) => String(c[0]))
+      .filter((l) => l.includes("capability succeeded"));
+
+  it.each([["agent"], ["mcp"]] as const)(
+    "logs one line on channel %s",
+    async (channel) => {
+      const log = vi.spyOn(console, "log").mockImplementation(() => {});
+      const result = await executorFor(readDef())(
+        "list_things",
+        { name: "A" },
+        ctxFor(db, { channel }),
+      );
+      expect(result).toEqual({ ok: true, data: { id: "x" } });
+      const lines = successLines(log);
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toContain("list_things");
+      expect(lines[0]).toContain(ORG);
+      expect(lines[0]).toContain("durationMs");
+      expect(lines[0]).toContain("bytes");
+      log.mockRestore();
+    },
+  );
+
+  it("logs no success line on the web channel", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const result = await executorFor(readDef())(
+      "list_things",
+      { name: "A" },
+      ctxFor(db, { channel: "web" }),
+    );
+    expect(result.ok).toBe(true);
+    expect(successLines(log)).toHaveLength(0);
+    log.mockRestore();
+  });
+
+  it("logs no success line for a failing run", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const result = await executorFor(createContactDef())(
+      "create_contact",
+      {},
+      ctxFor(db, { channel: "agent" }),
+    );
+    expect(result).toMatchObject({ ok: false });
+    expect(successLines(log)).toHaveLength(0);
+    log.mockRestore();
   });
 });

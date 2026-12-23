@@ -56,7 +56,11 @@ describe("base URL reaches the provider", () => {
       { orgId: "o", feature: "extraction", keySource: "org" },
     );
 
-    expect(mocks.getModelCapabilities).toHaveBeenCalledWith("m", BASE_URL);
+    expect(mocks.getModelCapabilities).toHaveBeenCalledWith(
+      "m",
+      BASE_URL,
+      expect.any(AbortSignal),
+    );
     expect(mocks.createAiProvider).toHaveBeenCalledWith(
       "k",
       "m",
@@ -103,7 +107,11 @@ describe("base URL reaches the provider", () => {
       { orgId: "o", feature: "extraction", keySource: "org" },
     );
 
-    expect(mocks.getModelCapabilities).toHaveBeenCalledWith("m", undefined);
+    expect(mocks.getModelCapabilities).toHaveBeenCalledWith(
+      "m",
+      undefined,
+      expect.any(AbortSignal),
+    );
     expect(mocks.createAiProvider).toHaveBeenCalledWith(
       "k",
       "m",

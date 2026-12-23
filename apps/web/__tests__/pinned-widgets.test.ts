@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { organisations } from "@opentab/db/schema";
-import { runCatalogueTool } from "@/lib/tool-catalogue";
+import { runCatalogueTool } from "./helpers/tool-catalogue-db";
 import type { SessionContext } from "@/lib/session";
 import {
   setupToolDb,
@@ -18,6 +18,7 @@ const state = vi.hoisted(() => ({
   db: null as unknown as TestDb,
   broken: null as string | null,
   country: undefined as string | null | undefined,
+  org: "11111111-1111-4111-8111-111111111111",
 }));
 
 // The VAT tool's exception list reads the global db; point it at the same
@@ -37,25 +38,23 @@ vi.mock("@/lib/session", () => ({
 
 // The widgets build their context from the session; tests hand them one on
 // the PGlite database. A broken tool name makes that tool throw.
-vi.mock("@/lib/tool-catalogue", async (importActual) => {
-  const actual = await importActual<typeof import("@/lib/tool-catalogue")>();
+vi.mock("@/lib/capabilities", async (importActual) => {
+  const actual = await importActual<typeof import("@/lib/capabilities")>();
   return {
     ...actual,
-    getToolContext: async (s: { org: { id: string } }) => {
-      const base = ctxFor(state.db, s.org.id);
+    contextForWeb: async () => {
+      const ctx = ctxFor(state.db, state.org);
       return state.country === undefined
-        ? base
-        : { ...base, org: { ...base.org, countryCode: state.country } };
+        ? ctx
+        : { ...ctx, org: { ...ctx.org, countryCode: state.country } };
     },
-    getCatalogueTool: (name: string) =>
+    execute: (name: string, input: unknown, ctx: never) =>
       name === state.broken
-        ? {
-            ...actual.getCatalogueTool(name)!,
-            handler: async () => {
-              throw new Error("boom: select * from secret");
-            },
-          }
-        : actual.getCatalogueTool(name),
+        ? Promise.resolve({
+            ok: false,
+            error: { code: "internal", message: "boom" },
+          })
+        : actual.execute(name, input, ctx),
   };
 });
 
@@ -184,9 +183,12 @@ describe("loadPinnedWidgets", () => {
 
   it("each organisation gets its own figures", async () => {
     const [, a] = await loadPinnedWidgets(session);
+    state.org = ORG_B;
     const [revB, b] = await loadPinnedWidgets({
       org: { id: ORG_B },
-    } as unknown as SessionContext);
+    } as unknown as SessionContext).finally(() => {
+      state.org = ORG_A;
+    });
     expect(a).toMatchObject({ outstanding: 744 });
     expect(b).toMatchObject({ outstanding: 9999 });
     expect(revB).toMatchObject({ total: 9999 });

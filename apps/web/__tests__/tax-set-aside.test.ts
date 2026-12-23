@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { eq } from "drizzle-orm";
-import { toScenario } from "@/lib/tool-catalogue/tools/tax-set-aside-maths";
+import { toScenario } from "@/lib/capabilities/areas/insights/tax-set-aside-maths";
 import { expenses, organisations, EXPENSE_SOURCE } from "@opentab/db/schema";
 import {
   setupToolDb,
@@ -39,15 +39,15 @@ import { getCountryProvider } from "@/lib/country";
 import en from "../messages/en.json";
 import el from "../messages/el.json";
 import es from "../messages/es.json";
-import { CAVEAT_TEXT } from "@/lib/tool-catalogue/meta";
-import { getTaxSetAside } from "@/lib/tool-catalogue/tools/get-tax-set-aside";
+import { CAVEAT_TEXT } from "@/lib/capabilities/areas/insights/meta";
+import { getTaxSetAside } from "@/lib/capabilities/areas/insights/get-tax-set-aside";
 import { seedMailboxSync } from "./helpers/mailbox-sync";
-import { runCatalogueTool } from "@/lib/tool-catalogue";
+import { runCatalogueTool } from "./helpers/tool-catalogue-db";
 import { buildTaxWidget } from "@/lib/dashboard-widgets/build";
 import {
   annualise,
   dayOfYear,
-} from "@/lib/tool-catalogue/tools/tax-set-aside-maths";
+} from "@/lib/capabilities/areas/insights/tax-set-aside-maths";
 
 const ORG_C = "33333333-3333-4333-8333-333333333333";
 const NOW = "2026-03-14T12:00:00Z";

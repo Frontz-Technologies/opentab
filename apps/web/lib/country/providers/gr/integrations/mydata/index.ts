@@ -27,7 +27,10 @@ import {
 import { TRANSPORT_MESSAGE_PREFIX } from "@opentab/country-kit";
 import { decryptCredentials } from "./inbound/credentials";
 import { findSentInvoice } from "./inbound/find-sent";
-import { resolveDocumentType } from "@opentab/country-gr/mydata";
+import {
+  resolveDocumentType,
+  zeroRatedLineErrors,
+} from "@opentab/country-gr/mydata";
 import { buildCounterpart, resolveCounterpartCountry } from "./counterpart";
 import {
   resolveClassification,
@@ -59,6 +62,22 @@ export { listBatchInvoices, listBulkBatches } from "./inbound/bulk-history";
 export type { BatchInvoice } from "./inbound/bulk-history";
 
 const log = createLogger("mydata");
+
+const VAT_EXEMPTION_REQUIRED_CODE = "VAT_EXEMPTION_REQUIRED";
+
+/**
+ * Credit-note refusal for a 0% line, or null. No reason is stored per line
+ * yet, so AADE would answer error 217. Invoices are stopped in `validate`; a
+ * credit note has no preflight yet.
+ */
+function refuseZeroRated(
+  items: LineItem[],
+): { ok: false; errorCode: string; errorMessage: string } | null {
+  const [errorMessage] = zeroRatedLineErrors(items);
+  return errorMessage
+    ? { ok: false, errorCode: VAT_EXEMPTION_REQUIRED_CODE, errorMessage }
+    : null;
+}
 
 async function findParentMark(
   orgId: string,
@@ -313,6 +332,7 @@ export const MydataIntegration: Integration = {
     if (!input.orgTaxId) errors.push("Organisation has no tax ID");
     if (!input.invoice.invoiceNumber) errors.push("Invoice has no number");
     if (input.items.length === 0) errors.push("Invoice has no items");
+    errors.push(...zeroRatedLineErrors(input.items));
     return {
       ok: errors.length === 0,
       errors: errors.length ? errors : undefined,
@@ -445,6 +465,9 @@ export const MydataIntegration: Integration = {
     if (!input.orgTaxId) {
       return { ok: false, errorMessage: "Organisation has no tax ID" };
     }
+
+    const zeroRated = refuseZeroRated(input.items);
+    if (zeroRated) return zeroRated;
 
     const isService = input.items.some(
       (i) => i.unit === "hour" || i.unit === "day" || i.unit === "service",

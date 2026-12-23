@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { metaSchema } from "../meta";
+import { metaSchema } from "./meta";
 
 /** Fixed text on every answer, so a model cannot present the figure as advice. */
 export const STATEMENT =

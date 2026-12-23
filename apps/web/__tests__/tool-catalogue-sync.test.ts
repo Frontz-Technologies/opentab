@@ -12,11 +12,11 @@ import {
   seedMailboxSync,
   seedOrphanMailboxSync,
 } from "./helpers/mailbox-sync";
-import { runCatalogueTool } from "@/lib/tool-catalogue";
+import { runCatalogueTool } from "./helpers/tool-catalogue-db";
 import {
   normalizeConnectorRow,
   type SyncRowInput,
-} from "@/lib/tool-catalogue/tools/sync-status-rows";
+} from "@/lib/capabilities/areas/insights/sync-status-rows";
 
 const NOW = new Date("2026-07-15T12:00:00Z");
 const row = (over: Partial<SyncRowInput> = {}): SyncRowInput => ({

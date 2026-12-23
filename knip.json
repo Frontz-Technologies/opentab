@@ -17,6 +17,7 @@
       "ignoreIssues": {
         "lib/entities/*.ts": ["duplicates"],
         "eslint-rules/no-shared-db-import.cjs": ["exports"],
+        "lib/tool-catalogue/**": ["exports", "types"],
         "components/ui/**": ["exports", "types"]
       }
     },
