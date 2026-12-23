@@ -5,9 +5,54 @@ import { S3Client } from "@aws-sdk/client-s3";
 import { Upload } from "@aws-sdk/lib-storage";
 import type { Job } from "bullmq";
 import { createLogger } from "@/lib/logging";
-import { backupDatabaseUrl } from "@/lib/tenancy/backup";
+import { backupConnection } from "@/lib/tenancy/backup";
 
 const log = createLogger("backup");
+
+/**
+ * A run that is alive but stuck (a stopped process, an S3 server that takes data and never
+ * answers) would hold the job and, in combined mode, the snapshot open for ever. Past this
+ * limit both processes are killed, `onLimit` ends what else is waiting (the S3 upload), and the
+ * job fails like any other failed run, with no file.
+ */
+const DUMP_TIME_LIMIT_MS = 4 * 60 * 60 * 1000;
+
+function stopAfterTimeLimit(
+  onLimit: () => void,
+  ...processes: ReturnType<typeof spawn>[]
+): { clear: () => void; expired: () => boolean } {
+  let expired = false;
+  const timer = setTimeout(() => {
+    expired = true;
+    log.error("backup stopped: time limit reached", {
+      hours: DUMP_TIME_LIMIT_MS / 3_600_000,
+    });
+    // SIGKILL: a stopped process does not act on SIGTERM.
+    for (const proc of processes) proc.kill("SIGKILL");
+    onLimit();
+  }, DUMP_TIME_LIMIT_MS);
+  return { clear: () => clearTimeout(timer), expired: () => expired };
+}
+
+/** What the job reports when the limit ended it, instead of the error that the kill caused. */
+const limitError = () =>
+  new Error(
+    `The backup was stopped after ${DUMP_TIME_LIMIT_MS / 3_600_000} hours`,
+  );
+
+/** pg_dump arguments: the role (when there is one) and the connection without its password. */
+function dumpArgs(
+  role: string | undefined,
+  dsn: string,
+  snapshot?: string,
+): string[] {
+  return [
+    "-Fc",
+    ...(snapshot ? ["--snapshot", snapshot] : []),
+    ...(role ? [`--role=${role}`] : []),
+    dsn,
+  ];
+}
 
 /**
  * Exit 0 from `age -r <key> -o /dev/null` means the recipient is well-formed;
@@ -94,7 +139,7 @@ function timestampSlug(): string {
 }
 
 export async function processBackup(_job: Job): Promise<{ key: string }> {
-  const dbUrl = backupDatabaseUrl();
+  const { url: dbUrl, role } = backupConnection();
   const agePub = process.env.BACKUP_AGE_PUBLIC_KEY;
 
   if (process.env.BACKUP_MODE === "combined") {
@@ -104,19 +149,20 @@ export async function processBackup(_job: Job): Promise<{ key: string }> {
     const { postgresToolConnection } = await import("../backup/tools");
     const connection = postgresToolConnection(new URL(dbUrl));
     return processCombinedBackup(async (destination, snapshot) => {
-      const dump = spawn(
-        "pg_dump",
-        ["-Fc", "--snapshot", snapshot, connection.dsn],
-        {
-          stdio: ["ignore", "pipe", "ignore"],
-          env: connection.env,
-        },
-      );
+      const dump = spawn("pg_dump", dumpArgs(role, connection.dsn, snapshot), {
+        stdio: ["ignore", "pipe", "pipe"],
+        env: connection.env,
+      });
       const age = spawn("age", ["-r", agePub, "-o", destination], {
         stdio: ["pipe", "ignore", "ignore"],
       });
+      // The error goes to the log, as in database mode; the thrown error stays generic.
+      dump.stderr?.on("data", (c: Buffer) =>
+        log.warn("pg_dump stderr", { stderr: c.toString() }),
+      );
       const dumpDone = waitForExit(dump, "pg_dump");
       const ageDone = waitForExit(age, "age");
+      const limit = stopAfterTimeLimit(() => {}, dump, age);
       try {
         await Promise.all([
           pipeline(dump.stdout, age.stdin),
@@ -127,7 +173,11 @@ export async function processBackup(_job: Job): Promise<{ key: string }> {
         dump.kill();
         age.kill();
         await Promise.allSettled([dumpDone, ageDone]);
-        throw new Error("Could not produce the age-encrypted PostgreSQL dump");
+        throw limit.expired()
+          ? limitError()
+          : new Error("Could not produce the age-encrypted PostgreSQL dump");
+      } finally {
+        limit.clear();
       }
     });
   }
@@ -157,16 +207,16 @@ export async function processBackup(_job: Job): Promise<{ key: string }> {
   // The password goes through the environment, not the command line.
   const { postgresToolConnection } = await import("../backup/tools");
   const connection = postgresToolConnection(new URL(dbUrl));
-  const dump = spawn("pg_dump", ["-Fc", connection.dsn], {
+  const dump = spawn("pg_dump", dumpArgs(role, connection.dsn), {
     env: connection.env,
   });
   const age = spawn("age", ["-r", agePub]);
 
   dump.stderr.on("data", (c: Buffer) =>
-    log.warn("pg_dump stderr", { msg: c.toString() }),
+    log.warn("pg_dump stderr", { stderr: c.toString() }),
   );
   age.stderr.on("data", (c: Buffer) =>
-    log.warn("age stderr", { msg: c.toString() }),
+    log.warn("age stderr", { stderr: c.toString() }),
   );
 
   // Wire pg_dump → age. Watch for stdin write errors so a broken pipe
@@ -208,6 +258,9 @@ export async function processBackup(_job: Job): Promise<{ key: string }> {
     },
   });
 
+  // At the time limit the upload is aborted too: a silent S3 server would never fail it.
+  const limit = stopAfterTimeLimit(() => void upload.abort(), dump, age);
+
   // The body only ends after both processes exited 0, so a failed run never
   // leaves an object that looks like a backup.
   try {
@@ -216,7 +269,10 @@ export async function processBackup(_job: Job): Promise<{ key: string }> {
     // Stop both processes now; a refused part must not wait for more output.
     dump.kill();
     age.kill();
-    throw failure() ?? err;
+    throw limit.expired() ? limitError() : (failure() ?? err);
+  } finally {
+    limit.clear();
+    s3.destroy(); // closes a connection that an aborted upload left open
   }
 
   log.info("backup uploaded", { bucket, key });

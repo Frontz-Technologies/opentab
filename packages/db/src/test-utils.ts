@@ -3,12 +3,29 @@ import { PGlite } from "@electric-sql/pglite";
 import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
+import { applyAccess } from "../scripts/access.mjs";
 import * as schema from "./schema/index";
 
 export type TestDatabase = ReturnType<typeof drizzle<typeof schema>>;
 
 // `import.meta.dirname` and not `import.meta.url`, which is not a file URL in jsdom tests.
 const migrationsFolder = join(import.meta.dirname, "..", "migrations");
+
+/** The rights deploys set after the migrations (db-sync runs the same function). */
+export function grantAccess(
+  db: TestDatabase,
+  warn: (message: string) => void = (m) => {
+    throw new Error(`unexpected access warning: ${m}`);
+  },
+  backupLogin?: string | null,
+): Promise<void> {
+  return db.transaction((tx) =>
+    applyAccess(async (text) => (await tx.execute(sql.raw(text))).rows, {
+      warn,
+      backupLogin,
+    }),
+  );
+}
 
 let template: Promise<Blob> | undefined;
 
@@ -21,6 +38,7 @@ function buildTemplate(): Promise<Blob> {
     try {
       const db = drizzle(pglite, { schema });
       await migrate(db, { migrationsFolder });
+      await grantAccess(db);
       return await pglite.dumpDataDir("none");
     } finally {
       await pglite.close();
@@ -43,7 +61,7 @@ export async function createTestDb(): Promise<{
   };
 }
 
-export type TestRole = "opentab_app" | "opentab_system";
+export type TestRole = "opentab_app" | "opentab_system" | "opentab_backup";
 
 // Tests connect as the superuser, which skips row-level security. Switch to a
 // runtime role to see what that role sees; one statement per call.

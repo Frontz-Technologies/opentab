@@ -63,6 +63,8 @@ describe("uploadAndExtractReceipt", () => {
       documentNumber: "TPY12",
       date: "2026-03-10",
       totalAmount: "124.00",
+      netAmount: "100.00",
+      vatAmount: "24.00",
       currency: "EUR",
       description: null,
       categoryCode: null,
@@ -78,7 +80,11 @@ describe("uploadAndExtractReceipt", () => {
     const result = await uploadAndExtractReceipt(fd);
     expect(result).toMatchObject({
       success: true,
-      extractedData: { documentNumber: "TPY12" },
+      extractedData: {
+        documentNumber: "TPY12",
+        netAmount: "100.00",
+        vatAmount: "24.00",
+      },
     });
   });
 

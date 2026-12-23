@@ -58,17 +58,63 @@ interface LineItemsBuilderProps {
   /** When false, rows keep their saved amounts until the toggle flips or a
    *  row is edited. Saved amounts may not recompute exactly. */
   recalcOnMount?: boolean;
+  /** Texts for a row whose rate is empty, and one click to fill it in. Unset: no hint. */
+  emptyRateHint?: {
+    message: (itemId: string) => string;
+    useLabel: string;
+    noVatLabel: string;
+  };
   /** Footer amounts to show instead of the ones computed from the rows, for a
    *  caller whose saved total follows another rule (kept saved lines). */
   footerTotals?: { subtotal: number; tax: number; total: number };
 }
 
-function FieldError({ message }: { message?: string }) {
+function FieldError({ message, id }: { message?: string; id?: string }) {
   if (!message) return null;
   return (
-    <p role="alert" className="mt-1 text-xs text-error">
+    <p id={id} role="alert" className="mt-1 text-xs text-error">
       {message}
     </p>
+  );
+}
+
+/** Marks an input whose row has an error and points it at the error text. */
+function rateErrorProps(message: string | undefined, id: string) {
+  return message ? { "aria-invalid": true, "aria-describedby": id } : undefined;
+}
+
+/** Under a row with an empty rate: says so, and fills a rate with one click. */
+function EmptyRateHint({
+  hint,
+  message,
+  onFill,
+  defaultTaxRate,
+}: {
+  hint: { useLabel: string; noVatLabel: string };
+  message: string;
+  onFill: (rate: string) => void;
+  defaultTaxRate: string;
+}) {
+  return (
+    <div className="col-span-2 md:col-span-full flex flex-wrap items-center gap-2 text-xs text-on-surface-variant">
+      <span>{message}</span>
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        onClick={() => onFill(defaultTaxRate)}
+      >
+        {hint.useLabel}
+      </Button>
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        onClick={() => onFill("0")}
+      >
+        {hint.noVatLabel}
+      </Button>
+    </div>
   );
 }
 
@@ -116,8 +162,13 @@ export function LineItemsBuilder({
   rowErrors,
   recalcOnMount = true,
   footerTotals,
+  emptyRateHint,
 }: LineItemsBuilderProps) {
   const t = useTranslations("invoices");
+
+  // The rate fields by row id: a click on a hint button removes the button, so
+  // the focus goes to the rate it filled.
+  const rateCells = useRef(new Map<string, HTMLElement>());
 
   const updateItem = useCallback(
     (index: number, field: keyof LineItem, value: string) => {
@@ -132,6 +183,15 @@ export function LineItemsBuilder({
     },
     [items, onChange, usesInclusiveTax, previewIds, onItemEdit],
   );
+
+  const fillRate = (index: number, rate: string) => {
+    updateItem(index, "taxRate", rate);
+    const id = items[index]?.id;
+    rateCells.current
+      .get(id ?? "")
+      ?.querySelector("input")
+      ?.focus();
+  };
 
   const addItem = useCallback(() => {
     const newItem = createEmptyItem(items.length, defaultTaxRate);
@@ -333,15 +393,28 @@ export function LineItemsBuilder({
                 />
                 <FieldError message={rowErrors?.[index]?.unitPrice} />
               </div>
-              <div className="min-w-0">
+              <div
+                className="min-w-0"
+                ref={(el) => {
+                  if (el) rateCells.current.set(item.id, el);
+                  else rateCells.current.delete(item.id);
+                }}
+              >
                 <span className={mobileLabel}>{t("taxRate")}</span>
                 <MoneyInput
                   value={item.taxRate}
                   onChange={(v) => updateItem(index, "taxRate", v)}
                   decimalScale={2}
                   aria-label={t("taxRate")}
+                  {...rateErrorProps(
+                    rowErrors?.[index]?.taxRate,
+                    `${item.id}-rate-error`,
+                  )}
                 />
-                <FieldError message={rowErrors?.[index]?.taxRate} />
+                <FieldError
+                  message={rowErrors?.[index]?.taxRate}
+                  id={`${item.id}-rate-error`}
+                />
               </div>
               <div className="min-w-0">
                 <span className={mobileLabel}>{t("taxAmount")}</span>
@@ -386,6 +459,14 @@ export function LineItemsBuilder({
                   <ArrowDown className="h-3.5 w-3.5" />
                 </button>
               </div>
+              {emptyRateHint && item.taxRate.trim() === "" && (
+                <EmptyRateHint
+                  hint={emptyRateHint}
+                  message={emptyRateHint.message(item.id)}
+                  onFill={(rate) => fillRate(index, rate)}
+                  defaultTaxRate={defaultTaxRate}
+                />
+              )}
             </div>
           ))}
         </div>

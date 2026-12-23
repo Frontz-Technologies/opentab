@@ -1,6 +1,7 @@
 import type { LineItem } from "@/components/invoicing/line-items-builder";
 import { calculateLineTotal } from "@/lib/invoicing/calculations";
 import { randomUUID } from "@/lib/random-uuid";
+import { toAmount } from "@/lib/validation";
 
 interface ExtractedLineItemInput {
   name: string;
@@ -13,7 +14,6 @@ export interface BuildAutofilledLineItemsInput {
   lineItems: readonly ExtractedLineItemInput[];
   totalAmount?: string | null;
   description?: string | null;
-  defaultTaxRate: string;
   usesInclusiveTax: boolean;
 }
 
@@ -22,16 +22,12 @@ export interface BuildAutofilledLineItemsInput {
 export function buildAutofilledLineItems(
   input: BuildAutofilledLineItemsInput,
 ): LineItem[] {
-  const {
-    lineItems,
-    totalAmount,
-    description,
-    defaultTaxRate,
-    usesInclusiveTax,
-  } = input;
+  const { lineItems, totalAmount, description, usesInclusiveTax } = input;
 
   const toItem = (li: ExtractedLineItemInput, sortOrder: number): LineItem => {
-    const taxRate = li.taxRate?.trim() || defaultTaxRate;
+    // A rate the document does not show stays empty: the user picks one, and
+    // until then the line carries no VAT.
+    const taxRate = li.taxRate?.trim() ?? "";
     const { taxAmount, lineTotal } = calculateLineTotal({
       quantity: li.quantity || "0",
       unitPrice: li.unitPrice || "0",
@@ -58,13 +54,16 @@ export function buildAutofilledLineItems(
     return lineItems.map((li, i) => toItem(li, i));
   }
 
-  if (totalAmount) {
+  // The same reading of the printed total as decidePriceBasis: "45,50" is 45.5,
+  // "1,234" is not an amount and gives no line.
+  const total = toAmount(totalAmount ?? null);
+  if (total) {
     return [
       toItem(
         {
           name: description || "Receipt item",
           quantity: "1",
-          unitPrice: totalAmount,
+          unitPrice: Number(total).toFixed(2),
           taxRate: "",
         },
         0,

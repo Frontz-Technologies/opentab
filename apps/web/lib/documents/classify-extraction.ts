@@ -1,4 +1,5 @@
 import type { ExtractedExpenseData } from "@/lib/expenses";
+import { toAmount } from "@/lib/validation";
 import { SOURCE_RECORD_KIND } from "./types";
 
 /** What a stored file turned out to be, from the model's reading of it. */
@@ -22,17 +23,6 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const DAY_MS = 86_400_000;
 // Control characters (NUL included) break the database and log lines.
 const CONTROL = /[\u0000-\u001f\u007f]/;
-
-/**
- * "1 234,5 €" style text to a plain decimal with at most 2 places, or "". More
- * than 2 decimals ("1,234") may be a thousands separator, not guessed.
- */
-function toAmount(v: string | null): string {
-  const plain = (v ?? "").replace(/[€$£¥\s]/g, "").replace(",", ".");
-  // Digits only: Number() would also take "0x10" or "1e3".
-  if (!/^\d+(\.\d{1,2})?$/.test(plain)) return "";
-  return Number(Number(plain).toFixed(2)).toString();
-}
 
 /** Trimmed text, null when empty, undefined when unusable (control, too long). */
 function clean(v: string | null, max: number): string | null | undefined {

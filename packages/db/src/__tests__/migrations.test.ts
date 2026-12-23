@@ -12,6 +12,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { describe, expect, it } from "vitest";
+import { applyAccess } from "../../scripts/access.mjs";
 
 const migrationsFolder = join(__dirname, "..", "..", "migrations");
 
@@ -154,6 +155,18 @@ describe("migrations", () => {
         "insert into ai_usage (org_id, feature, provider, model, key_source, status) " +
           `values ('${org}', 'chat', 'openai', 'm', 'deployment', 'ok')`,
       );
+    // What db-sync runs after the migrations.
+    const access = () =>
+      client.transaction((tx) =>
+        applyAccess(
+          async (text) => (await tx.query<Record<string, unknown>>(text)).rows,
+          {
+            warn: (m) => {
+              throw new Error(m);
+            },
+          },
+        ),
+      );
     try {
       cpSync(migrationsFolder, headFolder, { recursive: true });
       writeFileSync(
@@ -161,6 +174,7 @@ describe("migrations", () => {
         JSON.stringify({ ...journal, entries: journal.entries.slice(0, 3) }),
       );
       await migrate(drizzle(client), { migrationsFolder: headFolder });
+      // No rights script here: it names tables the head does not have yet.
 
       await client.query(
         "insert into organisation (id, name, slug) values " +
@@ -189,6 +203,7 @@ describe("migrations", () => {
       expect(absent.rows[0].gone).toBe(true);
 
       await migrate(drizzle(client), { migrationsFolder });
+      await access();
 
       expect(
         (await client.query("select * from organisation order by id")).rows,
@@ -203,7 +218,7 @@ describe("migrations", () => {
         journal.entries.length,
       );
 
-      // The app role gets the table through the default privileges and sees only its org.
+      // The app role gets the table from the rights script and sees only its org.
       await client.query("SET ROLE opentab_app");
       await client.query(`select set_config('app.org_id', '${orgA}', false)`);
       await insertUsage(orgA);
@@ -212,6 +227,73 @@ describe("migrations", () => {
       await client.query(`select set_config('app.org_id', '${orgB}', false)`);
       expect(await count("ai_usage")).toBe(0);
       await client.query("RESET ROLE");
+    } finally {
+      await client.close();
+      rmSync(headFolder, { recursive: true, force: true });
+    }
+  }, 60_000);
+
+  it("a populated database at main's head keeps every record when audit_event and idempotency_key are added", async () => {
+    // The entry before audit_events is the head the tables are added to.
+    const at = journal.entries.findIndex((e) =>
+      e.tag.endsWith("_audit_events"),
+    );
+    expect(at, "no audit_events migration in the journal").toBeGreaterThan(0);
+    const headFolder = mkdtempSync(join(tmpdir(), "migrations-head-audit-"));
+    const client = new PGlite();
+    const org = "11111111-1111-4111-8111-111111111111";
+    const rows = async (text: string) =>
+      (await client.query<Record<string, unknown>>(text)).rows;
+    const access = () =>
+      client.transaction((tx) =>
+        applyAccess(
+          async (text) => (await tx.query<Record<string, unknown>>(text)).rows,
+          {
+            warn: (m) => {
+              throw new Error(m);
+            },
+          },
+        ),
+      );
+    try {
+      cpSync(migrationsFolder, headFolder, { recursive: true });
+      writeFileSync(
+        join(headFolder, "meta", "_journal.json"),
+        JSON.stringify({ ...journal, entries: journal.entries.slice(0, at) }),
+      );
+      await migrate(drizzle(client), { migrationsFolder: headFolder });
+      // No rights script here: it names tables the head does not have yet.
+      await client.query(
+        `insert into organisation (id, name, slug) values ('${org}', 'Alpha', 'alpha')`,
+      );
+      await client.query(
+        `insert into contact (org_id, display_name) values ('${org}', 'Ann')`,
+      );
+      const before = {
+        organisation: await rows("select * from organisation order by id"),
+        contact: await rows("select * from contact order by id"),
+      };
+      expect(
+        (
+          await rows("select to_regclass('public.audit_event') is null as gone")
+        )[0].gone,
+      ).toBe(true);
+
+      await migrate(drizzle(client), { migrationsFolder });
+      await access();
+
+      expect(await rows("select * from organisation order by id")).toEqual(
+        before.organisation,
+      );
+      expect(await rows("select * from contact order by id")).toEqual(
+        before.contact,
+      );
+      for (const table of ["audit_event", "idempotency_key"]) {
+        expect(
+          (await rows(`select count(*)::int as n from ${table}`))[0].n,
+          table,
+        ).toBe(0);
+      }
     } finally {
       await client.close();
       rmSync(headFolder, { recursive: true, force: true });

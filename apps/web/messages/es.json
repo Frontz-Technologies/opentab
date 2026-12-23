@@ -37,7 +37,8 @@
       "numberNotWhole": "Introduzca un número entero.",
       "numberOutOfRange": "Introduzca un número dentro del rango permitido.",
       "nameRequired": "Introduzca su nombre.",
-      "noCompanyFields": "Introduzca al menos un dato de la empresa para cambiar."
+      "noCompanyFields": "Introduzca al menos un dato de la empresa para cambiar.",
+      "startYearInFuture": "El año no puede ser posterior a este año."
     }
   },
   "nav": {
@@ -280,7 +281,7 @@
           "vat_period_assumed": "No hay periodo de presentación de IVA, así que se supone mensual.",
           "carry_forward_not_modelled": "El IVA a favor de periodos anteriores y el IVA ya pagado no están incluidos.",
           "tax_freelancer_only": "La estimación es solo para un autónomo (empresario individual).",
-          "tax_partnership_estimate": "La estimación usa el tipo del impuesto sobre la renta de la sociedad, del 22 %. Con contabilidad por partida doble, no se incluye el 5 % de impuesto sobre el beneficio distribuido. No se incluye la tasa de actividad empresarial (τέλος επιτηδεύματος). El anticipo se reduce a la mitad si está activado el primer año; la ley lo reduce durante los tres primeros años de una sociedad nueva. El EFKA se muestra para un socio (la categoría elegida); cada uno de los demás socios asegurados paga el suyo.",
+          "tax_partnership_estimate": "La estimación usa el tipo del impuesto sobre la renta de la sociedad, del 22 %. Con contabilidad por partida doble, no se incluye el 5 % de impuesto sobre el beneficio distribuido. No se incluye la tasa de actividad empresarial (τέλος επιτηδεύματος). El anticipo se reduce a la mitad solo durante los tres primeros años de una sociedad nueva que no proviene de una transformación o fusión. El EFKA se muestra para un socio (la categoría elegida); cada uno de los demás socios asegurados paga el suyo.",
           "tax_rules_unreviewed": "Los tipos y tramos fiscales usados cubren un año fiscal y no han sido revisados por un contable.",
           "tax_rules_prior_year": "Las reglas fiscales de este año aún no están en OpenTab, así que se usan las más recientes anteriores.",
           "tax_income_basis": "Los ingresos son las ventas sin IVA por fecha de emisión de la factura, no el dinero cobrado. Las notas de crédito se restan.",
@@ -292,7 +293,8 @@
           "tax_annualised_straight_line": "El escenario del año completo escala el año hasta hoy de forma lineal por días, sin estacionalidad.",
           "tax_set_aside_not_tracked": "OpenTab no sabe cuánto dinero se ha reservado ya.",
           "tax_minimum_income_not_modelled": "El ingreso mínimo que la administración presume para los autónomos se aplica desde el 4.º año de actividad. No se modela, por lo que con un beneficio bajo el impuesto real y el anticipo pueden ser mayores.",
-          "tax_first_year_advance_halved": "El anticipo del año siguiente se reduce a la mitad porque se establece como primer año de actividad. Solo se aplica el primer año con ingresos de actividad; después se debe el anticipo completo.",
+          "tax_first_year_advance_halved": "El anticipo se reduce a la mitad porque el año de inicio definido para esta actividad está en el periodo reducido: el primer año con ingresos de la actividad para un autónomo, o los tres primeros años desde la declaración de inicio de actividad para una empresa o sociedad. Después se debe el anticipo completo.",
+          "tax_start_year_not_set": "No se ha definido un año de inicio para esta actividad, por lo que se aplica el anticipo completo. Una actividad nueva paga la mitad del anticipo: en su primer año con ingresos de la actividad (autónomo) o en sus tres primeros años desde la declaración de inicio de actividad (empresa o sociedad). Defina el año en los ajustes de la empresa.",
           "tax_contributions_double_counted": "Las cotizaciones a la seguridad social que también se registraron como gastos se cuentan dos veces."
         }
       },
@@ -435,6 +437,7 @@
         "title": "Impuestos y pensión",
         "statement": "Estimación en lo que va de año. Cifra orientativa, no es asesoramiento fiscal. Usa reglas fiscales no revisadas por un contable y solo lo registrado en OpenTab. Compruébala con tu contable antes de mover dinero",
         "fallback": "Basado en reglas fiscales de {year}",
+        "startYearMissing": "No se ha definido un año de inicio, por lo que se aplica el anticipo completo",
         "question": "¿Cuánto debería apartar para impuestos y pensión en lo que va de año y cómo se calcula?"
       }
     },
@@ -646,9 +649,13 @@
     "efkaCategory": "Categoría de seguridad social (EFKA)",
     "efkaCategoryOption": "Categoría {level}: {amount} al mes",
     "efkaCategoryHelp": "La estimación usa este importe mensual por cada mes iniciado este año, y durante 12 meses en el escenario del año completo.",
-    "firstYear": "Primer año de actividad",
-    "firstYearPartnership": "Nueva sociedad (primeros tres años)",
-    "firstYearPartnershipHelp": "Elija Sí solo para un negocio nuevo en sus tres primeros años. Una transformación o una fusión no cuenta. Esto reduce a la mitad el anticipo del impuesto.",
+    "businessStartYear": "Año de la declaración de inicio de actividad",
+    "businessStartYearHelp": "Año natural de la declaración de inicio de actividad. Una nueva empresa o sociedad paga la mitad del anticipo en sus tres primeros años. Déjelo vacío si no se conoce: se aplica el anticipo completo.",
+    "businessStartYearFreelancer": "Primer año con ingresos de la actividad",
+    "businessStartYearFreelancerHelp": "El año en que se obtienen ingresos de la actividad por primera vez, que puede ser posterior a la declaración de inicio de actividad. Un autónomo paga la mitad del anticipo solo en ese año. Déjelo vacío si no se conoce: se aplica el anticipo completo.",
+    "businessStartYearMissing": "No se ha definido un año de inicio, por lo que se aplica el anticipo completo.",
+    "formedByConversionOrMerger": "Nacida de una transformación o fusión",
+    "formedByConversionOrMergerHelp": "Elija Sí si esta sociedad proviene de una transformación o una fusión. Entonces no obtiene el anticipo reducido.",
     "address": "Dirección",
     "contact": "Contacto",
     "branding": "Marca",
@@ -1442,6 +1449,16 @@
     "autofillAlways": "Siempre aplicar",
     "receiptNoDataTitle": "No se pudo leer este recibo",
     "receiptNoDataBody": "El archivo se guardó, pero la IA no pudo extraer ningún campo. Rellene el formulario manualmente.",
+    "receiptNoticeTotal": "Compruebe los importes: el total del formulario es {form}, el documento indica {printed}.",
+    "receiptNoticeVat": "Compruebe el IVA: el formulario muestra {form}, el documento indica {printed}.",
+    "receiptNoticeRefused": "El documento indica un total ({printed}) que no se pudo incorporar. Compruebe los importes.",
+    "receiptNoticeMissing": "No se pudo leer el total impreso en el documento. Compruebe los importes.",
+    "receiptNoticeDismiss": "Descartar",
+    "rateEmpty": "No se ha elegido ningún tipo de IVA",
+    "rateMissing": "El tipo de IVA no aparece en el documento",
+    "rateUseDefault": "Usar {rate}%",
+    "rateNone": "Sin IVA",
+    "rateRequired": "Elija un tipo de IVA para cada línea.",
     "duplicateReceiptTitle": "Este recibo ya fue subido.",
     "fileNotAttached": "El gasto se guardó, pero no se pudo adjuntar el archivo. Abra el gasto para añadirlo de nuevo.",
     "duplicateReceiptOpen": "Abrir gasto existente",

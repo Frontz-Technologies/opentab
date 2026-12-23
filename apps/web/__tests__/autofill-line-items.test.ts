@@ -24,7 +24,6 @@ describe("buildAutofilledLineItems — recomputes tax/line totals (#autofill-cal
           taxRate: "24",
         },
       ],
-      defaultTaxRate: "24",
       usesInclusiveTax: false,
     });
 
@@ -48,7 +47,6 @@ describe("buildAutofilledLineItems — recomputes tax/line totals (#autofill-cal
         },
       ],
       totalAmount: "20.00",
-      defaultTaxRate: "24",
       usesInclusiveTax: false,
     });
 
@@ -60,21 +58,20 @@ describe("buildAutofilledLineItems — recomputes tax/line totals (#autofill-cal
   });
 
   it.each(["", "  ", null])(
-    "uses the Greek default when the receipt VAT rate is unreadable (%j)",
+    "leaves the rate empty when the document shows none (%j)",
     (taxRate) => {
       const items = buildAutofilledLineItems({
         lineItems: [
           { name: "ΠΥΡΟΣΒΕΣΤΗΡΑΣ", quantity: "1", unitPrice: "20", taxRate },
         ],
-        totalAmount: "24.80",
-        defaultTaxRate: "24",
-        usesInclusiveTax: false,
+        usesInclusiveTax: true,
       });
 
+      // Not 0%: the row says "not on the document" until the user picks one.
       expect(items[0]).toMatchObject({
-        taxRate: "24",
-        taxAmount: "4.80",
-        lineTotal: "24.80",
+        taxRate: "",
+        taxAmount: "0.00",
+        lineTotal: "20.00",
       });
     },
   );
@@ -84,7 +81,6 @@ describe("buildAutofilledLineItems — recomputes tax/line totals (#autofill-cal
       lineItems: [
         { name: "Inc", quantity: "1", unitPrice: "124", taxRate: "24" },
       ],
-      defaultTaxRate: "24",
       usesInclusiveTax: true,
     });
     expect(items[0].lineTotal).toBe("124.00");
@@ -94,7 +90,6 @@ describe("buildAutofilledLineItems — recomputes tax/line totals (#autofill-cal
   it("seeds an ids, sortOrder and required blank fields on each item", () => {
     const items = buildAutofilledLineItems({
       lineItems: [{ name: "A", quantity: "1", unitPrice: "5", taxRate: "24" }],
-      defaultTaxRate: "24",
       usesInclusiveTax: false,
     });
     expect(typeof items[0].id).toBe("string");
@@ -108,29 +103,55 @@ describe("buildAutofilledLineItems — recomputes tax/line totals (#autofill-cal
 });
 
 describe("buildAutofilledLineItems — single-item fallback from totalAmount", () => {
-  it("produces one line priced at totalAmount with defaultTaxRate computed", () => {
+  it("produces one line priced at the printed total with no rate", () => {
     const items = buildAutofilledLineItems({
       lineItems: [],
       totalAmount: "45.00",
       description: "Πέμπτη Εκτύπωση",
-      defaultTaxRate: "24",
       usesInclusiveTax: false,
     });
     expect(items).toHaveLength(1);
     expect(items[0].name).toBe("Πέμπτη Εκτύπωση");
     expect(items[0].quantity).toBe("1");
     expect(items[0].unitPrice).toBe("45.00");
-    expect(items[0].taxRate).toBe("24");
-    expect(items[0].taxAmount).toBe("10.80");
-    expect(items[0].lineTotal).toBe("55.80");
+    expect(items[0].taxRate).toBe("");
+    expect(items[0].taxAmount).toBe("0.00");
+    expect(items[0].lineTotal).toBe("45.00");
   });
 
   it("returns an empty list when neither lineItems nor totalAmount is present", () => {
     const items = buildAutofilledLineItems({
       lineItems: [],
-      defaultTaxRate: "24",
       usesInclusiveTax: false,
     });
     expect(items).toEqual([]);
+  });
+});
+
+describe("buildAutofilledLineItems — total-only line reads the total as the decision does", () => {
+  const total = (totalAmount: string | null, usesInclusiveTax = true) =>
+    buildAutofilledLineItems({
+      lineItems: [],
+      totalAmount,
+      usesInclusiveTax,
+    });
+
+  it.each([
+    ["45,50", "45.50"],
+    ["1 234,50", "1234.50"],
+    ["1,234.50", ""],
+    ["1.234,50", ""],
+    ["45.50", "45.50"],
+  ])("%s", (text, price) => {
+    const items = total(text);
+    if (price === "") return expect(items).toEqual([]);
+    expect(items).toHaveLength(1);
+    expect(items[0].unitPrice).toBe(price);
+    // Prices include VAT: the line total is the printed total.
+    expect(items[0].lineTotal).toBe(price);
+  });
+
+  it.each([null, "", "  "])("gives no line for %j", (text) => {
+    expect(total(text)).toEqual([]);
   });
 });

@@ -142,14 +142,13 @@ describe("get_tax_set_aside", () => {
         taxSettings: {
           entityType: "freelancer",
           efkaCategory: 3,
-          isFirstYear: false,
         },
       })
       .where(eq(organisations.id, ORG_A));
     await newOrg(ORG_C, {
       entityType: "freelancer",
       efkaCategory: 6,
-      isFirstYear: true,
+      businessStartYear: 2026,
       ownerBirthDate: "1990-05-05",
     });
 
@@ -302,7 +301,8 @@ describe("get_tax_set_aside", () => {
       deductibleExpenses: 15000,
       entityType: "freelancer",
       efkaCategory: 6,
-      isFirstYear: true,
+      businessStartYear: 2026,
+      taxYear: 2026,
     }) as TaxProjectionResult;
     expect(out.scenarios.annualised.incomeTaxForYear).toBe(direct.incomeTax);
     expect(out.scenarios.annualised.efkaForYear).toBe(direct.efkaAnnual);
@@ -618,7 +618,7 @@ describe("get_tax_set_aside", () => {
       await newOrg(id, {
         entityType: "freelancer",
         efkaCategory: 1,
-        isFirstYear: true,
+        businessStartYear: 2027,
       });
       await seedMailboxSync(db, id, { lastError: "failed" });
       const out = await run(id, "2027-01-02T12:00:00Z");
@@ -663,7 +663,10 @@ describe("get_tax_set_aside", () => {
           "sync_error",
         ]),
       );
-      expect(codes).toHaveLength(16);
+      // The longest list: 15 estimate caveats (with the start-year one) and two sync ones.
+      expect(codes).toHaveLength(17);
+      expect(codes).toContain("tax_start_year_not_set");
+      expect(codes.length).toBeLessThanOrEqual(20);
     });
   });
 
@@ -675,6 +678,107 @@ describe("get_tax_set_aside", () => {
       const codes = codesOf(await run(ORG_C));
       expect(codes).toContain("tax_first_year_advance_halved");
       expect(codes).not.toContain("tax_minimum_income_not_modelled");
+    });
+
+    it("shows the halved-advance caveat for a partnership in its first three years, from the calculator", async () => {
+      const id = "f0f0f0f0-f0f0-40f0-80f0-f0f0f0f0f0f0";
+      await newOrg(id, {
+        entityType: "oe",
+        efkaCategory: 3,
+        businessStartYear: 2024,
+      });
+      const client = await addContact(db, id, "Client oe 3y");
+      await addInvoice(db, {
+        orgId: id,
+        contactId: client,
+        issueDate: "2026-02-01",
+        status: S.SENT,
+        total: "40000.00",
+      });
+      const out = await run(id);
+      // 40,000 x 22% = 8,800. Advance 8,800 x 80% x 50% = 3,520 (2024 + 2 = 2026 is year 3).
+      expect(out.scenarios.yearToDate.advanceDueNextYear).toBe(3520);
+      expect(codesOf(out)).toContain("tax_first_year_advance_halved");
+      expect(out.settings).toMatchObject({ businessStartYear: 2024 });
+    });
+
+    it("shows no caveat and the full advance in year 4, or after a conversion or merger", async () => {
+      for (const [id, settings] of [
+        ["f1f1f1f1-f1f1-41f1-81f1-f1f1f1f1f1f1", { businessStartYear: 2023 }],
+        [
+          "f2f2f2f2-f2f2-42f2-82f2-f2f2f2f2f2f2",
+          { businessStartYear: 2026, formedByConversionOrMerger: true },
+        ],
+      ] as const) {
+        await newOrg(id, { entityType: "oe", efkaCategory: 3, ...settings });
+        const client = await addContact(db, id, `Client ${id}`);
+        await addInvoice(db, {
+          orgId: id,
+          contactId: client,
+          issueDate: "2026-02-01",
+          status: S.SENT,
+          total: "40000.00",
+        });
+        const out = await run(id);
+        // Advance 8,800 x 80% = 7,040, not halved.
+        expect(out.scenarios.yearToDate.advanceDueNextYear).toBe(7040);
+        expect(codesOf(out)).not.toContain("tax_first_year_advance_halved");
+      }
+    });
+
+    it("says the full advance is assumed when no start year is set, for every entity type", async () => {
+      for (const [id, entityType] of [
+        ["a1a1a1a1-a1a1-41a1-81a1-a1a1a1a1a1a1", "freelancer"],
+        ["a2a2a2a2-a2a2-42a2-82a2-a2a2a2a2a2a2", "oe"],
+        ["a3a3a3a3-a3a3-43a3-83a3-a3a3a3a3a3a3", "ee"],
+      ] as const) {
+        await newOrg(id, { entityType, efkaCategory: 3 });
+        const codes = codesOf(await run(id));
+        expect(codes).toContain("tax_start_year_not_set");
+        expect(codes).not.toContain("tax_first_year_advance_halved");
+      }
+      // With a start year set, the unset caveat is gone.
+      expect(codesOf(await run(ORG_C))).not.toContain("tax_start_year_not_set");
+    });
+
+    it("gives no start-year caveat to a company or partnership formed by conversion or merger, but does to a freelancer", async () => {
+      for (const [id, entityType, expected] of [
+        ["a5a5a5a5-a5a5-45a5-85a5-a5a5a5a5a5a5", "oe", false],
+        ["a6a6a6a6-a6a6-46a6-86a6-a6a6a6a6a6a6", "freelancer", true],
+      ] as const) {
+        await newOrg(id, {
+          entityType,
+          efkaCategory: 3,
+          formedByConversionOrMerger: true,
+        });
+        expect(codesOf(await run(id)).includes("tax_start_year_not_set")).toBe(
+          expected,
+        );
+      }
+    });
+
+    it("the pinned tax widget gets the flag from the real result", async () => {
+      const id = "a7a7a7a7-a7a7-47a7-87a7-a7a7a7a7a7a7";
+      await newOrg(id, { entityType: "freelancer", efkaCategory: 3 });
+      expect(buildTaxWidget(await run(id))).toMatchObject({
+        state: "ok",
+        startYearMissing: true,
+      });
+      expect(buildTaxWidget(await run(ORG_C))).toMatchObject({
+        startYearMissing: false,
+      });
+    });
+
+    it("an organisation that saved the removed first-year answer is told the year is not set", async () => {
+      const id = "a4a4a4a4-a4a4-44a4-84a4-a4a4a4a4a4a4";
+      await newOrg(id, {
+        entityType: "freelancer",
+        efkaCategory: 3,
+        isFirstYear: true,
+      });
+      const out = await run(id);
+      expect(codesOf(out)).toContain("tax_start_year_not_set");
+      expect(out.settings.businessStartYear).toBeNull();
     });
 
     it("keeps the minimum-income caveat when it is not the first year", async () => {

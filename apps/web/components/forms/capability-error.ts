@@ -16,6 +16,7 @@ const ISSUE_KEYS: Record<string, string> = {
   number_out_of_range: "capabilityErrors.numberOutOfRange",
   name_required: "capabilityErrors.nameRequired",
   no_company_fields: "capabilityErrors.noCompanyFields",
+  start_year_in_future: "capabilityErrors.startYearInFuture",
 };
 
 /**

@@ -10,6 +10,8 @@ export interface CurrentFormState {
   description: string;
   categoryId: string;
   items: LineItem[];
+  /** "Prices include VAT". A boolean, unlike the text fields above. */
+  usesInclusiveTax: boolean;
 }
 
 export interface ExtractedData {
@@ -21,6 +23,8 @@ export interface ExtractedData {
   description: string | null;
   categoryId: string | null;
   totalAmount: string | null;
+  netAmount: string | null;
+  vatAmount: string | null;
   lineItems: unknown[];
 }
 
@@ -43,13 +47,14 @@ export type Snapshot = Partial<{
   currencyCode: string;
   description: string;
   categoryId: string;
-  items: LineItem[];
+  /** The switch before the read changed it. */
+  usesInclusiveTax: boolean;
 }>;
 
 interface AcceptInput {
   state: CurrentFormState;
   defaultCurrency: string;
-  defaultTaxRate: string;
+  /** The basis `builtItems` were priced with: the switch the filled form gets. */
   usesInclusiveTax: boolean;
   supplierMatch: { contactId: string } | null;
   data: ExtractedData;
@@ -155,8 +160,11 @@ export function acceptExtractionPreview(input: AcceptInput): AcceptOutput {
   }
 
   if (state.items.length === 0 && builtItems.length > 0) {
-    snapshot.items = state.items;
     next.items = builtItems;
+    if (input.usesInclusiveTax !== state.usesInclusiveTax) {
+      snapshot.usesInclusiveTax = state.usesInclusiveTax;
+      next.usesInclusiveTax = input.usesInclusiveTax;
+    }
     for (const item of builtItems) {
       previewLineItems.add(item.id);
     }
@@ -170,10 +178,28 @@ interface DiscardInput {
   previewFields: Set<PreviewableFieldName>;
   previewLineItems: Set<string>;
   snapshot: Snapshot;
+  /** The user flipped the switch themselves: Ignore leaves it. */
+  inclusiveTouched?: boolean;
 }
 
 interface DiscardOutput {
   nextState: CurrentFormState;
+}
+
+/**
+ * The switch goes back to what it was before the read only if the read changed
+ * it, the user has not touched it since, and no line is left: a line that stays
+ * was priced on the new basis, and 10.00 at 24% would turn into 12.40.
+ */
+function switchAfterRemoval(
+  state: CurrentFormState,
+  itemsLeft: readonly LineItem[],
+  before: boolean | undefined,
+  touched: boolean | undefined,
+): boolean {
+  return before !== undefined && !touched && itemsLeft.length === 0
+    ? before
+    : state.usesInclusiveTax;
 }
 
 export function discardPreview(input: DiscardInput): DiscardOutput {
@@ -203,13 +229,14 @@ export function discardPreview(input: DiscardInput): DiscardOutput {
     }
   }
 
-  if (previewLineItems.size > 0) {
-    if (snapshot.items !== undefined) {
-      next.items = snapshot.items;
-    } else {
-      next.items = state.items.filter((it) => !previewLineItems.has(it.id));
-    }
-  }
+  // Only the receipt's own lines go: lines the user added or edited stay.
+  next.items = state.items.filter((it) => !previewLineItems.has(it.id));
+  next.usesInclusiveTax = switchAfterRemoval(
+    state,
+    next.items,
+    snapshot.usesInclusiveTax,
+    input.inclusiveTouched,
+  );
 
   return { nextState: next };
 }
@@ -294,6 +321,8 @@ export interface ReceiptOrigin {
   /** Value each filled field had before the read. */
   snapshot: Snapshot;
   lineItems: LineItem[];
+  /** The switch before the first read that changed it. */
+  usesInclusiveTaxBefore?: boolean;
 }
 
 export function emptyReceiptOrigin(): ReceiptOrigin {
@@ -317,6 +346,8 @@ export function recordReceiptOrigin(
     (it) => accepted.previewLineItems.has(it.id) && !known.has(it.id),
   );
   return {
+    usesInclusiveTaxBefore:
+      origin.usesInclusiveTaxBefore ?? accepted.snapshot.usesInclusiveTax,
     fields: new Set([...origin.fields, ...accepted.previewFields]),
     written: { ...written, ...origin.written },
     snapshot: { ...accepted.snapshot, ...origin.snapshot },
@@ -331,6 +362,7 @@ export function recordReceiptOrigin(
 export function removeReceiptValues(input: {
   state: CurrentFormState;
   origin: ReceiptOrigin;
+  inclusiveTouched?: boolean;
 }): CurrentFormState {
   const { state, origin } = input;
   const next: CurrentFormState = { ...state };
@@ -354,6 +386,12 @@ export function removeReceiptValues(input: {
     const mine = written.get(it.id);
     return !mine || typedFieldsChanged(mine, it);
   });
+  next.usesInclusiveTax = switchAfterRemoval(
+    state,
+    next.items,
+    origin.usesInclusiveTaxBefore,
+    input.inclusiveTouched,
+  );
   return next;
 }
 
