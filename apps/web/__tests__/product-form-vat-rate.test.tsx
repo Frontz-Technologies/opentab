@@ -132,10 +132,21 @@ describe("product form VAT rate", () => {
   it("clears the rate to none, not 0%", async () => {
     const p = await seed("24.00");
     const trigger = renderEdit(p);
-    await choose(trigger, "No rate");
+    await choose(trigger, "Use default rate");
     await waitFor(() => expect(trigger.textContent).toBe("---"));
     await save();
     expect(await stored(p.id)).toBeNull();
+  });
+
+  it("shows a stored rate that the country list does not offer", async () => {
+    expect(renderEdit(await seed("17.00")).textContent).toBe("17%");
+  });
+
+  it("keeps a stored rate outside the list when saved untouched", async () => {
+    const p = await seed("5.50");
+    expect(renderEdit(p).textContent).toBe("5.5%");
+    await save();
+    expect(await stored(p.id)).toBe("5.50");
   });
 
   it("stores 0% when 0% is chosen", async () => {

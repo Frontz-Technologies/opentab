@@ -51,6 +51,9 @@ export function ProductForm({ product, vatRates }: ProductFormProps) {
     product?.vatRate == null ? "" : String(Number(product.vatRate)),
   );
   const [active, setActive] = useState<boolean>(product?.active ?? true);
+  // A rate the country no longer lists must stay visible, or saving would drop it.
+  const storedRateMissing =
+    vatRate !== "" && !vatRates.some((vr) => String(vr.rate) === vatRate);
 
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -197,6 +200,9 @@ export function ProductForm({ product, vatRates }: ProductFormProps) {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value={NO_RATE}>{t("vatRateNone")}</SelectItem>
+                  {storedRateMissing && (
+                    <SelectItem value={vatRate}>{vatRate}%</SelectItem>
+                  )}
                   {vatRates.map((vr) => (
                     <SelectItem key={vr.rate} value={String(vr.rate)}>
                       {vr.label}
