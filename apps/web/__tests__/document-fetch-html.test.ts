@@ -115,6 +115,17 @@ describe("fetchPdf through a provider page", () => {
     expect(f).toHaveBeenCalledTimes(2);
   });
 
+  it("looks both requests up under the organisation's key", async () => {
+    const f = site({
+      [PAGE]: { body: page('<a href="/f/a.pdf">x</a>'), type: "text/html" },
+      "https://provider.example/f/a.pdf": { body: PDF },
+    });
+    await fetchPdf(PAGE, f, "org-1", NONE);
+    expect(
+      f.mock.calls.map((c) => (c[1] as { lookupKey: string }).lookupKey),
+    ).toEqual(["org-1", "org-1"]);
+  });
+
   it("does not follow a second page, and never stores it", async () => {
     const f = site({
       [PAGE]: { body: page('<a href="/f/a.pdf">x</a>'), type: "text/html" },

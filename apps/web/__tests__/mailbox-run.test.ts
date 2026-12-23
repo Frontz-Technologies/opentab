@@ -219,6 +219,53 @@ describe("mailbox poll job", () => {
     expect(keys).toEqual([orgId]);
   });
 
+  it("goes on for other organisations while one organisation's host name lookup never answers", async () => {
+    const prev = process.env.UV_THREADPOOL_SIZE;
+    let endStuck: () => void = () => {};
+    let stuckRun: Promise<unknown> = Promise.resolve();
+    try {
+      // The limiter reads the thread count when it is first used.
+      process.env.UV_THREADPOOL_SIZE = "16";
+      forgetLookupKeys();
+
+      const [other] = await db()
+        .insert(organisations)
+        .values({ name: `Org ${n} other`, slug: `run-org-other-${n}` })
+        .returning();
+      const saved = await saveMailbox(dbHolder.current, other.id, {
+        ...base,
+        host: "other.acme-books.test",
+      });
+      if (saved.kind !== "ok") throw new Error("setup failed");
+
+      const answer = [{ address: "93.184.216.34", family: 4 }];
+      lookupMock.mockImplementation((host: string) =>
+        host === HOST
+          ? new Promise((resolve) => {
+              endStuck = () => resolve(answer);
+            })
+          : Promise.resolve(answer),
+      );
+
+      setMessages([msg(1, "one")]);
+      stuckRun = processMailboxPoll({ orgId });
+      expect(await processMailboxPoll({ orgId: other.id })).toEqual({
+        status: "ok",
+      });
+      const otherRows = await db()
+        .select()
+        .from(inboundDocuments)
+        .where(eq(inboundDocuments.orgId, other.id));
+      expect(otherRows).toHaveLength(1);
+    } finally {
+      endStuck();
+      await stuckRun;
+      if (prev === undefined) delete process.env.UV_THREADPOOL_SIZE;
+      else process.env.UV_THREADPOOL_SIZE = prev;
+      forgetLookupKeys();
+    }
+  });
+
   it("stores one unread file per new PDF, queues one read, and finds nothing the second time", async () => {
     setMessages([msg(1, "one")]);
     expect(await processMailboxPoll({ orgId })).toEqual({ status: "ok" });

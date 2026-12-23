@@ -315,6 +315,17 @@ describe("mailbox settings actions", () => {
       await testMailbox(form);
       expect(keys).toEqual([orgId, orgId]);
     });
+
+    it("is used by Test with the saved password", async () => {
+      const orgId = await newOrg();
+      asRole("owner", orgId);
+      expect(await saveMailbox(form)).toEqual({ ok: true });
+      const keys = recordLookupKeys();
+      expect(await testMailbox({ ...form, password: "" })).toMatchObject({
+        ok: true,
+      });
+      expect(keys).toEqual([orgId]);
+    });
   });
 
   describe("a name lookup that waits too long", () => {

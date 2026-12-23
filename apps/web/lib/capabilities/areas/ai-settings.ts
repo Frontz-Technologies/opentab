@@ -200,17 +200,21 @@ const testConnection = defineCapability({
       "extraction",
       row,
     );
+    // A name that was too slow once is not tried again for the chat model.
+    const timedOut = () =>
+      reasonError(
+        "external_failed",
+        "The AI endpoint could not be looked up in time.",
+        "timeout",
+      );
+    if (!extraction.ok && extraction.reason === "base_url_timeout") {
+      throw timedOut();
+    }
     const found = extraction.ok
       ? extraction
       : await getAiSettingsSecretResult(orgId, "chat", row);
     if (!found.ok) {
-      if (found.reason === "base_url_timeout") {
-        throw reasonError(
-          "external_failed",
-          "The AI endpoint could not be looked up in time.",
-          "timeout",
-        );
-      }
+      if (found.reason === "base_url_timeout") throw timedOut();
       const rejected =
         found.reason === "base_url_rejected" ||
         (!extraction.ok && extraction.reason === "base_url_rejected");

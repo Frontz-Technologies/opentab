@@ -223,6 +223,29 @@ describe("testAiConnection", () => {
     expect(generateTextMock).not.toHaveBeenCalled();
   });
 
+  it("answers timeout, not no key, when only the extraction model is set and its host name is too slow", async () => {
+    await setRow(row({ chatModel: null }));
+    assertPublicAddressMock.mockRejectedValue(
+      Object.assign(new Error("slow"), { code: "ETIMEDOUT" }),
+    );
+
+    const result = await testAiConnection();
+
+    expect(result).toEqual({ success: false, errorCode: "timeout" });
+    expect(generateTextMock).not.toHaveBeenCalled();
+  });
+
+  it("looks the host name up once, and answers timeout, when both models are set and the name is too slow", async () => {
+    assertPublicAddressMock.mockRejectedValue(
+      Object.assign(new Error("slow"), { code: "ETIMEDOUT" }),
+    );
+
+    const result = await testAiConnection();
+
+    expect(result).toEqual({ success: false, errorCode: "timeout" });
+    expect(assertPublicAddressMock).toHaveBeenCalledTimes(1);
+  });
+
   it("reports a saved http URL as rejected once the private opt-in is off", async () => {
     await setRow(row({ baseUrl: "http://192.168.1.5/v1" }));
 

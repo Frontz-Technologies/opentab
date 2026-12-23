@@ -5,6 +5,7 @@ const { lookupMock } = vi.hoisted(() => ({ lookupMock: vi.fn() }));
 vi.mock("node:dns/promises", () => ({ lookup: lookupMock }));
 
 import { fetchPdf } from "@/lib/document-fetch";
+import { recordLookupKeys } from "./helpers/lookup-keys";
 import { defaultHostDeps } from "@/lib/country/default-host-deps";
 import {
   assertPublicAddresses,
@@ -184,6 +185,18 @@ describe("a lookup that waited too long, seen by callers", () => {
       }),
     );
     expect(out).toMatchObject({ error: { code: "timeout" } });
+  });
+
+  it("looks myDATA hosts up under the operator key", async () => {
+    const keys = recordLookupKeys();
+    lookupMock.mockRejectedValue(new Error("ENOTFOUND"));
+    await defaultHostDeps
+      .fetch("https://mydata.example.com/x", {
+        allowListedHosts: true,
+        hostAllowed: () => true,
+      })
+      .catch(() => undefined);
+    expect(keys).toEqual([OPERATOR_LOOKUPS]);
   });
 
   it("gives document fetch a transient timeout", async () => {
