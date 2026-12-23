@@ -43,7 +43,6 @@ function unwrap(error: unknown): ErrorLike[] {
 }
 
 function classifyOne(err: ErrorLike): AiConnectionErrorCode | null {
-  if (err.name === "AiBudgetExceededError") return "budget_exceeded";
   if (err.name === "UnsafeAddressError") return "blocked_address";
   if (err.name === "SafeFetchError") {
     if (/timed out/i.test(err.message ?? "")) return "timeout";
@@ -80,6 +79,7 @@ export function classifyAiConnectionError(
   error: unknown,
 ): AiConnectionErrorCode {
   for (const err of unwrap(error)) {
+    if (err.name === "AiBudgetExceededError") return "budget_exceeded";
     const code = classifyOne(err);
     if (code) return code;
   }
