@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { organisations } from "@opentab/db/schema";
-import { runCatalogueTool } from "@/lib/tool-catalogue";
+import { runCatalogueTool } from "./helpers/tool-catalogue-db";
 import type { SessionContext } from "@/lib/session";
 import {
   setupToolDb,
@@ -37,25 +37,23 @@ vi.mock("@/lib/session", () => ({
 
 // The widgets build their context from the session; tests hand them one on
 // the PGlite database. A broken tool name makes that tool throw.
-vi.mock("@/lib/tool-catalogue", async (importActual) => {
-  const actual = await importActual<typeof import("@/lib/tool-catalogue")>();
+vi.mock("@/lib/capabilities", async (importActual) => {
+  const actual = await importActual<typeof import("@/lib/capabilities")>();
   return {
     ...actual,
-    getToolContext: async (s: { org: { id: string } }) => {
-      const base = ctxFor(state.db, s.org.id);
+    contextForWeb: async () => {
+      const ctx = ctxFor(state.db, ORG_A);
       return state.country === undefined
-        ? base
-        : { ...base, org: { ...base.org, countryCode: state.country } };
+        ? ctx
+        : { ...ctx, org: { ...ctx.org, countryCode: state.country } };
     },
-    getCatalogueTool: (name: string) =>
+    execute: (name: string, input: unknown, ctx: never) =>
       name === state.broken
-        ? {
-            ...actual.getCatalogueTool(name)!,
-            handler: async () => {
-              throw new Error("boom: select * from secret");
-            },
-          }
-        : actual.getCatalogueTool(name),
+        ? Promise.resolve({
+            ok: false,
+            error: { code: "internal", message: "boom" },
+          })
+        : actual.execute(name, input, ctx),
   };
 });
 

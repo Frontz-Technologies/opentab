@@ -77,10 +77,10 @@ const clock = vi.hoisted(() => ({
   timeZone: "UTC",
 }));
 
-vi.mock("@/lib/tool-catalogue", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/tool-catalogue")>()),
-  getToolContext: async (session: { org: { id: string } }) => ({
-    principal: { orgId: session.org.id },
+vi.mock("@/lib/capabilities", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/capabilities")>()),
+  contextForAgent: async () => ({
+    principal: { orgId: ids.org },
     now: () => clock.now,
     org: { timeZone: clock.timeZone },
   }),
