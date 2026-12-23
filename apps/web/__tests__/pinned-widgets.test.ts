@@ -18,6 +18,7 @@ const state = vi.hoisted(() => ({
   db: null as unknown as TestDb,
   broken: null as string | null,
   country: undefined as string | null | undefined,
+  org: "11111111-1111-4111-8111-111111111111",
 }));
 
 // The VAT tool's exception list reads the global db; point it at the same
@@ -42,7 +43,7 @@ vi.mock("@/lib/capabilities", async (importActual) => {
   return {
     ...actual,
     contextForWeb: async () => {
-      const ctx = ctxFor(state.db, ORG_A);
+      const ctx = ctxFor(state.db, state.org);
       return state.country === undefined
         ? ctx
         : { ...ctx, org: { ...ctx.org, countryCode: state.country } };
@@ -182,9 +183,12 @@ describe("loadPinnedWidgets", () => {
 
   it("each organisation gets its own figures", async () => {
     const [, a] = await loadPinnedWidgets(session);
+    state.org = ORG_B;
     const [revB, b] = await loadPinnedWidgets({
       org: { id: ORG_B },
-    } as unknown as SessionContext);
+    } as unknown as SessionContext).finally(() => {
+      state.org = ORG_A;
+    });
     expect(a).toMatchObject({ outstanding: 744 });
     expect(b).toMatchObject({ outstanding: 9999 });
     expect(revB).toMatchObject({ total: 9999 });

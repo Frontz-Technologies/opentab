@@ -80,7 +80,12 @@ const clock = vi.hoisted(() => ({
 vi.mock("@/lib/capabilities", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/capabilities")>()),
   contextForAgent: async () => ({
-    principal: { orgId: ids.org },
+    channel: "agent",
+    principal: {
+      orgId: ids.org,
+      userId: "u1",
+      role: (await getSessionMock()).role,
+    },
     now: () => clock.now,
     org: { timeZone: clock.timeZone },
   }),
