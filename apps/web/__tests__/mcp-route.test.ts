@@ -15,7 +15,7 @@ import {
   oauthConsent,
   orgMemberships,
 } from "@opentab/db/schema";
-import { createMcpPost } from "@/lib/mcp";
+import { createMcpPost } from "@/lib/capabilities";
 import { downRateLimit, fakeRateLimit } from "./helpers/fake-rate-limit";
 import { catalogueTools, runCatalogueTool } from "./helpers/tool-catalogue-db";
 import { contextForMcp } from "@/lib/capabilities";
