@@ -339,6 +339,19 @@ describe("POST /api/ai/chat", () => {
     });
   });
 
+  it.each([["off"], [undefined]])(
+    "returns 404 without touching the session when FEATURE_AI_CHAT is %s",
+    async (value) => {
+      if (value === undefined) delete process.env.FEATURE_AI_CHAT;
+      else process.env.FEATURE_AI_CHAT = value;
+      const response = await send(userMessage("hi"));
+
+      expect(response.status).toBe(404);
+      expect(getSessionMock).not.toHaveBeenCalled();
+      expectModelNotRun();
+    },
+  );
+
   it("returns 401 when there is no session", async () => {
     getSessionMock.mockResolvedValue(null);
     const response = await send(userMessage("hi"));
