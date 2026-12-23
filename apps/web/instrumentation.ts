@@ -33,6 +33,11 @@ export async function register() {
     const { checkOutboundConfigOrExit } = await import("./lib/net-safety");
     checkOutboundConfigOrExit();
 
+    // A bad price list or budget stops the server here, not on the first AI call.
+    const { assertAiUsageConfig } = await import("./lib/ai-usage");
+    const { getDeploymentAiModels } = await import("./lib/ai/features");
+    assertAiUsageConfig(getDeploymentAiModels());
+
     const appUrl = process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL;
     if (isInsecureAppUrl(appUrl)) {
       console.warn(
