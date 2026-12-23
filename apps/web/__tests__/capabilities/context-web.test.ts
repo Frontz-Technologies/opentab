@@ -40,7 +40,12 @@ describe("contextForWeb", () => {
   it("takes org and locale from the session and reads only the user's zone", async () => {
     const ctx = await contextForWeb();
     expect(limit).toHaveBeenCalledTimes(1);
-    expect(ctx.principal).toEqual({ orgId: "o1", userId: "u1", role: "admin" });
+    expect(ctx.principal).toEqual({
+      orgId: "o1",
+      userId: "u1",
+      role: "admin",
+      demo: false,
+    });
     expect(ctx.org).toEqual({
       countryCode: "GR",
       baseCurrency: "EUR",
