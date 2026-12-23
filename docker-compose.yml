@@ -142,6 +142,8 @@ services:
     # run in one transaction: a failing one rolls back, and the deploy stops
     # with the schema as it was. Needs an empty database or one made by this
     # baseline; an older one is refused ("already exists") and must be reset.
+    # After the migrations it sets the database roles, their rights and memberships
+    # (packages/db/scripts/access.mjs; docs/self-hosting.md#database-roles).
     image: ${OPENTAB_IMAGE:-ghcr.io/frontz-technologies/opentab:latest}
     pull_policy: ${OPENTAB_PULL_POLICY:-always}
     restart: "no"

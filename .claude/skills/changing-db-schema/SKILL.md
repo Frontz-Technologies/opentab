@@ -53,6 +53,10 @@ Full rules: [docs/CONVENTIONS.md](../../../docs/CONVENTIONS.md) section "Cross-o
 - If the demo org should show the new data, extend `populateOrgDemo` in the same file. Seed/populate code must throw on unexpected empty dependencies, not silently return.
 - `packages/db/src/seed.ts` holds development seed data; update it only if dev data needs the new table.
 
+## 5b. Rights
+
+A new table needs no GRANT: `packages/db/scripts/access.mjs` gives `opentab_app` its rights at every db-sync start and in `createTestDb`. Never put GRANT, REVOKE or ROLE in a migration. Another right for a table (read-only for the app, a column list for `opentab_system`) goes in that file only.
+
 ## 6. Tests
 
 See the `writing-unit-tests` skill for the full test patterns.
