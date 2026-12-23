@@ -50,6 +50,7 @@ vi.mock("@/lib/jobs", () => ({
   scheduleMydataSync: m.scheduleMydataSync,
   unscheduleMydataSync: m.unscheduleMydataSync,
   enqueueMydataSync: m.enqueueMydataSync,
+  enqueueSourceRead: vi.fn(),
   QueueUnavailableError,
 }));
 vi.mock("@opentab/country-gr/mydata", async (orig) => ({

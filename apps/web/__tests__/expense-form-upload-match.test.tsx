@@ -89,7 +89,9 @@ beforeEach(() => {
       currency: "EUR",
       description: "Lunch",
       categoryId: category.id,
-      lineItems: [],
+      lineItems: [
+        { name: "Lunch", quantity: "1", unitPrice: "100.00", taxRate: "24" },
+      ],
     },
   });
 });
@@ -238,6 +240,88 @@ describe("new expense form: the receipt matches a document", () => {
     expect(
       (createMock.mock.calls[0][0] as FormData).get("separate"),
     ).toBeNull();
+  });
+
+  describe("a read with lines that have no rate", () => {
+    const readUnrated = async (total: string, count = 1) => {
+      const data = (await uploadMock()).extractedData;
+      uploadMock.mockResolvedValue({
+        success: true,
+        fileInfo,
+        supplierMatch: null,
+        extractedData: {
+          ...data,
+          totalAmount: total,
+          lineItems: Array.from({ length: count }, (_, i) => ({
+            name: `L${i}`,
+            quantity: "1",
+            unitPrice: (Number(total) / count).toFixed(2),
+            taxRate: null,
+          })),
+        },
+      });
+    };
+    const useAsNew = async (container: HTMLElement, inclusive: boolean) => {
+      // The user sets the switch first, so the read leaves it as it is.
+      const toggle = container.querySelector(
+        "#usesInclusiveTax",
+      ) as HTMLElement;
+      for (let n = inclusive ? 1 : 2; n > 0; n--) {
+        await act(async () => fireEvent.click(toggle));
+      }
+      await upload(container);
+      await click("Use it as a new expense");
+    };
+    const separateSent = () =>
+      (createMock.mock.calls[0][0] as FormData).get("separate");
+
+    beforeEach(() => {
+      createMock.mockResolvedValue({ success: true, expense: { id: "n1" } });
+    });
+
+    it("asks once: filling the blank rate with prices including VAT keeps the choice", async () => {
+      await readUnrated("8.20");
+      const { container } = renderForm();
+      await useAsNew(container, true);
+      await click("Use 24%");
+      await act(async () => fireEvent.click(save()));
+      expect(separateSent()).toBe("1");
+    });
+
+    it("asks again with prices before VAT, where the rate decides the total", async () => {
+      await readUnrated("8.20");
+      const { container } = renderForm();
+      await useAsNew(container, false);
+      await click("Use 24%");
+      await act(async () => fireEvent.click(save()));
+      expect(separateSent()).toBeNull();
+    });
+
+    it("asks again when an amount is changed as well", async () => {
+      await readUnrated("8.20");
+      const { container } = renderForm();
+      await useAsNew(container, true);
+      await click("Use 24%");
+      fireEvent.change(screen.getByLabelText("Unit price"), {
+        target: { value: "9.00" },
+      });
+      await act(async () => fireEvent.click(save()));
+      expect(separateSent()).toBeNull();
+    });
+
+    it("keeps the choice while two blank lines are filled one after the other", async () => {
+      await readUnrated("24.00", 2);
+      const { container } = renderForm();
+      await useAsNew(container, true);
+      await act(async () =>
+        fireEvent.click(screen.getAllByRole("button", { name: "Use 24%" })[0]),
+      );
+      await act(async () =>
+        fireEvent.click(screen.getAllByRole("button", { name: "Use 24%" })[0]),
+      );
+      await act(async () => fireEvent.click(save()));
+      expect(separateSent()).toBe("1");
+    });
   });
 
   it("does not skip the check when the form changed while the panel was open", async () => {

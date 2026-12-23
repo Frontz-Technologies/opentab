@@ -46,6 +46,9 @@
   "pnpm": {
     "overrides": {
       "@opentelemetry/api": "~1.9.1"
+    },
+    "patchedDependencies": {
+      "next@15.5.31": "patches/next@15.5.31.patch"
     }
   }
 }

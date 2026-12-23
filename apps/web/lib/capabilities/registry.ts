@@ -1,7 +1,11 @@
 import { defineRegistry } from "./core/registry";
+import { accountArea } from "./areas/account";
 import { contactArea } from "./areas/contact";
 import { expenseCategoryArea } from "./areas/expense-category";
+import { connectedAppArea } from "./areas/connected-app";
 import { invoiceNumberingArea } from "./areas/invoice-numbering";
+import { mailboxArea } from "./areas/mailbox";
+import { organisationArea } from "./areas/organisation";
 import { productArea } from "./areas/product";
 import { userPreferencesArea } from "./areas/user-preferences";
 import { insightCapabilities, insightEntity } from "./areas/insights";
@@ -14,6 +18,10 @@ const capabilities = [
   ...expenseCategoryArea.capabilities,
   ...invoiceNumberingArea.capabilities,
   ...userPreferencesArea.capabilities,
+  ...accountArea.capabilities,
+  ...organisationArea.capabilities,
+  ...mailboxArea.capabilities,
+  ...connectedAppArea.capabilities,
 ] as const;
 
 export const registry = defineRegistry(
@@ -24,6 +32,10 @@ export const registry = defineRegistry(
     ...expenseCategoryArea.entities,
     ...invoiceNumberingArea.entities,
     ...userPreferencesArea.entities,
+    ...accountArea.entities,
+    ...organisationArea.entities,
+    ...mailboxArea.entities,
+    ...connectedAppArea.entities,
   ],
   [...capabilities],
 );

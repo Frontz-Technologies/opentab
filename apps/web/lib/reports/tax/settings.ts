@@ -8,7 +8,10 @@ export const taxSettingsSchema = z.object({
   entityType: z.enum(["freelancer", "oe", "ee", "ike", "epe", "ae"]).optional(),
   efkaCategory: z.number().int().min(1).max(6).optional(),
   ownerBirthDate: z.string().date().optional(),
-  isFirstYear: z.boolean().optional(),
+  /** Calendar year the business started. */
+  businessStartYear: z.number().int().min(1900).max(2100).optional(),
+  /** Company or partnership from a conversion or merger: no new-business advance cut. */
+  formedByConversionOrMerger: z.boolean().optional(),
   vatPeriod: z.enum(["monthly", "quarterly"]).optional(),
 });
 

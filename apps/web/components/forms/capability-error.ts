@@ -14,6 +14,9 @@ const ISSUE_KEYS: Record<string, string> = {
   number_invalid: "capabilityErrors.numberInvalid",
   number_not_whole: "capabilityErrors.numberNotWhole",
   number_out_of_range: "capabilityErrors.numberOutOfRange",
+  name_required: "capabilityErrors.nameRequired",
+  no_company_fields: "capabilityErrors.noCompanyFields",
+  start_year_in_future: "capabilityErrors.startYearInFuture",
 };
 
 /**
@@ -34,4 +37,14 @@ export function capabilityErrorMessage(
       .join(", ");
   }
   return t(KEYS[error.code] ?? "capabilityErrors.generic");
+}
+
+/**
+ * The fixed reason word a handler put in the first issue (`path: "reason"`),
+ * for a screen that words its own failures. Never free text.
+ */
+export function capabilityReason(
+  error: CapabilityErrorDto,
+): string | undefined {
+  return error.issues?.find((i) => i.path === "reason")?.message;
 }

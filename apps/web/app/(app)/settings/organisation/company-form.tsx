@@ -3,7 +3,6 @@
 import { useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { isForbidden } from "@/components/forms/is-forbidden";
 import { ImageIcon } from "lucide-react";
 import {
   Select,
@@ -21,6 +20,7 @@ import {
   SectionHeading,
   inputClass,
 } from "@/components/forms/form-field";
+import { capabilityErrorMessage } from "@/components/forms/capability-error";
 import { updateCompanySettings } from "./actions";
 
 const MONTHS = [
@@ -89,7 +89,9 @@ export interface CompanyFormData {
   vatPeriod: "unset" | "monthly" | "quarterly";
   entityType: "unset" | "freelancer" | "oe" | "ee" | "ike" | "epe" | "ae";
   efkaCategory: string;
-  firstYear: "unset" | "yes" | "no";
+  /** Calendar year as digits, "" when not set. */
+  businessStartYear: string;
+  formedByConversionOrMerger: "no" | "yes";
 }
 
 interface CompanyFormProps {
@@ -117,8 +119,14 @@ export function CompanyForm({ initialData, efkaOptions }: CompanyFormProps) {
   const [efkaCategory, setEfkaCategory] = useState<string>(
     initialData.efkaCategory,
   );
-  const [firstYear, setFirstYear] = useState<string>(initialData.firstYear);
-  const isPartnership = entityType === "oe" || entityType === "ee";
+  const [businessStartYear, setBusinessStartYear] = useState<string>(
+    initialData.businessStartYear,
+  );
+  const [conversionOrMerger, setConversionOrMerger] = useState<string>(
+    initialData.formedByConversionOrMerger,
+  );
+
+  const isFreelancer = entityType === "freelancer";
 
   function handleTaxIdBlur(e: React.FocusEvent<HTMLInputElement>) {
     const value = e.target.value;
@@ -133,10 +141,13 @@ export function CompanyForm({ initialData, efkaOptions }: CompanyFormProps) {
     startTransition(async () => {
       try {
         const result = await updateCompanySettings(formData);
-        if (result.success) toast.success(t("saved"));
+        if (result.ok) toast.success(t("saved"));
         else
           toast.error(
-            isForbidden(result) ? tCommon("noPermission") : t("saveFailed"),
+            result.error.code === "invalid_input" ||
+              result.error.code === "forbidden"
+              ? capabilityErrorMessage(result.error, tCommon)
+              : t("saveFailed"),
           );
       } catch {
         toast.error(t("saveFailed"));
@@ -318,26 +329,71 @@ export function CompanyForm({ initialData, efkaOptions }: CompanyFormProps) {
                 )}
               </Field>
               <Field
-                label={t(isPartnership ? "firstYearPartnership" : "firstYear")}
-                hint={isPartnership ? t("firstYearPartnershipHelp") : undefined}
+                label={t(
+                  isFreelancer
+                    ? "businessStartYearFreelancer"
+                    : "businessStartYear",
+                )}
+                hint={t(
+                  isFreelancer
+                    ? "businessStartYearFreelancerHelp"
+                    : "businessStartYearHelp",
+                )}
               >
-                <Select
-                  value={firstYear}
-                  onValueChange={(v) => setFirstYear(v)}
-                >
-                  <SelectTrigger className="w-full" data-testid="first-year">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="unset">{t("notSet")}</SelectItem>
-                    <SelectItem value="yes">{t("yes")}</SelectItem>
-                    <SelectItem value="no">{t("no")}</SelectItem>
-                  </SelectContent>
-                </Select>
-                {firstYear !== initialData.firstYear && (
-                  <input type="hidden" name="firstYear" value={firstYear} />
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  className={inputClass}
+                  data-testid="business-start-year"
+                  value={businessStartYear}
+                  onChange={(e) => setBusinessStartYear(e.target.value)}
+                />
+                {businessStartYear !== initialData.businessStartYear && (
+                  <input
+                    type="hidden"
+                    name="businessStartYear"
+                    value={businessStartYear}
+                  />
+                )}
+                {entityType !== "unset" && businessStartYear.trim() === "" && (
+                  <p
+                    className="mt-1 text-xs text-on-surface-variant"
+                    data-testid="business-start-year-missing"
+                  >
+                    {t("businessStartYearMissing")}
+                  </p>
                 )}
               </Field>
+              {entityType !== "unset" && entityType !== "freelancer" && (
+                <Field
+                  label={t("formedByConversionOrMerger")}
+                  hint={t("formedByConversionOrMergerHelp")}
+                >
+                  <Select
+                    value={conversionOrMerger}
+                    onValueChange={(v) => setConversionOrMerger(v)}
+                  >
+                    <SelectTrigger
+                      className="w-full"
+                      data-testid="conversion-or-merger"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="no">{t("no")}</SelectItem>
+                      <SelectItem value="yes">{t("yes")}</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  {conversionOrMerger !==
+                    initialData.formedByConversionOrMerger && (
+                    <input
+                      type="hidden"
+                      name="formedByConversionOrMerger"
+                      value={conversionOrMerger}
+                    />
+                  )}
+                </Field>
+              )}
             </div>
           </section>
         )}

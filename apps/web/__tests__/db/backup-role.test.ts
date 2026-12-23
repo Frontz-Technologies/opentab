@@ -43,6 +43,10 @@ describe("opentab_backup", () => {
        where n.nspname in ('public', 'drizzle') and c.relkind in ('r', 'p', 'v', 'm', 'S') order by 1`,
     );
     expect(rels.length).toBeGreaterThan(20);
+    // Tables whose own grants are narrow (append-only, no read for the system role).
+    expect(rels.map((r) => r.name)).toEqual(
+      expect.arrayContaining(["public.audit_event", "public.idempotency_key"]),
+    );
     const lacking = await rows(
       `select format('%I.%I', n.nspname, c.relname) as name from pg_class c
        join pg_namespace n on n.oid = c.relnamespace

@@ -142,10 +142,13 @@ describe("MailboxForm", () => {
   it("fills the folder list with counts after a test and keeps the saved folder", async () => {
     testMailbox.mockResolvedValue({
       ok: true,
-      folders: [
-        { path: "INBOX", messages: 3 },
-        { path: "Receipts", messages: 600 },
-      ],
+      data: {
+        truncated: false,
+        folders: [
+          { path: "INBOX", messages: 3 },
+          { path: "Receipts", messages: 600 },
+        ],
+      },
     });
     show(saved);
     fireEvent.click(screen.getByRole("button", { name: "Test connection" }));
@@ -172,8 +175,7 @@ describe("MailboxForm", () => {
   it("offers a text field for the folder when the list was cut", async () => {
     testMailbox.mockResolvedValue({
       ok: true,
-      truncated: true,
-      folders: [{ path: "INBOX", messages: 3 }],
+      data: { truncated: true, folders: [{ path: "INBOX", messages: 3 }] },
     });
     show(saved);
     fireEvent.click(screen.getByRole("button", { name: "Test connection" }));
@@ -188,7 +190,14 @@ describe("MailboxForm", () => {
   });
 
   it("words an error code and never echoes the typed password", async () => {
-    testMailbox.mockResolvedValue({ ok: false, code: "auth_failed" });
+    testMailbox.mockResolvedValue({
+      ok: false,
+      error: {
+        code: "external_failed",
+        message: "x",
+        issues: [{ path: "reason", message: "auth_failed" }],
+      },
+    });
     const { container } = show(saved);
     fireEvent.change(field("Password"), { target: { value: "s3cret-typed" } });
     fireEvent.click(screen.getByRole("button", { name: "Test connection" }));

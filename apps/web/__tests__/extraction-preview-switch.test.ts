@@ -58,7 +58,6 @@ const accept = (
   acceptExtractionPreview({
     state,
     defaultCurrency: "EUR",
-    defaultTaxRate: "24.00",
     usesInclusiveTax: inclusive,
     supplierMatch: null,
     data: baseData,

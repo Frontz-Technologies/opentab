@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { importNotInvoiceFile } from "./control-actions";
+import { importNotInvoiceFile } from "./import-actions";
 
 export interface NotInvoiceFile {
   id: string;
