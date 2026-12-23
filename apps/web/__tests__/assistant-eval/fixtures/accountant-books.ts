@@ -33,7 +33,6 @@ export async function seedAccountantBooks(db: TestDb): Promise<void> {
     taxSettings: {
       entityType: "freelancer",
       efkaCategory: 3,
-      isFirstYear: false,
     },
   });
   const contactId = await addContact(db, ORG_BOOKS, "Nea Techni IKE");

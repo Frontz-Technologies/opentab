@@ -49,9 +49,12 @@ function taxColumns(data: OrganisationFields) {
   if (data.efkaCategory)
     patch.efkaCategory =
       data.efkaCategory === "unset" ? null : +data.efkaCategory;
-  if (data.firstYear)
-    patch.isFirstYear =
-      data.firstYear === "unset" ? null : data.firstYear === "yes";
+  // `!== undefined`: null (an empty field) clears the stored year.
+  if (data.businessStartYear !== undefined)
+    patch.businessStartYear = data.businessStartYear;
+  if (data.formedByConversionOrMerger)
+    patch.formedByConversionOrMerger =
+      data.formedByConversionOrMerger === "yes" ? true : null;
 
   // A tax id that names a country wins over the country field.
   const detected = data.taxId ? detectCountryFromTaxId(data.taxId) : null;

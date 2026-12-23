@@ -64,7 +64,7 @@ const tax = (over: Record<string, unknown> = {}) => ({
   status: "ok",
   scenarios: { yearToDate: { setAsideNow: 4321 } },
   rules: { year: 2026, fallback: false },
-  meta,
+  meta: { ...meta, caveats: [] as { code: string }[] },
   ...over,
 });
 
@@ -81,6 +81,18 @@ describe("buildTaxWidget", () => {
     expect(
       buildTaxWidget(tax({ rules: { year: 2026, fallback: true } })),
     ).toMatchObject({ fallbackYear: 2026 });
+  });
+
+  it("the start-year caveat reaches the widget, and only that caveat", () => {
+    const withCaveat = (code: string) =>
+      tax({ meta: { ...meta, caveats: [{ code }] } });
+    expect(buildTaxWidget(withCaveat("tax_start_year_not_set"))).toMatchObject({
+      startYearMissing: true,
+    });
+    expect(
+      buildTaxWidget(withCaveat("tax_first_year_advance_halved")),
+    ).toMatchObject({ startYearMissing: false });
+    expect(buildTaxWidget(tax())).toMatchObject({ startYearMissing: false });
   });
 
   it("rules from the current year give no fallback year", () => {

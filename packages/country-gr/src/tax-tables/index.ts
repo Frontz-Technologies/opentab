@@ -10,6 +10,7 @@ import incomeTax from "./income-tax.json";
 import socialSecurity from "./social-security.json";
 import corporate from "./corporate.json";
 import advance from "./advance.json";
+import newBusinessAdvance from "./new-business-advance.json";
 
 /**
  * Hosts a source link may use (with or without "www."): official government pages only.
@@ -105,6 +106,14 @@ export const socialSecurityTable =
   socialSecurity as TaxTable<SocialSecurityValues>;
 export const corporateTable = corporate as TaxTable<CorporateValues>;
 export const advanceTable = advance as TaxTable<{ freelancerRate: number }>;
+export const newBusinessAdvanceTable = newBusinessAdvance as TaxTable<{
+  /** Share of the advance that stays due in the reduced period. */
+  share: number;
+  /** Years from the start year, companies and partnerships. */
+  companyYears: number;
+  /** Years from the start year, freelancers. */
+  freelancerYears: number;
+}>;
 
 export const TAX_TABLES: TaxTable<unknown>[] = [
   vatTable,
@@ -113,6 +122,7 @@ export const TAX_TABLES: TaxTable<unknown>[] = [
   socialSecurityTable,
   corporateTable,
   advanceTable,
+  newBusinessAdvanceTable,
 ];
 
 // Checked when the package loads, so a bad edit fails loudly, not in a report.

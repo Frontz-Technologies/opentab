@@ -5,6 +5,9 @@ import { numberInput } from "./number-input";
 // A form sends "" for an empty field: for text that clears the stored value.
 const text = (max: number) => z.string().max(max).optional();
 
+/** Stable reason: a business start year after the current year. */
+export const START_YEAR_IN_FUTURE_MESSAGE = "start_year_in_future";
+
 /** Stable reason: a company update that names no field it can change. */
 export const NO_COMPANY_FIELDS_MESSAGE = "no_company_fields";
 
@@ -52,7 +55,13 @@ export const updateOrganisationSettingsSchema = companyFields.extend({
     .enum(["unset", "freelancer", "oe", "ee", "ike", "epe", "ae"])
     .optional(),
   efkaCategory: z.enum(["unset", "1", "2", "3", "4", "5", "6"]).optional(),
-  firstYear: z.enum(["unset", "yes", "no"]).optional(),
+  // "" or null clears the year; a missing field leaves it alone.
+  businessStartYear: numberInput({ int: true, min: 1900, empty: "null" })
+    .refine((y) => y === null || y <= new Date().getUTCFullYear(), {
+      error: START_YEAR_IN_FUTURE_MESSAGE,
+    })
+    .optional(),
+  formedByConversionOrMerger: z.enum(["no", "yes"]).optional(),
 });
 
 /** Stable reason: a blank profile name. Forms translate it. */
