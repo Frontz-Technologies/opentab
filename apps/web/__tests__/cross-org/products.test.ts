@@ -8,6 +8,7 @@ import {
   vi,
 } from "vitest";
 import { eq } from "drizzle-orm";
+import { setSharedDb } from "../helpers/shared-db-mock";
 import { createTestDb } from "@opentab/db/test-utils";
 import { organisations, products } from "@opentab/db/schema";
 
@@ -23,11 +24,9 @@ const { dbHolder, getSessionMock } = vi.hoisted(() => ({
   getSessionMock: vi.fn(),
 }));
 
-vi.mock("@/lib/db", () => ({
-  get db() {
-    return dbHolder.current;
-  },
-}));
+vi.mock("@/lib/db", async () =>
+  (await import("../helpers/shared-db-mock")).sharedDbModule(),
+);
 
 vi.mock("@/lib/session", () => ({
   getSession: getSessionMock,
@@ -45,6 +44,7 @@ describe("products actions — cross-org isolation", () => {
   beforeAll(async () => {
     const ctx = await createTestDb();
     dbHolder.current = ctx.db;
+    setSharedDb(ctx.db);
     teardown = ctx.teardown;
 
     const [a] = await ctx.db
@@ -117,9 +117,9 @@ describe("products actions — cross-org isolation", () => {
     fd.set("active", "false");
 
     const result = await updateProduct(orgBProduct.id, fd);
-    // Org B's row is filtered out, so UPDATE matches zero rows and the action
-    // still reports success; the row itself must stay untouched.
-    expect(result.success).toBe(true);
+    // Another org's id is not found; the row stays untouched.
+    expect(result.ok).toBe(false);
+    expect(!result.ok && result.error.code).toBe("not_found");
 
     const [row] = await dbHolder.current
       .select()
@@ -147,7 +147,8 @@ describe("products actions — cross-org isolation", () => {
     getSessionMock.mockResolvedValue(ownerSession(orgAId));
 
     const result = await deleteProduct(orgBProduct.id);
-    expect(result.success).toBe(true);
+    expect(result.ok).toBe(false);
+    expect(!result.ok && result.error.code).toBe("not_found");
 
     const rows = await dbHolder.current
       .select()
@@ -173,7 +174,7 @@ describe("products actions — cross-org isolation", () => {
     getSessionMock.mockResolvedValue(ownerSession(orgBId));
 
     const result = await deleteProduct(orgBProduct.id);
-    expect(result.success).toBe(true);
+    expect(result.ok).toBe(true);
 
     const rows = await dbHolder.current
       .select()

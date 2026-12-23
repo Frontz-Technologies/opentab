@@ -7,6 +7,7 @@ export { defineCapability } from "./core/define";
 export type {
   Capability,
   CapabilityDef,
+  NamedCapability,
   Operation,
   Risk,
   Surface,
@@ -35,7 +36,9 @@ export type {
 export { createExecutor } from "./core/executor";
 export type { ExecuteOptions } from "./core/executor";
 export { execute, runAction } from "./core/execute";
+export { formDataToObject } from "./form-data";
 export { hashInput } from "./core/input-hash";
 export { defineRegistry } from "./core/registry";
 export type { Registry } from "./core/registry";
 export { registry, getCapability } from "./registry";
+export type { CapabilityName, CapabilityOutput } from "./registry";

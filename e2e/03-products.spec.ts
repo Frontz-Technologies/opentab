@@ -146,4 +146,25 @@ test.describe("Products", () => {
       /^85([.,]00)?$/,
     );
   });
+
+  test("edit product - save changes", async () => {
+    await page.locator('input[name="name"]').fill("Web Development Pro");
+    await page
+      .getByRole("button", { name: "Save changes", exact: true })
+      .click();
+    await expect(page.getByText("Product saved successfully")).toBeVisible({
+      timeout: 10000,
+    });
+
+    await goReady(page, "/products");
+    await expect(
+      page.getByRole("link", { name: "Web Development Pro" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "Web Development", exact: true }),
+    ).not.toBeVisible();
+    await expect(
+      page.getByRole("cell", { name: "hour", exact: true }).first(),
+    ).toBeVisible();
+  });
 });
