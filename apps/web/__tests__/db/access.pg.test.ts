@@ -7,8 +7,10 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb } from "@opentab/db";
-import { runMigrations } from "../../../../packages/db/scripts/migrate.mjs";
-import { applyAccess } from "../../../../packages/db/scripts/access.mjs";
+import {
+  runMigrations,
+  syncAccess,
+} from "../../../../packages/db/scripts/migrate.mjs";
 
 type Sql = ReturnType<typeof createDb>["$client"];
 const connect = (u: string): Sql => createDb(u, { max: 1 }).$client;
@@ -18,6 +20,10 @@ const DB = `access_pg_${id}`;
 const APP_LOGIN = `access_pg_app_${id}`;
 const SYS_LOGIN = `access_pg_sys_${id}`;
 const MID = `access_pg_mid_${id}`;
+const NC_DB = `access_pg_nc_${id}`;
+const NC_OWNER = `access_pg_nc_owner_${id}`;
+const OTHER = `access_pg_other_${id}`;
+const RACE_DB = `access_pg_race_${id}`;
 const PASSWORD = "access-pg-test";
 
 // In CI a skipped file would hide a dropped TENANCY_PG: fail instead.
@@ -44,12 +50,7 @@ describe.skipIf(!enabled)("access.mjs on PostgreSQL", () => {
     clients.push(c);
     return c;
   };
-  const sync = () =>
-    owner.begin((tx) =>
-      applyAccess((text: string) => tx.unsafe(text), {
-        warn: (m: string) => warnings.push(m),
-      }),
-    );
+  const sync = () => syncAccess(owner, (m: string) => warnings.push(m));
   const code = (p: Promise<unknown>) =>
     p.then(
       () => null,
@@ -81,7 +82,9 @@ describe.skipIf(!enabled)("access.mjs on PostgreSQL", () => {
     for (const c of clients) await c.end({ timeout: 5 });
     await owner?.end({ timeout: 5 });
     await admin?.unsafe(`drop database if exists ${DB} with (force)`);
-    for (const r of [APP_LOGIN, SYS_LOGIN, MID]) {
+    await admin?.unsafe(`drop database if exists ${NC_DB} with (force)`);
+    await admin?.unsafe(`drop database if exists ${RACE_DB} with (force)`);
+    for (const r of [APP_LOGIN, SYS_LOGIN, MID, NC_OWNER, OTHER]) {
       await admin?.unsafe(`drop role if exists ${r}`);
     }
     await admin?.end({ timeout: 5 });
@@ -136,5 +139,62 @@ describe.skipIf(!enabled)("access.mjs on PostgreSQL", () => {
       await owner`select count(*)::int as n from pg_class c, aclexplode(c.relacl) a
       where c.oid = 'public.contact'::regclass and (a.grantee = 0 or a.grantee = 'opentab_system'::regrole)`;
     expect(n).toBe(0);
+  });
+
+  // An owner that may not create roles, and a table of another role in public: db-sync warns with
+  // the SQL and starts (exit 0), or stops with the SQL (exit 1). No raw database error either way.
+  describe("owner without CREATEROLE", () => {
+    const run = async () => {
+      const out: string[] = [];
+      const code = await runMigrations(url(NC_DB, NC_OWNER), {
+        stderr: { write: (s: string) => out.push(s) > 0 } as never,
+      });
+      return { code, out: out.join("") };
+    };
+    beforeAll(async () => {
+      await admin.unsafe(
+        `create role ${NC_OWNER} login nosuperuser nocreaterole password '${PASSWORD}'`,
+      );
+      await admin.unsafe(`create role ${OTHER}`);
+      await admin.unsafe(`create database ${NC_DB} owner ${NC_OWNER}`);
+      const inDb = connect(url(NC_DB));
+      await inDb.unsafe(
+        `create table public.theirs (id int); alter table public.theirs owner to ${OTHER}`,
+      );
+      await inDb.end({ timeout: 5 });
+    });
+
+    it("starts with a warning that names the table and the GRANT", async () => {
+      const { code, out } = await run();
+      expect(code).toBe(0);
+      expect(out).toContain(
+        `Run as ${OTHER}:\nGRANT SELECT ON TABLE public.theirs TO "opentab_app";`,
+      );
+      expect(out).not.toMatch(/permission denied/);
+    });
+
+    it("stops with the SQL for a PUBLIC right it cannot remove", async () => {
+      const inDb = connect(url(NC_DB));
+      await inDb.unsafe("grant select on public.theirs to public");
+      await inDb.end({ timeout: 5 });
+      const { code, out } = await run();
+      expect(code).toBe(1);
+      expect(out).toContain(
+        `Run as ${OTHER}:\nREVOKE SELECT ON TABLE public.theirs FROM PUBLIC`,
+      );
+      expect(out).not.toMatch(/permission denied/);
+    });
+  });
+
+  it("lets two db-syncs run at once on an empty database", async () => {
+    await admin.unsafe(`create database ${RACE_DB}`);
+    const out: string[] = [];
+    const stderr = { write: (s: string) => out.push(s) > 0 } as never;
+    const codes = await Promise.all([
+      runMigrations(url(RACE_DB), { stderr }),
+      runMigrations(url(RACE_DB), { stderr }),
+    ]);
+    expect(codes).toEqual([0, 0]);
+    expect(out).toEqual([]);
   });
 });

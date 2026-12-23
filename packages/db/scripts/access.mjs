@@ -145,12 +145,12 @@ const ACL_QUERY = `
  * user who runs it, when something wrong or missing is left.
  */
 export async function applyAccess(run, { warn }) {
-  const [{ v }] = await run(
-    "SELECT current_setting('server_version_num')::int AS v",
+  const [{ v, n }] = await run(
+    "SELECT current_setting('server_version') AS v, current_setting('server_version_num')::int AS n",
   );
-  if (Number(v) < 160000) {
+  if (Number(n) < 160000) {
     throw new Error(
-      `PostgreSQL 16 or newer is required, this server is ${v}. See ${DOCS}.`,
+      `PostgreSQL 16 or newer is required, this server is ${v}.\nSee ${DOCS}.`,
     );
   }
 
@@ -169,7 +169,7 @@ export async function applyAccess(run, { warn }) {
     }
   };
   const steps = (groups) =>
-    `${[...groups].map(([who, sql]) => `Run as ${who}: ${[...sql].join("; ")}.`).join("\n")}\nSee ${DOCS}.`;
+    `${[...groups].map(([who, sql]) => `Run as ${who}:\n${[...sql].map((t) => `${t};`).join("\n")}`).join("\n")}\nSee ${DOCS}.`;
   // What is still wrong at the end: one line each, and the SQL per user who can run it.
   const facts = new Set();
   const todo = new Map();

@@ -228,7 +228,7 @@ describe("applyAccess: owner without superuser", () => {
       const all = warnings.join("\n");
       expect(all).toMatch(
         roles
-          ? /Run as other_owner: GRANT SELECT ON TABLE public\.theirs TO "opentab_app"/
+          ? /Run as other_owner:\nGRANT SELECT ON TABLE public\.theirs TO "opentab_app";/
           : /is missing/,
       );
       expect(all).not.toMatch(/plain/);
@@ -388,7 +388,7 @@ describe("applyAccess: owner without superuser", () => {
 
 // Runs the SQL a failed applyAccess printed ("Run as <who>: <sql>." lines), as the user it names.
 async function runPrinted(pglite: PGlite, message: string) {
-  const lines = [...message.matchAll(/^Run as (.+?): (.+)\.$/gm)];
+  const lines = [...message.matchAll(/^Run as (.+):\n((?:.+;\n?)+)/gm)];
   expect(lines.length).toBeGreaterThan(0);
   for (const [, who, text] of lines) {
     await pglite.exec("set session authorization postgres");
@@ -511,9 +511,9 @@ describe("applyAccess: scope and printed SQL", () => {
   });
 
   it("refuses a server below 16 before touching anything", async () => {
-    const mock = vi.fn(async () => [{ v: 150004 }]);
+    const mock = vi.fn(async () => [{ v: "15.4", n: 150004 }]);
     await expect(applyAccess(mock, { warn: () => {} })).rejects.toThrow(
-      /PostgreSQL 16/,
+      /PostgreSQL 16 or newer is required, this server is 15\.4/,
     );
     expect(mock).toHaveBeenCalledTimes(1);
   });
@@ -592,10 +592,10 @@ describe("applyAccess: scope and printed SQL", () => {
     await run("alter table drizzle.__drizzle_migrations owner to opentab_app");
     const err = await grantAccess(db, () => {}).catch((e: Error) => e);
     expect((err as Error).message).toMatch(
-      /Run as a superuser: REASSIGN OWNED BY "opentab_app" TO/,
+      /Run as a superuser:\nREASSIGN OWNED BY "opentab_app" TO/,
     );
     await run(
-      (err as Error).message.match(/^Run as a superuser: (.+)\.$/m)![1],
+      (err as Error).message.match(/^Run as a superuser:\n(.+);$/m)![1],
     );
     await expect(grantAccess(db, () => {})).resolves.toBeUndefined();
   });

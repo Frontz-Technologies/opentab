@@ -160,7 +160,7 @@ CREATE ROLE opentab_app NOLOGIN NOSUPERUSER NOBYPASSRLS;
 
 `db-sync` first repairs what its user may repair, then compares the database with the list once more.
 It exits 1 when something is left, and prints one line per problem and, for each user who can fix it, the
-SQL to run (`Run as <user>: <SQL>`). That user runs the SQL, then `db-sync` runs again. The cases:
+SQL to run (a line `Run as <user>:` and the statements below it, one per line). That user runs the SQL, then `db-sync` runs again. The cases:
 
 - a role of ours is a member of another role, or has the wrong flags (for example a superuser);
 - a role of ours or PUBLIC holds a right that is not listed, on a table, column, sequence, function,
