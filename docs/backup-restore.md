@@ -7,6 +7,17 @@ age-encrypted dump and its referenced uploads in one encrypted, off-site
 Restic recovery point. It also checks each staged attachment against the
 database being dumped, including its recorded SHA-256 when available.
 
+In both modes a dump counts only when `pg_dump` and `age` both exit 0. If one
+fails, the upload is aborted and no object is stored, so a bucket never holds a
+cut-off file that looks like a backup.
+
+Files written before this fix can still be cut off. Check one by reading it
+through the restore tool: `age -d -i identity.txt db/<file>.dump.age | pg_restore -f /dev/null`.
+Listing with `pg_restore -l` is not enough, because the table of contents sits
+at the start of the dump. Also add a lifecycle rule on the bucket that deletes
+incomplete multipart uploads after one day, so an upload that was cut by a crash
+leaves no hidden parts.
+
 ## Set up the combined worker
 
 1. Prepare a dedicated off-site S3-compatible Restic repository per deployment.

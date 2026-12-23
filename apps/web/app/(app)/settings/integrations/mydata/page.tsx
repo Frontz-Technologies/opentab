@@ -9,8 +9,7 @@ import { SyncStatusCard } from "./sync-status-card";
 import { MarkPaidPanel } from "./mark-paid-panel";
 import { BulkHistory } from "./bulk-history";
 import { getRecentBulkBatches } from "./sync-actions";
-import { getToolContext } from "@/lib/tool-catalogue";
-import { todayInZone } from "@/lib/reports";
+import { contextForWeb, todayFor } from "@/lib/capabilities";
 
 export default async function MyDataIntegrationPage() {
   const session = await getSession();
@@ -32,9 +31,7 @@ export default async function MyDataIntegrationPage() {
   const credentials = enabled ? stored : null;
   const status = await getMyDataSyncStatus();
   const canManage = can(session.role, "settings.manage");
-  const today = canManage
-    ? todayInZone(new Date(), (await getToolContext(session)).org.timeZone)
-    : "";
+  const today = canManage ? todayFor(await contextForWeb()) : "";
 
   const recent = credentials && canManage ? await getRecentBulkBatches() : null;
   const batches = recent?.ok ? recent.batches : [];

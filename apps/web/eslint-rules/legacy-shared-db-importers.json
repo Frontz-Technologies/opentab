@@ -153,7 +153,5 @@
   "lib/reports/vat.ts",
   "lib/security/assert-same-org.ts",
   "lib/session.ts",
-  "lib/tool-catalogue/context-user.ts",
-  "lib/tool-catalogue/context.ts",
   "scripts/run-tool.ts"
 ]

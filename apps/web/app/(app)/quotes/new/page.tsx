@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import { contacts, products } from "@opentab/db/schema";
 import { eq, and, desc, inArray } from "drizzle-orm";
 import { getCountryProvider } from "@/lib/country";
-import { todayForSession } from "@/lib/tool-catalogue";
+import { contextForWeb, todayFor } from "@/lib/capabilities";
 import { QuoteForm } from "./quote-form";
 
 export default async function NewQuotePage() {
@@ -33,7 +33,7 @@ export default async function NewQuotePage() {
 
   const provider = getCountryProvider(session.org.countryCode ?? null);
   const defaultTaxRate = String(provider.getDefaultVatRate());
-  const today = await todayForSession(session);
+  const today = todayFor(await contextForWeb());
 
   return (
     <div className="p-6 space-y-6">
