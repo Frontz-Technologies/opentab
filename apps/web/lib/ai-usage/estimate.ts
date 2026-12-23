@@ -26,11 +26,10 @@ const bytes = (value: unknown): number =>
     "utf8",
   );
 
-export const tokensFromBytes = (n: number): number =>
-  Math.ceil(n / BYTES_PER_TOKEN);
+const tokensFromBytes = (n: number): number => Math.ceil(n / BYTES_PER_TOKEN);
 
 /** Bytes of what the call sends: system prompt, text, tool calls and results, tool definitions. */
-export function promptBytes(params: Params): number {
+function promptBytes(params: Params): number {
   let total = params.tools ? bytes(params.tools) : 0;
   for (const message of params.prompt) {
     if (typeof message.content === "string") {
