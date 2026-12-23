@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { test, expect, signUp, goReady } from "./fixtures";
+import { test, expect, signUp, goReady, reloadHydrated } from "./fixtures";
 import { chooseSelectOption } from "./helpers";
 
 test.describe.configure({ mode: "serial" });
@@ -186,7 +186,7 @@ test.describe("Contacts", () => {
     await expect(page.getByText("Contact saved successfully")).toBeVisible({
       timeout: 10000,
     });
-    await page.reload();
+    await reloadHydrated(page);
     await expect(page.locator('input[name="phone"]')).toHaveValue(
       "+30 210 1234567",
     );
