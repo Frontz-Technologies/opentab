@@ -9,7 +9,7 @@ export type BackupFileRow = {
   sha256: string | null;
 };
 
-export const BACKUP_ROLE = "opentab_backup";
+const BACKUP_ROLE = "opentab_backup";
 
 /**
  * The login the dump and the file list use, and the role they switch to.
