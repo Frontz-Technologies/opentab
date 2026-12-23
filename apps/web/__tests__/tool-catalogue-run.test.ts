@@ -9,11 +9,7 @@ import {
   activities,
   connectorSyncStates,
 } from "@opentab/db/schema";
-import {
-  agentQueries,
-  catalogueTools,
-  runCatalogueTool,
-} from "./helpers/tool-catalogue-db";
+import { catalogueTools, runCatalogueTool } from "./helpers/tool-catalogue-db";
 import { setSharedDb } from "./helpers/shared-db-mock";
 import { untrustedText } from "@/lib/security";
 import {
@@ -246,9 +242,9 @@ describe("tool catalogue", () => {
         }
       >;
       expect(Object.keys(sdk).sort()).toEqual(
-        agentQueries.map((t) => t.name).sort(),
+        catalogueTools.map((t) => t.name).sort(),
       );
-      for (const t of agentQueries) {
+      for (const t of catalogueTools) {
         const shown = JSON.stringify(
           await asSchema(sdk[t.name].inputSchema).jsonSchema,
         );
