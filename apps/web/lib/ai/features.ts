@@ -1,9 +1,9 @@
 export type AiFeature = "chat" | "extraction";
 
-// NEXT_PUBLIC_FEATURE_AI_CHAT gates both the client FAB and the server route,
-// so the two can never disagree.
+// FEATURE_AI_CHAT is a runtime setting. The layout reads it on the server and
+// passes it to the client FAB, so the button and the route use one reader.
 const ENV_FLAG: Record<AiFeature, string> = {
-  chat: "NEXT_PUBLIC_FEATURE_AI_CHAT",
+  chat: "FEATURE_AI_CHAT",
   extraction: "FEATURE_AI_EXTRACTION",
 };
 
@@ -22,6 +22,14 @@ export function getEnvAiApiKey(): string | undefined {
 // default provider".
 export function getEnvAiBaseUrl(): string | undefined {
   return process.env.AI_BASE_URL || undefined;
+}
+
+// Models the deployment key serves; empty when there is no deployment key.
+export function getDeploymentAiModels(): string[] {
+  if (!getEnvAiApiKey()) return [];
+  return (["chat", "extraction"] as const)
+    .map((f) => getFeatureModel(f))
+    .filter((m): m is string => !!m);
 }
 
 export function isFeatureEnabled(feature: AiFeature): boolean {

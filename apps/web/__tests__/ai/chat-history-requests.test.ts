@@ -82,7 +82,11 @@ async function runTwoTurns(baseUrl: string | undefined) {
   if (baseUrl) pinnedFetch.mockImplementation(fake);
   else vi.stubGlobal("fetch", fake);
 
-  const model = createAiProvider("key", "gpt-test", baseUrl);
+  const model = createAiProvider("key", "gpt-test", baseUrl, {
+    orgId: "o",
+    feature: "chat",
+    keySource: "org",
+  });
   const tools = {
     getTotal: tool({
       description: "Total",

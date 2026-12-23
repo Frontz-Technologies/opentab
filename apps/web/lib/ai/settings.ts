@@ -124,7 +124,13 @@ export async function isStoredBaseUrlRejected(
 
 const NOT_CONFIGURED = { ok: false, reason: "not_configured" } as const;
 
-export type AiSecret = { apiKey: string; model: string; baseUrl?: string };
+export type AiSecret = {
+  apiKey: string;
+  model: string;
+  baseUrl?: string;
+  /** An env key wins over the organisation's: that is the deployment's, and it is budgeted. */
+  keySource: "deployment" | "org";
+};
 
 export type AiSecretResult =
   | { ok: true; secret: AiSecret }
@@ -146,6 +152,7 @@ export async function getAiSettingsSecretResult(
   const envApiKey = getEnvAiApiKey();
   const envModel = getFeatureModel(feature);
 
+  const keySource = envApiKey ? "deployment" : "org";
   let apiKey: string | undefined = envApiKey;
   let dbRow: Awaited<ReturnType<typeof getAiSettingsRow>> | undefined =
     undefined;
@@ -174,8 +181,8 @@ export async function getAiSettingsSecretResult(
   return {
     ok: true,
     secret: endpoint.baseUrl
-      ? { apiKey, model, baseUrl: endpoint.baseUrl }
-      : { apiKey, model },
+      ? { apiKey, model, baseUrl: endpoint.baseUrl, keySource }
+      : { apiKey, model, keySource },
   };
 }
 
@@ -190,12 +197,14 @@ export type ModelCapabilities = {
 export async function getModelCapabilities(
   model: string,
   baseUrl?: string | null,
+  signal?: AbortSignal,
 ): Promise<ModelCapabilities> {
   if (baseUrl) return { text: true, image: true, file: false };
   const defaults: ModelCapabilities = { text: true, image: false, file: false };
   try {
     const res = await fetch("https://openrouter.ai/api/v1/models", {
       next: { revalidate: 3600 },
+      signal,
     });
     if (!res.ok) return defaults;
     const data = (await res.json()) as {
@@ -212,7 +221,9 @@ export async function getModelCapabilities(
       image: modalities.includes("image"),
       file: modalities.includes("file"),
     };
-  } catch {
+  } catch (err) {
+    // A caller's deadline is not "unknown model": let it end the call.
+    if (signal?.aborted) throw err;
     return defaults;
   }
 }

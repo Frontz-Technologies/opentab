@@ -153,6 +153,7 @@ import {
   extractReceiptData,
   type ExtractedExpenseData,
 } from "@/lib/expenses/ai-extraction";
+import { AiBudgetExceededError, AiConfigError } from "@/lib/ai-usage";
 import {
   isReceiptExtractionEnabled,
   getAiSettingsSecret,
@@ -496,6 +497,8 @@ export type UploadReceiptResult =
       fileInfo: UploadedFileInfo;
       extractedData: ReceiptExtractedData | null;
       supplierMatch: ReceiptSupplierMatch | null;
+      /** The read was skipped by the AI limit or config; the file is still stored. */
+      aiError?: "ai_budget_exceeded" | "ai_config";
     }
   | {
       // duplicateExpenseId feeds the 'Open existing expense' toast; the JOIN
@@ -523,6 +526,63 @@ async function readReceiptUpload(file: File): Promise<
   const check = checkReceiptFile(buffer);
   if (!check.ok) return { ok: false, error: check.code };
   return { ok: true, buffer, check };
+}
+
+type ExtractAttempt = {
+  raw: Awaited<ReturnType<typeof extractReceiptData>>;
+  aiError?: "ai_budget_exceeded" | "ai_config";
+};
+
+/** The file is already stored: a budget or config error keeps it so the user can attach it by hand. */
+async function extractKeepingFile(
+  orgId: string,
+  aiSecrets: NonNullable<Awaited<ReturnType<typeof getAiSettingsSecret>>>,
+  buffer: Buffer,
+  mimeType: string,
+  categories: { code: string; name: string }[],
+): Promise<ExtractAttempt> {
+  try {
+    const raw = await extractReceiptData(
+      buffer,
+      mimeType,
+      aiSecrets.apiKey,
+      aiSecrets.model,
+      categories.map((c) => ({ code: c.code, name: c.name })),
+      aiSecrets.baseUrl,
+      undefined,
+      { orgId, feature: "extraction", keySource: aiSecrets.keySource },
+    );
+    return { raw };
+  } catch (err) {
+    if (err instanceof AiBudgetExceededError) {
+      return { raw: null, aiError: "ai_budget_exceeded" };
+    }
+    if (err instanceof AiConfigError) {
+      log.error("ai extraction not configured", { orgId });
+      return { raw: null, aiError: "ai_config" };
+    }
+    throw err;
+  }
+}
+
+function toExtractedData(
+  raw: NonNullable<ExtractAttempt["raw"]>,
+  categories: { id: string; code: string }[],
+): ReceiptExtractedData {
+  const categoryId = raw.categoryCode
+    ? (categories.find((c) => c.code === raw.categoryCode)?.id ?? null)
+    : null;
+  return {
+    vendorName: raw.vendorName,
+    vendorVat: raw.vendorVat,
+    documentNumber: raw.documentNumber,
+    date: raw.date,
+    totalAmount: raw.totalAmount,
+    currency: raw.currency,
+    description: raw.description,
+    categoryId,
+    lineItems: raw.lineItems,
+  };
 }
 
 export async function uploadAndExtractReceipt(
@@ -602,6 +662,7 @@ export async function uploadAndExtractReceipt(
   // Try AI extraction if enabled
   let extractedData: ReceiptExtractedData | null = null;
   let supplierMatch: ReceiptSupplierMatch | null = null;
+  let aiError: "ai_budget_exceeded" | "ai_config" | undefined;
 
   const extractionEnabled = await isReceiptExtractionEnabled(session.org.id);
   if (extractionEnabled) {
@@ -629,53 +690,32 @@ export async function uploadAndExtractReceipt(
         );
 
       const extractTimer = log.time("ai-extraction");
-      const raw = await extractReceiptData(
+      const attempt = await extractKeepingFile(
+        session.org.id,
+        aiSecrets,
         buffer,
         mimeType,
-        aiSecrets.apiKey,
-        aiSecrets.model,
-        activeCategories.map((c) => ({ code: c.code, name: c.name })),
-        aiSecrets.baseUrl,
+        activeCategories,
       );
+      const raw = attempt.raw;
+      aiError = attempt.aiError;
       extractTimer(
         raw ? "ai extraction succeeded" : "ai extraction returned no data",
         {
           model: aiSecrets.model,
           hasResult: !!raw,
-          vendorName: raw?.vendorName ?? null,
-          totalAmount: raw?.totalAmount ?? null,
+          hasVendor: !!raw?.vendorName,
+          hasTotal: !!raw?.totalAmount,
         },
       );
 
-      if (raw) {
-        const categoryId = raw.categoryCode
-          ? (activeCategories.find((c) => c.code === raw.categoryCode)?.id ??
-            null)
-          : null;
-        extractedData = {
-          vendorName: raw.vendorName,
-          vendorVat: raw.vendorVat,
-          documentNumber: raw.documentNumber,
-          date: raw.date,
-          totalAmount: raw.totalAmount,
-          currency: raw.currency,
-          description: raw.description,
-          categoryId,
-          lineItems: raw.lineItems,
-        };
-      }
+      extractedData = raw ? toExtractedData(raw, activeCategories) : null;
 
       // Try supplier matching if we got a VAT number or name
-      if (raw?.vendorVat) {
+      if (raw?.vendorVat || raw?.vendorName) {
         supplierMatch = await matchSupplier(
           session.org.id,
-          raw.vendorVat,
-          raw.vendorName,
-        );
-      } else if (raw?.vendorName) {
-        supplierMatch = await matchSupplier(
-          session.org.id,
-          null,
+          raw.vendorVat || null,
           raw.vendorName,
         );
       }
@@ -701,7 +741,13 @@ export async function uploadAndExtractReceipt(
     hasSupplierMatch: !!supplierMatch,
   });
 
-  return { success: true, fileInfo, extractedData, supplierMatch };
+  return {
+    success: true,
+    fileInfo,
+    extractedData,
+    supplierMatch,
+    ...(aiError ? { aiError } : {}),
+  };
 }
 
 /**

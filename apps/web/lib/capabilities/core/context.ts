@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { eq } from "drizzle-orm";
 import { orgMemberships, organisations, users } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
@@ -7,6 +8,7 @@ import { currentTraceId } from "@/lib/logging";
 import { getPrincipalContext, type Principal } from "@/lib/permissions";
 import { todayInZone } from "@/lib/reports";
 import type { Surface } from "./define";
+import { CapabilityError } from "./errors";
 
 export type Actor =
   | { kind: "user" }
@@ -103,7 +105,8 @@ export function buildContext(input: BuildContextInput): ExecutionContext {
   };
 }
 
-async function webFacts(): Promise<BuildContextInput> {
+/** Read once per request: the session and the user's zone. */
+const webFacts = cache(async (): Promise<BuildContextInput> => {
   const facts = await getPrincipalContext();
   const [user] = await sharedDb
     .select({ timezone: users.timezone })
@@ -117,7 +120,7 @@ async function webFacts(): Promise<BuildContextInput> {
     traceId: currentTraceId() ?? null,
     db: sharedDb,
   };
-}
+});
 
 /** Context for the signed-in user. Throws `Unauthorized` with no session. */
 export async function contextForWeb(): Promise<ExecutionContext> {
@@ -135,6 +138,20 @@ export async function contextForAgent(opts: {
     channel: "agent",
     approvalMode: opts.approvalMode,
   });
+}
+
+/** The same agent context for one chat thread. Refuses any other channel. */
+export function forThread(
+  ctx: ExecutionContext,
+  threadId: string,
+): ExecutionContext {
+  if (ctx.channel !== "agent") {
+    throw new CapabilityError(
+      "forbidden",
+      "forThread needs an agent channel context",
+    );
+  }
+  return { ...ctx, actor: { kind: "agent", threadId } };
 }
 
 /**

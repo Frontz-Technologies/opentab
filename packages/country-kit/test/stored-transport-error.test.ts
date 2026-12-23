@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { storedErrorText, storedErrorsText, storedTransportCode } from "../src";
+import {
+  storedErrorText,
+  storedErrorsText,
+  storedTransportCode,
+  VAT_EXEMPTION_REQUIRED_MESSAGE,
+} from "../src";
 
 const t = (key: string) => `translated:${key}`;
 
@@ -22,6 +27,13 @@ describe("stored transport error", () => {
     expect(storedErrorText("transport:other", t)).toBe("transport:other");
     expect(storedErrorText("HTTP 500: myDATA API error", t)).toBe(
       "HTTP 500: myDATA API error",
+    );
+  });
+
+  it("translates the 0% line without a reason message", () => {
+    expect(VAT_EXEMPTION_REQUIRED_MESSAGE).toBe("vat:exemption_required");
+    expect(storedErrorText(VAT_EXEMPTION_REQUIRED_MESSAGE, t)).toBe(
+      "translated:vatExemptionRequired",
     );
   });
 });

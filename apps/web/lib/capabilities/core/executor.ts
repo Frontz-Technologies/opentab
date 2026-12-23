@@ -158,6 +158,7 @@ async function runQuery(
       throw new Error(`${def.name} is a query and cannot use afterCommit`);
     },
   };
+  const started = Date.now();
   try {
     const checked = def.output.safeParse(await def.handler(hctx, input));
     if (!checked.success) throw invalidOutput(def);
@@ -172,6 +173,13 @@ async function runQuery(
           { def, ctx },
         );
       }
+      log.info("capability succeeded", {
+        capability: def.name,
+        orgId: ctx.principal.orgId,
+        channel: ctx.channel,
+        durationMs: Date.now() - started,
+        bytes,
+      });
     }
     return { ok: true, data: checked.data };
   } catch (e) {
@@ -296,6 +304,18 @@ async function runHooks(
   return undefined;
 }
 
+/** `ctx.db` of a capability with `db: "none"`: any use is a bug. */
+const NO_DB = new Proxy(
+  {},
+  {
+    get(_target, prop) {
+      throw new Error(
+        `a capability with db "none" used the database: ${String(prop)}`,
+      );
+    },
+  },
+) as Db;
+
 let savepointCounter = 0;
 
 /** The SQLSTATE of a database error (wrapped by drizzle or bare), if any. */
@@ -359,6 +379,32 @@ function inTenantScope(
   pending: Pending,
 ): Promise<CapabilityResult<unknown>> {
   const open = currentTenant();
+  if (def.db === "none") {
+    // An outside call must never run inside a transaction, also not a caller's.
+    if (open) {
+      return Promise.resolve(
+        fail(
+          {
+            code: "internal",
+            message: `${def.name} could not be completed.`,
+          },
+          { def, ctx },
+          { reason: "outside_call_in_scope" },
+        ),
+      );
+    }
+    // The guard scope makes the shared `@/lib/db` throw too, not only ctx.db.
+    return commandScope.run({ capability: def.name }, () =>
+      runScoped(
+        registry,
+        def,
+        rawInput,
+        { ...ctx, db: NO_DB },
+        dryRun,
+        pending,
+      ),
+    );
+  }
   if (open) {
     if (open.orgId !== ctx.principal.orgId) {
       throw new Error("capability called for another organisation");

@@ -52,10 +52,21 @@ describe("base URL reaches the provider", () => {
       "m",
       [],
       BASE_URL,
+      undefined,
+      { orgId: "o", feature: "extraction", keySource: "org" },
     );
 
-    expect(mocks.getModelCapabilities).toHaveBeenCalledWith("m", BASE_URL);
-    expect(mocks.createAiProvider).toHaveBeenCalledWith("k", "m", BASE_URL);
+    expect(mocks.getModelCapabilities).toHaveBeenCalledWith(
+      "m",
+      BASE_URL,
+      expect.any(AbortSignal),
+    );
+    expect(mocks.createAiProvider).toHaveBeenCalledWith(
+      "k",
+      "m",
+      BASE_URL,
+      expect.objectContaining({ keySource: "org" }),
+    );
   });
 
   it("import column matching", async () => {
@@ -66,22 +77,46 @@ describe("base URL reaches the provider", () => {
       apiKey: "k",
       baseUrl: BASE_URL,
       model: "m",
+      usage: { orgId: "o", feature: "import_match", keySource: "org" as const },
       entityKey: "invoices",
       fields: [{ name: "total", required: true }],
       unmappedHeaders: ["#"],
       samplesByHeader: { "#": ["1"] },
     });
 
-    expect(mocks.createAiProvider).toHaveBeenCalledWith("k", "m", BASE_URL);
+    expect(mocks.createAiProvider).toHaveBeenCalledWith(
+      "k",
+      "m",
+      BASE_URL,
+      expect.objectContaining({ keySource: "org" }),
+    );
   });
 
   it("stays on the default endpoint when no base URL is set", async () => {
     mocks.generateObject.mockResolvedValue({ object: { vendorName: "A" } });
 
     const { extractReceiptData } = await import("@/lib/expenses/ai-extraction");
-    await extractReceiptData(Buffer.from("x"), "image/png", "k", "m");
+    await extractReceiptData(
+      Buffer.from("x"),
+      "image/png",
+      "k",
+      "m",
+      [],
+      undefined,
+      undefined,
+      { orgId: "o", feature: "extraction", keySource: "org" },
+    );
 
-    expect(mocks.getModelCapabilities).toHaveBeenCalledWith("m", undefined);
-    expect(mocks.createAiProvider).toHaveBeenCalledWith("k", "m", undefined);
+    expect(mocks.getModelCapabilities).toHaveBeenCalledWith(
+      "m",
+      undefined,
+      expect.any(AbortSignal),
+    );
+    expect(mocks.createAiProvider).toHaveBeenCalledWith(
+      "k",
+      "m",
+      undefined,
+      expect.objectContaining({ keySource: "org" }),
+    );
   });
 });

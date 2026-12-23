@@ -86,8 +86,8 @@ export default async function RootLayout({
   let pref: ThemePreference = cookiePref ?? "dark";
   try {
     const userPref = await getUserPreferences();
-    if (userPref?.theme) {
-      pref = userPref.theme as ThemePreference;
+    if (userPref.ok && userPref.data?.theme) {
+      pref = userPref.data.theme as ThemePreference;
     }
   } catch {
     // unauthenticated or DB unavailable — cookie fallback stands

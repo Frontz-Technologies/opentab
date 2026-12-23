@@ -8,14 +8,18 @@ import {
 } from "ai";
 import { getAiSettingsSecret, isAiChatEnabled } from "@/lib/ai/settings";
 import { dropUnknownToolParts, isFeatureEnabled } from "@/lib/ai";
-import { AI_STREAM_FAILURE_TEXT } from "@/lib/ai-shared";
+import {
+  AI_BUDGET_EXCEEDED_TEXT,
+  AI_CONFIG_TEXT,
+  AI_STREAM_FAILURE_TEXT,
+} from "@/lib/ai-shared";
+import { AiBudgetExceededError, AiConfigError } from "@/lib/ai-usage";
 import { chatProviderOptions, createChatModel } from "@/lib/ai/provider";
 import { chatRateLimit, type RateLimitResult } from "@/lib/rate-limit";
 import { getSystemPrompt } from "@/lib/ai/system-prompt";
 import { createTools } from "@/lib/ai/tools";
 import { describeError, prepareTurn, saveOnEnd } from "@/lib/ai-threads";
-import { getToolContext } from "@/lib/tool-catalogue";
-import { todayInZone } from "@/lib/reports";
+import { contextForAgent, forThread, todayFor } from "@/lib/capabilities";
 import { getSession } from "@/lib/session";
 import { createLogger } from "@/lib/logging";
 
@@ -44,6 +48,11 @@ async function readBody(req: Request): Promise<unknown> {
   } catch {
     return null;
   }
+}
+
+function bodyThreadId(body: unknown): string | null {
+  const id = (body as { id?: unknown } | null)?.id;
+  return typeof id === "string" ? id : null;
 }
 
 function rateLimitRefusal(
@@ -96,18 +105,22 @@ export async function POST(req: Request): Promise<Response> {
 
   // Set up before the turn is saved: a failure here must leave the thread
   // as it was, so the user's retry (or approval) still works.
-  const toolContext = await getToolContext(session);
-  const today = todayInZone(toolContext.now(), toolContext.org.timeZone);
+  const toolContext = await contextForAgent({ threadId: null });
+  const today = todayFor(toolContext);
+  const body = await readBody(req);
+  // The id only reaches an ai_usage row if the turn below accepts it.
+  const threadId = bodyThreadId(body);
   const model = await createChatModel(
     settings.apiKey,
     settings.model,
     settings.baseUrl,
+    { orgId, feature: "chat", keySource: settings.keySource, threadId },
   );
   const system = await getSystemPrompt(session, today);
 
   let turn: Awaited<ReturnType<typeof prepareTurn>>;
   try {
-    turn = await prepareTurn(orgId, session.user.id, await readBody(req));
+    turn = await prepareTurn(orgId, session.user.id, body);
   } catch (error) {
     // The message of a database error can quote the conversation.
     log.error("AI chat turn could not be prepared", {
@@ -121,7 +134,7 @@ export async function POST(req: Request): Promise<Response> {
     return new Response(turn.message, { status: turn.status });
   }
 
-  const tools = createTools(toolContext, {
+  const tools = createTools(forThread(toolContext, turn.threadId), {
     role: session.role,
   });
   // Saved threads can hold results of tools this version no longer offers.
@@ -184,6 +197,10 @@ export async function POST(req: Request): Promise<Response> {
         orgId,
         error: describeError(error),
       });
+      if (error instanceof AiBudgetExceededError) {
+        return AI_BUDGET_EXCEEDED_TEXT;
+      }
+      if (error instanceof AiConfigError) return AI_CONFIG_TEXT;
       return AI_STREAM_FAILURE_TEXT;
     },
   });

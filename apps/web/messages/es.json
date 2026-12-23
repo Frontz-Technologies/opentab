@@ -32,9 +32,12 @@
       "unavailable": "No está disponible en este momento.",
       "externalFailed": "Un servicio externo no respondió. Inténtelo de nuevo en breve.",
       "generic": "Algo ha ido mal. Inténtelo de nuevo.",
+      "contactNameRequired": "Introduzca un nombre de empresa, un nombre de pila o un apellido.",
       "numberInvalid": "Introduzca un número.",
       "numberNotWhole": "Introduzca un número entero.",
-      "numberOutOfRange": "Introduzca un número dentro del rango permitido."
+      "numberOutOfRange": "Introduzca un número dentro del rango permitido.",
+      "nameRequired": "Introduzca su nombre.",
+      "noCompanyFields": "Introduzca al menos un dato de la empresa para cambiar."
     }
   },
   "nav": {
@@ -71,6 +74,8 @@
     "inputPlaceholder": "Consulte sobre ingresos, IVA o facturas vencidas...",
     "stop": "Detener",
     "streamError": "El asistente no pudo completar esta respuesta. Inténtelo de nuevo.",
+    "budgetExceeded": "El presupuesto de IA de su organización para este mes se ha agotado. Inténtelo de nuevo el próximo mes o solicite ayuda a su administrador.",
+    "configError": "La IA no está configurada para el modelo que eligió su organización. Pida a su administrador que revise la configuración de IA.",
     "requestFailed": "El asistente no está disponible en este momento. Inténtelo más tarde.",
     "rateLimited": "Demasiadas solicitudes. Espere un momento e inténtelo de nuevo.",
     "threads": {
@@ -734,6 +739,8 @@
     },
     "testError": {
       "unreachable": "No se pudo contactar con el punto de acceso. Compruebe la URL base y que el servidor esté en marcha.",
+      "budget_exceeded": "El presupuesto mensual de IA se ha agotado, por lo que no fue posible realizar la prueba de conexión.",
+      "ai_config": "El modelo elegido no tiene precio configurado, por lo que no fue posible realizar la prueba de conexión. Pida a su administrador que revise la configuración de IA.",
       "auth_failed": "El punto de acceso rechazó la clave API.",
       "bad_response": "El punto de acceso respondió, pero no con una respuesta válida. Compruebe el identificador del modelo y que sea compatible con OpenAI.",
       "blocked_address": "La dirección del punto de acceso no está permitida (privada o interna).",
@@ -1075,6 +1082,7 @@
     "transportTooLarge": "La respuesta de la autoridad tributaria era demasiado grande para leerla.",
     "transportRedirect": "La dirección de la autoridad tributaria respondió con una redirección, que no se sigue.",
     "transportSetup": "La dirección de la autoridad tributaria no está bien configurada. Revise los ajustes del servidor.",
+    "vatExemptionRequired": "Este documento tiene una línea con IVA del 0% sin motivo de exención, por lo que no se envió nada a la autoridad fiscal. El envío de líneas al 0% aún no está admitido.",
     "directSubmissionOff": "El envío directo a la administración tributaria está desactivado en esta instalación.",
     "sendCheckFailed": "No se pudo comprobar con la administración tributaria si esta factura ya se envió, así que no se envió nada. Inténtalo de nuevo más tarde.",
     "sendInProgress": "Esta factura aún se está enviando. Espera un momento y revisa su estado.",
@@ -1492,6 +1500,8 @@
     "createLikeThis": "Crear similar",
     "deleteConfirm": "¿Está seguro de que desea eliminar este gasto?",
     "itemRequired": "Se requiere al menos una partida",
+    "ai_budget_exceeded": "El presupuesto de IA de su organización para este mes se ha agotado. Inténtelo de nuevo el próximo mes o solicite ayuda a su administrador.",
+    "ai_config": "La IA no está configurada para el modelo que eligió su organización. Pida a su administrador que revise la configuración de IA.",
     "categoryRequired": "La categoría es obligatoria",
     "attachmentInvalid": "Este adjunto no es válido. Sube el recibo de nuevo.",
     "saveSupplierPrompt": "¿Guardar este proveedor como contacto?",
@@ -1869,6 +1879,8 @@
     "errorDocumentTaxTooHigh": "{number}: no se importó porque el impuesto de sus líneas suma más de {max}",
     "errorDocumentRefused": "{number}: no se importó porque la fila {row} tiene un error",
     "errorInvalidAiInput": "La solicitud de sugerencias de columnas no era válida.",
+    "aiBudgetExceeded": "El presupuesto de IA de su organización para este mes se ha agotado. Inténtelo de nuevo el próximo mes o solicite ayuda a su administrador.",
+    "aiConfig": "La IA no está configurada para el modelo que eligió su organización. Pida a su administrador que revise la configuración de IA.",
     "errorMixedCurrencies": "{number}: no se importó porque las filas {rows} usan monedas distintas",
     "errorNoRate": "no hay tipo de cambio de {currency} a {base} para {date}",
     "errorRowRefused": "la base de datos rechazó esta fila y no se importó",

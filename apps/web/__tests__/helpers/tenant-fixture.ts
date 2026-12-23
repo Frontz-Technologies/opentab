@@ -68,6 +68,9 @@ export async function seedOrg(
   );
   await db.execute(sql`insert into ai_settings (org_id) values (${orgId})`);
   await db.execute(
+    sql`insert into ai_usage (org_id, feature, provider, model, key_source, status) values (${orgId}, 'chat', 'test', 'm1', 'org', 'ok')`,
+  );
+  await db.execute(
     sql`insert into connector_sync_state (org_id, connector) values (${orgId}, 'test')`,
   );
   await db.execute(

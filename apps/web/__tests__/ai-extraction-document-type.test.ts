@@ -31,12 +31,24 @@ describe("document number and type", () => {
     ).toBeNull();
   });
 
-  it("accepts both fields in the schema and does not require them", () => {
+  it("accepts both fields in the schema", () => {
     const schema = buildExtractionSchema([]);
-    expect(schema.safeParse({}).success).toBe(true);
+    const base = {
+      vendorName: null,
+      vendorVat: null,
+      date: null,
+      totalAmount: null,
+      currency: null,
+      description: null,
+      categoryCode: null,
+      lineItems: [],
+    };
     expect(
-      schema.safeParse({ documentNumber: "7", documentType: "invoice" })
-        .success,
+      schema.safeParse({
+        ...base,
+        documentNumber: "7",
+        documentType: "invoice",
+      }).success,
     ).toBe(true);
   });
 

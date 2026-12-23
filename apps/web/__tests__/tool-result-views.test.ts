@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { expenseCategories, organisations } from "@opentab/db/schema";
 import { seedExpense } from "./helpers/documents-fixtures";
 import { seedMailboxSync } from "./helpers/mailbox-sync";
-import { catalogueTools, runCatalogueTool } from "@/lib/tool-catalogue";
+import { catalogueTools, runCatalogueTool } from "./helpers/tool-catalogue-db";
 import { TOOL_CARDS } from "@/components/ai/tool-results";
 import {
   setupToolDb,

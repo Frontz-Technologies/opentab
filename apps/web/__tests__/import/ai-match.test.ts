@@ -31,6 +31,7 @@ vi.mock("@/lib/ai/provider", () => ({
   createAiProvider: vi.fn(() => ({ id: "mock-language-model" })),
 }));
 
+import { AiBudgetExceededError, AiConfigError } from "@/lib/ai-usage";
 import {
   getAiColumnMatches,
   buildSamplesByHeader,
@@ -43,7 +44,14 @@ const INVOICES_FIELDS = [
   { name: "issueDate", required: false },
 ];
 
+const USAGE = {
+  orgId: "o",
+  feature: "import_match",
+  keySource: "org",
+} as const;
+
 const FIXED_INPUT = {
+  usage: USAGE,
   apiKey: "sk-test",
   model: "openai/gpt-4o",
   entityKey: "invoices",
@@ -317,4 +325,14 @@ describe("buildSamplesByHeader", () => {
       Sparse: ["Y"],
     });
   });
+});
+
+describe("getAiColumnMatches with an AI limit", () => {
+  it.each([new AiBudgetExceededError(), new AiConfigError()])(
+    "rethrows %s instead of returning no suggestions",
+    async (error) => {
+      generateObjectMock.mockRejectedValueOnce(error);
+      await expect(getAiColumnMatches(FIXED_INPUT)).rejects.toBe(error);
+    },
+  );
 });
