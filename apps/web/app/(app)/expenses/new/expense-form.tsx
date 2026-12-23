@@ -159,6 +159,27 @@ const formContent = (s: Parameters<typeof formIdentity>[0]) =>
     })) as LineItem[],
   });
 
+/**
+ * Whether a form is still the one the user chose to save as a new expense: the
+ * same, or the same with lines whose rate was blank then and is filled now.
+ * Only with prices that include VAT, where a rate does not change the total;
+ * before VAT the total is known only with the rate, so it is checked again.
+ */
+const isChosenForm = (
+  chosen: Parameters<typeof formIdentity>[0],
+  now: Parameters<typeof formIdentity>[0],
+) => {
+  const blanked =
+    chosen.usesInclusiveTax && now.items.length === chosen.items.length
+      ? now.items.map((item, i) =>
+          chosen.items[i].taxRate.trim() === ""
+            ? { ...item, taxRate: "" }
+            : item,
+        )
+      : now.items;
+  return formContent(chosen) === formContent({ ...now, items: blanked });
+};
+
 interface ExpenseFormProps {
   contacts: Contact[];
   groups: ExpenseGroup[];
@@ -234,8 +255,11 @@ export function ExpenseForm({
   // Why "Add my file to it" was refused, shown in the panel.
   const [addError, setAddError] = useState<string | null>(null);
   // The form for which the user said "use it as a new expense": a Save of it
-  // is not checked again. Any edit of the identity fields changes the form.
-  const [separateFor, setSeparateFor] = useState<string | null>(null);
+  // is not checked again. Any edit of the form drops it, except filling a rate that was blank then
+  // (see isChosenForm).
+  const [separateFor, setSeparateFor] = useState<
+    Parameters<typeof formIdentity>[0] | null
+  >(null);
   const [uploadedFile, setUploadedFile] = useState<UploadedFileInfo | null>(
     null,
   );
@@ -532,7 +556,7 @@ export function ExpenseForm({
         refusedDismissed: !!prev?.refusedDismissed,
       }));
     }
-    return formIdentity(accepted.nextState);
+    return accepted.nextState;
   }
 
   /** Fills the form from the receipt and asks, unless the user chose "always". */
@@ -927,7 +951,21 @@ export function ExpenseForm({
     }
     lostSend.current = null;
     formData.set("attemptId", sendId);
-    if (separate || separateFor === identity) formData.set("separate", "1");
+    if (
+      separate ||
+      (separateFor &&
+        isChosenForm(separateFor, {
+          contactId,
+          supplierName,
+          supplierVat,
+          supplierInvoiceNumber,
+          expenseDate,
+          currencyCode,
+          usesInclusiveTax,
+          items,
+        }))
+    )
+      formData.set("separate", "1");
 
     startTransition(async () => {
       try {
