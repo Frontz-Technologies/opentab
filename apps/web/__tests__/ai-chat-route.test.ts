@@ -443,6 +443,7 @@ describe("POST /api/ai/chat", () => {
       "sk-test",
       "m",
       "https://llm.example.com/v1",
+      expect.objectContaining({ feature: "chat" }),
     );
   });
 

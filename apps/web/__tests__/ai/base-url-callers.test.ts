@@ -55,7 +55,12 @@ describe("base URL reaches the provider", () => {
     );
 
     expect(mocks.getModelCapabilities).toHaveBeenCalledWith("m", BASE_URL);
-    expect(mocks.createAiProvider).toHaveBeenCalledWith("k", "m", BASE_URL);
+    expect(mocks.createAiProvider).toHaveBeenCalledWith(
+      "k",
+      "m",
+      BASE_URL,
+      undefined,
+    );
   });
 
   it("import column matching", async () => {
@@ -72,7 +77,12 @@ describe("base URL reaches the provider", () => {
       samplesByHeader: { "#": ["1"] },
     });
 
-    expect(mocks.createAiProvider).toHaveBeenCalledWith("k", "m", BASE_URL);
+    expect(mocks.createAiProvider).toHaveBeenCalledWith(
+      "k",
+      "m",
+      BASE_URL,
+      undefined,
+    );
   });
 
   it("stays on the default endpoint when no base URL is set", async () => {
@@ -82,6 +92,11 @@ describe("base URL reaches the provider", () => {
     await extractReceiptData(Buffer.from("x"), "image/png", "k", "m");
 
     expect(mocks.getModelCapabilities).toHaveBeenCalledWith("m", undefined);
-    expect(mocks.createAiProvider).toHaveBeenCalledWith("k", "m", undefined);
+    expect(mocks.createAiProvider).toHaveBeenCalledWith(
+      "k",
+      "m",
+      undefined,
+      undefined,
+    );
   });
 });

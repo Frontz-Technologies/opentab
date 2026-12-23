@@ -201,9 +201,14 @@ describe("process-source-record", () => {
       "m",
       [],
     ]);
-    // The 7th argument is the last check before the file leaves.
-    expect(ai.extract.mock.calls[0]).toHaveLength(7);
+    // The 7th argument is the last check before the file leaves; the 8th
+    // says whose usage the call counts toward.
+    expect(ai.extract.mock.calls[0]).toHaveLength(8);
     expect(typeof ai.extract.mock.calls[0][6]).toBe("function");
+    expect(ai.extract.mock.calls[0][7]).toEqual({
+      orgId: orgA,
+      feature: "extraction",
+    });
   });
 
   it("never turns an imported file back: a read that started before Import anyway ends after it", async () => {

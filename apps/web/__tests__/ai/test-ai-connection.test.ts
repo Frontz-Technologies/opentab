@@ -114,6 +114,7 @@ describe("testAiConnection", () => {
       "decrypted-db-key",
       "m-extract",
       "https://llm.example.com/v1",
+      expect.objectContaining({ feature: "connection_test" }),
     );
   });
 
