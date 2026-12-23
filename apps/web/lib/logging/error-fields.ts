@@ -32,10 +32,29 @@ export function cutFailedQuery(text: string): string {
   return text.includes(FAILED_QUERY) ? "Failed query" : text;
 }
 
+// One V8 frame: "    at fn (path:line:col)", "    at path:line:col", or a
+// native or anonymous one. Nothing else counts as a frame.
+const FRAME =
+  /^ {4}at (?:[^\n]+ \()?(?:[^\n()]+:\d+:\d+|<anonymous>|native)\)?$/;
+
 /**
- * The error to throw out of a job: a failed query without its text, since the
- * queue keeps the message and the stack in Redis. Name, SQLSTATE and
- * constraint stay, the stack keeps its frames. Other errors pass unchanged.
+ * The frames of the stack, taken after the end of the message. The message may
+ * hold lines that look like frames, so they are cut by position. A stack that
+ * does not hold the message (it was changed after the error was made) gives none.
+ */
+function framesAfterMessage(err: Error): string[] {
+  const stack = err.stack ?? "";
+  const at = err.message ? stack.indexOf(err.message) : -1;
+  if (at < 0) return [];
+  return stack
+    .slice(at + err.message.length)
+    .split("\n")
+    .filter((line) => FRAME.test(line));
+}
+
+/**
+ * The error to throw out of a job, for a database error: its short form, with
+ * name, SQLSTATE and constraint, and the frames of the stack. Other errors pass unchanged.
  */
 export function withoutQueryText(err: unknown): unknown {
   if (!(err instanceof Error)) return err;
@@ -47,9 +66,7 @@ export function withoutQueryText(err: unknown): unknown {
   }
   const safe = new Error(`Failed query (${describeError(err)})`);
   safe.name = err.name;
-  const frames = (err.stack ?? "")
-    .split("\n")
-    .filter((line) => /^\s+at /.test(line));
+  const frames = framesAfterMessage(err);
   safe.stack = [`${safe.name}: ${safe.message}`, ...frames].join("\n");
   const from = (key: "code" | "constraint") =>
     (err as unknown as Record<string, unknown>)[key] ??

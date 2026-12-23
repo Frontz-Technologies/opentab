@@ -31,7 +31,7 @@ import {
 import { runAllSteps } from "@/lib/jobs/run-steps";
 import { defineOrgJob, defineSystemJob } from "@/lib/jobs/define-job";
 import { orgPayloadSchema } from "@/lib/jobs/define-job";
-import { createLogger } from "@/lib/logging";
+import { createLogger, withoutQueryText } from "@/lib/logging";
 
 // A name nobody else would write: it must not reach any output.
 const NAME = "Zephyrine Quokka Holdings";
@@ -178,5 +178,39 @@ describe("the error a job throws", () => {
     await expect(
       handler({ id: "1", data: { orgId: ORG } } as unknown as Job),
     ).rejects.toBe(own);
+  });
+});
+
+describe("the frames of a job error", () => {
+  const cut = (err: Error) => withoutQueryText(err) as Error;
+
+  it("drops lines of the message that look like frames", () => {
+    for (const line of [
+      `\n    at ${NAME}`,
+      `\n    at ${NAME} (file.ts:1:2)`,
+      `\n    at file.ts:1:2`,
+    ]) {
+      const err = new Error(`Failed query: insert ${line}`);
+      const stack = cut(err).stack!;
+      expect(stack).not.toContain(NAME);
+      expect(stack).toContain("    at ");
+    }
+  });
+
+  it("loses its frames when the message was changed after the error was made", () => {
+    const err = new Error("Failed query: insert");
+    err.stack = String(err.stack);
+    err.message = `Failed query: insert ${NAME}\n    at x (a.ts:1:2)`;
+    const safe = cut(err);
+    expect(JSON.stringify([safe.message, safe.stack])).not.toContain(NAME);
+    expect(safe.stack).not.toContain("    at ");
+  });
+
+  it("keeps only lines that are frames", () => {
+    const err = new Error("Failed query: insert");
+    err.stack = `${err.name}: ${err.message}\n    at f (a.ts:1:2)\n    at ${NAME}\nnote ${NAME}`;
+    const stack = cut(err).stack!;
+    expect(stack).toContain("a.ts:1:2");
+    expect(stack).not.toContain(NAME);
   });
 });
