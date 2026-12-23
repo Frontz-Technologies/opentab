@@ -1,6 +1,7 @@
 import { revalidatePath } from "next/cache";
 import { defineTool } from "./define-tool";
 import { z } from "zod";
+import { draftInvoiceLines } from "./draft-lines";
 import { createDraftInvoice } from "@/lib/invoicing/draft-invoices";
 
 const createDraftInvoiceParameters = z.object({
@@ -15,17 +16,7 @@ const createDraftInvoiceParameters = z.object({
   notes: z.string().optional(),
   terms: z.string().optional(),
   internalNotes: z.string().optional(),
-  items: z.array(
-    z.object({
-      name: z.string().min(1).max(255),
-      description: z.string().optional(),
-      quantity: z.number().positive(),
-      unitPrice: z.number().nonnegative(),
-      unit: z.string().optional(),
-      taxCategory: z.string().optional(),
-      taxRate: z.number().nonnegative(),
-    }),
-  ),
+  items: draftInvoiceLines,
 });
 
 function normalizeArgs(args: z.infer<typeof createDraftInvoiceParameters>) {
@@ -42,11 +33,11 @@ function normalizeArgs(args: z.infer<typeof createDraftInvoiceParameters>) {
       sortOrder: index,
       name: item.name,
       description: item.description ?? "",
-      quantity: String(item.quantity),
-      unitPrice: String(item.unitPrice),
+      quantity: item.quantity,
+      unitPrice: item.unitPrice,
       unit: item.unit ?? "",
       taxCategory: item.taxCategory ?? "standard",
-      taxRate: String(item.taxRate),
+      taxRate: item.taxRate,
     })),
   };
 }

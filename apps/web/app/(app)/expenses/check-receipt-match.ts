@@ -55,8 +55,15 @@ export async function runCheckReceiptMatch(
   const f = parsed.data;
   const { org } = session;
   // A form with no lines has no total yet; one with bad lines is not a form.
+  // The draft check refuses an empty rate, so a line the document gave none
+  // for is counted at 0 here, and `unrated` below keeps its VAT unknown.
   const drafted = f.items.length
-    ? draftTotalsOf(f.items, f.usesInclusiveTax)
+    ? draftTotalsOf(
+        f.items.map((i) =>
+          hasNoRate(i) ? { ...(i as object), taxRate: "0" } : i,
+        ),
+        f.usesInclusiveTax,
+      )
     : { total: null, taxAmount: null };
   if (!drafted) return { success: false, error: "invalid" };
   // A line whose rate the document did not show would count as 0% here: its VAT

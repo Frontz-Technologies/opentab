@@ -89,7 +89,13 @@ const form = {
     "vat",
   ] as ReceiptForm["receiptFields"],
   items: [
-    { name: "Item", quantity: "1", unitPrice: "100.00", taxRate: "24.00" },
+    {
+      sortOrder: 0,
+      name: "Item",
+      quantity: "1",
+      unitPrice: "100.00",
+      taxRate: "24.00",
+    },
   ],
 };
 type Form = typeof form;

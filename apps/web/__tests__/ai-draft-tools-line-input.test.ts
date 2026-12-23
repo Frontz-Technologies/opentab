@@ -1,0 +1,181 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { generateText } from "ai";
+import { MockLanguageModelV4 } from "ai/test";
+import { buildToolContext } from "./helpers/tool-catalogue-db";
+
+// A wrong line in a draft tool call stops at the tool's input check, before the
+// approval step, with an error that names the line and the field.
+
+const { createDraftInvoiceMock, createDraftExpenseMock } = vi.hoisted(() => ({
+  createDraftInvoiceMock: vi.fn(),
+  createDraftExpenseMock: vi.fn(),
+}));
+
+vi.mock("@/lib/reports/queries", () => ({}));
+vi.mock("@/lib/invoicing/draft-invoices", () => ({
+  createDraftInvoice: createDraftInvoiceMock,
+}));
+vi.mock("@/lib/expenses/draft-expenses", () => ({
+  createDraftExpense: createDraftExpenseMock,
+}));
+
+const ctx = buildToolContext({
+  userId: "user-1",
+  locale: "en",
+  orgId: "org-1",
+  countryCode: "GR",
+  baseCurrency: "EUR",
+  role: "owner",
+});
+
+const CONTACT = "11111111-1111-4111-8111-111111111111";
+const good = { name: "Paper", quantity: 2, unitPrice: 10, taxRate: 24 };
+const invoice = (items: unknown[]) => ({
+  contactId: CONTACT,
+  issueDate: "2026-04-13",
+  items,
+});
+const expense = (items: unknown[]) => ({ expenseDate: "2026-04-13", items });
+
+async function tools() {
+  const { createTools } = await import("@/lib/ai/tools");
+  return createTools(ctx, { role: "owner" }) as unknown as Record<
+    "createDraftInvoice" | "createDraftExpense",
+    {
+      inputSchema: {
+        jsonSchema: unknown;
+        validate: (v: unknown) => Promise<{
+          success: boolean;
+          error?: Error;
+          value?: unknown;
+        }>;
+      };
+    }
+  >;
+}
+
+/** What the model is told after it calls `name` with `input`. */
+async function modelSees(name: string, input: unknown) {
+  const model = new MockLanguageModelV4({
+    doGenerate: async () =>
+      ({
+        content: [
+          {
+            type: "tool-call",
+            toolCallId: "call-1",
+            toolName: name,
+            input: JSON.stringify(input),
+          },
+        ],
+        finishReason: { unified: "tool-calls", raw: undefined },
+        usage: {
+          inputTokens: { total: 1, noCache: 1 },
+          outputTokens: { total: 1, text: 1 },
+        },
+        warnings: [],
+      }) as never,
+  });
+  const { createTools } = await import("@/lib/ai/tools");
+  const result = await generateText({
+    model,
+    prompt: "go",
+    tools: createTools(ctx, { role: "owner" }),
+    toolApproval: {
+      createDraftExpense: "user-approval",
+      createDraftInvoice: "user-approval",
+    },
+  } as never);
+  return result.content as Array<{
+    type: string;
+    error?: unknown;
+    toolName?: string;
+  }>;
+}
+
+const text = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+beforeEach(() => vi.resetAllMocks());
+
+describe.each([
+  ["createDraftInvoice", invoice],
+  ["createDraftExpense", expense],
+] as const)("%s input check", (name, build) => {
+  it.each([
+    ["taxRate", { ...good, taxRate: undefined }, "taxRate"],
+    ["taxRate", { ...good, taxRate: null }, "taxRate"],
+    ["taxRate", { ...good, taxRate: "" }, "taxRate"],
+    ["unitPrice", { ...good, unitPrice: undefined }, "unitPrice"],
+    ["unitPrice", { ...good, unitPrice: 0.9975 }, "unitPrice"],
+    ["quantity", { ...good, quantity: undefined }, "quantity"],
+    ["quantity", { ...good, quantity: 0.00001 }, "quantity"],
+    ["quantity", { ...good, quantity: "" }, "quantity"],
+    ["name", { ...good, name: " " }, "name"],
+  ])("names line 2 and the %s for %j", async (_f, bad, field) => {
+    const t = await tools();
+    const result = await t[name].inputSchema.validate(build([good, bad]));
+    expect(result.success).toBe(false);
+    const message = text(result.error);
+    expect(message).toContain("Line 2");
+    expect(message).toContain(field);
+    expect(message).not.toContain("Line 1");
+    expect(message).toMatch(/ask the user/i);
+  });
+
+  it("names every wrong field of every wrong line", async () => {
+    const t = await tools();
+    const result = await t[name].inputSchema.validate(
+      build([
+        { ...good, unitPrice: null },
+        good,
+        { ...good, taxRate: undefined, quantity: "x" },
+      ]),
+    );
+    const message = text(result.error);
+    expect(message).toMatch(/Line 1[^\n]*unitPrice/);
+    expect(message).toMatch(/Line 3[^\n]*quantity/);
+    expect(message).toMatch(/Line 3[^\n]*taxRate/);
+  });
+
+  it("reads zero as zero and hands on decimal text", async () => {
+    const t = await tools();
+    const result = await t[name].inputSchema.validate(
+      build([{ ...good, taxRate: 0, unitPrice: "0", quantity: 1.5 }]),
+    );
+    expect(result.success).toBe(true);
+    const item = (result.value as { items: Array<Record<string, unknown>> })
+      .items[0];
+    expect(item).toMatchObject({
+      taxRate: "0",
+      unitPrice: "0",
+      quantity: "1.5",
+    });
+  });
+
+  it("stops before the approval step: no approval asked, nothing created", async () => {
+    const seen = await modelSees(
+      name,
+      build([{ ...good, taxRate: undefined }]),
+    );
+    expect(seen.map((p) => p.type)).not.toContain("tool-approval-request");
+    const failed = seen.find((p) => p.type === "tool-error");
+    expect(failed).toBeTruthy();
+    expect(text(failed?.error)).toMatch(/Line 1[^\n]*taxRate/);
+    expect(createDraftInvoiceMock).not.toHaveBeenCalled();
+    expect(createDraftExpenseMock).not.toHaveBeenCalled();
+  });
+
+  it("still asks for approval when every line is fine", async () => {
+    const seen = await modelSees(name, build([good]));
+    expect(seen.map((p) => p.type)).toContain("tool-approval-request");
+  });
+});
+
+it("publishes its lines as number or text, with no default", async () => {
+  const t = await tools();
+  const schema = (await t.createDraftExpense.inputSchema.jsonSchema) as {
+    properties: { items: { items: { required: string[] } } };
+  };
+  expect(schema.properties.items.items.required).toEqual(
+    expect.arrayContaining(["quantity", "unitPrice", "taxRate"]),
+  );
+});

@@ -25,6 +25,7 @@ import {
 } from "@/components/invoicing/line-items-builder";
 import { EmptyEntityHint } from "@/components/forms/empty-entity-hint";
 import { RequiredFieldsHint } from "@/components/forms/required-fields-hint";
+import { lineFieldErrors } from "@/lib/entities/document-line";
 import { createQuote } from "../actions";
 
 interface QuoteFormProps {
@@ -46,6 +47,7 @@ export function QuoteForm({
   const t = useTranslations("quotes");
   const tInv = useTranslations("invoices");
   const tCommon = useTranslations("common");
+  const tLine = useTranslations("lineItems");
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
@@ -58,6 +60,7 @@ export function QuoteForm({
   const [terms, setTerms] = useState("");
   const [items, setItems] = useState<LineItem[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [attempts, setAttempts] = useState(0);
 
   const selectedContact = contacts.find((c) => c.id === contactId);
 
@@ -99,6 +102,8 @@ export function QuoteForm({
       setError("At least one line item is required");
       return;
     }
+    setAttempts((n) => n + 1);
+    if (lineFieldErrors(items)) return setError(tLine("fixHighlighted"));
 
     const formData = new FormData();
     formData.set("contactId", contactId);
@@ -276,6 +281,8 @@ export function QuoteForm({
           defaultTaxRate={defaultTaxRate}
           usesInclusiveTax={usesInclusiveTax}
           currencyCode={currencyCode}
+          fieldErrors={attempts ? lineFieldErrors(items) : undefined}
+          focusSignal={attempts}
         />
       </div>
 
