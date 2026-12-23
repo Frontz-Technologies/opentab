@@ -3,6 +3,7 @@ import { activities } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
 import { createLogger } from "@/lib/logging";
+import { inOrg } from "@/lib/tenancy";
 
 const log = createLogger("accountant-share-audit");
 
@@ -30,15 +31,19 @@ export async function recordShareEvent(input: {
   payload?: Record<string, unknown>;
 }): Promise<void> {
   try {
-    await db.insert(activities).values({
-      orgId: input.orgId,
-      entityType: ENTITY_TYPE.ACCOUNTANT_PACKAGE,
-      entityId: input.packageId,
-      userId: input.userId,
-      type: input.type,
-      payload: input.payload ?? null,
-      isSystem: input.userId === null,
-    });
+    // Its own scope for the event's organisation: a failed write rolls back
+    // alone and cannot spoil the caller's work.
+    await inOrg({ orgId: input.orgId }, (db) =>
+      db.insert(activities).values({
+        orgId: input.orgId,
+        entityType: ENTITY_TYPE.ACCOUNTANT_PACKAGE,
+        entityId: input.packageId,
+        userId: input.userId,
+        type: input.type,
+        payload: input.payload ?? null,
+        isSystem: input.userId === null,
+      }),
+    );
   } catch (err) {
     log.error("share audit write failed", {
       orgId: input.orgId,

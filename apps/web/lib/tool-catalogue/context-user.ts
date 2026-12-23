@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { orgMemberships, organisations, users } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { db } from "@/lib/db";
+import { inUser } from "@/lib/tenancy";
 import { getCountryProvider } from "@/lib/country";
 import { buildToolContext } from "./context";
 import type { ToolContext } from "./types";
@@ -14,24 +14,33 @@ export async function getToolContextForUser(
   userId: string,
   testDb?: Db,
 ): Promise<ToolContext | null> {
-  const conn: Db = testDb ?? db;
-  const [membership] = await conn
-    .select()
-    .from(orgMemberships)
-    .where(eq(orgMemberships.userId, userId))
-    .limit(1);
-  if (!membership) return null;
-  const [org] = await conn
-    .select()
-    .from(organisations)
-    .where(eq(organisations.id, membership.orgId))
-    .limit(1);
-  const [user] = await conn
-    .select({ locale: users.locale, timezone: users.timezone })
-    .from(users)
-    .where(eq(users.id, userId))
-    .limit(1);
-  if (!org || !user) return null;
+  // One read-only scope for the token's user: the rows that name the user's
+  // organisation, read before it is known.
+  const found = await inUser(
+    userId,
+    async (conn) => {
+      const [membership] = await conn
+        .select()
+        .from(orgMemberships)
+        .where(eq(orgMemberships.userId, userId))
+        .limit(1);
+      if (!membership) return null;
+      const [org] = await conn
+        .select()
+        .from(organisations)
+        .where(eq(organisations.id, membership.orgId))
+        .limit(1);
+      const [user] = await conn
+        .select({ locale: users.locale, timezone: users.timezone })
+        .from(users)
+        .where(eq(users.id, userId))
+        .limit(1);
+      return org && user ? { membership, org, user } : null;
+    },
+    { base: testDb, readOnly: true },
+  );
+  if (!found) return null;
+  const { membership, org, user } = found;
   return buildToolContext({
     userId,
     locale: user.locale,

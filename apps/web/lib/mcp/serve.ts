@@ -1,7 +1,6 @@
 import { requireMcpAuth } from "@better-auth/mcp";
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import type { Db } from "@opentab/db";
-import { db as sharedDb } from "@/lib/db";
 import { createLogger } from "@/lib/logging";
 import { mcpRateLimit, type RateLimit } from "@/lib/rate-limit";
 import {
@@ -76,7 +75,7 @@ export function createMcpPost(deps: McpRouteDeps) {
           ? jsonError(503, "Try again later", headers)
           : jsonError(429, "Too many requests", headers);
       }
-      const access = await checkAccess(claims, db ?? sharedDb);
+      const access = await checkAccess(claims, db);
       if (!access.ok) {
         log.warn("mcp call refused", { reason: access.reason });
         return jsonError(
