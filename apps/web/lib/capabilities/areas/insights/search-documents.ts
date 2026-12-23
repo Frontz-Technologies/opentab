@@ -1,10 +1,11 @@
 import { z } from "zod";
 import { cleanSearchQuery, searchDocuments } from "@/lib/documents";
 import { REVENUE_BASIS } from "@/lib/reports";
-import { syncCaveats } from "../connector-status";
-import { metaSchema, buildMeta, type MetaSource } from "../meta";
+import { syncCaveats } from "./connector-status";
+import { metaSchema, buildMeta, type MetaSource } from "./meta";
 import { sanitizeUntrusted, untrustedText } from "@/lib/security";
-import { ToolError, defineCatalogueTool } from "../types";
+import { defineCapability } from "../../core/define";
+import { CapabilityError } from "../../core/errors";
 
 const MAX_LIMIT = 50;
 
@@ -45,21 +46,24 @@ const outputSchema = z.object({
   meta: metaSchema,
 });
 
-export const searchDocumentsTool = defineCatalogueTool({
+export const searchDocumentsTool = defineCapability({
   name: "search_documents",
+  entity: "insight",
+  operation: "act",
+  action: "search_documents",
+  target: "entity",
+  effect: "read",
+  risk: "R0",
+  permission: "books.read",
+  surfaces: ["web", "agent", "mcp"],
   title: "Search documents",
   description:
     "Finds expenses, invoices and unmatched tax-office or mailbox records by text. The text (2 to 64 characters) is matched as part of a name, document number, tax number or, for expenses, description; case and Greek accents are ignored, so 'Αθήνα' finds 'ΑΘΗΝΑ'. " +
     "It matches the printed number, not a normalised one: 'TPY 12' will not find 'TPY0012'. Optional types, from and to (dates, inclusive). " +
     `Newest first, limit 1 to ${MAX_LIMIT} (default 20); when page.hasMore is true pass page.nextCursor as cursor for the next page. There is no total count. ` +
     "A document found in several places appears once, with foundIn. Documents that no connector has brought in yet cannot be found: read meta.caveats. meta.basis does not apply.",
-  inputSchema,
-  outputSchema,
-  annotations: {
-    readOnlyHint: true,
-    openWorldHint: false,
-    idempotentHint: true,
-  },
+  input: inputSchema,
+  output: outputSchema,
   handler: async (ctx, input) => {
     // The text shown as `query.applied` is the text searched.
     const query =
@@ -67,24 +71,28 @@ export const searchDocumentsTool = defineCatalogueTool({
         ? undefined
         : cleanSearchQuery(sanitizeUntrusted(input.query, 64));
     if (query !== undefined && query.length < 2) {
-      throw new ToolError(
+      throw new CapabilityError(
         "invalid_input",
         "query must have at least 2 printable characters",
       );
     }
     if (input.from && input.to && input.from > input.to) {
-      throw new ToolError("invalid_input", "from must not be after to");
+      throw new CapabilityError("invalid_input", "from must not be after to");
     }
-    const found = await searchDocuments(ctx.principal.orgId, {
-      query,
-      types: input.types,
-      from: input.from,
-      to: input.to,
-      limit: input.limit,
-      cursor: input.cursor,
-    });
+    const found = await searchDocuments(
+      ctx.principal.orgId,
+      {
+        query,
+        types: input.types,
+        from: input.from,
+        to: input.to,
+        limit: input.limit,
+        cursor: input.cursor,
+      },
+      ctx.db,
+    );
     if (!found.ok) {
-      throw new ToolError("invalid_input", "cursor is not valid");
+      throw new CapabilityError("invalid_input", "cursor is not valid");
     }
 
     const documents = found.documents.map((d) => ({

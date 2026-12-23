@@ -7,16 +7,17 @@ import {
   monthRange,
 } from "@/lib/accountant-package";
 import { REVENUE_BASIS } from "@/lib/reports";
-import { syncCaveats } from "../connector-status";
+import { syncCaveats } from "./connector-status";
 import {
   buildMeta,
   metaSchema,
   type CaveatCode,
   type MetaSource,
-} from "../meta";
+} from "./meta";
 import { todayInZone } from "@/lib/reports";
 import { sanitizeUntrusted, untrustedText } from "@/lib/security";
-import { defineCatalogueTool, ToolError } from "../types";
+import { defineCapability } from "../../core/define";
+import { CapabilityError } from "../../core/errors";
 
 /** Rows returned per list. The counts are always exact. */
 const MAX_ROWS = 15;
@@ -90,8 +91,16 @@ const outputSchema = z.object({
   meta: metaSchema,
 });
 
-export const getAccountantChecklist = defineCatalogueTool({
+export const getAccountantChecklist = defineCapability({
   name: "get_accountant_checklist",
+  entity: "insight",
+  operation: "act",
+  action: "get_accountant_checklist",
+  target: "entity",
+  effect: "read",
+  risk: "R0",
+  permission: "books.read",
+  surfaces: ["web", "agent", "mcp"],
   title: "Accountant checklist for a month",
   description:
     "What the accountant page shows for one month: how many issued and received documents there are, which have no file (missing), and other open problems (missing category, possibly missing VAT, open flags). " +
@@ -100,25 +109,24 @@ export const getAccountantChecklist = defineCatalogueTool({
     "Drafts and cancelled documents are left out. counts.unavailable (tax-office invoices without a file) needs no action; counts.unmatched is tax-office records that never became a document, still to check. counts.unmatched tax-office records are still to check and are listed in unmatched. noDocuments true means no issued, received or unmatched documents: say so, never 'all complete'. allFilesPresent is true only when no file is missing and no record is left to check. " +
     "expense_missing_vat is a guess: say 'possibly missing VAT'. open_flag counts open flags on this month's documents. monthStatus open means the month has not ended and the list can still grow. " +
     "It only reads: it never builds or shares a package and returns no link or password. Documents that no connector has brought in yet are not counted: read meta.caveats. meta.basis does not apply.",
-  inputSchema,
-  outputSchema,
-  annotations: {
-    readOnlyHint: true,
-    openWorldHint: false,
-    idempotentHint: true,
-  },
+  input: inputSchema,
+  output: outputSchema,
   handler: async (ctx, input) => {
     // Any role may read this, as on the page.
     const today = todayInZone(ctx.now(), ctx.org.timeZone);
     const period = input.month ?? defaultPeriod(today);
     if (!isValidPeriod(period)) {
-      throw new ToolError("invalid_input", "month must be YYYY-MM");
+      throw new CapabilityError("invalid_input", "month must be YYYY-MM");
     }
     if (isFuturePeriod(period, today)) {
-      throw new ToolError("invalid_input", "month is in the future");
+      throw new CapabilityError("invalid_input", "month is in the future");
     }
 
-    const checklist = await getMonthChecklist(ctx.principal.orgId, period);
+    const checklist = await getMonthChecklist(
+      ctx.principal.orgId,
+      period,
+      ctx.db,
+    );
     const isOpen = today <= monthRange(period).to;
 
     const byKind = {
