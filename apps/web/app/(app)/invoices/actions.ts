@@ -302,7 +302,6 @@ export async function updateInvoice(id: string, formData: FormData) {
       if (!(await referencesInOrg(tx, data, orgId)))
         return { error: NOT_FOUND_MESSAGE };
 
-      // Currency or date changed since the rate lookup: save nothing.
       const exchangeRate = changedFrom(locked)
         ? nextExchangeRate
         : locked.exchangeRate;
