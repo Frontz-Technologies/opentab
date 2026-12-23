@@ -318,7 +318,7 @@ describe("POST /api/ai/chat", () => {
     threadId = crypto.randomUUID();
     clock.now = new Date("2026-12-10T12:00:00Z");
     clock.timeZone = "UTC";
-    process.env.NEXT_PUBLIC_FEATURE_AI_CHAT = "on";
+    process.env.FEATURE_AI_CHAT = "on";
     vi.stubEnv("BETTER_AUTH_SECRET", "test-secret-at-least-32-characters!!");
     vi.resetAllMocks();
     chatRateLimitConsumeMock.mockResolvedValue({ ok: true, remaining: 19 });
