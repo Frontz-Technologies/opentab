@@ -97,19 +97,6 @@ function check(name: string, field: string, schema: z.ZodType) {
   );
 }
 
-/**
- * Old `z.coerce.number()` fields, shrink-only: a fixed field must leave this
- * list (the test below fails until it does). Never add to it.
- */
-const KNOWN: Record<string, string> = {
-  "createContactSchema.defaultPaymentTerms":
-    "contact.ts, owned by another open PR",
-  "updateContactSchema.defaultPaymentTerms":
-    "contact.ts, owned by another open PR",
-  "updateInvoiceNumberingSchema.digitCount":
-    "invoice-sequence.ts, owned by another open PR",
-};
-
 const schemas = Object.entries(entities).filter(
   ([k, v]) => /^(create|update)\w*Schema$/.test(k) && v instanceof z.ZodType,
 ) as [string, z.ZodType][];
@@ -131,19 +118,7 @@ describe("empty values never become numbers", () => {
     check(name, field, s);
   });
 
-  it.each(ents.filter(([n, f]) => !KNOWN[`${n}.${f}`]))(
-    "entity %s field %s",
-    (name, field, s) => {
-      check(name, field, s);
-    },
-  );
-
-  it.each(Object.keys(KNOWN))("known gap %s still fails", (key) => {
-    const hit = ents.find(([n, f]) => `${n}.${f}` === key);
-    expect(hit, `${key} is gone: remove it from KNOWN`).toBeDefined();
-    expect(
-      () => check(hit![0], hit![1], hit![2]),
-      `${key} is fixed: remove it from KNOWN`,
-    ).toThrow();
+  it.each(ents)("entity %s field %s", (name, field, s) => {
+    check(name, field, s);
   });
 });
