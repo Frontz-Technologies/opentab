@@ -5,83 +5,207 @@ const { lookupMock } = vi.hoisted(() => ({ lookupMock: vi.fn() }));
 vi.mock("node:dns/promises", () => ({ lookup: lookupMock }));
 
 import { assertPublicAddresses } from "@/lib/net-safety";
+import {
+  createLookupLimiter,
+  lookupLimits,
+} from "@/lib/net-safety/lookup-limit";
 
 const LIMITER_KEY = Symbol.for("opentab.net-safety.lookup-limiter");
 const PUBLIC = [{ address: "93.184.216.34", family: 4 }];
 
-/** Lookups that never answer on their own; the test settles them at the end. */
+/** Lookups that do not answer on their own; the test ends them at the end. */
 const stuck: Array<() => void> = [];
 
-function holdLookups() {
-  lookupMock.mockImplementation(
-    () =>
-      new Promise((resolve) => {
-        stuck.push(() => resolve(PUBLIC));
-      }),
+/** Names starting with "stuck" wait, any other name answers at once. */
+function holdStuckNames() {
+  lookupMock.mockImplementation((host: string) =>
+    host.startsWith("stuck")
+      ? new Promise((resolve) => {
+          stuck.push(() => resolve(PUBLIC));
+        })
+      : Promise.resolve(PUBLIC),
   );
 }
 
-function settleStuck() {
-  for (const release of stuck.splice(0)) release();
+function endStuck() {
+  for (const end of stuck.splice(0)) end();
 }
 
 const savedThreads = process.env.UV_THREADPOOL_SIZE;
 
+function forgetLimiter() {
+  delete (globalThis as Record<symbol, unknown>)[LIMITER_KEY];
+}
+
 beforeEach(() => {
   lookupMock.mockReset();
   // The limiter reads the thread count when it is first used.
-  delete (globalThis as Record<symbol, unknown>)[LIMITER_KEY];
+  forgetLimiter();
   process.env.UV_THREADPOOL_SIZE = "16";
 });
 
 afterEach(() => {
-  settleStuck();
+  endStuck();
   vi.useRealTimers();
-  delete (globalThis as Record<symbol, unknown>)[LIMITER_KEY];
+  forgetLimiter();
   if (savedThreads === undefined) delete process.env.UV_THREADPOOL_SIZE;
   else process.env.UV_THREADPOOL_SIZE = savedThreads;
 });
 
 function lookupFor(key: string, host: string) {
-  return assertPublicAddresses(host, { lookupKey: key } as never);
+  return assertPublicAddresses(host, { lookupKey: key });
 }
 
-describe("lookup limit per key", () => {
+describe("lookupLimits", () => {
+  it.each([
+    { env: undefined, total: 1, perKey: 1 },
+    { env: "0", total: 1, perKey: 1 },
+    { env: "4", total: 1, perKey: 1 },
+    { env: "8", total: 2, perKey: 1 },
+    { env: "16", total: 6, perKey: 2 },
+    { env: "x", total: 1, perKey: 1 },
+    { env: "5000", total: 6, perKey: 2 },
+  ])(
+    "gives total $total and per key $perKey for UV_THREADPOOL_SIZE=$env",
+    ({ env, total, perKey }) => {
+      expect(lookupLimits(env)).toEqual({ total, perKey });
+    },
+  );
+
+  it("never lets one key hold the whole total when the total is 4 or more", () => {
+    for (const env of ["8", "12", "16", "64", "1024"]) {
+      const { total, perKey } = lookupLimits(env);
+      if (total >= 4) expect(perKey).toBeLessThan(total);
+      else expect(perKey).toBe(1);
+    }
+  });
+});
+
+describe("lookup share per key", () => {
   it("starts at most 2 lookups for one key at once", async () => {
-    holdLookups();
-    const calls = Array.from({ length: 10 }, (_, i) =>
-      lookupFor("org-a", `h${i}.example.com`).catch(() => undefined),
-    );
-    await vi.waitFor(() => expect(lookupMock).toHaveBeenCalled());
+    holdStuckNames();
+    for (let i = 0; i < 10; i++) {
+      void lookupFor("org-a", `stuck${i}.example.com`).catch(() => undefined);
+    }
     await new Promise((r) => setTimeout(r, 20));
-    expect(lookupMock.mock.calls.length).toBeLessThanOrEqual(2);
-    settleStuck();
-    void calls;
+    expect(lookupMock).toHaveBeenCalledTimes(2);
   });
 
   it("lets another key start at once while the first is stuck", async () => {
-    holdLookups();
+    holdStuckNames();
     for (let i = 0; i < 10; i++) {
-      void lookupFor("org-a", `h${i}.example.com`).catch(() => undefined);
+      void lookupFor("org-a", `stuck${i}.example.com`).catch(() => undefined);
     }
-    lookupMock.mockImplementationOnce(() => Promise.resolve(PUBLIC));
-    await expect(lookupFor("org-b", "b.example.com")).resolves.toEqual([
-      { address: "93.184.216.34", family: 4 },
-    ]);
+    await expect(lookupFor("org-b", "b.example.com")).resolves.toEqual(PUBLIC);
+  });
+
+  it("never starts more than the total over many keys", async () => {
+    holdStuckNames();
+    for (let i = 0; i < 20; i++) {
+      void lookupFor(`org-${i}`, `stuck${i}.example.com`).catch(
+        () => undefined,
+      );
+    }
+    await new Promise((r) => setTimeout(r, 20));
+    expect(lookupMock).toHaveBeenCalledTimes(lookupLimits("16").total);
+  });
+
+  it("runs one lookup at a time with 4 threads", async () => {
+    process.env.UV_THREADPOOL_SIZE = "4";
+    holdStuckNames();
+    void lookupFor("org-a", "stuck1.example.com").catch(() => undefined);
+    void lookupFor("org-b", "stuck2.example.com").catch(() => undefined);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(lookupMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("answers an IP literal while every slot is taken", async () => {
+    holdStuckNames();
+    for (let i = 0; i < 20; i++) {
+      void lookupFor(`org-${i}`, `stuck${i}.example.com`).catch(
+        () => undefined,
+      );
+    }
+    await expect(lookupFor("org-a", "93.184.216.34")).resolves.toEqual(PUBLIC);
   });
 });
 
 describe("wait limit", () => {
   it("rejects a stuck lookup with ETIMEDOUT at 8 s, not before", async () => {
     vi.useFakeTimers();
-    holdLookups();
+    holdStuckNames();
     let outcome: unknown = "pending";
-    void lookupFor("org-a", "slow.example.com").catch((e) => {
+    void lookupFor("org-a", "stuck.example.com").catch((e) => {
       outcome = e;
     });
     await vi.advanceTimersByTimeAsync(7_999);
     expect(outcome).toBe("pending");
     await vi.advanceTimersByTimeAsync(1);
     expect(outcome).toMatchObject({ code: "ETIMEDOUT" });
+  });
+});
+
+describe("createLookupLimiter", () => {
+  function deferred() {
+    let end: (value?: string) => void = () => {};
+    let fail: (err: Error) => void = () => {};
+    const promise = new Promise<string>((resolve, reject) => {
+      end = (value = "ok") => resolve(value);
+      fail = reject;
+    });
+    return { promise, end, fail };
+  }
+
+  it("keeps the slot taken after the caller timed out, until the lookup ends", async () => {
+    vi.useFakeTimers();
+    const run = createLookupLimiter({ total: 1, perKey: 1, waitMs: 1_000 });
+    const first = deferred();
+    const firstWork = vi.fn(() => first.promise);
+    const secondWork = vi.fn(async () => "second");
+    const firstResult = run("a", firstWork).catch((e) => e);
+    const secondResult = run("a", secondWork).catch((e) => e);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(await firstResult).toMatchObject({ code: "ETIMEDOUT" });
+    expect(await secondResult).toMatchObject({ code: "ETIMEDOUT" });
+    // The second caller left the queue: it is never looked up.
+    first.end();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(secondWork).not.toHaveBeenCalled();
+
+    // The slot is free again once the first lookup ended.
+    await expect(run("a", async () => "third")).resolves.toBe("third");
+  });
+
+  it("holds the slot while a timed-out lookup is still running", async () => {
+    vi.useFakeTimers();
+    const run = createLookupLimiter({ total: 1, perKey: 1, waitMs: 1_000 });
+    const first = deferred();
+    void run("a", () => first.promise).catch(() => undefined);
+    await vi.advanceTimersByTimeAsync(1_000);
+    const next = vi.fn(async () => "next");
+    void run("b", next).catch(() => undefined);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(next).not.toHaveBeenCalled();
+    first.end();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(next).toHaveBeenCalledTimes(1);
+  });
+
+  it("frees the slot when a lookup fails, and the next caller runs", async () => {
+    const run = createLookupLimiter({ total: 1, perKey: 1, waitMs: 5_000 });
+    const first = deferred();
+    const failed = run("a", () => first.promise).catch((e: Error) => e);
+    const next = run("a", async () => "next");
+    first.fail(new Error("ENOTFOUND"));
+    expect(await failed).toMatchObject({ message: "ENOTFOUND" });
+    await expect(next).resolves.toBe("next");
+  });
+
+  it("clears its timer when the lookup ends", async () => {
+    vi.useFakeTimers();
+    const run = createLookupLimiter({ total: 1, perKey: 1, waitMs: 5_000 });
+    await run("a", async () => "ok");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

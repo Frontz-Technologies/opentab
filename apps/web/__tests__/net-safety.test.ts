@@ -70,6 +70,15 @@ function dnsAnswers(...addresses: string[]) {
   );
 }
 
+/** A lookup that answers only when the test calls `settle`. */
+function pendingLookup() {
+  let settle: () => void = () => {};
+  const promise = new Promise((resolve) => {
+    settle = () => resolve([{ address: "93.184.216.34", family: 4 }]);
+  });
+  return { promise, settle };
+}
+
 beforeEach(() => {
   lookupMock.mockReset();
   requestMock.mockReset();
@@ -381,18 +390,22 @@ describe("safeFetch", () => {
   });
 
   it("times out when the DNS lookup never resolves", async () => {
-    lookupMock.mockReturnValue(new Promise(() => {}));
+    // A lookup keeps its slot until it ends: end this one when the test is done.
+    const pending = pendingLookup();
+    lookupMock.mockReturnValue(pending.promise);
 
     await expect(
       safeFetch("https://files.example.com/a", { timeoutMs: 20 }),
     ).rejects.toThrow("timed out");
     expect(requestMock).not.toHaveBeenCalled();
+    pending.settle();
   });
 
   it("times out when a redirect hop's DNS lookup never resolves", async () => {
+    const pending = pendingLookup();
     lookupMock
       .mockResolvedValueOnce([{ address: "93.184.216.34", family: 4 }])
-      .mockReturnValueOnce(new Promise(() => {}));
+      .mockReturnValueOnce(pending.promise);
     replyWith({
       status: 302,
       headers: { location: "https://cdn.example.com/b" },
@@ -402,6 +415,7 @@ describe("safeFetch", () => {
       safeFetch("https://files.example.com/a", { timeoutMs: 50 }),
     ).rejects.toThrow("timed out");
     expect(requestMock).toHaveBeenCalledTimes(1);
+    pending.settle();
   });
 
   it("times out when the server never answers", async () => {
