@@ -194,13 +194,9 @@ export const getTaxSetAside = defineCapability({
     }
 
     const fallback = rulesYear !== null && rulesYear < taxYear;
+    const startYearSet = settings.businessStartYear !== undefined;
     const caveats: CaveatCode[] = scenarios
-      ? estimateCaveats(
-          advanceReduced,
-          settings.businessStartYear !== undefined,
-          fallback,
-          entityType,
-        )
+      ? estimateCaveats(advanceReduced, startYearSet, fallback, entityType)
       : [
           "tax_income_basis",
           "tax_expenses_all",
