@@ -27,16 +27,34 @@ type CapabilityShape = {
   isAvailable?: (ctx: ExecutionContext) => boolean | Promise<boolean>;
   /** false when the handler must call an outside service before it writes. */
   dryRun?: boolean;
+  /**
+   * "none": the handler calls an outside service and needs no database. It
+   * runs with no tenant transaction, and `ctx.db` and the shared db throw.
+   * Short database work goes through `ctx.inOrg(db => ...)`. Reads only.
+   */
+  db?: "none";
 };
 
 export type CapabilityDef<
   I extends z.ZodObject,
   O extends z.ZodType,
+  P = undefined,
 > = CapabilityShape & {
   input: I;
   output: O;
+  /**
+   * An outside lookup (DNS, a network call) the handler needs, done before
+   * any transaction opens: it runs after the permission and input checks, has
+   * no db, and its result is the handler's third argument. Not for a
+   * `db: "none"` capability, which has no transaction already.
+   */
+  prepare?: (input: z.output<I>) => Promise<P>;
   revalidate?: (input: z.output<I>, output: z.output<O>) => string[];
-  handler: (ctx: HandlerContext, input: z.output<I>) => Promise<z.output<O>>;
+  handler: (
+    ctx: HandlerContext,
+    input: z.output<I>,
+    prepared: P,
+  ) => Promise<z.output<O>>;
 };
 
 /** A definition with its types erased, as the registry holds it. */
@@ -44,20 +62,41 @@ export type Capability = CapabilityShape & {
   input: z.ZodObject;
   output: z.ZodType;
   revalidate?: (input: unknown, output: unknown) => string[];
-  /** Receives input already parsed with `input`. */
-  handler: (ctx: HandlerContext, input: unknown) => Promise<unknown>;
+  prepare?: (input: unknown) => Promise<unknown>;
+  /** Receives input already parsed with `input`, and what `prepare` returned. */
+  handler: (
+    ctx: HandlerContext,
+    input: unknown,
+    prepared: unknown,
+  ) => Promise<unknown>;
 };
 
-/** Checks a definition at compile time and erases its types. */
-export function defineCapability<I extends z.ZodObject, O extends z.ZodType>(
-  def: CapabilityDef<I, O>,
-): Capability {
+/**
+ * A registered definition. The name and the output type stay in the type, so
+ * `runAction` can type its result by name; `outputType` never exists at run time.
+ */
+export type NamedCapability<N extends string, Out> = Capability & {
+  readonly name: N;
+  readonly outputType?: Out;
+};
+
+/** Checks a definition at compile time and erases its input and handler types. */
+export function defineCapability<
+  N extends string,
+  I extends z.ZodObject,
+  O extends z.ZodType,
+  P = undefined,
+>(def: CapabilityDef<I, O, P> & { name: N }): NamedCapability<N, z.output<O>> {
   return {
     ...def,
     revalidate: def.revalidate
       ? (input, output) =>
           def.revalidate!(input as z.output<I>, output as z.output<O>)
       : undefined,
-    handler: (ctx, input) => def.handler(ctx, input as z.output<I>),
+    prepare: def.prepare
+      ? (input) => def.prepare!(input as z.output<I>)
+      : undefined,
+    handler: (ctx, input, prepared) =>
+      def.handler(ctx, input as z.output<I>, prepared as P),
   };
 }

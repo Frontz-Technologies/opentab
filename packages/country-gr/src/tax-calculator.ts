@@ -11,6 +11,7 @@ import {
   corporateTable,
   TAX_TABLES,
   incomeTaxTable,
+  newBusinessAdvanceTable,
   socialSecurityTable,
   type IncomeTaxBandData,
 } from "./tax-tables";
@@ -163,13 +164,24 @@ function computeGreekTax(input: TaxProjectionInput): TaxProjectionResult {
     ];
   }
 
-  // A first-year business pays half the advance rate (AADE handbook p. 43:
-  // half of the applicable advance for new entities, not a separate rate).
+  // A new business pays a share of the advance (AADE handbook May 2026, p. 47: half of
+  // the applicable advance, not a separate rate) from its start year on, for
+  // the table's number of years; a company from a conversion or merger never.
   const baseRate =
     input.entityType === "freelancer"
       ? taxTableFor(advanceTable, taxYear).values.freelancerRate
       : corporate.prepaymentRate;
-  const prepaymentRate = baseRate * (input.isFirstYear ? 0.5 : 1);
+  const newBusiness = taxTableFor(newBusinessAdvanceTable, taxYear).values;
+  const isFreelancer = input.entityType === "freelancer";
+  const reducedYears = isFreelancer
+    ? newBusiness.freelancerYears
+    : newBusiness.companyYears;
+  const advanceReduced =
+    input.businessStartYear !== undefined &&
+    taxYear >= input.businessStartYear &&
+    taxYear < input.businessStartYear + reducedYears &&
+    (isFreelancer || !input.formedByConversionOrMerger);
+  const prepaymentRate = baseRate * (advanceReduced ? newBusiness.share : 1);
   const taxPrepayment = Math.round(incomeTax * prepaymentRate * 100) / 100;
 
   const efkaCategories = taxTableFor(socialSecurityTable, taxYear).values
@@ -195,6 +207,7 @@ function computeGreekTax(input: TaxProjectionInput): TaxProjectionResult {
     taxableIncome,
     incomeTax,
     taxPrepayment,
+    advanceReduced,
     efkaAnnual,
     dividendTax,
     totalObligations,

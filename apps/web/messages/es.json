@@ -24,7 +24,22 @@
     "externalInvoiceRefused": "Esta factura se emitió en otro sistema, así que no se puede cambiar aquí.",
     "requiredFieldHint": "Campo obligatorio",
     "showPassword": "Mostrar contraseña",
-    "hidePassword": "Ocultar contraseña"
+    "hidePassword": "Ocultar contraseña",
+    "capabilityErrors": {
+      "notFound": "Ese registro ya no existe.",
+      "conflict": "Este cambio entra en conflicto con los datos actuales. Vuelva a cargar la página e inténtelo de nuevo.",
+      "invalidState": "Esta acción no es posible en el estado actual.",
+      "unavailable": "No está disponible en este momento.",
+      "externalFailed": "Un servicio externo no respondió. Inténtelo de nuevo en breve.",
+      "generic": "Algo ha ido mal. Inténtelo de nuevo.",
+      "contactNameRequired": "Introduzca un nombre de empresa, un nombre de pila o un apellido.",
+      "numberInvalid": "Introduzca un número.",
+      "numberNotWhole": "Introduzca un número entero.",
+      "numberOutOfRange": "Introduzca un número dentro del rango permitido.",
+      "nameRequired": "Introduzca su nombre.",
+      "noCompanyFields": "Introduzca al menos un dato de la empresa para cambiar.",
+      "startYearInFuture": "El año no puede ser posterior a este año."
+    }
   },
   "nav": {
     "accountant": "Contador",
@@ -60,6 +75,8 @@
     "inputPlaceholder": "Consulte sobre ingresos, IVA o facturas vencidas...",
     "stop": "Detener",
     "streamError": "El asistente no pudo completar esta respuesta. Inténtelo de nuevo.",
+    "budgetExceeded": "El presupuesto de IA de su organización para este mes se ha agotado. Inténtelo de nuevo el próximo mes o solicite ayuda a su administrador.",
+    "configError": "La IA no está configurada para el modelo que eligió su organización. Pida a su administrador que revise la configuración de IA.",
     "requestFailed": "El asistente no está disponible en este momento. Inténtelo más tarde.",
     "rateLimited": "Demasiadas solicitudes. Espere un momento e inténtelo de nuevo.",
     "threads": {
@@ -264,7 +281,7 @@
           "vat_period_assumed": "No hay periodo de presentación de IVA, así que se supone mensual.",
           "carry_forward_not_modelled": "El IVA a favor de periodos anteriores y el IVA ya pagado no están incluidos.",
           "tax_freelancer_only": "La estimación es solo para un autónomo (empresario individual).",
-          "tax_partnership_estimate": "La estimación usa el tipo del impuesto sobre la renta de la sociedad, del 22 %. Con contabilidad por partida doble, no se incluye el 5 % de impuesto sobre el beneficio distribuido. No se incluye la tasa de actividad empresarial (τέλος επιτηδεύματος). El anticipo se reduce a la mitad si está activado el primer año; la ley lo reduce durante los tres primeros años de una sociedad nueva. El EFKA se muestra para un socio (la categoría elegida); cada uno de los demás socios asegurados paga el suyo.",
+          "tax_partnership_estimate": "La estimación usa el tipo del impuesto sobre la renta de la sociedad, del 22 %. Con contabilidad por partida doble, no se incluye el 5 % de impuesto sobre el beneficio distribuido. No se incluye la tasa de actividad empresarial (τέλος επιτηδεύματος). El anticipo se reduce a la mitad solo durante los tres primeros años de una sociedad nueva que no proviene de una transformación o fusión. El EFKA se muestra para un socio (la categoría elegida); cada uno de los demás socios asegurados paga el suyo.",
           "tax_rules_unreviewed": "Los tipos y tramos fiscales usados cubren un año fiscal y no han sido revisados por un contable.",
           "tax_rules_prior_year": "Las reglas fiscales de este año aún no están en OpenTab, así que se usan las más recientes anteriores.",
           "tax_income_basis": "Los ingresos son las ventas sin IVA por fecha de emisión de la factura, no el dinero cobrado. Las notas de crédito se restan.",
@@ -276,7 +293,8 @@
           "tax_annualised_straight_line": "El escenario del año completo escala el año hasta hoy de forma lineal por días, sin estacionalidad.",
           "tax_set_aside_not_tracked": "OpenTab no sabe cuánto dinero se ha reservado ya.",
           "tax_minimum_income_not_modelled": "El ingreso mínimo que la administración presume para los autónomos se aplica desde el 4.º año de actividad. No se modela, por lo que con un beneficio bajo el impuesto real y el anticipo pueden ser mayores.",
-          "tax_first_year_advance_halved": "El anticipo del año siguiente se reduce a la mitad porque se establece como primer año de actividad. Solo se aplica el primer año con ingresos de actividad; después se debe el anticipo completo.",
+          "tax_first_year_advance_halved": "El anticipo se reduce a la mitad porque el año de inicio definido para esta actividad está en el periodo reducido: el primer año con ingresos de la actividad para un autónomo, o los tres primeros años desde la declaración de inicio de actividad para una empresa o sociedad. Después se debe el anticipo completo.",
+          "tax_start_year_not_set": "No se ha definido un año de inicio para esta actividad, por lo que se aplica el anticipo completo. Una actividad nueva paga la mitad del anticipo: en su primer año con ingresos de la actividad (autónomo) o en sus tres primeros años desde la declaración de inicio de actividad (empresa o sociedad). Defina el año en los ajustes de la empresa.",
           "tax_contributions_double_counted": "Las cotizaciones a la seguridad social que también se registraron como gastos se cuentan dos veces."
         }
       },
@@ -419,6 +437,7 @@
         "title": "Impuestos y pensión",
         "statement": "Estimación en lo que va de año. Cifra orientativa, no es asesoramiento fiscal. Usa reglas fiscales no revisadas por un contable y solo lo registrado en OpenTab. Compruébala con tu contable antes de mover dinero",
         "fallback": "Basado en reglas fiscales de {year}",
+        "startYearMissing": "No se ha definido un año de inicio, por lo que se aplica el anticipo completo",
         "question": "¿Cuánto debería apartar para impuestos y pensión en lo que va de año y cómo se calcula?"
       }
     },
@@ -630,9 +649,13 @@
     "efkaCategory": "Categoría de seguridad social (EFKA)",
     "efkaCategoryOption": "Categoría {level}: {amount} al mes",
     "efkaCategoryHelp": "La estimación usa este importe mensual por cada mes iniciado este año, y durante 12 meses en el escenario del año completo.",
-    "firstYear": "Primer año de actividad",
-    "firstYearPartnership": "Nueva sociedad (primeros tres años)",
-    "firstYearPartnershipHelp": "Elija Sí solo para un negocio nuevo en sus tres primeros años. Una transformación o una fusión no cuenta. Esto reduce a la mitad el anticipo del impuesto.",
+    "businessStartYear": "Año de la declaración de inicio de actividad",
+    "businessStartYearHelp": "Año natural de la declaración de inicio de actividad. Una nueva empresa o sociedad paga la mitad del anticipo en sus tres primeros años. Déjelo vacío si no se conoce: se aplica el anticipo completo.",
+    "businessStartYearFreelancer": "Primer año con ingresos de la actividad",
+    "businessStartYearFreelancerHelp": "El año en que se obtienen ingresos de la actividad por primera vez, que puede ser posterior a la declaración de inicio de actividad. Un autónomo paga la mitad del anticipo solo en ese año. Déjelo vacío si no se conoce: se aplica el anticipo completo.",
+    "businessStartYearMissing": "No se ha definido un año de inicio, por lo que se aplica el anticipo completo.",
+    "formedByConversionOrMerger": "Nacida de una transformación o fusión",
+    "formedByConversionOrMergerHelp": "Elija Sí si esta sociedad proviene de una transformación o una fusión. Entonces no obtiene el anticipo reducido.",
     "address": "Dirección",
     "contact": "Contacto",
     "branding": "Marca",
@@ -723,6 +746,8 @@
     },
     "testError": {
       "unreachable": "No se pudo contactar con el punto de acceso. Compruebe la URL base y que el servidor esté en marcha.",
+      "budget_exceeded": "El presupuesto mensual de IA se ha agotado, por lo que no fue posible realizar la prueba de conexión.",
+      "ai_config": "El modelo elegido no tiene precio configurado, por lo que no fue posible realizar la prueba de conexión. Pida a su administrador que revise la configuración de IA.",
       "auth_failed": "El punto de acceso rechazó la clave API.",
       "bad_response": "El punto de acceso respondió, pero no con una respuesta válida. Compruebe el identificador del modelo y que sea compatible con OpenAI.",
       "blocked_address": "La dirección del punto de acceso no está permitida (privada o interna).",
@@ -1482,6 +1507,8 @@
     "createLikeThis": "Crear similar",
     "deleteConfirm": "¿Está seguro de que desea eliminar este gasto?",
     "itemRequired": "Se requiere al menos una partida",
+    "ai_budget_exceeded": "El presupuesto de IA de su organización para este mes se ha agotado. Inténtelo de nuevo el próximo mes o solicite ayuda a su administrador.",
+    "ai_config": "La IA no está configurada para el modelo que eligió su organización. Pida a su administrador que revise la configuración de IA.",
     "categoryRequired": "La categoría es obligatoria",
     "attachmentInvalid": "Este adjunto no es válido. Sube el recibo de nuevo.",
     "saveSupplierPrompt": "¿Guardar este proveedor como contacto?",
@@ -1859,6 +1886,8 @@
     "errorDocumentTaxTooHigh": "{number}: no se importó porque el impuesto de sus líneas suma más de {max}",
     "errorDocumentRefused": "{number}: no se importó porque la fila {row} tiene un error",
     "errorInvalidAiInput": "La solicitud de sugerencias de columnas no era válida.",
+    "aiBudgetExceeded": "El presupuesto de IA de su organización para este mes se ha agotado. Inténtelo de nuevo el próximo mes o solicite ayuda a su administrador.",
+    "aiConfig": "La IA no está configurada para el modelo que eligió su organización. Pida a su administrador que revise la configuración de IA.",
     "errorMixedCurrencies": "{number}: no se importó porque las filas {rows} usan monedas distintas",
     "errorNoRate": "no hay tipo de cambio de {currency} a {base} para {date}",
     "errorRowRefused": "la base de datos rechazó esta fila y no se importó",

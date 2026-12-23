@@ -50,6 +50,7 @@ describe("getAiSettingsSecret(orgId, feature)", () => {
     process.env.AI_MODEL_CHAT = "openai/gpt-4o-mini";
     expect(await getAiSettingsSecret("org-1", "chat")).toEqual({
       apiKey: "env-key",
+      keySource: "deployment",
       model: "openai/gpt-4o-mini",
     });
     expect(getRowMock).not.toHaveBeenCalled();
@@ -60,6 +61,7 @@ describe("getAiSettingsSecret(orgId, feature)", () => {
     process.env.AI_MODEL_EXTRACTION = "openai/gpt-4o";
     expect(await getAiSettingsSecret("org-1", "extraction")).toEqual({
       apiKey: "env-key",
+      keySource: "deployment",
       model: "openai/gpt-4o",
     });
   });
@@ -76,6 +78,7 @@ describe("getAiSettingsSecret(orgId, feature)", () => {
     ]);
     expect(await getAiSettingsSecret("org-1", "chat")).toEqual({
       apiKey: "env-key",
+      keySource: "deployment",
       model: "anthropic/claude-3-haiku",
     });
     expect(await getAiSettingsSecret("org-1", "extraction")).toBeNull();
@@ -93,6 +96,7 @@ describe("getAiSettingsSecret(orgId, feature)", () => {
     ]);
     expect(await getAiSettingsSecret("org-1", "chat")).toEqual({
       apiKey: "decrypted-db-key",
+      keySource: "org",
       model: "openai/gpt-4o-mini",
     });
   });
@@ -108,10 +112,12 @@ describe("getAiSettingsSecret(orgId, feature)", () => {
     ]);
     expect(await getAiSettingsSecret("org-1", "chat")).toEqual({
       apiKey: "decrypted-db-key",
+      keySource: "org",
       model: "anthropic/claude-3-haiku",
     });
     expect(await getAiSettingsSecret("org-1", "extraction")).toEqual({
       apiKey: "decrypted-db-key",
+      keySource: "org",
       model: "openai/gpt-4o",
     });
   });
@@ -128,6 +134,7 @@ describe("getAiSettingsSecret(orgId, feature)", () => {
     expect(await getAiSettingsSecret("org-1", "chat")).toBeNull();
     expect(await getAiSettingsSecret("org-1", "extraction")).toEqual({
       apiKey: "decrypted-db-key",
+      keySource: "org",
       model: "openai/gpt-4o",
     });
   });

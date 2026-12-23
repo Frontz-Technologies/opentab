@@ -10,6 +10,7 @@ import {
   vatTable,
   incomeTaxTable,
   advanceTable,
+  newBusinessAdvanceTable,
   socialSecurityTable,
   employedRatesFor,
 } from "../src/tax-tables";
@@ -22,7 +23,6 @@ const input = {
   deductibleExpenses: 0,
   entityType: "freelancer" as const,
   efkaCategory: 1,
-  isFirstYear: false,
 };
 
 function incomeTaxFor(taxYear: number): number {
@@ -56,7 +56,7 @@ describe("tax tables source", () => {
     }
   });
 
-  it("has exactly the six expected tables", () => {
+  it("has exactly the seven expected tables", () => {
     expect(TAX_TABLES.map((t) => t.id)).toEqual([
       "gr.vat",
       "gr.vat-exemptions",
@@ -64,6 +64,7 @@ describe("tax tables source", () => {
       "gr.social_security",
       "gr.corporate",
       "gr.advance",
+      "gr.new_business_advance",
     ]);
   });
 
@@ -92,6 +93,38 @@ describe("tax tables source", () => {
   it("the freelancer advance rate drops from 55% to 50% in 2027", () => {
     expect(taxTableFor(advanceTable, 2026).values.freelancerRate).toBe(0.55);
     expect(taxTableFor(advanceTable, 2027).values.freelancerRate).toBe(0.5);
+  });
+
+  it("the new-business advance is half for 3 years, or 1 for a freelancer, in every year", () => {
+    for (const year of [2025, 2026, 2027, 2030]) {
+      expect(taxTableFor(newBusinessAdvanceTable, year).values).toEqual({
+        share: 0.5,
+        companyYears: 3,
+        freelancerYears: 1,
+      });
+    }
+  });
+
+  it("the new-business advance is one entry from 2025, sourced from the Gazette A 188 extract and the May 2026 handbook", () => {
+    expect(newBusinessAdvanceTable.entries).toHaveLength(1);
+    const e = taxTableFor(newBusinessAdvanceTable, 2025);
+    expect([e.fromYear, e.toYear]).toEqual([2025, null]);
+    const urls = e.sources.map((s) => s.url);
+    const titles = e.sources.map((s) => s.title);
+    // Art. 12 only changes the rate; the "first time" wording is not new.
+    expect(titles.some((x) => x.includes("art. 12, p. 8905"))).toBe(true);
+    expect(titles.some((x) => x.includes("art. 53 par. 6, p. 8927"))).toBe(
+      true,
+    );
+    expect(
+      urls.filter((u) => u.includes("%CE%A6%CE%95%CE%9A.pdf")),
+    ).toHaveLength(2);
+    expect(titles.some((x) => x.includes("May 2026, PDF p. 32"))).toBe(true);
+    expect(titles.some((x) => x.includes("May 2026, PDF p. 47"))).toBe(true);
+    expect(titles.some((x) => x.includes("art. 71 par. 3"))).toBe(true);
+    // No source for a separate earlier rule, and no circular that only lists the article.
+    expect(titles.join(" ")).not.toContain("art. 69 par. 1 as published");
+    expect(urls.some((u) => u.includes("o-3055"))).toBe(false);
   });
 
   it("social security has a 2025-only entry from circular 2/2025", () => {

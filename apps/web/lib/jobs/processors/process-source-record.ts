@@ -1,3 +1,4 @@
+import { findAiLimitError } from "@/lib/ai-usage";
 import { UnrecoverableError } from "bullmq";
 import { z, ZodError } from "zod";
 import { INBOUND_DOCUMENT_STATUS } from "@opentab/db/schema";
@@ -161,8 +162,12 @@ async function readAndSettle(
         if ("state" in again) held.state = again.state;
         return held.state === null;
       },
+      { orgId, feature: "extraction", keySource: now.secret.keySource },
     );
   } catch (err) {
+    // Out of budget or no price: retrying cannot help, so fail at once.
+    const limit = findAiLimitError(err);
+    if (limit) throw new UnrecoverableError(limit.code);
     if (!(err instanceof ExtractionDeclined) || held.state === null) throw err;
     await setReadState(orgId, id, held.state, { from: WAITING });
     return { status: held.state };

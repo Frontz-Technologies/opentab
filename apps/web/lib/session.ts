@@ -41,7 +41,10 @@ export type SessionContext = {
     /** Stored tax profile keys; each is undefined when not set. */
     taxProfile: Pick<
       OrgTaxSettings,
-      "entityType" | "efkaCategory" | "isFirstYear"
+      | "entityType"
+      | "efkaCategory"
+      | "businessStartYear"
+      | "formedByConversionOrMerger"
     >;
   };
   role: Role;
@@ -120,7 +123,8 @@ export const getSession = cache(async (): Promise<SessionContext | null> => {
       taxProfile: {
         entityType: taxSettings.entityType,
         efkaCategory: taxSettings.efkaCategory,
-        isFirstYear: taxSettings.isFirstYear,
+        businessStartYear: taxSettings.businessStartYear,
+        formedByConversionOrMerger: taxSettings.formedByConversionOrMerger,
       },
     },
     role: membership.role as Role,

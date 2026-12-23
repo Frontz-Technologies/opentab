@@ -1,7 +1,8 @@
 import { generateObject, NoObjectGeneratedError, generateText } from "ai";
 import { z } from "zod";
 import { RESPONSE_HEAD_TIMEOUT_MS } from "@/lib/ai/pinned-fetch";
-import { createAiProvider } from "@/lib/ai/provider";
+import { createAiProvider, type AiUsageContext } from "@/lib/ai/provider";
+import { findAiLimitError } from "@/lib/ai-usage";
 import {
   getModelCapabilities,
   type ModelCapabilities,
@@ -50,6 +51,9 @@ export interface ExtractedExpenseData {
   vendorVat: string | null;
   date: string | null;
   totalAmount: string | null;
+  /** Net and VAT as printed in the document's summary; never worked out. */
+  netAmount: string | null;
+  vatAmount: string | null;
   currency: string | null;
   description: string | null;
   categoryCode: string | null;
@@ -128,6 +132,8 @@ function buildSchema(categoryCodes: readonly string[], mode: SchemaMode) {
     vendorVat: scalar,
     date: scalar,
     totalAmount: scalar,
+    netAmount: scalar,
+    vatAmount: scalar,
     currency: scalar,
     description: scalar,
     categoryCode: category,
@@ -169,6 +175,8 @@ export function normalizeExtractedData(
     vendorVat: coerceStringOrNull(raw.vendorVat),
     date: coerceStringOrNull(raw.date),
     totalAmount: coerceStringOrNull(raw.totalAmount),
+    netAmount: coerceStringOrNull(raw.netAmount),
+    vatAmount: coerceStringOrNull(raw.vatAmount),
     currency: coerceStringOrNull(raw.currency),
     description: coerceStringOrNull(raw.description),
     categoryCode:
@@ -258,6 +266,8 @@ Required JSON format:
   "vendorVat": "string or null",
   "date": "YYYY-MM-DD or null",
   "totalAmount": "string or null",
+  "netAmount": "string or null",
+  "vatAmount": "string or null",
   "currency": "3-letter ISO code or null",
   "description": "string or null",
   "categoryCode": "string code from the list below, or null",
@@ -266,7 +276,13 @@ Required JSON format:
   "lineItems": [{"name": "string or null", "quantity": "string or null", "unitPrice": "string or null", "taxRate": "string or null"}]
 }${categoryBlock}
 
-Numeric fields (totalAmount, quantity, unitPrice, taxRate) are written as
+totalAmount is the full price with VAT, before any tax withheld or money
+already paid. netAmount and vatAmount are the net and VAT totals only when the
+document prints them; never work them out. Tips, deposits, stamp duty and fees
+that are part of the total are lines of their own. A VAT rate given once, or by
+letter in a VAT summary, goes on every line it covers.
+
+Numeric fields (totalAmount, netAmount, vatAmount, quantity, unitPrice, taxRate) are written as
 strings holding plain decimals: period as the decimal separator, no currency symbols, no thousand
 separators. Round unitPrice, taxRate, and totalAmount to at most 2 decimals;
 quantity to at most 4 decimals. Examples: 3.99 not "3,99" or "3.99 €";
@@ -344,8 +360,9 @@ export async function extractReceiptData(
   apiKey: string,
   model: string,
   categories: readonly CategoryHint[] = [],
-  baseUrl?: string,
-  beforeSend?: () => Promise<boolean>,
+  baseUrl: string | undefined,
+  beforeSend: (() => Promise<boolean>) | undefined,
+  usage: AiUsageContext,
 ): Promise<ExtractedExpenseData | null> {
   const maySend = async () => {
     if (beforeSend && !(await beforeSend())) throw new ExtractionDeclined();
@@ -389,7 +406,7 @@ export async function extractReceiptData(
     logSchemaOnce(categoryCodes);
     const prompt = buildExtractionPrompt(categories);
     const content = buildContentBlocks(buffer, mimeType, strategy, prompt);
-    const provider = createAiProvider(apiKey, model, baseUrl);
+    const provider = createAiProvider(apiKey, model, baseUrl, usage);
     const messages = [{ role: "user" as const, content: content as any }];
 
     const aiTimer = log.time("ai-api-call");
@@ -445,7 +462,7 @@ export async function extractReceiptData(
 
     return normalized;
   } catch (err) {
-    if (err instanceof ExtractionDeclined) throw err;
+    if (err instanceof ExtractionDeclined || findAiLimitError(err)) throw err;
     // The message can echo the document or the model's answer: name only.
     log.error("extraction failed", {
       model,

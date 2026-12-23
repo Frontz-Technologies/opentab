@@ -80,7 +80,9 @@ test("keeps explicit zero VAT after receipt upload and lets the user edit it", a
   await expect(apply).toBeHidden();
   await expect(rate).toHaveValue("0");
 
+  // 20.00 at 0% adds up to the printed total either way; the read takes it as
+  // the full price, so a new rate changes the VAT inside it, not the total.
   await rate.fill("13");
   await rate.blur();
-  await expect(total).toContainText(/\$22[.,]60/);
+  await expect(total).toContainText(/\$20[.,]00/);
 });

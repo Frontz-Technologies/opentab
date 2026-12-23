@@ -42,6 +42,8 @@ import { processFxPruneCache } from "./lib/jobs/processors/fx-prune-cache";
 import { processBuildAccountantPackage } from "./lib/jobs/processors/build-accountant-package";
 import { createLogger } from "./lib/logging/logger";
 import { assertOutboundConfig } from "./lib/net-safety";
+import { assertAiUsageConfig } from "./lib/ai-usage";
+import { getDeploymentAiModels } from "./lib/ai/features";
 import * as Sentry from "@sentry/nextjs";
 import { sentryInitOptions } from "./lib/sentry";
 
@@ -53,6 +55,9 @@ if (process.env.SENTRY_DSN) Sentry.init(sentryInitOptions("worker"));
 // The worker waits for Redis instead of failing fast: queues use the patient
 // connection and have no deadline. Must come before any queue is created.
 runAsWorker();
+
+// Refuse to start on a bad AI price list or budget, before any job can run.
+assertAiUsageConfig(getDeploymentAiModels());
 
 // Refuse to start on a bad outbound setting, before any job can run.
 for (const line of assertOutboundConfig()) log.info(`outbound ${line}`);

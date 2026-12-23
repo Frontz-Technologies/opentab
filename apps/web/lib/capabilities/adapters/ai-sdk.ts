@@ -1,7 +1,7 @@
 import { tool, zodSchema } from "ai";
 import type { ExecutionContext } from "../core/context";
 import { execute } from "../core/execute";
-import { registry } from "../registry";
+import { registry, type CapabilityName } from "../registry";
 
 /**
  * The registry's queries for `ctx.channel`, in the AI SDK shape, keyed by
@@ -19,7 +19,7 @@ export function toAiSdkTools(ctx: ExecutionContext): Record<string, unknown> {
           description: c.description,
           inputSchema: zodSchema(c.input),
           execute: async (input: unknown) => {
-            const result = await execute(c.name, input, ctx);
+            const result = await execute(c.name as CapabilityName, input, ctx);
             if (!result.ok) throw new Error(result.error.message);
             return result.data;
           },

@@ -19,8 +19,8 @@ export function DemoResetPanel() {
     setError(null);
     startTransition(async () => {
       const result = await resetDemoAction();
-      if (!result.success) {
-        setError(result.error ?? t("resetError"));
+      if (!result.ok) {
+        setError(t("resetError"));
         return;
       }
       setConfirming(false);

@@ -12,6 +12,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { describe, expect, it } from "vitest";
+import { applyAccess } from "../../scripts/access.mjs";
 
 const migrationsFolder = join(__dirname, "..", "..", "migrations");
 
@@ -134,6 +135,101 @@ describe("migrations", () => {
       expect(types.rows).toEqual([]);
     } finally {
       await client.close();
+    }
+  }, 60_000);
+
+  it("a populated database at main's head keeps every record when ai_usage is added", async () => {
+    // Main's head is the first three journal entries (baseline, seed, roles).
+    const headFolder = mkdtempSync(join(tmpdir(), "migrations-head-"));
+    const client = new PGlite();
+    const orgA = "11111111-1111-4111-8111-111111111111";
+    const orgB = "22222222-2222-4222-8222-222222222222";
+    const count = async (table: string) => {
+      const { rows } = await client.query<{ n: number }>(
+        `select count(*)::int as n from ${table}`,
+      );
+      return rows[0].n;
+    };
+    const insertUsage = (org: string) =>
+      client.query(
+        "insert into ai_usage (org_id, feature, provider, model, key_source, status) " +
+          `values ('${org}', 'chat', 'openai', 'm', 'deployment', 'ok')`,
+      );
+    // What db-sync runs after the migrations.
+    const access = () =>
+      client.transaction((tx) =>
+        applyAccess(
+          async (text) => (await tx.query<Record<string, unknown>>(text)).rows,
+          {
+            warn: (m) => {
+              throw new Error(m);
+            },
+          },
+        ),
+      );
+    try {
+      cpSync(migrationsFolder, headFolder, { recursive: true });
+      writeFileSync(
+        join(headFolder, "meta", "_journal.json"),
+        JSON.stringify({ ...journal, entries: journal.entries.slice(0, 3) }),
+      );
+      await migrate(drizzle(client), { migrationsFolder: headFolder });
+      await access();
+
+      await client.query(
+        "insert into organisation (id, name, slug) values " +
+          `('${orgA}', 'Alpha', 'alpha'), ('${orgB}', 'Beta', 'beta')`,
+      );
+      await client.query(
+        "insert into contact (id, org_id, display_name) values " +
+          `('33333333-3333-4333-8333-333333333331', '${orgA}', 'Ann'), ` +
+          `('33333333-3333-4333-8333-333333333332', '${orgA}', 'Andy'), ` +
+          `('33333333-3333-4333-8333-333333333333', '${orgB}', 'Bob')`,
+      );
+      await client.query(
+        "insert into product (id, org_id, name) values " +
+          `('44444444-4444-4444-8444-444444444441', '${orgA}', 'Thing')`,
+      );
+      const before = {
+        organisation: (
+          await client.query("select * from organisation order by id")
+        ).rows,
+        contact: (await client.query("select * from contact order by id")).rows,
+        product: (await client.query("select * from product order by id")).rows,
+      };
+      const absent = await client.query<{ gone: boolean }>(
+        "select to_regclass('public.ai_usage') is null as gone",
+      );
+      expect(absent.rows[0].gone).toBe(true);
+
+      await migrate(drizzle(client), { migrationsFolder });
+      await access();
+
+      expect(
+        (await client.query("select * from organisation order by id")).rows,
+      ).toEqual(before.organisation);
+      expect(
+        (await client.query("select * from contact order by id")).rows,
+      ).toEqual(before.contact);
+      expect(
+        (await client.query("select * from product order by id")).rows,
+      ).toEqual(before.product);
+      expect(await count("drizzle.__drizzle_migrations")).toBe(
+        journal.entries.length,
+      );
+
+      // The app role gets the table from the rights script and sees only its org.
+      await client.query("SET ROLE opentab_app");
+      await client.query(`select set_config('app.org_id', '${orgA}', false)`);
+      await insertUsage(orgA);
+      expect(await count("ai_usage")).toBe(1);
+      await expect(insertUsage(orgB)).rejects.toThrow();
+      await client.query(`select set_config('app.org_id', '${orgB}', false)`);
+      expect(await count("ai_usage")).toBe(0);
+      await client.query("RESET ROLE");
+    } finally {
+      await client.close();
+      rmSync(headFolder, { recursive: true, force: true });
     }
   }, 60_000);
 });

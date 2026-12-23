@@ -59,6 +59,7 @@ vi.mock("@/lib/logging", () => {
 
 import { testAiConnection } from "@/lib/actions/ai-settings";
 import { classifyAiConnectionError } from "@/lib/ai/connection-error";
+import { AiBudgetExceededError, AiConfigError } from "@/lib/ai-usage";
 
 const ENVS = [
   "AI_API_KEY",
@@ -114,6 +115,7 @@ describe("testAiConnection", () => {
       "decrypted-db-key",
       "m-extract",
       "https://llm.example.com/v1",
+      expect.objectContaining({ feature: "connection_test" }),
     );
   });
 
@@ -245,6 +247,14 @@ describe("classifyAiConnectionError", () => {
         lastError: Object.assign(new Error("x"), { statusCode: 401 }),
       }),
       "auth_failed",
+    ],
+    [new AiBudgetExceededError(), "budget_exceeded"],
+    [new AiConfigError(), "ai_config"],
+    [
+      Object.assign(new Error("retries"), {
+        lastError: new AiBudgetExceededError(),
+      }),
+      "budget_exceeded",
     ],
     [new Error("something odd"), "failed"],
     ["not an error", "failed"],

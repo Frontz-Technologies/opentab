@@ -3,11 +3,10 @@ import * as schema from "@opentab/db/schema";
 import { auth } from "@/lib/auth-server";
 import { inOrg, inUser } from "@/lib/tenancy";
 import { DEMO_USER, DEMO_ORG } from "./data-pool";
-import { populateOrgDemo, clearOrgData } from "./populate";
+import { populateOrgDemo } from "./populate";
+import { isDemoModeEnabled } from "./reset";
 
-export function isDemoModeEnabled(): boolean {
-  return process.env.DEMO_SAMPLE_DATA_ENABLED === "true";
-}
+export { isDemoModeEnabled } from "./reset";
 
 // Idempotent: creates the demo user via better-auth so its hooks fire, seeds
 // data; cheap no-op once the demo org is populated.
@@ -78,24 +77,4 @@ export async function ensureDemoAccount(): Promise<{ orgId: string }> {
   });
 
   return { orgId };
-}
-
-// Wipe and re-populate the demo org in one go — what the "Reset demo"
-// button invokes. Only runs when the invoking org is flagged isDemo.
-export async function resetDemoOrg(
-  orgId: string,
-  userId: string,
-): Promise<void> {
-  await inOrg({ orgId, userId }, async (db) => {
-    const row = await db
-      .select({ isDemo: schema.organisations.isDemo })
-      .from(schema.organisations)
-      .where(eq(schema.organisations.id, orgId))
-      .limit(1);
-    if (row.length === 0 || !row[0].isDemo) {
-      throw new Error("resetDemoOrg called on a non-demo org");
-    }
-    await clearOrgData(db, orgId);
-    await populateOrgDemo(db, orgId);
-  });
 }

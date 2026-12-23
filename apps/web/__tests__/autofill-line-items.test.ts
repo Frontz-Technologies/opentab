@@ -134,3 +134,32 @@ describe("buildAutofilledLineItems — single-item fallback from totalAmount", (
     expect(items).toEqual([]);
   });
 });
+
+describe("buildAutofilledLineItems — total-only line reads the total as the decision does", () => {
+  const total = (totalAmount: string | null, usesInclusiveTax = true) =>
+    buildAutofilledLineItems({
+      lineItems: [],
+      totalAmount,
+      defaultTaxRate: "24",
+      usesInclusiveTax,
+    });
+
+  it.each([
+    ["45,50", "45.50"],
+    ["1 234,50", "1234.50"],
+    ["1,234.50", ""],
+    ["1.234,50", ""],
+    ["45.50", "45.50"],
+  ])("%s", (text, price) => {
+    const items = total(text);
+    if (price === "") return expect(items).toEqual([]);
+    expect(items).toHaveLength(1);
+    expect(items[0].unitPrice).toBe(price);
+    // Prices include VAT: the line total is the printed total.
+    expect(items[0].lineTotal).toBe(price);
+  });
+
+  it.each([null, "", "  "])("gives no line for %j", (text) => {
+    expect(total(text)).toEqual([]);
+  });
+});

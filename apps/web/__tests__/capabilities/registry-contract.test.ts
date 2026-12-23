@@ -81,6 +81,22 @@ describe("registry contract", () => {
     ]);
   });
 
+  it("flags prepare on a db none capability", () => {
+    const read = {
+      name: "look_thing",
+      operation: "act",
+      action: "look",
+      target: "entity",
+      effect: "read",
+      risk: "R0",
+      db: "none",
+    };
+    expect(check(cap({ ...read, prepare: async () => 1 }))).toEqual([
+      expect.stringContaining("prepare"),
+    ]);
+    expect(check(cap(read))).toEqual([]);
+  });
+
   it("flags R3 offered to the agent or mcp", () => {
     expect(check(cap({ risk: "R3", surfaces: ["web", "mcp"] }))).toEqual([
       expect.stringContaining("R3"),
@@ -155,5 +171,31 @@ describe("registry contract", () => {
       "duplicate entity name",
     );
     expect(() => defineRegistry([], [cap()])).toThrow("unknown entity");
+  });
+});
+
+describe("tools offered to the agent and to MCP", () => {
+  const offered = (surface: "agent" | "mcp") =>
+    registry.capabilities
+      .filter((c) => c.effect === "read" && c.surfaces.includes(surface))
+      .map((c) => c.name)
+      .sort();
+  // A new assistant tool is a product decision: add it here on purpose.
+  const TOOLS = [
+    "get_accountant_checklist",
+    "get_expense_breakdown",
+    "get_revenue_summary",
+    "get_sync_status",
+    "get_tax_set_aside",
+    "get_vat_position",
+    "list_expense_exceptions",
+    "list_top_clients",
+    "list_unpaid_invoices",
+    "search_documents",
+  ];
+
+  it("are the ten insight tools, and nothing else", () => {
+    expect(offered("agent")).toEqual(TOOLS);
+    expect(offered("mcp")).toEqual(TOOLS);
   });
 });

@@ -29,11 +29,19 @@ export function efkaOptions(
 /** Stored tax profile as the form's initial values; missing keys read "unset". */
 export function taxProfileFormData(
   profile: SessionContext["org"]["taxProfile"],
-): Pick<CompanyFormData, "entityType" | "efkaCategory" | "firstYear"> {
-  const { isFirstYear } = profile;
+): Pick<
+  CompanyFormData,
+  | "entityType"
+  | "efkaCategory"
+  | "businessStartYear"
+  | "formedByConversionOrMerger"
+> {
   return {
     entityType: profile.entityType ?? "unset",
     efkaCategory: String(profile.efkaCategory ?? "unset"),
-    firstYear: isFirstYear === undefined ? "unset" : isFirstYear ? "yes" : "no",
+    businessStartYear: String(profile.businessStartYear ?? ""),
+    formedByConversionOrMerger: profile.formedByConversionOrMerger
+      ? "yes"
+      : "no",
   };
 }

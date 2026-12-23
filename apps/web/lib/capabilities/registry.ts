@@ -1,11 +1,52 @@
 import { defineRegistry } from "./core/registry";
+import { accountArea } from "./areas/account";
+import { contactArea } from "./areas/contact";
+import { expenseCategoryArea } from "./areas/expense-category";
+import { connectedAppArea } from "./areas/connected-app";
+import { invoiceNumberingArea } from "./areas/invoice-numbering";
+import { organisationArea } from "./areas/organisation";
+import { productArea } from "./areas/product";
+import { userPreferencesArea } from "./areas/user-preferences";
 import { insightCapabilities, insightEntity } from "./areas/insights";
 
 /** Every entity and capability. Add each area here, one line per area. */
+const capabilities = [
+  ...insightCapabilities,
+  ...contactArea.capabilities,
+  ...productArea.capabilities,
+  ...expenseCategoryArea.capabilities,
+  ...invoiceNumberingArea.capabilities,
+  ...userPreferencesArea.capabilities,
+  ...accountArea.capabilities,
+  ...organisationArea.capabilities,
+  ...connectedAppArea.capabilities,
+] as const;
+
 export const registry = defineRegistry(
-  [insightEntity],
-  [...insightCapabilities],
+  [
+    insightEntity,
+    ...contactArea.entities,
+    ...productArea.entities,
+    ...expenseCategoryArea.entities,
+    ...invoiceNumberingArea.entities,
+    ...userPreferencesArea.entities,
+    ...accountArea.entities,
+    ...organisationArea.entities,
+    ...connectedAppArea.entities,
+  ],
+  [...capabilities],
 );
+
+type Registered = (typeof capabilities)[number];
+
+/** The name of every registered capability. */
+export type CapabilityName = Registered["name"];
+
+/** What a registered capability returns on success. */
+export type CapabilityOutput<N extends CapabilityName> = Exclude<
+  Extract<Registered, { name: N }>["outputType"],
+  undefined
+>;
 
 export function getCapability(name: string) {
   return registry.get(name);

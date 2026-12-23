@@ -1,5 +1,6 @@
 import { auth } from "@/lib/auth-server";
-import { createMcpPost, getMcpConfig, isMcpEnabled } from "@/lib/mcp";
+import { createMcpPost } from "@/lib/capabilities";
+import { getMcpConfig, isMcpEnabled } from "@/lib/mcp";
 
 let post: ReturnType<typeof createMcpPost> | undefined;
 

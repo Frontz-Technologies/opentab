@@ -54,7 +54,11 @@ vi.mock("@/lib/capabilities", async (importActual) => {
             ok: false,
             error: { code: "internal", message: "boom" },
           })
-        : actual.execute(name, input, ctx),
+        : actual.execute(
+            name as Parameters<typeof actual.execute>[0],
+            input,
+            ctx,
+          ),
   };
 });
 
@@ -146,7 +150,6 @@ describe("loadPinnedWidgets", () => {
         taxSettings: {
           entityType: "freelancer",
           efkaCategory: 3,
-          isFirstYear: false,
         },
       })
       .where(eq(organisations.id, ORG_A));
