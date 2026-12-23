@@ -5,8 +5,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { getCountryProvider } from "@/lib/country";
 import { vatPeriodRange } from "@/lib/reports";
 import { ReportsTabs } from "../reports-tabs";
-import { getToolContext } from "@/lib/tool-catalogue";
-import { todayInZone } from "@/lib/reports";
+import { contextForWeb, todayFor } from "@/lib/capabilities";
 import { VatClient } from "./vat-client";
 
 export default async function VatReportPage() {
@@ -21,15 +20,12 @@ export default async function VatReportPage() {
   const tNav = await getTranslations("nav");
 
   // The period the business files for, on the user's own calendar date.
-  const ctx = await getToolContext(session);
+  const ctx = await contextForWeb();
   const {
     start: startDate,
     end: endDate,
     period,
-  } = vatPeriodRange(
-    session.org.vatPeriod,
-    todayInZone(ctx.now(), ctx.org.timeZone),
-  );
+  } = vatPeriodRange(session.org.vatPeriod, todayFor(ctx));
 
   return (
     <>

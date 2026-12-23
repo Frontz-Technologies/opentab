@@ -27,6 +27,12 @@ type CapabilityShape = {
   isAvailable?: (ctx: ExecutionContext) => boolean | Promise<boolean>;
   /** false when the handler must call an outside service before it writes. */
   dryRun?: boolean;
+  /**
+   * "none": the handler calls an outside service and needs no database. It
+   * runs with no tenant transaction, and `ctx.db` and the shared db throw.
+   * Reads only.
+   */
+  db?: "none";
 };
 
 export type CapabilityDef<

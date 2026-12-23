@@ -1,5 +1,6 @@
 import { defineRegistry } from "./core/registry";
 import { accountArea } from "./areas/account";
+import { contactArea } from "./areas/contact";
 import { expenseCategoryArea } from "./areas/expense-category";
 import { invoiceNumberingArea } from "./areas/invoice-numbering";
 import { organisationArea } from "./areas/organisation";
@@ -10,6 +11,7 @@ import { insightCapabilities, insightEntity } from "./areas/insights";
 /** Every entity and capability. Add each area here, one line per area. */
 const capabilities = [
   ...insightCapabilities,
+  ...contactArea.capabilities,
   ...productArea.capabilities,
   ...expenseCategoryArea.capabilities,
   ...invoiceNumberingArea.capabilities,
@@ -21,6 +23,7 @@ const capabilities = [
 export const registry = defineRegistry(
   [
     insightEntity,
+    ...contactArea.entities,
     ...productArea.entities,
     ...expenseCategoryArea.entities,
     ...invoiceNumberingArea.entities,
