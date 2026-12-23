@@ -4,9 +4,6 @@ import { connectorSyncStates, mailboxAccounts } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { db as sharedDb } from "@/lib/db";
 
-// Every function takes the connection last. A capability passes its
-// transaction; the worker leaves it out and gets the shared pool.
-
 /** `connector_sync_state.connector` value for one mailbox. */
 function mailboxConnector(accountId: string): string {
   return `mailbox:${accountId}`;

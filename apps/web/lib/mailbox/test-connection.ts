@@ -19,7 +19,6 @@ import type {
 
 const log = createLogger("mailbox");
 
-// The capability refuses unknown fields; here a full form's extras are ignored.
 const connectionFields = z.object(testMailboxSchema.shape);
 
 const TEST_TIMEOUTS = {
