@@ -107,7 +107,7 @@ describe("AiToolResult", () => {
       "createDraftExpense",
       "createDraftInvoice",
       ...registry.capabilities
-        .filter((c) => c.effect === "read")
+        .filter((c) => c.effect === "read" && c.surfaces.includes("agent"))
         .map((c) => c.name),
     ].sort();
     for (const messages of [en, el, es]) {
