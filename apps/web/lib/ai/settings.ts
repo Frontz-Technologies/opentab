@@ -1,8 +1,9 @@
 import "server-only";
 
 import { eq } from "drizzle-orm";
+import type { Db } from "@opentab/db";
 import { aiSettings } from "@opentab/db/schema";
-import { db } from "@/lib/db";
+import { db as sharedDb } from "@/lib/db";
 import { createLogger } from "@/lib/logging";
 import { decryptApiKey } from "./encryption";
 import {
@@ -44,7 +45,8 @@ export type AiSettingsPublic = {
   baseUrlOverriddenByEnv: boolean;
 };
 
-export async function getAiSettingsRow(orgId: string) {
+/** The org's row. A capability passes its transaction; the worker the pool. */
+export async function getAiSettingsRow(orgId: string, db: Db = sharedDb) {
   const [settings] = await db
     .select()
     .from(aiSettings)
@@ -53,6 +55,8 @@ export async function getAiSettingsRow(orgId: string) {
 
   return settings ?? null;
 }
+
+type AiSettingsRow = Awaited<ReturnType<typeof getAiSettingsRow>>;
 
 export async function getAiSettings(
   orgId: string,
@@ -142,16 +146,17 @@ export async function getAiSettingsSecret(
 export async function getAiSettingsSecretResult(
   orgId: string,
   feature: AiFeature,
+  /** The org's row, read by the caller (null: none); skips the read here. */
+  preloaded?: AiSettingsRow | null,
 ): Promise<AiSecretResult> {
   const envApiKey = getEnvAiApiKey();
   const envModel = getFeatureModel(feature);
 
   let apiKey: string | undefined = envApiKey;
-  let dbRow: Awaited<ReturnType<typeof getAiSettingsRow>> | undefined =
-    undefined;
+  let dbRow: AiSettingsRow | null | undefined = preloaded;
 
   if (!apiKey) {
-    dbRow = await getAiSettingsRow(orgId);
+    if (dbRow === undefined) dbRow = await getAiSettingsRow(orgId);
     if (dbRow?.apiKeyEncrypted && dbRow?.apiKeyIv) {
       apiKey = decryptApiKey(dbRow.apiKeyEncrypted, dbRow.apiKeyIv);
     }

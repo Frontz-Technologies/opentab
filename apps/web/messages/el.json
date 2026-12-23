@@ -683,6 +683,7 @@
     "save": "Αποθήκευση ρυθμίσεων AI",
     "saved": "Οι ρυθμίσεις αποθηκεύτηκαν.",
     "saveFailed": "Αποτυχία αποθήκευσης ρυθμίσεων AI.",
+    "encryptionKeyMissing": "Το AI_ENCRYPTION_KEY δεν έχει ρυθμιστεί. Προσθέστε το στο αρχείο docker/.env: AI_ENCRYPTION_KEY=$(openssl rand -hex 32)",
     "test": "Δοκιμή σύνδεσης",
     "testSuccess": "Η σύνδεση ήταν επιτυχής.",
     "testFailed": "Η σύνδεση απέτυχε.",

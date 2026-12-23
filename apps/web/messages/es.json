@@ -683,6 +683,7 @@
     "save": "Guardar ajustes de IA",
     "saved": "Ajustes guardados.",
     "saveFailed": "Error al guardar los ajustes de IA.",
+    "encryptionKeyMissing": "AI_ENCRYPTION_KEY no está configurada. Añádala al archivo docker/.env: AI_ENCRYPTION_KEY=$(openssl rand -hex 32)",
     "test": "Probar conexión",
     "testSuccess": "Conexión exitosa.",
     "testFailed": "Error en la conexión.",

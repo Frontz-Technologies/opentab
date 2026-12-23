@@ -683,6 +683,7 @@
     "save": "Save AI settings",
     "saved": "Settings saved.",
     "saveFailed": "Failed to save AI settings.",
+    "encryptionKeyMissing": "AI_ENCRYPTION_KEY is not configured. Add it to your docker/.env file: AI_ENCRYPTION_KEY=$(openssl rand -hex 32)",
     "test": "Test connection",
     "testSuccess": "Connection successful.",
     "testFailed": "Connection failed.",
