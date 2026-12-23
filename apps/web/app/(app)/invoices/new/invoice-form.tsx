@@ -37,6 +37,9 @@ import { addDaysIso } from "@/lib/iso-date";
 import { createInvoice } from "../actions";
 import { createContact } from "../../contacts/actions";
 
+/** What the form reads of a contact: a created one arrives without Date fields. */
+type ContactOption = Omit<Contact, "createdAt" | "updatedAt">;
+
 interface InvoiceFormProps {
   contacts: Contact[];
   products: Product[];
@@ -58,7 +61,7 @@ export function InvoiceForm({
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
-  const [allContacts, setAllContacts] = useState(contacts);
+  const [allContacts, setAllContacts] = useState<ContactOption[]>(contacts);
   const [contactId, setContactId] = useState("");
   const [showCreateContact, setShowCreateContact] = useState(false);
   const [newContactClassification, setNewContactClassification] =
@@ -130,12 +133,12 @@ export function InvoiceForm({
       formData.set("addressLine1", newContactAddress);
     }
     const result = await createContact(formData);
-    if (result.success && result.contact) {
-      setAllContacts((prev) => [result.contact!, ...prev]);
-      setContactId(result.contact.id);
+    if (result.ok) {
+      setAllContacts((prev) => [result.data, ...prev]);
+      setContactId(result.data.id);
       setShowCreateContact(false);
       resetCreateContactForm();
-    } else if (isForbidden(result)) {
+    } else if (result.error.code === "forbidden") {
       toast.error(tCommon("noPermission"));
     }
     setIsCreatingContact(false);

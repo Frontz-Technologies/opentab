@@ -43,20 +43,16 @@ export const ACTIONS: Record<string, ActionEntry> = {
     kind: "read",
   },
   "app/(app)/contacts/actions.ts#createContact": {
-    permission: "books.write",
-    kind: "write",
+    capability: "create_contact",
   },
   "app/(app)/contacts/actions.ts#updateContact": {
-    permission: "books.write",
-    kind: "write",
+    capability: "update_contact",
   },
   "app/(app)/contacts/actions.ts#deleteContact": {
-    permission: "books.write",
-    kind: "write",
+    capability: "delete_contact",
   },
   "app/(app)/contacts/actions.ts#lookupVat": {
-    permission: "books.read",
-    kind: "read",
+    capability: "lookup_contact_vat",
   },
   "app/(app)/credit-notes/actions.ts#createCreditNote": {
     permission: "books.write",
@@ -175,12 +171,10 @@ export const ACTIONS: Record<string, ActionEntry> = {
     kind: "write",
   },
   "app/(app)/expenses/categories/actions.ts#deleteCategory": {
-    permission: "books.write",
-    kind: "write",
+    capability: "delete_expense_category",
   },
-  "app/(app)/expenses/categories/actions.ts#toggleCategory": {
-    permission: "books.write",
-    kind: "write",
+  "app/(app)/expenses/categories/actions.ts#setCategoryActive": {
+    capability: "set_expense_category_active",
   },
   "app/(app)/expenses/edit-actions.ts#addExpenseFile": {
     permission: "books.write",
@@ -312,12 +306,10 @@ export const ACTIONS: Record<string, ActionEntry> = {
     kind: "write",
   },
   "app/(app)/settings/appearance/actions.ts#updateAppearanceSettings": {
-    permission: "self.manage",
-    kind: "write",
+    capability: "update_user_preferences",
   },
   "app/(app)/settings/general/actions.ts#updateGeneralSettings": {
-    permission: "self.manage",
-    kind: "write",
+    capability: "update_user_preferences",
   },
   "app/(app)/settings/integrations/[slug]/actions.ts#saveIntegrationCredentials":
     { permission: "settings.manage", kind: "write" },
@@ -392,8 +384,7 @@ export const ACTIONS: Record<string, ActionEntry> = {
   "app/(app)/settings/integrations/mydata/sync-actions.ts#getRecentBulkBatches":
     { permission: "settings.manage", kind: "write" },
   "app/(app)/settings/numbering/actions.ts#updateInvoiceNumbering": {
-    permission: "settings.manage",
-    kind: "write",
+    capability: "update_invoice_numbering",
   },
   "app/(app)/settings/organisation/actions.ts#updateCompanySettings": {
     permission: "settings.manage",
@@ -436,12 +427,7 @@ export const ACTIONS: Record<string, ActionEntry> = {
     kind: "write",
   },
   "lib/actions/user-preferences.ts#getUserPreferences": {
-    permission: "self.manage",
-    kind: "read",
-  },
-  "lib/actions/user-preferences.ts#upsertUserPreferences": {
-    permission: "self.manage",
-    kind: "write",
+    capability: "get_user_preferences",
   },
 };
 
