@@ -3,6 +3,7 @@ import { accountArea } from "./areas/account";
 import { contactArea } from "./areas/contact";
 import { expenseCategoryArea } from "./areas/expense-category";
 import { aiSettingsArea } from "./areas/ai-settings";
+import { aiThreadArea } from "./areas/ai-thread";
 import { connectedAppArea } from "./areas/connected-app";
 import { invoiceNumberingArea } from "./areas/invoice-numbering";
 import { mailboxArea } from "./areas/mailbox";
@@ -24,6 +25,7 @@ const capabilities = [
   ...mailboxArea.capabilities,
   ...connectedAppArea.capabilities,
   ...aiSettingsArea.capabilities,
+  ...aiThreadArea.capabilities,
 ] as const;
 
 export const registry = defineRegistry(
@@ -39,6 +41,7 @@ export const registry = defineRegistry(
     ...mailboxArea.entities,
     ...connectedAppArea.entities,
     ...aiSettingsArea.entities,
+    ...aiThreadArea.entities,
   ],
   [...capabilities],
 );

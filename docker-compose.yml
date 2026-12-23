@@ -89,6 +89,9 @@ services:
       DATABASE_URL: postgres://${POSTGRES_USER:-opentab}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-opentab}
       # Optional login of the system role (BYPASSRLS set on that role itself). Empty: DATABASE_URL.
       SYSTEM_DATABASE_URL: ${SYSTEM_DATABASE_URL:-}
+      # Optional login for backups (an external database without the opentab_backup role). Empty:
+      # backups switch to opentab_backup from the system login.
+      BACKUP_DATABASE_URL: ${BACKUP_DATABASE_URL:-}
       REDIS_URL: redis://redis:6379
       APP_URL: ${APP_URL:?Set APP_URL to the origin users will open}
       EMAIL_SMTP_HOST: ${EMAIL_SMTP_HOST:-}
@@ -153,6 +156,9 @@ services:
       disable: true
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER:-opentab}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-opentab}
+      # Only their user names are read: the warning about backups judges the login they will use.
+      SYSTEM_DATABASE_URL: ${SYSTEM_DATABASE_URL:-}
+      BACKUP_DATABASE_URL: ${BACKUP_DATABASE_URL:-}
     depends_on:
       db:
         condition: service_healthy
