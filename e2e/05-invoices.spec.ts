@@ -86,7 +86,9 @@ test.describe("Invoices", () => {
     await expect(qty).toHaveAttribute("aria-invalid", "true");
     await expect(qty).toBeFocused();
     await expect(
-      page.getByText("Enter a quantity: a number with up to 4 decimals."),
+      page.getByText(
+        "Enter a quantity: a number up to 99,999,999 with up to 4 decimals.",
+      ),
     ).toBeVisible();
     expect(page.url()).toContain("/invoices/new");
 
