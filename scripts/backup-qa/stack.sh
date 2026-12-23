@@ -132,7 +132,9 @@ say "back up"
 out=$(dc stka exec -T worker pnpm exec tsx scripts/backup-now.ts)
 key=$(echo "$out" | sed -n 's/^Backup completed: //p')
 [ -n "$key" ] || fail "no backup key in: $out"
-dc stka exec -T worker curl -fsS "http://objects:5000/backups/$key" >"$work/dump.age"
+# Signed request: the S3 stand-in refuses anonymous reads of a private object.
+dc stka exec -T worker curl -fsS --aws-sigv4 "aws:amz:us-east-1:s3" --user stack-test:stack-test-secret \
+  -H "x-amz-content-sha256: UNSIGNED-PAYLOAD" "http://objects:5000/backups/$key" >"$work/dump.age"
 docker run --rm -i -v "$work/identity:/id:ro" --entrypoint age "$IMG" -d -i /id <"$work/dump.age" >"$work/dump"
 test -s "$work/dump"
 dc stka stop web worker
