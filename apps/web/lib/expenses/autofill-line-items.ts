@@ -1,6 +1,7 @@
 import type { LineItem } from "@/components/invoicing/line-items-builder";
 import { calculateLineTotal } from "@/lib/invoicing/calculations";
 import { randomUUID } from "@/lib/random-uuid";
+import { toAmount } from "@/lib/validation";
 
 interface ExtractedLineItemInput {
   name: string;
@@ -58,13 +59,16 @@ export function buildAutofilledLineItems(
     return lineItems.map((li, i) => toItem(li, i));
   }
 
-  if (totalAmount) {
+  // The same reading of the printed total as decidePriceBasis: "45,50" is 45.5,
+  // "1,234" is not an amount and gives no line.
+  const total = toAmount(totalAmount ?? null);
+  if (total) {
     return [
       toItem(
         {
           name: description || "Receipt item",
           quantity: "1",
-          unitPrice: totalAmount,
+          unitPrice: Number(total).toFixed(2),
           taxRate: "",
         },
         0,

@@ -398,4 +398,25 @@ describe("new expense form: the receipt decides the price basis", () => {
     await click(en.expenses.autofillIgnore);
     expect(basisBox().getAttribute("aria-checked")).toBe("false");
   });
+  it("keeps a switch the user flipped by hand on Ignore", async () => {
+    localStorage.removeItem("receiptAutofillPreference");
+    withData(twoRates);
+    const { container } = renderForm();
+    await upload(container);
+    // Off and on again: the same value the read set, but now the user's.
+    await act(async () => fireEvent.click(basisBox()));
+    await act(async () => fireEvent.click(basisBox()));
+    await click(en.expenses.autofillIgnore);
+    expect(basisBox().getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("keeps a switch the user flipped by hand when the file is removed", async () => {
+    withData(twoRates);
+    const { container } = renderForm();
+    await upload(container);
+    await act(async () => fireEvent.click(basisBox()));
+    await act(async () => fireEvent.click(basisBox()));
+    await click("Remove");
+    expect(basisBox().getAttribute("aria-checked")).toBe("true");
+  });
 });

@@ -130,6 +130,15 @@ describe("the receipt's price basis in the preview", () => {
     expect(next.usesInclusiveTax).toBe(true);
   });
 
+  it("Ignore removes the untouched line and keeps the edited one beside it", () => {
+    const accepted = accept(baseState, [item("a"), item("e")], true);
+    const next = discard(accepted, {
+      previewLineItems: new Set(["a"]),
+    });
+    expect(next.items.map((l) => l.id)).toEqual(["e"]);
+    expect(next.usesInclusiveTax).toBe(true);
+  });
+
   it("removing the file puts the switch back unless it was touched or a line stays", () => {
     const accepted = accept(baseState, [item("a")], true);
     const origin = recordReceiptOrigin(emptyReceiptOrigin(), accepted);

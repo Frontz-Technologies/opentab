@@ -220,6 +220,15 @@ const rows: Row[] = [
     "inclusive",
   ],
   [30, "credit note", [["1", "38.00", "24"]], "47.12", null, null, "exclusive"],
+  [
+    31,
+    "VAT printed at a misread 0%",
+    [["1", "20.00", "0"]],
+    "20.00",
+    null,
+    "2.60",
+    "unclear",
+  ],
 ];
 
 describe("decidePriceBasis", () => {
