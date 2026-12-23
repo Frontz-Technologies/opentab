@@ -42,7 +42,7 @@ import { ReceiptNoticeBox } from "@/components/expenses/receipt-notice";
 import { buildAutofilledLineItems } from "@/lib/expenses/autofill-line-items";
 import type { ExpenseSeed } from "@/lib/expenses/seed-from-source";
 import { GROUP_TYPE_MARKER } from "@/lib/expenses/group-type";
-import { lineErrorsOf } from "@/lib/entities/document-line";
+import { lineFieldErrors } from "@/lib/entities/document-line";
 import {
   acceptExtractionPreview,
   discardPreview,
@@ -295,9 +295,8 @@ export function ExpenseForm({
     refusedDismissed: boolean;
   } | null>(null);
   // Set by a refused Save: the rows without a rate say so.
-  // Wrong lines are named once the user has tried to save.
-  const [showLineErrors, setShowLineErrors] = useState(false);
-  const [focusSignal, setFocusSignal] = useState(0);
+  // Wrong lines are named, and focused, once the user has tried to save.
+  const [attempts, setAttempts] = useState(0);
   const [isUploading, setIsUploading] = useState(false);
   const [clearDialogOpen, setClearDialogOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -899,7 +898,7 @@ export function ExpenseForm({
     setPreExtractionSnapshot({});
     setReceiptOrigin(emptyReceiptOrigin());
     setReceiptPrinted(null);
-    setShowLineErrors(false);
+    setAttempts(0);
     setError(null);
     setUploadMatch(null);
     setAddError(null);
@@ -923,10 +922,9 @@ export function ExpenseForm({
       setError(t("itemRequired"));
       return;
     }
-    setShowLineErrors(true);
-    if (lineErrorsOf(items)) {
+    setAttempts((n) => n + 1);
+    if (lineFieldErrors(items)) {
       setError(tLine("fixHighlighted"));
-      setFocusSignal((n) => n + 1);
       return;
     }
 
@@ -1499,12 +1497,8 @@ export function ExpenseForm({
           previewIds={previewLineItems}
           onItemEdit={handleExitItemPreview}
           showDescription={false}
-          fieldErrors={
-            showLineErrors
-              ? lineErrorsOf(items)?.map((r) => (r.length ? r : undefined))
-              : undefined
-          }
-          focusSignal={focusSignal}
+          fieldErrors={attempts ? lineFieldErrors(items) : undefined}
+          focusSignal={attempts}
           emptyRateHint={{
             message: (id) =>
               receiptPrinted?.unratedIds.has(id)

@@ -17,7 +17,7 @@ import {
   LineItemsBuilder,
   type LineItem,
 } from "@/components/invoicing/line-items-builder";
-import { lineErrorsOf } from "@/lib/entities/document-line";
+import { lineFieldErrors } from "@/lib/entities/document-line";
 import { updateExpense } from "../../actions";
 import { savedLineTotal } from "../../stored-line-match";
 import { SavedAmounts } from "./saved-amounts";
@@ -127,11 +127,11 @@ export function ExpenseEditForm(props: ExpenseEditFormProps) {
     totalCents !== Math.round(Number(savedTotal) * 100);
 
   // Blank fields are named once the user has tried to save.
-  const [attempted, setAttempted] = useState(false);
+  const [attempts, setAttempts] = useState(0);
+  const attempted = attempts > 0;
   const fieldErrors = validateExpenseEdit(values);
   // Lines are not checked while the saved amounts are kept.
-  const lineErrors = keepAmounts ? null : lineErrorsOf(values.items);
-  const [focusSignal, setFocusSignal] = useState(0);
+  const lineErrors = keepAmounts ? undefined : lineFieldErrors(values.items);
   const shown = attempted ? fieldErrors : null;
 
   function messageFor(code: string | null): string {
@@ -147,9 +147,8 @@ export function ExpenseEditForm(props: ExpenseEditFormProps) {
     if (!keepAmounts && values.items.length === 0) {
       return setError(t("itemRequired"));
     }
-    setAttempted(true);
+    setAttempts((n) => n + 1);
     if (hasFieldErrors(fieldErrors) || lineErrors) {
-      setFocusSignal((n) => n + 1);
       return setError(tLine("fixHighlighted"));
     }
 
@@ -262,12 +261,8 @@ export function ExpenseEditForm(props: ExpenseEditFormProps) {
               tax: taxCents / 100,
               total: totalCents / 100,
             }}
-            fieldErrors={
-              attempted
-                ? lineErrors?.map((r) => (r.length ? r : undefined))
-                : undefined
-            }
-            focusSignal={focusSignal}
+            fieldErrors={attempted ? lineErrors : undefined}
+            focusSignal={attempts}
           />
           {totalMoved && (
             <p role="alert" className="mt-3 text-sm text-error">
