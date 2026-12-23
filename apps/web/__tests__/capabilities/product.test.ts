@@ -216,3 +216,80 @@ describe("delete_product", () => {
     expect(await row(id)).toBeDefined();
   });
 });
+
+describe("product numbers are not coerced", () => {
+  const send = (input: Record<string, unknown>) =>
+    execute("create_product", input, ctxFor(db));
+  const without = (key: string) => {
+    const { [key]: _drop, ...rest } = valid as Record<string, unknown>;
+    return rest;
+  };
+
+  it.each([
+    ["null", { ...valid, vatRate: null }],
+    ["omitted", without("vatRate")],
+    ["empty", { ...valid, vatRate: "" }],
+  ])("stores a %s VAT rate as NULL", async (_l, input) => {
+    const r = await send(input);
+    expect(r.ok).toBe(true);
+    const id = (r as { data: { id: string } }).data.id;
+    expect(await row(id)).toMatchObject({ vatRate: null });
+  });
+
+  it.each([0, "0"])(
+    "stores an explicit VAT rate %j as 0.00",
+    async (vatRate) => {
+      const r = await send({ ...valid, vatRate });
+      const id = (r as { data: { id: string } }).data.id;
+      expect(await row(id)).toMatchObject({ vatRate: "0.00" });
+    },
+  );
+
+  it.each([
+    ["null", { ...valid, unitPrice: null }],
+    ["empty", { ...valid, unitPrice: "" }],
+    ["false", { ...valid, unitPrice: false }],
+    ["omitted", without("unitPrice")],
+    ["text", { ...valid, unitPrice: "abc" }],
+  ])("refuses a %s price on create", async (_l, input) => {
+    const r = await send(input);
+    expect(r).toMatchObject({ ok: false, error: { code: "invalid_input" } });
+    expect(!r.ok && r.error.issues?.map((i) => i.path)).toContain("unitPrice");
+    expect(await count()).toBe(0);
+  });
+
+  it.each([0, "0"])("keeps an explicit price %j as 0.00", async (unitPrice) => {
+    const r = await send({ ...valid, unitPrice });
+    const id = (r as { data: { id: string } }).data.id;
+    expect(await row(id)).toMatchObject({ unitPrice: "0.00" });
+  });
+
+  it.each([null, "", false])(
+    "refuses a %j price on update",
+    async (unitPrice) => {
+      const { id } = await seed(ORG);
+      const r = await execute("update_product", { id, unitPrice }, ctxFor(db));
+      expect(r).toMatchObject({ ok: false, error: { code: "invalid_input" } });
+      expect(!r.ok && r.error.issues?.map((i) => i.path)).toContain(
+        "unitPrice",
+      );
+      expect(await row(id)).toMatchObject({ unitPrice: "10.00" });
+    },
+  );
+
+  it("keeps an explicit 0 price on update", async () => {
+    const { id } = await seed(ORG);
+    await execute("update_product", { id, unitPrice: 0 }, ctxFor(db));
+    expect(await row(id)).toMatchObject({ unitPrice: "0.00" });
+  });
+
+  it("clears a VAT rate on null", async () => {
+    const { id } = await seed(ORG);
+    await db
+      .update(products)
+      .set({ vatRate: "24.00" })
+      .where(eq(products.id, id));
+    await execute("update_product", { id, vatRate: null }, ctxFor(db));
+    expect(await row(id)).toMatchObject({ vatRate: null });
+  });
+});
