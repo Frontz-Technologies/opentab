@@ -50,6 +50,9 @@ export type CreateDraftInvoiceInput = z.infer<
   typeof createDraftInvoiceInputSchema
 >;
 
+/** What `saveDraftInvoice` throws when the contact is not in the org. */
+export const CONTACT_NOT_FOUND = "Contact not found";
+
 function formatContactAddress(contact: {
   addressLine1: string | null;
   addressLine2: string | null;
@@ -143,7 +146,7 @@ export async function saveDraftInvoice(
     .limit(1);
 
   if (!contact) {
-    throw new Error("Contact not found");
+    throw new Error(CONTACT_NOT_FOUND);
   }
 
   // Zod accepts any UUID for productId; this batch check stops a cross-org id

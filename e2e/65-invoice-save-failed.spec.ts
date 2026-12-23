@@ -1,8 +1,8 @@
 import { expect, test, goReady } from "./fixtures";
 import { createContact, fillLineItem, pickClient } from "./helpers";
 
-// A VAT rate of 1000 passes the form and is refused by the database. The user
-// keeps the filled form, sees a message, and no invoice or line is saved.
+// A line total of 10^12 passes the form and the database refuses it. The
+// user keeps the filled form, sees a message, and nothing is saved.
 test("a refused save keeps the form and shows a message", async ({
   page,
   account,
@@ -12,8 +12,11 @@ test("a refused save keeps the form and shows a message", async ({
   await goReady(page, "/invoices/new");
   await pickClient(page, "Refused Save Client");
   await page.getByRole("button", { name: "Add item" }).click();
-  await fillLineItem(page, { name: "Refused work", qty: "1", price: "10" });
-  await page.getByLabel("Tax %").last().fill("1000");
+  await fillLineItem(page, {
+    name: "Refused work",
+    qty: "1000000",
+    price: "1000000",
+  });
   await page.getByRole("button", { name: "Save draft" }).click();
 
   await expect(

@@ -9,9 +9,14 @@ export function describeError(error: unknown): string {
     const code =
       (error as { code?: unknown }).code ??
       (error.cause as { code?: unknown } | undefined)?.code;
-    const constraint =
-      (error as { constraint?: unknown }).constraint ??
-      (error.cause as { constraint?: unknown } | undefined)?.constraint;
+    // postgres.js names it `constraint_name`, node-postgres and PGlite
+    // `constraint`.
+    const constraint = [error, error.cause as object | undefined]
+      .flatMap((e) => [
+        (e as { constraint_name?: unknown } | undefined)?.constraint_name,
+        (e as { constraint?: unknown } | undefined)?.constraint,
+      ])
+      .find((c) => typeof c === "string");
     const label = typeof code === "string" ? code : error.name;
     return typeof constraint === "string" ? `${label} ${constraint}` : label;
   }

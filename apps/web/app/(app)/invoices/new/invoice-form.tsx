@@ -34,7 +34,7 @@ import {
 import { EmptyEntityHint } from "@/components/forms/empty-entity-hint";
 import { RequiredFieldsHint } from "@/components/forms/required-fields-hint";
 import { addDaysIso } from "@/lib/iso-date";
-import { INVOICE_SAVE_FAILED_CODE } from "@/lib/config";
+import { INVOICE_SAVE_FAILED_CODE, RATE_UNAVAILABLE_CODE } from "@/lib/config";
 import { createInvoice } from "../actions";
 import { createContact } from "../../contacts/actions";
 
@@ -182,27 +182,24 @@ export function InvoiceForm({
     if (publish) formData.set("publish", "true");
 
     startTransition(async () => {
-      try {
-        const result = await createInvoice(formData);
-        if (result.success) {
-          router.push("/invoices");
-        } else {
-          if (isForbidden(result)) toast.error(tCommon("noPermission"));
-          else if (
-            typeof result.error === "object" &&
-            "_" in result.error &&
-            result.error._?.includes(INVOICE_SAVE_FAILED_CODE)
-          ) {
-            setError(tCommon("invoiceSaveFailed"));
-          } else setError(JSON.stringify(result.error));
-        }
-      } catch (err) {
-        if (err instanceof Error && /no rate available/i.test(err.message)) {
-          toast.error(tCommon("rateUnavailable", { currency: currencyCode }));
-          return;
-        }
-        throw err;
+      const result = await createInvoice(formData);
+      if (result.success) {
+        router.push("/invoices");
+        return;
       }
+      if (isForbidden(result)) {
+        toast.error(tCommon("noPermission"));
+        return;
+      }
+      const codes =
+        typeof result.error === "object" && "_" in result.error
+          ? (result.error._ ?? [])
+          : [];
+      if (codes.includes(RATE_UNAVAILABLE_CODE)) {
+        toast.error(tCommon("rateUnavailable", { currency: currencyCode }));
+      } else if (codes.includes(INVOICE_SAVE_FAILED_CODE)) {
+        setError(tCommon("invoiceSaveFailed"));
+      } else setError(JSON.stringify(result.error));
     });
   }
 

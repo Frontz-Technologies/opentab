@@ -14,7 +14,8 @@ import {
   QUOTE_STATUS,
   INVOICE_STATUS,
 } from "@opentab/db/schema";
-import { INVOICE_SAVE_FAILED_CODE } from "@/lib/config";
+import { INVOICE_SAVE_FAILED_CODE, RATE_UNAVAILABLE_CODE } from "@/lib/config";
+import { getFxRateWithFallback } from "@/lib/fx";
 import { ACTIVITY_TYPE } from "@/lib/entities";
 
 // An invoice and its lines are saved together or not at all. A trigger makes
@@ -165,15 +166,31 @@ describe("invoice saves are atomic", () => {
     }
   }
 
-  function line(name: string, sortOrder: number, taxRate = "0.00") {
-    return { sortOrder, name, quantity: "1", unitPrice: "10.00", taxRate };
+  function line(
+    name: string,
+    sortOrder: number,
+    taxRate = "0.00",
+    productId?: string,
+  ) {
+    return {
+      sortOrder,
+      name,
+      quantity: "1",
+      unitPrice: "10.00",
+      taxRate,
+      ...(productId ? { productId } : {}),
+    };
   }
 
-  function invoiceForm(items: ReturnType<typeof line>[], publish = false) {
+  function invoiceForm(
+    items: ReturnType<typeof line>[],
+    publish = false,
+    over: { currencyCode?: string; contactId?: string } = {},
+  ) {
     const fd = new FormData();
-    fd.set("contactId", contactId);
+    fd.set("contactId", over.contactId ?? contactId);
     fd.set("issueDate", "2026-04-01");
-    fd.set("currencyCode", "EUR");
+    fd.set("currencyCode", over.currencyCode ?? "EUR");
     fd.set("contactName", "Client");
     fd.set("items", JSON.stringify(items));
     if (publish) fd.set("publish", "true");
@@ -253,11 +270,80 @@ describe("invoice saves are atomic", () => {
     expect(logged).not.toContain("Secret Customer Ltd");
   });
 
-  it("create with a VAT rate of 1000 keeps the form and writes nothing", async () => {
+  it("create with a line total past the column keeps the form and writes nothing", async () => {
     const before = await snapshot();
-    const result = await createInvoice(invoiceForm([line("Taxed", 0, "1000")]));
+    const huge = {
+      sortOrder: 0,
+      name: "Huge",
+      quantity: "1000000",
+      unitPrice: "1000000.00",
+      taxRate: "0.00",
+    };
+    const result = await createInvoice(invoiceForm([huge]));
     expect(await snapshot()).toEqual(before);
     expect(result).toMatchObject({ success: false, error: saveFailed });
+  });
+
+  it("create: no exchange rate gives a code, not a thrown error", async () => {
+    const before = await snapshot();
+    vi.mocked(getFxRateWithFallback).mockRejectedValueOnce(
+      new Error("getFxRate: no rate available for USD to EUR"),
+    );
+    const result = await createInvoice(
+      invoiceForm([line("A", 0)], false, { currencyCode: "USD" }),
+    );
+    expect(await snapshot()).toEqual(before);
+    expect(result).toMatchObject({
+      success: false,
+      error: { _: [RATE_UNAVAILABLE_CODE] },
+    });
+  });
+
+  it("edit: no exchange rate gives a code and keeps the draft", async () => {
+    const draft = await seedDraft();
+    const before = await snapshot();
+    vi.mocked(getFxRateWithFallback).mockRejectedValueOnce(
+      new Error("getFxRate: no rate available for USD to EUR"),
+    );
+    const result = await updateInvoice(
+      draft.id,
+      invoiceForm([line("A", 0)], false, { currencyCode: "USD" }),
+    );
+    expect(await snapshot()).toEqual(before);
+    expect(result).toMatchObject({
+      success: false,
+      error: { _: [RATE_UNAVAILABLE_CODE] },
+    });
+  });
+
+  it("create with a missing contact or product names the cause", async () => {
+    const before = await snapshot();
+    const notFound = {
+      success: false,
+      error: { _: ["Referenced contact or product not found"] },
+    };
+    const noContact = await createInvoice(
+      invoiceForm([line("A", 0)], false, { contactId: crypto.randomUUID() }),
+    );
+    expect(noContact).toMatchObject(notFound);
+    const noProduct = await createInvoice(
+      invoiceForm([line("A", 0, "0.00", crypto.randomUUID())]),
+    );
+    expect(noProduct).toMatchObject(notFound);
+    expect(await snapshot()).toEqual(before);
+  });
+
+  it("create and publish: created sorts before published", async () => {
+    const result = await createInvoice(invoiceForm([line("A", 0)], true));
+    if (!result.success || !result.invoice) throw new Error("not saved");
+    const acts = (await snapshot()).activities
+      .map((r) => JSON.parse(r))
+      .filter((a) => a.entityId === result.invoice.id);
+    const at = (type: string) =>
+      Date.parse(acts.find((a) => a.type === type).createdAt);
+    expect(at(ACTIVITY_TYPE.INVOICE_CREATED)).toBeLessThan(
+      at(ACTIVITY_TYPE.INVOICE_PUBLISHED),
+    );
   });
 
   it("create: header, lines and both activities land together", async () => {

@@ -19,11 +19,13 @@ import {
 import {
   DIRECT_SUBMISSION_DISABLED_CODE,
   INVOICE_SAVE_FAILED_CODE,
+  RATE_UNAVAILABLE_CODE,
 } from "@/lib/config";
 import { eq, and } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { calculateInvoiceTotals } from "@/lib/invoicing/calculations";
 import {
+  CONTACT_NOT_FOUND,
   draftExchangeRate,
   parseDraftInvoice,
   saveDraftInvoice,
@@ -52,6 +54,24 @@ import {
 } from "@/lib/security";
 
 const log = createLogger("invoices");
+
+/** The lookup calls the rate provider; a failure is a message, not a crash. */
+async function lookUpRate(
+  orgId: string,
+  ...args: Parameters<typeof draftExchangeRate>
+) {
+  try {
+    return { rate: await draftExchangeRate(...args) };
+  } catch (err) {
+    log.error("exchange rate lookup failed", {
+      orgId,
+      error: describeError(err),
+    });
+    return { rate: null };
+  }
+}
+
+const NOT_FOUND_MESSAGE = "Referenced contact or product not found";
 
 /** Logs the failed save and returns the code the UI shows as a message. */
 function saveFailed(err: unknown, ids: { orgId: string; invoiceId?: string }) {
@@ -102,11 +122,16 @@ export async function createInvoice(formData: FormData) {
   // transaction: a failure keeps none of them, and the number stays free.
   const publish = formData.get("publish") === "true";
   const draft = parseDraftInvoice(parsed.data);
-  const exchangeRate = await draftExchangeRate(
+  const looked = await lookUpRate(
+    orgId,
     draft.currencyCode,
     session.org.defaultCurrency,
     draft.issueDate,
   );
+  if (looked.rate === null) {
+    return { success: false, error: { _: [RATE_UNAVAILABLE_CODE] } };
+  }
+  const exchangeRate = looked.rate;
   let result;
   try {
     result = await inOrg({ orgId, userId: session.user.id }, async (tx) => {
@@ -150,6 +175,13 @@ export async function createInvoice(formData: FormData) {
       return { invoice, assignedNumber: number };
     });
   } catch (err) {
+    if (
+      err instanceof Error &&
+      (err.message === CROSS_ORG_ACCESS_ERROR ||
+        err.message === CONTACT_NOT_FOUND)
+    ) {
+      return { success: false, error: { _: [NOT_FOUND_MESSAGE] } };
+    }
     return {
       success: false,
       error: { _: [saveFailed(err, { orgId })] },
@@ -250,14 +282,20 @@ export async function updateInvoice(id: string, formData: FormData) {
   // The lookup calls the rate provider, so it runs before the scope opens.
   const changedFrom = (row: { currencyCode: string; issueDate: string }) =>
     data.currencyCode !== row.currencyCode || data.issueDate !== row.issueDate;
-  const nextExchangeRate = changedFrom(existing)
-    ? await draftExchangeRate(
-        data.currencyCode,
-        session.org.defaultCurrency,
-        data.issueDate,
-        existing.exchangeRate,
-      )
-    : null;
+  let nextExchangeRate: string | null = null;
+  if (changedFrom(existing)) {
+    const looked = await lookUpRate(
+      orgId,
+      data.currencyCode,
+      session.org.defaultCurrency,
+      data.issueDate,
+      existing.exchangeRate,
+    );
+    if (looked.rate === null) {
+      return { success: false, error: { _: [RATE_UNAVAILABLE_CODE] } };
+    }
+    nextExchangeRate = looked.rate;
+  }
 
   // One transaction: the header, the lines and the activity entry are kept
   // together or not at all. The row lock also makes two edits at the same
@@ -293,9 +331,7 @@ export async function updateInvoice(id: string, formData: FormData) {
       const exchangeRate = changedFrom(locked)
         ? nextExchangeRate
         : locked.exchangeRate;
-      if (exchangeRate === null) {
-        throw new Error("invoice changed during the edit");
-      }
+      if (exchangeRate === null) return "stale_rate" as const;
 
       await tx
         .update(invoices)
@@ -350,9 +386,12 @@ export async function updateInvoice(id: string, formData: FormData) {
     };
   }
   if (outcome === "cross_org") {
+    return { success: false, error: { _: [NOT_FOUND_MESSAGE] } };
+  }
+  if (outcome === "stale_rate") {
     return {
       success: false,
-      error: { _: ["Referenced contact or product not found"] },
+      error: { _: ["The invoice changed during the edit. Try again."] },
     };
   }
 
