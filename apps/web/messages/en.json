@@ -34,7 +34,9 @@
       "generic": "Something went wrong. Try again.",
       "numberInvalid": "Enter a number.",
       "numberNotWhole": "Enter a whole number.",
-      "numberOutOfRange": "Enter a number within the allowed range."
+      "numberOutOfRange": "Enter a number within the allowed range.",
+      "nameRequired": "Enter your name.",
+      "noCompanyFields": "Enter at least one company detail to change."
     }
   },
   "nav": {

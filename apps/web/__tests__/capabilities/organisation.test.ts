@@ -155,6 +155,18 @@ describe("update_organisation_settings", () => {
     expect(await row(ORG)).toEqual(before);
   });
 
+  it.each([
+    ["3.5", "number_not_whole"],
+    ["13", "number_out_of_range"],
+    ["0", "number_out_of_range"],
+    ["", "number_invalid"],
+  ])("refuses fiscalYearStart %j with %s", async (fiscalYearStart, code) => {
+    const before = await row(ORG);
+    const r = await tax(form({ fiscalYearStart }));
+    expect(!r.ok && r.error.issues?.map((i) => i.message)).toContain(code);
+    expect(await row(ORG)).toEqual(before);
+  });
+
   it("is forbidden for a member and changes nothing", async () => {
     await tax(form({ vatStatus: "yes" }));
     const before = await row(ORG);
@@ -188,6 +200,8 @@ describe("update_company_settings", () => {
   it("cannot change tax fields, also from the agent and mcp", async () => {
     await tax(
       form({
+        defaultCurrency: "USD",
+        fiscalYearStart: "4",
         vatStatus: "yes",
         entityType: "freelancer",
         taxId: "123456789",
@@ -196,10 +210,16 @@ describe("update_company_settings", () => {
       }),
     );
     const before = await row(ORG);
+    expect(before).toMatchObject({
+      defaultCurrency: "USD",
+      fiscalYearStart: 4,
+    });
     for (const channel of ["web", "agent", "mcp"] as const) {
       const r = await execute(
         "update_company_settings",
         form({
+          defaultCurrency: "EUR",
+          fiscalYearStart: "1",
           vatStatus: "no",
           vatPeriod: "monthly",
           entityType: "ike",
@@ -211,6 +231,21 @@ describe("update_company_settings", () => {
       );
       expect(r.ok).toBe(true);
     }
+    expect(await row(ORG)).toEqual(before);
+  });
+
+  it.each([
+    ["only tax fields", { vatStatus: "yes", taxId: "123456789" }],
+    ["only currency and fiscal year", { defaultCurrency: "USD" }],
+    ["only an unknown field", { colour: "red" }],
+    ["no fields", {}],
+  ])("refuses a call with %s and changes nothing", async (_n, input) => {
+    const before = await row(ORG);
+    const r = await company(input);
+    expect(r).toMatchObject({ ok: false, error: { code: "invalid_input" } });
+    expect(!r.ok && r.error.issues?.map((i) => i.message)).toContain(
+      "no_company_fields",
+    );
     expect(await row(ORG)).toEqual(before);
   });
 

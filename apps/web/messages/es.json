@@ -34,7 +34,9 @@
       "generic": "Algo ha ido mal. Inténtelo de nuevo.",
       "numberInvalid": "Introduzca un número.",
       "numberNotWhole": "Introduzca un número entero.",
-      "numberOutOfRange": "Introduzca un número dentro del rango permitido."
+      "numberOutOfRange": "Introduzca un número dentro del rango permitido.",
+      "nameRequired": "Introduzca su nombre.",
+      "noCompanyFields": "Introduzca al menos un dato de la empresa para cambiar."
     }
   },
   "nav": {

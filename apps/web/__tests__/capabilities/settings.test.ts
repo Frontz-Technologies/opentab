@@ -18,12 +18,15 @@ vi.mock("next/headers", () => ({ cookies: async () => ({ set: cookieSet }) }));
 import { eq } from "drizzle-orm";
 import type { Db } from "@opentab/db";
 import {
+  contacts,
   expenseCategories,
+  invoices,
   invoiceSequences,
   organisations,
   userPreferences,
   users,
 } from "@opentab/db/schema";
+import { clearOrgData } from "@/lib/demo/populate";
 import { createExecutor, registry } from "@/lib/capabilities";
 import { setSharedDb } from "../helpers/shared-db-mock";
 import { ORG, ctxFor, setupDb } from "../helpers/capability-fixtures";
@@ -63,6 +66,7 @@ beforeEach(async () => {
   await db.delete(expenseCategories);
   await db.delete(invoiceSequences);
   await db.delete(userPreferences);
+  await db.delete(contacts);
 });
 
 async function seedCategory(
@@ -362,10 +366,16 @@ describe("update_profile", () => {
     expect(other.name).toBe(OTHER_USER);
   });
 
-  it("rejects an empty name", async () => {
-    const r = await execute("update_profile", { name: "" }, ctxFor(db));
-    expect(r).toMatchObject({ ok: false, error: { code: "invalid_input" } });
-  });
+  it.each(["", "   "])(
+    "refuses the blank name %j with a code",
+    async (name) => {
+      const r = await execute("update_profile", { name }, ctxFor(db));
+      expect(r).toMatchObject({ ok: false, error: { code: "invalid_input" } });
+      expect(!r.ok && r.error.issues?.map((i) => i.message)).toContain(
+        "name_required",
+      );
+    },
+  );
 });
 
 describe("reset_demo_organisation", () => {
@@ -381,6 +391,46 @@ describe("reset_demo_organisation", () => {
     const r = await execute("reset_demo_organisation", {}, ctxFor(db));
     expect(r).toMatchObject({ ok: false, error: { code: "invalid_state" } });
     vi.unstubAllEnvs();
+  });
+
+  it("resets the own organisation and leaves other organisations alone", async () => {
+    vi.stubEnv("DEMO_SAMPLE_DATA_ENABLED", "true");
+    try {
+      await db
+        .update(organisations)
+        .set({ isDemo: true })
+        .where(eq(organisations.id, ORG));
+      await db.insert(contacts).values([
+        { orgId: OTHER, displayName: "Other keeps me" },
+        { orgId: ORG, displayName: "Own marker" },
+      ]);
+
+      const result = await execute("reset_demo_organisation", {}, ctxFor(db));
+      expect(result).toEqual({ ok: true, data: { reset: true } });
+
+      const own = await db
+        .select()
+        .from(contacts)
+        .where(eq(contacts.orgId, ORG));
+      expect(own.length).toBeGreaterThan(0);
+      expect(own.map((c) => c.displayName)).not.toContain("Own marker");
+      expect(
+        (await db.select().from(invoices).where(eq(invoices.orgId, ORG)))
+          .length,
+      ).toBeGreaterThan(0);
+      const other = await db
+        .select()
+        .from(contacts)
+        .where(eq(contacts.orgId, OTHER));
+      expect(other.map((c) => c.displayName)).toEqual(["Other keeps me"]);
+    } finally {
+      vi.unstubAllEnvs();
+      await clearOrgData(db, ORG);
+      await db
+        .update(organisations)
+        .set({ isDemo: false })
+        .where(eq(organisations.id, ORG));
+    }
   });
 
   it("is refused for an admin: the owner only", async () => {

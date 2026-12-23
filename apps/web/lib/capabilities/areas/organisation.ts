@@ -28,8 +28,6 @@ type OrganisationFields = z.output<typeof updateOrganisationSettingsSchema>;
 function companyColumns(data: CompanyFields) {
   return {
     name: data.name,
-    defaultCurrency: data.defaultCurrency,
-    fiscalYearStart: data.fiscalYearStart,
     addressLine1: orNull(data.addressLine1),
     addressLine2: orNull(data.addressLine2),
     city: orNull(data.city),
@@ -40,7 +38,7 @@ function companyColumns(data: CompanyFields) {
   };
 }
 
-/** The columns of the tax settings. */
+/** The columns of the base currency, fiscal year and tax settings. */
 function taxColumns(data: OrganisationFields) {
   // Absent fields leave the stored key alone; "unset" removes it.
   const patch: Record<string, string | number | boolean | null> = {};
@@ -58,6 +56,8 @@ function taxColumns(data: OrganisationFields) {
   // A tax id that names a country wins over the country field.
   const detected = data.taxId ? detectCountryFromTaxId(data.taxId) : null;
   return {
+    defaultCurrency: data.defaultCurrency,
+    fiscalYearStart: data.fiscalYearStart,
     taxId: orNull(data.taxId),
     taxAuthority: orNull(data.taxAuthority),
     countryCode:
@@ -113,7 +113,7 @@ const updateCompanySettings = defineCapability({
   effect: "write",
   title: "Update company settings",
   description:
-    "Changes the company name, address, currency or contact details. Send only the fields to change. Tax settings are not part of it.",
+    "Changes the company name, address or contact details. Send only the fields to change. Currency, fiscal year and tax settings are not part of it.",
   input: updateCompanySettingsSchema,
   output: z.object({ id: z.uuid() }),
   risk: "R2",
@@ -132,10 +132,10 @@ const updateOrganisationSettings = defineCapability({
   effect: "write",
   title: "Update organisation settings",
   description:
-    "Changes the company details and the tax settings (tax id, tax office, country, VAT status and period, tax profile) in one step. Send only the fields to change.",
+    "Changes the company details, base currency, fiscal year and the tax settings (tax id, tax office, country, VAT status and period, tax profile) in one step. Send only the fields to change.",
   input: updateOrganisationSettingsSchema,
   output: z.object({ id: z.uuid() }),
-  // Tax settings are R3: never on the agent or MCP.
+  // Currency, fiscal year and tax settings are R3: never on the agent or MCP.
   risk: "R3",
   permission: "settings.manage",
   surfaces: ["web"],

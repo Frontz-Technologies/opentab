@@ -1,19 +1,15 @@
 import { z } from "zod";
 import { SUPPORTED_CURRENCY_CODES } from "@/lib/currency";
+import { numberInput } from "./number-input";
 
 // A form sends "" for an empty field: for text that clears the stored value.
 const text = (max: number) => z.string().max(max).optional();
 
-/**
- * Company details with no tax meaning. A patch: a field left out keeps its
- * value; "" clears the text fields.
- */
-export const updateCompanySettingsSchema = z.object({
+/** Stable reason: a company update that names no field it can change. */
+export const NO_COMPANY_FIELDS_MESSAGE = "no_company_fields";
+
+const companyFields = z.object({
   name: z.string().min(1).max(255).optional(),
-  defaultCurrency: z
-    .enum(SUPPORTED_CURRENCY_CODES as unknown as [string, ...string[]])
-    .optional(),
-  fiscalYearStart: z.coerce.number().int().min(1).max(12).optional(),
   addressLine1: text(255),
   addressLine2: text(255),
   city: text(100),
@@ -24,24 +20,42 @@ export const updateCompanySettingsSchema = z.object({
 });
 
 /**
- * The whole organisation form: the company details plus the tax settings (tax
- * id and office, country, VAT status and period, tax profile). Only the web R3
- * capability takes the tax fields; the company schema drops them.
+ * Company details with no tax meaning, and no currency or fiscal year (those
+ * are web only). A patch: a field left out keeps its value; "" clears the text
+ * fields. A call that names none of these fields is refused, so a call with
+ * only tax or unknown fields never reports success with nothing changed.
  */
-export const updateOrganisationSettingsSchema =
-  updateCompanySettingsSchema.extend({
-    taxId: text(50),
-    taxAuthority: text(255),
-    country: text(2),
-    vatStatus: z.enum(["auto", "yes", "no"]).optional(),
-    vatPeriod: z.enum(["unset", "monthly", "quarterly"]).optional(),
-    entityType: z
-      .enum(["unset", "freelancer", "oe", "ee", "ike", "epe", "ae"])
-      .optional(),
-    efkaCategory: z.enum(["unset", "1", "2", "3", "4", "5", "6"]).optional(),
-    firstYear: z.enum(["unset", "yes", "no"]).optional(),
-  });
+export const updateCompanySettingsSchema = companyFields.refine(
+  (v) => Object.values(v).some((x) => x !== undefined),
+  { error: NO_COMPANY_FIELDS_MESSAGE },
+);
+
+/**
+ * The whole organisation form: the company details, the base currency and
+ * fiscal year, and the tax settings (tax id and office, country, VAT status
+ * and period, tax profile). Only the web R3 capability takes these; the
+ * company schema drops them.
+ */
+export const updateOrganisationSettingsSchema = companyFields.extend({
+  defaultCurrency: z
+    .enum(SUPPORTED_CURRENCY_CODES as unknown as [string, ...string[]])
+    .optional(),
+  fiscalYearStart: numberInput({ min: 1, max: 12, int: true }).optional(),
+  taxId: text(50),
+  taxAuthority: text(255),
+  country: text(2),
+  vatStatus: z.enum(["auto", "yes", "no"]).optional(),
+  vatPeriod: z.enum(["unset", "monthly", "quarterly"]).optional(),
+  entityType: z
+    .enum(["unset", "freelancer", "oe", "ee", "ike", "epe", "ae"])
+    .optional(),
+  efkaCategory: z.enum(["unset", "1", "2", "3", "4", "5", "6"]).optional(),
+  firstYear: z.enum(["unset", "yes", "no"]).optional(),
+});
+
+/** Stable reason: a blank profile name. Forms translate it. */
+export const NAME_REQUIRED_MESSAGE = "name_required";
 
 export const updateProfileSchema = z.object({
-  name: z.string().trim().min(1, "Name is required").max(255),
+  name: z.string().trim().min(1, NAME_REQUIRED_MESSAGE).max(255),
 });

@@ -13,6 +13,8 @@ const ISSUE_KEYS: Record<string, string> = {
   number_invalid: "capabilityErrors.numberInvalid",
   number_not_whole: "capabilityErrors.numberNotWhole",
   number_out_of_range: "capabilityErrors.numberOutOfRange",
+  name_required: "capabilityErrors.nameRequired",
+  no_company_fields: "capabilityErrors.noCompanyFields",
 };
 
 /**
