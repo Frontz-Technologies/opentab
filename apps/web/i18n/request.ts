@@ -1,8 +1,5 @@
 import { getRequestConfig } from "next-intl/server";
 import { cookies } from "next/headers";
-import { eq } from "drizzle-orm";
-import { userPreferences } from "@opentab/db/schema";
-import { db } from "@/lib/db";
 import { getSession } from "@/lib/session";
 
 const VALID_LOCALES = ["en", "el", "es"] as const;
@@ -25,19 +22,13 @@ export default getRequestConfig(async () => {
 
   if (!resolved) {
     try {
-      const session = await getSession();
-      if (session?.user?.id) {
-        const rows = await db
-          .select({ locale: userPreferences.locale })
-          .from(userPreferences)
-          .where(eq(userPreferences.userId, session.user.id));
-        const dbLocale = rows[0]?.locale;
-        if (isValid(dbLocale)) resolved = dbLocale;
-      }
+      // The session already holds the stored language preference.
+      const stored = (await getSession())?.user.locale;
+      if (isValid(stored)) resolved = stored;
     } catch (err) {
       // i18n resolution should not be load-bearing for availability —
-      // fall through to "en" if the DB lookup fails for any reason.
-      console.warn("[i18n] locale fallback DB lookup failed", err);
+      // fall through to "en" if the session lookup fails for any reason.
+      console.warn("[i18n] locale fallback session lookup failed", err);
     }
   }
 
