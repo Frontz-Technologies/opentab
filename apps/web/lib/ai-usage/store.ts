@@ -4,7 +4,7 @@ import { aiUsage, type NewAiUsageRow } from "@opentab/db/schema";
 import { inOrg } from "@/lib/tenancy";
 
 /** Start of the current UTC month. */
-export function monthStart(now: Date = new Date()): Date {
+function monthStart(now: Date = new Date()): Date {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
 }
 
