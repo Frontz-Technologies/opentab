@@ -7,8 +7,8 @@ import {
   listOutstandingInvoices,
 } from "@/lib/reports";
 import { metaSchema, buildMeta } from "../meta";
-import { todayInZone } from "../period";
-import { sanitizeUntrusted, untrustedText } from "../sanitize";
+import { todayInZone } from "@/lib/reports";
+import { sanitizeUntrusted, untrustedText } from "@/lib/security";
 import { defineCatalogueTool } from "../types";
 import { roundMoney } from "./shared";
 
@@ -93,12 +93,12 @@ export const listUnpaidInvoices = defineCatalogueTool({
     idempotentHint: true,
   },
   handler: async (ctx, input) => {
-    const today = todayInZone(ctx.now(), ctx.timeZone);
+    const today = todayInZone(ctx.now(), ctx.org.timeZone);
     const [totals, ageing, list] = await Promise.all([
-      getOutstanding(ctx.orgId, ctx.db, { today }),
-      getOutstandingAgeing(ctx.orgId, today, ctx.db),
+      getOutstanding(ctx.principal.orgId, ctx.db, { today }),
+      getOutstandingAgeing(ctx.principal.orgId, today, ctx.db),
       listOutstandingInvoices(
-        ctx.orgId,
+        ctx.principal.orgId,
         {
           today,
           filter: input.filter,
@@ -121,7 +121,7 @@ export const listUnpaidInvoices = defineCatalogueTool({
       currencyCode: r.currencyCode,
     }));
     return {
-      currency: ctx.baseCurrency,
+      currency: ctx.org.baseCurrency,
       totals: {
         outstanding: roundMoney(totals.total),
         overdue: roundMoney(totals.overdueTotal),

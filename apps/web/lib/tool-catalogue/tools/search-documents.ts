@@ -3,7 +3,7 @@ import { cleanSearchQuery, searchDocuments } from "@/lib/documents";
 import { REVENUE_BASIS } from "@/lib/reports";
 import { syncCaveats } from "../connector-status";
 import { metaSchema, buildMeta, type MetaSource } from "../meta";
-import { sanitizeUntrusted, untrustedText } from "../sanitize";
+import { sanitizeUntrusted, untrustedText } from "@/lib/security";
 import { ToolError, defineCatalogueTool } from "../types";
 
 const MAX_LIMIT = 50;
@@ -75,7 +75,7 @@ export const searchDocumentsTool = defineCatalogueTool({
     if (input.from && input.to && input.from > input.to) {
       throw new ToolError("invalid_input", "from must not be after to");
     }
-    const found = await searchDocuments(ctx.orgId, {
+    const found = await searchDocuments(ctx.principal.orgId, {
       query,
       types: input.types,
       from: input.from,

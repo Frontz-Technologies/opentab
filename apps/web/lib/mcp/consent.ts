@@ -1,5 +1,5 @@
 import { can, type Role } from "@/lib/permissions";
-import { sanitizeUntrusted } from "@/lib/tool-catalogue";
+import { sanitizeUntrusted } from "@/lib/security";
 
 /** Roles that may connect an outside app. Members are refused. */
 export function canUseMcp(role: string): boolean {

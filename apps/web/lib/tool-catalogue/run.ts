@@ -35,7 +35,7 @@ export async function executeTool(
     // id); the AI SDK hands tool error text to the model, so keep it out.
     log.error("tool handler failed", {
       tool: tool.name,
-      orgId: ctx.orgId,
+      orgId: ctx.principal.orgId,
       error: e instanceof Error ? e.message : String(e),
     });
     throw new ToolError("failed", `${tool.name} could not be completed`);
@@ -44,7 +44,7 @@ export async function executeTool(
   if (!checked.success) {
     log.error("tool output failed its schema", {
       tool: tool.name,
-      orgId: ctx.orgId,
+      orgId: ctx.principal.orgId,
     });
     throw new ToolError("invalid_output", `${tool.name} produced bad output`);
   }
@@ -57,7 +57,7 @@ export async function executeTool(
   }
   log.info("tool executed", {
     tool: tool.name,
-    orgId: ctx.orgId,
+    orgId: ctx.principal.orgId,
     durationMs: Date.now() - started,
     bytes,
   });

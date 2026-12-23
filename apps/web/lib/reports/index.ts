@@ -49,3 +49,11 @@ export type {
   TimeBucketRow,
 } from "./types";
 export type { VatCardData } from "./insights/types";
+export {
+  monthsBetween,
+  PERIOD_PRESETS,
+  resolvePeriod,
+  todayInZone,
+  yearEarlier,
+} from "./period";
+export type { PeriodPreset, ResolvedPeriod } from "./period";

@@ -7,6 +7,7 @@ import {
   beforeEach,
   vi,
 } from "vitest";
+import { systemRoleDb } from "./helpers/system-role-db";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import { expenseAttachments, expenses, jobOutbox } from "@opentab/db/schema";
@@ -26,6 +27,9 @@ vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
   },
+}));
+vi.mock("@/lib/tenancy/system-pool", () => ({
+  systemDb: () => systemRoleDb(dbHolder.current),
 }));
 vi.mock("@/lib/session", () => ({ getSession: getSessionMock }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));

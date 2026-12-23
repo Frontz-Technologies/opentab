@@ -1,5 +1,5 @@
 import type { ExpenseByCategoryRow } from "@/lib/reports";
-import { sanitizeUntrusted } from "../sanitize";
+import { sanitizeUntrusted } from "@/lib/security";
 import { percentOf, roundMoney } from "./shared";
 
 export type CategoryLine = {

@@ -26,7 +26,8 @@ vi.mock("@/lib/tool-catalogue", () => ({
 
 import { getVatPositionOnce } from "@/lib/dashboard-widgets";
 
-const ctx = (orgId: string) => ({ orgId, locale: "en" }) as ToolContext;
+const ctx = (orgId: string) =>
+  ({ principal: { orgId }, org: { locale: "en" } }) as unknown as ToolContext;
 
 describe("getVatPositionOnce", () => {
   beforeEach(() => {

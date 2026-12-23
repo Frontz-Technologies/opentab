@@ -6,8 +6,8 @@ import { listExceptions } from "@/lib/documents";
 import { expenseBasis } from "@/lib/reports";
 import { syncCaveats } from "../connector-status";
 import { metaSchema, buildMeta, type CaveatCode } from "../meta";
-import { PERIOD_PRESETS } from "../period";
-import { sanitizeUntrusted, untrustedText } from "../sanitize";
+import { PERIOD_PRESETS } from "@/lib/reports";
+import { sanitizeUntrusted, untrustedText } from "@/lib/security";
 import { defineCatalogueTool, type ToolContext } from "../types";
 import {
   EXPENSE_ISSUE_KINDS,
@@ -154,11 +154,13 @@ export const listExpenseExceptions = defineCatalogueTool({
           })
         : null;
 
-    const rows = await listExceptions(ctx.orgId, {
+    const rows = await listExceptions(ctx.principal.orgId, {
       period: window ? { from: window.start, to: window.end } : undefined,
     });
     const grouped = groupByExpense(rows, kinds);
-    const info = await readExpenses(db, ctx.orgId, [...grouped.keys()]);
+    const info = await readExpenses(db, ctx.principal.orgId, [
+      ...grouped.keys(),
+    ]);
 
     // An expense that vanished between the two reads is dropped, and an open
     // flag on an expense outside the period does not count in that period.
@@ -193,7 +195,7 @@ export const listExpenseExceptions = defineCatalogueTool({
       period: window
         ? { preset: window.preset, start: window.start, end: window.end }
         : null,
-      currency: ctx.baseCurrency,
+      currency: ctx.org.baseCurrency,
       counts: { byKind, distinctExpenses: all.length },
       expenses: page.map((e) => ({ ...e.info, issues: e.issues })),
       page: {

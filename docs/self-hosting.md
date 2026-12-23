@@ -93,6 +93,33 @@ instead; treat those URLs as passwords.
 Before putting the stack into use, create a sample invoice and open its PDF, then
 upload a receipt. Recreate `web` and confirm the receipt still opens from S3.
 
+## Optional: a separate login for the worker sweeps
+
+By default the worker sweeps run on `DATABASE_URL`. To give them their own login,
+create it after the first boot (the `opentab_system` role it joins comes from the
+migrations, so it does not exist before). The login needs `BYPASSRLS` itself;
+membership does not pass it on. The `opentab_system` role has narrow grants on
+purpose. Run as a superuser, from the Docker host:
+
+```sh
+docker compose exec db sh -ec 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+```
+
+At the `psql` prompt, paste this statement with your own password (it stays out
+of the shell history), then type `\q`:
+
+```sql
+CREATE ROLE opentab_worker LOGIN PASSWORD '<password>' NOSUPERUSER BYPASSRLS IN ROLE opentab_system;
+```
+
+Set `SYSTEM_DATABASE_URL=postgres://opentab_worker:<password>@db:5432/<POSTGRES_DB>`
+in `.env` (use a password without URL-special characters, such as
+`openssl rand -hex 32`), then recreate the worker:
+
+```sh
+docker compose up -d worker
+```
+
 ## HTTPS access
 
 For access from another device, run an HTTPS reverse proxy directly on the same

@@ -14,7 +14,13 @@ export type {
 } from "./core/define";
 export { defineEntity } from "./core/entities";
 export type { EntityDef } from "./core/entities";
-export { buildContext, contextForWeb } from "./core/context";
+export {
+  buildContext,
+  contextForAgent,
+  contextForMcp,
+  contextForWeb,
+  todayFor,
+} from "./core/context";
 export type {
   Actor,
   BuildContextInput,
@@ -42,3 +48,5 @@ export { defineRegistry } from "./core/registry";
 export type { Registry } from "./core/registry";
 export { registry, getCapability } from "./registry";
 export type { CapabilityName, CapabilityOutput } from "./registry";
+export { toAiSdkTools } from "./adapters/ai-sdk";
+export { registerCapabilityTools } from "./adapters/mcp";
