@@ -23,17 +23,6 @@ export type UsageMeta = {
   threadId?: string | null;
 };
 
-type Part =
-  Awaited<
-    ReturnType<
-      Parameters<
-        NonNullable<LanguageModelMiddleware["wrapStream"]>
-      >[0]["doStream"]
-    >
-  >["stream"] extends ReadableStream<infer T>
-    ? T
-    : never;
-
 const isAbort = (error: unknown) =>
   error instanceof Error && error.name === "AbortError";
 
@@ -101,7 +90,9 @@ export function meteredModel(
         );
       };
       const reader = started.stream.getReader();
-      const stream = new ReadableStream<Part>({
+      const stream = new ReadableStream<
+        Exclude<Awaited<ReturnType<typeof reader.read>>["value"], undefined>
+      >({
         async pull(controller) {
           try {
             const { done: ended, value } = await reader.read();
