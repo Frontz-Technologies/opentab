@@ -1,0 +1,132 @@
+import type { ZodError } from "zod";
+import { TenantScopeAbortedError } from "@/lib/tenancy";
+import { createLogger } from "@/lib/logging";
+import type { Capability } from "./define";
+import type { ExecutionContext } from "./context";
+import {
+  CapabilityError,
+  issuesFromZod,
+  toErrorDto,
+  type CapabilityErrorDto,
+  type CapabilityResult,
+} from "./errors";
+import type { Registry } from "./registry";
+
+const log = createLogger("capabilities");
+
+export type Where = { def: Capability | null; ctx: ExecutionContext };
+
+/**
+ * The one way out for every refusal and failure: logs once with
+ * `capability.<code>` and returns the result. `reason` replaces the code in
+ * the log line when the code alone does not say why; `detail` adds fields.
+ */
+export function fail(
+  error: CapabilityErrorDto,
+  { def, ctx }: Where,
+  extra: { reason?: string; detail?: Record<string, unknown> } = {},
+): CapabilityResult<never> {
+  log[error.code === "internal" ? "error" : "warn"]("capability failed", {
+    errorCode: `capability.${extra.reason ?? error.code}`,
+    message: error.message,
+    capability: def?.name,
+    orgId: ctx.principal.orgId,
+    channel: ctx.channel,
+    ...extra.detail,
+  });
+  return { ok: false, error };
+}
+
+export const forbidden = (where: Where) =>
+  fail(
+    {
+      code: "forbidden",
+      message: "You do not have permission to do this.",
+    },
+    where,
+  );
+
+export const isOutside = (channel: ExecutionContext["channel"]) =>
+  channel === "agent" || channel === "mcp";
+
+/** Next actions must be registered and offered on the caller's channel. */
+export function cleanNextActions(
+  registry: Registry,
+  dto: CapabilityErrorDto,
+  channel: ExecutionContext["channel"],
+): CapabilityErrorDto {
+  if (!dto.nextActions) return dto;
+  const kept = dto.nextActions.filter((n) => {
+    const next = registry.get(n);
+    return (
+      !!next &&
+      next.surfaces.includes(channel) &&
+      !(next.risk === "R3" && isOutside(channel))
+    );
+  });
+  if (kept.length !== dto.nextActions.length) {
+    log.warn("dropped next actions", {
+      errorCode: "capability.next_action_dropped",
+      dropped: dto.nextActions.length - kept.length,
+    });
+  }
+  const { nextActions: _dropped, ...rest } = dto;
+  return kept.length ? { ...rest, nextActions: kept } : rest;
+}
+
+export function errorResult(
+  registry: Registry,
+  e: unknown,
+  def: Capability,
+  ctx: ExecutionContext,
+): CapabilityResult<never> {
+  const where = { def, ctx };
+  if (e instanceof CapabilityError) {
+    return fail(cleanNextActions(registry, toErrorDto(e), ctx.channel), where);
+  }
+  if (e instanceof TenantScopeAbortedError) {
+    return fail(
+      { code: "internal", message: `${def.name} could not be completed.` },
+      where,
+      {
+        reason: "nested_query_failed",
+        detail: { nested: e.capability, sqlState: e.sqlState },
+      },
+    );
+  }
+  // Database errors carry SQL and the org id, and the model reads this
+  // text: the result is generic, the log has the name, and outside
+  // production the message, so a guard violation is findable.
+  return fail(
+    {
+      code: "internal",
+      message: `${def.name} could not be completed.`,
+    },
+    where,
+    {
+      detail: {
+        errorName: e instanceof Error ? e.name : typeof e,
+        ...(process.env.NODE_ENV !== "production" && e instanceof Error
+          ? { errorMessage: e.message }
+          : {}),
+      },
+    },
+  );
+}
+
+export function invalidOutput(def: Capability) {
+  return new CapabilityError(
+    "internal",
+    `${def.name} produced an invalid result.`,
+  );
+}
+
+export function invalidInput(
+  def: Capability,
+  ctx: ExecutionContext,
+  e: ZodError,
+) {
+  const message = `Invalid input for ${def.name}.`;
+  const issues = issuesFromZod(e);
+  return fail({ code: "invalid_input", message, issues }, { def, ctx });
+}
