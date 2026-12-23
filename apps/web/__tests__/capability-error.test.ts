@@ -51,6 +51,18 @@ describe("capabilityErrorMessage: number input", () => {
     }
   });
 
+  it("an over-long number string is refused with the same key", () => {
+    const parsed = updateProductSchema.safeParse({
+      unitPrice: "1".repeat(5000) + "x",
+    });
+    expect(parsed.success).toBe(false);
+    if (!parsed.success) {
+      expect(parsed.error.issues.map((i) => i.message)).toEqual([
+        "number_invalid",
+      ]);
+    }
+  });
+
   it("translates the refusal per locale", () => {
     const error = {
       code: "invalid_input" as const,

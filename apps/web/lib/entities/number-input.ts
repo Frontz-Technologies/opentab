@@ -17,8 +17,10 @@ export const numberInput = z
       z.number(),
       z
         .string()
+        // Cap the length first: the regex never sees a long string.
+        .max(32, { error: NUMBER_INVALID_MESSAGE, abort: true })
         .trim()
-        .regex(/^[+-]?(\d+\.?\d*|\.\d+)$/, NUMBER_INVALID_MESSAGE),
+        .regex(/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/, NUMBER_INVALID_MESSAGE),
     ],
     {
       error: NUMBER_INVALID_MESSAGE,
