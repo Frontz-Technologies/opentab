@@ -50,7 +50,7 @@ function noteFor(
   return status === "ok" ? null : NOTES[status];
 }
 
-// With the fallback caveat and two sync caveats the list reaches MAX_CAVEATS (meta.ts).
+// With the fallback, start-year and two sync caveats the list reaches 17 (MAX_CAVEATS in meta.ts).
 const ESTIMATE_CAVEATS: CaveatCode[] = [
   "tax_freelancer_only",
   "tax_rules_unreviewed",
@@ -82,13 +82,17 @@ const FREELANCER_ONLY_CAVEATS: CaveatCode[] = [
  */
 function estimateCaveats(
   advanceReduced: boolean,
+  startYearSet: boolean,
   fallback: boolean,
   entityType: ReturnType<typeof calculatorEntity>,
 ): CaveatCode[] {
+  // No start year: the calculator assumes the full advance, so say so.
+  const noStartYear = startYearSet ? [] : ["tax_start_year_not_set" as const];
   if (entityType !== "freelancer") {
     return [
       "tax_partnership_estimate",
       ...(advanceReduced ? ["tax_first_year_advance_halved" as const] : []),
+      ...noStartYear,
       ...ESTIMATE_CAVEATS.filter((c) => !FREELANCER_ONLY_CAVEATS.includes(c)),
       ...(fallback ? ["tax_rules_prior_year" as const] : []),
     ];
@@ -99,6 +103,7 @@ function estimateCaveats(
         ? ("tax_first_year_advance_halved" as const)
         : c,
     ),
+    ...noStartYear,
     ...(fallback ? ["tax_rules_prior_year" as const] : []),
   ];
 }
@@ -190,7 +195,12 @@ export const getTaxSetAside = defineCapability({
 
     const fallback = rulesYear !== null && rulesYear < taxYear;
     const caveats: CaveatCode[] = scenarios
-      ? estimateCaveats(advanceReduced, fallback, entityType)
+      ? estimateCaveats(
+          advanceReduced,
+          settings.businessStartYear !== undefined,
+          fallback,
+          entityType,
+        )
       : [
           "tax_income_basis",
           "tax_expenses_all",

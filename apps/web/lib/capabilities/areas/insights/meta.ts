@@ -7,7 +7,8 @@ import type { ExecutionContext } from "../../core/context";
 import { todayInZone } from "@/lib/reports";
 
 const MAX_SOURCES = 25;
-const MAX_CAVEATS = 16;
+// The longest list is a freelancer estimate: 14 caveats, the start-year one and two sync ones.
+const MAX_CAVEATS = 20;
 
 /**
  * Things the reader must not assume away: an estimate, a guess, a gap in the
@@ -57,7 +58,9 @@ export const CAVEAT_TEXT = {
   tax_minimum_income_not_modelled:
     "The minimum income the tax office presumes for the self-employed applies from the 4th year of activity. It is not modelled, so with a low profit the real tax and advance can be higher.",
   tax_first_year_advance_halved:
-    "The advance is halved because the start year set for this business is in the reduced period: the first year for freelancers, the first three years for companies and partnerships. After that the full advance is due.",
+    "The advance is halved because the start year set for this business is in the reduced period: the first year with business income for a freelancer, the first three years from the start declaration for a company or partnership. After that the full advance is due.",
+  tax_start_year_not_set:
+    "No start year is set for this business, so the full advance is assumed. A new business pays half the advance: in its first year with business income (freelancer) or in its first three years from the start declaration (company or partnership). Set the year in the company settings.",
   tax_contributions_double_counted:
     "Social security contributions that were also entered as expenses are counted twice.",
 } as const;

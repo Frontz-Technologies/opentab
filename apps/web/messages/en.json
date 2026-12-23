@@ -37,7 +37,8 @@
       "numberNotWhole": "Enter a whole number.",
       "numberOutOfRange": "Enter a number within the allowed range.",
       "nameRequired": "Enter your name.",
-      "noCompanyFields": "Enter at least one company detail to change."
+      "noCompanyFields": "Enter at least one company detail to change.",
+      "startYearInFuture": "The year cannot be later than this year."
     }
   },
   "nav": {
@@ -292,7 +293,8 @@
           "tax_annualised_straight_line": "The full-year scenario scales the year to date in a straight line by days, with no seasonality.",
           "tax_set_aside_not_tracked": "OpenTab does not know how much money has already been set aside.",
           "tax_minimum_income_not_modelled": "The minimum income the tax office presumes for the self-employed applies from the 4th year of activity. It is not modelled, so with a low profit the real tax and advance can be higher.",
-          "tax_first_year_advance_halved": "The advance is halved because the start year set for this business is in the reduced period: the first year for freelancers, the first three years for companies and partnerships. After that the full advance is due.",
+          "tax_first_year_advance_halved": "The advance is halved because the start year set for this business is in the reduced period: the first year with business income for a freelancer, the first three years from the start declaration for a company or partnership. After that the full advance is due.",
+          "tax_start_year_not_set": "No start year is set for this business, so the full advance is assumed. A new business pays half the advance: in its first year with business income (freelancer) or in its first three years from the start declaration (company or partnership). Set the year in the company settings.",
           "tax_contributions_double_counted": "Social security contributions that were also entered as expenses are counted twice."
         }
       },
@@ -646,8 +648,11 @@
     "efkaCategory": "Social security (EFKA) category",
     "efkaCategoryOption": "Category {level}: {amount} a month",
     "efkaCategoryHelp": "The estimate uses this monthly amount for each month begun this year, and for 12 months in the full-year scenario.",
-    "businessStartYear": "Year the business started",
-    "businessStartYearHelp": "The calendar year of the start declaration. A new business pays half the advance tax: three years for companies and partnerships, one year for freelancers. Leave empty if unknown.",
+    "businessStartYear": "Year of the start declaration",
+    "businessStartYearHelp": "The calendar year of the start declaration. A new company or partnership pays half the advance tax in its first three years. Leave empty if unknown: the full advance is assumed.",
+    "businessStartYearFreelancer": "First year with business income",
+    "businessStartYearFreelancerHelp": "The year business income is earned for the first time, which can be later than the start declaration. A freelancer pays half the advance tax in that year only. Leave empty if unknown: the full advance is assumed.",
+    "businessStartYearMissing": "No start year is set, so the full advance is assumed.",
     "formedByConversionOrMerger": "Formed by conversion or merger",
     "formedByConversionOrMergerHelp": "Choose Yes if this company or partnership came from a conversion or a merger. It then gets no halved advance.",
     "address": "Address",

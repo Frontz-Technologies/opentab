@@ -20,6 +20,7 @@ import {
   SectionHeading,
   inputClass,
 } from "@/components/forms/form-field";
+import { capabilityErrorMessage } from "@/components/forms/capability-error";
 import { updateCompanySettings } from "./actions";
 
 const MONTHS = [
@@ -125,6 +126,8 @@ export function CompanyForm({ initialData, efkaOptions }: CompanyFormProps) {
     initialData.formedByConversionOrMerger,
   );
 
+  const isFreelancer = entityType === "freelancer";
+
   function handleTaxIdBlur(e: React.FocusEvent<HTMLInputElement>) {
     const value = e.target.value;
     const country = detectCountryFromTaxId(value);
@@ -141,8 +144,9 @@ export function CompanyForm({ initialData, efkaOptions }: CompanyFormProps) {
         if (result.ok) toast.success(t("saved"));
         else
           toast.error(
-            result.error.code === "forbidden"
-              ? tCommon("noPermission")
+            result.error.code === "invalid_input" ||
+              result.error.code === "forbidden"
+              ? capabilityErrorMessage(result.error, tCommon)
               : t("saveFailed"),
           );
       } catch {
@@ -325,8 +329,16 @@ export function CompanyForm({ initialData, efkaOptions }: CompanyFormProps) {
                 )}
               </Field>
               <Field
-                label={t("businessStartYear")}
-                hint={t("businessStartYearHelp")}
+                label={t(
+                  isFreelancer
+                    ? "businessStartYearFreelancer"
+                    : "businessStartYear",
+                )}
+                hint={t(
+                  isFreelancer
+                    ? "businessStartYearFreelancerHelp"
+                    : "businessStartYearHelp",
+                )}
               >
                 <input
                   type="text"
@@ -342,6 +354,14 @@ export function CompanyForm({ initialData, efkaOptions }: CompanyFormProps) {
                     name="businessStartYear"
                     value={businessStartYear}
                   />
+                )}
+                {entityType !== "unset" && businessStartYear.trim() === "" && (
+                  <p
+                    className="mt-1 text-xs text-on-surface-variant"
+                    data-testid="business-start-year-missing"
+                  >
+                    {t("businessStartYearMissing")}
+                  </p>
                 )}
               </Field>
               {entityType !== "unset" && entityType !== "freelancer" && (

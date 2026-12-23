@@ -37,7 +37,8 @@
       "numberNotWhole": "Introduzca un número entero.",
       "numberOutOfRange": "Introduzca un número dentro del rango permitido.",
       "nameRequired": "Introduzca su nombre.",
-      "noCompanyFields": "Introduzca al menos un dato de la empresa para cambiar."
+      "noCompanyFields": "Introduzca al menos un dato de la empresa para cambiar.",
+      "startYearInFuture": "El año no puede ser posterior a este año."
     }
   },
   "nav": {
@@ -292,7 +293,8 @@
           "tax_annualised_straight_line": "El escenario del año completo escala el año hasta hoy de forma lineal por días, sin estacionalidad.",
           "tax_set_aside_not_tracked": "OpenTab no sabe cuánto dinero se ha reservado ya.",
           "tax_minimum_income_not_modelled": "El ingreso mínimo que la administración presume para los autónomos se aplica desde el 4.º año de actividad. No se modela, por lo que con un beneficio bajo el impuesto real y el anticipo pueden ser mayores.",
-          "tax_first_year_advance_halved": "El anticipo se reduce a la mitad porque el año de inicio indicado para el negocio está en el período reducido: el primer año para autónomos, los tres primeros años para sociedades. Después se debe el anticipo completo.",
+          "tax_first_year_advance_halved": "El anticipo se reduce a la mitad porque el año de inicio definido para esta actividad está en el periodo reducido: el primer año con ingresos de la actividad para un autónomo, o los tres primeros años desde la declaración de inicio de actividad para una empresa o sociedad. Después se debe el anticipo completo.",
+          "tax_start_year_not_set": "No se ha definido un año de inicio para esta actividad, por lo que se asume el anticipo completo. Una actividad nueva paga la mitad del anticipo: en su primer año con ingresos de la actividad (autónomo) o en sus tres primeros años desde la declaración de inicio de actividad (empresa o sociedad). Defina el año en los ajustes de la empresa.",
           "tax_contributions_double_counted": "Las cotizaciones a la seguridad social que también se registraron como gastos se cuentan dos veces."
         }
       },
@@ -646,8 +648,11 @@
     "efkaCategory": "Categoría de seguridad social (EFKA)",
     "efkaCategoryOption": "Categoría {level}: {amount} al mes",
     "efkaCategoryHelp": "La estimación usa este importe mensual por cada mes iniciado este año, y durante 12 meses en el escenario del año completo.",
-    "businessStartYear": "Año de inicio del negocio",
-    "businessStartYearHelp": "El año natural de la declaración de inicio. Un negocio nuevo paga la mitad del anticipo del impuesto: tres años las sociedades, un año los autónomos. Déjelo vacío si no lo sabe.",
+    "businessStartYear": "Año de la declaración de inicio de actividad",
+    "businessStartYearHelp": "Año natural de la declaración de inicio de actividad. Una nueva empresa o sociedad paga la mitad del anticipo en sus tres primeros años. Déjelo vacío si no se conoce: se asume el anticipo completo.",
+    "businessStartYearFreelancer": "Primer año con ingresos de la actividad",
+    "businessStartYearFreelancerHelp": "El año en que se obtienen ingresos de la actividad por primera vez, que puede ser posterior a la declaración de inicio de actividad. Un autónomo paga la mitad del anticipo solo en ese año. Déjelo vacío si no se conoce: se asume el anticipo completo.",
+    "businessStartYearMissing": "No se ha definido un año de inicio, por lo que se asume el anticipo completo.",
     "formedByConversionOrMerger": "Nacida de una transformación o fusión",
     "formedByConversionOrMergerHelp": "Elija Sí si esta sociedad proviene de una transformación o una fusión. Entonces no obtiene el anticipo reducido.",
     "address": "Dirección",
