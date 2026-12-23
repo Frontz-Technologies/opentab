@@ -228,10 +228,16 @@
           }
         ]
       },
-      "source": {
-        "url": "https://www.aade.gr/sites/default/files/2024-10/ENG_myDATA%20API%20Documentation%20v1.0.9_official_erp.pdf",
-        "title": "AADE: myDATA REST API documentation v1.0.9 (July 2024), section 8.3 VAT Exemption Cause (codes and descriptions); AADE: transactions exempt from VAT (art. 22 to 29); category and VATEX codes from the EN 16931 code lists (UNCL 5305, VATEX)"
-      },
+      "sources": [
+        {
+          "url": "https://www.aade.gr/sites/default/files/2024-10/ENG_myDATA%20API%20Documentation%20v1.0.9_official_erp.pdf",
+          "title": "AADE: myDATA REST API documentation v1.0.9 (July 2024), section 8.3 VAT Exemption Cause (codes and descriptions)"
+        },
+        {
+          "url": "https://ec.europa.eu/digital-building-blocks/sites/download/attachments/467108974/VAT%20Exemption%20Reason%20Code%20list%20VATEX%20-%20version%209.xlsx",
+          "title": "European Commission (DIGITAL): VAT Exemption Reason Code list VATEX, version 9 (VATEX codes)"
+        }
+      ],
       "reviewedOn": "2026-12-23"
     }
   ]

@@ -44,9 +44,13 @@ describe("exemptions are their own sourced table", () => {
     expect(() =>
       validateTaxTable(vatExemptionsTable, "2026-12-31"),
     ).not.toThrow();
-    const url = new URL(entry.source.url);
-    expect(SOURCE_HOSTS).toContain(url.host.replace(/^www\./, ""));
-    expect(entry.source.title).toContain("v1.0.9");
+    for (const source of entry.sources) {
+      const url = new URL(source.url);
+      expect(SOURCE_HOSTS).toContain(url.host.replace(/^www\./, ""));
+    }
+    const titles = entry.sources.map((s) => s.title).join("\n");
+    expect(titles).toContain("v1.0.9");
+    expect(titles).toContain("VATEX");
     expect(entry.reviewedOn).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
 

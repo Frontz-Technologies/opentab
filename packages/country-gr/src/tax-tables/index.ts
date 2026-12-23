@@ -11,7 +11,10 @@ import socialSecurity from "./social-security.json";
 import corporate from "./corporate.json";
 import advance from "./advance.json";
 
-/** Hosts a source link may use (with or without "www."): official government pages only. */
+/**
+ * Hosts a source link may use (with or without "www."): official government pages only.
+ * `ec.europa.eu` is here for the European Commission's published EU code lists (VATEX).
+ */
 export const SOURCE_HOSTS = [
   "aade.gr",
   "efka.gov.gr",
@@ -19,6 +22,7 @@ export const SOURCE_HOSTS = [
   "minfin.gr",
   "api.et.gr",
   "et.gr",
+  "ec.europa.eu",
 ];
 
 /** `max: null` is the open top band. */
