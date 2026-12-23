@@ -165,3 +165,4 @@ export {
   type JobOutboxRow,
   type NewJobOutboxRow,
 } from "./job-outbox";
+export { aiUsage, type AiUsageRow, type NewAiUsageRow } from "./ai-usage";

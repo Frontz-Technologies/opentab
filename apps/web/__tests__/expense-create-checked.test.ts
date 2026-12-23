@@ -22,23 +22,25 @@ import en from "../messages/en.json";
 import { seedExpense, seedOrg, storedRow } from "./helpers/documents-fixtures";
 import { serialReentrantLock } from "./helpers/org-lock-stub";
 
-const { dbHolder, getSessionMock, storage, lockHolder } = vi.hoisted(() => ({
-  dbHolder: {
-    current: null as unknown as Awaited<
-      ReturnType<typeof import("@opentab/db/test-utils").createTestDb>
-    >["db"],
-  },
-  getSessionMock: vi.fn(),
-  storage: {
-    generateTempId: vi.fn(),
-    storeTempFile: vi.fn(),
-    deleteTempFile: vi.fn(),
-    moveTempToExpense: vi.fn(),
-    deleteStoredFile: vi.fn(),
-    getFile: vi.fn(),
-  },
-  lockHolder: { fail: false },
-}));
+const { dbHolder, getSessionMock, storage, lockHolder, extractMock } =
+  vi.hoisted(() => ({
+    dbHolder: {
+      current: null as unknown as Awaited<
+        ReturnType<typeof import("@opentab/db/test-utils").createTestDb>
+      >["db"],
+    },
+    getSessionMock: vi.fn(),
+    storage: {
+      generateTempId: vi.fn(),
+      storeTempFile: vi.fn(),
+      deleteTempFile: vi.fn(),
+      moveTempToExpense: vi.fn(),
+      deleteStoredFile: vi.fn(),
+      getFile: vi.fn(),
+    },
+    lockHolder: { fail: false },
+    extractMock: vi.fn(),
+  }));
 
 vi.mock("@/lib/db", () => ({
   get db() {
@@ -53,6 +55,18 @@ vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
 vi.mock("@/lib/expenses/file-storage", () => storage);
+vi.mock("@/lib/ai/settings", () => ({
+  isReceiptExtractionEnabled: vi.fn().mockResolvedValue(true),
+  getAiSettingsSecret: vi.fn().mockResolvedValue({
+    apiKey: "k",
+    model: "m",
+    baseUrl: null,
+    keySource: "deployment",
+  }),
+}));
+vi.mock("@/lib/expenses/ai-extraction", () => ({
+  extractReceiptData: extractMock,
+}));
 vi.mock("next-intl/server", () => ({
   getTranslations: async (namespace: string) =>
     createTranslator({
@@ -78,7 +92,11 @@ vi.mock("@/lib/documents/lock", async (importOriginal) => {
   };
 });
 
-import { createExpense } from "@/app/(app)/expenses/actions";
+import { AiBudgetExceededError } from "@/lib/ai-usage";
+import {
+  createExpense,
+  uploadAndExtractReceipt,
+} from "@/app/(app)/expenses/actions";
 
 const pdf = Buffer.from("%PDF-1.4 typed save");
 
@@ -158,6 +176,34 @@ describe("createExpense checks a typed expense", () => {
   });
   const count = async (org = orgId) =>
     (await db().select().from(expenses).where(eq(expenses.orgId, org))).length;
+
+  it("saves an expense with the receipt of an upload the AI limit stopped", async () => {
+    storage.generateTempId.mockReturnValue("t1");
+    storage.storeTempFile.mockResolvedValue(`${orgId}/expenses/tmp/t1.pdf`);
+    storage.getFile.mockResolvedValue(pdf);
+    extractMock.mockRejectedValue(new AiBudgetExceededError());
+    const up = new FormData();
+    up.set("file", new File([pdf], "receipt.pdf", { type: "application/pdf" }));
+    const uploaded = await uploadAndExtractReceipt(up);
+    expect(uploaded).toMatchObject({
+      success: true,
+      extractedData: null,
+      aiError: "ai_budget_exceeded",
+    });
+    if (!uploaded.success) return;
+
+    const saved = await createExpense(
+      form(randomUUID(), {}, uploaded.fileInfo),
+    );
+    expect(saved).toMatchObject({ success: true });
+    const rows = await db()
+      .select()
+      .from(expenseAttachments)
+      .innerJoin(expenses, eq(expenses.id, expenseAttachments.expenseId))
+      .where(eq(expenses.orgId, orgId));
+    expect(rows).toHaveLength(1);
+    expect(storage.moveTempToExpense).toHaveBeenCalled();
+  });
 
   it("needs an attempt id", async () => {
     const result = await createExpense(form(null));

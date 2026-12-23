@@ -38,6 +38,7 @@ vi.mock("@/lib/expenses/file-storage", () => ({
   moveTempToExpense: vi.fn(),
 }));
 
+import { AiBudgetExceededError, AiConfigError } from "@/lib/ai-usage";
 import { uploadAndExtractReceipt } from "@/app/(app)/expenses/actions";
 
 describe("uploadAndExtractReceipt", () => {
@@ -78,6 +79,43 @@ describe("uploadAndExtractReceipt", () => {
     expect(result).toMatchObject({
       success: true,
       extractedData: { documentNumber: "TPY12" },
+    });
+  });
+
+  describe("when the AI limit stops the read", () => {
+    async function upload() {
+      const orgId = await seedOrg(dbHolder.current, `limit-${randomUUID()}`);
+      getSessionMock.mockResolvedValue({
+        user: { id: "u1", email: "u1@e", name: "User", locale: "en" },
+        role: "owner",
+        org: { id: orgId, defaultCurrency: "EUR", countryCode: "GR" },
+      });
+      const fd = new FormData();
+      fd.set(
+        "file",
+        new File(["%PDF-1.4 receipt"], "r.pdf", { type: "application/pdf" }),
+      );
+      return uploadAndExtractReceipt(fd);
+    }
+
+    it("keeps the file and returns the budget code, which the form translates", async () => {
+      extractMock.mockRejectedValue(new AiBudgetExceededError());
+      expect(await upload()).toMatchObject({
+        success: true,
+        fileInfo: { filePath: expect.stringContaining("/expenses/tmp/") },
+        extractedData: null,
+        aiError: "ai_budget_exceeded",
+      });
+    });
+
+    it("keeps the file and returns the config code when the chosen model has no price", async () => {
+      extractMock.mockRejectedValue(new AiConfigError());
+      expect(await upload()).toMatchObject({
+        success: true,
+        fileInfo: { filePath: expect.stringContaining("/expenses/tmp/") },
+        extractedData: null,
+        aiError: "ai_config",
+      });
     });
   });
 });
