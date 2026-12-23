@@ -42,15 +42,19 @@
           "defaultCategory": 1
         },
         "employed": {
-          "employerRate": 0.2179,
-          "employeeRate": 0.1387,
           "monthlyCap": 7572.62
         }
       },
-      "source": {
-        "url": "https://www.efka.gov.gr/sites/default/files/2025-01/%CE%95%CE%B3%CE%BA%CF%8D%CE%BA%CE%BB%CE%B9%CE%BF%CF%82%202-2025.pdf",
-        "title": "e-EFKA circular 2/2025: 2025 contributions, class 1 to 6, plus the 10 EUR levy; cap from circular 3/2025; employer and employee rates not confirmed for 2025, copied from 2026"
-      },
+      "source": [
+        {
+          "url": "https://www.efka.gov.gr/sites/default/files/2025-01/%CE%95%CE%B3%CE%BA%CF%8D%CE%BA%CE%BB%CE%B9%CE%BF%CF%82%202-2025.pdf",
+          "title": "e-EFKA circular 2/2025: 2025 contributions, class 1 to 6, plus the 10 EUR levy"
+        },
+        {
+          "url": "https://www.efka.gov.gr/sites/default/files/2025-02/EGK_3_2025.pdf",
+          "title": "e-EFKA circular 3/2025: 2025 monthly cap on insurable earnings, 7572.62 EUR"
+        }
+      ],
       "reviewedOn": "2026-12-23"
     },
     {

@@ -1,11 +1,17 @@
 import { z } from "zod";
 
+export interface TaxTableSource {
+  url: string;
+  title: string;
+}
+
 export interface TaxTableEntry<T> {
   fromYear: number;
   /** Last year the entry applies to; null while it is the open-ended newest. */
   toYear: number | null;
   values: T;
-  source: { url: string; title: string };
+  /** One source, or several when the figures come from more than one document. */
+  source: TaxTableSource | TaxTableSource[];
   /** ISO date a person last checked the source link; not owner confirmation of the values. */
   reviewedOn: string;
 }
@@ -24,6 +30,11 @@ export class TaxTableMissingError extends Error {
   ) {
     super(`No ${table} tax table for ${year}`);
   }
+}
+
+/** The entry's sources as a list, whether it stores one or several. */
+export function sourcesOf<T>(entry: TaxTableEntry<T>): TaxTableSource[] {
+  return Array.isArray(entry.source) ? entry.source : [entry.source];
 }
 
 export function taxTableFor<T>(
@@ -48,11 +59,13 @@ const httpsUrl = z
     message: "must be an https URL",
   });
 
+const sourceSchema = z.object({ url: httpsUrl, title: z.string().min(1) });
+
 const entrySchema = z.object({
   fromYear: z.number().int(),
   toYear: z.number().int().nullable(),
   values: z.unknown(),
-  source: z.object({ url: httpsUrl, title: z.string().min(1) }),
+  source: z.union([sourceSchema, z.array(sourceSchema).min(1)]),
   reviewedOn: isoDate,
 });
 
