@@ -5,6 +5,7 @@ vi.mock("@/lib/db", async () =>
 );
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
+import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { contacts } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
@@ -422,6 +423,65 @@ describe("order of checks", () => {
     expect(parses).toBe(0);
   });
 
+  it.each([
+    ["without prepare", {}],
+    ["with prepare", { prepare: async () => ({}) }],
+  ])(
+    "gives internal, not a rejection, for an input schema that throws %s",
+    async (_label, extra) => {
+      const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+      const throwing = z.object({ name: z.string() }).refine(() => {
+        throw new Error("boom");
+      });
+      const execute = executorFor(
+        createContactDef({ input: throwing, ...extra }),
+      );
+      const result = await execute("create_contact", { name: "A" }, ctxFor(db));
+      expect(result).toMatchObject({ ok: false, error: { code: "internal" } });
+      expect(String(spy.mock.calls[0]?.[0])).toContain("capability.internal");
+      spy.mockRestore();
+    },
+  );
+
+  it("hands the parsed input, with its defaults, to prepare and the handler", async () => {
+    const seen: unknown[] = [];
+    const execute = executorFor(
+      createContactDef({
+        input: z.object({
+          name: z.string(),
+          tag: z
+            .string()
+            .default("d")
+            .transform((t) => t.toUpperCase()),
+        }),
+        prepare: async (input) => void seen.push(input),
+        handler: async (_ctx, input) => {
+          seen.push(input);
+          return { id: "x" };
+        },
+      }),
+    );
+    const result = await execute("create_contact", { name: "A" }, ctxFor(db));
+    expect(result.ok).toBe(true);
+    expect(seen).toEqual([
+      { name: "A", tag: "D" },
+      { name: "A", tag: "D" },
+    ]);
+  });
+
+  it("gives invalid_input for bad input on an unsupported preview with prepare", async () => {
+    const prepare = vi.fn(async () => ({}));
+    const execute = executorFor(createContactDef({ dryRun: false, prepare }));
+    const result = await execute("create_contact", {}, ctxFor(db), {
+      dryRun: true,
+    });
+    expect(result).toMatchObject({
+      ok: false,
+      error: { code: "invalid_input" },
+    });
+    expect(prepare).not.toHaveBeenCalled();
+  });
+
   it("refuses a preview that is not supported before any availability check", async () => {
     const isAvailable = vi.fn(() => false);
     const transaction = vi.spyOn(db, "transaction");
@@ -442,9 +502,14 @@ describe("order of checks", () => {
 });
 
 describe("availability", () => {
-  it("rolls the command's transaction back when it is refused", async () => {
+  it.each([
+    ["without prepare", {}, "unavailable"],
+    ["with prepare", { prepare: async () => ({}) }, "internal"],
+  ])("keeps nothing a refused check wrote, %s", async (_label, extra, code) => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
     const execute = executorFor(
       createContactDef({
+        ...extra,
         isAvailable: async (ctx) => {
           await ctx.db
             .insert(contacts)
@@ -455,7 +520,41 @@ describe("availability", () => {
     );
     const before = await contactCount(db);
     const result = await execute("create_contact", { name: "A" }, ctxFor(db));
-    expect(result).toMatchObject({ ok: false, error: { code: "unavailable" } });
+    expect(result).toMatchObject({ ok: false, error: { code } });
+    expect(await contactCount(db)).toBe(before);
+    spy.mockRestore();
+  });
+
+  it("fails the command when a nested query's check swallows an SQL error", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const execute = executorFor(
+      createContactDef({
+        name: "swallowing_read",
+        effect: "read",
+        permission: "books.read" as never,
+        isAvailable: async (ctx) => {
+          try {
+            await ctx.db.execute(sql`select * from no_such_table`);
+          } catch {
+            // swallowed on purpose
+          }
+          return false;
+        },
+      }),
+      createContactDef({
+        handler: async (ctx) => {
+          await execute("swallowing_read", { name: "A" }, ctx);
+          await ctx.db
+            .insert(contacts)
+            .values({ orgId: ctx.principal.orgId, displayName: "after" });
+          return { id: "x" };
+        },
+      }),
+    );
+    const before = await contactCount(db);
+    const result = await execute("create_contact", { name: "A" }, ctxFor(db));
+    spy.mockRestore();
+    expect(result).toMatchObject({ ok: false, error: { code: "internal" } });
     expect(await contactCount(db)).toBe(before);
   });
 });

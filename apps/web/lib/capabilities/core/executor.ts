@@ -12,7 +12,7 @@ import {
 } from "@/lib/tenancy";
 import type { Capability } from "./define";
 import type { ExecutionContext, HandlerContext } from "./context";
-import { CapabilityError, type CapabilityResult } from "./errors";
+import type { CapabilityResult } from "./errors";
 import type { Registry } from "./registry";
 import { noDb, scopeFor } from "./scope";
 import {
@@ -22,6 +22,7 @@ import {
   invalidInput,
   invalidOutput,
   isOutside,
+  notAvailable,
 } from "./failure";
 import { afterRun, runCommand, runPrepare, type Pending } from "./command";
 
@@ -93,10 +94,7 @@ async function runScoped(
 ): Promise<CapabilityResult<unknown>> {
   if (def.isAvailable && !(await def.isAvailable(ctx))) {
     // Thrown, not returned: the command's transaction must roll back.
-    throw new CapabilityError(
-      "unavailable",
-      `${def.name} is not available right now.`,
-    );
+    throw notAvailable(def);
   }
   if (def.effect === "read") {
     return runQuery(registry, def, input, ctx, pending.prepared);
@@ -149,7 +147,16 @@ async function inSavepoint(
     }
     return result;
   } catch (e) {
-    const state = sqlStateOf(e);
+    // A thrown error skips the probe above: a swallowed SQL error before it
+    // must still fail the command.
+    let state = sqlStateOf(e);
+    if (!state) {
+      try {
+        await parent.execute(sql`select 1`);
+      } catch (probe) {
+        state = sqlStateOf(probe) ?? "25P02";
+      }
+    }
     if (state) mark(state);
     throw e;
   } finally {
@@ -288,7 +295,12 @@ export function createExecutor(registry: Registry) {
     // Permission before parsing, so a refused role learns nothing about input.
     if (!can(ctx.principal.role, def.permission)) return forbidden(where);
 
-    const parsed = def.input.safeParse(rawInput ?? {});
+    let parsed: ReturnType<typeof def.input.safeParse>;
+    try {
+      parsed = def.input.safeParse(rawInput ?? {});
+    } catch (e) {
+      return errorResult(registry, e, def, ctx);
+    }
     if (!parsed.success) return invalidInput(def, ctx, parsed.error);
     const input = parsed.data;
 

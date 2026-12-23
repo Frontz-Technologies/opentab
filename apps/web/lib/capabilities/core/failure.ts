@@ -130,3 +130,11 @@ export function invalidInput(
   const issues = issuesFromZod(e);
   return fail({ code: "invalid_input", message, issues }, { def, ctx });
 }
+
+/** What a switched-off capability throws; thrown so a transaction rolls back. */
+export function notAvailable(def: Capability) {
+  return new CapabilityError(
+    "unavailable",
+    `${def.name} is not available right now.`,
+  );
+}

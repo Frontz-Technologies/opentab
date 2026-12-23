@@ -1,7 +1,7 @@
 import { TransactionRollbackError } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { createLogger } from "@/lib/logging";
-import { commandScope } from "@/lib/tenancy";
+import { commandScope, inOrg } from "@/lib/tenancy";
 import type { Capability } from "./define";
 import type { ExecutionContext, HandlerContext, HookScope } from "./context";
 import {
@@ -12,7 +12,13 @@ import {
 } from "./errors";
 import type { Registry } from "./registry";
 import { scopeFor } from "./scope";
-import { errorResult, cleanNextActions, fail, invalidOutput } from "./failure";
+import {
+  errorResult,
+  cleanNextActions,
+  fail,
+  invalidOutput,
+  notAvailable,
+} from "./failure";
 
 const log = createLogger("capabilities");
 
@@ -98,15 +104,21 @@ export async function runPrepare(
   ctx: ExecutionContext,
 ): Promise<{ prepared?: unknown } | { failed: CapabilityResult<unknown> }> {
   if (!def.prepare) return {};
-  const where = { def, ctx };
   const check = def.isAvailable;
   try {
+    // Read-only: a check that writes must not commit before the real one.
+    const orgScope = {
+      orgId: ctx.principal.orgId,
+      userId: ctx.principal.userId,
+    };
     if (
       check &&
-      !(await scopeFor(ctx).inOrg(async (db) => check({ ...ctx, db })))
+      !(await inOrg(orgScope, async (db) => check({ ...ctx, db }), {
+        base: ctx.db,
+        readOnly: true,
+      }))
     ) {
-      const message = `${def.name} is not available right now.`;
-      return { failed: fail({ code: "unavailable", message }, where) };
+      throw notAvailable(def);
     }
     return { prepared: await def.prepare(input, ctx.principal.orgId) };
   } catch (e) {
