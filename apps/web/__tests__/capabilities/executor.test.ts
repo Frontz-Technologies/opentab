@@ -347,3 +347,21 @@ describe("success logging", () => {
     log.mockRestore();
   });
 });
+
+describe("order of checks", () => {
+  it("refuses a nested command as internal before it looks at the surface", async () => {
+    let nested: unknown;
+    const execute = executorFor(
+      createContactDef({ name: "agent_only", surfaces: ["agent"] }),
+      createContactDef({
+        handler: async (ctx) => {
+          nested = await execute("agent_only", { name: "A" }, ctx);
+          return { id: "x" };
+        },
+      }),
+    );
+    const result = await execute("create_contact", { name: "A" }, ctxFor(db));
+    expect(nested).toMatchObject({ ok: false, error: { code: "internal" } });
+    expect(result).toEqual({ ok: true, data: { id: "x" } });
+  });
+});

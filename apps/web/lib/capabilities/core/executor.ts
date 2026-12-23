@@ -277,6 +277,8 @@ export function createExecutor(registry: Registry) {
       );
     }
     const where = { def, ctx };
+    const nested = refuseNested(def, ctx);
+    if (nested) return nested;
     if (!def.surfaces.includes(ctx.channel)) {
       return fail(
         {
@@ -286,8 +288,6 @@ export function createExecutor(registry: Registry) {
         where,
       );
     }
-    const nested = refuseNested(def, ctx);
-    if (nested) return nested;
     // A wrong definition must not expose R3 to an agent or MCP client.
     if (def.risk === "R3" && isOutside(ctx.channel)) return forbidden(where);
     // Permission before parsing, so a refused role learns nothing about input.
