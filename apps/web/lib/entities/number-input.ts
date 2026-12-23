@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { toDotDecimal } from "@/lib/validation/money";
 
 /**
  * Stable reason codes for a refused number. They are the issue messages, so
@@ -51,6 +50,26 @@ export function numberInput<E extends Empty | undefined = undefined>({
   }) as never;
 }
 
+const GROUPED = /^\d{1,3}(?:([.,\s\u00a0\u202f'’])\d{3})+(?:(?!\1)[.,]\d+)?$/u;
+
+/**
+ * Written amount text as digits with a dot: one currency sign at
+ * either end; separators only as groups of three ("1 234", "1.234,50") or as
+ * one decimal sign. Anything else is null, so "12€5" and "1 2" are not read.
+ */
+function toDotText(raw: string): string | null {
+  const body = raw
+    .trim()
+    .replace(/^[€$£¥]\s*|\s*[€$£¥]$/u, "")
+    .trim();
+  if (/^(?:\d+(?:[.,]\d+)?|[.,]\d+)$/.test(body)) return body.replace(",", ".");
+  const grouped = GROUPED.exec(body);
+  if (!grouped) return null;
+  const group = grouped[1];
+  const decimal = group === "," ? "." : ",";
+  return body.split(group).join("").replace(decimal, ".").replace(",", ".");
+}
+
 /**
  * A written amount as a plain decimal string ("1.234,50" is "1234.5", "€10" is
  * "10"), or null. Nothing is guessed and nothing is rounded: empty, negative,
@@ -63,11 +82,13 @@ export function readDecimal(v: unknown, max: 2 | 4): string | null {
     if (!Number.isFinite(v)) return null;
     text = String(v);
   } else if (typeof v === "string" && v.length <= 32) {
-    text = toDotDecimal(v.replace(/[€$£¥]/g, "").replace(/[\s  '’]/g, ""));
+    const dotted = toDotText(v);
+    if (dotted === null) return null;
+    text = dotted;
     // "1,234" in a quantity is 1.234 or 1234. A price has too many decimals
     // for it to be one, so only the quantity needs this check.
-    const typed = v.replace(/[€$£¥\s  '’]/g, "");
-    if (max === 4 && /^[1-9]\d{0,2},\d{3}$/.test(typed)) return null;
+    if (max === 4 && /^[1-9]\d{0,2},\d{3}$/.test(v.replace(/[€$£¥\s]/g, "")))
+      return null;
   } else return null;
 
   const m = /^(\d*)(?:\.(\d+))?$/.exec(text);

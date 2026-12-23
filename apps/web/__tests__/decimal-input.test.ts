@@ -28,6 +28,10 @@ describe("readDecimal: written amounts that were read before and still are", () 
     "24.00",
     "0,5",
     "100",
+    "10€",
+    "10 €",
+    "€ 10",
+    "£1.234,5",
   ];
   it.each(same)("reads %s as before", (text) => {
     const today = normalizeMoneyString(text, "BAD", 2);
@@ -97,6 +101,15 @@ describe("readDecimal: refused", () => {
     "1.2.3",
     "1,2,3",
     "x".repeat(100),
+    // Text that was read by dropping the signs and spaces, and so read wrong.
+    "12€5",
+    "€1€2",
+    "€10€",
+    "1 2",
+    "1.2,34",
+    "1,234,5",
+    "1.234.567.89",
+    "€1 0",
   ];
   it.each(refused2.map((v) => [JSON.stringify(v) ?? String(v), v]))(
     "refuses %s as a price",
@@ -110,6 +123,12 @@ describe("readDecimal: refused", () => {
     expect(readDecimal(0.00001, 4)).toBeNull();
     expect(readDecimal("1,234", 4)).toBeNull();
     expect(readDecimal("12,345", 4)).toBeNull();
+  });
+
+  it("refuses a quantity whose separators are not groups of three", () => {
+    expect(readDecimal("1.5,000", 4)).toBeNull();
+    expect(readDecimal("1 2", 4)).toBeNull();
+    expect(readDecimal("12€5", 4)).toBeNull();
   });
 
   it("does not treat a zero lead as thousands: 0,500 is a half", () => {

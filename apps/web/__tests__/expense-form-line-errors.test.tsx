@@ -146,58 +146,73 @@ describe("new expense: a refused line is named at the line", () => {
   });
 });
 
-describe("edit expense: a refused line is named at the line", () => {
-  const item = {
-    id: "i1",
-    productId: "",
-    sortOrder: 0,
-    name: "Paper",
-    description: "",
-    quantity: "",
-    unitPrice: "10.00",
-    unit: "",
-    taxCategory: "",
-    taxRate: "",
-    taxAmount: "0.00",
-    lineTotal: "0.00",
-  };
+const editItem = {
+  id: "i1",
+  productId: "",
+  sortOrder: 0,
+  name: "Paper",
+  description: "",
+  quantity: "1",
+  unitPrice: "10.00",
+  unit: "",
+  taxCategory: "",
+  taxRate: "24.00",
+  taxAmount: "2.40",
+  lineTotal: "12.40",
+};
+
+function renderEdit(over: {
+  expenseDate?: string;
+  items?: unknown[];
+  hasItems?: boolean;
+  savedTotal?: string;
+}) {
+  return render(
+    intl(
+      <ExpenseEditForm
+        expenseId="e1"
+        version="v"
+        savedTotal={over.savedTotal ?? "12.40"}
+        savedSubtotal="10.00"
+        savedTax="2.40"
+        hasItems={over.hasItems ?? true}
+        locked={false}
+        hasAmountMismatchFlag={false}
+        initial={{
+          contactId: "",
+          contactName: "",
+          contactVatNumber: "",
+          categoryId: category.id,
+          expenseDate: over.expenseDate ?? "2026-03-10",
+          paymentDate: "",
+          currencyCode: "EUR",
+          usesInclusiveTax: false,
+          supplierInvoiceNumber: "",
+          description: "",
+          notes: "",
+          items: (over.items ?? [editItem]) as never,
+        }}
+        contacts={[]}
+        groups={[]}
+        categories={[category] as never}
+        defaultCurrency="EUR"
+        defaultTaxRate="24"
+      />,
+    ),
+  );
+}
+
+const save = async () =>
+  act(async () =>
+    fireEvent.click(screen.getByRole("button", { name: "Save" })),
+  );
+const dateButton = () =>
+  screen.getByRole("button", { name: en.expenses.expenseDate });
+
+describe("edit expense: a refused field is named where it is", () => {
   it("names the quantity and the rate and focuses the first", async () => {
-    render(
-      intl(
-        <ExpenseEditForm
-          expenseId="e1"
-          version="v"
-          savedTotal="12.40"
-          savedSubtotal="10.00"
-          savedTax="2.40"
-          hasItems
-          locked={false}
-          hasAmountMismatchFlag={false}
-          initial={{
-            contactId: "",
-            contactName: "",
-            contactVatNumber: "",
-            categoryId: category.id,
-            expenseDate: "2026-03-10",
-            paymentDate: "",
-            currencyCode: "EUR",
-            usesInclusiveTax: false,
-            supplierInvoiceNumber: "",
-            description: "",
-            notes: "",
-            items: [item],
-          }}
-          contacts={[]}
-          groups={[]}
-          categories={[category] as never}
-          defaultCurrency="EUR"
-          defaultTaxRate="24"
-        />,
-      ),
-    );
-    await act(async () =>
-      fireEvent.click(screen.getByRole("button", { name: "Save" })),
-    );
+    renderEdit({ items: [{ ...editItem, quantity: "", taxRate: "" }] });
+    await save();
     expect(updateMock).not.toHaveBeenCalled();
     const qty = screen.getByLabelText("Qty");
     expect(qty.getAttribute("aria-invalid")).toBe("true");
@@ -209,5 +224,41 @@ describe("edit expense: a refused line is named at the line", () => {
     expect(
       screen.getAllByText(en.lineItems.fixHighlighted).length,
     ).toBeGreaterThan(0);
+  });
+
+  it("names a blank date alone, and focuses it", async () => {
+    renderEdit({ expenseDate: "" });
+    await save();
+    expect(updateMock).not.toHaveBeenCalled();
+    expect(dateButton().getAttribute("aria-invalid")).toBe("true");
+    const message = document.getElementById(
+      dateButton().getAttribute("aria-describedby") as string,
+    );
+    expect(message?.textContent).toBe(en.expenses.dateRequired);
+    expect(document.activeElement).toBe(dateButton());
+  });
+
+  it("focuses the date before a wrong line", async () => {
+    renderEdit({ expenseDate: "", items: [{ ...editItem, unitPrice: "" }] });
+    await save();
+    expect(
+      screen.getByLabelText("Unit price").getAttribute("aria-invalid"),
+    ).toBe("true");
+    expect(document.activeElement).toBe(dateButton());
+  });
+});
+
+describe("edit expense: saved amounts are kept", () => {
+  it("saves a supplier credit note (negative saved amounts) with no lines", async () => {
+    updateMock.mockResolvedValue({ success: true });
+    renderEdit({
+      hasItems: false,
+      savedTotal: "-12.40",
+      items: [{ ...editItem, unitPrice: "-10.00", taxRate: "" }],
+    });
+    await save();
+    expect(updateMock).toHaveBeenCalledTimes(1);
+    const sent = updateMock.mock.calls[0][1] as FormData;
+    expect(JSON.parse(sent.get("items") as string)).toEqual([]);
   });
 });

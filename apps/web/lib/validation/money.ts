@@ -2,7 +2,7 @@ import { z } from "zod";
 
 // Last separator is the decimal point; a repeated one is a thousands mark. A
 // lone separator is decimal, so "1,234" reads as 1.234.
-export function toDotDecimal(s: string): string {
+function toDotDecimal(s: string): string {
   const lastDot = s.lastIndexOf(".");
   const lastComma = s.lastIndexOf(",");
   if (lastDot >= 0 && lastComma >= 0) {

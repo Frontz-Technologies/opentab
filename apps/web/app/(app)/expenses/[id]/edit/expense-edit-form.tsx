@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
@@ -129,6 +129,14 @@ export function ExpenseEditForm(props: ExpenseEditFormProps) {
   // Blank fields are named once the user has tried to save.
   const [attempts, setAttempts] = useState(0);
   const attempted = attempts > 0;
+  // After a refused save the focus goes to the first wrong field of the form.
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (attempts > 0)
+      root.current
+        ?.querySelector<HTMLElement>('[aria-invalid="true"]')
+        ?.focus();
+  }, [attempts]);
   const fieldErrors = validateExpenseEdit(values);
   // Lines are not checked while the saved amounts are kept.
   const lineErrors = keepAmounts ? undefined : lineFieldErrors(values.items);
@@ -194,7 +202,7 @@ export function ExpenseEditForm(props: ExpenseEditFormProps) {
   }
 
   return (
-    <div className="space-y-6 max-w-4xl">
+    <div className="space-y-6 max-w-4xl" ref={root}>
       <UnsavedChangesGuard isDirty={isDirty} />
 
       {locked && <LockedBanner hasFlag={props.hasAmountMismatchFlag} />}
@@ -262,7 +270,6 @@ export function ExpenseEditForm(props: ExpenseEditFormProps) {
               total: totalCents / 100,
             }}
             fieldErrors={attempted ? lineErrors : undefined}
-            focusSignal={attempts}
           />
           {totalMoved && (
             <p role="alert" className="mt-3 text-sm text-error">
