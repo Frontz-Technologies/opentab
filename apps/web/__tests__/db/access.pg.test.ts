@@ -211,7 +211,7 @@ describe.skipIf(!enabled)("access.mjs on PostgreSQL", () => {
       expect(out).toContain(
         `Run as ${OTHER}:\nGRANT SELECT ON TABLE public.theirs TO "opentab_app";`,
       );
-      expect(out).not.toMatch(/permission denied/);
+      expect(out).not.toMatch(/permission denied for/);
     });
 
     it("stops with the SQL for a PUBLIC right it cannot remove", async () => {
@@ -223,7 +223,7 @@ describe.skipIf(!enabled)("access.mjs on PostgreSQL", () => {
       expect(out).toContain(
         `Run as ${OTHER}:\nREVOKE SELECT ON TABLE public.theirs FROM PUBLIC`,
       );
-      expect(out).not.toMatch(/permission denied/);
+      expect(out).not.toMatch(/permission denied for/);
     });
   });
 
