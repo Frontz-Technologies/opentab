@@ -1,4 +1,4 @@
-import { betterAuth } from "better-auth";
+import { betterAuth, type BetterAuthPlugin } from "better-auth";
 import { APIError } from "better-auth/api";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { isIP } from "node:net";
@@ -12,7 +12,13 @@ import { createLogger } from "./logging/logger";
 import { mcpAuthOptions } from "./mcp";
 import { createAuthRateLimitStorage } from "./rate-limit";
 import { inOrg } from "./tenancy";
-import { isDemoAccountClosed, isDemoUserClosed } from "./demo";
+import {
+  demoLimitsPlugin,
+  isDemoAddress,
+  isDemoModeEnabled,
+  isDemoUser,
+  isDemoUserClosed,
+} from "./demo";
 
 const log = createLogger("auth");
 
@@ -49,6 +55,9 @@ const trustedProxies = readTrustedProxies(process.env.TRUSTED_PROXIES);
 // Off by default (FEATURE_MCP). When on, a bad NEXT_PUBLIC_APP_URL throws here.
 const mcpOptions = mcpAuthOptions();
 
+const mcpPlugins: BetterAuthPlugin[] =
+  "plugins" in mcpOptions ? (mcpOptions.plugins as BetterAuthPlugin[]) : [];
+
 const mcpDisabledPaths: string[] =
   "disabledPaths" in mcpOptions ? (mcpOptions.disabledPaths as string[]) : [];
 
@@ -58,6 +67,7 @@ export const auth = betterAuth({
   baseURL: process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || undefined,
   // Last, so that with MCP on its pinned base URL wins.
   ...mcpOptions,
+  plugins: [...mcpPlugins, demoLimitsPlugin()],
   trustedOrigins: deriveTrustedOrigins,
   // Disables the HTTP endpoint while keeping auth.api.signUpEmail for the
   // in-process owner provisioning command. Extends the paths MCP turns off
@@ -90,8 +100,8 @@ export const auth = betterAuth({
     enabled: true,
     revokeSessionsOnPasswordReset: true,
     sendResetPassword: async ({ user, url }) => {
-      // The demo account works only while the demo is on.
-      if (isDemoAccountClosed(user.email)) return;
+      // No mail for the shared demo account, on or off: nobody owns its inbox.
+      if (await isDemoUser(user.id, db)) return;
       // Self-hosters without SMTP configured: log the reset URL so they
       // can copy it into the user's chat. Never block the reset flow.
       if (!process.env.EMAIL_SMTP_HOST) {
@@ -123,6 +133,18 @@ If you didn't request this, you can safely ignore this email.`,
   session: {
     expiresIn: 60 * 60 * 24 * 30,
   },
+  user: {
+    additionalFields: {
+      // The shared demo account. Only the server sets it: no sign-up or
+      // profile update can.
+      isDemo: {
+        type: "boolean",
+        required: false,
+        defaultValue: false,
+        input: false,
+      },
+    },
+  },
   databaseHooks: {
     // Every way in ends in a new session: password, reset, consent.
     session: {
@@ -138,6 +160,16 @@ If you didn't request this, you can safely ignore this email.`,
     },
     user: {
       create: {
+        before: async (user) => {
+          if (!isDemoAddress(user.email)) return;
+          // The address belongs to the demo account, and to nobody else.
+          if (!isDemoModeEnabled()) {
+            throw new APIError("FORBIDDEN", {
+              message: "The demo account works only while the demo is on.",
+            });
+          }
+          return { data: { ...user, isDemo: true } };
+        },
         after: async (user) => {
           const orgName = `${user.name}'s Company`;
           const slug = generateUniqueSlug(orgName);

@@ -16,6 +16,7 @@ function principalOf(session: SessionContext): Principal {
     orgId: session.org.id,
     userId: session.user.id,
     role: session.role,
+    demo: session.user.isDemo,
   };
 }
 

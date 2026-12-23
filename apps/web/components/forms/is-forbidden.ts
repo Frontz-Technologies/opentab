@@ -14,3 +14,9 @@ export function isForbidden(result: unknown): boolean {
   }
   return false;
 }
+
+/** True when a server action refused the call for the shared demo account. */
+export function isDemoLimit(result: unknown): boolean {
+  if (!result || typeof result !== "object") return false;
+  return (result as { error?: unknown }).error === "demo_limit";
+}

@@ -6,6 +6,7 @@
     "cancel": "Cancelar",
     "clear": "Limpiar",
     "noPermission": "No tienes permiso para hacer esto.",
+    "demoNotAvailable": "No está disponible en la versión de demostración",
     "discard": "Descartar",
     "unsavedChangesTitle": "¿Descartar los cambios no guardados?",
     "unsavedChangesDescription": "Perderá todo lo que ha introducido en esta página. No se puede deshacer.",
@@ -2138,7 +2139,8 @@
         "emailUnavailable": "El correo no está configurado en este servidor.",
         "packageLimit": "Este paquete ya se ha enviado por correo tres veces.",
         "orgLimit": "Se han enviado demasiados correos en la última hora. Inténtelo más tarde.",
-        "sendFailed": "No se pudo enviar el correo. El enlace sigue funcionando."
+        "sendFailed": "No se pudo enviar el correo. El enlace sigue funcionando.",
+        "demo_limit": "No está disponible en la versión de demostración"
       },
       "emailConfirm": "¿Enviar el enlace a {email}?",
       "emailConfirmYes": "Sí, enviar"

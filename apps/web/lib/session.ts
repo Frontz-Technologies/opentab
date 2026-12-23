@@ -16,7 +16,14 @@ import { isDemoAccountClosed } from "./demo";
 const LOCALES = ["en", "el", "es"];
 
 export type SessionContext = {
-  user: { id: string; name: string; email: string; locale: string };
+  user: {
+    id: string;
+    name: string;
+    email: string;
+    locale: string;
+    /** The shared demo account (see `lib/permissions/demo-limits.ts`). */
+    isDemo?: boolean;
+  };
   org: {
     id: string;
     name: string;
@@ -65,7 +72,7 @@ export const getSession = cache(async (): Promise<SessionContext | null> => {
 
   if (!session?.user) return null;
   // The demo account works only while the demo is on: an old session ends.
-  if (isDemoAccountClosed(session.user.email)) return null;
+  if (isDemoAccountClosed(session.user)) return null;
 
   // One read-only statement in the user's own scope: the membership, the
   // organisation behind it and the language preference (a stored preference,
@@ -101,6 +108,7 @@ export const getSession = cache(async (): Promise<SessionContext | null> => {
       id: session.user.id,
       name: session.user.name,
       email: session.user.email,
+      isDemo: session.user.isDemo === true,
       locale: row.locale && LOCALES.includes(row.locale) ? row.locale : "en",
     },
     org: {

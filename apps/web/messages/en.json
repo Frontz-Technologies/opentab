@@ -6,6 +6,7 @@
     "cancel": "Cancel",
     "clear": "Clear",
     "noPermission": "You don't have permission to do this.",
+    "demoNotAvailable": "Not available in the demo",
     "discard": "Discard",
     "unsavedChangesTitle": "Discard unsaved changes?",
     "unsavedChangesDescription": "You'll lose everything you've entered on this page. This can't be undone.",
@@ -2138,7 +2139,8 @@
         "emailUnavailable": "Email is not set up on this server.",
         "packageLimit": "This package has already been emailed three times.",
         "orgLimit": "Too many emails sent in the last hour. Try again later.",
-        "sendFailed": "The email could not be sent. The link still works."
+        "sendFailed": "The email could not be sent. The link still works.",
+        "demo_limit": "Not available in the demo"
       },
       "emailConfirm": "Send the link to {email}?",
       "emailConfirmYes": "Yes, send"

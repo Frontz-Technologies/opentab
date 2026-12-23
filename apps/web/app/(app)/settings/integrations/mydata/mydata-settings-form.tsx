@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { isForbidden } from "@/components/forms/is-forbidden";
+import { isDemoLimit, isForbidden } from "@/components/forms/is-forbidden";
 import { storedErrorsText } from "@opentab/country-kit";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -86,6 +86,8 @@ export function MyDataSettingsForm({
         toast.success(t("saveSuccess"));
       } else if (isForbidden(result)) {
         toast.error(tPermission("noPermission"));
+      } else if (isDemoLimit(result)) {
+        toast.error(tPermission("demoNotAvailable"));
       } else if (typeof result.error === "object") {
         setFieldErrors(result.error);
         const summary = Object.values(result.error).flat().join(". ");

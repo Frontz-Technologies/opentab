@@ -22,6 +22,13 @@ export async function ensureDemoAccount(): Promise<{ orgId: string }> {
   let userId: string;
   if (existing) {
     userId = existing.user.id;
+    // The account is whatever the demo says it is: the known password, the mark.
+    const ctx = await auth.$context;
+    await ctx.internalAdapter.updatePassword(
+      userId,
+      await ctx.password.hash(DEMO_USER.password),
+    );
+    await ctx.internalAdapter.updateUser(userId, { isDemo: true });
   } else {
     const res = await auth.api.signUpEmail({
       body: {

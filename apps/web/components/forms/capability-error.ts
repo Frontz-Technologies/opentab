@@ -1,4 +1,5 @@
 import type { CapabilityErrorDto } from "@/lib/capabilities";
+import { DEMO_REASON } from "@/lib/permissions";
 
 const KEYS: Partial<Record<CapabilityErrorDto["code"], string>> = {
   not_found: "capabilityErrors.notFound",
@@ -28,7 +29,11 @@ export function capabilityErrorMessage(
   error: CapabilityErrorDto,
   t: (key: string) => string,
 ): string {
-  if (error.code === "forbidden") return t("noPermission");
+  if (error.code === "forbidden") {
+    return capabilityReason(error) === DEMO_REASON
+      ? t("demoNotAvailable")
+      : t("noPermission");
+  }
   if (error.code === "invalid_input" && error.issues?.length) {
     return error.issues
       .map((i) =>
