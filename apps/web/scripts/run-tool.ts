@@ -53,7 +53,11 @@ async function main() {
   }
 
   const [user] = await db
-    .select({ locale: users.locale, timezone: users.timezone })
+    .select({
+      locale: users.locale,
+      timezone: users.timezone,
+      isDemo: users.isDemo,
+    })
     .from(users)
     .where(eq(users.id, member.userId))
     .limit(1);
@@ -66,6 +70,7 @@ async function main() {
       orgId: org.id,
       userId: member.userId,
       role: member.role as Principal["role"],
+      demo: user.isDemo,
     },
     countryCode: org.countryCode ?? null,
     baseCurrency: org.defaultCurrency,

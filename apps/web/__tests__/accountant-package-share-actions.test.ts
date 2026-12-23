@@ -111,6 +111,24 @@ describe("share actions", () => {
     return { pkg, res };
   }
 
+  it("does not create a share link for the shared demo account", async () => {
+    const pkg = await seedReadyPackage(db, current);
+    const session = sessionRef.current as { user: object };
+    session.user = { ...session.user, isDemo: true };
+    expect(
+      await createShareLink({
+        packageId: pkg.id,
+        expiryDays: 7,
+        maxDownloads: 5,
+      }),
+    ).toEqual({ success: false, error: "demo_limit" });
+    const [row] = await db
+      .select()
+      .from(accountantPackages)
+      .where(eq(accountantPackages.id, pkg.id));
+    expect(row!.shareTokenHash).toBeNull();
+  });
+
   it("throws without a session", async () => {
     sessionRef.current = null;
     await expect(
@@ -245,6 +263,17 @@ describe("share actions", () => {
       expect(mail.to).toBe("acc@example.test");
       expect(mail.text).toContain(res.link);
       expect(JSON.stringify(mail)).not.toContain(res.password);
+    });
+
+    it("is refused for the shared demo account, and sends no mail", async () => {
+      const { pkg, res } = await newShare();
+      const session = sessionRef.current as { user: object };
+      session.user = { ...session.user, isDemo: true };
+      expect(await send(pkg.id, res.token)).toEqual({
+        success: false,
+        error: "demo_limit",
+      });
+      expect(sendEmailMock).not.toHaveBeenCalled();
     });
 
     it("needs confirmed: true", async () => {

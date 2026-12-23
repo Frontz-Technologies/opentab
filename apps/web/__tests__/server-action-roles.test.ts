@@ -43,7 +43,12 @@ vi.mock("@/lib/capabilities/core/context", async (importOriginal) => {
     ...actual,
     contextForWeb: async () =>
       actual.buildContext({
-        principal: { orgId: "o1", userId: "u1", role: state.role as Role },
+        principal: {
+          orgId: "o1",
+          userId: "u1",
+          role: state.role as Role,
+          demo: false,
+        },
         countryCode: "GR",
         baseCurrency: "EUR",
         locale: "en",

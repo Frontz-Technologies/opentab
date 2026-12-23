@@ -182,7 +182,11 @@ export async function contextForMcp(
         .where(eq(organisations.id, membership.orgId))
         .limit(1);
       const [user] = await conn
-        .select({ locale: users.locale, timezone: users.timezone })
+        .select({
+          locale: users.locale,
+          timezone: users.timezone,
+          isDemo: users.isDemo,
+        })
         .from(users)
         .where(eq(users.id, userId))
         .limit(1);
@@ -197,6 +201,7 @@ export async function contextForMcp(
       orgId: org.id,
       userId,
       role: membership.role as Principal["role"],
+      demo: user.isDemo,
     },
     actor: { kind: "mcp_client", clientId },
     channel: "mcp",

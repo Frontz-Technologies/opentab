@@ -130,4 +130,27 @@ describe("generic integration actions", () => {
     expect(await rows()).toHaveLength(0);
     expect(plain.onCredentialsRemoved).toHaveBeenCalledWith(orgId);
   });
+
+  describe("the shared demo account", () => {
+    it("cannot store credentials: no row, nothing validated or started", async () => {
+      m.getSession.mockResolvedValue({
+        user: { id: "u1", isDemo: true },
+        role: "owner",
+        org: { id: orgId, countryCode: "GR" },
+      });
+      expect(await actions.saveIntegrationCredentials("plain", form())).toEqual(
+        { success: false, error: "demo_limit" },
+      );
+      expect(await rows()).toHaveLength(0);
+      expect(plain.validateCredentials).not.toHaveBeenCalled();
+      expect(plain.onCredentialsSaved).not.toHaveBeenCalled();
+    });
+
+    it("an owner of another organisation gets past", async () => {
+      expect(
+        await actions.saveIntegrationCredentials("plain", form()),
+      ).toMatchObject({ success: true });
+      expect(await rows()).toHaveLength(1);
+    });
+  });
 });

@@ -69,6 +69,9 @@ export async function createShareLink(
 ): Promise<CreateShareResult> {
   const session = await getSharer();
   if (!session) return { success: false, error: "forbidden" };
+  if (isRefusedInDemo({ demo: session.user.isDemo }, "create_share_link")) {
+    return { success: false, error: DEMO_LIMIT };
+  }
   const parsed = createAccountantShareSchema.safeParse(input);
   if (!parsed.success) return { success: false, error: "invalid" };
 

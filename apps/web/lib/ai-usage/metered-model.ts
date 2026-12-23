@@ -9,7 +9,7 @@ import {
   type Usage,
 } from "./estimate";
 import { createRecorder, type Status } from "./record";
-import { deploymentSpendMicros } from "./store";
+import { deploymentSpendMicros, isDemoOrganisation } from "./store";
 
 type Model = Parameters<typeof wrapLanguageModel>[0]["model"];
 export type UsageFeature =
@@ -32,7 +32,8 @@ const wasAborted = (error: unknown, signal?: AbortSignal) =>
  * Wraps a model so every call is checked against the monthly budget first and
  * written to `ai_usage` after it ends. Only the deployment key is budgeted.
  * The check is a read before the call: calls already running when the budget
- * is reached still finish.
+ * is reached still finish. A demo organisation has no deployment key without
+ * a budget.
  */
 export function meteredModel(
   model: Model,
@@ -44,7 +45,13 @@ export function meteredModel(
   async function assertWithinBudget(): Promise<void> {
     if (meta.keySource !== "deployment") return;
     const budget = getBudgetMicros();
-    if (budget === null) return;
+    if (budget === null) {
+      // The operator's key is never open to a demo organisation without a limit.
+      if (await isDemoOrganisation(meta.orgId, deps.base)) {
+        throw new AiBudgetExceededError();
+      }
+      return;
+    }
     if (!getModelPrices()[modelId]) throw new AiConfigError();
     const spent = await deploymentSpendMicros(meta.orgId, deps.base);
     if (spent >= budget) throw new AiBudgetExceededError();
