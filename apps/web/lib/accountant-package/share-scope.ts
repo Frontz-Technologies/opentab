@@ -1,4 +1,5 @@
 import type { Db } from "@opentab/db";
+import { isDemoOrgClosed } from "@/lib/demo";
 import { inOrg, resolveSharePackage } from "@/lib/tenancy";
 
 /**
@@ -16,7 +17,11 @@ export async function inShare<T>(
   if (!found) return null;
   return inOrg(
     { orgId: found.orgId },
-    (db) => fn(db, found.packageId),
+    async (db) => {
+      // The links of the demo account stop working while the demo is off.
+      if (await isDemoOrgClosed(db, found.orgId)) return null;
+      return fn(db, found.packageId);
+    },
     options,
   );
 }

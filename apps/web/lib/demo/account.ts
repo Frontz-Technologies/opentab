@@ -1,8 +1,9 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import {
   oauthAccessToken,
   oauthConsent,
   oauthRefreshToken,
+  orgMemberships,
   session,
   users,
 } from "@opentab/db/schema";
@@ -20,6 +21,31 @@ export function isDemoAccountClosed(
   user: { isDemo?: boolean | null } | null | undefined,
 ): boolean {
   return !isDemoModeEnabled() && user?.isDemo === true;
+}
+
+/** Whether the user is the shared demo account. */
+export async function isDemoUser(userId: string, db: Db): Promise<boolean> {
+  const [row] = await db
+    .select({ isDemo: users.isDemo })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+  return row?.isDemo === true;
+}
+
+/**
+ * Whether the organisation belongs to the demo account while the demo is off.
+ * Call it inside a scope for that organisation. Its share links stop working.
+ */
+export async function isDemoOrgClosed(db: Db, orgId: string): Promise<boolean> {
+  if (isDemoModeEnabled()) return false;
+  const [row] = await db
+    .select({ id: users.id })
+    .from(orgMemberships)
+    .innerJoin(users, eq(users.id, orgMemberships.userId))
+    .where(and(eq(orgMemberships.orgId, orgId), eq(users.isDemo, true)))
+    .limit(1);
+  return row !== undefined;
 }
 
 /** `isDemoAccountClosed` for a user id; reads the row only while the demo is off. */
