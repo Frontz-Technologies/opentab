@@ -17,6 +17,7 @@ vi.mock("@/lib/business-lookup/orchestrator", () => ({
 }));
 
 import { eq } from "drizzle-orm";
+import { PgSelectBase } from "drizzle-orm/pg-core";
 import type { Db } from "@opentab/db";
 import { contacts, organisations } from "@opentab/db/schema";
 import { createExecutor, registry } from "@/lib/capabilities";
@@ -235,6 +236,22 @@ describe("update_contact", () => {
     );
     expect(res).toMatchObject({ ok: false, error: { code: "invalid_input" } });
     expect(await row(id)).toMatchObject({ company: "Acme" });
+  });
+
+  it("locks the contact row before the name check", async () => {
+    const id = await seed(ORG, "Acme");
+    const lock = vi.spyOn(PgSelectBase.prototype, "for");
+    try {
+      const res = await execute(
+        "update_contact",
+        { id, email: "a@example.com" },
+        ctxFor(db, { channel: "agent" }),
+      );
+      expect(res.ok).toBe(true);
+      expect(lock).toHaveBeenCalledWith("update");
+    } finally {
+      lock.mockRestore();
+    }
   });
 
   it("a last-name patch rebuilds the display name from the stored first name", async () => {

@@ -195,7 +195,13 @@ const updateContact = defineCapability({
       eq(contacts.id, id),
       eq(contacts.orgId, ctx.principal.orgId),
     );
-    const [current] = await ctx.db.select().from(contacts).where(where);
+    // Lock the row so two concurrent patches cannot both pass the name check
+    // and together leave the contact with no name.
+    const [current] = await ctx.db
+      .select()
+      .from(contacts)
+      .where(where)
+      .for("update");
     if (!current) throw new CapabilityError("not_found", "Contact not found");
     const merged = {
       company: data.company ?? current.company ?? "",
