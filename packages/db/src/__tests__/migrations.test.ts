@@ -12,6 +12,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { describe, expect, it } from "vitest";
+import { applyAccess } from "../../scripts/access.mjs";
 
 const migrationsFolder = join(__dirname, "..", "..", "migrations");
 
@@ -154,6 +155,15 @@ describe("migrations", () => {
         "insert into ai_usage (org_id, feature, provider, model, key_source, status) " +
           `values ('${org}', 'chat', 'openai', 'm', 'deployment', 'ok')`,
       );
+    // What db-sync runs after the migrations.
+    const access = () =>
+      client.transaction((tx) =>
+        applyAccess(async (text) => (await tx.query(text)).rows, {
+          warn: (m) => {
+            throw new Error(m);
+          },
+        }),
+      );
     try {
       cpSync(migrationsFolder, headFolder, { recursive: true });
       writeFileSync(
@@ -161,6 +171,7 @@ describe("migrations", () => {
         JSON.stringify({ ...journal, entries: journal.entries.slice(0, 3) }),
       );
       await migrate(drizzle(client), { migrationsFolder: headFolder });
+      await access();
 
       await client.query(
         "insert into organisation (id, name, slug) values " +
@@ -189,6 +200,7 @@ describe("migrations", () => {
       expect(absent.rows[0].gone).toBe(true);
 
       await migrate(drizzle(client), { migrationsFolder });
+      await access();
 
       expect(
         (await client.query("select * from organisation order by id")).rows,
@@ -203,7 +215,7 @@ describe("migrations", () => {
         journal.entries.length,
       );
 
-      // The app role gets the table through the default privileges and sees only its org.
+      // The app role gets the table from the rights script and sees only its org.
       await client.query("SET ROLE opentab_app");
       await client.query(`select set_config('app.org_id', '${orgA}', false)`);
       await insertUsage(orgA);
