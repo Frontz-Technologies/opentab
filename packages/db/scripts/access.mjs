@@ -290,7 +290,7 @@ export async function applyAccess(run, { warn }) {
     !(await memberships()).some(wanted)
   ) {
     const stmt =
-      'GRANT "opentab_backup" TO "opentab_system" WITH INHERIT FALSE, SET TRUE';
+      'GRANT "opentab_backup" TO "opentab_system" WITH INHERIT TRUE, SET TRUE';
     if (await attempt(stmt)) {
       warn(
         `opentab_system may not switch to opentab_backup, so backups made as it fail.\n${steps([["a superuser", [stmt]]])}`,
