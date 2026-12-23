@@ -421,4 +421,22 @@ describe("order of checks", () => {
     expect(result).toMatchObject({ ok: false, error: { code: "forbidden" } });
     expect(parses).toBe(0);
   });
+
+  it("refuses a preview that is not supported before any availability check", async () => {
+    const isAvailable = vi.fn(() => false);
+    const transaction = vi.spyOn(db, "transaction");
+    const execute = executorFor(
+      createContactDef({ dryRun: false, isAvailable }),
+    );
+    const result = await execute("create_contact", { name: "A" }, ctxFor(db), {
+      dryRun: true,
+    });
+    expect(result).toMatchObject({
+      ok: false,
+      error: { code: "dry_run_unsupported" },
+    });
+    expect(isAvailable).not.toHaveBeenCalled();
+    expect(transaction).not.toHaveBeenCalled();
+    transaction.mockRestore();
+  });
 });

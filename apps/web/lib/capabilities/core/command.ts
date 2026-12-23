@@ -37,15 +37,6 @@ export async function runCommand(
   dryRun: boolean,
   pending: Pending,
 ): Promise<CapabilityResult<unknown>> {
-  if (dryRun && def.dryRun === false) {
-    return fail(
-      {
-        code: "dry_run_unsupported",
-        message: `${def.name} cannot be previewed.`,
-      },
-      { def, ctx },
-    );
-  }
   const hctx: HandlerContext = {
     ...ctx,
     dryRun,
@@ -97,15 +88,14 @@ export async function runHooks(
 
 /**
  * `def.prepare`, before any transaction; a failure is the call's result. A
- * switched-off capability or a refused preview never reaches the outside call;
- * the availability check runs again inside the scope, which is the real one.
+ * switched-off capability never reaches the outside call; the availability
+ * check runs again inside the scope, which is the real one.
  */
 export async function runPrepare(
   registry: Registry,
   def: Capability,
   input: unknown,
   ctx: ExecutionContext,
-  dryRun: boolean,
 ): Promise<{ prepared?: unknown } | { failed: CapabilityResult<unknown> }> {
   if (!def.prepare) return {};
   const where = { def, ctx };
@@ -117,10 +107,6 @@ export async function runPrepare(
     ) {
       const message = `${def.name} is not available right now.`;
       return { failed: fail({ code: "unavailable", message }, where) };
-    }
-    if (dryRun && def.dryRun === false) {
-      const message = `${def.name} cannot be previewed.`;
-      return { failed: fail({ code: "dry_run_unsupported", message }, where) };
     }
     return { prepared: await def.prepare(input, ctx.principal.orgId) };
   } catch (e) {

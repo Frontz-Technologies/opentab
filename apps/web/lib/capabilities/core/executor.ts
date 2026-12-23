@@ -296,8 +296,12 @@ export function createExecutor(registry: Registry) {
     const input = parsed.data;
 
     const dryRun = opts?.dryRun === true;
+    if (dryRun && def.dryRun === false) {
+      const message = `${def.name} cannot be previewed.`;
+      return fail({ code: "dry_run_unsupported", message }, where);
+    }
     const pending: Pending = { hooks: [] };
-    const prep = await runPrepare(registry, def, input, ctx, dryRun);
+    const prep = await runPrepare(registry, def, input, ctx);
     if ("failed" in prep) return prep.failed;
     pending.prepared = prep.prepared;
     let result: CapabilityResult<unknown>;
