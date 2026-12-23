@@ -23,7 +23,7 @@ vi.mock("@/lib/auth-server", () => ({
 
 import { getSession } from "@/lib/session";
 import { getSystemPrompt } from "@/lib/ai/system-prompt";
-import { getToolContext } from "@/lib/tool-catalogue/context";
+import { contextForWeb } from "@/lib/capabilities";
 
 const ORG = "11111111-1111-4111-8111-111111111111";
 
@@ -58,7 +58,7 @@ describe("session user locale", () => {
   it("gives el to the tool context and the prompt for a Greek preference", async () => {
     const session = await as("u-el");
     expect(session?.user.locale).toBe("el");
-    expect((await getToolContext(session!)).locale).toBe("el");
+    expect((await contextForWeb()).org.locale).toBe("el");
     expect(await getSystemPrompt(session!, "2026-03-09")).toContain(
       "- User language: el",
     );

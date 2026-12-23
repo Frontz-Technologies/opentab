@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import type { ToolContext } from "@/lib/tool-catalogue";
+import type { ExecutionContext } from "@/lib/capabilities";
 
-const { executeTool } = vi.hoisted(() => ({ executeTool: vi.fn() }));
+const { execute } = vi.hoisted(() => ({ execute: vi.fn() }));
 
 // React's request cache only works while a server component renders; stand in
 // for it with a memo that lasts until `reset`.
@@ -19,20 +19,18 @@ vi.mock("react", async (importActual) => {
       },
   };
 });
-vi.mock("@/lib/tool-catalogue", () => ({
-  executeTool,
-  getCatalogueTool: (name: string) => ({ name }),
-}));
+vi.mock("@/lib/capabilities", () => ({ execute }));
 
 import { getVatPositionOnce } from "@/lib/dashboard-widgets";
 
-const ctx = (orgId: string) => ({ orgId, locale: "en" }) as ToolContext;
+const ctx = (orgId: string) =>
+  ({ principal: { orgId } }) as unknown as ExecutionContext;
 
 describe("getVatPositionOnce", () => {
   beforeEach(() => {
     memo.store.clear();
-    executeTool.mockReset();
-    executeTool.mockResolvedValue({ status: "ok" });
+    execute.mockReset();
+    execute.mockResolvedValue({ ok: true, data: { status: "ok" } });
   });
 
   it("runs the tool once when the widget and the insight both ask", async () => {
@@ -40,7 +38,7 @@ describe("getVatPositionOnce", () => {
       getVatPositionOnce(ctx("org-a"), "current"),
       getVatPositionOnce(ctx("org-a"), "current"),
     ]);
-    expect(executeTool).toHaveBeenCalledTimes(1);
+    expect(execute).toHaveBeenCalledTimes(1);
     expect(a).toBe(b);
   });
 
@@ -48,8 +46,8 @@ describe("getVatPositionOnce", () => {
     await getVatPositionOnce(ctx("org-a"), "current");
     await getVatPositionOnce(ctx("org-a"), "previous");
     await getVatPositionOnce(ctx("org-b"), "current");
-    expect(executeTool).toHaveBeenCalledTimes(3);
-    expect(executeTool.mock.calls.map((c) => c[2])).toEqual([
+    expect(execute).toHaveBeenCalledTimes(3);
+    expect(execute.mock.calls.map((c) => c[1])).toEqual([
       { which: "current" },
       { which: "previous" },
       { which: "current" },
@@ -57,12 +55,15 @@ describe("getVatPositionOnce", () => {
   });
 
   it("gives every caller the same failure", async () => {
-    executeTool.mockRejectedValue(new Error("boom"));
+    execute.mockResolvedValue({
+      ok: false,
+      error: { code: "internal", message: "boom" },
+    });
     const results = await Promise.allSettled([
       getVatPositionOnce(ctx("org-a"), "current"),
       getVatPositionOnce(ctx("org-a"), "current"),
     ]);
     expect(results.map((r) => r.status)).toEqual(["rejected", "rejected"]);
-    expect(executeTool).toHaveBeenCalledTimes(1);
+    expect(execute).toHaveBeenCalledTimes(1);
   });
 });

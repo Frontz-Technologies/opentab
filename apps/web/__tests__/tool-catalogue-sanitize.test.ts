@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { sanitizeUntrusted, untrustedText } from "@/lib/tool-catalogue";
+import { sanitizeUntrusted, untrustedText } from "@/lib/security";
 
 describe("sanitizeUntrusted", () => {
   it("strips hostile markdown/URL input and truncates to max code points", () => {

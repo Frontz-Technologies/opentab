@@ -1,11 +1,13 @@
 import { eq } from "drizzle-orm";
-import { users } from "@opentab/db/schema";
+import { orgMemberships, organisations, users } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { db as sharedDb } from "@/lib/db";
 import { getCountryProvider } from "@/lib/country";
 import { currentTraceId } from "@/lib/logging";
 import { getPrincipalContext, type Principal } from "@/lib/permissions";
+import { todayInZone } from "@/lib/reports";
 import type { Surface } from "./define";
+import { CapabilityError } from "./errors";
 
 export type Actor =
   | { kind: "user" }
@@ -103,19 +105,100 @@ export function buildContext(input: BuildContextInput): ExecutionContext {
   };
 }
 
-/** Context for the signed-in user. Throws `Unauthorized` with no session. */
-export async function contextForWeb(): Promise<ExecutionContext> {
+async function webFacts(): Promise<BuildContextInput> {
   const facts = await getPrincipalContext();
   const [user] = await sharedDb
     .select({ timezone: users.timezone })
     .from(users)
     .where(eq(users.id, facts.principal.userId))
     .limit(1);
-  return buildContext({
+  return {
     ...facts,
     timeZone: user?.timezone,
     defaultTimeZone: getCountryProvider(facts.countryCode).defaultTimeZone,
     traceId: currentTraceId() ?? null,
     db: sharedDb,
+  };
+}
+
+/** Context for the signed-in user. Throws `Unauthorized` with no session. */
+export async function contextForWeb(): Promise<ExecutionContext> {
+  return buildContext(await webFacts());
+}
+
+/** Context for the chat assistant acting for the signed-in user. */
+export async function contextForAgent(opts: {
+  threadId: string | null;
+  approvalMode?: ExecutionContext["approvalMode"];
+}): Promise<ExecutionContext> {
+  return buildContext({
+    ...(await webFacts()),
+    actor: { kind: "agent", threadId: opts.threadId },
+    channel: "agent",
+    approvalMode: opts.approvalMode,
   });
+}
+
+/** The same agent context for one chat thread. Refuses any other channel. */
+export function forThread(
+  ctx: ExecutionContext,
+  threadId: string,
+): ExecutionContext {
+  if (ctx.channel !== "agent") {
+    throw new CapabilityError(
+      "forbidden",
+      "forThread needs an agent channel context",
+    );
+  }
+  return { ...ctx, actor: { kind: "agent", threadId } };
+}
+
+/**
+ * Context for a user named by a verified MCP token, not a browser session.
+ * Null when the user has no organisation or no longer exists.
+ */
+export async function contextForMcp(
+  userId: string,
+  clientId: string,
+  testDb?: Db,
+): Promise<ExecutionContext | null> {
+  const conn: Db = testDb ?? sharedDb;
+  const [membership] = await conn
+    .select()
+    .from(orgMemberships)
+    .where(eq(orgMemberships.userId, userId))
+    .limit(1);
+  if (!membership) return null;
+  const [org] = await conn
+    .select()
+    .from(organisations)
+    .where(eq(organisations.id, membership.orgId))
+    .limit(1);
+  const [user] = await conn
+    .select({ locale: users.locale, timezone: users.timezone })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+  if (!org || !user) return null;
+  return buildContext({
+    principal: {
+      orgId: org.id,
+      userId,
+      role: membership.role as Principal["role"],
+    },
+    actor: { kind: "mcp_client", clientId },
+    channel: "mcp",
+    countryCode: org.countryCode ?? null,
+    baseCurrency: org.defaultCurrency,
+    locale: user.locale,
+    timeZone: user.timezone,
+    defaultTimeZone: getCountryProvider(org.countryCode).defaultTimeZone,
+    traceId: currentTraceId() ?? null,
+    db: conn,
+  });
+}
+
+/** Today's date (YYYY-MM-DD) in the context's zone. */
+export function todayFor(ctx: ExecutionContext): string {
+  return todayInZone(ctx.now(), ctx.org.timeZone);
 }

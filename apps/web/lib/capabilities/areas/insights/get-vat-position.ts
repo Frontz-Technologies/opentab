@@ -1,6 +1,6 @@
+import type { Db } from "@opentab/db";
 import { eq } from "drizzle-orm";
 import { organisations } from "@opentab/db/schema";
-import { db as defaultDb } from "@/lib/db";
 import { getCountryProvider } from "@/lib/country";
 import { listExceptions } from "@/lib/documents";
 import {
@@ -11,11 +11,12 @@ import {
   resolveReclaimsVat,
   vatPeriodRange,
 } from "@/lib/reports";
-import { syncCaveats } from "../connector-status";
+import { syncCaveats } from "./connector-status";
 import { countOpenFlagsInPeriod } from "./count-open-flags";
-import { buildMeta, type CaveatCode } from "../meta";
-import { todayInZone } from "../period";
-import { defineCatalogueTool, type ToolContext } from "../types";
+import { buildMeta, type CaveatCode } from "./meta";
+import { todayInZone } from "@/lib/reports";
+import { defineCapability } from "../../core/define";
+import type { ExecutionContext } from "../../core/context";
 import { inputSchema, outputSchema } from "./get-vat-position.schema";
 import { roundMoney, utcDate } from "./shared";
 
@@ -30,8 +31,8 @@ const UNSUPPORTED =
 type Registration = { registered: boolean; source: "setting" | "detected" };
 
 async function readRegistration(
-  ctx: ToolContext,
-  db: NonNullable<ToolContext["db"]>,
+  ctx: ExecutionContext,
+  db: Db,
 ): Promise<{ registration: Registration; taxSettings: unknown }> {
   const [org] = await db
     .select({
@@ -39,7 +40,7 @@ async function readRegistration(
       taxSettings: organisations.taxSettings,
     })
     .from(organisations)
-    .where(eq(organisations.id, ctx.orgId));
+    .where(eq(organisations.id, ctx.principal.orgId));
   if (org?.vatRegistered != null) {
     return {
       registration: { registered: org.vatRegistered, source: "setting" },
@@ -48,7 +49,7 @@ async function readRegistration(
   }
   return {
     registration: {
-      registered: await resolveReclaimsVat(ctx.orgId, db),
+      registered: await resolveReclaimsVat(ctx.principal.orgId, db),
       source: "detected",
     },
     taxSettings: org?.taxSettings,
@@ -64,8 +65,34 @@ function daysBetween(from: string, to: string): number {
   return Math.round((utcDate(to).getTime() - utcDate(from).getTime()) / DAY_MS);
 }
 
-export const getVatPositionTool = defineCatalogueTool({
+async function readDataGaps(db: Db, orgId: string, from: string, to: string) {
+  const exceptions = await listExceptions(orgId, { period: { from, to } }, db);
+  const count = (kind: string) =>
+    new Set(
+      exceptions
+        .filter((e) => e.kind === kind)
+        .map((e) => e.expenseId ?? e.inboundDocumentId),
+    ).size;
+  return {
+    expensesMissingVat: count("expense_missing_vat"),
+    unprocessedSourceRecords: count("unprocessed_source_record"),
+    openFlags: await countOpenFlagsInPeriod(db, orgId, exceptions, {
+      from,
+      to,
+    }),
+  };
+}
+
+export const getVatPositionTool = defineCapability({
   name: "get_vat_position",
+  entity: "insight",
+  operation: "act",
+  action: "get_vat_position",
+  target: "entity",
+  effect: "read",
+  risk: "R0",
+  permission: "books.read",
+  surfaces: ["web", "agent", "mcp"],
   title: "VAT position",
   description:
     "VAT collected on sales (output), VAT paid on purchases (input) and the difference for the business's VAT filing period: which = current (default) or previous. " +
@@ -75,18 +102,13 @@ export const getVatPositionTool = defineCatalogueTool({
     "dataGaps counts documents that may be missing or in conflict (missing VAT, unprocessed source records, open flags).status not_vat_registered or unsupported_country has no figures: say so and use note. dueDate is always null: never state a deadline. " +
     describeBasis(REVENUE_BASIS) +
     " Amounts are VAT amounts per rate; sales are dated by issue date, purchases by expense date.",
-  inputSchema,
-  outputSchema,
-  annotations: {
-    readOnlyHint: true,
-    openWorldHint: false,
-    idempotentHint: true,
-  },
+  input: inputSchema,
+  output: outputSchema,
   handler: async (ctx, input) => {
-    const db = ctx.db ?? defaultDb;
-    const provider = getCountryProvider(ctx.countryCode);
+    const db = ctx.db;
+    const provider = getCountryProvider(ctx.org.countryCode);
     const { registration, taxSettings } = await readRegistration(ctx, db);
-    const today = todayInZone(ctx.now(), ctx.timeZone);
+    const today = todayInZone(ctx.now(), ctx.org.timeZone);
     const range = vatPeriodRange(
       parseTaxSettings(taxSettings).vatPeriod,
       today,
@@ -106,7 +128,7 @@ export const getVatPositionTool = defineCatalogueTool({
     let dataGaps = null;
     if (hasFigures) {
       const position = await getVatPosition(
-        ctx.orgId,
+        ctx.principal.orgId,
         utcDate(range.start),
         utcDate(range.end),
         new Map(provider.vatRates.map((r) => [r.rate, r.label])),
@@ -129,23 +151,12 @@ export const getVatPositionTool = defineCatalogueTool({
         netPayable: net,
         direction: direction(net),
       };
-      const exceptions = await listExceptions(ctx.orgId, {
-        period: { from: range.start, to: range.end },
-      });
-      const count = (kind: string) =>
-        new Set(
-          exceptions
-            .filter((e) => e.kind === kind)
-            .map((e) => e.expenseId ?? e.inboundDocumentId),
-        ).size;
-      dataGaps = {
-        expensesMissingVat: count("expense_missing_vat"),
-        unprocessedSourceRecords: count("unprocessed_source_record"),
-        openFlags: await countOpenFlagsInPeriod(db, ctx.orgId, exceptions, {
-          from: range.start,
-          to: range.end,
-        }),
-      };
+      dataGaps = await readDataGaps(
+        db,
+        ctx.principal.orgId,
+        range.start,
+        range.end,
+      );
       if (dataGaps.expensesMissingVat > 0) {
         caveats.push("missing_vat_is_a_guess");
       }
@@ -164,7 +175,7 @@ export const getVatPositionTool = defineCatalogueTool({
         : registration.registered
           ? null
           : NOT_REGISTERED,
-      currency: ctx.baseCurrency,
+      currency: ctx.org.baseCurrency,
       period: {
         kind: range.period,
         source: range.assumed

@@ -1,4 +1,3 @@
-import type { Capability } from "./core/define";
 import { defineRegistry } from "./core/registry";
 import { accountArea } from "./areas/account";
 import { expenseCategoryArea } from "./areas/expense-category";
@@ -8,25 +7,37 @@ import { mailboxArea } from "./areas/mailbox";
 import { organisationArea } from "./areas/organisation";
 import { productArea } from "./areas/product";
 import { userPreferencesArea } from "./areas/user-preferences";
+import { insightCapabilities, insightEntity } from "./areas/insights";
 
-/** Every entity and capability. Add each area to this list, one line per area. */
-const areas = [
-  productArea,
-  expenseCategoryArea,
-  invoiceNumberingArea,
-  userPreferencesArea,
-  accountArea,
-  organisationArea,
-  mailboxArea,
-  connectedAppArea,
+/** Every entity and capability. Add each area here, one line per area. */
+const capabilities = [
+  ...insightCapabilities,
+  ...productArea.capabilities,
+  ...expenseCategoryArea.capabilities,
+  ...invoiceNumberingArea.capabilities,
+  ...userPreferencesArea.capabilities,
+  ...accountArea.capabilities,
+  ...organisationArea.capabilities,
+  ...mailboxArea.capabilities,
+  ...connectedAppArea.capabilities,
 ] as const;
 
 export const registry = defineRegistry(
-  areas.flatMap((a) => a.entities),
-  areas.flatMap((a): readonly Capability[] => a.capabilities),
+  [
+    insightEntity,
+    ...productArea.entities,
+    ...expenseCategoryArea.entities,
+    ...invoiceNumberingArea.entities,
+    ...userPreferencesArea.entities,
+    ...accountArea.entities,
+    ...organisationArea.entities,
+    ...mailboxArea.entities,
+    ...connectedAppArea.entities,
+  ],
+  [...capabilities],
 );
 
-type Registered = (typeof areas)[number]["capabilities"][number];
+type Registered = (typeof capabilities)[number];
 
 /** The name of every registered capability. */
 export type CapabilityName = Registered["name"];

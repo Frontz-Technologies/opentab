@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { eq } from "drizzle-orm";
 import { invoices, creditNotes, CREDIT_NOTE_REASON } from "@opentab/db/schema";
 import { getOutstanding, OUTSTANDING_BASIS } from "@/lib/reports";
-import { runCatalogueTool } from "@/lib/tool-catalogue";
+import { runCatalogueTool } from "./helpers/tool-catalogue-db";
 import {
   setupToolDb,
   ctxFor,

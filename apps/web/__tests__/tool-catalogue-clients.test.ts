@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { getRevenueByClient } from "@/lib/reports";
-import { runCatalogueTool } from "@/lib/tool-catalogue";
+import { runCatalogueTool } from "./helpers/tool-catalogue-db";
 import {
   setupToolDb,
   ctxFor,

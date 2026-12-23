@@ -8,9 +8,9 @@ import {
   isPositiveTotal,
   positiveTotalOf,
 } from "@/lib/reports";
-import { metaSchema, buildMeta } from "../meta";
-import { sanitizeUntrusted, untrustedText } from "../sanitize";
-import { defineCatalogueTool } from "../types";
+import { metaSchema, buildMeta } from "./meta";
+import { sanitizeUntrusted, untrustedText } from "@/lib/security";
+import { defineCapability } from "../../core/define";
 import {
   periodFor,
   periodInputShape,
@@ -52,8 +52,16 @@ const outputSchema = z.object({
   meta: metaSchema,
 });
 
-export const listTopClients = defineCatalogueTool({
+export const listTopClients = defineCapability({
   name: "list_top_clients",
+  entity: "insight",
+  operation: "act",
+  action: "list_top_clients",
+  target: "entity",
+  effect: "read",
+  risk: "R0",
+  permission: "books.read",
+  surfaces: ["web", "agent", "mcp"],
   title: "Top clients by revenue",
   description:
     `Clients ranked by revenue for a period, with each client's share, plus top-1 and top-3 share (limit 1 to ${MAX_LIMIT}, default 10). ` +
@@ -61,21 +69,16 @@ export const listTopClients = defineCatalogueTool({
     "top3Share covers the three largest clients whatever the limit (all of them when there are fewer than three). " +
     "total is the revenue of all clients, credit notes included. otherTotal is the revenue of clients cut off by the limit (it can be negative); otherShare is the share of the cut-off clients with positive net revenue. " +
     describeBasis(REVENUE_BASIS),
-  inputSchema,
-  outputSchema,
-  annotations: {
-    readOnlyHint: true,
-    openWorldHint: false,
-    idempotentHint: true,
-  },
+  input: inputSchema,
+  output: outputSchema,
   handler: async (ctx, input) => {
     const p = periodFor(ctx, input);
     const start = utcDate(p.start);
     const end = utcDate(p.end);
     const [revenue, rows] = await Promise.all([
-      getRevenue(ctx.orgId, start, end, ctx.db),
+      getRevenue(ctx.principal.orgId, start, end, ctx.db),
       // Every client, so the shares and top3Share do not depend on the limit.
-      getRevenueByClient(ctx.orgId, start, end, ctx.db, {
+      getRevenueByClient(ctx.principal.orgId, start, end, ctx.db, {
         limit: MAX_CLIENTS_READ,
       }),
     ]);
@@ -108,7 +111,7 @@ export const listTopClients = defineCatalogueTool({
 
     return {
       period: { preset: p.preset, start: p.start, end: p.end },
-      currency: ctx.baseCurrency,
+      currency: ctx.org.baseCurrency,
       total,
       clients,
       otherTotal,

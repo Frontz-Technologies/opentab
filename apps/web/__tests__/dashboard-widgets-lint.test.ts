@@ -41,11 +41,11 @@ describe("dashboard widget import rule", () => {
     ).toHaveLength(1);
   });
 
-  it("allows the tool catalogue", async () => {
+  it("allows the capability layer", async () => {
     expect(
       await restricted(
         "lib/dashboard-widgets/x.ts",
-        'import { executeTool } from "@/lib/tool-catalogue";\nexport const b = executeTool;\n',
+        'import { execute } from "@/lib/capabilities";\nexport const b = execute;\n',
       ),
     ).toHaveLength(0);
   });

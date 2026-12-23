@@ -1,11 +1,10 @@
 import { z } from "zod";
 import { and, eq, min } from "drizzle-orm";
 import { connectorSyncStates } from "@opentab/db/schema";
-import { db as defaultDb } from "@/lib/db";
 import type { ReportBasis } from "@/lib/reports";
 import { connectedStates, mydataEnabledFor } from "./connector-status";
-import type { ToolContext } from "./types";
-import { todayInZone } from "./period";
+import type { ExecutionContext } from "../../core/context";
+import { todayInZone } from "@/lib/reports";
 
 const MAX_SOURCES = 25;
 const MAX_CAVEATS = 16;
@@ -105,15 +104,15 @@ export type Meta = z.output<typeof metaSchema>;
 export type MetaSource = Meta["sources"][number];
 
 /** Oldest `last_success_at` over the org's connectors, `null` with none. */
-async function oldestSync(ctx: ToolContext): Promise<string | null> {
+async function oldestSync(ctx: ExecutionContext): Promise<string | null> {
   const mydataEnabled = await mydataEnabledFor(ctx);
-  const [row] = await (ctx.db ?? defaultDb)
+  const [row] = await ctx.db
     .select({ oldest: min(connectorSyncStates.lastSuccessAt) })
     .from(connectorSyncStates)
     .where(
       and(
-        eq(connectorSyncStates.orgId, ctx.orgId),
-        connectedStates(ctx.orgId, mydataEnabled),
+        eq(connectorSyncStates.orgId, ctx.principal.orgId),
+        connectedStates(ctx.principal.orgId, mydataEnabled),
       ),
     );
   return row?.oldest ? new Date(row.oldest).toISOString() : null;
@@ -121,7 +120,7 @@ async function oldestSync(ctx: ToolContext): Promise<string | null> {
 
 /** Meta block for a tool output. `basis` comes from the reports module. */
 export async function buildMeta(
-  ctx: ToolContext,
+  ctx: ExecutionContext,
   basis: ReportBasis,
   sources: MetaSource[],
   sourceCount: number = sources.length,
@@ -130,9 +129,9 @@ export async function buildMeta(
   const now = ctx.now();
   return {
     asOf: now.toISOString(),
-    asOfDate: todayInZone(now, ctx.timeZone),
-    timeZone: ctx.timeZone,
-    currency: ctx.baseCurrency,
+    asOfDate: todayInZone(now, ctx.org.timeZone),
+    timeZone: ctx.org.timeZone,
+    currency: ctx.org.baseCurrency,
     basis,
     sources: sources.slice(0, MAX_SOURCES),
     sourceCount,

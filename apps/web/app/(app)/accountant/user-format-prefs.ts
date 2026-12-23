@@ -31,7 +31,7 @@ export async function getUserFormatPrefs(
         prefs?.numberFormat === "us" || prefs?.numberFormat === "fr"
           ? prefs.numberFormat
           : "eu",
-      timeZone: ctx.timeZone,
+      timeZone: ctx.org.timeZone,
     };
   } catch {
     return {

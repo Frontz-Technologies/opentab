@@ -10,20 +10,32 @@ import { useNumberFormat } from "@/components/providers/number-format-provider";
 import { AskAboutThis } from "./ask-about-this";
 
 /** The widgets above the summary cards; they ignore the period selector. */
-export function PinnedWidgets({ widgets }: { widgets: PinnedWidget[] }) {
+export function PinnedWidgets({
+  widgets,
+  chatEnabled,
+}: {
+  widgets: PinnedWidget[];
+  chatEnabled: boolean;
+}) {
   return (
     <div
       className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2"
       data-testid="pinned-widgets"
     >
       {widgets.map((w) => (
-        <PinnedWidgetCard key={w.id} widget={w} />
+        <PinnedWidgetCard key={w.id} widget={w} chatEnabled={chatEnabled} />
       ))}
     </div>
   );
 }
 
-function PinnedWidgetCard({ widget }: { widget: PinnedWidget }) {
+function PinnedWidgetCard({
+  widget,
+  chatEnabled,
+}: {
+  widget: PinnedWidget;
+  chatEnabled: boolean;
+}) {
   const t = useTranslations("dashboard.widgets");
   const format = useFormatter();
   const numberFormat = useNumberFormat();
@@ -76,7 +88,7 @@ function PinnedWidgetCard({ widget }: { widget: PinnedWidget }) {
             })
           : t("basedOnEntered")}
       </p>
-      <AskAboutThis question={t(`${widget.id}.question`)} />
+      {chatEnabled && <AskAboutThis question={t(`${widget.id}.question`)} />}
     </div>
   );
 

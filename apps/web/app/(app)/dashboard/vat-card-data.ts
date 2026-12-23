@@ -1,6 +1,6 @@
 import { getCountryProvider } from "@/lib/country";
 import { getVatPositionOnce } from "@/lib/dashboard-widgets";
-import type { ToolContext } from "@/lib/tool-catalogue";
+import type { ExecutionContext } from "@/lib/capabilities";
 import type { VatCardData } from "@/lib/reports";
 
 /** The fields of the `get_vat_position` answer the card reads. */
@@ -40,7 +40,7 @@ function periodParts(start: string, net: number, locale: string) {
  * cannot disagree. Null when not registered, no report, or on error.
  */
 export async function loadVatCardData(
-  ctx: ToolContext,
+  ctx: ExecutionContext,
   org: { vatRegistered: boolean | null; countryCode: string | null },
 ): Promise<VatCardData | null> {
   if (org.vatRegistered === false) return null;
@@ -57,12 +57,12 @@ export async function loadVatCardData(
       current: periodParts(
         current.period.start,
         current.figures.netPayable,
-        ctx.locale,
+        ctx.org.locale,
       ),
       previous: periodParts(
         previous.period.start,
         previous.figures.netPayable,
-        ctx.locale,
+        ctx.org.locale,
       ),
       daysLeft: current.period.daysLeft,
     };

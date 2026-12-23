@@ -1,7 +1,8 @@
 import { z } from "zod";
-import { PERIOD_PRESETS, resolvePeriod, todayInZone } from "../period";
-import type { ResolvedPeriod } from "../period";
-import { ToolError, type ToolContext } from "../types";
+import { PERIOD_PRESETS, resolvePeriod, todayInZone } from "@/lib/reports";
+import type { ResolvedPeriod } from "@/lib/reports";
+import type { ExecutionContext } from "../../core/context";
+import { CapabilityError } from "../../core/errors";
 
 /** Input fields shared by the period-based tools. */
 export const periodInputShape = {
@@ -29,15 +30,15 @@ export function percentOf(part: number, whole: number): number | null {
   return whole > 0 ? round1((part / whole) * 100) : null;
 }
 
-/** Resolves the period in the user's time zone; bad input is a ToolError. */
+/** Resolves the period in the user's time zone; bad input is a CapabilityError. */
 export function periodFor(
-  ctx: ToolContext,
+  ctx: ExecutionContext,
   input: { period?: ResolvedPeriod["preset"]; from?: string; to?: string },
 ): ResolvedPeriod {
   try {
-    return resolvePeriod(input, todayInZone(ctx.now(), ctx.timeZone));
+    return resolvePeriod(input, todayInZone(ctx.now(), ctx.org.timeZone));
   } catch (e) {
-    throw new ToolError(
+    throw new CapabilityError(
       "invalid_input",
       e instanceof Error
         ? e.message.replace(/^invalid_period: /, "")

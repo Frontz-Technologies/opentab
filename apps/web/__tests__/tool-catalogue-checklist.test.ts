@@ -7,6 +7,7 @@ import {
   ORG_B,
   type TestDb,
 } from "./helpers/tool-catalogue-db";
+import { setSharedDb } from "./helpers/shared-db-mock";
 import { inboundDocuments, INBOUND_DOCUMENT_STATUS } from "@opentab/db/schema";
 import { seedExpense } from "./helpers/documents-fixtures";
 import {
@@ -16,17 +17,13 @@ import {
 
 // The accountant module reads the global db, so it is replaced by the same
 // PGlite database the tool gets through its context.
-const { dbHolder } = vi.hoisted(() => ({
-  dbHolder: { current: null as unknown },
-}));
-vi.mock("@/lib/db", () => ({
-  get db() {
-    return dbHolder.current;
-  },
-}));
+vi.mock("@/lib/db", async () =>
+  (await import("./helpers/shared-db-mock")).sharedDbModule(),
+);
 
 import { getMonthChecklist } from "@/lib/accountant-package";
-import { runCatalogueTool, ToolError } from "@/lib/tool-catalogue";
+import { runCatalogueTool } from "./helpers/tool-catalogue-db";
+import { CapabilityError } from "@/lib/capabilities";
 
 type Out = Record<string, any>;
 
@@ -42,7 +39,7 @@ describe("get_accountant_checklist", () => {
     const t = await setupToolDb();
     db = t.db;
     teardown = t.teardown;
-    dbHolder.current = db;
+    setSharedDb(db);
     contactA = await addContact(db, ORG_A, "Client A");
     contactB = await addContact(db, ORG_B, "Client B");
 
@@ -126,7 +123,7 @@ describe("get_accountant_checklist", () => {
       });
     }
     await expect(run(ctxFor(db, ORG_A), { month: "2026-08" })).rejects.toThrow(
-      ToolError,
+      CapabilityError,
     );
   });
 
@@ -274,8 +271,9 @@ describe("get_accountant_checklist", () => {
 
   it("works for every role, like the page", async () => {
     for (const role of ["owner", "admin", "member", "accountant"] as const) {
+      const base = ctxFor(db, ORG_A);
       const out = await run(
-        { ...ctxFor(db, ORG_A), role },
+        { ...base, principal: { ...base.principal, role } },
         { month: "2026-06" },
       );
       expect(out.counts.issued).toBe(2);
