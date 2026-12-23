@@ -1,5 +1,6 @@
 export { isDemoModeEnabled, resetDemoOrg } from "./reset";
 export {
+  checkDemoAddress,
   closeDemoAccount,
   isDemoAccountClosed,
   isDemoAddress,
