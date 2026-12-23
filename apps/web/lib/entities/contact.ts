@@ -30,8 +30,11 @@ const orEmpty = (field: z.ZodString) => field.optional().default("");
 
 const paymentTerms = z.coerce.number().int().min(0).max(365);
 
-export const CONTACT_NAME_MESSAGE =
-  "At least one of company, first name, or last name is required";
+/**
+ * Stable reason code for a contact with no name. It is the issue message, so
+ * agents get a fixed value and forms translate it (`capability-error.ts`).
+ */
+export const CONTACT_NAME_MESSAGE = "contact_name_required";
 
 /** A contact needs a company or a person's name. Create and update use the same check. */
 export function hasContactName(d: {

@@ -234,7 +234,13 @@ describe("update_contact", () => {
       { id, company: "" },
       ctxFor(db, { channel: "agent" }),
     );
-    expect(res).toMatchObject({ ok: false, error: { code: "invalid_input" } });
+    expect(res).toMatchObject({
+      ok: false,
+      error: {
+        code: "invalid_input",
+        issues: [{ path: "company", message: "contact_name_required" }],
+      },
+    });
     expect(await row(id)).toMatchObject({ company: "Acme" });
   });
 
