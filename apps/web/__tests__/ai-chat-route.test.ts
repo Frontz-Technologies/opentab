@@ -77,10 +77,15 @@ const clock = vi.hoisted(() => ({
   timeZone: "UTC",
 }));
 
-vi.mock("@/lib/tool-catalogue", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/tool-catalogue")>()),
-  getToolContext: async (session: { org: { id: string } }) => ({
-    principal: { orgId: session.org.id },
+vi.mock("@/lib/capabilities", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/capabilities")>()),
+  contextForAgent: async () => ({
+    channel: "agent",
+    principal: {
+      orgId: ids.org,
+      userId: "u1",
+      role: (await getSessionMock()).role,
+    },
     now: () => clock.now,
     org: { timeZone: clock.timeZone },
   }),
@@ -318,7 +323,7 @@ describe("POST /api/ai/chat", () => {
     threadId = crypto.randomUUID();
     clock.now = new Date("2026-12-10T12:00:00Z");
     clock.timeZone = "UTC";
-    process.env.NEXT_PUBLIC_FEATURE_AI_CHAT = "on";
+    process.env.FEATURE_AI_CHAT = "on";
     vi.stubEnv("BETTER_AUTH_SECRET", "test-secret-at-least-32-characters!!");
     vi.resetAllMocks();
     chatRateLimitConsumeMock.mockResolvedValue({ ok: true, remaining: 19 });
@@ -338,6 +343,19 @@ describe("POST /api/ai/chat", () => {
       invoice: { id: "i1", invoiceNumber: "INV-1", total: "124.00" },
     });
   });
+
+  it.each([["off"], [undefined]])(
+    "returns 404 without touching the session when FEATURE_AI_CHAT is %s",
+    async (value) => {
+      if (value === undefined) delete process.env.FEATURE_AI_CHAT;
+      else process.env.FEATURE_AI_CHAT = value;
+      const response = await send(userMessage("hi"));
+
+      expect(response.status).toBe(404);
+      expect(getSessionMock).not.toHaveBeenCalled();
+      expectModelNotRun();
+    },
+  );
 
   it("returns 401 when there is no session", async () => {
     getSessionMock.mockResolvedValue(null);

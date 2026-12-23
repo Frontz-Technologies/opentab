@@ -10,18 +10,14 @@ import {
   ORG_B,
   type TestDb,
 } from "./helpers/tool-catalogue-db";
+import { setSharedDb } from "./helpers/shared-db-mock";
 import { seedExpense, sourceRecord } from "./helpers/documents-fixtures";
 
 // The documents module reads the global db, so it is replaced by the same
 // PGlite database the tool gets through its context.
-const { dbHolder } = vi.hoisted(() => ({
-  dbHolder: { current: null as unknown },
-}));
-vi.mock("@/lib/db", () => ({
-  get db() {
-    return dbHolder.current;
-  },
-}));
+vi.mock("@/lib/db", async () =>
+  (await import("./helpers/shared-db-mock")).sharedDbModule(),
+);
 
 // Ingesting a record locks, converts currency and queues jobs; none of that
 // is under test, so the lock, rates and queue are stubbed.
@@ -39,7 +35,8 @@ import {
   listDocuments,
   searchDocuments,
 } from "@/lib/documents";
-import { runCatalogueTool, ToolError } from "@/lib/tool-catalogue";
+import { runCatalogueTool } from "./helpers/tool-catalogue-db";
+import { CapabilityError } from "@/lib/capabilities";
 
 type Out = Record<string, any>;
 
@@ -76,7 +73,7 @@ describe("search_documents", () => {
 
   beforeAll(async () => {
     ({ db, teardown } = await setupToolDb());
-    dbHolder.current = db;
+    setSharedDb(db);
     await expense("ath1", "Αθήνα Café", "2026-03-01");
     await expense("ath2", "ΑΘΗΝΑ ΑΕ", "2026-03-02");
     await expense("pct", "50% Discount Ltd", "2026-03-03");
@@ -249,7 +246,7 @@ describe("search_documents", () => {
           code: "invalid_input",
         });
       }
-      await expect(run({ query: "a" })).rejects.toBeInstanceOf(ToolError);
+      await expect(run({ query: "a" })).rejects.toBeInstanceOf(CapabilityError);
     });
 
     it("direct callers get a capped query, not an error", async () => {

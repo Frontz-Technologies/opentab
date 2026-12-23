@@ -8,10 +8,6 @@ export function AiChatButton() {
   const t = useTranslations("ai");
   const open = useAiChatStore((state) => state.open);
 
-  // Next only inlines NEXT_PUBLIC_* values for literal process.env reads, so
-  // isFeatureEnabled() from lib/ai would always be off here.
-  if (process.env.NEXT_PUBLIC_FEATURE_AI_CHAT !== "on") return null;
-
   return (
     <button
       type="button"

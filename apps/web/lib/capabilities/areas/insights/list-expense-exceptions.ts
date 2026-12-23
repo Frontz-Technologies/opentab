@@ -1,14 +1,15 @@
+import type { Db } from "@opentab/db";
 import { z } from "zod";
 import { and, eq, inArray } from "drizzle-orm";
 import { expenses } from "@opentab/db/schema";
-import { db as defaultDb } from "@/lib/db";
 import { listExceptions } from "@/lib/documents";
 import { expenseBasis } from "@/lib/reports";
-import { syncCaveats } from "../connector-status";
-import { metaSchema, buildMeta, type CaveatCode } from "../meta";
+import { syncCaveats } from "./connector-status";
+import { metaSchema, buildMeta, type CaveatCode } from "./meta";
 import { PERIOD_PRESETS } from "@/lib/reports";
 import { sanitizeUntrusted, untrustedText } from "@/lib/security";
-import { defineCatalogueTool, type ToolContext } from "../types";
+import { defineCapability } from "../../core/define";
+import type { ExecutionContext } from "../../core/context";
 import {
   EXPENSE_ISSUE_KINDS,
   groupByExpense,
@@ -85,7 +86,7 @@ type ExpenseInfo = {
 };
 
 async function readExpenses(
-  db: NonNullable<ToolContext["db"]>,
+  db: Db,
   orgId: string,
   ids: string[],
 ): Promise<Map<string, ExpenseInfo>> {
@@ -124,8 +125,16 @@ async function readExpenses(
   return found;
 }
 
-export const listExpenseExceptions = defineCatalogueTool({
+export const listExpenseExceptions = defineCapability({
   name: "list_expense_exceptions",
+  entity: "insight",
+  operation: "act",
+  action: "list_expense_exceptions",
+  target: "entity",
+  effect: "read",
+  risk: "R0",
+  permission: "books.read",
+  surfaces: ["web", "agent", "mcp"],
   title: "Expenses that need attention",
   description:
     "Expenses with a problem: missing_receipt (no file attached), missing_category, missing_vat, received_missing_pdf (received from a source without its PDF) and open_flag (an unresolved conflict). " +
@@ -133,15 +142,10 @@ export const listExpenseExceptions = defineCatalogueTool({
     "Each expense appears once with all its issues, newest first. counts are exact for the whole result, not only the page. " +
     "missing_vat is a guess (a domestic or unknown supplier with every line at 0% VAT) and may be correct: say 'possibly missing VAT'. " +
     "Documents that no connector has brought in yet cannot be listed: read meta.caveats.",
-  inputSchema,
-  outputSchema,
-  annotations: {
-    readOnlyHint: true,
-    openWorldHint: false,
-    idempotentHint: true,
-  },
+  input: inputSchema,
+  output: outputSchema,
   handler: async (ctx, input) => {
-    const db = ctx.db ?? defaultDb;
+    const db = ctx.db;
     // No kinds, or an empty list, means all kinds.
     const kinds: ExpenseIssueKind[] = input.kinds?.length
       ? input.kinds
@@ -154,9 +158,11 @@ export const listExpenseExceptions = defineCatalogueTool({
           })
         : null;
 
-    const rows = await listExceptions(ctx.principal.orgId, {
-      period: window ? { from: window.start, to: window.end } : undefined,
-    });
+    const rows = await listExceptions(
+      ctx.principal.orgId,
+      { period: window ? { from: window.start, to: window.end } : undefined },
+      db,
+    );
     const grouped = groupByExpense(rows, kinds);
     const info = await readExpenses(db, ctx.principal.orgId, [
       ...grouped.keys(),
