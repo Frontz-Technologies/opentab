@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { contacts } from "@opentab/db/schema";
+import { NUMBER_INVALID_MESSAGE, numberInput } from "./number-input";
 
 export { contacts };
 
@@ -28,7 +29,10 @@ const contactFields = {
 
 const orEmpty = (field: z.ZodString) => field.optional().default("");
 
-const paymentTerms = z.coerce.number().int().min(0).max(365);
+const paymentTerms = numberInput.pipe(z.number().int().min(0).max(365));
+
+// No terms is null, "" (an empty form field) or omitted: never 0.
+const noTerms = z.union([z.null(), z.literal("")]);
 
 /**
  * Stable reason code for a contact with no name. It is the issue message, so
@@ -64,9 +68,10 @@ export const createContactSchema = z
     region: orEmpty(contactFields.region),
     defaultCurrency: orEmpty(contactFields.defaultCurrency),
     defaultLanguage: orEmpty(contactFields.defaultLanguage),
-    // A form sends "" for an empty field: that is no value, not 0.
     defaultPaymentTerms: z
-      .union([z.literal("").transform(() => undefined), paymentTerms])
+      .union([noTerms.transform(() => undefined), paymentTerms], {
+        error: NUMBER_INVALID_MESSAGE,
+      })
       .optional(),
     notes: orEmpty(contactFields.notes),
     arGemi: contactFields.arGemi.optional().or(z.literal("")),
@@ -82,7 +87,9 @@ export const updateContactSchema = z
   .object({
     ...contactFields,
     defaultPaymentTerms: z
-      .union([z.null(), z.literal("").transform(() => null), paymentTerms])
+      .union([noTerms.transform(() => null), paymentTerms], {
+        error: NUMBER_INVALID_MESSAGE,
+      })
       .optional(),
   })
   .partial();

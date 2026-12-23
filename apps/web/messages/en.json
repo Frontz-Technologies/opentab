@@ -32,7 +32,8 @@
       "unavailable": "This is not available right now.",
       "externalFailed": "An outside service did not answer. Try again shortly.",
       "generic": "Something went wrong. Try again.",
-      "contactNameRequired": "Enter a company name, a first name, or a last name."
+      "contactNameRequired": "Enter a company name, a first name, or a last name.",
+      "numberInvalid": "Enter a number."
     }
   },
   "nav": {

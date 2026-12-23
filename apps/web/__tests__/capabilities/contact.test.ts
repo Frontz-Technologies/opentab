@@ -356,3 +356,77 @@ describe("lookup_contact_vat", () => {
     expect(r.ok).toBe(true);
   });
 });
+
+describe("contact payment terms are not coerced", () => {
+  const withoutTerms = (over: Record<string, unknown> = {}) => {
+    const { defaultPaymentTerms: _omit, ...rest } = fields(over);
+    return rest;
+  };
+
+  it.each<[string, Record<string, unknown>]>([
+    ["null", fields({ company: "A", defaultPaymentTerms: null })],
+    ["empty", fields({ company: "A", defaultPaymentTerms: "" })],
+    ["omitted", withoutTerms({ company: "A" })],
+  ])("create stores %s payment terms as NULL", async (_label, payload) => {
+    const r = await execute("create_contact", payload, ctxFor(db));
+    expect(r.ok).toBe(true);
+    expect((await row(idOf(r))).defaultPaymentTerms).toBeNull();
+  });
+
+  it.each([[0], ["0"]])(
+    "create stores %j payment terms as 0",
+    async (terms) => {
+      const r = await execute(
+        "create_contact",
+        fields({ company: "A", defaultPaymentTerms: terms }),
+        ctxFor(db),
+      );
+      expect(r.ok).toBe(true);
+      expect((await row(idOf(r))).defaultPaymentTerms).toBe(0);
+    },
+  );
+
+  it.each([[false], ["abc"]])(
+    "create refuses %j payment terms",
+    async (terms) => {
+      const r = await execute(
+        "create_contact",
+        fields({ company: "A", defaultPaymentTerms: terms }),
+        ctxFor(db),
+      );
+      expect(r).toMatchObject({ ok: false, error: { code: "invalid_input" } });
+      expect(await db.select().from(contacts)).toHaveLength(0);
+    },
+  );
+
+  const seedTerms = async () => {
+    const id = await seed(ORG, "Acme");
+    await db
+      .update(contacts)
+      .set({ defaultPaymentTerms: 30 })
+      .where(eq(contacts.id, id));
+    return id;
+  };
+
+  it("update clears payment terms on null", async () => {
+    const id = await seedTerms();
+    const r = await execute(
+      "update_contact",
+      { id, defaultPaymentTerms: null },
+      ctxFor(db),
+    );
+    expect(r.ok).toBe(true);
+    expect((await row(id)).defaultPaymentTerms).toBeNull();
+  });
+
+  it("update refuses false payment terms and keeps 30", async () => {
+    const id = await seedTerms();
+    const r = await execute(
+      "update_contact",
+      { id, defaultPaymentTerms: false },
+      ctxFor(db),
+    );
+    expect(r).toMatchObject({ ok: false, error: { code: "invalid_input" } });
+    expect((await row(id)).defaultPaymentTerms).toBe(30);
+  });
+});
