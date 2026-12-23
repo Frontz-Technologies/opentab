@@ -1,8 +1,13 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import fc from "fast-check";
 import { z } from "zod";
-import { registry } from "@/lib/capabilities";
+import { eq } from "drizzle-orm";
+import type { Db } from "@opentab/db";
+import { products } from "@opentab/db/schema";
+import { createExecutor, registry } from "@/lib/capabilities";
 import * as entities from "@/lib/entities";
+import { setSharedDb } from "../helpers/shared-db-mock";
+import { ORG, ctxFor, setupDb } from "../helpers/capability-fixtures";
 
 vi.mock("@/lib/db", async () =>
   (await import("../helpers/shared-db-mock")).sharedDbModule(),
@@ -101,24 +106,303 @@ const schemas = Object.entries(entities).filter(
   ([k, v]) => /^(create|update)\w*Schema$/.test(k) && v instanceof z.ZodType,
 ) as [string, z.ZodType][];
 
+const UUID = "11111111-1111-4111-8111-111111111111";
+const LINE = {
+  sortOrder: 0,
+  name: "Work",
+  quantity: "1",
+  unitPrice: "1.00",
+  taxRate: "0",
+};
+const INVOICE = {
+  contactId: UUID,
+  issueDate: "2026-01-02",
+  contactName: "Acme",
+  items: [LINE],
+};
+const EXPENSE = { categoryId: "c", expenseDate: "2026-01-02", items: [LINE] };
+const CREDIT_NOTE = { ...INVOICE, reason: "return" };
+const CONTACT = { type: "client", classification: "business", company: "A" };
+const PRODUCT = {
+  name: "Work",
+  unitPrice: "1",
+  unit: "hour",
+  taxCategory: "standard",
+};
+
+/**
+ * A payload each root accepts, as a form sends it. A root that parses `{}`
+ * needs none; a new root that does not fails the base check and is added here.
+ */
+const BASES: Record<string, unknown> = {
+  createInvoiceSchema: INVOICE,
+  updateInvoiceSchema: INVOICE,
+  createExpenseSchema: EXPENSE,
+  updateExpenseSchema: EXPENSE,
+  createExpenseFormSchema: { ...EXPENSE, attemptId: UUID },
+  createCreditNoteSchema: CREDIT_NOTE,
+  updateCreditNoteSchema: CREDIT_NOTE,
+  createContactSchema: CONTACT,
+  create_contact: CONTACT,
+  createProductSchema: PRODUCT,
+  create_product: PRODUCT,
+  createAccountantShareSchema: { packageId: UUID, expiryDays: 7 },
+};
+
+/**
+ * The defaults a create or read input fills on purpose, with the value each
+ * must give when the key is missing. An update never fills one: a missing key
+ * is "keep what is stored". A new default has to be added here.
+ */
+const DEFAULTS: Record<string, number> = {
+  "createAccountantShareSchema.maxDownloads": 5,
+  "list_top_clients.limit": 10,
+  "get_expense_breakdown.limit": 10,
+  "list_unpaid_invoices.limit": 20,
+  "list_unpaid_invoices.offset": 0,
+  "list_expense_exceptions.limit": 25,
+  "list_expense_exceptions.offset": 0,
+  "search_documents.limit": 20,
+};
+
+type Root = {
+  name: string;
+  schema: z.ZodType;
+  update: boolean;
+  field: string;
+  fieldSchema: z.ZodType;
+};
+const roots: Root[] = [
+  ...registry.capabilities.map((c) => ({
+    name: c.name,
+    schema: c.input as z.ZodType,
+    update: c.name.startsWith("update_"),
+  })),
+  ...schemas.map(([name, schema]) => ({
+    name,
+    schema,
+    update: name.startsWith("update"),
+  })),
+].flatMap((r) =>
+  numberFields(r.schema).map(([field, fieldSchema]) => ({
+    ...r,
+    field,
+    fieldSchema,
+  })),
+);
+
+const baseFor = (r: Root) => ({
+  ...(r.update && !r.name.endsWith("Schema") ? { id: UUID } : {}),
+  ...((BASES[r.name] as object | undefined) ?? {}),
+});
+
+/** Removes `path` ("items[].sortOrder") from every object it names. */
+function drop(node: unknown, path: string[], asUndefined: boolean): void {
+  const [head, ...rest] = path;
+  const key = head.replace("[]", "");
+  const obj = node as Record<string, unknown>;
+  if (!rest.length) {
+    if (asUndefined) obj[key] = undefined;
+    else delete obj[key];
+    return;
+  }
+  const child = obj[key];
+  for (const c of head.endsWith("[]") ? (child as unknown[]) : [child])
+    drop(c, rest, asUndefined);
+}
+
+/** What `path` holds in parsed output, one entry per object it names. */
+function valuesAt(node: unknown, path: string[]): unknown[] {
+  if (node == null || typeof node !== "object") return [undefined];
+  const [head, ...rest] = path;
+  const child = (node as Record<string, unknown>)[head.replace("[]", "")];
+  if (!rest.length) return [child];
+  return (head.endsWith("[]") ? ((child as unknown[]) ?? []) : [child]).flatMap(
+    (c) => valuesAt(c, rest),
+  );
+}
+
+/** Parses the root's base payload with the field left out (or set undefined). */
+function parseWithout(r: Root, asUndefined: boolean) {
+  const path = r.field.split(".");
+  const payload = structuredClone(baseFor(r));
+  const base = r.schema.safeParse(payload);
+  expect(
+    base.success,
+    `${r.name}: the base payload is refused (${!base.success && JSON.stringify(base.error.issues[0])}); add one to BASES`,
+  ).toBe(true);
+  drop(payload, path, asUndefined);
+  const res = r.schema.safeParse(payload);
+  return { res, values: res.success ? valuesAt(res.data, path) : [] };
+}
+
 describe("empty values never become numbers", () => {
-  const caps = registry.capabilities.flatMap((c) =>
-    numberFields(c.input).map(([f, s]) => [c.name, f, s] as const),
-  );
-  const ents = schemas.flatMap(([n, s]) =>
-    numberFields(s).map(([f, fs]) => [n, f, fs] as const),
-  );
-
   it("finds number fields to check", () => {
-    expect(caps.length, "capability number fields").toBeGreaterThan(0);
-    expect(ents.length, "entity number fields").toBeGreaterThan(0);
+    expect(roots.length, "number fields").toBeGreaterThan(0);
+    expect(
+      roots.some((r) => r.update),
+      "update fields",
+    ).toBe(true);
   });
 
-  it.each(caps)("capability %s field %s", (name, field, s) => {
-    check(name, field, s);
+  it.each(roots.map((r) => [r.name, r.field, r] as const))(
+    "%s field %s takes no empty value",
+    (_n, _f, r) => check(r.name, r.field, r.fieldSchema),
+  );
+});
+
+describe("a missing number key stays missing", () => {
+  const cases = roots.map((r) => [r.name, r.field, r] as const);
+
+  it.each(cases)("%s field %s", (_n, _f, r) => {
+    for (const asUndefined of [false, true]) {
+      const { res, values } = parseWithout(r, asUndefined);
+      const last = r.field.split(".").pop()!.replace("[]", "");
+      if (!res.success) {
+        // A required field is refused, and for this field, not another.
+        expect(
+          res.error.issues.some((i) => i.path.includes(last)),
+          `${r.name}.${r.field} refused for another reason: ${JSON.stringify(res.error.issues[0])}`,
+        ).toBe(true);
+        continue;
+      }
+      const want = r.update ? undefined : DEFAULTS[`${r.name}.${r.field}`];
+      for (const v of values)
+        expect(
+          v,
+          `${r.name}.${r.field} gave ${JSON.stringify(v)} for a missing key` +
+            (r.update ? " (an update keeps the stored value)" : ""),
+        ).toBe(want);
+    }
   });
 
-  it.each(ents)("entity %s field %s", (name, field, s) => {
-    check(name, field, s);
+  it("lists no default that no field has", () => {
+    for (const [key, value] of Object.entries(DEFAULTS)) {
+      const r = roots.find((x) => `${x.name}.${x.field}` === key);
+      expect(r, `${key} is not a number field`).toBeDefined();
+      expect(r!.update, `${key} is an update field`).toBe(false);
+      expect(parseWithout(r!, false).values, key).toEqual([value]);
+    }
+  });
+});
+
+/**
+ * Whether a field takes zero. "ok" keeps 0 and "0"; a number is the declared
+ * minimum that refuses it; "list" refuses it because the value is not on an
+ * allow-list. A new number field has to be added here.
+ */
+const ZERO: Record<string, "ok" | "list" | number> = {
+  "items[].sortOrder": "ok",
+  defaultPaymentTerms: "ok",
+  unitPrice: "ok",
+  vatRate: "ok",
+  offset: "ok",
+  digitCount: 3,
+  fiscalYearStart: 1,
+  limit: 1,
+  maxDownloads: 1,
+  expiryDays: "list",
+};
+
+describe("zero is a real number", () => {
+  it("lists every number field", () => {
+    const names = [...new Set(roots.map((r) => r.field))].sort();
+    expect(names).toEqual(Object.keys(ZERO).sort());
+  });
+
+  it.each(roots.map((r) => [r.name, r.field, r] as const))(
+    "%s field %s",
+    (_n, _f, r) => {
+      const want = ZERO[r.field];
+      const num = numberArm(r.fieldSchema)!;
+      const inputs = takesText(r.fieldSchema) ? [0, "0"] : [0];
+      for (const input of inputs) {
+        const res = r.fieldSchema.safeParse(input);
+        if (want === "ok") {
+          expect(
+            res.success && res.data === 0,
+            `${r.name}.${r.field} changed ${JSON.stringify(input)} to ${JSON.stringify(res.success ? res.data : res.error.issues[0]?.message)}`,
+          ).toBe(true);
+        } else {
+          expect(res.success, `${r.name}.${r.field} took ${input}`).toBe(false);
+        }
+      }
+      if (typeof want === "number") {
+        expect(num.minValue, `${r.name}.${r.field} minimum`).toBe(want);
+        expect(r.fieldSchema.safeParse(want).success).toBe(true);
+      }
+      if (want === "list") {
+        expect(num.minValue ?? -Infinity, `${r.name}.${r.field}`).toBe(
+          -Infinity,
+        );
+      }
+    },
+  );
+});
+
+describe("VAT rate: missing, cleared and zero differ", () => {
+  const execute = createExecutor(registry);
+  let db: Db;
+  let teardown: () => Promise<void>;
+  beforeAll(async () => {
+    ({ db, teardown } = await setupDb());
+    setSharedDb(db);
+  });
+  afterAll(() => teardown());
+
+  const MISSING = Symbol("missing");
+  // [label, what the form or agent sends, what the update parses to, the
+  // column after an update of a product that stored 24.00, the column after
+  // a create]. Missing keeps, null and "" clear to NULL, 0 stores 0.00.
+  const rows = [
+    ["missing", MISSING, undefined, "24.00", null],
+    ["null", null, null, null, null],
+    ["empty", "", null, null, null],
+    ["zero", 0, 0, "0.00", "0.00"],
+    ["zero text", "0", 0, "0.00", "0.00"],
+  ] as const;
+
+  const stored = async (id: string) =>
+    (await db.select().from(products).where(eq(products.id, id)))[0].vatRate;
+
+  it.each(rows)("%s", async (_l, sent, parsed, afterUpdate, afterCreate) => {
+    const patch = sent === MISSING ? {} : { vatRate: sent };
+    const p = entities.updateProductSchema.parse({ name: "N", ...patch });
+    expect(p.vatRate, "update parse").toBe(parsed);
+
+    const [seed] = await db
+      .insert(products)
+      .values({
+        orgId: ORG,
+        name: "Seed",
+        unitPrice: "10.00",
+        unit: "hour",
+        vatRate: "24.00",
+      })
+      .returning();
+    const up = await execute(
+      "update_product",
+      { id: seed.id, name: "Renamed", ...patch },
+      ctxFor(db),
+    );
+    expect(up.ok).toBe(true);
+    expect(await stored(seed.id), "after update").toBe(afterUpdate);
+
+    const made = await execute(
+      "create_product",
+      { ...PRODUCT, ...patch },
+      ctxFor(db),
+    );
+    expect(made.ok).toBe(true);
+    expect(
+      await stored((made as { data: { id: string } }).data.id),
+      "after create",
+    ).toBe(afterCreate);
+  });
+
+  it("missing, cleared and zero are three different results", () => {
+    const after = (i: 3 | 4) => new Set(rows.map((r) => r[i]));
+    expect(after(3).size, "update results").toBe(3);
+    expect(after(4).size, "create results").toBe(2);
   });
 });

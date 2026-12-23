@@ -19,7 +19,7 @@ Read `references/tdd.md` before writing tests.
 
 When one rule must hold for many valid inputs (totals, rounding, date ranges), add a fast-check property next to the worked examples, as in `apps/web/__tests__/invoicing-calculations.test.ts`. Give each assertion a message that names the rule, so a failure shows which rule broke and for which input.
 
-When code reads a value from outside (a Zod input schema, an API or a model answer), also feed each field what the form never sends: `null`, `""`, `false`, `[]`, a missing field and a real 0. The rule: a value that means nothing is refused or stays empty, and never becomes a real one such as 0. The assistant and MCP call the same schemas as the form.
+When code reads a value from outside (a Zod input schema, an API or a model answer), also feed each field what the form never sends: `null`, `""`, `false`, `[]`, a missing field (an update must leave it unset) and a real 0 (fixed cases, not only random ones). The rule: a value that means nothing is refused or stays empty, and never becomes a real one such as 0. The assistant and MCP call the same schemas as the form.
 
 ## Where tests live
 
