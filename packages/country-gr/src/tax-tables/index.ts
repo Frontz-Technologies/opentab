@@ -42,7 +42,38 @@ export interface CorporateValues {
   prepaymentRate: number;
 }
 
-export const vatTable = vat as TaxTable<{ rates: VatRate[] }>;
+/** UNCL 5305 VAT category codes a 0% line can carry (EN 16931). */
+export const VAT_EXEMPTION_CATEGORIES = [
+  "E",
+  "Z",
+  "G",
+  "K",
+  "O",
+  "AE",
+] as const;
+export type VatExemptionCategory = (typeof VAT_EXEMPTION_CATEGORIES)[number];
+
+/** A reason for VAT at 0%, as sourced; the category tells exempt from zero-rated, export, intra-EU supply or outside scope. */
+export interface VatExemption {
+  id: string;
+  label: string;
+  categoryCode: VatExemptionCategory;
+  /** EN 16931 VATEX code; null where the list has none. */
+  vatexCode: string | null;
+  /** VAT Code article, as myDATA names it (Law 2859/2000; Law 5144/2024 renumbered it). */
+  provision: string;
+  /** Whether input VAT on the related costs is deductible. */
+  deductible: boolean;
+  /** myDATA exemption category (API documentation v1.0.6, section 8.3). */
+  myDataCode: number;
+  source: { url: string; title: string };
+  reviewedOn: string;
+}
+
+export const vatTable = vat as TaxTable<{
+  rates: VatRate[];
+  exemptions: VatExemption[];
+}>;
 export const incomeTaxTable = incomeTax as TaxTable<{
   bands: IncomeTaxBandData[];
 }>;

@@ -6,10 +6,126 @@
       "toYear": null,
       "values": {
         "rates": [
-          { "rate": 24, "label": "Standard (24%)", "isDefault": true },
-          { "rate": 13, "label": "Reduced (13%)", "isDefault": false },
-          { "rate": 6, "label": "Super-reduced (6%)", "isDefault": false },
-          { "rate": 0, "label": "Exempt (0%)", "isDefault": false }
+          {
+            "rate": 24,
+            "label": "Standard (24%)",
+            "isDefault": true
+          },
+          {
+            "rate": 13,
+            "label": "Reduced (13%)",
+            "isDefault": false
+          },
+          {
+            "rate": 6,
+            "label": "Super-reduced (6%)",
+            "isDefault": false
+          },
+          {
+            "rate": 0,
+            "label": "Exempt (0%)",
+            "isDefault": false
+          }
+        ],
+        "exemptions": [
+          {
+            "id": "export-non-eu",
+            "label": "Export of goods outside the EU",
+            "categoryCode": "G",
+            "vatexCode": "VATEX-EU-G",
+            "provision": "Law 2859/2000 art. 24",
+            "deductible": true,
+            "myDataCode": 8,
+            "source": {
+              "url": "https://www.aade.gr/en/services-information/useful-guides/commencement-business-activity/transactions-exempt-vat",
+              "title": "AADE: transactions exempt from VAT (arts. 22 to 29); category and VATEX codes from the EN 16931 code lists (UNCL 5305, VATEX); exemption code from myDATA API documentation v1.0.6 section 8.3"
+            },
+            "reviewedOn": "2026-12-23"
+          },
+          {
+            "id": "intra-eu-goods",
+            "label": "Intra-EU supply of goods",
+            "categoryCode": "K",
+            "vatexCode": "VATEX-EU-IC",
+            "provision": "Law 2859/2000 art. 28",
+            "deductible": true,
+            "myDataCode": 14,
+            "source": {
+              "url": "https://www.aade.gr/en/services-information/useful-guides/commencement-business-activity/transactions-exempt-vat",
+              "title": "AADE: transactions exempt from VAT (arts. 22 to 29); category and VATEX codes from the EN 16931 code lists (UNCL 5305, VATEX); exemption code from myDATA API documentation v1.0.6 section 8.3"
+            },
+            "reviewedOn": "2026-12-23"
+          },
+          {
+            "id": "service-abroad",
+            "label": "Service with place of supply abroad",
+            "categoryCode": "O",
+            "vatexCode": "VATEX-EU-O",
+            "provision": "Law 2859/2000 art. 14",
+            "deductible": true,
+            "myDataCode": 4,
+            "source": {
+              "url": "https://www.aade.gr/en/services-information/useful-guides/commencement-business-activity/transactions-exempt-vat",
+              "title": "AADE: transactions exempt from VAT (arts. 22 to 29); category and VATEX codes from the EN 16931 code lists (UNCL 5305, VATEX); exemption code from myDATA API documentation v1.0.6 section 8.3"
+            },
+            "reviewedOn": "2026-12-23"
+          },
+          {
+            "id": "medical-hospital",
+            "label": "Hospital and medical care",
+            "categoryCode": "E",
+            "vatexCode": "VATEX-EU-132-1B",
+            "provision": "Law 2859/2000 art. 22",
+            "deductible": false,
+            "myDataCode": 7,
+            "source": {
+              "url": "https://www.aade.gr/en/services-information/useful-guides/commencement-business-activity/transactions-exempt-vat",
+              "title": "AADE: transactions exempt from VAT (arts. 22 to 29); category and VATEX codes from the EN 16931 code lists (UNCL 5305, VATEX); exemption code from myDATA API documentation v1.0.6 section 8.3"
+            },
+            "reviewedOn": "2026-12-23"
+          },
+          {
+            "id": "medical-professions",
+            "label": "Medical and paramedical professions",
+            "categoryCode": "E",
+            "vatexCode": "VATEX-EU-132-1C",
+            "provision": "Law 2859/2000 art. 22",
+            "deductible": false,
+            "myDataCode": 7,
+            "source": {
+              "url": "https://www.aade.gr/en/services-information/useful-guides/commencement-business-activity/transactions-exempt-vat",
+              "title": "AADE: transactions exempt from VAT (arts. 22 to 29); category and VATEX codes from the EN 16931 code lists (UNCL 5305, VATEX); exemption code from myDATA API documentation v1.0.6 section 8.3"
+            },
+            "reviewedOn": "2026-12-23"
+          },
+          {
+            "id": "education",
+            "label": "Education and vocational training",
+            "categoryCode": "E",
+            "vatexCode": "VATEX-EU-132-1I",
+            "provision": "Law 2859/2000 art. 22",
+            "deductible": false,
+            "myDataCode": 7,
+            "source": {
+              "url": "https://www.aade.gr/en/services-information/useful-guides/commencement-business-activity/transactions-exempt-vat",
+              "title": "AADE: transactions exempt from VAT (arts. 22 to 29); category and VATEX codes from the EN 16931 code lists (UNCL 5305, VATEX); exemption code from myDATA API documentation v1.0.6 section 8.3"
+            },
+            "reviewedOn": "2026-12-23"
+          },
+          {
+            "id": "insurance-financial",
+            "label": "Insurance and financial services",
+            "categoryCode": "E",
+            "vatexCode": "VATEX-EU-135-1",
+            "provision": "Law 2859/2000 art. 22",
+            "deductible": false,
+            "myDataCode": 7,
+            "source": {
+              "url": "https://www.aade.gr/en/services-information/useful-guides/commencement-business-activity/transactions-exempt-vat",
+              "title": "AADE: transactions exempt from VAT (arts. 22 to 29); category and VATEX codes from the EN 16931 code lists (UNCL 5305, VATEX); exemption code from myDATA API documentation v1.0.6 section 8.3"
+            },
+            "reviewedOn": "2026-12-23"
+          }
         ]
       },
       "source": {

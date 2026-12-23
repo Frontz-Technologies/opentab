@@ -19,6 +19,12 @@ export function storedTransportCode(
     : null;
 }
 
+/**
+ * Stored text of a document refused before sending: a line at 0% VAT has no
+ * exemption reason. The screen swaps it for the `vatExemptionRequired` sentence.
+ */
+export const VAT_EXEMPTION_REQUIRED_MESSAGE = "vat:exemption_required";
+
 /** `invoices` namespace key for a transport code. */
 export const TRANSPORT_MESSAGE_KEYS = {
   network: "transportNetwork",
@@ -28,10 +34,14 @@ export const TRANSPORT_MESSAGE_KEYS = {
   setup: "transportSetup",
 } as const satisfies Record<StoredTransportCode, string>;
 
+/** Message keys a stored error can need. */
+export type StoredErrorKey =
+  (typeof TRANSPORT_MESSAGE_KEYS)[StoredTransportCode] | "vatExemptionRequired";
+
 /** `storedErrorText` for a list of messages joined with "; ". */
 export function storedErrorsText(
   joined: string,
-  t: (key: (typeof TRANSPORT_MESSAGE_KEYS)[StoredTransportCode]) => string,
+  t: (key: StoredErrorKey) => string,
 ): string {
   return joined
     .split("; ")
@@ -42,8 +52,10 @@ export function storedErrorsText(
 /** Text to show for a stored error: a transport code is translated, other text kept. */
 export function storedErrorText(
   message: string,
-  t: (key: (typeof TRANSPORT_MESSAGE_KEYS)[StoredTransportCode]) => string,
+  t: (key: StoredErrorKey) => string,
 ): string {
+  if (message === VAT_EXEMPTION_REQUIRED_MESSAGE)
+    return t("vatExemptionRequired");
   const code = storedTransportCode(message);
   return code ? t(TRANSPORT_MESSAGE_KEYS[code]) : message;
 }
