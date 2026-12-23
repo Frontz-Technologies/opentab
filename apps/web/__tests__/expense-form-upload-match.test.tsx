@@ -213,6 +213,19 @@ describe("new expense form: the receipt matches a document", () => {
 
   it("does not skip the check when prices were switched to include VAT while the panel was open", async () => {
     createMock.mockResolvedValue({ success: true, expense: { id: "n1" } });
+    // Prices before VAT: the read leaves the switch off.
+    const data = (await uploadMock()).extractedData;
+    uploadMock.mockResolvedValue({
+      success: true,
+      fileInfo,
+      supplierMatch: null,
+      extractedData: {
+        ...data,
+        lineItems: [
+          { name: "A", quantity: "1", unitPrice: "100.00", taxRate: "24" },
+        ],
+      },
+    });
     const { container } = renderForm();
     await upload(container);
     await act(async () =>
@@ -328,5 +341,82 @@ describe("new expense form: the receipt matches nothing", () => {
     const { container } = renderForm();
     await upload(container);
     expect(checkMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("new expense form: the receipt decides the price basis", () => {
+  const twoRates = {
+    vendorName: "Supplier SA",
+    vendorVat: null,
+    documentNumber: null,
+    date: null,
+    totalAmount: "8.20",
+    netAmount: null,
+    vatAmount: null,
+    currency: "EUR",
+    description: null,
+    categoryId: null,
+    lineItems: [
+      { name: "A", quantity: "1", unitPrice: "5.00", taxRate: "24" },
+      { name: "B", quantity: "1", unitPrice: "3.20", taxRate: "13" },
+    ],
+  };
+  const withData = (extractedData: unknown) =>
+    uploadMock.mockResolvedValue({
+      success: true,
+      fileInfo,
+      supplierMatch: null,
+      extractedData,
+    });
+  const basisBox = () =>
+    screen.getByRole("checkbox", { name: en.expenses.inclusiveTax });
+
+  it("turns the switch on and checks the match with it", async () => {
+    withData(twoRates);
+    const { container } = renderForm();
+    await upload(container);
+    expect(basisBox().getAttribute("aria-checked")).toBe("true");
+    expect(checkMock.mock.calls[0][0].usesInclusiveTax).toBe(true);
+  });
+
+  it("keeps a switch the user set before the read arrived", async () => {
+    // 9.82 is the prices plus VAT: the read would turn the switch off.
+    withData({ ...twoRates, totalAmount: "9.82" });
+    const { container } = renderForm();
+    await act(async () => fireEvent.click(basisBox()));
+    await upload(container);
+    expect(basisBox().getAttribute("aria-checked")).toBe("true");
+    expect(checkMock.mock.calls[0][0].usesInclusiveTax).toBe(true);
+  });
+
+  it("puts the switch back on Ignore", async () => {
+    localStorage.removeItem("receiptAutofillPreference");
+    withData(twoRates);
+    const { container } = renderForm();
+    await upload(container);
+    expect(basisBox().getAttribute("aria-checked")).toBe("true");
+    await click(en.expenses.autofillIgnore);
+    expect(basisBox().getAttribute("aria-checked")).toBe("false");
+  });
+  it("keeps a switch the user flipped by hand on Ignore", async () => {
+    localStorage.removeItem("receiptAutofillPreference");
+    withData(twoRates);
+    const { container } = renderForm();
+    await upload(container);
+    // Off and on again: the same value the read set, but now the user's.
+    await act(async () => fireEvent.click(basisBox()));
+    await act(async () => fireEvent.click(basisBox()));
+    await click(en.expenses.autofillIgnore);
+    expect(basisBox().getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("keeps a switch the user flipped by hand when the file is removed", async () => {
+    withData(twoRates);
+    const { container } = renderForm();
+    await upload(container);
+    await act(async () => fireEvent.click(basisBox()));
+    await act(async () => fireEvent.click(basisBox()));
+    await click("Remove");
+    expect(basisBox().getAttribute("aria-checked")).toBe("true");
   });
 });

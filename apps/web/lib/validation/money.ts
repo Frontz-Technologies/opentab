@@ -41,6 +41,17 @@ export function normalizeMoneyString(
   return Number(n.toFixed(maxDecimals)).toString();
 }
 
+/**
+ * "1 234,5 €" style text to a plain decimal with at most 2 places, or "". More
+ * than 2 decimals ("1,234") may be a thousands separator, not guessed.
+ */
+export function toAmount(v: string | null): string {
+  const plain = (v ?? "").replace(/[€$£¥\s]/g, "").replace(",", ".");
+  // Digits only: Number() would also take "0x10" or "1e3".
+  if (!/^\d+(\.\d{1,2})?$/.test(plain)) return "";
+  return Number(Number(plain).toFixed(2)).toString();
+}
+
 // Max values numeric(12,2) and numeric(12,4) hold; CSV importers refuse more.
 // Not from MONEY_REGEX: the regex checks format, these check value.
 export const MONEY_MAX = 9_999_999_999.99;
