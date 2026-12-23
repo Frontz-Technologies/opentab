@@ -30,7 +30,8 @@
       "entry": ["src/index.ts"]
     },
     "packages/db": {
-      "entry": ["src/seed.ts"]
+      "entry": ["src/seed.ts"],
+      "ignore": ["scripts/access.d.mts"]
     }
   }
 }
