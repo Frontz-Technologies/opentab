@@ -114,7 +114,6 @@ describe("ai extraction money normalization", () => {
       usesInclusiveTax: false,
       items: buildAutofilledLineItems({
         lineItems: out.lineItems,
-        defaultTaxRate: "24",
         usesInclusiveTax: false,
       }),
     };

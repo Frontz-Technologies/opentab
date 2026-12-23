@@ -274,6 +274,47 @@ describe("checkReceiptMatch", () => {
     });
   });
 
+  describe("a line whose VAT rate was not read", () => {
+    it("is not compared as 0% VAT when prices exclude it", async () => {
+      const e = await seedExpense(db(), orgId);
+      const result = await checkReceiptMatch({
+        ...form,
+        items: [{ ...form.items[0], taxRate: "" }],
+      });
+      // 100.00 + unknown VAT: no amount, so no false "Amount" difference.
+      expect(result).toMatchObject({
+        success: true,
+        match: { kind: "same", items: [{ id: e.id }] },
+      });
+    });
+
+    it("keeps the total but not the VAT when prices include it", async () => {
+      const e = await seedExpense(db(), orgId);
+      const result = await checkReceiptMatch({
+        ...form,
+        usesInclusiveTax: true,
+        items: [{ ...form.items[0], unitPrice: "124.00", taxRate: "" }],
+      });
+      expect(result).toMatchObject({
+        success: true,
+        match: { kind: "same", items: [{ id: e.id }] },
+      });
+    });
+
+    it("still shows a total that is not the same", async () => {
+      await seedExpense(db(), orgId);
+      const result = await checkReceiptMatch({
+        ...form,
+        usesInclusiveTax: true,
+        items: [{ ...form.items[0], unitPrice: "150.00", taxRate: "" }],
+      });
+      expect(result).toMatchObject({
+        success: true,
+        match: { kind: "similar" },
+      });
+    });
+  });
+
   describe("gives the decision Save gives for the same form", () => {
     it("when the user typed a number before the upload", async () => {
       // The number typed stays: the form says MINE-1, not the receipt's TPY12.

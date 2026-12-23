@@ -14,7 +14,6 @@ export interface BuildAutofilledLineItemsInput {
   lineItems: readonly ExtractedLineItemInput[];
   totalAmount?: string | null;
   description?: string | null;
-  defaultTaxRate: string;
   usesInclusiveTax: boolean;
 }
 
@@ -23,16 +22,12 @@ export interface BuildAutofilledLineItemsInput {
 export function buildAutofilledLineItems(
   input: BuildAutofilledLineItemsInput,
 ): LineItem[] {
-  const {
-    lineItems,
-    totalAmount,
-    description,
-    defaultTaxRate,
-    usesInclusiveTax,
-  } = input;
+  const { lineItems, totalAmount, description, usesInclusiveTax } = input;
 
   const toItem = (li: ExtractedLineItemInput, sortOrder: number): LineItem => {
-    const taxRate = li.taxRate?.trim() || defaultTaxRate;
+    // A rate the document does not show stays empty: the user picks one, and
+    // until then the line carries no VAT.
+    const taxRate = li.taxRate?.trim() ?? "";
     const { taxAmount, lineTotal } = calculateLineTotal({
       quantity: li.quantity || "0",
       unitPrice: li.unitPrice || "0",

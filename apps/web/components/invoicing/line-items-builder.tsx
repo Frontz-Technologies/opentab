@@ -58,6 +58,8 @@ interface LineItemsBuilderProps {
   /** When false, rows keep their saved amounts until the toggle flips or a
    *  row is edited. Saved amounts may not recompute exactly. */
   recalcOnMount?: boolean;
+  /** Texts for a row whose rate is empty, and one click to fill it in. Unset: no hint. */
+  emptyRateHint?: { message: string; useLabel: string; noVatLabel: string };
   /** Footer amounts to show instead of the ones computed from the rows, for a
    *  caller whose saved total follows another rule (kept saved lines). */
   footerTotals?: { subtotal: number; tax: number; total: number };
@@ -116,6 +118,7 @@ export function LineItemsBuilder({
   rowErrors,
   recalcOnMount = true,
   footerTotals,
+  emptyRateHint,
 }: LineItemsBuilderProps) {
   const t = useTranslations("invoices");
 
@@ -386,6 +389,27 @@ export function LineItemsBuilder({
                   <ArrowDown className="h-3.5 w-3.5" />
                 </button>
               </div>
+              {emptyRateHint && item.taxRate.trim() === "" && (
+                <div className="col-span-2 md:col-span-full flex flex-wrap items-center gap-2 text-xs text-on-surface-variant">
+                  <span>{emptyRateHint.message}</span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => updateItem(index, "taxRate", defaultTaxRate)}
+                  >
+                    {emptyRateHint.useLabel}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => updateItem(index, "taxRate", "0")}
+                  >
+                    {emptyRateHint.noVatLabel}
+                  </Button>
+                </div>
+              )}
             </div>
           ))}
         </div>

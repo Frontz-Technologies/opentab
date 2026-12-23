@@ -83,7 +83,9 @@ beforeEach(() => {
       currency: "EUR",
       description: "Lunch",
       categoryId: category.id,
-      lineItems: [],
+      lineItems: [
+        { name: "Lunch", quantity: "1", unitPrice: "100.00", taxRate: "24" },
+      ],
     },
   });
 });

@@ -37,6 +37,8 @@ import {
   type LineItem,
 } from "@/components/invoicing/line-items-builder";
 import { decidePriceBasis } from "@/lib/expenses/price-basis";
+import { receiptNoticeOf } from "@/lib/expenses/receipt-notice";
+import { ReceiptNoticeBox } from "@/components/expenses/receipt-notice";
 import { buildAutofilledLineItems } from "@/lib/expenses/autofill-line-items";
 import type { ExpenseSeed } from "@/lib/expenses/seed-from-source";
 import { GROUP_TYPE_MARKER } from "@/lib/expenses/group-type";
@@ -253,6 +255,13 @@ export function ExpenseForm({
   // Values that came from the attached receipt and that the user has not
   // changed since. Outlives Apply, so removing the file can undo them.
   const [receiptOrigin, setReceiptOrigin] = useState(emptyReceiptOrigin);
+  // The amounts the read document printed, while lines of that read are in the
+  // form: what the notice compares the form with.
+  const [receiptPrinted, setReceiptPrinted] = useState<{
+    totalAmount: string | null;
+    vatAmount: string | null;
+    currency: string | null;
+  } | null>(null);
   const [isUploading, setIsUploading] = useState(false);
   const [clearDialogOpen, setClearDialogOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -380,6 +389,20 @@ export function ExpenseForm({
   });
   const match = found?.form === identity ? found.view : null;
 
+  // Hidden once the user changes the currency: the printed amounts are in
+  // the document's own.
+  const notice =
+    receiptPrinted &&
+    (!receiptPrinted.currency ||
+      receiptPrinted.currency.toUpperCase() === currencyCode.toUpperCase())
+      ? receiptNoticeOf({
+          items,
+          usesInclusiveTax,
+          totalAmount: receiptPrinted.totalAmount,
+          vatAmount: receiptPrinted.vatAmount,
+        })
+      : null;
+
   const [rateInfo, setRateInfo] = useState<{
     rate: number;
     effectiveDate: string;
@@ -435,7 +458,6 @@ export function ExpenseForm({
           lineItems: data.lineItems,
           totalAmount: data.totalAmount,
           description: data.description,
-          defaultTaxRate,
           usesInclusiveTax: inclusive,
         })
       : [];
@@ -481,6 +503,12 @@ export function ExpenseForm({
     setPreviewLineItems(accepted.previewLineItems);
     setPreExtractionSnapshot(accepted.snapshot);
     setReceiptOrigin((prev) => recordReceiptOrigin(prev, accepted));
+    // A second fill finds the lines in place and adds none: it keeps the notice.
+    const data = result.extractedData;
+    if (data && accepted.previewLineItems.size > 0) {
+      const { totalAmount, vatAmount, currency } = data;
+      setReceiptPrinted({ totalAmount, vatAmount, currency });
+    }
     return formIdentity(accepted.nextState);
   }
 
@@ -589,6 +617,7 @@ export function ExpenseForm({
     setPreviewFields(new Set());
     setPreviewLineItems(new Set());
     setPreExtractionSnapshot({});
+    setReceiptPrinted(null);
     setShowAutofillPrompt(false);
   }
 
@@ -738,6 +767,7 @@ export function ExpenseForm({
       setPreviewLineItems(new Set());
       setPreExtractionSnapshot({});
       setReceiptOrigin(emptyReceiptOrigin());
+      setReceiptPrinted(null);
       await cleanupTempAttachment(uploadedFile.filePath);
       setUploadMatch(null);
       setUploadedFile(null);
@@ -817,6 +847,7 @@ export function ExpenseForm({
     setPreviewLineItems(new Set());
     setPreExtractionSnapshot({});
     setReceiptOrigin(emptyReceiptOrigin());
+    setReceiptPrinted(null);
     setError(null);
     setUploadMatch(null);
     setAddError(null);
@@ -838,6 +869,10 @@ export function ExpenseForm({
     }
     if (items.length === 0) {
       setError(t("itemRequired"));
+      return;
+    }
+    if (items.some((i) => i.taxRate.trim() === "")) {
+      setError(t("rateRequired"));
       return;
     }
 
@@ -1375,6 +1410,9 @@ export function ExpenseForm({
             {t("inclusiveTax")}
           </label>
         </div>
+        {notice && (
+          <ReceiptNoticeBox notice={notice} currencyCode={currencyCode} />
+        )}
         <LineItemsBuilder
           items={items}
           onChange={setItems}
@@ -1385,6 +1423,11 @@ export function ExpenseForm({
           previewIds={previewLineItems}
           onItemEdit={handleExitItemPreview}
           showDescription={false}
+          emptyRateHint={{
+            message: t("rateMissing"),
+            useLabel: t("rateUseDefault", { rate: defaultTaxRate }),
+            noVatLabel: t("rateNone"),
+          }}
         />
       </div>
 

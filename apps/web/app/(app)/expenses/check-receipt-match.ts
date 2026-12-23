@@ -27,6 +27,11 @@ const receiptFormSchema = z.object({
   items: z.array(z.unknown()).max(200),
 });
 
+const hasNoRate = (item: unknown) => {
+  const rate = (item as { taxRate?: unknown } | null)?.taxRate;
+  return typeof rate === "string" && rate.trim() === "";
+};
+
 export type ReceiptForm = z.input<typeof receiptFormSchema>;
 
 export type CheckReceiptResult =
@@ -50,10 +55,17 @@ export async function runCheckReceiptMatch(
   const f = parsed.data;
   const { org } = session;
   // A form with no lines has no total yet; one with bad lines is not a form.
-  const totals = f.items.length
+  const drafted = f.items.length
     ? draftTotalsOf(f.items, f.usesInclusiveTax)
     : { total: null, taxAmount: null };
-  if (!totals) return { success: false, error: "invalid" };
+  if (!drafted) return { success: false, error: "invalid" };
+  // A line whose rate the document did not show would count as 0% here: its VAT
+  // is unknown, and so is the total when prices exclude it.
+  const unrated = f.items.some(hasNoRate);
+  const totals = {
+    total: unrated && !f.usesInclusiveTax ? null : drafted.total,
+    taxAmount: unrated ? null : drafted.taxAmount,
+  };
   const [contact] = f.contactId
     ? await db
         .select({
