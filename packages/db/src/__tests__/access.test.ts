@@ -361,4 +361,12 @@ describe("applyAccess: owner without superuser", () => {
     );
     await pglite.close();
   });
+
+  it("fails a test database on any warning unless the test collects them", async () => {
+    const { pglite, d } = await ownerDb("nosuperuser nocreaterole");
+    await expect(grantAccess(d as never)).rejects.toThrow(
+      /unexpected access warning/,
+    );
+    await pglite.close();
+  });
 });
