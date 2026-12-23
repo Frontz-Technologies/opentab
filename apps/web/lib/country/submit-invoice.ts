@@ -160,12 +160,8 @@ export async function submitInvoiceThroughPlugins(
     ];
   }
 
-  // The cancel and delete screens hide Retry, but the server decides.
+  // Hiding Retry is a convenience; the server decides.
   if (UNSENDABLE_INVOICE_STATUSES.includes(invoice.status)) {
-    log.warn("submit: refusing cancelled or draft invoice", {
-      invoiceId,
-      orgId: orgCtx.id,
-    });
     return [notSendableResult("unknown")];
   }
 
