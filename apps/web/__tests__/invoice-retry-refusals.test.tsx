@@ -57,3 +57,17 @@ it("shows two stored refusals as two sentences in the retry message", async () =
     ),
   );
 });
+
+it("offers no retry on a cancelled invoice", () => {
+  render(
+    <NextIntlClientProvider locale="en" messages={en}>
+      <InvoiceActions
+        invoice={{ id: "i-2", status: 5, origin: "internal" } as Invoice}
+        mydataStatus={COUNTRY_INTEGRATION_SUBMISSION_STATUS.FAILED}
+      />
+    </NextIntlClientProvider>,
+  );
+  expect(
+    screen.queryByRole("button", { name: en.invoices.mydataRetry }),
+  ).toBeNull();
+});

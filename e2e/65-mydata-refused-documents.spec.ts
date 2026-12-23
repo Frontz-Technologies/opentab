@@ -52,3 +52,28 @@ test("an invoice refused for two reasons shows both in words", async ({
   await expect(alert).toContainText("do not add up to its totals");
   await expect(alert).not.toContainText("vat:rate_not_supported");
 });
+
+test("a cancelled refused invoice shows no error and no retry", async ({
+  page,
+  account,
+  gotoReady,
+}) => {
+  const { invoiceId } = await seedRefusedDocuments(account.email, {
+    creditNote: RATE_REFUSAL,
+    invoice: RATE_REFUSAL,
+  });
+  await gotoReady(`/invoices/${invoiceId}`);
+  const alert = page.getByRole("alert").filter({ hasText: /\S/ });
+  await expect(alert).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Retry myDATA" }),
+  ).toBeVisible();
+
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Cancel Invoice" }).click();
+  await expect(page.getByText("Cancelled", { exact: true })).toBeVisible();
+  await expect(alert).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Retry myDATA" })).toHaveCount(
+    0,
+  );
+});

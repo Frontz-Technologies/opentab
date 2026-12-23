@@ -98,9 +98,12 @@ export default async function InvoiceDetailPage({
   const hasMyData = latestTransmission !== null;
   const mydataStatus = latestTransmission?.status ?? null;
   const mydataMark = latestTransmission?.externalId ?? null;
-  const mydataError = latestTransmission?.errorMessage
-    ? storedErrorsText(latestTransmission.errorMessage, t)
-    : null;
+  // A cancelled invoice has nothing left to fix: no error, no retry.
+  const mydataError =
+    latestTransmission?.errorMessage &&
+    invoice.status !== INVOICE_STATUS.CANCELLED
+      ? storedErrorsText(latestTransmission.errorMessage, t)
+      : null;
   const mydataDocumentType =
     (latestTransmission?.requestJson as { documentType?: string } | null)
       ?.documentType ?? null;

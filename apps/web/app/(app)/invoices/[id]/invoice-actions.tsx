@@ -234,7 +234,8 @@ export function InvoiceActions({
         mydataStatus !== undefined &&
         mydataStatus !== COUNTRY_INTEGRATION_SUBMISSION_STATUS.CONFIRMED &&
         mydataStatus !== COUNTRY_INTEGRATION_SUBMISSION_STATUS.CANCELLED &&
-        invoice.status !== INVOICE_STATUS.DRAFT && (
+        invoice.status !== INVOICE_STATUS.DRAFT &&
+        invoice.status !== INVOICE_STATUS.CANCELLED && (
           <Button
             variant="outline"
             size="sm"

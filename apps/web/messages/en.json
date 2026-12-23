@@ -1090,7 +1090,7 @@
     "transportTooLarge": "The tax authority's reply was too large to read.",
     "transportRedirect": "The tax authority address answered with a redirect, which is not followed.",
     "transportSetup": "The tax authority address is not set up correctly. Check the server settings.",
-    "vatExemptionRequired": "This document has a line at 0% VAT with no exemption reason, so nothing was sent to the tax authority. Sending 0% lines is not supported yet.",
+    "vatExemptionRequired": "This document has a line at 0% VAT with no exemption reason, so nothing was sent to the tax authority. Sending 0% lines is not supported yet. It cannot be changed now: cancel it and create a new one.",
     "vatRateNotSupported": "This document has a line with a VAT rate that the tax authority has no category for, so nothing was sent. It cannot be changed now: cancel it and create a new one with the right VAT rates.",
     "lineTotalsMismatch": "The lines of this document do not add up to its totals, so nothing was sent to the tax authority. It cannot be changed now: cancel it and create a new one with the right amounts.",
     "noTaxId": "Your organisation has no tax ID, so nothing was sent to the tax authority. Add the tax ID in the company settings, then cancel this credit note and create a new one.",

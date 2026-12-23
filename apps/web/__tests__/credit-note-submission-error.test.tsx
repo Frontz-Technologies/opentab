@@ -145,6 +145,7 @@ it("has every new text in en, el and es", () => {
 it("tells the user to cancel the document and create a new one", () => {
   // The refusal comes when the document is already sent, so it cannot be edited.
   for (const key of [
+    "vatExemptionRequired",
     "vatRateNotSupported",
     "lineTotalsMismatch",
     "noTaxId",
