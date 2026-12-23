@@ -497,6 +497,8 @@ export type UploadReceiptResult =
       fileInfo: UploadedFileInfo;
       extractedData: ReceiptExtractedData | null;
       supplierMatch: ReceiptSupplierMatch | null;
+      /** The read was skipped by the AI limit or config; the file is still stored. */
+      aiError?: "ai_budget_exceeded" | "ai_config";
     }
   | {
       // duplicateExpenseId feeds the 'Open existing expense' toast; the JOIN
@@ -603,6 +605,7 @@ export async function uploadAndExtractReceipt(
   // Try AI extraction if enabled
   let extractedData: ReceiptExtractedData | null = null;
   let supplierMatch: ReceiptSupplierMatch | null = null;
+  let aiError: "ai_budget_exceeded" | "ai_config" | undefined;
 
   const extractionEnabled = await isReceiptExtractionEnabled(session.org.id);
   if (extractionEnabled) {
@@ -647,14 +650,15 @@ export async function uploadAndExtractReceipt(
           },
         );
       } catch (err) {
+        // The file is already stored: keep it so the user can attach it by hand.
         if (err instanceof AiBudgetExceededError) {
-          return { success: false, error: "ai_budget_exceeded" };
-        }
-        if (err instanceof AiConfigError) {
+          aiError = "ai_budget_exceeded";
+        } else if (err instanceof AiConfigError) {
           log.error("ai extraction not configured", { orgId: session.org.id });
-          return { success: false, error: "ai_config" };
+          aiError = "ai_config";
+        } else {
+          throw err;
         }
-        throw err;
       }
       extractTimer(
         raw ? "ai extraction succeeded" : "ai extraction returned no data",
@@ -720,7 +724,13 @@ export async function uploadAndExtractReceipt(
     hasSupplierMatch: !!supplierMatch,
   });
 
-  return { success: true, fileInfo, extractedData, supplierMatch };
+  return {
+    success: true,
+    fileInfo,
+    extractedData,
+    supplierMatch,
+    ...(aiError ? { aiError } : {}),
+  };
 }
 
 /**

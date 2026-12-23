@@ -7,6 +7,7 @@ export type AiConnectionErrorCode =
   | "redirect"
   | "timeout"
   | "budget_exceeded"
+  | "ai_config"
   | "failed";
 
 type ErrorLike = {
@@ -80,6 +81,7 @@ export function classifyAiConnectionError(
 ): AiConnectionErrorCode {
   for (const err of unwrap(error)) {
     if (err.name === "AiBudgetExceededError") return "budget_exceeded";
+    if (err.name === "AiConfigError") return "ai_config";
     const code = classifyOne(err);
     if (code) return code;
   }

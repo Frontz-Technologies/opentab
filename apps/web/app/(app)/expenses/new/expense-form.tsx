@@ -662,13 +662,14 @@ export function ExpenseForm({
       setExtractResult(result);
       setShowAutofillPrompt(false);
       setShowNoDataNotice(false);
+      if (result.aiError) setError(formatExpenseError(result.aiError, t));
       setUploadMatch(found);
       setSeparateFor(null);
       setAddError(null);
 
       if (hasData && !found) {
         fillFromReceipt(result);
-      } else if (!hasData) {
+      } else if (!hasData && !result.aiError) {
         setShowNoDataNotice(true);
       }
     } catch {

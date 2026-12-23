@@ -98,19 +98,23 @@ describe("uploadAndExtractReceipt", () => {
       return uploadAndExtractReceipt(fd);
     }
 
-    it("returns the budget code, which the form translates", async () => {
+    it("keeps the file and returns the budget code, which the form translates", async () => {
       extractMock.mockRejectedValue(new AiBudgetExceededError());
-      expect(await upload()).toEqual({
-        success: false,
-        error: "ai_budget_exceeded",
+      expect(await upload()).toMatchObject({
+        success: true,
+        fileInfo: { filePath: expect.stringContaining("/expenses/tmp/") },
+        extractedData: null,
+        aiError: "ai_budget_exceeded",
       });
     });
 
-    it("returns the config code when the chosen model has no price", async () => {
+    it("keeps the file and returns the config code when the chosen model has no price", async () => {
       extractMock.mockRejectedValue(new AiConfigError());
-      expect(await upload()).toEqual({
-        success: false,
-        error: "ai_config",
+      expect(await upload()).toMatchObject({
+        success: true,
+        fileInfo: { filePath: expect.stringContaining("/expenses/tmp/") },
+        extractedData: null,
+        aiError: "ai_config",
       });
     });
   });

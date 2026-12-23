@@ -726,6 +726,7 @@
     "testError": {
       "unreachable": "Could not reach the endpoint. Check the base URL and that the server is running.",
       "budget_exceeded": "The monthly AI budget is used up, so the connection could not be tested.",
+      "ai_config": "The chosen model has no price set, so the connection could not be tested. Ask your administrator to check the AI settings.",
       "auth_failed": "The endpoint rejected the API key.",
       "bad_response": "The endpoint answered, but not with a valid response. Check the model ID and that it is OpenAI-compatible.",
       "blocked_address": "The endpoint address is not allowed (private or internal).",

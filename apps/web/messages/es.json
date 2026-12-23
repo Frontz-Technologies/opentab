@@ -726,6 +726,7 @@
     "testError": {
       "unreachable": "No se pudo contactar con el punto de acceso. Compruebe la URL base y que el servidor esté en marcha.",
       "budget_exceeded": "El presupuesto mensual de IA se ha agotado, por lo que no fue posible realizar la prueba de conexión.",
+      "ai_config": "El modelo elegido no tiene precio configurado, por lo que no fue posible realizar la prueba de conexión. Pida a su administrador que revise la configuración de IA.",
       "auth_failed": "El punto de acceso rechazó la clave API.",
       "bad_response": "El punto de acceso respondió, pero no con una respuesta válida. Compruebe el identificador del modelo y que sea compatible con OpenAI.",
       "blocked_address": "La dirección del punto de acceso no está permitida (privada o interna).",
