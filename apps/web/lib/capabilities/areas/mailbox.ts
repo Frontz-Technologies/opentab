@@ -42,7 +42,7 @@ const CODES: Record<MailboxErrorCode, [CapabilityErrorCode, string]> = {
 };
 
 /** A failure with a fixed reason word the screen translates; no input in it. */
-export function reasonError(
+function reasonError(
   code: CapabilityErrorCode,
   message: string,
   reason: string,
