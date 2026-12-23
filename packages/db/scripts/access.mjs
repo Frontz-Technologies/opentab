@@ -175,8 +175,10 @@ export async function unreadableRelations(run) {
  * statement in the caller's transaction and resolves to its rows. Repairs what this user may
  * repair, warns about a role it may not create, and throws, with the SQL that fixes it and the
  * user who runs it, when something wrong or missing is left.
+ * `backupLogin` is the login backups switch roles from: undefined for this user, a name for the
+ * user of SYSTEM_DATABASE_URL, null when BACKUP_DATABASE_URL is set (nothing to switch).
  */
-export async function applyAccess(run, { warn }) {
+export async function applyAccess(run, { warn, backupLogin }) {
   const [{ v, n }] = await run(
     "SELECT current_setting('server_version') AS v, current_setting('server_version_num')::int AS n",
   );
@@ -222,13 +224,15 @@ export async function applyAccess(run, { warn }) {
     Object.keys(FLAGS)
       .filter((c) => r[c] !== wants(r.rolname, c))
       .map((c) => (wants(r.rolname, c) ? "" : "NO") + FLAGS[c]);
+  const createRole = (name) =>
+    `CREATE ROLE ${q(name)} NOLOGIN NOSUPERUSER NOCREATEROLE NOCREATEDB NOREPLICATION ${ROLES[name].bypassrls ? "" : "NO"}BYPASSRLS`;
   // Created here, but the caller rolls everything back when we stop, so the printed SQL starts with them.
   const created = [];
   let present = await readRoles();
   for (const name of NAMES.filter(
     (n) => !present.some((r) => r.rolname === n),
   )) {
-    const stmt = `CREATE ROLE ${q(name)} NOLOGIN NOSUPERUSER NOCREATEROLE NOCREATEDB NOREPLICATION ${ROLES[name].bypassrls ? "" : "NO"}BYPASSRLS`;
+    const stmt = createRole(name);
     // Losing the race to another database of this cluster (42710, or 23505 on the name index) is fine.
     const err = await attempt(stmt, ["42710", "23505"]);
     if (!err) created.push(stmt);
@@ -305,22 +309,47 @@ export async function applyAccess(run, { warn }) {
     }
   }
 
-  // The worker switches to opentab_backup from its own login, which is this user unless
-  // SYSTEM_DATABASE_URL names another. A user that may not switch gets a success here and a
-  // failed backup later, so say it now.
-  const [{ me }] = await run("SELECT current_user AS me");
-  const canSwitch = roles.includes("opentab_backup")
-    ? (await run("SELECT pg_has_role('opentab_backup', 'SET') AS ok"))[0].ok
-    : false;
-  if (!canSwitch) {
-    const why = roles.includes("opentab_backup")
-      ? `${me} may not switch to opentab_backup`
-      : "opentab_backup does not exist";
-    const login =
-      "CREATE ROLE opentab_worker LOGIN PASSWORD '<password>' NOSUPERUSER BYPASSRLS IN ROLE opentab_system";
-    warn(
-      `backups will fail with "permission denied to set role": ${why}. Make SYSTEM_DATABASE_URL a login that is a member of opentab_system, or set BACKUP_DATABASE_URL to a login that can read every table.\n${steps([["a superuser", [login]]])}`,
-    );
+  // Backups switch to opentab_backup from one login: BACKUP_DATABASE_URL needs no switch,
+  // otherwise SYSTEM_DATABASE_URL, otherwise this user. A login that may not switch gets a
+  // success here and a failed backup later, so say it now, with every statement that is needed.
+  if (backupLogin !== null) {
+    const [{ me }] = await run("SELECT current_user AS me");
+    const login = backupLogin ?? me;
+    const lit = (name) => `'${name.replaceAll("'", "''")}'`;
+    const [{ exists, can, inSystem }] = await run(`
+      SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = ${lit(login)}) AS exists,
+             CASE WHEN EXISTS (SELECT 1 FROM pg_roles WHERE rolname = ${lit(login)}) AND EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'opentab_backup')
+               THEN pg_has_role(${lit(login)}, 'opentab_backup', 'SET') ELSE false END AS can,
+             CASE WHEN EXISTS (SELECT 1 FROM pg_roles WHERE rolname = ${lit(login)}) AND EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'opentab_system')
+               THEN pg_has_role(${lit(login)}, 'opentab_system', 'MEMBER') ELSE false END AS "inSystem"`);
+    if (!can) {
+      // In the order that works: the roles, the membership, then the login.
+      const todo = ["opentab_system", "opentab_backup"]
+        .filter((name) => !roles.includes(name))
+        .map(createRole);
+      if (!(
+        roles.includes("opentab_backup") &&
+        roles.includes("opentab_system") &&
+        (await memberships()).some(wanted)
+      )) {
+        todo.push(
+          'GRANT "opentab_backup" TO "opentab_system" WITH INHERIT FALSE, SET TRUE',
+        );
+      }
+      const own = backupLogin === undefined;
+      const create = `CREATE ROLE ${own ? "opentab_worker" : q(login)} LOGIN PASSWORD '<password>' NOSUPERUSER BYPASSRLS IN ROLE opentab_system`;
+      if (own || !exists) todo.push(create);
+      else if (!inSystem) todo.push(`GRANT "opentab_system" TO ${q(login)}`);
+      const why = roles.includes("opentab_backup")
+        ? `${login} may not switch to opentab_backup`
+        : "opentab_backup does not exist";
+      const then = own
+        ? "Then run db-sync again, and set SYSTEM_DATABASE_URL to postgres://opentab_worker:<password>@<host>:5432/<database>, or set BACKUP_DATABASE_URL to a login that can read every table."
+        : "Then run db-sync again, or set BACKUP_DATABASE_URL to a login that can read every table.";
+      warn(
+        `backups will fail with "permission denied to set role": ${why}.\n${steps([["a superuser", todo]]).replace(/\nSee /, `\n${then}\nSee `)}`,
+      );
+    }
   }
 
   // 3. Default privileges: new tables get their rights from step 4, not from the owner's defaults.

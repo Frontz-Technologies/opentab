@@ -156,6 +156,9 @@ services:
       disable: true
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER:-opentab}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-opentab}
+      # Only their user names are read: the warning about backups judges the login they will use.
+      SYSTEM_DATABASE_URL: ${SYSTEM_DATABASE_URL:-}
+      BACKUP_DATABASE_URL: ${BACKUP_DATABASE_URL:-}
     depends_on:
       db:
         condition: service_healthy

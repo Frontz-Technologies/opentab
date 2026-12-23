@@ -161,10 +161,15 @@ CREATE ROLE opentab_backup NOLOGIN NOSUPERUSER BYPASSRLS;
 ```
 
 Backups switch to `opentab_backup` from the worker's login, and only a member of `opentab_system` (or a
-superuser) may do that. When the `db-sync` user is neither, for example a `CREATEROLE` owner, `db-sync`
-succeeds and warns that backups will fail with `permission denied to set role`. Give the worker a login
-in `opentab_system` (the statement in "Optional: a separate login for the worker sweeps", set as
-`SYSTEM_DATABASE_URL`), or set `BACKUP_DATABASE_URL` to a login that can read every table.
+superuser) may do that. `db-sync` judges the login backups will use: none when `BACKUP_DATABASE_URL` is
+set, else the user of `SYSTEM_DATABASE_URL`, else its own user. When that login may not switch (for
+example a `CREATEROLE` owner, or an owner without `CREATEROLE`, where the roles do not exist yet),
+`db-sync` succeeds and prints one warning, `backups will fail with "permission denied to set role"`, with
+every statement needed in the order that works: the missing roles, the membership of `opentab_system`
+in `opentab_backup`, and a login `opentab_worker` in `opentab_system`. A superuser runs them once, with a
+password in place of `<password>`; then set `SYSTEM_DATABASE_URL=postgres://opentab_worker:<password>@<host>:5432/<database>`
+(or set `BACKUP_DATABASE_URL` to a login that can read every table) and run `db-sync` again. The warning is
+gone from then on.
 
 ### When db-sync exits 1
 

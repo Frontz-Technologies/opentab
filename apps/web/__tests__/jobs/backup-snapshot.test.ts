@@ -3,7 +3,7 @@ import { PgDialect } from "drizzle-orm/pg-core";
 
 const { statements, refuse } = vi.hoisted(() => ({
   statements: [] as unknown[],
-  refuse: { roleSwitch: false },
+  refuse: { roleSwitch: false, listing: false },
 }));
 
 vi.mock("@opentab/db", () => ({
@@ -27,7 +27,18 @@ vi.mock("@opentab/db", () => ({
         },
         selectDistinct: () => ({
           from: () =>
-            Object.assign(Promise.resolve([]), { where: async () => [] }),
+            refuse.listing
+              ? Promise.reject(
+                  new Error(
+                    'Failed query: select distinct "file_path" from ...',
+                    {
+                      cause: new Error(
+                        "query would be affected by row-level security policy",
+                      ),
+                    },
+                  ),
+                )
+              : Object.assign(Promise.resolve([]), { where: async () => [] }),
         }),
       }),
   }),
@@ -42,6 +53,7 @@ describe("the backup snapshot transaction", () => {
   beforeEach(() => {
     statements.length = 0;
     refuse.roleSwitch = false;
+    refuse.listing = false;
     delete process.env.BACKUP_DATABASE_URL;
     process.env.DATABASE_URL = "postgres://u:p@h:5432/d";
   });
@@ -64,6 +76,21 @@ describe("the backup snapshot transaction", () => {
       );
       expect(error.mock.calls.join("\n")).toContain(
         "permission denied to set role",
+      );
+    } finally {
+      error.mockRestore();
+    }
+  });
+
+  it("logs the cause of a refused read, which a bare Failed query hides", async () => {
+    refuse.listing = true;
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await expect(withBackupSnapshot(async () => {})).rejects.toThrow(
+        /Failed query/,
+      );
+      expect(error.mock.calls.join("\n")).toContain(
+        "row-level security policy",
       );
     } finally {
       error.mockRestore();

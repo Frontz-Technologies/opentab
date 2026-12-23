@@ -342,27 +342,101 @@ describe("applyAccess: owner without superuser", () => {
     await pglite.close();
   });
 
-  const SWITCH_WARNING = (why: string) =>
-    `backups will fail with "permission denied to set role": ${why}. Make SYSTEM_DATABASE_URL a login that is a member of opentab_system, or set BACKUP_DATABASE_URL to a login that can read every table.\n` +
-    "Run as a superuser:\n" +
-    "CREATE ROLE opentab_worker LOGIN PASSWORD '<password>' NOSUPERUSER BYPASSRLS IN ROLE opentab_system;\n" +
-    "See docs/self-hosting.md#database-roles.";
+  // The one warning holds every statement, in the order that works, and what to set afterwards.
+  const CREATE = (name: string, bypass: boolean) =>
+    `CREATE ROLE "${name}" NOLOGIN NOSUPERUSER NOCREATEROLE NOCREATEDB NOREPLICATION ${bypass ? "" : "NO"}BYPASSRLS;`;
+  const WORKER =
+    "CREATE ROLE opentab_worker LOGIN PASSWORD '<password>' NOSUPERUSER BYPASSRLS IN ROLE opentab_system;";
+  const MEMBER =
+    'GRANT "opentab_backup" TO "opentab_system" WITH INHERIT FALSE, SET TRUE;';
+  const SWITCH_WARNING = (why: string, statements: string[], then: string) =>
+    `backups will fail with "permission denied to set role": ${why}.\n` +
+    `Run as a superuser:\n${statements.join("\n")}\n` +
+    `${then}\nSee docs/self-hosting.md#database-roles.`;
+  const THEN_WORKER =
+    "Then run db-sync again, and set SYSTEM_DATABASE_URL to postgres://opentab_worker:<password>@<host>:5432/<database>, or set BACKUP_DATABASE_URL to a login that can read every table.";
+  const backupWarnings = (all: string[]) =>
+    all.filter((w) => w.startsWith("backups will fail"));
 
-  it("warns when the owner may not switch to opentab_backup, with the way out", async () => {
+  it("warns when the owner may not switch to opentab_backup, with the whole way out", async () => {
     const { pglite, d } = await ownerDb("nosuperuser createrole bypassrls");
     const warnings: string[] = [];
     await grantAccess(d as never, (m) => warnings.push(m));
     expect(warnings).toEqual([
-      SWITCH_WARNING("dbowner may not switch to opentab_backup"),
+      SWITCH_WARNING(
+        "dbowner may not switch to opentab_backup",
+        [WORKER],
+        THEN_WORKER,
+      ),
     ]);
     await pglite.close();
   });
 
-  it("warns that backups fail when opentab_backup is missing", async () => {
+  it("prints the roles and the membership first when this user cannot create them", async () => {
     const { pglite, d } = await ownerDb("nosuperuser nocreaterole");
     const warnings: string[] = [];
     await grantAccess(d as never, (m) => warnings.push(m));
-    expect(warnings).toContain(SWITCH_WARNING("opentab_backup does not exist"));
+    expect(backupWarnings(warnings)).toEqual([
+      SWITCH_WARNING(
+        "opentab_backup does not exist",
+        [
+          CREATE("opentab_system", true),
+          CREATE("opentab_backup", true),
+          MEMBER,
+          WORKER,
+        ],
+        THEN_WORKER,
+      ),
+    ]);
+    await pglite.close();
+  });
+
+  it("prints the membership when the roles exist and it is missing", async () => {
+    const { pglite, d } = await ownerDb("nosuperuser createrole bypassrls");
+    await grantAccess(d as never, () => {});
+    await pglite.exec("reset session authorization");
+    await pglite.exec("revoke opentab_backup from opentab_system");
+    await pglite.exec("set session authorization dbowner");
+    const warnings: string[] = [];
+    await grantAccess(d as never, (m) => warnings.push(m));
+    // The owner re-creates the membership itself, but may still not switch.
+    expect(backupWarnings(warnings)).toEqual([
+      SWITCH_WARNING(
+        "dbowner may not switch to opentab_backup",
+        [WORKER],
+        THEN_WORKER,
+      ),
+    ]);
+    await pglite.close();
+  });
+
+  it("judges the login of SYSTEM_DATABASE_URL, and BACKUP_DATABASE_URL needs none", async () => {
+    const { pglite, d } = await ownerDb("nosuperuser createrole bypassrls");
+    await grantAccess(d as never, () => {});
+    // A login that exists but is not in opentab_system: one GRANT.
+    await pglite.exec("reset session authorization");
+    await pglite.exec("create role opentab_worker login bypassrls");
+    await pglite.exec("set session authorization dbowner");
+    let warnings: string[] = [];
+    await grantAccess(d as never, (m) => warnings.push(m), "opentab_worker");
+    expect(backupWarnings(warnings)).toEqual([
+      SWITCH_WARNING(
+        "opentab_worker may not switch to opentab_backup",
+        ['GRANT "opentab_system" TO "opentab_worker";'],
+        "Then run db-sync again, or set BACKUP_DATABASE_URL to a login that can read every table.",
+      ),
+    ]);
+    // Once it is in opentab_system the warning is gone.
+    await pglite.exec("reset session authorization");
+    await pglite.exec("grant opentab_system to opentab_worker");
+    await pglite.exec("set session authorization dbowner");
+    warnings = [];
+    await grantAccess(d as never, (m) => warnings.push(m), "opentab_worker");
+    expect(warnings).toEqual([]);
+    // A backup login of its own: nothing to judge.
+    warnings = [];
+    await grantAccess(d as never, (m) => warnings.push(m), null);
+    expect(warnings).toEqual([]);
     await pglite.close();
   });
 

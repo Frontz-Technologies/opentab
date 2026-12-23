@@ -17,10 +17,12 @@ export function grantAccess(
   warn: (message: string) => void = (m) => {
     throw new Error(`unexpected access warning: ${m}`);
   },
+  backupLogin?: string | null,
 ): Promise<void> {
   return db.transaction((tx) =>
     applyAccess(async (text) => (await tx.execute(sql.raw(text))).rows, {
       warn,
+      backupLogin,
     }),
   );
 }

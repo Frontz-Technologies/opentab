@@ -20,8 +20,10 @@ const DUMP_TIME_LIMIT_MS = 4 * 60 * 60 * 1000;
 function stopAfterTimeLimit(
   onLimit: () => void,
   ...processes: ReturnType<typeof spawn>[]
-): () => void {
+): { clear: () => void; expired: () => boolean } {
+  let expired = false;
   const timer = setTimeout(() => {
+    expired = true;
     log.error("backup stopped: time limit reached", {
       hours: DUMP_TIME_LIMIT_MS / 3_600_000,
     });
@@ -29,8 +31,14 @@ function stopAfterTimeLimit(
     for (const proc of processes) proc.kill("SIGKILL");
     onLimit();
   }, DUMP_TIME_LIMIT_MS);
-  return () => clearTimeout(timer);
+  return { clear: () => clearTimeout(timer), expired: () => expired };
 }
+
+/** What the job reports when the limit ended it, instead of the error that the kill caused. */
+const limitError = () =>
+  new Error(
+    `The backup was stopped after ${DUMP_TIME_LIMIT_MS / 3_600_000} hours`,
+  );
 
 /** pg_dump arguments: the role (when there is one) and the connection without its password. */
 function dumpArgs(
@@ -154,7 +162,7 @@ export async function processBackup(_job: Job): Promise<{ key: string }> {
       );
       const dumpDone = waitForExit(dump, "pg_dump");
       const ageDone = waitForExit(age, "age");
-      const stopTimer = stopAfterTimeLimit(() => {}, dump, age);
+      const limit = stopAfterTimeLimit(() => {}, dump, age);
       try {
         await Promise.all([
           pipeline(dump.stdout, age.stdin),
@@ -165,9 +173,11 @@ export async function processBackup(_job: Job): Promise<{ key: string }> {
         dump.kill();
         age.kill();
         await Promise.allSettled([dumpDone, ageDone]);
-        throw new Error("Could not produce the age-encrypted PostgreSQL dump");
+        throw limit.expired()
+          ? limitError()
+          : new Error("Could not produce the age-encrypted PostgreSQL dump");
       } finally {
-        stopTimer();
+        limit.clear();
       }
     });
   }
@@ -249,7 +259,7 @@ export async function processBackup(_job: Job): Promise<{ key: string }> {
   });
 
   // At the time limit the upload is aborted too: a silent S3 server would never fail it.
-  const stopTimer = stopAfterTimeLimit(() => void upload.abort(), dump, age);
+  const limit = stopAfterTimeLimit(() => void upload.abort(), dump, age);
 
   // The body only ends after both processes exited 0, so a failed run never
   // leaves an object that looks like a backup.
@@ -259,9 +269,9 @@ export async function processBackup(_job: Job): Promise<{ key: string }> {
     // Stop both processes now; a refused part must not wait for more output.
     dump.kill();
     age.kill();
-    throw failure() ?? err;
+    throw limit.expired() ? limitError() : (failure() ?? err);
   } finally {
-    stopTimer();
+    limit.clear();
     s3.destroy(); // closes a connection that an aborted upload left open
   }
 

@@ -33,6 +33,11 @@ export function backupConnection(): { url: string; role?: string } {
 
 let pool: Db | undefined;
 
+// drizzle's own message is only "Failed query: ..."; the server's reason is in the cause.
+const reasonOf = (err: unknown) =>
+  ((err as Error).cause as Error | undefined)?.message ??
+  (err as Error).message;
+
 /**
  * Opens a repeatable-read snapshot as the backup role, with row-level security off so that a
  * login that cannot skip it fails instead of listing nothing. Lists every stored file and calls
@@ -50,11 +55,9 @@ export async function withBackupSnapshot(
         try {
           await tx.execute(sql`set local role ${sql.identifier(role)}`);
         } catch (err) {
-          // drizzle's own message is only "Failed query"; the reason is in the cause.
-          const reason = ((err as Error).cause as Error | undefined)?.message;
           log.error("backup role switch refused", {
             role,
-            reason: reason ?? (err as Error).message,
+            reason: reasonOf(err),
           });
           throw new Error(
             `The backup login may not switch to ${role}. Make SYSTEM_DATABASE_URL a login that is a member of opentab_system, or set BACKUP_DATABASE_URL.`,
@@ -62,27 +65,38 @@ export async function withBackupSnapshot(
           );
         }
       }
-      await tx.execute(sql`set local row_security = off`);
-      const exported = (await tx.execute(
-        sql`select pg_export_snapshot() as snapshot`,
-      )) as unknown as { snapshot: string }[];
-      const files = await tx
-        .selectDistinct({
-          path: expenseAttachments.filePath,
-          size: expenseAttachments.fileSize,
-          sha256: expenseAttachments.fileHash,
-        })
-        .from(expenseAttachments);
-      // Content-hash keys may also be attachments; list each key once,
-      // attachment row first. Must match recovery.ts restore-drill query.
-      const sources = await tx
-        .selectDistinct({
-          path: sql<string>`${inboundDocuments.filePath}`,
-          size: sql<number>`coalesce(${inboundDocuments.fileSize}, 0)`,
-          sha256: inboundDocuments.contentSha256,
-        })
-        .from(inboundDocuments)
-        .where(isNotNull(inboundDocuments.filePath));
+      let exported: { snapshot: string }[];
+      let files: BackupFileRow[];
+      let sources: BackupFileRow[];
+      try {
+        await tx.execute(sql`set local row_security = off`);
+        exported = (await tx.execute(
+          sql`select pg_export_snapshot() as snapshot`,
+        )) as unknown as { snapshot: string }[];
+        files = await tx
+          .selectDistinct({
+            path: expenseAttachments.filePath,
+            size: expenseAttachments.fileSize,
+            sha256: expenseAttachments.fileHash,
+          })
+          .from(expenseAttachments);
+        // Content-hash keys may also be attachments; list each key once,
+        // attachment row first. Must match recovery.ts restore-drill query.
+        sources = await tx
+          .selectDistinct({
+            path: sql<string>`${inboundDocuments.filePath}`,
+            size: sql<number>`coalesce(${inboundDocuments.fileSize}, 0)`,
+            sha256: inboundDocuments.contentSha256,
+          })
+          .from(inboundDocuments)
+          .where(isNotNull(inboundDocuments.filePath));
+      } catch (err) {
+        // Without BYPASSRLS this is a row-level security error, which a bare "Failed query" hides.
+        log.error("backup could not read the database", {
+          reason: reasonOf(err),
+        });
+        throw err;
+      }
       await writeDump(exported[0].snapshot);
       return [...files, ...sources];
     },

@@ -300,6 +300,25 @@ SQL
   docker run --rm --network stka_default --env-file "$work/stka.env" -e REDIS_URL=redis://redis:6379 "$IMG" \
     timeout 120 pnpm exec tsx scripts/backup-now.ts | grep -q '^Backup completed: ' \
     || { docker logs --tail 40 "stk-$n-worker"; fail "backup with the owner login failed ($n)"; }
+  # What an operator does with the warning: run the printed SQL as printed (only the password is
+  # replaced; statements that exist already fail and are skipped), set SYSTEM_DATABASE_URL, run
+  # db-sync again, and back up with no BACKUP_DATABASE_URL.
+  printf '%s\n' "$out" | grep -E '^(CREATE ROLE|GRANT ")' | sed "s/<password>/$QA_PW/g" \
+    | docker exec -i "stk-$n-db" psql -X -q -U postgres >/dev/null 2>&1 || true
+  docker rm -f "stk-$n-worker" >/dev/null
+  local sysurl="postgres://opentab_worker:$QA_PW@stk-$n-db:5432/owned"
+  out=$(docker run --rm --network stka_default -w /app/packages/db -e DATABASE_URL="$ownerurl" \
+    -e SYSTEM_DATABASE_URL="$sysurl" "$IMG" pnpm db:migrate 2>&1) \
+    || { echo "$out"; fail "db-sync failed after the printed SQL ($n)"; }
+  case $out in *"db:migrate warning"*) echo "$out"; fail "db-sync still warns after the printed SQL and SYSTEM_DATABASE_URL ($n)";; esac
+  docker run -d --name "stk-$n-worker" --network stka_default --env-file "$work/stka.env" \
+    -e NODE_ENV=production -e DATABASE_URL="$ownerurl" -e SYSTEM_DATABASE_URL="$sysurl" \
+    -e REDIS_URL=redis://redis:6379 -e GOTENBERG_URL=http://gotenberg:3000 "$IMG" \
+    node --conditions=react-server --import tsx ./worker.ts >/dev/null
+  sleep 5
+  docker run --rm --network stka_default --env-file "$work/stka.env" -e REDIS_URL=redis://redis:6379 "$IMG" \
+    timeout 120 pnpm exec tsx scripts/backup-now.ts | grep -q '^Backup completed: ' \
+    || { docker logs --tail 40 "stk-$n-worker"; fail "backup through the printed SQL and SYSTEM_DATABASE_URL failed ($n)"; }
   # The next leg must not find this worker on the same Redis queue and let it take its job.
   docker rm -f "stk-$n-db" "stk-$n-web" "stk-$n-worker" >/dev/null
 }

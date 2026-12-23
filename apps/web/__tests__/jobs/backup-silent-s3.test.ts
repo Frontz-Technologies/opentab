@@ -89,7 +89,7 @@ afterEach(async () => {
 const settle = (done: Promise<unknown>) =>
   done.then(
     () => "resolved",
-    () => "rejected",
+    (e: Error) => `rejected: ${e.message}`,
   );
 // Real time: the fake clock has already moved on.
 const within3s = (result: Promise<string>) =>
@@ -108,7 +108,9 @@ describe("backup against an S3 server that never answers", () => {
     age.emit("close", 0);
     await until(() => requests === 1);
     await vi.advanceTimersByTimeAsync(LIMIT);
-    expect(await within3s(result)).toBe("rejected");
+    expect(await within3s(result)).toBe(
+      "rejected: The backup was stopped after 4 hours",
+    );
   });
 
   it("a multipart upload with the dump alive: the job fails at the time limit", async () => {
@@ -118,7 +120,9 @@ describe("backup against an S3 server that never answers", () => {
     age.stdout.write(Buffer.alloc(17 * 1024 * 1024));
     await until(() => requests === 1);
     await vi.advanceTimersByTimeAsync(LIMIT);
-    expect(await within3s(result)).toBe("rejected");
+    expect(await within3s(result)).toBe(
+      "rejected: The backup was stopped after 4 hours",
+    );
     expect(dump.kill).toHaveBeenCalledWith("SIGKILL");
   });
 });
