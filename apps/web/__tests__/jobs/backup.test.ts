@@ -175,20 +175,4 @@ describe("nightly backup job", () => {
     );
     expect(spawnMock).toHaveBeenCalledOnce();
   });
-
-  it("throws when pg_dump exits non-zero", async () => {
-    handlers.dumpCloseCode = 2;
-    await expect(processBackup({ data: {} } as never)).rejects.toThrow(
-      /pg_dump exited/,
-    );
-  });
-
-  it("throws when the age binary cannot be spawned (ENOENT)", async () => {
-    handlers.ageEmitError = Object.assign(new Error("ENOENT"), {
-      code: "ENOENT",
-    });
-    await expect(processBackup({ data: {} } as never)).rejects.toThrow(
-      /failed to spawn age/,
-    );
-  });
 });

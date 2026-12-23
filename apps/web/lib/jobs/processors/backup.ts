@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { S3Client } from "@aws-sdk/client-s3";
 import { Upload } from "@aws-sdk/lib-storage";
@@ -49,6 +50,30 @@ function waitForExit(
       else reject(new Error(`${name} exited with ${code ?? "?"}`));
     });
   });
+}
+
+/**
+ * The encrypted dump, as an upload body that ends only when pg_dump and age
+ * both exited 0. A failure throws from the body: the stream is destroyed with
+ * that error, the upload aborts (also a single PUT, which is sent only at the
+ * end of the body) and no object is created. Either process is killed when the
+ * body is abandoned.
+ */
+function encryptedDumpBody(
+  dump: ReturnType<typeof spawn>,
+  age: ReturnType<typeof spawn>,
+  exits: Promise<unknown>,
+): Readable {
+  async function* chunks() {
+    try {
+      for await (const chunk of age.stdout!) yield chunk;
+      await exits;
+    } finally {
+      dump.kill();
+      age.kill();
+    }
+  }
+  return Readable.from(chunks(), { objectMode: false });
 }
 
 function timestampSlug(): string {
@@ -144,8 +169,11 @@ export async function processBackup(_job: Job): Promise<{ key: string }> {
   );
   dump.stdout.pipe(age.stdin);
 
-  const dumpDone = waitForExit(dump, "pg_dump");
-  const ageDone = waitForExit(age, "age");
+  const exits = Promise.all([
+    waitForExit(dump, "pg_dump"),
+    waitForExit(age, "age"),
+  ]);
+  exits.catch(() => {}); // reported when the body awaits it
 
   const s3 = new S3Client({
     region,
@@ -159,14 +187,14 @@ export async function processBackup(_job: Job): Promise<{ key: string }> {
     params: {
       Bucket: bucket,
       Key: key,
-      Body: age.stdout,
+      Body: encryptedDumpBody(dump, age, exits),
       ContentType: "application/octet-stream",
     },
   });
 
-  // If ANY of the three legs fails, the whole job fails. Promise.all rejects
-  // on first error and we surface it directly.
-  await Promise.all([dumpDone, ageDone, upload.done()]);
+  // The body only ends after both processes exited 0, so a failed run never
+  // leaves an object that looks like a backup.
+  await upload.done();
 
   log.info("backup uploaded", { bucket, key });
   return { key };
