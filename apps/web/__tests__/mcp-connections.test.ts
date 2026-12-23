@@ -21,7 +21,8 @@ vi.mock("@/lib/db", () => ({
 vi.mock("@/lib/session", () => ({ getSession: getSessionMock }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
-import { createMcpPost, listConnections, revokeConnection } from "@/lib/mcp";
+import { createMcpPost } from "@/lib/capabilities";
+import { listConnections, revokeConnection } from "@/lib/mcp";
 import { disconnectApp } from "@/app/(app)/settings/integrations/connected-apps/actions";
 import { fakeRateLimit } from "./helpers/fake-rate-limit";
 import {

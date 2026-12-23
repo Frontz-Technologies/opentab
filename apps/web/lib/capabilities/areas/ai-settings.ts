@@ -208,10 +208,14 @@ const testConnection = defineCapability({
         rejected ? "base_url_rejected" : "no_api_key",
       );
     }
-    const { apiKey, model, baseUrl } = found.secret;
+    const { apiKey, model, baseUrl, keySource } = found.secret;
     try {
       await generateText({
-        model: createAiProvider(apiKey, model, baseUrl),
+        model: createAiProvider(apiKey, model, baseUrl, {
+          orgId,
+          feature: "connection_test",
+          keySource,
+        }),
         prompt: "Hi",
         maxOutputTokens: 5,
       });

@@ -128,7 +128,13 @@ export async function isStoredBaseUrlRejected(
 
 const NOT_CONFIGURED = { ok: false, reason: "not_configured" } as const;
 
-export type AiSecret = { apiKey: string; model: string; baseUrl?: string };
+export type AiSecret = {
+  apiKey: string;
+  model: string;
+  baseUrl?: string;
+  /** An env key wins over the organisation's: that is the deployment's, and it is budgeted. */
+  keySource: "deployment" | "org";
+};
 
 export type AiSecretResult =
   | { ok: true; secret: AiSecret }
@@ -152,6 +158,7 @@ export async function getAiSettingsSecretResult(
   const envApiKey = getEnvAiApiKey();
   const envModel = getFeatureModel(feature);
 
+  const keySource = envApiKey ? "deployment" : "org";
   let apiKey: string | undefined = envApiKey;
   let dbRow: AiSettingsRow | null | undefined = preloaded;
 
@@ -179,8 +186,8 @@ export async function getAiSettingsSecretResult(
   return {
     ok: true,
     secret: endpoint.baseUrl
-      ? { apiKey, model, baseUrl: endpoint.baseUrl }
-      : { apiKey, model },
+      ? { apiKey, model, baseUrl: endpoint.baseUrl, keySource }
+      : { apiKey, model, keySource },
   };
 }
 

@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { eq } from "drizzle-orm";
 import { orgMemberships, organisations, users } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
@@ -105,7 +106,8 @@ export function buildContext(input: BuildContextInput): ExecutionContext {
   };
 }
 
-async function webFacts(): Promise<BuildContextInput> {
+/** Read once per request: the session and the user's zone. */
+const webFacts = cache(async (): Promise<BuildContextInput> => {
   const facts = await getPrincipalContext();
   const [user] = await sharedDb
     .select({ timezone: users.timezone })
@@ -119,7 +121,7 @@ async function webFacts(): Promise<BuildContextInput> {
     traceId: currentTraceId() ?? null,
     db: sharedDb,
   };
-}
+});
 
 /** Context for the signed-in user. Throws `Unauthorized` with no session. */
 export async function contextForWeb(): Promise<ExecutionContext> {

@@ -8,8 +8,7 @@ import {
   markPackageFailed,
   periodSchema,
 } from "@/lib/accountant-package";
-import { getToolContext } from "@/lib/tool-catalogue";
-import { todayInZone } from "@/lib/reports";
+import { contextForWeb, todayFor } from "@/lib/capabilities";
 import { createLogger } from "@/lib/logging";
 
 const log = createLogger("accountant-actions");
@@ -31,8 +30,8 @@ export async function startBuild(period: string): Promise<StartBuildResult> {
 
   const parsed = periodSchema.safeParse(period);
   if (!parsed.success) return { success: false, error: "invalidPeriod" };
-  const ctx = await getToolContext(session);
-  if (isFuturePeriod(parsed.data, todayInZone(ctx.now(), ctx.org.timeZone))) {
+  const ctx = await contextForWeb();
+  if (isFuturePeriod(parsed.data, todayFor(ctx))) {
     return { success: false, error: "futurePeriod" };
   }
 
