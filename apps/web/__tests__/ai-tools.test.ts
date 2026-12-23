@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { catalogueTools, buildToolContext } from "@/lib/tool-catalogue";
+import { catalogueTools, buildToolContext } from "./helpers/tool-catalogue-db";
 
 const { createDraftInvoiceMock, createDraftExpenseMock } = vi.hoisted(() => ({
   createDraftInvoiceMock: vi.fn(),

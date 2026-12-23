@@ -62,7 +62,10 @@ export function contractViolations(
         bad(`${operation} must have effect "${expected}"`);
     }
     if (c.db === "none" && effect !== "read") {
-      bad('db "none" is for a read only');
+      bad('db "none" is for reads only');
+    }
+    if (c.prepare && c.db === "none") {
+      bad('prepare is not for db "none": it has no transaction already');
     }
     if ((effect === "read") !== (risk === "R0")) {
       bad('effect "read" if and only if risk "R0"');

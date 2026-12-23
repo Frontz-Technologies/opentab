@@ -6,7 +6,6 @@ import { useTranslations } from "next-intl";
 import { UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
-import { isForbidden } from "@/components/forms/is-forbidden";
 import { createContact } from "../../contacts/actions";
 
 interface SaveSupplierBannerProps {
@@ -35,10 +34,10 @@ export function SaveSupplierBanner({
     if (supplierVat) formData.set("vatNumber", supplierVat);
     startTransition(async () => {
       const result = await createContact(formData);
-      if (result.success) {
+      if (result.ok) {
         router.refresh();
         setDismissed(true);
-      } else if (isForbidden(result)) {
+      } else if (result.error.code === "forbidden") {
         toast.error(tCommon("noPermission"));
       }
     });

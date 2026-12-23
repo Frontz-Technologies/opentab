@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { QuickSetup } from "@/components/onboarding/quick-setup";
 import { PinnedWidgets } from "@/components/dashboard/pinned-widgets";
 import { loadPinnedWidgets } from "@/lib/dashboard-widgets";
+import { isFeatureEnabled } from "@/lib/ai";
 import { DashboardClient } from "./dashboard-client";
 import { EmptyKpiCards } from "./empty-kpi-cards";
 import { getDashboardData, hasAnyData } from "./actions";
@@ -88,7 +89,10 @@ async function DashboardWithData({
   return (
     <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
       <div className="lg:col-span-3">
-        <PinnedWidgets widgets={widgets} />
+        <PinnedWidgets
+          widgets={widgets}
+          chatEnabled={isFeatureEnabled("chat")}
+        />
         <DashboardClient
           initialData={data}
           initialInsights={insights}

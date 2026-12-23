@@ -4,6 +4,7 @@ import {
   planMailboxPoll,
   resetMailboxCursor,
   saveMailboxAccount,
+  checkMailboxHost,
   setMailboxAccountEnabled,
   testMailboxConnection,
   isMailboxEnabled,
@@ -60,11 +61,14 @@ const saveMailbox = defineCapability({
   permission: "settings.manage",
   surfaces: ["web"],
   revalidate: () => [...PAGES, "/inbox"],
-  handler: async (ctx, input) => {
+  // The DNS lookup runs before the transaction opens.
+  prepare: (input) => checkMailboxHost(input.host),
+  handler: async (ctx, input, hostCheck) => {
     const outcome = await saveMailboxAccount(
       ctx.principal.orgId,
       input,
       ctx.db,
+      hostCheck,
     );
     if (outcome.kind === "error") throw mailboxFailure(outcome.code);
     return { id: outcome.account.id };
@@ -115,9 +119,9 @@ const disconnectMailbox = defineCapability({
   description: "Deletes the saved password and stops reading. Documents stay.",
   input: z.object({}).strict(),
   output: z.object({ deleted: z.boolean() }),
-  risk: "R2",
+  risk: "R3",
   permission: "settings.manage",
-  surfaces: ["web", "agent"],
+  surfaces: ["web"],
   revalidate: () => [...PAGES, "/inbox"],
   handler: async (ctx) => ({
     deleted: await deleteMailboxAccount(ctx.principal.orgId, ctx.db),
@@ -214,7 +218,7 @@ const setEnabled = defineCapability({
   description: "Pauses or resumes reading; the saved login stays.",
   input: z.object({ enabled: z.boolean() }).strict(),
   output: z.object({ enabled: z.boolean() }),
-  risk: "R1",
+  risk: "R2",
   permission: "settings.manage",
   surfaces: ["web", "agent"],
   revalidate: () => PAGES,

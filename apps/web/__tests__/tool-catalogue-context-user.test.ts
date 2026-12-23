@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { eq } from "drizzle-orm";
 import { organisations, orgMemberships, users } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { getToolContextForUser } from "@/lib/tool-catalogue";
+import { contextForMcp } from "@/lib/capabilities";
 import {
   setupToolDb,
   ORG_A,
@@ -10,11 +10,11 @@ import {
   type TestDb,
 } from "./helpers/tool-catalogue-db";
 
-describe("getToolContextForUser time zone", () => {
+describe("contextForMcp time zone", () => {
   let db: TestDb;
   let teardown: () => Promise<void>;
   const ctx = (userId: string) =>
-    getToolContextForUser(userId, db as unknown as Db);
+    contextForMcp(userId, "client", db as unknown as Db);
 
   beforeAll(async () => {
     ({ db, teardown } = await setupToolDb());
@@ -41,14 +41,14 @@ describe("getToolContextForUser time zone", () => {
   afterAll(() => teardown());
 
   it("uses the country's zone while the saved zone is the UTC default", async () => {
-    expect((await ctx("u-default"))?.timeZone).toBe("Europe/Athens");
+    expect((await ctx("u-default"))?.org.timeZone).toBe("Europe/Athens");
   });
 
   it("keeps a zone the user saved", async () => {
-    expect((await ctx("u-saved"))?.timeZone).toBe("Pacific/Auckland");
+    expect((await ctx("u-saved"))?.org.timeZone).toBe("Pacific/Auckland");
   });
 
   it("stays on UTC when the country has no default zone", async () => {
-    expect((await ctx("u-intl"))?.timeZone).toBe("UTC");
+    expect((await ctx("u-intl"))?.org.timeZone).toBe("UTC");
   });
 });

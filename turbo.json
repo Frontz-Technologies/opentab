@@ -2,6 +2,7 @@
   "$schema": "https://turbo.build/schema.json",
   "globalPassThroughEnv": [
     "DATABASE_URL",
+    "SYSTEM_DATABASE_URL",
     "APP_URL",
     "BETTER_AUTH_SECRET",
     "TRUSTED_PROXIES",
@@ -31,7 +32,7 @@
     "NEXT_PUBLIC_DEMO_SAMPLE_DATA_ENABLED",
     "LOG_FORWARD_LEVEL",
     "NEXT_PUBLIC_APP_URL",
-    "NEXT_PUBLIC_FEATURE_AI_CHAT",
+    "FEATURE_AI_CHAT",
     "FEATURE_MCP",
     "MCP_ALLOWED_CLIENT_HOSTS",
     "PUBLIC_REGISTRATION",

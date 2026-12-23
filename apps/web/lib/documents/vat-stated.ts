@@ -1,7 +1,7 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { AnyColumn } from "drizzle-orm";
 import { INBOUND_DOCUMENT_SOURCE, inboundDocuments } from "@opentab/db/schema";
-import type { db } from "@/lib/db";
+import type { QueryBuilder } from "drizzle-orm/pg-core";
 
 /**
  * myDATA records that state zero booked VAT: the expense's VAT comes from the
@@ -9,7 +9,7 @@ import type { db } from "@/lib/db";
  * expenseId is the expense id or a column of the outer query.
  */
 export function vatStatedBySource(
-  executor: Pick<typeof db, "select">,
+  executor: Pick<QueryBuilder, "select">,
   orgId: string,
   expenseId: string | AnyColumn,
 ) {

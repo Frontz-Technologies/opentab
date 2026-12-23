@@ -22,17 +22,13 @@ import {
   ORG_B,
   type TestDb,
 } from "./helpers/tool-catalogue-db";
+import { setSharedDb } from "./helpers/shared-db-mock";
 
 // `getVatReport` (the VAT page action) and `listExceptions` read the global
 // db and the session; both are pointed at the same PGlite database.
-const { dbHolder } = vi.hoisted(() => ({
-  dbHolder: { current: null as unknown },
-}));
-vi.mock("@/lib/db", () => ({
-  get db() {
-    return dbHolder.current;
-  },
-}));
+vi.mock("@/lib/db", async () =>
+  (await import("./helpers/shared-db-mock")).sharedDbModule(),
+);
 vi.mock("@/lib/session", () => ({
   getSession: async () => ({
     user: { id: "u1", name: "U", email: "u@example.test", locale: "en" },
@@ -42,7 +38,7 @@ vi.mock("@/lib/session", () => ({
 }));
 
 import { getVatReport } from "@/app/(app)/reports/actions";
-import { runCatalogueTool } from "@/lib/tool-catalogue";
+import { runCatalogueTool } from "./helpers/tool-catalogue-db";
 
 // Today is 2026-07-15. Organisation A (Greece) files quarterly, so the
 // current period is Q3 (open) and the previous one is Q2 2026.
@@ -146,7 +142,7 @@ describe("get_vat_position", () => {
 
   beforeAll(async () => {
     ({ db, teardown } = await setupToolDb());
-    dbHolder.current = db;
+    setSharedDb(db);
     await setOrg(ORG_A, {
       countryCode: "GR",
       vatRegistered: true,
@@ -466,7 +462,8 @@ describe("get_vat_position", () => {
   });
 
   it("a country without a VAT report gets unsupported_country and no amounts", async () => {
-    const ctx = { ...ctxFor(db, ORG_A), countryCode: "DE" };
+    const base = ctxFor(db, ORG_A);
+    const ctx = { ...base, org: { ...base.org, countryCode: "DE" } };
     const out = (await runCatalogueTool("get_vat_position", ctx, {})) as any;
     expect(out).toMatchObject({
       status: "unsupported_country",

@@ -32,6 +32,7 @@
       "unavailable": "No está disponible en este momento.",
       "externalFailed": "Un servicio externo no respondió. Inténtelo de nuevo en breve.",
       "generic": "Algo ha ido mal. Inténtelo de nuevo.",
+      "contactNameRequired": "Introduzca un nombre de empresa, un nombre de pila o un apellido.",
       "numberInvalid": "Introduzca un número.",
       "numberNotWhole": "Introduzca un número entero.",
       "numberOutOfRange": "Introduzca un número dentro del rango permitido.",
@@ -128,7 +129,8 @@
         "get_sync_status": "Estado de sincronización de conexiones",
         "search_documents": "Buscar documentos",
         "get_tax_set_aside": "Estimación de impuestos a reservar",
-        "get_accountant_checklist": "Lista de control del contable"
+        "get_accountant_checklist": "Lista de control del contable",
+        "get_user_preferences": "Tus preferencias"
       },
       "card": {
         "unnamedClient": "Cliente sin nombre",
@@ -1078,6 +1080,7 @@
     "transportTooLarge": "La respuesta de la autoridad tributaria era demasiado grande para leerla.",
     "transportRedirect": "La dirección de la autoridad tributaria respondió con una redirección, que no se sigue.",
     "transportSetup": "La dirección de la autoridad tributaria no está bien configurada. Revise los ajustes del servidor.",
+    "vatExemptionRequired": "Este documento tiene una línea con IVA del 0% sin motivo de exención, por lo que no se envió nada a la autoridad fiscal. El envío de líneas al 0% aún no está admitido.",
     "directSubmissionOff": "El envío directo a la administración tributaria está desactivado en esta instalación.",
     "sendCheckFailed": "No se pudo comprobar con la administración tributaria si esta factura ya se envió, así que no se envió nada. Inténtalo de nuevo más tarde.",
     "sendInProgress": "Esta factura aún se está enviando. Espera un momento y revisa su estado.",

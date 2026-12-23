@@ -10,6 +10,7 @@ const KEYS: Partial<Record<CapabilityErrorDto["code"], string>> = {
 
 /** Issue messages that are codes, not text: the form shows the translation. */
 const ISSUE_KEYS: Record<string, string> = {
+  contact_name_required: "capabilityErrors.contactNameRequired",
   number_invalid: "capabilityErrors.numberInvalid",
   number_not_whole: "capabilityErrors.numberNotWhole",
   number_out_of_range: "capabilityErrors.numberOutOfRange",

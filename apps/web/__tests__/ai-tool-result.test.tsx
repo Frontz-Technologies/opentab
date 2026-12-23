@@ -36,7 +36,7 @@ describe("AiToolResult", () => {
   afterEach(cleanup);
 
   // The catalogue is a large cold import: load it before the 5 s test clock.
-  beforeAll(() => import("@/lib/tool-catalogue"), 60_000);
+  beforeAll(() => import("@/lib/capabilities"), 60_000);
 
   it("does not call a lost result failed", () => {
     show(UNKNOWN_OUTCOME_TEXT);
@@ -102,11 +102,13 @@ describe("AiToolResult", () => {
   });
 
   it("has a name in every language for every catalogue and write tool", async () => {
-    const { catalogueTools } = await import("@/lib/tool-catalogue");
+    const { registry } = await import("@/lib/capabilities");
     const keys = [
       "createDraftExpense",
       "createDraftInvoice",
-      ...catalogueTools.map((t) => t.name),
+      ...registry.capabilities
+        .filter((c) => c.effect === "read" && c.surfaces.includes("agent"))
+        .map((c) => c.name),
     ].sort();
     for (const messages of [en, el, es]) {
       expect(Object.keys(messages.ai.tool.names).sort()).toEqual(keys);
