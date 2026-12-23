@@ -49,24 +49,16 @@ const PENDING_DOCUMENT_KIND = [
 /** Other areas, each PR of the capability layer takes some out. */
 const NOT_YET_MOVED = [
   "app/(app)/accountant/actions.ts",
-  "app/(app)/contacts/actions.ts",
   "app/(app)/accountant/share-actions.ts",
   "app/(app)/dashboard/actions.ts",
-  "app/(app)/expenses/categories/actions.ts",
   "app/(app)/reports/actions.ts",
-  "app/(app)/settings/account/actions.ts",
-  "app/(app)/settings/appearance/actions.ts",
-  "app/(app)/settings/general/actions.ts",
   "app/(app)/settings/integrations/[slug]/actions.ts",
   "app/(app)/settings/integrations/connected-apps/actions.ts",
   "app/(app)/settings/integrations/mailbox/actions.ts",
   "app/(app)/settings/integrations/mailbox/control-actions.ts",
   "app/(app)/settings/integrations/mydata/actions.ts",
-  "app/(app)/settings/numbering/actions.ts",
-  "app/(app)/settings/organisation/actions.ts",
   "lib/actions/ai-settings.ts",
   "lib/actions/ai-threads.ts",
-  "lib/actions/user-preferences.ts",
   // A write route reaches the database like an action does.
   ...WRITE_ROUTES.map((r) => r.file),
 ];
@@ -128,9 +120,12 @@ beforeEach(() => {
 });
 
 describe("capability coverage", () => {
-  it("moved at least the product file", () => {
+  it("moved at least the contact and product files", () => {
     expect(moved).toEqual(
-      expect.arrayContaining(["app/(app)/products/actions.ts"]),
+      expect.arrayContaining([
+        "app/(app)/contacts/actions.ts",
+        "app/(app)/products/actions.ts",
+      ]),
     );
   });
 

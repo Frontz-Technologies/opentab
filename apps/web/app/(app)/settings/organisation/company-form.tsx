@@ -3,7 +3,6 @@
 import { useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { isForbidden } from "@/components/forms/is-forbidden";
 import { ImageIcon } from "lucide-react";
 import {
   Select,
@@ -139,10 +138,12 @@ export function CompanyForm({ initialData, efkaOptions }: CompanyFormProps) {
     startTransition(async () => {
       try {
         const result = await updateCompanySettings(formData);
-        if (result.success) toast.success(t("saved"));
+        if (result.ok) toast.success(t("saved"));
         else
           toast.error(
-            isForbidden(result) ? tCommon("noPermission") : t("saveFailed"),
+            result.error.code === "forbidden"
+              ? tCommon("noPermission")
+              : t("saveFailed"),
           );
       } catch {
         toast.error(t("saveFailed"));

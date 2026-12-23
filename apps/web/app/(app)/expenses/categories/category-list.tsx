@@ -8,8 +8,8 @@ import type { ExpenseCategory, ExpenseGroup } from "@opentab/db/schema";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
-import { isForbidden } from "@/components/forms/is-forbidden";
-import { toggleCategory, deleteCategory } from "./actions";
+import { capabilityErrorMessage } from "@/components/forms/capability-error";
+import { setCategoryActive, deleteCategory } from "./actions";
 
 interface CategoryListProps {
   groups: ExpenseGroup[];
@@ -22,10 +22,11 @@ export function CategoryList({ groups, categories }: CategoryListProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
-  function handleToggle(id: string) {
+  function handleToggle(id: string, active: boolean) {
     startTransition(async () => {
-      const result = await toggleCategory(id);
-      if (isForbidden(result)) toast.error(tCommon("noPermission"));
+      const result = await setCategoryActive(id, active);
+      if (!result.ok)
+        toast.error(capabilityErrorMessage(result.error, tCommon));
       router.refresh();
     });
   }
@@ -34,7 +35,8 @@ export function CategoryList({ groups, categories }: CategoryListProps) {
     if (!confirm(t("deleteCategoryConfirm"))) return;
     startTransition(async () => {
       const result = await deleteCategory(id);
-      if (isForbidden(result)) toast.error(tCommon("noPermission"));
+      if (!result.ok)
+        toast.error(capabilityErrorMessage(result.error, tCommon));
       router.refresh();
     });
   }
@@ -84,7 +86,7 @@ export function CategoryList({ groups, categories }: CategoryListProps) {
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={() => handleToggle(cat.id)}
+                      onClick={() => handleToggle(cat.id, !cat.active)}
                       disabled={isPending}
                     >
                       {cat.active ? t("disable") : t("enable")}

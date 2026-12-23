@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { isForbidden } from "@/components/forms/is-forbidden";
+import { capabilityErrorMessage } from "@/components/forms/capability-error";
 import { Contrast, Moon, Sun } from "lucide-react";
 import { SettingsSection } from "@/components/settings/settings-section";
 import { resolveTheme, type ThemePreference } from "@/lib/theme";
@@ -122,8 +122,8 @@ export function AppearanceForm({ initialData }: AppearanceFormProps) {
     const formData = new FormData(e.currentTarget);
     startTransition(async () => {
       const result = await updateAppearanceSettings(formData);
-      if (isForbidden(result)) {
-        toast.error(tCommon("noPermission"));
+      if (!result.ok) {
+        toast.error(capabilityErrorMessage(result.error, tCommon));
         return;
       }
       // Flip the class on <html> optimistically to switch themes without a
