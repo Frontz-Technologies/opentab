@@ -97,6 +97,25 @@ describe("registry contract", () => {
     expect(check(cap(read))).toEqual([]);
   });
 
+  it("flags a secret-named input without secretInput, nested too", () => {
+    const v = check(cap({ input: z.object({ password: z.string() }) }));
+    expect(v).toEqual([expect.stringContaining("secretInput")]);
+    const nested = z.object({ auth: z.object({ apiKey: z.string() }) });
+    expect(check(cap({ input: nested }))).toEqual([
+      expect.stringContaining("secretInput"),
+    ]);
+  });
+
+  it("accepts secretInput on web only", () => {
+    const input = z.object({ password: z.string() });
+    expect(check(cap({ input, secretInput: true, surfaces: ["web"] }))).toEqual(
+      [],
+    );
+    expect(
+      check(cap({ input, secretInput: true, surfaces: ["web", "agent"] })),
+    ).toEqual([expect.stringContaining("web only")]);
+  });
+
   it("flags R3 offered to the agent or mcp", () => {
     expect(check(cap({ risk: "R3", surfaces: ["web", "mcp"] }))).toEqual([
       expect.stringContaining("R3"),

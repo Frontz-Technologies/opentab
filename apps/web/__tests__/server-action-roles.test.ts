@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { getTableName } from "drizzle-orm";
 import { isForbidden } from "@/components/forms/is-forbidden";
 import { PERMISSIONS, type Permission, type Role } from "@/lib/permissions";
 import {
@@ -12,7 +13,20 @@ const state = vi.hoisted(() => ({
   role: "owner" as string,
   touched: [] as string[],
   enqueued: [] as string[],
+  writes: [] as string[],
 }));
+
+// The context db: a transaction that records which table a write goes to.
+const recordingDb = {
+  transaction: async (fn: (tx: unknown) => Promise<unknown>) =>
+    fn({
+      execute: async () => [],
+      insert: (table: object) => ({
+        values: async () =>
+          void state.writes.push(getTableName(table as never)),
+      }),
+    }),
+};
 
 vi.mock("@/lib/session", () => ({
   getSession: async () => ({
@@ -47,7 +61,7 @@ vi.mock("@/lib/capabilities/core/context", async (importOriginal) => {
         countryCode: "GR",
         baseCurrency: "EUR",
         locale: "en",
-        db: {} as never,
+        db: recordingDb as never,
       }),
   };
 });
@@ -112,6 +126,7 @@ function isRefusal(value: unknown): boolean {
 beforeEach(() => {
   state.touched.length = 0;
   state.enqueued.length = 0;
+  state.writes.length = 0;
   state.role = "owner";
 });
 
@@ -145,7 +160,7 @@ describe("server action permission table", () => {
   });
 });
 
-describe("a role without the permission is refused before anything is written", () => {
+describe("a role without the permission is refused before anything is written, bar the audit row", () => {
   const cases = Object.entries(ACTIONS).flatMap(([key, entry]) => {
     const { permission, kind } = resolveEntry(entry);
     return kind === "write"
@@ -172,6 +187,11 @@ describe("a role without the permission is refused before anything is written", 
       expect(isRefusal(await fn(...args))).toBe(true);
       expect(state.touched).toEqual([]);
       expect(state.enqueued).toEqual([]);
+      // A refused command writes its audit row and nothing else.
+      expect(state.writes.filter((t) => t !== "audit_event")).toEqual([]);
+      expect(state.writes).toEqual(
+        "capability" in ACTIONS[key]! ? ["audit_event"] : [],
+      );
     },
     60_000,
   );
