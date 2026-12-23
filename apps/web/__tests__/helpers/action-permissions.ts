@@ -298,12 +298,10 @@ export const ACTIONS: Record<string, ActionEntry> = {
     kind: "read",
   },
   "app/(app)/settings/account/actions.ts#updateProfile": {
-    permission: "self.manage",
-    kind: "write",
+    capability: "update_profile",
   },
   "app/(app)/settings/account/actions.ts#resetDemoAction": {
-    permission: "account.manage",
-    kind: "write",
+    capability: "reset_demo_organisation",
   },
   "app/(app)/settings/appearance/actions.ts#updateAppearanceSettings": {
     capability: "update_user_preferences",
@@ -387,12 +385,7 @@ export const ACTIONS: Record<string, ActionEntry> = {
     capability: "update_invoice_numbering",
   },
   "app/(app)/settings/organisation/actions.ts#updateCompanySettings": {
-    permission: "settings.manage",
-    kind: "write",
-  },
-  "app/(app)/settings/organisation/actions.ts#updateOrgTaxSettings": {
-    permission: "settings.manage",
-    kind: "write",
+    capability: "update_organisation_settings",
   },
   "app/(auth)/login/actions.ts#getDemoCredentialsAction": {
     permission: "public",

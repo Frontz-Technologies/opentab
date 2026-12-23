@@ -187,6 +187,8 @@ describe("expense attachment storage keys", () => {
       vi.stubEnv("S3_ENDPOINT", "");
     });
 
+    // The first test loads the whole actions module graph (about 2.5 s alone,
+    // more on a loaded machine); the actual upload and create take under 100 ms.
     it("uploads a receipt, creates the expense, opens the file and cleans up", async () => {
       const { actions, GET } = await loadModules();
 
@@ -223,7 +225,7 @@ describe("expense attachment storage keys", () => {
       });
       expect(res.status).toBe(200);
       expect(await res.text()).toBe("%PDF-1.4 receipt-bytes");
-    });
+    }, 20_000);
 
     it("cleans up a temp file of the caller's org", async () => {
       const { actions } = await loadModules();

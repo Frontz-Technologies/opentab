@@ -157,6 +157,22 @@ test.describe("Settings", () => {
     }
   });
 
+  test("account settings - edit name and save", async () => {
+    await goReady(page, "/settings/account");
+    await page.locator('form input[name="name"]').fill("Renamed Owner");
+    await page
+      .getByRole("button", { name: "Save changes", exact: true })
+      .first()
+      .click();
+    await expect(page.getByText("Profile updated")).toBeVisible({
+      timeout: 10000,
+    });
+    await reloadHydrated(page);
+    await expect(page.locator('form input[name="name"]')).toHaveValue(
+      "Renamed Owner",
+    );
+  });
+
   test("general settings - switch a notification and save", async () => {
     // Flip, save and check after a reload; flip back so the spec can repeat.
     async function flipAndSave() {

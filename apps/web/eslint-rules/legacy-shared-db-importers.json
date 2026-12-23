@@ -39,7 +39,6 @@
   "app/(app)/settings/integrations/mydata/sync-actions.ts",
   "app/(app)/settings/integrations/page.tsx",
   "app/(app)/settings/numbering/page.tsx",
-  "app/(app)/settings/organisation/actions.ts",
   "app/(app)/settings/organisation/page.tsx",
   "app/(auth)/consent/page.tsx",
   "app/api/credit-notes/[id]/activity.csv/route.ts",
