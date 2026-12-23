@@ -19,8 +19,8 @@ vi.mock("@/lib/db", () => ({
 }));
 // The zone rule itself (saved zone, else the country default) is the tool
 // context's; this test checks that the page takes its zone from there.
-vi.mock("@/lib/capabilities", () => ({
-  contextForWeb: async () => ({ org: { timeZone: zone.value } }),
+vi.mock("@/lib/tool-catalogue", () => ({
+  getToolContext: async () => ({ org: { timeZone: zone.value } }),
 }));
 
 import { getUserFormatPrefs } from "@/app/(app)/accountant/user-format-prefs";

@@ -18,8 +18,8 @@ The ten read-only assistant tools are `insight` queries: one object out, the fig
 
 - Figures come from `@/lib/reports` (and `lib/reports/basis.ts`). Never write a second query for a number a report page already shows: the two would drift.
 - Read only through `ctx.db`. A helper that reads documents or reports takes the db as an argument; the shared `@/lib/db` throws inside a query.
-- Limits go in `meta.caveats` as a code in `CAVEAT_TEXT` (`meta.ts`). The list holds at most `MAX_CAVEATS`, and `get-tax-set-aside.ts` is already at it. Count before you add a code.
-- Sync status (`connector-status.ts`): a `mydata:` row counts only when `enabledIntegrations` lists myDATA for the org.
+- Limits go in `meta.caveats` as a code in `CAVEAT_TEXT` (`areas/insights/meta.ts`). The list holds at most `MAX_CAVEATS`, and `areas/insights/get-tax-set-aside.ts` is already at it. Count before you add a code.
+- Sync status (`areas/insights/connector-status.ts`): a `mydata:` row counts only when `enabledIntegrations` lists myDATA for the org.
 - "Today" comes from `todayFor(ctx)`, which feeds `resolvePeriod` (`lib/reports/period.ts`). A UTC "today" is wrong near midnight.
 - Names from third-party documents go through `sanitizeUntrusted` (`@/lib/security`), because a model reads them.
 - Tax figures: change the country provider tables, not the tool (`apps/web/lib/country/providers/AGENTS.md`).
