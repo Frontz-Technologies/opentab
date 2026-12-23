@@ -3,6 +3,7 @@ import { defineRegistry } from "./core/registry";
 import { accountArea } from "./areas/account";
 import { expenseCategoryArea } from "./areas/expense-category";
 import { aiSettingsArea } from "./areas/ai-settings";
+import { aiThreadArea } from "./areas/ai-thread";
 import { connectedAppArea } from "./areas/connected-app";
 import { invoiceNumberingArea } from "./areas/invoice-numbering";
 import { mailboxArea } from "./areas/mailbox";
@@ -21,6 +22,7 @@ const areas = [
   mailboxArea,
   connectedAppArea,
   aiSettingsArea,
+  aiThreadArea,
 ] as const;
 
 export const registry = defineRegistry(

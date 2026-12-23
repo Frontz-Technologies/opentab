@@ -419,10 +419,21 @@ describe("ai threads store", () => {
       await createThread(orgA, alice.user, ID.a1, "private");
     });
 
-    it("answer nothing without a session", async () => {
+    const listed = async () => {
+      const r = await listAiThreads();
+      return r.ok ? r.data.threads.map((t) => t.id) : null;
+    };
+    const code = async (
+      r: Promise<{ ok: boolean; error?: { code: string } }>,
+    ) => {
+      const x = await r;
+      return x.ok ? "ok" : x.error?.code;
+    };
+
+    it("refuse every call without a session", async () => {
       getSessionMock.mockResolvedValue(null);
-      expect(await listAiThreads()).toEqual([]);
-      expect(await loadAiThread({ id: ID.a1 })).toBeNull();
+      await expect(listAiThreads()).rejects.toThrow("Unauthorized");
+      await expect(loadAiThread({ id: ID.a1 })).rejects.toThrow("Unauthorized");
       await expect(deleteAiThread({ id: ID.a1 })).rejects.toThrow(
         "Unauthorized",
       );
@@ -430,36 +441,36 @@ describe("ai threads store", () => {
 
     it("let the owner list, load and delete", async () => {
       getSessionMock.mockResolvedValue(session(alice));
-      expect((await listAiThreads()).map((t) => t.id)).toEqual([ID.a1]);
-      expect((await loadAiThread({ id: ID.a1 }))?.title).toBe("private");
-      expect(await deleteAiThread({ id: ID.a1 })).toEqual({ ok: true });
-      expect(await listAiThreads()).toEqual([]);
+      expect(await listed()).toEqual([ID.a1]);
+      const loaded = await loadAiThread({ id: ID.a1 });
+      expect(loaded.ok && loaded.data.title).toBe("private");
+      expect(await code(deleteAiThread({ id: ID.a1 }))).toBe("ok");
+      expect(await listed()).toEqual([]);
     });
 
     it.each([
       ["same org, other user", () => session(mate)],
       ["other org", () => session(mallory)],
-    ])("%s cannot load or delete by id", async (_n, make) => {
+    ])("%s cannot list, load or delete by id", async (_n, make) => {
       getSessionMock.mockResolvedValue(make());
-      expect(await listAiThreads()).toEqual([]);
-      expect(await loadAiThread({ id: ID.a1 })).toBeNull();
-      expect(await deleteAiThread({ id: ID.a1 })).toEqual({ ok: false });
+      expect(await listed()).toEqual([]);
+      expect(await code(loadAiThread({ id: ID.a1 }))).toBe("not_found");
+      expect(await code(deleteAiThread({ id: ID.a1 }))).toBe("not_found");
       expect(await loadThread(orgA, alice.user, ID.a1)).not.toBeNull();
     });
 
-    it("treat unknown, non-UUID and malformed ids alike", async () => {
+    it("refuse unknown, non-UUID and malformed ids, and unknown fields", async () => {
       getSessionMock.mockResolvedValue(session(alice));
       for (const input of [
-        { id: ID.missing },
         { id: "not-a-uuid" },
         { id: ID.a1, extra: 1 },
         null,
         "x",
-        undefined,
       ]) {
-        expect(await loadAiThread(input)).toBeNull();
-        expect(await deleteAiThread(input)).toEqual({ ok: false });
+        expect(await code(loadAiThread(input))).toBe("invalid_input");
+        expect(await code(deleteAiThread(input))).toBe("invalid_input");
       }
+      expect(await code(loadAiThread({ id: ID.missing }))).toBe("not_found");
       expect(await loadThread(orgA, alice.user, ID.a1)).not.toBeNull();
     });
   });
