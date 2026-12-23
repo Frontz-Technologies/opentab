@@ -131,8 +131,7 @@
         "get_sync_status": "Estado de sincronización de conexiones",
         "search_documents": "Buscar documentos",
         "get_tax_set_aside": "Estimación de impuestos a reservar",
-        "get_accountant_checklist": "Lista de control del contable",
-        "get_user_preferences": "Tus preferencias"
+        "get_accountant_checklist": "Lista de control del contable"
       },
       "card": {
         "unnamedClient": "Cliente sin nombre",

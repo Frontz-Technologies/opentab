@@ -131,8 +131,7 @@
         "get_sync_status": "Connector sync status",
         "search_documents": "Search documents",
         "get_tax_set_aside": "Tax set-aside estimate",
-        "get_accountant_checklist": "Accountant checklist",
-        "get_user_preferences": "Your preferences"
+        "get_accountant_checklist": "Accountant checklist"
       },
       "card": {
         "unnamedClient": "Unnamed client",
