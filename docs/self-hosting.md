@@ -102,8 +102,14 @@ membership does not pass it on. The `opentab_system` role has narrow grants on
 purpose. Run as a superuser, from the Docker host:
 
 ```sh
-docker compose exec db psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c \
-  "CREATE ROLE opentab_worker LOGIN PASSWORD '<password>' NOSUPERUSER BYPASSRLS IN ROLE opentab_system"
+docker compose exec db sh -ec 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+```
+
+At the `psql` prompt, paste this statement with your own password (it stays out
+of the shell history), then type `\q`:
+
+```sql
+CREATE ROLE opentab_worker LOGIN PASSWORD '<password>' NOSUPERUSER BYPASSRLS IN ROLE opentab_system;
 ```
 
 Set `SYSTEM_DATABASE_URL=postgres://opentab_worker:<password>@db:5432/<POSTGRES_DB>`
