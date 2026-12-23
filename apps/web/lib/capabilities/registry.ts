@@ -1,7 +1,9 @@
 import type { Capability } from "./core/define";
 import { defineRegistry } from "./core/registry";
+import { accountArea } from "./areas/account";
 import { expenseCategoryArea } from "./areas/expense-category";
 import { invoiceNumberingArea } from "./areas/invoice-numbering";
+import { organisationArea } from "./areas/organisation";
 import { productArea } from "./areas/product";
 import { userPreferencesArea } from "./areas/user-preferences";
 
@@ -11,6 +13,8 @@ const areas = [
   expenseCategoryArea,
   invoiceNumberingArea,
   userPreferencesArea,
+  accountArea,
+  organisationArea,
 ] as const;
 
 export const registry = defineRegistry(
