@@ -17,10 +17,12 @@ export function grantAccess(
   warn: (message: string) => void = (m) => {
     throw new Error(`unexpected access warning: ${m}`);
   },
+  backupLogin?: string | null,
 ): Promise<void> {
   return db.transaction((tx) =>
     applyAccess(async (text) => (await tx.execute(sql.raw(text))).rows, {
       warn,
+      backupLogin,
     }),
   );
 }
@@ -59,7 +61,7 @@ export async function createTestDb(): Promise<{
   };
 }
 
-export type TestRole = "opentab_app" | "opentab_system";
+export type TestRole = "opentab_app" | "opentab_system" | "opentab_backup";
 
 // Tests connect as the superuser, which skips row-level security. Switch to a
 // runtime role to see what that role sees; one statement per call.

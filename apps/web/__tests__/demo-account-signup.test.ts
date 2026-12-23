@@ -42,6 +42,7 @@ vi.mock("../lib/demo/populate", () => ({
 }));
 
 import { DEMO_USER } from "@/lib/demo/data-pool";
+import { populateOrgDemo } from "@/lib/demo/populate";
 
 const NOW = new Date("2026-12-01T10:00:00Z");
 
@@ -50,6 +51,8 @@ let db: Db;
 let auth: typeof import("@/lib/auth-server").auth;
 let ensureDemoAccount: typeof import("@/lib/demo/ensure").ensureDemoAccount;
 let closeDemoAccount: typeof import("@/lib/demo").closeDemoAccount;
+let checkDemoAddress: typeof import("@/lib/demo").checkDemoAddress;
+let DEMO_ADDRESS_TAKEN: string;
 
 const count = async (table: typeof users | typeof organisations) =>
   (await db.select().from(table)).length;
@@ -71,8 +74,9 @@ beforeAll(async () => {
   vi.stubEnv("BETTER_AUTH_SECRET", "test-secret-at-least-32-characters-long");
   vi.stubEnv("NEXT_PUBLIC_APP_URL", "http://localhost:3000");
   ({ auth } = await import("@/lib/auth-server"));
-  ({ ensureDemoAccount } = await import("@/lib/demo/ensure"));
-  ({ closeDemoAccount } = await import("@/lib/demo"));
+  ({ ensureDemoAccount, DEMO_ADDRESS_TAKEN } =
+    await import("@/lib/demo/ensure"));
+  ({ closeDemoAccount, checkDemoAddress } = await import("@/lib/demo"));
 });
 
 afterAll(async () => {
@@ -116,7 +120,7 @@ describe("the demo account marker", () => {
   });
 
   it("is set on the demo user, and ensure sets the known password again", async () => {
-    // Somebody got there first with a password of their own.
+    // The demo address already has an account with a different password.
     await signUp(DEMO_USER.email, "someone-elses-password");
     await ensureDemoAccount();
     expect((await demoRow())!.isDemo).toBe(true);
@@ -212,5 +216,83 @@ describe("closing the demo account at start", () => {
       (await db.select().from(oauthAccessToken)).map((r) => r.userId),
     ).toEqual([real!.id]);
     expect(await db.select().from(orgMemberships)).not.toHaveLength(0);
+  });
+});
+
+describe("an account that already holds the demo address", () => {
+  const credentialHash = async (password: string) =>
+    (await auth.$context).password.hash(password);
+
+  /** An account at the demo address that was not made by the demo (no mark). */
+  async function plantAccount(password: string) {
+    await db.delete(users).where(eq(users.email, DEMO_USER.email));
+    await db.insert(users).values({
+      id: "planted",
+      email: DEMO_USER.email,
+      name: "Planted",
+    });
+    await db.insert(account).values({
+      id: "planted-account",
+      userId: "planted",
+      accountId: "planted",
+      providerId: "credential",
+      password: await credentialHash(password),
+    });
+  }
+  const planted = async () =>
+    (await db.select().from(users).where(eq(users.id, "planted")))[0]!;
+  const plantedHash = async () =>
+    (await db.select().from(account).where(eq(account.userId, "planted")))[0]!
+      .password;
+
+  beforeEach(() => {
+    vi.stubEnv("DEMO_SAMPLE_DATA_ENABLED", "true");
+  });
+
+  it("a leftover demo account (public password) is marked", async () => {
+    await plantAccount(DEMO_USER.password);
+    expect(await checkDemoAddress(await auth.$context)).toBe("demo");
+    expect((await planted()).isDemo).toBe(true);
+  });
+
+  it("a leftover demo account is closed with the demo off", async () => {
+    await plantAccount(DEMO_USER.password);
+    vi.stubEnv("DEMO_SAMPLE_DATA_ENABLED", "false");
+    await closeDemoAccount(await auth.$context);
+    expect((await planted()).isDemo).toBe(true);
+    await expect(
+      auth.api.signInEmail({
+        body: { email: DEMO_USER.email, password: DEMO_USER.password },
+      }),
+    ).rejects.toThrow();
+  });
+
+  it("a real person is left alone, and the demo refuses to start", async () => {
+    await plantAccount("a-real-persons-password");
+    const before = await plantedHash();
+    expect(await checkDemoAddress(await auth.$context)).toBe("taken");
+    await expect(ensureDemoAccount()).rejects.toThrow(DEMO_ADDRESS_TAKEN);
+    vi.stubEnv("DEMO_SAMPLE_DATA_ENABLED", "false");
+    await closeDemoAccount(await auth.$context);
+    expect((await planted()).isDemo).toBe(false);
+    expect(await plantedHash()).toBe(before);
+  });
+
+  it("a failed filling leaves a marked organisation, and the next try repairs it", async () => {
+    await db.delete(users).where(eq(users.email, DEMO_USER.email));
+    vi.mocked(populateOrgDemo).mockRejectedValueOnce(new Error("boom"));
+    await expect(ensureDemoAccount()).rejects.toThrow("boom");
+    const [org] = await db
+      .select({ isDemo: organisations.isDemo })
+      .from(organisations)
+      .innerJoin(orgMemberships, eq(orgMemberships.orgId, organisations.id))
+      .innerJoin(users, eq(users.id, orgMemberships.userId))
+      .where(eq(users.email, DEMO_USER.email));
+    expect(org!.isDemo).toBe(true);
+    expect((await demoRow())!.isDemo).toBe(true);
+
+    vi.mocked(populateOrgDemo).mockClear();
+    await expect(ensureDemoAccount()).resolves.toBeTruthy();
+    expect(populateOrgDemo).toHaveBeenCalledTimes(1);
   });
 });

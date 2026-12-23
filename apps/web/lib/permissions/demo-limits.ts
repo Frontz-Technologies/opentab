@@ -22,6 +22,9 @@ export const DEMO_LIMITS = {
       "check_model_capabilities",
       "save_mailbox",
       "test_mailbox_connection",
+      // Visitors share one user: nobody lists or opens earlier chats.
+      "list_ai_threads",
+      "get_ai_thread",
     ],
     allowed: [
       "get_revenue_summary",
@@ -55,11 +58,13 @@ export const DEMO_LIMITS = {
       "set_mailbox_enabled",
       "disconnect_connected_app",
       "delete_ai_api_key",
+      "delete_ai_thread",
     ],
   },
   /** Server actions that are not capabilities yet. */
   actions: {
     refused: [
+      "create_share_link",
       "email_share_link",
       "save_integration_credentials",
       "save_mydata_credentials",

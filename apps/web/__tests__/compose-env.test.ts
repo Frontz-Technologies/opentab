@@ -121,3 +121,11 @@ describe("worker environment", () => {
     expect(pkg.scripts.worker).toContain("--conditions=react-server");
   });
 });
+
+describe("db-sync judges the login that backups use", () => {
+  it("gets both logins, so that its warning follows the real setup", () => {
+    const sync = service("docker-compose.yml", "db-sync");
+    expect(sync).toMatch(/^ {6}SYSTEM_DATABASE_URL:/m);
+    expect(sync).toMatch(/^ {6}BACKUP_DATABASE_URL:/m);
+  });
+});

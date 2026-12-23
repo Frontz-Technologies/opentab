@@ -1,10 +1,48 @@
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import * as schema from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
+import { DEMO_ORG } from "./data-pool";
 import { populateOrgDemo, clearOrgData } from "./populate";
 
 export function isDemoModeEnabled(): boolean {
   return process.env.DEMO_SAMPLE_DATA_ENABLED === "true";
+}
+
+/** The company profile and the members' language and theme, as the demo starts. */
+async function restoreDemoSettings(tx: Db, orgId: string): Promise<void> {
+  await tx
+    .update(schema.organisations)
+    .set({
+      name: DEMO_ORG.name,
+      taxId: DEMO_ORG.taxId,
+      taxAuthority: DEMO_ORG.taxAuthority,
+      countryCode: DEMO_ORG.countryCode,
+      defaultCurrency: DEMO_ORG.defaultCurrency,
+      addressLine1: DEMO_ORG.addressLine1,
+      addressLine2: null,
+      city: DEMO_ORG.city,
+      postalCode: DEMO_ORG.postalCode,
+      region: DEMO_ORG.region,
+      phone: DEMO_ORG.phone,
+      email: null,
+      logoUrl: null,
+      fiscalYearStart: 1,
+      vatRegistered: null,
+      taxSettings: null,
+      setupCompletedSteps: [],
+    })
+    .where(eq(schema.organisations.id, orgId));
+  await tx
+    .delete(schema.userPreferences)
+    .where(
+      inArray(
+        schema.userPreferences.userId,
+        tx
+          .select({ id: schema.orgMemberships.userId })
+          .from(schema.orgMemberships)
+          .where(eq(schema.orgMemberships.orgId, orgId)),
+      ),
+    );
 }
 
 // Wipe and re-populate the demo org in one go — what the "Reset demo"
@@ -19,5 +57,6 @@ export async function resetDemoOrg(tx: Db, orgId: string): Promise<void> {
     throw new Error("resetDemoOrg called on a non-demo org");
   }
   await clearOrgData(tx, orgId);
+  await restoreDemoSettings(tx, orgId);
   await populateOrgDemo(tx, orgId);
 }

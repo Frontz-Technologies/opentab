@@ -154,6 +154,7 @@ import {
   type ExtractedExpenseData,
 } from "@/lib/expenses/ai-extraction";
 import { findAiLimitError } from "@/lib/ai-usage";
+import { demoUploadFull } from "@/lib/demo";
 import {
   isReceiptExtractionEnabled,
   getAiSettingsSecret,
@@ -611,6 +612,9 @@ export async function uploadAndExtractReceipt(
   const read = await readReceiptUpload(file);
   if (!read.ok) return { success: false, error: read.error };
   const { buffer, check } = read;
+  if (await demoUploadFull(db, session.org.id, buffer.length)) {
+    return { success: false, error: "demoStorage" };
+  }
   // The type comes from the bytes, never from the browser or the file name.
   const mimeType = check.mime;
   const hash = computeFileHash(buffer);

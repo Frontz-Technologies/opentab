@@ -49,7 +49,12 @@ export function ctxFor(
   } = {},
 ): ExecutionContext {
   return buildContext({
-    principal: { orgId: ORG, userId: USER, role: over.role ?? "owner" },
+    principal: {
+      orgId: ORG,
+      userId: USER,
+      role: over.role ?? "owner",
+      demo: false,
+    },
     channel: over.channel,
     actor: over.actor,
     idempotencyKey: over.idempotencyKey,

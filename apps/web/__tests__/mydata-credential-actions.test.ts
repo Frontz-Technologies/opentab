@@ -139,6 +139,39 @@ describe("myDATA credential actions", () => {
     });
   }
 
+  describe("the shared demo account", () => {
+    const demoSession = () =>
+      m.getSession.mockResolvedValue({
+        user: { id: "u1", isDemo: true },
+        role: "owner",
+        org: { id: orgId, countryCode: "GR" },
+      });
+    const stored = () =>
+      dbHolder.current
+        .select()
+        .from(countryIntegrationCredentials)
+        .where(eq(countryIntegrationCredentials.orgId, orgId));
+
+    it("is refused: no row, no sync", async () => {
+      demoSession();
+      expect(await mydata.saveMyDataCredentials(form())).toEqual({
+        success: false,
+        error: "demo_limit",
+      });
+      expect(await stored()).toHaveLength(0);
+      expect(m.scheduleMydataSync).not.toHaveBeenCalled();
+      expect(m.enqueueMydataSync).not.toHaveBeenCalled();
+    });
+
+    it("an owner of another organisation gets past", async () => {
+      expect(await mydata.saveMyDataCredentials(form())).toMatchObject({
+        success: true,
+      });
+      expect(await stored()).toHaveLength(1);
+      expect(m.scheduleMydataSync).toHaveBeenCalledWith(orgId);
+    });
+  });
+
   it("saving over an inactive credential enables myDATA again", async () => {
     await mydata.saveMyDataCredentials(form());
     await dbHolder.current

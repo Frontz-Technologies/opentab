@@ -6,5 +6,5 @@ export type Principal = {
   userId: string;
   role: Role;
   /** The shared demo account: see `demo-limits.ts`. */
-  demo?: boolean;
+  demo: boolean;
 };

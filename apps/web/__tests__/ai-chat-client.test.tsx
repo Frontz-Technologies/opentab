@@ -23,8 +23,17 @@ const { listMock, loadMock, deleteMock } = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/actions/ai-threads", () => ({
-  listAiThreads: listMock,
-  loadAiThread: loadMock,
+  // The mocks below answer in the thread's own shape; wrap it as a result.
+  listAiThreads: async () => ({
+    ok: true,
+    data: { threads: await listMock() },
+  }),
+  loadAiThread: async (input: unknown) => {
+    const thread = await loadMock(input);
+    return thread
+      ? { ok: true, data: thread }
+      : { ok: false, error: { code: "not_found", message: "" } };
+  },
   deleteAiThread: deleteMock,
 }));
 
