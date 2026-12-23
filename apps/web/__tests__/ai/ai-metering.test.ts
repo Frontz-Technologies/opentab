@@ -770,14 +770,12 @@ describe("failures the AI SDK wraps or reports differently", () => {
       meta(),
       { base: db },
     );
-    const result = streamText({
-      model,
-      prompt: "hello there",
-      maxRetries: 0,
+    ctrl.abort();
+    const { stream } = await model.doStream({
+      prompt: [{ role: "user", content: [{ type: "text", text: "hello" }] }],
       abortSignal: ctrl.signal,
-      onError: () => ctrl.abort(),
     });
-    await result.consumeStream();
+    await stream.pipeTo(new WritableStream());
     const all = await rows(ORG_A);
     expect(all).toHaveLength(1);
     expect(all[0]).toMatchObject({ status: "aborted" });
