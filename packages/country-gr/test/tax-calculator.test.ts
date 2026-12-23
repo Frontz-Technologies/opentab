@@ -431,6 +431,29 @@ describe("calculateGreekTax", () => {
         expect(result.efkaAnnual).toBe(expected);
       }
     });
+
+    it("2025 annual EFKA is the circular 2/2025 total plus the levy, times 12, per class", () => {
+      const monthly = [254.65, 303.59, 361.84, 432.9, 516.78, 669.39];
+      const annual = [3055.8, 3643.08, 4342.08, 5194.8, 6201.36, 8032.68];
+      const categories = taxTableFor(socialSecurityTable, 2025).values
+        .selfEmployed.categories;
+      for (let i = 1; i <= 6; i++) {
+        expect(categories[i - 1].monthly).toBe(monthly[i - 1]);
+        const r = calculateGreekTax(
+          makeInput({ efkaCategory: i, taxYear: 2025 }),
+        );
+        expect(r.efkaAnnual).toBe(annual[i - 1]);
+      }
+    });
+
+    it("2025 employed cap is 7572.62, 2026 stays 7761.14", () => {
+      expect(
+        taxTableFor(socialSecurityTable, 2025).values.employed.monthlyCap,
+      ).toBe(7572.62);
+      expect(
+        taxTableFor(socialSecurityTable, 2026).values.employed.monthlyCap,
+      ).toBe(7761.14);
+    });
   });
 
   describe("effective rate", () => {

@@ -13,7 +13,22 @@ import {
 } from "./tax-calculator";
 import { resolveClassification } from "./mydata/classification-codes";
 import { resolveDocumentType } from "./mydata/document-types";
-import { corporateTable, socialSecurityTable, vatTable } from "./tax-tables";
+import {
+  corporateTable,
+  employedRatesFor,
+  socialSecurityTable,
+  vatTable,
+} from "./tax-tables";
+
+/** The provider config needs the employed rates, so a rules year without them fails loudly. */
+function socialSecurityConfig(year: number) {
+  const { selfEmployed } = taxTableFor(socialSecurityTable, year).values;
+  const employed = employedRatesFor(year);
+  if ("error" in employed) {
+    throw new Error(`No employed contribution rates stored for ${year}`);
+  }
+  return { selfEmployed, employed };
+}
 
 const greekTaxOffices: TaxOffice[] = [
   { code: "1101", name: "Α' Αθηνών" },
@@ -229,7 +244,7 @@ export const greekProvider: CountryProvider = defineCountry({
 
   incomeTaxBrackets: incomeTaxBands(RULES_YEAR),
   corporateTax: taxTableFor(corporateTable, RULES_YEAR).values,
-  socialSecurity: taxTableFor(socialSecurityTable, RULES_YEAR).values,
+  socialSecurity: socialSecurityConfig(RULES_YEAR),
   // Table entries carry their own sources and review dates; this label stays
   // "unreviewed" until an accountant checks the figures.
   taxRules: { year: RULES_YEAR, reviewedOn: null },

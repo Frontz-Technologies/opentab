@@ -12,10 +12,12 @@
           { "rate": 0, "label": "Exempt (0%)", "isDefault": false }
         ]
       },
-      "source": {
-        "url": "https://www.aade.gr/en/services-information/useful-guides/commencement-business-activity/basic-vat-rates",
-        "title": "AADE: basic VAT rates 24%, 13%, 6% (VAT Code ν. 2859/2000 art. 21); the 0% row (myDATA category 7) has no provision cited"
-      },
+      "sources": [
+        {
+          "url": "https://www.aade.gr/en/services-information/useful-guides/commencement-business-activity/basic-vat-rates",
+          "title": "AADE: basic VAT rates 24%, 13%, 6% (VAT Code ν. 2859/2000 art. 21); the 0% row (myDATA category 7) has no provision cited"
+        }
+      ],
       "reviewedOn": "2026-12-21"
     }
   ]

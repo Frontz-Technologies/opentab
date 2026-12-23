@@ -1,11 +1,17 @@
 import { describe, it, expect } from "vitest";
-import { validateTaxTable, taxTableFor } from "@opentab/country-kit";
+import {
+  validateTaxTable,
+  taxTableFor,
+  TaxTableMissingError,
+} from "@opentab/country-kit";
 import {
   TAX_TABLES,
   SOURCE_HOSTS,
   vatTable,
   incomeTaxTable,
   advanceTable,
+  socialSecurityTable,
+  employedRatesFor,
 } from "../src/tax-tables";
 import { calculateGreekTax, missingGreekTaxTable } from "../src/tax-calculator";
 
@@ -41,9 +47,11 @@ describe("tax tables source", () => {
   it("every entry source is https on an allowed host", () => {
     for (const t of TAX_TABLES) {
       for (const e of t.entries) {
-        const url = new URL(e.source.url);
-        expect(url.protocol).toBe("https:");
-        expect(SOURCE_HOSTS).toContain(url.host.replace(/^www\./, ""));
+        for (const source of e.sources) {
+          const url = new URL(source.url);
+          expect(url.protocol).toBe("https:");
+          expect(SOURCE_HOSTS).toContain(url.host.replace(/^www\./, ""));
+        }
       }
     }
   });
@@ -84,6 +92,46 @@ describe("tax tables source", () => {
   it("the freelancer advance rate drops from 55% to 50% in 2027", () => {
     expect(taxTableFor(advanceTable, 2026).values.freelancerRate).toBe(0.55);
     expect(taxTableFor(advanceTable, 2027).values.freelancerRate).toBe(0.5);
+  });
+
+  it("social security has a 2025-only entry from circular 2/2025", () => {
+    const e2025 = taxTableFor(socialSecurityTable, 2025);
+    const e2026 = taxTableFor(socialSecurityTable, 2026);
+    expect([e2025.fromYear, e2025.toYear]).toEqual([2025, 2025]);
+    expect([e2026.fromYear, e2026.toYear]).toEqual([2026, null]);
+    expect(e2025.sources.map((x) => x.url)).toEqual([
+      expect.stringContaining("2-2025"),
+      expect.stringContaining("EGK_3_2025"),
+    ]);
+    expect(e2025.reviewedOn).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(e2026.sources[0].title).not.toContain("2025 uses the same amounts");
+    expect(e2025.values.unemploymentLevyMonthly).toBe(10);
+  });
+
+  it("2025 stores the cap but no unconfirmed employer or employee rates", () => {
+    const employed = taxTableFor(socialSecurityTable, 2025).values.employed;
+    expect(employed?.monthlyCap).toBe(7572.62);
+    expect(employed).not.toHaveProperty("employerRate");
+    expect(employed).not.toHaveProperty("employeeRate");
+  });
+
+  it("reading the 2025 employed rates gives the typed missing result", () => {
+    expect(employedRatesFor(2025)).toEqual({
+      error: "employed_rates_missing",
+      year: 2025,
+    });
+  });
+
+  it("reads the 2026 employed rates", () => {
+    expect(employedRatesFor(2026)).toEqual({
+      employerRate: 0.2179,
+      employeeRate: 0.1387,
+      monthlyCap: 7761.14,
+    });
+  });
+
+  it("employed rates for a year with no entry throw the missing-table error", () => {
+    expect(() => employedRatesFor(2024)).toThrow(TaxTableMissingError);
   });
 
   it("VAT rates for 2026", () => {
