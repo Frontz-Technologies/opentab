@@ -55,22 +55,6 @@ import {
 
 const log = createLogger("invoices");
 
-/** The lookup calls the rate provider; a failure is a message, not a crash. */
-async function lookUpRate(
-  orgId: string,
-  ...args: Parameters<typeof draftExchangeRate>
-) {
-  try {
-    return { rate: await draftExchangeRate(...args) };
-  } catch (err) {
-    log.error("exchange rate lookup failed", {
-      orgId,
-      error: describeError(err),
-    });
-    return { rate: null };
-  }
-}
-
 const NOT_FOUND_MESSAGE = "Referenced contact or product not found";
 
 /** Logs the failed save and returns the code the UI shows as a message. */
@@ -122,16 +106,14 @@ export async function createInvoice(formData: FormData) {
   // transaction: a failure keeps none of them, and the number stays free.
   const publish = formData.get("publish") === "true";
   const draft = parseDraftInvoice(parsed.data);
-  const looked = await lookUpRate(
-    orgId,
+  const exchangeRate = await draftExchangeRate(
     draft.currencyCode,
     session.org.defaultCurrency,
     draft.issueDate,
   );
-  if (looked.rate === null) {
+  if (exchangeRate === null) {
     return { success: false, error: { _: [RATE_UNAVAILABLE_CODE] } };
   }
-  const exchangeRate = looked.rate;
   let result;
   try {
     result = await inOrg({ orgId, userId: session.user.id }, async (tx) => {
@@ -282,19 +264,17 @@ export async function updateInvoice(id: string, formData: FormData) {
   // The lookup calls the rate provider, so it runs before the scope opens.
   const changedFrom = (row: { currencyCode: string; issueDate: string }) =>
     data.currencyCode !== row.currencyCode || data.issueDate !== row.issueDate;
-  let nextExchangeRate: string | null = null;
-  if (changedFrom(existing)) {
-    const looked = await lookUpRate(
-      orgId,
-      data.currencyCode,
-      session.org.defaultCurrency,
-      data.issueDate,
-      existing.exchangeRate,
-    );
-    if (looked.rate === null) {
-      return { success: false, error: { _: [RATE_UNAVAILABLE_CODE] } };
-    }
-    nextExchangeRate = looked.rate;
+  const needsRate = changedFrom(existing);
+  const nextExchangeRate = needsRate
+    ? await draftExchangeRate(
+        data.currencyCode,
+        session.org.defaultCurrency,
+        data.issueDate,
+        existing.exchangeRate,
+      )
+    : null;
+  if (needsRate && nextExchangeRate === null) {
+    return { success: false, error: { _: [RATE_UNAVAILABLE_CODE] } };
   }
 
   // One transaction: the header, the lines and the activity entry are kept

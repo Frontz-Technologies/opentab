@@ -76,27 +76,31 @@ export function parseDraftInvoice(input: unknown): CreateDraftInvoiceInput {
 /**
  * Snapshots the FX rate at save time so historical reports stay stable if ECB
  * revises a published rate. Returns `unsupportedRate` for a currency without
- * a provider rate. Calls out to the rate provider: never inside a
- * tenant scope.
+ * a provider rate, and null when the provider has no rate. Calls out to
+ * the rate provider: never inside a tenant scope.
  */
 export async function draftExchangeRate(
   currencyCode: string,
   orgDefaultCurrency: string,
   issueDate: string,
   unsupportedRate = "1.000000",
-): Promise<string> {
+): Promise<string | null> {
   if (
     !isSupportedCurrency(currencyCode) ||
     !isSupportedCurrency(orgDefaultCurrency)
   ) {
     return unsupportedRate;
   }
-  const fx = await getFxRateWithFallback(
-    new Date(`${issueDate}T00:00:00Z`),
-    currencyCode as SupportedCurrencyCode,
-    orgDefaultCurrency as SupportedCurrencyCode,
-  );
-  return fx.rate.toFixed(6);
+  try {
+    const fx = await getFxRateWithFallback(
+      new Date(`${issueDate}T00:00:00Z`),
+      currencyCode as SupportedCurrencyCode,
+      orgDefaultCurrency as SupportedCurrencyCode,
+    );
+    return fx.rate.toFixed(6);
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -123,6 +127,9 @@ export async function createDraftInvoice(
     org?.defaultCurrency ?? "EUR",
     data.issueDate,
   );
+  if (exchangeRate === null) {
+    throw new Error(`No exchange rate available for ${data.currencyCode}`);
+  }
   return inOrg({ orgId }, (db) =>
     saveDraftInvoice(db, orgId, data, exchangeRate),
   );
