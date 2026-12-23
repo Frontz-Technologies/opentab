@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { numberInput } from "./number-input";
 import { expenses, expenseItems } from "@opentab/db/schema";
 
 export { expenses, expenseItems };
@@ -7,7 +8,7 @@ export const expenseLineItemSchema = z.object({
   // The stored line this one stands for, sent by the edit form. Client input:
   // the update only honours ids of the expense's own lines.
   id: z.string().max(64).optional(),
-  sortOrder: z.coerce.number().int().min(0),
+  sortOrder: numberInput({ int: true, min: 0 }),
   name: z.string().min(1).max(255),
   description: z.string().optional().default(""),
   quantity: z.string().regex(/^\d+(\.\d{1,4})?$/),
