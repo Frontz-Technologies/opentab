@@ -3,6 +3,33 @@ import type { Db } from "@opentab/db";
 import { appDb } from "./pool";
 import { commandScope } from "./db-guard";
 import { store, type NestedFailure } from "./store";
+import { createLogger } from "@/lib/logging";
+
+const log = createLogger("tenancy");
+let warnedNoSwitch = false;
+
+type RoleProbe = { login: string; known: boolean; can: boolean };
+
+function warnOnce(probe: RoleProbe): void {
+  if (warnedNoSwitch) return;
+  warnedNoSwitch = true;
+  const login = probe.login.replaceAll('"', '""');
+  log.warn(
+    "Tenant scopes run as the login itself: it cannot switch to opentab_app",
+    {
+      login: probe.login,
+      sql: probe.known
+        ? `GRANT opentab_app TO "${login}" WITH SET TRUE;`
+        : "Run db-sync (pnpm db:migrate): it creates the role opentab_app.",
+    },
+  );
+}
+
+function readProbe(res: unknown): RoleProbe | undefined {
+  const rows = Array.isArray(res) ? res : (res as { rows?: unknown[] })?.rows;
+  const row = rows?.[0] as Partial<RoleProbe> | undefined;
+  return row && typeof row.login === "string" ? (row as RoleProbe) : undefined;
+}
 
 export type TenantIdentity = { orgId: string; userId?: string | null };
 
@@ -81,9 +108,17 @@ async function openScope<T>(
 ): Promise<T> {
   return base.transaction(
     async (tx) => {
-      await tx.execute(
-        sql`select set_config('app.org_id', ${orgId ?? ""}, true), set_config('app.user_id', ${userId ?? ""}, true)`,
+      const probe = readProbe(
+        await tx.execute(
+          sql`with me as (select current_user::text as login, to_regrole('opentab_app') is not null as known, case when to_regrole('opentab_app') is not null then pg_has_role(current_user, 'opentab_app', 'SET') else false end as can)
+            select me.login, me.known, me.can,
+              set_config('app.org_id', ${orgId ?? ""}, true) as org,
+              set_config('app.user_id', ${userId ?? ""}, true) as usr,
+              set_config('role', case when me.can then 'opentab_app' else me.login end, true) as role
+            from me`,
+        ),
       );
+      if (probe && !probe.can) warnOnce(probe);
       const nested: NestedFailure = {};
       let out: T | undefined;
       let thrown: unknown;
