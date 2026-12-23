@@ -82,7 +82,6 @@ export function InvoiceForm({
   const [internalNotes, setInternalNotes] = useState("");
   const [items, setItems] = useState<LineItem[]>([]);
   const [error, setError] = useState<string | null>(null);
-  // Wrong lines are named, and focused, once the user has tried to save.
   const [attempts, setAttempts] = useState(0);
 
   const selectedContact = allContacts.find((c) => c.id === contactId);
@@ -158,9 +157,8 @@ export function InvoiceForm({
       return;
     }
     setAttempts((n) => n + 1);
-    if (lineFieldErrors(items, salesLineSchema)) {
+    if (lineFieldErrors(items, salesLineSchema))
       return setError(tLine("fixHighlighted"));
-    }
 
     const formData = new FormData();
     formData.set("contactId", contactId);
