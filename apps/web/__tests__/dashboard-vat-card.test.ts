@@ -276,7 +276,8 @@ describe("the dashboard's VAT card", () => {
   ])(
     "names the months in %s: inside a sentence and at the start of one",
     async (locale, inSentence, atStart) => {
-      const ctx = { ...ctxFor(db, ORG_A), locale };
+      const base = ctxFor(db, ORG_A);
+      const ctx = { ...base, org: { ...base.org, locale } };
       const data = await loadVatCardData(ctx, {
         vatRegistered: true,
         countryCode: "GR",
