@@ -39,6 +39,8 @@ export default async function AppLayout({
     console.warn("[AppLayout] numberFormat lookup failed, using eu", err);
   }
 
+  const chatEnabled = isFeatureEnabled("chat");
+
   return (
     <NumberFormatProvider value={numberFormat}>
       <TooltipProvider>
@@ -56,7 +58,7 @@ export default async function AppLayout({
             className={
               // Bottom padding clears the mobile nav, plus the AI button when
               // chat is enabled. Tokens live in globals.css.
-              isFeatureEnabled("chat")
+              chatEnabled
                 ? "min-h-screen min-w-0 pb-(--ai-fab-clearance) md:pb-0"
                 : "min-h-screen min-w-0 pb-(--mobile-content-clearance) md:pb-0"
             }
@@ -64,7 +66,7 @@ export default async function AppLayout({
             {session.org.isDemo && <DemoBanner />}
             {children}
           </SidebarInset>
-          <AiChatButton />
+          {chatEnabled && <AiChatButton />}
           <AiChatPanel />
           <MobileNav />
           <Toaster richColors position="top-right" />
