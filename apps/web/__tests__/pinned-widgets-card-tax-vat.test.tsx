@@ -20,13 +20,16 @@ function show(
   );
 }
 
-const taxOk = (fallbackYear: number | null): PinnedWidget => ({
+const taxOk = (
+  fallbackYear: number | null,
+  startYearMissing = false,
+): PinnedWidget => ({
   id: "tax",
   state: "ok",
   currency: "EUR",
   setAside: 4321,
   fallbackYear,
-  startYearMissing: false,
+  startYearMissing,
   lastSynced: null,
   timeZone: "UTC",
 });
@@ -57,7 +60,7 @@ describe("PinnedWidgets, tax and VAT", () => {
   });
 
   it("the tax widget says the full advance is assumed only when no start year is set", () => {
-    show([{ ...taxOk(null), startYearMissing: true }]);
+    show([taxOk(null, true)]);
     expect(screen.getByText(/full advance is assumed/)).toBeTruthy();
     cleanup();
     show([taxOk(null)]);
