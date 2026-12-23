@@ -3,7 +3,7 @@
 import { useState, useTransition, useCallback } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { isForbidden } from "@/components/forms/is-forbidden";
+import { capabilityReason } from "@/components/forms/capability-error";
 import { CheckCircle2, Lock, XCircle } from "lucide-react";
 import {
   updateAiSettings,
@@ -16,10 +16,10 @@ import { FormCheckbox } from "@/components/ui/form-checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AiProviderFields } from "@/components/settings/ai-provider-fields";
+import type { CapabilityErrorDto } from "@/lib/capabilities";
 import type { AiPreset, ModelCapabilities } from "@/lib/ai";
 
 interface AiSettingsFormProps {
-  orgId: string;
   initialData: {
     enabled: boolean;
     chatModel: string | null;
@@ -52,14 +52,9 @@ function requestedUrl(presetId: string, baseUrl: string): string | null {
   return presetId === "openrouter" ? null : baseUrl.trim() || null;
 }
 
-/** `settingsAi` key for a connection test result. */
-function testMessageKey(result: {
-  success: boolean;
-  errorCode?: string;
-}): string {
-  return result.success
-    ? "testSuccess"
-    : `testError.${result.errorCode ?? "failed"}`;
+/** `settingsAi` key for a failed connection test. */
+function testErrorKey(error: CapabilityErrorDto): string {
+  return `testError.${capabilityReason(error) ?? "failed"}`;
 }
 
 /** Only message keys from the server are shown; anything else is "invalid". */
@@ -113,7 +108,6 @@ function DeploymentPill({
 }
 
 export function AiSettingsForm({
-  orgId,
   initialData,
   initialCapabilities,
   presets,
@@ -164,7 +158,7 @@ export function AiSettingsForm({
       setIsLoadingCaps(true);
       checkModelCapabilities(model.trim(), capabilityBaseUrl).then((result) => {
         // A refused role keeps the previous capabilities; the save refuses too.
-        if (result.success) setCapabilities(result.capabilities);
+        if (result.ok) setCapabilities(result.data);
         setIsLoadingCaps(false);
       });
     },
@@ -194,40 +188,53 @@ export function AiSettingsForm({
       });
 
       setBaseUrlError(null);
-      if (result.success) {
+      if (result.ok) {
         setShowRejectedNotice(false);
         setApiKey("");
         setStatus({
-          text: result.keyCleared ? t("keyClearedNotice") : t("saved"),
+          text: result.data.keyCleared ? t("keyClearedNotice") : t("saved"),
           isError: false,
         });
-      } else if (isForbidden(result)) {
+      } else if (result.error.code === "forbidden") {
         toast.error(tCommon("noPermission"));
       } else {
-        const errObj = result.error as Record<string, string[]> | undefined;
-        setBaseUrlError(baseUrlErrorKey(errObj?.baseUrl?.[0]));
-        const msg = errObj?._ ? errObj._[0] : t("saveFailed");
-        setStatus({ text: msg, isError: true });
+        const { issues } = result.error;
+        setBaseUrlError(
+          baseUrlErrorKey(issues?.find((i) => i.path === "baseUrl")?.message),
+        );
+        const reason = capabilityReason(result.error);
+        setStatus({
+          text:
+            reason === "encryption_key"
+              ? t("encryptionKeyMissing")
+              : t("saveFailed"),
+          isError: true,
+        });
       }
     });
   }
 
   function handleTest() {
     startTransition(async () => {
-      const result = await testAiConnection(orgId);
-      if (isForbidden(result)) {
+      const result = await testAiConnection();
+      if (!result.ok && result.error.code === "forbidden") {
         toast.error(tCommon("noPermission"));
         return;
       }
-      setStatus({ text: t(testMessageKey(result)), isError: !result.success });
+      setStatus({
+        text: t(result.ok ? "testSuccess" : testErrorKey(result.error)),
+        isError: !result.ok,
+      });
     });
   }
 
   function handleDelete() {
     startTransition(async () => {
-      const result = await deleteApiKey(orgId);
-      if (isForbidden(result)) {
-        toast.error(tCommon("noPermission"));
+      const result = await deleteApiKey();
+      if (!result.ok) {
+        if (result.error.code === "forbidden") {
+          toast.error(tCommon("noPermission"));
+        } else setStatus({ text: t("saveFailed"), isError: true });
         return;
       }
       setStatus({ text: t("deleted"), isError: false });
