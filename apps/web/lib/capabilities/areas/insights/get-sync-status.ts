@@ -1,15 +1,14 @@
 import { z } from "zod";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { connectorSyncStates, mailboxAccounts } from "@opentab/db/schema";
-import { db as defaultDb } from "@/lib/db";
 import { REVENUE_BASIS } from "@/lib/reports";
 import {
   connectedStates,
   mydataEnabledFor,
   syncCaveats,
-} from "../connector-status";
-import { metaSchema, buildMeta, type CaveatCode } from "../meta";
-import { defineCatalogueTool } from "../types";
+} from "./connector-status";
+import { metaSchema, buildMeta, type CaveatCode } from "./meta";
+import { defineCapability } from "../../core/define";
 import {
   SYNC_KINDS,
   neverSyncedConnector,
@@ -48,22 +47,25 @@ const outputSchema = z.object({
   meta: metaSchema,
 });
 
-export const getSyncStatus = defineCatalogueTool({
+export const getSyncStatus = defineCapability({
   name: "get_sync_status",
+  entity: "insight",
+  operation: "act",
+  action: "get_sync_status",
+  target: "entity",
+  effect: "read",
+  risk: "R0",
+  permission: "books.read",
+  surfaces: ["web", "agent", "mcp"],
   title: "Connector sync status",
   description:
     "What each connector (tax office myDATA received and transmitted documents, mailbox) did on its last sync (a long sync runs in several steps): ok, error (with a short code) or never_synced, when it last succeeded and the counts it reported. " +
     "'ok' means the last sync finished, not that every document arrived. A configured connector that never ran, mailbox included, is never_synced. " +
     "Nothing configured gives no connectors and the no_connectors caveat. It only reads: it never starts a sync, and meta.basis does not apply to it.",
-  inputSchema: z.object({}),
-  outputSchema,
-  annotations: {
-    readOnlyHint: true,
-    openWorldHint: false,
-    idempotentHint: true,
-  },
+  input: z.object({}),
+  output: outputSchema,
   handler: async (ctx) => {
-    const db = ctx.db ?? defaultDb;
+    const db = ctx.db;
     const now = ctx.now();
     const mydataEnabled = await mydataEnabledFor(ctx);
     // Every query is scoped by the caller's organisation.

@@ -16,17 +16,13 @@ import {
   ORG_B,
   type TestDb,
 } from "./helpers/tool-catalogue-db";
+import { setSharedDb } from "./helpers/shared-db-mock";
 
 // The P&L page action reads the global db and the session, so both are
 // replaced; the tool reads the same PGlite database through its context.
-const { dbHolder } = vi.hoisted(() => ({
-  dbHolder: { current: null as unknown },
-}));
-vi.mock("@/lib/db", () => ({
-  get db() {
-    return dbHolder.current;
-  },
-}));
+vi.mock("@/lib/db", async () =>
+  (await import("./helpers/shared-db-mock")).sharedDbModule(),
+);
 vi.mock("@/lib/session", () => ({
   getSession: async () => ({
     user: { id: "u1", name: "U", email: "u@example.test", locale: "en" },
@@ -41,7 +37,7 @@ import {
   getExpensesByCategory,
   expenseBasis,
 } from "@/lib/reports";
-import { runCatalogueTool } from "@/lib/tool-catalogue";
+import { runCatalogueTool } from "./helpers/tool-catalogue-db";
 
 // April 2026 (today is 2026-07-15), VAT reclaimed (net amounts):
 //   Software: 04-01 124 (VAT 24) -> 100, 04-30 62 (VAT 12) -> 50      = 150
@@ -101,7 +97,7 @@ describe("get_expense_breakdown", () => {
 
   beforeAll(async () => {
     ({ db, teardown } = await setupToolDb());
-    dbHolder.current = db;
+    setSharedDb(db);
     await setVat(true);
     const software = await addCategory(ORG_A, "saas", "Software");
     const travel = await addCategory(ORG_A, "travel", "Travel");

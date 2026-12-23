@@ -1,15 +1,19 @@
 import { defineRegistry } from "./core/registry";
 import { productArea } from "./areas/product";
+import { insightCapabilities, insightEntity } from "./areas/insights";
 
-/** Every entity and capability. Add each area to this list, one line per area. */
-const areas = [productArea] as const;
+/** Every entity and capability. Add each area here, one line per area. */
+const capabilities = [
+  ...insightCapabilities,
+  ...productArea.capabilities,
+] as const;
 
 export const registry = defineRegistry(
-  areas.flatMap((a) => a.entities),
-  areas.flatMap((a) => a.capabilities),
+  [insightEntity, ...productArea.entities],
+  [...capabilities],
 );
 
-type Registered = (typeof areas)[number]["capabilities"][number];
+type Registered = (typeof capabilities)[number];
 
 /** The name of every registered capability. */
 export type CapabilityName = Registered["name"];

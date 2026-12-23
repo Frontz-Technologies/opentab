@@ -88,7 +88,7 @@ jobs:
       NEXT_PUBLIC_APP_URL: http://localhost:3000
       DEMO_SAMPLE_DATA_ENABLED: "true"
       NEXT_PUBLIC_DEMO_SAMPLE_DATA_ENABLED: "true"
-      NEXT_PUBLIC_FEATURE_AI_CHAT: "on"
+      FEATURE_AI_CHAT: "on"
       FEATURE_MCP: "on"
       # Scripted chat model: the chat works with no real key. No deployment
       # key here, or the AI settings page hides the provider fields; the chat

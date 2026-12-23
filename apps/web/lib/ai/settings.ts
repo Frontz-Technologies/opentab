@@ -190,12 +190,14 @@ export type ModelCapabilities = {
 export async function getModelCapabilities(
   model: string,
   baseUrl?: string | null,
+  signal?: AbortSignal,
 ): Promise<ModelCapabilities> {
   if (baseUrl) return { text: true, image: true, file: false };
   const defaults: ModelCapabilities = { text: true, image: false, file: false };
   try {
     const res = await fetch("https://openrouter.ai/api/v1/models", {
       next: { revalidate: 3600 },
+      signal,
     });
     if (!res.ok) return defaults;
     const data = (await res.json()) as {
@@ -212,7 +214,9 @@ export async function getModelCapabilities(
       image: modalities.includes("image"),
       file: modalities.includes("file"),
     };
-  } catch {
+  } catch (err) {
+    // A caller's deadline is not "unknown model": let it end the call.
+    if (signal?.aborted) throw err;
     return defaults;
   }
 }
