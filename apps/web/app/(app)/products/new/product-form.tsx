@@ -27,6 +27,17 @@ import { createProduct, updateProduct } from "../actions";
 /** A select item cannot be empty, so "no rate" is this value in the list and "" in the form. */
 const NO_RATE = "none";
 
+/** A rate the country no longer lists must stay visible, or saving would drop it. */
+function withStoredRate(vatRates: VatRate[], stored: string): VatRate[] {
+  if (stored === "" || vatRates.some((vr) => String(vr.rate) === stored)) {
+    return vatRates;
+  }
+  return [
+    { rate: Number(stored), label: `${stored}%`, isDefault: false },
+    ...vatRates,
+  ];
+}
+
 interface ProductFormProps {
   product?: Product;
   vatRates: VatRate[];
@@ -51,9 +62,7 @@ export function ProductForm({ product, vatRates }: ProductFormProps) {
     product?.vatRate == null ? "" : String(Number(product.vatRate)),
   );
   const [active, setActive] = useState<boolean>(product?.active ?? true);
-  // A rate the country no longer lists must stay visible, or saving would drop it.
-  const storedRateMissing =
-    vatRate !== "" && !vatRates.some((vr) => String(vr.rate) === vatRate);
+  const rateOptions = withStoredRate(vatRates, vatRate);
 
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -200,10 +209,7 @@ export function ProductForm({ product, vatRates }: ProductFormProps) {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value={NO_RATE}>{t("vatRateNone")}</SelectItem>
-                  {storedRateMissing && (
-                    <SelectItem value={vatRate}>{vatRate}%</SelectItem>
-                  )}
-                  {vatRates.map((vr) => (
+                  {rateOptions.map((vr) => (
                     <SelectItem key={vr.rate} value={String(vr.rate)}>
                       {vr.label}
                     </SelectItem>
