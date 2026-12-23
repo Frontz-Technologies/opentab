@@ -102,7 +102,6 @@ export default defineConfig({
           NEXT_DIST_DIR: ".next-e2e",
           REDIS_URL: "redis://localhost:6379",
           DEMO_SAMPLE_DATA_ENABLED: "true",
-          NEXT_PUBLIC_DEMO_SAMPLE_DATA_ENABLED: "true",
           FEATURE_AI_CHAT: "on",
           FEATURE_MCP: "on",
           // Scripted chat model, so the chat works with no real key. The mock

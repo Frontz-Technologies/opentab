@@ -41,7 +41,7 @@ test.describe("Demo mode happy path", () => {
   }) => {
     await goReady(page, "/login");
 
-    // Demo card is gated on NEXT_PUBLIC_DEMO_SAMPLE_DATA_ENABLED — injected
+    // Demo card is gated on DEMO_SAMPLE_DATA_ENABLED — injected
     // via the webServer command in playwright.config.ts.
     await page.getByTestId("login-demo-card").waitFor();
     await page.getByRole("button", { name: /Try the demo/i }).click();
