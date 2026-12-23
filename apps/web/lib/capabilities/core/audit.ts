@@ -3,15 +3,20 @@ import { auditEvents, type NewAuditEvent } from "@opentab/db/schema";
 import { createLogger } from "@/lib/logging";
 import type { Capability } from "./define";
 import type { ExecutionContext } from "./context";
+import { sqlStateOf } from "./failure";
 import { hashInput } from "./input-hash";
 import { isValidKey } from "./idempotency";
 import { scopeFor } from "./scope";
 
 const log = createLogger("capabilities");
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** Short ids only: an id that can hold typed text must not stay for good. */
+const SAFE_ID = /^[A-Za-z0-9._:-]{1,64}$/;
+
 const idOf = (value: unknown): string | null => {
   const id = (value as { id?: unknown } | null)?.id;
-  return typeof id === "string" ? id : null;
+  return typeof id === "string" && SAFE_ID.test(id) ? id : null;
 };
 
 /**
@@ -65,13 +70,15 @@ export async function recordRefusal(
   def: Capability,
   ctx: ExecutionContext,
   code: string,
-  input?: unknown,
+  seen: { input?: unknown; output?: unknown } = {},
 ) {
   try {
-    const row = auditRow(def, ctx, { outcome: code, input });
+    const row = auditRow(def, ctx, { outcome: code, ...seen });
     await scopeFor(ctx).inOrg((db) => db.insert(auditEvents).values(row));
-  } catch {
+  } catch (e) {
     log.error("audit row not written", {
+      errorName: e instanceof Error ? e.name : typeof e,
+      sqlState: sqlStateOf(e),
       errorCode: "capability.audit_failed",
       capability: def.name,
       orgId: ctx.principal.orgId,

@@ -15,9 +15,13 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 import { sql } from "drizzle-orm";
 import { z } from "zod";
-import { auditEvents } from "@opentab/db/schema";
+import { auditEvents, contacts } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { CapabilityError, type Capability } from "@/lib/capabilities";
+import {
+  CapabilityError,
+  type Capability,
+  type HandlerContext,
+} from "@/lib/capabilities";
 import { setSharedDb } from "../helpers/shared-db-mock";
 import {
   contactCount,
@@ -42,6 +46,12 @@ beforeEach(async () => {
 });
 
 const rows = () => db.select().from(auditEvents);
+const writeThen = (then: () => unknown) => async (ctx: HandlerContext) => {
+  await ctx.db
+    .insert(contacts)
+    .values({ orgId: ctx.principal.orgId, displayName: "kept?" });
+  return then();
+};
 const throwing = (e: unknown) => async () => {
   throw e;
 };
@@ -135,7 +145,7 @@ describe("a refused command writes one row and no business row", () => {
     ],
     [
       "handler",
-      { handler: throwing(new CapabilityError("not_found", "x")) },
+      { handler: writeThen(throwing(new CapabilityError("not_found", "x"))) },
       {},
       { name: "A" },
       "not_found",
@@ -143,7 +153,7 @@ describe("a refused command writes one row and no business row", () => {
     ],
     [
       "bad output",
-      { handler: async () => ({ id: 5 }) },
+      { handler: writeThen(() => ({ id: 5 })) },
       {},
       { name: "A" },
       "internal",
@@ -216,7 +226,7 @@ describe("a refused command writes one row and no business row", () => {
 
 describe("a refusal row that cannot be written", () => {
   it("logs capability.audit_failed and returns the original refusal", async () => {
-    await db.execute(sql`create function fail_all() returns trigger as $$
+    await db.execute(sql`create or replace function fail_all() returns trigger as $$
       begin raise exception 'no rows'; end $$ language plpgsql`);
     await db.execute(
       sql`create trigger fail_all before insert on audit_event for each row execute function fail_all()`,
@@ -267,5 +277,175 @@ describe("secrets", () => {
     expect(found).toHaveLength(2);
     expect(JSON.stringify(found)).not.toContain(secret);
     expect(found.every((r) => r.inputHash === null)).toBe(true);
+  });
+});
+
+describe("every column of the row", () => {
+  const APPROVAL = "99999999-9999-4999-8999-999999999999";
+  const TRACE = "a".repeat(32);
+  const idInput = z.object({ id: z.string().optional(), name: z.string() });
+  const base = (over: Partial<Capability>) =>
+    createContactDef({
+      input: idInput,
+      handler: async () => ({ id: "out-1" }),
+      ...over,
+    });
+  const user = (c: { principal: { userId?: string | null } }) =>
+    c.principal.userId;
+
+  type Case = [
+    string,
+    Partial<Capability>,
+    Record<string, unknown>,
+    object,
+    Record<string, unknown>,
+  ];
+  const cases: Case[] = [
+    [
+      "create from the web",
+      {},
+      { traceId: TRACE, approvalId: APPROVAL },
+      { name: "A" },
+      {
+        entityId: "out-1",
+        channel: "web",
+        actorKind: "user",
+        mcpClientId: null,
+        traceId: TRACE,
+        approvalId: APPROVAL,
+        idempotencyKey: null,
+      },
+    ],
+    [
+      "update: the input id wins over the output",
+      { operation: "update" },
+      {},
+      { id: "in-1", name: "A" },
+      { entityId: "in-1", channel: "web", actorKind: "user" },
+    ],
+    [
+      "update with no input id: the output id is not used",
+      { operation: "update" },
+      {},
+      { name: "A" },
+      { entityId: null, channel: "web", actorKind: "user" },
+    ],
+    [
+      "mcp actor",
+      {},
+      {
+        channel: "mcp",
+        actor: { kind: "mcp_client", clientId: "client-1" },
+        idempotencyKey: "mcp:c1:call_1",
+      },
+      { name: "A" },
+      {
+        entityId: "out-1",
+        channel: "mcp",
+        actorKind: "mcp_client",
+        mcpClientId: "client-1",
+        idempotencyKey: "mcp:c1:call_1",
+      },
+    ],
+    [
+      "a key of 256 characters is not stored",
+      {},
+      {
+        channel: "agent",
+        actor: { kind: "agent", threadId: null },
+        idempotencyKey: "k".repeat(256),
+      },
+      { name: "A" },
+      { channel: "agent", actorKind: "agent", idempotencyKey: null },
+    ],
+  ];
+  it.each(cases)("%s", async (_n, def, over, input, expected) => {
+    const ctx = { ...ctxFor(db, over as never), ...over } as ReturnType<
+      typeof ctxFor
+    >;
+    await executorFor(base(def))("create_contact", input, ctx);
+    const [row, ...rest] = await rows();
+    expect(rest).toEqual([]);
+    expect(row).toMatchObject({
+      orgId: ORG,
+      userId: user(ctx),
+      capability: "create_contact",
+      entity: "contact",
+      outcome: "ok",
+      mcpClientId: null,
+      approvalId: null,
+      traceId: null,
+      idempotencyKey: null,
+      ...expected,
+    });
+    expect(row?.occurredAt).toBeInstanceOf(Date);
+  });
+
+  it("stores an entity id only when it is short and plain", async () => {
+    const ids = ["typed text with spaces", "a\u0000b", "x".repeat(65)];
+    for (const id of ids) {
+      const execute = executorFor(base({ operation: "update" }));
+      const r = await execute("create_contact", { id, name: "A" }, ctxFor(db));
+      expect(r.ok).toBe(true);
+    }
+    const found = await rows();
+    expect(found).toHaveLength(3);
+    expect(found.every((r) => r.entityId === null)).toBe(true);
+  });
+
+  it("gives the second row of a failed hook the record id", async () => {
+    const execute = executorFor(
+      base({
+        handler: async (ctx: HandlerContext) => {
+          ctx.afterCommit(
+            throwing(new CapabilityError("external_failed", "x")),
+          );
+          return { id: "out-2" };
+        },
+      }),
+    );
+    await execute("create_contact", { name: "A" }, ctxFor(db));
+    const found = await rows();
+    expect(found).toHaveLength(2);
+    expect(found.map((r) => r.entityId)).toEqual(["out-2", "out-2"]);
+  });
+});
+
+describe("audit logging", () => {
+  it("logs the error name and SQLSTATE of a refusal row that failed", async () => {
+    await db.execute(sql`create or replace function fail_all() returns trigger as $$
+      begin raise exception 'no rows'; end $$ language plpgsql`);
+    await db.execute(
+      sql`create trigger fail_all before insert on audit_event for each row execute function fail_all()`,
+    );
+    try {
+      const execute = executorFor(createContactDef());
+      await execute("create_contact", { name: "" }, ctxFor(db));
+      const line = vi
+        .mocked(console.error)
+        .mock.calls.map((c) => String(c[0]))
+        .find((l) => l.includes("capability.audit_failed"));
+      expect(line).toContain("errorName");
+      expect(line).toContain('"sqlState":"P0001"');
+    } finally {
+      await db.execute(sql`drop trigger fail_all on audit_event`);
+    }
+  });
+
+  it("logs no audit_failed line for a refused nested command", async () => {
+    const child = createContactDef({ name: "create_other" });
+    const parent = createContactDef({
+      handler: async (ctx) => {
+        await execute("create_other", { name: "n" }, ctx);
+        return { id: "p" };
+      },
+    });
+    const execute = executorFor(parent, child);
+    await execute("create_contact", { name: "A" }, ctxFor(db));
+    const lines = [console.warn, console.error].flatMap((f) =>
+      vi.mocked(f).mock.calls.map((c) => String(c[0])),
+    );
+    expect(lines.some((l) => l.includes("audit_failed"))).toBe(false);
+    expect(lines.some((l) => l.includes("nested_command"))).toBe(true);
   });
 });

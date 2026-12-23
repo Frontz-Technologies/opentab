@@ -114,6 +114,15 @@ export function errorResult(
   );
 }
 
+/** The SQLSTATE of a database error (wrapped by drizzle or bare), if any. */
+export function sqlStateOf(e: unknown): string | undefined {
+  const err = e as { code?: unknown; cause?: { code?: unknown } };
+  const code = err?.cause?.code ?? err?.code;
+  return typeof code === "string" && /^[0-9A-Z]{5}$/.test(code)
+    ? code
+    : undefined;
+}
+
 export function invalidOutput(def: Capability) {
   return new CapabilityError(
     "internal",
