@@ -287,7 +287,7 @@ async function removeUnreferencedZip(
   } catch (err) {
     log.error("could not remove the ZIP of a failed build", {
       packageId,
-      errorMessage: err instanceof Error ? err.message : String(err),
+      err,
     });
   }
 }

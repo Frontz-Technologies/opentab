@@ -1,7 +1,7 @@
 import { UnrecoverableError, type Job } from "bullmq";
 import { z } from "zod";
 import type { Db } from "@opentab/db";
-import { createLogger } from "@/lib/logging";
+import { createLogger, withoutQueryText } from "@/lib/logging";
 import { inOrg, type InOrgOptions } from "@/lib/tenancy";
 import { system, type SystemLookups } from "@/lib/tenancy/system";
 
@@ -16,6 +16,19 @@ type BoundInOrg = <T>(
 function bindInOrg(orgId: string): BoundInOrg {
   return (fn, { userId, ...options } = {}) =>
     inOrg({ orgId, userId }, fn, options);
+}
+
+/** Runs a job and throws a database error in its short form: name, SQLSTATE and constraint. */
+function cutQueryText<R>(
+  run: (job: Job) => Promise<R>,
+): (job: Job) => Promise<R> {
+  return async (job) => {
+    try {
+      return await run(job);
+    } catch (err) {
+      throw withoutQueryText(err);
+    }
+  };
 }
 
 /** The minimum an org job's payload must carry. */
@@ -33,7 +46,7 @@ export function defineOrgJob<S extends z.ZodType<{ orgId: string }>, R>(
   schema: S,
   handler: (data: z.output<S>, ctx: OrgJobContext) => Promise<R>,
 ): (job: Job) => Promise<R> {
-  return async (job) => {
+  return cutQueryText(async (job) => {
     const org = z.object({ orgId: z.uuid() }).safeParse(job.data);
     if (!org.success) {
       log.error("jobs.missing_org", { queue, jobId: job.id });
@@ -46,7 +59,7 @@ export function defineOrgJob<S extends z.ZodType<{ orgId: string }>, R>(
     }
     const { orgId } = org.data;
     return handler(parsed.data, { orgId, inOrg: bindInOrg(orgId), job });
-  };
+  });
 }
 
 export type SystemJobContext = {
@@ -67,7 +80,7 @@ export function defineSystemJob<R>(
   queue: string,
   handler: (ctx: SystemJobContext) => Promise<R>,
 ): (job: Job) => Promise<R> {
-  return (job) =>
+  return cutQueryText((job) =>
     handler({
       system,
       job,
@@ -81,11 +94,12 @@ export function defineSystemJob<R>(
             log.error("jobs.org_failed", {
               queue,
               orgId,
-              errorMessage: err instanceof Error ? err.message : String(err),
+              err,
             });
           }
         }
         return { failed };
       },
-    });
+    }),
+  );
 }

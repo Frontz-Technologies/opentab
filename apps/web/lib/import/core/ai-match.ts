@@ -123,23 +123,17 @@ export async function getAiColumnMatches(
     // Separates LLM schema-shape mismatch from transport failures (timeout,
     // rate limit, network).
     if (NoObjectGeneratedError.isInstance(err)) {
-      const rawText =
-        typeof (err as { text?: unknown }).text === "string"
-          ? (err as { text: string }).text
-          : undefined;
       log.error("ai column-match: schema validation failed", {
         entity: input.entityKey,
         unmappedCount: truncated.length,
         truncatedFromTotal: input.unmappedHeaders.length,
-        rawResponse: rawText ? rawText.slice(0, 1024) : undefined,
       });
     } else {
       log.error("ai column-match failed", {
         entity: input.entityKey,
         unmappedCount: truncated.length,
         truncatedFromTotal: input.unmappedHeaders.length,
-        error: err instanceof Error ? err.message : String(err),
-        stack: err instanceof Error ? err.stack?.slice(0, 1024) : undefined,
+        err,
       });
     }
     return [];

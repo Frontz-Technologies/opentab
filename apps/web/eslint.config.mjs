@@ -1,6 +1,7 @@
 import { createRequire } from "module";
 
 const require = createRequire(import.meta.url);
+const noErrorTextInLog = require("./eslint-rules/no-error-text-in-log.cjs");
 const noSharedDbImport = require("./eslint-rules/no-shared-db-import.cjs");
 const nextConfig = require("eslint-config-next");
 const noUnscopedOrgQuery = require("./eslint-rules/no-unscoped-org-query.cjs");
@@ -217,6 +218,17 @@ const eslintConfig = [
       "opentab-db": { rules: { "no-shared-db-import": noSharedDbImport } },
     },
     rules: { "opentab-db/no-shared-db-import": "error" },
+  },
+  // A caught error goes to the log as `err`, never as its message.
+  {
+    files: ["**/*.{ts,tsx}"],
+    ignores: ["__tests__/**", "e2e/**"],
+    plugins: {
+      "opentab-logging": {
+        rules: { "no-error-text-in-log": noErrorTextInLog },
+      },
+    },
+    rules: { "opentab-logging/no-error-text-in-log": "error" },
   },
   // Widgets show what the tool catalogue returns; they never compute a figure
   // from report queries themselves.

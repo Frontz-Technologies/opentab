@@ -48,14 +48,11 @@ export async function GET(
       },
     });
   } catch (err) {
-    const errorName = err instanceof Error ? err.name : "Unknown";
-    const errorMessage = err instanceof Error ? err.message : String(err);
     log.error("credit note pdf failed", {
       requestId,
       creditNoteId: id,
       orgId: session.org.id,
-      errorName,
-      errorMessage,
+      err,
     });
     return NextResponse.json(
       { error: "PDF generation failed. Please try again.", requestId },

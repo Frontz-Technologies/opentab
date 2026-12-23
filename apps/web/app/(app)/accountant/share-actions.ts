@@ -88,7 +88,7 @@ export async function createShareLink(
   } catch (err) {
     log.error("could not create share link", {
       packageId: parsed.data.packageId,
-      errorMessage: err instanceof Error ? err.message : String(err),
+      err,
     });
     return { success: false, error: "failed" };
   }
@@ -164,7 +164,7 @@ export async function emailShareLink(
     await releaseEmailSlot(session.org.id, slot.id);
     log.error("share email failed", {
       packageId,
-      errorMessage: err instanceof Error ? err.message : String(err),
+      err,
     });
     return { success: false, error: "sendFailed" };
   }

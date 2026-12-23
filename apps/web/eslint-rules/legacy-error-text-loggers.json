@@ -1,0 +1,21 @@
+[
+  "app/(app)/accountant/actions.ts",
+  "app/(app)/settings/integrations/[slug]/actions.ts",
+  "app/(app)/settings/integrations/mydata/actions.ts",
+  "app/api/accountant/packages/[id]/download/route.ts",
+  "app/share/package/[token]/download/route.ts",
+  "lib/accountant-package/temp-files.ts",
+  "lib/business-lookup/orchestrator.ts",
+  "lib/country/providers/gr/integrations/mydata/inbound/credential-hooks.ts",
+  "lib/country/providers/gr/integrations/mydata/index.ts",
+  "lib/document-fetch/sweep.ts",
+  "lib/email/transport.ts",
+  "lib/expenses/ai-extraction.ts",
+  "lib/expenses/expense-files.ts",
+  "lib/jobs/mydata-schedulers.ts",
+  "lib/jobs/processors/backup.ts",
+  "lib/jobs/processors/build-accountant-package.ts",
+  "lib/jobs/processors/expire-packages.ts",
+  "lib/jobs/processors/process-source-record.ts",
+  "lib/rate-limit/limiter.ts"
+]

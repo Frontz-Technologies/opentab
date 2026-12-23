@@ -37,8 +37,7 @@ export async function recordActivity(
       entityType: input.entityType,
       entityId: input.entityId,
       type: input.type,
-      errorName: err instanceof Error ? err.name : "Unknown",
-      errorMessage: err instanceof Error ? err.message : String(err),
+      err,
     });
   }
 }

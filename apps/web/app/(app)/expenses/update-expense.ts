@@ -369,7 +369,7 @@ export async function runUpdateExpense(
     log.error("expense update failed", {
       orgId: org.id,
       expenseId: id,
-      errorMessage: err instanceof Error ? err.message : String(err),
+      err,
     });
     return fail("saveFailed");
   }

@@ -2,6 +2,7 @@
  * Logging public surface. Implementation in `./logger`.
  */
 export { describeError } from "./describe-error";
+export { withoutQueryText } from "./error-fields";
 export { createLogger } from "./logger";
 export type { Logger } from "./logger";
 export { currentTraceId } from "./trace";

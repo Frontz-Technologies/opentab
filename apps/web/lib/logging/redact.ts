@@ -1,5 +1,6 @@
 import { SCHEDULER_JOB_IDS } from "./scheduler-ids";
 import { scrubText } from "./scrub-text";
+import { cutFailedQuery } from "./error-fields";
 
 /** Fields that must never appear in stdout log output. */
 const REDACTED_KEYS = new Set([
@@ -23,6 +24,7 @@ const REDACTED_KEYS = new Set([
 ]);
 
 function walk(value: unknown): unknown {
+  if (typeof value === "string") return cutFailedQuery(value);
   if (Array.isArray(value)) return value.map(walk);
   if (value && typeof value === "object") {
     return redactLocal(value as Record<string, unknown>);
@@ -30,7 +32,10 @@ function walk(value: unknown): unknown {
   return value;
 }
 
-/** Stdout redaction: deny-listed keys, at any depth and inside arrays. */
+/**
+ * Stdout redaction: deny-listed keys, at any depth and inside arrays, and a
+ * string that holds a query text (message, stack, cause) cut to its short form.
+ */
 export function redactLocal(
   data: Record<string, unknown>,
 ): Record<string, unknown> {
