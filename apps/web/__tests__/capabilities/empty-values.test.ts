@@ -174,7 +174,21 @@ const PRODUCT = {
  * A payload each root accepts, as a form sends it. A root that parses `{}`
  * needs none; a new root that does not fails the base check and is added here.
  */
+const MAILBOX = {
+  preset: "gmail",
+  host: "imap.example.com",
+  port: 993,
+  security: "tls",
+  username: "a@example.com",
+};
 const BASES: Record<string, unknown> = {
+  save_mailbox: MAILBOX,
+  test_mailbox_connection: {
+    host: "imap.example.com",
+    port: 993,
+    security: "tls",
+    username: "a@example.com",
+  },
   createInvoiceSchema: INVOICE,
   updateInvoiceSchema: INVOICE,
   createExpenseSchema: EXPENSE,
@@ -195,6 +209,7 @@ const BASES: Record<string, unknown> = {
  * is "keep what is stored". A new default has to be added here.
  */
 const DEFAULTS: Record<string, number> = {
+  "save_mailbox.maxAgeDays": 60,
   "createAccountantShareSchema.maxDownloads": 5,
   "list_top_clients.limit": 10,
   "get_expense_breakdown.limit": 10,
@@ -339,6 +354,8 @@ const ZERO: Record<string, "ok" | "list" | number> = {
   vatRate: "ok",
   offset: "ok",
   digitCount: 3,
+  port: 1,
+  maxAgeDays: 1,
   businessStartYear: 1900,
   fiscalYearStart: 1,
   limit: 1,
