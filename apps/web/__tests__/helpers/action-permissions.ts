@@ -7,6 +7,8 @@ import type { Permission } from "@/lib/permissions";
 export type ActionEntry = {
   permission: Permission | "public";
   kind: "read" | "write";
+  /** The registered capability a moved action runs. */
+  capability?: string;
 };
 
 export const ACTIONS: Record<string, ActionEntry> = {
@@ -33,18 +35,22 @@ export const ACTIONS: Record<string, ActionEntry> = {
   "app/(app)/contacts/actions.ts#createContact": {
     permission: "books.write",
     kind: "write",
+    capability: "create_contact",
   },
   "app/(app)/contacts/actions.ts#updateContact": {
     permission: "books.write",
     kind: "write",
+    capability: "update_contact",
   },
   "app/(app)/contacts/actions.ts#deleteContact": {
     permission: "books.write",
     kind: "write",
+    capability: "delete_contact",
   },
   "app/(app)/contacts/actions.ts#lookupVat": {
     permission: "books.read",
     kind: "read",
+    capability: "lookup_contact_vat",
   },
   "app/(app)/credit-notes/actions.ts#createCreditNote": {
     permission: "books.write",
@@ -241,14 +247,17 @@ export const ACTIONS: Record<string, ActionEntry> = {
   "app/(app)/products/actions.ts#createProduct": {
     permission: "books.write",
     kind: "write",
+    capability: "create_product",
   },
   "app/(app)/products/actions.ts#updateProduct": {
     permission: "books.write",
     kind: "write",
+    capability: "update_product",
   },
   "app/(app)/products/actions.ts#deleteProduct": {
     permission: "books.write",
     kind: "write",
+    capability: "delete_product",
   },
   "app/(app)/quotes/actions.ts#createQuote": {
     permission: "books.write",

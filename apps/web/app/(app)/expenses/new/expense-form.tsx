@@ -740,11 +740,14 @@ export function ExpenseForm({
     setSupplierLookupPending(true);
     try {
       const result = await lookupVat(trimmed);
-      if (result.success && result.data?.name) {
-        setSupplierName(result.data.name);
+      const name = result.ok
+        ? (result.data as { company: { name: string } }).company.name
+        : "";
+      if (name) {
+        setSupplierName(name);
         toast.success(tContacts("vatLookupSuccess"));
       } else {
-        toast.error(result.error || tContacts("vatLookupError"));
+        toast.error(tContacts("vatLookupError"));
       }
     } catch {
       toast.error(tContacts("vatLookupError"));

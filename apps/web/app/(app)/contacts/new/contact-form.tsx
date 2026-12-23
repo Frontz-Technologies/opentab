@@ -4,9 +4,9 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { toast as notify } from "sonner";
-import { isForbidden } from "@/components/forms/is-forbidden";
+import { capabilityErrorMessage } from "@/components/forms/capability-error";
 import type { Contact } from "@opentab/db/schema";
-import type { VatRate, TaxOffice } from "@/lib/country";
+import type { CompanyLookupResult, VatRate, TaxOffice } from "@/lib/country";
 import { RequiredFieldsHint } from "@/components/forms/required-fields-hint";
 import { createContact, updateContact, lookupVat } from "../actions";
 import { ContactTypeSection } from "./contact-type-section";
@@ -73,18 +73,22 @@ export function ContactForm({
     setLookupPending(true);
     try {
       const result = await lookupVat(vatValue);
-      if (result.success && result.data) {
-        if (result.data.name) setCompanyValue(result.data.name);
-        if (result.data.address) setAddressLine1(result.data.address);
-        if (result.data.city) setCity(result.data.city);
-        if (result.data.postalCode) setPostalCode(result.data.postalCode);
-        if (result.data.taxOffice) setTaxOffice(result.data.taxOffice);
-        if (result.data.arGemi) setArGemi(result.data.arGemi);
+      if (result.ok) {
+        const { company } = result.data as { company: CompanyLookupResult };
+        if (company.name) setCompanyValue(company.name);
+        if (company.address) setAddressLine1(company.address);
+        if (company.city) setCity(company.city);
+        if (company.postalCode) setPostalCode(company.postalCode);
+        if (company.taxOffice) setTaxOffice(company.taxOffice);
+        if (company.arGemi) setArGemi(company.arGemi);
         setToast({ type: "success", message: t("vatLookupSuccess") });
       } else {
         setToast({
           type: "error",
-          message: result.error || t("vatLookupError"),
+          message:
+            result.error.code === "not_found"
+              ? t("vatLookupError")
+              : capabilityErrorMessage(result.error, tCommon),
         });
       }
     } catch {
@@ -102,21 +106,18 @@ export function ContactForm({
         const result = contact
           ? await updateContact(contact.id, formData)
           : await createContact(formData);
-        if (result.success) {
+        if (result.ok) {
           setToast({ type: "success", message: t("saved") });
           if (!contact) {
             router.push("/contacts");
           }
+        } else if (result.error.code === "forbidden") {
+          notify.error(tCommon("noPermission"));
         } else {
-          if (isForbidden(result)) {
-            notify.error(tCommon("noPermission"));
-          } else {
-            const errorMsg =
-              result.error && typeof result.error === "object"
-                ? Object.values(result.error).flat().join(", ")
-                : "Validation failed";
-            setToast({ type: "error", message: errorMsg });
-          }
+          setToast({
+            type: "error",
+            message: capabilityErrorMessage(result.error, tCommon),
+          });
         }
       } catch {
         setToast({ type: "error", message: "Failed to save contact" });

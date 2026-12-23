@@ -35,6 +35,7 @@ export type {
 export { createExecutor } from "./core/executor";
 export type { ExecuteOptions } from "./core/executor";
 export { execute, runAction } from "./core/execute";
+export { formDataToObject } from "./form-data";
 export { hashInput } from "./core/input-hash";
 export { defineRegistry } from "./core/registry";
 export type { Registry } from "./core/registry";

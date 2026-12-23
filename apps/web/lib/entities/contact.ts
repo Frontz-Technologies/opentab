@@ -21,7 +21,13 @@ export const createContactSchema = z.object({
   region: z.string().max(100).optional().default(""),
   defaultCurrency: z.string().max(3).optional().default(""),
   defaultLanguage: z.string().max(5).optional().default(""),
-  defaultPaymentTerms: z.coerce.number().int().min(0).max(365).optional(),
+  // A form sends "" for an empty field: that is no value, not 0.
+  defaultPaymentTerms: z
+    .union([
+      z.literal("").transform(() => undefined),
+      z.coerce.number().int().min(0).max(365),
+    ])
+    .optional(),
   notes: z.string().optional().default(""),
   arGemi: z.string().max(20).optional().or(z.literal("")),
 });

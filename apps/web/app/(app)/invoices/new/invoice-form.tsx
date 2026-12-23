@@ -130,12 +130,26 @@ export function InvoiceForm({
       formData.set("addressLine1", newContactAddress);
     }
     const result = await createContact(formData);
-    if (result.success && result.contact) {
-      setAllContacts((prev) => [result.contact!, ...prev]);
-      setContactId(result.contact.id);
+    if (result.ok) {
+      const created = result.data as Omit<
+        Contact,
+        "createdAt" | "updatedAt"
+      > & {
+        createdAt: string;
+        updatedAt: string;
+      };
+      setAllContacts((prev) => [
+        {
+          ...created,
+          createdAt: new Date(created.createdAt),
+          updatedAt: new Date(created.updatedAt),
+        },
+        ...prev,
+      ]);
+      setContactId(created.id);
       setShowCreateContact(false);
       resetCreateContactForm();
-    } else if (isForbidden(result)) {
+    } else if (result.error.code === "forbidden") {
       toast.error(tCommon("noPermission"));
     }
     setIsCreatingContact(false);

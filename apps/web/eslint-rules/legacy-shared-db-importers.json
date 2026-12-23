@@ -1,7 +1,6 @@
 [
   "app/(app)/accountant/user-format-prefs.ts",
   "app/(app)/contacts/[id]/page.tsx",
-  "app/(app)/contacts/actions.ts",
   "app/(app)/contacts/new/page.tsx",
   "app/(app)/contacts/page.tsx",
   "app/(app)/credit-notes/[id]/page.tsx",
@@ -28,7 +27,6 @@
   "app/(app)/invoices/page.tsx",
   "app/(app)/layout.tsx",
   "app/(app)/products/[id]/page.tsx",
-  "app/(app)/products/actions.ts",
   "app/(app)/products/page.tsx",
   "app/(app)/quotes/[id]/page.tsx",
   "app/(app)/quotes/actions.ts",

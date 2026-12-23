@@ -24,7 +24,15 @@
     "pickDate": "Pick a date",
     "requiredFieldHint": "Required field",
     "showPassword": "Show password",
-    "hidePassword": "Hide password"
+    "hidePassword": "Hide password",
+    "capabilityErrors": {
+      "notFound": "That record no longer exists.",
+      "conflict": "This change conflicts with the current data. Reload and try again.",
+      "invalidState": "This action is not possible in the current state.",
+      "unavailable": "This is not available right now.",
+      "externalFailed": "An outside service did not answer. Try again shortly.",
+      "generic": "Something went wrong. Try again."
+    }
   },
   "nav": {
     "accountant": "Accountant",

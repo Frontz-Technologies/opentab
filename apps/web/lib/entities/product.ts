@@ -16,11 +16,18 @@ export const createProductSchema = z.object({
     "exempt",
     "reverse_charge",
   ]),
-  vatRate: z.coerce.number().min(0).max(100).optional(),
+  // A form sends "" for an empty field: that is no value, not 0.
+  vatRate: z
+    .union([
+      z.literal("").transform(() => undefined),
+      z.coerce.number().min(0).max(100),
+    ])
+    .optional(),
   active: z
     .string()
     .optional()
-    .transform((v) => v === "true" || v === "on"),
+    // A missing value means active, as the old form default did.
+    .transform((v) => v === undefined || v === "true" || v === "on"),
 });
 
 export const updateProductSchema = createProductSchema;

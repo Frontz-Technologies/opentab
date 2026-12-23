@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { toast as notify } from "sonner";
-import { isForbidden } from "@/components/forms/is-forbidden";
+import { capabilityErrorMessage } from "@/components/forms/capability-error";
 import type { Product } from "@opentab/db/schema";
 import type { VatRate } from "@/lib/country";
 import { FormCheckbox } from "@/components/ui/form-checkbox";
@@ -58,21 +58,18 @@ export function ProductForm({ product, vatRates }: ProductFormProps) {
         const result = product
           ? await updateProduct(product.id, formData)
           : await createProduct(formData);
-        if (result.success) {
+        if (result.ok) {
           setToast({ type: "success", message: t("saved") });
           if (!product) {
             router.push("/products");
           }
+        } else if (result.error.code === "forbidden") {
+          notify.error(tCommon("noPermission"));
         } else {
-          if (isForbidden(result)) {
-            notify.error(tCommon("noPermission"));
-          } else {
-            const errorMsg =
-              result.error && typeof result.error === "object"
-                ? Object.values(result.error).flat().join(", ")
-                : "Validation failed";
-            setToast({ type: "error", message: errorMsg });
-          }
+          setToast({
+            type: "error",
+            message: capabilityErrorMessage(result.error, tCommon),
+          });
         }
       } catch {
         setToast({ type: "error", message: "Failed to save product" });
