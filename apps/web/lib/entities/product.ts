@@ -1,12 +1,14 @@
 import { z } from "zod";
 import { products } from "@opentab/db/schema";
+import { numberInput } from "./number-input";
 
 export { products };
 
-export const createProductSchema = z.object({
+/** The fields shared by create and update, with no defaults: update sends only what changes. */
+const productFields = {
   name: z.string().min(1, "Name is required").max(255),
-  description: z.string().optional().default(""),
-  unitPrice: z.coerce.number().min(0, "Price must be non-negative"),
+  description: z.string().optional(),
+  unitPrice: numberInput({ min: 0 }),
   unit: z.enum(["item", "hour", "day", "service", "kg", "unit"]),
   taxCategory: z.enum([
     "standard",
@@ -16,14 +18,36 @@ export const createProductSchema = z.object({
     "exempt",
     "reverse_charge",
   ]),
-  vatRate: z.coerce.number().min(0).max(100).optional(),
+};
+
+const isOn = (v: string) => v === "true" || v === "on";
+
+// No rate is null, "" (an empty form field) or omitted: never 0.
+const vatRate = <E extends "undefined" | "null">(empty: E) =>
+  numberInput({ min: 0, max: 100, empty });
+
+export const createProductSchema = z.object({
+  ...productFields,
+  description: z.string().optional().default(""),
+  vatRate: vatRate("undefined").optional(),
+  // A missing value means active, as the old form default did.
   active: z
     .string()
     .optional()
-    .transform((v) => v === "true" || v === "on"),
+    .transform((v) => v === undefined || isOn(v)),
 });
 
-export const updateProductSchema = createProductSchema;
+/** A patch: a field left out keeps its value; `null` or "" clears the VAT rate. */
+export const updateProductSchema = z
+  .object({
+    ...productFields,
+    vatRate: vatRate("null").optional(),
+    active: z
+      .string()
+      .optional()
+      .transform((v) => (v === undefined ? undefined : isOn(v))),
+  })
+  .partial();
 
 export type ProductCreateInput = z.infer<typeof createProductSchema>;
 export type ProductUpdateInput = z.infer<typeof updateProductSchema>;

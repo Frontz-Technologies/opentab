@@ -28,7 +28,6 @@
   "app/(app)/invoices/page.tsx",
   "app/(app)/layout.tsx",
   "app/(app)/products/[id]/page.tsx",
-  "app/(app)/products/actions.ts",
   "app/(app)/products/page.tsx",
   "app/(app)/quotes/[id]/page.tsx",
   "app/(app)/quotes/actions.ts",

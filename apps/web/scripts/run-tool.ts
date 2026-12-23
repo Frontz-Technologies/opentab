@@ -12,7 +12,12 @@ config();
 import { eq } from "drizzle-orm";
 import { organisations, orgMemberships, users } from "@opentab/db/schema";
 import { db } from "../lib/db";
-import { buildContext, execute, registry } from "../lib/capabilities";
+import {
+  buildContext,
+  execute,
+  registry,
+  type CapabilityName,
+} from "../lib/capabilities";
 import type { Principal } from "../lib/permissions";
 
 async function main() {
@@ -69,7 +74,7 @@ async function main() {
     db,
   });
   const result = await execute(
-    tool.name,
+    tool.name as CapabilityName,
     rawJson ? JSON.parse(rawJson) : {},
     ctx,
   );

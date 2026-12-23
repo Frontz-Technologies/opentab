@@ -14,6 +14,7 @@ import {
   CapabilityError,
   execute,
   registry,
+  type CapabilityName,
   type ExecutionContext,
 } from "@/lib/capabilities";
 import type { Role } from "@/lib/permissions";
@@ -70,7 +71,7 @@ export async function runCatalogueTool(
   ctx: ExecutionContext,
   input: unknown,
 ): Promise<unknown> {
-  const result = await execute(name, input, ctx);
+  const result = await execute(name as CapabilityName, input, ctx);
   if (!result.ok) {
     throw new CapabilityError(
       result.error.code,

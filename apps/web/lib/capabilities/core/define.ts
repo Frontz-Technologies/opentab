@@ -48,10 +48,21 @@ export type Capability = CapabilityShape & {
   handler: (ctx: HandlerContext, input: unknown) => Promise<unknown>;
 };
 
-/** Checks a definition at compile time and erases its types. */
-export function defineCapability<I extends z.ZodObject, O extends z.ZodType>(
-  def: CapabilityDef<I, O>,
-): Capability {
+/**
+ * A registered definition. The name and the output type stay in the type, so
+ * `runAction` can type its result by name; `outputType` never exists at run time.
+ */
+export type NamedCapability<N extends string, Out> = Capability & {
+  readonly name: N;
+  readonly outputType?: Out;
+};
+
+/** Checks a definition at compile time and erases its input and handler types. */
+export function defineCapability<
+  N extends string,
+  I extends z.ZodObject,
+  O extends z.ZodType,
+>(def: CapabilityDef<I, O> & { name: N }): NamedCapability<N, z.output<O>> {
   return {
     ...def,
     revalidate: def.revalidate

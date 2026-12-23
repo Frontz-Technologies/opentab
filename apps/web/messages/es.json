@@ -24,7 +24,18 @@
     "externalInvoiceRefused": "Esta factura se emitió en otro sistema, así que no se puede cambiar aquí.",
     "requiredFieldHint": "Campo obligatorio",
     "showPassword": "Mostrar contraseña",
-    "hidePassword": "Ocultar contraseña"
+    "hidePassword": "Ocultar contraseña",
+    "capabilityErrors": {
+      "notFound": "Ese registro ya no existe.",
+      "conflict": "Este cambio entra en conflicto con los datos actuales. Vuelva a cargar la página e inténtelo de nuevo.",
+      "invalidState": "Esta acción no es posible en el estado actual.",
+      "unavailable": "No está disponible en este momento.",
+      "externalFailed": "Un servicio externo no respondió. Inténtelo de nuevo en breve.",
+      "generic": "Algo ha ido mal. Inténtelo de nuevo.",
+      "numberInvalid": "Introduzca un número.",
+      "numberNotWhole": "Introduzca un número entero.",
+      "numberOutOfRange": "Introduzca un número dentro del rango permitido."
+    }
   },
   "nav": {
     "accountant": "Contador",
