@@ -63,38 +63,32 @@ const row = async (id: string) =>
 const company = (input: Record<string, string>, role?: "member") =>
   execute("update_company_settings", input, ctxFor(db, { role }));
 
-describe("update_company_settings", () => {
+const tax = (
+  input: Record<string, string>,
+  over: { role?: "member"; channel?: "agent" | "mcp" } = {},
+) => execute("update_tax_profile", input, ctxFor(db, over));
+
+describe("update_tax_profile", () => {
   it("maps auto, yes and no to null, true and false for the own org only", async () => {
     for (const [vatStatus, expected] of [
       ["yes", true],
       ["no", false],
       ["auto", null],
     ] as const) {
-      expect((await company(form({ vatStatus }))).ok).toBe(true);
+      expect((await tax(form({ vatStatus }))).ok).toBe(true);
       expect((await row(ORG)).vatRegistered).toBe(expected);
     }
     expect((await row(OTHER)).vatRegistered).toBeNull();
   });
 
   it("leaves the VAT status alone when the field is missing", async () => {
-    await company(form({ vatStatus: "yes" }));
-    await company(form());
+    await tax(form({ vatStatus: "yes" }));
+    await tax(form());
     expect((await row(ORG)).vatRegistered).toBe(true);
   });
 
-  it("patches only what it is sent, and clears a field sent empty", async () => {
-    await company({ phone: "123" });
-    expect(await row(ORG)).toMatchObject({
-      name: "Acme",
-      defaultCurrency: "EUR",
-      phone: "123",
-    });
-    await company({ phone: "" });
-    expect((await row(ORG)).phone).toBeNull();
-  });
-
   it("saves the tax profile, and a later save keeps the keys it omits", async () => {
-    await company(
+    await tax(
       form({
         vatPeriod: "quarterly",
         entityType: "freelancer",
@@ -102,7 +96,7 @@ describe("update_company_settings", () => {
         firstYear: "yes",
       }),
     );
-    await company(form({ vatPeriod: "monthly" }));
+    await tax(form({ vatPeriod: "monthly" }));
     expect((await row(ORG)).taxSettings).toEqual({
       vatPeriod: "monthly",
       entityType: "freelancer",
@@ -113,14 +107,14 @@ describe("update_company_settings", () => {
   });
 
   it("removes a key sent as unset and keeps the rest", async () => {
-    await company(
+    await tax(
       form({
         vatPeriod: "monthly",
         entityType: "freelancer",
         efkaCategory: "6",
       }),
     );
-    await company(form({ efkaCategory: "unset" }));
+    await tax(form({ efkaCategory: "unset" }));
     expect((await row(ORG)).taxSettings).toEqual({
       vatPeriod: "monthly",
       entityType: "freelancer",
@@ -134,19 +128,63 @@ describe("update_company_settings", () => {
     { entityType: "sole_trader" },
     { firstYear: "maybe" },
   ])("rejects %j and stores nothing", async (bad) => {
-    await company(form({ vatStatus: "yes", entityType: "freelancer" }));
+    await tax(form({ vatStatus: "yes", entityType: "freelancer" }));
     const before = await row(ORG);
-    const r = await company(form(bad));
+    const r = await tax(form(bad));
     expect(r).toMatchObject({ ok: false, error: { code: "invalid_input" } });
     expect(await row(ORG)).toEqual(before);
   });
 
   it("is forbidden for a member and changes nothing", async () => {
-    await company(form({ vatStatus: "yes" }));
+    await tax(form({ vatStatus: "yes" }));
     const before = await row(ORG);
-    const r = await company(form({ vatStatus: "no" }), "member");
+    const r = await tax(form({ vatStatus: "no" }), { role: "member" });
     expect(r).toMatchObject({ ok: false, error: { code: "forbidden" } });
     expect(await row(ORG)).toEqual(before);
+  });
+
+  it("is refused on the agent and mcp channels", async () => {
+    for (const channel of ["agent", "mcp"] as const) {
+      const r = await tax({ vatStatus: "yes", entityType: "ike" }, { channel });
+      expect(r.ok).toBe(false);
+    }
+    expect((await row(ORG)).vatRegistered).toBeNull();
+    expect((await row(ORG)).taxSettings).toBeNull();
+  });
+});
+
+describe("update_company_settings", () => {
+  it("patches only what it is sent, and clears a field sent empty", async () => {
+    await company({ phone: "123" });
+    expect(await row(ORG)).toMatchObject({
+      name: "Acme",
+      defaultCurrency: "EUR",
+      phone: "123",
+    });
+    await company({ phone: "" });
+    expect((await row(ORG)).phone).toBeNull();
+  });
+
+  it("cannot change tax fields, also from the agent and mcp", async () => {
+    await company(form({ vatStatus: "yes", entityType: "freelancer" }));
+    const before = await row(ORG);
+    for (const channel of ["web", "agent", "mcp"] as const) {
+      const r = await execute(
+        "update_company_settings",
+        form({ vatStatus: "no", vatPeriod: "monthly", entityType: "ike" }),
+        ctxFor(db, { channel }),
+      );
+      expect(r.ok).toBe(true);
+    }
+    const after = await row(ORG);
+    expect(after.vatRegistered).toBe(before.vatRegistered);
+    expect(after.taxSettings).toEqual(before.taxSettings);
+  });
+
+  it("is forbidden for a member and changes nothing", async () => {
+    const r = await company(form({ phone: "9" }), "member");
+    expect(r).toMatchObject({ ok: false, error: { code: "forbidden" } });
+    expect((await row(ORG)).phone).toBeNull();
   });
 });
 

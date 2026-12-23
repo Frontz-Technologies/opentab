@@ -21,6 +21,13 @@ export const updateCompanySettingsSchema = z.object({
   region: text(100),
   phone: text(50),
   email: z.union([z.literal(""), z.string().email().max(255)]).optional(),
+});
+
+/**
+ * The tax profile of the organisation. A tax setting, so only the web R3
+ * capability takes it; the company schema drops these fields.
+ */
+export const updateTaxProfileSchema = z.object({
   vatStatus: z.enum(["auto", "yes", "no"]).optional(),
   vatPeriod: z.enum(["unset", "monthly", "quarterly"]).optional(),
   entityType: z

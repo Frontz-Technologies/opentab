@@ -1,7 +1,10 @@
 import { z } from "zod";
 import { eq } from "drizzle-orm";
 import { organisations, users } from "@opentab/db/schema";
-import { updateCompanySettingsSchema } from "@/lib/entities";
+import {
+  updateCompanySettingsSchema,
+  updateTaxProfileSchema,
+} from "@/lib/entities";
 import { mergedTaxSettings, taxSettingsSchema } from "@/lib/reports";
 import { detectCountryFromTaxId } from "@/lib/utils";
 import { defineCapability } from "../core/define";
@@ -24,7 +27,7 @@ const updateCompanySettings = defineCapability({
   effect: "write",
   title: "Update company settings",
   description:
-    "Changes the company name, address, currency, VAT status or tax profile. Send only the fields to change.",
+    "Changes the company name, address, currency or contact details. Send only the fields to change.",
   input: updateCompanySettingsSchema,
   output: z.object({ id: z.uuid() }),
   risk: "R2",
@@ -42,20 +45,6 @@ const updateCompanySettings = defineCapability({
       .select({ name: users.name })
       .from(users)
       .where(eq(users.id, ctx.principal.userId));
-
-    // Absent fields leave the stored key alone; "unset" removes it.
-    const taxPatch: Record<string, string | number | boolean | null> = {};
-    if (data.vatPeriod)
-      taxPatch.vatPeriod = data.vatPeriod === "unset" ? null : data.vatPeriod;
-    if (data.entityType)
-      taxPatch.entityType =
-        data.entityType === "unset" ? null : data.entityType;
-    if (data.efkaCategory)
-      taxPatch.efkaCategory =
-        data.efkaCategory === "unset" ? null : +data.efkaCategory;
-    if (data.firstYear)
-      taxPatch.isFirstYear =
-        data.firstYear === "unset" ? null : data.firstYear === "yes";
 
     // A tax id that names a country wins over the country field.
     const detected = data.taxId ? detectCountryFromTaxId(data.taxId) : null;
@@ -85,17 +74,59 @@ const updateCompanySettings = defineCapability({
         region: orNull(data.region),
         phone: orNull(data.phone),
         email: orNull(data.email),
+        setupCompletedSteps: Array.from(steps),
+        updatedAt: ctx.now(),
+      })
+      .where(eq(organisations.id, orgId));
+    return { id: orgId };
+  },
+});
+
+const updateTaxProfile = defineCapability({
+  name: "update_tax_profile",
+  entity: "organisation",
+  operation: "act",
+  action: "update_tax_profile",
+  target: "entity",
+  effect: "write",
+  title: "Update tax profile",
+  description:
+    "Changes the VAT status, VAT period and tax profile. Send only the fields to change.",
+  input: updateTaxProfileSchema,
+  output: z.object({ id: z.uuid() }),
+  // Tax settings are R3: never on the agent or MCP.
+  risk: "R3",
+  permission: "settings.manage",
+  surfaces: ["web"],
+  revalidate: () => ["/dashboard", "/settings/organisation"],
+  handler: async (ctx, data) => {
+    // Absent fields leave the stored key alone; "unset" removes it.
+    const taxPatch: Record<string, string | number | boolean | null> = {};
+    if (data.vatPeriod)
+      taxPatch.vatPeriod = data.vatPeriod === "unset" ? null : data.vatPeriod;
+    if (data.entityType)
+      taxPatch.entityType =
+        data.entityType === "unset" ? null : data.entityType;
+    if (data.efkaCategory)
+      taxPatch.efkaCategory =
+        data.efkaCategory === "unset" ? null : +data.efkaCategory;
+    if (data.firstYear)
+      taxPatch.isFirstYear =
+        data.firstYear === "unset" ? null : data.firstYear === "yes";
+
+    await ctx.db
+      .update(organisations)
+      .set({
         vatRegistered:
           data.vatStatus && VAT_STATUS_TO_REGISTERED[data.vatStatus],
         // Merged in SQL, so a concurrent save of other keys survives.
         ...(Object.keys(taxPatch).length > 0 && {
           taxSettings: mergedTaxSettings(taxPatch),
         }),
-        setupCompletedSteps: Array.from(steps),
         updatedAt: ctx.now(),
       })
-      .where(eq(organisations.id, orgId));
-    return { id: orgId };
+      .where(eq(organisations.id, ctx.principal.orgId));
+    return { id: ctx.principal.orgId };
   },
 });
 
@@ -127,5 +158,5 @@ const updateTaxSettings = defineCapability({
 
 export const organisationArea = {
   entities: [],
-  capabilities: [updateCompanySettings, updateTaxSettings],
+  capabilities: [updateCompanySettings, updateTaxProfile, updateTaxSettings],
 };

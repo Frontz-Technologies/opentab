@@ -391,6 +391,9 @@ export const ACTIONS: Record<string, ActionEntry> = {
   "app/(app)/settings/organisation/actions.ts#updateCompanySettings": {
     capability: "update_company_settings",
   },
+  "app/(app)/settings/organisation/actions.ts#updateTaxProfile": {
+    capability: "update_tax_profile",
+  },
   "app/(app)/settings/organisation/actions.ts#updateOrgTaxSettings": {
     capability: "update_tax_settings",
   },
