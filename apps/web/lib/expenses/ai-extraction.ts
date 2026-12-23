@@ -2,7 +2,7 @@ import { generateObject, NoObjectGeneratedError, generateText } from "ai";
 import { z } from "zod";
 import { RESPONSE_HEAD_TIMEOUT_MS } from "@/lib/ai/pinned-fetch";
 import { createAiProvider, type AiUsageContext } from "@/lib/ai/provider";
-import { isAiLimitError } from "@/lib/ai-usage";
+import { findAiLimitError } from "@/lib/ai-usage";
 import {
   getModelCapabilities,
   type ModelCapabilities,
@@ -447,7 +447,7 @@ export async function extractReceiptData(
 
     return normalized;
   } catch (err) {
-    if (err instanceof ExtractionDeclined || isAiLimitError(err)) throw err;
+    if (err instanceof ExtractionDeclined || findAiLimitError(err)) throw err;
     // The message can echo the document or the model's answer: name only.
     log.error("extraction failed", {
       model,

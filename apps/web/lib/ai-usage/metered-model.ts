@@ -23,8 +23,10 @@ export type UsageMeta = {
   threadId?: string | null;
 };
 
-const isAbort = (error: unknown) =>
-  error instanceof Error && /^(Abort|Timeout)Error$/.test(error.name);
+/** The caller stopped the call (signal fired, custom reason too) or it timed out. */
+const wasAborted = (error: unknown, signal?: AbortSignal) =>
+  signal?.aborted === true ||
+  (error instanceof Error && /^(Abort|Timeout)Error$/.test(error.name));
 
 /**
  * Wraps a model so every call is checked against the monthly budget first and
@@ -50,6 +52,16 @@ export function meteredModel(
 
   const record = createRecorder(model, meta, deps.base);
 
+  /** A call that was aborted or timed out may be billed for its input: store the estimate. Other failures before the start cost 0. */
+  async function recordFailure(
+    error: unknown,
+    params: Parameters<typeof withEstimate>[1],
+  ) {
+    if (wasAborted(error, params.abortSignal))
+      await record("aborted", undefined, (u) => withEstimate(u, params, 0));
+    else await record("error");
+  }
+
   const middleware: LanguageModelMiddleware = {
     specificationVersion: "v4",
     async wrapGenerate({ doGenerate, params }) {
@@ -66,9 +78,7 @@ export function meteredModel(
         return result;
       } catch (error) {
         // A sent request that was aborted or timed out may be billed for its input.
-        if (isAbort(error))
-          await record("aborted", undefined, (u) => withEstimate(u, params, 0));
-        else await record("error");
+        await recordFailure(error, params);
         throw error;
       }
     },
@@ -78,7 +88,7 @@ export function meteredModel(
       try {
         started = await doStream();
       } catch (error) {
-        await record(isAbort(error) ? "aborted" : "error");
+        await recordFailure(error, params);
         throw error;
       }
       let done = false;
@@ -111,7 +121,9 @@ export function meteredModel(
             }
             controller.enqueue(value);
           } catch (error) {
-            await finish(isAbort(error) ? "aborted" : "error");
+            await finish(
+              wasAborted(error, params.abortSignal) ? "aborted" : "error",
+            );
             controller.error(error);
           }
         },

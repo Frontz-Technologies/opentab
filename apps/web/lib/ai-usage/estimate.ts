@@ -15,13 +15,22 @@ export type Usage = {
  * endpoint that sends no totals) is still billed by the provider. Its row
  * stores an estimate instead of zero: UTF-8 bytes, rounded up, divided by 2 for
  * the input and by 3 for the output. Both are deliberately a little high,
- * because Greek and other non-Latin text takes more tokens per byte than English. File parts (base64) are never counted, so
- * a call that sends a file is under-estimated.
+ * because Greek and other non-Latin text takes more tokens per byte than English. A file or image part adds the fixed `FILE_PART_TOKENS`;
+ * its base64 is never read or measured.
  */
 // Measured: bytes / 3 came out 16 to 25% below the billed input, because tool definitions are dense JSON.
 const INPUT_BYTES_PER_TOKEN = 2;
 // Measured: bytes / 3 was close to the billed output.
 const OUTPUT_BYTES_PER_TOKEN = 3;
+
+/**
+ * Tokens charged per file or image part, whatever its size. Claude: an image is
+ * at most 1,568 visual tokens and a PDF page 1,500-3,000 text plus up to 1,568
+ * image tokens (platform.claude.com/docs/en/build-with-claude/pdf-support);
+ * OpenAI: 85 + 170 per 512px tile, 765 for 1024x1024 (developers.openai.com
+ * /api/docs/guides/images-vision). Set a little above a two-page invoice.
+ */
+export const FILE_PART_TOKENS = 6000;
 
 const bytes = (value: unknown): number =>
   Buffer.byteLength(
@@ -32,11 +41,12 @@ const bytes = (value: unknown): number =>
 const tokensFromBytes = (n: number, bytesPerToken: number): number =>
   Math.ceil(n / bytesPerToken);
 
-/** Bytes of what the call sends: system prompt, text, tool calls and results, tool definitions. */
-function promptBytes(params: Params): number {
+/** Bytes of what the call sends (system prompt, text, tool calls and results, tool definitions) and its file parts. */
+function promptSize(params: Params): { bytes: number; fileParts: number } {
   let total = params.tools ? bytes(params.tools) : 0;
   const format = params.responseFormat;
   if (format?.type === "json" && format.schema) total += bytes(format.schema);
+  let fileParts = 0;
   for (const message of params.prompt) {
     if (typeof message.content === "string") {
       total += bytes(message.content);
@@ -47,10 +57,19 @@ function promptBytes(params: Params): number {
       if (p.type === "text" || p.type === "reasoning") total += bytes(p.text);
       else if (p.type === "tool-call") total += bytes(p.input);
       else if (p.type === "tool-result") total += bytes(p.output);
+      else if (p.type === "file") fileParts++;
     }
   }
-  return total;
+  return { bytes: total, fileParts };
 }
+
+const inputEstimate = (params: Params): number => {
+  const size = promptSize(params);
+  return (
+    tokensFromBytes(size.bytes, INPUT_BYTES_PER_TOKEN) +
+    size.fileParts * FILE_PART_TOKENS
+  );
+};
 
 /** Bytes of an answer: text, reasoning and tool input. Streamed parts carry `delta`, generated ones `text` or `input`. */
 export function answerBytes(part: {
@@ -104,9 +123,7 @@ export function withEstimate(
 ): Usage {
   return {
     inputTokens: {
-      total:
-        usage?.inputTokens.total ??
-        tokensFromBytes(promptBytes(params), INPUT_BYTES_PER_TOKEN),
+      total: usage?.inputTokens.total ?? inputEstimate(params),
       cacheRead: usage?.inputTokens.cacheRead,
     },
     outputTokens: {
