@@ -129,7 +129,8 @@
         "get_sync_status": "Κατάσταση συγχρονισμού συνδέσεων",
         "search_documents": "Αναζήτηση εγγράφων",
         "get_tax_set_aside": "Εκτίμηση φόρου που πρέπει να κρατήσετε στην άκρη",
-        "get_accountant_checklist": "Λίστα ελέγχου λογιστή"
+        "get_accountant_checklist": "Λίστα ελέγχου λογιστή",
+        "get_user_preferences": "Οι προτιμήσεις σας"
       },
       "card": {
         "unnamedClient": "Πελάτης χωρίς όνομα",

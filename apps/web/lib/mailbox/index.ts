@@ -18,6 +18,7 @@ export { MAILBOX_PRESETS } from "./presets";
 export type { MailboxPreset, MailboxCredential } from "./presets";
 export {
   saveMailboxAccount,
+  checkMailboxHost,
   getMailboxAccountView,
   deleteMailboxAccount,
   isMailboxEnabled,

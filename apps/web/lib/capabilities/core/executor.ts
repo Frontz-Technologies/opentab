@@ -12,6 +12,7 @@ import {
   TenantScopeAbortedError,
   type ActiveTenant,
 } from "@/lib/tenancy";
+import type { ZodError } from "zod";
 import type { Capability } from "./define";
 import type { ExecutionContext, HandlerContext, HookScope } from "./context";
 import {
@@ -137,8 +138,10 @@ function invalidOutput(def: Capability) {
   );
 }
 
-/** What the scoped part of one run leaves for after the commit. */
+/** What one run carries into the scoped part, and leaves for after the commit. */
 type Pending = {
+  /** The result of `def.prepare`, the handler's third argument. */
+  prepared?: unknown;
   hooks: ((scope: HookScope) => unknown)[];
   planned?: { value: unknown };
   /** Input and output of a committed command, for `def.revalidate`. */
@@ -170,6 +173,7 @@ async function runQuery(
   def: Capability,
   input: unknown,
   ctx: ExecutionContext,
+  prepared: unknown,
 ): Promise<CapabilityResult<unknown>> {
   const hctx: HandlerContext = {
     ...ctx,
@@ -181,7 +185,9 @@ async function runQuery(
   };
   const started = Date.now();
   try {
-    const checked = def.output.safeParse(await def.handler(hctx, input));
+    const checked = def.output.safeParse(
+      await def.handler(hctx, input, prepared),
+    );
     if (!checked.success) throw invalidOutput(def);
     if (isOutside(ctx.channel)) {
       const bytes = Buffer.byteLength(JSON.stringify(checked.data));
@@ -241,7 +247,7 @@ async function runCommand(
   // The scope covers the handler, not the checks around it.
   const checked = def.output.safeParse(
     await commandScope.run({ capability: def.name }, () =>
-      def.handler(hctx, input),
+      def.handler(hctx, input, pending.prepared),
     ),
   );
   if (!checked.success) throw invalidOutput(def);
@@ -250,6 +256,17 @@ async function runCommand(
     throw new TransactionRollbackError();
   }
   return { ok: true, data: checked.data };
+}
+
+function invalidInput(def: Capability, ctx: ExecutionContext, error: ZodError) {
+  return fail(
+    {
+      code: "invalid_input",
+      message: `Invalid input for ${def.name}.`,
+      issues: issuesFromZod(error),
+    },
+    { def, ctx },
+  );
 }
 
 /** The availability check, the input check and the handler, on `ctx.db`. */
@@ -272,18 +289,9 @@ async function runScoped(
     );
   }
   const parsed = def.input.safeParse(rawInput ?? {});
-  if (!parsed.success) {
-    return fail(
-      {
-        code: "invalid_input",
-        message: `Invalid input for ${def.name}.`,
-        issues: issuesFromZod(parsed.error),
-      },
-      where,
-    );
-  }
+  if (!parsed.success) return invalidInput(def, ctx, parsed.error);
   if (def.effect === "read") {
-    return runQuery(registry, def, parsed.data, ctx);
+    return runQuery(registry, def, parsed.data, ctx, pending.prepared);
   }
   const result = await runCommand(def, parsed.data, ctx, dryRun, pending);
   if (result.ok) {
@@ -495,7 +503,7 @@ export function createExecutor(registry: Registry) {
     // command (also from an after-commit hook) would escape the outer
     // transaction, dry run and hooks.
     const inside = commandScope.getStore() || currentTenant();
-    if (def.effect !== "read" && inside) {
+    if ((def.effect !== "read" || def.prepare) && inside) {
       return fail(
         {
           code: "internal",
@@ -512,6 +520,16 @@ export function createExecutor(registry: Registry) {
 
     const dryRun = opts?.dryRun === true;
     const pending: Pending = { hooks: [] };
+    if (def.prepare) {
+      // Before any transaction: the lookup must not hold a connection.
+      const parsed = def.input.safeParse(rawInput ?? {});
+      if (!parsed.success) return invalidInput(def, ctx, parsed.error);
+      try {
+        pending.prepared = await def.prepare(parsed.data);
+      } catch (e) {
+        return errorResult(registry, e, def, ctx);
+      }
+    }
     let result: CapabilityResult<unknown>;
     try {
       result = await inTenantScope(
