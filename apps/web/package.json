@@ -34,7 +34,7 @@
     "ai": "7.1.9",
     "archiver": "8.0.0",
     "better-auth": "1.7.30",
-    "bullmq": "^5.76.2",
+    "bullmq": "^6.9.0",
     "class-variance-authority": "^0.7.0",
     "clsx": "^2.1.0",
     "cmdk": "^1.1.1",
