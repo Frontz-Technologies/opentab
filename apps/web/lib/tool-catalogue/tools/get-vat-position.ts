@@ -64,6 +64,29 @@ function daysBetween(from: string, to: string): number {
   return Math.round((utcDate(to).getTime() - utcDate(from).getTime()) / DAY_MS);
 }
 
+async function readDataGaps(
+  db: NonNullable<ToolContext["db"]>,
+  orgId: string,
+  from: string,
+  to: string,
+) {
+  const exceptions = await listExceptions(orgId, { period: { from, to } }, db);
+  const count = (kind: string) =>
+    new Set(
+      exceptions
+        .filter((e) => e.kind === kind)
+        .map((e) => e.expenseId ?? e.inboundDocumentId),
+    ).size;
+  return {
+    expensesMissingVat: count("expense_missing_vat"),
+    unprocessedSourceRecords: count("unprocessed_source_record"),
+    openFlags: await countOpenFlagsInPeriod(db, orgId, exceptions, {
+      from,
+      to,
+    }),
+  };
+}
+
 export const getVatPositionTool = defineCatalogueTool({
   name: "get_vat_position",
   title: "VAT position",
@@ -129,28 +152,12 @@ export const getVatPositionTool = defineCatalogueTool({
         netPayable: net,
         direction: direction(net),
       };
-      const exceptions = await listExceptions(ctx.principal.orgId, {
-        period: { from: range.start, to: range.end },
-      });
-      const count = (kind: string) =>
-        new Set(
-          exceptions
-            .filter((e) => e.kind === kind)
-            .map((e) => e.expenseId ?? e.inboundDocumentId),
-        ).size;
-      dataGaps = {
-        expensesMissingVat: count("expense_missing_vat"),
-        unprocessedSourceRecords: count("unprocessed_source_record"),
-        openFlags: await countOpenFlagsInPeriod(
-          db,
-          ctx.principal.orgId,
-          exceptions,
-          {
-            from: range.start,
-            to: range.end,
-          },
-        ),
-      };
+      dataGaps = await readDataGaps(
+        db,
+        ctx.principal.orgId,
+        range.start,
+        range.end,
+      );
       if (dataGaps.expensesMissingVat > 0) {
         caveats.push("missing_vat_is_a_guess");
       }
