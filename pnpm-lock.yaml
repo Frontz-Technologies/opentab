@@ -165,8 +165,8 @@ importers:
         specifier: ^0.4.6
         version: 0.4.6(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       nodemailer:
-        specifier: ^8.0.11
-        version: 8.0.11
+        specifier: ^10.6.11
+        version: 10.6.11
       qrcode:
         specifier: ^1.5.4
         version: 1.5.4
@@ -6164,9 +6164,9 @@ packages:
     resolution: {integrity: sha512-d5F42lBs2joQkGNrIMVwWvM9wfSqvU/a3Lg+1GJMbNhflgOE6riYjwjkfCyNzNpvblWPeLIUn5Z78Rx6mAGXBg==}
     engines: {node: '>=18'}
 
-  nodemailer@8.0.11:
-    resolution: {integrity: sha512-nrO/pDAUKl+wXX+lx16tDLbnm0fW6sK/x8mgohaCpg+CdCEl482bD4tCuAZk2DyliruiNTIZxRCoWkDqJEnAiA==}
-    engines: {node: '>=6.0.0'}
+  nodemailer@10.6.11:
+    resolution: {integrity: sha512-Y5u2wkYQx/PmCG7UdN35eBSbp6SZV4fk59TRmgSWtqDFgoSZyOJI1tbCeCmyTUQGq/tmlS4Wl2an/reKg/g71Q==}
+    engines: {node: '>=20.0.0'}
 
   normalize-path@3.0.0:
     resolution: {integrity: sha512-6eZs5Ls3WtCisHWp9S2GUy8dqkpGi4BVSz3GaqiE6ezub0512ESztXUwUB6C6IKbQkY2Pnb/mD4WYojCRwcwLA==}
@@ -13520,7 +13520,7 @@ snapshots:
 
   node-releases@2.0.69: {}
 
-  nodemailer@8.0.11: {}
+  nodemailer@10.6.11: {}
 
   normalize-path@3.0.0: {}
 
