@@ -153,7 +153,7 @@ import {
   extractReceiptData,
   type ExtractedExpenseData,
 } from "@/lib/expenses/ai-extraction";
-import { AiBudgetExceededError, AiConfigError } from "@/lib/ai-usage";
+import { findAiLimitError } from "@/lib/ai-usage";
 import {
   isReceiptExtractionEnabled,
   getAiSettingsSecret,
@@ -557,10 +557,11 @@ async function extractKeepingFile(
     );
     return { raw };
   } catch (err) {
-    if (err instanceof AiBudgetExceededError) {
+    const limit = findAiLimitError(err);
+    if (limit?.code === "ai_budget_exceeded") {
       return { raw: null, aiError: "ai_budget_exceeded" };
     }
-    if (err instanceof AiConfigError) {
+    if (limit) {
       log.error("ai extraction not configured", { orgId });
       return { raw: null, aiError: "ai_config" };
     }

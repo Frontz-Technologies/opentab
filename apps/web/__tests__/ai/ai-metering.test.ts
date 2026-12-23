@@ -33,11 +33,14 @@ import {
 } from "@opentab/db/test-utils";
 import { organisations } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
+import { createOpenAI } from "@ai-sdk/openai";
 import {
   AiBudgetExceededError,
   AiConfigError,
+  findAiLimitError,
   meteredModel,
 } from "@/lib/ai-usage";
+import { FILE_PART_TOKENS } from "@/lib/ai-usage/estimate";
 
 let raw: TestDatabase;
 let db: Db;
@@ -655,5 +658,228 @@ describe("meteredModel", () => {
         });
       },
     );
+  });
+});
+
+describe("failures the AI SDK wraps or reports differently", () => {
+  const openAiAt = (fetch: typeof globalThis.fetch) =>
+    createOpenAI({ apiKey: "k", baseURL: "http://ai.test/v1", fetch }).chat(
+      "m1",
+    );
+  const tooMany = () =>
+    new Response("{}", { status: 429, headers: { "retry-after-ms": "1" } });
+
+  it("finds a budget error inside the SDK's retry error", async () => {
+    process.env.AI_MONTHLY_BUDGET_USD = "0.01";
+    // The first try fails with a 429; meanwhile another call uses the budget up.
+    const fetch = vi.fn(async () => {
+      await seed(ORG_A, "deployment", 20_000);
+      return tooMany();
+    });
+    const model = meteredModel(openAiAt(fetch), meta(), { base: db });
+    const error = await generateText({
+      model,
+      prompt: "x",
+      maxRetries: 2,
+    }).then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(error).not.toBeInstanceOf(AiBudgetExceededError);
+    expect(findAiLimitError(error)).toBeInstanceOf(AiBudgetExceededError);
+  });
+
+  it("finds a limit error in a cause, and nothing in other errors", () => {
+    expect(
+      findAiLimitError(new Error("x", { cause: new AiConfigError() })),
+    ).toBeInstanceOf(AiConfigError);
+    expect(findAiLimitError(new Error("x"))).toBeUndefined();
+    expect(findAiLimitError("x")).toBeUndefined();
+    const loop = new Error("loop");
+    loop.cause = loop;
+    expect(findAiLimitError(loop)).toBeUndefined();
+  });
+
+  it("stores a timed-out call of an endpoint that hangs after its headers as aborted", async () => {
+    const fetch = vi.fn(
+      (_url: unknown, init?: RequestInit) =>
+        new Promise<Response>((_, reject) =>
+          init?.signal?.addEventListener("abort", () =>
+            reject(new TypeError("terminated")),
+          ),
+        ),
+    );
+    const model = meteredModel(openAiAt(fetch), meta(), { base: db });
+    await expect(
+      generateText({
+        model,
+        prompt: "hello there",
+        maxRetries: 0,
+        abortSignal: AbortSignal.timeout(50),
+      }),
+    ).rejects.toThrow();
+    const [row] = await rows(ORG_A);
+    expect(row).toMatchObject({ status: "aborted", output_tokens: 0 });
+    expect(Number(row.input_tokens)).toBeGreaterThan(0);
+  });
+
+  it("stores a stream stopped before it started as aborted, with the estimate", async () => {
+    const ctrl = new AbortController();
+    const model = meteredModel(
+      new MockLanguageModelV4({
+        provider: "test",
+        modelId: "m1",
+        doStream: async () => {
+          ctrl.abort(new Error("user left"));
+          throw new Error("socket closed");
+        },
+      }),
+      meta(),
+      { base: db },
+    );
+    const result = streamText({
+      model,
+      prompt: "hello there",
+      maxRetries: 0,
+      abortSignal: ctrl.signal,
+      onError: () => undefined,
+    });
+    await result.consumeStream();
+    expect(await rows(ORG_A)).toHaveLength(1);
+    const [row] = await rows(ORG_A);
+    expect(row).toMatchObject({ status: "aborted" });
+    expect(Number(row.input_tokens)).toBeGreaterThan(0);
+  });
+
+  it.each([
+    { error: true, finish: true, fired: true, status: "aborted" },
+    { error: true, finish: true, fired: false, status: "error" },
+    { error: false, finish: true, fired: true, status: "ok" },
+    { error: true, finish: false, fired: true, status: "aborted" },
+    { error: true, finish: false, fired: false, status: "error" },
+    { error: false, finish: false, fired: false, status: "aborted" },
+  ])(
+    "stores a stream as $status (error part $error, finish part $finish, signal fired $fired)",
+    async ({ error, finish, fired, status }) => {
+      const chunks = [
+        { type: "text-start" as const, id: "1" },
+        ...(error ? [{ type: "error" as const, error: new Error("cut") }] : []),
+        ...(finish
+          ? [
+              {
+                type: "finish" as const,
+                finishReason: { unified: "stop" as const, raw: undefined },
+                usage,
+              },
+            ]
+          : []),
+      ];
+      const model = meteredModel(
+        new MockLanguageModelV4({
+          provider: "test",
+          modelId: "m1",
+          doStream: async () => ({
+            stream: simulateReadableStream({ chunks }),
+          }),
+        }),
+        meta(),
+        { base: db },
+      );
+      const ctrl = new AbortController();
+      if (fired) ctrl.abort();
+      const { stream } = await model.doStream({
+        prompt: [{ role: "user", content: [{ type: "text", text: "hello" }] }],
+        abortSignal: ctrl.signal,
+      });
+      const reader = stream.getReader();
+      while (!(await reader.read()).done);
+      const all = await rows(ORG_A);
+      expect(all).toHaveLength(1);
+      expect(all[0]).toMatchObject({ status });
+      // A reported usage wins over the estimate.
+      if (finish) expect(all[0]).toMatchObject({ input_tokens: 1200 });
+    },
+  );
+
+  it("keeps a failure before the start at 0 when nothing was aborted", async () => {
+    const model = meteredModel(
+      new MockLanguageModelV4({
+        provider: "test",
+        modelId: "m1",
+        doStream: async () => {
+          throw new Error("socket closed");
+        },
+      }),
+      meta(),
+      { base: db },
+    );
+    await streamText({
+      model,
+      prompt: "hello there",
+      maxRetries: 0,
+      onError: () => undefined,
+    }).consumeStream();
+    const all = await rows(ORG_A);
+    expect(all).toHaveLength(1);
+    expect(all[0]).toMatchObject({ status: "error", input_tokens: 0 });
+  });
+
+  it("charges the same fixed input for a small and a large file when the call is aborted", async () => {
+    const run = async (file: Uint8Array | null) => {
+      const ctrl = new AbortController();
+      ctrl.abort();
+      const model = meteredModel(
+        new MockLanguageModelV4({
+          provider: "test",
+          modelId: "m1",
+          doGenerate: async () => {
+            throw new Error("gone");
+          },
+        }),
+        meta(),
+        { base: db },
+      );
+      const content: (
+        | { type: "text"; text: string }
+        | {
+            type: "file";
+            data: Uint8Array;
+            mediaType: string;
+          }
+      )[] = [{ type: "text", text: "read this" }];
+      if (file)
+        content.push({ type: "file", data: file, mediaType: "image/png" });
+      await generateText({
+        model,
+        maxRetries: 0,
+        abortSignal: ctrl.signal,
+        messages: [{ role: "user", content }],
+      }).catch(() => undefined);
+      const [row] = await rows(ORG_A);
+      await asOwner(() => raw.execute(sql`delete from ai_usage`));
+      return Number(row.input_tokens);
+    };
+    const textOnly = await run(null);
+    const small = await run(new Uint8Array(10));
+    const large = await run(new Uint8Array(500_000));
+    expect(small).toBe(large);
+    expect(small).toBe(textOnly + FILE_PART_TOKENS);
+  });
+
+  it("lets a reported total win over the file charge", async () => {
+    const model = meteredModel(mockModel(), meta(), { base: db });
+    await generateText({
+      model,
+      messages: [
+        {
+          role: "user",
+          content: [
+            { type: "file", data: new Uint8Array(10), mediaType: "image/png" },
+          ],
+        },
+      ],
+    });
+    expect((await rows(ORG_A))[0]).toMatchObject({ input_tokens: 1200 });
   });
 });
