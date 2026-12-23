@@ -6,7 +6,7 @@ import { pg_trgm } from "@electric-sql/pglite/contrib/pg_trgm";
 import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
-import { applyAccess } from "../../scripts/access.mjs";
+import { applyAccess, unreadableRelations } from "../../scripts/access.mjs";
 import { createTestDb, grantAccess } from "../test-utils";
 
 type Db = Awaited<ReturnType<typeof createTestDb>>["db"];
@@ -132,6 +132,7 @@ describe("applyAccess: roles", () => {
     );
     expect(r).toEqual([
       { rolname: "opentab_app", rolbypassrls: false, rolcanlogin: true },
+      { rolname: "opentab_backup", rolbypassrls: true, rolcanlogin: false },
       { rolname: "opentab_system", rolbypassrls: true, rolcanlogin: false },
     ]);
   });
@@ -165,6 +166,75 @@ describe("applyAccess: roles", () => {
     await run("create role qa_login login in role opentab_app");
     await grantAccess(db);
     expect(await members("opentab_app", "qa_login")).toHaveLength(1);
+  });
+});
+
+describe("applyAccess: opentab_backup", () => {
+  const backupMembers = () =>
+    rows(
+      `select mem.rolname as member, m.admin_option as admin, m.inherit_option as inherit, m.set_option as set
+       from pg_auth_members m join pg_roles r on r.oid = m.roleid join pg_roles mem on mem.oid = m.member
+       where r.rolname = 'opentab_backup' order by 1`,
+    );
+  const system = {
+    member: "opentab_system",
+    admin: false,
+    inherit: false,
+    set: true,
+  };
+
+  it("is a member of nothing and has opentab_system as its only member, with SET only", async () => {
+    expect(await backupMembers()).toEqual([system]);
+    expect(
+      await rows(
+        "select 1 from pg_auth_members m join pg_roles g on g.oid = m.member where g.rolname = 'opentab_backup'",
+      ),
+    ).toEqual([]);
+  });
+
+  it("repairs a missing or wider membership of opentab_system", async () => {
+    await run("revoke opentab_backup from opentab_system");
+    await grantAccess(db);
+    expect(await backupMembers()).toEqual([system]);
+    await run("grant opentab_backup to opentab_system with inherit true");
+    await grantAccess(db);
+    expect(await backupMembers()).toEqual([system]);
+  });
+
+  it("removes every other way to reach it", async () => {
+    await run("create role qa_reader login");
+    await run("grant opentab_backup to qa_reader with set true");
+    await run("grant opentab_backup to opentab_app");
+    await run("grant pg_read_all_data to opentab_backup");
+    await grantAccess(db);
+    expect(await backupMembers()).toEqual([system]);
+    expect(await members("pg_read_all_data", "opentab_backup")).toHaveLength(0);
+  });
+
+  it("holds read rights only", async () => {
+    await run("grant insert on contact to opentab_backup");
+    await run("grant update (display_name) on contact to opentab_backup");
+    await grantAccess(db);
+    expect(await can("opentab_backup", "INSERT", "contact")).toBe(false);
+    expect(await can("opentab_backup", "SELECT", "contact")).toBe(true);
+    expect(
+      await rows(
+        "select 1 from information_schema.column_privileges where grantee = 'opentab_backup' and privilege_type = 'UPDATE'",
+      ),
+    ).toEqual([]);
+  });
+
+  it("reads a schema and a table that this script manages nothing else of", async () => {
+    await run("create schema other_app");
+    await run("create table other_app.t (id int)");
+    await run("create sequence other_app.s");
+    await grantAccess(db);
+    expect(await unreadableRelations(rows)).toEqual([]);
+    expect(
+      await rows(
+        "select has_table_privilege('opentab_backup', 'other_app.t', 'SELECT') and has_schema_privilege('opentab_backup', 'other_app', 'USAGE') as ok",
+      ),
+    ).toEqual([{ ok: true }]);
   });
 });
 
@@ -202,7 +272,8 @@ describe("applyAccess: owner without superuser", () => {
     const { pglite, d } = await ownerDb("nosuperuser nocreaterole");
     const warnings: string[] = [];
     await grantAccess(d as never, (m) => warnings.push(m));
-    expect(warnings).toHaveLength(2);
+    // One per missing role, and one that backups cannot switch to a role that is not there.
+    expect(warnings).toHaveLength(4);
     const r = await pglite.query(
       "select count(*)::int as n from pg_class where relname = 'contact'",
     );
@@ -268,6 +339,150 @@ describe("applyAccess: owner without superuser", () => {
       inherit_option: false,
       set_option: false,
     });
+    await pglite.close();
+  });
+
+  // The one warning holds every statement, in the order that works, and what to set afterwards.
+  const CREATE = (name: string, bypass: boolean) =>
+    `CREATE ROLE "${name}" NOLOGIN NOSUPERUSER NOCREATEROLE NOCREATEDB NOREPLICATION ${bypass ? "" : "NO"}BYPASSRLS;`;
+  const WORKER =
+    "CREATE ROLE opentab_worker LOGIN PASSWORD '<password>' NOSUPERUSER BYPASSRLS IN ROLE opentab_system;";
+  const MEMBER =
+    'GRANT "opentab_backup" TO "opentab_system" WITH INHERIT FALSE, SET TRUE;';
+  const SWITCH_WARNING = (why: string, statements: string[], then: string) =>
+    `backups will fail with "permission denied to set role": ${why}.\n` +
+    `Run as a superuser:\n${statements.join("\n")}\n` +
+    `${then}\nSee docs/self-hosting.md#database-roles.`;
+  const THEN_WORKER =
+    "Then run db-sync again, and set SYSTEM_DATABASE_URL to postgres://opentab_worker:<password>@<host>:5432/<database>, or set BACKUP_DATABASE_URL to a login that can read every table.";
+  const backupWarnings = (all: string[]) =>
+    all.filter((w) => w.startsWith("backups will fail"));
+
+  it("warns when the owner may not switch to opentab_backup, with the whole way out", async () => {
+    const { pglite, d } = await ownerDb("nosuperuser createrole bypassrls");
+    const warnings: string[] = [];
+    await grantAccess(d as never, (m) => warnings.push(m));
+    expect(warnings).toEqual([
+      SWITCH_WARNING(
+        "dbowner may not switch to opentab_backup",
+        [WORKER],
+        THEN_WORKER,
+      ),
+    ]);
+    await pglite.close();
+  });
+
+  it("prints the roles and the membership first when this user cannot create them", async () => {
+    const { pglite, d } = await ownerDb("nosuperuser nocreaterole");
+    const warnings: string[] = [];
+    await grantAccess(d as never, (m) => warnings.push(m));
+    expect(backupWarnings(warnings)).toEqual([
+      SWITCH_WARNING(
+        "opentab_backup does not exist",
+        [
+          CREATE("opentab_system", true),
+          CREATE("opentab_backup", true),
+          MEMBER,
+          WORKER,
+        ],
+        THEN_WORKER,
+      ),
+    ]);
+    await pglite.close();
+  });
+
+  it("prints the membership when the roles exist and it is missing", async () => {
+    const { pglite, d } = await ownerDb("nosuperuser createrole bypassrls");
+    await grantAccess(d as never, () => {});
+    await pglite.exec("reset session authorization");
+    await pglite.exec("revoke opentab_backup from opentab_system");
+    await pglite.exec("set session authorization dbowner");
+    const warnings: string[] = [];
+    await grantAccess(d as never, (m) => warnings.push(m));
+    // The owner re-creates the membership itself, but may still not switch.
+    expect(backupWarnings(warnings)).toEqual([
+      SWITCH_WARNING(
+        "dbowner may not switch to opentab_backup",
+        [WORKER],
+        THEN_WORKER,
+      ),
+    ]);
+    await pglite.close();
+  });
+
+  it("judges the login of SYSTEM_DATABASE_URL, and BACKUP_DATABASE_URL needs none", async () => {
+    const { pglite, d } = await ownerDb("nosuperuser createrole bypassrls");
+    await grantAccess(d as never, () => {});
+    // A login that exists but is not in opentab_system: one GRANT.
+    await pglite.exec("reset session authorization");
+    await pglite.exec("create role opentab_worker login bypassrls");
+    await pglite.exec("set session authorization dbowner");
+    let warnings: string[] = [];
+    await grantAccess(d as never, (m) => warnings.push(m), "opentab_worker");
+    expect(backupWarnings(warnings)).toEqual([
+      SWITCH_WARNING(
+        "opentab_worker may not switch to opentab_backup",
+        ['GRANT "opentab_system" TO "opentab_worker";'],
+        "Then run db-sync again, or set BACKUP_DATABASE_URL to a login that can read every table.",
+      ),
+    ]);
+    // Once it is in opentab_system the warning is gone.
+    await pglite.exec("reset session authorization");
+    await pglite.exec("grant opentab_system to opentab_worker");
+    await pglite.exec("set session authorization dbowner");
+    warnings = [];
+    await grantAccess(d as never, (m) => warnings.push(m), "opentab_worker");
+    expect(warnings).toEqual([]);
+    // A backup login of its own: nothing to judge.
+    warnings = [];
+    await grantAccess(d as never, (m) => warnings.push(m), null);
+    expect(warnings).toEqual([]);
+    await pglite.close();
+  });
+
+  it("gives a superuser owner no warning about backups", async () => {
+    const warnings: string[] = [];
+    await grantAccess(db, (m) => warnings.push(m));
+    expect(warnings).toEqual([]);
+  });
+
+  it("removes the creator's self-grant on opentab_backup and keeps its admin-only row", async () => {
+    const { pglite, d } = await ownerDb("nosuperuser createrole bypassrls");
+    await grantAccess(d as never, () => {});
+    await pglite.exec(
+      "grant opentab_backup to dbowner with inherit true, set true",
+    );
+    await grantAccess(d as never, () => {});
+    const left = (
+      await pglite.query(
+        "select admin_option, inherit_option, set_option from pg_auth_members m join pg_roles r on r.oid = m.roleid join pg_roles mem on mem.oid = m.member where r.rolname = 'opentab_backup' and mem.rolname = 'dbowner'",
+      )
+    ).rows;
+    expect(left).toEqual([
+      { admin_option: true, inherit_option: false, set_option: false },
+    ]);
+    await pglite.close();
+  });
+
+  it("names a table of another owner that opentab_backup cannot read, and only that one", async () => {
+    const { pglite, d } = await ownerDb(
+      "nosuperuser createrole bypassrls",
+      "set role other_owner; create table theirs (id int); reset role",
+    );
+    const warnings: string[] = [];
+    await grantAccess(d as never, (m) => warnings.push(m));
+    expect(warnings.filter((w) => w.startsWith("opentab_backup"))).toHaveLength(
+      1,
+    );
+    expect(warnings.join("\n")).toMatch(
+      /opentab_backup cannot read public\.theirs[\s\S]*Run as other_owner:\nGRANT SELECT ON TABLE public\.theirs TO "opentab_backup";/,
+    );
+    const lost = await unreadableRelations(
+      async (text: string) => (await pglite.query(text)).rows as never,
+    );
+    expect(lost.map((r: { name: string }) => r.name)).toEqual([
+      "public.theirs",
+    ]);
     await pglite.close();
   });
 
@@ -440,7 +655,10 @@ describe("applyAccess: scope and printed SQL", () => {
     const warnings: string[] = [];
     await grantAccess(d as never, (m) => warnings.push(m));
     expect(await snap()).toEqual(before);
-    expect(warnings).toEqual([]);
+    // Only opentab_backup is missing, which this owner may not create: its warning, and the one
+    // that backups cannot switch to it.
+    expect(warnings.join()).not.toMatch(/other_app/);
+    expect(warnings).toHaveLength(2);
     await pglite.close();
   });
 

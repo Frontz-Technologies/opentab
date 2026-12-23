@@ -14,7 +14,7 @@ import { enqueueMailboxPoll } from "@/lib/jobs";
 import { saveMailboxSchema, testMailboxSchema } from "@/lib/entities";
 import { defineCapability } from "../core/define";
 import { defineEntity } from "../core/entities";
-import { CapabilityError, type CapabilityErrorCode } from "../core/errors";
+import { reasonError, type CapabilityErrorCode } from "../core/errors";
 
 const mailboxEntity = defineEntity({
   name: "mailbox",
@@ -41,17 +41,6 @@ const CODES: Record<MailboxErrorCode, [CapabilityErrorCode, string]> = {
   concurrent_run: ["unavailable", "A read is already running."],
   unknown: ["internal", "The mailbox action failed."],
 };
-
-/** A failure with a fixed reason word the screen translates; no input in it. */
-function reasonError(
-  code: CapabilityErrorCode,
-  message: string,
-  reason: string,
-) {
-  return new CapabilityError(code, message, {
-    issues: [{ path: "reason", message: reason }],
-  });
-}
 
 function mailboxFailure(code: MailboxErrorCode) {
   const [kind, message] = CODES[code] ?? CODES.unknown;

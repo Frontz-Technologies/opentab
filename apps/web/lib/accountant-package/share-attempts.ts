@@ -1,7 +1,7 @@
 import { and, eq, sql } from "drizzle-orm";
 import { accountantPackages as t } from "@opentab/db/schema";
-import { db } from "@/lib/db";
 import { dbNow, dbNowPlusSeconds } from "./share-clock";
+import { inShare } from "./share-scope";
 import { shareIsActive } from "./share-state";
 
 export const MAX_FAILED_ATTEMPTS = 5;
@@ -29,29 +29,36 @@ export async function claimAttempt(
   const notLocked = sql`(${t.shareLockedUntil} IS NULL OR ${t.shareLockedUntil} <= ${dbNow})`;
   const nextCount = sql`(CASE WHEN ${lockEnded} THEN 1 ELSE ${t.shareFailedAttempts} + 1 END)`;
 
-  const [row] = await db
-    .update(t)
-    .set({
-      shareFailedAttempts: nextCount,
-      shareLockedUntil: sql`(CASE WHEN ${nextCount} >= ${MAX_FAILED_ATTEMPTS} THEN ${dbNowPlusSeconds(LOCK_SECONDS)} ELSE NULL END)`,
-    })
-    .where(and(eq(t.shareTokenHash, tokenHash), notLocked))
-    .returning({
-      id: t.id,
-      orgId: t.orgId,
-      passwordHash: t.sharePasswordHash,
-      attempts: t.shareFailedAttempts,
-      active: sql<boolean>`${shareIsActive}`,
-    });
+  return inShare(tokenHash, async (db, packageId) => {
+    const [row] = await db
+      .update(t)
+      .set({
+        shareFailedAttempts: nextCount,
+        shareLockedUntil: sql`(CASE WHEN ${nextCount} >= ${MAX_FAILED_ATTEMPTS} THEN ${dbNowPlusSeconds(LOCK_SECONDS)} ELSE NULL END)`,
+      })
+      .where(
+        and(eq(t.id, packageId), eq(t.shareTokenHash, tokenHash), notLocked),
+      )
+      .returning({
+        id: t.id,
+        orgId: t.orgId,
+        passwordHash: t.sharePasswordHash,
+        attempts: t.shareFailedAttempts,
+        active: sql<boolean>`${shareIsActive}`,
+      });
 
-  if (!row?.passwordHash) return null;
-  return { ...row, passwordHash: row.passwordHash };
+    if (!row?.passwordHash) return null;
+    return { ...row, passwordHash: row.passwordHash };
+  });
 }
 
 /** A right password clears the count and any lock the attempt itself set. */
 export async function resetAttempts(tokenHash: string): Promise<void> {
-  await db
-    .update(t)
-    .set({ shareFailedAttempts: 0, shareLockedUntil: null })
-    .where(eq(t.shareTokenHash, tokenHash));
+  await inShare(tokenHash, async (db, packageId) => {
+    await db
+      .update(t)
+      .set({ shareFailedAttempts: 0, shareLockedUntil: null })
+      .where(and(eq(t.id, packageId), eq(t.shareTokenHash, tokenHash)));
+    return null;
+  });
 }

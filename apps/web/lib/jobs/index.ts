@@ -15,10 +15,5 @@ export {
 } from "./queues";
 export { QueueUnavailableError } from "./deadline";
 export { enqueueInTx } from "./outbox";
-export {
-  defineOrgJob,
-  defineSystemJob,
-  orgPayloadSchema,
-  JobOrgMismatchError,
-} from "./define-job";
+export { defineOrgJob, defineSystemJob, orgPayloadSchema } from "./define-job";
 export type { SystemJobContext } from "./define-job";

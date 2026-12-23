@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { decimalInput } from "./number-input";
+import { decimalInput, numberInput } from "./number-input";
 
 /**
  * The fields every document line has, and the one strict check of them. A
@@ -18,7 +18,7 @@ const MOST = {
 };
 
 export const lineSchema = z.object({
-  sortOrder: z.coerce.number().int().min(0),
+  sortOrder: numberInput({ int: true, min: 0 }),
   name: z
     .string()
     .max(255, { error: NAME_INVALID_MESSAGE })

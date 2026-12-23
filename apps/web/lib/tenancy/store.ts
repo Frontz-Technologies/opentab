@@ -8,7 +8,8 @@ export type NestedFailure = {
 
 /** The open tenant transaction of the current async call chain. */
 export type ActiveTenant = {
-  orgId: string;
+  /** Null in a user scope (`inUser`). */
+  orgId: string | null;
   userId: string | null;
   db: Db;
   nested: NestedFailure;
