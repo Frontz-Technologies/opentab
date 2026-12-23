@@ -33,6 +33,9 @@ vi.mock("@/lib/tenancy/pool", () => ({
     return holder.db;
   },
 }));
+vi.mock("../lib/demo/lock", () => ({
+  withDemoLock: <T>(fn: () => Promise<T>) => fn(),
+}));
 vi.mock("../lib/demo/populate", () => ({
   populateOrgDemo: vi.fn(),
   clearOrgData: vi.fn(),
