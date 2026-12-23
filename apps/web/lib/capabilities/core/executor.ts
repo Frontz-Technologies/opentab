@@ -158,6 +158,7 @@ async function runQuery(
       throw new Error(`${def.name} is a query and cannot use afterCommit`);
     },
   };
+  const started = Date.now();
   try {
     const checked = def.output.safeParse(await def.handler(hctx, input));
     if (!checked.success) throw invalidOutput(def);
@@ -172,6 +173,13 @@ async function runQuery(
           { def, ctx },
         );
       }
+      log.info("capability succeeded", {
+        capability: def.name,
+        orgId: ctx.principal.orgId,
+        channel: ctx.channel,
+        durationMs: Date.now() - started,
+        bytes,
+      });
     }
     return { ok: true, data: checked.data };
   } catch (e) {

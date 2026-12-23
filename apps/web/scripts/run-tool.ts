@@ -10,9 +10,10 @@ config({ path: ".env.local" });
 config();
 
 import { eq } from "drizzle-orm";
-import { organisations, orgMemberships } from "@opentab/db/schema";
+import { organisations, orgMemberships, users } from "@opentab/db/schema";
 import { db } from "../lib/db";
-import { contextForMcp, execute, registry } from "../lib/capabilities";
+import { buildContext, execute, registry } from "../lib/capabilities";
+import type { Principal } from "../lib/permissions";
 
 async function main() {
   const [, , toolName, slug, rawJson] = process.argv;
@@ -46,11 +47,27 @@ async function main() {
     process.exit(1);
   }
 
-  const ctx = await contextForMcp(member.userId, "run-tool");
-  if (!ctx) {
-    console.error("Member has no context");
+  const [user] = await db
+    .select({ locale: users.locale, timezone: users.timezone })
+    .from(users)
+    .where(eq(users.id, member.userId))
+    .limit(1);
+  if (!user) {
+    console.error("Member has no user");
     process.exit(1);
   }
+  const ctx = buildContext({
+    principal: {
+      orgId: org.id,
+      userId: member.userId,
+      role: member.role as Principal["role"],
+    },
+    countryCode: org.countryCode ?? null,
+    baseCurrency: org.defaultCurrency,
+    locale: user.locale,
+    timeZone: user.timezone,
+    db,
+  });
   const result = await execute(
     tool.name,
     rawJson ? JSON.parse(rawJson) : {},

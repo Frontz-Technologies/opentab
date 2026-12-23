@@ -137,6 +137,14 @@ export async function contextForAgent(opts: {
   });
 }
 
+/** The same context for one chat thread. */
+export function forThread(
+  ctx: ExecutionContext,
+  threadId: string,
+): ExecutionContext {
+  return { ...ctx, actor: { kind: "agent", threadId } };
+}
+
 /**
  * Context for a user named by a verified MCP token, not a browser session.
  * Null when the user has no organisation or no longer exists.

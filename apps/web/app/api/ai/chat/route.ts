@@ -14,7 +14,7 @@ import { chatRateLimit, type RateLimitResult } from "@/lib/rate-limit";
 import { getSystemPrompt } from "@/lib/ai/system-prompt";
 import { createTools } from "@/lib/ai/tools";
 import { describeError, prepareTurn, saveOnEnd } from "@/lib/ai-threads";
-import { contextForAgent, todayFor } from "@/lib/capabilities";
+import { contextForAgent, forThread, todayFor } from "@/lib/capabilities";
 import { getSession } from "@/lib/session";
 import { createLogger } from "@/lib/logging";
 
@@ -120,10 +120,9 @@ export async function POST(req: Request): Promise<Response> {
     return new Response(turn.message, { status: turn.status });
   }
 
-  const tools = createTools(
-    { ...toolContext, actor: { kind: "agent", threadId: turn.threadId } },
-    { role: session.role },
-  );
+  const tools = createTools(forThread(toolContext, turn.threadId), {
+    role: session.role,
+  });
   // Saved threads can hold results of tools this version no longer offers.
   const history = dropUnknownToolParts(
     turn.messages,
