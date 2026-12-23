@@ -22,7 +22,10 @@ export class JobOrgMismatchError extends Error {
 
 function bindInOrg(orgId: string): BoundInOrg {
   return (fn, { orgId: other, userId, ...options } = {}) => {
-    if (other !== undefined && other !== orgId) throw new JobOrgMismatchError();
+    if (other !== undefined && other !== orgId) {
+      log.error("jobs.tenant_org_mismatch", { orgId });
+      throw new JobOrgMismatchError();
+    }
     return inOrg({ orgId, userId }, fn, options);
   };
 }

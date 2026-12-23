@@ -2,7 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { getTranslations } from "next-intl/server";
 import { oauthClient } from "@opentab/db/schema";
-import { db } from "@/lib/db";
+import { inUser } from "@/lib/tenancy";
 import { getSession } from "@/lib/session";
 import { describeConsent, isMcpEnabled } from "@/lib/mcp";
 import { ConsentClient } from "./consent-client";
@@ -30,15 +30,20 @@ export default async function ConsentPage({
 
   const clientId = first(params.client_id);
   const [client] = clientId
-    ? await db
-        .select({
-          name: oauthClient.name,
-          redirectUris: oauthClient.redirectUris,
-          disabled: oauthClient.disabled,
-        })
-        .from(oauthClient)
-        .where(eq(oauthClient.clientId, clientId))
-        .limit(1)
+    ? await inUser(
+        session.user.id,
+        (db) =>
+          db
+            .select({
+              name: oauthClient.name,
+              redirectUris: oauthClient.redirectUris,
+              disabled: oauthClient.disabled,
+            })
+            .from(oauthClient)
+            .where(eq(oauthClient.clientId, clientId))
+            .limit(1),
+        { readOnly: true },
+      )
     : [];
 
   const view = describeConsent(

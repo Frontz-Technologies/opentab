@@ -36,7 +36,7 @@ export async function resetDemoAction() {
   if (!session.org.isDemo) {
     return { success: false, error: "This is not a demo organisation." };
   }
-  await resetDemoOrg(session.org.id);
+  await resetDemoOrg(session.org.id, session.user.id);
   revalidatePath("/dashboard");
   revalidatePath("/contacts");
   revalidatePath("/products");

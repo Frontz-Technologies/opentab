@@ -36,17 +36,39 @@ export type InOrgOptions = {
  * reads these two settings. Never wrap a network call: keep the scope to one
  * unit of work.
  */
-export async function inOrg<T>(
+export function inOrg<T>(
   identity: TenantIdentity,
   fn: (db: Db) => Promise<T>,
-  { base = appDb, readOnly = false }: InOrgOptions = {},
+  options: InOrgOptions = {},
+): Promise<T> {
+  return openScope(identity.orgId, identity.userId ?? null, fn, options);
+}
+
+/**
+ * Like `inOrg`, but sets only the user: for the lookups that run before the
+ * organisation is known (session, role, consent). Row-level security then shows
+ * the user their own memberships and the organisations they belong to, and no
+ * organisation row of any other kind. Use `inOrg` once the organisation is known.
+ */
+export function inUser<T>(
+  userId: string,
+  fn: (db: Db) => Promise<T>,
+  options: InOrgOptions = {},
+): Promise<T> {
+  return openScope(null, userId, fn, options);
+}
+
+async function openScope<T>(
+  orgId: string | null,
+  userId: string | null,
+  fn: (db: Db) => Promise<T>,
+  { base = appDb, readOnly = false }: InOrgOptions,
 ): Promise<T> {
   if (store.getStore()) throw new NestedTenantScopeError();
-  const userId = identity.userId ?? null;
   return base.transaction(
     async (tx) => {
       await tx.execute(
-        sql`select set_config('app.org_id', ${identity.orgId}, true), set_config('app.user_id', ${userId ?? ""}, true)`,
+        sql`select set_config('app.org_id', ${orgId ?? ""}, true), set_config('app.user_id', ${userId ?? ""}, true)`,
       );
       const nested: NestedFailure = {};
       let out: T | undefined;
@@ -55,7 +77,7 @@ export async function inOrg<T>(
       try {
         out = await store.run(
           {
-            orgId: identity.orgId,
+            orgId,
             userId,
             db: tx,
             nested,

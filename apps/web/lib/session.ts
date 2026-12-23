@@ -6,7 +6,7 @@ import {
   userPreferences,
 } from "@opentab/db/schema";
 import { eq } from "drizzle-orm";
-import { db } from "./db";
+import { inUser } from "./tenancy";
 import { parseTaxSettings } from "./reports/tax/settings";
 import type { OrgTaxSettings } from "./reports/tax/types";
 import type { Role } from "@/lib/permissions";
@@ -53,27 +53,34 @@ export async function getSession(): Promise<SessionContext | null> {
 
   if (!session?.user) return null;
 
-  // The language is a stored preference, not a Better Auth user field.
-  const [row] = await db
-    .select({ membership: orgMemberships, locale: userPreferences.locale })
-    .from(orgMemberships)
-    .leftJoin(
-      userPreferences,
-      eq(userPreferences.userId, orgMemberships.userId),
-    )
-    .where(eq(orgMemberships.userId, session.user.id))
-    .limit(1);
-
-  if (!row) return null;
+  // One read-only scope for the user's own rows: the membership (which names
+  // the organisation) and the organisation behind it. The language is a stored
+  // preference, not a Better Auth user field.
+  const found = await inUser(
+    session.user.id,
+    async (db) => {
+      const [row] = await db
+        .select({ membership: orgMemberships, locale: userPreferences.locale })
+        .from(orgMemberships)
+        .leftJoin(
+          userPreferences,
+          eq(userPreferences.userId, orgMemberships.userId),
+        )
+        .where(eq(orgMemberships.userId, session.user.id))
+        .limit(1);
+      if (!row) return null;
+      const [org] = await db
+        .select()
+        .from(organisations)
+        .where(eq(organisations.id, row.membership.orgId))
+        .limit(1);
+      return org ? { row, org } : null;
+    },
+    { readOnly: true },
+  );
+  if (!found) return null;
+  const { row, org } = found;
   const { membership } = row;
-
-  const [org] = await db
-    .select()
-    .from(organisations)
-    .where(eq(organisations.id, membership.orgId))
-    .limit(1);
-
-  if (!org) return null;
 
   const taxSettings = parseTaxSettings(org.taxSettings);
 

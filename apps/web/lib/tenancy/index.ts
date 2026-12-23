@@ -4,6 +4,7 @@
  */
 export {
   inOrg,
+  inUser,
   NestedTenantScopeError,
   TenantScopeAbortedError,
 } from "./scope";
