@@ -21,7 +21,6 @@ vi.mock("node:child_process", () => ({ spawn: spawnMock, execFile: vi.fn() }));
 vi.mock("@aws-sdk/client-s3", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@aws-sdk/client-s3")>();
   class RecordingS3Client extends actual.S3Client {
-    // @ts-expect-error record instead of calling S3
     async send(command: { constructor: { name: string } }) {
       sent.push(command.constructor.name);
       return { UploadId: "u1", ETag: '"e"' };
