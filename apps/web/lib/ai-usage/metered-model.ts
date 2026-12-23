@@ -93,7 +93,11 @@ export function meteredModel(
       }
       let done = false;
       let failed = false;
-      const stopped = () => params.abortSignal?.aborted === true;
+      // A stream that failed counts as aborted when the caller's signal fired.
+      const outcome = (sawFinish: boolean): Status => {
+        if (!failed) return sawFinish ? "ok" : "aborted";
+        return params.abortSignal?.aborted ? "aborted" : "error";
+      };
       // Without reported totals the provider still charged: store an estimate.
       const answer = answerCounter();
       const finish = async (status: Status, usage?: Usage) => {
@@ -111,14 +115,14 @@ export function meteredModel(
           try {
             const { done: ended, value } = await reader.read();
             if (ended) {
-              await finish(failed && !stopped() ? "error" : "aborted");
+              await finish(outcome(false));
               controller.close();
               return;
             }
             answer.add(value);
             if (value.type === "error") failed = true;
             if (value.type === "finish") {
-              await finish(failed && !stopped() ? "error" : "ok", value.usage);
+              await finish(outcome(true), value.usage);
             }
             controller.enqueue(value);
           } catch (error) {

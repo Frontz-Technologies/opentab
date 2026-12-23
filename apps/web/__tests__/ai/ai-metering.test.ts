@@ -752,35 +752,55 @@ describe("failures the AI SDK wraps or reports differently", () => {
     expect(Number(row.input_tokens)).toBeGreaterThan(0);
   });
 
-  it("stores a stream as aborted when the signal fired and it ended after an error part", async () => {
-    const ctrl = new AbortController();
-    const model = meteredModel(
-      new MockLanguageModelV4({
-        provider: "test",
-        modelId: "m1",
-        doStream: async () => ({
-          stream: simulateReadableStream({
-            chunks: [
-              { type: "text-start" as const, id: "1" },
-              { type: "error" as const, error: new Error("cut") },
-            ],
+  it.each([
+    { error: true, finish: true, fired: true, status: "aborted" },
+    { error: true, finish: true, fired: false, status: "error" },
+    { error: false, finish: true, fired: true, status: "ok" },
+    { error: true, finish: false, fired: true, status: "aborted" },
+    { error: true, finish: false, fired: false, status: "error" },
+    { error: false, finish: false, fired: false, status: "aborted" },
+  ])(
+    "stores a stream as $status (error part $error, finish part $finish, signal fired $fired)",
+    async ({ error, finish, fired, status }) => {
+      const chunks = [
+        { type: "text-start" as const, id: "1" },
+        ...(error ? [{ type: "error" as const, error: new Error("cut") }] : []),
+        ...(finish
+          ? [
+              {
+                type: "finish" as const,
+                finishReason: { unified: "stop" as const, raw: undefined },
+                usage,
+              },
+            ]
+          : []),
+      ];
+      const model = meteredModel(
+        new MockLanguageModelV4({
+          provider: "test",
+          modelId: "m1",
+          doStream: async () => ({
+            stream: simulateReadableStream({ chunks }),
           }),
         }),
-      }),
-      meta(),
-      { base: db },
-    );
-    ctrl.abort();
-    const { stream } = await model.doStream({
-      prompt: [{ role: "user", content: [{ type: "text", text: "hello" }] }],
-      abortSignal: ctrl.signal,
-    });
-    const reader = stream.getReader();
-    while (!(await reader.read()).done);
-    const all = await rows(ORG_A);
-    expect(all).toHaveLength(1);
-    expect(all[0]).toMatchObject({ status: "aborted" });
-  });
+        meta(),
+        { base: db },
+      );
+      const ctrl = new AbortController();
+      if (fired) ctrl.abort();
+      const { stream } = await model.doStream({
+        prompt: [{ role: "user", content: [{ type: "text", text: "hello" }] }],
+        abortSignal: ctrl.signal,
+      });
+      const reader = stream.getReader();
+      while (!(await reader.read()).done);
+      const all = await rows(ORG_A);
+      expect(all).toHaveLength(1);
+      expect(all[0]).toMatchObject({ status });
+      // A reported usage wins over the estimate.
+      if (finish) expect(all[0]).toMatchObject({ input_tokens: 1200 });
+    },
+  );
 
   it("keeps a failure before the start at 0 when nothing was aborted", async () => {
     const model = meteredModel(
