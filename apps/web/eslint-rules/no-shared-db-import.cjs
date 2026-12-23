@@ -8,18 +8,14 @@ const legacy = new Set(legacyImporters);
 // The shared pool and the files that hand it out, as paths under the web root.
 const SHARED_DB = new Set(["lib/db", "lib/tenancy/pool"]);
 const TENANCY_BARREL = "lib/tenancy";
-// The system role bypasses row-level security: only the job code and the
-// public share routes may use its lookups.
+// The system role bypasses row-level security: only the job code may use its
+// lookups. The tenancy barrel does not export it, so there is no way in but
+// the file path.
 const SYSTEM_LOOKUPS = new Set([
   "lib/tenancy/system",
   "lib/tenancy/system-pool",
 ]);
-const SYSTEM_USERS = [
-  "worker.ts",
-  "lib/jobs/",
-  "app/share/",
-  "lib/accountant-package/share-public.ts",
-];
+const SYSTEM_USERS = ["lib/jobs/"];
 
 /** Where an import source points, relative to the web root, without extension or /index. */
 function resolveSource(source, fromFile) {
@@ -80,7 +76,7 @@ const rule = {
       sharedDb:
         "Do not import the shared db: take a `db: Db` parameter or use inOrg from @/lib/tenancy.",
       systemLookups:
-        "The system role is for jobs and share links only: use inOrg, or put the lookup in lib/jobs.",
+        "The system role is for jobs only: use inOrg, or put the lookup in lib/jobs.",
     },
   },
   create(context) {

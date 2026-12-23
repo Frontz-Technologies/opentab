@@ -21,3 +21,4 @@ export {
   orgPayloadSchema,
   JobOrgMismatchError,
 } from "./define-job";
+export type { SystemJobContext } from "./define-job";

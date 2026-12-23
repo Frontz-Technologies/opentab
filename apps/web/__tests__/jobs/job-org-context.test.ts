@@ -75,15 +75,19 @@ describe("defineOrgJob", () => {
   ])("fails without retrying when orgId %s", async (_label, data) => {
     const handlerSpy = vi.fn(async () => "ok");
     const handler = defineOrgJob("q", orgPayloadSchema, handlerSpy);
-    const select = vi.spyOn(db, "select");
+    const spies = (["select", "transaction", "execute"] as const).map((m) =>
+      vi.spyOn(db, m),
+    );
     await expect(run(handler, data)).rejects.toBeInstanceOf(UnrecoverableError);
     expect(handlerSpy).not.toHaveBeenCalled();
     expect(logError).toHaveBeenCalledWith(
       "jobs.missing_org",
       expect.objectContaining({ queue: "q", jobId: "1" }),
     );
-    expect(select).not.toHaveBeenCalled();
-    select.mockRestore();
+    for (const spy of spies) {
+      expect(spy).not.toHaveBeenCalled();
+      spy.mockRestore();
+    }
   });
 
   it("reads only its organisation", async () => {

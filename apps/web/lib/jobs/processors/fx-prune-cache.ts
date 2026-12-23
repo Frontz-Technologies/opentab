@@ -1,11 +1,13 @@
-import type { Db } from "@opentab/db";
-import { runPruneCache } from "@/lib/fx";
+import { pruneCache } from "@/lib/fx";
+import type { SystemLookups } from "@/lib/tenancy/system";
 import type { JobPayload } from "../types";
 import { QUEUE } from "../types";
 
 export async function processFxPruneCache(
   payload: JobPayload<typeof QUEUE.FX_PRUNE_CACHE>,
-  db: Db,
+  system: SystemLookups,
 ): Promise<void> {
-  await runPruneCache(payload.olderThanDays, db);
+  await pruneCache(payload.olderThanDays, (cutoff) =>
+    system.pruneFxRates(cutoff),
+  );
 }

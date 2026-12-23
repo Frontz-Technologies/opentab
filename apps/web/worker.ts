@@ -213,7 +213,7 @@ async function main() {
         new Worker(
           QUEUE.FX_PREWARM_RATES,
           defineSystemJob(QUEUE.FX_PREWARM_RATES, ({ system }) =>
-            system.withGlobalTables((db) => processFxPrewarmRates({}, db)),
+            processFxPrewarmRates(system),
           ),
           {
             connection: getRedisConnection(),
@@ -222,7 +222,7 @@ async function main() {
         new Worker(
           QUEUE.FX_PRUNE_CACHE,
           defineSystemJob(QUEUE.FX_PRUNE_CACHE, ({ system, job }) =>
-            system.withGlobalTables((db) => processFxPruneCache(job.data, db)),
+            processFxPruneCache(job.data, system),
           ),
           { connection: getRedisConnection() },
         ),
@@ -247,8 +247,8 @@ async function main() {
         ),
         new Worker(
           QUEUE.MAILBOX_POLL_TICK,
-          defineSystemJob(QUEUE.MAILBOX_POLL_TICK, async () =>
-            processMailboxTick(),
+          defineSystemJob(QUEUE.MAILBOX_POLL_TICK, (ctx) =>
+            processMailboxTick(ctx),
           ),
           { connection: getRedisConnection() },
         ),

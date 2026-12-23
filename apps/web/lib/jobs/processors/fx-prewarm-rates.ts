@@ -1,11 +1,8 @@
-import type { Db } from "@opentab/db";
-import { runPrewarmRates } from "@/lib/fx";
-import type { JobPayload } from "../types";
-import { QUEUE } from "../types";
+import { prewarmRates } from "@/lib/fx";
+import type { SystemLookups } from "@/lib/tenancy/system";
 
 export async function processFxPrewarmRates(
-  _payload: JobPayload<typeof QUEUE.FX_PREWARM_RATES>,
-  db: Db,
+  system: SystemLookups,
 ): Promise<void> {
-  await runPrewarmRates(db);
+  await prewarmRates((rows) => system.insertFxRates(rows));
 }

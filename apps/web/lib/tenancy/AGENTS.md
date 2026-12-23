@@ -11,4 +11,4 @@ Postgres row-level security reads `app.org_id` and `app.user_id`. `inOrg` is the
 - In test and dev the shared `@/lib/db` throws inside a scope (`lib/tenancy/db-guard.ts`).
 - Real-Postgres checks: `__tests__/tenancy/tenancy.pg.test.ts` (own CI step).
 - Jobs: `defineOrgJob` (a payload without a valid `orgId` fails at once, no retry, no query; the handler gets `inOrg` bound to that org) and `defineSystemJob` (sweeps; `system` lookups and `forEachOrg`) in `lib/jobs/define-job.ts`. Every `new Worker(` in `apps/web/worker.ts` uses one of them.
-- `system` (`system.ts`, the `opentab_system` pool, `SYSTEM_DATABASE_URL` or `DATABASE_URL`): named lookups that return routing keys or run one maintenance statement. ESLint allows it only in `apps/web/worker.ts`, `lib/jobs/`, `app/share/` and `lib/accountant-package/share-public.ts`.
+- `system` (`system.ts`, the `opentab_system` pool, `SYSTEM_DATABASE_URL` or `DATABASE_URL`): named lookups that return routing keys or run one maintenance statement. It is not in the `@/lib/tenancy` barrel: import `@/lib/tenancy/system`. ESLint allows it only in `lib/jobs/`; the worker reaches it through `defineSystemJob`.

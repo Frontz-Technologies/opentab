@@ -1,6 +1,6 @@
 import type { Db } from "@opentab/db";
 import { jobOutbox } from "@opentab/db/schema";
-import { system } from "@/lib/tenancy";
+import { system } from "@/lib/tenancy/system";
 import { createLogger } from "@/lib/logging";
 import { enqueue } from "./queues";
 import { QUEUE, type QueueName, type JobPayload } from "./types";

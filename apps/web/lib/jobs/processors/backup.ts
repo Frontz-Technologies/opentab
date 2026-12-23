@@ -4,6 +4,7 @@ import { S3Client } from "@aws-sdk/client-s3";
 import { Upload } from "@aws-sdk/lib-storage";
 import type { Job } from "bullmq";
 import { createLogger } from "@/lib/logging";
+import { systemDatabaseUrl } from "@/lib/tenancy/system-pool";
 
 const log = createLogger("backup");
 
@@ -58,9 +59,10 @@ function timestampSlug(): string {
 }
 
 export async function processBackup(_job: Job): Promise<{ key: string }> {
-  const dbUrl = process.env.DATABASE_URL;
+  // The dump reads every organisation: it runs as the system role.
+  const dbUrl = systemDatabaseUrl();
   const agePub = process.env.BACKUP_AGE_PUBLIC_KEY;
-  if (!dbUrl) throw new Error("DATABASE_URL is not set");
+  if (!dbUrl) throw new Error("SYSTEM_DATABASE_URL or DATABASE_URL is not set");
 
   if (process.env.BACKUP_MODE === "combined") {
     if (!agePub) throw new Error("BACKUP_AGE_PUBLIC_KEY is not set");

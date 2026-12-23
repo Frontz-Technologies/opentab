@@ -1,4 +1,6 @@
 import { RuleTester } from "eslint";
+import fs from "node:fs";
+import { describe, expect, it } from "vitest";
 import { createRequire } from "node:module";
 import path from "node:path";
 
@@ -16,14 +18,8 @@ const ruleTester = new RuleTester({
 ruleTester.run("no-shared-db-import", rule, {
   valid: [
     ...[
-      ["lib/jobs/outbox.ts", `import { system } from "@/lib/tenancy";`],
-      ["worker.ts", `import { system } from "@/lib/tenancy";`],
-      ["app/share/page.tsx", `import { system } from "@/lib/tenancy";`],
-      [
-        "lib/accountant-package/share-public.ts",
-        `import { system } from "@/lib/tenancy";`,
-      ],
-      ["__tests__/x.test.ts", `import { system } from "@/lib/tenancy";`],
+      ["lib/jobs/outbox.ts", `import { system } from "@/lib/tenancy/system";`],
+      ["__tests__/x.test.ts", `import { system } from "@/lib/tenancy/system";`],
       ["lib/tenancy/system.ts", `import { systemDb } from "./system-pool";`],
     ].map(([file, code]) => ({ code, filename: at(file) })),
     {
@@ -61,6 +57,24 @@ ruleTester.run("no-shared-db-import", rule, {
       filename: at("lib/new-module/index.ts"),
       errors: [{ messageId: "systemLookups" as const }],
     })),
+    // Only the job code may use the system role.
+    ...[
+      "worker.ts",
+      "app/share/page.tsx",
+      "lib/accountant-package/share-public.ts",
+    ].map((file) => ({
+      code: `import { system } from "@/lib/tenancy/system";`,
+      filename: at(file),
+      errors: [{ messageId: "systemLookups" as const }],
+    })),
+    ...[
+      `const m = import("@/lib/tenancy/system");`,
+      `export * from "@/lib/tenancy/system";`,
+    ].map((code) => ({
+      code,
+      filename: at("lib/new-module/index.ts"),
+      errors: [{ messageId: "systemLookups" as const }],
+    })),
     // A legacy shared-db file gets no system access.
     {
       code: `import { system } from "@/lib/tenancy";`,
@@ -88,4 +102,11 @@ ruleTester.run("no-shared-db-import", rule, {
       errors: [{ messageId: "sharedDb" as const }],
     },
   ],
+});
+
+describe("tenancy barrel", () => {
+  it("does not export the system role", () => {
+    const text = fs.readFileSync(at("lib/tenancy/index.ts"), "utf8");
+    expect(text).not.toMatch(/system/);
+  });
 });

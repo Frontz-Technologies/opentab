@@ -34,7 +34,7 @@ describe("legacy shared-db importers list", () => {
   it("only shrinks", () => {
     // 171 importers by alias, plus scripts/run-tool.ts, which imports the
     // pool by a relative path the earlier rule did not resolve.
-    expect((listed as string[]).length).toBeLessThanOrEqual(169);
+    expect((listed as string[]).length).toBeLessThanOrEqual(167);
   });
 
   it("is sorted and has no duplicates", () => {

@@ -2,12 +2,8 @@ import { UnrecoverableError, type Job } from "bullmq";
 import { z } from "zod";
 import type { Db } from "@opentab/db";
 import { createLogger } from "@/lib/logging";
-import {
-  inOrg,
-  system,
-  type InOrgOptions,
-  type SystemLookups,
-} from "@/lib/tenancy";
+import { inOrg, type InOrgOptions } from "@/lib/tenancy";
+import { system, type SystemLookups } from "@/lib/tenancy/system";
 
 const log = createLogger("jobs");
 

@@ -119,6 +119,7 @@ describe("nightly backup job", () => {
     for (const k of Object.keys(handlers))
       delete (handlers as Record<string, unknown>)[k];
     process.env.DATABASE_URL = "postgres://u:p@h:5432/d";
+    delete process.env.SYSTEM_DATABASE_URL;
     process.env.BACKUP_S3_BUCKET = "test-bucket";
     process.env.BACKUP_S3_REGION = "test-region";
     process.env.BACKUP_S3_ENDPOINT = "https://s3.example.com";
@@ -139,6 +140,14 @@ describe("nightly backup job", () => {
       /^db\/\d{4}-\d{2}-\d{2}-\d{2}-\d{2}-\d{2}\.dump\.age$/,
     );
     expect(result.key).toBe(params.params.Key);
+  });
+
+  it("dumps through the system role url when it is set", async () => {
+    process.env.SYSTEM_DATABASE_URL = "postgres://sys:p@h:5432/d";
+    await processBackup({ data: {} } as never);
+    const calls = spawnMock.mock.calls as unknown as [string, string[]][];
+    const dump = calls.find((c) => c[0] === "pg_dump");
+    expect(dump?.[1]).toEqual(["-Fc", "postgres://sys:p@h:5432/d"]);
   });
 
   it("throws when BACKUP_AGE_PUBLIC_KEY is missing", async () => {

@@ -12,6 +12,7 @@ import { createTestDb } from "@opentab/db/test-utils";
 import { mailboxAccounts } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
 import { seedMailboxAccount, seedMailboxSync } from "./helpers/mailbox-sync";
+import { tickContext } from "./helpers/mailbox-tick-context";
 
 const { dbHolder, queued, failFor } = vi.hoisted(() => ({
   dbHolder: {
@@ -27,6 +28,9 @@ vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
   },
+}));
+vi.mock("@/lib/tenancy/system-pool", () => ({
+  systemDb: () => dbHolder.current,
 }));
 vi.mock("@/lib/jobs", () => ({
   enqueueMailboxPoll: vi.fn(async (orgId: string) => {
@@ -169,7 +173,7 @@ describe("processMailboxTick and requestMailboxPoll", () => {
       startedMsAgo: 11 * 60_000,
       error: "unsafe_host",
     });
-    await processMailboxTick();
+    await processMailboxTick(tickContext(dbHolder.current));
     expect(queued).toContain(fresh);
     expect(queued).toContain(ran);
     expect(queued).toContain(savedAfter);
@@ -182,10 +186,20 @@ describe("processMailboxTick and requestMailboxPoll", () => {
     const a = await mailbox();
     const b = await mailbox();
     failFor.orgId = a;
-    const result = await processMailboxTick();
+    const result = await processMailboxTick(tickContext(dbHolder.current));
     expect(queued).toContain(b);
     expect(queued).not.toContain(a);
     expect(result.due - result.queued).toBeGreaterThanOrEqual(1);
+  });
+
+  it("reads each organisation's sync state in its own scope", async () => {
+    const a = await mailbox();
+    const b = await mailbox({ enabled: false });
+    const scopes: string[] = [];
+    await processMailboxTick(tickContext(dbHolder.current, scopes));
+    expect(scopes).toContain(a);
+    expect(scopes).not.toContain(b);
+    expect(new Set(scopes).size).toBe(scopes.length);
   });
 
   it("forgets a deleted mailbox", async () => {
@@ -193,7 +207,7 @@ describe("processMailboxTick and requestMailboxPoll", () => {
     await dbHolder.current
       .delete(mailboxAccounts)
       .where(eq(mailboxAccounts.orgId, orgId));
-    await processMailboxTick();
+    await processMailboxTick(tickContext(dbHolder.current));
     expect(queued).not.toContain(orgId);
   });
 
