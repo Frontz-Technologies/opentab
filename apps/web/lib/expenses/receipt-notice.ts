@@ -36,6 +36,17 @@ export interface ReceiptNotice {
 
 const cents = (amount: string) => Math.round(Number(amount) * 100);
 
+/** The form and printed amounts when they are more than `allowed` cents apart. */
+function differenceOf(
+  form: string,
+  printed: string,
+  allowed: number,
+): Difference | null {
+  return Math.abs(cents(form) - cents(printed)) > allowed
+    ? { form, printed: Number(printed).toFixed(2) }
+    : null;
+}
+
 /**
  * What the form says that the printed document does not: its total is more
  * than 2 cents off, or its VAT is off by more than 2 cents plus half a cent a
@@ -62,18 +73,12 @@ export function receiptNoticeOf(
 
   const compare = items.length > 0;
   const total =
-    compare &&
-    printedTotal !== "" &&
-    (rated || usesInclusiveTax) &&
-    Math.abs(cents(form.total) - cents(printedTotal)) > 2
-      ? { form: form.total, printed: Number(printedTotal).toFixed(2) }
+    compare && printedTotal !== "" && (rated || usesInclusiveTax)
+      ? differenceOf(form.total, printedTotal, 2)
       : null;
   const vat =
-    compare &&
-    printedVat !== "" &&
-    rated &&
-    Math.abs(cents(form.taxAmount) - cents(printedVat)) > 2 + items.length / 2
-      ? { form: form.taxAmount, printed: Number(printedVat).toFixed(2) }
+    compare && printedVat !== "" && rated
+      ? differenceOf(form.taxAmount, printedVat, 2 + items.length / 2)
       : null;
   const totalRefused =
     !input.refusedDismissed && printedTotal === "" && totalAmount?.trim()
