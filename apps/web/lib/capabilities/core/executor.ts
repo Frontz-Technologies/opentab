@@ -23,6 +23,7 @@ import {
   type CapabilityResult,
 } from "./errors";
 import type { Registry } from "./registry";
+import { noDb, scopeFor } from "./scope";
 
 const log = createLogger("capabilities");
 
@@ -147,26 +148,6 @@ type Pending = {
   /** Input and output of a committed command, for `def.revalidate`. */
   committed?: { input: unknown; output: unknown };
 };
-
-const realDbOf = new WeakMap<Db, Db>();
-function noDb(real: Db): Db {
-  const refusing = new Proxy({} as Db, {
-    get() {
-      throw new Error("this capability has db none: use ctx.inOrg");
-    },
-  });
-  realDbOf.set(refusing, real);
-  return refusing;
-}
-
-function scopeFor(ctx: ExecutionContext): HookScope {
-  return {
-    inOrg: (fn) =>
-      inOrg({ orgId: ctx.principal.orgId, userId: ctx.principal.userId }, fn, {
-        base: realDbOf.get(ctx.db) ?? ctx.db,
-      }),
-  };
-}
 
 async function runQuery(
   registry: Registry,
@@ -470,44 +451,36 @@ function refuseNested(
 }
 
 /**
- * What refuses a call before `prepare` makes an outside call. The checks that
- * need the organisation's rows run again inside the scope; this is the cheap
- * first pass, so a switched-off capability never reaches the outside service.
+ * `def.prepare`, before any transaction; a failure is the call's result. A
+ * switched-off capability or a refused preview never reaches the outside call;
+ * the availability check runs again inside the scope, which is the real one.
  */
-async function refuseBeforePrepare(
-  def: Capability,
-  ctx: ExecutionContext,
-  dryRun: boolean,
-): Promise<CapabilityResult<unknown> | undefined> {
-  if (!def.prepare) return undefined;
-  const check = def.isAvailable;
-  if (
-    check &&
-    !(await scopeFor(ctx).inOrg(async (db) => check({ ...ctx, db })))
-  ) {
-    const message = `${def.name} is not available right now.`;
-    return fail({ code: "unavailable", message }, { def, ctx });
-  }
-  if (dryRun && def.dryRun === false) {
-    const message = `${def.name} cannot be previewed.`;
-    return fail({ code: "dry_run_unsupported", message }, { def, ctx });
-  }
-  return undefined;
-}
-
-/** `def.prepare`, before any transaction; a failure is the call's result. */
 async function runPrepare(
   registry: Registry,
   def: Capability,
   rawInput: unknown,
   ctx: ExecutionContext,
+  dryRun: boolean,
 ): Promise<{ prepared?: unknown } | { failed: CapabilityResult<unknown> }> {
   if (!def.prepare) return {};
-  const parsed = def.input.safeParse(rawInput ?? {});
-  if (!parsed.success) {
-    return { failed: invalidInput(def, ctx, parsed.error) };
-  }
+  const where = { def, ctx };
+  const check = def.isAvailable;
   try {
+    if (
+      check &&
+      !(await scopeFor(ctx).inOrg(async (db) => check({ ...ctx, db })))
+    ) {
+      const message = `${def.name} is not available right now.`;
+      return { failed: fail({ code: "unavailable", message }, where) };
+    }
+    if (dryRun && def.dryRun === false) {
+      const message = `${def.name} cannot be previewed.`;
+      return { failed: fail({ code: "dry_run_unsupported", message }, where) };
+    }
+    const parsed = def.input.safeParse(rawInput ?? {});
+    if (!parsed.success) {
+      return { failed: invalidInput(def, ctx, parsed.error) };
+    }
     return { prepared: await def.prepare(parsed.data) };
   } catch (e) {
     return { failed: errorResult(registry, e, def, ctx) };
@@ -583,11 +556,7 @@ export function createExecutor(registry: Registry) {
 
     const dryRun = opts?.dryRun === true;
     const pending: Pending = { hooks: [] };
-    const early = await refuseBeforePrepare(def, ctx, dryRun).catch((e) =>
-      errorResult(registry, e, def, ctx),
-    );
-    if (early) return early;
-    const prep = await runPrepare(registry, def, rawInput, ctx);
+    const prep = await runPrepare(registry, def, rawInput, ctx, dryRun);
     if ("failed" in prep) return prep.failed;
     pending.prepared = prep.prepared;
     let result: CapabilityResult<unknown>;
