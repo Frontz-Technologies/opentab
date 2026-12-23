@@ -16,9 +16,9 @@ export { getFxRate, getFxRateWithFallback } from "./orchestrator";
 export type { FxRate, FxResult, FxError } from "./types";
 export { supportedCurrencies, isCurrencySupported } from "./registry";
 
-export { prewarmRates, runPrewarmRates } from "./jobs/prewarm-rates";
+export { runPrewarmRates } from "./jobs/prewarm-rates";
 export type { PrewarmResult } from "./jobs/prewarm-rates";
-export { pruneCache, runPruneCache } from "./jobs/prune-cache";
+export { runPruneCache } from "./jobs/prune-cache";
 export type { PruneResult } from "./jobs/prune-cache";
 
 /** Active FX provider for settings UIs; rate fetching uses getFxRate. */

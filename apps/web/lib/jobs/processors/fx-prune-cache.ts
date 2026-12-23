@@ -1,13 +1,10 @@
-import { pruneCache } from "@/lib/fx";
-import type { SystemLookups } from "@/lib/tenancy/system";
+import { runPruneCache } from "@/lib/fx";
 import type { JobPayload } from "../types";
 import { QUEUE } from "../types";
 
+/** The rate cache holds no tenant data: it runs on the app connection. */
 export async function processFxPruneCache(
   payload: JobPayload<typeof QUEUE.FX_PRUNE_CACHE>,
-  system: SystemLookups,
 ): Promise<void> {
-  await pruneCache(payload.olderThanDays, (cutoff) =>
-    system.pruneFxRates(cutoff),
-  );
+  await runPruneCache(payload.olderThanDays);
 }

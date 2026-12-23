@@ -1,8 +1,17 @@
-import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+import {
+  describe,
+  it,
+  expect,
+  beforeAll,
+  beforeEach,
+  afterAll,
+  vi,
+} from "vitest";
 import { createTestDb } from "@opentab/db/test-utils";
-import { fxRateCache } from "@opentab/db/schema";
+import { jobOutbox } from "@opentab/db/schema";
 import { seedOrg } from "../helpers/documents-fixtures";
 import { seedMailboxAccount } from "../helpers/mailbox-sync";
+import { systemRoleDb } from "../helpers/system-role-db";
 
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: {
@@ -11,31 +20,33 @@ const { dbHolder } = vi.hoisted(() => ({
     >["db"],
   },
 }));
+// Every lookup runs as opentab_system, so a grant it lacks fails here.
 vi.mock("@/lib/tenancy/system-pool", () => ({
-  systemDb: () => dbHolder.current,
+  systemDb: () => systemRoleDb(dbHolder.current),
 }));
 
 import { system } from "@/lib/tenancy/system";
 
 let teardown: () => Promise<void> | void;
 
-const rateRow = (date: string) => ({
-  date,
-  fromCurrency: "USD",
-  toCurrency: "EUR",
-  rate: "1.100000000",
-  source: "test",
-});
-const rateRows = () => dbHolder.current.select().from(fxRateCache);
-
 beforeAll(async () => {
   const ctx = await createTestDb();
   dbHolder.current = ctx.db;
   teardown = ctx.teardown;
 });
+beforeEach(async () => {
+  await dbHolder.current.delete(jobOutbox);
+});
 afterAll(async () => {
   await teardown?.();
 });
+
+const outboxRow = async (name: string) => {
+  const db = dbHolder.current;
+  const orgId = await seedOrg(db, name);
+  await db.insert(jobOutbox).values({ orgId, queue: "q", payload: {} });
+  return orgId;
+};
 
 describe("system lookups", () => {
   it("are named statements: none hands out a database handle", () => {
@@ -43,24 +54,8 @@ describe("system lookups", () => {
       "claimDueOutboxRows",
       "deleteOutboxRow",
       "enabledMailboxes",
-      "insertFxRates",
       "markOutboxRowFailed",
-      "pruneFxRates",
-      "withBackupSnapshot",
     ]);
-  });
-
-  it("insertFxRates stores a rate once", async () => {
-    await system.insertFxRates([rateRow("2026-01-02")]);
-    await system.insertFxRates([rateRow("2026-01-02")]);
-    expect(await rateRows()).toHaveLength(1);
-  });
-
-  it("pruneFxRates deletes only rows before the cutoff", async () => {
-    await dbHolder.current.delete(fxRateCache);
-    await system.insertFxRates([rateRow("2025-12-31"), rateRow("2026-01-01")]);
-    await system.pruneFxRates("2026-01-01");
-    expect((await rateRows()).map((r) => r.date)).toEqual(["2026-01-01"]);
   });
 
   it("enabledMailboxes returns the routing keys of enabled mailboxes only", async () => {
@@ -72,5 +67,29 @@ describe("system lookups", () => {
     const rows = await system.enabledMailboxes();
     expect(rows).toEqual([{ orgId: on, id: mailbox.id }]);
     expect(Object.keys(rows[0]).sort()).toEqual(["id", "orgId"]);
+  });
+
+  it("claimDueOutboxRows claims a due row and counts the attempt", async () => {
+    const org = await outboxRow("sys-claim");
+    const rows = await system.claimDueOutboxRows(10);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].orgId).toBe(org);
+    expect(rows[0].attempts).toBe(1);
+  });
+
+  it("deleteOutboxRow removes the row", async () => {
+    await outboxRow("sys-delete");
+    const [row] = await system.claimDueOutboxRows(10);
+    await system.deleteOutboxRow(row);
+    expect(await dbHolder.current.select().from(jobOutbox)).toHaveLength(0);
+  });
+
+  it("markOutboxRowFailed records the error and gives up on request", async () => {
+    await outboxRow("sys-fail");
+    const [row] = await system.claimDueOutboxRows(10);
+    await system.markOutboxRowFailed(row, "boom", true);
+    const [stored] = await dbHolder.current.select().from(jobOutbox);
+    expect(stored.lastError).toBe("boom");
+    expect(stored.failedAt).not.toBeNull();
   });
 });

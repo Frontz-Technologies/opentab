@@ -23,15 +23,6 @@ export interface PrewarmResult {
 export async function runPrewarmRates(
   dbInstance: Db = defaultDb,
 ): Promise<PrewarmResult> {
-  return prewarmRates(async (rows) => {
-    await dbInstance.insert(fxRateCache).values(rows).onConflictDoNothing();
-  });
-}
-
-/** Fetches the rates and hands the rows to `store`; the caller picks the connection. */
-export async function prewarmRates(
-  store: (rows: (typeof fxRateCache.$inferInsert)[]) => Promise<void>,
-): Promise<PrewarmResult> {
   const provider = getActiveFxProvider();
   const today = new Date();
   const lookup = await provider.getRatesAgainstBase(today, FX_PIVOT);
@@ -50,7 +41,7 @@ export async function prewarmRates(
     );
   }
 
-  await store(rows);
+  await dbInstance.insert(fxRateCache).values(rows).onConflictDoNothing();
   const summary: PrewarmResult = {
     count: rows.length,
     date: fmtDate(lookup.effectiveDate),

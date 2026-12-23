@@ -1,6 +1,6 @@
 import { copyFile, mkdir, realpath, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { system } from "@/lib/tenancy/system";
+import { withBackupSnapshot } from "@/lib/tenancy/backup";
 import {
   parseBackupManifest,
   verifyAttachment,
@@ -57,7 +57,7 @@ export async function processCombinedBackup(
 ) {
   const set = backupSet();
   return withBackupScratch(async (directory) => {
-    const stored = await system.withBackupSnapshot((snapshot) =>
+    const stored = await withBackupSnapshot((snapshot) =>
       writeDump(join(directory, "database.dump.age"), snapshot),
     );
     const byPath = new Map<

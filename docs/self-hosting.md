@@ -42,6 +42,15 @@ In `.env`:
   implicit TLS. Leave `PUBLIC_REGISTRATION=off` unless anyone with access
   to the site should be able to create a new workspace.
 
+- Optional: a separate login for the worker sweeps. Run this once as a
+  superuser (the login needs `BYPASSRLS` itself; membership does not pass it on),
+  then set `SYSTEM_DATABASE_URL` to that login. Blank, the worker uses
+  `DATABASE_URL`. The `opentab_system` role has narrow grants on purpose.
+
+  ```sql
+  CREATE ROLE opentab_worker LOGIN PASSWORD '<password>' NOSUPERUSER BYPASSRLS IN ROLE opentab_system;
+  ```
+
 Protect `.env` and keep it out of version control. Single-quote values in it if
 they contain literal `$` characters to prevent Compose interpolation.
 

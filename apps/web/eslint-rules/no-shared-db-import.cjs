@@ -16,6 +16,9 @@ const SYSTEM_LOOKUPS = new Set([
   "lib/tenancy/system-pool",
 ]);
 const SYSTEM_USERS = ["lib/jobs/"];
+// The backup reads every organisation on its own connection: only the backup code may use it.
+const BACKUP_LOOKUPS = new Set(["lib/tenancy/backup"]);
+const BACKUP_USERS = ["lib/jobs/backup/", "lib/jobs/processors/backup.ts"];
 
 /** Where an import source points, relative to the web root, without extension or /index. */
 function resolveSource(source, fromFile) {
@@ -42,12 +45,12 @@ function relPath(file) {
   return path.relative(WEB_ROOT, file).split(path.sep).join("/");
 }
 
-function mayUseSystem(file) {
+function mayUse(file, users) {
   const rel = relPath(file);
   return (
     rel.startsWith("lib/tenancy/") ||
     rel.startsWith("__tests__/") ||
-    SYSTEM_USERS.some((u) => (u.endsWith("/") ? rel.startsWith(u) : rel === u))
+    users.some((u) => (u.endsWith("/") ? rel.startsWith(u) : rel === u))
   );
 }
 
@@ -75,6 +78,8 @@ const rule = {
     messages: {
       sharedDb:
         "Do not import the shared db: take a `db: Db` parameter or use inOrg from @/lib/tenancy.",
+      backupLookups:
+        "The backup lookup is for the backup job only (lib/jobs/backup, processors/backup.ts).",
       systemLookups:
         "The system role is for jobs only: use inOrg, or put the lookup in lib/jobs.",
     },
@@ -82,7 +87,8 @@ const rule = {
   create(context) {
     const file = context.filename;
     const checkShared = !isExempt(file);
-    const checkSystem = !mayUseSystem(file);
+    const checkSystem = !mayUse(file, SYSTEM_USERS);
+    const checkBackup = !mayUse(file, BACKUP_USERS);
     const named = (node, name) =>
       (node.specifiers ?? []).some(
         (s) => (s.imported ?? s.local)?.name === name,
@@ -94,6 +100,9 @@ const rule = {
       }
       if (checkSystem && SYSTEM_LOOKUPS.has(target)) {
         context.report({ node, messageId: "systemLookups" });
+      }
+      if (checkBackup && BACKUP_LOOKUPS.has(target)) {
+        context.report({ node, messageId: "backupLookups" });
       }
     };
     const checkBarrel = (node) => {

@@ -212,8 +212,8 @@ async function main() {
         ),
         new Worker(
           QUEUE.FX_PREWARM_RATES,
-          defineSystemJob(QUEUE.FX_PREWARM_RATES, ({ system }) =>
-            processFxPrewarmRates(system),
+          defineSystemJob(QUEUE.FX_PREWARM_RATES, () =>
+            processFxPrewarmRates(),
           ),
           {
             connection: getRedisConnection(),
@@ -221,8 +221,8 @@ async function main() {
         ),
         new Worker(
           QUEUE.FX_PRUNE_CACHE,
-          defineSystemJob(QUEUE.FX_PRUNE_CACHE, ({ system, job }) =>
-            processFxPruneCache(job.data, system),
+          defineSystemJob(QUEUE.FX_PRUNE_CACHE, ({ job }) =>
+            processFxPruneCache(job.data),
           ),
           { connection: getRedisConnection() },
         ),

@@ -22,21 +22,12 @@ export async function runPruneCache(
   olderThanDays: number,
   dbInstance: Db = defaultDb,
 ): Promise<PruneResult> {
-  return pruneCache(olderThanDays, async (cutoff) => {
-    await dbInstance.delete(fxRateCache).where(lt(fxRateCache.date, cutoff));
-  });
-}
+  const cutoff = new Date(Date.now() - olderThanDays * 86_400_000);
+  const cutoffStr = cutoff.toISOString().slice(0, 10);
 
-/** Works out the cutoff date and hands it to `prune`; the caller picks the connection. */
-export async function pruneCache(
-  olderThanDays: number,
-  prune: (cutoff: string) => Promise<void>,
-): Promise<PruneResult> {
-  const cutoff = new Date(Date.now() - olderThanDays * 86_400_000)
-    .toISOString()
-    .slice(0, 10);
-  await prune(cutoff);
-  const summary: PruneResult = { cutoff, olderThanDays };
+  await dbInstance.delete(fxRateCache).where(lt(fxRateCache.date, cutoffStr));
+
+  const summary: PruneResult = { cutoff: cutoffStr, olderThanDays };
   log.info("pruned fx_rate_cache", { ...summary });
   return summary;
 }

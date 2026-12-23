@@ -7,6 +7,7 @@ import {
   beforeEach,
   vi,
 } from "vitest";
+import { systemRoleDb } from "./helpers/system-role-db";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import { mailboxAccounts } from "@opentab/db/schema";
@@ -30,7 +31,7 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 vi.mock("@/lib/tenancy/system-pool", () => ({
-  systemDb: () => dbHolder.current,
+  systemDb: () => systemRoleDb(dbHolder.current),
 }));
 vi.mock("@/lib/jobs", () => ({
   enqueueMailboxPoll: vi.fn(async (orgId: string) => {

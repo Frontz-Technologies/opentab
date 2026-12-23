@@ -1,8 +1,6 @@
-import { prewarmRates } from "@/lib/fx";
-import type { SystemLookups } from "@/lib/tenancy/system";
+import { runPrewarmRates } from "@/lib/fx";
 
-export async function processFxPrewarmRates(
-  system: SystemLookups,
-): Promise<void> {
-  await prewarmRates((rows) => system.insertFxRates(rows));
+/** The rate cache holds no tenant data: it runs on the app connection. */
+export async function processFxPrewarmRates(): Promise<void> {
+  await runPrewarmRates();
 }

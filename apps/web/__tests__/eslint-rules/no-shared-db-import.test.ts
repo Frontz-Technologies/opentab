@@ -19,6 +19,14 @@ ruleTester.run("no-shared-db-import", rule, {
   valid: [
     ...[
       ["lib/jobs/outbox.ts", `import { system } from "@/lib/tenancy/system";`],
+      [
+        "lib/jobs/backup/combined.ts",
+        `import { withBackupSnapshot } from "@/lib/tenancy/backup";`,
+      ],
+      [
+        "lib/jobs/processors/backup.ts",
+        `import { backupDatabaseUrl } from "@/lib/tenancy/backup";`,
+      ],
       ["__tests__/x.test.ts", `import { system } from "@/lib/tenancy/system";`],
       ["lib/tenancy/system.ts", `import { systemDb } from "./system-pool";`],
     ].map(([file, code]) => ({ code, filename: at(file) })),
@@ -74,6 +82,16 @@ ruleTester.run("no-shared-db-import", rule, {
       code,
       filename: at("lib/new-module/index.ts"),
       errors: [{ messageId: "systemLookups" as const }],
+    })),
+    // Only the backup code may use the backup lookup.
+    ...[
+      "lib/jobs/outbox.ts",
+      "worker.ts",
+      "lib/jobs/processors/fx-prune-cache.ts",
+    ].map((file) => ({
+      code: `import { withBackupSnapshot } from "@/lib/tenancy/backup";`,
+      filename: at(file),
+      errors: [{ messageId: "backupLookups" as const }],
     })),
     // A legacy shared-db file gets no system access.
     {
