@@ -84,10 +84,11 @@ const { uploadDoneMock, spawnMock, S3ClientMock, UploadMock, handlers } =
     const UploadMock = vi.fn(function (this: unknown, params: unknown) {
       (this as { params: unknown }).params = params;
       (this as { done: typeof uploadDoneMock }).done = uploadDoneMock;
+      (this as { abort: () => void }).abort = vi.fn();
     }) as unknown as new (...args: unknown[]) => unknown;
 
     const S3ClientMock = vi.fn(function () {
-      return {};
+      return { destroy: vi.fn() };
     });
 
     return { uploadDoneMock, spawnMock, S3ClientMock, UploadMock, handlers };

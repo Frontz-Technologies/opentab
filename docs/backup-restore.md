@@ -32,7 +32,7 @@ leaves no hidden parts.
   Use a password without URL-special characters, for example from `openssl rand -hex 32`, and set `BACKUP_DATABASE_URL=postgres://opentab_backup:<password>@<host>:5432/<db>`. `db-sync` never clears that login.
 
 - If the login cannot read a table, or the role lost `BYPASSRLS`, the backup fails and publishes no file. Run `docker compose run --rm db-sync` to repair it. `db-sync` names the tables the role cannot read in its log (`docker compose logs db-sync`).
-- A dump still running after 4 hours is stopped and the job fails with no file. This covers a `pg_dump` that is stuck but alive and a dead S3 connection.
+- A backup still running after 4 hours is stopped and the job fails with no file: `pg_dump` and `age` are killed and the S3 upload is aborted. This covers a `pg_dump` that is stuck but alive and an S3 server that takes the data and never answers. In combined mode the limit covers `pg_dump` and `age` only; `restic` and `rclone` have no limit of ours.
 - A runner that used `DATABASE_URL` with its own read-only login must move that login to `BACKUP_DATABASE_URL`, otherwise its backup fails with a role error.
 
 ## Set up the combined worker

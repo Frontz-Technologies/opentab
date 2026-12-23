@@ -10,13 +10,15 @@ import { backupConnection } from "@/lib/tenancy/backup";
 const log = createLogger("backup");
 
 /**
- * A dump that is alive but stuck (a stopped process, a dead S3 connection) would hold the job
- * and, in combined mode, the snapshot open for ever. Past this limit both processes are killed
- * and the job fails like any other failed dump, with no file.
+ * A run that is alive but stuck (a stopped process, an S3 server that takes data and never
+ * answers) would hold the job and, in combined mode, the snapshot open for ever. Past this
+ * limit both processes are killed, `onLimit` ends what else is waiting (the S3 upload), and the
+ * job fails like any other failed run, with no file.
  */
 const DUMP_TIME_LIMIT_MS = 4 * 60 * 60 * 1000;
 
 function stopAfterTimeLimit(
+  onLimit: () => void,
   ...processes: ReturnType<typeof spawn>[]
 ): () => void {
   const timer = setTimeout(() => {
@@ -25,6 +27,7 @@ function stopAfterTimeLimit(
     });
     // SIGKILL: a stopped process does not act on SIGTERM.
     for (const proc of processes) proc.kill("SIGKILL");
+    onLimit();
   }, DUMP_TIME_LIMIT_MS);
   return () => clearTimeout(timer);
 }
@@ -151,7 +154,7 @@ export async function processBackup(_job: Job): Promise<{ key: string }> {
       );
       const dumpDone = waitForExit(dump, "pg_dump");
       const ageDone = waitForExit(age, "age");
-      const stopTimer = stopAfterTimeLimit(dump, age);
+      const stopTimer = stopAfterTimeLimit(() => {}, dump, age);
       try {
         await Promise.all([
           pipeline(dump.stdout, age.stdin),
@@ -222,7 +225,6 @@ export async function processBackup(_job: Job): Promise<{ key: string }> {
   ]);
   exits.catch(() => {}); // reported when the body awaits it
 
-  const stopTimer = stopAfterTimeLimit(dump, age);
   const s3 = new S3Client({
     region,
     endpoint,
@@ -246,6 +248,9 @@ export async function processBackup(_job: Job): Promise<{ key: string }> {
     },
   });
 
+  // At the time limit the upload is aborted too: a silent S3 server would never fail it.
+  const stopTimer = stopAfterTimeLimit(() => void upload.abort(), dump, age);
+
   // The body only ends after both processes exited 0, so a failed run never
   // leaves an object that looks like a backup.
   try {
@@ -257,6 +262,7 @@ export async function processBackup(_job: Job): Promise<{ key: string }> {
     throw failure() ?? err;
   } finally {
     stopTimer();
+    s3.destroy(); // closes a connection that an aborted upload left open
   }
 
   log.info("backup uploaded", { bucket, key });
