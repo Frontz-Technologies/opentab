@@ -36,6 +36,7 @@ import { RequiredFieldsHint } from "@/components/forms/required-fields-hint";
 import { addDaysIso } from "@/lib/iso-date";
 import { createInvoice } from "../actions";
 import { createContact } from "../../contacts/actions";
+import { contactFromResult } from "../../contacts/new/contact-from-result";
 
 interface InvoiceFormProps {
   contacts: Contact[];
@@ -131,21 +132,8 @@ export function InvoiceForm({
     }
     const result = await createContact(formData);
     if (result.ok) {
-      const created = result.data as Omit<
-        Contact,
-        "createdAt" | "updatedAt"
-      > & {
-        createdAt: string;
-        updatedAt: string;
-      };
-      setAllContacts((prev) => [
-        {
-          ...created,
-          createdAt: new Date(created.createdAt),
-          updatedAt: new Date(created.updatedAt),
-        },
-        ...prev,
-      ]);
+      const created = contactFromResult(result.data);
+      setAllContacts((prev) => [created, ...prev]);
       setContactId(created.id);
       setShowCreateContact(false);
       resetCreateContactForm();

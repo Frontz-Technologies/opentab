@@ -3,7 +3,7 @@ import { and, eq } from "drizzle-orm";
 import { contacts } from "@opentab/db/schema";
 import { createContactSchema, updateContactSchema } from "@/lib/entities";
 import { detectCountryFromTaxId } from "@/lib/utils";
-import { lookupCompany } from "@/lib/business-lookup/orchestrator";
+import { lookupCompany } from "@/lib/business-lookup";
 import { createLogger } from "@/lib/logging";
 import { defineCapability } from "../core/define";
 import { defineEntity } from "../core/entities";
@@ -70,6 +70,9 @@ function computeDisplayName(
 
 type ContactFields = z.output<typeof createContactSchema>;
 
+/** Empty form text is stored as null. */
+const orNull = (v: string | undefined) => v || null;
+
 /** The columns a form edits, from the checked fields. */
 function columnsFor(data: ContactFields) {
   const detectedCountry = data.vatNumber
@@ -78,29 +81,29 @@ function columnsFor(data: ContactFields) {
   return {
     type: data.type,
     classification: data.classification,
-    company: data.company || null,
-    firstName: data.firstName || null,
-    lastName: data.lastName || null,
+    company: orNull(data.company),
+    firstName: orNull(data.firstName),
+    lastName: orNull(data.lastName),
     displayName: computeDisplayName(
       data.company,
       data.firstName,
       data.lastName,
     ),
-    email: data.email || null,
-    phone: data.phone || null,
-    vatNumber: data.vatNumber || null,
-    countryCode: detectedCountry || data.countryCode || null,
-    taxOffice: data.taxOffice || null,
-    arGemi: data.arGemi || null,
-    addressLine1: data.addressLine1 || null,
-    addressLine2: data.addressLine2 || null,
-    city: data.city || null,
-    postalCode: data.postalCode || null,
-    region: data.region || null,
-    defaultCurrency: data.defaultCurrency || null,
-    defaultLanguage: data.defaultLanguage || null,
+    email: orNull(data.email),
+    phone: orNull(data.phone),
+    vatNumber: orNull(data.vatNumber),
+    countryCode: detectedCountry || orNull(data.countryCode),
+    taxOffice: orNull(data.taxOffice),
+    arGemi: orNull(data.arGemi),
+    addressLine1: orNull(data.addressLine1),
+    addressLine2: orNull(data.addressLine2),
+    city: orNull(data.city),
+    postalCode: orNull(data.postalCode),
+    region: orNull(data.region),
+    defaultCurrency: orNull(data.defaultCurrency),
+    defaultLanguage: orNull(data.defaultLanguage),
     defaultPaymentTerms: data.defaultPaymentTerms ?? null,
-    notes: data.notes || null,
+    notes: orNull(data.notes),
   };
 }
 
