@@ -9,6 +9,7 @@ import {
 } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
+import { setSharedDb } from "../helpers/shared-db-mock";
 import { organisations, expenseCategories } from "@opentab/db/schema";
 
 // Every mutation must scope its WHERE by orgId, not just by id. A SELECT
@@ -23,11 +24,9 @@ const { dbHolder, getSessionMock } = vi.hoisted(() => ({
   getSessionMock: vi.fn(),
 }));
 
-vi.mock("@/lib/db", () => ({
-  get db() {
-    return dbHolder.current;
-  },
-}));
+vi.mock("@/lib/db", async () =>
+  (await import("../helpers/shared-db-mock")).sharedDbModule(),
+);
 
 vi.mock("@/lib/session", () => ({
   getSession: getSessionMock,
@@ -46,6 +45,7 @@ describe("toggleCategory — cross-org isolation", () => {
   beforeAll(async () => {
     const ctx = await createTestDb();
     dbHolder.current = ctx.db;
+    setSharedDb(ctx.db);
     teardown = ctx.teardown;
 
     const [a] = await ctx.db
@@ -119,7 +119,7 @@ describe("toggleCategory — cross-org isolation", () => {
     const result = await toggleCategory(orgBCategoryId);
 
     // Org A doesn't own that id, so the action should refuse.
-    expect(result.success).toBe(false);
+    expect(result.ok).toBe(false);
 
     // And — critically — Org B's row stays active=true.
     const [row] = await dbHolder.current
@@ -134,7 +134,7 @@ describe("toggleCategory — cross-org isolation", () => {
 
     const result = await toggleCategory(orgBCategoryId);
 
-    expect(result.success).toBe(true);
+    expect(result.ok).toBe(true);
 
     const [row] = await dbHolder.current
       .select()

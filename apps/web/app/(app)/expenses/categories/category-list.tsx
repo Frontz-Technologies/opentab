@@ -8,7 +8,7 @@ import type { ExpenseCategory, ExpenseGroup } from "@opentab/db/schema";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
-import { isForbidden } from "@/components/forms/is-forbidden";
+import { capabilityErrorMessage } from "@/components/forms/capability-error";
 import { toggleCategory, deleteCategory } from "./actions";
 
 interface CategoryListProps {
@@ -25,7 +25,8 @@ export function CategoryList({ groups, categories }: CategoryListProps) {
   function handleToggle(id: string) {
     startTransition(async () => {
       const result = await toggleCategory(id);
-      if (isForbidden(result)) toast.error(tCommon("noPermission"));
+      if (!result.ok)
+        toast.error(capabilityErrorMessage(result.error, tCommon));
       router.refresh();
     });
   }
@@ -34,7 +35,8 @@ export function CategoryList({ groups, categories }: CategoryListProps) {
     if (!confirm(t("deleteCategoryConfirm"))) return;
     startTransition(async () => {
       const result = await deleteCategory(id);
-      if (isForbidden(result)) toast.error(tCommon("noPermission"));
+      if (!result.ok)
+        toast.error(capabilityErrorMessage(result.error, tCommon));
       router.refresh();
     });
   }

@@ -175,12 +175,10 @@ export const ACTIONS: Record<string, ActionEntry> = {
     kind: "write",
   },
   "app/(app)/expenses/categories/actions.ts#deleteCategory": {
-    permission: "books.write",
-    kind: "write",
+    capability: "delete_expense_category",
   },
   "app/(app)/expenses/categories/actions.ts#toggleCategory": {
-    permission: "books.write",
-    kind: "write",
+    capability: "toggle_expense_category",
   },
   "app/(app)/expenses/edit-actions.ts#addExpenseFile": {
     permission: "books.write",
@@ -304,20 +302,16 @@ export const ACTIONS: Record<string, ActionEntry> = {
     kind: "read",
   },
   "app/(app)/settings/account/actions.ts#updateProfile": {
-    permission: "self.manage",
-    kind: "write",
+    capability: "update_profile",
   },
   "app/(app)/settings/account/actions.ts#resetDemoAction": {
-    permission: "account.manage",
-    kind: "write",
+    capability: "reset_demo_organisation",
   },
   "app/(app)/settings/appearance/actions.ts#updateAppearanceSettings": {
-    permission: "self.manage",
-    kind: "write",
+    capability: "update_user_preferences",
   },
   "app/(app)/settings/general/actions.ts#updateGeneralSettings": {
-    permission: "self.manage",
-    kind: "write",
+    capability: "update_user_preferences",
   },
   "app/(app)/settings/integrations/[slug]/actions.ts#saveIntegrationCredentials":
     { permission: "settings.manage", kind: "write" },
@@ -392,16 +386,13 @@ export const ACTIONS: Record<string, ActionEntry> = {
   "app/(app)/settings/integrations/mydata/sync-actions.ts#getRecentBulkBatches":
     { permission: "settings.manage", kind: "write" },
   "app/(app)/settings/numbering/actions.ts#updateInvoiceNumbering": {
-    permission: "settings.manage",
-    kind: "write",
+    capability: "update_invoice_numbering",
   },
   "app/(app)/settings/organisation/actions.ts#updateCompanySettings": {
-    permission: "settings.manage",
-    kind: "write",
+    capability: "update_company_settings",
   },
   "app/(app)/settings/organisation/actions.ts#updateOrgTaxSettings": {
-    permission: "settings.manage",
-    kind: "write",
+    capability: "update_tax_settings",
   },
   "app/(auth)/login/actions.ts#getDemoCredentialsAction": {
     permission: "public",
@@ -436,12 +427,7 @@ export const ACTIONS: Record<string, ActionEntry> = {
     kind: "write",
   },
   "lib/actions/user-preferences.ts#getUserPreferences": {
-    permission: "self.manage",
-    kind: "read",
-  },
-  "lib/actions/user-preferences.ts#upsertUserPreferences": {
-    permission: "self.manage",
-    kind: "write",
+    capability: "get_user_preferences",
   },
 };
 

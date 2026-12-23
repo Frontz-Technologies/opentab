@@ -1,12 +1,25 @@
+import type { Capability } from "./core/define";
 import { defineRegistry } from "./core/registry";
+import { accountArea } from "./areas/account";
+import { expenseCategoryArea } from "./areas/expense-category";
+import { invoiceNumberingArea } from "./areas/invoice-numbering";
+import { organisationArea } from "./areas/organisation";
 import { productArea } from "./areas/product";
+import { userPreferencesArea } from "./areas/user-preferences";
 
 /** Every entity and capability. Add each area to this list, one line per area. */
-const areas = [productArea] as const;
+const areas = [
+  productArea,
+  expenseCategoryArea,
+  invoiceNumberingArea,
+  userPreferencesArea,
+  accountArea,
+  organisationArea,
+] as const;
 
 export const registry = defineRegistry(
   areas.flatMap((a) => a.entities),
-  areas.flatMap((a) => a.capabilities),
+  areas.flatMap((a): readonly Capability[] => a.capabilities),
 );
 
 type Registered = (typeof areas)[number]["capabilities"][number];

@@ -1,19 +1,21 @@
 import { z } from "zod";
 
+// A form sends "true", "false" or "on" for a checkbox; absent means unchanged.
+const flag = z
+  .union([z.boolean(), z.enum(["true", "false", "on"])])
+  .transform((v) => v === true || v === "true" || v === "on")
+  .optional();
+
 /**
- * The fields a user can change in their preferences. Any other field in the
- * input is dropped. Lengths match the columns of `user_preferences`.
+ * A patch: a field left out keeps its value. Lengths match the columns of
+ * `user_preferences`; any other field in the input is dropped.
  */
 export const updateUserPreferencesSchema = z.object({
-  locale: z.string().max(5).optional(),
-  dateFormat: z.string().max(20).optional(),
-  numberFormat: z.string().max(10).optional(),
-  notifyInvoicePaid: z.boolean().optional(),
-  notifyExpenseApproved: z.boolean().optional(),
-  theme: z.string().max(20).optional(),
-  density: z.string().max(20).optional(),
+  locale: z.string().min(1).max(5).optional(),
+  dateFormat: z.string().min(1).max(20).optional(),
+  numberFormat: z.string().min(1).max(10).optional(),
+  notifyInvoicePaid: flag,
+  notifyExpenseApproved: flag,
+  theme: z.string().min(1).max(20).optional(),
+  density: z.string().min(1).max(20).optional(),
 });
-
-export type UpdateUserPreferencesInput = z.infer<
-  typeof updateUserPreferencesSchema
->;

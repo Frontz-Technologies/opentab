@@ -11,7 +11,8 @@ export default async function AppearanceSettingsPage() {
 
   const t = await getTranslations("settingsAppearance");
   const tNav = await getTranslations("nav");
-  const prefs = await getUserPreferences();
+  const result = await getUserPreferences();
+  const prefs = result.ok ? result.data : null;
 
   return (
     <>

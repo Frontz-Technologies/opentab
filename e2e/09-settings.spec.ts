@@ -156,4 +156,35 @@ test.describe("Settings", () => {
       ).toHaveCount(1);
     }
   });
+
+  test("account settings - edit name and save", async () => {
+    await goReady(page, "/settings/account");
+    await page.locator('form input[name="name"]').fill("Renamed Owner");
+    await page
+      .getByRole("button", { name: "Save changes", exact: true })
+      .first()
+      .click();
+    await expect(page.getByText("Profile updated")).toBeVisible({
+      timeout: 10000,
+    });
+    await reloadHydrated(page);
+    await expect(page.locator('form input[name="name"]')).toHaveValue(
+      "Renamed Owner",
+    );
+  });
+
+  test("general settings - switch a notification off and save", async () => {
+    await goReady(page, "/settings/general");
+    const box = page.locator("#notifyInvoicePaid");
+    await expect(box).toBeChecked();
+    await box.click();
+    await page
+      .getByRole("button", { name: "Save changes", exact: true })
+      .click();
+    await expect(page.getByText("Preferences saved")).toBeVisible({
+      timeout: 10000,
+    });
+    await reloadHydrated(page);
+    await expect(page.locator("#notifyInvoicePaid")).not.toBeChecked();
+  });
 });
