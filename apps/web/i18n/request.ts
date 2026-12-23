@@ -26,7 +26,7 @@ export default getRequestConfig(async () => {
       const stored = (await getSession())?.user.locale;
       if (isValid(stored)) resolved = stored;
     } catch (err) {
-      // i18n resolution should not be load-bearing for availability —
+      // i18n resolution should not be load-bearing for availability â€”
       // fall through to "en" if the session lookup fails for any reason.
       console.warn("[i18n] locale fallback session lookup failed", err);
     }

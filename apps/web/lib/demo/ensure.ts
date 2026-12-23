@@ -43,7 +43,7 @@ export async function ensureDemoAccount(): Promise<{ orgId: string }> {
       .limit(1),
   );
   if (membership.length === 0) {
-    throw new Error("Demo user has no org membership — auth hook failed?");
+    throw new Error("Demo user has no org membership â€” auth hook failed?");
   }
   const orgId = membership[0].orgId;
 
