@@ -31,6 +31,15 @@ export const VAT_RATE_NOT_SUPPORTED_MESSAGE = "vat:rate_not_supported";
 /** Stored text of a document refused before sending: its lines do not add up to its totals. */
 export const LINE_TOTALS_MISMATCH_MESSAGE = "amounts:lines_mismatch";
 
+/** Stored text of a credit note refused before sending: the organisation has no tax ID. */
+export const NO_TAX_ID_MESSAGE = "mydata:no_tax_id";
+
+/** Stored text of a credit note refused before sending: its parent invoice has no confirmed MARK. */
+export const MISSING_PARENT_MARK_MESSAGE = "mydata:missing_parent_mark";
+
+/** Stored text of a credit note refused before sending: the saved credentials cannot be read. */
+export const CREDENTIALS_UNREADABLE_MESSAGE = "mydata:credentials_unreadable";
+
 /** `invoices` namespace key for a transport code. */
 export const TRANSPORT_MESSAGE_KEYS = {
   network: "transportNetwork",
@@ -45,7 +54,10 @@ export type StoredErrorKey =
   | (typeof TRANSPORT_MESSAGE_KEYS)[StoredTransportCode]
   | "vatExemptionRequired"
   | "vatRateNotSupported"
-  | "lineTotalsMismatch";
+  | "lineTotalsMismatch"
+  | "noTaxId"
+  | "missingParentMark"
+  | "credentialsUnreadable";
 
 /** `storedErrorText` for a list of messages joined with "; ". */
 export function storedErrorsText(
@@ -70,6 +82,9 @@ const STORED_MESSAGE_KEYS = new Map<string, StoredErrorKey>([
   [VAT_EXEMPTION_REQUIRED_MESSAGE, "vatExemptionRequired"],
   [VAT_RATE_NOT_SUPPORTED_MESSAGE, "vatRateNotSupported"],
   [LINE_TOTALS_MISMATCH_MESSAGE, "lineTotalsMismatch"],
+  [NO_TAX_ID_MESSAGE, "noTaxId"],
+  [MISSING_PARENT_MARK_MESSAGE, "missingParentMark"],
+  [CREDENTIALS_UNREADABLE_MESSAGE, "credentialsUnreadable"],
 ]);
 
 /** Text to show for a stored error: a known stored code is translated, other text kept. */

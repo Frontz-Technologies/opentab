@@ -3,7 +3,7 @@
 import { useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { storedErrorText } from "@opentab/country-kit";
+import { storedErrorsText } from "@opentab/country-kit";
 import { toast } from "sonner";
 import { isForbidden } from "@/components/forms/is-forbidden";
 import {
@@ -248,7 +248,7 @@ export function InvoiceActions({
                 } else if (retryErrorKey(result.errorCode)) {
                   toast.error(t(retryErrorKey(result.errorCode)!));
                 } else if (result.error) {
-                  toast.error(storedErrorText(result.error, t));
+                  toast.error(storedErrorsText(result.error, t));
                 }
                 router.refresh();
               });
@@ -274,7 +274,7 @@ export function InvoiceActions({
               } else if (result.errorCode === DIRECT_SUBMISSION_DISABLED_CODE) {
                 toast.error(t("directSubmissionOff"));
               } else if (result.error) {
-                toast.error(storedErrorText(result.error, t));
+                toast.error(storedErrorsText(result.error, t));
               }
               router.refresh();
             });

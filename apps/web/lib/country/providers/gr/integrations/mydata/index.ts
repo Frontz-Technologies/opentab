@@ -1,6 +1,9 @@
 import { z } from "zod";
 import { and, desc, eq } from "drizzle-orm";
 import {
+  CREDENTIALS_UNREADABLE_MESSAGE,
+  MISSING_PARENT_MARK_MESSAGE,
+  NO_TAX_ID_MESSAGE,
   SEND_UNCLEAR_CODE,
   VAT_RATE_NOT_SUPPORTED_MESSAGE,
   type FindSentResult,
@@ -447,7 +450,7 @@ export const MydataIntegration: Integration = {
     input: IntegrationCreditNoteInput,
   ): Promise<IntegrationSubmitResult> {
     if (!input.orgTaxId) {
-      return { ok: false, errorMessage: "Organisation has no tax ID" };
+      return { ok: false, errorMessage: NO_TAX_ID_MESSAGE };
     }
 
     // Invoices are stopped in `validate`; a credit note has no preflight.
@@ -484,8 +487,7 @@ export const MydataIntegration: Integration = {
         return {
           ok: false,
           errorCode: "MISSING_PARENT_MARK",
-          errorMessage:
-            "Parent invoice has no confirmed myDATA MARK — cannot submit as 5.1",
+          errorMessage: MISSING_PARENT_MARK_MESSAGE,
         };
       }
     }
@@ -508,7 +510,7 @@ export const MydataIntegration: Integration = {
       });
       return {
         ok: false,
-        errorMessage: "Unable to decrypt credentials — contact support",
+        errorMessage: CREDENTIALS_UNREADABLE_MESSAGE,
       };
     }
 

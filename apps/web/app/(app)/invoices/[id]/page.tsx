@@ -23,7 +23,7 @@ import { MydataQr } from "./mydata-qr";
 import { MYDATA_DOCUMENT_TYPES } from "@opentab/country-gr/mydata";
 import { enabledIntegrations, getCountryProvider } from "@/lib/country";
 import { isDirectSubmissionEnabled } from "@/lib/config";
-import { storedErrorText } from "@opentab/country-kit";
+import { storedErrorsText } from "@opentab/country-kit";
 
 // Status chips must match ../invoice-list.tsx: same states, same semantic
 // tokens.
@@ -99,7 +99,7 @@ export default async function InvoiceDetailPage({
   const mydataStatus = latestTransmission?.status ?? null;
   const mydataMark = latestTransmission?.externalId ?? null;
   const mydataError = latestTransmission?.errorMessage
-    ? storedErrorText(latestTransmission.errorMessage, t)
+    ? storedErrorsText(latestTransmission.errorMessage, t)
     : null;
   const mydataDocumentType =
     (latestTransmission?.requestJson as { documentType?: string } | null)

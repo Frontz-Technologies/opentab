@@ -7,11 +7,28 @@ import type {
 
 // The real client and XML builder run; only the transport is a stub, so no
 // request can leave the test.
-const { fetchMock } = vi.hoisted(() => ({ fetchMock: vi.fn() }));
+const { fetchMock, noRows } = vi.hoisted(() => {
+  // Any query chain ends in no rows: no document has a confirmed MARK.
+  const chain: object = new Proxy(
+    {},
+    {
+      get: (_target, name) =>
+        name === "then"
+          ? undefined
+          : name === "limit"
+            ? async () => []
+            : () => chain,
+    },
+  );
+  return { fetchMock: vi.fn(), noRows: chain };
+});
 
-vi.mock("@/lib/db", () => ({ db: {} }));
+vi.mock("@/lib/db", () => ({ db: { select: () => noRows } }));
 vi.mock("../lib/country/providers/gr/integrations/mydata/encryption", () => ({
-  decrypt: (v: string) => v,
+  decrypt: (v: string) => {
+    if (v === "unreadable") throw new Error("bad key");
+    return v;
+  },
 }));
 vi.mock("../lib/country/providers/gr/integrations/mydata/transport", () => ({
   mydataTransport: {
@@ -253,4 +270,48 @@ it("submit alone never sends a rate without a category", async () => {
     "vat:rate_not_supported",
   );
   expect(fetchMock).not.toHaveBeenCalled();
+});
+
+it("numbers the lines from 1", async () => {
+  await sendCreditNote(
+    stored([line("10.00", "24.00"), line("20.00", "24.00")], false),
+  );
+  expect(values(sentXml(), "lineNumber")).toEqual(["1", "2"]);
+});
+
+describe("credit note refused before sending, as a stored code", () => {
+  const doc = () => stored([line("100.00", "24.00")], false);
+
+  it("has no tax ID", async () => {
+    const input = { ...creditNote(doc()), orgTaxId: "" };
+    expect(await MydataIntegration.submitCreditNote!(input)).toMatchObject({
+      ok: false,
+      errorMessage: "mydata:no_tax_id",
+    });
+  });
+
+  it("has a parent invoice without a MARK", async () => {
+    const input = {
+      ...creditNote(doc()),
+      parentInvoice: { id: "parent" },
+    } as IntegrationCreditNoteInput;
+    expect(await MydataIntegration.submitCreditNote!(input)).toMatchObject({
+      ok: false,
+      errorCode: "MISSING_PARENT_MARK",
+      errorMessage: "mydata:missing_parent_mark",
+    });
+  });
+
+  it("has credentials that cannot be read", async () => {
+    const input = creditNote(doc());
+    input.credentials = {
+      ...COMMON.credentials,
+      subscriptionKey: "unreadable",
+    };
+    expect(await MydataIntegration.submitCreditNote!(input)).toMatchObject({
+      ok: false,
+      errorMessage: "mydata:credentials_unreadable",
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 });

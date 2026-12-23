@@ -5,11 +5,16 @@ import { storedErrorText } from "@opentab/country-kit";
 import type { Db } from "@opentab/db";
 import {
   countryIntegrationSubmissions as submissions,
+  creditNotes,
+  CREDIT_NOTE_STATUS,
   COUNTRY_INTEGRATION_SUBMISSION_STATUS as STATUS,
 } from "@opentab/db/schema";
 import { isDirectSubmissionEnabled } from "@/lib/config";
 
-/** Why the tax authority does not have this credit note, when the last send failed. */
+/**
+ * Why the tax authority does not have this credit note, when the last send
+ * failed. A cancelled credit note has nothing left to fix: it shows nothing.
+ */
 export async function SubmissionError({
   db,
   orgId,
@@ -20,6 +25,11 @@ export async function SubmissionError({
   creditNoteId: string;
 }) {
   if (!isDirectSubmissionEnabled()) return null;
+  const [note] = await db
+    .select({ status: creditNotes.status })
+    .from(creditNotes)
+    .where(and(eq(creditNotes.id, creditNoteId), eq(creditNotes.orgId, orgId)));
+  if (note?.status === CREDIT_NOTE_STATUS.CANCELLED) return null;
   const [latest] = await db
     .select({
       status: submissions.status,

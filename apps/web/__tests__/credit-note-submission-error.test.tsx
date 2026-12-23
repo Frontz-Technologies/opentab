@@ -9,6 +9,7 @@ import {
   countryIntegrationSubmissions,
   COUNTRY_INTEGRATION_SUBMISSION_STATUS as STATUS,
   CREDIT_NOTE_REASON,
+  CREDIT_NOTE_STATUS,
 } from "@opentab/db/schema";
 import en from "../messages/en.json";
 import el from "../messages/el.json";
@@ -49,7 +50,11 @@ afterEach(() => {
 
 type Attempt = { status: number; errorMessage?: string };
 
-async function show(attempts: Attempt[], viewer = orgA) {
+async function show(
+  attempts: Attempt[],
+  viewer = orgA,
+  status: number = CREDIT_NOTE_STATUS.SENT,
+) {
   const [contact] = await ctx.db
     .insert(contacts)
     .values({ orgId: orgA, displayName: "Client" })
@@ -62,6 +67,7 @@ async function show(attempts: Attempt[], viewer = orgA) {
       issueDate: "2026-04-25",
       contactName: "Client",
       reason: CREDIT_NOTE_REASON.RETURN,
+      status,
     })
     .returning();
   for (const [i, attempt] of attempts.entries()) {
@@ -106,6 +112,15 @@ it("shows nothing once a send is confirmed, before a send, or to another org", a
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
+it("shows nothing once the credit note is cancelled", async () => {
+  await show(
+    [{ status: STATUS.FAILED, errorMessage: "vat:rate_not_supported" }],
+    orgA,
+    CREDIT_NOTE_STATUS.CANCELLED,
+  );
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
 it("shows nothing while direct submission is off", async () => {
   vi.stubEnv("EINVOICING_DIRECT_SUBMISSION", "off");
   await show([{ status: STATUS.FAILED, errorMessage: "x" }]);
@@ -116,10 +131,27 @@ it("has every new text in en, el and es", () => {
   for (const pick of [
     (m: typeof en) => m.invoices.vatRateNotSupported,
     (m: typeof en) => m.invoices.lineTotalsMismatch,
+    (m: typeof en) => m.invoices.noTaxId,
+    (m: typeof en) => m.invoices.missingParentMark,
+    (m: typeof en) => m.invoices.credentialsUnreadable,
     (m: typeof en) => m.creditNotes.submissionFailed,
   ]) {
     const texts = [en, el as typeof en, es as typeof en].map(pick);
     expect(texts.every(Boolean)).toBe(true);
     expect(new Set(texts).size).toBe(3);
   }
+});
+
+it("tells the user to cancel the document and create a new one", () => {
+  // The refusal comes when the document is already sent, so it cannot be edited.
+  for (const key of [
+    "vatRateNotSupported",
+    "lineTotalsMismatch",
+    "noTaxId",
+    "missingParentMark",
+    "credentialsUnreadable",
+  ] as const) {
+    expect(en.invoices[key], key).toMatch(/cancel .* create a new one/);
+  }
+  expect(en.invoices.vatRateNotSupported).not.toMatch(/check the vat rate/i);
 });
