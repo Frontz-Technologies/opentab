@@ -36,6 +36,7 @@ import {
   LineItemsBuilder,
   type LineItem,
 } from "@/components/invoicing/line-items-builder";
+import { decidePriceBasis } from "@/lib/expenses/price-basis";
 import { buildAutofilledLineItems } from "@/lib/expenses/autofill-line-items";
 import type { ExpenseSeed } from "@/lib/expenses/seed-from-source";
 import { GROUP_TYPE_MARKER } from "@/lib/expenses/group-type";
@@ -188,6 +189,8 @@ export function ExpenseForm({
   // marks them as typed; a receipt read leaves those alone.
   const [dateTouched, setDateTouched] = useState(false);
   const [currencyTouched, setCurrencyTouched] = useState(false);
+  // The switch has a value from the start too: only the user's click counts.
+  const [inclusiveTouched, setInclusiveTouched] = useState(false);
   const [paymentDate, setPaymentDate] = useState("");
   const [currencyCode, setCurrencyCode] = useState(
     seed?.currencyCode ?? defaultCurrency,
@@ -275,8 +278,10 @@ export function ExpenseForm({
     description,
     categoryId,
     items,
+    usesInclusiveTax,
     dateTouched,
     currencyTouched,
+    inclusiveTouched,
   });
   useEffect(() => {
     latestForm.current = {
@@ -289,8 +294,10 @@ export function ExpenseForm({
       description,
       categoryId,
       items,
+      usesInclusiveTax,
       dateTouched,
       currencyTouched,
+      inclusiveTouched,
     };
   });
 
@@ -399,16 +406,30 @@ export function ExpenseForm({
     if (!data) return null;
     const cur = latestForm.current;
 
-    const builtItems =
-      cur.items.length === 0 && (data.lineItems.length > 0 || data.totalAmount)
-        ? buildAutofilledLineItems({
-            lineItems: data.lineItems,
+    // The read decides the switch only while it fills the lines and the user
+    // has not set it; "unclear" leaves it as it is.
+    const fills =
+      cur.items.length === 0 && (data.lineItems.length > 0 || data.totalAmount);
+    const basis =
+      fills && !cur.inclusiveTouched
+        ? decidePriceBasis({
+            lines: data.lineItems,
             totalAmount: data.totalAmount,
-            description: data.description,
-            defaultTaxRate,
-            usesInclusiveTax,
+            netAmount: data.netAmount,
+            vatAmount: data.vatAmount,
           })
-        : [];
+        : "unclear";
+    const inclusive =
+      basis === "unclear" ? cur.usesInclusiveTax : basis === "inclusive";
+    const builtItems = fills
+      ? buildAutofilledLineItems({
+          lineItems: data.lineItems,
+          totalAmount: data.totalAmount,
+          description: data.description,
+          defaultTaxRate,
+          usesInclusiveTax: inclusive,
+        })
+      : [];
 
     return acceptExtractionPreview({
       state: {
@@ -421,10 +442,11 @@ export function ExpenseForm({
         description: cur.description,
         categoryId: cur.categoryId,
         items: cur.items,
+        usesInclusiveTax: cur.usesInclusiveTax,
       },
       defaultCurrency,
       defaultTaxRate,
-      usesInclusiveTax,
+      usesInclusiveTax: inclusive,
       supplierMatch: result.supplierMatch ?? null,
       data,
       builtItems,
@@ -444,12 +466,13 @@ export function ExpenseForm({
     setDescription(accepted.nextState.description);
     setCategoryId(accepted.nextState.categoryId);
     setItems(accepted.nextState.items);
+    setUsesInclusiveTax(accepted.nextState.usesInclusiveTax);
 
     setPreviewFields(accepted.previewFields);
     setPreviewLineItems(accepted.previewLineItems);
     setPreExtractionSnapshot(accepted.snapshot);
     setReceiptOrigin((prev) => recordReceiptOrigin(prev, accepted));
-    return formIdentity({ ...accepted.nextState, usesInclusiveTax });
+    return formIdentity(accepted.nextState);
   }
 
   /** Fills the form from the receipt and asks, unless the user chose "always". */
@@ -499,7 +522,7 @@ export function ExpenseForm({
         supplierInvoiceNumber: next.supplierInvoiceNumber,
         expenseDate: next.expenseDate || null,
         currencyCode: next.currencyCode,
-        usesInclusiveTax,
+        usesInclusiveTax: next.usesInclusiveTax,
         receiptFields: receiptFieldsOf(accepted),
         items: next.items.map((i) => ({
           name: i.name,
@@ -511,7 +534,7 @@ export function ExpenseForm({
       if (!checked.success || !checked.match) return null;
       return {
         view: checked.match,
-        form: formContent({ ...next, usesInclusiveTax }),
+        form: formContent(next),
       };
     } catch {
       return null;
@@ -537,10 +560,12 @@ export function ExpenseForm({
         description,
         categoryId,
         items,
+        usesInclusiveTax,
       },
       previewFields,
       previewLineItems,
       snapshot: preExtractionSnapshot,
+      inclusiveTouched,
     });
     setContactId(result.nextState.contactId);
     setSupplierName(result.nextState.supplierName);
@@ -551,6 +576,7 @@ export function ExpenseForm({
     setDescription(result.nextState.description);
     setCategoryId(result.nextState.categoryId);
     setItems(result.nextState.items);
+    setUsesInclusiveTax(result.nextState.usesInclusiveTax);
     setPreviewFields(new Set());
     setPreviewLineItems(new Set());
     setPreExtractionSnapshot({});
@@ -572,6 +598,7 @@ export function ExpenseForm({
         description,
         categoryId,
         items,
+        usesInclusiveTax,
       },
       edited,
       previewFields,
@@ -682,8 +709,10 @@ export function ExpenseForm({
           description,
           categoryId,
           items,
+          usesInclusiveTax,
         },
         origin: receiptOrigin,
+        inclusiveTouched,
       });
       setContactId(next.contactId);
       setSupplierName(next.supplierName);
@@ -694,6 +723,7 @@ export function ExpenseForm({
       setDescription(next.description);
       setCategoryId(next.categoryId);
       setItems(next.items);
+      setUsesInclusiveTax(next.usesInclusiveTax);
       setPreviewFields(new Set());
       setPreviewLineItems(new Set());
       setPreExtractionSnapshot({});
@@ -766,6 +796,7 @@ export function ExpenseForm({
     setCurrencyCode(defaultCurrency);
     setCurrencyTouched(false);
     setUsesInclusiveTax(false);
+    setInclusiveTouched(false);
     setSupplierInvoiceNumber("");
     setDescription("");
     setNotes("");
@@ -868,9 +899,7 @@ export function ExpenseForm({
     if (!extractResult) return;
     const plan = planAutofill(extractResult);
     const unchanged =
-      !!plan &&
-      formContent({ ...plan.nextState, usesInclusiveTax }) ===
-        uploadMatch?.form;
+      !!plan && formContent(plan.nextState) === uploadMatch?.form;
     setUploadMatch(null);
     const filled = fillFromReceipt(extractResult);
     // A form that changed while the panel was open was not checked.
@@ -1326,7 +1355,10 @@ export function ExpenseForm({
             <Checkbox
               id="usesInclusiveTax"
               checked={usesInclusiveTax}
-              onCheckedChange={(v) => setUsesInclusiveTax(v === true)}
+              onCheckedChange={(v) => {
+                setUsesInclusiveTax(v === true);
+                setInclusiveTouched(true);
+              }}
             />
             {t("inclusiveTax")}
           </label>

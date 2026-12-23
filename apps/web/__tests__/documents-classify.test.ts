@@ -7,6 +7,8 @@ const data = (o: Partial<ExtractedExpenseData> = {}): ExtractedExpenseData => ({
   vendorVat: "EL123456789",
   date: "2026-03-10",
   totalAmount: "124.50",
+  netAmount: null,
+  vatAmount: null,
   currency: "eur",
   description: null,
   categoryCode: null,

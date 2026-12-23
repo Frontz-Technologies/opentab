@@ -50,6 +50,9 @@ export interface ExtractedExpenseData {
   vendorVat: string | null;
   date: string | null;
   totalAmount: string | null;
+  /** Net and VAT as printed in the document's summary; never worked out. */
+  netAmount: string | null;
+  vatAmount: string | null;
   currency: string | null;
   description: string | null;
   categoryCode: string | null;
@@ -128,6 +131,8 @@ function buildSchema(categoryCodes: readonly string[], mode: SchemaMode) {
     vendorVat: scalar,
     date: scalar,
     totalAmount: scalar,
+    netAmount: scalar,
+    vatAmount: scalar,
     currency: scalar,
     description: scalar,
     categoryCode: category,
@@ -169,6 +174,8 @@ export function normalizeExtractedData(
     vendorVat: coerceStringOrNull(raw.vendorVat),
     date: coerceStringOrNull(raw.date),
     totalAmount: coerceStringOrNull(raw.totalAmount),
+    netAmount: coerceStringOrNull(raw.netAmount),
+    vatAmount: coerceStringOrNull(raw.vatAmount),
     currency: coerceStringOrNull(raw.currency),
     description: coerceStringOrNull(raw.description),
     categoryCode:
@@ -258,6 +265,8 @@ Required JSON format:
   "vendorVat": "string or null",
   "date": "YYYY-MM-DD or null",
   "totalAmount": "string or null",
+  "netAmount": "string or null",
+  "vatAmount": "string or null",
   "currency": "3-letter ISO code or null",
   "description": "string or null",
   "categoryCode": "string code from the list below, or null",
@@ -266,7 +275,13 @@ Required JSON format:
   "lineItems": [{"name": "string or null", "quantity": "string or null", "unitPrice": "string or null", "taxRate": "string or null"}]
 }${categoryBlock}
 
-Numeric fields (totalAmount, quantity, unitPrice, taxRate) are written as
+totalAmount is the full price with VAT, before any tax withheld or money
+already paid. netAmount and vatAmount are the net and VAT totals only when the
+document prints them; never work them out. Tips, deposits, stamp duty and fees
+that are part of the total are lines of their own. A VAT rate given once, or by
+letter in a VAT summary, goes on every line it covers.
+
+Numeric fields (totalAmount, netAmount, vatAmount, quantity, unitPrice, taxRate) are written as
 strings holding plain decimals: period as the decimal separator, no currency symbols, no thousand
 separators. Round unitPrice, taxRate, and totalAmount to at most 2 decimals;
 quantity to at most 4 decimals. Examples: 3.99 not "3,99" or "3.99 €";

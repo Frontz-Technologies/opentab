@@ -479,6 +479,9 @@ export type ReceiptExtractedData = {
   documentNumber: string | null;
   date: string | null;
   totalAmount: string | null;
+  /** Net and VAT as printed, for the price basis; null when not printed. */
+  netAmount: string | null;
+  vatAmount: string | null;
   currency: string | null;
   description: string | null;
   categoryId: string | null;
@@ -658,6 +661,8 @@ export async function uploadAndExtractReceipt(
           documentNumber: raw.documentNumber,
           date: raw.date,
           totalAmount: raw.totalAmount,
+          netAmount: raw.netAmount,
+          vatAmount: raw.vatAmount,
           currency: raw.currency,
           description: raw.description,
           categoryId,
