@@ -7,7 +7,11 @@ import {
   oauthConsent,
   oauthRefreshToken,
   orgMemberships,
+  organisations,
 } from "@opentab/db/schema";
+
+// The audit row of a command needs a real organisation.
+const ORG_ID = "11111111-1111-4111-8111-111111111111";
 
 const { dbHolder, getSessionMock } = vi.hoisted(() => ({
   dbHolder: { current: null as unknown },
@@ -52,6 +56,9 @@ describe("MCP connected apps", () => {
     h = await setupMcpAuth();
     db = h.db as unknown as Db;
     dbHolder.current = db;
+    await db
+      .insert(organisations)
+      .values({ id: ORG_ID, name: "Org", slug: "org", defaultCurrency: "EUR" });
     post = createMcpPost({
       auth: h.auth as never,
       config: h.config,
@@ -97,7 +104,7 @@ describe("MCP connected apps", () => {
       getSessionMock.mockResolvedValue({
         user: { id: u.userId },
         role: "owner",
-        org: { id: "o1" },
+        org: { id: ORG_ID },
       });
     sessionOf(a);
 
@@ -125,7 +132,7 @@ describe("MCP connected apps", () => {
     getSessionMock.mockResolvedValue({
       user: { id: member.userId },
       role: "owner",
-      org: { id: "o1" },
+      org: { id: ORG_ID },
     });
     await disconnectApp({ clientId: CLIENT_ID, userId: b.userId } as {
       clientId: string;
@@ -150,7 +157,7 @@ describe("MCP connected apps", () => {
     );
     getSessionMock.mockResolvedValue({
       user: { id: b.userId },
-      org: { id: "o1" },
+      org: { id: ORG_ID },
       role: "accountant",
     });
     const bad = await disconnectApp({ clientId: 42 as unknown as string });
@@ -170,7 +177,7 @@ describe("MCP connected apps", () => {
       .where(eq(orgMemberships.userId, d.userId));
     getSessionMock.mockResolvedValue({
       user: { id: d.userId },
-      org: { id: "o1" },
+      org: { id: ORG_ID },
       role: "member",
     });
     expect(await listConnections(db, d.userId)).toHaveLength(1);
