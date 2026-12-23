@@ -88,9 +88,38 @@ function IssueCreditNoteButton({
   );
 }
 
+type ActionResult = {
+  success: boolean;
+  error?: string;
+  staysAtMydata?: boolean;
+};
+
+// Cancelling a confirmed invoice goes to the tax authority only when sending is
+// on; when it is off the invoice stays valid there.
+type Translate = ReturnType<typeof useTranslations>;
+
+function reportResult(result: ActionResult, t: Translate, tCommon: Translate) {
+  if (result.success && result.staysAtMydata) {
+    toast.warning(t("cancelStaysAtMydata"));
+  }
+  if (isForbidden(result)) toast.error(tCommon("noPermission"));
+  else if (!result.success && result.error === EXTERNAL_INVOICE_CODE) {
+    toast.error(tCommon("externalInvoiceRefused"));
+  }
+}
+
+function cancelConfirmKey(confirmed: boolean, sending: boolean) {
+  if (!confirmed) return "cancelConfirm";
+  return sending ? "cancelConfirmTax" : "cancelConfirmStaysAtMydata";
+}
+
 interface InvoiceActionsProps {
   invoice: Invoice;
   mydataStatus?: number | null;
+  /** Sending also sends the invoice to the tax authority. */
+  sendsToTaxAuthority?: boolean;
+  /** The tax system holds a confirmed copy, so cancelling here does not cancel it there. */
+  confirmedAtMydata?: boolean;
   /** The credit notes already cover the whole invoice: nothing left to credit. */
   fullyCredited?: boolean;
 }
@@ -98,6 +127,8 @@ interface InvoiceActionsProps {
 export function InvoiceActions({
   invoice,
   mydataStatus,
+  sendsToTaxAuthority = false,
+  confirmedAtMydata = false,
   fullyCredited = false,
 }: InvoiceActionsProps) {
   const t = useTranslations("invoices");
@@ -106,7 +137,7 @@ export function InvoiceActions({
   const [isPending, startTransition] = useTransition();
 
   function handleAction(
-    action: (id: string) => Promise<{ success: boolean; error?: string }>,
+    action: (id: string) => Promise<ActionResult>,
     confirmMessage: string,
     redirectTo?: string,
   ) {
@@ -116,10 +147,7 @@ export function InvoiceActions({
       if (result.success && redirectTo) {
         router.push(redirectTo);
       }
-      if (isForbidden(result)) toast.error(tCommon("noPermission"));
-      else if (!result.success && result.error === EXTERNAL_INVOICE_CODE) {
-        toast.error(tCommon("externalInvoiceRefused"));
-      }
+      reportResult(result, t, tCommon);
     });
   }
 
@@ -184,7 +212,12 @@ export function InvoiceActions({
         <>
           <Button
             size="sm"
-            onClick={() => handleAction(sendInvoice, t("sendConfirm"))}
+            onClick={() =>
+              handleAction(
+                sendInvoice,
+                t(sendsToTaxAuthority ? "sendConfirmTax" : "sendConfirm"),
+              )
+            }
             disabled={isPending}
           >
             <Send className="h-4 w-4 mr-1" />
@@ -206,7 +239,12 @@ export function InvoiceActions({
           <Button
             variant="outline"
             size="sm"
-            onClick={() => handleAction(cancelInvoice, t("cancelConfirm"))}
+            onClick={() =>
+              handleAction(
+                cancelInvoice,
+                t(cancelConfirmKey(confirmedAtMydata, sendsToTaxAuthority)),
+              )
+            }
             disabled={isPending}
           >
             {t("cancel")}

@@ -14,6 +14,8 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { MoneyWithBase } from "@/components/ui/money-with-base";
 import { CreditNoteActions } from "./credit-note-actions";
+import { taxStateOf } from "./credit-note-tax-state";
+import { MydataMark } from "./mydata-mark";
 import { SubmissionError } from "./submission-error";
 
 const statusColors: Record<number, string> = {
@@ -68,6 +70,8 @@ export default async function CreditNoteDetailPage({
     session.org.id,
   );
 
+  const { mydataMark, ...taxState } = await taxStateOf(db, session.org, cn.id);
+
   const statusLabels: Record<number, string> = {
     [CREDIT_NOTE_STATUS.DRAFT]: t("statusDraft"),
     [CREDIT_NOTE_STATUS.PUBLISHED]: t("statusPublished"),
@@ -92,8 +96,9 @@ export default async function CreditNoteDetailPage({
             {statusLabels[cn.status]}
           </Badge>
         </div>
-        <CreditNoteActions creditNote={cn} />
+        <CreditNoteActions creditNote={cn} {...taxState} />
       </div>
+      <MydataMark mark={mydataMark} />
       <SubmissionError db={db} orgId={session.org.id} creditNoteId={cn.id} />
 
       <div className="bg-surface-container rounded-xl p-6 space-y-4">

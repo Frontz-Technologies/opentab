@@ -74,6 +74,9 @@ import { MydataIntegration } from "../lib/country/providers/gr/integrations/myda
 
 const STOPPED = { kind: "mydata", ok: false, error: "vat:exemption_required" };
 
+// Sending to the tax system is off by default; these tests exercise it.
+vi.stubEnv("EINVOICING_DIRECT_SUBMISSION", "on");
+
 describe("a 0% line without a reason is stopped before sending", () => {
   let teardown: () => Promise<void>;
   let orgId: string;

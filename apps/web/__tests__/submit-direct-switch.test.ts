@@ -168,7 +168,8 @@ describe("invoice submit and cancel: direct submission switch", () => {
     expect(await cancelInvoiceOnPlugins(invoiceId, orgCtx)).toEqual([]);
   });
 
-  it("still submits when the variable is unset", async () => {
+  it("submits when the variable is on", async () => {
+    vi.stubEnv("EINVOICING_DIRECT_SUBMISSION", "on");
     stubProvider();
 
     const results = await submitInvoiceThroughPlugins(invoiceId, orgCtx, null);

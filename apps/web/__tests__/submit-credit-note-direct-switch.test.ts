@@ -150,7 +150,8 @@ describe("submitCreditNoteThroughPlugins: direct submission switch", () => {
     expect(results).toEqual([]);
   });
 
-  it("still submits when the variable is unset", async () => {
+  it("submits when the variable is on", async () => {
+    vi.stubEnv("EINVOICING_DIRECT_SUBMISSION", "on");
     stubProvider();
 
     const results = await submitCreditNoteThroughPlugins(
