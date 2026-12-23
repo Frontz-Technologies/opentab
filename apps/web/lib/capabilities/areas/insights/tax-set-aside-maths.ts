@@ -133,7 +133,7 @@ export function withTableCheck(
   };
 }
 
-/** One scenario from the calculator, or its typed `tax_table_missing` result. */
+/** One scenario and whether the advance was halved, or the typed `tax_table_missing` result. */
 function scenarioFor(
   calculate: Calculate,
   rules: Omit<TaxProjectionInput, "annualRevenue" | "deductibleExpenses">,
@@ -147,13 +147,18 @@ function scenarioFor(
     deductibleExpenses: expenses,
   });
   if ("error" in result) return result;
-  return toScenario(result, revenue, expenses, months);
+  return {
+    scenario: toScenario(result, revenue, expenses, months),
+    advanceReduced: result.advanceReduced,
+  };
 }
 
 type BuiltScenarios =
   | { missing: { table: string; year: number } }
   | {
       missing?: undefined;
+      /** The calculator halved the advance (the same in both scenarios). */
+      advanceReduced: boolean;
       yearToDate: ReturnType<typeof toScenario>;
       annualised: ReturnType<typeof toScenario> | null;
       annualisedUnavailable: "too_early_in_year" | null;
@@ -191,9 +196,12 @@ export function buildScenarios(
   for (const s of [yearToDate, annualised]) {
     if (s && "error" in s) return { missing: { table: s.table, year: s.year } };
   }
+  // Both scenarios are the same tax year, so they agree on the reduction.
+  const ok = yearToDate as Exclude<typeof yearToDate, TaxTableMissing>;
   return {
-    yearToDate: yearToDate as ReturnType<typeof toScenario>,
-    annualised: annualised as ReturnType<typeof toScenario> | null,
+    advanceReduced: ok.advanceReduced,
+    yearToDate: ok.scenario,
+    annualised: (annualised as typeof ok | null)?.scenario ?? null,
     annualisedUnavailable: early ? ("too_early_in_year" as const) : null,
   };
 }

@@ -6,11 +6,13 @@ export interface TaxProjectionInput {
   entityType: EntityType;
   birthDate?: string;
   efkaCategory: number;
+  /** Calendar year the business started; unknown when absent. */
+  businessStartYear?: number;
   /**
-   * Freelancer: first year of business. Company: new entity in its first
-   * three financial years (art. 71 par. 3 ν. 4172/2013), not a conversion or merger.
+   * A company or partnership that came from a conversion or merger gets no
+   * new-business advance reduction. Ignored for freelancers.
    */
-  isFirstYear: boolean;
+  formedByConversionOrMerger?: boolean;
   /** Tax year the figures are for. Defaults to the latest rules year (2026). */
   taxYear?: number;
 }
@@ -26,6 +28,8 @@ export interface TaxProjectionResult {
   taxableIncome: number;
   incomeTax: number;
   taxPrepayment: number;
+  /** The new-business reduction was applied to `taxPrepayment`. */
+  advanceReduced: boolean;
   efkaAnnual: number;
   dividendTax: number | null;
   totalObligations: number;
