@@ -9,7 +9,6 @@ import {
   activities,
   connectorSyncStates,
 } from "@opentab/db/schema";
-import { registry } from "@/lib/capabilities";
 import { catalogueTools, runCatalogueTool } from "./helpers/tool-catalogue-db";
 import { setSharedDb } from "./helpers/shared-db-mock";
 import { untrustedText } from "@/lib/security";
@@ -242,13 +241,10 @@ describe("tool catalogue", () => {
           execute: (input: unknown) => Promise<unknown>;
         }
       >;
-      const agentTools = registry.capabilities.filter(
-        (c) => c.effect === "read" && c.surfaces.includes("agent"),
-      );
       expect(Object.keys(sdk).sort()).toEqual(
-        agentTools.map((t) => t.name).sort(),
+        catalogueTools.map((t) => t.name).sort(),
       );
-      for (const t of agentTools) {
+      for (const t of catalogueTools) {
         const shown = JSON.stringify(
           await asSchema(sdk[t.name].inputSchema).jsonSchema,
         );
