@@ -86,11 +86,6 @@ export const catalogueTools = registry.capabilities.filter(
   (c) => c.effect === "read" && c.surfaces.includes("mcp"),
 );
 
-/** Every query the assistant is offered: the catalogue and the queries of other areas. */
-export const agentQueries = registry.capabilities.filter(
-  (c) => c.effect === "read" && c.surfaces.includes("agent"),
-);
-
 export function ctxFor(
   db: TestDb,
   orgId: string,
