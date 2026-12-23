@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { numberInput } from "./number-input";
 import {
   moneyString,
   quantityString,
@@ -21,7 +22,7 @@ export type {
 
 export const creditNoteLineItemSchema = z.object({
   productId: z.string().uuid().optional().or(z.literal("")),
-  sortOrder: z.coerce.number().int().min(0),
+  sortOrder: numberInput({ int: true, min: 0 }),
   name: z.string().min(1).max(255),
   description: z.string().optional().default(""),
   quantity: quantityString,
