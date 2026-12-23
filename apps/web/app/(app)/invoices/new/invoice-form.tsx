@@ -33,7 +33,9 @@ import {
   type LineItem,
 } from "@/components/invoicing/line-items-builder";
 import { EmptyEntityHint } from "@/components/forms/empty-entity-hint";
+import { DateField } from "@/components/forms/date-field";
 import { RequiredFieldsHint } from "@/components/forms/required-fields-hint";
+import { contactSnapshot } from "./contact-snapshot";
 import { addDaysIso } from "@/lib/iso-date";
 import { lineFieldErrors } from "@/lib/entities/document-line";
 import { createInvoice } from "../actions";
@@ -170,20 +172,11 @@ export function InvoiceForm({
     formData.set("dueDate", dueDate);
     formData.set("currencyCode", currencyCode);
     formData.set("usesInclusiveTax", String(usesInclusiveTax));
-    formData.set("contactName", selectedContact?.displayName ?? "");
-    formData.set("contactEmail", selectedContact?.email ?? "");
-    formData.set("contactVatNumber", selectedContact?.vatNumber ?? "");
-    formData.set(
-      "contactAddress",
-      [
-        selectedContact?.addressLine1,
-        selectedContact?.addressLine2,
-        selectedContact?.city,
-        selectedContact?.postalCode,
-      ]
-        .filter(Boolean)
-        .join(", "),
-    );
+    for (const [key, value] of Object.entries(
+      contactSnapshot(selectedContact),
+    )) {
+      formData.set(key, value);
+    }
     formData.set("notes", notes);
     formData.set("terms", terms);
     formData.set("internalNotes", internalNotes);
@@ -380,23 +373,16 @@ export function InvoiceForm({
             <label className="block text-sm font-label text-on-surface/60 mb-1">
               {t("issueDate")} <span className="text-tertiary">*</span>
             </label>
-            <DatePicker
-              value={issueDate ? parseISO(issueDate) : undefined}
-              onChange={(d) => setIssueDate(d ? format(d, "yyyy-MM-dd") : "")}
+            <DateField
+              value={issueDate}
+              onChange={setIssueDate}
+              label={t("issueDate")}
               name="issueDate"
-              ariaLabel={t("issueDate")}
-              invalid={attempts > 0 && !issueDate}
-              ariaDescribedBy="issue-date-error"
+              error={
+                attempts > 0 && !issueDate ? t("issueDateRequired") : undefined
+              }
+              errorId="issue-date-error"
             />
-            {attempts > 0 && !issueDate && (
-              <p
-                id="issue-date-error"
-                role="alert"
-                className="mt-1 text-xs text-error"
-              >
-                {t("issueDateRequired")}
-              </p>
-            )}
           </div>
           <div>
             <label className="block text-sm font-label text-on-surface/60 mb-1">
