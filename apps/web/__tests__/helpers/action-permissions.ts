@@ -302,10 +302,12 @@ export const ACTIONS: Record<string, ActionEntry> = {
     kind: "read",
   },
   "app/(app)/settings/account/actions.ts#updateProfile": {
-    capability: "update_profile",
+    permission: "self.manage",
+    kind: "write",
   },
   "app/(app)/settings/account/actions.ts#resetDemoAction": {
-    capability: "reset_demo_organisation",
+    permission: "account.manage",
+    kind: "write",
   },
   "app/(app)/settings/appearance/actions.ts#updateAppearanceSettings": {
     capability: "update_user_preferences",

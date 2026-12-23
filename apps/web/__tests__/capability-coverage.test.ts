@@ -58,6 +58,7 @@ const NOT_YET_MOVED = [
   "app/(app)/settings/integrations/mailbox/actions.ts",
   "app/(app)/settings/integrations/mailbox/control-actions.ts",
   "app/(app)/settings/integrations/mydata/actions.ts",
+  "app/(app)/settings/account/actions.ts",
   "app/(app)/settings/organisation/actions.ts",
   "lib/actions/ai-settings.ts",
   "lib/actions/ai-threads.ts",

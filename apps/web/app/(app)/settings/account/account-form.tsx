@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
-import { capabilityErrorMessage } from "@/components/forms/capability-error";
+import { isForbidden } from "@/components/forms/is-forbidden";
 import { UserCircle2 } from "lucide-react";
 import { SettingsSection } from "@/components/settings/settings-section";
 import { PasswordInput } from "@/components/ui/password-input";
@@ -37,8 +37,8 @@ export function AccountForm({ initialData }: AccountFormProps) {
     startTransition(async () => {
       try {
         const result = await updateProfile(formData);
-        if (!result.ok) {
-          showToast("error", capabilityErrorMessage(result.error, tCommon));
+        if (isForbidden(result)) {
+          showToast("error", tCommon("noPermission"));
           return;
         }
         showToast("success", t("profileSaved"));
