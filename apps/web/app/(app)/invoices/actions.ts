@@ -101,8 +101,7 @@ export async function createInvoice(formData: FormData) {
     return { success: false, error: parsed.error.flatten().fieldErrors };
   }
 
-  // The invoice, its lines, the number and the activity entries are one
-  // transaction: a failure keeps none of them, and the number stays free.
+  // One transaction: a failure keeps nothing and the number stays free.
   const publish = formData.get("publish") === "true";
   const draft = parseDraftInvoice(parsed.data);
   const exchangeRate = await draftExchangeRate(
@@ -272,9 +271,7 @@ export async function updateInvoice(id: string, formData: FormData) {
     return { success: false, error: { _: [RATE_UNAVAILABLE_CODE] } };
   }
 
-  // One transaction: the header, the lines and the activity entry are kept
-  // together or not at all. The row lock also makes two edits at the same
-  // moment run one after the other, so the result is never a mix of both.
+  // One transaction; the row lock runs two edits at once one after the other.
   let outcome;
   try {
     outcome = await inOrg({ orgId, userId: session.user.id }, async (tx) => {
@@ -286,9 +283,7 @@ export async function updateInvoice(id: string, formData: FormData) {
       if (locked?.status !== INVOICE_STATUS.DRAFT)
         return { error: "Only draft invoices can be edited" };
 
-      // Zod accepts any UUID; verify contactId and productIds against orgId
-      // first, or a cross-org productId silently links to another org's
-      // product.
+      // Zod accepts any UUID: check the contact and products against orgId.
       try {
         await assertContactInOrg(tx, data.contactId, orgId);
         const productIds = data.items
@@ -302,8 +297,7 @@ export async function updateInvoice(id: string, formData: FormData) {
         throw err;
       }
 
-      // Another edit changed the currency or date since the rate was looked
-      // up: save nothing, the user retries on the new state.
+      // Currency or date changed since the rate lookup: save nothing.
       const exchangeRate = changedFrom(locked)
         ? nextExchangeRate
         : locked.exchangeRate;
@@ -336,8 +330,7 @@ export async function updateInvoice(id: string, formData: FormData) {
         })
         .where(and(eq(invoices.id, id), eq(invoices.orgId, orgId)));
 
-      // invoice_item has no orgId column; scope flows through the parent,
-      // locked and verified above.
+      // invoice_item has no orgId column; the locked parent scopes it.
       await tx.delete(invoiceItems).where(eq(invoiceItems.invoiceId, id));
       await insertInvoiceLines(tx, id, data.items, usesInclusiveTax);
 
@@ -476,8 +469,7 @@ export async function publishInvoice(id: string) {
 
   const orgId = principal.orgId;
 
-  // One transaction keeps the status flip, the number and the activity entry
-  // together: a failure leaves the draft as it was and the number free.
+  // One transaction: a failure leaves the draft as it was, number free.
   let outcome;
   try {
     outcome = await inOrg({ orgId, userId: principal.userId }, async (tx) => {

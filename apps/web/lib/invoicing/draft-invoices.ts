@@ -100,10 +100,7 @@ export async function draftExchangeRate(
   }
 }
 
-/**
- * Assistant entry point: looks up the rate first, then saves the invoice and
- * its lines in one scope.
- */
+/** Assistant entry point: the rate lookup first, then one scope. */
 export async function createDraftInvoice(
   orgId: string,
   input: CreateDraftInvoiceInput,
@@ -132,11 +129,7 @@ export async function createDraftInvoice(
   );
 }
 
-/**
- * Writes the draft invoice and its lines on the caller's transaction; a failure
- * leaves neither. Drafts do not reserve an invoice number: it is assigned on
- * the first publish or send.
- */
+/** Writes the draft and its lines on the caller's transaction. No number yet. */
 export async function saveDraftInvoice(
   db: Db,
   orgId: string,
