@@ -440,3 +440,22 @@ describe("order of checks", () => {
     transaction.mockRestore();
   });
 });
+
+describe("availability", () => {
+  it("rolls the command's transaction back when it is refused", async () => {
+    const execute = executorFor(
+      createContactDef({
+        isAvailable: async (ctx) => {
+          await ctx.db
+            .insert(contacts)
+            .values({ orgId: ctx.principal.orgId, displayName: "x" });
+          return false;
+        },
+      }),
+    );
+    const before = await contactCount(db);
+    const result = await execute("create_contact", { name: "A" }, ctxFor(db));
+    expect(result).toMatchObject({ ok: false, error: { code: "unavailable" } });
+    expect(await contactCount(db)).toBe(before);
+  });
+});

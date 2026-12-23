@@ -12,7 +12,7 @@ import {
 } from "@/lib/tenancy";
 import type { Capability } from "./define";
 import type { ExecutionContext, HandlerContext } from "./context";
-import type { CapabilityResult } from "./errors";
+import { CapabilityError, type CapabilityResult } from "./errors";
 import type { Registry } from "./registry";
 import { noDb, scopeFor } from "./scope";
 import {
@@ -91,14 +91,11 @@ async function runScoped(
   dryRun: boolean,
   pending: Pending,
 ): Promise<CapabilityResult<unknown>> {
-  const where = { def, ctx };
   if (def.isAvailable && !(await def.isAvailable(ctx))) {
-    return fail(
-      {
-        code: "unavailable",
-        message: `${def.name} is not available right now.`,
-      },
-      where,
+    // Thrown, not returned: the command's transaction must roll back.
+    throw new CapabilityError(
+      "unavailable",
+      `${def.name} is not available right now.`,
     );
   }
   if (def.effect === "read") {
