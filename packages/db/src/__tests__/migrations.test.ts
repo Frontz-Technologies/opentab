@@ -158,11 +158,14 @@ describe("migrations", () => {
     // What db-sync runs after the migrations.
     const access = () =>
       client.transaction((tx) =>
-        applyAccess(async (text) => (await tx.query(text)).rows, {
-          warn: (m) => {
-            throw new Error(m);
+        applyAccess(
+          async (text) => (await tx.query<Record<string, unknown>>(text)).rows,
+          {
+            warn: (m) => {
+              throw new Error(m);
+            },
           },
-        }),
+        ),
       );
     try {
       cpSync(migrationsFolder, headFolder, { recursive: true });
