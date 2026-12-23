@@ -1,0 +1,335 @@
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+
+vi.mock("@/lib/db", async () =>
+  (await import("../helpers/shared-db-mock")).sharedDbModule(),
+);
+
+vi.mock("@/lib/business-lookup/orchestrator", () => ({
+  lookupCompany: vi.fn(),
+}));
+
+import { eq } from "drizzle-orm";
+import type { Db } from "@opentab/db";
+import { contacts, organisations } from "@opentab/db/schema";
+import { createExecutor, registry } from "@/lib/capabilities";
+import { currentTenant } from "@/lib/tenancy";
+import { lookupCompany } from "@/lib/business-lookup/orchestrator";
+import { setSharedDb } from "../helpers/shared-db-mock";
+import { ORG, ctxFor, setupDb } from "../helpers/capability-fixtures";
+
+const OTHER = "22222222-2222-4222-8222-222222222222";
+const UNKNOWN = "44444444-4444-4444-8444-444444444444";
+const lookup = vi.mocked(lookupCompany);
+const execute = createExecutor(registry);
+
+let db: Db;
+let teardown: () => Promise<void>;
+
+beforeAll(async () => {
+  ({ db, teardown } = await setupDb());
+  setSharedDb(db);
+  await db.insert(organisations).values({
+    id: OTHER,
+    name: "Other",
+    slug: "other",
+    defaultCurrency: "EUR",
+  });
+});
+afterAll(() => teardown());
+beforeEach(async () => {
+  await db.delete(contacts);
+  lookup.mockReset();
+});
+
+/** A form as it arrives: every field a string, empty when not filled. */
+function fields(over: Record<string, unknown> = {}) {
+  return {
+    type: "client",
+    classification: "business",
+    company: "",
+    firstName: "",
+    lastName: "",
+    email: "",
+    defaultPaymentTerms: "",
+    ...over,
+  };
+}
+
+async function row(id: string) {
+  const [found] = await db.select().from(contacts).where(eq(contacts.id, id));
+  return found;
+}
+
+async function seed(orgId: string, name: string) {
+  const [r] = await db
+    .insert(contacts)
+    .values({ orgId, displayName: name, company: name })
+    .returning({ id: contacts.id });
+  return r.id;
+}
+
+const idOf = (r: { ok: boolean; data?: unknown }) =>
+  (r.data as { id: string }).id;
+
+describe("create_contact", () => {
+  it("stores the contact in the caller's org, empty text as null", async () => {
+    const r = await execute(
+      "create_contact",
+      fields({ company: "Acme" }),
+      ctxFor(db),
+    );
+    expect(r.ok).toBe(true);
+    expect(await row(idOf(r))).toMatchObject({
+      orgId: ORG,
+      displayName: "Acme",
+      company: "Acme",
+      email: null,
+    });
+  });
+
+  it("joins first and last name when there is no company", async () => {
+    const r = await execute(
+      "create_contact",
+      fields({ firstName: "Ann", lastName: "Lee" }),
+      ctxFor(db),
+    );
+    expect((await row(idOf(r))).displayName).toBe("Ann Lee");
+  });
+
+  it("rejects a contact with no name", async () => {
+    const r = await execute("create_contact", fields(), ctxFor(db));
+    expect(r).toMatchObject({ ok: false, error: { code: "invalid_input" } });
+    expect(!r.ok && r.error.issues?.[0]?.path).toBe("company");
+    expect(await db.select().from(contacts)).toHaveLength(0);
+  });
+
+  it("reads empty payment terms as none, not 0", async () => {
+    const empty = await execute(
+      "create_contact",
+      fields({ company: "A" }),
+      ctxFor(db),
+    );
+    expect((await row(idOf(empty))).defaultPaymentTerms).toBeNull();
+    const thirty = await execute(
+      "create_contact",
+      fields({ company: "B", defaultPaymentTerms: "30" }),
+      ctxFor(db),
+    );
+    expect((await row(idOf(thirty))).defaultPaymentTerms).toBe(30);
+  });
+
+  it("is forbidden for an accountant and writes nothing", async () => {
+    const r = await execute(
+      "create_contact",
+      fields({ company: "A" }),
+      ctxFor(db, { role: "accountant" }),
+    );
+    expect(r).toMatchObject({ ok: false, error: { code: "forbidden" } });
+    expect(await db.select().from(contacts)).toHaveLength(0);
+  });
+});
+
+describe("update_contact", () => {
+  it("changes the company and the display name", async () => {
+    const id = await seed(ORG, "Acme");
+    const r = await execute(
+      "update_contact",
+      fields({ id, company: "Acme Ltd" }),
+      ctxFor(db),
+    );
+    expect(r).toEqual({ ok: true, data: { id } });
+    expect(await row(id)).toMatchObject({
+      company: "Acme Ltd",
+      displayName: "Acme Ltd",
+    });
+  });
+
+  it("does not find another org's contact, and leaves it", async () => {
+    const id = await seed(OTHER, "Other Co");
+    const r = await execute(
+      "update_contact",
+      fields({ id, company: "Hijacked" }),
+      ctxFor(db),
+    );
+    expect(r).toMatchObject({ ok: false, error: { code: "not_found" } });
+    expect(await row(id)).toMatchObject({ orgId: OTHER, company: "Other Co" });
+  });
+
+  it("does not find an unknown id", async () => {
+    const r = await execute(
+      "update_contact",
+      fields({ id: UNKNOWN, company: "X" }),
+      ctxFor(db),
+    );
+    expect(r).toMatchObject({ ok: false, error: { code: "not_found" } });
+  });
+
+  it("an agent patch with only an email keeps names, address and VAT", async () => {
+    const [r] = await db
+      .insert(contacts)
+      .values({
+        orgId: ORG,
+        displayName: "Acme",
+        company: "Acme",
+        firstName: "Ann",
+        lastName: "Lee",
+        addressLine1: "1 Main St",
+        city: "Athens",
+        vatNumber: "EL123456789",
+        phone: "123",
+      })
+      .returning({ id: contacts.id });
+    const res = await execute(
+      "update_contact",
+      { id: r.id, email: "ann@example.com" },
+      ctxFor(db, { channel: "agent" }),
+    );
+    expect(res.ok).toBe(true);
+    expect(await row(r.id)).toMatchObject({
+      company: "Acme",
+      firstName: "Ann",
+      lastName: "Lee",
+      displayName: "Acme",
+      addressLine1: "1 Main St",
+      city: "Athens",
+      vatNumber: "EL123456789",
+      phone: "123",
+      email: "ann@example.com",
+    });
+  });
+
+  it("an empty text clears that field only", async () => {
+    const [r] = await db
+      .insert(contacts)
+      .values({
+        orgId: ORG,
+        displayName: "Acme",
+        company: "Acme",
+        city: "Athens",
+        phone: "123",
+      })
+      .returning({ id: contacts.id });
+    const res = await execute(
+      "update_contact",
+      { id: r.id, phone: "" },
+      ctxFor(db, { channel: "agent" }),
+    );
+    expect(res.ok).toBe(true);
+    expect(await row(r.id)).toMatchObject({ phone: null, city: "Athens" });
+  });
+
+  it("a patch that would leave no name is rejected and changes nothing", async () => {
+    const id = await seed(ORG, "Acme");
+    const res = await execute(
+      "update_contact",
+      { id, company: "" },
+      ctxFor(db, { channel: "agent" }),
+    );
+    expect(res).toMatchObject({ ok: false, error: { code: "invalid_input" } });
+    expect(await row(id)).toMatchObject({ company: "Acme" });
+  });
+
+  it("a last-name patch rebuilds the display name from the stored first name", async () => {
+    const [r] = await db
+      .insert(contacts)
+      .values({
+        orgId: ORG,
+        displayName: "Ann Lee",
+        firstName: "Ann",
+        lastName: "Lee",
+      })
+      .returning({ id: contacts.id });
+    const res = await execute(
+      "update_contact",
+      { id: r.id, lastName: "Kim" },
+      ctxFor(db, { channel: "agent" }),
+    );
+    expect(res.ok).toBe(true);
+    expect(await row(r.id)).toMatchObject({ displayName: "Ann Kim" });
+  });
+});
+
+describe("delete_contact", () => {
+  it("removes the row", async () => {
+    const id = await seed(ORG, "Acme");
+    const r = await execute("delete_contact", { id }, ctxFor(db));
+    expect(r).toEqual({ ok: true, data: { id } });
+    expect(await row(id)).toBeUndefined();
+  });
+
+  it("does not find another org's contact, and leaves it", async () => {
+    const id = await seed(OTHER, "Other Co");
+    const r = await execute("delete_contact", { id }, ctxFor(db));
+    expect(r).toMatchObject({ ok: false, error: { code: "not_found" } });
+    expect(await row(id)).toBeDefined();
+  });
+
+  it("is not offered on the agent channel", async () => {
+    const id = await seed(ORG, "Acme");
+    const r = await execute(
+      "delete_contact",
+      { id },
+      ctxFor(db, { channel: "agent" }),
+    );
+    expect(r).toMatchObject({ ok: false, error: { code: "unavailable" } });
+    expect(await row(id)).toBeDefined();
+  });
+});
+
+describe("lookup_contact_vat", () => {
+  it("cleans the tax ID and calls out with no transaction open", async () => {
+    let tenant: unknown = "unset";
+    lookup.mockImplementation(async () => {
+      tenant = currentTenant();
+      return {
+        result: { name: "Acme SA", city: "Athens" },
+        sourceUsed: "vies",
+      };
+    });
+    const r = await execute(
+      "lookup_contact_vat",
+      { vatNumber: " EL 123 456 789 " },
+      ctxFor(db),
+    );
+    expect(lookup).toHaveBeenCalledWith("EL123456789", ORG);
+    expect(r).toEqual({
+      ok: true,
+      data: {
+        company: { name: "Acme SA", city: "Athens" },
+        sourceUsed: "vies",
+      },
+    });
+    expect(tenant).toBeUndefined();
+  });
+
+  it("is not_found when no source knows the number", async () => {
+    lookup.mockResolvedValue({ result: null, sourceUsed: null });
+    const r = await execute(
+      "lookup_contact_vat",
+      { vatNumber: "EL0" },
+      ctxFor(db),
+    );
+    expect(r).toMatchObject({ ok: false, error: { code: "not_found" } });
+  });
+
+  it("is open to an accountant", async () => {
+    lookup.mockResolvedValue({
+      result: { name: "Acme SA" },
+      sourceUsed: "vies",
+    });
+    const r = await execute(
+      "lookup_contact_vat",
+      { vatNumber: "EL123456789" },
+      ctxFor(db, { role: "accountant" }),
+    );
+    expect(r.ok).toBe(true);
+  });
+});

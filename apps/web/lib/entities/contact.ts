@@ -3,30 +3,86 @@ import { contacts } from "@opentab/db/schema";
 
 export { contacts };
 
-export const createContactSchema = z.object({
+/** The fields shared by create and update, with no defaults: update sends only what changes. */
+const contactFields = {
   type: z.enum(["client", "supplier", "both"]),
   classification: z.enum(["individual", "business", "government"]),
-  company: z.string().max(255).optional().default(""),
-  firstName: z.string().max(255).optional().default(""),
-  lastName: z.string().max(255).optional().default(""),
-  email: z.string().email().max(255).optional().or(z.literal("")),
-  phone: z.string().max(50).optional().default(""),
-  vatNumber: z.string().max(50).optional().default(""),
-  countryCode: z.string().max(2).optional().default(""),
-  taxOffice: z.string().max(255).optional().default(""),
-  addressLine1: z.string().max(255).optional().default(""),
-  addressLine2: z.string().max(255).optional().default(""),
-  city: z.string().max(100).optional().default(""),
-  postalCode: z.string().max(20).optional().default(""),
-  region: z.string().max(100).optional().default(""),
-  defaultCurrency: z.string().max(3).optional().default(""),
-  defaultLanguage: z.string().max(5).optional().default(""),
-  defaultPaymentTerms: z.coerce.number().int().min(0).max(365).optional(),
-  notes: z.string().optional().default(""),
-  arGemi: z.string().max(20).optional().or(z.literal("")),
-});
+  company: z.string().max(255),
+  firstName: z.string().max(255),
+  lastName: z.string().max(255),
+  email: z.string().email().max(255).or(z.literal("")),
+  phone: z.string().max(50),
+  vatNumber: z.string().max(50),
+  countryCode: z.string().max(2),
+  taxOffice: z.string().max(255),
+  addressLine1: z.string().max(255),
+  addressLine2: z.string().max(255),
+  city: z.string().max(100),
+  postalCode: z.string().max(20),
+  region: z.string().max(100),
+  defaultCurrency: z.string().max(3),
+  defaultLanguage: z.string().max(5),
+  notes: z.string(),
+  arGemi: z.string().max(20),
+};
 
-export const updateContactSchema = createContactSchema;
+const orEmpty = (field: z.ZodString) => field.optional().default("");
+
+const paymentTerms = z.coerce.number().int().min(0).max(365);
+
+export const CONTACT_NAME_MESSAGE =
+  "At least one of company, first name, or last name is required";
+
+/** A contact needs a company or a person's name. Create and update use the same check. */
+export function hasContactName(d: {
+  company?: string | null;
+  firstName?: string | null;
+  lastName?: string | null;
+}): boolean {
+  return Boolean(d.company || d.firstName || d.lastName);
+}
+
+export const createContactSchema = z
+  .object({
+    type: contactFields.type,
+    classification: contactFields.classification,
+    company: orEmpty(contactFields.company),
+    firstName: orEmpty(contactFields.firstName),
+    lastName: orEmpty(contactFields.lastName),
+    email: contactFields.email.optional(),
+    phone: orEmpty(contactFields.phone),
+    vatNumber: orEmpty(contactFields.vatNumber),
+    countryCode: orEmpty(contactFields.countryCode),
+    taxOffice: orEmpty(contactFields.taxOffice),
+    addressLine1: orEmpty(contactFields.addressLine1),
+    addressLine2: orEmpty(contactFields.addressLine2),
+    city: orEmpty(contactFields.city),
+    postalCode: orEmpty(contactFields.postalCode),
+    region: orEmpty(contactFields.region),
+    defaultCurrency: orEmpty(contactFields.defaultCurrency),
+    defaultLanguage: orEmpty(contactFields.defaultLanguage),
+    // A form sends "" for an empty field: that is no value, not 0.
+    defaultPaymentTerms: z
+      .union([z.literal("").transform(() => undefined), paymentTerms])
+      .optional(),
+    notes: orEmpty(contactFields.notes),
+    arGemi: contactFields.arGemi.optional().or(z.literal("")),
+  })
+  .refine(hasContactName, { message: CONTACT_NAME_MESSAGE, path: ["company"] });
+
+/**
+ * A patch: a field left out keeps its value; "" clears a text field and `null`
+ * or "" clears the payment terms. The name check needs the stored row, so the
+ * capability runs `hasContactName` on the merged contact.
+ */
+export const updateContactSchema = z
+  .object({
+    ...contactFields,
+    defaultPaymentTerms: z
+      .union([z.null(), z.literal("").transform(() => null), paymentTerms])
+      .optional(),
+  })
+  .partial();
 
 export type ContactCreateInput = z.infer<typeof createContactSchema>;
 export type ContactUpdateInput = z.infer<typeof updateContactSchema>;
