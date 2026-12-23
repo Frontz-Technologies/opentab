@@ -32,7 +32,9 @@
       "unavailable": "No está disponible en este momento.",
       "externalFailed": "Un servicio externo no respondió. Inténtelo de nuevo en breve.",
       "generic": "Algo ha ido mal. Inténtelo de nuevo.",
-      "numberInvalid": "Introduzca un número."
+      "numberInvalid": "Introduzca un número.",
+      "numberNotWhole": "Introduzca un número entero.",
+      "numberOutOfRange": "Introduzca un número dentro del rango permitido."
     }
   },
   "nav": {

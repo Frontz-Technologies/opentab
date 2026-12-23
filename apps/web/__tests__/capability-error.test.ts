@@ -63,19 +63,22 @@ describe("capabilityErrorMessage: number input", () => {
     }
   });
 
-  it("translates the refusal per locale", () => {
-    const error = {
-      code: "invalid_input" as const,
-      message: "number_invalid",
-      issues: [{ path: "unitPrice", message: "number_invalid" }],
-    };
-    const texts = [en, el, es].map((m) =>
-      capabilityErrorMessage(error, translator(m)),
-    );
-    expect(new Set(texts).size).toBe(3);
-    for (const t of texts) expect(t).not.toBe("number_invalid");
-    expect(texts[1]).toMatch(/[Α-Ωα-ω]/);
-  });
+  it.each(["number_invalid", "number_not_whole", "number_out_of_range"])(
+    "translates %s per locale",
+    (code) => {
+      const error = {
+        code: "invalid_input" as const,
+        message: code,
+        issues: [{ path: "unitPrice", message: code }],
+      };
+      const texts = [en, el, es].map((m) =>
+        capabilityErrorMessage(error, translator(m)),
+      );
+      expect(new Set(texts).size).toBe(3);
+      for (const t of texts) expect(t).not.toBe(code);
+      expect(texts[1]).toMatch(/[Α-Ωα-ω]/);
+    },
+  );
 
   it("leaves other field messages as they are", () => {
     const error = {
