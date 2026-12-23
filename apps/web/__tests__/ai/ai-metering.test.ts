@@ -752,6 +752,37 @@ describe("failures the AI SDK wraps or reports differently", () => {
     expect(Number(row.input_tokens)).toBeGreaterThan(0);
   });
 
+  it("stores a stream as aborted when the signal fired and it ended after an error part", async () => {
+    const ctrl = new AbortController();
+    const model = meteredModel(
+      new MockLanguageModelV4({
+        provider: "test",
+        modelId: "m1",
+        doStream: async () => ({
+          stream: simulateReadableStream({
+            chunks: [
+              { type: "text-start" as const, id: "1" },
+              { type: "error" as const, error: new Error("cut") },
+            ],
+          }),
+        }),
+      }),
+      meta(),
+      { base: db },
+    );
+    const result = streamText({
+      model,
+      prompt: "hello there",
+      maxRetries: 0,
+      abortSignal: ctrl.signal,
+      onError: () => ctrl.abort(),
+    });
+    await result.consumeStream();
+    const all = await rows(ORG_A);
+    expect(all).toHaveLength(1);
+    expect(all[0]).toMatchObject({ status: "aborted" });
+  });
+
   it("keeps a failure before the start at 0 when nothing was aborted", async () => {
     const model = meteredModel(
       new MockLanguageModelV4({

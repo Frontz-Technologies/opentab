@@ -24,13 +24,15 @@ const INPUT_BYTES_PER_TOKEN = 2;
 const OUTPUT_BYTES_PER_TOKEN = 3;
 
 /**
- * Tokens charged per file or image part, whatever its size. Claude: an image is
- * at most 1,568 visual tokens and a PDF page 1,500-3,000 text plus up to 1,568
- * image tokens (platform.claude.com/docs/en/build-with-claude/pdf-support);
- * OpenAI: 85 + 170 per 512px tile, 765 for 1024x1024 (developers.openai.com
- * /api/docs/guides/images-vision). Set a little above a two-page invoice.
+ * Tokens charged per file or image part, whatever its size, so that a budget errs
+ * high. Claude: an image costs up to 1,568 visual tokens, up to 4,784 on 4.7 and
+ * later; a PDF page 1,500-3,000 text tokens plus up to 1,568 image tokens, so a
+ * two-page invoice is about 6,100-9,100 (platform.claude.com/docs/en/build-with-claude/vision
+ * and .../pdf-support). OpenAI gpt-4o: 85 + 170 per 512px tile, 765 for
+ * 1024x1024 (developers.openai.com/api/docs/guides/images-vision). Known
+ * exception: gpt-4o-mini counts 1024x1024 as 2833 + 4 x 5667 = 25,501 tokens.
  */
-export const FILE_PART_TOKENS = 6000;
+export const FILE_PART_TOKENS = 10_000;
 
 const bytes = (value: unknown): number =>
   Buffer.byteLength(

@@ -93,6 +93,7 @@ export function meteredModel(
       }
       let done = false;
       let failed = false;
+      const stopped = () => params.abortSignal?.aborted === true;
       // Without reported totals the provider still charged: store an estimate.
       const answer = answerCounter();
       const finish = async (status: Status, usage?: Usage) => {
@@ -110,14 +111,14 @@ export function meteredModel(
           try {
             const { done: ended, value } = await reader.read();
             if (ended) {
-              await finish(failed ? "error" : "aborted");
+              await finish(failed && !stopped() ? "error" : "aborted");
               controller.close();
               return;
             }
             answer.add(value);
             if (value.type === "error") failed = true;
             if (value.type === "finish") {
-              await finish(failed ? "error" : "ok", value.usage);
+              await finish(failed && !stopped() ? "error" : "ok", value.usage);
             }
             controller.enqueue(value);
           } catch (error) {
