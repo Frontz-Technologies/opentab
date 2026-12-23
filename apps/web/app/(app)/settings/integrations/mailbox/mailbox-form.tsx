@@ -18,6 +18,7 @@ import {
   type SavedMailbox,
   type Values,
 } from "./form-values";
+import { mailboxCodeOf } from "./error-message";
 import { MailboxError } from "./mailbox-error";
 
 export type { PresetOption, SavedMailbox };
@@ -55,12 +56,12 @@ export function MailboxForm({
     setTestNote(null);
     startTransition(async () => {
       const result = await testMailbox(connection());
-      if (!result.ok) return setErrorCode(result.code);
-      setFolders(result.folders);
-      setListCut(result.truncated);
+      if (!result.ok) return setErrorCode(mailboxCodeOf(result.error));
+      setFolders(result.data.folders);
+      setListCut(result.data.truncated);
       setTestNote(
-        t(result.truncated ? "testCut" : "testOk", {
-          count: result.folders.length,
+        t(result.data.truncated ? "testCut" : "testOk", {
+          count: result.data.folders.length,
         }),
       );
     });
@@ -78,7 +79,7 @@ export function MailboxForm({
         // Only a new mailbox takes this; Pause and Resume own it afterwards.
         enabled: v.enabled,
       });
-      if (!result.ok) return setErrorCode(result.code);
+      if (!result.ok) return setErrorCode(mailboxCodeOf(result.error));
       set({ password: "" });
       toast.success(t("saved"));
     });
@@ -88,7 +89,7 @@ export function MailboxForm({
     startTransition(async () => {
       const result = await disconnectMailbox();
       setConfirmOpen(false);
-      if (!result.ok) return setErrorCode(result.code);
+      if (!result.ok) return setErrorCode(mailboxCodeOf(result.error));
       toast.success(t("disconnected"));
     });
   }

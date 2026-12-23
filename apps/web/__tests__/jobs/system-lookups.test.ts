@@ -9,7 +9,9 @@ import {
 } from "vitest";
 import { createTestDb } from "@opentab/db/test-utils";
 import { jobOutbox } from "@opentab/db/schema";
+import { sql } from "drizzle-orm";
 import { seedOrg } from "../helpers/documents-fixtures";
+import { seedOrg as seedTenant } from "../helpers/tenant-fixture";
 import { seedMailboxAccount } from "../helpers/mailbox-sync";
 import { systemRoleDb } from "../helpers/system-role-db";
 
@@ -55,6 +57,7 @@ describe("system lookups", () => {
       "deleteOutboxRow",
       "enabledMailboxes",
       "markOutboxRowFailed",
+      "purgeIdempotencyKeys",
     ]);
   });
 
@@ -91,5 +94,19 @@ describe("system lookups", () => {
     const [stored] = await dbHolder.current.select().from(jobOutbox);
     expect(stored.lastError).toBe("boom");
     expect(stored.failedAt).not.toBeNull();
+  });
+
+  it("purgeIdempotencyKeys deletes keys older than 24 hours and counts them", async () => {
+    const db = dbHolder.current;
+    const { orgId, userId } = await seedTenant(db, "sys-purge");
+    await db.execute(sql`delete from idempotency_key`);
+    await db.execute(sql`insert into idempotency_key (org_id, user_id, key, capability, input_hash, created_at) values
+      (${orgId}, ${userId}, 'old', 'c', 'h', now() - interval '24 hours 1 minute'),
+      (${orgId}, ${userId}, 'older', 'c', 'h', now() - interval '3 days'),
+      (${orgId}, ${userId}, 'young', 'c', 'h', now() - interval '23 hours 59 minutes')`);
+    expect(await system.purgeIdempotencyKeys()).toBe(2);
+    const left = await db.execute(sql`select key from idempotency_key`);
+    expect(left.rows.map((r) => r.key)).toEqual(["young"]);
+    expect(await system.purgeIdempotencyKeys()).toBe(0);
   });
 });

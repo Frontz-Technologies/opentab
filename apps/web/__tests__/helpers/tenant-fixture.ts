@@ -71,6 +71,12 @@ export async function seedOrg(
     sql`insert into ai_usage (org_id, feature, provider, model, key_source, status) values (${orgId}, 'chat', 'test', 'm1', 'org', 'ok')`,
   );
   await db.execute(
+    sql`insert into audit_event (org_id, actor_kind, user_id, channel, capability, entity, outcome) values (${orgId}, 'user', ${userId}, 'web', 'test', 'contact', 'ok')`,
+  );
+  await db.execute(
+    sql`insert into idempotency_key (org_id, user_id, key, capability, input_hash) values (${orgId}, ${userId}, ${`key-${label}`}, 'test', 'h')`,
+  );
+  await db.execute(
     sql`insert into connector_sync_state (org_id, connector) values (${orgId}, 'test')`,
   );
   await db.execute(

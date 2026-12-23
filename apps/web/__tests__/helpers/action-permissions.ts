@@ -319,27 +319,30 @@ export const ACTIONS: Record<string, ActionEntry> = {
     capability: "disconnect_connected_app",
   },
   "app/(app)/settings/integrations/mailbox/actions.ts#saveMailbox": {
-    permission: "settings.manage",
-    kind: "write",
+    capability: "save_mailbox",
   },
   "app/(app)/settings/integrations/mailbox/actions.ts#testMailbox": {
-    permission: "settings.manage",
-    kind: "write",
+    capability: "test_mailbox_connection",
   },
   "app/(app)/settings/integrations/mailbox/actions.ts#disconnectMailbox": {
-    permission: "settings.manage",
-    kind: "write",
+    capability: "delete_mailbox",
   },
   "app/(app)/settings/integrations/mailbox/control-actions.ts#readMailboxNow": {
-    permission: "settings.manage",
-    kind: "write",
+    capability: "read_mailbox_now",
   },
   "app/(app)/settings/integrations/mailbox/control-actions.ts#rereadMailboxFolder":
-    { permission: "settings.manage", kind: "write" },
+    {
+      capability: "reread_mailbox_folder",
+    },
   "app/(app)/settings/integrations/mailbox/control-actions.ts#setMailboxEnabled":
-    { permission: "settings.manage", kind: "write" },
-  "app/(app)/settings/integrations/mailbox/control-actions.ts#importNotInvoiceFile":
-    { permission: "settings.manage", kind: "write" },
+    {
+      capability: "set_mailbox_enabled",
+    },
+  "app/(app)/settings/integrations/mailbox/import-actions.ts#importNotInvoiceFile":
+    {
+      permission: "settings.manage",
+      kind: "write",
+    },
   "app/(app)/settings/integrations/mydata/actions.ts#saveMyDataCredentials": {
     permission: "settings.manage",
     kind: "write",

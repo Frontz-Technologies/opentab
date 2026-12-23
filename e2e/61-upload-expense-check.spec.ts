@@ -19,7 +19,10 @@ const readData = {
   currency: "EUR",
   description: null,
   categoryId: null,
-  lineItems: [],
+  // A line with its rate: one the document leaves out must be picked before Save.
+  lineItems: [
+    { name: "Service", quantity: "1", unitPrice: "50.00", taxRate: "0" },
+  ],
 };
 const receiptFile = {
   name: "upload-receipt.png",
