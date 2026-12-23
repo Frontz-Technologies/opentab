@@ -13,7 +13,7 @@ import {
   AI_CONFIG_TEXT,
   AI_STREAM_FAILURE_TEXT,
 } from "@/lib/ai-shared";
-import { AiBudgetExceededError, AiConfigError } from "@/lib/ai-usage";
+import { findAiLimitError } from "@/lib/ai-usage";
 import { chatProviderOptions, createChatModel } from "@/lib/ai/provider";
 import { chatRateLimit, type RateLimitResult } from "@/lib/rate-limit";
 import { getSystemPrompt } from "@/lib/ai/system-prompt";
@@ -197,10 +197,11 @@ export async function POST(req: Request): Promise<Response> {
         orgId,
         error: describeError(error),
       });
-      if (error instanceof AiBudgetExceededError) {
+      const limit = findAiLimitError(error);
+      if (limit?.code === "ai_budget_exceeded") {
         return AI_BUDGET_EXCEEDED_TEXT;
       }
-      if (error instanceof AiConfigError) return AI_CONFIG_TEXT;
+      if (limit) return AI_CONFIG_TEXT;
       return AI_STREAM_FAILURE_TEXT;
     },
   });

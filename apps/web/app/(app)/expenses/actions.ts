@@ -153,7 +153,7 @@ import {
   extractReceiptData,
   type ExtractedExpenseData,
 } from "@/lib/expenses/ai-extraction";
-import { AiBudgetExceededError, AiConfigError } from "@/lib/ai-usage";
+import { findAiLimitError } from "@/lib/ai-usage";
 import {
   isReceiptExtractionEnabled,
   getAiSettingsSecret,
@@ -480,6 +480,9 @@ export type ReceiptExtractedData = {
   documentNumber: string | null;
   date: string | null;
   totalAmount: string | null;
+  /** Net and VAT as printed, for the price basis; null when not printed. */
+  netAmount: string | null;
+  vatAmount: string | null;
   currency: string | null;
   description: string | null;
   categoryId: string | null;
@@ -554,10 +557,11 @@ async function extractKeepingFile(
     );
     return { raw };
   } catch (err) {
-    if (err instanceof AiBudgetExceededError) {
+    const limit = findAiLimitError(err);
+    if (limit?.code === "ai_budget_exceeded") {
       return { raw: null, aiError: "ai_budget_exceeded" };
     }
-    if (err instanceof AiConfigError) {
+    if (limit) {
       log.error("ai extraction not configured", { orgId });
       return { raw: null, aiError: "ai_config" };
     }
@@ -578,6 +582,8 @@ function toExtractedData(
     documentNumber: raw.documentNumber,
     date: raw.date,
     totalAmount: raw.totalAmount,
+    netAmount: raw.netAmount,
+    vatAmount: raw.vatAmount,
     currency: raw.currency,
     description: raw.description,
     categoryId,

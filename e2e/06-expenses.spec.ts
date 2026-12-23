@@ -139,4 +139,17 @@ test.describe("Expenses", () => {
       path: "e2e/screenshots/expense-categories.png",
     });
   });
+
+  test("expense categories - turn one off and on again", async () => {
+    await goReady(page, "/expenses/categories");
+    const off = page.getByRole("button", { name: "Disable", exact: true });
+    const before = await off.count();
+    await off.first().click();
+    await expect(off).toHaveCount(before - 1, { timeout: 10000 });
+    await page
+      .getByRole("button", { name: "Enable", exact: true })
+      .first()
+      .click();
+    await expect(off).toHaveCount(before, { timeout: 10000 });
+  });
 });

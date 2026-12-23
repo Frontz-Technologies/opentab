@@ -26,6 +26,7 @@ const baseState: CurrentFormState = {
   description: "",
   categoryId: "",
   items: [],
+  usesInclusiveTax: false,
 };
 
 const baseExtraction: ExtractedData = {
@@ -37,6 +38,8 @@ const baseExtraction: ExtractedData = {
   description: null,
   categoryId: null,
   totalAmount: null,
+  netAmount: null,
+  vatAmount: null,
   lineItems: [],
 };
 
@@ -348,6 +351,7 @@ describe("discardPreview", () => {
       currencyCode: "GBP",
       description: "Coffee receipt",
       categoryId: "cat-coffee",
+      usesInclusiveTax: false,
       items: [
         {
           id: "ai-1",
@@ -379,7 +383,6 @@ describe("discardPreview", () => {
       currencyCode: "EUR",
       description: "",
       categoryId: "",
-      items: [],
     };
 
     const result = discardPreview({
@@ -408,6 +411,7 @@ describe("discardPreview", () => {
       description: "user note",
       categoryId: "",
       items: [],
+      usesInclusiveTax: false,
     };
     const previewFields = new Set<PreviewableFieldName>(["categoryId"]);
     const previewLineItems = new Set<string>();
