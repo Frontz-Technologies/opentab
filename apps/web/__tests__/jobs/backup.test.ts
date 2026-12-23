@@ -8,12 +8,6 @@ type SpawnHandlers = {
   validatorCloseCode?: number | null;
   validatorEmitError?: Error;
   validatorStderr?: string;
-  // pg_dump (second spawn call)
-  dumpCloseCode?: number | null;
-  dumpEmitError?: Error;
-  // age (third spawn call)
-  ageCloseCode?: number | null;
-  ageEmitError?: Error;
 };
 
 const { uploadDoneMock, spawnMock, S3ClientMock, UploadMock, handlers } =
@@ -49,14 +43,8 @@ const { uploadDoneMock, spawnMock, S3ClientMock, UploadMock, handlers } =
           handlers.validatorCloseCode === undefined
             ? 0
             : handlers.validatorCloseCode;
-      } else if (kind === "dump") {
-        emitError = handlers.dumpEmitError;
-        closeCode =
-          handlers.dumpCloseCode === undefined ? 0 : handlers.dumpCloseCode;
       } else {
-        emitError = handlers.ageEmitError;
-        closeCode =
-          handlers.ageCloseCode === undefined ? 0 : handlers.ageCloseCode;
+        closeCode = 0;
       }
 
       // Schedule async emission so listeners attach first.

@@ -57,23 +57,33 @@ function waitForExit(
  * both exited 0. A failure throws from the body: the stream is destroyed with
  * that error, the upload aborts (also a single PUT, which is sent only at the
  * end of the body) and no object is created. Either process is killed when the
- * body is abandoned.
+ * body is abandoned. `failure()` returns the process error that ended the body,
+ * which an upload error (for example a refused abort) must not hide.
  */
 function encryptedDumpBody(
   dump: ReturnType<typeof spawn>,
   age: ReturnType<typeof spawn>,
   exits: Promise<unknown>,
-): Readable {
+): { body: Readable; failure: () => unknown } {
+  let failure: unknown;
   async function* chunks() {
     try {
       for await (const chunk of age.stdout!) yield chunk;
-      await exits;
+      try {
+        await exits;
+      } catch (err) {
+        failure = err;
+        throw err;
+      }
     } finally {
       dump.kill();
       age.kill();
     }
   }
-  return Readable.from(chunks(), { objectMode: false });
+  return {
+    body: Readable.from(chunks(), { objectMode: false }),
+    failure: () => failure,
+  };
 }
 
 function timestampSlug(): string {
@@ -182,19 +192,32 @@ export async function processBackup(_job: Job): Promise<{ key: string }> {
     credentials: { accessKeyId: accessKey, secretAccessKey: secretKey },
   });
 
+  const { body, failure } = encryptedDumpBody(dump, age, exits);
+  // One part at a time: with parallel parts, a refused part is only reported
+  // once the other workers get more output, which hangs while pg_dump is
+  // silent. Larger parts keep the round trips few; memory stays constant.
   const upload = new Upload({
     client: s3,
+    queueSize: 1,
+    partSize: 16 * 1024 * 1024,
     params: {
       Bucket: bucket,
       Key: key,
-      Body: encryptedDumpBody(dump, age, exits),
+      Body: body,
       ContentType: "application/octet-stream",
     },
   });
 
   // The body only ends after both processes exited 0, so a failed run never
   // leaves an object that looks like a backup.
-  await upload.done();
+  try {
+    await upload.done();
+  } catch (err) {
+    // Stop both processes now; a refused part must not wait for more output.
+    dump.kill();
+    age.kill();
+    throw failure() ?? err;
+  }
 
   log.info("backup uploaded", { bucket, key });
   return { key };

@@ -4,8 +4,9 @@ import { PassThrough } from "node:stream";
 
 // Real lib-storage Upload against a recording S3 client; only the processes
 // are fake, so we see which S3 commands a failed dump would cause.
-const { spawnMock, sent, procs } = vi.hoisted(() => ({
+const { spawnMock, sent, procs, refuse } = vi.hoisted(() => ({
   spawnMock: vi.fn(),
+  refuse: new Set<string>(),
   sent: [] as string[],
   procs: [] as FakeProc[],
 }));
@@ -23,6 +24,9 @@ vi.mock("@aws-sdk/client-s3", async (importOriginal) => {
   class RecordingS3Client extends actual.S3Client {
     async send(command: { constructor: { name: string } }) {
       sent.push(command.constructor.name);
+      if (refuse.has(command.constructor.name)) {
+        throw new Error(`AccessDenied ${command.constructor.name}`);
+      }
       return { UploadId: "u1", ETag: '"e"' };
     }
   }
@@ -46,6 +50,7 @@ function run(opts: {
   dumpExit: number;
   ageExit: number;
   ageMissing?: boolean;
+  dumpSilent?: boolean;
 }) {
   let call = 0;
   spawnMock.mockImplementation(() => {
@@ -55,6 +60,7 @@ function run(opts: {
     setImmediate(() => {
       if (index === 0) return proc.emit("close", 0);
       if (index === 1) {
+        if (opts.dumpSilent) return;
         proc.stdout.end();
         setTimeout(() => proc.emit("close", opts.dumpExit), 20);
       } else {
@@ -70,13 +76,17 @@ function run(opts: {
   return processBackup({ data: {} } as never);
 }
 
+/** A send that happens after the job rejected must not be missed. */
+const settle = () => new Promise((resolve) => setTimeout(resolve, 150));
+
 const SMALL = 1024;
-const MULTIPART = 11 * 1024 * 1024;
+const MULTIPART = 40 * 1024 * 1024;
 
 describe("backup upload when the dump fails", () => {
   beforeEach(() => {
     sent.length = 0;
     procs.length = 0;
+    refuse.clear();
     spawnMock.mockReset();
     process.env.DATABASE_URL = "postgres://u:p@h:5432/d";
     delete process.env.SYSTEM_DATABASE_URL;
@@ -96,6 +106,7 @@ describe("backup upload when the dump fails", () => {
     await expect(run({ bytes, dumpExit: 1, ageExit: 0 })).rejects.toThrow(
       "pg_dump exited with 1",
     );
+    await settle();
     expect(sent).not.toContain("PutObjectCommand");
     expect(sent).not.toContain("CompleteMultipartUploadCommand");
     if (sent.includes("CreateMultipartUploadCommand")) {
@@ -107,6 +118,7 @@ describe("backup upload when the dump fails", () => {
     await expect(
       run({ bytes: MULTIPART, dumpExit: 0, ageExit: 1 }),
     ).rejects.toThrow("age exited with 1");
+    await settle();
     expect(sent).not.toContain("CompleteMultipartUploadCommand");
     expect(procs[1].kill).toHaveBeenCalled();
   });
@@ -115,7 +127,24 @@ describe("backup upload when the dump fails", () => {
     await expect(
       run({ bytes: SMALL, dumpExit: 0, ageExit: 0, ageMissing: true }),
     ).rejects.toThrow("failed to spawn age");
+    await settle();
     expect(sent).not.toContain("PutObjectCommand");
+  });
+
+  it("a refused abort does not hide that pg_dump failed", async () => {
+    refuse.add("AbortMultipartUploadCommand");
+    await expect(
+      run({ bytes: MULTIPART, dumpExit: 1, ageExit: 0 }),
+    ).rejects.toThrow("pg_dump exited with 1");
+  });
+
+  it("a refused part stops both processes while pg_dump is silent", async () => {
+    refuse.add("UploadPartCommand");
+    await expect(
+      run({ bytes: MULTIPART, dumpExit: 0, ageExit: 0, dumpSilent: true }),
+    ).rejects.toThrow("AccessDenied");
+    expect(procs[1].kill).toHaveBeenCalled();
+    expect(procs[2].kill).toHaveBeenCalled();
   });
 
   it.each([
