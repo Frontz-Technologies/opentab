@@ -1,6 +1,6 @@
 # tenancy
 
-Postgres row-level security reads `app.org_id` and `app.user_id`. `inOrg` is the only code that sets them.
+Postgres row-level security reads `app.org_id` and `app.user_id`. `inOrg` (organisation and user) and `inUser` (user only) are the only code that sets them.
 
 - `inOrg({ orgId, userId }, fn, { base, readOnly })` opens (`base` defaults to `appDb`, the app pool in `pool.ts`, not in the barrel; `@/lib/db` is the only bridge and re-exports it until the shared db is retired) one transaction, sets both with a parameterised `set_config(..., true)` and runs `fn(db)`. The setting ends with the transaction.
 - `inUser(userId, fn, opts)` sets only the user, for lookups before the org is known (session, role, consent): it sees the user's own memberships and organisations and no org-scoped row. Once the org is known, use `inOrg`.
