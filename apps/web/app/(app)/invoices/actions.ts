@@ -55,6 +55,10 @@ import {
 
 const log = createLogger("invoices");
 
+const RATE_FAILED = {
+  success: false,
+  error: { _: [RATE_UNAVAILABLE_CODE] },
+};
 const NOT_FOUND_MESSAGE = "Referenced contact or product not found";
 
 /** Zod accepts any UUID: check the contact and products against orgId. */
@@ -69,9 +73,8 @@ async function referencesInOrg(
     await assertProductsInOrg(tx, productIds, orgId);
     return true;
   } catch (err) {
-    if (err instanceof Error && err.message === CROSS_ORG_ACCESS_ERROR) {
+    if (err instanceof Error && err.message === CROSS_ORG_ACCESS_ERROR)
       return false;
-    }
     throw err;
   }
 }
@@ -129,9 +132,7 @@ export async function createInvoice(formData: FormData) {
     session.org.defaultCurrency,
     draft.issueDate,
   );
-  if (exchangeRate === null) {
-    return { success: false, error: { _: [RATE_UNAVAILABLE_CODE] } };
-  }
+  if (exchangeRate === null) return RATE_FAILED;
   let result;
   try {
     result = await inOrg({ orgId, userId: session.user.id }, async (tx) => {
@@ -175,9 +176,8 @@ export async function createInvoice(formData: FormData) {
       return { invoice, assignedNumber: number };
     });
   } catch (err) {
-    if (err instanceof Error && err.message === CROSS_ORG_ACCESS_ERROR) {
+    if (err instanceof Error && err.message === CROSS_ORG_ACCESS_ERROR)
       return { success: false, error: { _: [NOT_FOUND_MESSAGE] } };
-    }
     return {
       success: false,
       error: { _: [saveFailed(err, { orgId })] },
@@ -286,9 +286,7 @@ export async function updateInvoice(id: string, formData: FormData) {
         existing.exchangeRate,
       )
     : undefined;
-  if (nextExchangeRate === null) {
-    return { success: false, error: { _: [RATE_UNAVAILABLE_CODE] } };
-  }
+  if (nextExchangeRate === null) return RATE_FAILED;
 
   // One transaction; the row lock runs two edits at once one after the other.
   let outcome;
@@ -302,9 +300,8 @@ export async function updateInvoice(id: string, formData: FormData) {
       if (locked?.status !== INVOICE_STATUS.DRAFT)
         return { error: "Only draft invoices can be edited" };
 
-      if (!(await referencesInOrg(tx, data, orgId))) {
+      if (!(await referencesInOrg(tx, data, orgId)))
         return { error: NOT_FOUND_MESSAGE };
-      }
 
       // Currency or date changed since the rate lookup: save nothing.
       const exchangeRate = changedFrom(locked)
