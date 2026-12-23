@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from "vitest";
 
 // The React build inside Next 15.5 forgets a wake-up that arrives while it is
 // rendering, so a save or a navigation can stay pending forever.
-// `patches/next@15.5.29.patch` backports the fix (react/react#36134). Remove
+// `patches/next@15.5.31.patch` backports the fix (react/react#36134). Remove
 // the patch once we run a Next version that contains it: 16.3.0 or later, or
 // a 15.5 release with vercel/next.js#100770. Keep this test: it checks the
 // installed Next, patched or not.

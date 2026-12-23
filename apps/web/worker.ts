@@ -32,6 +32,8 @@ import { processMydataReconcile } from "./lib/jobs/processors/mydata-reconcile";
 import { processMydataSync } from "./lib/country/providers/gr/integrations/mydata/inbound/job";
 import { processCleanupTempFiles } from "./lib/jobs/processors/cleanup-temp-files";
 import { processExpirePackages } from "./lib/jobs/processors/expire-packages";
+import { processPurgeIdempotencyKeys } from "./lib/jobs/processors/purge-idempotency-keys";
+import { runAllSteps } from "./lib/jobs/run-steps";
 import { processDeleteExpenseFiles } from "./lib/jobs/processors/delete-expense-files";
 import { processDocumentFetch } from "./lib/jobs/processors/document-fetch";
 import { processBackup } from "./lib/jobs/processors/backup";
@@ -188,22 +190,15 @@ async function main() {
     : [
         new Worker(
           QUEUE.CLEANUP_TEMP_FILES,
-          defineSystemJob(QUEUE.CLEANUP_TEMP_FILES, async ({ job }) => {
-            // Each step runs even if the other fails; the first error is
+          defineSystemJob(QUEUE.CLEANUP_TEMP_FILES, ({ job, system }) =>
+            // Each step runs even if another fails; the first error is
             // rethrown so BullMQ still shows the job as failed.
-            let firstError: unknown;
-            try {
-              await processCleanupTempFiles(job.data);
-            } catch (err) {
-              firstError = err;
-            }
-            try {
-              await processExpirePackages();
-            } catch (err) {
-              firstError ??= err;
-            }
-            if (firstError) throw firstError;
-          }),
+            runAllSteps([
+              () => processCleanupTempFiles(job.data),
+              () => processExpirePackages(),
+              () => processPurgeIdempotencyKeys(system),
+            ]),
+          ),
           { connection: getRedisConnection() },
         ),
         new Worker(

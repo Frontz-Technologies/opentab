@@ -1,0 +1,182 @@
+/**
+ * What the shared demo account cannot do. Everybody who tries the demo uses
+ * one account, so it may read, create books records and reset the demo data,
+ * and nothing that changes the account itself, reaches outside, or stores a
+ * secret. This file is the one list: the capability executor, the server
+ * actions and the auth layer all ask it. A new capability or auth endpoint
+ * must be put on one of the two lists of its kind, or the table test fails.
+ */
+
+/** The reason word a refused result carries; the screen shows the translation. */
+export const DEMO_REASON = "demo";
+
+/** Error code a server action returns when the demo account is refused. */
+export const DEMO_LIMIT = "demo_limit" as const;
+
+export const DEMO_LIMITS = {
+  capabilities: {
+    refused: [
+      "update_profile",
+      "update_ai_settings",
+      "test_ai_connection",
+      "check_model_capabilities",
+      "save_mailbox",
+      "test_mailbox_connection",
+    ],
+    allowed: [
+      "get_revenue_summary",
+      "list_top_clients",
+      "list_unpaid_invoices",
+      "get_expense_breakdown",
+      "list_expense_exceptions",
+      "get_vat_position",
+      "get_sync_status",
+      "search_documents",
+      "get_tax_set_aside",
+      "get_accountant_checklist",
+      "create_contact",
+      "update_contact",
+      "delete_contact",
+      "lookup_contact_vat",
+      "create_product",
+      "update_product",
+      "delete_product",
+      "set_expense_category_active",
+      "delete_expense_category",
+      "update_invoice_numbering",
+      "get_user_preferences",
+      "update_user_preferences",
+      "reset_demo_organisation",
+      "update_company_settings",
+      "update_organisation_settings",
+      "delete_mailbox",
+      "read_mailbox_now",
+      "reread_mailbox_folder",
+      "set_mailbox_enabled",
+      "disconnect_connected_app",
+      "delete_ai_api_key",
+    ],
+  },
+  /** Server actions that are not capabilities yet. */
+  actions: {
+    refused: [
+      "email_share_link",
+      "save_integration_credentials",
+      "save_mydata_credentials",
+    ],
+  },
+  /** Auth endpoints, by path. The refused ones answer 403 to the demo session. */
+  authPaths: {
+    refused: [
+      "/change-email",
+      "/change-password",
+      "/delete-user",
+      "/delete-user/callback",
+      "/link-social",
+      "/unlink-account",
+      "/list-sessions",
+      "/revoke-session",
+      "/revoke-sessions",
+      "/revoke-other-sessions",
+      "/update-session",
+      "/update-user",
+      "/send-verification-email",
+      "/oauth2/authorize",
+      "/oauth2/consent",
+      "/oauth2/continue",
+      "/oauth2/update-consent",
+      "/oauth2/delete-consent",
+      "/oauth2/create-client",
+      "/oauth2/update-client",
+      "/oauth2/delete-client",
+      "/oauth2/client/rotate-keys",
+      "/oauth2/client/rotate-secret",
+      "/admin/oauth2/create-client",
+      "/admin/oauth2/update-client",
+    ],
+    /**
+     * Left open: sign-in and out, reading the session, and the endpoints that
+     * carry no session of the account (tokens, discovery, callbacks). The reset
+     * mail is not sent for the demo user (`auth-server.ts`).
+     */
+    allowed: [
+      "/.well-known/oauth-authorization-server",
+      "/.well-known/openid-configuration",
+      "/account-info",
+      "/admin/oauth2/resources",
+      "/admin/oauth2/resources/:identifier",
+      "/admin/oauth2/resources/:identifier/clients/:client_id",
+      "/callback/:id",
+      "/error",
+      "/get-access-token",
+      "/get-session",
+      "/jwks",
+      "/list-accounts",
+      "/oauth2/end-session",
+      "/oauth2/end-session/confirm",
+      "/oauth2/get-client",
+      "/oauth2/get-clients",
+      "/oauth2/get-consent",
+      "/oauth2/get-consents",
+      "/oauth2/introspect",
+      "/oauth2/public-client",
+      "/oauth2/public-client-prelogin",
+      "/oauth2/register",
+      "/oauth2/revoke",
+      "/oauth2/token",
+      "/oauth2/userinfo",
+      "/ok",
+      "/refresh-token",
+      "/request-password-reset",
+      "/reset-password",
+      "/reset-password/:token",
+      "/sign-in/email",
+      "/sign-in/social",
+      "/sign-out",
+      "/sign-up/email",
+      "/token",
+      "/verify-email",
+      "/verify-password",
+    ],
+  },
+} as const;
+
+/** What a refused capability result says; the shape of a `CapabilityErrorDto`. */
+export type DemoRefusal = {
+  code: "forbidden";
+  message: string;
+  issues: { path: string; message: string }[];
+};
+
+const refusedCapabilities: readonly string[] = DEMO_LIMITS.capabilities.refused;
+const refusedActions: readonly string[] = DEMO_LIMITS.actions.refused;
+const refusedPaths: readonly string[] = DEMO_LIMITS.authPaths.refused;
+
+/** Whether `name`, a capability or a server action, is closed to the demo account. */
+export function isRefusedInDemo(
+  who: { demo?: boolean } | null | undefined,
+  name: string,
+): boolean {
+  return (
+    who?.demo === true &&
+    (refusedCapabilities.includes(name) || refusedActions.includes(name))
+  );
+}
+
+/** The refusal for a capability, or null when the principal may run it. */
+export function demoRefusal(
+  who: { demo?: boolean },
+  name: string,
+): DemoRefusal | null {
+  if (!isRefusedInDemo(who, name)) return null;
+  return {
+    code: "forbidden",
+    message: "Not available in the demo account.",
+    issues: [{ path: "reason", message: DEMO_REASON }],
+  };
+}
+
+/** Whether an auth endpoint is closed to the demo session. */
+export function isDemoRefusedAuthPath(path: string): boolean {
+  return refusedPaths.includes(path);
+}

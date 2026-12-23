@@ -2,7 +2,13 @@
 
 import { revalidatePath } from "next/cache";
 import { eq, and } from "drizzle-orm";
-import { authorize, FORBIDDEN, authorizeSession } from "@/lib/permissions";
+import {
+  authorize,
+  DEMO_LIMIT,
+  FORBIDDEN,
+  authorizeSession,
+  isRefusedInDemo,
+} from "@/lib/permissions";
 import { db } from "@/lib/db";
 import { countryIntegrationCredentials } from "@opentab/db/schema";
 import { getCountryProvider } from "@/lib/country";
@@ -40,6 +46,14 @@ export async function saveIntegrationCredentials(
 ) {
   const session = await authorizeSession("settings.manage");
   if (!session) return { success: false as const, error: FORBIDDEN };
+  if (
+    isRefusedInDemo(
+      { demo: session.user.isDemo },
+      "save_integration_credentials",
+    )
+  ) {
+    return { success: false as const, error: DEMO_LIMIT };
+  }
 
   const match = findIntegrationBySlug(session.org.countryCode, slug);
   if (!match) {

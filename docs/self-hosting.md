@@ -291,6 +291,11 @@ root `docker-compose.yml`:
    verify it, and switch the proxy when ready. Changes after the backup will
    be absent from that instance. Keep the upgraded volumes for diagnosis.
 
+**Demo login.** `DEMO_SAMPLE_DATA_ENABLED` is now read from `.env` at runtime
+(`docker/.env.sample` lists it as `false`). A `NEXT_PUBLIC_` copy of it from an
+earlier release is ignored. If you set it to `true`, the login page opens a public demo that anyone can enter without a
+password. Keep it `false` on a real deployment.
+
 `docker compose down` stops and removes the containers but leaves named volumes
 in place. Do not use `down -v` to upgrade or roll back; the one exception is step 2 of
 the one-time reset below.

@@ -24,8 +24,6 @@ const NOT_FORWARDED: Record<string, string> = {
   NEXT_DIST_DIR: "build and e2e only: moves the Next.js output folder",
   NEXT_PUBLIC_APP_URL:
     "build time; the app falls back to APP_URL, which is forwarded",
-  NEXT_PUBLIC_DEMO_SAMPLE_DATA_ENABLED: "build time, development and e2e only",
-  DEMO_SAMPLE_DATA_ENABLED: "development and e2e only: the try-the-demo card",
   MYDATA_SANDBOX_WRITE:
     "development only: writes sandbox myDATA rows to the database",
   OPENTAB_E2E_MOCK_MODEL:

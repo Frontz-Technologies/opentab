@@ -36,7 +36,12 @@ describe("authorize", () => {
   it("builds a principal without a session field", async () => {
     getSession.mockResolvedValue(session("owner"));
     const principal = await authorize("account.manage");
-    expect(Object.keys(principal!).sort()).toEqual(["orgId", "role", "userId"]);
+    expect(Object.keys(principal!).sort()).toEqual([
+      "demo",
+      "orgId",
+      "role",
+      "userId",
+    ]);
   });
 });
 

@@ -2,7 +2,12 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { authorize, authorizeSession } from "@/lib/permissions";
+import {
+  authorize,
+  authorizeSession,
+  DEMO_LIMIT,
+  isRefusedInDemo,
+} from "@/lib/permissions";
 import {
   buildShareEmail,
   buildShareLink,
@@ -34,7 +39,8 @@ type ShareActionError =
   | "emailUnavailable"
   | "packageLimit"
   | "orgLimit"
-  | "sendFailed";
+  | "sendFailed"
+  | typeof DEMO_LIMIT;
 
 /** Only owners and admins may share, regenerate, email or revoke a link. */
 async function getSharer() {
@@ -125,6 +131,9 @@ export async function emailShareLink(
 ): Promise<SimpleShareResult> {
   const session = await getSharer();
   if (!session) return { success: false, error: "forbidden" };
+  if (isRefusedInDemo({ demo: session.user.isDemo }, "email_share_link")) {
+    return { success: false, error: DEMO_LIMIT };
+  }
   const parsed = emailAccountantShareSchema.safeParse(input);
   if (!parsed.success) return { success: false, error: "invalid" };
   const { packageId, token, recipient } = parsed.data;

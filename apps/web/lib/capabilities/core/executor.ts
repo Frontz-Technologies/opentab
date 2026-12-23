@@ -2,7 +2,7 @@ import { sql, TransactionRollbackError } from "drizzle-orm";
 import type { Db } from "@opentab/db";
 import { revalidatePath } from "next/cache";
 import { createLogger } from "@/lib/logging";
-import { can } from "@/lib/permissions";
+import { can, demoRefusal } from "@/lib/permissions";
 import {
   commandScope,
   currentTenant,
@@ -556,6 +556,8 @@ export function createExecutor(registry: Registry) {
     if (def.risk === "R3" && isOutside(ctx.channel)) return forbidden(where);
     // Permission before parsing, so a refused role learns nothing about input.
     if (!can(ctx.principal.role, def.permission)) return forbidden(where);
+    const demo = demoRefusal(ctx.principal, def.name);
+    if (demo) return fail(demo, where);
 
     const dryRun = opts?.dryRun === true;
     const pending: Pending = { hooks: [] };

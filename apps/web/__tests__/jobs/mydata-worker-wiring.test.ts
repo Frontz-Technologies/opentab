@@ -32,6 +32,8 @@ const h = vi.hoisted(() => ({
   infos: [] as string[],
   exits: [] as string[],
   flush: vi.fn(),
+  purgeKeys: vi.fn(),
+  expirePackages: vi.fn(),
 }));
 
 const ORG = "3f1c2d4e-5a6b-4c7d-8e9f-0a1b2c3d4e5f";
@@ -82,6 +84,12 @@ vi.mock(
 );
 vi.mock("../../lib/jobs/processors/cleanup-temp-files", () => ({
   processCleanupTempFiles: vi.fn(),
+}));
+vi.mock("../../lib/jobs/processors/expire-packages", () => ({
+  processExpirePackages: h.expirePackages,
+}));
+vi.mock("../../lib/jobs/processors/purge-idempotency-keys", () => ({
+  processPurgeIdempotencyKeys: h.purgeKeys,
 }));
 vi.mock("../../lib/jobs/processors/delete-expense-files", () => ({
   processDeleteExpenseFiles: vi.fn(),
@@ -149,6 +157,8 @@ beforeEach(() => {
   h.poll.mockReset().mockResolvedValue({ status: "ok" });
   h.tickJob.mockReset().mockResolvedValue({ due: 0, queued: 0 });
   h.read.mockReset().mockResolvedValue({ status: "done" });
+  h.purgeKeys.mockReset().mockResolvedValue({ deleted: 0 });
+  h.expirePackages.mockReset().mockResolvedValue(undefined);
   delete process.env.BACKUP_MODE;
   delete process.env.BACKUP_AGE_PUBLIC_KEY;
 });
@@ -267,6 +277,24 @@ describe("worker wiring for the PDF sweep", () => {
     await w!.handler({ data: {} });
     expect(h.sweep).toHaveBeenCalledTimes(1);
     expect(h.limitFetch).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("worker wiring for the daily clean-up", () => {
+  it("purges idempotency keys in the clean-up job", async () => {
+    await boot();
+    const w = h.workers.find((x) => x.name === "cleanup-temp-files");
+    expect(w).toBeDefined();
+    await w!.handler({ data: {} });
+    expect(h.purgeKeys).toHaveBeenCalledTimes(1);
+  });
+
+  it("still purges when an earlier step fails, and the job fails", async () => {
+    h.expirePackages.mockRejectedValue(new Error("boom"));
+    await boot();
+    const w = h.workers.find((x) => x.name === "cleanup-temp-files")!;
+    await expect(w.handler({ data: {} })).rejects.toThrow("boom");
+    expect(h.purgeKeys).toHaveBeenCalledTimes(1);
   });
 });
 

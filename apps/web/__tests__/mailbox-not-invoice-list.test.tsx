@@ -13,7 +13,7 @@ import en from "../messages/en.json";
 const { importNotInvoiceFile } = vi.hoisted(() => ({
   importNotInvoiceFile: vi.fn(),
 }));
-vi.mock("@/app/(app)/settings/integrations/mailbox/control-actions", () => ({
+vi.mock("@/app/(app)/settings/integrations/mailbox/import-actions", () => ({
   importNotInvoiceFile,
   readMailboxNow: vi.fn(),
   rereadMailboxFolder: vi.fn(),

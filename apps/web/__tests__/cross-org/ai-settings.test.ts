@@ -102,12 +102,10 @@ describe("aiSettings — cross-org isolation", () => {
     };
   }
 
-  it("Org A calling deleteApiKey(orgB.id) is rejected and Org B's key survives", async () => {
+  it("Org A deleting its key leaves Org B's key alone", async () => {
     getSessionMock.mockResolvedValue(ownerSession(orgAId));
 
-    await expect(deleteApiKey(orgBId)).resolves.toMatchObject({
-      error: "forbidden",
-    });
+    expect((await deleteApiKey()).ok).toBe(true);
 
     const [row] = await dbHolder.current
       .select()
@@ -117,11 +115,11 @@ describe("aiSettings — cross-org isolation", () => {
     expect(row.apiKeyLast4).toBe("BBBB");
   });
 
-  it("Org B calling deleteApiKey(orgB.id) clears Org B's own key (sanity check)", async () => {
+  it("Org B deleting its key clears Org B's own key (sanity check)", async () => {
     getSessionMock.mockResolvedValue(ownerSession(orgBId));
 
-    const result = await deleteApiKey(orgBId);
-    expect(result.success).toBe(true);
+    const result = await deleteApiKey();
+    expect(result.ok).toBe(true);
 
     const [row] = await dbHolder.current
       .select()

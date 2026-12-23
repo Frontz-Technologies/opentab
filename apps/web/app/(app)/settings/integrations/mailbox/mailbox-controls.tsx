@@ -4,11 +4,12 @@ import { useTransition } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { capabilityReason } from "@/components/forms/capability-error";
+import type { CapabilityResult } from "@/lib/capabilities";
 import {
   readMailboxNow,
   rereadMailboxFolder,
   setMailboxEnabled,
-  type ControlResult,
 } from "./control-actions";
 
 /** Read now, Re-read the folder, Pause or Resume. */
@@ -17,14 +18,17 @@ export function MailboxControls({ enabled }: { enabled: boolean }) {
   const tCommon = useTranslations("common");
   const [pending, startTransition] = useTransition();
 
-  function run(call: () => Promise<ControlResult>, done: string) {
+  function run(call: () => Promise<CapabilityResult<unknown>>, done: string) {
     startTransition(async () => {
       try {
         const result = await call();
         if (result.ok) toast.success(done);
-        else if (result.code === "forbidden")
+        else if (result.error.code === "forbidden")
           toast.error(tCommon("noPermission"));
-        else toast.error(t(`errors.${result.code}`));
+        else
+          toast.error(
+            t(`errors.${capabilityReason(result.error) ?? "unknown"}`),
+          );
       } catch {
         toast.error(t("errors.unavailable"));
       }

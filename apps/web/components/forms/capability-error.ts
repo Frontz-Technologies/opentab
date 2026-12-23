@@ -1,4 +1,5 @@
 import type { CapabilityErrorDto } from "@/lib/capabilities";
+import { DEMO_REASON } from "@/lib/permissions";
 
 const KEYS: Partial<Record<CapabilityErrorDto["code"], string>> = {
   not_found: "capabilityErrors.notFound",
@@ -28,7 +29,11 @@ export function capabilityErrorMessage(
   error: CapabilityErrorDto,
   t: (key: string) => string,
 ): string {
-  if (error.code === "forbidden") return t("noPermission");
+  if (error.code === "forbidden") {
+    return capabilityReason(error) === DEMO_REASON
+      ? t("demoNotAvailable")
+      : t("noPermission");
+  }
   if (error.code === "invalid_input" && error.issues?.length) {
     return error.issues
       .map((i) =>
@@ -37,4 +42,14 @@ export function capabilityErrorMessage(
       .join(", ");
   }
   return t(KEYS[error.code] ?? "capabilityErrors.generic");
+}
+
+/**
+ * The fixed reason word a handler put in the first issue (`path: "reason"`),
+ * for a screen that words its own failures. Never free text.
+ */
+export function capabilityReason(
+  error: CapabilityErrorDto,
+): string | undefined {
+  return error.issues?.find((i) => i.path === "reason")?.message;
 }

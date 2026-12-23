@@ -45,13 +45,13 @@ vi.mock("imapflow", async () => {
 vi.mock("node:dns/promises", () => ({ lookup: lookupMock }));
 
 import {
-  saveMailboxAccount,
   setMailboxAccountEnabled,
   testMailboxConnection,
   pollMailbox,
   OwnSideFault,
   type MailboxMessage,
 } from "@/lib/mailbox";
+import { saveMailbox } from "./helpers/mailbox-save";
 
 const PASSWORD = "imap-test-password";
 const base = {
@@ -90,7 +90,7 @@ describe("mailbox imap", () => {
       .values({ name: `Org ${n}`, slug: `org-${n}` })
       .returning();
     if (withAccount) {
-      const saved = await saveMailboxAccount(org.id, base);
+      const saved = await saveMailbox(dbHolder.current, org.id, base);
       if (saved.kind !== "ok") throw new Error("setup failed");
     }
     return org.id;
@@ -327,7 +327,7 @@ describe("mailbox imap", () => {
     it("re-reads the window when the folder changes", async () => {
       setMessages([msg(1), msg(2)]);
       await poll();
-      await saveMailboxAccount(orgId, {
+      await saveMailbox(dbHolder.current, orgId, {
         ...base,
         password: "",
         folder: "Invoices",

@@ -58,11 +58,12 @@ vi.mock("@/lib/logging", () => {
 });
 
 import {
-  saveMailboxAccount,
   getMailboxAccountView,
   deleteMailboxAccount,
   testMailboxConnection,
 } from "@/lib/mailbox";
+import { saveMailboxAccount } from "@/lib/mailbox";
+import { saveMailbox } from "./helpers/mailbox-save";
 import { decryptField } from "@/lib/country";
 import { writeSyncState } from "@/lib/mailbox/sync-state";
 
@@ -128,7 +129,7 @@ describe("mailbox credentials", () => {
   describe("storage (AC-4)", () => {
     it("encrypts the password and decrypts back to it", async () => {
       const orgId = await newOrg();
-      const result = await saveMailboxAccount(orgId, base);
+      const result = await saveMailbox(dbHolder.current, orgId, base);
       expect(result.kind).toBe("ok");
       const row = await rawRow(orgId);
       expect(row.passwordEncrypted).not.toBe(PASSWORD);
@@ -139,9 +140,9 @@ describe("mailbox credentials", () => {
 
     it("keeps the stored password when blank and the destination is unchanged", async () => {
       const orgId = await newOrg();
-      await saveMailboxAccount(orgId, base);
+      await saveMailbox(dbHolder.current, orgId, base);
       const before = (await rawRow(orgId)).passwordEncrypted;
-      const result = await saveMailboxAccount(orgId, {
+      const result = await saveMailbox(dbHolder.current, orgId, {
         ...base,
         password: "",
         folder: "Invoices",
@@ -163,9 +164,9 @@ describe("mailbox credentials", () => {
       "requires the password again when the %s changes (save)",
       async (_name, change) => {
         const orgId = await newOrg();
-        await saveMailboxAccount(orgId, base);
+        await saveMailbox(dbHolder.current, orgId, base);
         const before = await rawRow(orgId);
-        const result = await saveMailboxAccount(orgId, {
+        const result = await saveMailbox(dbHolder.current, orgId, {
           ...base,
           ...change,
           password: "",
@@ -179,20 +180,20 @@ describe("mailbox credentials", () => {
     it("requires a password for the first save", async () => {
       const orgId = await newOrg();
       expect(
-        await saveMailboxAccount(orgId, { ...base, password: "" }),
+        await saveMailbox(dbHolder.current, orgId, { ...base, password: "" }),
       ).toEqual({ kind: "error", code: "password_required" });
       expect(await rawRow(orgId)).toBeUndefined();
     });
 
     it("replaces the password and resets the cursor when the host changes", async () => {
       const orgId = await newOrg();
-      const first = await saveMailboxAccount(orgId, base);
+      const first = await saveMailbox(dbHolder.current, orgId, base);
       if (first.kind !== "ok") throw new Error("setup failed");
       await seedMailboxSync(dbHolder.current, orgId, {
         accountId: first.account.id,
         cursorJson: { folder: "INBOX", uidValidity: "1", lastUid: 9 },
       });
-      const result = await saveMailboxAccount(orgId, {
+      const result = await saveMailbox(dbHolder.current, orgId, {
         ...base,
         host: "imap.other-provider.test",
         password: "new-password-1",
@@ -216,7 +217,10 @@ describe("mailbox credentials", () => {
       ["a huge max age", { maxAgeDays: 4000 }],
     ])("rejects %s without storing anything", async (_name, change) => {
       const orgId = await newOrg();
-      const result = await saveMailboxAccount(orgId, { ...base, ...change });
+      const result = await saveMailbox(dbHolder.current, orgId, {
+        ...base,
+        ...change,
+      });
       expect(result.kind).toBe("error");
       expect(await rawRow(orgId)).toBeUndefined();
     });
@@ -224,8 +228,8 @@ describe("mailbox credentials", () => {
     it("deletes the account and its sync row, for that org only", async () => {
       const orgA = await newOrg();
       const orgB = await newOrg();
-      const a = await saveMailboxAccount(orgA, base);
-      await saveMailboxAccount(orgB, base);
+      const a = await saveMailbox(dbHolder.current, orgA, base);
+      await saveMailbox(dbHolder.current, orgB, base);
       if (a.kind !== "ok") throw new Error("setup failed");
       await seedMailboxSync(dbHolder.current, orgA, {
         accountId: a.account.id,
@@ -244,7 +248,7 @@ describe("mailbox credentials", () => {
     it("never shows one org's mailbox to another", async () => {
       const orgA = await newOrg();
       const orgB = await newOrg();
-      await saveMailboxAccount(orgA, base);
+      await saveMailbox(dbHolder.current, orgA, base);
       expect(await getMailboxAccountView(orgB)).toBeNull();
       expect(
         await testMailboxConnection(orgB, { ...base, password: "" }),
@@ -255,7 +259,7 @@ describe("mailbox credentials", () => {
   describe("test connection with a stored password", () => {
     it("uses the stored password when the destination is unchanged", async () => {
       const orgId = await newOrg();
-      await saveMailboxAccount(orgId, base);
+      await saveMailbox(dbHolder.current, orgId, base);
       const result = await testMailboxConnection(orgId, {
         ...base,
         password: "",
@@ -277,7 +281,7 @@ describe("mailbox credentials", () => {
       "asks for the password when the %s changes and opens no connection",
       async (_name, change) => {
         const orgId = await newOrg();
-        await saveMailboxAccount(orgId, base);
+        await saveMailbox(dbHolder.current, orgId, base);
         const result = await testMailboxConnection(orgId, {
           ...base,
           ...change,
@@ -292,7 +296,7 @@ describe("mailbox credentials", () => {
   describe("a saved error ends when the user fixes the login", () => {
     async function failedAccount() {
       const orgId = await newOrg();
-      const saved = await saveMailboxAccount(orgId, base);
+      const saved = await saveMailbox(dbHolder.current, orgId, base);
       if (saved.kind !== "ok") throw new Error("setup failed");
       await writeSyncState(orgId, saved.account.id, {
         lastError: "auth_failed",
@@ -305,7 +309,10 @@ describe("mailbox credentials", () => {
     it("clears it when the password is corrected and saved", async () => {
       const orgId = await failedAccount();
       expect(await errorOf(orgId)).toBe("auth_failed");
-      await saveMailboxAccount(orgId, { ...base, password: "new-password" });
+      await saveMailbox(dbHolder.current, orgId, {
+        ...base,
+        password: "new-password",
+      });
       expect(await errorOf(orgId)).toBeNull();
     });
 
@@ -333,7 +340,7 @@ describe("mailbox credentials", () => {
 
     it("keeps the password and ciphertext out of every result", async () => {
       const orgId = await newOrg();
-      const saved = await saveMailboxAccount(orgId, base);
+      const saved = await saveMailbox(dbHolder.current, orgId, base);
       const view = await getMailboxAccountView(orgId);
       const tested = await testMailboxConnection(orgId, base);
       const cipher = (await rawRow(orgId)).passwordEncrypted;
@@ -351,7 +358,7 @@ describe("mailbox credentials", () => {
         (m) => vi.spyOn(console, m).mockImplementation(() => {}),
       );
       const orgId = await newOrg();
-      await saveMailboxAccount(orgId, base);
+      await saveMailbox(dbHolder.current, orgId, base);
 
       await testMailboxConnection(orgId, base);
 
@@ -380,5 +387,16 @@ describe("mailbox credentials", () => {
       for (const secret of secrets) expect(output).not.toContain(secret);
       expect(logCalls.length).toBeGreaterThan(0);
     });
+  });
+});
+
+// The save holds a transaction lock, so it must run on the caller's connection
+// and take the host check as given: the shared-pool default would release the
+// lock at once.
+describe("saveMailboxAccount signature", () => {
+  it("requires the connection and the host check", () => {
+    // @ts-expect-error db and hostCheck are required
+    const noArgs = () => saveMailboxAccount("org", base);
+    expect(noArgs).toBeTypeOf("function");
   });
 });

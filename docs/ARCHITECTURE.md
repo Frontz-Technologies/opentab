@@ -244,7 +244,7 @@ Zod schemas that will be handed to the AI SDK's `generateObject({ schema })` cal
 
 ## Demo / Sample Data
 
-Opt-in "try it with real numbers" experience gated by `DEMO_SAMPLE_DATA_ENABLED=true` (+ `NEXT_PUBLIC_DEMO_SAMPLE_DATA_ENABLED=true` for the client bundle). When enabled:
+Opt-in "try it with real numbers" experience gated by `DEMO_SAMPLE_DATA_ENABLED=true`, read on the server for each request, so the published image needs no rebuild. When enabled:
 
 - The login page renders a **Try the demo** card that calls a server action which idempotently provisions a canonical demo user (`demo@opentab.dev`) via Better Auth's `signUpEmail`, stamps the resulting org as `isDemo=true`, and runs the seed factory if the org has no business data yet.
 - A persistent amber banner labels every `(app)` route as sample data when `session.org.isDemo === true`.
