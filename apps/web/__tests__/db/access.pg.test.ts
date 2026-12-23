@@ -153,9 +153,14 @@ describe.skipIf(!enabled)("access.mjs on PostgreSQL", () => {
       "42501",
     );
     expect(await code(sys.unsafe("select * from audit_event"))).toBe("42501");
-    const deleted = await sys.unsafe(
-      "delete from idempotency_key where created_at < now() - interval '24 hours' returning created_at",
-    );
+    // BYPASSRLS belongs to opentab_system itself and is not inherited by a login that is a
+    // member, so the sweep runs as the role (the deployment logs in as it).
+    const deleted = await sys.begin(async (tx) => {
+      await tx.unsafe("set local role opentab_system");
+      return tx.unsafe(
+        "delete from idempotency_key where created_at < now() - interval '24 hours' returning created_at",
+      );
+    });
     expect(deleted).toHaveLength(1);
     const left =
       await owner`select key from idempotency_key where user_id = ${user.id}`;
