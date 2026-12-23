@@ -23,6 +23,7 @@ import {
 } from "@/lib/config";
 import { eq, and } from "drizzle-orm";
 import { db } from "@/lib/db";
+import type { Db } from "@opentab/db";
 import { calculateInvoiceTotals } from "@/lib/invoicing/calculations";
 import {
   draftExchangeRate,
@@ -55,6 +56,25 @@ import {
 const log = createLogger("invoices");
 
 const NOT_FOUND_MESSAGE = "Referenced contact or product not found";
+
+/** Zod accepts any UUID: check the contact and products against orgId. */
+async function referencesInOrg(
+  tx: Db,
+  data: { contactId: string; items: { productId?: string }[] },
+  orgId: string,
+) {
+  try {
+    await assertContactInOrg(tx, data.contactId, orgId);
+    const productIds = data.items.flatMap((i) => i.productId || []);
+    await assertProductsInOrg(tx, productIds, orgId);
+    return true;
+  } catch (err) {
+    if (err instanceof Error && err.message === CROSS_ORG_ACCESS_ERROR) {
+      return false;
+    }
+    throw err;
+  }
+}
 
 /** Logs the failed save and returns the code the UI shows as a message. */
 function saveFailed(err: unknown, ids: { orgId: string; invoiceId?: string }) {
@@ -258,16 +278,15 @@ export async function updateInvoice(id: string, formData: FormData) {
   // The lookup calls the rate provider, so it runs before the scope opens.
   const changedFrom = (row: { currencyCode: string; issueDate: string }) =>
     data.currencyCode !== row.currencyCode || data.issueDate !== row.issueDate;
-  const needsRate = changedFrom(existing);
-  const nextExchangeRate = needsRate
+  const nextExchangeRate = changedFrom(existing)
     ? await draftExchangeRate(
         data.currencyCode,
         session.org.defaultCurrency,
         data.issueDate,
         existing.exchangeRate,
       )
-    : null;
-  if (needsRate && nextExchangeRate === null) {
+    : undefined;
+  if (nextExchangeRate === null) {
     return { success: false, error: { _: [RATE_UNAVAILABLE_CODE] } };
   }
 
@@ -283,25 +302,15 @@ export async function updateInvoice(id: string, formData: FormData) {
       if (locked?.status !== INVOICE_STATUS.DRAFT)
         return { error: "Only draft invoices can be edited" };
 
-      // Zod accepts any UUID: check the contact and products against orgId.
-      try {
-        await assertContactInOrg(tx, data.contactId, orgId);
-        const productIds = data.items
-          .map((i) => i.productId)
-          .filter((id): id is string => !!id);
-        await assertProductsInOrg(tx, productIds, orgId);
-      } catch (err) {
-        if (err instanceof Error && err.message === CROSS_ORG_ACCESS_ERROR) {
-          return { error: NOT_FOUND_MESSAGE };
-        }
-        throw err;
+      if (!(await referencesInOrg(tx, data, orgId))) {
+        return { error: NOT_FOUND_MESSAGE };
       }
 
       // Currency or date changed since the rate lookup: save nothing.
       const exchangeRate = changedFrom(locked)
         ? nextExchangeRate
         : locked.exchangeRate;
-      if (exchangeRate === null)
+      if (exchangeRate === undefined)
         return {
           error: "The invoice changed during the edit. Try again.",
         };
