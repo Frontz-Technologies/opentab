@@ -42,7 +42,7 @@ describe("system lookups", () => {
     expect(Object.keys(system).sort()).toEqual([
       "claimDueOutboxRows",
       "deleteOutboxRow",
-      "dueMailboxes",
+      "enabledMailboxes",
       "insertFxRates",
       "markOutboxRowFailed",
       "pruneFxRates",
@@ -63,13 +63,13 @@ describe("system lookups", () => {
     expect((await rateRows()).map((r) => r.date)).toEqual(["2026-01-01"]);
   });
 
-  it("dueMailboxes returns the routing keys of enabled mailboxes only", async () => {
+  it("enabledMailboxes returns the routing keys of enabled mailboxes only", async () => {
     const db = dbHolder.current;
     const on = await seedOrg(db, "sys-on");
     const off = await seedOrg(db, "sys-off");
     const mailbox = await seedMailboxAccount(db, on, { enabled: true });
     await seedMailboxAccount(db, off, { enabled: false });
-    const rows = await system.dueMailboxes();
+    const rows = await system.enabledMailboxes();
     expect(rows).toEqual([{ orgId: on, id: mailbox.id }]);
     expect(Object.keys(rows[0]).sort()).toEqual(["id", "orgId"]);
   });

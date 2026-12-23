@@ -100,7 +100,7 @@ export const system = {
   },
 
   /** Where to look for mail: the organisation and id of each enabled mailbox. */
-  async dueMailboxes(): Promise<{ orgId: string; id: string }[]> {
+  async enabledMailboxes(): Promise<{ orgId: string; id: string }[]> {
     return systemDb()
       .select({ orgId: mailboxAccounts.orgId, id: mailboxAccounts.id })
       .from(mailboxAccounts)

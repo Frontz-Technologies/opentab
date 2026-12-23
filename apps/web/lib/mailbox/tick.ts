@@ -56,7 +56,7 @@ export async function processMailboxTick(
   { system, forEachOrg }: MailboxTickContext,
   now: Date = new Date(),
 ): Promise<{ due: number; queued: number }> {
-  const mailboxes = await system.dueMailboxes();
+  const mailboxes = await system.enabledMailboxes();
   const byOrg = new Map<string, string[]>();
   for (const { orgId, id } of mailboxes) {
     byOrg.set(orgId, [...(byOrg.get(orgId) ?? []), id]);
