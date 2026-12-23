@@ -125,18 +125,20 @@ docker compose up -d worker
 The `db-sync` container (the one-shot `pnpm db:migrate` run) applies the migrations first, then runs
 `packages/db/scripts/access.mjs` at every start. It needs PostgreSQL 16 or newer and stops with a
 message on an older server. The script creates the roles `opentab_app` (web and worker, row-level
-security applies) and `opentab_system` (cross-org sweeps, `BYPASSRLS`) when missing, resets their flags
-(`NOSUPERUSER`, `NOCREATEROLE`, `NOCREATEDB`, `NOREPLICATION`, and `BYPASSRLS` only for
+security applies) and `opentab_system` (cross-org sweeps, `BYPASSRLS`) and `opentab_backup` (read-only, for backups, `BYPASSRLS`) when missing, resets their flags
+(`NOSUPERUSER`, `NOCREATEROLE`, `NOCREATEDB`, `NOREPLICATION`, and `BYPASSRLS` for the other two,
 `opentab_system`), grants the rights listed in the script, removes the rights it does not list (from
-the two roles and from PUBLIC), removes memberships they must not have (both are members of nothing,
-for example not of each other or of `pg_read_all_data`) and drops default privileges that name them.
+the roles and from PUBLIC), removes memberships they must not have (they are members of nothing,
+for example not of each other or of `pg_read_all_data`; only `opentab_system` is a member of
+`opentab_backup`, with `SET` only, so nobody else can switch to it) and drops default privileges that name them.
 Logins that are members of `opentab_app` or `opentab_system`, such as the optional worker login, are
 left alone. Never make one login a member of both roles.
 
 Scope: the two schemas `public` and `drizzle` and the database itself, and drift or mistakes there
 (a restored database, a hand-run `GRANT`, a table owned by the wrong role). Another application's
 schema, an extension's schema or objects, and a superuser who hands out rights on purpose are not
-looked at, changed or warned about. `CONNECT` and `TEMPORARY` on the database and `USAGE` on schema
+looked at, changed or warned about, except that `opentab_backup` is given read rights there, and `db-sync`
+warns with the SQL about any table it cannot read (see "Which login backups use" in `docs/backup-restore.md`). `CONNECT` and `TEMPORARY` on the database and `USAGE` on schema
 `public` may come from PUBLIC; `CREATE` may not.
 
 `db-sync` removes PUBLIC rights in these two schemas (for example `SELECT` on a table) and logs one
@@ -154,6 +156,7 @@ then `docker compose run --rm db-sync` runs again. A user with `CREATEROLE` can 
 ```sql
 CREATE ROLE opentab_system NOLOGIN NOSUPERUSER BYPASSRLS;
 CREATE ROLE opentab_app NOLOGIN NOSUPERUSER NOBYPASSRLS;
+CREATE ROLE opentab_backup NOLOGIN NOSUPERUSER BYPASSRLS;
 ```
 
 ### When db-sync exits 1

@@ -12,11 +12,28 @@ fails, the upload is aborted and no object is stored, so a bucket never holds a
 cut-off file that looks like a backup.
 
 Files written before this fix can still be cut off. Check one by reading it
-through the restore tool: `age -d -i identity.txt db/<file>.dump.age | pg_restore -f /dev/null`.
+through the restore tool: `set -o pipefail; age -d -i identity.txt db/<file>.dump.age | pg_restore -f /dev/null`.
+Any error printed means the file is bad.
 Listing with `pg_restore -l` is not enough, because the table of contents sits
 at the start of the dump. Also add a lifecycle rule on the bucket that deletes
 incomplete multipart uploads after one day, so an upload that was cut by a crash
 leaves no hidden parts.
+
+## Which login backups use
+
+- A standard Docker Compose install needs no new setting. The worker uses its system login (`SYSTEM_DATABASE_URL`, or `DATABASE_URL` when that is empty) and `pg_dump` switches to the role `opentab_backup` with `--role`. The role reads every table and sequence and writes nothing. `db-sync` creates it and repairs its rights at every start.
+- `BACKUP_DATABASE_URL`, when set, is used as it is, with no role switch. Use it on an external database where the role cannot be created (set it to the owner login, which can read its own tables), and on the separate combined runner, which then needs no `DATABASE_URL`.
+- On the combined runner, a superuser gives the role a login. Paste this at the `psql` prompt so it stays out of the shell history:
+
+  ```sql
+  ALTER ROLE opentab_backup LOGIN PASSWORD '<password>';
+  ```
+
+  Use a password without URL-special characters, for example from `openssl rand -hex 32`, and set `BACKUP_DATABASE_URL=postgres://opentab_backup:<password>@<host>:5432/<db>`. `db-sync` never clears that login.
+
+- If the login cannot read a table, or the role lost `BYPASSRLS`, the backup fails and publishes no file. Run `docker compose run --rm db-sync` to repair it. `db-sync` names the tables the role cannot read in its log (`docker compose logs db-sync`).
+- A dump still running after 4 hours is stopped and the job fails with no file. This covers a `pg_dump` that is stuck but alive and a dead S3 connection.
+- A runner that used `DATABASE_URL` with its own read-only login must move that login to `BACKUP_DATABASE_URL`, otherwise its backup fails with a role error.
 
 ## Set up the combined worker
 
@@ -24,8 +41,8 @@ leaves no hidden parts.
    The backup worker needs repository write and delete permissions for
    retention. Use separate credentials for the repository and the source
    uploads. Use a private, authenticated link to the source PostgreSQL and
-   Redis services; do not expose them publicly. Give the backup account
-   read-only access to the OpenTab database.
+   Redis services; do not expose them publicly. The backup login is described in
+   "Which login backups use".
 2. Generate an age identity on a recovery workstation. Save the private
    identity in the operator's recovery vault, off the app server and the
    backup runner. Give the runner only the public recipient

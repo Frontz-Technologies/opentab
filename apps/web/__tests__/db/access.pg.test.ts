@@ -112,6 +112,47 @@ describe.skipIf(!enabled)("access.mjs on PostgreSQL", () => {
     );
   });
 
+  it("lets opentab_system, and nobody else, switch to opentab_backup, which only reads", async () => {
+    const app = login(APP_LOGIN);
+    for (const q of [
+      "set role opentab_backup",
+      "select set_config('role', 'opentab_backup', false)",
+    ]) {
+      expect(await code(app.unsafe(q)), q).toBe("42501");
+    }
+    const sys = login(SYS_LOGIN);
+    expect(await code(sys.unsafe("select 1 from contact limit 1"))).toBe(
+      "42501",
+    );
+    await sys.unsafe("set role opentab_backup");
+    await sys.unsafe("set row_security = off");
+    await sys.unsafe("select 1 from contact limit 1");
+    await sys.unsafe(
+      "select last_value from drizzle.__drizzle_migrations_id_seq",
+    );
+    for (const q of [
+      "delete from contact",
+      "create table backup_made_this (id int)",
+      "select 1 from pg_authid limit 1",
+    ]) {
+      expect(await code(sys.unsafe(q)), q).toBe("42501");
+    }
+  });
+
+  it("makes a dump fail, not look empty, without BYPASSRLS, and db-sync repairs it", async () => {
+    await owner.unsafe("alter role opentab_backup nobypassrls");
+    const sys = login(SYS_LOGIN);
+    await sys.unsafe("set role opentab_backup");
+    await sys.unsafe("set row_security = off");
+    expect(await code(sys.unsafe("select 1 from contact limit 1"))).toBe(
+      "42501",
+    );
+    await sync();
+    const [{ ok }] =
+      await owner`select rolbypassrls as ok from pg_roles where rolname = 'opentab_backup'`;
+    expect(ok).toBe(true);
+  });
+
   it("is a no-op the second time", async () => {
     await sync();
     await sync();
