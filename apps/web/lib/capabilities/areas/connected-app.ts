@@ -1,7 +1,10 @@
 import { z } from "zod";
-import { isMcpEnabled, revokeConnection } from "@/lib/mcp";
 import { defineCapability } from "../core/define";
 import { defineEntity } from "../core/entities";
+
+// `@/lib/mcp` serves the registry's queries, so it imports capabilities: load it
+// on use, or the two modules would import each other at start-up.
+const mcp = () => import("@/lib/mcp");
 
 const connectedAppEntity = defineEntity({
   name: "connected_app",
@@ -28,10 +31,10 @@ const disconnectApp = defineCapability({
   // user whose role changed since they connected must still cut the app off.
   permission: "self.manage",
   surfaces: ["web"],
-  isAvailable: () => isMcpEnabled(),
+  isAvailable: async () => (await mcp()).isMcpEnabled(),
   revalidate: () => ["/settings/integrations/connected-apps"],
   handler: async (ctx, { id }) => {
-    await revokeConnection(ctx.db, ctx.principal.userId, id);
+    await (await mcp()).revokeConnection(ctx.db, ctx.principal.userId, id);
     return { id };
   },
 });
