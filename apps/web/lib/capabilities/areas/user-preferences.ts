@@ -77,7 +77,7 @@ const getUserPreferences = defineCapability({
   output: prefsOutput.nullable(),
   risk: "R0",
   permission: "self.manage",
-  surfaces: ["web", "agent"],
+  surfaces: ["web"],
   handler: async (ctx) => {
     const [row] = await ctx.db
       .select()
