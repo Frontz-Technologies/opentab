@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres from "postgres";
+import { applyAccess } from "./access.mjs";
 
 const migrationsFolder = fileURLToPath(
   new URL("../migrations", import.meta.url),
@@ -21,6 +22,12 @@ export async function runMigrations(
   const client = postgres(url, { max: 1 });
   try {
     await run(drizzle(client), { migrationsFolder: folder });
+    // After the migrations commit; a failure here stops the deploy, and a rerun repairs it.
+    await client.begin((tx) =>
+      applyAccess((text) => tx.unsafe(text), {
+        warn: (m) => stderr.write(`db:migrate warning: ${m}\n`),
+      }),
+    );
     return 0;
   } catch (err) {
     const e =

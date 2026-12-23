@@ -120,6 +120,38 @@ in `.env` (use a password without URL-special characters, such as
 docker compose up -d worker
 ```
 
+## Database roles
+
+The `db-sync` container (the one-shot `pnpm db:migrate` run) applies the migrations first, then runs
+`packages/db/scripts/access.mjs` at every start. That script creates the roles `opentab_app` (web and
+worker, row-level security applies) and `opentab_system` (cross-org sweeps, `BYPASSRLS`) when missing,
+resets their flags (`NOSUPERUSER`, and `BYPASSRLS` only for `opentab_system`), sets their table, column,
+sequence and function rights, removes memberships they must not have (both are members of nothing, for
+example not of each other or of `pg_read_all_data`) and drops default privileges that name them.
+Logins that are members of `opentab_app` or `opentab_system`, such as the optional worker login, are
+left alone. Never make one login a member of both roles.
+
+New tables get their rights at the next `db-sync`, so migrations contain no `GRANT`.
+
+### Managed database whose owner is not a superuser
+
+`db-sync` still starts and prints warnings that contain the exact SQL. A superuser runs that SQL once,
+then `docker compose run --rm db-sync` runs again. A user with `CREATEROLE` can create `opentab_app`;
+`opentab_system` needs `BYPASSRLS`, so a superuser creates it:
+
+```sql
+CREATE ROLE opentab_system NOLOGIN NOSUPERUSER BYPASSRLS;
+CREATE ROLE opentab_app NOLOGIN NOSUPERUSER NOBYPASSRLS;
+```
+
+A table owned by another role is listed in a warning with `ALTER TABLE ... OWNER TO <user that runs
+db-sync>`, for a superuser to run.
+
+### When db-sync exits 1
+
+It exits 1 when a wrong membership cannot be removed. The message gives the `REVOKE` statement. A
+superuser runs it, then `db-sync` runs again.
+
 ## HTTPS access
 
 For access from another device, run an HTTPS reverse proxy directly on the same
