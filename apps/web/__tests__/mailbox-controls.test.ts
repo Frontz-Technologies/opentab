@@ -69,7 +69,7 @@ import {
 } from "@/app/(app)/settings/integrations/mailbox/control-actions";
 import { capabilityReason } from "@/components/forms/capability-error";
 import type { CapabilityResult } from "@/lib/capabilities";
-import { saveMailboxAccount } from "@/lib/mailbox";
+import { saveMailbox } from "./helpers/mailbox-save";
 import {
   ignoreStagedSource,
   listNotInvoiceSources,
@@ -113,7 +113,7 @@ describe("mailbox controls", () => {
       .insert(organisations)
       .values({ name: `Org ${n}`, slug: `mbx-ctl-${n}` })
       .returning();
-    await saveMailboxAccount(org.id, form);
+    await saveMailbox(dbHolder.current, org.id, form);
     return org.id;
   }
 
@@ -238,7 +238,7 @@ describe("mailbox controls", () => {
     asRole("owner", org.id);
     expect(await out(rereadMailboxFolder())).toBe("not_configured");
     expect(await out(rereadMailboxFolder())).toBe("not_configured");
-    await saveMailboxAccount(org.id, form);
+    await saveMailbox(dbHolder.current, org.id, form);
     expect(await out(rereadMailboxFolder())).toBe("ok");
     expect(await out(rereadMailboxFolder())).toBe("too_soon");
   });

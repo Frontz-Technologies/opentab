@@ -96,8 +96,8 @@ import {
   processMailboxPoll,
   processMailboxTick,
   removeExpiredNotInvoiceFiles,
-  saveMailboxAccount,
 } from "@/lib/mailbox";
+import { saveMailbox } from "./helpers/mailbox-save";
 import {
   completeSourceRecord,
   ignoreStagedSource,
@@ -151,7 +151,7 @@ describe("mailbox sweep", () => {
       .values({ name: `Org ${n}`, slug: `sweep-org-${n}` })
       .returning();
     orgId = org.id;
-    const saved = await saveMailboxAccount(orgId, base);
+    const saved = await saveMailbox(dbHolder.current, orgId, base);
     if (saved.kind !== "ok") throw new Error("setup failed");
   });
 
