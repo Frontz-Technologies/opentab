@@ -14,3 +14,8 @@ services:
     depends_on:
       objects:
         condition: service_started
+  db-sync:
+    command:
+      - sh
+      - -c
+      - pnpm db:migrate && psql "$$DATABASE_URL" -c 'ALTER ROLE opentab_system NOBYPASSRLS'
