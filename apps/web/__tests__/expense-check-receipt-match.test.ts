@@ -90,7 +90,6 @@ const form = {
   ] as ReceiptForm["receiptFields"],
   items: [
     {
-      sortOrder: 0,
       name: "Item",
       quantity: "1",
       unitPrice: "100.00",
