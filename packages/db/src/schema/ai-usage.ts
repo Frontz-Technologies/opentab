@@ -15,7 +15,9 @@ import { orgIsolation } from "./tenancy";
 /**
  * One row per model call, written after it finishes. Never updated. Holds
  * counts and ids only: no prompt, no answer, no key. `cost_micros` is millionths
- * of a US dollar and is null when the model has no configured price.
+ * of a US dollar and is null when the model has no configured price. Rows with
+ * status `aborted` or `error` that follow a started stream carry an ESTIMATE
+ * (UTF-8 bytes / 3, rounded up), because the provider reports no usage then.
  */
 export const aiUsage = pgTable(
   "ai_usage",

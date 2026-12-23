@@ -3,6 +3,7 @@ import type { Db } from "@opentab/db";
 import { createLogger } from "@/lib/logging";
 import { computeCostMicros, getBudgetMicros, getModelPrices } from "./config";
 import { AiBudgetExceededError, AiConfigError } from "./errors";
+import { partBytes, promptBytes, tokensFromBytes } from "./estimate";
 import { deploymentSpendMicros, insertUsage } from "./store";
 
 const log = createLogger("ai-usage");
@@ -99,7 +100,7 @@ export function meteredModel(
         throw error;
       }
     },
-    async wrapStream({ doStream }) {
+    async wrapStream({ doStream, params }) {
       await assertWithinBudget();
       let started: Awaited<ReturnType<typeof doStream>>;
       try {
@@ -110,10 +111,22 @@ export function meteredModel(
       }
       let done = false;
       let failed = false;
+      let outputBytes = 0;
+      // Without a usage report the provider still charged: store an estimate.
+      const estimate = (): Usage => ({
+        inputTokens: {
+          total: tokensFromBytes(promptBytes(params)),
+          cacheRead: undefined,
+        },
+        outputTokens: {
+          total: tokensFromBytes(outputBytes),
+          reasoning: undefined,
+        },
+      });
       const finish = async (status: Status, usage?: Usage) => {
         if (done) return;
         done = true;
-        await record(status, usage);
+        await record(status, usage ?? estimate());
       };
       const reader = started.stream.getReader();
       const stream = new ReadableStream<
@@ -131,6 +144,7 @@ export function meteredModel(
               controller.close();
               return;
             }
+            outputBytes += partBytes(value);
             if (value.type === "error") failed = true;
             if (value.type === "finish") {
               await finish(failed ? "error" : "ok", value.usage);

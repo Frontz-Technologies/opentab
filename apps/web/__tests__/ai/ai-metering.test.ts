@@ -321,6 +321,100 @@ describe("meteredModel", () => {
     ctrl.abort();
     await vi.waitFor(async () => expect(await rows(ORG_A)).toHaveLength(1));
     const [row] = await rows(ORG_A);
-    expect(row).toMatchObject({ status: "aborted", input_tokens: 0 });
+    expect(row).toMatchObject({ status: "aborted", input_tokens: 1 });
+  });
+
+  describe("a stream that ends without a usage report", () => {
+    /** Streams the given text, then waits until the call is aborted. */
+    function stoppedAfter(text: string, startFails = false) {
+      let pulling = false;
+      const model = new MockLanguageModelV4({
+        provider: "test",
+        modelId: "m1",
+        doStream: async ({ abortSignal }) => {
+          if (startFails) throw new Error("refused");
+          return {
+            stream: new ReadableStream({
+              start(c) {
+                c.enqueue({ type: "text-start", id: "1" });
+                c.enqueue({ type: "text-delta", id: "1", delta: text });
+              },
+              pull() {
+                pulling = true;
+                return new Promise((_, reject) =>
+                  abortSignal?.addEventListener("abort", () =>
+                    reject(
+                      Object.assign(new Error("aborted"), {
+                        name: "AbortError",
+                      }),
+                    ),
+                  ),
+                );
+              },
+            }),
+          };
+        },
+      });
+      return { model, started: () => pulling };
+    }
+
+    async function stop(text: string, system = "Be brief.") {
+      const { model, started } = stoppedAfter(text);
+      const ctrl = new AbortController();
+      const result = streamText({
+        model: meteredModel(model, meta(), { base: db }),
+        system,
+        prompt: "Hello",
+        abortSignal: ctrl.signal,
+        onError: () => undefined,
+      });
+      void (async () => {
+        for await (const part of result.fullStream) void part;
+      })().catch(() => undefined);
+      await vi.waitFor(() => expect(started()).toBe(true));
+      ctrl.abort();
+      await vi.waitFor(async () => expect(await rows(ORG_A)).toHaveLength(1));
+      return (await rows(ORG_A))[0];
+    }
+
+    it("stores an estimate of the prompt and the text streamed so far", async () => {
+      // 10 bytes of text: ceil(10 / 3) = 4 output tokens.
+      const row = await stop("hello you!");
+      expect(row).toMatchObject({ status: "aborted", output_tokens: 4 });
+      expect(Number(row.input_tokens)).toBeGreaterThan(0);
+      expect(Number(row.cost_micros)).toBeGreaterThan(0);
+    });
+
+    it("counts Greek text by its UTF-8 bytes", async () => {
+      // 7 Greek letters are 14 bytes: ceil(14 / 3) = 5, where counting letters gives 3.
+      const row = await stop("Γειασου");
+      expect(row.output_tokens).toBe(5);
+    });
+
+    it("counts towards the budget", async () => {
+      process.env.AI_MONTHLY_BUDGET_USD = "0.00001";
+      await stop("hello you!");
+      const model = meteredModel(mockModel(), meta(), { base: db });
+      await expect(generateText({ model, prompt: "x" })).rejects.toBeInstanceOf(
+        AiBudgetExceededError,
+      );
+    });
+
+    it("stays 0 when the call fails before the stream starts", async () => {
+      const { model } = stoppedAfter("", true);
+      await expect(
+        streamText({
+          model: meteredModel(model, meta(), { base: db }),
+          prompt: "Hello",
+          onError: () => undefined,
+        }).text,
+      ).rejects.toThrow();
+      const [row] = await rows(ORG_A);
+      expect(row).toMatchObject({
+        status: "error",
+        input_tokens: 0,
+        output_tokens: 0,
+      });
+    });
   });
 });
