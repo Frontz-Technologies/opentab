@@ -6,6 +6,7 @@ import {
   vatTable,
   incomeTaxTable,
   advanceTable,
+  socialSecurityTable,
 } from "../src/tax-tables";
 import { calculateGreekTax, missingGreekTaxTable } from "../src/tax-calculator";
 
@@ -83,6 +84,17 @@ describe("tax tables source", () => {
   it("the freelancer advance rate drops from 55% to 50% in 2027", () => {
     expect(taxTableFor(advanceTable, 2026).values.freelancerRate).toBe(0.55);
     expect(taxTableFor(advanceTable, 2027).values.freelancerRate).toBe(0.5);
+  });
+
+  it("social security has a 2025-only entry from circular 2/2025", () => {
+    const e2025 = taxTableFor(socialSecurityTable, 2025);
+    const e2026 = taxTableFor(socialSecurityTable, 2026);
+    expect([e2025.fromYear, e2025.toYear]).toEqual([2025, 2025]);
+    expect([e2026.fromYear, e2026.toYear]).toEqual([2026, null]);
+    expect(e2025.source.url).toContain("2-2025");
+    expect(e2025.reviewedOn).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(e2026.source.title).not.toContain("2025 uses the same amounts");
+    expect(e2025.values.unemploymentLevyMonthly).toBe(10);
   });
 
   it("VAT rates for 2026", () => {
