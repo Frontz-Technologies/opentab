@@ -5,7 +5,7 @@ import { ConnectedAppsList } from "@/components/settings/connected-apps-list";
 import { db } from "@/lib/db";
 import { getSession } from "@/lib/session";
 import { isMcpEnabled, listConnections } from "@/lib/mcp";
-import { getToolContext } from "@/lib/tool-catalogue";
+import { contextForWeb } from "@/lib/capabilities";
 import { disconnectApp } from "./actions";
 
 export default async function ConnectedAppsPage() {
@@ -17,7 +17,7 @@ export default async function ConnectedAppsPage() {
   const tInt = await getTranslations("settingsIntegrations");
   const locale = await getLocale();
   const connections = await listConnections(db, session.user.id);
-  const ctx = await getToolContext(session);
+  const ctx = await contextForWeb();
   const date = new Intl.DateTimeFormat(locale, {
     dateStyle: "medium",
     timeZone: ctx.org.timeZone,

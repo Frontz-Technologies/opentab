@@ -117,6 +117,11 @@ function reducer(state: State, action: Action): State {
   }
 }
 
+const AI_ERROR_KEY = {
+  ai_budget_exceeded: "aiBudgetExceeded",
+  ai_config: "aiConfig",
+} as const;
+
 export function ImportWizard({ entityKey, entityLabel, fields }: WizardProps) {
   const t = useTranslations("import");
   const tCommon = useTranslations("common");
@@ -192,6 +197,10 @@ export function ImportWizard({ entityKey, entityLabel, fields }: WizardProps) {
           samplesByHeader,
         })
           .then((suggestions) => {
+            if ("error" in suggestions) {
+              toast.error(t(AI_ERROR_KEY[suggestions.error]));
+              return;
+            }
             dispatch({ type: "AI_SUGGESTIONS", suggestions });
           })
           .catch(() => {

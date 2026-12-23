@@ -114,6 +114,7 @@ describe("testAiConnection", () => {
       "decrypted-db-key",
       "m-extract",
       "https://llm.example.com/v1",
+      expect.objectContaining({ feature: "connection_test" }),
     );
   });
 
@@ -246,6 +247,11 @@ describe("classifyAiConnectionError", () => {
       }),
       "auth_failed",
     ],
+    [
+      Object.assign(new Error("x"), { name: "AiBudgetExceededError" }),
+      "budget_exceeded",
+    ],
+    [Object.assign(new Error("x"), { name: "AiConfigError" }), "ai_config"],
     [new Error("something odd"), "failed"],
     ["not an error", "failed"],
   ])("maps %# to %s", (error, code) => {

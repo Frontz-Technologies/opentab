@@ -7,10 +7,26 @@ vi.mock("@/lib/db", () => ({
   db: { select: () => ({ from: () => ({ where: () => ({ limit }) }) }) },
 }));
 
-import { contextForWeb } from "@/lib/capabilities";
+const memo = vi.hoisted(() => ({ store: new Map<string, unknown>() }));
+vi.mock("react", async (importActual) => {
+  const actual = await importActual<typeof import("react")>();
+  return {
+    ...actual,
+    cache:
+      <A extends unknown[], R>(fn: (...args: A) => R) =>
+      (...args: A): R => {
+        const key = JSON.stringify(args);
+        if (!memo.store.has(key)) memo.store.set(key, fn(...args));
+        return memo.store.get(key) as R;
+      },
+  };
+});
+
+import { contextForAgent, contextForWeb } from "@/lib/capabilities";
 
 describe("contextForWeb", () => {
   beforeEach(() => {
+    memo.store.clear();
     getSession.mockReset();
     limit.mockReset();
     getSession.mockResolvedValue({
@@ -31,5 +47,13 @@ describe("contextForWeb", () => {
       timeZone: "Europe/Athens",
       locale: "el",
     });
+  });
+
+  it("reads the session once for a request", async () => {
+    await contextForWeb();
+    await contextForWeb();
+    await contextForAgent({ threadId: null });
+    expect(getSession).toHaveBeenCalledTimes(1);
+    expect(limit).toHaveBeenCalledTimes(1);
   });
 });
