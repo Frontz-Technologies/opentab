@@ -275,7 +275,10 @@ describe("get_accountant_checklist", () => {
   it("works for every role, like the page", async () => {
     for (const role of ["owner", "admin", "member", "accountant"] as const) {
       const out = await run(
-        { ...ctxFor(db, ORG_A), role },
+        {
+          ...ctxFor(db, ORG_A),
+          principal: { ...ctxFor(db, ORG_A).principal, role },
+        },
         { month: "2026-06" },
       );
       expect(out.counts.issued).toBe(2);

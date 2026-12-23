@@ -57,12 +57,12 @@ export async function loadVatCardData(
       current: periodParts(
         current.period.start,
         current.figures.netPayable,
-        ctx.locale,
+        ctx.org.locale,
       ),
       previous: periodParts(
         previous.period.start,
         previous.figures.netPayable,
-        ctx.locale,
+        ctx.org.locale,
       ),
       daysLeft: current.period.daysLeft,
     };

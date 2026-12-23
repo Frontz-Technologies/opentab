@@ -78,8 +78,8 @@ export const getSyncStatus = defineCatalogueTool({
       .from(connectorSyncStates)
       .where(
         and(
-          eq(connectorSyncStates.orgId, ctx.orgId),
-          connectedStates(ctx.orgId, mydataEnabled),
+          eq(connectorSyncStates.orgId, ctx.principal.orgId),
+          connectedStates(ctx.principal.orgId, mydataEnabled),
         ),
       )
       // myDATA first, so a long mailbox list never pushes it out of the cap.
@@ -91,7 +91,7 @@ export const getSyncStatus = defineCatalogueTool({
     const [mailbox] = await db
       .select({ id: mailboxAccounts.id })
       .from(mailboxAccounts)
-      .where(eq(mailboxAccounts.orgId, ctx.orgId))
+      .where(eq(mailboxAccounts.orgId, ctx.principal.orgId))
       .limit(1);
 
     const connectors: SyncConnector[] = [];

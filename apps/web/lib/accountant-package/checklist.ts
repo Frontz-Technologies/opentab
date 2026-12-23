@@ -1,6 +1,7 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { expenses, inboundDocuments, invoices } from "@opentab/db/schema";
-import { db } from "@/lib/db";
+import type { Db } from "@opentab/db";
+import { db as sharedDb } from "@/lib/db";
 import { listExceptions, sourceDateSql } from "@/lib/documents";
 import type { ExceptionRow } from "@/lib/documents";
 import {
@@ -49,6 +50,7 @@ export type MonthChecklist = {
  * whose document (expense, invoice or source record) falls in the month.
  */
 async function flagsInMonth(
+  db: Db,
   orgId: string,
   rows: ExceptionRow[],
   from: string,
@@ -111,11 +113,12 @@ async function flagsInMonth(
 export async function getMonthChecklist(
   orgId: string,
   period: string,
+  db: Db = sharedDb,
 ): Promise<MonthChecklist> {
   const { from, to } = monthRange(period);
   const [entries, exceptions] = await Promise.all([
-    collectPackageDocuments(orgId, period),
-    listExceptions(orgId, { period: { from, to } }),
+    collectPackageDocuments(orgId, period, db),
+    listExceptions(orgId, { period: { from, to } }, db),
   ]);
 
   const others = exceptions.filter((e) => !MISSING_FILE_KINDS.has(e.kind));
@@ -160,6 +163,7 @@ export async function getMonthChecklist(
     exceptions: [
       ...others.filter((e) => e.kind !== "open_flag"),
       ...(await flagsInMonth(
+        db,
         orgId,
         // A flag on a record listed under "to check" would show it twice.
         others.filter(

@@ -9,7 +9,8 @@ import {
   INBOUND_DOCUMENT_SOURCE,
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
-import { db } from "@/lib/db";
+import type { Db } from "@opentab/db";
+import { db as sharedDb } from "@/lib/db";
 import { deriveBadges } from "./badges";
 import { isSourceRecordExpense } from "./expense-source";
 import {
@@ -31,6 +32,7 @@ async function linkedSources(
   orgId: string,
   expenseIds: string[],
   invoiceIds: string[],
+  db: Db,
 ): Promise<Map<string, Set<string>>> {
   const links = [
     ...(expenseIds.length
@@ -88,7 +90,11 @@ function branchFilters(orgId: string, filters: DocumentFilters): BranchFilters {
  * Keys of every document passing the filters: one UNION of the three tables, so
  * a page and the total count read the same rows. Each branch checks orgId.
  */
-function documentKeys(orgId: string, filters: BranchFilters) {
+function documentKeys(
+  orgId: string,
+  filters: BranchFilters,
+  db: Db = sharedDb,
+) {
   return unionAll(
     db
       .select({
@@ -132,8 +138,9 @@ export async function pageKeys(
   limit: number,
   offset: number,
   filters: BranchFilters = {},
+  db: Db = sharedDb,
 ): Promise<DocumentKey[]> {
-  const rows = await documentKeys(orgId, filters)
+  const rows = await documentKeys(orgId, filters, db)
     .orderBy(sql`sort_date desc nulls last`, sql`"type"`, sql`"id"`)
     .limit(limit)
     .offset(offset);
@@ -145,7 +152,7 @@ export async function countDocuments(
   orgId: string,
   filters: DocumentFilters = {},
 ): Promise<number> {
-  const [row] = await db
+  const [row] = await sharedDb
     .select({ total: sql<number>`count(*)::int` })
     .from(
       documentKeys(orgId, branchFilters(orgId, filters)).as("document_keys"),
@@ -157,6 +164,7 @@ export async function countDocuments(
 async function withManualAttachment(
   expenseIds: string[],
   invoiceIds: string[],
+  db: Db,
 ): Promise<Set<string>> {
   const [fromExpenses, fromInvoices] = await Promise.all([
     expenseIds.length
@@ -219,6 +227,7 @@ export async function listDocuments(
 export async function documentsForKeys(
   orgId: string,
   keys: DocumentKey[],
+  db: Db = sharedDb,
 ): Promise<DocumentRow[]> {
   const idsOf = (type: DocumentKey["type"]) =>
     keys.filter((k) => k.type === type).map((k) => k.id);
@@ -257,8 +266,8 @@ export async function documentsForKeys(
   ]);
 
   const [sourcesFor, uploaded] = await Promise.all([
-    linkedSources(orgId, expenseIds, invoiceIds),
-    withManualAttachment(expenseIds, invoiceIds),
+    linkedSources(orgId, expenseIds, invoiceIds, db),
+    withManualAttachment(expenseIds, invoiceIds, db),
   ]);
   const foundIn = (id: string, fromApp: boolean) => [
     ...(fromApp ? [OPENTAB] : []),
