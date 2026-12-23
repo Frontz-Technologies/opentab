@@ -88,6 +88,96 @@ function rowOf(line: BasisLine): Row | null {
   };
 }
 
+/** What the lines add up to, with the tolerances the rounding of prices allows. */
+interface Measure {
+  gross: bigint;
+  /** gross plus VAT: from the rates, else the printed VAT; null when neither */
+  exclusiveTotal: bigint | null;
+  /** VAT contained in the prices, and VAT added on top; null without every rate */
+  vatInside: bigint | null;
+  vatOnTop: bigint | null;
+  tolInclusive: bigint;
+  tolExclusive: bigint;
+  tolVat: bigint;
+}
+
+function measure(rows: readonly Row[], printedVat: bigint | null): Measure {
+  const sum = (pick: (r: Row) => bigint) =>
+    rows.reduce((acc, r) => acc + pick(r), ZERO);
+  const gross = sum((r) => r.amount);
+  const rated = rows.every((r) => r.rate !== null);
+  const rateWeights = rated ? sum((r) => r.weight * (r.rate ?? ZERO)) : ZERO;
+  const vatOnTop = rated ? sum((r) => r.vatOnTop ?? ZERO) : null;
+  const added = vatOnTop ?? printedVat;
+  // 0.02 + 0.005 per unit of quantity, as W units per cent
+  const tolInclusive = BigInt(2) * W + QUANTITY_UNIT * sum((r) => r.weight);
+  return {
+    gross,
+    exclusiveTotal: added === null ? null : gross + added,
+    vatInside: rated ? sum((r) => r.vatInside ?? ZERO) : null,
+    vatOnTop,
+    tolInclusive,
+    tolExclusive: tolInclusive + rateWeights,
+    tolVat: BigInt(2) * W + (W / BigInt(2)) * BigInt(rows.length) + rateWeights,
+  };
+}
+
+const fits = (a: bigint, b: bigint, tol: bigint) => abs(a - b) * W <= tol;
+
+/** Exactly one of two readings fits: that one, else no hint. */
+function hintOf(inclusiveFits: boolean, exclusiveFits: boolean): PriceBasis {
+  if (inclusiveFits === exclusiveFits) return "unclear";
+  return inclusiveFits ? "inclusive" : "exclusive";
+}
+
+/** The printed VAT says whether the prices contain it or not. */
+function vatHintOf(m: Measure, vat: bigint | null): PriceBasis {
+  if (m.vatInside === null || m.vatOnTop === null || vat === null) {
+    return "unclear";
+  }
+  return hintOf(
+    fits(m.vatInside, vat, m.tolVat),
+    fits(m.vatOnTop, vat, m.tolVat),
+  );
+}
+
+/** The printed net and VAT say it: the prices are the net, or net plus VAT. */
+function netHintOf(m: Measure, net: bigint | null, vat: bigint | null) {
+  if (net === null || vat === null) return "unclear";
+  return hintOf(
+    fits(m.gross, net + vat, m.tolInclusive),
+    fits(m.gross, net, m.tolInclusive),
+  );
+}
+
+/** The basis whose total the printed total matches, under the VAT hint. */
+function pickByTotal(
+  m: Measure,
+  total: bigint,
+  vatHint: PriceBasis,
+): PriceBasis {
+  const { gross, exclusiveTotal } = m;
+  let inclusive = fits(gross, total, m.tolInclusive);
+  let exclusive =
+    exclusiveTotal !== null && fits(exclusiveTotal, total, m.tolExclusive);
+  // Without VAT to add, a wide tolerance may only confirm an exact total.
+  if (
+    exclusiveTotal === null &&
+    gross !== total &&
+    m.tolInclusive * BigInt(100) > abs(total) * W
+  ) {
+    inclusive = false;
+  }
+  if (vatHint === "inclusive") exclusive = false;
+  if (vatHint === "exclusive") inclusive = false;
+  if (inclusive && exclusive) {
+    if (gross === exclusiveTotal || gross === total) return "inclusive";
+    return exclusiveTotal === total ? "exclusive" : "unclear";
+  }
+  if (inclusive) return "inclusive";
+  return exclusive ? "exclusive" : "unclear";
+}
+
 /**
  * Whether the prices on a read document already contain VAT. The caller turns
  * "Prices include VAT" on for `inclusive`, off for `exclusive` and leaves it
@@ -108,76 +198,16 @@ export function decidePriceBasis(input: PriceBasisInput): PriceBasis {
     if (!row) return "unclear";
     rows.push(row);
   }
-  const sum = (pick: (r: Row) => bigint) =>
-    rows.reduce((acc, r) => acc + pick(r), ZERO);
+  const m = measure(rows, vat);
+  if (m.gross === ZERO) return "unclear";
 
-  const gross = sum((r) => r.amount);
-  if (gross === ZERO) return "unclear";
-
-  const rated = rows.every((r) => r.rate !== null);
-  const weights = sum((r) => r.weight);
-  const rateWeights = rated ? sum((r) => r.weight * (r.rate ?? ZERO)) : ZERO;
-  const addedVat = rated ? sum((r) => r.vatOnTop ?? ZERO) : null;
-  const addedPrinted = addedVat ?? vat;
-  const exclusiveTotal = addedPrinted === null ? null : gross + addedPrinted;
-
-  // 0.02 + 0.005 per unit of weight, as W units per cent
-  const tolInclusive = BigInt(2) * W + QUANTITY_UNIT * weights;
-  const tolExclusive = rated ? tolInclusive + rateWeights : tolInclusive;
-  const tolVat =
-    BigInt(2) * W + (W / BigInt(2)) * BigInt(rows.length) + rateWeights;
-
-  const fits = (a: bigint, b: bigint, tol: bigint) => abs(a - b) * W <= tol;
-
-  let vatHint: PriceBasis = "unclear";
-  if (rated && vat !== null) {
-    const inside = fits(
-      sum((r) => r.vatInside ?? ZERO),
-      vat,
-      tolVat,
-    );
-    const onTop = fits(addedVat ?? ZERO, vat, tolVat);
-    if (inside !== onTop) vatHint = inside ? "inclusive" : "exclusive";
-  }
-  let netHint: PriceBasis = "unclear";
-  if (net !== null && vat !== null) {
-    const isNet = fits(gross, net, tolInclusive);
-    const isGross = fits(gross, net + vat, tolInclusive);
-    if (isNet !== isGross) netHint = isGross ? "inclusive" : "exclusive";
-  }
-
-  let pick: PriceBasis = "unclear";
-  if (total !== null) {
-    let inclusive = fits(gross, total, tolInclusive);
-    let exclusive =
-      exclusiveTotal !== null && fits(exclusiveTotal, total, tolExclusive);
-    // Without rates, a wide tolerance may only confirm a total that matches.
-    if (
-      exclusiveTotal === null &&
-      inclusive &&
-      gross !== total &&
-      tolInclusive > (abs(total) * W) / BigInt(100)
-    ) {
-      inclusive = false;
-    }
-    if (vatHint === "inclusive") exclusive = false;
-    if (vatHint === "exclusive") inclusive = false;
-    if (inclusive && exclusive) {
-      if (gross === exclusiveTotal || gross === total) pick = "inclusive";
-      else if (exclusiveTotal === total) pick = "exclusive";
-    } else if (inclusive) {
-      pick = "inclusive";
-    } else if (exclusive) {
-      pick = "exclusive";
-    }
-  }
-
+  const vatHint = vatHintOf(m, vat);
+  const netHint = netHintOf(m, net, vat);
+  const pick = total === null ? "unclear" : pickByTotal(m, total, vatHint);
   if (pick !== "unclear") {
-    return vatHint === "unclear" && netHint !== "unclear" && netHint !== pick
-      ? "unclear"
-      : pick;
+    const netContradicts = netHint !== "unclear" && netHint !== pick;
+    return vatHint === "unclear" && netContradicts ? "unclear" : pick;
   }
-  return netHint !== "unclear" && (vatHint === "unclear" || vatHint === netHint)
-    ? netHint
-    : "unclear";
+  const vatAllows = vatHint === "unclear" || vatHint === netHint;
+  return vatAllows ? netHint : "unclear";
 }
