@@ -976,6 +976,7 @@
     "taxReverseCharge": "Reverse charge",
     "vatRate": "VAT rate override",
     "vatRateHelp": "Leave empty to use the country default for this tax category",
+    "vatRateNone": "No rate",
     "active": "Active",
     "inactive": "Inactive",
     "showInactive": "Show inactive",

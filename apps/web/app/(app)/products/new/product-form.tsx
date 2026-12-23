@@ -24,6 +24,9 @@ import {
 } from "@/components/forms/form-field";
 import { createProduct, updateProduct } from "../actions";
 
+/** A select item cannot be empty, so "no rate" is this value in the list and "" in the form. */
+const NO_RATE = "none";
+
 interface ProductFormProps {
   product?: Product;
   vatRates: VatRate[];
@@ -43,7 +46,10 @@ export function ProductForm({ product, vatRates }: ProductFormProps) {
   const [taxCategory, setTaxCategory] = useState<string>(
     product?.taxCategory ?? "standard",
   );
-  const [vatRate, setVatRate] = useState<string>(product?.vatRate ?? "");
+  const [vatRate, setVatRate] = useState<string>(
+    // The database returns "24.00", the options are keyed "24".
+    product?.vatRate == null ? "" : String(Number(product.vatRate)),
+  );
   const [active, setActive] = useState<boolean>(product?.active ?? true);
 
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -183,13 +189,14 @@ export function ProductForm({ product, vatRates }: ProductFormProps) {
             </Field>
             <Field label={t("vatRate")} hint={t("vatRateHelp")}>
               <Select
-                value={vatRate || undefined}
-                onValueChange={(v) => setVatRate(v)}
+                value={vatRate}
+                onValueChange={(v) => setVatRate(v === NO_RATE ? "" : v)}
               >
                 <SelectTrigger className="w-full">
                   <SelectValue placeholder="---" />
                 </SelectTrigger>
                 <SelectContent>
+                  <SelectItem value={NO_RATE}>{t("vatRateNone")}</SelectItem>
                   {vatRates.map((vr) => (
                     <SelectItem key={vr.rate} value={String(vr.rate)}>
                       {vr.label}
