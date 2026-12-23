@@ -84,6 +84,8 @@ services:
     environment:
       NODE_ENV: production
       DATABASE_URL: postgres://${POSTGRES_USER:-opentab}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-opentab}
+      # Optional login of the system role (BYPASSRLS set on that role itself). Empty: DATABASE_URL.
+      SYSTEM_DATABASE_URL: ${SYSTEM_DATABASE_URL:-}
       REDIS_URL: redis://redis:6379
       APP_URL: ${APP_URL:?Set APP_URL to the origin users will open}
       EMAIL_SMTP_HOST: ${EMAIL_SMTP_HOST:-}
