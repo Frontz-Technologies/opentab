@@ -5,6 +5,7 @@ import type { Db } from "@opentab/db";
 import { db as sharedDb } from "@/lib/db";
 import { encryptField, decryptField } from "@/lib/country";
 import { saveMailboxSchema, type SaveMailboxInput } from "@/lib/entities";
+import { lockOrgWork } from "@/lib/tenancy";
 import { assertPublicAddress, UnsafeAddressError } from "@/lib/net-safety";
 import { buildEndpoint, isPrivateMailboxAllowed } from "./endpoint";
 import { clearSyncError, deleteSyncState, readSyncState } from "./sync-state";
@@ -174,6 +175,9 @@ export async function saveMailboxAccount(
     }
   }
 
+  // One save at a time: the read, the "same destination" decision and the
+  // write below happen under this lock, also when there is no account yet.
+  await lockOrgWork(db, "mailbox", orgId);
   const existing = await getAccountRow(orgId, db);
   const fields = {
     preset: data.preset,

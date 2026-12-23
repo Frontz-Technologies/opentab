@@ -17,6 +17,10 @@ vi.mock("ai", async (importOriginal) => {
     }),
   };
 });
+vi.mock("@/lib/net-safety", () => ({
+  assertPublicAddress: vi.fn(async () => ({ address: "93.184.216.34" })),
+  UnsafeAddressError: class UnsafeAddressError extends Error {},
+}));
 vi.mock("@/lib/ai/encryption", () => ({
   encryptApiKey: (key: string) => ({
     encrypted: "cipher",
@@ -26,10 +30,11 @@ vi.mock("@/lib/ai/encryption", () => ({
   decryptApiKey: () => "decrypted-key",
 }));
 
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import type { Db } from "@opentab/db";
 import { aiSettings } from "@opentab/db/schema";
 import { createExecutor, registry } from "@/lib/capabilities";
+import { lockOrgWork } from "@/lib/tenancy";
 import { setSharedDb } from "../helpers/shared-db-mock";
 import { ORG, ctxFor, setupDb } from "../helpers/capability-fixtures";
 
@@ -73,6 +78,37 @@ describe("ai settings capabilities", () => {
       extractionModel: "m-x",
       apiKeyLast4: "4321",
     });
+  });
+
+  it("clears the stored key when the endpoint changes without a new key, and writes only what was sent", async () => {
+    await execute(
+      "update_ai_settings",
+      { apiKey: KEY, baseUrl: null, chatModel: "m-chat" },
+      ctxFor(db),
+    );
+    const r = await execute(
+      "update_ai_settings",
+      { baseUrl: "https://llm.example.com/v1" },
+      ctxFor(db),
+    );
+    expect(r.ok && (r.data as { keyCleared: boolean }).keyCleared).toBe(true);
+    expect(await row()).toMatchObject({
+      apiKeyEncrypted: null,
+      baseUrl: "https://llm.example.com/v1",
+      chatModel: "m-chat",
+    });
+    await execute("update_ai_settings", { apiKey: KEY }, ctxFor(db));
+  });
+
+  it("takes the organisation's lock before it reads the row", async () => {
+    const held = await db.transaction(async (tx) => {
+      await lockOrgWork(tx as unknown as Db, "ai-settings", ORG);
+      const res = (await tx.execute(
+        sql`select count(*)::int as n from pg_locks where locktype = 'advisory'`,
+      )) as { rows: { n: number }[] };
+      return res.rows[0].n;
+    });
+    expect(held).toBeGreaterThan(0);
   });
 
   it("refuses unknown fields and keeps the key off the agent and mcp", async () => {

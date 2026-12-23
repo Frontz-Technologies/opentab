@@ -18,6 +18,7 @@ import {
 } from "@/lib/ai";
 import { checkModelSchema, updateAiSettingsSchema } from "@/lib/entities";
 import { createLogger } from "@/lib/logging";
+import { lockOrgWork } from "@/lib/tenancy";
 import { defineCapability } from "../core/define";
 import { defineEntity } from "../core/entities";
 import { CapabilityError, reasonError } from "../core/errors";
@@ -31,7 +32,6 @@ const aiSettingsEntity = defineEntity({
   singleton: true,
 });
 
-type Row = NonNullable<Awaited<ReturnType<typeof getAiSettingsRow>>>;
 const NO_KEY = { apiKeyEncrypted: null, apiKeyIv: null, apiKeyLast4: null };
 
 const BASE_URL_CODES: Record<AiBaseUrlRejection, string> = {
@@ -41,11 +41,14 @@ const BASE_URL_CODES: Record<AiBaseUrlRejection, string> = {
   private: "baseUrlErrorPrivate",
 };
 
-/** The base URL to store; a rejected one fails with its message code. */
-async function savedBaseUrl(requested: string | null | undefined, row?: Row) {
-  const current = row?.baseUrl ?? null;
-  if (isBaseUrlDeploymentControlled() || requested === undefined)
-    return current;
+/**
+ * The base URL the caller asks for, checked (this looks the host up, so it
+ * runs before any lock): undefined keeps the stored one, null is the default.
+ */
+async function requestedBaseUrl(requested: string | null | undefined) {
+  if (isBaseUrlDeploymentControlled() || requested === undefined) {
+    return undefined;
+  }
   if (!requested) return null;
   const result = await validateAiBaseUrl(requested, {
     allowPrivate: isPrivateBaseUrlAllowed(),
@@ -57,6 +60,34 @@ async function savedBaseUrl(requested: string | null | undefined, row?: Row) {
   }
   // The default endpoint is stored as "no base URL".
   return result.url === AI_PRESETS[0].baseUrl ? null : result.url;
+}
+
+function encryptedKey(apiKey: string | undefined) {
+  if (!apiKey || getEnvAiApiKey()) return null;
+  try {
+    return encryptApiKey(apiKey);
+  } catch {
+    throw reasonError(
+      "unavailable",
+      "No encryption key is set up.",
+      "encryption_key",
+    );
+  }
+}
+
+/** The key columns to write: the new key, none after an endpoint change. */
+function keyColumns(
+  entered: ReturnType<typeof encryptApiKey> | null,
+  cleared: boolean,
+) {
+  if (entered) {
+    return {
+      apiKeyEncrypted: entered.encrypted,
+      apiKeyIv: entered.iv,
+      apiKeyLast4: entered.last4,
+    };
+  }
+  return cleared ? NO_KEY : {};
 }
 
 const updateAiSettings = defineCapability({
@@ -78,58 +109,30 @@ const updateAiSettings = defineCapability({
   revalidate: () => ["/settings/integrations/ai"],
   handler: async (ctx, next) => {
     const orgId = ctx.principal.orgId;
-    const row = (await getAiSettingsRow(orgId, ctx.db)) ?? undefined;
-    // Columns the deployment fixes keep their stored value.
-    const keyFixed = Boolean(getEnvAiApiKey());
-    const pick = <T>(sent: T | undefined, stored: T, fixed: boolean) =>
-      fixed || sent === undefined ? stored : sent;
-
-    let entered: ReturnType<typeof encryptApiKey> | null = null;
-    if (next.apiKey && !keyFixed) {
-      try {
-        entered = encryptApiKey(next.apiKey);
-      } catch {
-        throw reasonError(
-          "unavailable",
-          "No encryption key is set up.",
-          "encryption_key",
-        );
-      }
-    }
-    const baseUrl = await savedBaseUrl(next.baseUrl, row);
+    // The lookup and the encryption need no lock and no row.
+    const url = await requestedBaseUrl(next.baseUrl);
+    const entered = encryptedKey(next.apiKey);
+    // One save at a time per organisation: the row is read, the key decision
+    // made and the write done under this lock, also when there is no row yet.
+    await lockOrgWork(ctx.db, "ai-settings", orgId);
+    const row = await getAiSettingsRow(orgId, ctx.db);
+    const baseUrl = url === undefined ? (row?.baseUrl ?? null) : url;
     // A stored key never goes to a different endpoint: a new one is needed.
     const keyCleared =
-      !keyFixed &&
+      !getEnvAiApiKey() &&
       !entered &&
       Boolean(row?.apiKeyEncrypted) &&
       baseUrl !== (row?.baseUrl ?? null);
-    const key = keyFixed
-      ? {}
-      : entered
-        ? {
-            apiKeyEncrypted: entered.encrypted,
-            apiKeyIv: entered.iv,
-            apiKeyLast4: entered.last4,
-          }
-        : keyCleared
-          ? NO_KEY
-          : {};
+    // Only what was sent is written; the deployment's fixed columns are not.
     const values = {
-      enabled: next.enabled ?? row?.enabled ?? false,
-      chatModel: pick(
-        next.chatModel,
-        row?.chatModel ?? null,
-        Boolean(process.env.AI_MODEL_CHAT),
-      ),
-      extractionModel: pick(
-        next.extractionModel,
-        row?.extractionModel ?? null,
-        Boolean(process.env.AI_MODEL_EXTRACTION),
-      ),
-      receiptExtractionEnabled:
-        next.receiptExtractionEnabled ?? row?.receiptExtractionEnabled ?? true,
-      baseUrl,
-      ...key,
+      enabled: next.enabled,
+      receiptExtractionEnabled: next.receiptExtractionEnabled,
+      chatModel: process.env.AI_MODEL_CHAT ? undefined : next.chatModel,
+      extractionModel: process.env.AI_MODEL_EXTRACTION
+        ? undefined
+        : next.extractionModel,
+      ...(url !== undefined || keyCleared ? { baseUrl } : {}),
+      ...keyColumns(entered, keyCleared),
     };
     if (row) {
       await ctx.db
