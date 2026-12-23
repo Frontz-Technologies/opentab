@@ -34,6 +34,9 @@ function holdStuckNames() {
   );
 }
 
+/** One turn of the event loop: every lookup that may start has started. */
+const nextTurn = () => new Promise<void>((resolve) => setImmediate(resolve));
+
 function endStuck() {
   for (const end of stuck.splice(0)) end();
 }
@@ -94,7 +97,7 @@ describe("lookup share per key", () => {
     for (let i = 0; i < 10; i++) {
       void lookupFor("org-a", `stuck${i}.example.com`).catch(() => undefined);
     }
-    await new Promise((r) => setTimeout(r, 20));
+    await nextTurn();
     expect(lookupMock).toHaveBeenCalledTimes(2);
   });
 
@@ -113,7 +116,7 @@ describe("lookup share per key", () => {
         () => undefined,
       );
     }
-    await new Promise((r) => setTimeout(r, 20));
+    await nextTurn();
     expect(lookupMock).toHaveBeenCalledTimes(lookupLimits("16").total);
   });
 
@@ -122,7 +125,7 @@ describe("lookup share per key", () => {
     holdStuckNames();
     void lookupFor("org-a", "stuck1.example.com").catch(() => undefined);
     void lookupFor("org-b", "stuck2.example.com").catch(() => undefined);
-    await new Promise((r) => setTimeout(r, 20));
+    await nextTurn();
     expect(lookupMock).toHaveBeenCalledTimes(1);
   });
 
@@ -199,7 +202,7 @@ describe("a lookup that waited too long, seen by callers", () => {
         () => undefined,
       );
     }
-    await new Promise((r) => setTimeout(r, 20));
+    await nextTurn();
     expect(lookupMock).toHaveBeenCalledTimes(2);
   });
 });

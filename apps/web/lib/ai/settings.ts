@@ -91,7 +91,10 @@ export function isBaseUrlDeploymentControlled(): boolean {
 async function resolveBaseUrl(
   orgId: string,
   storedBaseUrl: string | null | undefined,
-): Promise<{ ok: true; baseUrl?: string } | { ok: false; timedOut: boolean }> {
+): Promise<
+  | { ok: true; baseUrl?: string }
+  | { ok: false; reason: "base_url_rejected" | "base_url_timeout" }
+> {
   const raw =
     getEnvAiBaseUrl() ??
     (isBaseUrlDeploymentControlled() ? undefined : storedBaseUrl);
@@ -106,7 +109,11 @@ async function resolveBaseUrl(
       orgId,
       reason: result.reason,
     });
-    return { ok: false, timedOut: result.reason === "timeout" };
+    return {
+      ok: false,
+      reason:
+        result.reason === "timeout" ? "base_url_timeout" : "base_url_rejected",
+    };
   }
   return { ok: true, baseUrl: result.url };
 }
@@ -189,12 +196,7 @@ export async function getAiSettingsSecretResult(
   if (!model) return NOT_CONFIGURED;
 
   const endpoint = await resolveBaseUrl(orgId, dbRow?.baseUrl);
-  if (!endpoint.ok) {
-    return {
-      ok: false,
-      reason: endpoint.timedOut ? "base_url_timeout" : "base_url_rejected",
-    };
-  }
+  if (!endpoint.ok) return endpoint;
 
   return {
     ok: true,
