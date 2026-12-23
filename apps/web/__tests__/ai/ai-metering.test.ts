@@ -775,7 +775,8 @@ describe("failures the AI SDK wraps or reports differently", () => {
       prompt: [{ role: "user", content: [{ type: "text", text: "hello" }] }],
       abortSignal: ctrl.signal,
     });
-    await stream.pipeTo(new WritableStream());
+    const reader = stream.getReader();
+    while (!(await reader.read()).done);
     const all = await rows(ORG_A);
     expect(all).toHaveLength(1);
     expect(all[0]).toMatchObject({ status: "aborted" });
