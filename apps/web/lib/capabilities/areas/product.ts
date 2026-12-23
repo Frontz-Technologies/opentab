@@ -7,7 +7,7 @@ import { defineEntity } from "../core/entities";
 import { CapabilityError } from "../core/errors";
 import { isoDate, nullableText } from "./output";
 
-export const productEntity = defineEntity({
+const productEntity = defineEntity({
   name: "product",
   title: "Product",
   description: "A product or service that can go on a document.",

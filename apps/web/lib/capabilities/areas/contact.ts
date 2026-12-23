@@ -12,7 +12,7 @@ import { isoDate, nullableText } from "./output";
 
 const log = createLogger("contacts");
 
-export const contactEntity = defineEntity({
+const contactEntity = defineEntity({
   name: "contact",
   title: "Contact",
   description: "A customer or supplier.",
