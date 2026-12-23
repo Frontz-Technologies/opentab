@@ -35,6 +35,7 @@ const STRICT_LIB_MODULES = [
   "books",
   "tenancy",
   "rate-limit",
+  "ai-usage",
   "redis",
 ];
 

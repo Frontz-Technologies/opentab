@@ -89,6 +89,18 @@ describe("worker environment", () => {
     }
   });
 
+  it("passes the AI budget and price list to web and worker, empty meaning unset", () => {
+    for (const name of ["web", "worker"]) {
+      const block = service("docker-compose.yml", name);
+      expect(block, name).toMatch(
+        /^\s+AI_MONTHLY_BUDGET_USD: \$\{AI_MONTHLY_BUDGET_USD:-\}$/m,
+      );
+      expect(block, name).toMatch(
+        /^\s+AI_MODEL_PRICES: \$\{AI_MODEL_PRICES:-\}$/m,
+      );
+    }
+  });
+
   it("does not give the worker the end-to-end mock model switch", () => {
     expect(service("docker-compose.yml", "worker")).not.toContain(
       "OPENTAB_E2E_MOCK_MODEL",

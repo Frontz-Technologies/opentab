@@ -22,6 +22,13 @@
       "when": 1797725462816,
       "tag": "20261220001102_roles",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798009617525,
+      "tag": "20261223070657_ai_usage",
+      "breakpoints": true
     }
   ]
 }
