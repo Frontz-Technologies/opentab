@@ -5,6 +5,10 @@
 //
 // opentab_app: what the web app and the worker run as. Row-level security applies.
 // opentab_system: cross-org sweeps only, with the narrow grants listed below.
+//
+// Scope: the check at the end guards against drift and mistakes in OUR schemas (tables, columns,
+// sequences, routines, schemas, database, ownership, PUBLIC). It does not look for a superuser who
+// hands out rights on system catalogs on purpose: whoever can do that already owns the database.
 const ROLES = {
   opentab_app: { bypassrls: false },
   opentab_system: { bypassrls: true },
@@ -82,6 +86,9 @@ const ACL_LETTER = {
   CONNECT: "c",
   TEMPORARY: "T",
 };
+// Functions and procedures take the same statements through ROUTINE; a column is part of its table.
+const sqlKind = (kind) =>
+  ({ COLUMN: "TABLE", FUNCTION: "ROUTINE" })[kind] ?? kind;
 const q = (name) => `"${name.replaceAll('"', '""')}"`;
 const inList = (names) => names.map((n) => `'${n}'`).join(", ");
 const KINDS = {
@@ -206,7 +213,7 @@ export async function applyAccess(run, { warn }) {
            format('%I.%I(%s)', n.nspname, p.proname, pg_get_function_identity_arguments(p.oid)) AS name,
            pg_has_role(current_user, p.proowner, 'USAGE') AS can, o.rolname AS owner
     FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace JOIN pg_roles o ON o.oid = p.proowner
-    WHERE p.prokind = 'f' AND ${ours} AND ${notExtension("pg_proc", "p")}`);
+    WHERE p.prokind <> 'a' AND ${ours} AND ${notExtension("pg_proc", "p")}`);
   const me = (await run("SELECT current_user AS u"))[0].u;
   const skipped = [];
   const usable = (list, kind) => {
@@ -240,11 +247,11 @@ export async function applyAccess(run, { warn }) {
     if (sequences.length > 0)
       await run(`REVOKE ALL ON SEQUENCE ${sequences.map(full)} FROM ${all}`);
     for (const f of funcs)
-      await run(`REVOKE ALL ON FUNCTION ${f.name} FROM ${all}`);
+      await run(`REVOKE ALL ON ROUTINE ${f.name} FROM ${all}`);
   }
   // A SECURITY DEFINER function runs with its owner's rights, so PUBLIC never holds EXECUTE on it.
   for (const f of funcs.filter((x) => x.secdef))
-    await run(`REVOKE ALL ON FUNCTION ${f.name} FROM PUBLIC`);
+    await run(`REVOKE ALL ON ROUTINE ${f.name} FROM PUBLIC`);
 
   if (roles.includes("opentab_app")) {
     const groups = new Map();
@@ -271,7 +278,7 @@ export async function applyAccess(run, { warn }) {
       for (const f of found) {
         want("FUNCTION", f.name, "opentab_app", "EXECUTE");
         if (f.can)
-          await run(`GRANT EXECUTE ON FUNCTION ${f.name} TO opentab_app`);
+          await run(`GRANT EXECUTE ON ROUTINE ${f.name} TO opentab_app`);
       }
     }
   }
@@ -312,7 +319,7 @@ export async function applyAccess(run, { warn }) {
   }
   if (skipped.length > 0) {
     const fixes = skipped.map(
-      (o) => `ALTER ${o.kind} ${full(o)} OWNER TO ${q(me)}`,
+      (o) => `ALTER ${sqlKind(o.kind)} ${full(o)} OWNER TO ${q(me)}`,
     );
     warn(
       `${skipped.length} object(s) belong to another role, so their rights were not set: ${skipped.map((o) => `${o.owner}.${o.relname ?? o.fname}`).join(", ")}. ${how(fixes, "a superuser")}`,
@@ -322,7 +329,10 @@ export async function applyAccess(run, { warn }) {
   // 5. Ask PostgreSQL what our roles can do now, with PUBLIC, ownership and grant options counted
   // (the has_*_privilege functions), and compare it with the wanted rights. A right wider than
   // wanted stops the deploy, whichever statement or path left it; a missing one was warned about
-  // above. CONNECT and TEMPORARY on the database stay (PostgreSQL gives them to PUBLIC; a temp
+  // above. Not checked, on purpose: direct grants on pg_catalog or extension objects (outside the
+  // scope above), and a column-level grant option on a table the role may already use in full (it
+  // passes on nothing a login could use without a superuser's mistake; neither role creates logins).
+  // CONNECT and TEMPORARY on the database stay (PostgreSQL gives them to PUBLIC; a temp
   // table lives in the session's own schema), CREATE on it does not. SET ROLE is covered by step 2.
   const [{ db }] = await run("SELECT quote_ident(current_database()) AS db");
   want("DATABASE", db, "opentab_app", "CONNECT, TEMPORARY");
@@ -398,7 +408,7 @@ export async function applyAccess(run, { warn }) {
           privs: ["EXECUTE"],
           owner: "o.rolname",
           acl: "coalesce(f.proacl, acldefault('f', f.proowner))",
-          where: `f.prokind = 'f' AND ${ours} AND ${notExtension("pg_proc", "f")} AND (f.prosecdef OR has_function_privilege(r.rolname, f.oid, 'EXECUTE WITH GRANT OPTION'))`,
+          where: `f.prokind <> 'a' AND ${ours} AND ${notExtension("pg_proc", "f")} AND (f.prosecdef OR has_function_privilege(r.rolname, f.oid, 'EXECUTE WITH GRANT OPTION'))`,
         }),
       ),
       run(
@@ -431,16 +441,29 @@ export async function applyAccess(run, { warn }) {
   // The command depends on where the right comes from: ownership, PUBLIC, or a direct grant.
   const fix = (h) => {
     if (h.owner === h.role)
-      return `ALTER ${h.kind === "COLUMN" ? "TABLE" : h.kind} ${h.obj} OWNER TO ${q(me)}`;
+      return `ALTER ${sqlKind(h.kind)} ${h.obj} OWNER TO ${q(me)}`;
     const priv = `${h.go && wanted.has(key(h)) ? "GRANT OPTION FOR " : ""}${h.priv}`;
     const on =
       h.kind === "COLUMN"
         ? ` (${q(h.col)}) ON TABLE ${h.obj}`
-        : ` ON ${h.kind} ${h.obj}`;
+        : ` ON ${sqlKind(h.kind)} ${h.obj}`;
     return `REVOKE ${priv}${on} FROM ${new RegExp(`[{,]=[a-zA-Z*]*${ACL_LETTER[h.priv]}`).test(h.acl ?? "") ? "PUBLIC" : q(h.role)}`;
   };
   const tooWide = effective.filter((h) => h.go || !wanted.has(key(h)));
   const revokes = tooWide.map((h) => ({ sql: fix(h), owner: h.owner }));
+  // PUBLIC on a SECURITY DEFINER routine does not depend on our roles, so this runs without them too.
+  const publicRoutines = await run(`
+    SELECT format('%I.%I(%s)', n.nspname, p.proname, pg_get_function_identity_arguments(p.oid)) AS name, o.rolname AS owner
+    FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace JOIN pg_roles o ON o.oid = p.proowner,
+      aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+    WHERE p.prosecdef AND p.prokind <> 'a' AND a.grantee = 0 AND a.privilege_type = 'EXECUTE'
+      AND ${ours} AND ${notExtension("pg_proc", "p")}`);
+  for (const r of publicRoutines) {
+    revokes.push({
+      sql: `REVOKE EXECUTE ON ROUTINE ${r.name} FROM PUBLIC`,
+      owner: r.owner,
+    });
+  }
   const owned = await run(`
     SELECT r.rolname AS role FROM pg_shdepend d JOIN pg_roles r ON r.oid = d.refobjid
     WHERE d.refclassid = 'pg_authid'::regclass AND d.deptype = 'o' AND r.rolname IN (${inList(NAMES)})
@@ -454,6 +477,12 @@ export async function applyAccess(run, { warn }) {
   const leftDefaults = await readDefaults();
   for (const d of leftDefaults)
     revokes.push({ sql: defaultsSql(d), owner: d.owner });
+  const seen = new Set();
+  revokes.splice(
+    0,
+    revokes.length,
+    ...revokes.filter((r) => !seen.has(r.sql) && seen.add(r.sql)),
+  );
   if (revokes.length > 0) {
     const owners = [...new Set(revokes.map((r) => r.owner))].filter(
       (o) => o !== "a superuser",

@@ -297,7 +297,7 @@ describe("applyAccess: owner without superuser", () => {
       `${AS_OTHER} create function sd() returns int language sql security definer as 'select 1'; reset role`,
     );
     await expect(grantAccess(d as never, () => {})).rejects.toThrow(
-      /REVOKE EXECUTE ON FUNCTION public\.sd\(\) FROM PUBLIC/,
+      /REVOKE EXECUTE ON ROUTINE public\.sd\(\) FROM PUBLIC/,
     );
     await pglite.close();
   });
@@ -347,6 +347,17 @@ describe("applyAccess: owner without superuser", () => {
     );
     await expect(grantAccess(d as never, () => {})).rejects.toThrow(
       /REVOKE GRANT OPTION FOR SELECT ON TABLE public\.theirs FROM "opentab_app"/,
+    );
+    await pglite.close();
+  });
+
+  it("stops on PUBLIC EXECUTE on a SECURITY DEFINER procedure, with no role creatable", async () => {
+    const { pglite, d } = await ownerDb(
+      "nosuperuser nocreaterole",
+      `${AS_OTHER} create procedure sdp() language sql security definer as 'select 1'; reset role`,
+    );
+    await expect(grantAccess(d as never, () => {})).rejects.toThrow(
+      /REVOKE EXECUTE ON ROUTINE public\.sdp\(\) FROM PUBLIC/,
     );
     await pglite.close();
   });

@@ -134,7 +134,9 @@ left alone. Never make one login a member of both roles.
 After setting the rights, `db-sync` asks PostgreSQL what both roles can do (PUBLIC, ownership and grant
 options included) and stops when one holds more than listed, or owns an object. This needs
 PostgreSQL 15 or newer, where PUBLIC cannot create objects in schema `public`. `CONNECT` and
-`TEMPORARY` on the database are allowed; `CREATE` is not.
+`TEMPORARY` on the database are allowed; `CREATE` is not. The check guards against drift and mistakes
+in the application's own schemas. It does not look for a superuser who hands out rights on system
+catalogs on purpose, because whoever can do that already owns the database.
 
 New tables get their rights at the next `db-sync`, so migrations contain no `GRANT`.
 
