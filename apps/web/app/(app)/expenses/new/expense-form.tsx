@@ -714,6 +714,7 @@ export function ExpenseForm({
       setExtractResult(null);
       setShowAutofillPrompt(false);
       setShowNoDataNotice(false);
+      setError(null);
       if (fileInputRef.current) fileInputRef.current.value = "";
     }
   }

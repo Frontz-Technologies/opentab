@@ -31,6 +31,8 @@ const tokensFromBytes = (n: number): number => Math.ceil(n / BYTES_PER_TOKEN);
 /** Bytes of what the call sends: system prompt, text, tool calls and results, tool definitions. */
 function promptBytes(params: Params): number {
   let total = params.tools ? bytes(params.tools) : 0;
+  const format = params.responseFormat;
+  if (format?.type === "json" && format.schema) total += bytes(format.schema);
   for (const message of params.prompt) {
     if (typeof message.content === "string") {
       total += bytes(message.content);
@@ -66,6 +68,25 @@ export function answerBytes(part: {
     default:
       return 0;
   }
+}
+
+/** Bytes of a stream's answer. A streamed tool call is counted once: by its deltas, or by the final `tool-call` part when no deltas came. */
+export function answerCounter() {
+  let total = 0;
+  const streamed = new Set<string>();
+  return {
+    add(part: { type: string; id?: string; toolCallId?: string } & object) {
+      try {
+        if (part.type === "tool-input-delta" && part.id) streamed.add(part.id);
+        if (part.type === "tool-call" && streamed.has(part.toolCallId ?? ""))
+          return;
+        total += answerBytes(part);
+      } catch {
+        // Counting must never break the stream; the call is billed from reported totals.
+      }
+    },
+    get: () => total,
+  };
 }
 
 /**

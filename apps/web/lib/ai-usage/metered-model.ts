@@ -2,7 +2,12 @@ import { wrapLanguageModel, type LanguageModelMiddleware } from "ai";
 import type { Db } from "@opentab/db";
 import { getBudgetMicros, getModelPrices } from "./config";
 import { AiBudgetExceededError, AiConfigError } from "./errors";
-import { answerBytes, withEstimate, type Usage } from "./estimate";
+import {
+  answerBytes,
+  answerCounter,
+  withEstimate,
+  type Usage,
+} from "./estimate";
 import { createRecorder, type Status } from "./record";
 import { deploymentSpendMicros } from "./store";
 
@@ -62,10 +67,9 @@ export function meteredModel(
       await assertWithinBudget();
       try {
         const result = await doGenerate();
-        await record(
-          "ok",
+        await record("ok", result.usage, (u) =>
           withEstimate(
-            result.usage,
+            u,
             params,
             result.content.reduce((n, part) => n + answerBytes(part), 0),
           ),
@@ -88,11 +92,13 @@ export function meteredModel(
       let done = false;
       let failed = false;
       // Without reported totals the provider still charged: store an estimate.
-      let answer = 0;
+      const answer = answerCounter();
       const finish = async (status: Status, usage?: Usage) => {
         if (done) return;
         done = true;
-        await record(status, withEstimate(usage, params, answer));
+        await record(status, usage, (u) =>
+          withEstimate(u, params, answer.get()),
+        );
       };
       const reader = started.stream.getReader();
       const stream = new ReadableStream<Part>({
@@ -104,7 +110,7 @@ export function meteredModel(
               controller.close();
               return;
             }
-            answer += answerBytes(value);
+            answer.add(value);
             if (value.type === "error") failed = true;
             if (value.type === "finish") {
               await finish(failed ? "error" : "ok", value.usage);

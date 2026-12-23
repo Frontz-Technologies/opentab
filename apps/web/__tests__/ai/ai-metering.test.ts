@@ -9,7 +9,18 @@ import {
   vi,
 } from "vitest";
 
+const estimateFails = vi.hoisted(() => ({ on: false }));
 vi.mock("server-only", () => ({}));
+vi.mock("@/lib/ai-usage/estimate", async (orig) => {
+  const actual = await orig<typeof import("@/lib/ai-usage/estimate")>();
+  return {
+    ...actual,
+    withEstimate: (...args: Parameters<typeof actual.withEstimate>) => {
+      if (estimateFails.on) throw new Error("estimate broke");
+      return actual.withEstimate(...args);
+    },
+  };
+});
 
 import { generateText, simulateReadableStream, streamText } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
@@ -130,6 +141,7 @@ beforeEach(async () => {
   await asRole(raw, "opentab_app");
   delete process.env.AI_MONTHLY_BUDGET_USD;
   process.env.AI_MODEL_PRICES = JSON.stringify({ m1: { input: 2, output: 8 } });
+  estimateFails.on = false;
 });
 
 afterEach(async () => {
@@ -497,6 +509,120 @@ describe("meteredModel", () => {
       // "hi" is 2 bytes: 1 token out.
       expect(row).toMatchObject({ status: "ok", output_tokens: 1 });
       expect(Number(row.input_tokens)).toBeGreaterThan(0);
+    });
+  });
+
+  describe("estimate edge cases", () => {
+    const call = {
+      prompt: [
+        {
+          role: "user" as const,
+          content: [{ type: "text" as const, text: "x" }],
+        },
+      ],
+    };
+    const noUsage = {
+      inputTokens: {
+        total: undefined,
+        noCache: undefined,
+        cacheRead: undefined,
+        cacheWrite: undefined,
+      },
+      outputTokens: { total: undefined, text: undefined, reasoning: undefined },
+    };
+    const finish = {
+      type: "finish" as const,
+      finishReason: { unified: "stop" as const, raw: undefined },
+      usage: noUsage,
+    };
+    const drain = async (chunks: object[], cancel = false) => {
+      const m = new MockLanguageModelV4({
+        provider: "test",
+        modelId: "m1",
+        doStream: async () => ({
+          stream: simulateReadableStream({ chunks: chunks as never }),
+        }),
+      });
+      const { stream } = await meteredModel(m, meta(), { base: db }).doStream(
+        call,
+      );
+      const reader = stream.getReader();
+      if (cancel) await reader.cancel();
+      else while (!(await reader.read()).done);
+      return (await rows(ORG_A))[0];
+    };
+    const delta = {
+      type: "tool-input-delta" as const,
+      id: "t1",
+      delta: '{"a":1}',
+    };
+    const toolCall = {
+      type: "tool-call" as const,
+      toolCallId: "t1",
+      toolName: "x",
+      input: '{"a":1}',
+    };
+
+    it("stores reported totals and 0 when the estimate throws (generate, stream, cancel)", async () => {
+      estimateFails.on = true;
+      const withUsage = { ...answer(), usage };
+      const generated = new MockLanguageModelV4({
+        provider: "test",
+        modelId: "m1",
+        doGenerate: async () => withUsage,
+      });
+      await meteredModel(generated, meta(), { base: db }).doGenerate(call);
+      expect((await rows(ORG_A))[0]).toMatchObject({
+        status: "ok",
+        input_tokens: 1200,
+        output_tokens: 300,
+      });
+      await asOwner(() => raw.execute(sql`delete from ai_usage`));
+      const part = {
+        type: "finish" as const,
+        finishReason: finish.finishReason,
+        usage: {
+          ...noUsage,
+          inputTokens: { ...noUsage.inputTokens, total: 500 },
+        },
+      };
+      expect(await drain([part])).toMatchObject({
+        status: "ok",
+        input_tokens: 500,
+        output_tokens: 0,
+      });
+      await asOwner(() => raw.execute(sql`delete from ai_usage`));
+      expect(await drain([delta], true)).toMatchObject({
+        status: "aborted",
+        input_tokens: 0,
+        output_tokens: 0,
+      });
+    });
+
+    it("counts a streamed tool call once, by its deltas or by its final part", async () => {
+      expect(await drain([delta, toolCall, finish])).toMatchObject({
+        output_tokens: 3,
+      });
+      await asOwner(() => raw.execute(sql`delete from ai_usage`));
+      expect(await drain([toolCall, finish])).toMatchObject({
+        output_tokens: 3,
+      });
+    });
+
+    it("counts the response schema of a structured call as prompt", async () => {
+      const generated = new MockLanguageModelV4({
+        provider: "test",
+        modelId: "m1",
+        doGenerate: async () => ({ ...answer(), usage: noUsage }),
+      });
+      const schema = { type: "object" as const, description: "x".repeat(300) };
+      await meteredModel(generated, meta(), { base: db }).doGenerate({
+        ...call,
+        responseFormat: { type: "json", schema },
+      });
+      expect(
+        Number((await rows(ORG_A))[0].input_tokens),
+      ).toBeGreaterThanOrEqual(100);
     });
   });
 });

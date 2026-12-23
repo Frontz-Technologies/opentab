@@ -15,7 +15,21 @@ export function createRecorder(
   meta: UsageMeta,
   base?: Db,
 ) {
-  return async function record(status: Status, usage?: Usage): Promise<void> {
+  /** `fill` adds the estimate to the reported usage; if it throws, the reported totals are stored and the rest is 0. */
+  return async function record(
+    status: Status,
+    reported?: Usage,
+    fill?: (reported?: Usage) => Usage,
+  ): Promise<void> {
+    let usage = reported;
+    try {
+      if (fill) usage = fill(reported);
+    } catch (error) {
+      log.error("ai_usage.estimate_failed", {
+        orgId: meta.orgId,
+        error: error instanceof Error ? error.name : "unknown",
+      });
+    }
     const tokens = {
       input: usage?.inputTokens.total ?? 0,
       cachedInput: usage?.inputTokens.cacheRead ?? 0,
