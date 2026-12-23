@@ -19,7 +19,7 @@ const idOf = (value: unknown): string | null => {
  * the input, the output or an error message: only a keyed hash of the input,
  * and none for a command whose input holds a secret.
  */
-export function auditRow(
+function auditRow(
   def: Capability,
   ctx: ExecutionContext,
   e: { outcome: string; input?: unknown; output?: unknown },
