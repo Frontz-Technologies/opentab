@@ -6,10 +6,10 @@ import {
   getOutstandingAgeing,
   listOutstandingInvoices,
 } from "@/lib/reports";
-import { metaSchema, buildMeta } from "../meta";
+import { metaSchema, buildMeta } from "./meta";
 import { todayInZone } from "@/lib/reports";
 import { sanitizeUntrusted, untrustedText } from "@/lib/security";
-import { defineCatalogueTool } from "../types";
+import { defineCapability } from "../../core/define";
 import { roundMoney } from "./shared";
 
 const BUCKETS = [
@@ -78,20 +78,23 @@ const outputSchema = z.object({
   meta: metaSchema,
 });
 
-export const listUnpaidInvoices = defineCatalogueTool({
+export const listUnpaidInvoices = defineCapability({
   name: "list_unpaid_invoices",
+  entity: "insight",
+  operation: "act",
+  action: "list_unpaid_invoices",
+  target: "entity",
+  effect: "read",
+  risk: "R0",
+  permission: "books.read",
+  surfaces: ["web", "agent", "mcp"],
   title: "Unpaid invoices",
   description:
     "Invoices that are still unpaid, oldest due date first, with ageing buckets. Overdue means the due date is before today (in the user's time zone) and a balance remains; due today is not overdue. " +
     "Payment status is the user's own status: nothing here comes from a bank. filter=overdue narrows the invoices list only; totals and ageing always cover every unpaid invoice. " +
     describeBasis(OUTSTANDING_BASIS),
-  inputSchema,
-  outputSchema,
-  annotations: {
-    readOnlyHint: true,
-    openWorldHint: false,
-    idempotentHint: true,
-  },
+  input: inputSchema,
+  output: outputSchema,
   handler: async (ctx, input) => {
     const today = todayInZone(ctx.now(), ctx.org.timeZone);
     const [totals, ageing, list] = await Promise.all([

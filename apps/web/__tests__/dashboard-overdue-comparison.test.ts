@@ -48,7 +48,10 @@ vi.mock("next-intl/server", () => ({
 import { getDashboardData } from "@/app/(app)/dashboard/actions";
 import { getPnlReport } from "@/app/(app)/reports/actions";
 import messages from "@/messages/en.json";
-import { runCatalogueTool, buildToolContext } from "@/lib/tool-catalogue";
+import {
+  runCatalogueTool,
+  buildToolContext,
+} from "./helpers/tool-catalogue-db";
 
 const ORG = "11111111-1111-4111-8111-111111111111";
 const TODAY = "2026-12-10";

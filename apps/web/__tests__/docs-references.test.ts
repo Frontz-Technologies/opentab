@@ -152,14 +152,14 @@ describe("docs and skills references", () => {
   });
 
   it("AC-3: @/ aliases map to apps/web", () => {
-    const rel = "apps/web/lib/tool-catalogue/AGENTS.md";
+    const rel = "apps/web/lib/capabilities/AGENTS.md";
     expect(checkGuideRefs(rel, "`@/lib/reports/basis.ts`")).toEqual([]);
     expect(checkGuideRefs(rel, "`@/lib/reports/nope.ts`")).toHaveLength(1);
   });
 
   it("AC-4: a bare name resolves against the guide's own folder", () => {
     expect(
-      checkGuideRefs("apps/web/lib/tool-catalogue/AGENTS.md", "`README.md`"),
+      checkGuideRefs("apps/web/lib/capabilities/AGENTS.md", "`README.md`"),
     ).toHaveLength(1);
     expect(
       checkGuideRefs(
@@ -172,8 +172,8 @@ describe("docs and skills references", () => {
   it("AC-7: guide-relative paths pass", () => {
     expect(
       checkGuideRefs(
-        "apps/web/lib/tool-catalogue/AGENTS.md",
-        "`tools/get-tax-set-aside.ts`",
+        "apps/web/lib/capabilities/AGENTS.md",
+        "`areas/insights/get-tax-set-aside.ts`",
       ),
     ).toEqual([]);
     expect(
@@ -185,7 +185,7 @@ describe("docs and skills references", () => {
   });
 
   it("AC-7 control: a missing guide-relative path fails", () => {
-    const rel = "apps/web/lib/tool-catalogue/AGENTS.md";
+    const rel = "apps/web/lib/capabilities/AGENTS.md";
     expect(checkGuideRefs(rel, "`tools/nope.ts`")).toHaveLength(1);
     expect(checkGuideRefs(rel, "`lib/nope/missing.ts`")).toHaveLength(1);
   });
@@ -215,7 +215,7 @@ describe("docs and skills references", () => {
   });
 
   it("more file extensions are checked in guides", () => {
-    const rel = "apps/web/lib/tool-catalogue/AGENTS.md";
+    const rel = "apps/web/lib/capabilities/AGENTS.md";
     expect(checkGuideRefs(rel, "`scripts/nope.sh`")).toHaveLength(1);
     expect(checkGuideRefs(rel, "`nope.yml`")).toHaveLength(1);
   });

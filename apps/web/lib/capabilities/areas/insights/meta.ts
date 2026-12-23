@@ -1,10 +1,9 @@
 import { z } from "zod";
 import { and, eq, min } from "drizzle-orm";
 import { connectorSyncStates } from "@opentab/db/schema";
-import { db as defaultDb } from "@/lib/db";
 import type { ReportBasis } from "@/lib/reports";
 import { connectedStates, mydataEnabledFor } from "./connector-status";
-import type { ToolContext } from "./types";
+import type { ExecutionContext } from "../../core/context";
 import { todayInZone } from "@/lib/reports";
 
 const MAX_SOURCES = 25;
@@ -105,9 +104,9 @@ export type Meta = z.output<typeof metaSchema>;
 export type MetaSource = Meta["sources"][number];
 
 /** Oldest `last_success_at` over the org's connectors, `null` with none. */
-async function oldestSync(ctx: ToolContext): Promise<string | null> {
+async function oldestSync(ctx: ExecutionContext): Promise<string | null> {
   const mydataEnabled = await mydataEnabledFor(ctx);
-  const [row] = await (ctx.db ?? defaultDb)
+  const [row] = await ctx.db
     .select({ oldest: min(connectorSyncStates.lastSuccessAt) })
     .from(connectorSyncStates)
     .where(
@@ -121,7 +120,7 @@ async function oldestSync(ctx: ToolContext): Promise<string | null> {
 
 /** Meta block for a tool output. `basis` comes from the reports module. */
 export async function buildMeta(
-  ctx: ToolContext,
+  ctx: ExecutionContext,
   basis: ReportBasis,
   sources: MetaSource[],
   sourceCount: number = sources.length,

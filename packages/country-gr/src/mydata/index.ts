@@ -4,6 +4,7 @@ export * from "./client";
 export * from "./document-types";
 export * from "./endpoints";
 export * from "./transport-error";
+export * from "./vat-exemption";
 export * from "./types";
 export * from "./xml-builder";
 export * from "./xml-parser";

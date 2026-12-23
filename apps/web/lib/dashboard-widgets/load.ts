@@ -2,11 +2,11 @@ import "server-only";
 import type { SessionContext } from "@/lib/session";
 import { createLogger } from "@/lib/logging";
 import {
-  executeTool,
-  getCatalogueTool,
-  getToolContext,
-  type ToolContext,
-} from "@/lib/tool-catalogue";
+  contextForWeb,
+  execute,
+  type CapabilityName,
+  type ExecutionContext,
+} from "@/lib/capabilities";
 import { getVatPositionOnce } from "./vat-position";
 import {
   buildRevenueWidget,
@@ -20,7 +20,7 @@ import {
 const log = createLogger("dashboard-widgets");
 
 /**
- * Runs the catalogue tools the chat uses so widget and chat agree. A failing
+ * Runs the registry queries the chat uses so widget and chat agree. A failing
  * tool yields an error card; never rejects.
  */
 export async function loadPinnedWidgets(
@@ -32,7 +32,7 @@ export async function loadPinnedWidgets(
     input: unknown;
     build: (output: unknown) => PinnedWidget;
     /** Replaces the plain tool call, to share its answer with other callers. */
-    run?: (ctx: ToolContext) => Promise<unknown>;
+    run?: (ctx: ExecutionContext) => Promise<unknown>;
   }[] = [
     {
       id: "revenue",
@@ -56,13 +56,13 @@ export async function loadPinnedWidgets(
       id: "vat",
       tool: "get_vat_position",
       input: { which: "current" },
-      run: (ctx: ToolContext) => getVatPositionOnce(ctx, "current"),
+      run: (ctx: ExecutionContext) => getVatPositionOnce(ctx, "current"),
       build: buildVatWidget,
     },
   ];
   let ctx;
   try {
-    ctx = await getToolContext(session);
+    ctx = await contextForWeb();
   } catch (e) {
     log.error("widget context failed", {
       orgId: session.org.id,
@@ -72,9 +72,10 @@ export async function loadPinnedWidgets(
   }
   const results = await Promise.allSettled(
     specs.map(async (s) => {
-      const tool = getCatalogueTool(s.tool);
-      if (!tool) throw new Error(`unknown tool ${s.tool}`);
-      return s.run ? s.run(ctx) : executeTool(tool, ctx, s.input);
+      if (s.run) return s.run(ctx);
+      const result = await execute(s.tool as CapabilityName, s.input, ctx);
+      if (!result.ok) throw new Error(result.error.message);
+      return result.data;
     }),
   );
   return results.map((r, i) => {

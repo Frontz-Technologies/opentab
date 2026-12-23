@@ -1,16 +1,35 @@
 import { describe, it, expect, vi } from "vitest";
 import { z } from "zod";
+import { catalogueTools } from "./helpers/tool-catalogue-db";
 import {
-  defineCatalogueTool,
-  registerCatalogueTools,
-  catalogueTools,
-  type CatalogueTool,
-  type ToolContext,
-} from "@/lib/tool-catalogue";
+  buildContext,
+  defineCapability,
+  defineEntity,
+  defineRegistry,
+  registerCapabilityTools,
+  type Capability,
+} from "@/lib/capabilities";
 
-const ctx = {
-  principal: { orgId: "org", userId: "user" },
-} as unknown as ToolContext;
+const ORG = "11111111-1111-4111-8111-111111111111";
+// A database that only opens and closes the tenant transaction.
+const stubDb = {
+  transaction: (fn: (tx: unknown) => unknown) =>
+    fn({ execute: async () => [] }),
+} as never;
+const ctx = buildContext({
+  principal: { orgId: ORG, userId: "user", role: "owner" },
+  channel: "mcp",
+  countryCode: null,
+  baseCurrency: "EUR",
+  locale: "en",
+  db: stubDb,
+});
+const insight = defineEntity({
+  name: "insight",
+  title: "Insight",
+  description: "x",
+  singleton: true,
+});
 
 function fakeServer() {
   const registered = new Map<
@@ -29,62 +48,61 @@ function fakeServer() {
   };
 }
 
-function tool(handler: () => Promise<unknown>): CatalogueTool {
-  return defineCatalogueTool({
+function tool(
+  handler: () => Promise<unknown>,
+  over: Partial<Pick<Capability, "effect" | "surfaces">> = {},
+  input = z.object({ count: z.number().optional() }),
+): Capability {
+  return defineCapability({
     name: "demo_tool",
+    entity: "insight",
+    operation: "act",
+    action: "demo_tool",
+    target: "entity",
+    effect: over.effect ?? "read",
+    risk: "R0",
+    permission: "books.read",
+    surfaces: over.surfaces ?? ["web", "agent", "mcp"],
     title: "Demo",
     description: "Demo",
-    inputSchema: z.object({}),
-    outputSchema: z.object({ n: z.number() }),
-    annotations: {
-      readOnlyHint: true,
-      openWorldHint: false,
-      idempotentHint: true,
-    },
+    input,
+    output: z.object({ n: z.number() }),
     handler: handler as never,
   });
 }
 
-describe("registerCatalogueTools", () => {
+/** A server with the given tools registered through a throwaway registry. */
+function serve(...tools: Capability[]) {
+  const { server, registered } = fakeServer();
+  const from = defineRegistry([insight], tools);
+  registerCapabilityTools(server as never, ctx, from);
+  return { server, registered };
+}
+
+describe("registerCapabilityTools", () => {
   it("passes title, description, schemas and the read-only annotations", () => {
-    const { server, registered } = fakeServer();
-    registerCatalogueTools(
-      server as never,
-      [tool(async () => ({ n: 1 }))],
-      ctx,
-    );
+    const { registered } = serve(tool(async () => ({ n: 1 })));
     const { config } = registered.get("demo_tool")!;
     expect(config.title).toBe("Demo");
     expect(config.annotations.readOnlyHint).toBe(true);
     expect(config.outputSchema).toBeDefined();
   });
 
-  it("refuses a definition that is not read-only, before serving anything", () => {
-    const { server } = fakeServer();
-    const writer = {
-      ...tool(async () => ({ n: 1 })),
-      annotations: { readOnlyHint: false },
-    } as unknown as CatalogueTool;
-    expect(() =>
-      registerCatalogueTools(server as never, [writer], ctx),
-    ).toThrow(/read-only/);
+  it("serves queries on the mcp surface only, never a command", () => {
+    const { server } = serve(tool(async () => ({ n: 1 }), { effect: "write" }));
     expect(server.registerTool).not.toHaveBeenCalled();
+    const web = serve(tool(async () => ({ n: 1 }), { surfaces: ["web"] }));
+    expect(web.server.registerTool).not.toHaveBeenCalled();
   });
 
-  it("every tool in the catalogue is read-only", () => {
+  it("serves every registry query for mcp", () => {
     const { server } = fakeServer();
-    expect(() =>
-      registerCatalogueTools(server as never, catalogueTools, ctx),
-    ).not.toThrow();
+    registerCapabilityTools(server as never, ctx);
+    expect(server.registerTool).toHaveBeenCalledTimes(catalogueTools.length);
   });
 
   it("returns the output as structured content and as the same JSON text", async () => {
-    const { server, registered } = fakeServer();
-    registerCatalogueTools(
-      server as never,
-      [tool(async () => ({ n: 7 }))],
-      ctx,
-    );
+    const { registered } = serve(tool(async () => ({ n: 7 })));
     const res = await registered.get("demo_tool")!.handler({});
     expect(res.structuredContent).toEqual({ n: 7 });
     expect(res.content).toEqual([{ type: "text", text: '{"n":7}' }]);
@@ -92,22 +110,15 @@ describe("registerCatalogueTools", () => {
   });
 
   it("maps a failing handler to a neutral error and does not break the next call", async () => {
-    const { server, registered } = fakeServer();
     let calls = 0;
-    registerCatalogueTools(
-      server as never,
-      [
-        tool(async () => {
-          calls += 1;
-          if (calls === 1) {
-            throw new Error(
-              'select * from invoice where org_id = "11111111-1111-4111-8111-111111111111"',
-            );
-          }
-          return { n: 2 };
-        }),
-      ],
-      ctx,
+    const { registered } = serve(
+      tool(async () => {
+        calls += 1;
+        if (calls === 1) {
+          throw new Error(`select * from invoice where org_id = "${ORG}"`);
+        }
+        return { n: 2 };
+      }),
     );
     const { handler } = registered.get("demo_tool")!;
     const failed = await handler({});
@@ -117,26 +128,12 @@ describe("registerCatalogueTools", () => {
     expect(next.structuredContent).toEqual({ n: 2 });
   });
 
-  it("reports bad input with the catalogue's message", async () => {
-    const { server, registered } = fakeServer();
-    const strict = defineCatalogueTool({
-      name: "strict_tool",
-      title: "Strict",
-      description: "Strict",
-      inputSchema: z.object({ count: z.number().optional() }),
-      outputSchema: z.object({ n: z.number() }),
-      annotations: {
-        readOnlyHint: true,
-        openWorldHint: false,
-        idempotentHint: true,
-      },
-      handler: async () => ({ n: 1 }),
-    });
-    registerCatalogueTools(server as never, [strict], ctx);
+  it("reports bad input with the capability's message", async () => {
+    const { registered } = serve(tool(async () => ({ n: 1 })));
     const res = await registered
-      .get("strict_tool")!
+      .get("demo_tool")!
       .handler({ count: "not a number" });
     expect(res.isError).toBe(true);
-    expect(res.content[0].text).toMatch(/^invalid_input/);
+    expect(res.content[0].text).toMatch(/Invalid input/);
   });
 });

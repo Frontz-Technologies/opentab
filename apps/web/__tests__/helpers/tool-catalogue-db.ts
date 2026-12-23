@@ -9,7 +9,15 @@ import {
   CREDIT_NOTE_REASON,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { buildToolContext } from "@/lib/tool-catalogue";
+import {
+  buildContext,
+  CapabilityError,
+  execute,
+  registry,
+  type CapabilityName,
+  type ExecutionContext,
+} from "@/lib/capabilities";
+import type { Role } from "@/lib/permissions";
 
 export const ORG_A = "11111111-1111-4111-8111-111111111111";
 export const ORG_B = "22222222-2222-4222-8222-222222222222";
@@ -25,6 +33,58 @@ export async function setupToolDb() {
   ]);
   return { db, teardown };
 }
+
+/** Context builder in the shape the tool tests use. */
+export function buildToolContext(input: {
+  userId: string;
+  locale: string;
+  orgId: string;
+  countryCode: string | null;
+  baseCurrency: string;
+  role: Role;
+  timeZone?: string | null;
+  defaultTimeZone?: string | null;
+  now?: () => Date;
+  db?: Db;
+  channel?: ExecutionContext["channel"];
+}): ExecutionContext {
+  return buildContext({
+    principal: {
+      orgId: input.orgId,
+      userId: input.userId,
+      role: input.role,
+    },
+    channel: input.channel,
+    countryCode: input.countryCode,
+    baseCurrency: input.baseCurrency,
+    locale: input.locale,
+    timeZone: input.timeZone,
+    defaultTimeZone: input.defaultTimeZone,
+    now: input.now,
+    db: input.db as Db,
+  });
+}
+
+/** Runs a registered query; returns its data, throws a CapabilityError. */
+export async function runCatalogueTool(
+  name: string,
+  ctx: ExecutionContext,
+  input: unknown,
+): Promise<unknown> {
+  const result = await execute(name as CapabilityName, input, ctx);
+  if (!result.ok) {
+    throw new CapabilityError(
+      result.error.code,
+      `${result.error.code}: ${result.error.message}`,
+    );
+  }
+  return result.data;
+}
+
+/** Every query the assistant and MCP serve. */
+export const catalogueTools = registry.capabilities.filter(
+  (c) => c.effect === "read",
+);
 
 export function ctxFor(
   db: TestDb,
