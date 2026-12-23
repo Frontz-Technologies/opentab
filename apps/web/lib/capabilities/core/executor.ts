@@ -23,6 +23,7 @@ import {
   type CapabilityResult,
 } from "./errors";
 import type { Registry } from "./registry";
+import { noDb, scopeFor } from "./scope";
 
 const log = createLogger("capabilities");
 
@@ -147,26 +148,6 @@ type Pending = {
   /** Input and output of a committed command, for `def.revalidate`. */
   committed?: { input: unknown; output: unknown };
 };
-
-const realDbOf = new WeakMap<Db, Db>();
-function noDb(real: Db): Db {
-  const refusing = new Proxy({} as Db, {
-    get() {
-      throw new Error("this capability has db none: use ctx.inOrg");
-    },
-  });
-  realDbOf.set(refusing, real);
-  return refusing;
-}
-
-function scopeFor(ctx: ExecutionContext): HookScope {
-  return {
-    inOrg: (fn) =>
-      inOrg({ orgId: ctx.principal.orgId, userId: ctx.principal.userId }, fn, {
-        base: realDbOf.get(ctx.db) ?? ctx.db,
-      }),
-  };
-}
 
 async function runQuery(
   registry: Registry,
