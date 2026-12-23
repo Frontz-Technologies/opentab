@@ -70,6 +70,7 @@ describe("getAiSettingsSecret base URL", () => {
     getRowMock.mockResolvedValue([row()]);
     expect(await getAiSettingsSecret("org-1", "chat")).toEqual({
       apiKey: "decrypted-db-key",
+      keySource: "org",
       model: "m-chat",
     });
     expect(assertPublicAddressMock).not.toHaveBeenCalled();
@@ -81,6 +82,7 @@ describe("getAiSettingsSecret base URL", () => {
     ]);
     expect(await getAiSettingsSecret("org-1", "chat")).toEqual({
       apiKey: "decrypted-db-key",
+      keySource: "org",
       model: "m-chat",
       baseUrl: "https://llm.example.com/v1",
     });
@@ -103,6 +105,7 @@ describe("getAiSettingsSecret base URL", () => {
     ]);
     expect(await getAiSettingsSecret("org-1", "chat")).toEqual({
       apiKey: "env-key",
+      keySource: "deployment",
       model: "env-model",
     });
   });
@@ -125,6 +128,7 @@ describe("getAiSettingsSecret base URL", () => {
     process.env.AI_ALLOW_PRIVATE_BASE_URL = "true";
     expect(await getAiSettingsSecret("org-1", "chat")).toEqual({
       apiKey: "decrypted-db-key",
+      keySource: "org",
       model: "m-chat",
       baseUrl: "http://10.0.0.5:11434/v1",
     });

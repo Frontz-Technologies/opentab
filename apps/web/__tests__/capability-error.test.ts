@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { capabilityErrorMessage } from "@/components/forms/capability-error";
 import {
+  createContactSchema,
+  updateContactSchema,
+} from "@/lib/entities/contact";
+import {
   createProductSchema,
   updateProductSchema,
 } from "@/lib/entities/product";
@@ -17,6 +21,48 @@ function translator(messages: { common: Record<string, unknown> }) {
         messages.common,
       ) as string;
 }
+
+describe("capabilityErrorMessage: contact name", () => {
+  it("a create refusal carries a key, not English", () => {
+    const parsed = createContactSchema.safeParse({
+      type: "client",
+      classification: "business",
+    });
+    expect(parsed.success).toBe(false);
+    if (parsed.success) return;
+    expect(parsed.error.issues.map((i) => i.message)).toContain(
+      "contact_name_required",
+    );
+  });
+
+  it.each([
+    ["contact_name_required", "company"],
+    ["number_invalid", "unitPrice"],
+    ["number_not_whole", "defaultPaymentTerms"],
+    ["number_out_of_range", "unitPrice"],
+  ])("translates %s per locale", (code, path) => {
+    const error = {
+      code: "invalid_input" as const,
+      message: code,
+      issues: [{ path, message: code }],
+    };
+    const texts = [en, el, es].map((m) =>
+      capabilityErrorMessage(error, translator(m)),
+    );
+    expect(new Set(texts).size).toBe(3);
+    for (const t of texts) expect(t).not.toBe(code);
+    expect(texts[1]).toMatch(/[Α-Ωα-ω]/);
+  });
+
+  it("leaves other field messages as they are", () => {
+    const error = {
+      code: "invalid_input" as const,
+      message: "x",
+      issues: [{ path: "email", message: "Invalid email" }],
+    };
+    expect(capabilityErrorMessage(error, translator(en))).toBe("Invalid email");
+  });
+});
 
 describe("capabilityErrorMessage: number input", () => {
   it("a refused number carries a key, not English", () => {
@@ -61,31 +107,5 @@ describe("capabilityErrorMessage: number input", () => {
         "number_invalid",
       ]);
     }
-  });
-
-  it.each(["number_invalid", "number_not_whole", "number_out_of_range"])(
-    "translates %s per locale",
-    (code) => {
-      const error = {
-        code: "invalid_input" as const,
-        message: code,
-        issues: [{ path: "unitPrice", message: code }],
-      };
-      const texts = [en, el, es].map((m) =>
-        capabilityErrorMessage(error, translator(m)),
-      );
-      expect(new Set(texts).size).toBe(3);
-      for (const t of texts) expect(t).not.toBe(code);
-      expect(texts[1]).toMatch(/[Α-Ωα-ω]/);
-    },
-  );
-
-  it("leaves other field messages as they are", () => {
-    const error = {
-      code: "invalid_input" as const,
-      message: "x",
-      issues: [{ path: "email", message: "Invalid email" }],
-    };
-    expect(capabilityErrorMessage(error, translator(en))).toBe("Invalid email");
   });
 });

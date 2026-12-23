@@ -9,6 +9,7 @@ import {
 } from "vitest";
 import { eq } from "drizzle-orm";
 import { UnrecoverableError } from "bullmq";
+import { AiBudgetExceededError, AiConfigError } from "@/lib/ai-usage";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   expenses,
@@ -201,9 +202,14 @@ describe("process-source-record", () => {
       "m",
       [],
     ]);
-    // The 7th argument is the last check before the file leaves.
-    expect(ai.extract.mock.calls[0]).toHaveLength(7);
+    // The 7th argument is the last check before the file leaves; the 8th
+    // says whose usage the call counts toward.
+    expect(ai.extract.mock.calls[0]).toHaveLength(8);
     expect(typeof ai.extract.mock.calls[0][6]).toBe("function");
+    expect(ai.extract.mock.calls[0][7]).toEqual({
+      orgId: orgA,
+      feature: "extraction",
+    });
   });
 
   it("never turns an imported file back: a read that started before Import anyway ends after it", async () => {
@@ -568,6 +574,16 @@ describe("process-source-record", () => {
         last,
       ),
     ).rejects.toBeInstanceOf(UnrecoverableError);
+    expect((await stateOf(id)).read.state).toBe("pending");
+  });
+
+  it.each([
+    ["the budget is used up", () => new AiBudgetExceededError()],
+    ["a model has no price", () => new AiConfigError()],
+  ])("fails at once, with no retry, when %s", async (_name, error) => {
+    const id = await stage();
+    ai.extract.mockRejectedValue(error());
+    await expect(run(orgA, id)).rejects.toBeInstanceOf(UnrecoverableError);
     expect((await stateOf(id)).read.state).toBe("pending");
   });
 });

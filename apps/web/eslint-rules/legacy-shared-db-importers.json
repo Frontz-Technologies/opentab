@@ -1,7 +1,6 @@
 [
   "app/(app)/accountant/user-format-prefs.ts",
   "app/(app)/contacts/[id]/page.tsx",
-  "app/(app)/contacts/actions.ts",
   "app/(app)/contacts/new/page.tsx",
   "app/(app)/contacts/page.tsx",
   "app/(app)/credit-notes/[id]/page.tsx",
@@ -151,7 +150,5 @@
   "lib/reports/vat.ts",
   "lib/security/assert-same-org.ts",
   "lib/session.ts",
-  "lib/tool-catalogue/context-user.ts",
-  "lib/tool-catalogue/context.ts",
   "scripts/run-tool.ts"
 ]
