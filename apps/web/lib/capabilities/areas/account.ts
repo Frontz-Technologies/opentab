@@ -2,7 +2,7 @@ import { z } from "zod";
 import { eq } from "drizzle-orm";
 import { organisations, users } from "@opentab/db/schema";
 import { updateProfileSchema } from "@/lib/entities";
-import { isDemoModeEnabled, resetDemoOrg } from "@/lib/demo/reset";
+import { isDemoModeEnabled, resetDemoOrg } from "@/lib/demo";
 import { defineCapability } from "../core/define";
 import { defineEntity } from "../core/entities";
 import { CapabilityError } from "../core/errors";
@@ -11,6 +11,13 @@ const profileEntity = defineEntity({
   name: "user_profile",
   title: "User profile",
   description: "The signed-in user's own name.",
+  singleton: true,
+});
+
+const organisationEntity = defineEntity({
+  name: "organisation",
+  title: "Organisation",
+  description: "The organisation's company details and settings.",
   singleton: true,
 });
 
@@ -83,6 +90,6 @@ const resetDemo = defineCapability({
 });
 
 export const accountArea = {
-  entities: [profileEntity],
+  entities: [profileEntity, organisationEntity],
   capabilities: [updateProfile, resetDemo],
 };

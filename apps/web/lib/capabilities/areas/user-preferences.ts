@@ -25,16 +25,16 @@ const prefsOutput = z.object({
   notifyExpenseApproved: z.boolean(),
 });
 
+/** The row without its keys and timestamps. */
 function toPrefs(row: typeof userPreferences.$inferSelect) {
-  return {
-    theme: row.theme,
-    density: row.density,
-    locale: row.locale,
-    dateFormat: row.dateFormat,
-    numberFormat: row.numberFormat,
-    notifyInvoicePaid: row.notifyInvoicePaid,
-    notifyExpenseApproved: row.notifyExpenseApproved,
-  };
+  const {
+    id: _id,
+    userId: _userId,
+    createdAt: _c,
+    updatedAt: _u,
+    ...prefs
+  } = row;
+  return prefs;
 }
 
 /**

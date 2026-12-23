@@ -19,3 +19,7 @@ export const updateUserPreferencesSchema = z.object({
   theme: z.string().min(1).max(20).optional(),
   density: z.string().min(1).max(20).optional(),
 });
+
+export const updateProfileSchema = z.object({
+  name: z.string().trim().min(1, "Name is required").max(255),
+});
