@@ -17,8 +17,8 @@ export class UnsafeAddressError extends Error {
   }
 }
 
-/** The key of lookups made for no particular organisation. */
-const SHARED_KEY = "shared";
+/** The key for hosts the operator chose (not an organisation): one shared share. */
+export const OPERATOR_LOOKUPS = "operator";
 
 /** 0.0.0.0 or :: : what a DNS filter answers for a blocked name. */
 function isUnspecified(ip: string): boolean {
@@ -134,12 +134,12 @@ export function isAllowedInPrivateMode(ip: string): boolean {
  *
  * A name lookup runs a few at a time and waits at most 8 seconds (an error with
  * code ETIMEDOUT, not UnsafeAddressError). `lookupKey` (the organisation id)
- * gives each key its own share; without one, all callers share a single key,
- * which suits hosts the operator chose. IP literals are never limited.
+ * gives each key its own share; hosts the operator chose pass
+ * `OPERATOR_LOOKUPS`. IP literals are never limited.
  */
 export async function assertPublicAddresses(
   host: string,
-  opts: { allowPrivate?: boolean; lookupKey?: string } = {},
+  opts: { allowPrivate?: boolean; lookupKey: string },
 ): Promise<PublicAddress[]> {
   const stripped =
     host.startsWith("[") && host.endsWith("]") ? host.slice(1, -1) : host;
@@ -149,7 +149,7 @@ export async function assertPublicAddresses(
     // Normalise (e.g. a decimal IPv4 literal) so the pinned address is valid.
     answers = [{ address: ipaddr.parse(stripped).toString() }];
   } else {
-    answers = await sharedLookupLimiter()(opts.lookupKey ?? SHARED_KEY, () =>
+    answers = await sharedLookupLimiter()(opts.lookupKey, () =>
       lookup(stripped, { all: true, verbatim: true }),
     );
   }
@@ -182,7 +182,7 @@ export async function assertPublicAddresses(
 /** Like `assertPublicAddresses`, but returns only the first answer. */
 export async function assertPublicAddress(
   host: string,
-  opts: { allowPrivate?: boolean; lookupKey?: string } = {},
+  opts: { allowPrivate?: boolean; lookupKey: string },
 ): Promise<PublicAddress> {
   const [first] = await assertPublicAddresses(host, opts);
   return first;

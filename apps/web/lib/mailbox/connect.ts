@@ -48,7 +48,12 @@ async function openClient(
       : conn.host;
   let address: string;
   try {
-    address = (await assertPublicAddress(hostName, { allowPrivate })).address;
+    address = (
+      await assertPublicAddress(hostName, {
+        allowPrivate,
+        lookupKey: conn.orgId,
+      })
+    ).address;
   } catch (err) {
     return { ok: false, code: mapImapError(err) };
   }

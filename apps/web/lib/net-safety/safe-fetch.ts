@@ -56,9 +56,10 @@ export interface SafeFetchOptions {
   hostAllowed?: (url: URL) => boolean;
   /**
    * Whose lookups these are (the organisation id): each key gets its own share
-   * of the parallel name lookups, on every hop. Unset: one shared key.
+   * of the parallel name lookups, on every hop. A host the operator chose passes
+   * `OPERATOR_LOOKUPS`.
    */
-  lookupKey?: string;
+  lookupKey: string;
 }
 
 export interface SafeFetchResponse {
@@ -137,7 +138,7 @@ function untilAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
 /** A lookup that waited too long reads as a timeout, like any other. */
 async function lookupTargets(
   hostname: string,
-  opts: { allowPrivate: boolean; lookupKey?: string },
+  opts: { allowPrivate: boolean; lookupKey: string },
 ): Promise<PublicAddress[]> {
   try {
     return await assertPublicAddresses(hostname, opts);
@@ -455,7 +456,7 @@ function clampRedirects(requested: number | undefined): number {
  */
 export async function safeFetch(
   url: string,
-  opts: SafeFetchOptions = {},
+  opts: SafeFetchOptions,
 ): Promise<SafeFetchResponse> {
   const maxBytes = opts.maxBytes ?? SAFE_FETCH_DEFAULTS.maxBytes;
   const deadline = startDeadline(
@@ -499,7 +500,7 @@ export async function safeFetch(
  */
 export async function safeFetchStream(
   url: string,
-  opts: SafeFetchOptions = {},
+  opts: SafeFetchOptions,
 ): Promise<SafeFetchStreamResponse> {
   const deadline = startDeadline(
     opts.timeoutMs ?? SAFE_FETCH_DEFAULTS.timeoutMs,

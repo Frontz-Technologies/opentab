@@ -100,7 +100,11 @@ vi.mock("@/lib/ai", async (importOriginal) => ({
   },
 }));
 
-import { processMailboxPoll, resetMailboxCursor } from "@/lib/mailbox";
+import {
+  processMailboxPoll,
+  resetMailboxCursor,
+  saveMailboxAccount,
+} from "@/lib/mailbox";
 import { saveMailbox } from "./helpers/mailbox-save";
 import { listExceptions, stageSourceFile } from "@/lib/documents";
 
@@ -417,11 +421,18 @@ describe("mailbox poll job", () => {
   it("writes no error about the old login when a run fails after the login was changed", async () => {
     setMessages([msg(1, "a")]);
     lookupMock.mockImplementationOnce(async () => {
-      await saveMailbox(dbHolder.current, orgId, {
-        ...base,
-        username: "other@acme-books.test",
-        password: "other-test-password",
-      });
+      // No host check here: this runs inside the poll's own name lookup, which
+      // holds the organisation's share of lookups.
+      await saveMailboxAccount(
+        orgId,
+        {
+          ...base,
+          username: "other@acme-books.test",
+          password: "other-test-password",
+        } as Parameters<typeof saveMailboxAccount>[1],
+        dbHolder.current,
+        "public",
+      );
       throw new Error("dns down");
     });
     expect((await processMailboxPoll({ orgId })).status).not.toBe("ok");

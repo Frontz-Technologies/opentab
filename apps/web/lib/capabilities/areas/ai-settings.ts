@@ -39,6 +39,7 @@ const BASE_URL_CODES: Record<AiBaseUrlRejection, string> = {
   scheme: "baseUrlErrorScheme",
   credentials: "baseUrlErrorCredentials",
   private: "baseUrlErrorPrivate",
+  timeout: "baseUrlErrorTimeout",
 };
 
 /**
@@ -46,13 +47,17 @@ const BASE_URL_CODES: Record<AiBaseUrlRejection, string> = {
  * runs in `prepare`, before the transaction): undefined keeps the stored one,
  * null is the default.
  */
-async function requestedBaseUrl(requested: string | null | undefined) {
+async function requestedBaseUrl(
+  requested: string | null | undefined,
+  orgId: string,
+) {
   if (isBaseUrlDeploymentControlled() || requested === undefined) {
     return undefined;
   }
   if (!requested) return null;
   const result = await validateAiBaseUrl(requested, {
     allowPrivate: isPrivateBaseUrlAllowed(),
+    orgId,
   });
   if (!result.ok) {
     throw new CapabilityError("invalid_input", "The base URL is not allowed.", {
@@ -106,7 +111,7 @@ const updateAiSettings = defineCapability({
   permission: "settings.manage",
   surfaces: ["web"],
   // The endpoint address check (a DNS lookup) runs before the transaction.
-  prepare: (next) => requestedBaseUrl(next.baseUrl),
+  prepare: (next, orgId) => requestedBaseUrl(next.baseUrl, orgId),
   revalidate: () => ["/settings/integrations/ai"],
   handler: async (ctx, next, url) => {
     const orgId = ctx.principal.orgId;
@@ -199,6 +204,13 @@ const testConnection = defineCapability({
       ? extraction
       : await getAiSettingsSecretResult(orgId, "chat", row);
     if (!found.ok) {
+      if (found.reason === "base_url_timeout") {
+        throw reasonError(
+          "external_failed",
+          "The AI endpoint could not be looked up in time.",
+          "timeout",
+        );
+      }
       const rejected =
         found.reason === "base_url_rejected" ||
         (!extraction.ok && extraction.reason === "base_url_rejected");

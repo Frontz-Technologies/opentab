@@ -26,12 +26,14 @@ describe("validateAiBaseUrl", () => {
     assertPublicAddress.mockResolvedValue(undefined);
 
     const result = await validateAiBaseUrl("https://api.example.com/v1/", {
+      orgId: "org-1",
       allowPrivate: false,
     });
 
     expect(result).toEqual({ ok: true, url: "https://api.example.com/v1" });
     expect(assertPublicAddress).toHaveBeenCalledWith("api.example.com", {
       allowPrivate: false,
+      lookupKey: "org-1",
     });
   });
 
@@ -39,6 +41,7 @@ describe("validateAiBaseUrl", () => {
     assertPublicAddress.mockResolvedValue(undefined);
 
     const result = await validateAiBaseUrl("https://api.example.com", {
+      orgId: "org-1",
       allowPrivate: false,
     });
 
@@ -52,7 +55,10 @@ describe("validateAiBaseUrl", () => {
     "https://api.example.com/v1#frag",
     "https://api.example.com/v1?",
   ])("rejects %j as invalid", async (raw) => {
-    const result = await validateAiBaseUrl(raw, { allowPrivate: false });
+    const result = await validateAiBaseUrl(raw, {
+      orgId: "org-1",
+      allowPrivate: false,
+    });
 
     expect(result).toEqual({ ok: false, reason: "invalid" });
     expect(assertPublicAddress).not.toHaveBeenCalled();
@@ -63,7 +69,10 @@ describe("validateAiBaseUrl", () => {
     ["ftp://x.example.com", false],
     ["ftp://x.example.com", true],
   ] as const)("rejects %s as scheme (allowPrivate=%s)", async (raw, allow) => {
-    const result = await validateAiBaseUrl(raw, { allowPrivate: allow });
+    const result = await validateAiBaseUrl(raw, {
+      orgId: "org-1",
+      allowPrivate: allow,
+    });
 
     expect(result).toEqual({ ok: false, reason: "scheme" });
   });
@@ -71,7 +80,7 @@ describe("validateAiBaseUrl", () => {
   it("rejects URLs with credentials", async () => {
     const result = await validateAiBaseUrl(
       "https://user:pw@api.example.com/v1",
-      { allowPrivate: false },
+      { orgId: "org-1", allowPrivate: false },
     );
 
     expect(result).toEqual({ ok: false, reason: "credentials" });
@@ -81,6 +90,7 @@ describe("validateAiBaseUrl", () => {
     assertPublicAddress.mockRejectedValue(new UnsafeAddressError("private"));
 
     const result = await validateAiBaseUrl("https://api.example.com/v1", {
+      orgId: "org-1",
       allowPrivate: false,
     });
 
@@ -91,6 +101,7 @@ describe("validateAiBaseUrl", () => {
     assertPublicAddress.mockRejectedValue(new Error("dns failure"));
 
     const result = await validateAiBaseUrl("https://api.example.com/v1", {
+      orgId: "org-1",
       allowPrivate: false,
     });
 
@@ -101,11 +112,15 @@ describe("validateAiBaseUrl", () => {
     "accepts %s when allowPrivate, checking the address in private mode",
     async (raw) => {
       assertPublicAddress.mockResolvedValue(undefined);
-      const result = await validateAiBaseUrl(raw, { allowPrivate: true });
+      const result = await validateAiBaseUrl(raw, {
+        orgId: "org-1",
+        allowPrivate: true,
+      });
 
       expect(result).toEqual({ ok: true, url: raw });
       expect(assertPublicAddress).toHaveBeenCalledWith(expect.any(String), {
         allowPrivate: true,
+        lookupKey: "org-1",
       });
     },
   );
@@ -114,6 +129,7 @@ describe("validateAiBaseUrl", () => {
     assertPublicAddress.mockRejectedValue(new UnsafeAddressError("blocked"));
 
     const result = await validateAiBaseUrl("http://169.254.169.254/v1", {
+      orgId: "org-1",
       allowPrivate: true,
     });
 
