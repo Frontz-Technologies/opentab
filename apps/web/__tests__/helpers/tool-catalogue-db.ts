@@ -83,7 +83,7 @@ export async function runCatalogueTool(
 
 /** Every query the assistant and MCP serve. */
 export const catalogueTools = registry.capabilities.filter(
-  (c) => c.effect === "read",
+  (c) => c.effect === "read" && c.surfaces.includes("mcp"),
 );
 
 export function ctxFor(

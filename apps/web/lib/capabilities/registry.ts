@@ -1,15 +1,17 @@
 import { defineRegistry } from "./core/registry";
+import { contactArea } from "./areas/contact";
 import { productArea } from "./areas/product";
 import { insightCapabilities, insightEntity } from "./areas/insights";
 
 /** Every entity and capability. Add each area here, one line per area. */
 const capabilities = [
   ...insightCapabilities,
+  ...contactArea.capabilities,
   ...productArea.capabilities,
 ] as const;
 
 export const registry = defineRegistry(
-  [insightEntity, ...productArea.entities],
+  [insightEntity, ...contactArea.entities, ...productArea.entities],
   [...capabilities],
 );
 

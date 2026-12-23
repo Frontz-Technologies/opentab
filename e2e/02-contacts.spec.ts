@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { test, expect, signUp, goReady } from "./fixtures";
+import { test, expect, signUp, goReady, reloadHydrated } from "./fixtures";
 import { chooseSelectOption } from "./helpers";
 
 test.describe.configure({ mode: "serial" });
@@ -169,6 +169,27 @@ test.describe("Contacts", () => {
     await expect(
       page.getByRole("heading", { name: "Edit Contact" }),
     ).toBeVisible();
+    await expect(page.locator('input[name="company"]')).toHaveValue(
+      "Acme Corp",
+    );
+    await expect(page.locator('input[name="firstName"]')).toHaveValue("John");
+    await expect(page.locator('input[name="email"]')).toHaveValue(
+      "john@acme.com",
+    );
+  });
+
+  test("edit contact - save changes keeps the other fields", async () => {
+    await page.locator('input[name="phone"]').fill("+30 210 1234567");
+    await page
+      .getByRole("button", { name: "Save changes", exact: true })
+      .click();
+    await expect(page.getByText("Contact saved successfully")).toBeVisible({
+      timeout: 10000,
+    });
+    await reloadHydrated(page);
+    await expect(page.locator('input[name="phone"]')).toHaveValue(
+      "+30 210 1234567",
+    );
     await expect(page.locator('input[name="company"]')).toHaveValue(
       "Acme Corp",
     );

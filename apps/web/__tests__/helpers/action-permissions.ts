@@ -43,20 +43,16 @@ export const ACTIONS: Record<string, ActionEntry> = {
     kind: "read",
   },
   "app/(app)/contacts/actions.ts#createContact": {
-    permission: "books.write",
-    kind: "write",
+    capability: "create_contact",
   },
   "app/(app)/contacts/actions.ts#updateContact": {
-    permission: "books.write",
-    kind: "write",
+    capability: "update_contact",
   },
   "app/(app)/contacts/actions.ts#deleteContact": {
-    permission: "books.write",
-    kind: "write",
+    capability: "delete_contact",
   },
   "app/(app)/contacts/actions.ts#lookupVat": {
-    permission: "books.read",
-    kind: "read",
+    capability: "lookup_contact_vat",
   },
   "app/(app)/credit-notes/actions.ts#createCreditNote": {
     permission: "books.write",
