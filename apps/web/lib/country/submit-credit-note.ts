@@ -256,8 +256,7 @@ export async function submitCreditNoteThroughPlugins(
             eq(creditNotes.id, creditNoteId),
             eq(creditNotes.orgId, orgCtx.id),
           ),
-        )
-        .for("update");
+        );
       if (!current || UNSENDABLE_STATUSES.includes(current.status)) {
         return null;
       }

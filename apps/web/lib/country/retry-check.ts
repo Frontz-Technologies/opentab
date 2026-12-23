@@ -54,8 +54,7 @@ async function lockSendable(
   const [row] = await tx
     .select({ status: invoices.status })
     .from(invoices)
-    .where(and(eq(invoices.id, invoiceId), eq(invoices.orgId, orgId)))
-    .for("update");
+    .where(and(eq(invoices.id, invoiceId), eq(invoices.orgId, orgId)));
   return row !== undefined && !UNSENDABLE_INVOICE_STATUSES.includes(row.status);
 }
 
