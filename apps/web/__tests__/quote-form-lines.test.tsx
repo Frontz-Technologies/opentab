@@ -99,7 +99,11 @@ describe("new quote form", () => {
     await teardown();
   });
 
-  async function fillFirstLine(qty: string, price: string) {
+  async function fillFirstLine(
+    qty: string,
+    price: string,
+    today = "2026-03-10",
+  ) {
     render(
       <NextIntlClientProvider locale="en" messages={en}>
         <QuoteForm
@@ -107,7 +111,7 @@ describe("new quote form", () => {
           products={[]}
           defaultCurrency="EUR"
           defaultTaxRate="24"
-          today="2026-03-10"
+          today={today}
         />
       </NextIntlClientProvider>,
     );
@@ -150,6 +154,17 @@ describe("new quote form", () => {
 
     expect(create).not.toHaveBeenCalled();
     expect(document.activeElement).toBe(screen.getByLabelText("Unit price"));
+  });
+
+  it("names a blank issue date, even when a line is wrong too", async () => {
+    await fillFirstLine("", "100", "");
+    await save();
+
+    expect(create).not.toHaveBeenCalled();
+    expect(screen.getByText(en.invoices.issueDateRequired)).toBeTruthy();
+    const date = screen.getByRole("button", { name: en.quotes.issueDate });
+    expect(date.getAttribute("aria-invalid")).toBe("true");
+    expect(document.activeElement).toBe(date);
   });
 
   it("shows the total that is saved", async () => {
