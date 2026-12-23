@@ -235,5 +235,5 @@ SQL
   [ "$ok" = 1 ] || { docker logs --tail 40 "stk-$n-web"; fail "web did not start on that database ($n)"; }
 }
 owner_leg crole createrole opentab_system foreign_t
-owner_leg plain "" opentab_app opentab_system foreign_t
+owner_leg plain "" opentab_app opentab_system
 say "all checks passed"
