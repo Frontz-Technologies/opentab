@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { buildToolContext } from "@/lib/tool-catalogue";
+import { buildToolContext } from "./helpers/tool-catalogue-db";
 
 vi.mock("@/lib/reports/queries", () => ({}));
 vi.mock("@/lib/invoicing/draft-invoices", () => ({}));

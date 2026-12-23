@@ -54,14 +54,14 @@ vi.mock("next-intl/server", () => ({
 vi.mock("@/lib/reports/cache", () => ({
   getCachedOrCompute: (_key: string, compute: () => unknown) => compute(),
 }));
-vi.mock("@/lib/tool-catalogue", async (importOriginal) => {
-  const real = await importOriginal<typeof import("@/lib/tool-catalogue")>();
-  return { ...real, executeTool: vi.fn(real.executeTool) };
+vi.mock("@/lib/capabilities", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/capabilities")>();
+  return { ...real, execute: vi.fn(real.execute) };
 });
 
 import { getDashboardData } from "@/app/(app)/dashboard/actions";
 import { getVatReport } from "@/app/(app)/reports/actions";
-import { executeTool } from "@/lib/tool-catalogue";
+import { execute } from "@/lib/capabilities";
 import { loadVatCardData } from "@/app/(app)/dashboard/vat-card-data";
 
 // VAT by month (net = output minus input):
@@ -73,8 +73,8 @@ describe("the dashboard's VAT card", () => {
   let teardown: () => Promise<void>;
   const toolCalls = () =>
     vi
-      .mocked(executeTool)
-      .mock.calls.filter(([tool]) => tool.name === "get_vat_position");
+      .mocked(execute)
+      .mock.calls.filter(([name]) => name === "get_vat_position");
   const setOrg = (v: Partial<typeof organisations.$inferInsert>) =>
     db.update(organisations).set(v).where(eq(organisations.id, ORG_A));
   const at = (iso: string) =>
@@ -155,7 +155,7 @@ describe("the dashboard's VAT card", () => {
     await teardown();
   });
   afterEach(async () => {
-    vi.mocked(executeTool).mockClear();
+    vi.mocked(execute).mockClear();
     await db.update(users).set({ timezone: "UTC" }).where(eq(users.id, "u1"));
     sessionOrg.countryCode = "GR";
     sessionOrg.vatRegistered = true;
@@ -262,7 +262,10 @@ describe("the dashboard's VAT card", () => {
   });
 
   it("leaves the card out, and the dashboard working, when the tool fails", async () => {
-    vi.mocked(executeTool).mockRejectedValueOnce(new Error("boom"));
+    vi.mocked(execute).mockResolvedValueOnce({
+      ok: false,
+      error: { code: "internal", message: "boom" },
+    });
     at("2026-07-15");
     const data = await getDashboardData("month");
     expect(data.insights.find((i) => i.id === "vat-filing")).toBeUndefined();

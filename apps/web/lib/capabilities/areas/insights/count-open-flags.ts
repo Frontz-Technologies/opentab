@@ -1,7 +1,8 @@
+import type { Db } from "@opentab/db";
 import { and, eq, gte, inArray, lte } from "drizzle-orm";
 import { expenses, inboundDocuments, invoices } from "@opentab/db/schema";
 import type { ExceptionRow } from "@/lib/documents";
-import type { ToolContext } from "../types";
+import type { ExecutionContext } from "../../core/context";
 
 /** Record ids per query, so one statement never carries thousands of binds. */
 const ID_CHUNK = 1000;
@@ -22,7 +23,7 @@ async function foundIn(
  * listExceptions does not filter flags by period, so this does.
  */
 export async function countOpenFlagsInPeriod(
-  db: NonNullable<ToolContext["db"]>,
+  db: Db,
   orgId: string,
   rows: ExceptionRow[],
   period: { from: string; to: string },

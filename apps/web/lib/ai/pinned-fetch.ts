@@ -4,7 +4,7 @@ import { isPrivateBaseUrlAllowed } from "./base-url";
 
 // Time allowed to receive the response head. A non-streaming completion only
 // answers once the model has finished, so this is generous.
-const RESPONSE_HEAD_TIMEOUT_MS = 180_000;
+export const RESPONSE_HEAD_TIMEOUT_MS = 180_000;
 
 // Longest silence allowed between body chunks, streaming or not.
 const BODY_IDLE_TIMEOUT_MS = 60_000;

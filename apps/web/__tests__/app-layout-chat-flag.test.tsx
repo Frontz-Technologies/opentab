@@ -1,0 +1,79 @@
+import { describe, it, expect, afterEach, vi } from "vitest";
+import type { ReactElement, ReactNode } from "react";
+
+vi.mock("next/headers", () => ({
+  cookies: vi.fn(async () => ({ get: () => undefined })),
+}));
+vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
+vi.mock("@/lib/session", () => ({
+  getSession: vi.fn(async () => ({
+    user: { id: "u1" },
+    org: { name: "Org", isDemo: false },
+  })),
+}));
+vi.mock("@/lib/db", () => {
+  const where = vi.fn(async () => []);
+  const from = vi.fn(() => ({ where }));
+  return { db: { select: vi.fn(() => ({ from })) } };
+});
+vi.mock("@/components/ui/sidebar", () => ({
+  SidebarProvider: () => null,
+  SidebarInset: () => null,
+}));
+vi.mock("@/components/ui/tooltip", () => ({ TooltipProvider: () => null }));
+vi.mock("@/components/ui/sonner", () => ({ Toaster: () => null }));
+vi.mock("@/components/layout/app-sidebar", () => ({ AppSidebar: () => null }));
+vi.mock("@/components/layout/mobile-nav", () => ({ MobileNav: () => null }));
+vi.mock("@/components/ai/ai-chat-button", () => ({ AiChatButton: () => null }));
+vi.mock("@/components/ai/ai-chat-panel", () => ({ AiChatPanel: () => null }));
+vi.mock("@/components/demo/demo-banner", () => ({ DemoBanner: () => null }));
+vi.mock("@/components/providers/number-format-provider", () => ({
+  NumberFormatProvider: () => null,
+}));
+
+import AppLayout from "@/app/(app)/layout";
+import { AiChatButton } from "@/components/ai/ai-chat-button";
+
+function elements(node: ReactNode, out: ReactElement[] = []): ReactElement[] {
+  if (node === null || typeof node !== "object") return out;
+  if (Array.isArray(node)) {
+    for (const child of node) elements(child, out);
+    return out;
+  }
+  const el = node as ReactElement<{ children?: ReactNode }>;
+  out.push(el);
+  elements(el.props?.children, out);
+  return out;
+}
+
+async function layoutHasChatButton(): Promise<boolean> {
+  const tree = await AppLayout({ children: null });
+  return elements(tree).some((el) => el.type === AiChatButton);
+}
+
+describe("app layout chat flag", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("renders the chat button when FEATURE_AI_CHAT=on", async () => {
+    vi.stubEnv("FEATURE_AI_CHAT", "on");
+    expect(await layoutHasChatButton()).toBe(true);
+  });
+
+  it("leaves it out when FEATURE_AI_CHAT=off", async () => {
+    vi.stubEnv("FEATURE_AI_CHAT", "off");
+    expect(await layoutHasChatButton()).toBe(false);
+  });
+
+  it("leaves it out when unset", async () => {
+    vi.stubEnv("FEATURE_AI_CHAT", "");
+    expect(await layoutHasChatButton()).toBe(false);
+  });
+
+  it("ignores the old NEXT_PUBLIC_ name", async () => {
+    vi.stubEnv("FEATURE_AI_CHAT", "");
+    vi.stubEnv("NEXT_PUBLIC_FEATURE_AI_CHAT", "on");
+    expect(await layoutHasChatButton()).toBe(false);
+  });
+});

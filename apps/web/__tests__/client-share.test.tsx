@@ -11,7 +11,7 @@ import {
   withClientShares,
 } from "@/lib/reports";
 import { topClientInsight } from "@/lib/reports/insights/top-client";
-import { runCatalogueTool } from "@/lib/tool-catalogue";
+import { runCatalogueTool } from "./helpers/tool-catalogue-db";
 import {
   setupToolDb,
   ctxFor,
