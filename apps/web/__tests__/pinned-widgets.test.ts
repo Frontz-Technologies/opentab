@@ -150,7 +150,6 @@ describe("loadPinnedWidgets", () => {
         taxSettings: {
           entityType: "freelancer",
           efkaCategory: 3,
-          isFirstYear: false,
         },
       })
       .where(eq(organisations.id, ORG_A));

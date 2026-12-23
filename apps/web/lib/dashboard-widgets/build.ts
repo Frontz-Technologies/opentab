@@ -50,6 +50,8 @@ export type PinnedWidget =
       setAside: number;
       /** Year of the rules in use when they are older than the tax year; otherwise null. */
       fallbackYear: number | null;
+      /** No start year is set, so the estimate assumes the full advance. */
+      startYearMissing: boolean;
       lastSynced: string | null;
       timeZone: string;
     }
@@ -194,7 +196,7 @@ const taxOutput = z.object({
     .object({ yearToDate: z.object({ setAsideNow: z.number() }) })
     .nullable(),
   rules: z.object({ year: z.number().nullable(), fallback: z.boolean() }),
-  meta,
+  meta: meta.extend({ caveats: z.array(z.object({ code: z.string() })) }),
 });
 
 const UNAVAILABLE_REASON = {
@@ -231,6 +233,9 @@ export function buildTaxWidget(output: unknown): PinnedWidget {
     currency: m.currency,
     setAside: scenarios.yearToDate.setAsideNow,
     fallbackYear: rules.fallback ? rules.year : null,
+    startYearMissing: m.caveats.some(
+      (c) => c.code === "tax_start_year_not_set",
+    ),
     lastSynced: m.lastSynced,
     timeZone: m.timeZone,
   };

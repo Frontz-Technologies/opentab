@@ -50,7 +50,7 @@ function noteFor(
   return status === "ok" ? null : NOTES[status];
 }
 
-// With the fallback caveat and two sync caveats the list reaches MAX_CAVEATS (meta.ts).
+// With the fallback, start-year and two sync caveats the list reaches 17 (MAX_CAVEATS in meta.ts).
 const ESTIMATE_CAVEATS: CaveatCode[] = [
   "tax_freelancer_only",
   "tax_rules_unreviewed",
@@ -75,28 +75,35 @@ const FREELANCER_ONLY_CAVEATS: CaveatCode[] = [
 ];
 
 /**
- * First-year businesses get the halved-advance caveat instead of minimum income
- * (from year 4), so the list never grows. Partnerships swap the
- * freelancer-only and first-year caveats for one partnership caveat.
+ * A halved advance (`advanceReduced` from the calculator) gets its caveat
+ * instead of minimum income (from year 4) for a freelancer, so the list never
+ * grows. Partnerships swap the freelancer-only caveats for one partnership
+ * caveat and add the halved-advance caveat.
  */
 function estimateCaveats(
-  firstYear: boolean,
+  advanceReduced: boolean,
+  startYearSet: boolean,
   fallback: boolean,
   entityType: ReturnType<typeof calculatorEntity>,
 ): CaveatCode[] {
+  // No start year: the calculator assumes the full advance, so say so.
+  const noStartYear = startYearSet ? [] : ["tax_start_year_not_set" as const];
   if (entityType !== "freelancer") {
     return [
       "tax_partnership_estimate",
+      ...(advanceReduced ? ["tax_first_year_advance_halved" as const] : []),
+      ...noStartYear,
       ...ESTIMATE_CAVEATS.filter((c) => !FREELANCER_ONLY_CAVEATS.includes(c)),
       ...(fallback ? ["tax_rules_prior_year" as const] : []),
     ];
   }
   return [
     ...ESTIMATE_CAVEATS.map((c) =>
-      firstYear && c === "tax_minimum_income_not_modelled"
+      advanceReduced && c === "tax_minimum_income_not_modelled"
         ? ("tax_first_year_advance_halved" as const)
         : c,
     ),
+    ...noStartYear,
     ...(fallback ? ["tax_rules_prior_year" as const] : []),
   ];
 }
@@ -163,11 +170,13 @@ export const getTaxSetAside = defineCapability({
     const checked = withTableCheck(baseStatus, provider, taxYear);
     let { status, missingTable } = checked;
     let scenarios = null;
+    let advanceReduced = false;
     if (status === "ok" && calculate) {
       const rules = {
         entityType,
         efkaCategory: settings.efkaCategory ?? 1,
-        isFirstYear: settings.isFirstYear ?? false,
+        businessStartYear: settings.businessStartYear,
+        formedByConversionOrMerger: settings.formedByConversionOrMerger,
         taxYear,
       };
       const built = buildScenarios(
@@ -179,12 +188,18 @@ export const getTaxSetAside = defineCapability({
       if (built.missing) {
         status = "rules_not_available";
         missingTable = built.missing;
-      } else scenarios = built;
+      } else {
+        ({ advanceReduced, ...scenarios } = built);
+      }
     }
 
     const fallback = rulesYear !== null && rulesYear < taxYear;
+    // A company or partnership from a conversion or merger has no reduction to look up.
+    const startYearSet =
+      settings.businessStartYear !== undefined ||
+      (entityType !== "freelancer" && !!settings.formedByConversionOrMerger);
     const caveats: CaveatCode[] = scenarios
-      ? estimateCaveats(settings.isFirstYear === true, fallback, entityType)
+      ? estimateCaveats(advanceReduced, startYearSet, fallback, entityType)
       : [
           "tax_income_basis",
           "tax_expenses_all",
@@ -212,7 +227,8 @@ export const getTaxSetAside = defineCapability({
       settings: {
         entityType: settings.entityType ?? null,
         efkaCategory: settings.efkaCategory ?? null,
-        firstYear: settings.isFirstYear ?? null,
+        businessStartYear: settings.businessStartYear ?? null,
+        formedByConversionOrMerger: settings.formedByConversionOrMerger ?? null,
       },
       missingSettings: missingSettings as ("entityType" | "efkaCategory")[],
       yearToDate: {
