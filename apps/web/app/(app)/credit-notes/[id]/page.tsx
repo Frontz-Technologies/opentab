@@ -14,7 +14,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { MoneyWithBase } from "@/components/ui/money-with-base";
 import { CreditNoteActions } from "./credit-note-actions";
-import { loadCreditNoteTaxState } from "./credit-note-tax-state";
+import { loadTaxState } from "./credit-note-tax-state";
 import { MydataMark } from "./mydata-mark";
 
 const statusColors: Record<number, string> = {
@@ -69,7 +69,7 @@ export default async function CreditNoteDetailPage({
     session.org.id,
   );
 
-  const { mydataMark, ...taxState } = await loadCreditNoteTaxState(
+  const { mydataMark, ...taxState } = await loadTaxState(
     db,
     session.org,
     cn.id,

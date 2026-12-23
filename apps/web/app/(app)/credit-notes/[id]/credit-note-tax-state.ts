@@ -12,7 +12,7 @@ import { enabledIntegrations } from "@/lib/country";
  * when direct submission is on and myDATA is connected; a copy it already
  * confirmed stays valid there whatever happens here.
  */
-export async function loadCreditNoteTaxState(
+export async function loadTaxState(
   db: Db,
   org: Parameters<typeof enabledIntegrations>[1],
   creditNoteId: string,
