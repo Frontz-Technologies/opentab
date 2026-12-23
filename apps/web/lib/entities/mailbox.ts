@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { numberInput } from "./number-input";
 
 // Control characters, especially line breaks, in a login, password or folder
 // name are IMAP command injection attempts.
@@ -16,7 +17,7 @@ const hostSchema = z
   )
   .refine((v) => !v.includes(".."));
 
-export const saveMailboxSchema = z.object({
+export const saveMailboxSchema = z.strictObject({
   preset: z.enum([
     "gmail",
     "fastmail",
@@ -27,22 +28,22 @@ export const saveMailboxSchema = z.object({
     "custom",
   ]),
   host: hostSchema,
-  port: z.number().int().min(1).max(65535),
+  port: numberInput({ int: true, min: 1, max: 65535 }),
   security: z.enum(["tls", "starttls"]),
   username: z.string().trim().min(1).max(255).regex(NO_CONTROL),
   // Not trimmed. Empty means "keep the stored password".
   password: z.string().max(1000).regex(NO_CONTROL).optional().default(""),
   folder: z.string().trim().min(1).max(255).regex(NO_CONTROL).default("INBOX"),
   enabled: z.boolean().default(true),
-  maxAgeDays: z.number().int().min(1).max(365).default(60),
+  maxAgeDays: numberInput({ int: true, min: 1, max: 365 }).default(60),
 });
 
-export const testMailboxSchema = saveMailboxSchema.pick({
-  host: true,
-  port: true,
-  security: true,
-  username: true,
-  password: true,
+export const testMailboxSchema = z.strictObject({
+  host: saveMailboxSchema.shape.host,
+  port: saveMailboxSchema.shape.port,
+  security: saveMailboxSchema.shape.security,
+  username: saveMailboxSchema.shape.username,
+  password: saveMailboxSchema.shape.password,
 });
 
 export type SaveMailboxInput = z.input<typeof saveMailboxSchema>;

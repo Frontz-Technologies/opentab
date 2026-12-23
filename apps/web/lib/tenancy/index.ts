@@ -10,4 +10,5 @@ export {
 export type { InOrgOptions, TenantIdentity } from "./scope";
 export { currentTenant, markNestedFailure, runInTenant } from "./store";
 export type { ActiveTenant } from "./store";
+export { lockOrgWork } from "./lock";
 export { commandScope, guardSharedDb } from "./db-guard";

@@ -1,14 +1,19 @@
 import "server-only";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { connectorSyncStates, mailboxAccounts } from "@opentab/db/schema";
-import { db } from "@/lib/db";
+import type { Db } from "@opentab/db";
+import { db as sharedDb } from "@/lib/db";
 
 /** `connector_sync_state.connector` value for one mailbox. */
 function mailboxConnector(accountId: string): string {
   return `mailbox:${accountId}`;
 }
 
-export async function readSyncState(orgId: string, accountId: string) {
+export async function readSyncState(
+  orgId: string,
+  accountId: string,
+  db: Db = sharedDb,
+) {
   const [row] = await db
     .select()
     .from(connectorSyncStates)
@@ -24,6 +29,7 @@ export async function readSyncState(orgId: string, accountId: string) {
 async function accountExists(
   orgId: string,
   accountId: string,
+  db: Db,
 ): Promise<boolean> {
   const [account] = await db
     .select({ id: mailboxAccounts.id })
@@ -50,8 +56,9 @@ export async function writeSyncState(
   orgId: string,
   accountId: string,
   patch: SyncStatePatch,
+  db: Db = sharedDb,
 ): Promise<void> {
-  if (!(await accountExists(orgId, accountId))) return;
+  if (!(await accountExists(orgId, accountId, db))) return;
   const connector = mailboxConnector(accountId);
   const values = { ...patch, updatedAt: new Date() };
   await db
@@ -67,6 +74,7 @@ export async function writeSyncState(
 export async function clearSyncError(
   orgId: string,
   accountId: string,
+  db: Db = sharedDb,
 ): Promise<void> {
   await db
     .update(connectorSyncStates)
@@ -90,8 +98,9 @@ export async function swapCursor(
   accountId: string,
   expected: unknown,
   next: unknown,
+  db: Db = sharedDb,
 ): Promise<boolean> {
-  if (!(await accountExists(orgId, accountId))) return false;
+  if (!(await accountExists(orgId, accountId, db))) return false;
   const same =
     expected === null || expected === undefined
       ? isNull(connectorSyncStates.cursorJson)
@@ -113,6 +122,7 @@ export async function swapCursor(
 export async function deleteSyncState(
   orgId: string,
   accountId: string,
+  db: Db = sharedDb,
 ): Promise<void> {
   await db
     .delete(connectorSyncStates)

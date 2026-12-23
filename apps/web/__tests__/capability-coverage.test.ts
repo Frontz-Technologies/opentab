@@ -44,6 +44,7 @@ const PENDING_DOCUMENT_KIND = [
   "app/(app)/documents/actions.ts",
   "app/(app)/import/[entity]/actions.ts",
   "app/(app)/settings/integrations/mydata/sync-actions.ts",
+  "app/(app)/settings/integrations/mailbox/import-actions.ts",
 ];
 
 /** Other areas, each PR of the capability layer takes some out. */
@@ -53,8 +54,6 @@ const NOT_YET_MOVED = [
   "app/(app)/dashboard/actions.ts",
   "app/(app)/reports/actions.ts",
   "app/(app)/settings/integrations/[slug]/actions.ts",
-  "app/(app)/settings/integrations/mailbox/actions.ts",
-  "app/(app)/settings/integrations/mailbox/control-actions.ts",
   "app/(app)/settings/integrations/mydata/actions.ts",
   "lib/actions/ai-settings.ts",
   "lib/actions/ai-threads.ts",

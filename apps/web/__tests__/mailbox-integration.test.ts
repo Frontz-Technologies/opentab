@@ -26,11 +26,8 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
-import {
-  saveMailboxAccount,
-  testMailboxConnection,
-  pollMailbox,
-} from "@/lib/mailbox";
+import { testMailboxConnection, pollMailbox } from "@/lib/mailbox";
+import { saveMailbox } from "./helpers/mailbox-save";
 
 function raw(id: string): string {
   return [
@@ -138,7 +135,9 @@ describe.skipIf(!HOST)("mailbox against a real IMAP server", () => {
 
   it("hands a new message over once, leaves its flags alone, and re-reads a recreated folder", async () => {
     const orgId = await newOrg();
-    expect((await saveMailboxAccount(orgId, input())).kind).toBe("ok");
+    expect((await saveMailbox(dbHolder.current, orgId, input())).kind).toBe(
+      "ok",
+    );
 
     const first = await poll(orgId);
     expect(first).toMatchObject({ seen: [], outcome: { kind: "ok" } });
