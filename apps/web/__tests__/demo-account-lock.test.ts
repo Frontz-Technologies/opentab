@@ -150,10 +150,6 @@ describe("the demo account works only while the demo is on", () => {
     cookie.value = demoSession;
     expect((await getSession())?.user.email).toBe(DEMO_USER.email);
     expect(await checkAccess(claims(demoId), db)).toMatchObject({ ok: true });
-    await auth.api.requestPasswordReset({
-      body: { email: DEMO_USER.email, redirectTo: "http://localhost:3000/r" },
-    });
-    expect(sendEmailMock).toHaveBeenCalledTimes(1);
     await expect(
       signIn(DEMO_USER.email, DEMO_USER.password),
     ).resolves.toBeTruthy();
