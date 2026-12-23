@@ -16,7 +16,7 @@
     "@opentab/country-kit": "workspace:*"
   },
   "devDependencies": {
-    "@types/node": "^22.20.7",
+    "@types/node": "^26.6.12",
     "@vitest/coverage-v8": "5.1.2",
     "eslint": "^9.39.4",
     "typescript": "^5.8.0",
