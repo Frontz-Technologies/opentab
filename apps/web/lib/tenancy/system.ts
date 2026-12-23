@@ -1,5 +1,9 @@
 import { and, eq, inArray, isNull, lte, sql } from "drizzle-orm";
-import { jobOutbox, mailboxAccounts } from "@opentab/db/schema";
+import {
+  idempotencyKeys,
+  jobOutbox,
+  mailboxAccounts,
+} from "@opentab/db/schema";
 import { systemDb } from "./system-pool";
 
 /** A claimed outbox row: where to deliver it, never what a tenant stored. */
@@ -80,6 +84,18 @@ export const system = {
       .select({ orgId: mailboxAccounts.orgId, id: mailboxAccounts.id })
       .from(mailboxAccounts)
       .where(eq(mailboxAccounts.enabled, true));
+  },
+
+  /**
+   * Deletes idempotency keys older than 24 hours by the database clock and returns how
+   * many went. Reads `created_at` only: the role may never read an answer.
+   */
+  async purgeIdempotencyKeys(): Promise<number> {
+    const gone = await systemDb()
+      .delete(idempotencyKeys)
+      .where(sql`${idempotencyKeys.createdAt} < now() - interval '24 hours'`)
+      .returning({ createdAt: idempotencyKeys.createdAt });
+    return gone.length;
   },
 };
 

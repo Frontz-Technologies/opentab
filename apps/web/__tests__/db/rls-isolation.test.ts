@@ -11,6 +11,7 @@ const FIXTURE_TABLES = [
   "ai_chat_thread",
   "ai_settings",
   "ai_usage",
+  "audit_event",
   "connector_sync_state",
   "contact",
   "country_integration_credential",
@@ -19,6 +20,7 @@ const FIXTURE_TABLES = [
   "document_flag",
   "expense",
   "expense_category",
+  "idempotency_key",
   "inbound_document",
   "invoice",
   "invoice_number_sequence",
@@ -132,11 +134,15 @@ describe("row-level security isolation", () => {
   it("org A cannot delete org B rows", async () => {
     for (const table of orgTables) {
       const before = await count(db, table, `where org_id = '${b.orgId}'`);
+      // audit_event has no DELETE right at all: refused before any row is looked at.
       const res = await inContext({ orgId: a.orgId }, (tx) =>
         tx.execute(
           sql.raw(`delete from "${table}" where org_id = '${b.orgId}'`),
         ),
-      );
+      ).catch((err) => {
+        if (table !== "audit_event") throw err;
+        return { affectedRows: 0 };
+      });
       expect(res.affectedRows ?? 0, table).toBe(0);
       expect(await count(db, table, `where org_id = '${b.orgId}'`), table).toBe(
         before,

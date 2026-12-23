@@ -24,6 +24,8 @@ const APP_RIGHTS = "SELECT, INSERT, UPDATE, DELETE";
 const APP_TABLE_RIGHTS = {
   // Reference tables are written by migrations only.
   expense_group: "SELECT",
+  // Append-only: the app adds and reads audit rows, never changes or removes one.
+  audit_event: "SELECT, INSERT",
 };
 
 // opentab_system: one entry per sweep. Columns are the routing keys the sweep reads;
@@ -43,6 +45,9 @@ const SYSTEM_RIGHTS = [
     table: "connector_sync_state",
     columns: ["org_id", "connector", "last_started_at", "last_error"],
   },
+  // Sweep: daily purge of used idempotency keys. created_at only: never an answer.
+  { table: "idempotency_key", privs: "DELETE" },
+  { table: "idempotency_key", columns: ["created_at"] },
   // Sweep: outbox drain (claims due rows of every org, then deletes or retries them).
   { table: "job_outbox", privs: "SELECT, UPDATE, DELETE" },
   // Sweep: expire packages (which ready packages are past their end date).

@@ -112,6 +112,56 @@ describe.skipIf(!enabled)("access.mjs on PostgreSQL", () => {
     );
   });
 
+  it("keeps audit_event append-only for a login of opentab_app", async () => {
+    const [org] = await owner`insert into organisation (name, slug)
+      values ('Audit', ${`audit-${id}`}) returning id`;
+    const orgId = org.id as string;
+    const app = login(APP_LOGIN);
+    const inOrg = <T>(fn: (tx: Sql) => Promise<T>) =>
+      app.begin(async (tx) => {
+        await tx`select set_config('app.org_id', ${orgId}, true)`;
+        return fn(tx as unknown as Sql);
+      }) as Promise<T>;
+    await inOrg((tx) =>
+      tx.unsafe(`insert into audit_event (org_id, actor_kind, channel, capability, entity, outcome)
+        values ('${orgId}', 'agent', 'agent', 'create_contact', 'contact', 'ok')`),
+    );
+    const rows = await inOrg((tx) => tx.unsafe("select id from audit_event"));
+    expect(rows).toHaveLength(1);
+    for (const text of [
+      "update audit_event set outcome = 'x'",
+      "delete from audit_event",
+      "truncate audit_event",
+    ]) {
+      expect(await code(inOrg((tx) => tx.unsafe(text))), text).toBe("42501");
+    }
+    expect((await owner`select count(*)::int as n from audit_event`)[0].n).toBe(
+      1,
+    );
+  });
+
+  it("lets opentab_system purge idempotency keys by age and never read an answer", async () => {
+    const [org] = await owner`insert into organisation (name, slug)
+      values ('Keys', ${`keys-${id}`}) returning id`;
+    const [user] = await owner`insert into "user" (id, email, name)
+      values (${`u-${id}`}, ${`u-${id}@example.test`}, 'U') returning id`;
+    await owner`insert into idempotency_key (org_id, user_id, key, capability, input_hash, response, created_at)
+      values (${org.id}, ${user.id}, 'old', 'c', 'h', '{"a":1}'::jsonb, now() - interval '24 hours 1 minute'),
+             (${org.id}, ${user.id}, 'young', 'c', 'h', '{"a":1}'::jsonb, now() - interval '23 hours 59 minutes')`;
+    const sys = login(SYS_LOGIN);
+    expect(await code(sys.unsafe("select response from idempotency_key"))).toBe(
+      "42501",
+    );
+    expect(await code(sys.unsafe("select * from audit_event"))).toBe("42501");
+    const deleted = await sys.unsafe(
+      "delete from idempotency_key where created_at < now() - interval '24 hours' returning created_at",
+    );
+    expect(deleted).toHaveLength(1);
+    const left =
+      await owner`select key from idempotency_key where user_id = ${user.id}`;
+    expect(left.map((r) => r.key)).toEqual(["young"]);
+  });
+
   it("is a no-op the second time", async () => {
     await sync();
     await sync();

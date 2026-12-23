@@ -85,8 +85,11 @@ const SYSTEM_SELECT = [
   "inbound_document.amount",
   "inbound_document.created_at",
   "inbound_document.updated_at",
+  // purge of old idempotency keys: the age only, never an answer
+  "idempotency_key.created_at",
 ];
 const SYSTEM_WRITE: Record<string, string[]> = {
+  idempotency_key: ["DELETE"],
   job_outbox: ["DELETE", "UPDATE"],
 };
 
