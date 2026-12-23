@@ -1,31 +1,25 @@
 import { createOpenAI } from "@ai-sdk/openai";
 import { meteredModel, type UsageMeta } from "@/lib/ai-usage";
 import { createLogger } from "@/lib/logging";
-import { getEnvAiApiKey } from "./features";
 import { createPinnedFetch } from "./pinned-fetch";
 
 const OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1";
 
 const log = createLogger("ai-provider");
 
-/** Who the call is for. The key source follows `getAiSettingsSecretResult`: an env key wins. */
-export type AiUsageContext = Omit<UsageMeta, "keySource">;
+/** Who the call is for; `keySource` comes from the settings the key was read from. */
+export type AiUsageContext = UsageMeta;
 
 export function createAiProvider(
   apiKey: string,
   model: string,
-  baseUrl?: string,
-  usage?: AiUsageContext,
+  baseUrl: string | undefined,
+  usage: AiUsageContext,
 ) {
-  const built = buildModel(apiKey, model, baseUrl);
-  if (!usage) return built;
-  return meteredModel(built, {
-    ...usage,
-    keySource: getEnvAiApiKey() ? "deployment" : "org",
-  });
+  return meteredModel(buildModel(apiKey, model, baseUrl), usage);
 }
 
-function buildModel(apiKey: string, model: string, baseUrl?: string) {
+function buildModel(apiKey: string, model: string, baseUrl: string | undefined) {
   if (baseUrl) {
     // Custom OpenAI-compatible endpoints mostly implement only
     // /chat/completions, so use the chat model rather than the Responses one.
@@ -52,13 +46,13 @@ function buildModel(apiKey: string, model: string, baseUrl?: string) {
 export async function createChatModel(
   apiKey: string,
   model: string,
-  baseUrl?: string,
-  usage?: AiUsageContext,
+  baseUrl: string | undefined,
+  usage: AiUsageContext,
 ) {
   if (process.env.OPENTAB_E2E_MOCK_MODEL === "1") {
     log.warn("OPENTAB_E2E_MOCK_MODEL is set: using the scripted mock model");
     const { createMockChatModel } = await import("@/lib/ai/mock-model");
-    return createMockChatModel();
+    return meteredModel(createMockChatModel(), usage);
   }
 
   return createAiProvider(apiKey, model, baseUrl, usage);

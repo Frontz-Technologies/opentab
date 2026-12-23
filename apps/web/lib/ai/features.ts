@@ -24,6 +24,14 @@ export function getEnvAiBaseUrl(): string | undefined {
   return process.env.AI_BASE_URL || undefined;
 }
 
+// Models the deployment key serves; empty when there is no deployment key.
+export function getDeploymentAiModels(): string[] {
+  if (!getEnvAiApiKey()) return [];
+  return (["chat", "extraction"] as const)
+    .map((f) => getFeatureModel(f))
+    .filter((m): m is string => !!m);
+}
+
 export function isFeatureEnabled(feature: AiFeature): boolean {
   return process.env[ENV_FLAG[feature]] === "on";
 }

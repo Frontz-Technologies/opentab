@@ -270,4 +270,55 @@ describe("meteredModel", () => {
       expect(name).not.toMatch(/prompt|content|message|text|key|secret/);
     }
   });
+
+  it("stores the thread id", async () => {
+    const threadId = "33333333-3333-4333-8333-333333333333";
+    const model = meteredModel(
+      mockModel(),
+      { ...meta(), threadId },
+      { base: db },
+    );
+    await generateText({ model, prompt: "x" });
+    const [row] = await rows(ORG_A);
+    expect(row.thread_id).toBe(threadId);
+  });
+
+  it("records an aborted stream when the reader is stopped", async () => {
+    const stopped = new MockLanguageModelV4({
+      provider: "test",
+      modelId: "m1",
+      doStream: async ({ abortSignal }) => ({
+        stream: new ReadableStream({
+          start(c) {
+            c.enqueue({ type: "text-start", id: "1" });
+          },
+          pull() {
+            return new Promise((_, reject) =>
+              abortSignal?.addEventListener("abort", () =>
+                reject(
+                  Object.assign(new Error("aborted"), { name: "AbortError" }),
+                ),
+              ),
+            );
+          },
+        }),
+      }),
+    });
+    const model = meteredModel(stopped, meta(), { base: db });
+    const ctrl = new AbortController();
+    const result = streamText({
+      model,
+      prompt: "x",
+      abortSignal: ctrl.signal,
+      onError: () => undefined,
+    });
+    void (async () => {
+      for await (const part of result.fullStream) void part;
+    })().catch(() => undefined);
+    await new Promise((r) => setTimeout(r, 50));
+    ctrl.abort();
+    await vi.waitFor(async () => expect(await rows(ORG_A)).toHaveLength(1));
+    const [row] = await rows(ORG_A);
+    expect(row).toMatchObject({ status: "aborted", input_tokens: 0 });
+  });
 });

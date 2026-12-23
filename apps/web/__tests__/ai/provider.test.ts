@@ -32,7 +32,13 @@ vi.mock("@/lib/ai/pinned-fetch", () => ({
   createPinnedFetch: mockCreatePinnedFetch,
 }));
 
+vi.mock("@/lib/ai-usage", () => ({
+  meteredModel: (model: unknown) => model,
+}));
+
 import { createAiProvider } from "@/lib/ai/provider";
+
+const USAGE = { orgId: "o", feature: "chat", keySource: "org" } as const;
 
 describe("createAiProvider", () => {
   beforeEach(() => {
@@ -40,7 +46,7 @@ describe("createAiProvider", () => {
   });
 
   it("uses the OpenRouter URL and the default model call without a baseUrl", () => {
-    const result = createAiProvider("k", "gpt-4");
+    const result = createAiProvider("k", "gpt-4", undefined, USAGE);
 
     expect(mockCreateOpenAI).toHaveBeenCalledWith({
       apiKey: "k",
@@ -54,7 +60,7 @@ describe("createAiProvider", () => {
 
   it("uses the chat model and the pinned fetch with a custom baseUrl", () => {
     const baseUrl = "https://llm.example.com/v1";
-    const result = createAiProvider("k", "gpt-4", baseUrl);
+    const result = createAiProvider("k", "gpt-4", baseUrl, USAGE);
 
     expect(mockCreateOpenAI).toHaveBeenCalledWith({
       apiKey: "k",
@@ -66,7 +72,7 @@ describe("createAiProvider", () => {
   });
 
   it("treats an empty baseUrl like no baseUrl", () => {
-    const result = createAiProvider("k", "gpt-4", "");
+    const result = createAiProvider("k", "gpt-4", "", USAGE);
 
     expect(mockCreateOpenAI).toHaveBeenCalledWith({
       apiKey: "k",

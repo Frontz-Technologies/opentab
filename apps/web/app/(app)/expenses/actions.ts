@@ -153,6 +153,7 @@ import {
   extractReceiptData,
   type ExtractedExpenseData,
 } from "@/lib/expenses/ai-extraction";
+import { AiBudgetExceededError, isAiLimitError } from "@/lib/ai-usage";
 import {
   isReceiptExtractionEnabled,
   getAiSettingsSecret,
@@ -629,16 +630,30 @@ export async function uploadAndExtractReceipt(
         );
 
       const extractTimer = log.time("ai-extraction");
-      const raw = await extractReceiptData(
-        buffer,
-        mimeType,
-        aiSecrets.apiKey,
-        aiSecrets.model,
-        activeCategories.map((c) => ({ code: c.code, name: c.name })),
-        aiSecrets.baseUrl,
-        undefined,
-        { orgId: session.org.id, feature: "extraction" },
-      );
+      let raw: Awaited<ReturnType<typeof extractReceiptData>> = null;
+      try {
+        raw = await extractReceiptData(
+          buffer,
+          mimeType,
+          aiSecrets.apiKey,
+          aiSecrets.model,
+          activeCategories.map((c) => ({ code: c.code, name: c.name })),
+          aiSecrets.baseUrl,
+          undefined,
+          {
+            orgId: session.org.id,
+            feature: "extraction",
+            keySource: aiSecrets.keySource,
+          },
+        );
+      } catch (err) {
+        if (err instanceof AiBudgetExceededError) {
+          return { success: false, error: "ai_budget_exceeded" };
+        }
+        // A price list that misses this model: the file is still attached.
+        if (!isAiLimitError(err)) throw err;
+        log.error("ai extraction not configured", { orgId: session.org.id });
+      }
       extractTimer(
         raw ? "ai extraction succeeded" : "ai extraction returned no data",
         {

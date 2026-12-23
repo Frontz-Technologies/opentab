@@ -75,6 +75,9 @@ describe("extractReceiptData — NoObjectGeneratedError observability", () => {
       "apiKey",
       "google/gemini-2.5-flash-lite",
       [{ code: "gr_other", name: "Other" }],
+      undefined,
+      undefined,
+      { orgId: "o", feature: "extraction", keySource: "org" },
     );
 
     const warnCall = warnSpy.mock.calls.find(
@@ -102,6 +105,9 @@ describe("extractReceiptData — NoObjectGeneratedError observability", () => {
       "apiKey",
       "google/gemini-2.5-flash-lite",
       categories,
+      undefined,
+      undefined,
+      { orgId: "o", feature: "extraction", keySource: "org" },
     );
     await extractReceiptData(
       Buffer.from("x"),
@@ -109,6 +115,9 @@ describe("extractReceiptData — NoObjectGeneratedError observability", () => {
       "apiKey",
       "google/gemini-2.5-flash-lite",
       categories,
+      undefined,
+      undefined,
+      { orgId: "o", feature: "extraction", keySource: "org" },
     );
 
     const schemaDumpCalls = infoSpy.mock.calls.filter(
@@ -120,4 +129,29 @@ describe("extractReceiptData — NoObjectGeneratedError observability", () => {
     expect(meta.jsonSchema).toBeDefined();
     expect(meta.categoryCount).toBe(1);
   });
+
+  it.each(["AiBudgetExceededError", "AiConfigError"] as const)(
+    "rethrows %s instead of returning null",
+    async (name) => {
+      const limits = await import("@/lib/ai-usage");
+      const error = new limits[name]();
+      generateObjectMock.mockRejectedValueOnce(error);
+      process.env.AI_MODEL_EXTRACTION = "google/gemini-2.5-flash-lite";
+      const { extractReceiptData } =
+        await import("../lib/expenses/ai-extraction");
+      await expect(
+        extractReceiptData(
+          Buffer.from("x"),
+          "image/png",
+          "apiKey",
+          "google/gemini-2.5-flash-lite",
+          [],
+          undefined,
+          undefined,
+          { orgId: "o", feature: "extraction", keySource: "org" },
+        ),
+      ).rejects.toBe(error);
+      expect(generateTextMock).not.toHaveBeenCalled();
+    },
+  );
 });

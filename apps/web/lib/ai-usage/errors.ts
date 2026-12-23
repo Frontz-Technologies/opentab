@@ -7,6 +7,15 @@ export class AiBudgetExceededError extends Error {
   }
 }
 
+/** Either limit error: callers rethrow it instead of treating it as a failed read. */
+export function isAiLimitError(
+  error: unknown,
+): error is AiBudgetExceededError | AiConfigError {
+  return (
+    error instanceof AiBudgetExceededError || error instanceof AiConfigError
+  );
+}
+
 /** A budget is set but a deployment model has no price: the spend cannot be counted. */
 export class AiConfigError extends Error {
   readonly code = "ai_config";

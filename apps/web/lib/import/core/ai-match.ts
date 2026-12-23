@@ -2,6 +2,7 @@ import { generateObject, NoObjectGeneratedError } from "ai";
 import { z } from "zod";
 import { isFeatureEnabled } from "@/lib/ai";
 import { createAiProvider, type AiUsageContext } from "@/lib/ai/provider";
+import { isAiLimitError } from "@/lib/ai-usage";
 import { createLogger } from "@/lib/logging";
 
 const log = createLogger("import:ai-match");
@@ -21,7 +22,7 @@ export interface AiSuggestion {
 }
 
 export interface AiMatchInput {
-  usage?: AiUsageContext;
+  usage: AiUsageContext;
   apiKey: string;
   baseUrl?: string;
   model: string;
@@ -118,6 +119,7 @@ export async function getAiColumnMatches(
           m.confidence >= AUTO_APPLY_THRESHOLD && !confirmOnly.has(m.ourField),
       }));
   } catch (err) {
+    if (isAiLimitError(err)) throw err;
     // Separates LLM schema-shape mismatch from transport failures (timeout,
     // rate limit, network).
     if (NoObjectGeneratedError.isInstance(err)) {

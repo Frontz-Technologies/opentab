@@ -9,6 +9,7 @@ import {
 } from "vitest";
 import { eq } from "drizzle-orm";
 import { UnrecoverableError } from "bullmq";
+import { AiBudgetExceededError, AiConfigError } from "@/lib/ai-usage";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   expenses,
@@ -573,6 +574,16 @@ describe("process-source-record", () => {
         last,
       ),
     ).rejects.toBeInstanceOf(UnrecoverableError);
+    expect((await stateOf(id)).read.state).toBe("pending");
+  });
+
+  it.each([
+    ["the budget is used up", () => new AiBudgetExceededError()],
+    ["a model has no price", () => new AiConfigError()],
+  ])("fails at once, with no retry, when %s", async (_name, error) => {
+    const id = await stage();
+    ai.extract.mockRejectedValue(error());
+    await expect(run(orgA, id)).rejects.toBeInstanceOf(UnrecoverableError);
     expect((await stateOf(id)).read.state).toBe("pending");
   });
 });

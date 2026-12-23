@@ -192,6 +192,10 @@ export function ImportWizard({ entityKey, entityLabel, fields }: WizardProps) {
           samplesByHeader,
         })
           .then((suggestions) => {
+            if ("error" in suggestions) {
+              toast.error(t("aiBudgetExceeded"));
+              return;
+            }
             dispatch({ type: "AI_SUGGESTIONS", suggestions });
           })
           .catch(() => {

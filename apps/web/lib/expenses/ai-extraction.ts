@@ -1,6 +1,7 @@
 import { generateObject, NoObjectGeneratedError, generateText } from "ai";
 import { z } from "zod";
 import { createAiProvider, type AiUsageContext } from "@/lib/ai/provider";
+import { isAiLimitError } from "@/lib/ai-usage";
 import {
   getModelCapabilities,
   type ModelCapabilities,
@@ -278,9 +279,9 @@ export async function extractReceiptData(
   apiKey: string,
   model: string,
   categories: readonly CategoryHint[] = [],
-  baseUrl?: string,
-  beforeSend?: () => Promise<boolean>,
-  usage?: AiUsageContext,
+  baseUrl: string | undefined,
+  beforeSend: (() => Promise<boolean>) | undefined,
+  usage: AiUsageContext,
 ): Promise<ExtractedExpenseData | null> {
   const maySend = async () => {
     if (beforeSend && !(await beforeSend())) throw new ExtractionDeclined();
@@ -380,7 +381,7 @@ export async function extractReceiptData(
 
     return normalized;
   } catch (err) {
-    if (err instanceof ExtractionDeclined) throw err;
+    if (err instanceof ExtractionDeclined || isAiLimitError(err)) throw err;
     // The message can echo the document or the model's answer: name only.
     log.error("extraction failed", {
       model,

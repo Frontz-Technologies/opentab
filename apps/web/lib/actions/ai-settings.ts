@@ -253,7 +253,7 @@ export async function testAiConnection(orgId: string) {
       settings.apiKey,
       settings.model,
       settings.baseUrl,
-      { orgId, feature: "connection_test" },
+      { orgId, feature: "connection_test", keySource: settings.keySource },
     );
     await generateText({
       model,

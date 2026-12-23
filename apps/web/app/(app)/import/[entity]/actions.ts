@@ -38,6 +38,7 @@ import {
   type AiSuggestion,
 } from "@/lib/import/core/ai-match";
 import { getAiSettings, getAiSettingsSecret } from "@/lib/ai";
+import { AiBudgetExceededError, isAiLimitError } from "@/lib/ai-usage";
 import { computeIdempotencyKey } from "@/lib/import/core/idempotency";
 import { groupRowsByInvoice } from "@/lib/import/importers/invoices";
 import { groupRowsByCreditNote } from "@/lib/import/importers/credit-notes";
@@ -898,7 +899,7 @@ export async function getSampleCsv(
 export async function getAiSuggestions(
   entityKey: string,
   input: AiSuggestionsInput,
-): Promise<AiSuggestion[]> {
+): Promise<AiSuggestion[] | { error: "ai_budget_exceeded" }> {
   const principal = await authorize("settings.manage");
   if (!principal) return [];
 
@@ -918,19 +919,31 @@ export async function getAiSuggestions(
   const aiSecrets = await getAiSettingsSecret(principal.orgId, "extraction");
   if (!aiSecrets?.apiKey) return [];
 
-  return getAiColumnMatches({
-    apiKey: aiSecrets.apiKey,
-    baseUrl: aiSecrets.baseUrl,
-    model: aiSecrets.model,
-    usage: { orgId: principal.orgId, feature: "import_match" },
-    entityKey: parsed.data.entityKey,
-    fields: importer.fields.map((f) => ({
-      name: f.name,
-      required: f.required,
-      hint: f.hint,
-      confirmOnly: f.confirmOnly,
-    })),
-    unmappedHeaders: parsed.data.unmappedHeaders,
-    samplesByHeader: parsed.data.samplesByHeader,
-  });
+  try {
+    return await getAiColumnMatches({
+      apiKey: aiSecrets.apiKey,
+      baseUrl: aiSecrets.baseUrl,
+      model: aiSecrets.model,
+      usage: {
+        orgId: principal.orgId,
+        feature: "import_match",
+        keySource: aiSecrets.keySource,
+      },
+      entityKey: parsed.data.entityKey,
+      fields: importer.fields.map((f) => ({
+        name: f.name,
+        required: f.required,
+        hint: f.hint,
+        confirmOnly: f.confirmOnly,
+      })),
+      unmappedHeaders: parsed.data.unmappedHeaders,
+      samplesByHeader: parsed.data.samplesByHeader,
+    });
+  } catch (err) {
+    if (err instanceof AiBudgetExceededError) {
+      return { error: "ai_budget_exceeded" };
+    }
+    if (isAiLimitError(err)) return [];
+    throw err;
+  }
 }

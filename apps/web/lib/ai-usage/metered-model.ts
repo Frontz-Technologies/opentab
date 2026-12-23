@@ -137,7 +137,7 @@ export function meteredModel(
             }
             controller.enqueue(value);
           } catch (error) {
-            await finish("error");
+            await finish(isAbort(error) ? "aborted" : "error");
             controller.error(error);
           }
         },

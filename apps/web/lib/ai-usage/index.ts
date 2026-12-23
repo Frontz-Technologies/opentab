@@ -7,5 +7,9 @@ import "server-only";
 
 export { meteredModel } from "./metered-model";
 export type { UsageFeature, UsageMeta } from "./metered-model";
-export { AiBudgetExceededError, AiConfigError } from "./errors";
-export { computeCostMicros } from "./config";
+export {
+  AiBudgetExceededError,
+  AiConfigError,
+  isAiLimitError,
+} from "./errors";
+export { assertAiUsageConfig, computeCostMicros } from "./config";

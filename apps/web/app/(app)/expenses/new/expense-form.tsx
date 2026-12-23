@@ -75,7 +75,11 @@ type UploadReceiptSuccess = Extract<UploadReceiptResult, { success: true }>;
 
 type FieldErrors = Record<string, string[] | undefined>;
 
-const KNOWN_ERROR_KEYS = ["categoryRequired", "attachmentInvalid"] as const;
+const KNOWN_ERROR_KEYS = [
+  "categoryRequired",
+  "attachmentInvalid",
+  "ai_budget_exceeded",
+] as const;
 type KnownErrorKey = (typeof KNOWN_ERROR_KEYS)[number] | "match.busy";
 
 /** Codes of a refused receipt file: the same texts as on a saved expense. */

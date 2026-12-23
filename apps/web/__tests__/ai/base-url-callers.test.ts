@@ -52,6 +52,8 @@ describe("base URL reaches the provider", () => {
       "m",
       [],
       BASE_URL,
+      undefined,
+      { orgId: "o", feature: "extraction", keySource: "org" },
     );
 
     expect(mocks.getModelCapabilities).toHaveBeenCalledWith("m", BASE_URL);
@@ -59,7 +61,7 @@ describe("base URL reaches the provider", () => {
       "k",
       "m",
       BASE_URL,
-      undefined,
+      expect.objectContaining({ keySource: "org" }),
     );
   });
 
@@ -71,6 +73,7 @@ describe("base URL reaches the provider", () => {
       apiKey: "k",
       baseUrl: BASE_URL,
       model: "m",
+      usage: { orgId: "o", feature: "import_match", keySource: "org" as const },
       entityKey: "invoices",
       fields: [{ name: "total", required: true }],
       unmappedHeaders: ["#"],
@@ -81,7 +84,7 @@ describe("base URL reaches the provider", () => {
       "k",
       "m",
       BASE_URL,
-      undefined,
+      expect.objectContaining({ keySource: "org" }),
     );
   });
 
@@ -89,14 +92,23 @@ describe("base URL reaches the provider", () => {
     mocks.generateObject.mockResolvedValue({ object: { vendorName: "A" } });
 
     const { extractReceiptData } = await import("@/lib/expenses/ai-extraction");
-    await extractReceiptData(Buffer.from("x"), "image/png", "k", "m");
+    await extractReceiptData(
+      Buffer.from("x"),
+      "image/png",
+      "k",
+      "m",
+      [],
+      undefined,
+      undefined,
+      { orgId: "o", feature: "extraction", keySource: "org" },
+    );
 
     expect(mocks.getModelCapabilities).toHaveBeenCalledWith("m", undefined);
     expect(mocks.createAiProvider).toHaveBeenCalledWith(
       "k",
       "m",
       undefined,
-      undefined,
+      expect.objectContaining({ keySource: "org" }),
     );
   });
 });

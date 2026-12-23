@@ -49,6 +49,11 @@ async function readBody(req: Request): Promise<unknown> {
   }
 }
 
+function bodyThreadId(body: unknown): string | null {
+  const id = (body as { id?: unknown } | null)?.id;
+  return typeof id === "string" ? id : null;
+}
+
 function rateLimitRefusal(
   limit: Extract<RateLimitResult, { ok: false }>,
   orgId: string,
@@ -101,22 +106,20 @@ export async function POST(req: Request): Promise<Response> {
   // as it was, so the user's retry (or approval) still works.
   const toolContext = await getToolContext(session);
   const today = todayInZone(toolContext.now(), toolContext.timeZone);
-  const usage = {
-    orgId,
-    feature: "chat" as const,
-    threadId: null as string | null,
-  };
+  const body = await readBody(req);
+  // The id only reaches an ai_usage row if the turn below accepts it.
+  const threadId = bodyThreadId(body);
   const model = await createChatModel(
     settings.apiKey,
     settings.model,
     settings.baseUrl,
-    usage,
+    { orgId, feature: "chat", keySource: settings.keySource, threadId },
   );
   const system = await getSystemPrompt(session, today);
 
   let turn: Awaited<ReturnType<typeof prepareTurn>>;
   try {
-    turn = await prepareTurn(orgId, session.user.id, await readBody(req));
+    turn = await prepareTurn(orgId, session.user.id, body);
   } catch (error) {
     // The message of a database error can quote the conversation.
     log.error("AI chat turn could not be prepared", {
@@ -129,7 +132,6 @@ export async function POST(req: Request): Promise<Response> {
     log.warn("AI chat request refused", { orgId, status: turn.status });
     return new Response(turn.message, { status: turn.status });
   }
-  usage.threadId = turn.threadId;
 
   const tools = createTools(toolContext, {
     role: session.role,

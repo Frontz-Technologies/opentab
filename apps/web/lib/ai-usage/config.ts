@@ -31,6 +31,33 @@ export function getBudgetMicros(): number | null {
   return Math.round(usd * 1_000_000);
 }
 
+/**
+ * Fails at start-up, not on the first call: the price list and the budget must
+ * parse, and with a budget set every model the deployment key serves needs a price.
+ * Messages name the variable, never its value.
+ */
+export function assertAiUsageConfig(deploymentModels: readonly string[]): void {
+  let prices: Record<string, ModelPrice>;
+  try {
+    prices = getModelPrices();
+  } catch {
+    throw new Error("AI_MODEL_PRICES is not a valid JSON price list");
+  }
+  let budget: number | null;
+  try {
+    budget = getBudgetMicros();
+  } catch {
+    throw new Error("AI_MONTHLY_BUDGET_USD must be a positive number");
+  }
+  if (budget === null) return;
+  const unpriced = deploymentModels.filter((m) => !prices[m]);
+  if (unpriced.length > 0) {
+    throw new Error(
+      `AI_MODEL_PRICES has no price for: ${unpriced.join(", ")}`,
+    );
+  }
+}
+
 export type TokenCounts = {
   input: number;
   cachedInput: number;
