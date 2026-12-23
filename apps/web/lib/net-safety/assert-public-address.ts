@@ -1,7 +1,7 @@
 import ipaddr from "ipaddr.js";
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
-import { sharedLookupLimiter } from "./lookup-limit";
+import { lookupTimeout, sharedLookupLimiter } from "./lookup-limit";
 
 /**
  * Thrown when a hostname resolves to a non-public (private, loopback) address.
@@ -133,7 +133,7 @@ export function isAllowedInPrivateMode(ip: string): boolean {
  * cloud metadata stay blocked. Throws UnsafeAddressError.
  *
  * A name lookup runs a few at a time and waits at most 8 seconds (an error with
- * code ETIMEDOUT, not UnsafeAddressError). `lookupKey` (the organisation id)
+ * code ETIMEDOUT, not UnsafeAddressError; so is EAI_AGAIN from the resolver). `lookupKey` (the organisation id)
  * gives each key its own share; hosts the operator chose pass
  * `OPERATOR_LOOKUPS`. IP literals are never limited.
  */
@@ -150,7 +150,13 @@ export async function assertPublicAddresses(
     answers = [{ address: ipaddr.parse(stripped).toString() }];
   } else {
     answers = await sharedLookupLimiter()(opts.lookupKey, () =>
-      lookup(stripped, { all: true, verbatim: true }),
+      lookup(stripped, { all: true, verbatim: true }).catch((err: unknown) => {
+        // "Try again later" from the resolver is a name that was too slow.
+        if ((err as { code?: unknown } | null)?.code === "EAI_AGAIN") {
+          throw lookupTimeout();
+        }
+        throw err;
+      }),
     );
   }
 

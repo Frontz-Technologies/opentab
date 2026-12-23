@@ -8,6 +8,13 @@ interface Job {
   start: () => Promise<unknown>;
 }
 
+/** The error of a name lookup that took too long; callers match its code. */
+export function lookupTimeout(): Error {
+  return Object.assign(new Error("DNS lookup timed out"), {
+    code: "ETIMEDOUT",
+  });
+}
+
 const MAX_WAIT_SLOTS = 6;
 const WAIT_MS = 8_000;
 
@@ -79,11 +86,7 @@ export function createLookupLimiter({
       const timer = setTimeout(() => {
         const at = queue.indexOf(job);
         if (at >= 0) queue.splice(at, 1);
-        reject(
-          Object.assign(new Error("DNS lookup timed out"), {
-            code: "ETIMEDOUT",
-          }),
-        );
+        reject(lookupTimeout());
       }, waitMs);
       const job: Job = {
         key,

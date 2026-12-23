@@ -339,6 +339,17 @@ describe("mailbox settings actions", () => {
       expect(await testMailbox(form)).toEqual({ ok: false, code: "timeout" });
     });
 
+    it("makes Test answer timeout when the resolver says try again later", async () => {
+      const orgId = await newOrg();
+      asRole("owner", orgId);
+      lookupMock.mockRejectedValue(
+        Object.assign(new Error("getaddrinfo EAI_AGAIN"), {
+          code: "EAI_AGAIN",
+        }),
+      );
+      expect(await testMailbox(form)).toEqual({ ok: false, code: "timeout" });
+    });
+
     it("still saves the mailbox, and a private address is still refused", async () => {
       const orgId = await newOrg();
       asRole("owner", orgId);
