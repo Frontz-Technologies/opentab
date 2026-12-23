@@ -4,17 +4,22 @@ import { auth } from "@/lib/auth-server";
 import { inOrg, inUser } from "@/lib/tenancy";
 import { DEMO_USER, DEMO_ORG } from "./data-pool";
 import { populateOrgDemo } from "./populate";
+import { withDemoLock } from "./lock";
 import { isDemoModeEnabled } from "./reset";
 
 export { isDemoModeEnabled } from "./reset";
 
 // Idempotent: creates the demo user via better-auth so its hooks fire, seeds
-// data; cheap no-op once the demo org is populated.
+// data; cheap no-op once the demo org is populated. Callers take turns: two
+// first visits at once would both create the user.
 export async function ensureDemoAccount(): Promise<{ orgId: string }> {
   if (!isDemoModeEnabled()) {
     throw new Error("DEMO_SAMPLE_DATA_ENABLED is not set");
   }
+  return withDemoLock(createDemoAccount);
+}
 
+async function createDemoAccount(): Promise<{ orgId: string }> {
   // Look up an existing demo user (a Better Auth table, no organisation yet).
   const { internalAdapter } = await auth.$context;
   const existing = await internalAdapter.findUserByEmail(DEMO_USER.email);
