@@ -5,7 +5,8 @@ const { logError, loadMock } = vi.hoisted(() => ({
   loadMock: vi.fn(),
 }));
 
-vi.mock("@/lib/logging", () => ({
+vi.mock("@/lib/logging", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/logging")>()),
   createLogger: () => ({
     error: logError,
     warn: vi.fn(),
@@ -19,7 +20,7 @@ vi.mock("@/lib/ai-threads/store", () => ({
   saveThread: vi.fn(),
 }));
 
-import { describeError } from "@/lib/ai-threads/describe-error";
+import { describeError } from "@/lib/logging";
 import { saveOnEnd } from "@/lib/ai-threads/save-on-end";
 
 const SECRET = "Failed query: update ... params: Total revenue of Acme Ltd";

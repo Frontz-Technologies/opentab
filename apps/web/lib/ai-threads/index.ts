@@ -25,7 +25,7 @@ export {
 /** Request handling for the chat route. */
 export { prepareTurn } from "./prepare-turn";
 export { saveOnEnd } from "./save-on-end";
-export { describeError } from "./describe-error";
+export { describeError } from "@/lib/logging";
 
 /** Pure helpers on the stored history. */
 export {

@@ -229,6 +229,30 @@ describe("invoice saves are atomic", () => {
     expect(result).toMatchObject({ success: false, error: saveFailed });
   });
 
+  it("a failed save logs the error code, not the customer data", async () => {
+    const lines: string[] = [];
+    const spies = (["log", "error", "warn", "info"] as const).map((m) =>
+      vi.spyOn(console, m).mockImplementation((...a) => {
+        lines.push(a.map(String).join(" "));
+      }),
+    );
+    const write = vi
+      .spyOn(process.stdout, "write")
+      .mockImplementation((chunk) => {
+        lines.push(String(chunk));
+        return true;
+      });
+    const result = await createInvoice(
+      invoiceForm([line("Secret Customer Ltd", 0), line(FAIL_NAME, 1)]),
+    );
+    spies.forEach((s) => s.mockRestore());
+    write.mockRestore();
+    expect(result).toMatchObject({ success: false });
+    const logged = lines.join("\n");
+    expect(logged).toContain("invoice save failed");
+    expect(logged).not.toContain("Secret Customer Ltd");
+  });
+
   it("create with a VAT rate of 1000 keeps the form and writes nothing", async () => {
     const before = await snapshot();
     const result = await createInvoice(invoiceForm([line("Taxed", 0, "1000")]));

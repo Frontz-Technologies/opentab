@@ -14,7 +14,7 @@ import { eq, and } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { inOrg } from "@/lib/tenancy";
 import { INVOICE_SAVE_FAILED_CODE } from "@/lib/config";
-import { createLogger } from "@/lib/logging";
+import { createLogger, describeError } from "@/lib/logging";
 import { z } from "zod";
 import { nextSequenceNumbers } from "@/lib/sequences";
 import {
@@ -477,8 +477,7 @@ export async function convertToInvoice(id: string) {
     log.error("quote conversion failed", {
       orgId,
       quoteId: id,
-      errorName: err instanceof Error ? err.name : "Unknown",
-      errorMessage: err instanceof Error ? err.message : String(err),
+      error: describeError(err),
     });
     return { success: false, error: INVOICE_SAVE_FAILED_CODE };
   }

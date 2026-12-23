@@ -43,7 +43,7 @@ import {
   isSupportedCurrency,
   type SupportedCurrencyCode,
 } from "@/lib/currency";
-import { createLogger } from "@/lib/logging";
+import { createLogger, describeError } from "@/lib/logging";
 import { recordActivity, recordActivityInTx } from "@/lib/activities/record";
 import {
   assertContactInOrg,
@@ -57,8 +57,7 @@ const log = createLogger("invoices");
 function saveFailed(err: unknown, ids: { orgId: string; invoiceId?: string }) {
   log.error("invoice save failed", {
     ...ids,
-    errorName: err instanceof Error ? err.name : "Unknown",
-    errorMessage: err instanceof Error ? err.message : String(err),
+    error: describeError(err),
   });
   return INVOICE_SAVE_FAILED_CODE;
 }

@@ -3,7 +3,7 @@
 import { validateUIMessages, type UIMessage } from "ai";
 import { chatRequestSchema } from "@/lib/entities";
 import { createLogger } from "@/lib/logging";
-import { describeError } from "./describe-error";
+import { describeError } from "@/lib/logging";
 import { AI_THREAD_LIMITS } from "./limits";
 import { deriveTitle, mergeIncomingMessage } from "./messages";
 import { createThread, loadThreadVersioned, saveThread } from "./store";
