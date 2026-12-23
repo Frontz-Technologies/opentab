@@ -565,6 +565,26 @@ async function extractKeepingFile(
   }
 }
 
+function toExtractedData(
+  raw: NonNullable<ExtractAttempt["raw"]>,
+  categories: { id: string; code: string }[],
+): ReceiptExtractedData {
+  const categoryId = raw.categoryCode
+    ? (categories.find((c) => c.code === raw.categoryCode)?.id ?? null)
+    : null;
+  return {
+    vendorName: raw.vendorName,
+    vendorVat: raw.vendorVat,
+    documentNumber: raw.documentNumber,
+    date: raw.date,
+    totalAmount: raw.totalAmount,
+    currency: raw.currency,
+    description: raw.description,
+    categoryId,
+    lineItems: raw.lineItems,
+  };
+}
+
 export async function uploadAndExtractReceipt(
   formData: FormData,
 ): Promise<UploadReceiptResult> {
@@ -689,23 +709,7 @@ export async function uploadAndExtractReceipt(
         },
       );
 
-      if (raw) {
-        const categoryId = raw.categoryCode
-          ? (activeCategories.find((c) => c.code === raw.categoryCode)?.id ??
-            null)
-          : null;
-        extractedData = {
-          vendorName: raw.vendorName,
-          vendorVat: raw.vendorVat,
-          documentNumber: raw.documentNumber,
-          date: raw.date,
-          totalAmount: raw.totalAmount,
-          currency: raw.currency,
-          description: raw.description,
-          categoryId,
-          lineItems: raw.lineItems,
-        };
-      }
+      extractedData = raw ? toExtractedData(raw, activeCategories) : null;
 
       // Try supplier matching if we got a VAT number or name
       if (raw?.vendorVat || raw?.vendorName) {
