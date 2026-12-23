@@ -229,6 +229,24 @@ const rows: Row[] = [
     "2.60",
     "unclear",
   ],
+  [
+    32,
+    "VAT printed at a misread 0%, net printed",
+    [["1", "22.60", "0"]],
+    "22.60",
+    "20.00",
+    "2.60",
+    "inclusive",
+  ],
+  [
+    33,
+    "same, total read as the net",
+    [["1", "20.00", "0"]],
+    "20.00",
+    "20.00",
+    "2.60",
+    "exclusive",
+  ],
 ];
 
 describe("decidePriceBasis", () => {

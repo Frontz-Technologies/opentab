@@ -201,9 +201,9 @@ export function decidePriceBasis(input: PriceBasisInput): PriceBasis {
   const m = measure(rows, vat);
   if (m.gross === ZERO) return "unclear";
   // Both totals are equal (every rate is 0) yet VAT is printed: the rate was
-  // misread, so the lines say nothing about the basis.
+  // misread, so only the printed net and VAT can say what the prices are.
   if (m.exclusiveTotal === m.gross && vat !== null && vat !== ZERO) {
-    return "unclear";
+    return netHintOf(m, net, vat);
   }
 
   const vatHint = vatHintOf(m, vat);
