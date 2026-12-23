@@ -8,7 +8,13 @@ import {
 } from "@/lib/entities/document-line";
 import { createInvoiceSchema } from "@/lib/entities/invoice";
 import { createExpenseSchema } from "@/lib/entities/expense";
-import { NUMBER_INVALID_MESSAGE } from "@/lib/entities/number-input";
+import {
+  NUMBER_INVALID_MESSAGE,
+  NUMBER_OUT_OF_RANGE_MESSAGE,
+} from "@/lib/entities/number-input";
+import { invoiceItems, expenseItems } from "@opentab/db/schema";
+
+type PgNumeric = { precision: number; scale: number };
 
 const line = {
   sortOrder: 0,
@@ -171,5 +177,50 @@ describe("long text", () => {
       ["name"],
     ]);
     expect(lineErrorsOf([{ ...line, name: " " }])).toEqual([["name"]]);
+  });
+});
+
+describe("the limits of the columns", () => {
+  const LIMITS: Array<[(typeof FIELDS)[number], string, string]> = [
+    ["taxRate", "100", "100.01"],
+    ["quantity", "99999999.9999", "100000000"],
+    ["unitPrice", "9999999999.99", "10000000000"],
+  ];
+
+  it.each(LIMITS)("%s: takes %s, refuses %s", (field, top, over) => {
+    expect(lineSchema.safeParse({ ...line, [field]: top }).success).toBe(true);
+    const r = lineSchema.safeParse({ ...line, [field]: over });
+    expect(r.success).toBe(false);
+    if (!r.success) {
+      expect(r.error.issues.map((i) => [i.path.join("."), i.message])).toEqual([
+        [field, NUMBER_OUT_OF_RANGE_MESSAGE],
+      ]);
+    }
+  });
+
+  it("a rate of 1000 is a wrong rate at its line, in both documents", () => {
+    expect(lineErrorsOf([line, { ...line, taxRate: "1000" }])).toEqual([
+      [],
+      ["taxRate"],
+    ]);
+    const bad = [{ ...line, taxRate: 1000 }];
+    expect(
+      createInvoiceSchema.safeParse({ ...invoice, items: bad }).success,
+    ).toBe(false);
+    expect(
+      createExpenseSchema.safeParse({ ...expense, items: bad }).success,
+    ).toBe(false);
+  });
+
+  it("the limits fit the database columns", () => {
+    for (const table of [invoiceItems, expenseItems]) {
+      for (const [field, top] of LIMITS) {
+        if (field === "taxRate") continue;
+        const col = (table as never as Record<string, PgNumeric>)[field];
+        const intDigits = col.precision - col.scale;
+        expect(top.split(".")[0].length).toBe(intDigits);
+        expect(top.split(".")[1].length).toBe(col.scale);
+      }
+    }
   });
 });

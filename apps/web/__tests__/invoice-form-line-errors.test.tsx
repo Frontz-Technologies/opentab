@@ -80,3 +80,65 @@ describe("new invoice: a refused line is named at the line", () => {
     expect(screen.getByText(en.lineItems.quantity)).toBeTruthy();
   });
 });
+
+async function renderWithOneLine(today: string, line?: { quantity: string }) {
+  render(
+    <NextIntlClientProvider locale="en" messages={en}>
+      <InvoiceForm
+        contacts={[contact] as never}
+        products={[]}
+        defaultCurrency="EUR"
+        defaultTaxRate="24"
+        today={today}
+      />
+    </NextIntlClientProvider>,
+  );
+  await act(async () => fireEvent.click(screen.getByRole("combobox")));
+  await act(async () =>
+    fireEvent.click(await screen.findByRole("option", { name: "Acme Ltd" })),
+  );
+  await act(async () =>
+    fireEvent.click(screen.getByRole("button", { name: "Add item" })),
+  );
+  fireEvent.change(screen.getByPlaceholderText("Item"), {
+    target: { value: "Paper" },
+  });
+  if (line)
+    fireEvent.change(screen.getByLabelText("Qty"), {
+      target: { value: line.quantity },
+    });
+  await act(async () =>
+    fireEvent.click(screen.getByRole("button", { name: /^Save/ })),
+  );
+}
+
+describe("new invoice: a blank issue date is named at the date", () => {
+  const dateButton = () =>
+    screen.getByRole("button", { name: en.invoices.issueDate });
+
+  it("names it alone: marked, worded, focused, nothing sent", async () => {
+    await renderWithOneLine("");
+    expect(createMock).not.toHaveBeenCalled();
+    expect(dateButton().getAttribute("aria-invalid")).toBe("true");
+    const message = document.getElementById(
+      dateButton().getAttribute("aria-describedby") as string,
+    );
+    expect(message?.textContent).toBe(en.invoices.issueDateRequired);
+    expect(document.activeElement).toBe(dateButton());
+    expect(screen.queryByText(/"code"|\{/)).toBeNull();
+  });
+
+  it("focuses the date before a wrong line", async () => {
+    await renderWithOneLine("", { quantity: "" });
+    expect(screen.getByLabelText("Qty").getAttribute("aria-invalid")).toBe(
+      "true",
+    );
+    expect(dateButton().getAttribute("aria-invalid")).toBe("true");
+    expect(document.activeElement).toBe(dateButton());
+  });
+
+  it("does not mark a date that is there", async () => {
+    await renderWithOneLine("2026-03-10", { quantity: "" });
+    expect(dateButton().getAttribute("aria-invalid")).toBeNull();
+  });
+});

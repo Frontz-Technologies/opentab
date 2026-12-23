@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { format, parseISO } from "date-fns";
 import { useRouter } from "next/navigation";
@@ -29,10 +29,13 @@ import {
 } from "@/components/ui/dialog";
 import {
   LineItemsBuilder,
+  useFocusFirstInvalid,
   type LineItem,
 } from "@/components/invoicing/line-items-builder";
 import { EmptyEntityHint } from "@/components/forms/empty-entity-hint";
+import { DateField } from "@/components/forms/date-field";
 import { RequiredFieldsHint } from "@/components/forms/required-fields-hint";
+import { contactSnapshot } from "./contact-snapshot";
 import { addDaysIso } from "@/lib/iso-date";
 import { lineFieldErrors } from "@/lib/entities/document-line";
 import { createInvoice } from "../actions";
@@ -83,6 +86,8 @@ export function InvoiceForm({
   const [items, setItems] = useState<LineItem[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [attempts, setAttempts] = useState(0);
+  const root = useRef<HTMLDivElement>(null);
+  useFocusFirstInvalid(root, attempts);
 
   const selectedContact = allContacts.find((c) => c.id === contactId);
 
@@ -157,7 +162,9 @@ export function InvoiceForm({
       return;
     }
     setAttempts((n) => n + 1);
-    if (lineFieldErrors(items)) return setError(tLine("fixHighlighted"));
+    if (!issueDate || lineFieldErrors(items)) {
+      return setError(tLine("fixHighlighted"));
+    }
 
     const formData = new FormData();
     formData.set("contactId", contactId);
@@ -165,20 +172,11 @@ export function InvoiceForm({
     formData.set("dueDate", dueDate);
     formData.set("currencyCode", currencyCode);
     formData.set("usesInclusiveTax", String(usesInclusiveTax));
-    formData.set("contactName", selectedContact?.displayName ?? "");
-    formData.set("contactEmail", selectedContact?.email ?? "");
-    formData.set("contactVatNumber", selectedContact?.vatNumber ?? "");
-    formData.set(
-      "contactAddress",
-      [
-        selectedContact?.addressLine1,
-        selectedContact?.addressLine2,
-        selectedContact?.city,
-        selectedContact?.postalCode,
-      ]
-        .filter(Boolean)
-        .join(", "),
-    );
+    for (const [key, value] of Object.entries(
+      contactSnapshot(selectedContact),
+    )) {
+      formData.set(key, value);
+    }
     formData.set("notes", notes);
     formData.set("terms", terms);
     formData.set("internalNotes", internalNotes);
@@ -205,7 +203,7 @@ export function InvoiceForm({
   }
 
   return (
-    <div className="space-y-6 max-w-4xl">
+    <div className="space-y-6 max-w-4xl" ref={root}>
       {error && (
         <div
           role="alert"
@@ -375,11 +373,15 @@ export function InvoiceForm({
             <label className="block text-sm font-label text-on-surface/60 mb-1">
               {t("issueDate")} <span className="text-tertiary">*</span>
             </label>
-            <DatePicker
-              value={issueDate ? parseISO(issueDate) : undefined}
-              onChange={(d) => setIssueDate(d ? format(d, "yyyy-MM-dd") : "")}
+            <DateField
+              value={issueDate}
+              onChange={setIssueDate}
+              label={t("issueDate")}
               name="issueDate"
-              ariaLabel={t("issueDate")}
+              error={
+                attempts > 0 && !issueDate ? t("issueDateRequired") : undefined
+              }
+              errorId="issue-date-error"
             />
           </div>
           <div>
@@ -454,7 +456,6 @@ export function InvoiceForm({
           usesInclusiveTax={usesInclusiveTax}
           currencyCode={currencyCode}
           fieldErrors={attempts ? lineFieldErrors(items) : undefined}
-          focusSignal={attempts}
         />
       </div>
 

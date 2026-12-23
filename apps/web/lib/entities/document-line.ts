@@ -10,6 +10,13 @@ import { decimalInput } from "./number-input";
 /** The reason code of a refused line name (empty, blank or too long). */
 export const NAME_INVALID_MESSAGE = "name_invalid";
 
+/** The most each amount holds: the database columns (12,4), (12,2) and (5,2), a rate at most 100. */
+const MOST = {
+  quantity: 99999999.9999,
+  unitPrice: 9999999999.99,
+  taxRate: 100,
+};
+
 export const lineSchema = z.object({
   sortOrder: z.coerce.number().int().min(0),
   name: z
@@ -17,9 +24,9 @@ export const lineSchema = z.object({
     .max(255, { error: NAME_INVALID_MESSAGE })
     .refine((s) => s.trim() !== "", { error: NAME_INVALID_MESSAGE }),
   description: z.string().optional().default(""),
-  quantity: decimalInput(4),
-  unitPrice: decimalInput(2),
-  taxRate: decimalInput(2),
+  quantity: decimalInput(4, MOST.quantity),
+  unitPrice: decimalInput(2, MOST.unitPrice),
+  taxRate: decimalInput(2, MOST.taxRate),
 });
 
 /** A sales document line: also the catalogue product, unit and tax category. */

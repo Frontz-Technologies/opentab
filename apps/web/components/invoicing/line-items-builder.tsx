@@ -371,7 +371,7 @@ export function LineItemsBuilder({
               <div
                 key={item.id}
                 className={cn(
-                  "grid grid-cols-2 md:grid-cols-[1fr_80px_100px_80px_100px_100px_40px] gap-2 items-center bg-surface-container rounded-lg p-2",
+                  "grid grid-cols-2 md:grid-cols-[1fr_80px_100px_80px_100px_100px_40px] gap-2 md:items-start bg-surface-container rounded-lg p-2",
                   previewIds?.has(item.id) &&
                     "bg-primary/10 outline outline-1 outline-primary/15 outline-offset-0 transition-colors duration-200",
                 )}
@@ -449,7 +449,7 @@ export function LineItemsBuilder({
                     id={errId("taxRate")}
                   />
                 </div>
-                <div className="min-w-0">
+                <div className="min-w-0 md:flex md:h-8 md:items-center md:justify-end">
                   <span className={mobileLabel}>{t("taxAmount")}</span>
                   <MoneyDisplay
                     amount={item.taxAmount}
@@ -458,7 +458,7 @@ export function LineItemsBuilder({
                     className="text-sm text-on-surface/60 font-mono px-2"
                   />
                 </div>
-                <div className="min-w-0">
+                <div className="min-w-0 md:flex md:h-8 md:items-center md:justify-end">
                   <span className={mobileLabel}>{t("lineTotal")}</span>
                   <MoneyDisplay
                     amount={item.lineTotal}
@@ -471,6 +471,7 @@ export function LineItemsBuilder({
                   <button
                     type="button"
                     onClick={() => moveItem(index, index - 1)}
+                    aria-label={tLine("moveUp", { number: index + 1 })}
                     className="text-on-surface/40 hover:text-on-surface text-xs leading-none p-1.5 md:p-0"
                     disabled={index === 0}
                   >
@@ -479,6 +480,7 @@ export function LineItemsBuilder({
                   <button
                     type="button"
                     onClick={() => removeItem(index)}
+                    aria-label={tLine("remove", { number: index + 1 })}
                     className="text-tertiary/60 hover:text-tertiary text-xs leading-none p-1.5 md:p-0"
                   >
                     <X className="h-3.5 w-3.5" />
@@ -486,6 +488,7 @@ export function LineItemsBuilder({
                   <button
                     type="button"
                     onClick={() => moveItem(index, index + 1)}
+                    aria-label={tLine("moveDown", { number: index + 1 })}
                     className="text-on-surface/40 hover:text-on-surface text-xs leading-none p-1.5 md:p-0"
                     disabled={index === items.length - 1}
                   >
