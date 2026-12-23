@@ -1,8 +1,5 @@
 import type { TestDatabase } from "@opentab/db/test-utils";
 
-const isThenable = (v: unknown): v is PromiseLike<unknown> =>
-  typeof (v as { then?: unknown })?.then === "function";
-
 /**
  * The test database seen as the system role: every statement a lookup runs is
  * executed as `opentab_system`, so a missing grant fails here and not in
@@ -40,7 +37,7 @@ export function systemRoleDb(db: TestDatabase): TestDatabase {
             return asSystem(() => value.apply(obj, args));
           }
           const out = value.apply(obj, args);
-          return out && typeof out === "object" && isThenable(out)
+          return out && typeof out === "object" && !(out instanceof Promise)
             ? wrap(out)
             : out;
         };

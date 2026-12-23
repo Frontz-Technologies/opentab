@@ -11,7 +11,7 @@ export type BackupFileRow = {
 
 /**
  * The login the dump and the file list run as: DATABASE_URL, as before.
- * Enforcement PR E1 gives the backup its own login.
+ * A follow-up PR gives the backup its own login.
  */
 export function backupDatabaseUrl(): string {
   const url = process.env.DATABASE_URL;
