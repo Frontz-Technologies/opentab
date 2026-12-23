@@ -231,6 +231,22 @@ describe("update_invoice_numbering", () => {
     },
   );
 
+  it.each([
+    ["3.5", "number_not_whole"],
+    ["11", "number_out_of_range"],
+    ["abc", "number_invalid"],
+    ["", "number_invalid"],
+    [null, "number_invalid"],
+  ])("refuses digitCount %j with code %s", async (digitCount, code) => {
+    const r = await execute(
+      "update_invoice_numbering",
+      { ...valid, digitCount },
+      ctxFor(db),
+    );
+    expect(!r.ok && r.error.issues?.map((i) => i.message)).toContain(code);
+    expect(await seqRow()).toBeUndefined();
+  });
+
   it("is forbidden for a role without settings.manage", async () => {
     const r = await execute(
       "update_invoice_numbering",
