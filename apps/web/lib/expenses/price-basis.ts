@@ -1,5 +1,5 @@
 import { calculateLineTotal } from "@/lib/invoicing/calculations";
-import { toAmount } from "@/lib/validation/money";
+import { toAmount } from "@/lib/validation";
 
 export type PriceBasis = "inclusive" | "exclusive" | "unclear";
 
@@ -17,8 +17,8 @@ export interface PriceBasisInput {
   vatAmount: string | null;
 }
 
-// Whole cents as bigint, like lib/invoicing/calculations.ts. A tolerance is a
-// count of half-cents and ten-thousandths, so it is kept in W units per cent:
+// Whole cents as bigint, like lib/invoicing/calculations.ts. Tolerances are
+// kept in W units per cent, so they stay whole numbers:
 // W = 2 x 10^8 makes 0.5 x quantity (4 decimals) x rate (2 decimals, in %)
 // a whole number. Nothing is rounded and nothing is a float.
 const W = BigInt(200_000_000);

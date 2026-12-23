@@ -1,5 +1,5 @@
 import type { ExtractedExpenseData } from "@/lib/expenses";
-import { toAmount } from "@/lib/validation/money";
+import { toAmount } from "@/lib/validation";
 import { SOURCE_RECORD_KIND } from "./types";
 
 /** What a stored file turned out to be, from the model's reading of it. */
