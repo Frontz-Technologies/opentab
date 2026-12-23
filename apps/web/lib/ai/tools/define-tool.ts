@@ -4,18 +4,18 @@ import type { z } from "zod";
 const LINE_FIELD_REASON: Record<string, string> = {
   name: "is missing, blank or longer than 255 characters",
   quantity:
-    "is missing or not a plain number with at most 4 decimals (zero is allowed, negatives are not)",
+    "is missing or not a plain number from 0 to 99,999,999 with at most 4 decimals",
   unitPrice:
-    "is missing or not a plain amount with at most 2 decimals (zero is allowed, negatives are not)",
+    "is missing or not a plain amount from 0 to 9,999,999,999.99 with at most 2 decimals",
   taxRate:
-    "is missing or not a plain percentage with at most 2 decimals (zero is allowed, negatives are not)",
+    "is missing or not a plain percentage from 0 to 100 with at most 2 decimals",
 };
 
 /**
  * What the model reads when its input is refused: each wrong line and field,
  * by the number the user sees, and what to do. No value is guessed for it.
  */
-export function describeToolInputIssues(issues: z.core.$ZodIssue[]): string {
+function describeToolInputIssues(issues: z.core.$ZodIssue[]): string {
   const lines = new Set<string>();
   for (const issue of issues) {
     const [list, index, field] = issue.path;

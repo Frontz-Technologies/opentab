@@ -109,6 +109,7 @@ describe.each([
     ["quantity", { ...good, quantity: undefined }, "quantity"],
     ["quantity", { ...good, quantity: 0.00001 }, "quantity"],
     ["quantity", { ...good, quantity: "" }, "quantity"],
+    ["taxRate", { ...good, taxRate: 1000 }, "taxRate"],
     ["name", { ...good, name: " " }, "name"],
   ])("names line 2 and the %s for %j", async (_f, bad, field) => {
     const t = await tools();
