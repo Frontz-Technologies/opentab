@@ -7,15 +7,24 @@ import {
   it,
   vi,
 } from "vitest";
+import { readdirSync } from "node:fs";
+import { join } from "node:path";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import { orgMemberships, users } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { createExecutor, registry } from "@/lib/capabilities";
 import { capabilityErrorMessage } from "@/components/forms/capability-error";
-import { DEMO_LIMITS, DEMO_REASON, isRefusedInDemo } from "@/lib/permissions";
+import {
+  DEMO_LIMITS,
+  DEMO_REASON,
+  demoRefusal,
+  isRefusedInDemo,
+} from "@/lib/permissions";
 import { DEMO_USER } from "@/lib/demo/data-pool";
+import { contextForMcp } from "@/lib/capabilities";
 import { ctxFor } from "./helpers/capability-fixtures";
+import { ACTIONS, API_ROUTES } from "./helpers/action-permissions";
 
 const { holder, sendEmailMock, cookie, found } = vi.hoisted(() => ({
   holder: { db: null as unknown },
@@ -139,6 +148,51 @@ describe("what the demo account cannot do", () => {
         result.ok === false &&
           result.error.issues?.some((i) => i.message === DEMO_REASON),
       ).not.toBe(true);
+    });
+  });
+
+  describe("every server action and route handler is on a list", () => {
+    const refusedNames = (entries: Record<string, unknown>) =>
+      Object.values(entries).flatMap((e) => {
+        const demo = (e as { demo?: unknown }).demo ?? e;
+        return typeof demo === "object" && demo && "refused" in demo
+          ? [(demo as { refused: string }).refused]
+          : [];
+      });
+
+    it("names the refused actions exactly as the demo list does", () => {
+      expect(
+        unnamed([...refusedNames(ACTIONS), ...refusedNames(API_ROUTES)]),
+      ).toEqual(unnamed(DEMO_LIMITS.actions.refused));
+    });
+
+    it("lists every route handler of the app", () => {
+      const root = join(__dirname, "..", "app");
+      const found: string[] = [];
+      const walk = (dir: string) => {
+        for (const entry of readdirSync(dir, { withFileTypes: true })) {
+          const path = join(dir, entry.name);
+          if (entry.isDirectory()) walk(path);
+          else if (entry.name === "route.ts") {
+            found.push(path.slice(root.length - 3).replaceAll("\\", "/"));
+          }
+        }
+      };
+      walk(root);
+      expect(unnamed(Object.keys(API_ROUTES))).toEqual(unnamed(found));
+    });
+  });
+
+  describe("an MCP context", () => {
+    it("carries the demo mark of its user", async () => {
+      const idOf = async (email: string) =>
+        (await db.select().from(users).where(eq(users.email, email)))[0]!.id;
+      const demo = await contextForMcp(await idOf(DEMO_USER.email), "c", db);
+      const real = await contextForMcp(await idOf("real@example.com"), "c", db);
+      expect(demo?.principal.demo).toBe(true);
+      expect(real?.principal.demo).toBe(false);
+      expect(demoRefusal(demo!.principal, "update_ai_settings")).not.toBeNull();
+      expect(demoRefusal(real!.principal, "update_ai_settings")).toBeNull();
     });
   });
 

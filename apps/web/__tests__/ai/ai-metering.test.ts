@@ -48,6 +48,7 @@ let teardown: () => Promise<void>;
 
 const ORG_A = "11111111-1111-4111-8111-111111111111";
 const ORG_B = "22222222-2222-4222-8222-222222222222";
+const ORG_DEMO = "33333333-3333-4333-8333-333333333333";
 
 const usage = {
   inputTokens: {
@@ -135,6 +136,13 @@ beforeAll(async () => {
   await db.insert(organisations).values([
     { id: ORG_A, name: "Org A", slug: "org-a", defaultCurrency: "EUR" },
     { id: ORG_B, name: "Org B", slug: "org-b", defaultCurrency: "EUR" },
+    {
+      id: ORG_DEMO,
+      name: "Demo",
+      slug: "demo",
+      defaultCurrency: "EUR",
+      isDemo: true,
+    },
   ]);
 });
 
@@ -271,6 +279,51 @@ describe("meteredModel", () => {
     const model = meteredModel(mockModel(), meta(), { base: db });
     await generateText({ model, prompt: "x" });
     expect(await rows(ORG_A)).toHaveLength(2);
+  });
+
+  describe("a demo organisation on the deployment key", () => {
+    const demoMeta = (keySource: "deployment" | "org" = "deployment") => ({
+      orgId: ORG_DEMO,
+      feature: "chat" as const,
+      keySource,
+    });
+
+    it("is refused without calling the model when no budget is set", async () => {
+      const doGenerate = vi.fn(async () => answer());
+      const model = meteredModel(mockModel("m1", doGenerate), demoMeta(), {
+        base: db,
+      });
+      const err = await generateText({ model, prompt: "x" }).catch((e) => e);
+      expect(findAiLimitError(err)).toBeInstanceOf(AiBudgetExceededError);
+      expect(doGenerate).not.toHaveBeenCalled();
+    });
+
+    it("is refused when streaming too", async () => {
+      const model = meteredModel(mockModel(), demoMeta(), { base: db });
+      let failure: unknown;
+      const result = streamText({
+        model,
+        prompt: "x",
+        onError: ({ error }) => {
+          failure = error;
+        },
+      });
+      await result.consumeStream();
+      expect(findAiLimitError(failure)).toBeInstanceOf(AiBudgetExceededError);
+    });
+
+    it("is allowed with a budget set", async () => {
+      process.env.AI_MONTHLY_BUDGET_USD = "1";
+      const model = meteredModel(mockModel(), demoMeta(), { base: db });
+      await generateText({ model, prompt: "x" });
+      expect(await rows(ORG_DEMO)).toHaveLength(1);
+    });
+
+    it("is allowed on an organisation's own key", async () => {
+      const model = meteredModel(mockModel(), demoMeta("org"), { base: db });
+      await generateText({ model, prompt: "x" });
+      expect(await rows(ORG_DEMO)).toHaveLength(1);
+    });
   });
 
   it("stores no prompt, answer or key", async () => {
