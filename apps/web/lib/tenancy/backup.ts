@@ -1,6 +1,9 @@
 import { isNotNull, sql } from "drizzle-orm";
 import { createDb, type Db } from "@opentab/db";
 import { expenseAttachments, inboundDocuments } from "@opentab/db/schema";
+import { createLogger } from "@/lib/logging";
+
+const log = createLogger("backup");
 
 /** A stored file a backup must copy next to the dump. */
 export type BackupFileRow = {
@@ -43,7 +46,22 @@ export async function withBackupSnapshot(
   pool ??= createDb(url);
   return pool.transaction(
     async (tx) => {
-      if (role) await tx.execute(sql`set local role ${sql.identifier(role)}`);
+      if (role) {
+        try {
+          await tx.execute(sql`set local role ${sql.identifier(role)}`);
+        } catch (err) {
+          // drizzle's own message is only "Failed query"; the reason is in the cause.
+          const reason = ((err as Error).cause as Error | undefined)?.message;
+          log.error("backup role switch refused", {
+            role,
+            reason: reason ?? (err as Error).message,
+          });
+          throw new Error(
+            `The backup login may not switch to ${role}. Make SYSTEM_DATABASE_URL a login that is a member of opentab_system, or set BACKUP_DATABASE_URL.`,
+            { cause: err },
+          );
+        }
+      }
       await tx.execute(sql`set local row_security = off`);
       const exported = (await tx.execute(
         sql`select pg_export_snapshot() as snapshot`,

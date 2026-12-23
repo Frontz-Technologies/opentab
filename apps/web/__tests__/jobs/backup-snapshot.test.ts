@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { PgDialect } from "drizzle-orm/pg-core";
 
-const { statements } = vi.hoisted(() => ({ statements: [] as unknown[] }));
+const { statements, refuse } = vi.hoisted(() => ({
+  statements: [] as unknown[],
+  refuse: { roleSwitch: false },
+}));
 
 vi.mock("@opentab/db", () => ({
   createDb: () => ({
@@ -9,6 +12,17 @@ vi.mock("@opentab/db", () => ({
       run({
         execute: async (query: unknown) => {
           statements.push(query);
+          if (
+            refuse.roleSwitch &&
+            new PgDialect().sqlToQuery(query as never).sql.includes("role")
+          ) {
+            // What drizzle throws: its own message, the server's in `cause`.
+            throw new Error('Failed query: set local role "opentab_backup"', {
+              cause: new Error(
+                'permission denied to set role "opentab_backup"',
+              ),
+            });
+          }
           return [{ snapshot: "00000003-1" }];
         },
         selectDistinct: () => ({
@@ -27,6 +41,7 @@ const texts = () =>
 describe("the backup snapshot transaction", () => {
   beforeEach(() => {
     statements.length = 0;
+    refuse.roleSwitch = false;
     delete process.env.BACKUP_DATABASE_URL;
     process.env.DATABASE_URL = "postgres://u:p@h:5432/d";
   });
@@ -38,5 +53,20 @@ describe("the backup snapshot transaction", () => {
       "set local row_security = off",
       "select pg_export_snapshot() as snapshot",
     ]);
+  });
+
+  it("logs why a refused role switch failed and names BACKUP_DATABASE_URL", async () => {
+    refuse.roleSwitch = true;
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await expect(withBackupSnapshot(async () => {})).rejects.toThrow(
+        /BACKUP_DATABASE_URL/,
+      );
+      expect(error.mock.calls.join("\n")).toContain(
+        "permission denied to set role",
+      );
+    } finally {
+      error.mockRestore();
+    }
   });
 });
