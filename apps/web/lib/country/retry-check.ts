@@ -3,11 +3,14 @@ import { db } from "@/lib/db";
 import {
   countryIntegrationCredentials,
   countryIntegrationSubmissions as submissions,
+  invoices,
+  INVOICE_STATUS,
   COUNTRY_INTEGRATION_SUBMISSION_STATUS as STATUS,
 } from "@opentab/db/schema";
 import { createLogger } from "@/lib/logging";
 import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
 import {
+  DOCUMENT_NOT_SENDABLE_CODE,
   SEND_ALREADY_CONFIRMED_CODE,
   SEND_CHECK_FAILED_CODE,
   SEND_IN_PROGRESS_CODE,
@@ -19,6 +22,42 @@ import {
   type Integration,
   type IntegrationInvoiceInput,
 } from "@opentab/country-kit";
+
+/** A cancelled or draft invoice is never sent. */
+export const UNSENDABLE_INVOICE_STATUSES: number[] = [
+  INVOICE_STATUS.CANCELLED,
+  INVOICE_STATUS.DRAFT,
+];
+
+/** The result of a send refused because the document is cancelled or a draft. */
+export function notSendableResult(kind: string): SubmitInvoiceResult {
+  return {
+    kind,
+    ok: false,
+    errorCode: DOCUMENT_NOT_SENDABLE_CODE,
+    error: "A cancelled or draft document cannot be sent",
+  };
+}
+
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/**
+ * Locks the invoice row and says whether it can still be sent. A cancel waits
+ * for the lock, so after this returns true inside a transaction no cancel can
+ * land before the attempt row is written.
+ */
+async function lockSendable(
+  tx: Tx,
+  orgId: string,
+  invoiceId: string,
+): Promise<boolean> {
+  const [row] = await tx
+    .select({ status: invoices.status })
+    .from(invoices)
+    .where(and(eq(invoices.id, invoiceId), eq(invoices.orgId, orgId)))
+    .for("update");
+  return row !== undefined && !UNSENDABLE_INVOICE_STATUSES.includes(row.status);
+}
 
 /** Clears the error of an earlier attempt when a row ends confirmed. */
 export const NO_ERROR = { errorCode: null, errorMessage: null } as const;
@@ -264,16 +303,23 @@ export async function openAttempt(args: {
     ? await gateRetry(orgId, invoiceId, kind)
     : ({ action: "send" } as const);
   if (gate.action === "send") {
-    const [row] = await db
-      .insert(submissions)
-      .values({
-        orgId,
-        countryCode: args.countryCode,
-        kind,
-        invoiceId,
-        status: STATUS.PENDING,
-      })
-      .returning({ id: submissions.id });
+    // The status is checked under the row lock, in the transaction that opens
+    // the attempt: a cancel at the same moment cannot slip between the two.
+    const row = await db.transaction(async (tx) => {
+      if (!(await lockSendable(tx, orgId, invoiceId))) return null;
+      const [opened] = await tx
+        .insert(submissions)
+        .values({
+          orgId,
+          countryCode: args.countryCode,
+          kind,
+          invoiceId,
+          status: STATUS.PENDING,
+        })
+        .returning({ id: submissions.id });
+      return opened;
+    });
+    if (!row) return { done: notSendableResult(kind) };
     return { submissionId: row.id };
   }
   if (gate.action === "refuse") {
@@ -289,7 +335,24 @@ export async function openAttempt(args: {
   }
   const submissionId = gate.submissionId;
   const checked = await resolveClaimed({ ...args, submissionId });
-  if (checked.outcome === "send") return { submissionId };
+  if (checked.outcome === "send") {
+    if (await db.transaction((tx) => lockSendable(tx, orgId, invoiceId))) {
+      return { submissionId };
+    }
+    // Cancelled during the check: back to unclear, nothing is sent.
+    await db
+      .update(submissions)
+      .set({
+        status: STATUS.FAILED,
+        errorCode: SEND_UNCLEAR_CODE,
+        attemptCount: 1,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(eq(submissions.id, submissionId), eq(submissions.orgId, orgId)),
+      );
+    return { done: notSendableResult(kind) };
+  }
   if (checked.outcome === "confirmed") {
     return {
       done: { kind, ok: true, submissionId, externalId: checked.externalId },

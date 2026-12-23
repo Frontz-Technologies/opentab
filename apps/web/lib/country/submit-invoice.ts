@@ -25,7 +25,13 @@ import {
 } from "@/lib/country/contact-location";
 import { recordActivity } from "@/lib/activities/record";
 import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
-import { NO_ERROR, openAttempt, refuseIfConfirmed } from "./retry-check";
+import {
+  NO_ERROR,
+  UNSENDABLE_INVOICE_STATUSES,
+  notSendableResult,
+  openAttempt,
+  refuseIfConfirmed,
+} from "./retry-check";
 import { persistPreflightFailure } from "./preflight-failure";
 
 export { persistPreflightFailure };
@@ -152,6 +158,15 @@ export async function submitInvoiceThroughPlugins(
         error: "External invoices cannot be submitted",
       },
     ];
+  }
+
+  // The cancel and delete screens hide Retry, but the server decides.
+  if (UNSENDABLE_INVOICE_STATUSES.includes(invoice.status)) {
+    log.warn("submit: refusing cancelled or draft invoice", {
+      invoiceId,
+      orgId: orgCtx.id,
+    });
+    return [notSendableResult("unknown")];
   }
 
   const items = await db

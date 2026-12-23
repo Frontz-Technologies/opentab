@@ -1100,6 +1100,8 @@
     "sendCheckFailed": "No se pudo comprobar con la administración tributaria si esta factura ya se envió, así que no se envió nada. Inténtalo de nuevo más tarde.",
     "sendInProgress": "Esta factura aún se está enviando. Espera un momento y revisa su estado.",
     "sendAlreadyConfirmed": "Esta factura ya está confirmada por la administración tributaria, así que no se envió nada.",
+    "sendNotAllowed": "Este documento está anulado o es un borrador, por lo que no se envió nada a la autoridad fiscal.",
+    "cancelledMaybeSent": "Este documento se anuló, pero su último envío no obtuvo una respuesta clara, por lo que la autoridad fiscal puede tenerlo. Compruébelo con la autoridad fiscal antes de emitir un documento nuevo.",
     "issueCreditNote": "Emitir nota de crédito",
     "importedReadOnly": "Importada de myDATA. Solo lectura: se emitió en otro sistema.",
     "creditSectionTitle": "Notas de crédito",

@@ -17,6 +17,7 @@ import {
   countryIntegrationCredentials,
   countryIntegrationSubmissions as submissions,
   COUNTRY_INTEGRATION_SUBMISSION_STATUS as STATUS,
+  INVOICE_STATUS,
 } from "@opentab/db/schema";
 import { ACTIVITY_TYPE } from "@/lib/entities";
 import type { IntegrationCreditNoteInput } from "@opentab/country-kit";
@@ -134,6 +135,7 @@ describe("a 0% line without a reason is stopped before sending", () => {
         invoiceNumber: `INV-${++n}`,
         issueDate: "2026-04-25",
         contactName: "Client",
+        status: INVOICE_STATUS.SENT,
       })
       .returning();
     await db()

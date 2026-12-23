@@ -25,6 +25,7 @@ import { Button } from "@/components/ui/button";
 import {
   DIRECT_SUBMISSION_DISABLED_CODE,
   EXTERNAL_INVOICE_CODE,
+  DOCUMENT_NOT_SENDABLE_CODE,
   SEND_ALREADY_CONFIRMED_CODE,
   SEND_CHECK_FAILED_CODE,
   SEND_IN_PROGRESS_CODE,
@@ -46,6 +47,7 @@ const RETRY_ERROR_KEYS = {
   [SEND_CHECK_FAILED_CODE]: "sendCheckFailed",
   [SEND_IN_PROGRESS_CODE]: "sendInProgress",
   [SEND_ALREADY_CONFIRMED_CODE]: "sendAlreadyConfirmed",
+  [DOCUMENT_NOT_SENDABLE_CODE]: "sendNotAllowed",
 } as const;
 
 /** Message key for a Retry failure that has its own translated text. */

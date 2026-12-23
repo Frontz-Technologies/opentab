@@ -31,6 +31,8 @@ function databaseUrl(): string {
 export async function seedRefusedDocuments(
   email: string,
   refusal: { creditNote: string; invoice: string },
+  /** Set on the invoice row: a send that got no clear answer. */
+  unclear = false,
 ): Promise<{ creditNoteId: string; invoiceId: string }> {
   const tag = randomUUID().slice(0, 8).toUpperCase();
   const postgres = loadPostgres();
@@ -72,8 +74,10 @@ export async function seedRefusedDocuments(
       returning id`;
     await sql`
       insert into country_integration_submission
-        (org_id, country_code, kind, invoice_id, status, error_message)
-      values (${orgId}, 'GR', 'mydata', ${invoice.id}, 4, ${refusal.invoice})`;
+        (org_id, country_code, kind, invoice_id, status, error_message,
+         error_code, attempt_count)
+      values (${orgId}, 'GR', 'mydata', ${invoice.id}, 4, ${refusal.invoice},
+        ${unclear ? "SEND_UNCLEAR" : null}, ${unclear ? 1 : 0})`;
     await sql`
       insert into country_integration_submission
         (org_id, country_code, kind, credit_note_id, status, error_message)

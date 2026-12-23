@@ -77,3 +77,25 @@ test("a cancelled refused invoice shows no error and no retry", async ({
     0,
   );
 });
+
+test("a cancelled invoice whose send got no clear answer keeps a warning", async ({
+  page,
+  account,
+  gotoReady,
+}) => {
+  const { invoiceId } = await seedRefusedDocuments(
+    account.email,
+    { creditNote: RATE_REFUSAL, invoice: "transport:timeout" },
+    true,
+  );
+  await gotoReady(`/invoices/${invoiceId}`);
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Cancel Invoice" }).click();
+  await expect(page.getByText("Cancelled", { exact: true })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toContainText(
+    "the tax authority may have it",
+  );
+  await expect(page.getByRole("button", { name: "Retry myDATA" })).toHaveCount(
+    0,
+  );
+});

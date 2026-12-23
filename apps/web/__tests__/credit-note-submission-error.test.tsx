@@ -48,7 +48,12 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-type Attempt = { status: number; errorMessage?: string };
+type Attempt = {
+  status: number;
+  errorMessage?: string;
+  errorCode?: string;
+  attemptCount?: number;
+};
 
 async function show(
   attempts: Attempt[],
@@ -121,6 +126,23 @@ it("shows nothing once the credit note is cancelled", async () => {
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
+it("warns on a cancelled credit note whose send is unclear", async () => {
+  const cancelled = CREDIT_NOTE_STATUS.CANCELLED;
+  await show(
+    [{ status: STATUS.FAILED, errorCode: "SEND_UNCLEAR", attemptCount: 1 }],
+    orgA,
+    cancelled,
+  );
+  expect(screen.getByRole("alert").textContent).toBe(
+    en.invoices.cancelledMaybeSent,
+  );
+  cleanup();
+  await show([{ status: STATUS.PENDING }], orgA, cancelled);
+  expect(screen.getByRole("alert").textContent).toBe(
+    en.invoices.cancelledMaybeSent,
+  );
+});
+
 it("shows nothing while direct submission is off", async () => {
   vi.stubEnv("EINVOICING_DIRECT_SUBMISSION", "off");
   await show([{ status: STATUS.FAILED, errorMessage: "x" }]);
@@ -131,6 +153,8 @@ it("has every new text in en, el and es", () => {
   for (const pick of [
     (m: typeof en) => m.invoices.vatRateNotSupported,
     (m: typeof en) => m.invoices.lineTotalsMismatch,
+    (m: typeof en) => m.invoices.cancelledMaybeSent,
+    (m: typeof en) => m.invoices.sendNotAllowed,
     (m: typeof en) => m.invoices.noTaxId,
     (m: typeof en) => m.invoices.missingParentMark,
     (m: typeof en) => m.invoices.credentialsUnreadable,

@@ -10,10 +10,12 @@ import {
   COUNTRY_INTEGRATION_SUBMISSION_STATUS as STATUS,
 } from "@opentab/db/schema";
 import { isDirectSubmissionEnabled } from "@/lib/config";
+import { sendOutcome } from "@/lib/country/send-outcome";
 
 /**
  * Why the tax authority does not have this credit note, when the last send
- * failed. A cancelled credit note has nothing left to fix: it shows nothing.
+ * failed. A cancelled credit note shows nothing when the refusal is definite;
+ * when nobody knows if it arrived, it shows a warning.
  */
 export async function SubmissionError({
   db,
@@ -29,11 +31,14 @@ export async function SubmissionError({
     .select({ status: creditNotes.status })
     .from(creditNotes)
     .where(and(eq(creditNotes.id, creditNoteId), eq(creditNotes.orgId, orgId)));
-  if (note?.status === CREDIT_NOTE_STATUS.CANCELLED) return null;
+  const cancelled = note?.status === CREDIT_NOTE_STATUS.CANCELLED;
   const [latest] = await db
     .select({
       status: submissions.status,
       errorMessage: submissions.errorMessage,
+      errorCode: submissions.errorCode,
+      attemptCount: submissions.attemptCount,
+      hasResponse: sql<boolean>`${submissions.responseJson} is not null`,
     })
     .from(submissions)
     .where(
@@ -48,21 +53,34 @@ export async function SubmissionError({
       desc(submissions.createdAt),
     )
     .limit(1);
-  if (latest?.status !== STATUS.FAILED) return null;
+  if (!latest) return null;
+
+  const tInvoices = await getTranslations("invoices");
+  if (cancelled) {
+    return sendOutcome(latest) === "unclear" ? (
+      <Alert>{tInvoices("cancelledMaybeSent")}</Alert>
+    ) : null;
+  }
+  if (latest.status !== STATUS.FAILED) return null;
 
   const t = await getTranslations("creditNotes");
-  const tInvoices = await getTranslations("invoices");
+  return (
+    <Alert>
+      {t("submissionFailed", {
+        error: storedErrorText(latest.errorMessage ?? "", tInvoices),
+      })}
+    </Alert>
+  );
+}
+
+function Alert({ children }: { children: React.ReactNode }) {
   return (
     <div
       role="alert"
       className="rounded-lg bg-error/10 px-3 py-2 text-sm text-error flex items-start gap-2"
     >
       <AlertCircle className="h-4 w-4 mt-0.5 shrink-0" />
-      <span>
-        {t("submissionFailed", {
-          error: storedErrorText(latest.errorMessage ?? "", tInvoices),
-        })}
-      </span>
+      <span>{children}</span>
     </div>
   );
 }

@@ -15,6 +15,7 @@ import {
   contacts,
   invoices,
   countryIntegrationSubmissions,
+  INVOICE_STATUS,
 } from "@opentab/db/schema";
 
 const {
@@ -103,6 +104,7 @@ describe("invoice submit and cancel: direct submission switch", () => {
         invoiceNumber: "INV-0001",
         issueDate: "2026-04-25",
         contactName: "Test Client",
+        status: INVOICE_STATUS.SENT,
       })
       .returning();
     invoiceId = inv.id;

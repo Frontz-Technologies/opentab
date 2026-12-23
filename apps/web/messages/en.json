@@ -1100,6 +1100,8 @@
     "sendCheckFailed": "Could not check with the tax authority whether this invoice was already sent, so nothing was sent. Try again later.",
     "sendInProgress": "This invoice is still being sent. Wait a moment, then check its status.",
     "sendAlreadyConfirmed": "This invoice is already confirmed with the tax authority, so nothing was sent.",
+    "sendNotAllowed": "This document is cancelled or still a draft, so nothing was sent to the tax authority.",
+    "cancelledMaybeSent": "This document was cancelled, but its last send got no clear answer, so the tax authority may have it. Check with the tax authority before you issue a new document.",
     "issueCreditNote": "Issue Credit Note",
     "importedReadOnly": "Imported from myDATA. Read-only: it was issued elsewhere.",
     "creditSectionTitle": "Credit notes",

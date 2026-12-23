@@ -6,12 +6,14 @@ import {
   countryIntegrationCredentials,
   countryIntegrationSubmissions,
   COUNTRY_INTEGRATION_SUBMISSION_STATUS,
+  CREDIT_NOTE_STATUS,
 } from "@opentab/db/schema";
 import { and, asc, eq } from "drizzle-orm";
 import { getCountryProvider } from "@/lib/country";
 import {
   isDirectSubmissionEnabled,
   DIRECT_SUBMISSION_DISABLED_CODE,
+  DOCUMENT_NOT_SENDABLE_CODE,
 } from "@/lib/config";
 import type { IntegrationCreditNoteInput } from "@opentab/country-kit";
 import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
@@ -23,6 +25,19 @@ import {
 } from "@/lib/country/contact-location";
 
 const log = createLogger("country-submit-cn");
+
+/** A cancelled or draft credit note is never sent. */
+const UNSENDABLE_STATUSES: number[] = [
+  CREDIT_NOTE_STATUS.CANCELLED,
+  CREDIT_NOTE_STATUS.DRAFT,
+];
+
+const NOT_SENDABLE: SubmitCreditNoteResult = {
+  kind: "unknown",
+  ok: false,
+  errorCode: DOCUMENT_NOT_SENDABLE_CODE,
+  error: "A cancelled or draft document cannot be sent",
+};
 
 export interface SubmitCreditNoteResult {
   kind: string;
@@ -134,6 +149,14 @@ export async function submitCreditNoteThroughPlugins(
     return [{ kind: "unknown", ok: false, error: "Credit note not found" }];
   }
 
+  if (UNSENDABLE_STATUSES.includes(cn.status)) {
+    log.warn("submit-cn: refusing cancelled or draft credit note", {
+      creditNoteId,
+      orgId: orgCtx.id,
+    });
+    return [NOT_SENDABLE];
+  }
+
   // A credit note received from another system was never issued by this org:
   // nothing of it goes to the tax authority.
   if (cn.origin === "external") {
@@ -222,16 +245,38 @@ export async function submitCreditNoteThroughPlugins(
       credentials = cred.configJson;
     }
 
-    const [submission] = await db
-      .insert(countryIntegrationSubmissions)
-      .values({
-        orgId: orgCtx.id,
-        countryCode: provider.code,
-        kind: integration.kind,
-        creditNoteId,
-        status: COUNTRY_INTEGRATION_SUBMISSION_STATUS.PENDING,
-      })
-      .returning();
+    // The status is checked under the row lock, in the transaction that opens
+    // the attempt: a cancel at the same moment cannot slip between the two.
+    const submission = await db.transaction(async (tx) => {
+      const [current] = await tx
+        .select({ status: creditNotes.status })
+        .from(creditNotes)
+        .where(
+          and(
+            eq(creditNotes.id, creditNoteId),
+            eq(creditNotes.orgId, orgCtx.id),
+          ),
+        )
+        .for("update");
+      if (!current || UNSENDABLE_STATUSES.includes(current.status)) {
+        return null;
+      }
+      const [opened] = await tx
+        .insert(countryIntegrationSubmissions)
+        .values({
+          orgId: orgCtx.id,
+          countryCode: provider.code,
+          kind: integration.kind,
+          creditNoteId,
+          status: COUNTRY_INTEGRATION_SUBMISSION_STATUS.PENDING,
+        })
+        .returning();
+      return opened;
+    });
+    if (!submission) {
+      results.push({ ...NOT_SENDABLE, kind: integration.kind });
+      continue;
+    }
 
     if (integration.kind === "mydata") {
       await recordActivity({

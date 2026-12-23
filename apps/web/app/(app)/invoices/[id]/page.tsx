@@ -24,6 +24,7 @@ import { MYDATA_DOCUMENT_TYPES } from "@opentab/country-gr/mydata";
 import { enabledIntegrations, getCountryProvider } from "@/lib/country";
 import { isDirectSubmissionEnabled } from "@/lib/config";
 import { storedErrorsText } from "@opentab/country-kit";
+import { sendOutcome } from "@/lib/country/send-outcome";
 
 // Status chips must match ../invoice-list.tsx: same states, same semantic
 // tokens.
@@ -98,10 +99,18 @@ export default async function InvoiceDetailPage({
   const hasMyData = latestTransmission !== null;
   const mydataStatus = latestTransmission?.status ?? null;
   const mydataMark = latestTransmission?.externalId ?? null;
-  // A cancelled invoice has nothing left to fix: no error, no retry.
+  // A cancelled invoice has nothing left to fix, unless nobody knows whether
+  // it arrived: then it keeps a warning instead of the error.
+  const cancelled = invoice.status === INVOICE_STATUS.CANCELLED;
+  const cancelledMaybeSent =
+    cancelled &&
+    latestTransmission !== null &&
+    sendOutcome({
+      ...latestTransmission,
+      hasResponse: latestTransmission.responseJson !== null,
+    }) === "unclear";
   const mydataError =
-    latestTransmission?.errorMessage &&
-    invoice.status !== INVOICE_STATUS.CANCELLED
+    latestTransmission?.errorMessage && !cancelled
       ? storedErrorsText(latestTransmission.errorMessage, t)
       : null;
   const mydataDocumentType =
@@ -352,6 +361,16 @@ export default async function InvoiceDetailPage({
                     : t("mydataFailed")}
             </Badge>
           </div>
+
+          {cancelledMaybeSent && (
+            <div
+              role="alert"
+              className="rounded-lg bg-error/10 px-3 py-2 text-xs text-error flex items-start gap-2"
+            >
+              <AlertCircle className="h-4 w-4" />
+              <span>{t("cancelledMaybeSent")}</span>
+            </div>
+          )}
 
           {mydataStatus === COUNTRY_INTEGRATION_SUBMISSION_STATUS.FAILED &&
             mydataError && (
