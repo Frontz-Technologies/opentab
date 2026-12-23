@@ -193,7 +193,8 @@ echo "create role qa_web login password '$QA_PW' in role opentab_app" | sqlin st
 refused || fail "a login in opentab_app only reaches opentab_system"
 echo "grant opentab_system to opentab_app" | sqlin stka
 reaches || fail "with opentab_app in opentab_system, SET ROLE and set_config should both work"
-dc stka run --rm --no-deps db-sync
+out=$(dc stka run --rm --no-deps db-sync 2>&1) || { echo "$out"; fail "db-sync failed"; }
+case $out in *"permission denied to set role"*) fail "db-sync warned about the backup role on the standard stack";; esac
 refused || fail "db-sync did not remove the membership"
 
 say "restore into a second project"
@@ -213,19 +214,23 @@ app_reads stkb
 
 # backup_fails <project>: true when a backup job fails, as it must; its output stays in $work/job.out.
 backup_fails() { ! dc "$1" exec -T worker timeout 120 pnpm exec tsx scripts/backup-now.ts >"$work/job.out" 2>&1; }
-# objects_in <project>: how many database dumps the backup bucket holds.
+# objects_in <project>: how many database dumps the backup bucket holds. A failed request fails
+# the call, so an unreachable bucket cannot look like "nothing changed".
 objects_in() {
-  dc "$1" exec -T worker sh -c 'curl -fsS --aws-sigv4 aws:amz:us-east-1:s3 --user "$BACKUP_S3_ACCESS_KEY:$BACKUP_S3_SECRET_KEY" \
-    -H "x-amz-content-sha256: UNSIGNED-PAYLOAD" "http://objects:5000/backups?list-type=2&prefix=db/"' | grep -c '<Key>' || true
+  dc "$1" exec -T worker sh -ec 'list=$(curl -fsS --aws-sigv4 aws:amz:us-east-1:s3 --user "$BACKUP_S3_ACCESS_KEY:$BACKUP_S3_SECRET_KEY" \
+    -H "x-amz-content-sha256: UNSIGNED-PAYLOAD" "http://objects:5000/backups?list-type=2&prefix=db/")
+    printf "%s" "$list" | grep -o "<Key>" | wc -l | tr -d " "'
 }
 # role_leg <name> <SQL that breaks the backup role> [words the worker log must hold]
 role_leg() {
-  local n=$1 before
+  local n=$1 before after
   say "backup role: $n"
   before=$(objects_in stkb)
+  [ "$before" -gt 0 ] || fail "the bucket holds no dump before the test ($n)"
   echo "$2" | sqlin stkb
   backup_fails stkb || fail "a backup succeeded with the role broken ($n)"
-  [ "$(objects_in stkb)" = "$before" ] || fail "a failed backup left an object ($n)"
+  after=$(objects_in stkb) || fail "could not list the bucket ($n)"
+  [ "$after" = "$before" ] || fail "a failed backup left an object ($n)"
   if [ -n "${3:-}" ]; then
     dc stkb logs --no-color --tail 200 worker | grep -q "$3" || fail "worker log does not hold '$3' ($n)"
   fi
@@ -295,7 +300,9 @@ SQL
   docker run --rm --network stka_default --env-file "$work/stka.env" -e REDIS_URL=redis://redis:6379 "$IMG" \
     timeout 120 pnpm exec tsx scripts/backup-now.ts | grep -q '^Backup completed: ' \
     || { docker logs --tail 40 "stk-$n-worker"; fail "backup with the owner login failed ($n)"; }
+  # The next leg must not find this worker on the same Redis queue and let it take its job.
+  docker rm -f "stk-$n-db" "stk-$n-web" "stk-$n-worker" >/dev/null
 }
-owner_leg crole createrole opentab_system foreign_t
-owner_leg plain "" opentab_app opentab_system
+owner_leg crole createrole opentab_system foreign_t 'permission denied to set role'
+owner_leg plain "" opentab_app opentab_system 'permission denied to set role'
 say "all checks passed"
