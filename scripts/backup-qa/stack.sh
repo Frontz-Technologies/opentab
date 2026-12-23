@@ -34,7 +34,7 @@ cleanup() {
       [ -f "$work/$p.env" ] && dc "$p" logs --no-color --tail 40 db-sync web worker || true
     done
   fi
-  docker rm -f stk-owner-db stk-owner-web >/dev/null 2>&1 || true
+  docker rm -f stk-crole-db stk-crole-web stk-plain-db stk-plain-web >/dev/null 2>&1 || true
   for p in stka stkb; do
     [ -f "$work/$p.env" ] && dc "$p" down -v >/dev/null 2>&1 || true
   done
@@ -111,12 +111,33 @@ SQL
   [ "$got" = "1/1" ] || fail "$1: app role saw '$got' invoices (own/all), wanted 1/1"
 }
 
+# The stored rights must be the listed ones, not only equal on both sides of the restore.
+check_rights() {
+  local f=$1
+  grep -Fxq 'role opentab_app super=false bypass=false login=false createrole=false' "$f" \
+    || fail "missing role line: opentab_app"
+  grep -Fxq 'role opentab_system super=false bypass=true login=false createrole=false' "$f" \
+    || fail "missing role line: opentab_system"
+  grep -Eq '^rel public\.job_outbox .*opentab_system=rwd/' "$f" \
+    || fail "missing grant: public.job_outbox opentab_system=rwd/"
+  grep -Eq '^rel public\.invoice .*opentab_app=arwd/' "$f" \
+    || fail "missing grant: public.invoice opentab_app=arwd/"
+}
+# backup_now <project>: a real job in that project's worker; sets $key. A hung job is cut at 120 s
+# and the failure handler prints the service logs.
+backup_now() {
+  local out
+  out=$(dc "$1" exec -T worker timeout 120 pnpm exec tsx scripts/backup-now.ts) \
+    || fail "backup-now failed or timed out in $1"
+  key=$(echo "$out" | sed -n 's/^Backup completed: //p')
+  [ -n "$key" ] || fail "no backup key in: $out"
+}
+
 say "start the production stack"
 mkenv stka 3000 "$A_PW"
 dc stka up -d --wait
-for b in uploads backups; do
-  dc stka exec -T worker curl -fsS -X PUT "http://objects:5000/$b" >/dev/null
-done
+mkbuckets() { for b in uploads backups; do dc "$1" exec -T worker curl -fsS -X PUT "http://objects:5000/$b" >/dev/null; done; }
+mkbuckets stka
 
 say "seed two organisations"
 sqlin stka <<'SQL'
@@ -129,18 +150,17 @@ ORG1=$(echo "select id from organisation where slug = 'stack-one'" | sqlin stka)
 app_reads stka
 
 say "back up"
-out=$(dc stka exec -T worker pnpm exec tsx scripts/backup-now.ts)
-key=$(echo "$out" | sed -n 's/^Backup completed: //p')
-[ -n "$key" ] || fail "no backup key in: $out"
-# Signed request: the S3 stand-in refuses anonymous reads of a private object.
-dc stka exec -T worker curl -fsS --aws-sigv4 "aws:amz:us-east-1:s3" --user stack-test:stack-test-secret \
-  -H "x-amz-content-sha256: UNSIGNED-PAYLOAD" "http://objects:5000/backups/$key" >"$work/dump.age"
+backup_now stka
+# Signed request with the worker's own backup login: the S3 stand-in refuses anonymous reads.
+dc stka exec -T worker sh -c 'curl -fsS --aws-sigv4 aws:amz:us-east-1:s3 --user "$BACKUP_S3_ACCESS_KEY:$BACKUP_S3_SECRET_KEY" \
+  -H "x-amz-content-sha256: UNSIGNED-PAYLOAD" "http://objects:5000/backups/$0"' "$key" >"$work/dump.age"
 docker run --rm -i -v "$work/identity:/id:ro" --entrypoint age "$IMG" -d -i /id <"$work/dump.age" >"$work/dump"
 test -s "$work/dump"
 dc stka stop web worker
 counts stka >"$work/a.counts"
 rights stka >"$work/a.rights"
 grep -q '^public.invoice 2$' "$work/a.counts" || fail "seed missing: $(cat "$work/a.counts")"
+check_rights "$work/a.rights"
 
 say "login checks"
 # psql from another container: the postgres image trusts its own local connections.
@@ -148,19 +168,22 @@ lpsql() {
   docker run --rm --network stka_default -e PGPASSWORD="$QA_PW" postgres:16-alpine \
     psql -h db -U qa_web -d opentab -X -At -v VERBOSITY=sqlstate -c "$1"
 }
-# True when SET ROLE and set_config both refuse opentab_system with 42501.
+ROLE_QUERIES=("SET ROLE opentab_system" "select set_config('role', 'opentab_system', false)")
+# True when both ways to switch refuse opentab_system with 42501.
 refused() {
   local q out
   lpsql "select 1" >/dev/null 2>&1 || fail "qa_web cannot log in"
-  for q in "SET ROLE opentab_system" "select set_config('role', 'opentab_system', false)"; do
+  for q in "${ROLE_QUERIES[@]}"; do
     if out=$(lpsql "$q" 2>&1); then return 1; fi
     case $out in *42501*) ;; *) fail "'$q' failed with something else: $out" ;; esac
   done
 }
+# True when both ways to switch work: the control that shows the check can see a membership.
+reaches() { local q; for q in "${ROLE_QUERIES[@]}"; do lpsql "$q" >/dev/null 2>&1 || return 1; done; }
 echo "create role qa_web login password '$QA_PW' in role opentab_app" | sqlin stka
 refused || fail "a login in opentab_app only reaches opentab_system"
 echo "grant opentab_system to opentab_app" | sqlin stka
-if refused; then fail "the check did not notice opentab_app in opentab_system"; fi
+reaches || fail "with opentab_app in opentab_system, SET ROLE and set_config should both work"
 dc stka run --rm --no-deps db-sync
 refused || fail "db-sync did not remove the membership"
 
@@ -172,35 +195,45 @@ dc stkb exec -T db sh -ec \
 counts stkb >"$work/b.counts"
 diff "$work/a.counts" "$work/b.counts" || fail "row counts differ"
 dc stkb up -d --wait
+mkbuckets stkb
+backup_now stkb
 rights stkb >"$work/b.rights"
 diff "$work/a.rights" "$work/b.rights" || fail "rights differ"
+check_rights "$work/b.rights"
 app_reads stkb
 
-say "database owner without superuser rights"
-docker run -d --name stk-owner-db --network stka_default -e POSTGRES_PASSWORD="$A_PW" postgres:16-alpine >/dev/null
-for _ in $(seq 30); do
-  docker exec stk-owner-db pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1 && break
-  sleep 1
-done
-sleep 2
-docker exec -i stk-owner-db psql -X -q -v ON_ERROR_STOP=1 -U postgres <<SQL
-create role qa_owner login createrole password '$QA_PW';
+# owner_leg <name> <owner attributes> <words the db-sync warnings must name...>
+# A fresh server each time: roles are shared by a whole server, so no earlier run may have made them.
+owner_leg() {
+  local n=$1 attrs=$2 ok=0 out ownerurl; shift 2
+  say "database owner without superuser rights ($n)"
+  docker run -d --name "stk-$n-db" --network stka_default -e POSTGRES_PASSWORD="$A_PW" postgres:16-alpine >/dev/null
+  for _ in $(seq 30); do
+    docker exec "stk-$n-db" pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1 && break
+    sleep 1
+  done
+  sleep 2
+  docker exec -i "stk-$n-db" psql -X -q -v ON_ERROR_STOP=1 -U postgres <<SQL
+create role qa_owner login $attrs password '$QA_PW';
 create database owned owner qa_owner;
 \connect owned
 create table public.foreign_t (id int);
 SQL
-ownerurl="postgres://qa_owner:$QA_PW@stk-owner-db:5432/owned"
-out=$(docker run --rm --network stka_default -w /app/packages/db -e DATABASE_URL="$ownerurl" "$IMG" pnpm db:migrate 2>&1) \
-  || { echo "$out"; fail "db-sync failed for an owner without superuser rights"; }
-for word in opentab_system foreign_t; do
-  echo "$out" | grep -q "$word" || { echo "$out"; fail "db-sync warning does not name $word"; }
-done
-docker run -d --name stk-owner-web --network stka_default --env-file "$work/stka.env" \
-  -e NODE_ENV=production -e DATABASE_URL="$ownerurl" -e REDIS_URL=redis://redis:6379 \
-  -e GOTENBERG_URL=http://gotenberg:3000 "$IMG" >/dev/null
-for _ in $(seq 45); do
-  docker exec stk-owner-web curl -fsS http://localhost:3000/api/healthz >/dev/null 2>&1 && ok=1 && break
-  sleep 2
-done
-[ "${ok:-}" = 1 ] || { docker logs --tail 40 stk-owner-web; fail "web did not start on that database"; }
+  ownerurl="postgres://qa_owner:$QA_PW@stk-$n-db:5432/owned"
+  out=$(docker run --rm --network stka_default -w /app/packages/db -e DATABASE_URL="$ownerurl" "$IMG" pnpm db:migrate 2>&1) \
+    || { echo "$out"; fail "db-sync failed for an owner without superuser rights ($n)"; }
+  for word in "$@"; do
+    echo "$out" | grep -q "$word" || { echo "$out"; fail "db-sync warning does not name $word ($n)"; }
+  done
+  docker run -d --name "stk-$n-web" --network stka_default --env-file "$work/stka.env" \
+    -e NODE_ENV=production -e DATABASE_URL="$ownerurl" -e REDIS_URL=redis://redis:6379 \
+    -e GOTENBERG_URL=http://gotenberg:3000 "$IMG" >/dev/null
+  for _ in $(seq 45); do
+    docker exec "stk-$n-web" curl -fsS http://localhost:3000/api/healthz >/dev/null 2>&1 && ok=1 && break
+    sleep 2
+  done
+  [ "$ok" = 1 ] || { docker logs --tail 40 "stk-$n-web"; fail "web did not start on that database ($n)"; }
+}
+owner_leg crole createrole opentab_system foreign_t
+owner_leg plain "" opentab_app opentab_system foreign_t
 say "all checks passed"
