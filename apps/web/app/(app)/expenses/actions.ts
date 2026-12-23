@@ -636,6 +636,8 @@ export async function uploadAndExtractReceipt(
         aiSecrets.model,
         activeCategories.map((c) => ({ code: c.code, name: c.name })),
         aiSecrets.baseUrl,
+        undefined,
+        { orgId: session.org.id, feature: "extraction" },
       );
       extractTimer(
         raw ? "ai extraction succeeded" : "ai extraction returned no data",

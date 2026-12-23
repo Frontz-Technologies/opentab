@@ -1,0 +1,273 @@
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+
+vi.mock("server-only", () => ({}));
+
+import { generateText, simulateReadableStream, streamText } from "ai";
+import { MockLanguageModelV4 } from "ai/test";
+import { sql } from "drizzle-orm";
+import {
+  asRole,
+  createTestDb,
+  resetRole,
+  type TestDatabase,
+} from "@opentab/db/test-utils";
+import { organisations } from "@opentab/db/schema";
+import type { Db } from "@opentab/db";
+import {
+  AiBudgetExceededError,
+  AiConfigError,
+  meteredModel,
+} from "@/lib/ai-usage";
+
+let raw: TestDatabase;
+let db: Db;
+let teardown: () => Promise<void>;
+
+const ORG_A = "11111111-1111-4111-8111-111111111111";
+const ORG_B = "22222222-2222-4222-8222-222222222222";
+
+const usage = {
+  inputTokens: {
+    total: 1200,
+    noCache: 1000,
+    cacheRead: 200,
+    cacheWrite: undefined,
+  },
+  outputTokens: { total: 300, text: 250, reasoning: 50 },
+};
+
+const answer = () => ({
+  content: [{ type: "text" as const, text: "hi" }],
+  finishReason: { unified: "stop" as const, raw: undefined },
+  usage,
+  warnings: [],
+});
+
+function mockModel(modelId = "m1", doGenerate = vi.fn(async () => answer())) {
+  return new MockLanguageModelV4({
+    provider: "test",
+    modelId,
+    doGenerate,
+    doStream: async () => ({
+      stream: simulateReadableStream({
+        chunks: [
+          { type: "text-start" as const, id: "1" },
+          { type: "text-delta" as const, id: "1", delta: "hi" },
+          { type: "text-end" as const, id: "1" },
+          {
+            type: "finish" as const,
+            finishReason: { unified: "stop" as const, raw: undefined },
+            usage,
+          },
+        ],
+      }),
+    }),
+  });
+}
+
+const meta = (keySource: "deployment" | "org" = "deployment") => ({
+  orgId: ORG_A,
+  feature: "chat" as const,
+  keySource,
+});
+
+// Reads and writes as the table owner, then goes back to the app role.
+async function asOwner<T>(fn: () => Promise<T>): Promise<T> {
+  await resetRole(raw);
+  try {
+    return await fn();
+  } finally {
+    await asRole(raw, "opentab_app");
+  }
+}
+
+async function rows(orgId: string) {
+  return asOwner(async () => {
+    const result = await raw.execute(
+      sql`select * from ai_usage where org_id = ${orgId} order by occurred_at`,
+    );
+    return result.rows as Record<string, unknown>[];
+  });
+}
+
+async function seed(
+  orgId: string,
+  keySource: string,
+  costMicros: number,
+  occurredAt: Date = new Date(),
+) {
+  await asOwner(() =>
+    raw.execute(sql`
+      insert into ai_usage (org_id, feature, provider, model, status, key_source, cost_micros, occurred_at)
+      values (${orgId}, 'chat', 'test', 'm1', 'ok', ${keySource}, ${costMicros}, ${occurredAt.toISOString()})
+    `),
+  );
+}
+
+beforeAll(async () => {
+  const t = await createTestDb();
+  raw = t.db;
+  db = t.db as unknown as Db;
+  teardown = t.teardown;
+  await db.insert(organisations).values([
+    { id: ORG_A, name: "Org A", slug: "org-a", defaultCurrency: "EUR" },
+    { id: ORG_B, name: "Org B", slug: "org-b", defaultCurrency: "EUR" },
+  ]);
+});
+
+afterAll(() => teardown());
+
+beforeEach(async () => {
+  await asRole(raw, "opentab_app");
+  delete process.env.AI_MONTHLY_BUDGET_USD;
+  process.env.AI_MODEL_PRICES = JSON.stringify({ m1: { input: 2, output: 8 } });
+});
+
+afterEach(async () => {
+  await resetRole(raw);
+  await raw.execute(sql`delete from ai_usage`);
+});
+
+describe("meteredModel", () => {
+  it("records a generate call", async () => {
+    const model = meteredModel(mockModel(), meta(), { base: db });
+    await generateText({ model, prompt: "x" });
+    const all = await rows(ORG_A);
+    expect(all).toHaveLength(1);
+    expect(all[0]).toMatchObject({
+      input_tokens: 1200,
+      cached_input_tokens: 200,
+      output_tokens: 300,
+      reasoning_tokens: 50,
+      cost_micros: 4800,
+      status: "ok",
+      feature: "chat",
+      model: "m1",
+      key_source: "deployment",
+    });
+  });
+
+  it("records a stream once it has finished", async () => {
+    const model = meteredModel(mockModel(), meta(), { base: db });
+    const result = streamText({ model, prompt: "x" });
+    expect(await rows(ORG_A)).toHaveLength(0);
+    await result.text;
+    const all = await rows(ORG_A);
+    expect(all).toHaveLength(1);
+    expect(all[0]).toMatchObject({
+      cost_micros: 4800,
+      status: "ok",
+      input_tokens: 1200,
+    });
+  });
+
+  it("records an error row when the provider throws", async () => {
+    const doGenerate = vi.fn(async (): Promise<ReturnType<typeof answer>> => {
+      throw new Error("boom");
+    });
+    const model = meteredModel(mockModel("m1", doGenerate), meta(), {
+      base: db,
+    });
+    await expect(generateText({ model, prompt: "x" })).rejects.toThrow();
+    const [row] = await rows(ORG_A);
+    expect(row).toMatchObject({
+      status: "error",
+      input_tokens: 0,
+      output_tokens: 0,
+      cost_micros: 0,
+    });
+  });
+
+  it("does not apply the budget to an org key", async () => {
+    process.env.AI_MONTHLY_BUDGET_USD = "1";
+    await seed(ORG_A, "deployment", 5_000_000);
+    const model = meteredModel(mockModel(), meta("org"), { base: db });
+    await generateText({ model, prompt: "x" });
+    const all = await rows(ORG_A);
+    expect(all).toHaveLength(2);
+    expect(all.some((r) => r.cost_micros === 4800)).toBe(true);
+  });
+
+  it("allows a call one micro under the budget", async () => {
+    process.env.AI_MONTHLY_BUDGET_USD = "1";
+    await seed(ORG_A, "deployment", 999_999);
+    const model = meteredModel(mockModel(), meta(), { base: db });
+    await generateText({ model, prompt: "x" });
+    expect(await rows(ORG_A)).toHaveLength(2);
+  });
+
+  it("refuses at the budget without calling the model", async () => {
+    process.env.AI_MONTHLY_BUDGET_USD = "1";
+    await seed(ORG_A, "deployment", 1_000_000);
+    const doGenerate = vi.fn(async () => answer());
+    const model = meteredModel(mockModel("m1", doGenerate), meta(), {
+      base: db,
+    });
+    const err = await generateText({ model, prompt: "x" }).catch((e) => e);
+    expect(err).toBeInstanceOf(AiBudgetExceededError);
+    expect(doGenerate).not.toHaveBeenCalled();
+    expect(await rows(ORG_A)).toHaveLength(1);
+  });
+
+  it("ignores spend from the previous UTC month", async () => {
+    process.env.AI_MONTHLY_BUDGET_USD = "1";
+    const now = new Date();
+    await seed(
+      ORG_A,
+      "deployment",
+      1_000_000,
+      new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 15)),
+    );
+    const model = meteredModel(mockModel(), meta(), { base: db });
+    await generateText({ model, prompt: "x" });
+    expect(await rows(ORG_A)).toHaveLength(2);
+  });
+
+  it("ignores the spend of another organisation", async () => {
+    process.env.AI_MONTHLY_BUDGET_USD = "1";
+    await seed(ORG_B, "deployment", 1_000_000);
+    const model = meteredModel(mockModel(), meta(), { base: db });
+    await generateText({ model, prompt: "x" });
+    expect(await rows(ORG_A)).toHaveLength(1);
+  });
+
+  it("refuses an unpriced deployment model when a budget is set", async () => {
+    process.env.AI_MONTHLY_BUDGET_USD = "1";
+    const doGenerate = vi.fn(async () => answer());
+    const model = meteredModel(mockModel("m2", doGenerate), meta(), {
+      base: db,
+    });
+    const err = await generateText({ model, prompt: "x" }).catch((e) => e);
+    expect(err).toBeInstanceOf(AiConfigError);
+    expect(doGenerate).not.toHaveBeenCalled();
+  });
+
+  it("allows any spend when no budget is set", async () => {
+    await seed(ORG_A, "deployment", 10_000_000);
+    const model = meteredModel(mockModel(), meta(), { base: db });
+    await generateText({ model, prompt: "x" });
+    expect(await rows(ORG_A)).toHaveLength(2);
+  });
+
+  it("stores no prompt, answer or key", async () => {
+    const result = await raw.execute(
+      sql`select column_name from information_schema.columns where table_name = 'ai_usage'`,
+    );
+    const names = (result.rows as { column_name: string }[]).map(
+      (r) => r.column_name,
+    );
+    expect(names).toContain("cost_micros");
+    for (const name of names.filter((n) => n !== "key_source")) {
+      expect(name).not.toMatch(/prompt|content|message|text|key|secret/);
+    }
+  });
+});

@@ -1,6 +1,6 @@
 import { generateObject, NoObjectGeneratedError, generateText } from "ai";
 import { z } from "zod";
-import { createAiProvider } from "@/lib/ai/provider";
+import { createAiProvider, type AiUsageContext } from "@/lib/ai/provider";
 import {
   getModelCapabilities,
   type ModelCapabilities,
@@ -280,6 +280,7 @@ export async function extractReceiptData(
   categories: readonly CategoryHint[] = [],
   baseUrl?: string,
   beforeSend?: () => Promise<boolean>,
+  usage?: AiUsageContext,
 ): Promise<ExtractedExpenseData | null> {
   const maySend = async () => {
     if (beforeSend && !(await beforeSend())) throw new ExtractionDeclined();
@@ -316,7 +317,7 @@ export async function extractReceiptData(
     logSchemaOnce(categoryCodes);
     const prompt = buildExtractionPrompt(categories);
     const content = buildContentBlocks(buffer, mimeType, strategy, prompt);
-    const provider = createAiProvider(apiKey, model, baseUrl);
+    const provider = createAiProvider(apiKey, model, baseUrl, usage);
     const messages = [{ role: "user" as const, content: content as any }];
 
     const aiTimer = log.time("ai-api-call");

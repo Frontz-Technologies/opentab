@@ -8,7 +8,11 @@ import {
 } from "ai";
 import { getAiSettingsSecret, isAiChatEnabled } from "@/lib/ai/settings";
 import { dropUnknownToolParts, isFeatureEnabled } from "@/lib/ai";
-import { AI_STREAM_FAILURE_TEXT } from "@/lib/ai-shared";
+import {
+  AI_BUDGET_EXCEEDED_TEXT,
+  AI_STREAM_FAILURE_TEXT,
+} from "@/lib/ai-shared";
+import { AiBudgetExceededError } from "@/lib/ai-usage";
 import { chatProviderOptions, createChatModel } from "@/lib/ai/provider";
 import { chatRateLimit, type RateLimitResult } from "@/lib/rate-limit";
 import { getSystemPrompt } from "@/lib/ai/system-prompt";
@@ -97,10 +101,16 @@ export async function POST(req: Request): Promise<Response> {
   // as it was, so the user's retry (or approval) still works.
   const toolContext = await getToolContext(session);
   const today = todayInZone(toolContext.now(), toolContext.timeZone);
+  const usage = {
+    orgId,
+    feature: "chat" as const,
+    threadId: null as string | null,
+  };
   const model = await createChatModel(
     settings.apiKey,
     settings.model,
     settings.baseUrl,
+    usage,
   );
   const system = await getSystemPrompt(session, today);
 
@@ -119,6 +129,7 @@ export async function POST(req: Request): Promise<Response> {
     log.warn("AI chat request refused", { orgId, status: turn.status });
     return new Response(turn.message, { status: turn.status });
   }
+  usage.threadId = turn.threadId;
 
   const tools = createTools(toolContext, {
     role: session.role,
@@ -183,7 +194,9 @@ export async function POST(req: Request): Promise<Response> {
         orgId,
         error: describeError(error),
       });
-      return AI_STREAM_FAILURE_TEXT;
+      return error instanceof AiBudgetExceededError
+        ? AI_BUDGET_EXCEEDED_TEXT
+        : AI_STREAM_FAILURE_TEXT;
     },
   });
   // Server reads its own copy to the end, so the saved thread keeps the reply

@@ -3,3 +3,6 @@
 
 /** Error text the chat route sends for a failed stream; the UI matches it. */
 export const AI_STREAM_FAILURE_TEXT = "AI request failed";
+
+/** Error text the chat route sends when the monthly AI budget is used up. */
+export const AI_BUDGET_EXCEEDED_TEXT = "ai_budget_exceeded";

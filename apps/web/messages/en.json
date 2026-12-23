@@ -60,6 +60,7 @@
     "inputPlaceholder": "Ask about revenue, VAT, or overdue invoices...",
     "stop": "Stop",
     "streamError": "The assistant could not finish this answer. Try again.",
+    "budgetExceeded": "This month's AI budget for your organisation is used up. Try again next month or ask your administrator.",
     "requestFailed": "The assistant is not available right now. Try again later.",
     "rateLimited": "Too many requests. Wait a moment and try again.",
     "threads": {
@@ -723,6 +724,7 @@
     },
     "testError": {
       "unreachable": "Could not reach the endpoint. Check the base URL and that the server is running.",
+      "budget_exceeded": "The monthly AI budget is used up, so the connection could not be tested.",
       "auth_failed": "The endpoint rejected the API key.",
       "bad_response": "The endpoint answered, but not with a valid response. Check the model ID and that it is OpenAI-compatible.",
       "blocked_address": "The endpoint address is not allowed (private or internal).",

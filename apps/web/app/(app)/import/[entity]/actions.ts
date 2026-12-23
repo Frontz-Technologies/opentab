@@ -922,6 +922,7 @@ export async function getAiSuggestions(
     apiKey: aiSecrets.apiKey,
     baseUrl: aiSecrets.baseUrl,
     model: aiSecrets.model,
+    usage: { orgId: principal.orgId, feature: "import_match" },
     entityKey: parsed.data.entityKey,
     fields: importer.fields.map((f) => ({
       name: f.name,

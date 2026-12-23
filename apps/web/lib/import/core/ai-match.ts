@@ -1,7 +1,7 @@
 import { generateObject, NoObjectGeneratedError } from "ai";
 import { z } from "zod";
 import { isFeatureEnabled } from "@/lib/ai";
-import { createAiProvider } from "@/lib/ai/provider";
+import { createAiProvider, type AiUsageContext } from "@/lib/ai/provider";
 import { createLogger } from "@/lib/logging";
 
 const log = createLogger("import:ai-match");
@@ -21,6 +21,7 @@ export interface AiSuggestion {
 }
 
 export interface AiMatchInput {
+  usage?: AiUsageContext;
   apiKey: string;
   baseUrl?: string;
   model: string;
@@ -89,7 +90,12 @@ export async function getAiColumnMatches(
   };
 
   try {
-    const provider = createAiProvider(input.apiKey, input.model, input.baseUrl);
+    const provider = createAiProvider(
+      input.apiKey,
+      input.model,
+      input.baseUrl,
+      input.usage,
+    );
     const { object } = await generateObject({
       model: provider,
       schema: matchSchema,

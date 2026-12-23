@@ -83,6 +83,27 @@ CREATE TABLE "ai_settings" (
 );
 --> statement-breakpoint
 ALTER TABLE "ai_settings" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
+CREATE TABLE "ai_usage" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"org_id" uuid NOT NULL,
+	"occurred_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"feature" text NOT NULL,
+	"provider" text NOT NULL,
+	"model" text NOT NULL,
+	"key_source" text NOT NULL,
+	"input_tokens" integer DEFAULT 0 NOT NULL,
+	"cached_input_tokens" integer DEFAULT 0 NOT NULL,
+	"output_tokens" integer DEFAULT 0 NOT NULL,
+	"reasoning_tokens" integer DEFAULT 0 NOT NULL,
+	"cost_micros" bigint,
+	"status" text NOT NULL,
+	"thread_id" uuid,
+	CONSTRAINT "ai_usage_feature_check" CHECK ("ai_usage"."feature" in ('chat', 'extraction', 'import_match', 'connection_test')),
+	CONSTRAINT "ai_usage_key_source_check" CHECK ("ai_usage"."key_source" in ('deployment', 'org')),
+	CONSTRAINT "ai_usage_status_check" CHECK ("ai_usage"."status" in ('ok', 'error', 'aborted'))
+);
+--> statement-breakpoint
+ALTER TABLE "ai_usage" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "connector_sync_state" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"org_id" uuid NOT NULL,
@@ -766,6 +787,7 @@ ALTER TABLE "activities" ADD CONSTRAINT "activities_user_id_user_id_fk" FOREIGN 
 ALTER TABLE "ai_chat_thread" ADD CONSTRAINT "ai_chat_thread_org_id_organisation_id_fk" FOREIGN KEY ("org_id") REFERENCES "public"."organisation"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "ai_chat_thread" ADD CONSTRAINT "ai_chat_thread_user_id_user_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."user"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "ai_settings" ADD CONSTRAINT "ai_settings_org_id_organisation_id_fk" FOREIGN KEY ("org_id") REFERENCES "public"."organisation"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "ai_usage" ADD CONSTRAINT "ai_usage_org_id_organisation_id_fk" FOREIGN KEY ("org_id") REFERENCES "public"."organisation"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "connector_sync_state" ADD CONSTRAINT "connector_sync_state_org_id_organisation_id_fk" FOREIGN KEY ("org_id") REFERENCES "public"."organisation"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "contact" ADD CONSTRAINT "contact_org_id_organisation_id_fk" FOREIGN KEY ("org_id") REFERENCES "public"."organisation"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "country_integration_credential" ADD CONSTRAINT "country_integration_credential_org_id_organisation_id_fk" FOREIGN KEY ("org_id") REFERENCES "public"."organisation"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
@@ -829,6 +851,7 @@ CREATE INDEX "activities_entity_idx" ON "activities" USING btree ("entity_type",
 CREATE INDEX "activities_org_idx" ON "activities" USING btree ("org_id","created_at");--> statement-breakpoint
 CREATE INDEX "ai_chat_thread_org_user_updated_idx" ON "ai_chat_thread" USING btree ("org_id","user_id","updated_at");--> statement-breakpoint
 CREATE UNIQUE INDEX "ai_settings_org_id_idx" ON "ai_settings" USING btree ("org_id");--> statement-breakpoint
+CREATE INDEX "ai_usage_org_occurred_idx" ON "ai_usage" USING btree ("org_id","occurred_at" DESC NULLS LAST);--> statement-breakpoint
 CREATE UNIQUE INDEX "connector_sync_state_org_connector_idx" ON "connector_sync_state" USING btree ("org_id","connector");--> statement-breakpoint
 CREATE INDEX "contact_org_id_idx" ON "contact" USING btree ("org_id");--> statement-breakpoint
 CREATE INDEX "contact_org_type_idx" ON "contact" USING btree ("org_id","type");--> statement-breakpoint
@@ -904,6 +927,7 @@ CREATE POLICY "org_isolation" ON "accountant_package" AS PERMISSIVE FOR ALL TO p
 CREATE POLICY "org_isolation" ON "activities" AS PERMISSIVE FOR ALL TO public USING ("activities"."org_id" = nullif(current_setting('app.org_id', true), '')::uuid) WITH CHECK ("activities"."org_id" = nullif(current_setting('app.org_id', true), '')::uuid);--> statement-breakpoint
 CREATE POLICY "org_isolation" ON "ai_chat_thread" AS PERMISSIVE FOR ALL TO public USING ("ai_chat_thread"."org_id" = nullif(current_setting('app.org_id', true), '')::uuid) WITH CHECK ("ai_chat_thread"."org_id" = nullif(current_setting('app.org_id', true), '')::uuid);--> statement-breakpoint
 CREATE POLICY "org_isolation" ON "ai_settings" AS PERMISSIVE FOR ALL TO public USING ("ai_settings"."org_id" = nullif(current_setting('app.org_id', true), '')::uuid) WITH CHECK ("ai_settings"."org_id" = nullif(current_setting('app.org_id', true), '')::uuid);--> statement-breakpoint
+CREATE POLICY "org_isolation" ON "ai_usage" AS PERMISSIVE FOR ALL TO public USING ("ai_usage"."org_id" = nullif(current_setting('app.org_id', true), '')::uuid) WITH CHECK ("ai_usage"."org_id" = nullif(current_setting('app.org_id', true), '')::uuid);--> statement-breakpoint
 CREATE POLICY "org_isolation" ON "connector_sync_state" AS PERMISSIVE FOR ALL TO public USING ("connector_sync_state"."org_id" = nullif(current_setting('app.org_id', true), '')::uuid) WITH CHECK ("connector_sync_state"."org_id" = nullif(current_setting('app.org_id', true), '')::uuid);--> statement-breakpoint
 CREATE POLICY "org_isolation" ON "contact" AS PERMISSIVE FOR ALL TO public USING ("contact"."org_id" = nullif(current_setting('app.org_id', true), '')::uuid) WITH CHECK ("contact"."org_id" = nullif(current_setting('app.org_id', true), '')::uuid);--> statement-breakpoint
 CREATE POLICY "org_isolation" ON "country_integration_credential" AS PERMISSIVE FOR ALL TO public USING ("country_integration_credential"."org_id" = nullif(current_setting('app.org_id', true), '')::uuid) WITH CHECK ("country_integration_credential"."org_id" = nullif(current_setting('app.org_id', true), '')::uuid);--> statement-breakpoint

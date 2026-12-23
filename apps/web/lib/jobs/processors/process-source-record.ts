@@ -161,6 +161,7 @@ async function readAndSettle(
         if ("state" in again) held.state = again.state;
         return held.state === null;
       },
+      { orgId, feature: "extraction" },
     );
   } catch (err) {
     if (!(err instanceof ExtractionDeclined) || held.state === null) throw err;
