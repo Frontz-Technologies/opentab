@@ -417,4 +417,85 @@ describe("meteredModel", () => {
       });
     });
   });
+
+  describe("a call whose usage totals are missing", () => {
+    const none = (input?: number, output?: number) => ({
+      inputTokens: {
+        total: input,
+        noCache: undefined,
+        cacheRead: undefined,
+        cacheWrite: undefined,
+      },
+      outputTokens: { total: output, text: undefined, reasoning: undefined },
+    });
+    const finishReason = { unified: "stop" as const, raw: undefined };
+
+    function streaming(usage: ReturnType<typeof none>, withError = false) {
+      return new MockLanguageModelV4({
+        provider: "test",
+        modelId: "m1",
+        doStream: async () => ({
+          stream: simulateReadableStream({
+            chunks: [
+              { type: "text-start" as const, id: "1" },
+              { type: "text-delta" as const, id: "1", delta: "hello you!" },
+              { type: "text-end" as const, id: "1" },
+              ...(withError
+                ? [{ type: "error" as const, error: new Error("late") }]
+                : []),
+              { type: "finish" as const, finishReason, usage },
+            ],
+          }),
+        }),
+      });
+    }
+
+    async function run(model: ReturnType<typeof streaming>) {
+      const result = streamText({
+        model: meteredModel(model, meta(), { base: db }),
+        prompt: "Hello",
+        onError: () => undefined,
+      });
+      await result.consumeStream();
+      return (await rows(ORG_A))[0];
+    }
+
+    it("estimates both totals when the endpoint reports none", async () => {
+      const row = await run(streaming(none()));
+      expect(row).toMatchObject({ status: "ok", output_tokens: 4 });
+      expect(Number(row.input_tokens)).toBeGreaterThan(0);
+      expect(Number(row.cost_micros)).toBeGreaterThan(0);
+    });
+
+    it("estimates after an error part too, and keeps the error status", async () => {
+      const row = await run(streaming(none(), true));
+      expect(row).toMatchObject({ status: "error", output_tokens: 4 });
+      expect(Number(row.input_tokens)).toBeGreaterThan(0);
+    });
+
+    it("keeps a reported total and estimates only the missing one", async () => {
+      const row = await run(streaming(none(500, undefined)));
+      expect(row).toMatchObject({ input_tokens: 500, output_tokens: 4 });
+    });
+
+    it("keeps a reported 0", async () => {
+      const row = await run(streaming(none(7, 0)));
+      expect(row).toMatchObject({ input_tokens: 7, output_tokens: 0 });
+    });
+
+    it("estimates a generate call without usage from the prompt and the answer", async () => {
+      const model = mockModel(
+        "m1",
+        vi.fn(async () => ({ ...answer(), usage: none() })),
+      );
+      await generateText({
+        model: meteredModel(model, meta(), { base: db }),
+        prompt: "Hello",
+      });
+      const [row] = await rows(ORG_A);
+      // "hi" is 2 bytes: 1 token out.
+      expect(row).toMatchObject({ status: "ok", output_tokens: 1 });
+      expect(Number(row.input_tokens)).toBeGreaterThan(0);
+    });
+  });
 });

@@ -1,20 +1,12 @@
 import { wrapLanguageModel, type LanguageModelMiddleware } from "ai";
 import type { Db } from "@opentab/db";
-import { createLogger } from "@/lib/logging";
-import { computeCostMicros, getBudgetMicros, getModelPrices } from "./config";
+import { getBudgetMicros, getModelPrices } from "./config";
 import { AiBudgetExceededError, AiConfigError } from "./errors";
-import { partBytes, promptBytes, tokensFromBytes } from "./estimate";
-import { deploymentSpendMicros, insertUsage } from "./store";
-
-const log = createLogger("ai-usage");
+import { answerBytes, withEstimate, type Usage } from "./estimate";
+import { createRecorder, type Status } from "./record";
+import { deploymentSpendMicros } from "./store";
 
 type Model = Parameters<typeof wrapLanguageModel>[0]["model"];
-/** The parts of the v4 usage object that are stored. */
-type Usage = {
-  inputTokens: { total: number | undefined; cacheRead: number | undefined };
-  outputTokens: { total: number | undefined; reasoning: number | undefined };
-};
-
 export type UsageFeature =
   "chat" | "extraction" | "import_match" | "connection_test";
 
@@ -26,7 +18,19 @@ export type UsageMeta = {
   threadId?: string | null;
 };
 
-type Status = "ok" | "error" | "aborted";
+type Part =
+  Awaited<
+    ReturnType<
+      Parameters<
+        NonNullable<LanguageModelMiddleware["wrapStream"]>
+      >[0]["doStream"]
+    >
+  >["stream"] extends ReadableStream<infer T>
+    ? T
+    : never;
+
+const isAbort = (error: unknown) =>
+  error instanceof Error && error.name === "AbortError";
 
 /**
  * Wraps a model so every call is checked against the monthly budget first and
@@ -50,50 +54,22 @@ export function meteredModel(
     if (spent >= budget) throw new AiBudgetExceededError();
   }
 
-  async function record(status: Status, usage?: Usage): Promise<void> {
-    const tokens = {
-      input: usage?.inputTokens.total ?? 0,
-      cachedInput: usage?.inputTokens.cacheRead ?? 0,
-      output: usage?.outputTokens.total ?? 0,
-    };
-    try {
-      await insertUsage(
-        {
-          orgId: meta.orgId,
-          feature: meta.feature,
-          provider: model.provider,
-          model: modelId,
-          keySource: meta.keySource,
-          inputTokens: tokens.input,
-          cachedInputTokens: tokens.cachedInput,
-          outputTokens: tokens.output,
-          reasoningTokens: usage?.outputTokens.reasoning ?? 0,
-          costMicros: computeCostMicros(modelId, tokens),
-          status,
-          threadId: meta.threadId ?? null,
-        },
-        deps.base,
-      );
-    } catch (error) {
-      // A failed write must not fail the user's call. No payload is logged.
-      log.error("ai_usage.record_failed", {
-        orgId: meta.orgId,
-        feature: meta.feature,
-        error: error instanceof Error ? error.name : "unknown",
-      });
-    }
-  }
-
-  const isAbort = (error: unknown) =>
-    error instanceof Error && error.name === "AbortError";
+  const record = createRecorder(model, meta, deps.base);
 
   const middleware: LanguageModelMiddleware = {
     specificationVersion: "v4",
-    async wrapGenerate({ doGenerate }) {
+    async wrapGenerate({ doGenerate, params }) {
       await assertWithinBudget();
       try {
         const result = await doGenerate();
-        await record("ok", result.usage);
+        await record(
+          "ok",
+          withEstimate(
+            result.usage,
+            params,
+            result.content.reduce((n, part) => n + answerBytes(part), 0),
+          ),
+        );
         return result;
       } catch (error) {
         await record(isAbort(error) ? "aborted" : "error");
@@ -111,31 +87,15 @@ export function meteredModel(
       }
       let done = false;
       let failed = false;
-      let outputBytes = 0;
-      // Without a usage report the provider still charged: store an estimate.
-      const estimate = (): Usage => ({
-        inputTokens: {
-          total: tokensFromBytes(promptBytes(params)),
-          cacheRead: undefined,
-        },
-        outputTokens: {
-          total: tokensFromBytes(outputBytes),
-          reasoning: undefined,
-        },
-      });
+      // Without reported totals the provider still charged: store an estimate.
+      let answer = 0;
       const finish = async (status: Status, usage?: Usage) => {
         if (done) return;
         done = true;
-        await record(status, usage ?? estimate());
+        await record(status, withEstimate(usage, params, answer));
       };
       const reader = started.stream.getReader();
-      const stream = new ReadableStream<
-        Awaited<
-          ReturnType<typeof reader.read>
-        > extends ReadableStreamReadResult<infer T>
-          ? T
-          : never
-      >({
+      const stream = new ReadableStream<Part>({
         async pull(controller) {
           try {
             const { done: ended, value } = await reader.read();
@@ -144,7 +104,7 @@ export function meteredModel(
               controller.close();
               return;
             }
-            outputBytes += partBytes(value);
+            answer += answerBytes(value);
             if (value.type === "error") failed = true;
             if (value.type === "finish") {
               await finish(failed ? "error" : "ok", value.usage);

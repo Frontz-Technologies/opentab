@@ -1,10 +1,22 @@
-import type { LanguageModelV4CallOptions } from "@ai-sdk/provider";
+import type { LanguageModelMiddleware } from "ai";
+
+type Params = Parameters<
+  NonNullable<LanguageModelMiddleware["wrapStream"]>
+>[0]["params"];
+
+/** The parts of the v4 usage object that are stored. */
+export type Usage = {
+  inputTokens: { total: number | undefined; cacheRead: number | undefined };
+  outputTokens: { total: number | undefined; reasoning: number | undefined };
+};
 
 /**
- * A stream that ends without a usage report (Stop, or an error part-way) is
- * still billed by the provider. These rows store an estimate instead of zero:
- * UTF-8 bytes / 3, rounded up. That is deliberately a little high, because
- * Greek and other non-Latin text takes more tokens per byte than English.
+ * A call whose usage was not reported (a stopped or broken stream, or an
+ * endpoint that sends no totals) is still billed by the provider. Its row
+ * stores an estimate instead of zero: UTF-8 bytes / 3, rounded up. That is
+ * deliberately a little high, because Greek and other non-Latin text takes
+ * more tokens per byte than English. File parts (base64) are never counted, so
+ * a call that sends a file is under-estimated.
  */
 const BYTES_PER_TOKEN = 3;
 
@@ -17,10 +29,8 @@ const bytes = (value: unknown): number =>
 export const tokensFromBytes = (n: number): number =>
   Math.ceil(n / BYTES_PER_TOKEN);
 
-/** Bytes of what the call sends: system prompt, text, tool calls and results, tool definitions. Files (base64) are never counted. */
-export function promptBytes(
-  params: Pick<LanguageModelV4CallOptions, "prompt" | "tools">,
-): number {
+/** Bytes of what the call sends: system prompt, text, tool calls and results, tool definitions. */
+export function promptBytes(params: Params): number {
   let total = params.tools ? bytes(params.tools) : 0;
   for (const message of params.prompt) {
     if (typeof message.content === "string") {
@@ -37,11 +47,45 @@ export function promptBytes(
   return total;
 }
 
-/** Bytes a stream part adds to the answer: text, reasoning and tool input. */
-export function partBytes(part: { type: string; delta?: unknown }): number {
-  return part.type === "text-delta" ||
-    part.type === "reasoning-delta" ||
-    part.type === "tool-input-delta"
-    ? bytes(part.delta)
-    : 0;
+/** Bytes of an answer: text, reasoning and tool input. Streamed parts carry `delta`, generated ones `text` or `input`. */
+export function answerBytes(part: {
+  type: string;
+  delta?: unknown;
+  text?: unknown;
+  input?: unknown;
+}): number {
+  switch (part.type) {
+    case "text-delta":
+    case "reasoning-delta":
+    case "tool-input-delta":
+      return bytes(part.delta);
+    case "text":
+    case "reasoning":
+      return bytes(part.text);
+    case "tool-call":
+      return bytes(part.input);
+    default:
+      return 0;
+  }
+}
+
+/**
+ * Keeps every total the provider reported (a reported 0 is a real value) and
+ * fills each missing total with the estimate.
+ */
+export function withEstimate(
+  usage: Usage | undefined,
+  params: Params,
+  answer: number,
+): Usage {
+  return {
+    inputTokens: {
+      total: usage?.inputTokens.total ?? tokensFromBytes(promptBytes(params)),
+      cacheRead: usage?.inputTokens.cacheRead,
+    },
+    outputTokens: {
+      total: usage?.outputTokens.total ?? tokensFromBytes(answer),
+      reasoning: usage?.outputTokens.reasoning,
+    },
+  };
 }
