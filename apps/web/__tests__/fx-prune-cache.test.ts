@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
-import { createTestDb } from "@opentab/db/test-utils";
+import { asRole, createTestDb, resetRole } from "@opentab/db/test-utils";
 import { fxRateCache, expenses } from "@opentab/db/schema";
 import { runPruneCache } from "../lib/fx";
 
@@ -53,5 +53,22 @@ describe("runPruneCache", () => {
     await runPruneCache(90, db);
     const after = await db.select({ id: expenses.id }).from(expenses);
     expect(after.length).toBe(before.length);
+  });
+
+  it("runs as opentab_app: the rate cache needs no system role", async () => {
+    await db.insert(fxRateCache).values({
+      date: "2000-01-01",
+      fromCurrency: "EUR",
+      toCurrency: "USD",
+      rate: "1.000000000",
+      source: "test",
+    });
+    await asRole(db, "opentab_app");
+    try {
+      await runPruneCache(90, db);
+    } finally {
+      await resetRole(db);
+    }
+    expect(await db.select().from(fxRateCache)).toHaveLength(0);
   });
 });

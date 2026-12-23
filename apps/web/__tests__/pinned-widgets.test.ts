@@ -41,10 +41,12 @@ vi.mock("@/lib/tool-catalogue", async (importActual) => {
   const actual = await importActual<typeof import("@/lib/tool-catalogue")>();
   return {
     ...actual,
-    getToolContext: async (s: { org: { id: string } }) => ({
-      ...ctxFor(state.db, s.org.id),
-      ...(state.country === undefined ? {} : { countryCode: state.country }),
-    }),
+    getToolContext: async (s: { org: { id: string } }) => {
+      const base = ctxFor(state.db, s.org.id);
+      return state.country === undefined
+        ? base
+        : { ...base, org: { ...base.org, countryCode: state.country } };
+    },
     getCatalogueTool: (name: string) =>
       name === state.broken
         ? {

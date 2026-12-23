@@ -20,7 +20,7 @@ export default async function ConnectedAppsPage() {
   const ctx = await getToolContext(session);
   const date = new Intl.DateTimeFormat(locale, {
     dateStyle: "medium",
-    timeZone: ctx.timeZone,
+    timeZone: ctx.org.timeZone,
   });
 
   return (

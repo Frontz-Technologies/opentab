@@ -15,10 +15,10 @@ import {
   executeTool,
   runCatalogueTool,
   toAiSdkTools,
-  untrustedText,
   metaSchema,
   ToolError,
 } from "@/lib/tool-catalogue";
+import { untrustedText } from "@/lib/security";
 import {
   setupToolDb,
   ctxFor,

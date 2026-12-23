@@ -83,6 +83,10 @@ describe("get_tax_set_aside", () => {
   let db: TestDb;
   let teardown: () => Promise<void>;
   let n = 0;
+  const withOrg = <C extends { org: object }>(ctx: C, org: object): C => ({
+    ...ctx,
+    org: { ...ctx.org, ...org },
+  });
   const run = (
     org = ORG_A,
     now = NOW,
@@ -91,7 +95,7 @@ describe("get_tax_set_aside", () => {
   ) =>
     runCatalogueTool(
       "get_tax_set_aside",
-      { ...ctxFor(db, org, now, timeZone), ...override },
+      withOrg(ctxFor(db, org, now, timeZone), override),
       {},
     ) as Promise<Record<string, any>>;
 

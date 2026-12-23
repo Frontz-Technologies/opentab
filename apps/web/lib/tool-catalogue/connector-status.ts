@@ -25,8 +25,8 @@ export function connectedStates(orgId: string, mydataEnabled: boolean): SQL {
 /** Whether myDATA is on for the caller's organisation. */
 export async function mydataEnabledFor(ctx: ToolContext): Promise<boolean> {
   const enabled = await enabledIntegrations(ctx.db ?? defaultDb, {
-    id: ctx.orgId,
-    countryCode: ctx.countryCode,
+    id: ctx.principal.orgId,
+    countryCode: ctx.org.countryCode,
   });
   return enabled.some((i) => i.kind === "mydata");
 }
@@ -50,14 +50,14 @@ export async function syncCaveats(
     .from(connectorSyncStates)
     .where(
       and(
-        eq(connectorSyncStates.orgId, ctx.orgId),
-        connectedStates(ctx.orgId, mydataEnabled),
+        eq(connectorSyncStates.orgId, ctx.principal.orgId),
+        connectedStates(ctx.principal.orgId, mydataEnabled),
       ),
     );
   const [mailbox] = await db
     .select({ id: mailboxAccounts.id })
     .from(mailboxAccounts)
-    .where(eq(mailboxAccounts.orgId, ctx.orgId))
+    .where(eq(mailboxAccounts.orgId, ctx.principal.orgId))
     .limit(1);
 
   if (!mydataEnabled && states.length === 0 && !mailbox) {

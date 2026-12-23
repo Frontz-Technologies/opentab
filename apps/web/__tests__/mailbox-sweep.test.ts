@@ -7,6 +7,7 @@ import {
   beforeEach,
   vi,
 } from "vitest";
+import { systemRoleDb } from "./helpers/system-role-db";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
@@ -17,6 +18,7 @@ import {
   organisations,
 } from "@opentab/db/schema";
 import { resetServer, setMessages } from "./helpers/fake-imap";
+import { tickContext } from "./helpers/mailbox-tick-context";
 
 // The sweep must bring back files whose settling failed, never an expense the
 // user deleted. Real settling on PGlite; the queue and the model are replaced.
@@ -69,6 +71,9 @@ vi.mock("@/lib/expenses/file-storage", async (importOriginal) => ({
     }
     files.delete(key);
   }),
+}));
+vi.mock("@/lib/tenancy/system-pool", () => ({
+  systemDb: () => systemRoleDb(dbHolder.current),
 }));
 vi.mock("@/lib/jobs", () => ({
   enqueueSourceRead: vi.fn(async (_org: string, id: string) => {
@@ -347,14 +352,14 @@ describe("mailbox sweep", () => {
         .update(mailboxAccounts)
         .set({ enabled: false })
         .where(eq(mailboxAccounts.orgId, orgId));
-      await processMailboxTick();
+      await processMailboxTick(tickContext(dbHolder.current));
       expect((await rowOf(paused)).filePath).toBeNull();
 
       const disconnected = await notInvoice("disconnected", 40);
       await db()
         .delete(mailboxAccounts)
         .where(eq(mailboxAccounts.orgId, orgId));
-      await processMailboxTick();
+      await processMailboxTick(tickContext(dbHolder.current));
       expect((await rowOf(disconnected)).filePath).toBeNull();
     });
 

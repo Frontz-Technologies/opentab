@@ -4,7 +4,8 @@ import { getTranslations } from "next-intl/server";
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/layout/page-header";
 import { getCountryProvider } from "@/lib/country";
-import { getToolContext, todayInZone } from "@/lib/tool-catalogue";
+import { getToolContext } from "@/lib/tool-catalogue";
+import { todayInZone } from "@/lib/reports";
 import { ReportsTabs } from "../reports-tabs";
 
 export default async function TaxProjectionPage() {
@@ -17,7 +18,7 @@ export default async function TaxProjectionPage() {
 
   // The tax year is the year on the user's own calendar.
   const ctx = await getToolContext(session);
-  const taxYear = Number(todayInZone(ctx.now(), ctx.timeZone).slice(0, 4));
+  const taxYear = Number(todayInZone(ctx.now(), ctx.org.timeZone).slice(0, 4));
   const missing = provider.missingTaxTable?.(taxYear) ?? null;
 
   const t = await getTranslations("taxProjection");

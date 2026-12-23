@@ -1,9 +1,5 @@
 import { describe, it, expect } from "vitest";
-import {
-  resolvePeriod,
-  todayInZone,
-  monthsBetween,
-} from "@/lib/tool-catalogue";
+import { resolvePeriod, todayInZone, monthsBetween } from "@/lib/reports";
 
 const range = (
   period: Parameters<typeof resolvePeriod>[0]["period"],

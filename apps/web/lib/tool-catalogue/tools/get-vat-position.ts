@@ -14,7 +14,7 @@ import {
 import { syncCaveats } from "../connector-status";
 import { countOpenFlagsInPeriod } from "./count-open-flags";
 import { buildMeta, type CaveatCode } from "../meta";
-import { todayInZone } from "../period";
+import { todayInZone } from "@/lib/reports";
 import { defineCatalogueTool, type ToolContext } from "../types";
 import { inputSchema, outputSchema } from "./get-vat-position.schema";
 import { roundMoney, utcDate } from "./shared";
@@ -39,7 +39,7 @@ async function readRegistration(
       taxSettings: organisations.taxSettings,
     })
     .from(organisations)
-    .where(eq(organisations.id, ctx.orgId));
+    .where(eq(organisations.id, ctx.principal.orgId));
   if (org?.vatRegistered != null) {
     return {
       registration: { registered: org.vatRegistered, source: "setting" },
@@ -48,7 +48,7 @@ async function readRegistration(
   }
   return {
     registration: {
-      registered: await resolveReclaimsVat(ctx.orgId, db),
+      registered: await resolveReclaimsVat(ctx.principal.orgId, db),
       source: "detected",
     },
     taxSettings: org?.taxSettings,
@@ -62,6 +62,29 @@ function direction(net: number): "payable" | "credit" | "zero" {
 
 function daysBetween(from: string, to: string): number {
   return Math.round((utcDate(to).getTime() - utcDate(from).getTime()) / DAY_MS);
+}
+
+async function readDataGaps(
+  db: NonNullable<ToolContext["db"]>,
+  orgId: string,
+  from: string,
+  to: string,
+) {
+  const exceptions = await listExceptions(orgId, { period: { from, to } }, db);
+  const count = (kind: string) =>
+    new Set(
+      exceptions
+        .filter((e) => e.kind === kind)
+        .map((e) => e.expenseId ?? e.inboundDocumentId),
+    ).size;
+  return {
+    expensesMissingVat: count("expense_missing_vat"),
+    unprocessedSourceRecords: count("unprocessed_source_record"),
+    openFlags: await countOpenFlagsInPeriod(db, orgId, exceptions, {
+      from,
+      to,
+    }),
+  };
 }
 
 export const getVatPositionTool = defineCatalogueTool({
@@ -84,9 +107,9 @@ export const getVatPositionTool = defineCatalogueTool({
   },
   handler: async (ctx, input) => {
     const db = ctx.db ?? defaultDb;
-    const provider = getCountryProvider(ctx.countryCode);
+    const provider = getCountryProvider(ctx.org.countryCode);
     const { registration, taxSettings } = await readRegistration(ctx, db);
-    const today = todayInZone(ctx.now(), ctx.timeZone);
+    const today = todayInZone(ctx.now(), ctx.org.timeZone);
     const range = vatPeriodRange(
       parseTaxSettings(taxSettings).vatPeriod,
       today,
@@ -106,7 +129,7 @@ export const getVatPositionTool = defineCatalogueTool({
     let dataGaps = null;
     if (hasFigures) {
       const position = await getVatPosition(
-        ctx.orgId,
+        ctx.principal.orgId,
         utcDate(range.start),
         utcDate(range.end),
         new Map(provider.vatRates.map((r) => [r.rate, r.label])),
@@ -129,23 +152,12 @@ export const getVatPositionTool = defineCatalogueTool({
         netPayable: net,
         direction: direction(net),
       };
-      const exceptions = await listExceptions(ctx.orgId, {
-        period: { from: range.start, to: range.end },
-      });
-      const count = (kind: string) =>
-        new Set(
-          exceptions
-            .filter((e) => e.kind === kind)
-            .map((e) => e.expenseId ?? e.inboundDocumentId),
-        ).size;
-      dataGaps = {
-        expensesMissingVat: count("expense_missing_vat"),
-        unprocessedSourceRecords: count("unprocessed_source_record"),
-        openFlags: await countOpenFlagsInPeriod(db, ctx.orgId, exceptions, {
-          from: range.start,
-          to: range.end,
-        }),
-      };
+      dataGaps = await readDataGaps(
+        db,
+        ctx.principal.orgId,
+        range.start,
+        range.end,
+      );
       if (dataGaps.expensesMissingVat > 0) {
         caveats.push("missing_vat_is_a_guess");
       }
@@ -164,7 +176,7 @@ export const getVatPositionTool = defineCatalogueTool({
         : registration.registered
           ? null
           : NOT_REGISTERED,
-      currency: ctx.baseCurrency,
+      currency: ctx.org.baseCurrency,
       period: {
         kind: range.period,
         source: range.assumed

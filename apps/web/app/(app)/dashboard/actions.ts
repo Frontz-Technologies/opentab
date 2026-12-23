@@ -2,7 +2,8 @@
 
 import { getTranslations } from "next-intl/server";
 import { getSession } from "@/lib/session";
-import { getToolContext, todayInZone } from "@/lib/tool-catalogue";
+import { getToolContext } from "@/lib/tool-catalogue";
+import { todayInZone } from "@/lib/reports";
 import type { DashboardData, PeriodKey } from "@/lib/reports/types";
 import {
   periodToDateRange,
@@ -109,7 +110,7 @@ export async function getDashboardData(
   const t = await getTranslations("dashboard");
 
   const ctx = await getToolContext(session);
-  const today = todayInZone(ctx.now(), ctx.timeZone);
+  const today = todayInZone(ctx.now(), ctx.org.timeZone);
   const { start, end } = periodToDateRange(period, today);
   const startKey = start.toISOString().slice(0, 10);
   const endKey = end.toISOString().slice(0, 10);

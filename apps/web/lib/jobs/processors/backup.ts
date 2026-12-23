@@ -4,6 +4,7 @@ import { S3Client } from "@aws-sdk/client-s3";
 import { Upload } from "@aws-sdk/lib-storage";
 import type { Job } from "bullmq";
 import { createLogger } from "@/lib/logging";
+import { backupDatabaseUrl } from "@/lib/tenancy/backup";
 
 const log = createLogger("backup");
 
@@ -58,9 +59,8 @@ function timestampSlug(): string {
 }
 
 export async function processBackup(_job: Job): Promise<{ key: string }> {
-  const dbUrl = process.env.DATABASE_URL;
+  const dbUrl = backupDatabaseUrl();
   const agePub = process.env.BACKUP_AGE_PUBLIC_KEY;
-  if (!dbUrl) throw new Error("DATABASE_URL is not set");
 
   if (process.env.BACKUP_MODE === "combined") {
     if (!agePub) throw new Error("BACKUP_AGE_PUBLIC_KEY is not set");
@@ -119,7 +119,12 @@ export async function processBackup(_job: Job): Promise<{ key: string }> {
   log.info("starting backup", { slug, key });
 
   // pg_dump → age → S3 (streamed end-to-end, constant memory)
-  const dump = spawn("pg_dump", ["-Fc", dbUrl]);
+  // The password goes through the environment, not the command line.
+  const { postgresToolConnection } = await import("../backup/tools");
+  const connection = postgresToolConnection(new URL(dbUrl));
+  const dump = spawn("pg_dump", ["-Fc", connection.dsn], {
+    env: connection.env,
+  });
   const age = spawn("age", ["-r", agePub]);
 
   dump.stderr.on("data", (c: Buffer) =>
