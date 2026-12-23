@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { CAVEAT_TEXT } from "@/lib/tool-catalogue/meta";
+import { CAVEAT_TEXT } from "@/lib/capabilities/areas/insights/meta";
 
 // Every caveat code a tool can return needs a card line in each locale.
 // The card falls back to the English text when a key is missing.

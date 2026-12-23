@@ -34,7 +34,7 @@ vi.mock("@/lib/tenancy/pool", () => ({
 import { checkAccess } from "@/lib/mcp/access";
 import { MCP_SCOPE } from "@/lib/mcp/auth-plugins";
 import { loadMembershipRole } from "@/lib/mcp/role-lookup";
-import { getToolContextForUser } from "@/lib/tool-catalogue/context-user";
+import { contextForMcp } from "@/lib/capabilities";
 
 const ORG = "11111111-1111-4111-8111-111111111111";
 const ORG_B = "22222222-2222-4222-8222-222222222222";
@@ -107,8 +107,8 @@ describe("MCP token access as the app role", () => {
   });
 
   it("builds the tool context from the user's own organisation", async () => {
-    const ctx = await getToolContextForUser("owner", db);
+    const ctx = await contextForMcp("owner", "client-1", db);
     expect(ctx?.principal.orgId).toBe(ORG);
-    expect(await getToolContextForUser("nobody", db)).toBeNull();
+    expect(await contextForMcp("nobody", "client-1", db)).toBeNull();
   });
 });

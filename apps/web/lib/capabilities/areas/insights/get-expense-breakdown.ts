@@ -5,10 +5,10 @@ import {
   getExpensesByCategory,
   resolveReclaimsVat,
 } from "@/lib/reports";
-import { metaSchema, buildMeta, type CaveatCode } from "../meta";
+import { metaSchema, buildMeta, type CaveatCode } from "./meta";
 import { todayInZone } from "@/lib/reports";
 import { untrustedText } from "@/lib/security";
-import { defineCatalogueTool } from "../types";
+import { defineCapability } from "../../core/define";
 import { mergeCategoryRows } from "./expense-breakdown-merge";
 import {
   periodFor,
@@ -61,8 +61,16 @@ const outputSchema = z.object({
   meta: metaSchema,
 });
 
-export const getExpenseBreakdown = defineCatalogueTool({
+export const getExpenseBreakdown = defineCapability({
   name: "get_expense_breakdown",
+  entity: "insight",
+  operation: "act",
+  action: "get_expense_breakdown",
+  target: "entity",
+  effect: "read",
+  risk: "R0",
+  permission: "books.read",
+  surfaces: ["web", "agent", "mcp"],
   title: "Expense breakdown by category",
   description:
     `Expenses for a period (this_month, last_month, this_quarter, last_quarter, ytd, this_year, last_year or custom from/to) split by category (limit 1 to ${MAX_LIMIT}, default 10), compared with the same dates one year earlier. ` +
@@ -70,13 +78,8 @@ export const getExpenseBreakdown = defineCatalogueTool({
     "deltaPercent is null when the earlier total is zero: say there is nothing to compare. " +
     "Amounts exclude VAT when the business reclaims it and include it otherwise (see meta.basis.amounts). " +
     "Every expense dated in the period counts, whatever its state; supplier credit notes synced from the tax office are negative expenses and lower the totals.",
-  inputSchema,
-  outputSchema,
-  annotations: {
-    readOnlyHint: true,
-    openWorldHint: false,
-    idempotentHint: true,
-  },
+  input: inputSchema,
+  output: outputSchema,
   handler: async (ctx, input) => {
     const p = periodFor(ctx, input);
     const start = utcDate(p.start);

@@ -54,7 +54,11 @@ describe("base URL reaches the provider", () => {
       BASE_URL,
     );
 
-    expect(mocks.getModelCapabilities).toHaveBeenCalledWith("m", BASE_URL);
+    expect(mocks.getModelCapabilities).toHaveBeenCalledWith(
+      "m",
+      BASE_URL,
+      expect.any(AbortSignal),
+    );
     expect(mocks.createAiProvider).toHaveBeenCalledWith("k", "m", BASE_URL);
   });
 
@@ -81,7 +85,11 @@ describe("base URL reaches the provider", () => {
     const { extractReceiptData } = await import("@/lib/expenses/ai-extraction");
     await extractReceiptData(Buffer.from("x"), "image/png", "k", "m");
 
-    expect(mocks.getModelCapabilities).toHaveBeenCalledWith("m", undefined);
+    expect(mocks.getModelCapabilities).toHaveBeenCalledWith(
+      "m",
+      undefined,
+      expect.any(AbortSignal),
+    );
     expect(mocks.createAiProvider).toHaveBeenCalledWith("k", "m", undefined);
   });
 });

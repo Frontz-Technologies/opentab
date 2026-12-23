@@ -4,11 +4,10 @@ import type { Db } from "@opentab/db";
 import { createLogger } from "@/lib/logging";
 import { mcpRateLimit, type RateLimit } from "@/lib/rate-limit";
 import {
-  catalogueTools,
-  getToolContextForUser,
-  registerCatalogueTools,
-  type ToolContext,
-} from "@/lib/tool-catalogue";
+  contextForMcp,
+  registerCapabilityTools,
+  type ExecutionContext,
+} from "@/lib/capabilities";
 import { checkAccess } from "./access";
 import { MCP_SCOPE } from "./auth-plugins";
 import type { McpConfig } from "./config";
@@ -48,16 +47,16 @@ function jsonError(
  */
 export function createMcpPost(deps: McpRouteDeps) {
   const { auth, config, db, rateLimit = mcpRateLimit } = deps;
-  const contexts = new WeakMap<Request, ToolContext>();
+  const contexts = new WeakMap<Request, ExecutionContext>();
 
   const mcpHandler = createMcpHandler(
     (mcpCtx) => {
       const ctx = mcpCtx.requestInfo && contexts.get(mcpCtx.requestInfo);
       if (!ctx) throw new Error("mcp: no verified context for this request");
       const server = new McpServer({ name: "opentab", version: "0.1.0" });
-      // The whole registry: a tool added there is served with no change here.
-      // The adapter refuses any tool that is not marked read-only.
-      registerCatalogueTools(server, catalogueTools, ctx);
+      // The whole registry: a query added there is served with no change
+      // here. The adapter serves queries only.
+      registerCapabilityTools(server, ctx);
       return server;
     },
     { legacy: "reject", maxRequestBodySize: MAX_BODY_BYTES },
@@ -90,7 +89,7 @@ export function createMcpPost(deps: McpRouteDeps) {
             : {},
         );
       }
-      const ctx = await getToolContextForUser(access.userId, db);
+      const ctx = await contextForMcp(access.userId, clientId, db);
       if (!ctx) return jsonError(401, "Access is no longer granted.");
       contexts.set(request, ctx);
       return mcpHandler.fetch(request, {

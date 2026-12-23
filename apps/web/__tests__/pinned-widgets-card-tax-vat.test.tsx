@@ -15,7 +15,7 @@ function show(
 ) {
   render(
     <NextIntlClientProvider locale={locale} messages={messages}>
-      <PinnedWidgets widgets={widgets} />
+      <PinnedWidgets widgets={widgets} chatEnabled />
     </NextIntlClientProvider>,
   );
 }

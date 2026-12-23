@@ -4,9 +4,11 @@ import type { Db } from "@opentab/db";
 import { db as sharedDb } from "@/lib/db";
 import { getCountryProvider } from "@/lib/country";
 import { currentTraceId } from "@/lib/logging";
+import { inUser } from "@/lib/tenancy";
 import { getPrincipalContext, type Principal } from "@/lib/permissions";
 import { todayInZone } from "@/lib/reports";
 import type { Surface } from "./define";
+import { CapabilityError } from "./errors";
 
 export type Actor =
   | { kind: "user" }
@@ -137,6 +139,20 @@ export async function contextForAgent(opts: {
   });
 }
 
+/** The same agent context for one chat thread. Refuses any other channel. */
+export function forThread(
+  ctx: ExecutionContext,
+  threadId: string,
+): ExecutionContext {
+  if (ctx.channel !== "agent") {
+    throw new CapabilityError(
+      "forbidden",
+      "forThread needs an agent channel context",
+    );
+  }
+  return { ...ctx, actor: { kind: "agent", threadId } };
+}
+
 /**
  * Context for a user named by a verified MCP token, not a browser session.
  * Null when the user has no organisation or no longer exists.
@@ -146,24 +162,33 @@ export async function contextForMcp(
   clientId: string,
   testDb?: Db,
 ): Promise<ExecutionContext | null> {
-  const conn: Db = testDb ?? sharedDb;
-  const [membership] = await conn
-    .select()
-    .from(orgMemberships)
-    .where(eq(orgMemberships.userId, userId))
-    .limit(1);
-  if (!membership) return null;
-  const [org] = await conn
-    .select()
-    .from(organisations)
-    .where(eq(organisations.id, membership.orgId))
-    .limit(1);
-  const [user] = await conn
-    .select({ locale: users.locale, timezone: users.timezone })
-    .from(users)
-    .where(eq(users.id, userId))
-    .limit(1);
-  if (!org || !user) return null;
+  // One read-only scope for the token's user: the rows that name the user's
+  // organisation, read before it is known.
+  const found = await inUser(
+    userId,
+    async (conn) => {
+      const [membership] = await conn
+        .select()
+        .from(orgMemberships)
+        .where(eq(orgMemberships.userId, userId))
+        .limit(1);
+      if (!membership) return null;
+      const [org] = await conn
+        .select()
+        .from(organisations)
+        .where(eq(organisations.id, membership.orgId))
+        .limit(1);
+      const [user] = await conn
+        .select({ locale: users.locale, timezone: users.timezone })
+        .from(users)
+        .where(eq(users.id, userId))
+        .limit(1);
+      return org && user ? { membership, org, user } : null;
+    },
+    { base: testDb, readOnly: true },
+  );
+  if (!found) return null;
+  const { membership, org, user } = found;
   return buildContext({
     principal: {
       orgId: org.id,
@@ -178,7 +203,7 @@ export async function contextForMcp(
     timeZone: user.timezone,
     defaultTimeZone: getCountryProvider(org.countryCode).defaultTimeZone,
     traceId: currentTraceId() ?? null,
-    db: conn,
+    db: testDb ?? sharedDb,
   });
 }
 
