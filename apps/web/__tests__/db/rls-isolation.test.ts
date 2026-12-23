@@ -10,6 +10,7 @@ const FIXTURE_TABLES = [
   "activities",
   "ai_chat_thread",
   "ai_settings",
+  "ai_usage",
   "connector_sync_state",
   "contact",
   "country_integration_credential",

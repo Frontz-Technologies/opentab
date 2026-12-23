@@ -1,12 +1,12 @@
 import { defineRegistry } from "./core/registry";
 import { accountArea } from "./areas/account";
+import { contactArea } from "./areas/contact";
 import { expenseCategoryArea } from "./areas/expense-category";
 import { aiSettingsArea } from "./areas/ai-settings";
 import { connectedAppArea } from "./areas/connected-app";
 import { invoiceNumberingArea } from "./areas/invoice-numbering";
 import { mailboxArea } from "./areas/mailbox";
 import { organisationArea } from "./areas/organisation";
-import { contactArea } from "./areas/contact";
 import { productArea } from "./areas/product";
 import { userPreferencesArea } from "./areas/user-preferences";
 import { insightCapabilities, insightEntity } from "./areas/insights";

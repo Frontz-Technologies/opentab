@@ -59,6 +59,7 @@
   "lib/ai-threads/store.ts",
   "lib/ai/settings.ts",
   "lib/auth-server.ts",
+  "lib/capabilities/adapters/mcp-route.ts",
   "lib/capabilities/core/context.ts",
   "lib/country/contact-location.ts",
   "lib/country/external-invoice-refusal.ts",
@@ -141,13 +142,10 @@
   "lib/mailbox/sync-state.ts",
   "lib/mailbox/test-connection.ts",
   "lib/mcp/role-lookup.ts",
-  "lib/mcp/serve.ts",
   "lib/reports/queries.ts",
   "lib/reports/vat-status.ts",
   "lib/reports/vat.ts",
   "lib/security/assert-same-org.ts",
   "lib/session.ts",
-  "lib/tool-catalogue/context-user.ts",
-  "lib/tool-catalogue/context.ts",
   "scripts/run-tool.ts"
 ]

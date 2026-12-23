@@ -13,6 +13,7 @@ import { MockLanguageModelV4 } from "ai/test";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import { aiChatThreads, organisations, users } from "@opentab/db/schema";
+import { AiBudgetExceededError, AiConfigError } from "@/lib/ai-usage";
 import { parseUiStreamChunks } from "./helpers/ai-stream";
 
 const dbHolder = vi.hoisted(() => ({
@@ -461,6 +462,7 @@ describe("POST /api/ai/chat", () => {
       "sk-test",
       "m",
       "https://llm.example.com/v1",
+      expect.objectContaining({ feature: "chat" }),
     );
   });
 
@@ -712,6 +714,54 @@ describe("POST /api/ai/chat", () => {
     expect(prompt).toContain("Old answer");
     expect(prompt).not.toContain("getRevenueSummary");
     expect(prompt).not.toContain("123456");
+  });
+
+  it("names the thread and the key source in the usage context", async () => {
+    getAiSettingsSecretMock.mockResolvedValue({
+      enabled: true,
+      apiKey: "sk-test",
+      model: "m",
+      keySource: "deployment",
+    });
+    createChatModelMock.mockReturnValue(scriptedModel({ text: "Hi" }));
+    await (await send(userMessage("hi"))).text();
+
+    expect(createChatModelMock.mock.calls.at(-1)?.[3]).toEqual({
+      orgId: ids.org,
+      feature: "chat",
+      keySource: "deployment",
+      threadId,
+    });
+  });
+
+  it("sends the budget code, not the generic text, when the budget is used up", async () => {
+    createChatModelMock.mockReturnValue(
+      new MockLanguageModelV4({
+        doStream: async () => {
+          throw new AiBudgetExceededError();
+        },
+      }),
+    );
+
+    const chunks = await parseUiStreamChunks(await send(userMessage("hi")));
+    const error = chunks.find((c) => c.type === "error");
+
+    expect(JSON.stringify(error)).toContain("ai_budget_exceeded");
+  });
+
+  it("sends the config code when the chosen model has no price", async () => {
+    createChatModelMock.mockReturnValue(
+      new MockLanguageModelV4({
+        doStream: async () => {
+          throw new AiConfigError();
+        },
+      }),
+    );
+
+    const chunks = await parseUiStreamChunks(await send(userMessage("hi")));
+    const error = chunks.find((c) => c.type === "error");
+
+    expect(JSON.stringify(error)).toContain("ai_config");
   });
 
   it("returns a generic error text when the model stream fails", async () => {

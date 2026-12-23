@@ -22,6 +22,7 @@ vi.mock("@/lib/import/core/ai-match", () => ({
   getAiColumnMatches: mocks.getAiColumnMatches,
 }));
 
+import { AiBudgetExceededError, AiConfigError } from "@/lib/ai-usage";
 import { getAiSuggestions } from "../../app/(app)/import/[entity]/actions";
 
 const input = { unmappedHeaders: ["x"], samplesByHeader: { x: ["1"] } };
@@ -123,6 +124,20 @@ describe("getAiSuggestions follows the organisation's AI setting", () => {
     expect(mocks.getAiColumnMatches.mock.calls[0][0]).toMatchObject({
       unmappedHeaders: ["x"],
       samplesByHeader: { x: ["1"] },
+    });
+  });
+
+  it("returns the budget code when the budget is used up", async () => {
+    mocks.getAiColumnMatches.mockRejectedValue(new AiBudgetExceededError());
+    expect(await getAiSuggestions("contacts", input)).toEqual({
+      error: "ai_budget_exceeded",
+    });
+  });
+
+  it("returns the config code when a model has no price", async () => {
+    mocks.getAiColumnMatches.mockRejectedValue(new AiConfigError());
+    expect(await getAiSuggestions("contacts", input)).toEqual({
+      error: "ai_config",
     });
   });
 });

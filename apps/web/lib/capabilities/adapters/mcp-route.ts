@@ -5,14 +5,14 @@ import { db as sharedDb } from "@/lib/db";
 import { createLogger } from "@/lib/logging";
 import { mcpRateLimit, type RateLimit } from "@/lib/rate-limit";
 import {
-  contextForMcp,
-  registerCapabilityTools,
-  type ExecutionContext,
-} from "@/lib/capabilities";
-import { checkAccess } from "./access";
-import { MCP_SCOPE } from "./auth-plugins";
-import type { McpConfig } from "./config";
-import { guardRequest, MAX_BODY_BYTES } from "./guard";
+  checkAccess,
+  guardRequest,
+  MAX_BODY_BYTES,
+  MCP_SCOPE,
+  type McpConfig,
+} from "@/lib/mcp";
+import { contextForMcp, type ExecutionContext } from "../core/context";
+import { registerCapabilityTools } from "./mcp";
 
 const log = createLogger("mcp");
 
