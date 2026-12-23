@@ -42,10 +42,7 @@ const CODES: Record<MailboxErrorCode, [CapabilityErrorCode, string]> = {
   unknown: ["internal", "The mailbox action failed."],
 };
 
-/**
- * A failure with a fixed reason word in `issues`; the screen translates it.
- * The message never holds input, so no password can come back.
- */
+/** A failure with a fixed reason word the screen translates; no input in it. */
 export function reasonError(
   code: CapabilityErrorCode,
   message: string,
@@ -68,7 +65,7 @@ const saveMailbox = defineCapability({
   effect: "write",
   title: "Save mailbox",
   description:
-    "Creates or replaces the mailbox settings. A blank password keeps the saved one while the server and login are unchanged.",
+    "Saves the mailbox settings. A blank password keeps the saved one.",
   input: saveMailboxSchema,
   output: z.object({ id: z.uuid() }),
   // The input holds a password: web only, and the output holds none.
@@ -95,8 +92,7 @@ const testMailbox = defineCapability({
   target: "entity",
   effect: "read",
   title: "Test mailbox connection",
-  description:
-    "Connects with the given details and lists the folders with their message counts.",
+  description: "Connects with the given details and lists the folders.",
   input: testMailboxSchema,
   output: z.object({
     folders: z.array(
@@ -131,8 +127,7 @@ const disconnectMailbox = defineCapability({
   operation: "delete",
   effect: "write",
   title: "Disconnect mailbox",
-  description:
-    "Deletes the saved password and stops reading. Documents already created and files already received stay.",
+  description: "Deletes the saved password and stops reading. Documents stay.",
   input: z.object({}).strict(),
   output: z.object({ deleted: z.boolean() }),
   risk: "R2",
@@ -185,10 +180,7 @@ const readNow = defineCapability({
   },
 });
 
-/**
- * Least time between two re-reads of one organisation. Kept in memory, so
- * each app instance counts on its own.
- */
+/** Least time between two re-reads of one org; in memory, per instance. */
 const REREAD_GAP_MS = 60 * 1000;
 const lastReread = new Map<string, number>();
 
@@ -201,7 +193,7 @@ const rereadFolder = defineCapability({
   effect: "write",
   title: "Re-read the mailbox folder",
   description:
-    "Starts the first-read window again and gives mails that failed another try. Mails already received are not created twice.",
+    "Reads the folder again; mails already received are not doubled.",
   input: z.object({}).strict(),
   output: z.object({ reset: z.literal(true) }),
   risk: "R1",
@@ -235,8 +227,7 @@ const setEnabled = defineCapability({
   target: "entity",
   effect: "write",
   title: "Pause or resume the mailbox",
-  description:
-    "Pauses or resumes reading. The saved password and destination stay as they are.",
+  description: "Pauses or resumes reading; the saved login stays.",
   input: z.object({ enabled: z.boolean() }).strict(),
   output: z.object({ enabled: z.boolean() }),
   risk: "R1",
