@@ -92,33 +92,52 @@ export interface CategoryHint {
  * Numbers a model writes anyway are coerced in normalizeExtractedData. Zod v4
  * z.toJSONSchema() cannot represent .transform(), so this stays pure data.
  */
-const nullableString = z.string().nullable();
+type SchemaMode = "strict" | "tolerant";
 
-export function buildExtractionSchema(categoryCodes: readonly string[]) {
-  const categoryField =
-    categoryCodes.length > 0
+/**
+ * The one field list, in two modes. "strict" is what the model is asked for:
+ * every field required, string or null. "tolerant" checks a text-fallback
+ * answer: numbers allowed, fields may be missing, but the shape must hold.
+ */
+function buildSchema(categoryCodes: readonly string[], mode: SchemaMode) {
+  const strict = mode === "strict";
+  const scalar = strict
+    ? z.string().nullable()
+    : z.union([z.string(), z.number()]).nullable().optional();
+  const category =
+    strict && categoryCodes.length > 0
       ? z.enum(categoryCodes as unknown as [string, ...string[]]).nullable()
-      : z.null();
+      : strict
+        ? z.null()
+        : z.string().nullable().optional();
+  const documentType = strict
+    ? z.enum(EXTRACTED_DOCUMENT_TYPES).nullable()
+    : z.string().nullable().optional();
+  const lineItems = z.array(
+    z.object({
+      name: scalar,
+      quantity: scalar,
+      unitPrice: scalar,
+      taxRate: scalar,
+    }),
+  );
 
   return z.object({
-    vendorName: nullableString,
-    vendorVat: nullableString,
-    date: nullableString,
-    totalAmount: nullableString,
-    currency: nullableString,
-    description: nullableString,
-    categoryCode: categoryField,
-    documentNumber: nullableString,
-    documentType: z.enum(EXTRACTED_DOCUMENT_TYPES).nullable(),
-    lineItems: z.array(
-      z.object({
-        name: nullableString,
-        quantity: nullableString,
-        unitPrice: nullableString,
-        taxRate: nullableString,
-      }),
-    ),
+    vendorName: scalar,
+    vendorVat: scalar,
+    date: scalar,
+    totalAmount: scalar,
+    currency: scalar,
+    description: scalar,
+    categoryCode: category,
+    documentNumber: scalar,
+    documentType,
+    lineItems: strict ? lineItems : lineItems.optional(),
   });
+}
+
+export function buildExtractionSchema(categoryCodes: readonly string[]) {
+  return buildSchema(categoryCodes, "strict");
 }
 
 function coerceStringOrNull(v: unknown): string | null {
@@ -379,7 +398,8 @@ export async function extractReceiptData(
       .replace(/```\n?/g, "")
       .trim();
     const raw = JSON.parse(cleaned);
-    const normalized = normalizeExtractedData(raw, categoryCodes);
+    const parsed = buildSchema(categoryCodes, "tolerant").parse(raw);
+    const normalized = normalizeExtractedData(parsed, categoryCodes);
 
     log.info("extraction result (fallback)", {
       model,

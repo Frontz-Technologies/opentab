@@ -191,4 +191,46 @@ describe("extractReceiptData — NoObjectGeneratedError observability", () => {
     expect(result).toBeNull();
     expect(generateTextMock).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ["an array", '[{"vendorName":"A"}]'],
+    ["null", "null"],
+    ["a nested object in a scalar field", '{"vendorName":{"a":1}}'],
+    ["a non-array lineItems", '{"lineItems":"none"}'],
+  ])("returns null when the text answer is %s", async (_label, text) => {
+    const { extractReceiptData } =
+      await import("../lib/expenses/ai-extraction");
+    generateObjectMock.mockRejectedValueOnce(
+      new FakeNoObjectGeneratedError("bad", "t"),
+    );
+    generateTextMock.mockResolvedValue({ text });
+
+    const result = await extractReceiptData(
+      Buffer.from("x"),
+      "image/png",
+      "apiKey",
+      "google/gemini-2.5-flash-lite",
+      [{ code: "gr_rent", name: "Rent" }],
+    );
+
+    expect(result).toBeNull();
+  });
+
+  it("accepts a text answer with missing fields", async () => {
+    const { extractReceiptData } =
+      await import("../lib/expenses/ai-extraction");
+    generateObjectMock.mockRejectedValueOnce(
+      new FakeNoObjectGeneratedError("bad", "t"),
+    );
+    generateTextMock.mockResolvedValue({ text: '{"totalAmount":5}' });
+
+    const result = await extractReceiptData(
+      Buffer.from("x"),
+      "image/png",
+      "apiKey",
+      "google/gemini-2.5-flash-lite",
+    );
+
+    expect(result).toMatchObject({ totalAmount: "5", lineItems: [] });
+  });
 });
