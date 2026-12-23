@@ -11,6 +11,7 @@ import { inUser } from "./tenancy";
 import { parseTaxSettings } from "./reports/tax/settings";
 import type { OrgTaxSettings } from "./reports/tax/types";
 import type { Role } from "@/lib/permissions";
+import { isDemoAccountClosed } from "./demo/account";
 
 const LOCALES = ["en", "el", "es"];
 
@@ -63,6 +64,8 @@ export const getSession = cache(async (): Promise<SessionContext | null> => {
   });
 
   if (!session?.user) return null;
+  // The demo account works only while the demo is on: an old session ends.
+  if (isDemoAccountClosed(session.user.email)) return null;
 
   // One read-only statement in the user's own scope: the membership, the
   // organisation behind it and the language preference (a stored preference,

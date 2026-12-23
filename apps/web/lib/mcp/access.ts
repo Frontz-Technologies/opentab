@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { oauthClient, oauthConsent, orgMemberships } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { inUser } from "@/lib/tenancy";
+import { isDemoUserClosed } from "@/lib/demo/account";
 import { MCP_SCOPE } from "./auth-plugins";
 import { canUseMcp } from "./consent";
 
@@ -53,6 +54,10 @@ export async function checkAccess(
           issuedAt >= Math.floor(c.updatedAt.getTime() / 1000) * 1000,
       );
       if (!granted) return { ok: false, status: 401, reason: "no consent" };
+
+      if (await isDemoUserClosed(userId, db)) {
+        return { ok: false, status: 401, reason: "demo off" };
+      }
 
       const [membership] = await db
         .select({ role: orgMemberships.role })

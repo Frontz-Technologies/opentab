@@ -1,4 +1,5 @@
 import { betterAuth } from "better-auth";
+import { APIError } from "better-auth/api";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { isIP } from "node:net";
 import * as schema from "@opentab/db/schema";
@@ -11,6 +12,7 @@ import { createLogger } from "./logging/logger";
 import { mcpAuthOptions } from "./mcp";
 import { createAuthRateLimitStorage } from "./rate-limit";
 import { inOrg } from "./tenancy";
+import { isDemoAccountClosed, isDemoUserClosed } from "./demo/account";
 
 const log = createLogger("auth");
 
@@ -88,6 +90,8 @@ export const auth = betterAuth({
     enabled: true,
     revokeSessionsOnPasswordReset: true,
     sendResetPassword: async ({ user, url }) => {
+      // The demo account works only while the demo is on.
+      if (isDemoAccountClosed(user.email)) return;
       // Self-hosters without SMTP configured: log the reset URL so they
       // can copy it into the user's chat. Never block the reset flow.
       if (!process.env.EMAIL_SMTP_HOST) {
@@ -120,6 +124,18 @@ If you didn't request this, you can safely ignore this email.`,
     expiresIn: 60 * 60 * 24 * 30,
   },
   databaseHooks: {
+    // Every way in ends in a new session: password, reset, consent.
+    session: {
+      create: {
+        before: async (newSession) => {
+          if (await isDemoUserClosed(newSession.userId, db)) {
+            throw new APIError("FORBIDDEN", {
+              message: "The demo account works only while the demo is on.",
+            });
+          }
+        },
+      },
+    },
     user: {
       create: {
         after: async (user) => {
