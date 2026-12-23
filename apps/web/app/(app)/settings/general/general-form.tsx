@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { isForbidden } from "@/components/forms/is-forbidden";
+import { capabilityErrorMessage } from "@/components/forms/capability-error";
 import { SettingsSection } from "@/components/settings/settings-section";
 import { FormCheckbox } from "@/components/ui/form-checkbox";
 import {
@@ -46,10 +46,13 @@ export function GeneralForm({ initialData }: GeneralFormProps) {
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const formData = new FormData(e.currentTarget);
+    // An unchecked box sends nothing, and a missing field means "unchanged".
+    formData.set("notifyInvoicePaid", String(notifyInvoicePaid));
+    formData.set("notifyExpenseApproved", String(notifyExpenseApproved));
     startTransition(async () => {
       const result = await updateGeneralSettings(formData);
-      if (isForbidden(result)) {
-        toast.error(tCommon("noPermission"));
+      if (!result.ok) {
+        toast.error(capabilityErrorMessage(result.error, tCommon));
         return;
       }
       toast.success(t("saved"));

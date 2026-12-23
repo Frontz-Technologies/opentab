@@ -3,7 +3,6 @@
 import { useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { isForbidden } from "@/components/forms/is-forbidden";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -59,9 +58,9 @@ export function NumberingForm({ initial }: { initial: InitialState }) {
     formData.set("pattern", pattern);
     startTransition(async () => {
       const result = await updateInvoiceNumbering(formData);
-      if (result.success) {
+      if (result.ok) {
         toast.success(t("saved"));
-      } else if (isForbidden(result)) {
+      } else if (result.error.code === "forbidden") {
         toast.error(tCommon("noPermission"));
       } else {
         toast.error(t("validationFailed"));

@@ -156,4 +156,27 @@ test.describe("Settings", () => {
       ).toHaveCount(1);
     }
   });
+
+  test("general settings - switch a notification and save", async () => {
+    // Flip, save and check after a reload; flip back so the spec can repeat.
+    async function flipAndSave() {
+      await goReady(page, "/settings/general");
+      const box = page.getByRole("checkbox", {
+        name: "Email when an invoice is paid",
+      });
+      const before = await box.isChecked();
+      await box.click();
+      await page
+        .getByRole("button", { name: "Save changes", exact: true })
+        .click();
+      await expect(page.getByText("Preferences saved")).toBeVisible({
+        timeout: 10000,
+      });
+      await reloadHydrated(page);
+      if (before) await expect(box).not.toBeChecked();
+      else await expect(box).toBeChecked();
+    }
+    await flipAndSave();
+    await flipAndSave();
+  });
 });
