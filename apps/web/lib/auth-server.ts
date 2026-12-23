@@ -12,7 +12,7 @@ import { createLogger } from "./logging/logger";
 import { mcpAuthOptions } from "./mcp";
 import { createAuthRateLimitStorage } from "./rate-limit";
 import { inOrg } from "./tenancy";
-import { isDemoAccountClosed, isDemoUserClosed } from "./demo";
+import { isDemoAddress, isDemoModeEnabled, isDemoUserClosed } from "./demo";
 
 const log = createLogger("auth");
 
@@ -91,7 +91,7 @@ export const auth = betterAuth({
     revokeSessionsOnPasswordReset: true,
     sendResetPassword: async ({ user, url }) => {
       // The demo account works only while the demo is on.
-      if (isDemoAccountClosed(user.email)) return;
+      if (await isDemoUserClosed(user.id, db)) return;
       // Self-hosters without SMTP configured: log the reset URL so they
       // can copy it into the user's chat. Never block the reset flow.
       if (!process.env.EMAIL_SMTP_HOST) {
@@ -123,6 +123,18 @@ If you didn't request this, you can safely ignore this email.`,
   session: {
     expiresIn: 60 * 60 * 24 * 30,
   },
+  user: {
+    additionalFields: {
+      // The shared demo account. Only the server sets it: no sign-up or
+      // profile update can.
+      isDemo: {
+        type: "boolean",
+        required: false,
+        defaultValue: false,
+        input: false,
+      },
+    },
+  },
   databaseHooks: {
     // Every way in ends in a new session: password, reset, consent.
     session: {
@@ -138,6 +150,16 @@ If you didn't request this, you can safely ignore this email.`,
     },
     user: {
       create: {
+        before: async (user) => {
+          if (!isDemoAddress(user.email)) return;
+          // The address belongs to the demo account, and to nobody else.
+          if (!isDemoModeEnabled()) {
+            throw new APIError("FORBIDDEN", {
+              message: "The demo account works only while the demo is on.",
+            });
+          }
+          return { data: { ...user, isDemo: true } };
+        },
         after: async (user) => {
           const orgName = `${user.name}'s Company`;
           const slug = generateUniqueSlug(orgName);

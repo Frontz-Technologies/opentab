@@ -1,2 +1,7 @@
 export { isDemoModeEnabled, resetDemoOrg } from "./reset";
-export { isDemoAccountClosed, isDemoUserClosed } from "./account";
+export {
+  closeDemoAccount,
+  isDemoAccountClosed,
+  isDemoAddress,
+  isDemoUserClosed,
+} from "./account";

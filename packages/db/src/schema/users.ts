@@ -15,6 +15,8 @@ export const users = pgTable("user", {
   locale: varchar("locale", { length: 5 }).notNull().default("en"),
   timezone: varchar("timezone", { length: 50 }).notNull().default("UTC"),
   image: text("image"),
+  /** Set by the server only: the one shared demo account. */
+  isDemo: boolean("is_demo").notNull().default(false),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
