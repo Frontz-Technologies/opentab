@@ -18,6 +18,17 @@ vi.mock("ai", async (importOriginal) => {
     }),
   };
 });
+const providerCalls = vi.hoisted(() => [] as unknown[][]);
+vi.mock("@/lib/ai/provider", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/ai/provider")>();
+  return {
+    ...real,
+    createAiProvider: (...args: Parameters<typeof real.createAiProvider>) => {
+      providerCalls.push(args);
+      return real.createAiProvider(...args);
+    },
+  };
+});
 vi.mock("@/lib/net-safety", async () => {
   const { currentTenant } = await import("@/lib/tenancy");
   return {
@@ -187,6 +198,17 @@ describe("ai settings capabilities", () => {
     const r = await execute("test_ai_connection", {}, ctxFor(db));
     expect(r.ok).toBe(true);
     expect(seen.tenantOpen).toBe(false);
+  });
+
+  it("meters the connection test as connection_test with its key source", async () => {
+    providerCalls.length = 0;
+    await execute("test_ai_connection", {}, ctxFor(db));
+    expect(providerCalls).toHaveLength(1);
+    expect(providerCalls[0]![3]).toEqual({
+      orgId: ORG,
+      feature: "connection_test",
+      keySource: "org",
+    });
   });
 
   it("deletes the key and keeps the other settings", async () => {
