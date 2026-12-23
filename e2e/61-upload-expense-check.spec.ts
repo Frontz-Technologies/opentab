@@ -19,7 +19,10 @@ const readData = {
   currency: "EUR",
   description: null,
   categoryId: null,
-  lineItems: [],
+  // A line with its rate: one the document leaves out must be picked before Save.
+  lineItems: [
+    { name: "Service", quantity: "1", unitPrice: "50.00", taxRate: "0" },
+  ],
 };
 const receiptFile = {
   name: "upload-receipt.png",
@@ -74,8 +77,6 @@ test("Use it as a new expense fills the form with the receipt's number, and Save
   // The read is over: the mock would also catch the Save, which is multipart too.
   await page.unroute("**/expenses/new");
   await pickFirstCategory(page);
-  // The read gave only a total: its line has no rate until the user picks one.
-  await page.getByRole("button", { name: "No VAT" }).click();
   await page.getByTestId("expense-save").click();
   await page.waitForURL("**/expenses");
   await expect(page.getByTestId("expense-match-panel")).toHaveCount(0);
