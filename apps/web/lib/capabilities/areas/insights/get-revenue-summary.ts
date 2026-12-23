@@ -5,9 +5,9 @@ import {
   getRevenue,
   getRevenueByPeriod,
 } from "@/lib/reports";
-import { metaSchema, buildMeta } from "../meta";
+import { metaSchema, buildMeta } from "./meta";
 import { monthsBetween } from "@/lib/reports";
-import { defineCatalogueTool } from "../types";
+import { defineCapability } from "../../core/define";
 import {
   periodFor,
   periodInputShape,
@@ -37,20 +37,23 @@ const outputSchema = z.object({
   meta: metaSchema,
 });
 
-export const getRevenueSummary = defineCatalogueTool({
+export const getRevenueSummary = defineCapability({
   name: "get_revenue_summary",
+  entity: "insight",
+  operation: "act",
+  action: "get_revenue_summary",
+  target: "entity",
+  effect: "read",
+  risk: "R0",
+  permission: "books.read",
+  surfaces: ["web", "agent", "mcp"],
   title: "Revenue summary",
   description:
     "Revenue for a period (this_month, last_month, this_quarter, last_quarter, ytd, this_year, last_year or custom from/to), compared with the same dates one year earlier, with a monthly series. " +
     "deltaPercent is null when the earlier period has no revenue: say there is nothing to compare, do not invent a figure. " +
     describeBasis(REVENUE_BASIS),
-  inputSchema,
-  outputSchema,
-  annotations: {
-    readOnlyHint: true,
-    openWorldHint: false,
-    idempotentHint: true,
-  },
+  input: inputSchema,
+  output: outputSchema,
   handler: async (ctx, input) => {
     const p = periodFor(ctx, input);
     const [cur, prev, buckets] = await Promise.all([

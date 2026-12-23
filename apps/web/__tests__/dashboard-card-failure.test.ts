@@ -30,6 +30,7 @@ vi.mock("@/lib/db", () => ({
 }));
 vi.mock("@/lib/logging", () => ({
   createLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: logError }),
+  currentTraceId: () => undefined,
 }));
 vi.mock("@/lib/session", () => ({
   getSession: async () => ({
