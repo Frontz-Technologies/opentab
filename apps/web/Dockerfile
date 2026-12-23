@@ -9,6 +9,7 @@ RUN npm install -g pnpm@10.33.0
 # --- Deps stage ---
 FROM base AS deps
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml turbo.json ./
+COPY patches patches
 COPY apps/web/package.json apps/web/
 COPY packages packages
 RUN pnpm install --frozen-lockfile

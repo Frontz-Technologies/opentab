@@ -7,6 +7,7 @@ WORKDIR /app
 
 # Copy package files first for layer caching
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml turbo.json ./
+COPY patches patches
 COPY apps/web/package.json apps/web/
 COPY packages/db/package.json packages/db/
 COPY packages/country-kit/package.json packages/country-kit/
