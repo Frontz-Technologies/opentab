@@ -34,6 +34,7 @@ import {
 } from "@/components/ui/dialog";
 import {
   LineItemsBuilder,
+  useFocusFirstInvalid,
   type LineItem,
 } from "@/components/invoicing/line-items-builder";
 import { decidePriceBasis } from "@/lib/expenses/price-basis";
@@ -296,6 +297,8 @@ export function ExpenseForm({
   } | null>(null);
   // Wrong lines are named, and focused, once the user has tried to save.
   const [attempts, setAttempts] = useState(0);
+  const root = useRef<HTMLDivElement>(null);
+  useFocusFirstInvalid(root, attempts);
   const [isUploading, setIsUploading] = useState(false);
   const [clearDialogOpen, setClearDialogOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -922,7 +925,7 @@ export function ExpenseForm({
       return;
     }
     setAttempts((n) => n + 1);
-    if (lineFieldErrors(items)) {
+    if (!expenseDate || lineFieldErrors(items)) {
       setError(tLine("fixHighlighted"));
       return;
     }
@@ -1058,7 +1061,7 @@ export function ExpenseForm({
   }
 
   return (
-    <div className="space-y-6 max-w-4xl">
+    <div className="space-y-6 max-w-4xl" ref={root}>
       <UnsavedChangesGuard isDirty={isDirty} />
       <div className="bg-surface-container rounded-xl p-6">
         {!uploadedFile ? (
@@ -1400,8 +1403,19 @@ export function ExpenseForm({
                   setExpenseDate(d ? format(d, "yyyy-MM-dd") : "");
                 }}
                 ariaLabel={t("expenseDate")}
+                invalid={attempts > 0 && !expenseDate}
+                ariaDescribedBy="expense-date-error"
               />
             </div>
+            {attempts > 0 && !expenseDate && (
+              <p
+                id="expense-date-error"
+                role="alert"
+                className="mt-1 text-xs text-error"
+              >
+                {t("dateRequired")}
+              </p>
+            )}
           </div>
           <div>
             <label className="block text-sm font-label text-on-surface/60 mb-1">
@@ -1497,7 +1511,6 @@ export function ExpenseForm({
           onItemEdit={handleExitItemPreview}
           showDescription={false}
           fieldErrors={attempts ? lineFieldErrors(items) : undefined}
-          focusSignal={attempts}
           emptyRateHint={{
             message: (id) =>
               receiptPrinted?.unratedIds.has(id)

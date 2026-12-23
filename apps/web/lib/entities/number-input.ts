@@ -104,9 +104,9 @@ export function readDecimal(v: unknown, max: 2 | 4): string | null {
 /**
  * A price, rate or quantity as a decimal string, read by `readDecimal`. Same
  * refusal code as `numberInput`; its JSON schema (input side) is number or
- * string.
+ * string. A number above `top` is refused with `number_out_of_range`.
  */
-export function decimalInput(max: 2 | 4): z.ZodType<string> {
+export function decimalInput(max: 2 | 4, top?: number): z.ZodType<string> {
   return z
     .union(
       [z.number(), z.string().max(32, { error: NUMBER_INVALID_MESSAGE })],
@@ -118,6 +118,14 @@ export function decimalInput(max: 2 | 4): z.ZodType<string> {
         ctx.issues.push({
           code: "custom",
           message: NUMBER_INVALID_MESSAGE,
+          input: v,
+        });
+        return z.NEVER;
+      }
+      if (top !== undefined && Number(read) > top) {
+        ctx.issues.push({
+          code: "custom",
+          message: NUMBER_OUT_OF_RANGE_MESSAGE,
           input: v,
         });
         return z.NEVER;

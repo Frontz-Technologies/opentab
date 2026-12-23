@@ -1106,14 +1106,18 @@
     "creditCredited": "Credited",
     "creditNet": "Net amount",
     "creditOpenBalance": "Open balance",
-    "creditOverWarning": "The credit notes on this invoice add up to {excess} more than the invoice total. The open balance is shown as 0 and nothing was changed."
+    "creditOverWarning": "The credit notes on this invoice add up to {excess} more than the invoice total. The open balance is shown as 0 and nothing was changed.",
+    "issueDateRequired": "Enter the issue date."
   },
   "lineItems": {
     "name": "Enter a name for this line.",
-    "quantity": "Enter a quantity: a number with up to 4 decimals.",
-    "unitPrice": "Enter a price: a number with up to 2 decimals.",
-    "taxRate": "Enter a VAT rate: a number with up to 2 decimals, 0 for none.",
-    "fixHighlighted": "Fill in the fields marked below."
+    "quantity": "Enter a quantity: a number up to 99,999,999 with up to 4 decimals.",
+    "unitPrice": "Enter a price: a number up to 9,999,999,999 with up to 2 decimals.",
+    "taxRate": "Enter a VAT rate from 0 to 100, with up to 2 decimals (0 for none).",
+    "fixHighlighted": "Fill in the fields marked below.",
+    "moveUp": "Move line {number} up",
+    "moveDown": "Move line {number} down",
+    "remove": "Remove line {number}"
   },
   "creditNotes": {
     "title": "Credit Notes",

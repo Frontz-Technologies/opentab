@@ -1106,14 +1106,18 @@
     "creditCredited": "Acreditado",
     "creditNet": "Importe neto",
     "creditOpenBalance": "Saldo pendiente",
-    "creditOverWarning": "Las notas de crédito de esta factura superan el total de la factura en {excess}. El saldo pendiente se muestra como 0 y no se cambió nada."
+    "creditOverWarning": "Las notas de crédito de esta factura superan el total de la factura en {excess}. El saldo pendiente se muestra como 0 y no se cambió nada.",
+    "issueDateRequired": "Introduzca la fecha de emisión."
   },
   "lineItems": {
     "name": "Introduzca un nombre para esta línea.",
-    "quantity": "Introduzca una cantidad: un número con hasta 4 decimales.",
-    "unitPrice": "Introduzca un precio: un número con hasta 2 decimales.",
-    "taxRate": "Introduzca un tipo de IVA: un número con hasta 2 decimales, 0 si no hay.",
-    "fixHighlighted": "Rellene los campos marcados a continuación."
+    "quantity": "Introduzca una cantidad: un número de hasta 99.999.999 con hasta 4 decimales.",
+    "unitPrice": "Introduzca un precio: un número de hasta 9.999.999.999 con hasta 2 decimales.",
+    "taxRate": "Introduzca un tipo de IVA de 0 a 100, con hasta 2 decimales (0 si no hay).",
+    "fixHighlighted": "Rellene los campos marcados a continuación.",
+    "moveUp": "Mover la línea {number} hacia arriba",
+    "moveDown": "Mover la línea {number} hacia abajo",
+    "remove": "Eliminar la línea {number}"
   },
   "creditNotes": {
     "title": "Notas de crédito",

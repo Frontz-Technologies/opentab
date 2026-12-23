@@ -81,7 +81,7 @@ const intl = (ui: React.ReactNode) => (
   </NextIntlClientProvider>
 );
 
-function readReceipt(lineItems: unknown[]) {
+function readReceipt(lineItems: unknown[], date: string | null = "2026-03-10") {
   uploadMock.mockResolvedValue({
     success: true,
     fileInfo,
@@ -90,7 +90,7 @@ function readReceipt(lineItems: unknown[]) {
       vendorName: "Supplier SA",
       vendorVat: null,
       documentNumber: "TPY12",
-      date: "2026-03-10",
+      date,
       totalAmount: "5.00",
       netAmount: null,
       vatAmount: null,
@@ -115,8 +115,8 @@ async function chooseFile(container: HTMLElement) {
   );
 }
 
-async function uploadReceipt(lineItems: unknown[]) {
-  readReceipt(lineItems);
+async function uploadReceipt(lineItems: unknown[], date?: string | null) {
+  readReceipt(lineItems, date);
   const { container } = render(
     intl(
       <ExpenseForm
@@ -297,5 +297,47 @@ describe("edit expense: saved amounts are kept", () => {
     expect(updateMock).toHaveBeenCalledTimes(1);
     const sent = updateMock.mock.calls[0][1] as FormData;
     expect(JSON.parse(sent.get("items") as string)).toEqual([]);
+  });
+});
+
+describe("new expense: a blank date is named at the date", () => {
+  const ok = [{ name: "A", quantity: "1", unitPrice: "5.00", taxRate: "24" }];
+  const dateButton = () =>
+    screen.getByRole("button", { name: en.expenses.expenseDate });
+
+  /** Opens the calendar and clicks the chosen day again, which clears it. */
+  async function clearDate() {
+    await act(async () => fireEvent.click(dateButton()));
+    const chosen = document.querySelector(
+      'td[data-selected="true"] button, button[data-selected-single="true"]',
+    ) as HTMLElement;
+    await act(async () => fireEvent.click(chosen));
+  }
+
+  it("names it alone: marked, worded, focused, nothing sent", async () => {
+    await uploadReceipt(ok, null);
+    await clearDate();
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: "Save" })),
+    );
+    expect(createMock).not.toHaveBeenCalled();
+    expect(dateButton().getAttribute("aria-invalid")).toBe("true");
+    const message = document.getElementById(
+      dateButton().getAttribute("aria-describedby") as string,
+    );
+    expect(message?.textContent).toBe(en.expenses.dateRequired);
+    expect(document.activeElement).toBe(dateButton());
+  });
+
+  it("focuses the date before a wrong line", async () => {
+    await uploadReceipt([{ ...ok[0], taxRate: null }], null);
+    await clearDate();
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: "Save" })),
+    );
+    expect(screen.getByLabelText("Tax %").getAttribute("aria-invalid")).toBe(
+      "true",
+    );
+    expect(document.activeElement).toBe(dateButton());
   });
 });

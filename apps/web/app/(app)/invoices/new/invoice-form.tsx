@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { format, parseISO } from "date-fns";
 import { useRouter } from "next/navigation";
@@ -29,6 +29,7 @@ import {
 } from "@/components/ui/dialog";
 import {
   LineItemsBuilder,
+  useFocusFirstInvalid,
   type LineItem,
 } from "@/components/invoicing/line-items-builder";
 import { EmptyEntityHint } from "@/components/forms/empty-entity-hint";
@@ -83,6 +84,8 @@ export function InvoiceForm({
   const [items, setItems] = useState<LineItem[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [attempts, setAttempts] = useState(0);
+  const root = useRef<HTMLDivElement>(null);
+  useFocusFirstInvalid(root, attempts);
 
   const selectedContact = allContacts.find((c) => c.id === contactId);
 
@@ -157,7 +160,9 @@ export function InvoiceForm({
       return;
     }
     setAttempts((n) => n + 1);
-    if (lineFieldErrors(items)) return setError(tLine("fixHighlighted"));
+    if (!issueDate || lineFieldErrors(items)) {
+      return setError(tLine("fixHighlighted"));
+    }
 
     const formData = new FormData();
     formData.set("contactId", contactId);
@@ -205,7 +210,7 @@ export function InvoiceForm({
   }
 
   return (
-    <div className="space-y-6 max-w-4xl">
+    <div className="space-y-6 max-w-4xl" ref={root}>
       {error && (
         <div
           role="alert"
@@ -380,7 +385,18 @@ export function InvoiceForm({
               onChange={(d) => setIssueDate(d ? format(d, "yyyy-MM-dd") : "")}
               name="issueDate"
               ariaLabel={t("issueDate")}
+              invalid={attempts > 0 && !issueDate}
+              ariaDescribedBy="issue-date-error"
             />
+            {attempts > 0 && !issueDate && (
+              <p
+                id="issue-date-error"
+                role="alert"
+                className="mt-1 text-xs text-error"
+              >
+                {t("issueDateRequired")}
+              </p>
+            )}
           </div>
           <div>
             <label className="block text-sm font-label text-on-surface/60 mb-1">
@@ -454,7 +470,6 @@ export function InvoiceForm({
           usesInclusiveTax={usesInclusiveTax}
           currencyCode={currencyCode}
           fieldErrors={attempts ? lineFieldErrors(items) : undefined}
-          focusSignal={attempts}
         />
       </div>
 
