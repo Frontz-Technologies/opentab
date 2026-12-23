@@ -13,3 +13,16 @@ Every action goes through `execute` (or `runAction` for a server action). It che
 - Fail with `throw new CapabilityError(code, message, { nextActions })`. `message` is English for a model: no SQL, ids or stack. Unknown errors become `internal`.
 - R3 (permanent delete, tax credentials, tax settings) is web only, and the executor refuses it on agent and MCP at run time.
 - Output schemas must convert with `z.toJSONSchema` (no `z.date()`).
+
+## Assistant tools (`areas/insights/`)
+
+The ten read-only assistant tools are `insight` queries: one object out, the figures plus `meta`. Chat, MCP and the dashboard call them through `execute`. Docs: `docs/ARCHITECTURE.md`, "Assistant Tools". Skill for tests: [writing-unit-tests](../../../../.claude/skills/writing-unit-tests/SKILL.md).
+
+- Figures come from `@/lib/reports` (and `lib/reports/basis.ts`). Never write a second query for a number a report page already shows: the two would drift.
+- Read only through `ctx.db`. A helper that reads documents or reports takes the db as an argument; the shared `@/lib/db` throws inside a query.
+- Limits go in `meta.caveats` as a code in `CAVEAT_TEXT` (`areas/insights/meta.ts`). The list holds at most `MAX_CAVEATS`, and `areas/insights/get-tax-set-aside.ts` is already at it. Count before you add a code.
+- Sync status (`areas/insights/connector-status.ts`): a `mydata:` row counts only when `enabledIntegrations` lists myDATA for the org.
+- "Today" comes from `todayFor(ctx)`, which feeds `resolvePeriod` (`lib/reports/period.ts`). A UTC "today" is wrong near midnight.
+- Names from third-party documents go through `sanitizeUntrusted` (`@/lib/security`), because a model reads them.
+- Tax figures: change the country provider tables, not the tool (`apps/web/lib/country/providers/AGENTS.md`).
+- Every tool change updates its golden in `__tests__/assistant-eval/`, by hand-checked numbers.

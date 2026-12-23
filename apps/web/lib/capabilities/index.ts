@@ -19,6 +19,7 @@ export {
   contextForAgent,
   contextForMcp,
   contextForWeb,
+  forThread,
   todayFor,
 } from "./core/context";
 export type {

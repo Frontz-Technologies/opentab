@@ -9,9 +9,6 @@ import { useAiChatStore } from "@/hooks/use-ai-chat-store";
 export function AskAboutThis({ question }: { question: string }) {
   const t = useTranslations("dashboard.widgets");
   const openWith = useAiChatStore((s) => s.openWith);
-  // The chat button hides itself when the feature is off; so does this one.
-  // Literal name: Next inlines NEXT_PUBLIC_* only for literal reads.
-  if (process.env.NEXT_PUBLIC_FEATURE_AI_CHAT !== "on") return null;
   return (
     <Button
       type="button"

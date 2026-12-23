@@ -38,7 +38,10 @@ vi.mock("next-intl/server", () => ({
 
 import { getDashboardData } from "@/app/(app)/dashboard/actions";
 import { getPnlReport, exportPnlCsv } from "@/app/(app)/reports/actions";
-import { runCatalogueTool, buildToolContext } from "@/lib/tool-catalogue";
+import {
+  runCatalogueTool,
+  buildToolContext,
+} from "./helpers/tool-catalogue-db";
 import type { Db } from "@opentab/db";
 
 const cents = (n: number) => Math.round(n * 100);

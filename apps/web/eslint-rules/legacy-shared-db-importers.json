@@ -153,13 +153,7 @@
   "lib/reports/vat.ts",
   "lib/security/assert-same-org.ts",
   "lib/session.ts",
-  "lib/tool-catalogue/connector-status.ts",
   "lib/tool-catalogue/context-user.ts",
   "lib/tool-catalogue/context.ts",
-  "lib/tool-catalogue/meta.ts",
-  "lib/tool-catalogue/tools/get-sync-status.ts",
-  "lib/tool-catalogue/tools/get-tax-set-aside.ts",
-  "lib/tool-catalogue/tools/get-vat-position.ts",
-  "lib/tool-catalogue/tools/list-expense-exceptions.ts",
   "scripts/run-tool.ts"
 ]
