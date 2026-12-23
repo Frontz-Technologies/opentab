@@ -66,9 +66,9 @@ const company = (input: Record<string, string>, role?: "member") =>
 const tax = (
   input: Record<string, string>,
   over: { role?: "member"; channel?: "agent" | "mcp" } = {},
-) => execute("update_tax_profile", input, ctxFor(db, over));
+) => execute("update_organisation_settings", input, ctxFor(db, over));
 
-describe("update_tax_profile", () => {
+describe("update_organisation_settings", () => {
   it("maps auto, yes and no to null, true and false for the own org only", async () => {
     for (const [vatStatus, expected] of [
       ["yes", true],
@@ -79,6 +79,26 @@ describe("update_tax_profile", () => {
       expect((await row(ORG)).vatRegistered).toBe(expected);
     }
     expect((await row(OTHER)).vatRegistered).toBeNull();
+  });
+
+  it("saves company details and tax fields together, or neither", async () => {
+    await tax(
+      form({
+        phone: "55",
+        taxId: "123456789",
+        taxAuthority: "A",
+        country: "GR",
+      }),
+    );
+    expect(await row(ORG)).toMatchObject({
+      phone: "55",
+      taxId: "123456789",
+      taxAuthority: "A",
+    });
+    const before = await row(ORG);
+    const r = await tax(form({ phone: "66", efkaCategory: "9" }));
+    expect(r).toMatchObject({ ok: false, error: { code: "invalid_input" } });
+    expect(await row(ORG)).toEqual(before);
   });
 
   it("leaves the VAT status alone when the field is missing", async () => {
@@ -166,19 +186,32 @@ describe("update_company_settings", () => {
   });
 
   it("cannot change tax fields, also from the agent and mcp", async () => {
-    await company(form({ vatStatus: "yes", entityType: "freelancer" }));
+    await tax(
+      form({
+        vatStatus: "yes",
+        entityType: "freelancer",
+        taxId: "123456789",
+        taxAuthority: "A",
+        country: "GR",
+      }),
+    );
     const before = await row(ORG);
     for (const channel of ["web", "agent", "mcp"] as const) {
       const r = await execute(
         "update_company_settings",
-        form({ vatStatus: "no", vatPeriod: "monthly", entityType: "ike" }),
+        form({
+          vatStatus: "no",
+          vatPeriod: "monthly",
+          entityType: "ike",
+          taxId: "987654321",
+          taxAuthority: "B",
+          country: "ES",
+        }),
         ctxFor(db, { channel }),
       );
       expect(r.ok).toBe(true);
     }
-    const after = await row(ORG);
-    expect(after.vatRegistered).toBe(before.vatRegistered);
-    expect(after.taxSettings).toEqual(before.taxSettings);
+    expect(await row(ORG)).toEqual(before);
   });
 
   it("is forbidden for a member and changes nothing", async () => {

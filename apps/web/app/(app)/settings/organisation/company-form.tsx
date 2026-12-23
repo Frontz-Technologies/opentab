@@ -20,7 +20,7 @@ import {
   SectionHeading,
   inputClass,
 } from "@/components/forms/form-field";
-import { updateCompanySettings, updateTaxProfile } from "./actions";
+import { updateCompanySettings } from "./actions";
 
 const MONTHS = [
   "January",
@@ -131,9 +131,7 @@ export function CompanyForm({ initialData, efkaOptions }: CompanyFormProps) {
     const formData = new FormData(e.currentTarget);
     startTransition(async () => {
       try {
-        // Tax fields are a tax setting: they save through their own capability.
-        let result = await updateCompanySettings(formData);
-        if (result.ok) result = await updateTaxProfile(formData);
+        const result = await updateCompanySettings(formData);
         if (result.ok) toast.success(t("saved"));
         else
           toast.error(

@@ -389,10 +389,7 @@ export const ACTIONS: Record<string, ActionEntry> = {
     capability: "update_invoice_numbering",
   },
   "app/(app)/settings/organisation/actions.ts#updateCompanySettings": {
-    capability: "update_company_settings",
-  },
-  "app/(app)/settings/organisation/actions.ts#updateTaxProfile": {
-    capability: "update_tax_profile",
+    capability: "update_organisation_settings",
   },
   "app/(auth)/login/actions.ts#getDemoCredentialsAction": {
     permission: "public",
