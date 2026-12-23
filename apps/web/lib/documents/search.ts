@@ -1,6 +1,7 @@
 import { and, gte, lte, or, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { expenses, inboundDocuments, invoices } from "@opentab/db/schema";
+import type { Db } from "@opentab/db";
 import {
   documentsForKeys,
   pageKeys,
@@ -103,6 +104,7 @@ function afterCursor(
 export async function searchDocuments(
   orgId: string,
   options: SearchOptions = {},
+  db?: Db,
 ): Promise<SearchResult> {
   const limit = Math.min(
     Math.max(Math.trunc(options.limit ?? DEFAULT_LIMIT) || DEFAULT_LIMIT, 1),
@@ -149,9 +151,9 @@ export async function searchDocuments(
     source: branch("source", inboundDocuments.issueDate, inboundDocuments.id),
   };
 
-  const keys = await pageKeys(orgId, limit + 1, 0, filters);
+  const keys = await pageKeys(orgId, limit + 1, 0, filters, db);
   const pageOfKeys = keys.slice(0, limit);
-  const documents = await documentsForKeys(orgId, pageOfKeys);
+  const documents = await documentsForKeys(orgId, pageOfKeys, db);
   const last = documents[documents.length - 1];
   const hasMore = keys.length > limit && last !== undefined;
   return {

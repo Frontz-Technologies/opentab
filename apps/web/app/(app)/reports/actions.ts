@@ -17,12 +17,8 @@ import {
   resolveReclaimsVat,
 } from "@/lib/reports";
 import { getCountryProvider } from "@/lib/country";
-import {
-  getToolContext,
-  resolvePeriod,
-  todayInZone,
-  type PeriodPreset,
-} from "@/lib/tool-catalogue";
+import { getToolContext } from "@/lib/tool-catalogue";
+import { resolvePeriod, todayInZone, type PeriodPreset } from "@/lib/reports";
 import { pnlToCsv } from "@/lib/reports/export/csv";
 
 const dateSchema = z.string().date();
@@ -56,7 +52,7 @@ export async function resolveReportPeriod(
   const ctx = await getToolContext(session);
   const { start, end } = resolvePeriod(
     { period: REPORT_PRESETS[key] },
-    todayInZone(ctx.now(), ctx.timeZone),
+    todayInZone(ctx.now(), ctx.org.timeZone),
   );
   return { start, end };
 }
@@ -72,7 +68,7 @@ export async function getPnlReport(
   if (!session) throw new Error("Unauthorized");
   const orgId = session.org.id;
   const ctx = await getToolContext(session);
-  const today = todayInZone(ctx.now(), ctx.timeZone);
+  const today = todayInZone(ctx.now(), ctx.org.timeZone);
 
   const start = new Date(startDate);
   const end = new Date(endDate);

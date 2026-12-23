@@ -7,7 +7,7 @@ import {
   beforeEach,
   vi,
 } from "vitest";
-import { createTestDb } from "@opentab/db/test-utils";
+import { asRole, createTestDb, resetRole } from "@opentab/db/test-utils";
 import { fxRateCache } from "@opentab/db/schema";
 import { eq } from "drizzle-orm";
 import { runPrewarmRates } from "../lib/fx";
@@ -77,5 +77,24 @@ describe("runPrewarmRates", () => {
 
     const rows = await db.select().from(fxRateCache);
     expect(rows).toHaveLength(1);
+  });
+
+  it("runs as opentab_app: the rate cache needs no system role", async () => {
+    __setActiveFxProviderForTesting(
+      stubProvider({
+        getRatesAgainstBase: vi.fn().mockResolvedValue({
+          requestedDate: new Date(),
+          effectiveDate: new Date(),
+          rates: { USD: 1.08 },
+        }),
+      }),
+    );
+    await asRole(db, "opentab_app");
+    try {
+      await runPrewarmRates(db);
+    } finally {
+      await resetRole(db);
+    }
+    expect(await db.select().from(fxRateCache)).toHaveLength(1);
   });
 });

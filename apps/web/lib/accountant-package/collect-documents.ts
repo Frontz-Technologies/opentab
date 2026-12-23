@@ -10,7 +10,8 @@ import {
   INBOUND_DOCUMENT_STATUS,
   INVOICE_STATUS,
 } from "@opentab/db/schema";
-import { db } from "@/lib/db";
+import type { Db } from "@opentab/db";
+import { db as sharedDb } from "@/lib/db";
 import { sourceDateSql } from "@/lib/documents";
 import { monthRange } from "./period";
 
@@ -65,6 +66,7 @@ function storedSource(
 }
 
 async function issuedInvoiceEntries(
+  db: Db,
   orgId: string,
   period: string,
 ): Promise<PackageEntry[]> {
@@ -149,6 +151,7 @@ async function issuedInvoiceEntries(
 }
 
 async function issuedCreditNoteEntries(
+  db: Db,
   orgId: string,
   period: string,
 ): Promise<PackageEntry[]> {
@@ -188,6 +191,7 @@ async function issuedCreditNoteEntries(
 }
 
 async function receivedEntries(
+  db: Db,
   orgId: string,
   period: string,
 ): Promise<PackageEntry[]> {
@@ -267,6 +271,7 @@ const stem = (name: string | null) =>
  * invoice are already in the package as that document.
  */
 async function unmatchedEntries(
+  db: Db,
   orgId: string,
   period: string,
 ): Promise<PackageEntry[]> {
@@ -319,12 +324,13 @@ async function unmatchedEntries(
 export async function collectPackageDocuments(
   orgId: string,
   period: string,
+  db: Db = sharedDb,
 ): Promise<PackageEntry[]> {
   const parts = await Promise.all([
-    issuedInvoiceEntries(orgId, period),
-    issuedCreditNoteEntries(orgId, period),
-    receivedEntries(orgId, period),
-    unmatchedEntries(orgId, period),
+    issuedInvoiceEntries(db, orgId, period),
+    issuedCreditNoteEntries(db, orgId, period),
+    receivedEntries(db, orgId, period),
+    unmatchedEntries(db, orgId, period),
   ]);
   const entries = parts.flat();
   return entries.sort(

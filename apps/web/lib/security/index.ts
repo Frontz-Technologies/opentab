@@ -9,3 +9,4 @@ export {
   assertProductsInOrg,
   CROSS_ORG_ACCESS_ERROR,
 } from "./assert-same-org";
+export { sanitizeUntrusted, untrustedText } from "./sanitize";

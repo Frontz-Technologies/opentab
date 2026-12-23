@@ -5,7 +5,7 @@ import { db as defaultDb } from "@/lib/db";
 import type { ReportBasis } from "@/lib/reports";
 import { connectedStates, mydataEnabledFor } from "./connector-status";
 import type { ToolContext } from "./types";
-import { todayInZone } from "./period";
+import { todayInZone } from "@/lib/reports";
 
 const MAX_SOURCES = 25;
 const MAX_CAVEATS = 16;
@@ -112,8 +112,8 @@ async function oldestSync(ctx: ToolContext): Promise<string | null> {
     .from(connectorSyncStates)
     .where(
       and(
-        eq(connectorSyncStates.orgId, ctx.orgId),
-        connectedStates(ctx.orgId, mydataEnabled),
+        eq(connectorSyncStates.orgId, ctx.principal.orgId),
+        connectedStates(ctx.principal.orgId, mydataEnabled),
       ),
     );
   return row?.oldest ? new Date(row.oldest).toISOString() : null;
@@ -130,9 +130,9 @@ export async function buildMeta(
   const now = ctx.now();
   return {
     asOf: now.toISOString(),
-    asOfDate: todayInZone(now, ctx.timeZone),
-    timeZone: ctx.timeZone,
-    currency: ctx.baseCurrency,
+    asOfDate: todayInZone(now, ctx.org.timeZone),
+    timeZone: ctx.org.timeZone,
+    currency: ctx.org.baseCurrency,
     basis,
     sources: sources.slice(0, MAX_SOURCES),
     sourceCount,

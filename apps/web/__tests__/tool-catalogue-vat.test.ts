@@ -466,7 +466,8 @@ describe("get_vat_position", () => {
   });
 
   it("a country without a VAT report gets unsupported_country and no amounts", async () => {
-    const ctx = { ...ctxFor(db, ORG_A), countryCode: "DE" };
+    const base = ctxFor(db, ORG_A);
+    const ctx = { ...base, org: { ...base.org, countryCode: "DE" } };
     const out = (await runCatalogueTool("get_vat_position", ctx, {})) as any;
     expect(out).toMatchObject({
       status: "unsupported_country",

@@ -38,7 +38,7 @@ export async function getToolContextForUser(
     orgId: org.id,
     countryCode: org.countryCode ?? null,
     baseCurrency: org.defaultCurrency,
-    role: membership.role as ToolContext["role"],
+    role: membership.role as ToolContext["principal"]["role"],
     timeZone: user.timezone,
     defaultTimeZone: getCountryProvider(org.countryCode).defaultTimeZone,
     db: testDb,

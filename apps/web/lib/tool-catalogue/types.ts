@@ -7,15 +7,15 @@ import type { Role } from "@/lib/permissions";
  * part of the input a model can send.
  */
 export type ToolContext = {
-  orgId: string;
-  userId: string;
-  role: Role;
-  countryCode: string | null;
-  locale: string;
-  /** The organisation's base currency; every amount is in it. */
-  baseCurrency: string;
-  /** IANA zone used to decide what "today" is. */
-  timeZone: string;
+  principal: { orgId: string; userId: string; role: Role };
+  org: {
+    countryCode: string | null;
+    locale: string;
+    /** The organisation's base currency; every amount is in it. */
+    baseCurrency: string;
+    /** IANA zone used to decide what "today" is. */
+    timeZone: string;
+  };
   /** Clock. Only tests override it. */
   now: () => Date;
   /** Database. Only tests override it; production uses the shared pool. */
