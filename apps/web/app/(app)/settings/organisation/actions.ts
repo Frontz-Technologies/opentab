@@ -9,6 +9,7 @@ import { db } from "@/lib/db";
 import { SUPPORTED_CURRENCY_CODES } from "@/lib/currency";
 import { z } from "zod";
 import { mergedTaxSettings, taxSettingsSchema } from "@/lib/reports";
+import { numberInput } from "@/lib/entities/number-input";
 
 const companySettingsSchema = z.object({
   name: z.string().min(1).max(255),
@@ -32,7 +33,11 @@ const companySettingsSchema = z.object({
     .enum(["unset", "freelancer", "oe", "ee", "ike", "epe", "ae"])
     .optional(),
   efkaCategory: z.enum(["unset", "1", "2", "3", "4", "5", "6"]).optional(),
-  firstYear: z.enum(["unset", "yes", "no"]).optional(),
+  // "" clears the year.
+  businessStartYear: numberInput({ int: true, min: 1900, empty: "null" })
+    .refine((y) => y === null || y <= new Date().getUTCFullYear())
+    .optional(),
+  formedByConversionOrMerger: z.enum(["no", "yes"]).optional(),
 });
 
 const VAT_STATUS_TO_REGISTERED = {
@@ -63,7 +68,9 @@ export async function updateCompanySettings(formData: FormData) {
     vatPeriod: formData.get("vatPeriod") ?? undefined,
     entityType: formData.get("entityType") ?? undefined,
     efkaCategory: formData.get("efkaCategory") ?? undefined,
-    firstYear: formData.get("firstYear") ?? undefined,
+    businessStartYear: formData.get("businessStartYear") ?? undefined,
+    formedByConversionOrMerger:
+      formData.get("formedByConversionOrMerger") ?? undefined,
   });
 
   if (!parsed.success) {
@@ -88,7 +95,8 @@ export async function updateCompanySettings(formData: FormData) {
     vatPeriod,
     entityType,
     efkaCategory,
-    firstYear,
+    businessStartYear,
+    formedByConversionOrMerger,
   } = parsed.data;
 
   // Absent fields leave the stored key alone; "unset" removes it.
@@ -98,8 +106,11 @@ export async function updateCompanySettings(formData: FormData) {
     taxPatch.entityType = entityType === "unset" ? null : entityType;
   if (efkaCategory)
     taxPatch.efkaCategory = efkaCategory === "unset" ? null : +efkaCategory;
-  if (firstYear)
-    taxPatch.isFirstYear = firstYear === "unset" ? null : firstYear === "yes";
+  if (businessStartYear !== undefined)
+    taxPatch.businessStartYear = businessStartYear;
+  if (formedByConversionOrMerger)
+    taxPatch.formedByConversionOrMerger =
+      formedByConversionOrMerger === "yes" ? true : null;
 
   const detectedCountry = taxId ? detectCountryFromTaxId(taxId) : null;
   const countryCode = detectedCountry || countryManual || null;

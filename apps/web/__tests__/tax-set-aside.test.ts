@@ -142,14 +142,13 @@ describe("get_tax_set_aside", () => {
         taxSettings: {
           entityType: "freelancer",
           efkaCategory: 3,
-          isFirstYear: false,
         },
       })
       .where(eq(organisations.id, ORG_A));
     await newOrg(ORG_C, {
       entityType: "freelancer",
       efkaCategory: 6,
-      isFirstYear: true,
+      businessStartYear: 2026,
       ownerBirthDate: "1990-05-05",
     });
 
@@ -302,7 +301,8 @@ describe("get_tax_set_aside", () => {
       deductibleExpenses: 15000,
       entityType: "freelancer",
       efkaCategory: 6,
-      isFirstYear: true,
+      businessStartYear: 2026,
+      taxYear: 2026,
     }) as TaxProjectionResult;
     expect(out.scenarios.annualised.incomeTaxForYear).toBe(direct.incomeTax);
     expect(out.scenarios.annualised.efkaForYear).toBe(direct.efkaAnnual);
@@ -618,7 +618,7 @@ describe("get_tax_set_aside", () => {
       await newOrg(id, {
         entityType: "freelancer",
         efkaCategory: 1,
-        isFirstYear: true,
+        businessStartYear: 2027,
       });
       await seedMailboxSync(db, id, { lastError: "failed" });
       const out = await run(id, "2027-01-02T12:00:00Z");
@@ -675,6 +675,52 @@ describe("get_tax_set_aside", () => {
       const codes = codesOf(await run(ORG_C));
       expect(codes).toContain("tax_first_year_advance_halved");
       expect(codes).not.toContain("tax_minimum_income_not_modelled");
+    });
+
+    it("shows the halved-advance caveat for a partnership in its first three years, from the calculator", async () => {
+      const id = "f0f0f0f0-f0f0-40f0-80f0-f0f0f0f0f0f0";
+      await newOrg(id, {
+        entityType: "oe",
+        efkaCategory: 3,
+        businessStartYear: 2024,
+      });
+      const client = await addContact(db, id, "Client oe 3y");
+      await addInvoice(db, {
+        orgId: id,
+        contactId: client,
+        issueDate: "2026-02-01",
+        status: S.SENT,
+        total: "40000.00",
+      });
+      const out = await run(id);
+      // 40,000 x 22% = 8,800. Advance 8,800 x 80% x 50% = 3,520 (2024 + 2 = 2026 is year 3).
+      expect(out.scenarios.yearToDate.advanceDueNextYear).toBe(3520);
+      expect(codesOf(out)).toContain("tax_first_year_advance_halved");
+      expect(out.settings).toMatchObject({ businessStartYear: 2024 });
+    });
+
+    it("shows no caveat and the full advance in year 4, or after a conversion or merger", async () => {
+      for (const [id, settings] of [
+        ["f1f1f1f1-f1f1-41f1-81f1-f1f1f1f1f1f1", { businessStartYear: 2023 }],
+        [
+          "f2f2f2f2-f2f2-42f2-82f2-f2f2f2f2f2f2",
+          { businessStartYear: 2026, formedByConversionOrMerger: true },
+        ],
+      ] as const) {
+        await newOrg(id, { entityType: "oe", efkaCategory: 3, ...settings });
+        const client = await addContact(db, id, `Client ${id}`);
+        await addInvoice(db, {
+          orgId: id,
+          contactId: client,
+          issueDate: "2026-02-01",
+          status: S.SENT,
+          total: "40000.00",
+        });
+        const out = await run(id);
+        // Advance 8,800 x 80% = 7,040, not halved.
+        expect(out.scenarios.yearToDate.advanceDueNextYear).toBe(7040);
+        expect(codesOf(out)).not.toContain("tax_first_year_advance_halved");
+      }
     });
 
     it("keeps the minimum-income caveat when it is not the first year", async () => {

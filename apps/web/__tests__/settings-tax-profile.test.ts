@@ -77,13 +77,17 @@ describe("company settings: tax profile", () => {
     as(orgA);
     await updateCompanySettings(form({ vatPeriod: "monthly" }));
     await updateCompanySettings(
-      form({ entityType: "freelancer", efkaCategory: "3", firstYear: "yes" }),
+      form({
+        entityType: "freelancer",
+        efkaCategory: "3",
+        businessStartYear: "2024",
+      }),
     );
     expect(await stored(orgA)).toEqual({
       vatPeriod: "monthly",
       entityType: "freelancer",
       efkaCategory: 3,
-      isFirstYear: true,
+      businessStartYear: 2024,
     });
     expect(await stored(orgB)).toBeNull();
   });
@@ -95,20 +99,24 @@ describe("company settings: tax profile", () => {
       vatPeriod: "quarterly",
       entityType: "freelancer",
       efkaCategory: 3,
-      isFirstYear: true,
+      businessStartYear: 2024,
     });
   });
 
-  it("saves both in one submit and keeps a false first year", async () => {
+  it("saves both in one submit and replaces the start year", async () => {
     as(orgA);
     await updateCompanySettings(
-      form({ vatPeriod: "monthly", firstYear: "no", efkaCategory: "6" }),
+      form({
+        vatPeriod: "monthly",
+        businessStartYear: "2025",
+        efkaCategory: "6",
+      }),
     );
     expect(await stored(orgA)).toEqual({
       vatPeriod: "monthly",
       entityType: "freelancer",
       efkaCategory: 6,
-      isFirstYear: false,
+      businessStartYear: 2025,
     });
   });
 
@@ -118,7 +126,7 @@ describe("company settings: tax profile", () => {
     expect(await stored(orgA)).toEqual({
       vatPeriod: "monthly",
       entityType: "freelancer",
-      isFirstYear: false,
+      businessStartYear: 2025,
     });
   });
 
@@ -128,7 +136,24 @@ describe("company settings: tax profile", () => {
     expect(await stored(orgA)).toEqual({
       vatPeriod: "monthly",
       entityType: "freelancer",
-      isFirstYear: false,
+      businessStartYear: 2025,
+    });
+  });
+
+  it("keeps the conversion switch only while it is yes, and clears the year with an empty field", async () => {
+    as(orgA);
+    await updateCompanySettings(
+      form({ formedByConversionOrMerger: "yes", businessStartYear: "" }),
+    );
+    expect(await stored(orgA)).toEqual({
+      vatPeriod: "monthly",
+      entityType: "freelancer",
+      formedByConversionOrMerger: true,
+    });
+    await updateCompanySettings(form({ formedByConversionOrMerger: "no" }));
+    expect(await stored(orgA)).toEqual({
+      vatPeriod: "monthly",
+      entityType: "freelancer",
     });
   });
 
@@ -137,7 +162,12 @@ describe("company settings: tax profile", () => {
     { efkaCategory: "7" },
     { efkaCategory: "2.5" },
     { entityType: "sole_trader" },
-    { firstYear: "maybe" },
+    { businessStartYear: "0" },
+    { businessStartYear: "1899" },
+    { businessStartYear: String(new Date().getUTCFullYear() + 1) },
+    { businessStartYear: "2024.5" },
+    { businessStartYear: "abc" },
+    { formedByConversionOrMerger: "maybe" },
   ])("rejects %j and stores nothing", async (bad) => {
     as(orgA);
     const before = await stored(orgA);

@@ -44,13 +44,13 @@ test("the tax profile shows for a Greek business and is saved with the VAT perio
     "Freelancer (sole trader)",
   );
   await chooseSelectOption(page, trigger("efka-category"), /^Category 3:/);
-  await chooseSelectOption(page, trigger("first-year"), "Yes");
+  await trigger("business-start-year").fill("2024");
   await save();
 
   await reloadHydrated(page);
   await expect(trigger("entity-type")).toContainText("Freelancer");
   await expect(trigger("efka-category")).toContainText("Category 3");
-  await expect(trigger("first-year")).toContainText("Yes");
+  await expect(trigger("business-start-year")).toHaveValue("2024");
   // Saving the profile did not drop the VAT period.
   await expect(trigger("vat-period")).toContainText("Monthly");
 });
@@ -62,6 +62,15 @@ test("setting a field back to not set clears it", async () => {
   await reloadHydrated(page);
   await expect(trigger("efka-category")).toContainText("Not set");
   await expect(trigger("entity-type")).toContainText("Freelancer");
+  await expect(trigger("business-start-year")).toHaveValue("2024");
+
+  // Clearing the year removes it.
+  await trigger("business-start-year").fill("");
+  await save();
+  await reloadHydrated(page);
+  await expect(trigger("business-start-year")).toHaveValue("");
+  await trigger("business-start-year").fill("2024");
+  await save();
 });
 
 test("a save from an older tab does not undo what another tab saved", async () => {
@@ -114,45 +123,25 @@ test("emptying the tax ID keeps the country", async () => {
   await expect(trigger("entity-type")).toBeVisible();
 });
 
-test("a partnership can be chosen, relabels the first-year field and is kept", async () => {
+test("a partnership can be chosen, shows the conversion switch and is kept", async () => {
   await goReady(page, "/settings/organisation");
-  // A freelancer sees the plain label and no partnership help.
-  await expect(
-    page.getByText("First year of business").locator("visible=true"),
-  ).toBeVisible();
-  await expect(
-    page.getByText("A conversion or a merger").locator("visible=true"),
-  ).toHaveCount(0);
+  // A freelancer has no conversion or merger switch.
+  await expect(trigger("business-start-year")).toHaveValue("2024");
+  await expect(trigger("conversion-or-merger")).toHaveCount(0);
 
   await chooseSelectOption(
     page,
     trigger("entity-type"),
     "General partnership (ΟΕ)",
   );
-  await expect(
-    page
-      .getByText("New partnership (first three years)")
-      .locator("visible=true"),
-  ).toBeVisible();
-  await expect(
-    page
-      .getByText(/A conversion or a merger does not count/)
-      .locator("visible=true"),
-  ).toBeVisible();
-  await expect(
-    page.getByText(/halves the advance tax payment/).locator("visible=true"),
-  ).toBeVisible();
-  await chooseSelectOption(page, trigger("first-year"), "Yes");
+  await expect(trigger("conversion-or-merger")).toContainText("No");
+  await chooseSelectOption(page, trigger("conversion-or-merger"), "Yes");
   await save();
 
   await reloadHydrated(page);
   await expect(trigger("entity-type")).toContainText("General partnership");
-  await expect(trigger("first-year")).toContainText("Yes");
-  await expect(
-    page
-      .getByText("New partnership (first three years)")
-      .locator("visible=true"),
-  ).toBeVisible();
+  await expect(trigger("conversion-or-merger")).toContainText("Yes");
+  await expect(trigger("business-start-year")).toHaveValue("2024");
 
   // The limited partnership is the other option.
   await chooseSelectOption(
@@ -192,10 +181,6 @@ test("the business type can be switched back to a freelancer", async () => {
   await save();
   await reloadHydrated(page);
   await expect(trigger("entity-type")).toContainText("Freelancer");
-  await expect(
-    page.getByText("First year of business").locator("visible=true"),
-  ).toBeVisible();
-  await expect(
-    page.getByText("A conversion or a merger").locator("visible=true"),
-  ).toHaveCount(0);
+  await expect(trigger("business-start-year")).toHaveValue("2024");
+  await expect(trigger("conversion-or-merger")).toHaveCount(0);
 });

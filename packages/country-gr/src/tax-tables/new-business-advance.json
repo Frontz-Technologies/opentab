@@ -1,0 +1,29 @@
+{
+  "id": "gr.new_business_advance",
+  "entries": [
+    {
+      "fromYear": 2025,
+      "toYear": null,
+      "values": { "share": 0.5, "companyYears": 3, "freelancerYears": 1 },
+      "sources": [
+        {
+          "url": "https://www.aade.gr/sites/default/files/2017-11/N4172_2013.pdf",
+          "title": "Government Gazette A 167, 23 July 2013 (Law 4172/2013), art. 71 par. 3 as published: the advance is cut by 50% for new legal persons in their first three financial years from the start declaration, not for those from a conversion or merger"
+        },
+        {
+          "url": "https://www.aade.gr/sites/default/files/2017-11/N4172_2013.pdf",
+          "title": "Government Gazette A 167, 23 July 2013 (Law 4172/2013), art. 69 par. 1 as published: the advance is halved when a return is filed for the first time"
+        },
+        {
+          "url": "https://www.aade.gr/exypiretisi-enimerosi/hristikoi-odigoi/enarxi-epiheirimatikis-drastiriotitas/forologikes-apallages-elafrynseis",
+          "title": "AADE, tax reliefs at business start: the advance is halved when business income is earned for the first time"
+        },
+        {
+          "url": "https://www.aade.gr/sites/default/files/2024-07/forol_egxeiridio_erotiseon_apantisewn2024.pdf",
+          "title": "AADE Q&A handbook 2024, p. 43: the advance of new legal persons is halved for the first three financial years from the start declaration"
+        }
+      ],
+      "reviewedOn": "2026-12-23"
+    }
+  ]
+}

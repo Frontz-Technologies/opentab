@@ -10,6 +10,7 @@ import {
   vatTable,
   incomeTaxTable,
   advanceTable,
+  newBusinessAdvanceTable,
   socialSecurityTable,
   employedRatesFor,
 } from "../src/tax-tables";
@@ -22,7 +23,6 @@ const input = {
   deductibleExpenses: 0,
   entityType: "freelancer" as const,
   efkaCategory: 1,
-  isFirstYear: false,
 };
 
 function incomeTaxFor(taxYear: number): number {
@@ -56,7 +56,7 @@ describe("tax tables source", () => {
     }
   });
 
-  it("has exactly the six expected tables", () => {
+  it("has exactly the seven expected tables", () => {
     expect(TAX_TABLES.map((t) => t.id)).toEqual([
       "gr.vat",
       "gr.vat-exemptions",
@@ -64,6 +64,7 @@ describe("tax tables source", () => {
       "gr.social_security",
       "gr.corporate",
       "gr.advance",
+      "gr.new_business_advance",
     ]);
   });
 
@@ -92,6 +93,25 @@ describe("tax tables source", () => {
   it("the freelancer advance rate drops from 55% to 50% in 2027", () => {
     expect(taxTableFor(advanceTable, 2026).values.freelancerRate).toBe(0.55);
     expect(taxTableFor(advanceTable, 2027).values.freelancerRate).toBe(0.5);
+  });
+
+  it("the new-business advance is half for 3 years, or 1 for a freelancer, with Gazette and AADE sources", () => {
+    const e = taxTableFor(newBusinessAdvanceTable, 2026);
+    expect(e.values).toEqual({
+      share: 0.5,
+      companyYears: 3,
+      freelancerYears: 1,
+    });
+    const urls = e.sources.map((x) => x.url);
+    expect(urls).toContain(
+      "https://www.aade.gr/sites/default/files/2017-11/N4172_2013.pdf",
+    );
+    expect(
+      urls.some((u) => u.includes("forologikes-apallages-elafrynseis")),
+    ).toBe(true);
+    expect(
+      urls.some((u) => u.includes("forol_egxeiridio_erotiseon_apantisewn2024")),
+    ).toBe(true);
   });
 
   it("social security has a 2025-only entry from circular 2/2025", () => {

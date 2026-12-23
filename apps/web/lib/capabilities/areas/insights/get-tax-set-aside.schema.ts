@@ -58,7 +58,8 @@ export const outputSchema = z.object({
   settings: z.object({
     entityType: z.string().nullable(),
     efkaCategory: z.number().int().nullable(),
-    firstYear: z.boolean().nullable(),
+    businessStartYear: z.number().int().nullable(),
+    formedByConversionOrMerger: z.boolean().nullable(),
   }),
   /** Settings the user still has to fill in (only with needs_settings). */
   missingSettings: z.array(z.enum(["entityType", "efkaCategory"])),

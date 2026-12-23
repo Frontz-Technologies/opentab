@@ -29,7 +29,6 @@ function makeInput(
     deductibleExpenses: 0,
     entityType: "freelancer",
     efkaCategory: 1,
-    isFirstYear: false,
     ...overrides,
   };
 }
@@ -223,23 +222,14 @@ describe("calculateGreekTax", () => {
       }
     });
 
-    it("takes the advance at 80%, or 40% in the first three years", () => {
+    it("takes the advance at 80% of the tax", () => {
       for (const entityType of ["ike", "epe", "ae"] as const) {
         const normal = calculateGreekTax(
-          makeInput({ annualRevenue: 100000, entityType, isFirstYear: false }),
-        );
-        const firstYears = calculateGreekTax(
-          makeInput({ annualRevenue: 100000, entityType, isFirstYear: true }),
+          makeInput({ annualRevenue: 100000, entityType }),
         );
         expect(normal.taxPrepayment).toBe(17600); // 22000 * 0.8
-        expect(firstYears.taxPrepayment).toBe(8800); // 22000 * 0.4
+        expect(normal.advanceReduced).toBe(false);
       }
-      const ike = (isFirstYear: boolean) =>
-        calculateGreekTax(
-          makeInput({ annualRevenue: 50000, entityType: "ike", isFirstYear }),
-        );
-      expect(ike(false).taxPrepayment).toBe(8800);
-      expect(ike(true).taxPrepayment).toBe(4400);
     });
 
     it("keeps the same company rates in 2027", () => {
@@ -249,15 +239,6 @@ describe("calculateGreekTax", () => {
       expect(result.incomeTax).toBe(2200);
       expect(result.taxPrepayment).toBe(1760);
       expect(result.dividendTax).toBe(390); // (10000 - 2200) * 0.05
-      const firstYears = calculateGreekTax(
-        makeInput({
-          annualRevenue: 10000,
-          entityType: "ike",
-          taxYear: 2027,
-          isFirstYear: true,
-        }),
-      );
-      expect(firstYears.taxPrepayment).toBe(880); // 2200 * 0.4
     });
   });
 
@@ -272,15 +253,6 @@ describe("calculateGreekTax", () => {
         expect(result.bracketBreakdown).toEqual([
           { from: 0, to: 40000, rate: 0.22, taxAmount: 8800 },
         ]);
-      }
-    });
-
-    it("halves the advance in the first three years", () => {
-      for (const entityType of ["oe", "ee"] as const) {
-        const result = calculateGreekTax(
-          makeInput({ annualRevenue: 40000, entityType, isFirstYear: true }),
-        );
-        expect(result.taxPrepayment).toBe(3520); // 8800 * 0.4
       }
     });
 
@@ -304,7 +276,6 @@ describe("calculateGreekTax", () => {
       const result = calculateGreekTax(
         makeInput({
           annualRevenue: 10000,
-          isFirstYear: false,
         }),
       );
       // incomeTax = 900, prepayment = 900 * 0.55 = 495
@@ -326,22 +297,6 @@ describe("calculateGreekTax", () => {
       // 2500 x 0.50 = 1250
       const r = calculateGreekTax(makeInput({ ...base, taxYear: 2027 }));
       expect(r.taxPrepayment).toBe(1250);
-    });
-
-    it("first year halves the advance in 2026", () => {
-      // 2500 x 0.55 x 0.5 = 687.5
-      const r = calculateGreekTax(
-        makeInput({ ...base, taxYear: 2026, isFirstYear: true }),
-      );
-      expect(r.taxPrepayment).toBe(687.5);
-    });
-
-    it("first year halves the advance in 2027", () => {
-      // 2500 x 0.50 x 0.5 = 625
-      const r = calculateGreekTax(
-        makeInput({ ...base, taxYear: 2027, isFirstYear: true }),
-      );
-      expect(r.taxPrepayment).toBe(625);
     });
 
     it("defaults to 2026", () => {
@@ -467,6 +422,113 @@ describe("calculateGreekTax", () => {
       expect(result.totalObligations).toBeCloseTo(expected, 2);
       expect(result.effectiveRate).toBeCloseTo((expected / 50000) * 100, 2);
     });
+  });
+});
+
+describe("new business advance", () => {
+  const advance = (overrides: Partial<TaxProjectionInput>) => {
+    const r = calculateGreekTax(makeInput(overrides));
+    return [r.taxPrepayment, r.advanceReduced];
+  };
+
+  // Income tax 22000, full advance 22000 * 0.8 = 17600, halved 8800.
+  it.each(["ike", "epe", "ae"] as const)(
+    "%s: half the advance in years 1 to 3, full in year 4",
+    (entityType) => {
+      const base = {
+        annualRevenue: 100000,
+        entityType,
+        businessStartYear: 2025,
+      };
+      expect(advance({ ...base, taxYear: 2025 })).toEqual([8800, true]);
+      expect(advance({ ...base, taxYear: 2026 })).toEqual([8800, true]);
+      expect(advance({ ...base, taxYear: 2027 })).toEqual([8800, true]);
+      expect(advance({ ...base, taxYear: 2028 })).toEqual([17600, false]);
+    },
+  );
+
+  // Income tax 40000 * 0.22 = 8800, full advance 7040, halved 3520.
+  it.each(["oe", "ee"] as const)(
+    "%s: half the advance in years 1 to 3, full in year 4",
+    (entityType) => {
+      const base = {
+        annualRevenue: 40000,
+        entityType,
+        businessStartYear: 2025,
+      };
+      expect(advance({ ...base, taxYear: 2025 })).toEqual([3520, true]);
+      expect(advance({ ...base, taxYear: 2026 })).toEqual([3520, true]);
+      expect(advance({ ...base, taxYear: 2027 })).toEqual([3520, true]);
+      expect(advance({ ...base, taxYear: 2028 })).toEqual([7040, false]);
+    },
+  );
+
+  it("gives no reduction to a company or partnership from a conversion or merger", () => {
+    const base = {
+      businessStartYear: 2026,
+      formedByConversionOrMerger: true,
+      taxYear: 2026,
+    };
+    expect(
+      advance({ ...base, entityType: "ike", annualRevenue: 100000 }),
+    ).toEqual([17600, false]); // 22000 * 0.8
+    expect(
+      advance({ ...base, entityType: "oe", annualRevenue: 40000 }),
+    ).toEqual([7040, false]); // 8800 * 0.8
+  });
+
+  // Income tax 10000 * 0.09 + 8000 * 0.20 = 2500; advance 2026: 2500 * 0.55 = 1375,
+  // 2027: 2500 * 0.50 = 1250; halved 687.5 and 625.
+  it("freelancer: half the advance in the start year only", () => {
+    const base = { annualRevenue: 18000, entityType: "freelancer" as const };
+    expect(
+      advance({ ...base, taxYear: 2026, businessStartYear: 2026 }),
+    ).toEqual([687.5, true]);
+    expect(
+      advance({ ...base, taxYear: 2027, businessStartYear: 2026 }),
+    ).toEqual([1250, false]);
+    expect(
+      advance({ ...base, taxYear: 2027, businessStartYear: 2027 }),
+    ).toEqual([625, true]);
+  });
+
+  it("ignores the conversion switch for a freelancer", () => {
+    expect(
+      advance({
+        annualRevenue: 18000,
+        taxYear: 2026,
+        businessStartYear: 2026,
+        formedByConversionOrMerger: true,
+      }),
+    ).toEqual([687.5, true]);
+  });
+
+  it("gives no reduction for a tax year before the start year", () => {
+    expect(
+      advance({
+        annualRevenue: 18000,
+        taxYear: 2026,
+        businessStartYear: 2027,
+      }),
+    ).toEqual([1375, false]);
+    expect(
+      advance({
+        annualRevenue: 100000,
+        entityType: "ike",
+        taxYear: 2026,
+        businessStartYear: 2027,
+      }),
+    ).toEqual([17600, false]);
+  });
+
+  it("gives no reduction when the start year is unknown", () => {
+    expect(advance({ annualRevenue: 18000, taxYear: 2026 })).toEqual([
+      1375,
+      false,
+    ]);
+    expect(
+      advance({ annualRevenue: 100000, entityType: "ike", taxYear: 2026 }),
+    ).toEqual([17600, false]);
   });
 });
 
