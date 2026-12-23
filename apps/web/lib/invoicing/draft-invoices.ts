@@ -11,7 +11,7 @@ import {
   isSupportedCurrency,
   type SupportedCurrencyCode,
 } from "@/lib/currency";
-import { assertProductsInOrg } from "@/lib/security";
+import { assertProductsInOrg, CROSS_ORG_ACCESS_ERROR } from "@/lib/security";
 import {
   moneyString,
   quantityString,
@@ -49,9 +49,6 @@ const createDraftInvoiceInputSchema = z.object({
 export type CreateDraftInvoiceInput = z.infer<
   typeof createDraftInvoiceInputSchema
 >;
-
-/** What `saveDraftInvoice` throws when the contact is not in the org. */
-export const CONTACT_NOT_FOUND = "Contact not found";
 
 function formatContactAddress(contact: {
   addressLine1: string | null;
@@ -153,7 +150,7 @@ export async function saveDraftInvoice(
     .limit(1);
 
   if (!contact) {
-    throw new Error(CONTACT_NOT_FOUND);
+    throw new Error(CROSS_ORG_ACCESS_ERROR);
   }
 
   // Zod accepts any UUID for productId; this batch check stops a cross-org id

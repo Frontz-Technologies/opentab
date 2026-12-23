@@ -25,7 +25,6 @@ import { eq, and } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { calculateInvoiceTotals } from "@/lib/invoicing/calculations";
 import {
-  CONTACT_NOT_FOUND,
   draftExchangeRate,
   parseDraftInvoice,
   saveDraftInvoice,
@@ -157,11 +156,7 @@ export async function createInvoice(formData: FormData) {
       return { invoice, assignedNumber: number };
     });
   } catch (err) {
-    if (
-      err instanceof Error &&
-      (err.message === CROSS_ORG_ACCESS_ERROR ||
-        err.message === CONTACT_NOT_FOUND)
-    ) {
+    if (err instanceof Error && err.message === CROSS_ORG_ACCESS_ERROR) {
       return { success: false, error: { _: [NOT_FOUND_MESSAGE] } };
     }
     return {
