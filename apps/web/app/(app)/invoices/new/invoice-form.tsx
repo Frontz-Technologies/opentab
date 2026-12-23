@@ -182,20 +182,28 @@ export function InvoiceForm({
     if (publish) formData.set("publish", "true");
 
     startTransition(async () => {
-      const result = await createInvoice(formData);
-      if (result.success) {
-        router.push("/invoices");
-      } else {
-        const codes =
-          typeof result.error === "object" && "_" in result.error
-            ? (result.error._ ?? [])
-            : [];
-        if (isForbidden(result)) toast.error(tCommon("noPermission"));
-        else if (codes.includes(RATE_UNAVAILABLE_CODE)) {
+      try {
+        const result = await createInvoice(formData);
+        if (result.success) {
+          router.push("/invoices");
+        } else {
+          const codes =
+            typeof result.error === "object" && "_" in result.error
+              ? (result.error._ ?? [])
+              : [];
+          if (isForbidden(result)) toast.error(tCommon("noPermission"));
+          else if (codes.includes(RATE_UNAVAILABLE_CODE)) {
+            toast.error(tCommon("rateUnavailable", { currency: currencyCode }));
+          } else if (codes.includes(INVOICE_SAVE_FAILED_CODE)) {
+            setError(tCommon("invoiceSaveFailed"));
+          } else setError(JSON.stringify(result.error));
+        }
+      } catch (err) {
+        if (err instanceof Error && /no rate available/i.test(err.message)) {
           toast.error(tCommon("rateUnavailable", { currency: currencyCode }));
-        } else if (codes.includes(INVOICE_SAVE_FAILED_CODE)) {
-          setError(tCommon("invoiceSaveFailed"));
-        } else setError(JSON.stringify(result.error));
+          return;
+        }
+        throw err;
       }
     });
   }

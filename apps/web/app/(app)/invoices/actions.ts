@@ -288,7 +288,8 @@ export async function updateInvoice(id: string, formData: FormData) {
         .from(invoices)
         .where(and(eq(invoices.id, id), eq(invoices.orgId, orgId)))
         .for("update");
-      if (locked?.status !== INVOICE_STATUS.DRAFT) return "not_draft" as const;
+      if (locked?.status !== INVOICE_STATUS.DRAFT)
+        return { error: "Only draft invoices can be edited" };
 
       // Zod accepts any UUID; verify contactId and productIds against orgId
       // first, or a cross-org productId silently links to another org's
@@ -301,7 +302,7 @@ export async function updateInvoice(id: string, formData: FormData) {
         await assertProductsInOrg(tx, productIds, orgId);
       } catch (err) {
         if (err instanceof Error && err.message === CROSS_ORG_ACCESS_ERROR) {
-          return "cross_org" as const;
+          return { error: NOT_FOUND_MESSAGE };
         }
         throw err;
       }
@@ -311,7 +312,10 @@ export async function updateInvoice(id: string, formData: FormData) {
       const exchangeRate = changedFrom(locked)
         ? nextExchangeRate
         : locked.exchangeRate;
-      if (exchangeRate === null) return "stale_rate" as const;
+      if (exchangeRate === null)
+        return {
+          error: "The invoice changed during the edit. Try again.",
+        };
 
       await tx
         .update(invoices)
@@ -359,20 +363,8 @@ export async function updateInvoice(id: string, formData: FormData) {
     };
   }
 
-  if (outcome === "not_draft") {
-    return {
-      success: false,
-      error: { _: ["Only draft invoices can be edited"] },
-    };
-  }
-  if (outcome === "cross_org") {
-    return { success: false, error: { _: [NOT_FOUND_MESSAGE] } };
-  }
-  if (outcome === "stale_rate") {
-    return {
-      success: false,
-      error: { _: ["The invoice changed during the edit. Try again."] },
-    };
+  if (outcome !== "saved") {
+    return { success: false, error: { _: [outcome.error] } };
   }
 
   log.info("invoice updated", {
