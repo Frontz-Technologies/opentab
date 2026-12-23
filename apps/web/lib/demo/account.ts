@@ -69,8 +69,51 @@ export function isDemoAddress(email: string | null | undefined): boolean {
   );
 }
 
+/** The part of Better Auth's context that the demo address check reads. */
+type AddressContext = {
+  internalAdapter: {
+    findUserByEmail: (
+      email: string,
+      options: { includeAccounts: true },
+    ) => Promise<{
+      user: { id: string; isDemo?: boolean | null };
+      accounts: { providerId: string; password?: string | null }[];
+    } | null>;
+    updateUser: (id: string, data: { isDemo: true }) => Promise<unknown>;
+  };
+  password: {
+    verify: (input: { hash: string; password: string }) => Promise<boolean>;
+  };
+};
+
+/**
+ * What the demo address holds: nobody, the demo account (marked, or a
+ * leftover one that still has the public password: it gets marked), or a real
+ * person, who is left alone.
+ */
+export async function checkDemoAddress(
+  ctx: AddressContext,
+): Promise<"free" | "demo" | "taken"> {
+  const found = await ctx.internalAdapter.findUserByEmail(DEMO_USER.email, {
+    includeAccounts: true,
+  });
+  if (!found) return "free";
+  if (found.user.isDemo === true) return "demo";
+  const hash = found.accounts.find(
+    (a) => a.providerId === "credential",
+  )?.password;
+  if (
+    hash &&
+    (await ctx.password.verify({ hash, password: DEMO_USER.password }))
+  ) {
+    await ctx.internalAdapter.updateUser(found.user.id, { isDemo: true });
+    return "demo";
+  }
+  return "taken";
+}
+
 /** The part of Better Auth's context that `closeDemoAccount` reads. */
-type AuthContextLike = {
+type AuthContextLike = AddressContext & {
   adapter: {
     findMany: <T extends Record<string, unknown>>(query: {
       model: string;
@@ -85,6 +128,7 @@ type AuthContextLike = {
  */
 export async function closeDemoAccount(ctx: AuthContextLike): Promise<void> {
   if (isDemoModeEnabled()) return;
+  await checkDemoAddress(ctx);
   const demoUsers = await ctx.adapter.findMany<{ id: string }>({
     model: "user",
     where: [{ field: "isDemo", value: true }],

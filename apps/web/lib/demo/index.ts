@@ -1,6 +1,7 @@
 export { isDemoModeEnabled, resetDemoOrg } from "./reset";
 export { demoLimitsPlugin } from "./auth-plugin";
 export {
+  checkDemoAddress,
   closeDemoAccount,
   isDemoAccountClosed,
   isDemoAddress,

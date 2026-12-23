@@ -20,7 +20,7 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 dc() {
   local p=$1; shift
   docker compose -p "$p" --env-file "$work/$p.env" \
-    -f "$root/docker-compose.yml" -f "$root/docker/docker-compose.stack-test.yml" "$@"
+    -f "$root/docker-compose.yml" -f "$root/docker/docker-compose.stack-test.yml" ${DC_EXTRA:+-f "$DC_EXTRA"} "$@"
 }
 # sqlin <project>: runs the SQL on stdin in that project's database, as its owner.
 sqlin() {
@@ -34,7 +34,7 @@ cleanup() {
       [ -f "$work/$p.env" ] && dc "$p" logs --no-color --tail 40 db-sync web worker || true
     done
   fi
-  docker rm -f stk-crole-db stk-crole-web stk-plain-db stk-plain-web >/dev/null 2>&1 || true
+  docker rm -f stk-crole-db stk-crole-web stk-crole-worker stk-plain-db stk-plain-web stk-plain-worker >/dev/null 2>&1 || true
   for p in stka stkb; do
     [ -f "$work/$p.env" ] && dc "$p" down -v >/dev/null 2>&1 || true
   done
@@ -82,9 +82,9 @@ SQL
 rights() {
   sqlin "$1" <<'SQL'
 select * from (
-select 'role '||rolname||' super='||rolsuper||' bypass='||rolbypassrls||' login='||rolcanlogin||' createrole='||rolcreaterole from pg_roles where rolname in ('opentab_app', 'opentab_system')
+select 'role '||rolname||' super='||rolsuper||' bypass='||rolbypassrls||' login='||rolcanlogin||' createrole='||rolcreaterole from pg_roles where rolname in ('opentab_app', 'opentab_system', 'opentab_backup')
 union all
-select 'member '||pg_get_userbyid(roleid)||' <- '||pg_get_userbyid(member)||' admin='||admin_option||' inherit='||inherit_option||' set='||set_option from pg_auth_members where pg_get_userbyid(roleid) in ('opentab_app', 'opentab_system') or pg_get_userbyid(member) in ('opentab_app', 'opentab_system')
+select 'member '||pg_get_userbyid(roleid)||' <- '||pg_get_userbyid(member)||' admin='||admin_option||' inherit='||inherit_option||' set='||set_option from pg_auth_members where pg_get_userbyid(roleid) in ('opentab_app', 'opentab_system', 'opentab_backup') or pg_get_userbyid(member) in ('opentab_app', 'opentab_system', 'opentab_backup')
 union all
 select 'rel '||n.nspname||'.'||c.relname||' '||coalesce(c.relacl::text, '-') from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname in ('public', 'drizzle') and c.relkind in ('r', 'p', 'v', 'm', 'S', 'f')
 union all
@@ -118,6 +118,12 @@ check_rights() {
     || fail "missing role line: opentab_app"
   grep -Fxq 'role opentab_system super=false bypass=true login=false createrole=false' "$f" \
     || fail "missing role line: opentab_system"
+  grep -Fxq 'role opentab_backup super=false bypass=true login=false createrole=false' "$f" \
+    || fail "missing role line: opentab_backup"
+  grep -Fxq 'member opentab_backup <- opentab_system admin=false inherit=false set=true' "$f" \
+    || fail "missing membership: opentab_system in opentab_backup"
+  grep -Eq '^rel public\.contact .*opentab_backup=r/' "$f" \
+    || fail "missing grant: public.contact opentab_backup=r/"
   grep -Eq '^rel public\.job_outbox .*opentab_system=rwd/' "$f" \
     || fail "missing grant: public.job_outbox opentab_system=rwd/"
   grep -Eq '^rel public\.invoice .*opentab_app=arwd/' "$f" \
@@ -168,8 +174,11 @@ lpsql() {
   docker run --rm --network stka_default -e PGPASSWORD="$QA_PW" postgres:16-alpine \
     psql -h db -U qa_web -d opentab -X -At -v VERBOSITY=sqlstate -c "$1"
 }
-ROLE_QUERIES=("SET ROLE opentab_system" "select set_config('role', 'opentab_system', false)")
-# True when both ways to switch refuse opentab_system with 42501.
+ROLE_QUERIES=()
+for r in opentab_system opentab_backup; do
+  ROLE_QUERIES+=("SET ROLE $r" "select set_config('role', '$r', false)")
+done
+# True when both ways to switch refuse both roles with 42501.
 refused() {
   local q out
   lpsql "select 1" >/dev/null 2>&1 || fail "qa_web cannot log in"
@@ -184,7 +193,8 @@ echo "create role qa_web login password '$QA_PW' in role opentab_app" | sqlin st
 refused || fail "a login in opentab_app only reaches opentab_system"
 echo "grant opentab_system to opentab_app" | sqlin stka
 reaches || fail "with opentab_app in opentab_system, SET ROLE and set_config should both work"
-dc stka run --rm --no-deps db-sync
+out=$(dc stka run --rm --no-deps db-sync 2>&1) || { echo "$out"; fail "db-sync failed"; }
+case $out in *"permission denied to set role"*) fail "db-sync warned about the backup role on the standard stack";; esac
 refused || fail "db-sync did not remove the membership"
 
 say "restore into a second project"
@@ -201,6 +211,52 @@ rights stkb >"$work/b.rights"
 diff "$work/a.rights" "$work/b.rights" || fail "rights differ"
 check_rights "$work/b.rights"
 app_reads stkb
+
+# backup_fails <project>: true when a backup job fails, as it must; its output stays in $work/job.out.
+backup_fails() { ! dc "$1" exec -T worker timeout 120 pnpm exec tsx scripts/backup-now.ts >"$work/job.out" 2>&1; }
+# objects_in <project>: how many database dumps the backup bucket holds. A failed request fails
+# the call, so an unreachable bucket cannot look like "nothing changed".
+objects_in() {
+  dc "$1" exec -T worker sh -ec 'list=$(curl -fsS --aws-sigv4 aws:amz:us-east-1:s3 --user "$BACKUP_S3_ACCESS_KEY:$BACKUP_S3_SECRET_KEY" \
+    -H "x-amz-content-sha256: UNSIGNED-PAYLOAD" "http://objects:5000/backups?list-type=2&prefix=db/")
+    printf "%s" "$list" | grep -o "<Key>" | wc -l | tr -d " "'
+}
+# role_leg <name> <SQL that breaks the backup role> [words the worker log must hold]
+role_leg() {
+  local n=$1 before after
+  say "backup role: $n"
+  before=$(objects_in stkb)
+  [ "$before" -gt 0 ] || fail "the bucket holds no dump before the test ($n)"
+  echo "$2" | sqlin stkb
+  backup_fails stkb || fail "a backup succeeded with the role broken ($n)"
+  after=$(objects_in stkb) || fail "could not list the bucket ($n)"
+  [ "$after" = "$before" ] || fail "a failed backup left an object ($n)"
+  if [ -n "${3:-}" ]; then
+    dc stkb logs --no-color --tail 200 worker | grep -q "$3" || fail "worker log does not hold '$3' ($n)"
+  fi
+  dc stkb run --rm --no-deps db-sync >/dev/null
+  backup_now stkb
+}
+role_leg "no read right on one table" "revoke select on contact from opentab_backup" "permission denied for table contact"
+role_leg "no BYPASSRLS" "alter role opentab_backup nobypassrls"
+
+say "backup through the documented worker login, with an app login that owns nothing"
+sqlin stkb <<SQL
+create role qa_app login password '$QA_PW' in role opentab_app;
+create role opentab_worker login password '$QA_PW' nosuperuser bypassrls in role opentab_system;
+SQL
+printf 'services:\n  worker:\n    environment:\n      DATABASE_URL: postgres://qa_app:%s@db:5432/opentab\n' "$QA_PW" >"$work/worker-login.yml"
+echo "SYSTEM_DATABASE_URL=postgres://opentab_worker:$QA_PW@db:5432/opentab" >>"$work/stkb.env"
+DC_EXTRA="$work/worker-login.yml" dc stkb up -d --wait worker
+backup_now stkb
+
+say "the backup role cannot read another database on the same server"
+dc stkb exec -T db sh -ec 'psql -X -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d postgres -c "create database other_db"'
+dc stkb exec -T db sh -ec 'psql -X -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d other_db -c "create table t (id int)"'
+if out=$(dc stkb exec -T db sh -ec 'psql -X -At -U "$POSTGRES_USER" -d other_db -c "set role opentab_backup; select 1 from t"' 2>&1); then
+  fail "the backup role read a table of another database"
+fi
+echo "$out" | grep -q "permission denied for table t" || fail "wrong error for the other database: $out"
 
 # owner_leg <name> <owner attributes> <words the db-sync warnings must name...>
 # A fresh server each time: roles are shared by a whole server, so no earlier run may have made them.
@@ -233,7 +289,39 @@ SQL
     sleep 2
   done
   [ "$ok" = 1 ] || { docker logs --tail 40 "stk-$n-web"; fail "web did not start on that database ($n)"; }
+  # The owner's own login as BACKUP_DATABASE_URL: it reads its own tables, so the backup works.
+  # The other tool's table is not the owner's, so it goes first.
+  docker exec "stk-$n-db" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d owned -c "drop table public.foreign_t"
+  docker run -d --name "stk-$n-worker" --network stka_default --env-file "$work/stka.env" \
+    -e NODE_ENV=production -e DATABASE_URL="$ownerurl" -e BACKUP_DATABASE_URL="$ownerurl" \
+    -e REDIS_URL=redis://redis:6379 -e GOTENBERG_URL=http://gotenberg:3000 "$IMG" \
+    node --conditions=react-server --import tsx ./worker.ts >/dev/null
+  sleep 5
+  docker run --rm --network stka_default --env-file "$work/stka.env" -e REDIS_URL=redis://redis:6379 "$IMG" \
+    timeout 120 pnpm exec tsx scripts/backup-now.ts | grep -q '^Backup completed: ' \
+    || { docker logs --tail 40 "stk-$n-worker"; fail "backup with the owner login failed ($n)"; }
+  # What an operator does with the warning: run the printed SQL as printed (only the password is
+  # replaced; statements that exist already fail and are skipped), set SYSTEM_DATABASE_URL, run
+  # db-sync again, and back up with no BACKUP_DATABASE_URL.
+  printf '%s\n' "$out" | grep -E '^(CREATE ROLE|GRANT ")' | sed "s/<password>/$QA_PW/g" \
+    | docker exec -i "stk-$n-db" psql -X -q -U postgres >/dev/null 2>&1 || true
+  docker rm -f "stk-$n-worker" >/dev/null
+  local sysurl="postgres://opentab_worker:$QA_PW@stk-$n-db:5432/owned"
+  out=$(docker run --rm --network stka_default -w /app/packages/db -e DATABASE_URL="$ownerurl" \
+    -e SYSTEM_DATABASE_URL="$sysurl" "$IMG" pnpm db:migrate 2>&1) \
+    || { echo "$out"; fail "db-sync failed after the printed SQL ($n)"; }
+  case $out in *"db:migrate warning"*) echo "$out"; fail "db-sync still warns after the printed SQL and SYSTEM_DATABASE_URL ($n)";; esac
+  docker run -d --name "stk-$n-worker" --network stka_default --env-file "$work/stka.env" \
+    -e NODE_ENV=production -e DATABASE_URL="$ownerurl" -e SYSTEM_DATABASE_URL="$sysurl" \
+    -e REDIS_URL=redis://redis:6379 -e GOTENBERG_URL=http://gotenberg:3000 "$IMG" \
+    node --conditions=react-server --import tsx ./worker.ts >/dev/null
+  sleep 5
+  docker run --rm --network stka_default --env-file "$work/stka.env" -e REDIS_URL=redis://redis:6379 "$IMG" \
+    timeout 120 pnpm exec tsx scripts/backup-now.ts | grep -q '^Backup completed: ' \
+    || { docker logs --tail 40 "stk-$n-worker"; fail "backup through the printed SQL and SYSTEM_DATABASE_URL failed ($n)"; }
+  # The next leg must not find this worker on the same Redis queue and let it take its job.
+  docker rm -f "stk-$n-db" "stk-$n-web" "stk-$n-worker" >/dev/null
 }
-owner_leg crole createrole opentab_system foreign_t
-owner_leg plain "" opentab_app opentab_system
+owner_leg crole createrole opentab_system foreign_t 'permission denied to set role'
+owner_leg plain "" opentab_app opentab_system 'permission denied to set role'
 say "all checks passed"
