@@ -34,7 +34,7 @@ import {
 import { EmptyEntityHint } from "@/components/forms/empty-entity-hint";
 import { RequiredFieldsHint } from "@/components/forms/required-fields-hint";
 import { addDaysIso } from "@/lib/iso-date";
-import { lineFieldErrors, salesLineSchema } from "@/lib/entities/document-line";
+import { lineFieldErrors } from "@/lib/entities/document-line";
 import { createInvoice } from "../actions";
 import { createContact } from "../../contacts/actions";
 
@@ -157,8 +157,7 @@ export function InvoiceForm({
       return;
     }
     setAttempts((n) => n + 1);
-    if (lineFieldErrors(items, salesLineSchema))
-      return setError(tLine("fixHighlighted"));
+    if (lineFieldErrors(items)) return setError(tLine("fixHighlighted"));
 
     const formData = new FormData();
     formData.set("contactId", contactId);
@@ -454,9 +453,7 @@ export function InvoiceForm({
           defaultTaxRate={defaultTaxRate}
           usesInclusiveTax={usesInclusiveTax}
           currencyCode={currencyCode}
-          fieldErrors={
-            attempts ? lineFieldErrors(items, salesLineSchema) : undefined
-          }
+          fieldErrors={attempts ? lineFieldErrors(items) : undefined}
           focusSignal={attempts}
         />
       </div>
