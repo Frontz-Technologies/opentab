@@ -29,6 +29,13 @@
       "when": 1798009617525,
       "tag": "20261223070657_ai_usage",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798044982272,
+      "tag": "20261223165622_audit_events",
+      "breakpoints": true
     }
   ]
 }

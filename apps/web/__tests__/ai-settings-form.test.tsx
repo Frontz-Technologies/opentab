@@ -29,7 +29,6 @@ function renderForm() {
   render(
     <NextIntlClientProvider locale="en" messages={en}>
       <AiSettingsForm
-        orgId="org-1"
         initialData={{
           enabled: true,
           chatModel: null,
@@ -67,7 +66,10 @@ describe("AiSettingsForm after saving", () => {
   beforeEach(() => updateAiSettings.mockReset());
 
   it("keeps what was typed after a refused save and shows the error as an error", async () => {
-    updateAiSettings.mockResolvedValue({ success: false, error: undefined });
+    updateAiSettings.mockResolvedValue({
+      ok: false,
+      error: { code: "internal", message: "x" },
+    });
     renderForm();
     typeAll();
     fireEvent.click(screen.getByRole("button", { name: "Save AI settings" }));
@@ -81,7 +83,10 @@ describe("AiSettingsForm after saving", () => {
 
     // The next save sends the same values again. The button is off until the
     // first save has ended, which can be after its message shows.
-    updateAiSettings.mockResolvedValue({ success: true });
+    updateAiSettings.mockResolvedValue({
+      ok: true,
+      data: { keyCleared: false },
+    });
     const save = await screen.findByRole<HTMLButtonElement>("button", {
       name: "Save AI settings",
     });
@@ -96,7 +101,10 @@ describe("AiSettingsForm after saving", () => {
   });
 
   it("clears only the key after a good save", async () => {
-    updateAiSettings.mockResolvedValue({ success: true });
+    updateAiSettings.mockResolvedValue({
+      ok: true,
+      data: { keyCleared: false },
+    });
     renderForm();
     typeAll();
     fireEvent.click(screen.getByRole("button", { name: "Save AI settings" }));

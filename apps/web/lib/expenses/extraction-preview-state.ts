@@ -54,7 +54,6 @@ export type Snapshot = Partial<{
 interface AcceptInput {
   state: CurrentFormState;
   defaultCurrency: string;
-  defaultTaxRate: string;
   /** The basis `builtItems` were priced with: the switch the filled form gets. */
   usesInclusiveTax: boolean;
   supplierMatch: { contactId: string } | null;

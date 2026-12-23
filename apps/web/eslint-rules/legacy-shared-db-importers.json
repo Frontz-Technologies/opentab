@@ -51,7 +51,6 @@
   "lib/accountant-package/share-email-quota.ts",
   "lib/accountant-package/share-manage.ts",
   "lib/accountant-package/temp-files.ts",
-  "lib/actions/ai-settings.ts",
   "lib/activities/record.ts",
   "lib/ai-threads/store.ts",
   "lib/ai/settings.ts",

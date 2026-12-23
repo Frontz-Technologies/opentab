@@ -37,6 +37,8 @@ import {
   type LineItem,
 } from "@/components/invoicing/line-items-builder";
 import { decidePriceBasis } from "@/lib/expenses/price-basis";
+import { receiptNoticeOf } from "@/lib/expenses/receipt-notice";
+import { ReceiptNoticeBox } from "@/components/expenses/receipt-notice";
 import { buildAutofilledLineItems } from "@/lib/expenses/autofill-line-items";
 import type { ExpenseSeed } from "@/lib/expenses/seed-from-source";
 import { GROUP_TYPE_MARKER } from "@/lib/expenses/group-type";
@@ -157,6 +159,27 @@ const formContent = (s: Parameters<typeof formIdentity>[0]) =>
     })) as LineItem[],
   });
 
+/**
+ * Whether a form is still the one the user chose to save as a new expense: the
+ * same, or the same with lines whose rate was blank then and is filled now.
+ * Only with prices that include VAT, where a rate does not change the total;
+ * before VAT the total is known only with the rate, so it is checked again.
+ */
+const isChosenForm = (
+  chosen: Parameters<typeof formIdentity>[0],
+  now: Parameters<typeof formIdentity>[0],
+) => {
+  const blanked =
+    chosen.usesInclusiveTax && now.items.length === chosen.items.length
+      ? now.items.map((item, i) =>
+          chosen.items[i].taxRate.trim() === ""
+            ? { ...item, taxRate: "" }
+            : item,
+        )
+      : now.items;
+  return formContent(chosen) === formContent({ ...now, items: blanked });
+};
+
 interface ExpenseFormProps {
   contacts: Contact[];
   groups: ExpenseGroup[];
@@ -232,8 +255,11 @@ export function ExpenseForm({
   // Why "Add my file to it" was refused, shown in the panel.
   const [addError, setAddError] = useState<string | null>(null);
   // The form for which the user said "use it as a new expense": a Save of it
-  // is not checked again. Any edit of the identity fields changes the form.
-  const [separateFor, setSeparateFor] = useState<string | null>(null);
+  // is not checked again. Any edit of the form drops it, except filling a rate that was blank then
+  // (see isChosenForm).
+  const [separateFor, setSeparateFor] = useState<
+    Parameters<typeof formIdentity>[0] | null
+  >(null);
   const [uploadedFile, setUploadedFile] = useState<UploadedFileInfo | null>(
     null,
   );
@@ -253,6 +279,21 @@ export function ExpenseForm({
   // Values that came from the attached receipt and that the user has not
   // changed since. Outlives Apply, so removing the file can undo them.
   const [receiptOrigin, setReceiptOrigin] = useState(emptyReceiptOrigin);
+  // The amounts the read document printed, while lines of that read are in the
+  // form: what the notice compares the form with.
+  const [receiptPrinted, setReceiptPrinted] = useState<{
+    totalAmount: string | null;
+    vatAmount: string | null;
+    currency: string | null;
+    /** This read put lines in the form. */
+    linesRead: boolean;
+    /** The lines of this read whose rate the document did not show. */
+    unratedIds: Set<string>;
+    /** The user closed the "not taken over" text. */
+    refusedDismissed: boolean;
+  } | null>(null);
+  // Set by a refused Save: the rows without a rate say so.
+  const [showRateErrors, setShowRateErrors] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [clearDialogOpen, setClearDialogOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -380,6 +421,22 @@ export function ExpenseForm({
   });
   const match = found?.form === identity ? found.view : null;
 
+  // Hidden once the user changes the currency: the printed amounts are in
+  // the document's own.
+  const notice =
+    receiptPrinted &&
+    (!receiptPrinted.currency ||
+      receiptPrinted.currency.toUpperCase() === currencyCode.toUpperCase())
+      ? receiptNoticeOf({
+          items,
+          usesInclusiveTax,
+          totalAmount: receiptPrinted.totalAmount,
+          vatAmount: receiptPrinted.vatAmount,
+          linesRead: receiptPrinted.linesRead,
+          refusedDismissed: receiptPrinted.refusedDismissed,
+        })
+      : null;
+
   const [rateInfo, setRateInfo] = useState<{
     rate: number;
     effectiveDate: string;
@@ -435,7 +492,6 @@ export function ExpenseForm({
           lineItems: data.lineItems,
           totalAmount: data.totalAmount,
           description: data.description,
-          defaultTaxRate,
           usesInclusiveTax: inclusive,
         })
       : [];
@@ -454,7 +510,6 @@ export function ExpenseForm({
         usesInclusiveTax: cur.usesInclusiveTax,
       },
       defaultCurrency,
-      defaultTaxRate,
       usesInclusiveTax: inclusive,
       supplierMatch: result.supplierMatch ?? null,
       data,
@@ -481,7 +536,27 @@ export function ExpenseForm({
     setPreviewLineItems(accepted.previewLineItems);
     setPreExtractionSnapshot(accepted.snapshot);
     setReceiptOrigin((prev) => recordReceiptOrigin(prev, accepted));
-    return formIdentity(accepted.nextState);
+    // Every fill records what the document printed. A second fill of the same
+    // read adds no lines: it keeps what the first one found.
+    const data = result.extractedData;
+    if (data) {
+      const { totalAmount, vatAmount, currency } = data;
+      const added = accepted.nextState.items.filter((i) =>
+        accepted.previewLineItems.has(i.id),
+      );
+      setReceiptPrinted((prev) => ({
+        totalAmount,
+        vatAmount,
+        currency,
+        linesRead: added.length > 0 || !!prev?.linesRead,
+        unratedIds: new Set([
+          ...(prev?.unratedIds ?? []),
+          ...added.filter((i) => i.taxRate === "").map((i) => i.id),
+        ]),
+        refusedDismissed: !!prev?.refusedDismissed,
+      }));
+    }
+    return accepted.nextState;
   }
 
   /** Fills the form from the receipt and asks, unless the user chose "always". */
@@ -589,6 +664,7 @@ export function ExpenseForm({
     setPreviewFields(new Set());
     setPreviewLineItems(new Set());
     setPreExtractionSnapshot({});
+    setReceiptPrinted(null);
     setShowAutofillPrompt(false);
   }
 
@@ -738,6 +814,7 @@ export function ExpenseForm({
       setPreviewLineItems(new Set());
       setPreExtractionSnapshot({});
       setReceiptOrigin(emptyReceiptOrigin());
+      setReceiptPrinted(null);
       await cleanupTempAttachment(uploadedFile.filePath);
       setUploadMatch(null);
       setUploadedFile(null);
@@ -817,6 +894,8 @@ export function ExpenseForm({
     setPreviewLineItems(new Set());
     setPreExtractionSnapshot({});
     setReceiptOrigin(emptyReceiptOrigin());
+    setReceiptPrinted(null);
+    setShowRateErrors(false);
     setError(null);
     setUploadMatch(null);
     setAddError(null);
@@ -838,6 +917,12 @@ export function ExpenseForm({
     }
     if (items.length === 0) {
       setError(t("itemRequired"));
+      return;
+    }
+    const unrated = items.some((i) => i.taxRate.trim() === "");
+    setShowRateErrors(unrated);
+    if (unrated) {
+      setError(t("rateRequired"));
       return;
     }
 
@@ -866,7 +951,21 @@ export function ExpenseForm({
     }
     lostSend.current = null;
     formData.set("attemptId", sendId);
-    if (separate || separateFor === identity) formData.set("separate", "1");
+    if (
+      separate ||
+      (separateFor &&
+        isChosenForm(separateFor, {
+          contactId,
+          supplierName,
+          supplierVat,
+          supplierInvoiceNumber,
+          expenseDate,
+          currencyCode,
+          usesInclusiveTax,
+          items,
+        }))
+    )
+      formData.set("separate", "1");
 
     startTransition(async () => {
       try {
@@ -1375,6 +1474,17 @@ export function ExpenseForm({
             {t("inclusiveTax")}
           </label>
         </div>
+        {notice && (
+          <ReceiptNoticeBox
+            notice={notice}
+            currencyCode={currencyCode}
+            onDismissRefused={() =>
+              setReceiptPrinted((prev) =>
+                prev ? { ...prev, refusedDismissed: true } : prev,
+              )
+            }
+          />
+        )}
         <LineItemsBuilder
           items={items}
           onChange={setItems}
@@ -1385,6 +1495,23 @@ export function ExpenseForm({
           previewIds={previewLineItems}
           onItemEdit={handleExitItemPreview}
           showDescription={false}
+          rowErrors={
+            showRateErrors
+              ? items.map((i) =>
+                  i.taxRate.trim() === ""
+                    ? { taxRate: t("rateRequired") }
+                    : undefined,
+                )
+              : undefined
+          }
+          emptyRateHint={{
+            message: (id) =>
+              receiptPrinted?.unratedIds.has(id)
+                ? t("rateMissing")
+                : t("rateEmpty"),
+            useLabel: t("rateUseDefault", { rate: defaultTaxRate }),
+            noVatLabel: t("rateNone"),
+          }}
         />
       </div>
 

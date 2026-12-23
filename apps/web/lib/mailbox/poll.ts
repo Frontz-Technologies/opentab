@@ -1,5 +1,6 @@
 import "server-only";
 import type { Readable } from "node:stream";
+import type { Db } from "@opentab/db";
 import type { ImapFlow } from "imapflow";
 import { createLogger } from "@/lib/logging";
 import type { MailboxAccount } from "@opentab/db/schema";
@@ -517,17 +518,25 @@ async function recordOutcome(
  * Already-imported mail is skipped, so given-up messages get another try; a
  * run in progress notices and stops. Returns false when there is no mailbox.
  */
-export async function resetMailboxCursor(orgId: string): Promise<boolean> {
-  const row = await getAccountRow(orgId);
+export async function resetMailboxCursor(
+  orgId: string,
+  db?: Db,
+): Promise<boolean> {
+  const row = await getAccountRow(orgId, db);
   if (!row) return false;
   // The mails given up are read again, so they leave the list.
-  const { givenUp: gone, ...kept } = ((await readSyncState(orgId, row.id))
+  const { givenUp: gone, ...kept } = ((await readSyncState(orgId, row.id, db))
     ?.lastCountsJson ?? {}) as Partial<RunCounts>;
   // Files skipped earlier come up again when the folder is read again.
   const counts = { ...kept, recentSkipped: [] };
-  await writeSyncState(orgId, row.id, {
-    cursorJson: null,
-    ...(gone || kept.recentSkipped?.length ? { lastCountsJson: counts } : {}),
-  });
+  await writeSyncState(
+    orgId,
+    row.id,
+    {
+      cursorJson: null,
+      ...(gone || kept.recentSkipped?.length ? { lastCountsJson: counts } : {}),
+    },
+    db,
+  );
   return true;
 }

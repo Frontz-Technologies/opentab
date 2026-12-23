@@ -1,3 +1,6 @@
+import { capabilityReason } from "@/components/forms/capability-error";
+import type { CapabilityErrorDto } from "@/lib/capabilities";
+
 /**
  * Maps mailbox module error codes to settings.mailbox.errors keys; the module
  * never returns server text, and the map also words saved last_error.
@@ -43,4 +46,16 @@ const MICROSOFT_HOSTS = [
 export function isMicrosoftHost(host: string): boolean {
   const h = host.trim().toLowerCase();
   return MICROSOFT_HOSTS.some((m) => h === m || h.endsWith(`.${m}`));
+}
+
+/** The code a failed capability result stands for, for `mailboxErrorKey`. */
+export function mailboxCodeOf(error: CapabilityErrorDto): MailboxActionCode {
+  if (error.code === "forbidden") return "forbidden";
+  if (error.code === "invalid_input" && !capabilityReason(error)) {
+    return "invalid_input";
+  }
+  const reason = capabilityReason(error);
+  return reason && KNOWN.has(reason)
+    ? (reason as MailboxActionCode)
+    : "unknown";
 }
