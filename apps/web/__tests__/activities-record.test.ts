@@ -103,7 +103,7 @@ describe("recordActivity — best-effort writer", () => {
       entityType: "invoice",
       entityId: "inv-1",
       type: "invoice.created",
-      errorMessage: "connection terminated",
+      err: expect.objectContaining({ message: "connection terminated" }),
     });
   });
 
