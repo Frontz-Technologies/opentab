@@ -62,7 +62,7 @@ export async function runCommand(
  * `inOrg` bound to the caller's organisation for its own database work. A hook
  * may fail the result with a CapabilityError; any other failure is logged only.
  */
-export async function runHooks(
+async function runHooks(
   registry: Registry,
   def: Capability,
   ctx: ExecutionContext,
@@ -115,7 +115,7 @@ export async function runPrepare(
 }
 
 /** After the commit: a failing `revalidate` is logged and never fails the call. */
-export function refreshScreens(def: Capability, pending: Pending) {
+function refreshScreens(def: Capability, pending: Pending) {
   try {
     const { input, output } = pending.committed ?? {};
     for (const path of def.revalidate?.(input, output) ?? []) {
