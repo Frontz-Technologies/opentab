@@ -16,14 +16,20 @@ import {
   submitInvoiceThroughPlugins,
   cancelInvoiceOnPlugins,
 } from "@/lib/country/submit-invoice";
-import { DIRECT_SUBMISSION_DISABLED_CODE } from "@/lib/config";
+import {
+  DIRECT_SUBMISSION_DISABLED_CODE,
+  INVOICE_SAVE_FAILED_CODE,
+} from "@/lib/config";
 import { eq, and } from "drizzle-orm";
 import { db } from "@/lib/db";
+import { calculateInvoiceTotals } from "@/lib/invoicing/calculations";
 import {
-  calculateLineTotal,
-  calculateInvoiceTotals,
-} from "@/lib/invoicing/calculations";
-import { createDraftInvoice } from "@/lib/invoicing/draft-invoices";
+  draftExchangeRate,
+  parseDraftInvoice,
+  saveDraftInvoice,
+} from "@/lib/invoicing/draft-invoices";
+import { insertInvoiceLines } from "@/lib/invoicing/invoice-lines";
+import { inOrg } from "@/lib/tenancy";
 import {
   EXTERNAL_INVOICE_CODE,
   isExternalInvoice,
@@ -38,7 +44,7 @@ import {
   type SupportedCurrencyCode,
 } from "@/lib/currency";
 import { createLogger } from "@/lib/logging";
-import { recordActivity } from "@/lib/activities/record";
+import { recordActivity, recordActivityInTx } from "@/lib/activities/record";
 import {
   assertContactInOrg,
   assertProductsInOrg,
@@ -47,11 +53,21 @@ import {
 
 const log = createLogger("invoices");
 
-export async function createInvoice(formData: FormData) {
-  const principal = await authorize("books.write");
-  if (!principal) return { success: false as const, error: FORBIDDEN };
+/** Logs the failed save and returns the code the UI shows as a message. */
+function saveFailed(err: unknown, ids: { orgId: string; invoiceId?: string }) {
+  log.error("invoice save failed", {
+    ...ids,
+    errorName: err instanceof Error ? err.name : "Unknown",
+    errorMessage: err instanceof Error ? err.message : String(err),
+  });
+  return INVOICE_SAVE_FAILED_CODE;
+}
 
-  const orgId = principal.orgId;
+export async function createInvoice(formData: FormData) {
+  const session = await authorizeSession("books.write");
+  if (!session) return { success: false as const, error: FORBIDDEN };
+
+  const orgId = session.org.id;
   log.info("invoice creation started", { orgId });
 
   let rawItems: unknown;
@@ -83,21 +99,64 @@ export async function createInvoice(formData: FormData) {
     return { success: false, error: parsed.error.flatten().fieldErrors };
   }
 
-  const { invoice } = await createDraftInvoice(principal.orgId, parsed.data);
-
+  // The invoice, its lines, the number and the activity entries are one
+  // transaction: a failure keeps none of them, and the number stays free.
   const publish = formData.get("publish") === "true";
-  // Publishing assigns the number in the same transaction as the status flip,
-  // so a failure cannot leave PUBLISHED with invoice_number = null.
-  let assignedNumber: string | null = null;
-  if (publish) {
-    assignedNumber = await db.transaction(async (tx) => {
+  const draft = parseDraftInvoice(parsed.data);
+  const exchangeRate = await draftExchangeRate(
+    draft.currencyCode,
+    session.org.defaultCurrency,
+    draft.issueDate,
+  );
+  let result;
+  try {
+    result = await inOrg({ orgId, userId: session.user.id }, async (tx) => {
+      const { invoice } = await saveDraftInvoice(
+        tx,
+        orgId,
+        draft,
+        exchangeRate,
+      );
+      const actor = {
+        orgId,
+        entityType: ENTITY_TYPE.INVOICE,
+        entityId: invoice.id,
+        userId: session.user.id,
+      };
+      await recordActivityInTx(tx, {
+        ...actor,
+        type: ACTIVITY_TYPE.INVOICE_CREATED,
+        payload: {
+          status: publish ? INVOICE_STATUS.PUBLISHED : INVOICE_STATUS.DRAFT,
+          total: invoice.total,
+          currency: invoice.currencyCode,
+        },
+      });
+      if (!publish) return { invoice, assignedNumber: null };
       await tx
         .update(invoices)
         .set({ status: INVOICE_STATUS.PUBLISHED, updatedAt: new Date() })
         .where(and(eq(invoices.id, invoice.id), eq(invoices.orgId, orgId)));
-      return assignDocumentNumber("invoice", invoice.id, orgId, tx);
+      const number = await assignDocumentNumber(
+        "invoice",
+        invoice.id,
+        orgId,
+        tx,
+      );
+      await recordActivityInTx(tx, {
+        ...actor,
+        type: ACTIVITY_TYPE.INVOICE_PUBLISHED,
+        payload: { from: INVOICE_STATUS.DRAFT, to: INVOICE_STATUS.PUBLISHED },
+      });
+      return { invoice, assignedNumber: number };
     });
+  } catch (err) {
+    return {
+      success: false,
+      error: { _: [saveFailed(err, { orgId })] },
+    };
   }
+  const { invoice, assignedNumber } = result;
 
   log.info("invoice created", {
     orgId,
@@ -105,29 +164,6 @@ export async function createInvoice(formData: FormData) {
     published: publish,
     itemCount: parsed.data.items.length,
   });
-
-  await recordActivity({
-    orgId,
-    entityType: ENTITY_TYPE.INVOICE,
-    entityId: invoice.id,
-    userId: principal.userId,
-    type: ACTIVITY_TYPE.INVOICE_CREATED,
-    payload: {
-      status: publish ? INVOICE_STATUS.PUBLISHED : INVOICE_STATUS.DRAFT,
-      total: invoice.total,
-      currency: invoice.currencyCode,
-    },
-  });
-  if (publish) {
-    await recordActivity({
-      orgId,
-      entityType: ENTITY_TYPE.INVOICE,
-      entityId: invoice.id,
-      userId: principal.userId,
-      type: ACTIVITY_TYPE.INVOICE_PUBLISHED,
-      payload: { from: INVOICE_STATUS.DRAFT, to: INVOICE_STATUS.PUBLISHED },
-    });
-  }
 
   revalidatePath("/invoices");
   return {
@@ -201,24 +237,6 @@ export async function updateInvoice(id: string, formData: FormData) {
   const data = parsed.data;
   const usesInclusiveTax = data.usesInclusiveTax;
 
-  // Zod accepts any UUID; verify contactId and productIds against orgId first,
-  // or a cross-org productId silently links to another org's product.
-  try {
-    await assertContactInOrg(db, data.contactId, orgId);
-    const productIds = data.items
-      .map((i) => i.productId)
-      .filter((id): id is string => !!id);
-    await assertProductsInOrg(db, productIds, orgId);
-  } catch (err) {
-    if (err instanceof Error && err.message === CROSS_ORG_ACCESS_ERROR) {
-      return {
-        success: false,
-        error: { _: ["Referenced contact or product not found"] },
-      };
-    }
-    throw err;
-  }
-
   const totals = calculateInvoiceTotals(
     data.items.map((i) => ({
       quantity: i.quantity,
@@ -230,87 +248,119 @@ export async function updateInvoice(id: string, formData: FormData) {
 
   // Refresh the FX snapshot only when currency or issue date changed; other
   // edits keep the original rate so historical reports stay deterministic.
-  let nextExchangeRate = existing.exchangeRate;
-  const currencyChanged = data.currencyCode !== existing.currencyCode;
-  const dateChanged = data.issueDate !== existing.issueDate;
-  if (
-    (currencyChanged || dateChanged) &&
-    isSupportedCurrency(data.currencyCode) &&
-    isSupportedCurrency(session.org.defaultCurrency)
-  ) {
-    const fx = await getFxRateWithFallback(
-      new Date(`${data.issueDate}T00:00:00Z`),
-      data.currencyCode as SupportedCurrencyCode,
-      session.org.defaultCurrency as SupportedCurrencyCode,
-    );
-    nextExchangeRate = fx.rate.toFixed(6);
+  // The lookup calls the rate provider, so it runs before the scope opens.
+  const changedFrom = (row: { currencyCode: string; issueDate: string }) =>
+    data.currencyCode !== row.currencyCode || data.issueDate !== row.issueDate;
+  const nextExchangeRate = changedFrom(existing)
+    ? await draftExchangeRate(
+        data.currencyCode,
+        session.org.defaultCurrency,
+        data.issueDate,
+        existing.exchangeRate,
+      )
+    : null;
+
+  // One transaction: the header, the lines and the activity entry are kept
+  // together or not at all. The row lock also makes two edits at the same
+  // moment run one after the other, so the result is never a mix of both.
+  let outcome;
+  try {
+    outcome = await inOrg({ orgId, userId: session.user.id }, async (tx) => {
+      const [locked] = await tx
+        .select()
+        .from(invoices)
+        .where(and(eq(invoices.id, id), eq(invoices.orgId, orgId)))
+        .for("update");
+      if (locked?.status !== INVOICE_STATUS.DRAFT) return "not_draft" as const;
+
+      // Zod accepts any UUID; verify contactId and productIds against orgId
+      // first, or a cross-org productId silently links to another org's
+      // product.
+      try {
+        await assertContactInOrg(tx, data.contactId, orgId);
+        const productIds = data.items
+          .map((i) => i.productId)
+          .filter((id): id is string => !!id);
+        await assertProductsInOrg(tx, productIds, orgId);
+      } catch (err) {
+        if (err instanceof Error && err.message === CROSS_ORG_ACCESS_ERROR) {
+          return "cross_org" as const;
+        }
+        throw err;
+      }
+
+      // Another edit changed the currency or date since the rate was looked
+      // up: save nothing, the user retries on the new state.
+      const exchangeRate = changedFrom(locked)
+        ? nextExchangeRate
+        : locked.exchangeRate;
+      if (exchangeRate === null) {
+        throw new Error("invoice changed during the edit");
+      }
+
+      await tx
+        .update(invoices)
+        .set({
+          contactId: data.contactId,
+          issueDate: data.issueDate,
+          dueDate: data.dueDate || null,
+          currencyCode: data.currencyCode,
+          exchangeRate,
+          usesInclusiveTax,
+          subtotal: totals.subtotal,
+          taxAmount: totals.taxAmount,
+          total: totals.total,
+          balance: totals.total,
+          contactName: data.contactName,
+          contactEmail: data.contactEmail || null,
+          contactVatNumber: data.contactVatNumber || null,
+          contactAddress: data.contactAddress || null,
+          notes: data.notes || null,
+          terms: data.terms || null,
+          internalNotes: data.internalNotes || null,
+          updatedAt: new Date(),
+        })
+        .where(and(eq(invoices.id, id), eq(invoices.orgId, orgId)));
+
+      // invoice_item has no orgId column; scope flows through the parent,
+      // locked and verified above.
+      await tx.delete(invoiceItems).where(eq(invoiceItems.invoiceId, id));
+      await insertInvoiceLines(tx, id, data.items, usesInclusiveTax);
+
+      await recordActivityInTx(tx, {
+        orgId,
+        entityType: ENTITY_TYPE.INVOICE,
+        entityId: id,
+        userId: session.user.id,
+        type: ACTIVITY_TYPE.INVOICE_UPDATED,
+        payload: { itemCount: data.items.length, total: totals.total },
+      });
+      return "saved" as const;
+    });
+  } catch (err) {
+    return {
+      success: false,
+      error: { _: [saveFailed(err, { orgId, invoiceId: id })] },
+    };
   }
 
-  await db
-    .update(invoices)
-    .set({
-      contactId: data.contactId,
-      issueDate: data.issueDate,
-      dueDate: data.dueDate || null,
-      currencyCode: data.currencyCode,
-      exchangeRate: nextExchangeRate,
-      usesInclusiveTax,
-      subtotal: totals.subtotal,
-      taxAmount: totals.taxAmount,
-      total: totals.total,
-      balance: totals.total,
-      contactName: data.contactName,
-      contactEmail: data.contactEmail || null,
-      contactVatNumber: data.contactVatNumber || null,
-      contactAddress: data.contactAddress || null,
-      notes: data.notes || null,
-      terms: data.terms || null,
-      internalNotes: data.internalNotes || null,
-      updatedAt: new Date(),
-    })
-    .where(and(eq(invoices.id, id), eq(invoices.orgId, session.org.id)));
-
-  // invoice_item has no orgId column; scope flows through the parent, verified
-  // by the org check above.
-  await db.delete(invoiceItems).where(eq(invoiceItems.invoiceId, id));
-
-  for (const item of data.items) {
-    const lineTotals = calculateLineTotal({
-      quantity: item.quantity,
-      unitPrice: item.unitPrice,
-      taxRate: item.taxRate,
-      usesInclusiveTax,
-    });
-
-    await db.insert(invoiceItems).values({
-      invoiceId: id,
-      productId: item.productId || null,
-      sortOrder: item.sortOrder,
-      name: item.name,
-      description: item.description || null,
-      quantity: item.quantity,
-      unitPrice: item.unitPrice,
-      unit: item.unit || null,
-      taxCategory: item.taxCategory,
-      taxRate: item.taxRate,
-      taxAmount: lineTotals.taxAmount,
-      lineTotal: lineTotals.lineTotal,
-    });
+  if (outcome === "not_draft") {
+    return {
+      success: false,
+      error: { _: ["Only draft invoices can be edited"] },
+    };
+  }
+  if (outcome === "cross_org") {
+    return {
+      success: false,
+      error: { _: ["Referenced contact or product not found"] },
+    };
   }
 
   log.info("invoice updated", {
     orgId,
     invoiceId: id,
     itemCount: data.items.length,
-  });
-
-  await recordActivity({
-    orgId,
-    entityType: ENTITY_TYPE.INVOICE,
-    entityId: id,
-    userId: session.user.id,
-    type: ACTIVITY_TYPE.INVOICE_UPDATED,
-    payload: { itemCount: data.items.length, total: totals.total },
   });
 
   revalidatePath("/invoices");
@@ -421,50 +471,60 @@ export async function publishInvoice(id: string) {
 
   const orgId = principal.orgId;
 
-  const [invoice] = await db
-    .select()
-    .from(invoices)
-    .where(and(eq(invoices.id, id), eq(invoices.orgId, principal.orgId)));
+  // One transaction keeps the status flip, the number and the activity entry
+  // together: a failure leaves the draft as it was and the number free.
+  let outcome;
+  try {
+    outcome = await inOrg({ orgId, userId: principal.userId }, async (tx) => {
+      const [invoice] = await tx
+        .select()
+        .from(invoices)
+        .where(and(eq(invoices.id, id), eq(invoices.orgId, orgId)))
+        .for("update");
+      if (!invoice) return { kind: "missing" as const };
+      if (isExternalInvoice(invoice)) return { kind: "external" as const };
+      if (invoice.status !== INVOICE_STATUS.DRAFT) {
+        return { kind: "not_draft" as const, status: invoice.status };
+      }
+      await tx
+        .update(invoices)
+        .set({ status: INVOICE_STATUS.PUBLISHED, updatedAt: new Date() })
+        .where(and(eq(invoices.id, id), eq(invoices.orgId, orgId)));
+      await assignDocumentNumber("invoice", id, orgId, tx);
+      await recordActivityInTx(tx, {
+        orgId,
+        entityType: ENTITY_TYPE.INVOICE,
+        entityId: id,
+        userId: principal.userId,
+        type: ACTIVITY_TYPE.INVOICE_PUBLISHED,
+        payload: { from: INVOICE_STATUS.DRAFT, to: INVOICE_STATUS.PUBLISHED },
+      });
+      return { kind: "published" as const };
+    });
+  } catch (err) {
+    return {
+      success: false,
+      error: saveFailed(err, { orgId, invoiceId: id }),
+    };
+  }
 
-  if (!invoice) {
+  if (outcome.kind === "missing") {
     log.warn("invoice not found for publish", { orgId, invoiceId: id });
     return { success: false, error: "Invoice not found" };
   }
-  if (isExternalInvoice(invoice)) {
+  if (outcome.kind === "external") {
     return { success: false, error: EXTERNAL_INVOICE_CODE };
   }
-  if (invoice.status !== INVOICE_STATUS.DRAFT) {
+  if (outcome.kind === "not_draft") {
     log.warn("attempted publish on non-draft invoice", {
       orgId,
       invoiceId: id,
-      status: invoice.status,
+      status: outcome.status,
     });
     return { success: false, error: "Only draft invoices can be published" };
   }
 
-  // One transaction keeps the PUBLISHED flip and number assignment atomic, so a
-  // failure cannot leave invoice_number = null.
-  await db.transaction(async (tx) => {
-    await tx
-      .update(invoices)
-      .set({
-        status: INVOICE_STATUS.PUBLISHED,
-        updatedAt: new Date(),
-      })
-      .where(and(eq(invoices.id, id), eq(invoices.orgId, orgId)));
-    await assignDocumentNumber("invoice", id, orgId, tx);
-  });
-
   log.info("invoice published", { orgId, invoiceId: id });
-
-  await recordActivity({
-    orgId,
-    entityType: ENTITY_TYPE.INVOICE,
-    entityId: id,
-    userId: principal.userId,
-    type: ACTIVITY_TYPE.INVOICE_PUBLISHED,
-    payload: { from: INVOICE_STATUS.DRAFT, to: INVOICE_STATUS.PUBLISHED },
-  });
 
   revalidatePath("/invoices");
   revalidatePath(`/invoices/${id}`);

@@ -5,6 +5,7 @@ export {
 export {
   EXTERNAL_INVOICE_CODE,
   EXTERNAL_CREDIT_NOTE_CODE,
+  INVOICE_SAVE_FAILED_CODE,
 } from "./external-invoice-code";
 export { CREDIT_CHECK_CODE, isCreditCheckCode } from "./credit-check-codes";
 export type { CreditCheckCode } from "./credit-check-codes";

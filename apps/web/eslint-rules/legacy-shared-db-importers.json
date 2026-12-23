@@ -126,7 +126,6 @@
   "lib/import/resolve-expense-rows.ts",
   "lib/import/resolve-rates.ts",
   "lib/invoicing/delete-credit-note.ts",
-  "lib/invoicing/draft-invoices.ts",
   "lib/invoicing/is-external-parent.ts",
   "lib/invoicing/pdf-footer-blocks.ts",
   "lib/invoicing/render-credit-note-pdf.ts",

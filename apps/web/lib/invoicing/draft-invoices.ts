@@ -1,17 +1,11 @@
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
-import {
-  contacts,
-  invoices,
-  invoiceItems,
-  organisations,
-} from "@opentab/db/schema";
-import { db } from "@/lib/db";
+import { contacts, invoices, organisations } from "@opentab/db/schema";
+import type { Db } from "@opentab/db";
+import { inOrg } from "@/lib/tenancy";
 import { addDaysIso } from "@/lib/iso-date";
-import {
-  calculateInvoiceTotals,
-  calculateLineTotal,
-} from "@/lib/invoicing/calculations";
+import { calculateInvoiceTotals } from "@/lib/invoicing/calculations";
+import { insertInvoiceLines } from "@/lib/invoicing/invoice-lines";
 import { getFxRateWithFallback } from "@/lib/fx";
 import {
   isSupportedCurrency,
@@ -72,11 +66,76 @@ function formatContactAddress(contact: {
     .join(", ");
 }
 
+export function parseDraftInvoice(input: unknown): CreateDraftInvoiceInput {
+  return createDraftInvoiceInputSchema.parse(input);
+}
+
+/**
+ * Snapshots the FX rate at save time so historical reports stay stable if ECB
+ * revises a published rate. Returns `unsupportedRate` for a currency without
+ * a provider rate. Calls out to the rate provider: never inside a
+ * tenant scope.
+ */
+export async function draftExchangeRate(
+  currencyCode: string,
+  orgDefaultCurrency: string,
+  issueDate: string,
+  unsupportedRate = "1.000000",
+): Promise<string> {
+  if (
+    !isSupportedCurrency(currencyCode) ||
+    !isSupportedCurrency(orgDefaultCurrency)
+  ) {
+    return unsupportedRate;
+  }
+  const fx = await getFxRateWithFallback(
+    new Date(`${issueDate}T00:00:00Z`),
+    currencyCode as SupportedCurrencyCode,
+    orgDefaultCurrency as SupportedCurrencyCode,
+  );
+  return fx.rate.toFixed(6);
+}
+
+/**
+ * Assistant entry point: looks up the rate first, then saves the invoice and
+ * its lines in one scope.
+ */
 export async function createDraftInvoice(
   orgId: string,
   input: CreateDraftInvoiceInput,
 ) {
-  const data = createDraftInvoiceInputSchema.parse(input);
+  const data = parseDraftInvoice(input);
+  const [org] = await inOrg(
+    { orgId },
+    (db) =>
+      db
+        .select({ defaultCurrency: organisations.defaultCurrency })
+        .from(organisations)
+        .where(eq(organisations.id, orgId))
+        .limit(1),
+    { readOnly: true },
+  );
+  const exchangeRate = await draftExchangeRate(
+    data.currencyCode,
+    org?.defaultCurrency ?? "EUR",
+    data.issueDate,
+  );
+  return inOrg({ orgId }, (db) =>
+    saveDraftInvoice(db, orgId, data, exchangeRate),
+  );
+}
+
+/**
+ * Writes the draft invoice and its lines on the caller's transaction; a failure
+ * leaves neither. Drafts do not reserve an invoice number: it is assigned on
+ * the first publish or send.
+ */
+export async function saveDraftInvoice(
+  db: Db,
+  orgId: string,
+  data: CreateDraftInvoiceInput,
+  exchangeRate: string,
+) {
   const [contact] = await db
     .select()
     .from(contacts)
@@ -109,33 +168,6 @@ export async function createDraftInvoice(
     data.usesInclusiveTax,
   );
 
-  const resolvedCurrency =
-    data.currencyCode || contact.defaultCurrency || "EUR";
-
-  // Snapshot the FX rate at save time so historical reports stay stable if ECB
-  // revises a published rate.
-  const [org] = await db
-    .select({ defaultCurrency: organisations.defaultCurrency })
-    .from(organisations)
-    .where(eq(organisations.id, orgId))
-    .limit(1);
-  const orgDefaultCurrency = org?.defaultCurrency ?? "EUR";
-
-  let exchangeRate = "1.000000";
-  if (
-    isSupportedCurrency(resolvedCurrency) &&
-    isSupportedCurrency(orgDefaultCurrency)
-  ) {
-    const fx = await getFxRateWithFallback(
-      new Date(`${data.issueDate}T00:00:00Z`),
-      resolvedCurrency as SupportedCurrencyCode,
-      orgDefaultCurrency as SupportedCurrencyCode,
-    );
-    exchangeRate = fx.rate.toFixed(6);
-  }
-
-  // Drafts do not reserve an invoice number. The number is assigned
-  // on the first publish/send via assignDocumentNumber.
   const [invoice] = await db
     .insert(invoices)
     .values({
@@ -144,7 +176,7 @@ export async function createDraftInvoice(
       invoiceNumber: null,
       issueDate: data.issueDate,
       dueDate: dueDate || null,
-      currencyCode: resolvedCurrency,
+      currencyCode: data.currencyCode,
       exchangeRate,
       usesInclusiveTax: data.usesInclusiveTax,
       subtotal: totals.subtotal,
@@ -161,29 +193,7 @@ export async function createDraftInvoice(
     })
     .returning();
 
-  for (const item of data.items) {
-    const lineTotals = calculateLineTotal({
-      quantity: item.quantity,
-      unitPrice: item.unitPrice,
-      taxRate: item.taxRate,
-      usesInclusiveTax: data.usesInclusiveTax,
-    });
-
-    await db.insert(invoiceItems).values({
-      invoiceId: invoice.id,
-      productId: item.productId || null,
-      sortOrder: item.sortOrder,
-      name: item.name,
-      description: item.description || null,
-      quantity: item.quantity,
-      unitPrice: item.unitPrice,
-      unit: item.unit || null,
-      taxCategory: item.taxCategory,
-      taxRate: item.taxRate,
-      taxAmount: lineTotals.taxAmount,
-      lineTotal: lineTotals.lineTotal,
-    });
-  }
+  await insertInvoiceLines(db, invoice.id, data.items, data.usesInclusiveTax);
 
   return { invoice };
 }

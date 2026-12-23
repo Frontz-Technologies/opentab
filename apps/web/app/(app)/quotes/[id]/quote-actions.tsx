@@ -9,6 +9,7 @@ import type { Quote } from "@opentab/db/schema";
 import { QUOTE_STATUS } from "@opentab/db/schema";
 import { Button } from "@/components/ui/button";
 import { isForbidden } from "@/components/forms/is-forbidden";
+import { INVOICE_SAVE_FAILED_CODE } from "@/lib/config";
 import {
   sendQuote,
   acceptQuote,
@@ -40,6 +41,9 @@ export function QuoteActions({ quote }: QuoteActionsProps) {
     startTransition(async () => {
       const result = await action(quote.id);
       if (isForbidden(result)) toast.error(tCommon("noPermission"));
+      else if (result.error === INVOICE_SAVE_FAILED_CODE) {
+        toast.error(tCommon("invoiceSaveFailed"));
+      }
       if (result.success) {
         if (redirectTo) {
           router.push(redirectTo);

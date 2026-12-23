@@ -12,6 +12,9 @@ import {
 } from "@opentab/db/schema";
 import { eq, and } from "drizzle-orm";
 import { db } from "@/lib/db";
+import { inOrg } from "@/lib/tenancy";
+import { INVOICE_SAVE_FAILED_CODE } from "@/lib/config";
+import { createLogger } from "@/lib/logging";
 import { z } from "zod";
 import { nextSequenceNumbers } from "@/lib/sequences";
 import {
@@ -33,6 +36,8 @@ import {
   quantityString,
   taxRateString,
 } from "@/lib/validation/money";
+
+const log = createLogger("quotes");
 
 const lineItemSchema = z.object({
   productId: z.string().uuid().optional().or(z.literal("")),
@@ -389,76 +394,99 @@ export async function convertToInvoice(id: string) {
   const session = await authorizeSession("books.write");
   if (!session) return { success: false as const, error: FORBIDDEN };
 
-  const [quote] = await db
-    .select()
-    .from(quotes)
-    .where(and(eq(quotes.id, id), eq(quotes.orgId, session.org.id)));
+  const orgId = session.org.id;
+  const issueDate = todayFor(await contextForWeb());
 
-  if (!quote) return { success: false, error: "Quote not found" };
-  if (quote.status !== QUOTE_STATUS.ACCEPTED) {
-    return { success: false, error: "Only accepted quotes can be converted" };
-  }
+  // One transaction: the invoice, its lines and the quote's new status are
+  // kept together or not at all. The quote row is locked, so two conversions
+  // of the same quote cannot both pass the status check.
+  let outcome;
+  try {
+    outcome = await inOrg({ orgId, userId: session.user.id }, async (tx) => {
+      const [quote] = await tx
+        .select()
+        .from(quotes)
+        .where(and(eq(quotes.id, id), eq(quotes.orgId, orgId)))
+        .for("update");
+      if (!quote) return { error: "Quote not found" };
+      if (quote.status !== QUOTE_STATUS.ACCEPTED) {
+        return { error: "Only accepted quotes can be converted" };
+      }
 
-  const items = await db
-    .select()
-    .from(quoteItems)
-    .where(eq(quoteItems.quoteId, id));
+      const items = await tx
+        .select()
+        .from(quoteItems)
+        .where(eq(quoteItems.quoteId, id));
 
-  // Quote → invoice conversion creates a DRAFT invoice — no number
-  // is allocated until the user publishes/sends it.
-  const [invoice] = await db
-    .insert(invoices)
-    .values({
-      orgId: session.org.id,
-      contactId: quote.contactId,
-      invoiceNumber: null,
-      issueDate: todayFor(await contextForWeb()),
-      currencyCode: quote.currencyCode,
-      exchangeRate: quote.exchangeRate,
-      usesInclusiveTax: quote.usesInclusiveTax,
-      subtotal: quote.subtotal,
-      taxAmount: quote.taxAmount,
-      total: quote.total,
-      balance: quote.total,
-      contactName: quote.contactName,
-      contactEmail: quote.contactEmail,
-      contactVatNumber: quote.contactVatNumber,
-      contactAddress: quote.contactAddress,
-      notes: quote.notes,
-      terms: quote.terms,
-      quoteId: quote.id,
-    })
-    .returning();
+      // Quote → invoice conversion creates a DRAFT invoice — no number
+      // is allocated until the user publishes/sends it.
+      const [invoice] = await tx
+        .insert(invoices)
+        .values({
+          orgId,
+          contactId: quote.contactId,
+          invoiceNumber: null,
+          issueDate,
+          currencyCode: quote.currencyCode,
+          exchangeRate: quote.exchangeRate,
+          usesInclusiveTax: quote.usesInclusiveTax,
+          subtotal: quote.subtotal,
+          taxAmount: quote.taxAmount,
+          total: quote.total,
+          balance: quote.total,
+          contactName: quote.contactName,
+          contactEmail: quote.contactEmail,
+          contactVatNumber: quote.contactVatNumber,
+          contactAddress: quote.contactAddress,
+          notes: quote.notes,
+          terms: quote.terms,
+          quoteId: quote.id,
+        })
+        .returning();
 
-  for (const item of items) {
-    await db.insert(invoiceItems).values({
-      invoiceId: invoice.id,
-      productId: item.productId,
-      sortOrder: item.sortOrder,
-      name: item.name,
-      description: item.description,
-      quantity: item.quantity,
-      unitPrice: item.unitPrice,
-      unit: item.unit,
-      taxCategory: item.taxCategory,
-      taxRate: item.taxRate,
-      taxAmount: item.taxAmount,
-      lineTotal: item.lineTotal,
+      if (items.length > 0) {
+        await tx.insert(invoiceItems).values(
+          items.map((item) => ({
+            invoiceId: invoice.id,
+            productId: item.productId,
+            sortOrder: item.sortOrder,
+            name: item.name,
+            description: item.description,
+            quantity: item.quantity,
+            unitPrice: item.unitPrice,
+            unit: item.unit,
+            taxCategory: item.taxCategory,
+            taxRate: item.taxRate,
+            taxAmount: item.taxAmount,
+            lineTotal: item.lineTotal,
+          })),
+        );
+      }
+
+      await tx
+        .update(quotes)
+        .set({
+          status: QUOTE_STATUS.CONVERTED,
+          invoiceId: invoice.id,
+          updatedAt: new Date(),
+        })
+        .where(and(eq(quotes.id, id), eq(quotes.orgId, orgId)));
+      return { invoiceId: invoice.id };
     });
+  } catch (err) {
+    log.error("quote conversion failed", {
+      orgId,
+      quoteId: id,
+      errorName: err instanceof Error ? err.name : "Unknown",
+      errorMessage: err instanceof Error ? err.message : String(err),
+    });
+    return { success: false, error: INVOICE_SAVE_FAILED_CODE };
   }
-
-  await db
-    .update(quotes)
-    .set({
-      status: QUOTE_STATUS.CONVERTED,
-      invoiceId: invoice.id,
-      updatedAt: new Date(),
-    })
-    .where(and(eq(quotes.id, id), eq(quotes.orgId, session.org.id)));
+  if ("error" in outcome) return { success: false, error: outcome.error };
 
   revalidatePath("/quotes");
   revalidatePath("/invoices");
-  return { success: true, invoiceId: invoice.id };
+  return { success: true, invoiceId: outcome.invoiceId };
 }
 
 export async function deleteQuote(id: string) {
