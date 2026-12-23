@@ -56,7 +56,6 @@
   "lib/ai-threads/store.ts",
   "lib/ai/settings.ts",
   "lib/auth-server.ts",
-  "lib/capabilities/adapters/mcp-route.ts",
   "lib/capabilities/core/context.ts",
   "lib/country/contact-location.ts",
   "lib/country/external-invoice-refusal.ts",
