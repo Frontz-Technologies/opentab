@@ -284,6 +284,7 @@ describe("meteredModel", () => {
   });
 
   it("records an aborted stream when the reader is stopped", async () => {
+    let pulling = false;
     const stopped = new MockLanguageModelV4({
       provider: "test",
       modelId: "m1",
@@ -293,6 +294,7 @@ describe("meteredModel", () => {
             c.enqueue({ type: "text-start", id: "1" });
           },
           pull() {
+            pulling = true;
             return new Promise((_, reject) =>
               abortSignal?.addEventListener("abort", () =>
                 reject(
@@ -315,7 +317,7 @@ describe("meteredModel", () => {
     void (async () => {
       for await (const part of result.fullStream) void part;
     })().catch(() => undefined);
-    await new Promise((r) => setTimeout(r, 50));
+    await vi.waitFor(() => expect(pulling).toBe(true));
     ctrl.abort();
     await vi.waitFor(async () => expect(await rows(ORG_A)).toHaveLength(1));
     const [row] = await rows(ORG_A);

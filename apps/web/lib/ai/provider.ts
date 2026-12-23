@@ -19,7 +19,11 @@ export function createAiProvider(
   return meteredModel(buildModel(apiKey, model, baseUrl), usage);
 }
 
-function buildModel(apiKey: string, model: string, baseUrl: string | undefined) {
+function buildModel(
+  apiKey: string,
+  model: string,
+  baseUrl: string | undefined,
+) {
   if (baseUrl) {
     // Custom OpenAI-compatible endpoints mostly implement only
     // /chat/completions, so use the chat model rather than the Responses one.

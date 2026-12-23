@@ -52,9 +52,7 @@ export function assertAiUsageConfig(deploymentModels: readonly string[]): void {
   if (budget === null) return;
   const unpriced = deploymentModels.filter((m) => !prices[m]);
   if (unpriced.length > 0) {
-    throw new Error(
-      `AI_MODEL_PRICES has no price for: ${unpriced.join(", ")}`,
-    );
+    throw new Error(`AI_MODEL_PRICES has no price for: ${unpriced.join(", ")}`);
   }
 }
 
