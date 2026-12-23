@@ -74,6 +74,8 @@ test("Use it as a new expense fills the form with the receipt's number, and Save
   // The read is over: the mock would also catch the Save, which is multipart too.
   await page.unroute("**/expenses/new");
   await pickFirstCategory(page);
+  // The read gave only a total: its line has no rate until the user picks one.
+  await page.getByRole("button", { name: "No VAT" }).click();
   await page.getByTestId("expense-save").click();
   await page.waitForURL("**/expenses");
   await expect(page.getByTestId("expense-match-panel")).toHaveCount(0);
