@@ -2,7 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { oauthClient, oauthConsent, orgMemberships } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { inUser } from "@/lib/tenancy";
-import { isDemoUserClosed } from "@/lib/demo/account";
+import { isDemoUserClosed } from "@/lib/demo";
 import { MCP_SCOPE } from "./auth-plugins";
 import { canUseMcp } from "./consent";
 

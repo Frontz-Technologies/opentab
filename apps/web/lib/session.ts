@@ -11,7 +11,7 @@ import { inUser } from "./tenancy";
 import { parseTaxSettings } from "./reports/tax/settings";
 import type { OrgTaxSettings } from "./reports/tax/types";
 import type { Role } from "@/lib/permissions";
-import { isDemoAccountClosed } from "./demo/account";
+import { isDemoAccountClosed } from "./demo";
 
 const LOCALES = ["en", "el", "es"];
 

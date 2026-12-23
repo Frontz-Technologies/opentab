@@ -12,7 +12,7 @@ import { createLogger } from "./logging/logger";
 import { mcpAuthOptions } from "./mcp";
 import { createAuthRateLimitStorage } from "./rate-limit";
 import { inOrg } from "./tenancy";
-import { isDemoAccountClosed, isDemoUserClosed } from "./demo/account";
+import { isDemoAccountClosed, isDemoUserClosed } from "./demo";
 
 const log = createLogger("auth");
 
