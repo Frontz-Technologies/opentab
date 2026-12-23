@@ -394,20 +394,16 @@ export const ACTIONS: Record<string, ActionEntry> = {
     kind: "read",
   },
   "lib/actions/ai-settings.ts#updateAiSettings": {
-    permission: "settings.manage",
-    kind: "write",
+    capability: "update_ai_settings",
   },
   "lib/actions/ai-settings.ts#deleteApiKey": {
-    permission: "settings.manage",
-    kind: "write",
+    capability: "delete_ai_api_key",
   },
   "lib/actions/ai-settings.ts#testAiConnection": {
-    permission: "settings.manage",
-    kind: "write",
+    capability: "test_ai_connection",
   },
   "lib/actions/ai-settings.ts#checkModelCapabilities": {
-    permission: "settings.manage",
-    kind: "write",
+    capability: "check_model_capabilities",
   },
   "lib/actions/ai-threads.ts#listAiThreads": {
     permission: "self.manage",

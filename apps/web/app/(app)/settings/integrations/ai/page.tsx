@@ -53,7 +53,6 @@ export default async function AiIntegrationPage() {
       <main>
         <p className="mb-8 text-sm text-on-surface/60">{t("description")}</p>
         <AiSettingsForm
-          orgId={session.org.id}
           initialData={
             settings ?? {
               enabled: false,

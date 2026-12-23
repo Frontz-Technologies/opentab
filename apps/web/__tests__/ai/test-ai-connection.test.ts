@@ -1,18 +1,33 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import {
+  describe,
+  it,
+  expect,
+  vi,
+  beforeAll,
+  afterAll,
+  beforeEach,
+  afterEach,
+} from "vitest";
+import { createTestDb } from "@opentab/db/test-utils";
+import { organisations, aiSettings } from "@opentab/db/schema";
 
 // Verifies the base URL reaches the provider, failures map to message codes
 // (never the raw message), invalid env URLs fail before any request, and roles
 // are gated.
 
 const {
-  getRowMock,
+  dbHolder,
   getSessionMock,
   assertPublicAddressMock,
   generateTextMock,
   createAiProviderMock,
   logCalls,
 } = vi.hoisted(() => ({
-  getRowMock: vi.fn(),
+  dbHolder: {
+    current: null as unknown as Awaited<
+      ReturnType<typeof import("@opentab/db/test-utils").createTestDb>
+    >["db"],
+  },
   getSessionMock: vi.fn(),
   assertPublicAddressMock: vi.fn(),
   generateTextMock: vi.fn(),
@@ -21,10 +36,8 @@ const {
 }));
 
 vi.mock("@/lib/db", () => ({
-  db: {
-    select: () => ({
-      from: () => ({ where: () => ({ limit: () => getRowMock() }) }),
-    }),
+  get db() {
+    return dbHolder.current;
   },
 }));
 vi.mock("@/lib/session", () => ({ getSession: getSessionMock }));
@@ -47,6 +60,7 @@ vi.mock("@/lib/logging", () => {
     (...args: unknown[]) =>
       logCalls.push([level, ...args]);
   return {
+    currentTraceId: () => undefined,
     createLogger: () => ({
       info: record("info"),
       warn: record("warn"),
@@ -57,7 +71,29 @@ vi.mock("@/lib/logging", () => {
   };
 });
 
-import { testAiConnection } from "@/lib/actions/ai-settings";
+import { testAiConnection as testAction } from "@/lib/actions/ai-settings";
+
+let orgId = "";
+
+/** The result in the words these tests were written in. */
+async function testAiConnection() {
+  const r = await testAction();
+  if (r.ok) return { success: true as const };
+  if (r.error.code === "forbidden")
+    return { success: false as const, error: "forbidden" };
+  const reason = r.error.issues?.find((i) => i.path === "reason")?.message;
+  return { success: false as const, errorCode: reason };
+}
+
+/** Replaces the org's settings row. */
+async function setRow(values: Record<string, unknown> | null) {
+  await dbHolder.current.delete(aiSettings);
+  if (values) {
+    await dbHolder.current
+      .insert(aiSettings)
+      .values({ orgId, ...values } as never);
+  }
+}
 import { classifyAiConnectionError } from "@/lib/ai/connection-error";
 import { AiBudgetExceededError, AiConfigError } from "@/lib/ai-usage";
 
@@ -83,12 +119,26 @@ function row(overrides: Record<string, unknown> = {}) {
 }
 
 function session(role = "owner") {
-  return { role, org: { id: "org-1" }, user: { id: "u1" } };
+  return { role, org: { id: orgId }, user: { id: "u1" } };
 }
 
-beforeEach(() => {
+let teardown: () => Promise<void>;
+beforeAll(async () => {
+  const ctx = await createTestDb();
+  dbHolder.current = ctx.db;
+  teardown = ctx.teardown;
+  const [org] = await ctx.db
+    .insert(organisations)
+    .values({ name: "Org", slug: "ai-test-conn" })
+    .returning();
+  orgId = org.id;
+});
+afterAll(async () => {
+  await teardown();
+});
+
+beforeEach(async () => {
   for (const k of ENVS) delete process.env[k];
-  getRowMock.mockReset();
   getSessionMock.mockReset();
   generateTextMock.mockReset();
   createAiProviderMock.mockReset();
@@ -96,7 +146,7 @@ beforeEach(() => {
   logCalls.length = 0;
   assertPublicAddressMock.mockResolvedValue({ address: "93.184.216.34" });
   createAiProviderMock.mockReturnValue({ provider: "mock" });
-  getRowMock.mockResolvedValue([row()]);
+  await setRow(row());
   getSessionMock.mockResolvedValue(session());
 });
 
@@ -108,7 +158,7 @@ describe("testAiConnection", () => {
   it("passes the configured base URL to the provider and succeeds", async () => {
     generateTextMock.mockResolvedValue({ text: "hi" });
 
-    const result = await testAiConnection("org-1");
+    const result = await testAiConnection();
 
     expect(result).toEqual({ success: true });
     expect(createAiProviderMock).toHaveBeenCalledWith(
@@ -125,7 +175,7 @@ describe("testAiConnection", () => {
       Object.assign(new Error(leaked), { statusCode: 401 }),
     );
 
-    const result = await testAiConnection("org-1");
+    const result = await testAiConnection();
 
     expect(result).toEqual({ success: false, errorCode: "auth_failed" });
     expect(JSON.stringify(result)).not.toContain("internal-host");
@@ -141,7 +191,7 @@ describe("testAiConnection", () => {
   it("rejects an invalid AI_BASE_URL from env at use time with no request", async () => {
     process.env.AI_BASE_URL = "http://10.0.0.5/v1";
 
-    const result = await testAiConnection("org-1");
+    const result = await testAiConnection();
 
     expect(result).toEqual({ success: false, errorCode: "base_url_rejected" });
     expect(generateTextMock).not.toHaveBeenCalled();
@@ -156,31 +206,31 @@ describe("testAiConnection", () => {
     assertPublicAddressMock.mockRejectedValue(new UnsafeAddressError("no"));
     process.env.AI_BASE_URL = "https://rebinds.example.com/v1";
 
-    const result = await testAiConnection("org-1");
+    const result = await testAiConnection();
 
     expect(result).toEqual({ success: false, errorCode: "base_url_rejected" });
     expect(generateTextMock).not.toHaveBeenCalled();
   });
 
   it("reports a saved http URL as rejected once the private opt-in is off", async () => {
-    getRowMock.mockResolvedValue([row({ baseUrl: "http://192.168.1.5/v1" })]);
+    await setRow(row({ baseUrl: "http://192.168.1.5/v1" }));
 
-    const result = await testAiConnection("org-1");
+    const result = await testAiConnection();
 
     expect(result).toEqual({ success: false, errorCode: "base_url_rejected" });
     expect(createAiProviderMock).not.toHaveBeenCalled();
   });
 
   it("still says no key when there is no key, even with a rejected URL", async () => {
-    getRowMock.mockResolvedValue([
+    await setRow(
       row({
         apiKeyEncrypted: null,
         apiKeyIv: null,
         baseUrl: "http://10.0.0.5",
       }),
-    ]);
+    );
 
-    const result = await testAiConnection("org-1");
+    const result = await testAiConnection();
 
     expect(result).toEqual({ success: false, errorCode: "no_api_key" });
   });
@@ -189,18 +239,12 @@ describe("testAiConnection", () => {
     "rejects the %s role",
     async (role) => {
       getSessionMock.mockResolvedValue(session(role));
-      await expect(testAiConnection("org-1")).resolves.toMatchObject({
+      await expect(testAiConnection()).resolves.toMatchObject({
         error: "forbidden",
       });
       expect(generateTextMock).not.toHaveBeenCalled();
     },
   );
-
-  it("rejects another org's id", async () => {
-    await expect(testAiConnection("org-2")).resolves.toMatchObject({
-      error: "forbidden",
-    });
-  });
 });
 
 describe("classifyAiConnectionError", () => {

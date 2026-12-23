@@ -52,6 +52,7 @@ vi.mock("@/lib/logging", () => {
     (...args: unknown[]) =>
       logCalls.push([level, ...args]);
   return {
+    currentTraceId: () => undefined,
     createLogger: () => ({
       info: record("info"),
       warn: record("warn"),
@@ -62,7 +63,20 @@ vi.mock("@/lib/logging", () => {
   };
 });
 
-import { updateAiSettings } from "@/lib/actions/ai-settings";
+import { updateAiSettings as updateAction } from "@/lib/actions/ai-settings";
+
+/** The result in the words these tests were written in. */
+async function updateAiSettings(raw: unknown) {
+  const r = await updateAction(raw);
+  if (r.ok) return { success: true as const, keyCleared: r.data.keyCleared };
+  if (r.error.code === "forbidden")
+    return { success: false as const, error: "forbidden" };
+  const field = r.error.issues?.find((i) => i.path === "baseUrl");
+  return {
+    success: false as const,
+    error: field ? { baseUrl: [field.message] } : r.error.code,
+  };
+}
 
 const SECRET_KEY = "sk-super-secret-value-9999";
 const ENVS = [
