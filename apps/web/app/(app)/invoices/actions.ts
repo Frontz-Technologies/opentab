@@ -124,7 +124,6 @@ export async function createInvoice(formData: FormData) {
     return { success: false, error: parsed.error.flatten().fieldErrors };
   }
 
-  // One transaction: a failure keeps nothing and the number stays free.
   const publish = formData.get("publish") === "true";
   const draft = parseDraftInvoice(parsed.data);
   const exchangeRate = await draftExchangeRate(
@@ -475,7 +474,6 @@ export async function publishInvoice(id: string) {
 
   const orgId = principal.orgId;
 
-  // One transaction: a failure leaves the draft as it was, number free.
   let outcome;
   try {
     outcome = await inOrg({ orgId, userId: principal.userId }, async (tx) => {
