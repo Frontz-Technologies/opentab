@@ -115,23 +115,11 @@ describe("row-level security isolation", () => {
         await count(tx, "country_integration_credential"),
       ).toBeGreaterThanOrEqual(0);
     });
-    await db.execute(sql`drop role if exists tmp_bypass`);
-    await db.execute(sql`create role tmp_bypass bypassrls`);
-    try {
-      await db.execute(
-        sql`grant select on all tables in schema public to tmp_bypass`,
-      );
-      await db.transaction(async (tx) => {
-        await tx.execute(sql`set local role tmp_bypass`);
-        expect(await count(tx, "contact")).toBeGreaterThanOrEqual(1);
-        expect(await count(tx, "organisation")).toBeGreaterThanOrEqual(2);
-      });
-    } finally {
-      await db.execute(
-        sql`revoke all on all tables in schema public from tmp_bypass`,
-      );
-      await db.execute(sql`drop role tmp_bypass`);
-    }
+    await db.transaction(async (tx) => {
+      await tx.execute(sql`set local role opentab_backup`);
+      expect(await count(tx, "contact")).toBeGreaterThanOrEqual(1);
+      expect(await count(tx, "organisation")).toBeGreaterThanOrEqual(2);
+    });
   });
 
   it("an owner view and a SECURITY DEFINER function answer outside a scope", async () => {

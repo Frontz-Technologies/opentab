@@ -36,8 +36,25 @@ async function inTransaction(client, fn) {
   }
 }
 
+// The login backups switch roles from: none when BACKUP_DATABASE_URL is set, else the user of
+// SYSTEM_DATABASE_URL, else (undefined) the user of this run. Only the name is used, never the URL.
+export function backupLogin(env = process.env) {
+  if (env.BACKUP_DATABASE_URL) return null;
+  if (!env.SYSTEM_DATABASE_URL) return undefined;
+  try {
+    return (
+      decodeURIComponent(new URL(env.SYSTEM_DATABASE_URL).username) || undefined
+    );
+  } catch {
+    return undefined;
+  }
+}
+
 const runAccess = (conn, warn) =>
-  applyAccess((text) => conn.unsafe(text), { warn });
+  applyAccess((text) => conn.unsafe(text), {
+    warn,
+    backupLogin: backupLogin(),
+  });
 
 /** Runs applyAccess in one transaction on a connection of its own. */
 export function syncAccess(client, warn) {
