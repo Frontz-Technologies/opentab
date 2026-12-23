@@ -67,7 +67,6 @@ const saveMailbox = defineCapability({
     "Saves the mailbox settings. A blank password keeps the saved one.",
   input: saveMailboxSchema,
   output: z.object({ id: z.uuid() }),
-  // The input holds a password: web only, and the output holds none.
   risk: "R2",
   permission: "settings.manage",
   surfaces: ["web"],
@@ -105,9 +104,7 @@ const testMailbox = defineCapability({
   }),
   risk: "R0",
   permission: "settings.manage",
-  // The input holds a password: web only.
   surfaces: ["web"],
-  // Calls the mail server, so no transaction stays open meanwhile.
   db: "none",
   handler: async (ctx, input) => {
     const outcome = await testMailboxConnection(
