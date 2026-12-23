@@ -58,12 +58,46 @@ const text = fc.string().filter((t) => Number.isNaN(Number(t)));
 const FIXED: unknown[] = [null, "", false, true, [], [5], {}];
 const noValue = fc.oneof(fc.constantFrom(...FIXED), blank, text);
 
+/**
+ * Numbers a field must take whatever its extra rules (a refinement the
+ * minimum and maximum do not show, such as "not in the future"). A field
+ * whose rule narrows the range below its limits must be listed here, so the
+ * generator below cannot end up with nothing to draw.
+ */
+const GOOD: Record<string, number[]> = {
+  businessStartYear: [1900, 2000],
+};
+
+/** The top of the accepted range: bisects when the whole field refuses `hi`. */
+function topAccepted(schema: z.ZodType, lo: number, hi: number): number {
+  if (schema.safeParse(hi).success || !schema.safeParse(lo).success) return hi;
+  let [ok, bad] = [Math.ceil(lo), Math.floor(hi)];
+  while (bad - ok > 1) {
+    const mid = Math.floor((ok + bad) / 2);
+    if (schema.safeParse(mid).success) ok = mid;
+    else bad = mid;
+  }
+  return ok;
+}
+
 function check(name: string, field: string, schema: z.ZodType) {
   const num = numberArm(schema)!;
-  const [lo, hi] = [
-    Math.max(num.minValue ?? -1e6, -1e6),
-    Math.min(num.maxValue ?? 1e6, 1e6),
-  ];
+  const lo = Math.max(num.minValue ?? -1e6, -1e6);
+  const limit = Math.min(num.maxValue ?? 1e6, 1e6);
+  const hi = topAccepted(schema, lo, limit);
+  const good = GOOD[field.replace(/^.*\./, "")] ?? [];
+  expect(
+    hi === limit || good.length > 0,
+    `${name}.${field} has a rule beyond its limits (it refuses ${limit}); add GOOD entry in empty-values.test.ts: ${JSON.stringify(field)}: [a number it accepts],`,
+  ).toBe(true);
+  for (const n of good)
+    for (const input of takesText(schema) ? [n, String(n)] : [n]) {
+      const r = schema.safeParse(input);
+      expect(
+        r.success && r.data === n,
+        `${name}.${field} refused or changed the good value ${JSON.stringify(input)}`,
+      ).toBe(true);
+    }
   const valid = fc
     .oneof(
       fc.constantFrom(0, lo, hi),
@@ -129,6 +163,12 @@ const PRODUCT = {
   unit: "hour",
   taxCategory: "standard",
 };
+
+/*
+ * Three lists below (BASES, DEFAULTS, ZERO) and GOOD above name every number
+ * field on purpose. When a new capability or schema adds one, a failing test
+ * prints the exact entry to add, and where.
+ */
 
 /**
  * A payload each root accepts, as a form sends it. A root that parses `{}`
@@ -229,7 +269,7 @@ function parseWithout(r: Root, asUndefined: boolean) {
   const base = r.schema.safeParse(payload);
   expect(
     base.success,
-    `${r.name}: the base payload is refused (${!base.success && JSON.stringify(base.error.issues[0])}); add one to BASES`,
+    `${r.name}: the base payload is refused (${!base.success && JSON.stringify(base.error.issues[0])}); add to BASES in empty-values.test.ts: ${JSON.stringify(r.name)}: { a payload it accepts },`,
   ).toBe(true);
   drop(payload, path, asUndefined);
   const res = r.schema.safeParse(payload);
@@ -270,8 +310,9 @@ describe("a missing number key stays missing", () => {
       for (const v of values)
         expect(
           v,
-          `${r.name}.${r.field} gave ${JSON.stringify(v)} for a missing key` +
-            (r.update ? " (an update keeps the stored value)" : ""),
+          r.update
+            ? `${r.name}.${r.field} gave ${JSON.stringify(v)} for a missing key (an update keeps the stored value)`
+            : `${r.name}.${r.field} gave ${JSON.stringify(v)} for a missing key; if that default is meant, add to DEFAULTS in empty-values.test.ts: ${JSON.stringify(`${r.name}.${r.field}`)}: ${JSON.stringify(v)},`,
         ).toBe(want);
     }
   });
@@ -298,6 +339,7 @@ const ZERO: Record<string, "ok" | "list" | number> = {
   vatRate: "ok",
   offset: "ok",
   digitCount: 3,
+  businessStartYear: 1900,
   fiscalYearStart: 1,
   limit: 1,
   maxDownloads: 1,
@@ -307,7 +349,15 @@ const ZERO: Record<string, "ok" | "list" | number> = {
 describe("zero is a real number", () => {
   it("lists every number field", () => {
     const names = [...new Set(roots.map((r) => r.field))].sort();
-    expect(names).toEqual(Object.keys(ZERO).sort());
+    const missing = names.filter((n) => !(n in ZERO));
+    expect(
+      missing,
+      `add to ZERO in empty-values.test.ts: ${missing.map((n) => `${JSON.stringify(n)}: "ok" | <declared minimum> | "list",`).join(" ")}`,
+    ).toEqual([]);
+    expect(
+      Object.keys(ZERO).filter((n) => !names.includes(n)),
+      "ZERO names a field that no longer exists",
+    ).toEqual([]);
   });
 
   it.each(roots.map((r) => [r.name, r.field, r] as const))(
