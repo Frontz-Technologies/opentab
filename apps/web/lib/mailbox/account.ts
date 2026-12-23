@@ -170,9 +170,8 @@ export async function checkMailboxHost(
  * Creates or updates the org's single mailbox account. `enabled` only applies
  * to a new mailbox; pause/resume are separate. A blank password keeps the
  * stored one only when host, port, security and user name are unchanged, so a stored
- * password never reaches a different server. A caller that holds a transaction
- * passes `hostCheck` from `checkMailboxHost`, done before the transaction opened;
- * without it the lookup runs here.
+ * password never reaches a different server. The caller passes the connection it holds a
+ * transaction on, and `hostCheck` from `checkMailboxHost`, done before it opened.
  */
 export async function saveMailboxAccount(
   orgId: string,
