@@ -59,9 +59,12 @@ export async function runCheckReceiptMatch(
   // for is counted at 0 here, and `unrated` below keeps its VAT unknown.
   const drafted = f.items.length
     ? draftTotalsOf(
-        f.items.map((i) =>
-          hasNoRate(i) ? { ...(i as object), taxRate: "0" } : i,
-        ),
+        f.items.map((i, n) => ({
+          // The form sends no sort order; the totals do not depend on it.
+          sortOrder: n,
+          ...(i as object),
+          ...(hasNoRate(i) ? { taxRate: "0" } : {}),
+        })),
         f.usesInclusiveTax,
       )
     : { total: null, taxAmount: null };
