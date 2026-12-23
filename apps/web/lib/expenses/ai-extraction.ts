@@ -283,7 +283,7 @@ Return ONLY valid JSON.`;
  * A slow PDF read takes well under 30 s; the cap stops a provider that keeps
  * refusing or falling back from holding the upload for minutes.
  */
-export const EXTRACTION_TIMEOUT_MS = 45_000;
+const EXTRACTION_TIMEOUT_MS = 45_000;
 /** One SDK retry (429, 5xx); the default 2 would stack on a refusing provider. */
 const EXTRACTION_MAX_RETRIES = 1;
 
