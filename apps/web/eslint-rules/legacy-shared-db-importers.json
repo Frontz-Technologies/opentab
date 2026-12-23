@@ -126,7 +126,6 @@
   "lib/documents/stage.ts",
   "lib/documents/staged.ts",
   "lib/documents/suggest.ts",
-  "lib/documents/vat-stated.ts",
   "lib/expenses/category-seed.ts",
   "lib/expenses/draft-expenses.ts",
   "lib/expenses/expense-files.ts",
