@@ -55,6 +55,13 @@ describe("tenancy source scan", () => {
     expect(offenders).toEqual([]);
   });
 
+  it("uses no named prepared statement", () => {
+    const offenders = [...texts]
+      .filter(([, t]) => /\.prepare\(\s*["'`]/.test(t))
+      .map(([p]) => p);
+    expect(offenders).toEqual([]);
+  });
+
   it("scans the source", () => {
     expect(texts.has(SCOPE)).toBe(true);
     expect(texts.size).toBeGreaterThan(50);

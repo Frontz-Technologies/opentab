@@ -3,6 +3,8 @@
 Postgres row-level security reads `app.org_id` and `app.user_id`. `inOrg` (organisation and user) and `inUser` (user only) are the only code that sets them.
 
 - `inOrg({ orgId, userId }, fn, { base, readOnly })` opens (`base` defaults to `appDb`, the app pool in `pool.ts`, not in the barrel; `@/lib/db` is the only bridge and re-exports it until the shared db is retired) one transaction, sets both with a parameterised `set_config(..., true)` and runs `fn(db)`. The setting ends with the transaction.
+- Outside a scope, a query on an organisation table as `opentab_app` raises (42704, or 22P02 after a scope ended on the connection) instead of returning no rows. `organisation` and `org_membership` raise only when neither the org nor the user is set. Owner, `BYPASSRLS` roles, views owned by the owner and `SECURITY DEFINER` functions are not affected. The expressions are in `packages/db/src/schema/tenancy.ts`.
+- Never call `.prepare("name")`: a named statement keeps its plan across scopes. A source test checks this.
 - `inUser(userId, fn, opts)` sets only the user, for lookups before the org is known (session, role, consent): it sees the user's own memberships and organisations and no org-scoped row. Once the org is known, use `inOrg`.
 - One scope per unit of work. A nested `inOrg` throws `NestedTenantScopeError`; helpers take `db: Db` and use the one they are given.
 - Never wrap a network call (S3, mail, model, tax API) in a scope.

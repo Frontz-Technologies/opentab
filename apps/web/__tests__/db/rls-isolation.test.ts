@@ -96,13 +96,154 @@ describe("row-level security isolation", () => {
     expect(missing, `no fixture row for: ${missing.join(", ")}`).toEqual([]);
   });
 
-  it("no context sees no rows", async () => {
-    await inContext({}, async (tx) => {
-      for (const table of orgTables) {
-        expect(await count(tx, table), table).toBe(0);
-      }
-      expect(await count(tx, "organisation"), "organisation").toBe(0);
+  it("organisation and org_membership refuse a query outside any scope", async () => {
+    for (const table of ["organisation", "org_membership"]) {
+      expect(
+        await sqlState(
+          asApp((tx) => tx.execute(sql.raw(`select * from "${table}"`))),
+        ),
+        table,
+      ).toBe("22P02");
+    }
+  });
+
+  it("the owner and a role that skips row-level security still read outside a scope", async () => {
+    expect(await count(db, "contact")).toBeGreaterThanOrEqual(1);
+    await db.transaction(async (tx) => {
+      await tx.execute(sql`set local role opentab_system`);
+      expect(
+        await count(tx, "country_integration_credential"),
+      ).toBeGreaterThanOrEqual(0);
     });
+    await db.execute(sql`drop role if exists tmp_bypass`);
+    await db.execute(sql`create role tmp_bypass bypassrls`);
+    try {
+      await db.execute(
+        sql`grant select on all tables in schema public to tmp_bypass`,
+      );
+      await db.transaction(async (tx) => {
+        await tx.execute(sql`set local role tmp_bypass`);
+        expect(await count(tx, "contact")).toBeGreaterThanOrEqual(1);
+        expect(await count(tx, "organisation")).toBeGreaterThanOrEqual(2);
+      });
+    } finally {
+      await db.execute(
+        sql`revoke all on all tables in schema public from tmp_bypass`,
+      );
+      await db.execute(sql`drop role tmp_bypass`);
+    }
+  });
+
+  it("an owner view and a SECURITY DEFINER function answer outside a scope", async () => {
+    await db.execute(
+      sql`create view tmp_contact_view as select id, org_id from contact`,
+    );
+    try {
+      await db.execute(sql`grant select on tmp_contact_view to opentab_app`);
+      expect(
+        await asApp((tx) => count(tx, "tmp_contact_view")),
+      ).toBeGreaterThanOrEqual(1);
+    } finally {
+      await db.execute(sql`drop view tmp_contact_view`);
+    }
+    const rows = await asApp((tx) =>
+      tx.execute(sql`select * from resolve_share_package('none')`),
+    );
+    expect(rows.rows).toEqual([]);
+  });
+
+  it("an update of a row of another org fails the same way outside a scope", async () => {
+    expect(
+      await sqlState(
+        asApp((tx) =>
+          tx.execute(
+            sql`update contact set display_name = 'x' where org_id = ${a.orgId}`,
+          ),
+        ),
+      ),
+    ).toBeOneOf(["42704", "22P02"]);
+  });
+
+  /** One transaction as the app role with NO app.* setting at all. */
+  function asApp<T>(fn: (tx: Executor) => Promise<T>): Promise<T> {
+    return db.transaction(async (tx) => {
+      await tx.execute(sql`set local role opentab_app`);
+      return fn(tx);
+    });
+  }
+
+  async function sqlState(promise: Promise<unknown>): Promise<string | null> {
+    try {
+      await promise;
+      return null;
+    } catch (err) {
+      const e = err as { code?: string; cause?: { code?: string } };
+      return e.code ?? e.cause?.code ?? null;
+    }
+  }
+
+  it("opentab_app outside any scope cannot read or write any org table", async () => {
+    for (const table of orgTables) {
+      for (const stmt of [
+        `select * from "${table}"`,
+        `insert into "${table}" default values`,
+        `update "${table}" set org_id = org_id`,
+        `delete from "${table}"`,
+      ]) {
+        expect(
+          await sqlState(asApp((tx) => tx.execute(sql.raw(stmt)))),
+          `${table}: ${stmt}`,
+        ).toBeOneOf(["42704", "22P02"]);
+      }
+    }
+  });
+
+  it("a finished scope leaves an empty setting that breaks the policy", async () => {
+    await inContext({ orgId: a.orgId }, async () => {});
+    for (const table of orgTables) {
+      for (const stmt of [
+        `select * from "${table}"`,
+        `update "${table}" set org_id = org_id`,
+        `delete from "${table}"`,
+      ]) {
+        expect(
+          await sqlState(asApp((tx) => tx.execute(sql.raw(stmt)))),
+          `${table}: ${stmt}`,
+        ).toBe("22P02");
+      }
+    }
+  });
+
+  it("an empty table with the policy still refuses the app role", async () => {
+    try {
+      await db.execute(sql`create table tmp_empty (org_id uuid)`);
+      await db.execute(sql`alter table tmp_empty enable row level security`);
+      await db.execute(
+        sql`create index tmp_empty_org_id_idx on tmp_empty (org_id)`,
+      );
+      await db.execute(
+        sql`create policy org_isolation on tmp_empty for all using (org_id = current_setting('app.org_id')::uuid) with check (org_id = current_setting('app.org_id')::uuid)`,
+      );
+      await db.execute(sql`grant select on tmp_empty to opentab_app`);
+      expect(
+        await sqlState(asApp((tx) => tx.execute(sql`select * from tmp_empty`))),
+      ).toBeOneOf(["42704", "22P02"]);
+    } finally {
+      await db.execute(sql`drop table if exists tmp_empty`);
+    }
+  });
+
+  it("a user context without an org cannot read any org table", async () => {
+    for (const table of orgTables.filter((t) => t !== "org_membership")) {
+      expect(
+        await sqlState(
+          inContext({ userId: a.userId }, (tx) =>
+            tx.execute(sql.raw(`select * from "${table}"`)),
+          ),
+        ),
+        table,
+      ).toBe("22P02");
+    }
   });
 
   it("org A sees only its own rows", async () => {
