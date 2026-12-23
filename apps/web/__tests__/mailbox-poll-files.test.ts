@@ -45,11 +45,11 @@ vi.mock("imapflow", async () => {
 vi.mock("node:dns/promises", () => ({ lookup: lookupMock }));
 
 import {
-  saveMailboxAccount,
   pollMailbox,
   resetMailboxCursor,
   type MailboxMessage,
 } from "@/lib/mailbox";
+import { saveMailbox } from "./helpers/mailbox-save";
 import { rememberRefusedFile } from "@/lib/mailbox/errors";
 
 const base = {
@@ -115,7 +115,7 @@ describe("mailbox poll: files groundwork", () => {
       .values({ name: `Org ${n}`, slug: `files-org-${n}` })
       .returning();
     orgId = org.id;
-    const saved = await saveMailboxAccount(orgId, base);
+    const saved = await saveMailbox(dbHolder.current, orgId, base);
     if (saved.kind !== "ok") throw new Error("setup failed");
   });
 
