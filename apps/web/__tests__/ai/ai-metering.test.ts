@@ -639,7 +639,7 @@ describe("meteredModel", () => {
         const run = (error: Error) =>
           meteredModel(fails(error), meta(), { base: db })
             .doGenerate(call)
-            .catch(() => undefined);
+            .then(undefined, () => undefined);
         await run(Object.assign(new Error("stop"), { name }));
         expect((await rows(ORG_A))[0]).toMatchObject({
           status: "aborted",
