@@ -16,6 +16,11 @@ vi.mock("@/lib/db", () => ({
     return dbHolder.current;
   },
 }));
+vi.mock("@/lib/tenancy/pool", () => ({
+  get appDb() {
+    return dbHolder.current;
+  },
+}));
 
 const OLD_PASSWORD = "old-password-123";
 const NEW_PASSWORD = "new-password-456";

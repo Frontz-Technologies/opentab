@@ -39,6 +39,17 @@ export class CapabilityError extends Error {
   }
 }
 
+/** A failure with a fixed reason word the screen translates; no input in it. */
+export function reasonError(
+  code: CapabilityErrorCode,
+  message: string,
+  reason: string,
+) {
+  return new CapabilityError(code, message, {
+    issues: [{ path: "reason", message: reason }],
+  });
+}
+
 /** Turns a thrown error into the dto; empty arrays are left out. */
 export function toErrorDto(e: CapabilityError): CapabilityErrorDto {
   const dto: CapabilityErrorDto = { code: e.code, message: e.message };

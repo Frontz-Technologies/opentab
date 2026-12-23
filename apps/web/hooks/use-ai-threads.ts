@@ -2,13 +2,23 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { UIMessage } from "ai";
-import type { ThreadSummary } from "@/lib/ai-threads";
+import type { LoadedThread, ThreadSummary } from "@/lib/ai-threads";
 import { randomUUID } from "@/lib/random-uuid";
 import {
   deleteAiThread,
   listAiThreads,
   loadAiThread,
 } from "@/lib/actions/ai-threads";
+
+/** The thread, or null when it cannot be opened. */
+async function openThread(id: string): Promise<LoadedThread | null> {
+  try {
+    const result = await loadAiThread({ id });
+    return result.ok ? (result.data as LoadedThread) : null;
+  } catch {
+    return null;
+  }
+}
 
 const ACTIVE_THREAD_KEY = "opentab.ai.thread";
 
@@ -71,7 +81,8 @@ export function useAiThreads(enabled: boolean): {
 
   const refreshThreads = useCallback(async () => {
     try {
-      setThreads(await listAiThreads());
+      const result = await listAiThreads();
+      if (result.ok) setThreads(result.data.threads);
     } catch {
       // The picker keeps the list it has.
     }
@@ -85,9 +96,7 @@ export function useAiThreads(enabled: boolean): {
     void (async () => {
       const [, saved] = await Promise.all([
         refreshThreads(),
-        storedId
-          ? loadAiThread({ id: storedId }).catch(() => null)
-          : Promise.resolve(null),
+        storedId ? openThread(storedId) : Promise.resolve(null),
       ]);
       if (seq !== latest.current) return;
       if (saved) setActive({ id: saved.id, messages: saved.messages });
@@ -113,7 +122,7 @@ export function useAiThreads(enabled: boolean): {
       setFailed(false);
       // Typing waits until the picked thread has arrived.
       setReady(false);
-      const thread = await loadAiThread({ id }).catch(() => null);
+      const thread = await openThread(id);
       if (seq !== latest.current) return;
       setReady(true);
       if (!thread) {
@@ -142,7 +151,7 @@ export function useAiThreads(enabled: boolean): {
   );
 
   const loadMessages = useCallback(async (id: string) => {
-    const thread = await loadAiThread({ id }).catch(() => null);
+    const thread = await openThread(id);
     return thread ? thread.messages : null;
   }, []);
 
