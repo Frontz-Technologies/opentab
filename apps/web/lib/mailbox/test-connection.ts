@@ -1,4 +1,5 @@
 import "server-only";
+import { z } from "zod";
 import { and, eq } from "drizzle-orm";
 import { mailboxAccounts } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
@@ -17,6 +18,9 @@ import type {
 } from "./types";
 
 const log = createLogger("mailbox");
+
+// The capability refuses unknown fields; here a full form's extras are ignored.
+const connectionFields = z.object(testMailboxSchema.shape);
 
 const TEST_TIMEOUTS = {
   connectTimeoutMs: 15_000,
@@ -72,7 +76,7 @@ export async function testMailboxConnection(
   input: TestMailboxInput,
   inOrg: <T>(fn: (db: Db) => Promise<T>) => Promise<T> = (fn) => fn(sharedDb),
 ): Promise<TestMailboxOutcome> {
-  const parsed = testMailboxSchema.safeParse(input);
+  const parsed = connectionFields.safeParse(input);
   if (!parsed.success) return { kind: "error", code: "invalid_input" };
 
   const row = await inOrg((db) => getAccountRow(orgId, db));

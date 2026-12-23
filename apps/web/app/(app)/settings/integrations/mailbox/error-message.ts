@@ -51,6 +51,9 @@ export function isMicrosoftHost(host: string): boolean {
 /** The code a failed capability result stands for, for `mailboxErrorKey`. */
 export function mailboxCodeOf(error: CapabilityErrorDto): MailboxActionCode {
   if (error.code === "forbidden") return "forbidden";
+  if (error.code === "invalid_input" && !capabilityReason(error)) {
+    return "invalid_input";
+  }
   const reason = capabilityReason(error);
   return reason && KNOWN.has(reason)
     ? (reason as MailboxActionCode)

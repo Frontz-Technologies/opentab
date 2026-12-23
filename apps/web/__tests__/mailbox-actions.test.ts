@@ -44,10 +44,35 @@ vi.mock("imapflow", async () => {
 vi.mock("node:dns/promises", () => ({ lookup: lookupMock }));
 
 import {
-  disconnectMailbox,
-  saveMailbox,
-  testMailbox,
+  disconnectMailbox as disconnectAction,
+  saveMailbox as saveAction,
+  testMailbox as testAction,
 } from "@/app/(app)/settings/integrations/mailbox/actions";
+import { mailboxCodeOf } from "@/app/(app)/settings/integrations/mailbox/error-message";
+import type { CapabilityResult } from "@/lib/capabilities";
+
+/** What the form sees: the old words, from the capability result. */
+const words = <T>(r: CapabilityResult<T>) =>
+  r.ok
+    ? { ok: true as const, ...(r.data as object) }
+    : { ok: false as const, code: mailboxCodeOf(r.error) };
+const saveMailbox = async (i: unknown) => {
+  const r = await saveAction(i);
+  return r.ok ? { ok: true as const } : words(r);
+};
+const disconnectMailbox = async () => {
+  const r = await disconnectAction();
+  return r.ok ? { ok: true as const } : words(r);
+};
+const CONNECTION = ["host", "port", "security", "username", "password"];
+const testMailbox = async (i: Record<string, unknown>) =>
+  words(
+    await testAction(
+      Object.fromEntries(
+        Object.entries(i).filter(([k]) => CONNECTION.includes(k)),
+      ),
+    ),
+  );
 
 const PASSWORD = 'p@ss "quoted" w0rd-ünï-9f3a';
 const HOST = "imap.acme-books.test";
