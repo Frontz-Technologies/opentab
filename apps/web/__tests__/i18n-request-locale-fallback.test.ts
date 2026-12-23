@@ -52,7 +52,21 @@ describe("i18n/request locale resolution", () => {
   it("prefers the signed-in user's own language over the cookie", async () => {
     // Somebody saved English on this browser; this user chose Greek.
     cookieGet.mockReturnValue({ value: "en" });
-    getSessionMock.mockResolvedValue({ user: { id: "user-1", locale: "el" } });
+    getSessionMock.mockResolvedValue({
+      user: { id: "user-1", locale: "el", localeSaved: true },
+    });
+
+    const handler = await loadHandler();
+    const result = await handler();
+
+    expect(result.locale).toBe("el");
+  });
+
+  it("uses the cookie when the signed-in user saved no language", async () => {
+    cookieGet.mockReturnValue({ value: "el" });
+    getSessionMock.mockResolvedValue({
+      user: { id: "user-1", locale: "en", localeSaved: false },
+    });
 
     const handler = await loadHandler();
     const result = await handler();
@@ -73,7 +87,9 @@ describe("i18n/request locale resolution", () => {
 
   it("falls back to the session's stored locale when cookie is absent", async () => {
     cookieGet.mockReturnValue(undefined);
-    getSessionMock.mockResolvedValue({ user: { id: "user-1", locale: "es" } });
+    getSessionMock.mockResolvedValue({
+      user: { id: "user-1", locale: "es", localeSaved: true },
+    });
 
     const handler = await loadHandler();
     const result = await handler();

@@ -15,10 +15,10 @@ function isValid(value: unknown): value is ValidLocale {
 export default getRequestConfig(async () => {
   let resolved: ValidLocale | undefined;
   try {
-    // A signed-in user's own language wins: the cookie belongs to the browser,
-    // and somebody else may have saved another language on it.
-    const stored = (await getSession())?.user.locale;
-    if (isValid(stored)) resolved = stored;
+    // A language the signed-in user saved wins: the cookie belongs to the
+    // browser, and somebody else may have saved another language on it.
+    const user = (await getSession())?.user;
+    if (user?.localeSaved && isValid(user.locale)) resolved = user.locale;
   } catch (err) {
     // i18n resolution should not be load-bearing for availability —
     // fall through to the cookie, then "en", if the session lookup fails.

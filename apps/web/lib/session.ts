@@ -23,6 +23,8 @@ export type SessionContext = {
     locale: string;
     /** The shared demo account (see `lib/permissions/demo-limits.ts`). */
     isDemo?: boolean;
+    /** The user saved a language; otherwise `locale` is the default. */
+    localeSaved?: boolean;
   };
   org: {
     id: string;
@@ -109,6 +111,7 @@ export const getSession = cache(async (): Promise<SessionContext | null> => {
       name: session.user.name,
       email: session.user.email,
       isDemo: session.user.isDemo === true,
+      localeSaved: row.locale != null,
       locale: row.locale && LOCALES.includes(row.locale) ? row.locale : "en",
     },
     org: {
