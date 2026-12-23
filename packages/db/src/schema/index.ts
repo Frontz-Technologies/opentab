@@ -166,3 +166,5 @@ export {
   type NewJobOutboxRow,
 } from "./job-outbox";
 export { aiUsage, type AiUsageRow, type NewAiUsageRow } from "./ai-usage";
+export { auditEvents, type NewAuditEvent } from "./audit-events";
+export { idempotencyKeys } from "./idempotency-keys";
