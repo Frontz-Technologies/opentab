@@ -35,4 +35,14 @@ describe("demo login setting in the repo", () => {
       /^ {6}DEMO_SAMPLE_DATA_ENABLED: \$\{DEMO_SAMPLE_DATA_ENABLED:-false\}$/m,
     );
   });
+
+  it("tells self-hosters in the upgrade notes that true opens a public demo", () => {
+    const doc = fs.readFileSync(
+      path.join(root, "docs/self-hosting.md"),
+      "utf8",
+    );
+    expect(doc).toMatch(/DEMO_SAMPLE_DATA_ENABLED/);
+    expect(doc).toMatch(/NEXT_PUBLIC_` copy[^.]*ignored/);
+    expect(doc).toMatch(/public demo/);
+  });
 });
