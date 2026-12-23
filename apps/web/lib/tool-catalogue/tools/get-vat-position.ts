@@ -39,7 +39,7 @@ async function readRegistration(
       taxSettings: organisations.taxSettings,
     })
     .from(organisations)
-    .where(eq(organisations.id, ctx.orgId));
+    .where(eq(organisations.id, ctx.principal.orgId));
   if (org?.vatRegistered != null) {
     return {
       registration: { registered: org.vatRegistered, source: "setting" },
@@ -48,7 +48,7 @@ async function readRegistration(
   }
   return {
     registration: {
-      registered: await resolveReclaimsVat(ctx.orgId, db),
+      registered: await resolveReclaimsVat(ctx.principal.orgId, db),
       source: "detected",
     },
     taxSettings: org?.taxSettings,
@@ -84,9 +84,9 @@ export const getVatPositionTool = defineCatalogueTool({
   },
   handler: async (ctx, input) => {
     const db = ctx.db ?? defaultDb;
-    const provider = getCountryProvider(ctx.countryCode);
+    const provider = getCountryProvider(ctx.org.countryCode);
     const { registration, taxSettings } = await readRegistration(ctx, db);
-    const today = todayInZone(ctx.now(), ctx.timeZone);
+    const today = todayInZone(ctx.now(), ctx.org.timeZone);
     const range = vatPeriodRange(
       parseTaxSettings(taxSettings).vatPeriod,
       today,
@@ -106,7 +106,7 @@ export const getVatPositionTool = defineCatalogueTool({
     let dataGaps = null;
     if (hasFigures) {
       const position = await getVatPosition(
-        ctx.orgId,
+        ctx.principal.orgId,
         utcDate(range.start),
         utcDate(range.end),
         new Map(provider.vatRates.map((r) => [r.rate, r.label])),
@@ -129,7 +129,7 @@ export const getVatPositionTool = defineCatalogueTool({
         netPayable: net,
         direction: direction(net),
       };
-      const exceptions = await listExceptions(ctx.orgId, {
+      const exceptions = await listExceptions(ctx.principal.orgId, {
         period: { from: range.start, to: range.end },
       });
       const count = (kind: string) =>
@@ -141,10 +141,15 @@ export const getVatPositionTool = defineCatalogueTool({
       dataGaps = {
         expensesMissingVat: count("expense_missing_vat"),
         unprocessedSourceRecords: count("unprocessed_source_record"),
-        openFlags: await countOpenFlagsInPeriod(db, ctx.orgId, exceptions, {
-          from: range.start,
-          to: range.end,
-        }),
+        openFlags: await countOpenFlagsInPeriod(
+          db,
+          ctx.principal.orgId,
+          exceptions,
+          {
+            from: range.start,
+            to: range.end,
+          },
+        ),
       };
       if (dataGaps.expensesMissingVat > 0) {
         caveats.push("missing_vat_is_a_guess");
@@ -164,7 +169,7 @@ export const getVatPositionTool = defineCatalogueTool({
         : registration.registered
           ? null
           : NOT_REGISTERED,
-      currency: ctx.baseCurrency,
+      currency: ctx.org.baseCurrency,
       period: {
         kind: range.period,
         source: range.assumed

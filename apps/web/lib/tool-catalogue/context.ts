@@ -23,7 +23,7 @@ export function buildToolContext(input: {
   orgId: string;
   countryCode: string | null;
   baseCurrency: string;
-  role: ToolContext["role"];
+  role: ToolContext["principal"]["role"];
   timeZone?: string | null;
   /** Used while the saved zone is still the column default, "UTC". */
   defaultTimeZone?: string | null;
@@ -31,17 +31,21 @@ export function buildToolContext(input: {
   db?: ToolContext["db"];
 }): ToolContext {
   return {
-    orgId: input.orgId,
-    userId: input.userId,
-    role: input.role,
-    countryCode: input.countryCode,
-    locale: input.locale,
-    baseCurrency: input.baseCurrency,
-    timeZone: validZone(
-      input.timeZone && input.timeZone !== "UTC"
-        ? input.timeZone
-        : (input.defaultTimeZone ?? input.timeZone),
-    ),
+    principal: {
+      orgId: input.orgId,
+      userId: input.userId,
+      role: input.role,
+    },
+    org: {
+      countryCode: input.countryCode,
+      locale: input.locale,
+      baseCurrency: input.baseCurrency,
+      timeZone: validZone(
+        input.timeZone && input.timeZone !== "UTC"
+          ? input.timeZone
+          : (input.defaultTimeZone ?? input.timeZone),
+      ),
+    },
     now: input.now ?? (() => new Date()),
     db: input.db,
   };
@@ -77,5 +81,5 @@ export async function todayForSession(
   session: SessionContext,
 ): Promise<string> {
   const ctx = await getToolContext(session);
-  return todayInZone(ctx.now(), ctx.timeZone);
+  return todayInZone(ctx.now(), ctx.org.timeZone);
 }

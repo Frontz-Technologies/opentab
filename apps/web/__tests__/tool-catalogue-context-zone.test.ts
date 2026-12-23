@@ -14,7 +14,7 @@ const build = (timeZone: string | null, defaultTimeZone?: string) =>
     role: "owner",
     timeZone,
     defaultTimeZone,
-  }).timeZone;
+  }).org.timeZone;
 
 describe("time zone fallback", () => {
   it("Greece has Athens as its default, international has none", () => {
@@ -47,7 +47,7 @@ describe("time zone fallback", () => {
       defaultTimeZone: greeceProvider.defaultTimeZone,
       now: () => new Date("2026-12-31T22:30:00Z"),
     });
-    expect(todayInZone(ctx.now(), ctx.timeZone)).toBe("2027-01-01");
+    expect(todayInZone(ctx.now(), ctx.org.timeZone)).toBe("2027-01-01");
   });
 
   it("an org with no saved zone and no country default gets the UTC day", () => {
@@ -61,7 +61,7 @@ describe("time zone fallback", () => {
       timeZone: "UTC",
       now: () => new Date("2026-12-31T22:30:00Z"),
     });
-    expect(todayInZone(ctx.now(), ctx.timeZone)).toBe("2026-12-31");
+    expect(todayInZone(ctx.now(), ctx.org.timeZone)).toBe("2026-12-31");
   });
 
   it("1 Dec 00:30 in Athens is December, not November", () => {

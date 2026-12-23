@@ -28,7 +28,7 @@ export default async function VatReportPage() {
     period,
   } = vatPeriodRange(
     session.org.vatPeriod,
-    todayInZone(ctx.now(), ctx.timeZone),
+    todayInZone(ctx.now(), ctx.org.timeZone),
   );
 
   return (

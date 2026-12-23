@@ -105,7 +105,7 @@ async function readSettings(ctx: ToolContext) {
   const [org] = await (ctx.db ?? defaultDb)
     .select({ taxSettings: organisations.taxSettings })
     .from(organisations)
-    .where(eq(organisations.id, ctx.orgId));
+    .where(eq(organisations.id, ctx.principal.orgId));
   return parseTaxSettings(org?.taxSettings);
 }
 
@@ -128,14 +128,19 @@ export const getTaxSetAside = defineCatalogueTool({
     idempotentHint: true,
   },
   handler: async (ctx) => {
-    const provider = getCountryProvider(ctx.countryCode);
-    const today = todayInZone(ctx.now(), ctx.timeZone);
+    const provider = getCountryProvider(ctx.org.countryCode);
+    const today = todayInZone(ctx.now(), ctx.org.timeZone);
     const taxYear = Number(today.slice(0, 4));
     const from = `${taxYear}-01-01`;
     const settings = await readSettings(ctx);
     const [rev, exp] = await Promise.all([
-      getRevenue(ctx.orgId, utcDate(from), utcDate(today), ctx.db),
-      getExpenseTotal(ctx.orgId, utcDate(from), utcDate(today), ctx.db),
+      getRevenue(ctx.principal.orgId, utcDate(from), utcDate(today), ctx.db),
+      getExpenseTotal(
+        ctx.principal.orgId,
+        utcDate(from),
+        utcDate(today),
+        ctx.db,
+      ),
     ]);
     const revenue = roundMoney(rev.total);
     const expenses = roundMoney(exp.total);
@@ -145,7 +150,7 @@ export const getTaxSetAside = defineCatalogueTool({
       supportsTaxProjection: provider.capabilities.taxProjection && !!calculate,
       rulesYear,
       taxYear,
-      currency: ctx.baseCurrency,
+      currency: ctx.org.baseCurrency,
       entityType: settings.entityType,
       efkaCategory: settings.efkaCategory,
     });
@@ -190,7 +195,7 @@ export const getTaxSetAside = defineCatalogueTool({
       statement: STATEMENT as typeof STATEMENT,
       note: noteFor(status, missingTable),
       taxYear,
-      currency: ctx.baseCurrency,
+      currency: ctx.org.baseCurrency,
       rules: {
         year: rulesYear,
         fallback,

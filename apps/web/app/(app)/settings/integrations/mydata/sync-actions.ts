@@ -155,7 +155,7 @@ function validCutoff(value: string, today: string): boolean {
 async function manager() {
   const who = await managerOrg();
   if ("error" in who) return who;
-  const { timeZone } = await getToolContext(who.session);
+  const { timeZone } = (await getToolContext(who.session)).org;
   return {
     orgId: who.orgId,
     userId: who.session.user.id,

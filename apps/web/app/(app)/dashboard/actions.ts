@@ -110,7 +110,7 @@ export async function getDashboardData(
   const t = await getTranslations("dashboard");
 
   const ctx = await getToolContext(session);
-  const today = todayInZone(ctx.now(), ctx.timeZone);
+  const today = todayInZone(ctx.now(), ctx.org.timeZone);
   const { start, end } = periodToDateRange(period, today);
   const startKey = start.toISOString().slice(0, 10);
   const endKey = end.toISOString().slice(0, 10);

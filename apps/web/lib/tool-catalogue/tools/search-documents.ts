@@ -75,7 +75,7 @@ export const searchDocumentsTool = defineCatalogueTool({
     if (input.from && input.to && input.from > input.to) {
       throw new ToolError("invalid_input", "from must not be after to");
     }
-    const found = await searchDocuments(ctx.orgId, {
+    const found = await searchDocuments(ctx.principal.orgId, {
       query,
       types: input.types,
       from: input.from,

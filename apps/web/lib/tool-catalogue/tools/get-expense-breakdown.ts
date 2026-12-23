@@ -84,11 +84,11 @@ export const getExpenseBreakdown = defineCatalogueTool({
     const cStart = utcDate(p.compare.start);
     const cEnd = utcDate(p.compare.end);
     const [cur, prev, curRows, prevRows, reclaimsVat] = await Promise.all([
-      getExpenseTotal(ctx.orgId, start, end, ctx.db),
-      getExpenseTotal(ctx.orgId, cStart, cEnd, ctx.db),
-      getExpensesByCategory(ctx.orgId, start, end, ctx.db),
-      getExpensesByCategory(ctx.orgId, cStart, cEnd, ctx.db),
-      resolveReclaimsVat(ctx.orgId, ctx.db),
+      getExpenseTotal(ctx.principal.orgId, start, end, ctx.db),
+      getExpenseTotal(ctx.principal.orgId, cStart, cEnd, ctx.db),
+      getExpensesByCategory(ctx.principal.orgId, start, end, ctx.db),
+      getExpensesByCategory(ctx.principal.orgId, cStart, cEnd, ctx.db),
+      resolveReclaimsVat(ctx.principal.orgId, ctx.db),
     ]);
     const merged = mergeCategoryRows(curRows, prevRows, input.limit);
     const total = roundMoney(cur.total);
@@ -102,12 +102,12 @@ export const getExpenseBreakdown = defineCatalogueTool({
         cents(merged.uncategorised.total)) /
       100;
     const caveats: CaveatCode[] = ["supplier_credit_notes_partial"];
-    if (p.end >= todayInZone(ctx.now(), ctx.timeZone)) {
+    if (p.end >= todayInZone(ctx.now(), ctx.org.timeZone)) {
       caveats.push("period_open");
     }
     return {
       period: { preset: p.preset, start: p.start, end: p.end },
-      currency: ctx.baseCurrency,
+      currency: ctx.org.baseCurrency,
       total,
       expenseCount: cur.count,
       comparison: {

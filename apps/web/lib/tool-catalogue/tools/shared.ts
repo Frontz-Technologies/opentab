@@ -35,7 +35,7 @@ export function periodFor(
   input: { period?: ResolvedPeriod["preset"]; from?: string; to?: string },
 ): ResolvedPeriod {
   try {
-    return resolvePeriod(input, todayInZone(ctx.now(), ctx.timeZone));
+    return resolvePeriod(input, todayInZone(ctx.now(), ctx.org.timeZone));
   } catch (e) {
     throw new ToolError(
       "invalid_input",

@@ -33,7 +33,7 @@ export default async function MyDataIntegrationPage() {
   const status = await getMyDataSyncStatus();
   const canManage = can(session.role, "settings.manage");
   const today = canManage
-    ? todayInZone(new Date(), (await getToolContext(session)).timeZone)
+    ? todayInZone(new Date(), (await getToolContext(session)).org.timeZone)
     : "";
 
   const recent = credentials && canManage ? await getRecentBulkBatches() : null;

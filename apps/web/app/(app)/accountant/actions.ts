@@ -32,7 +32,7 @@ export async function startBuild(period: string): Promise<StartBuildResult> {
   const parsed = periodSchema.safeParse(period);
   if (!parsed.success) return { success: false, error: "invalidPeriod" };
   const ctx = await getToolContext(session);
-  if (isFuturePeriod(parsed.data, todayInZone(ctx.now(), ctx.timeZone))) {
+  if (isFuturePeriod(parsed.data, todayInZone(ctx.now(), ctx.org.timeZone))) {
     return { success: false, error: "futurePeriod" };
   }
 

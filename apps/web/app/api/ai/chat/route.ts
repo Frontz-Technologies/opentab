@@ -97,7 +97,7 @@ export async function POST(req: Request): Promise<Response> {
   // Set up before the turn is saved: a failure here must leave the thread
   // as it was, so the user's retry (or approval) still works.
   const toolContext = await getToolContext(session);
-  const today = todayInZone(toolContext.now(), toolContext.timeZone);
+  const today = todayInZone(toolContext.now(), toolContext.org.timeZone);
   const model = await createChatModel(
     settings.apiKey,
     settings.model,

@@ -73,9 +73,9 @@ export const listTopClients = defineCatalogueTool({
     const start = utcDate(p.start);
     const end = utcDate(p.end);
     const [revenue, rows] = await Promise.all([
-      getRevenue(ctx.orgId, start, end, ctx.db),
+      getRevenue(ctx.principal.orgId, start, end, ctx.db),
       // Every client, so the shares and top3Share do not depend on the limit.
-      getRevenueByClient(ctx.orgId, start, end, ctx.db, {
+      getRevenueByClient(ctx.principal.orgId, start, end, ctx.db, {
         limit: MAX_CLIENTS_READ,
       }),
     ]);
@@ -108,7 +108,7 @@ export const listTopClients = defineCatalogueTool({
 
     return {
       period: { preset: p.preset, start: p.start, end: p.end },
-      currency: ctx.baseCurrency,
+      currency: ctx.org.baseCurrency,
       total,
       clients,
       otherTotal,
