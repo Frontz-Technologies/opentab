@@ -16,6 +16,12 @@ const CORE_OPERATIONS = new Set([
   "delete",
 ]);
 
+function idIsNotUuid(schema: unknown): boolean {
+  const id = (schema as { properties?: { id?: { format?: string } } } | null)
+    ?.properties?.id;
+  return !!id && id.format !== "uuid";
+}
+
 function hasKey(schema: unknown, key: string): boolean {
   const properties = (schema as { properties?: object } | null)?.properties;
   return !!properties && Object.hasOwn(properties, key);
@@ -88,6 +94,9 @@ export function contractViolations(
       if (operation === "act" && target === "entity" && hasKey(input, "id")) {
         bad('act with target "entity" must not have top-level "id"');
       }
+      if (idIsNotUuid(input) && !c.auditId) {
+        bad("id is not a uuid: set auditId");
+      }
       const secretKeys = findKeys(input, (k) => SECRET_KEY_PATTERN.test(k));
       if (secretKeys.length > 0 && !c.secretInput) {
         bad(`input holds a secret (${secretKeys.join(", ")}): set secretInput`);
@@ -110,6 +119,9 @@ export function contractViolations(
       const output = z.toJSONSchema(c.output);
       if (operation === "create" && !hasKey(output, "id")) {
         bad('output is missing top-level "id"');
+      }
+      if (operation === "create" && idIsNotUuid(output) && !c.auditId) {
+        bad("id is not a uuid: set auditId");
       }
     } catch {
       bad("output is not JSON-representable");

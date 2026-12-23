@@ -32,6 +32,9 @@ import {
   setupDb,
 } from "../helpers/capability-fixtures";
 
+const U1 = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const U2 = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+
 let db: Db;
 let teardown: () => Promise<void>;
 beforeAll(async () => {
@@ -287,7 +290,7 @@ describe("every column of the row", () => {
   const base = (over: Partial<Capability>) =>
     createContactDef({
       input: idInput,
-      handler: async () => ({ id: "out-1" }),
+      handler: async () => ({ id: U1 }),
       ...over,
     });
   const user = (c: { principal: { userId?: string | null } }) =>
@@ -307,7 +310,7 @@ describe("every column of the row", () => {
       { traceId: TRACE, approvalId: APPROVAL },
       { name: "A" },
       {
-        entityId: "out-1",
+        entityId: U1,
         channel: "web",
         actorKind: "user",
         mcpClientId: null,
@@ -320,8 +323,8 @@ describe("every column of the row", () => {
       "update: the input id wins over the output",
       { operation: "update" },
       {},
-      { id: "in-1", name: "A" },
-      { entityId: "in-1", channel: "web", actorKind: "user" },
+      { id: U2, name: "A" },
+      { entityId: U2, channel: "web", actorKind: "user" },
     ],
     [
       "update with no input id: the output id is not used",
@@ -340,7 +343,7 @@ describe("every column of the row", () => {
       },
       { name: "A" },
       {
-        entityId: "out-1",
+        entityId: U1,
         channel: "mcp",
         actorKind: "mcp_client",
         mcpClientId: "client-1",
@@ -400,14 +403,14 @@ describe("every column of the row", () => {
           ctx.afterCommit(
             throwing(new CapabilityError("external_failed", "x")),
           );
-          return { id: "out-2" };
+          return { id: U1 };
         },
       }),
     );
     await execute("create_contact", { name: "A" }, ctxFor(db));
     const found = await rows();
     expect(found).toHaveLength(2);
-    expect(found.map((r) => r.entityId)).toEqual(["out-2", "out-2"]);
+    expect(found.map((r) => r.entityId)).toEqual([U1, U1]);
   });
 });
 

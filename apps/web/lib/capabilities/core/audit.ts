@@ -11,13 +11,17 @@ import { scopeFor } from "./scope";
 const log = createLogger("capabilities");
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-/** Short ids only: an id that can hold typed text must not stay for good. */
-const SAFE_ID = /^[A-Za-z0-9._:-]{1,64}$/;
 
 const idOf = (value: unknown): string | null => {
   const id = (value as { id?: unknown } | null)?.id;
-  return typeof id === "string" && SAFE_ID.test(id) ? id : null;
+  return typeof id === "string" && UUID.test(id) ? id : null;
 };
+
+function entityIdOf(def: Capability, input: unknown, output: unknown) {
+  if (def.auditId)
+    return output === undefined ? null : def.auditId(input, output);
+  return idOf(input) ?? (def.operation === "create" ? idOf(output) : null);
+}
 
 /**
  * The row of one attempt. It holds who, what, where and how it ended, never
@@ -38,8 +42,7 @@ function auditRow(
     channel: ctx.channel,
     capability: def.name,
     entity: def.entity,
-    entityId:
-      idOf(e.input) ?? (def.operation === "create" ? idOf(e.output) : null),
+    entityId: entityIdOf(def, e.input, e.output),
     inputHash:
       e.input === undefined || def.secretInput ? null : hashInput(e.input),
     outcome: e.outcome,

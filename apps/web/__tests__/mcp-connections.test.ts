@@ -6,6 +6,7 @@ import {
   oauthClient,
   oauthConsent,
   oauthRefreshToken,
+  auditEvents,
   orgMemberships,
   organisations,
 } from "@opentab/db/schema";
@@ -109,6 +110,16 @@ describe("MCP connected apps", () => {
     sessionOf(a);
 
     expect((await disconnectApp({ clientId: CLIENT_ID })).ok).toBe(true);
+    const audited = async () =>
+      (
+        await db
+          .select()
+          .from(auditEvents)
+          .where(eq(auditEvents.capability, "disconnect_connected_app"))
+          .orderBy(auditEvents.occurredAt)
+      ).map((r) => r.entityId);
+    // The row names the app that was found.
+    expect(await audited()).toEqual([CLIENT_ID]);
 
     // The token already handed out stops at the per-call check.
     expect((await listTools(conn.a.accessToken)).status).toBe(401);
@@ -123,6 +134,11 @@ describe("MCP connected apps", () => {
 
     // Twice is fine, and the same app can connect again.
     expect((await disconnectApp({ clientId: CLIENT_ID })).ok).toBe(true);
+    // Nothing was found, and typed text never stays.
+    expect((await disconnectApp({ clientId: "free typed text" })).ok).toBe(
+      true,
+    );
+    expect(await audited()).toEqual([CLIENT_ID, null, null]);
     const again = await connect(h, a);
     expect((await listTools(again.accessToken)).status).toBe(200);
     expect((await refresh(h, conn.a.refreshToken)).status).toBe(400);

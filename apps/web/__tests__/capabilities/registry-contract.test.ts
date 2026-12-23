@@ -36,11 +36,11 @@ function cap(over: Record<string, unknown> = {}): Capability {
       title: "t",
       description: "d",
       input: z.object({ name: z.string() }),
-      output: z.object({ id: z.string() }),
+      output: z.object({ id: z.uuid() }),
       risk: "R1",
       permission: "books.write",
       surfaces: ["web", "agent"],
-      handler: async () => ({ id: "x" }),
+      handler: async () => ({ id: crypto.randomUUID() }),
     }),
     ...over,
   } as Capability;
@@ -114,6 +114,20 @@ describe("registry contract", () => {
     expect(
       check(cap({ input, secretInput: true, surfaces: ["web", "agent"] })),
     ).toEqual([expect.stringContaining("web only")]);
+  });
+
+  it("flags a record id that is not a uuid unless auditId says how it looks", () => {
+    const output = z.object({ id: z.string() });
+    expect(check(cap({ output }))).toEqual([
+      expect.stringContaining("auditId"),
+    ]);
+    const update = {
+      name: "update_thing",
+      operation: "update",
+      input: z.object({ id: z.string() }),
+    };
+    expect(check(cap(update))).toEqual([expect.stringContaining("auditId")]);
+    expect(check(cap({ ...update, auditId: () => null }))).toEqual([]);
   });
 
   it("flags R3 offered to the agent or mcp", () => {

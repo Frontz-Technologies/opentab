@@ -68,31 +68,35 @@ export async function revokeConnection(
   db: Db,
   userId: string,
   clientId: string,
-): Promise<void> {
-  await db.transaction(async (tx) => {
-    await tx
+): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    const gone = await tx
       .delete(oauthAccessToken)
       .where(
         and(
           eq(oauthAccessToken.userId, userId),
           eq(oauthAccessToken.clientId, clientId),
         ),
-      );
-    await tx
+      )
+      .returning({ id: oauthAccessToken.id });
+    const refresh = await tx
       .delete(oauthRefreshToken)
       .where(
         and(
           eq(oauthRefreshToken.userId, userId),
           eq(oauthRefreshToken.clientId, clientId),
         ),
-      );
-    await tx
+      )
+      .returning({ id: oauthRefreshToken.id });
+    const consent = await tx
       .delete(oauthConsent)
       .where(
         and(
           eq(oauthConsent.userId, userId),
           eq(oauthConsent.clientId, clientId),
         ),
-      );
+      )
+      .returning({ id: oauthConsent.id });
+    return gone.length + refresh.length + consent.length > 0;
   });
 }

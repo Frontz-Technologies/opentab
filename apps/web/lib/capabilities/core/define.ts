@@ -39,6 +39,12 @@ type CapabilityShape = {
    * audit rows are kept for good. Web only.
    */
   secretInput?: true;
+  /**
+   * The record id for the audit row, for a capability whose id is not a UUID
+   * (a UUID is always taken from the input, or from the output of a create).
+   * Return null when unsure: an id that can hold typed text must not stay.
+   */
+  auditId?: (input: unknown, output: unknown) => string | null;
 };
 
 export type CapabilityDef<
