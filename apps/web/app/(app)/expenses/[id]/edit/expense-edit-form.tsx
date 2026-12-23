@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
@@ -15,6 +15,7 @@ import { UnsavedChangesGuard } from "@/components/forms/unsaved-changes-guard";
 import { RequiredFieldsHint } from "@/components/forms/required-fields-hint";
 import {
   LineItemsBuilder,
+  useFocusFirstInvalid,
   type LineItem,
 } from "@/components/invoicing/line-items-builder";
 import { lineFieldErrors } from "@/lib/entities/document-line";
@@ -129,14 +130,8 @@ export function ExpenseEditForm(props: ExpenseEditFormProps) {
   // Blank fields are named once the user has tried to save.
   const [attempts, setAttempts] = useState(0);
   const attempted = attempts > 0;
-  // After a refused save the focus goes to the first wrong field of the form.
   const root = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (attempts > 0)
-      root.current
-        ?.querySelector<HTMLElement>('[aria-invalid="true"]')
-        ?.focus();
-  }, [attempts]);
+  useFocusFirstInvalid(root, attempts);
   const fieldErrors = validateExpenseEdit(values);
   // Lines are not checked while the saved amounts are kept.
   const lineErrors = keepAmounts ? undefined : lineFieldErrors(values.items);

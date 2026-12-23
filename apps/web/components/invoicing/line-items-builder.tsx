@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState, useCallback } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  useCallback,
+  type RefObject,
+} from "react";
 import { useTranslations } from "next-intl";
 import { ArrowDown, ArrowUp, Package, Plus, X } from "lucide-react";
 import type { Product } from "@opentab/db/schema";
@@ -71,6 +77,19 @@ function FieldError({ message, id }: { message?: string; id?: string }) {
       {message}
     </p>
   );
+}
+
+/** After a refused save (the signal goes up) the focus goes to the first wrong field in `root`. */
+export function useFocusFirstInvalid(
+  root: RefObject<HTMLElement | null>,
+  signal: number,
+) {
+  useEffect(() => {
+    if (signal > 0)
+      root.current
+        ?.querySelector<HTMLElement>('[aria-invalid="true"]')
+        ?.focus();
+  }, [root, signal]);
 }
 
 /** Marks an input whose field is wrong and points it at the error text. */
@@ -164,14 +183,7 @@ export function LineItemsBuilder({
   const tLine = useTranslations("lineItems");
   const root = useRef<HTMLDivElement>(null);
 
-  // After a refused save the focus goes to the first wrong field.
-  useEffect(() => {
-    if (focusSignal > 0) {
-      root.current
-        ?.querySelector<HTMLElement>('[aria-invalid="true"]')
-        ?.focus();
-    }
-  }, [focusSignal]);
+  useFocusFirstInvalid(root, focusSignal);
 
   // The rate fields by row id: a click on a hint button removes the button, so
   // the focus goes to the rate it filled.
