@@ -4,6 +4,7 @@ import { createLogger } from "@/lib/logging";
 import {
   contextForWeb,
   execute,
+  type CapabilityName,
   type ExecutionContext,
 } from "@/lib/capabilities";
 import { getVatPositionOnce } from "./vat-position";
@@ -72,7 +73,7 @@ export async function loadPinnedWidgets(
   const results = await Promise.allSettled(
     specs.map(async (s) => {
       if (s.run) return s.run(ctx);
-      const result = await execute(s.tool, s.input, ctx);
+      const result = await execute(s.tool as CapabilityName, s.input, ctx);
       if (!result.ok) throw new Error(result.error.message);
       return result.data;
     }),

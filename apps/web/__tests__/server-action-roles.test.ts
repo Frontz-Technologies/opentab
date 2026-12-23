@@ -1,9 +1,12 @@
-import fs from "node:fs";
-import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { isForbidden } from "@/components/forms/is-forbidden";
 import { PERMISSIONS, type Permission, type Role } from "@/lib/permissions";
-import { ACTIONS, WRITE_ROUTES } from "./helpers/action-permissions";
+import {
+  ACTIONS,
+  WRITE_ROUTES,
+  resolveEntry,
+} from "./helpers/action-permissions";
+import { actionFiles } from "./helpers/server-actions";
 
 const state = vi.hoisted(() => ({
   role: "owner" as string,
@@ -30,6 +33,24 @@ vi.mock("@/lib/db", () => ({
     },
   ),
 }));
+
+// A moved action builds its context from the session; the real builder reads
+// the user's time zone from the shared db, which this test forbids.
+vi.mock("@/lib/capabilities/core/context", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@/lib/capabilities/core/context")>();
+  return {
+    ...actual,
+    contextForWeb: async () =>
+      actual.buildContext({
+        principal: { orgId: "o1", userId: "u1", role: state.role as Role },
+        countryCode: "GR",
+        baseCurrency: "EUR",
+        locale: "en",
+        db: {} as never,
+      }),
+  };
+});
 
 vi.mock("next/cache", () => ({
   revalidatePath: vi.fn(),
@@ -67,54 +88,6 @@ vi.mock("@/lib/jobs", async (importOriginal) => {
   };
 });
 
-const WEB_ROOT = path.resolve(__dirname, "..");
-
-function walk(dir: string): string[] {
-  const out: string[] = [];
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) {
-      if (entry.name === "node_modules" || entry.name === ".next") continue;
-      out.push(...walk(full));
-    } else if (/\.tsx?$/.test(entry.name)) {
-      out.push(full);
-    }
-  }
-  return out;
-}
-
-/** True when the first statement is a "use server" directive (comments before it are skipped). */
-function startsWithUseServer(source: string): boolean {
-  let i = 0;
-  for (;;) {
-    while (i < source.length && /\s/.test(source[i]!)) i++;
-    if (source.startsWith("//", i)) {
-      const end = source.indexOf("\n", i);
-      if (end === -1) return false;
-      i = end + 1;
-    } else if (source.startsWith("/*", i)) {
-      const end = source.indexOf("*/", i + 2);
-      if (end === -1) return false;
-      i = end + 2;
-    } else {
-      break;
-    }
-  }
-  return (
-    source.startsWith('"use server"', i) || source.startsWith("'use server'", i)
-  );
-}
-
-function actionFiles(): string[] {
-  return [
-    ...walk(path.join(WEB_ROOT, "app")),
-    ...walk(path.join(WEB_ROOT, "lib")),
-  ]
-    .filter((f) => startsWithUseServer(fs.readFileSync(f, "utf8")))
-    .map((f) => path.relative(WEB_ROOT, f).split(path.sep).join("/"))
-    .sort();
-}
-
 function load(file: string): Promise<Record<string, unknown>> {
   return import(/* @vite-ignore */ `@/${file}`);
 }
@@ -128,7 +101,12 @@ function refusedRoles(permission: Permission | "public"): Role[] {
 }
 
 function isRefusal(value: unknown): boolean {
-  return isForbidden(value);
+  const refusedByCapability =
+    !!value &&
+    typeof value === "object" &&
+    (value as { ok?: unknown }).ok === false &&
+    (value as { error?: { code?: unknown } }).error?.code === "forbidden";
+  return refusedByCapability || isForbidden(value);
 }
 
 beforeEach(() => {
@@ -168,13 +146,12 @@ describe("server action permission table", () => {
 });
 
 describe("a role without the permission is refused before anything is written", () => {
-  const cases = Object.entries(ACTIONS).flatMap(([key, entry]) =>
-    entry.kind === "write"
-      ? refusedRoles(entry.permission).map(
-          (role) => [key, role] as [string, Role],
-        )
-      : [],
-  );
+  const cases = Object.entries(ACTIONS).flatMap(([key, entry]) => {
+    const { permission, kind } = resolveEntry(entry);
+    return kind === "write"
+      ? refusedRoles(permission).map((role) => [key, role] as [string, Role])
+      : [];
+  });
 
   it("covers a refused role for most writes", () => {
     expect(cases.length).toBeGreaterThan(100);
@@ -189,7 +166,10 @@ describe("a role without the permission is refused before anything is written", 
 
       // A refused action returns the forbidden result; a throw would reach
       // the screen as an error boundary.
-      expect(isRefusal(await fn())).toBe(true);
+      // A moved action takes form data; the refusal comes before it is read.
+      const args =
+        "capability" in ACTIONS[key]! ? [new FormData(), new FormData()] : [];
+      expect(isRefusal(await fn(...args))).toBe(true);
       expect(state.touched).toEqual([]);
       expect(state.enqueued).toEqual([]);
     },

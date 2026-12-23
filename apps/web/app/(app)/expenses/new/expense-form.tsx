@@ -76,7 +76,12 @@ type UploadReceiptSuccess = Extract<UploadReceiptResult, { success: true }>;
 
 type FieldErrors = Record<string, string[] | undefined>;
 
-const KNOWN_ERROR_KEYS = ["categoryRequired", "attachmentInvalid"] as const;
+const KNOWN_ERROR_KEYS = [
+  "categoryRequired",
+  "attachmentInvalid",
+  "ai_budget_exceeded",
+  "ai_config",
+] as const;
 type KnownErrorKey = (typeof KNOWN_ERROR_KEYS)[number] | "match.busy";
 
 /** Codes of a refused receipt file: the same texts as on a saved expense. */
@@ -99,7 +104,11 @@ function formatExpenseError(
   t: (key: KnownErrorKey | `fileError.${FileErrorCode}`) => string,
 ): string {
   if (typeof error === "string") {
-    return isFileError(error) ? t(`fileError.${error}`) : error;
+    if (isFileError(error)) return t(`fileError.${error}`);
+    if ((KNOWN_ERROR_KEYS as readonly string[]).includes(error)) {
+      return t(error as KnownErrorKey);
+    }
+    return error;
   }
   if (error) {
     for (const messages of Object.values(error)) {
@@ -680,13 +689,14 @@ export function ExpenseForm({
       setExtractResult(result);
       setShowAutofillPrompt(false);
       setShowNoDataNotice(false);
+      if (result.aiError) setError(formatExpenseError(result.aiError, t));
       setUploadMatch(found);
       setSeparateFor(null);
       setAddError(null);
 
       if (hasData && !found) {
         fillFromReceipt(result);
-      } else if (!hasData) {
+      } else if (!hasData && !result.aiError) {
         setShowNoDataNotice(true);
       }
     } catch {
@@ -734,6 +744,7 @@ export function ExpenseForm({
       setExtractResult(null);
       setShowAutofillPrompt(false);
       setShowNoDataNotice(false);
+      setError(null);
       if (fileInputRef.current) fileInputRef.current.value = "";
     }
   }

@@ -65,6 +65,10 @@ describe("extractReceiptData logging", () => {
       "application/pdf",
       "apiKey",
       "some/model",
+      [],
+      undefined,
+      undefined,
+      { orgId: "o", feature: "extraction", keySource: "org" },
     );
   }
 
@@ -110,6 +114,7 @@ describe("extractReceiptData logging", () => {
       [],
       undefined,
       beforeSend,
+      { orgId: "o", feature: "extraction", keySource: "org" },
     );
   }
 

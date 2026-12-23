@@ -1,13 +1,25 @@
+import { registry, type CapabilityName } from "@/lib/capabilities";
 import type { Permission } from "@/lib/permissions";
 
 /**
- * Every export of every "use server" file, with the permission it needs.
- * `write` entries are called by the walker with each refused role.
+ * Every export of every "use server" file. A moved action names its
+ * registered capability and nothing else: the registry holds the permission
+ * and the kind. `write` entries are called by the walker with each refused role.
  */
-export type ActionEntry = {
+export type ActionEntry =
+  | { capability: CapabilityName }
+  | { permission: Permission | "public"; kind: "read" | "write" };
+
+/** The permission and kind of an entry, from the registry for a moved action. */
+export function resolveEntry(entry: ActionEntry): {
   permission: Permission | "public";
   kind: "read" | "write";
-};
+} {
+  if (!("capability" in entry)) return entry;
+  const def = registry.get(entry.capability);
+  if (!def) throw new Error(`unknown capability ${entry.capability}`);
+  return { permission: def.permission, kind: def.effect };
+}
 
 export const ACTIONS: Record<string, ActionEntry> = {
   "app/(app)/accountant/actions.ts#startBuild": {
@@ -239,16 +251,13 @@ export const ACTIONS: Record<string, ActionEntry> = {
     kind: "write",
   },
   "app/(app)/products/actions.ts#createProduct": {
-    permission: "books.write",
-    kind: "write",
+    capability: "create_product",
   },
   "app/(app)/products/actions.ts#updateProduct": {
-    permission: "books.write",
-    kind: "write",
+    capability: "update_product",
   },
   "app/(app)/products/actions.ts#deleteProduct": {
-    permission: "books.write",
-    kind: "write",
+    capability: "delete_product",
   },
   "app/(app)/quotes/actions.ts#createQuote": {
     permission: "books.write",

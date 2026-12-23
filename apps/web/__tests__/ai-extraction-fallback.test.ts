@@ -1,5 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
+const extractionUsage = {
+  orgId: "o",
+  feature: "extraction",
+  keySource: "org",
+} as const;
 const generateObjectMock = vi.fn();
 const generateTextMock = vi.fn();
 
@@ -75,6 +80,9 @@ describe("extractReceiptData — NoObjectGeneratedError observability", () => {
       "apiKey",
       "google/gemini-2.5-flash-lite",
       [{ code: "gr_other", name: "Other" }],
+      undefined,
+      undefined,
+      { orgId: "o", feature: "extraction", keySource: "org" },
     );
 
     const warnCall = warnSpy.mock.calls.find(
@@ -102,6 +110,9 @@ describe("extractReceiptData — NoObjectGeneratedError observability", () => {
       "apiKey",
       "google/gemini-2.5-flash-lite",
       categories,
+      undefined,
+      undefined,
+      { orgId: "o", feature: "extraction", keySource: "org" },
     );
     await extractReceiptData(
       Buffer.from("x"),
@@ -109,6 +120,9 @@ describe("extractReceiptData — NoObjectGeneratedError observability", () => {
       "apiKey",
       "google/gemini-2.5-flash-lite",
       categories,
+      undefined,
+      undefined,
+      { orgId: "o", feature: "extraction", keySource: "org" },
     );
 
     const schemaDumpCalls = infoSpy.mock.calls.filter(
@@ -119,6 +133,54 @@ describe("extractReceiptData — NoObjectGeneratedError observability", () => {
     const meta = schemaDumpCalls[0]?.[1] as Record<string, unknown>;
     expect(meta.jsonSchema).toBeDefined();
     expect(meta.categoryCount).toBe(1);
+  });
+
+  it.each(["AiBudgetExceededError", "AiConfigError"] as const)(
+    "rethrows %s instead of returning null",
+    async (name) => {
+      const limits = await import("@/lib/ai-usage");
+      const error = new limits[name]();
+      generateObjectMock.mockRejectedValueOnce(error);
+      process.env.AI_MODEL_EXTRACTION = "google/gemini-2.5-flash-lite";
+      const { extractReceiptData } =
+        await import("../lib/expenses/ai-extraction");
+      await expect(
+        extractReceiptData(
+          Buffer.from("x"),
+          "image/png",
+          "apiKey",
+          "google/gemini-2.5-flash-lite",
+          [],
+          undefined,
+          undefined,
+          extractionUsage,
+        ),
+      ).rejects.toBe(error);
+      expect(generateTextMock).not.toHaveBeenCalled();
+    },
+  );
+
+  it("rethrows a budget error raised by the text fallback", async () => {
+    const limits = await import("@/lib/ai-usage");
+    const error = new limits.AiBudgetExceededError();
+    generateObjectMock.mockRejectedValueOnce(
+      new FakeNoObjectGeneratedError("bad", "not json"),
+    );
+    generateTextMock.mockRejectedValueOnce(error);
+    const { extractReceiptData } =
+      await import("../lib/expenses/ai-extraction");
+    await expect(
+      extractReceiptData(
+        Buffer.from("x"),
+        "image/png",
+        "apiKey",
+        "google/gemini-2.5-flash-lite",
+        [],
+        undefined,
+        undefined,
+        extractionUsage,
+      ),
+    ).rejects.toBe(error);
   });
 
   it("text fallback accepts numbers", async () => {
@@ -137,6 +199,9 @@ describe("extractReceiptData — NoObjectGeneratedError observability", () => {
       "apiKey",
       "google/gemini-2.5-flash-lite",
       [{ code: "gr_rent", name: "Rent" }],
+      undefined,
+      undefined,
+      extractionUsage,
     );
 
     expect(result).toMatchObject({
@@ -165,6 +230,9 @@ describe("extractReceiptData — NoObjectGeneratedError observability", () => {
       "apiKey",
       "google/gemini-2.5-flash-lite",
       [{ code: "gr_rent", name: "Rent" }],
+      undefined,
+      undefined,
+      extractionUsage,
     );
 
     const objectCall = generateObjectMock.mock.calls[0]![0];
@@ -188,6 +256,9 @@ describe("extractReceiptData — NoObjectGeneratedError observability", () => {
       "apiKey",
       "google/gemini-2.5-flash-lite",
       [{ code: "gr_rent", name: "Rent" }],
+      undefined,
+      undefined,
+      extractionUsage,
     );
 
     expect(result).toBeNull();
@@ -213,6 +284,9 @@ describe("extractReceiptData — NoObjectGeneratedError observability", () => {
       "apiKey",
       "google/gemini-2.5-flash-lite",
       [{ code: "gr_rent", name: "Rent" }],
+      undefined,
+      undefined,
+      extractionUsage,
     );
 
     expect(result).toBeNull();
@@ -231,6 +305,10 @@ describe("extractReceiptData — NoObjectGeneratedError observability", () => {
       "image/png",
       "apiKey",
       "google/gemini-2.5-flash-lite",
+      [],
+      undefined,
+      undefined,
+      extractionUsage,
     );
 
     expect(result).toMatchObject({ totalAmount: "5", lineItems: [] });
@@ -248,6 +326,10 @@ describe("extractReceiptData — NoObjectGeneratedError observability", () => {
       "image/png",
       "apiKey",
       "google/gemini-2.5-flash-lite",
+      [],
+      undefined,
+      undefined,
+      extractionUsage,
     );
 
     expect(result).toMatchObject({ totalAmount: "12.5" });
@@ -259,7 +341,16 @@ describe("extractReceiptData — NoObjectGeneratedError observability", () => {
       await import("../lib/expenses/ai-extraction");
     const { getModelCapabilities } = await import("@/lib/ai/settings");
     generateObjectMock.mockResolvedValue({ object: {} });
-    await extractReceiptData(Buffer.from("x"), "image/png", "k", "m");
+    await extractReceiptData(
+      Buffer.from("x"),
+      "image/png",
+      "k",
+      "m",
+      [],
+      undefined,
+      undefined,
+      extractionUsage,
+    );
 
     const signal = vi.mocked(getModelCapabilities).mock.calls.at(-1)![2];
     expect(signal).toBe(generateObjectMock.mock.calls[0]![0].abortSignal);
@@ -271,7 +362,16 @@ describe("extractReceiptData — NoObjectGeneratedError observability", () => {
     const timeoutSpy = vi.spyOn(AbortSignal, "timeout");
     generateObjectMock.mockResolvedValue({ object: {} });
 
-    await extractReceiptData(Buffer.from("x"), "image/png", "k", "m");
+    await extractReceiptData(
+      Buffer.from("x"),
+      "image/png",
+      "k",
+      "m",
+      [],
+      undefined,
+      undefined,
+      extractionUsage,
+    );
     await extractReceiptData(
       Buffer.from("x"),
       "image/png",
@@ -279,6 +379,8 @@ describe("extractReceiptData — NoObjectGeneratedError observability", () => {
       "m",
       [],
       "http://llm.local/v1",
+      undefined,
+      extractionUsage,
     );
 
     expect(timeoutSpy.mock.calls.map(([ms]) => ms)).toEqual([45_000, 180_000]);
