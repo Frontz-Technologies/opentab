@@ -229,15 +229,6 @@ async function runCommand(
   dryRun: boolean,
   pending: Pending,
 ): Promise<CapabilityResult<unknown>> {
-  if (dryRun && def.dryRun === false) {
-    return fail(
-      {
-        code: "dry_run_unsupported",
-        message: `${def.name} cannot be previewed.`,
-      },
-      { def, ctx },
-    );
-  }
   const hctx: HandlerContext = {
     ...ctx,
     dryRun,
@@ -264,7 +255,7 @@ function invalidInput(def: Capability, ctx: ExecutionContext, e: ZodError) {
   return fail({ code: "invalid_input", message, issues }, { def, ctx });
 }
 
-/** The availability check, the input check and the handler, on `ctx.db`. */
+/** The input check and the handler, on `ctx.db`. */
 async function runScoped(
   registry: Registry,
   def: Capability,
@@ -273,16 +264,6 @@ async function runScoped(
   dryRun: boolean,
   pending: Pending,
 ): Promise<CapabilityResult<unknown>> {
-  const where = { def, ctx };
-  if (def.isAvailable && !(await def.isAvailable(ctx))) {
-    return fail(
-      {
-        code: "unavailable",
-        message: `${def.name} is not available right now.`,
-      },
-      where,
-    );
-  }
   const parsed = def.input.safeParse(rawInput ?? {});
   if (!parsed.success) return invalidInput(def, ctx, parsed.error);
   if (def.effect === "read") {
@@ -469,6 +450,23 @@ function refuseNested(
   );
 }
 
+/** What refuses a call before `prepare` makes an outside call. */
+async function refuseEarly(
+  def: Capability,
+  ctx: ExecutionContext,
+  dryRun: boolean,
+): Promise<CapabilityResult<unknown> | undefined> {
+  if (def.isAvailable && !(await def.isAvailable(ctx))) {
+    const message = `${def.name} is not available right now.`;
+    return fail({ code: "unavailable", message }, { def, ctx });
+  }
+  if (dryRun && def.effect !== "read" && def.dryRun === false) {
+    const message = `${def.name} cannot be previewed.`;
+    return fail({ code: "dry_run_unsupported", message }, { def, ctx });
+  }
+  return undefined;
+}
+
 /** `def.prepare`, before any transaction; a failure is the call's result. */
 async function runPrepare(
   registry: Registry,
@@ -557,6 +555,10 @@ export function createExecutor(registry: Registry) {
 
     const dryRun = opts?.dryRun === true;
     const pending: Pending = { hooks: [] };
+    const early = await refuseEarly(def, ctx, dryRun).catch((e) =>
+      errorResult(registry, e, def, ctx),
+    );
+    if (early) return early;
     const prep = await runPrepare(registry, def, rawInput, ctx);
     if ("failed" in prep) return prep.failed;
     pending.prepared = prep.prepared;

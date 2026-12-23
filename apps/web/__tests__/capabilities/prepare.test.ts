@@ -165,4 +165,70 @@ describe("prepare", () => {
     expect(prepared).toBe(false);
     expect(result).toEqual({ ok: true, data: { id: "x" } });
   });
+
+  it("makes no outside call for a switched-off capability or a refused preview", async () => {
+    let prepared = 0;
+    const base = prepareDef(
+      async () => {
+        prepared++;
+        return { token: "p" };
+      },
+      async () => ({ id: "x" }),
+    );
+    const off = { ...base, name: "off_thing", isAvailable: async () => false };
+    const noPreview = {
+      ...base,
+      name: "no_preview_thing",
+      dryRun: false as const,
+    };
+    const execute = executorFor(off, noPreview);
+    const a = await execute("off_thing", { name: "A" }, ctxFor(db));
+    const b = await execute("no_preview_thing", { name: "A" }, ctxFor(db), {
+      dryRun: true,
+    });
+    expect(a).toMatchObject({ ok: false, error: { code: "unavailable" } });
+    expect(b).toMatchObject({
+      ok: false,
+      error: { code: "dry_run_unsupported" },
+    });
+    expect(prepared).toBe(0);
+  });
+
+  it("refuses a read with prepare inside a command, and never runs it", async () => {
+    let prepared = false;
+    let nested: unknown;
+    const lookup = defineCapability({
+      name: "look_thing",
+      entity: "contact",
+      operation: "act",
+      action: "look",
+      target: "entity",
+      effect: "read",
+      title: "Look thing",
+      description: "A read that prepares.",
+      input: z.object({ name: z.string() }).strict(),
+      output: z.object({ id: z.string() }),
+      risk: "R0",
+      permission: "books.read",
+      surfaces: ["web"],
+      prepare: async () => {
+        prepared = true;
+        return { token: "p" };
+      },
+      handler: async () => ({ id: "x" }),
+    });
+    const execute = executorFor(
+      lookup,
+      createContactDef({
+        handler: async (ctx) => {
+          nested = await execute("look_thing", { name: "A" }, ctx);
+          return { id: "x" };
+        },
+      }),
+    );
+    const result = await execute("create_contact", { name: "A" }, ctxFor(db));
+    expect(nested).toMatchObject({ ok: false, error: { code: "internal" } });
+    expect(prepared).toBe(false);
+    expect(result).toEqual({ ok: true, data: { id: "x" } });
+  });
 });
