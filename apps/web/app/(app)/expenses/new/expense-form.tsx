@@ -79,6 +79,7 @@ const KNOWN_ERROR_KEYS = [
   "categoryRequired",
   "attachmentInvalid",
   "ai_budget_exceeded",
+  "ai_config",
 ] as const;
 type KnownErrorKey = (typeof KNOWN_ERROR_KEYS)[number] | "match.busy";
 
@@ -102,7 +103,11 @@ function formatExpenseError(
   t: (key: KnownErrorKey | `fileError.${FileErrorCode}`) => string,
 ): string {
   if (typeof error === "string") {
-    return isFileError(error) ? t(`fileError.${error}`) : error;
+    if (isFileError(error)) return t(`fileError.${error}`);
+    if ((KNOWN_ERROR_KEYS as readonly string[]).includes(error)) {
+      return t(error as KnownErrorKey);
+    }
+    return error;
   }
   if (error) {
     for (const messages of Object.values(error)) {

@@ -13,7 +13,7 @@ import { MockLanguageModelV4 } from "ai/test";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import { aiChatThreads, organisations, users } from "@opentab/db/schema";
-import { AiBudgetExceededError } from "@/lib/ai-usage";
+import { AiBudgetExceededError, AiConfigError } from "@/lib/ai-usage";
 import { parseUiStreamChunks } from "./helpers/ai-stream";
 
 const dbHolder = vi.hoisted(() => ({
@@ -729,6 +729,21 @@ describe("POST /api/ai/chat", () => {
     const error = chunks.find((c) => c.type === "error");
 
     expect(JSON.stringify(error)).toContain("ai_budget_exceeded");
+  });
+
+  it("sends the config code when the chosen model has no price", async () => {
+    createChatModelMock.mockReturnValue(
+      new MockLanguageModelV4({
+        doStream: async () => {
+          throw new AiConfigError();
+        },
+      }),
+    );
+
+    const chunks = await parseUiStreamChunks(await send(userMessage("hi")));
+    const error = chunks.find((c) => c.type === "error");
+
+    expect(JSON.stringify(error)).toContain("ai_config");
   });
 
   it("returns a generic error text when the model stream fails", async () => {

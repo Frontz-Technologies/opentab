@@ -10,9 +10,10 @@ import { getAiSettingsSecret, isAiChatEnabled } from "@/lib/ai/settings";
 import { dropUnknownToolParts, isFeatureEnabled } from "@/lib/ai";
 import {
   AI_BUDGET_EXCEEDED_TEXT,
+  AI_CONFIG_TEXT,
   AI_STREAM_FAILURE_TEXT,
 } from "@/lib/ai-shared";
-import { AiBudgetExceededError } from "@/lib/ai-usage";
+import { AiBudgetExceededError, AiConfigError } from "@/lib/ai-usage";
 import { chatProviderOptions, createChatModel } from "@/lib/ai/provider";
 import { chatRateLimit, type RateLimitResult } from "@/lib/rate-limit";
 import { getSystemPrompt } from "@/lib/ai/system-prompt";
@@ -196,9 +197,11 @@ export async function POST(req: Request): Promise<Response> {
         orgId,
         error: describeError(error),
       });
-      return error instanceof AiBudgetExceededError
-        ? AI_BUDGET_EXCEEDED_TEXT
-        : AI_STREAM_FAILURE_TEXT;
+      if (error instanceof AiBudgetExceededError) {
+        return AI_BUDGET_EXCEEDED_TEXT;
+      }
+      if (error instanceof AiConfigError) return AI_CONFIG_TEXT;
+      return AI_STREAM_FAILURE_TEXT;
     },
   });
   // Server reads its own copy to the end, so the saved thread keeps the reply

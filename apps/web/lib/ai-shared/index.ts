@@ -6,3 +6,6 @@ export const AI_STREAM_FAILURE_TEXT = "AI request failed";
 
 /** Error text the chat route sends when the monthly AI budget is used up. */
 export const AI_BUDGET_EXCEEDED_TEXT = "ai_budget_exceeded";
+
+/** Error text the chat route sends when the chosen model has no price. */
+export const AI_CONFIG_TEXT = "ai_config";

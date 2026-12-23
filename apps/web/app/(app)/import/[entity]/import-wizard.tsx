@@ -193,7 +193,11 @@ export function ImportWizard({ entityKey, entityLabel, fields }: WizardProps) {
         })
           .then((suggestions) => {
             if ("error" in suggestions) {
-              toast.error(t("aiBudgetExceeded"));
+              toast.error(
+                suggestions.error === "ai_config"
+                  ? t("aiConfig")
+                  : t("aiBudgetExceeded"),
+              );
               return;
             }
             dispatch({ type: "AI_SUGGESTIONS", suggestions });

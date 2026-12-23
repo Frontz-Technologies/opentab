@@ -134,8 +134,10 @@ describe("getAiSuggestions follows the organisation's AI setting", () => {
     });
   });
 
-  it("returns no suggestions when a model has no price", async () => {
+  it("returns the config code when a model has no price", async () => {
     mocks.getAiColumnMatches.mockRejectedValue(new AiConfigError());
-    expect(await getAiSuggestions("contacts", input)).toEqual([]);
+    expect(await getAiSuggestions("contacts", input)).toEqual({
+      error: "ai_config",
+    });
   });
 });

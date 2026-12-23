@@ -153,7 +153,7 @@ import {
   extractReceiptData,
   type ExtractedExpenseData,
 } from "@/lib/expenses/ai-extraction";
-import { AiBudgetExceededError, isAiLimitError } from "@/lib/ai-usage";
+import { AiBudgetExceededError, AiConfigError } from "@/lib/ai-usage";
 import {
   isReceiptExtractionEnabled,
   getAiSettingsSecret,
@@ -650,9 +650,11 @@ export async function uploadAndExtractReceipt(
         if (err instanceof AiBudgetExceededError) {
           return { success: false, error: "ai_budget_exceeded" };
         }
-        // A price list that misses this model: the file is still attached.
-        if (!isAiLimitError(err)) throw err;
-        log.error("ai extraction not configured", { orgId: session.org.id });
+        if (err instanceof AiConfigError) {
+          log.error("ai extraction not configured", { orgId: session.org.id });
+          return { success: false, error: "ai_config" };
+        }
+        throw err;
       }
       extractTimer(
         raw ? "ai extraction succeeded" : "ai extraction returned no data",

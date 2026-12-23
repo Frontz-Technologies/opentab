@@ -106,11 +106,11 @@ describe("uploadAndExtractReceipt", () => {
       });
     });
 
-    it("keeps the file and reads nothing when the price list is incomplete", async () => {
+    it("returns the config code when the chosen model has no price", async () => {
       extractMock.mockRejectedValue(new AiConfigError());
-      expect(await upload()).toMatchObject({
-        success: true,
-        extractedData: null,
+      expect(await upload()).toEqual({
+        success: false,
+        error: "ai_config",
       });
     });
   });
