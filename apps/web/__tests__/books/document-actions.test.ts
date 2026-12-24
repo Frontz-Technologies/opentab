@@ -61,6 +61,16 @@ describe("applyTransition", () => {
     expect(row.seriesId).not.toBeNull();
   });
 
+  it("refuses to issue a draft with no lines", async () => {
+    const id = await createDocument(db, orgA, "invoice", {
+      status: "draft",
+      number: null,
+    });
+    await expect(act(orgA, id, "issue")).rejects.toMatchObject({
+      code: "empty_document",
+    });
+  });
+
   it("numbers each kind in its own series", async () => {
     expect((await act(orgA, await draft("credit_note"), "issue")).number).toBe(
       "CN-0001",

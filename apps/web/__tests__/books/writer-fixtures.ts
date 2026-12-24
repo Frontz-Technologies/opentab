@@ -78,7 +78,13 @@ export async function closePeriod(
   });
 }
 
-type Kind = "invoice" | "credit_note" | "debit_note" | "quote" | "bill";
+type Kind =
+  | "invoice"
+  | "credit_note"
+  | "debit_note"
+  | "quote"
+  | "bill"
+  | "supplier_credit";
 
 /** A document of the kind with a unique number and a payable total (net = payable, no VAT). */
 export async function createDocument(
@@ -88,7 +94,7 @@ export async function createDocument(
   over: Partial<typeof documents.$inferInsert> & { payable?: string } = {},
 ): Promise<string> {
   const { payable = "100.00", ...rest } = over;
-  const purchase = kind === "bill";
+  const purchase = kind === "bill" || kind === "supplier_credit";
   const [contact] = await db
     .insert(contacts)
     .values({ orgId, displayName: "Client" })
@@ -104,6 +110,7 @@ export async function createDocument(
         credit_note: "381",
         debit_note: "383",
         bill: "380",
+        supplier_credit: "381",
         quote: null,
       }[kind],
       origin: "manual",

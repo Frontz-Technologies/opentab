@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
-import { documentLinks } from "@opentab/db/schema";
+import { documentLinks, documents } from "@opentab/db/schema";
 import {
   applyTransition,
   createDocumentLink,
@@ -105,6 +105,96 @@ describe("only issued credits count against a document", () => {
     expect((err as { allowed: string[] }).allowed).not.toContain(
       "record_payment",
     );
+  });
+});
+
+const voidDoc = (id: string) =>
+  db.update(documents).set({ status: "void" }).where(eq(documents.id, id));
+const external = (kind: "credit_note", over = {}) =>
+  createDocument(db, org, kind, {
+    issuer: "external",
+    origin: "integration",
+    integration: "mydata",
+    contactId: null,
+    ...over,
+  });
+
+describe("a void target takes no credit", () => {
+  it("refuses to issue or restore a credit linked before the invoice was voided", async () => {
+    const invoice = await createDocument(db, org, "invoice");
+    const a = await draftCredit();
+    await link(a, invoice, "40.00");
+    await voidDoc(invoice);
+    await expect(issue(a)).rejects.toMatchObject({ code: "void_document" });
+    await run((tx) => softDeleteDocument(tx, { orgId: org, documentId: a }));
+    await expect(
+      run((tx) => restoreDocument(tx, { orgId: org, documentId: a })),
+    ).rejects.toMatchObject({ code: "void_document" });
+  });
+
+  it("refuses to save a draft credit with a single link to a void invoice", async () => {
+    const invoice = await createDocument(db, org, "invoice");
+    const a = await draftCredit();
+    await link(a, invoice, "40.00");
+    await voidDoc(invoice);
+    await expect(save(a, "30.00")).rejects.toMatchObject({
+      code: "void_document",
+    });
+  });
+
+  it("keeps an external credit note: its link stays", async () => {
+    const bill = await createDocument(db, org, "bill");
+    const credit = await createDocument(db, org, "supplier_credit", {
+      contactId: null,
+    });
+    await run((tx) =>
+      createDocumentLink(tx, {
+        orgId: org,
+        fromDocumentId: credit,
+        toDocumentId: bill,
+        type: "credits",
+        amount: "40.00",
+      }),
+    );
+    await voidDoc(bill);
+    await expect(save(credit, "30.00")).resolves.toBeDefined();
+  });
+});
+
+describe("an external credit note above the cap", () => {
+  const linkRaw = (from: string, to: string, amount?: string) =>
+    run((tx) =>
+      createDocumentLink(tx, {
+        orgId: org,
+        fromDocumentId: from,
+        toDocumentId: to,
+        type: "credits",
+        amount,
+      }),
+    );
+  const amountOf = async (from: string) =>
+    (
+      await db
+        .select()
+        .from(documentLinks)
+        .where(eq(documentLinks.fromDocumentId, from))
+    )[0]?.amount;
+
+  it("stores the link with no amount, replacing the old one", async () => {
+    const invoice = await createDocument(db, org, "invoice");
+    const credit = await external("credit_note", { payable: "500.00" });
+    await linkRaw(credit, invoice, "40.00");
+    expect(await amountOf(credit)).toBe("40.00");
+    await linkRaw(credit, invoice, "300.00");
+    expect(await amountOf(credit)).toBeNull();
+  });
+
+  it("keeps the split when linked again with no amount", async () => {
+    const invoice = await createDocument(db, org, "invoice");
+    const credit = await external("credit_note");
+    await linkRaw(credit, invoice, "40.00");
+    await linkRaw(credit, invoice);
+    expect(await amountOf(credit)).toBe("40.00");
   });
 });
 

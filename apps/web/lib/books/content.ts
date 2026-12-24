@@ -185,6 +185,15 @@ async function assertTotalCovers(
       );
     if (links.length === 1 && links[0].amount !== null) {
       const [target] = await lockDocuments(db, orgId, [links[0].toDocumentId]);
+      const external = doc.issuer === "external";
+      if (target.status === "void") {
+        // A credit issued elsewhere keeps its link as it is.
+        if (external) return;
+        throw new InvalidLinkError(
+          "void_document",
+          "A void document takes no credit",
+        );
+      }
       const taken = await creditedAmount(db, orgId, target.id, doc.id);
       const left = room(target.payableTotal, taken, doc.issuer === "external");
       if (new Money(payable).gt(left)) {
@@ -197,7 +206,12 @@ async function assertTotalCovers(
       await db
         .update(documentLinks)
         .set({ amount: payable })
-        .where(eq(documentLinks.id, links[0].id));
+        .where(
+          and(
+            eq(documentLinks.orgId, orgId),
+            eq(documentLinks.id, links[0].id),
+          ),
+        );
       return;
     }
     await lockDocuments(

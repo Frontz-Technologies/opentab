@@ -5,7 +5,7 @@ import { InvalidLinkError } from "./errors";
 import { Money } from "./money";
 
 /** What a credit note issued elsewhere may exceed its caps by (rounding at the source). */
-export const EXTERNAL_TOLERANCE = "0.05";
+const EXTERNAL_TOLERANCE = "0.05";
 
 /**
  * What issued (or booked) credits have credited on a document: the sum of their
@@ -93,6 +93,7 @@ export async function assertCreditCaps(
       toId: documentLinks.toDocumentId,
       amount: documentLinks.amount,
       payable: documents.payableTotal,
+      status: documents.status,
     })
     .from(documentLinks)
     .innerJoin(
@@ -112,6 +113,12 @@ export async function assertCreditCaps(
     );
   let total = new Money(0);
   for (const l of links) {
+    if (l.status === "void" && !external) {
+      throw new InvalidLinkError(
+        "void_document",
+        "A void document takes no credit",
+      );
+    }
     total = total.plus(l.amount!);
     const taken = await creditedAmount(db, orgId, l.toId, credit.id);
     const left = room(l.payable, taken, external);

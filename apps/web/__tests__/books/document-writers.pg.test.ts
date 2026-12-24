@@ -209,15 +209,18 @@ describe.skipIf(!enabled)("lib/books writers race (PostgreSQL)", () => {
     const id = await draftInvoice();
     let release!: () => void;
     const gate = new Promise<void>((r) => (release = r));
+    let saved!: () => void;
+    const written = new Promise<void>((r) => (saved = r));
     const writer = asApp(async (tx) => {
       await saveDocumentContent(tx, {
         orgId: org,
         documentId: id,
         content: { mode: "computed", lines: [] },
       });
+      saved();
       await gate;
     });
-    await new Promise((r) => setTimeout(r, 300));
+    await written;
     let closed = false;
     const closer = owner.transaction(async (tx) => {
       await lockOrgWork(tx as unknown as Db, "fiscal_period", org);
@@ -226,6 +229,7 @@ describe.skipIf(!enabled)("lib/books writers race (PostgreSQL)", () => {
         sql`insert into fiscal_period (org_id, starts_on, ends_on, closed_at) values (${org}, '2026-01-01', '2026-12-31', now())`,
       );
     });
+    // eslint-disable-next-line no-restricted-syntax -- proves the closer did not run while the write was open
     await new Promise((r) => setTimeout(r, 500));
     expect(closed).toBe(false);
     release();

@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import { documents } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { writeContent, type ContentInput } from "./content";
-import { translateDbError } from "./errors";
+import { InvalidContentError, translateDbError } from "./errors";
+import { assertHasLines } from "./state";
 import { DIRECTION, TYPE_CODE, type Kind } from "./kinds";
 import { allocateNumber } from "./numbering";
 import { assertPeriodOpen } from "./period";
@@ -63,6 +64,25 @@ export async function createDocument(
   const issuer =
     input.issuer ?? (direction === "sale" ? "opentab" : "external");
   const status = input.status ?? KIND_STATUSES[kind][0];
+  const initial = KIND_STATUSES[kind][0];
+  if (!KIND_STATUSES[kind].includes(status)) {
+    throw new InvalidContentError(
+      "invalid_status",
+      `${kind} has no status ${status}`,
+    );
+  }
+  if (issuer === "opentab") {
+    // OpenTab's own documents start as drafts; an import may carry its later state.
+    if (status !== initial) {
+      if (input.origin === "manual") {
+        throw new InvalidContentError(
+          "invalid_status",
+          `A new ${kind} starts as ${initial}`,
+        );
+      }
+      assertHasLines(content.lines.length);
+    }
+  }
   await assertPeriodOpen(db, orgId, [input.issueDate]);
 
   return translateDbError(async () => {

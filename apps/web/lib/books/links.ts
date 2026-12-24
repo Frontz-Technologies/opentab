@@ -48,6 +48,7 @@ export async function createDocumentLink(
   },
 ): Promise<void> {
   const { orgId, fromDocumentId, toDocumentId, type } = input;
+  const keepSplit = input.amount == null;
   let amount = input.amount ?? null;
   const from = await lockDocument(db, orgId, fromDocumentId);
   await lockLinkedTargets(db, orgId, fromDocumentId, [toDocumentId]);
@@ -111,7 +112,7 @@ export async function createDocumentLink(
     const insert = db
       .insert(documentLinks)
       .values({ orgId, fromDocumentId, toDocumentId, type, amount });
-    await (amount === null
+    await (keepSplit
       ? insert.onConflictDoNothing()
       : insert.onConflictDoUpdate({
           target: [

@@ -77,7 +77,7 @@ describe("createDocument", () => {
   it("numbers a quote at creation and an issued invoice from the series", async () => {
     const quote = await make(base({ kind: "quote", validUntil: "2026-12-31" }));
     expect(quote.number).toBe("QTE-0001");
-    const invoice = await make(base({ status: "issued" }));
+    const invoice = await make(base({ origin: "import", status: "issued" }));
     expect(invoice.number).toBe("INV-0001");
     expect((await rowOf(invoice.id)).issuedAt).not.toBeNull();
   });
@@ -156,9 +156,9 @@ describe("createDocument", () => {
   });
 
   it("turns a taken number and another organisation's contact into typed errors", async () => {
-    await make(base({ status: "issued", number: "DUP-1" }));
+    await make(base({ origin: "import", status: "issued", number: "DUP-1" }));
     await expect(
-      make(base({ status: "issued", number: "DUP-1" })),
+      make(base({ origin: "import", status: "issued", number: "DUP-1" })),
     ).rejects.toMatchObject({
       constructor: DocumentConflictError,
       code: "duplicate",
@@ -167,6 +167,34 @@ describe("createDocument", () => {
       constructor: DocumentConflictError,
       code: "reference",
     });
+  });
+
+  it("starts an OpenTab invoice as a draft only, and issues none without lines", async () => {
+    await expect(make(base({ status: "issued" }))).rejects.toMatchObject({
+      code: "invalid_status",
+    });
+    await expect(
+      make(
+        base({
+          origin: "import",
+          status: "issued",
+          number: "OLD-8",
+          content: { mode: "computed", lines: [] },
+        }),
+      ),
+    ).rejects.toMatchObject({ code: "empty_document" });
+  });
+
+  it("still saves an empty document issued elsewhere", async () => {
+    const { id } = await make(
+      base({
+        kind: "bill",
+        contactId: null,
+        number: "S-EMPTY",
+        content: { mode: "recorded", lines: [] },
+      }),
+    );
+    expect((await rowOf(id)).status).toBe("booked");
   });
 
   it("rolls back the header when a line is refused", async () => {

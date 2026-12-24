@@ -2,7 +2,11 @@ import { and, asc, eq, inArray } from "drizzle-orm";
 import { documents, type Document } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { creditedAmount } from "./credits";
-import { DocumentNotFoundError, InvalidTransitionError } from "./errors";
+import {
+  DocumentNotFoundError,
+  InvalidContentError,
+  InvalidTransitionError,
+} from "./errors";
 import type { Kind } from "./kinds";
 import { Money } from "./money";
 import { resolveAction, type DocState } from "./transitions";
@@ -74,4 +78,14 @@ export async function requireAction(
     );
   }
   return result.to;
+}
+
+/** A draft can only be issued with something on it. */
+export function assertHasLines(count: number): void {
+  if (count === 0) {
+    throw new InvalidContentError(
+      "empty_document",
+      "A document with no lines cannot be issued",
+    );
+  }
 }

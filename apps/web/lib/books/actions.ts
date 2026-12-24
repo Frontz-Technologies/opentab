@@ -2,11 +2,10 @@ import { and, count, eq } from "drizzle-orm";
 import { documentLines, documents } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { assertCreditCaps } from "./credits";
-import { InvalidContentError } from "./errors";
 import { lockLinkedTargets } from "./links";
 import { allocateNumber } from "./numbering";
 import { assertPeriodOpen } from "./period";
-import { lockDocument, requireAction } from "./state";
+import { assertHasLines, lockDocument, requireAction } from "./state";
 import { CREDIT_KINDS, type Kind } from "./kinds";
 
 const NUMBERED_ON_ISSUE: readonly Kind[] = [
@@ -49,12 +48,7 @@ export async function applyTransition(
           eq(documentLines.documentId, documentId),
         ),
       );
-    if (lines.n === 0) {
-      throw new InvalidContentError(
-        "empty_document",
-        "A document with no lines cannot be issued",
-      );
-    }
+    assertHasLines(lines.n);
     if (CREDIT_KINDS.includes(kind)) {
       await lockLinkedTargets(db, orgId, documentId);
       await assertCreditCaps(db, orgId, doc);

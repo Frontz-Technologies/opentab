@@ -49,7 +49,10 @@ export class InvalidLinkError extends Error {
 }
 
 export type ContentErrorCode =
-  "total_below_committed" | "too_many_decimals" | "empty_document";
+  | "total_below_committed"
+  | "too_many_decimals"
+  | "invalid_status"
+  | "empty_document";
 
 /** The content cannot be stored; `minimum` is the lowest payable total that fits (total_below_committed). */
 export class InvalidContentError extends Error {
