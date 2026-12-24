@@ -34,7 +34,7 @@ export function fullyCreditedSql(alias = "document"): SQL {
   return sql`(${a}.payable_total > 0 AND ${credited} > 0 AND ${credited} >= ${a}.payable_total - ${sql.raw(FULL_CREDIT_TOLERANCE)})`;
 }
 
-/** SQL: greatest(payable - paid - credited, 0) of the document `alias`, two decimals; 0 when credits settle it (fullyCreditedSql). */
+/** SQL: greatest(payable - paid - credited, 0) of the document `alias`, two decimals. */
 export function openBalanceSql(alias = "document"): SQL {
   const a = sql.raw(alias);
   return sql`(CASE WHEN ${fullyCreditedSql(alias)} THEN 0 ELSE greatest(${a}.payable_total - ${a}.paid_total - ${creditedSql(alias)}, 0) END)::numeric(15,2)`;
