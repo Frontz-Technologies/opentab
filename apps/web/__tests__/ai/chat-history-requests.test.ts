@@ -8,7 +8,7 @@ vi.mock("@/lib/ai/pinned-fetch", () => ({
   createPinnedFetch: () => pinnedFetch,
 }));
 
-import { chatProviderOptions, createAiProvider } from "@/lib/ai/provider";
+import { createAiProvider } from "@/lib/ai/provider";
 
 const TOOL_REPLY = "The total is 5.";
 
@@ -19,7 +19,7 @@ function json(body: unknown) {
 }
 
 /** A scripted upstream: first a tool call, then text, then text again. */
-function upstream(baseUrl: string | undefined) {
+function upstream(chatFormat: boolean) {
   const bodies: string[] = [];
   let call = 0;
   const fake = vi.fn(async (_url: unknown, init?: { body?: unknown }) => {
@@ -30,7 +30,7 @@ function upstream(baseUrl: string | undefined) {
       model: "m",
       usage: { input_tokens: 1, output_tokens: 1 },
     };
-    if (baseUrl) {
+    if (chatFormat) {
       const message =
         call === 1
           ? {
@@ -77,10 +77,9 @@ function upstream(baseUrl: string | undefined) {
   return { fake, bodies };
 }
 
-async function runTwoTurns(baseUrl: string | undefined) {
-  const { fake, bodies } = upstream(baseUrl);
-  if (baseUrl) pinnedFetch.mockImplementation(fake);
-  else vi.stubGlobal("fetch", fake);
+async function runTwoTurns(baseUrl: string | undefined, chatFormat: boolean) {
+  const { fake, bodies } = upstream(chatFormat);
+  pinnedFetch.mockImplementation(fake);
 
   const model = createAiProvider("key", "gpt-test", baseUrl, {
     orgId: "o",
@@ -100,7 +99,6 @@ async function runTwoTurns(baseUrl: string | undefined) {
       messages,
       tools,
       stopWhen: isStepCount(5),
-      providerOptions: chatProviderOptions(baseUrl),
     });
 
   const first: ModelMessage[] = [{ role: "user", content: "Total?" }];
@@ -114,16 +112,16 @@ async function runTwoTurns(baseUrl: string | undefined) {
 }
 
 describe.each([
-  ["the default provider", undefined],
-  ["a custom base URL", "https://llm.example.com/v1"],
-])("chat history sent to %s", (_name, baseUrl) => {
+  ["the default provider", undefined, false],
+  ["OpenAI", "https://api.openai.com/v1", false],
+  ["a custom base URL", "https://llm.example.com/v1", true],
+])("chat history sent to %s", (_name, baseUrl, chatFormat) => {
   afterEach(() => {
-    vi.unstubAllGlobals();
     pinnedFetch.mockReset();
   });
 
   it("sends earlier replies and tool results in full, never by reference", async () => {
-    const bodies = await runTwoTurns(baseUrl);
+    const bodies = await runTwoTurns(baseUrl, chatFormat);
 
     // Turn 1 takes two requests (tool call, then text); turn 2 takes one.
     expect(bodies).toHaveLength(3);
@@ -132,17 +130,10 @@ describe.each([
       expect(body).toMatch(/total\\?":5/);
     }
     expect(bodies[2]).toContain(TOOL_REPLY);
-    if (!baseUrl) {
+    if (!chatFormat) {
       expect(bodies[2]).toContain('"store":false');
     } else {
       expect(bodies[2]).not.toContain('"store"');
     }
-  });
-});
-
-describe("chatProviderOptions", () => {
-  it("turns storage off only for the default provider", () => {
-    expect(chatProviderOptions()).toEqual({ openai: { store: false } });
-    expect(chatProviderOptions("https://llm.example.com/v1")).toBeUndefined();
   });
 });
