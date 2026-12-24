@@ -13,6 +13,7 @@ import {
 } from "@opentab/db/schema";
 import { Badge } from "@/components/ui/badge";
 import { MoneyDisplay } from "@/components/ui/money-display";
+import { NumberDisplay } from "@/components/ui/number-display";
 import { MoneyWithBase } from "@/components/ui/money-with-base";
 import { CreditNoteActions } from "./credit-note-actions";
 
@@ -197,7 +198,7 @@ export default async function CreditNoteDetailPage({
                   {item.name}
                 </td>
                 <td className="px-2 py-3 text-right text-on-surface text-sm font-mono">
-                  {item.quantity} {item.unit ?? ""}
+                  <NumberDisplay value={item.quantity} /> {item.unit ?? ""}
                 </td>
                 <td className="px-2 py-3 text-right text-on-surface text-sm font-mono">
                   <Amount value={item.unitPrice} currency={cn.currencyCode} />

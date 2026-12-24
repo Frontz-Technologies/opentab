@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import el from "../messages/el.json";
 import en from "../messages/en.json";
@@ -8,11 +9,31 @@ import en from "../messages/en.json";
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("@/app/(app)/import/[entity]/actions", () => ({
   cleanupImport: vi.fn(),
-  commitImport: vi.fn(),
+  commitImport: vi.fn(async () => ({
+    created: 1,
+    skippedDup: 0,
+    skippedByUser: 0,
+    failed: 0,
+    errorCsv: null,
+  })),
   getSampleCsv: vi.fn(),
-  getAiSuggestions: vi.fn(),
-  uploadImportCsv: vi.fn(),
+  getAiSuggestions: vi.fn(async () => []),
+  uploadImportCsv: vi.fn(async () => ({
+    ok: true,
+    parsed: { importId: "i1", headers: ["Number"], sample: [], rowCount: 0 },
+  })),
 }));
+vi.mock("@/components/import/upload-dropzone", () => ({
+  UploadDropzone: ({ onFile }: { onFile: (f: File) => void }) => (
+    <button onClick={() => onFile(new File(["a"], "a.csv"))}>upload</button>
+  ),
+}));
+vi.mock("@/components/import/mapping-panel", () => ({
+  MappingPanel: ({ onContinue }: { onContinue: () => void }) => (
+    <button onClick={onContinue}>commit</button>
+  ),
+}));
+vi.mock("@/components/import/review-list", () => ({ ReviewList: () => null }));
 
 import { ImportWizard } from "@/app/(app)/import/[entity]/import-wizard";
 import { DoneSummary } from "@/components/import/done-summary";
@@ -77,4 +98,18 @@ describe("import page language", () => {
     );
     expect(screen.getByRole("list").className).toContain("flex-wrap");
   });
+
+  it.each([
+    ["invoices", "Μετάβαση σε Τιμολόγια"],
+    ["credit-notes", "Μετάβαση σε Πιστωτικά"],
+  ])(
+    "the wizard names %s in Greek on the last button",
+    async (entityKey, label) => {
+      const user = userEvent.setup();
+      inLocale("el", <ImportWizard entityKey={entityKey} fields={[]} />);
+      await user.click(screen.getByText("upload"));
+      await user.click(await screen.findByText("commit"));
+      expect(await screen.findByRole("button", { name: label })).toBeTruthy();
+    },
+  );
 });

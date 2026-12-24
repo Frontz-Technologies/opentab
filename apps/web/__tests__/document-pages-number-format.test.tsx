@@ -53,7 +53,7 @@ import CreditNotePage from "@/app/(app)/credit-notes/[id]/page";
 const document = {
   id: "d1",
   status: 1,
-  currencyCode: "EUR",
+  currencyCode: "USD",
   exchangeRate: "1.000000",
   subtotal: "2469.00",
   taxAmount: "592.56",
@@ -66,10 +66,10 @@ const line = {
   id: "l1",
   name: "Consulting",
   description: null,
-  quantity: "2",
+  quantity: "1.5000",
   unit: "h",
   unitPrice: "1234.50",
-  taxRate: "24",
+  taxRate: "24.00",
   lineTotal: "2469.00",
 };
 
@@ -87,14 +87,19 @@ describe.each([
   ["invoice", InvoicePage],
   ["quote", QuotePage],
   ["credit note", CreditNotePage],
-])("%s detail page amounts", (_name, Page) => {
+])("%s detail page amounts", (name, Page) => {
   it("shows the lines and the totals in the number format of the settings", async () => {
     const html = await render(Page as never);
-    expect(html).toContain("1.234,50");
-    expect(html).toContain("2.469,00");
-    expect(html).toContain("592,56");
+    expect(html).toContain("$1.234,50");
+    expect(html).toContain("$2.469,00");
+    expect(html).toContain("$592,56");
+    expect(html).not.toContain("€1.234,50");
+    expect(html).toContain("1,5");
+    expect(html).not.toContain("1.5000");
+    expect(html).not.toContain("24.00");
     expect(html).not.toMatch(/>\s*1234\.50\s*</);
     expect(html).not.toMatch(/>\s*2469\.00\s*</);
     expect(html).not.toMatch(/>\s*592\.56\s*</);
+    if (!name.includes("credit")) expect(html).toContain("24%");
   });
 });

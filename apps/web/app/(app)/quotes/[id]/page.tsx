@@ -8,6 +8,7 @@ import { quotes, quoteItems, QUOTE_STATUS } from "@opentab/db/schema";
 import { eq, and, asc } from "drizzle-orm";
 import { Badge } from "@/components/ui/badge";
 import { MoneyDisplay } from "@/components/ui/money-display";
+import { NumberDisplay } from "@/components/ui/number-display";
 import { MoneyWithBase } from "@/components/ui/money-with-base";
 import { QuoteActions } from "./quote-actions";
 
@@ -104,7 +105,7 @@ export default async function QuoteDetailPage({
         </div>
       </div>
 
-      <div className="bg-surface-container rounded-xl p-6">
+      <div className="bg-surface-container rounded-xl p-6 overflow-x-auto">
         <h3 className="font-headline text-lg font-semibold text-on-surface mb-4">
           Line Items
         </h3>
@@ -142,7 +143,7 @@ export default async function QuoteDetailPage({
                   )}
                 </td>
                 <td className="px-2 py-3 text-right text-sm font-mono text-on-surface/60">
-                  {item.quantity} {item.unit}
+                  <NumberDisplay value={item.quantity} /> {item.unit}
                 </td>
                 <td className="px-2 py-3 text-right text-sm font-mono text-on-surface/60">
                   <MoneyDisplay
@@ -151,7 +152,7 @@ export default async function QuoteDetailPage({
                   />
                 </td>
                 <td className="px-2 py-3 text-right text-sm font-mono text-on-surface/60">
-                  {item.taxRate}%
+                  <NumberDisplay value={item.taxRate} />%
                 </td>
                 <td className="px-2 py-3 text-right text-sm font-mono text-on-surface font-medium">
                   <MoneyDisplay

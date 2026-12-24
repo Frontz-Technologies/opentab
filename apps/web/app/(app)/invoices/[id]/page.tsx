@@ -14,6 +14,7 @@ import {
 import { eq, and, asc, desc, sql } from "drizzle-orm";
 import { Badge } from "@/components/ui/badge";
 import { MoneyDisplay } from "@/components/ui/money-display";
+import { NumberDisplay } from "@/components/ui/number-display";
 import { MoneyWithBase } from "@/components/ui/money-with-base";
 import { InvoiceActions } from "./invoice-actions";
 import { mydataActionStatus } from "./mydata-actions";
@@ -234,7 +235,7 @@ export default async function InvoiceDetailPage({
                   )}
                 </td>
                 <td className="px-2 py-3 text-right text-sm font-mono text-on-surface/60">
-                  {item.quantity} {item.unit}
+                  <NumberDisplay value={item.quantity} /> {item.unit}
                 </td>
                 <td className="px-2 py-3 text-right text-sm font-mono text-on-surface/60">
                   <MoneyDisplay
@@ -243,7 +244,7 @@ export default async function InvoiceDetailPage({
                   />
                 </td>
                 <td className="px-2 py-3 text-right text-sm font-mono text-on-surface/60">
-                  {item.taxRate}%
+                  <NumberDisplay value={item.taxRate} />%
                 </td>
                 <td className="px-2 py-3 text-right text-sm font-mono text-on-surface font-medium">
                   <MoneyDisplay
