@@ -63,6 +63,9 @@ export const ACTIONS: Record<string, ActionEntry> = {
   "app/(app)/contacts/actions.ts#lookupVat": {
     capability: "lookup_contact_vat",
   },
+  "app/(app)/contacts/actions.ts#getContactForCard": {
+    capability: "get_contact",
+  },
   "app/(app)/credit-notes/actions.ts#createCreditNote": {
     permission: "books.write",
     kind: "write",
@@ -94,14 +97,10 @@ export const ACTIONS: Record<string, ActionEntry> = {
     demo: "allowed",
   },
   "app/(app)/dashboard/actions.ts#getDashboardData": {
-    permission: "books.read",
-    kind: "read",
-    demo: "allowed",
+    capability: "get_dashboard_data",
   },
   "app/(app)/dashboard/actions.ts#hasAnyData": {
-    permission: "books.read",
-    kind: "read",
-    demo: "allowed",
+    capability: "has_any_data",
   },
   "app/(app)/documents/actions.ts#applySourceValues": {
     permission: "books.write",

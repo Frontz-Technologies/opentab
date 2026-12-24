@@ -49,6 +49,8 @@ export const DEMO_LIMITS = {
       "update_contact",
       "delete_contact",
       "lookup_contact_vat",
+      "search_contacts",
+      "get_contact",
       "create_product",
       "update_product",
       "delete_product",
@@ -77,6 +79,8 @@ export const DEMO_LIMITS = {
       "get_pnl_report",
       "export_pnl_csv",
       "get_vat_report",
+      "get_dashboard_data",
+      "has_any_data",
     ],
   },
   /** Server actions that are not capabilities yet. */

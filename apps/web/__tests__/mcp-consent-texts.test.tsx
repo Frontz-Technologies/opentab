@@ -15,7 +15,7 @@ const NAMED = {
     messages: en,
     words: [
       "invoices",
-      "clients",
+      "contacts",
       "products",
       "prices",
       "expense categories",
@@ -30,7 +30,7 @@ const NAMED = {
     messages: el,
     words: [
       "τιμολόγια",
-      "πελάτες",
+      "επαφές",
       "προϊόντα",
       "τιμές",
       "κατηγορίες εξόδων",
@@ -45,7 +45,7 @@ const NAMED = {
     messages: es,
     words: [
       "facturas",
-      "clientes",
+      "contactos",
       "productos",
       "precios",
       "categorías de gastos",
