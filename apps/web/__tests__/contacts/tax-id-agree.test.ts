@@ -91,6 +91,19 @@ describe("the readings of a tax ID agree value by value", () => {
     expect(canonicalTaxId("ΑΦΜ Δ123", null, "GR")).toBeNull();
   });
 
+  it("long text is unreadable at once, in TypeScript and SQL alike", async () => {
+    const long = "1".repeat(100_000);
+    const started = Date.now();
+    expect(canonicalTaxId(long, null, "GR")).toBeNull();
+    expect(canonicalTaxId("A".repeat(100_000) + "-", null, "GR")).toBeNull();
+    const result = await db.execute(
+      sql`select ${taxIdSql(sql`${long}::text`, "GR")} as v`,
+    );
+    expect((result.rows[0] as { v: string | null }).v).toBeNull();
+    expect(Date.now() - started).toBeLessThan(2000);
+    expect(canonicalTaxId("1".repeat(100), null, "GR")).not.toBeNull();
+  });
+
   it("two unreadable texts never match in SQL", async () => {
     const result = await db.execute(
       sql`select (${taxIdSql(sql`${"---"}::text`, "GR")} = ${taxIdSql(sql`${"..."}::text`, "GR")}) as same`,
