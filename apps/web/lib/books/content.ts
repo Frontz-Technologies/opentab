@@ -8,7 +8,8 @@ import {
 import type { Db } from "@opentab/db";
 import { InvalidContentError, translateDbError } from "./errors";
 import { Money, minorUnits } from "./money";
-import { assertPeriodOpen, isRecordStatus } from "./period";
+import { isRecordStatus } from "./kinds";
+import { assertPeriodOpen } from "./period";
 import { lockDocument, requireAction } from "./state";
 import {
   computeDocument,
