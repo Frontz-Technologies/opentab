@@ -62,7 +62,7 @@ const saveMailbox = defineCapability({
   surfaces: ["web"],
   revalidate: () => [...PAGES, "/inbox"],
   // The DNS lookup runs before the transaction opens.
-  prepare: (input) => checkMailboxHost(input.host),
+  prepare: (input, orgId) => checkMailboxHost(input.host, orgId),
   handler: async (ctx, input, hostCheck) => {
     const outcome = await saveMailboxAccount(
       ctx.principal.orgId,

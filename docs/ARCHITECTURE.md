@@ -163,6 +163,8 @@ Fetch URLs that come from outside the app (mailbox links, provider-supplied URLs
 
 An operator can list extra `host:port` entries in `OUTBOUND_ALLOWED_HOSTS` (parsed in `lib/net-safety/allowlist.ts`). The one override checked against that list is `MYDATA_API_BASE_URL` (`OVERRIDE_ENVS` in `outbound-config.ts`), read through `resolveBaseUrl` and checked against that list when a call is made, and again at startup. Every myDATA call goes through `safeFetch` with the base URL from `mydata/base-url.ts`; do not add a raw `fetch` for it.
 
+Name lookups run in the libuv thread pool, which lets only half of its threads do them. `lib/net-safety/lookup-limit.ts` therefore runs at most six lookups at once, two per organisation (`lookupKey`; hosts the operator chose use `OPERATOR_LOOKUPS`), and gives up waiting after 8 seconds; the images set `UV_THREADPOOL_SIZE=16`, and with the Node default of 4 threads only one lookup runs at a time.
+
 ### Mailbox module
 
 `lib/mailbox/` reads one IMAP account per organisation (`mailbox_account`, unique per org) for invoices and receipts sent by mail. The password is encrypted with `encryptField` and read back only inside `connect.ts` and `account.ts`; settings views carry `hasPassword` instead. A blank password on save or test keeps the stored one only when host, port, security and user name are all unchanged. Access is read-only (`getMailboxLock(..., { readOnly: true })`, no flag, move or delete calls) and nothing outside the module sees server error text, only a `MailboxErrorCode`. The cursor (`folder`, `uidValidity`, `lastUid`, and a failure counter for one stuck message) lives in `connector_sync_state` under `mailbox:<id>`.

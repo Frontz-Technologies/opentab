@@ -65,7 +65,10 @@ afterEach(() => {
 
 function pinned() {
   process.env.AI_ALLOW_PRIVATE_BASE_URL = "true";
-  return createPinnedFetch({ idleTimeoutMs: 150, maxBufferedBytes: SMALL_CAP });
+  return createPinnedFetch("org-1", {
+    idleTimeoutMs: 150,
+    maxBufferedBytes: SMALL_CAP,
+  });
 }
 
 describe("createPinnedFetch with the real safeFetchStream", () => {
@@ -109,7 +112,7 @@ describe("createPinnedFetch with the real safeFetchStream", () => {
 
   it("caps a streamed body at the streaming ceiling", async () => {
     process.env.AI_ALLOW_PRIVATE_BASE_URL = "true";
-    const fetchStream = createPinnedFetch({
+    const fetchStream = createPinnedFetch("org-1", {
       idleTimeoutMs: 150,
       maxStreamedBytes: SMALL_CAP * 2,
     });
@@ -122,7 +125,7 @@ describe("createPinnedFetch with the real safeFetchStream", () => {
 
   it("ends a stream that keeps dripping past the total time limit", async () => {
     process.env.AI_ALLOW_PRIVATE_BASE_URL = "true";
-    const fetchStream = createPinnedFetch({
+    const fetchStream = createPinnedFetch("org-1", {
       idleTimeoutMs: 150,
       maxStreamedMs: 250,
     });
@@ -159,7 +162,10 @@ describe("createPinnedFetch with the real safeFetchStream", () => {
 
   it("refuses a private address unless the deployment opts in", async () => {
     await expect(
-      createPinnedFetch()(`${base}/json`, { method: "POST", body: "{}" }),
+      createPinnedFetch("org-1")(`${base}/json`, {
+        method: "POST",
+        body: "{}",
+      }),
     ).rejects.toThrow(/https|non-public/i);
   });
 
