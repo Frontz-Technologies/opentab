@@ -45,12 +45,15 @@ interface MyDataSettingsFormProps {
   enabled?: boolean;
   /** Start date already saved for the organisation, offered again when reconnecting. */
   savedStartDate?: string;
+  /** Direct submission is on: sending also sends documents to AADE. */
+  sendingOn?: boolean;
 }
 
 export function MyDataSettingsForm({
   credentials,
   enabled = credentials !== null,
   savedStartDate,
+  sendingOn = false,
 }: MyDataSettingsFormProps) {
   const t = useTranslations("integrations.mydata");
   const tCommon = useTranslations("integrations.common");
@@ -317,7 +320,10 @@ export function MyDataSettingsForm({
         <h3 className="font-headline text-lg font-semibold text-on-surface mb-2">
           {t("aboutTitle")}
         </h3>
-        <p className="text-on-surface/60 text-sm">{t("aboutDescription")}</p>
+        <p className="text-on-surface/60 text-sm">
+          {t("aboutDescription")}
+          {sendingOn && ` ${t("aboutSendsOn")}`}
+        </p>
         <a
           href="https://www.aade.gr/mydatapi"
           target="_blank"

@@ -191,4 +191,52 @@ describe("new quote form", () => {
     expect(saved.total).toBe("123.99");
     expect(shown.join(" ")).toContain("123.99");
   });
+
+  it("names a line whose total does not fit, and focuses it", async () => {
+    await fillFirstLine("2", "5000000000.00");
+    await save();
+
+    expect(create).not.toHaveBeenCalled();
+    const qty = screen.getByLabelText("Qty");
+    const message = document.getElementById(
+      qty.getAttribute("aria-describedby") as string,
+    );
+    expect(message?.textContent).toBe(en.lineItems.amount);
+    expect(qty.getAttribute("aria-invalid")).toBe("true");
+    expect(document.activeElement).toBe(qty);
+  });
+
+  it("names the total when only the sum of the lines is too large", async () => {
+    await fillFirstLine("1", "5500000000.00");
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: "Add item" })),
+    );
+    fireEvent.change(screen.getAllByPlaceholderText("Item")[1], {
+      target: { value: "More" },
+    });
+    fireEvent.change(screen.getAllByLabelText("Qty")[1], {
+      target: { value: "1" },
+    });
+    fireEvent.change(screen.getAllByLabelText("Unit price")[1], {
+      target: { value: "5500000000.00" },
+    });
+    await save();
+
+    expect(create).not.toHaveBeenCalled();
+    const message = screen.getByText(en.lineItems.total);
+    expect(message.getAttribute("role")).toBe("alert");
+    expect(screen.queryByText(en.lineItems.amount)).toBeNull();
+  });
+
+  it("saves a line that just fits", async () => {
+    await fillFirstLine("1", "9999999999.99");
+    await act(async () =>
+      fireEvent.change(screen.getByLabelText("Tax %"), {
+        target: { value: "0" },
+      }),
+    );
+    await save();
+
+    expect(create).toHaveBeenCalledTimes(1);
+  });
 });
