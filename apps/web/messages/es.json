@@ -344,17 +344,12 @@
       "confirmReject": "Rechazar el cambio",
       "noteField": "Nota para el asistente (opcional)",
       "noteHint": "El asistente lee esta nota. Máximo 500 caracteres.",
-      "noteLabel": "Tu nota:",
       "record": "Registro:",
       "unnamed": "Sin nombre",
       "title": {
-        "create": "Crear {entity}",
-        "update": "Cambiar {entity}",
-        "other": "Ejecutar una acción en {entity}"
-      },
-      "entities": {
-        "contact": "contacto",
-        "product": "producto"
+        "create": "Crear {entity, select, contact {contacto} product {producto} other {registro}}",
+        "update": "Cambiar {entity, select, contact {contacto} product {producto} other {registro}}",
+        "other": "Ejecutar una acción en {entity, select, contact {contacto} product {producto} other {registro}}"
       },
       "state": {
         "done": "Aprobado y guardado.",

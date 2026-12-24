@@ -10,7 +10,6 @@ import {
 } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { FieldLabel } from "./proposal-fields";
@@ -53,24 +52,19 @@ export function ProposalEdit({
   const t = useTranslations("ai.proposal");
   const formId = useId();
   const first = useRef<HTMLInputElement | null>(null);
-  const keys = Object.keys(fields).filter((k) => k !== "id");
-  const [draft, setDraft] = useState<Record<string, string | boolean>>(() =>
-    Object.fromEntries(
-      keys.map((k) => [
-        k,
-        typeof fields[k] === "boolean" ? fields[k] : String(fields[k] ?? ""),
-      ]),
-    ),
+  // A boolean stays as proposed: reject and ask again to change it.
+  const keys = Object.keys(fields).filter(
+    (k) => k !== "id" && typeof fields[k] !== "boolean",
+  );
+  const [draft, setDraft] = useState<Record<string, string>>(() =>
+    Object.fromEntries(keys.map((k) => [k, String(fields[k] ?? "")])),
   );
   useEffect(() => first.current?.focus(), []);
 
   function submit(e: FormEvent) {
     e.preventDefault();
     const out = { ...fields };
-    for (const k of keys) {
-      const v = draft[k];
-      out[k] = typeof v === "boolean" ? v : parsed(v, fields[k]);
-    }
+    for (const k of keys) out[k] = parsed(draft[k], fields[k]);
     onSave(out);
   }
 
@@ -88,35 +82,19 @@ export function ProposalEdit({
             <label htmlFor={id} className="font-medium text-on-surface">
               <FieldLabel field={k} />
             </label>
-            {typeof v === "boolean" ? (
-              <Checkbox
-                id={id}
-                className="ms-2"
-                checked={v}
-                onCheckedChange={(c) => setDraft({ ...draft, [k]: c === true })}
-              />
-            ) : (
-              <Input
-                id={id}
-                dir="auto"
-                value={v}
-                ref={i === 0 ? first : undefined}
-                onChange={(e) => setDraft({ ...draft, [k]: e.target.value })}
-              />
-            )}
+            <Input
+              id={id}
+              dir="auto"
+              value={v}
+              ref={i === 0 ? first : undefined}
+              onChange={(e) => setDraft({ ...draft, [k]: e.target.value })}
+            />
           </div>
         );
       })}
       <div className="flex flex-wrap gap-3">
         <Btn k="saveEdit" type="submit" disabled={busy} />
-        <Button
-          type="button"
-          variant="ghost"
-          disabled={busy}
-          onClick={onCancel}
-        >
-          {t("cancel")}
-        </Button>
+        <Btn k="cancel" variant="ghost" disabled={busy} onClick={onCancel} />
       </div>
     </form>
   );
@@ -156,14 +134,7 @@ export function RejectForm({
           disabled={busy}
           onClick={() => onReject(note.trim())}
         />
-        <Button
-          type="button"
-          variant="ghost"
-          disabled={busy}
-          onClick={onCancel}
-        >
-          {t("cancel")}
-        </Button>
+        <Btn k="cancel" variant="ghost" disabled={busy} onClick={onCancel} />
       </div>
     </div>
   );

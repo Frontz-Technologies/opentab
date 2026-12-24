@@ -343,17 +343,12 @@
       "confirmReject": "Reject change",
       "noteField": "Note for the assistant (optional)",
       "noteHint": "The assistant reads this note. Up to 500 characters.",
-      "noteLabel": "Your note:",
       "record": "Record:",
       "unnamed": "Unnamed",
       "title": {
-        "create": "Create {entity}",
-        "update": "Change {entity}",
-        "other": "Run an action on {entity}"
-      },
-      "entities": {
-        "contact": "contact",
-        "product": "product"
+        "create": "Create {entity, select, contact {contact} product {product} other {record}}",
+        "update": "Change {entity, select, contact {contact} product {product} other {record}}",
+        "other": "Run an action on {entity, select, contact {contact} product {product} other {record}}"
       },
       "state": {
         "done": "Approved and saved.",

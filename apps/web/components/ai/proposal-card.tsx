@@ -27,23 +27,17 @@ const serverApi: ProposalApi = {
 
 const APPROVE_DELAY_MS = 1000;
 
-/** A message key that exists as a plain word, else the fallback: a key with dots would walk the messages. */
-function pick(
-  t: { has: (k: string) => boolean },
-  ns: string,
-  key: string,
-  fallback: string,
-) {
-  return /^\w+$/.test(key) && t.has(`${ns}.${key}`) ? key : fallback;
-}
-
 /** The text of an error; the English message never reaches the screen. */
 function useErrorText() {
   const t = useTranslations("ai.proposal");
   return (e: ErrorView) =>
     e.reason === "demo"
       ? t("errors.demo")
-      : t(`errors.${pick(t, "errors", e.code, "internal") as "internal"}`);
+      : t(
+          /^\w+$/.test(e.code) && t.has(`errors.${e.code}`)
+            ? (`errors.${e.code}` as "errors.internal")
+            : "errors.internal",
+        );
 }
 
 /** Approve stays off for a moment after new content shows, so a double click cannot approve unseen values. */
@@ -141,9 +135,6 @@ export function ProposalCard({
     c.operation === "create" || c.operation === "update"
       ? c.operation
       : "other";
-  const entity = pick(t, "entities", c.entity, "")
-    ? t(`entities.${c.entity as "contact"}`)
-    : c.entity;
   const message = open
     ? notice
       ? t(`notice.${notice}`)
@@ -153,7 +144,10 @@ export function ProposalCard({
     : t(`state.${state as "done"}`) +
       (state === "done" && c.failed ? ` ${t("state.followUp")}` : "");
   const canEdit =
-    c.fields !== null && Object.keys(c.fields).some((k) => k !== "id");
+    c.fields !== null &&
+    Object.keys(c.fields).some(
+      (k) => k !== "id" && typeof c.fields?.[k] !== "boolean",
+    );
 
   return (
     <div
@@ -165,7 +159,7 @@ export function ProposalCard({
         {t("label")}
       </p>
       <p id={titleId} className="mt-2 text-sm font-medium text-on-surface">
-        {t(`title.${op}`, { entity })}
+        {t(`title.${op}`, { entity: c.entity })}
       </p>
       {rec.state === "found" && (
         <p className="mt-1 text-sm text-on-surface-variant">
@@ -188,12 +182,6 @@ export function ProposalCard({
         className="mt-2 text-sm font-medium text-on-surface outline-none"
       >
         {message}
-        {c.status === "rejected" && c.note && (
-          <span className="mt-1 block font-normal text-on-surface-variant">
-            {t("noteLabel")}{" "}
-            <ProposalValue field="note" value={c.note} ctx={ctx} />
-          </span>
-        )}
       </div>
       {alert}
       {mode === "edit" && c.fields ? (

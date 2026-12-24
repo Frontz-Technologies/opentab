@@ -447,12 +447,6 @@ describe("the other states", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("shows the note of a rejection as quoted text", () => {
-    show({ initial: base({ status: "rejected", note: "too early​" }) });
-    expect(screen.getByText("U+200B")).toBeTruthy();
-    expect(screen.getByText(/too early/)).toBeTruthy();
-  });
-
   it("stays in place when decided: the group is still the same element", async () => {
     const api = makeApi({
       load: vi.fn(async () => ({

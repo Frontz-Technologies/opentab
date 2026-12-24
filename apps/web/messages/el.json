@@ -344,17 +344,12 @@
       "confirmReject": "Απόρριψη αλλαγής",
       "noteField": "Σημείωση για τον βοηθό (προαιρετικά)",
       "noteHint": "Ο βοηθός διαβάζει αυτή τη σημείωση. Έως 500 χαρακτήρες.",
-      "noteLabel": "Η σημείωσή σας:",
       "record": "Εγγραφή:",
       "unnamed": "Χωρίς όνομα",
       "title": {
-        "create": "Δημιουργία {entity}",
-        "update": "Αλλαγή {entity}",
-        "other": "Εκτέλεση ενέργειας σε {entity}"
-      },
-      "entities": {
-        "contact": "επαφή",
-        "product": "προϊόν"
+        "create": "Δημιουργία {entity, select, contact {επαφής} product {προϊόντος} other {εγγραφής}}",
+        "update": "Αλλαγή {entity, select, contact {επαφής} product {προϊόντος} other {εγγραφής}}",
+        "other": "Εκτέλεση ενέργειας σε {entity, select, contact {επαφή} product {προϊόν} other {εγγραφή}}"
       },
       "state": {
         "done": "Έγινε έγκριση και αποθηκεύτηκε.",
