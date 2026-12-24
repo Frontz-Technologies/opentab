@@ -68,6 +68,19 @@ function contextOf(
   };
 }
 
+/**
+ * An MCP client is checked on its own input, before the dry run, so a
+ * refusal never depends on stored values. Ordinary stored values fit beside it.
+ */
+const MCP_INPUT_BYTES = 16 * 1024;
+
+/** The one answer for a proposal an MCP client cannot make; the reason stays in the log. */
+const notHere = (name: string) =>
+  ({
+    code: "unavailable",
+    message: `${name} is not available here.`,
+  }) as CapabilityErrorDto;
+
 /** Why the stored content would not fit the table, or undefined when it fits. */
 function sizeError(held: {
   input: unknown;
@@ -97,6 +110,16 @@ async function preview(
   input: unknown,
   held: { input: unknown; editedInput?: unknown },
 ) {
+  const mcp = ctx.channel === "mcp";
+  if (mcp) {
+    const own = proposalBytes({ ...held, diff: {} });
+    if (own === undefined || own > MCP_INPUT_BYTES) {
+      log.warn("mcp proposal refused", {
+        errorCode: "proposal.mcp_input_size",
+      });
+      return { error: notHere(name) };
+    }
+  }
   let diff: Diff | undefined;
   const r = await execute(name, input, ctx, {
     dryRun: true,
@@ -115,6 +138,10 @@ async function preview(
     };
   }
   const error = sizeError({ ...held, diff: shown });
+  if (error && mcp) {
+    log.warn("mcp proposal refused", { errorCode: "proposal.mcp_diff_size" });
+    return { error: notHere(name) };
+  }
   return error ? { error } : { diff: shown };
 }
 

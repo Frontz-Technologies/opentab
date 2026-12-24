@@ -4,6 +4,7 @@
  * A `facts` that returns nothing or hides a field turns a row here red.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { eq } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@opentab/db";
 import { contacts, products, proposals } from "@opentab/db/schema";
@@ -223,5 +224,60 @@ describe("facts show every input field", () => {
     }
     expect(Object.keys(same).sort()).toEqual(Object.keys(other).sort());
     expect(await db.select().from(proposals)).toHaveLength(2);
+  });
+
+  it("on MCP the size refusal never depends on stored values: equal and different guesses get the same answer", async () => {
+    const stored = "s".repeat(20_000);
+    await db
+      .update(contacts)
+      .set({ notes: stored })
+      .where(eq(contacts.id, CONTACT));
+    const mcp = ctxFor(db, { channel: "mcp" });
+    const answer = (notes: string) =>
+      createProposals(registry).propose(mcp, "update_contact", {
+        id: CONTACT,
+        notes,
+      });
+    const equal = await answer(stored);
+    const different = await answer("d".repeat(20_000));
+    expect(equal).toEqual(different);
+    expect(equal).toMatchObject({
+      status: "failed",
+      error: { code: "unavailable" },
+    });
+    expect(JSON.stringify(equal)).not.toMatch(/size|large|stored|notes/i);
+    expect(await db.select().from(proposals)).toEqual([]);
+  });
+
+  it("on MCP an ordinary stored value fits beside the input", async () => {
+    await db
+      .update(contacts)
+      .set({ notes: "s".repeat(4_000) })
+      .where(eq(contacts.id, CONTACT));
+    const out = await createProposals(registry).propose(
+      ctxFor(db, { channel: "mcp" }),
+      "update_contact",
+      { id: CONTACT, notes: "d".repeat(4_000) },
+    );
+    expect(out.status).toBe("pending");
+  });
+
+  it("on MCP a diff made too large by huge stored values gets the same plain answer", async () => {
+    await db
+      .update(contacts)
+      .set({ notes: "s".repeat(40_000) })
+      .where(eq(contacts.id, CONTACT));
+    const out = await createProposals(registry).propose(
+      ctxFor(db, { channel: "mcp" }),
+      "update_contact",
+      { id: CONTACT, notes: "d" },
+    );
+    expect(out).toEqual({
+      status: "failed",
+      error: {
+        code: "unavailable",
+        message: "update_contact is not available here.",
+      },
+    });
   });
 });
