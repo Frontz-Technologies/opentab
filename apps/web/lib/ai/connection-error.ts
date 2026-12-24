@@ -61,17 +61,13 @@ function isKeyRefusal(err: ErrorLike): boolean {
   );
 }
 
-// Billing words: OpenAI says `insufficient_quota` or `credit_balance_exhausted`
-// in `error.code` (it also uses 429 for them), Anthropic 402 `billing_error`.
+// OpenAI reports billing in `error.code` (on a 429); Anthropic as 402.
 const CREDIT_WORDS = /insufficient_quota|credit|billing|balance|spend.?limit/i;
 const RATE_CODES = /rate_limit_exceeded|slow_down/i;
-// A model the account cannot use: OpenAI says `model_not_found` (404, and a
-// 403 for a project without access), OpenRouter "not a valid model ID".
+// OpenAI: `model_not_found` (404, or 403 for a project without access);
+// OpenRouter: "not a valid model ID".
 const MODEL_GONE =
   /model_not_found|not a valid model|(does not exist|not have access)[^"]{0,40}model|model[^"]{0,60}(does not exist|not found)/i;
-// OpenRouter's 404 for a model without tool endpoints reads "No endpoints
-// found that support tool use"; its public docs do not quote it.
-const TOOL_WORDS = /tool|function.?call/i;
 
 function classifyStatus(err: ErrorLike): AiConnectionErrorCode {
   const body = err.responseBody ?? "";
@@ -81,9 +77,11 @@ function classifyStatus(err: ErrorLike): AiConnectionErrorCode {
     const credit = CREDIT_WORDS.test(body) && !RATE_CODES.test(body);
     return credit ? "no_credit" : "provider_rate_limited";
   }
-  // A refused `tool_choice` says nothing about the model's tool support.
-  const toolsStatus = status === 400 || status === 404 || status === 422;
-  if (toolsStatus && TOOL_WORDS.test(body) && !/tool_choice/i.test(body)) {
+  // A refused `tool_choice` says nothing about the model's tool support. The
+  // OpenRouter 404 wording for "no tool endpoints" is not in its public docs.
+  const refusesBody = status === 400 || status === 404 || status === 422;
+  const aboutTools = /tool|function.?call/i.test(body);
+  if (refusesBody && aboutTools && !/tool_choice/i.test(body)) {
     return "no_tools";
   }
   if (status === 404 && /model|No endpoints found/i.test(body)) {
@@ -92,8 +90,7 @@ function classifyStatus(err: ErrorLike): AiConnectionErrorCode {
   if ((status === 400 || status === 403) && MODEL_GONE.test(body)) {
     return "model_unknown";
   }
-  if (isKeyRefusal(err)) return "auth_failed";
-  return "bad_response";
+  return isKeyRefusal(err) ? "auth_failed" : "bad_response";
 }
 
 function classifyOne(err: ErrorLike): AiConnectionErrorCode | null {

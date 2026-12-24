@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition, useCallback, useRef } from "react";
+import { useState, useTransition, useCallback } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import {
@@ -219,8 +219,6 @@ export function AiSettingsForm({
     initialCapabilities?.extraction,
   );
   const [isLoadingCaps, setIsLoadingCaps] = useState(false);
-  // Bumped when the provider changes: an answer for the old one is dropped.
-  const capsRun = useRef(0);
   const [enabled, setEnabled] = useState<boolean>(initialData.enabled);
   const [receiptExtractionEnabled, setReceiptExtractionEnabled] =
     useState<boolean>(initialData.receiptExtractionEnabled);
@@ -244,9 +242,7 @@ export function AiSettingsForm({
     (model: string, apply: (caps: ModelCapabilities) => void) => {
       if (!model.trim()) return;
       setIsLoadingCaps(true);
-      const run = capsRun.current;
       checkModelCapabilities(model.trim(), capabilityBaseUrl).then((result) => {
-        if (run !== capsRun.current) return;
         // A refused role keeps the previous capabilities; the save refuses too.
         if (result.ok) apply(result.data);
         setIsLoadingCaps(false);
@@ -255,24 +251,13 @@ export function AiSettingsForm({
     [capabilityBaseUrl],
   );
 
-  // What a model takes depends on the provider that lists it.
-  function forgetCapabilities() {
-    capsRun.current += 1;
-    setChatCaps(undefined);
-    setCapabilities(undefined);
-    setIsLoadingCaps(false);
-  }
-
   function handlePresetChange(id: string) {
     setPresetId(id);
     setBaseUrl(presetUrl(presets, id));
     setBaseUrlError(null);
-    forgetCapabilities();
-  }
-
-  function handleBaseUrlChange(value: string) {
-    setBaseUrl(value);
-    forgetCapabilities();
+    // What a model takes depends on the provider that lists it.
+    setChatCaps(undefined);
+    setCapabilities(undefined);
   }
 
   function handleSubmit(formData: FormData) {
@@ -404,7 +389,7 @@ export function AiSettingsForm({
         overriddenByEnv={initialData.baseUrlOverriddenByEnv}
         errorKey={baseUrlError}
         onPresetChange={handlePresetChange}
-        onBaseUrlChange={handleBaseUrlChange}
+        onBaseUrlChange={setBaseUrl}
       />
 
       <section className="space-y-3">
