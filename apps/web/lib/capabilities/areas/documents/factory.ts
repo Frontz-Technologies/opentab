@@ -188,10 +188,9 @@ function actCap(k: Kit, action: string) {
 }
 
 /**
- * The capabilities of one kind, read off its action map; `convert` waits for a
- * lib/books writer that creates the target. The factory adds no rule: it
- * checks the id is a document of THIS kind and calls lib/books. Empty
- * `surfaces` offers nothing to the web, the agent or MCP.
+ * The capabilities of one kind, read off its action map (`convert` waits for a
+ * lib/books writer). The factory adds no rule: it checks the id belongs to THIS
+ * kind and calls lib/books. Empty `surfaces` offers nothing.
  */
 export function documentKindCapabilities(
   kind: Kind,
