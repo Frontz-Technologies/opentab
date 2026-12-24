@@ -257,7 +257,12 @@ describe.skipIf(!enabled)("tenant transaction on a pooled connection", () => {
       "create_it",
       {},
       buildContext({
-        principal: { orgId: orgA, userId: randomUUID(), role: "owner" },
+        principal: {
+          orgId: orgA,
+          userId: randomUUID(),
+          role: "owner",
+          demo: false,
+        },
         countryCode: "GR",
         baseCurrency: "EUR",
         locale: "en",

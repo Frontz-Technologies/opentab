@@ -25,7 +25,8 @@ import { MydataQr } from "./mydata-qr";
 import { MYDATA_DOCUMENT_TYPES } from "@opentab/country-gr/mydata";
 import { enabledIntegrations, getCountryProvider } from "@/lib/country";
 import { isDirectSubmissionEnabled } from "@/lib/config";
-import { storedErrorText } from "@opentab/country-kit";
+import { storedErrorsText } from "@opentab/country-kit";
+import { sendOutcome } from "@/lib/country";
 
 // Status chips must match ../invoice-list.tsx: same states, same semantic
 // tokens.
@@ -102,9 +103,20 @@ export default async function InvoiceDetailPage({
   const hasMyData = latestTransmission !== null;
   const mydataStatus = latestTransmission?.status ?? null;
   const mydataMark = latestTransmission?.externalId ?? null;
-  const mydataError = latestTransmission?.errorMessage
-    ? storedErrorText(latestTransmission.errorMessage, t)
-    : null;
+  // A cancelled invoice has nothing left to fix, unless nobody knows whether
+  // it arrived: then it keeps a warning instead of the error.
+  const cancelled = invoice.status === INVOICE_STATUS.CANCELLED;
+  const cancelledMaybeSent =
+    cancelled &&
+    latestTransmission !== null &&
+    sendOutcome({
+      ...latestTransmission,
+      hasResponse: latestTransmission.responseJson !== null,
+    }) === "unclear";
+  const mydataError =
+    latestTransmission?.errorMessage && !cancelled
+      ? storedErrorsText(latestTransmission.errorMessage, t)
+      : null;
   const mydataDocumentType =
     (latestTransmission?.requestJson as { documentType?: string } | null)
       ?.documentType ?? null;
@@ -340,6 +352,16 @@ export default async function InvoiceDetailPage({
             <span className="font-mono text-on-surface">{mydataMark}</span>
           </p>
         )}
+
+      {cancelledMaybeSent && (
+        <div
+          role="alert"
+          className="rounded-lg bg-error/10 px-3 py-2 text-xs text-error flex items-start gap-2"
+        >
+          <AlertCircle className="h-4 w-4" />
+          <span>{t("cancelledMaybeSent")}</span>
+        </div>
+      )}
 
       {hasMyData && mydataEnabled && (
         <div className="bg-surface-container rounded-xl p-6 space-y-4">
