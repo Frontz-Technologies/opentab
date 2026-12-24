@@ -148,6 +148,8 @@ PostgreSQL's default `EXECUTE` for PUBLIC; only `SECURITY DEFINER` functions los
 
 New tables get their rights at the next `db-sync`, so migrations contain no `GRANT`.
 
+A query on an organisation table made by a login that obeys the policies, outside an organisation, fails with `invalid input syntax for type uuid` (22P02) or `unrecognized configuration parameter "app.org_id"` (42704). It means code ran a query without an organisation scope. If the login should have skipped the policies (the `opentab_worker` login or a backup login), check that it has `BYPASSRLS`: `SELECT rolname, rolbypassrls FROM pg_roles WHERE rolname = current_user`.
+
 ### Managed database whose owner is not a superuser
 
 `db-sync` still starts and prints warnings that contain the exact SQL. A superuser runs that SQL once,
@@ -211,6 +213,21 @@ browser's origin; OpenTab uses `APP_URL` for password-reset links and to set
 Secure session cookies. From another device, verify that the HTTPS site opens
 and signing in works, and that the raw app port on the host's network address
 cannot be reached.
+
+## Optional: sending documents to a tax system
+
+Sending invoices and credit notes to a tax system (for example myDATA in
+Greece) is off by default. Sending a document in OpenTab then sets its status
+and number, you can download its PDF, and nothing goes to the tax system.
+OpenTab sends no e-mail when you send a document. Documents that are waiting,
+failed or due for a retry are not sent. A document myDATA already confirmed can
+only be cancelled at myDATA while sending is off. Importing from myDATA and the
+myDATA settings work as usual.
+
+To turn sending on, set `EINVOICING_DIRECT_SUBMISSION=on` in `.env` (`true` and
+`1` also work) and restart the stack. Unset, empty and any other value mean off.
+Whether you may send documents to a tax system this way is for you to check
+before you turn it on.
 
 ## Optional error monitoring
 

@@ -34,6 +34,9 @@ vi.mock("@/lib/activities/record", () => ({
 import { submitInvoiceThroughPlugins } from "../lib/country/submit-invoice";
 import { submitCreditNoteThroughPlugins } from "../lib/country/submit-credit-note";
 
+// Sending to the tax system is off by default; these tests exercise it.
+vi.stubEnv("EINVOICING_DIRECT_SUBMISSION", "on");
+
 describe("submit passes the client's location to plugins", () => {
   let teardown: () => Promise<void>;
   let orgId: string;
