@@ -101,8 +101,17 @@ async function preview(
     onDiff: (d) => (diff = d),
   });
   if (!r.ok) return { error: r.error };
-  const error = sizeError({ ...held, diff: diff ?? {} });
-  return error ? { error } : { diff: diff ?? {} };
+  // Nothing to approve: the person would see a card that changes nothing.
+  if (!diff || Object.keys(diff).length === 0) {
+    return {
+      error: {
+        code: "invalid_input",
+        message: "This change would not change anything.",
+      } as CapabilityErrorDto,
+    };
+  }
+  const error = sizeError({ ...held, diff });
+  return error ? { error } : { diff };
 }
 
 /** A store failure: logged by its code only, since the database text holds the parameters. */

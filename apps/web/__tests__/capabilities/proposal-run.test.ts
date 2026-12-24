@@ -697,6 +697,26 @@ describe("the size is the table's own formula", () => {
   });
 });
 
+describe("an empty diff", () => {
+  it("an edit that changes nothing is refused and the row stays", async () => {
+    const r = await open();
+    await db
+      .update(contacts)
+      .set({ defaultCurrency: "EUR" })
+      .where(eq(contacts.id, CONTACT));
+    const out = await p.editProposal(web(), {
+      id: r.id,
+      revision: 1,
+      input: { id: CONTACT, email: "old@example.test" },
+    });
+    expect(out).toMatchObject({
+      status: "failed",
+      error: { code: "invalid_input" },
+    });
+    expect(await rowOf(r.id)).toMatchObject({ revision: 1, editedInput: null });
+  });
+});
+
 describe("a web call with an agent actor never decides", () => {
   it.each([
     ["an agent", { kind: "agent", threadId: THREAD }],
