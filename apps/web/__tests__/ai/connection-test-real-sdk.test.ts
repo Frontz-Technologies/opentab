@@ -398,7 +398,10 @@ describe("both models in one test (G-4)", () => {
     fakeFetch.mockImplementation(async () => {
       inFlight.now++;
       inFlight.max = Math.max(inFlight.max, inFlight.now);
-      await new Promise((r) => setTimeout(r, 20));
+      // Yield until the other request has started too (or give up).
+      for (let turn = 0; turn < 50 && inFlight.now < 2; turn++) {
+        await new Promise((r) => setImmediate(r));
+      }
       inFlight.now--;
       return completion("stop", true);
     });
