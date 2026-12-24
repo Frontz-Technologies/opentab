@@ -289,6 +289,26 @@ describe("AiConfirmation: the contact behind the card", () => {
     expect(screen.queryByText("Supplier: Acme Co")).toBeNull();
   });
 
+  it("shows a tax number given without a contact, with or without a name", () => {
+    renderCard({
+      input: { ...expenseInput, contactVatNumber: "EL123456789" },
+    });
+    expect(document.body.textContent).toContain(
+      "Supplier tax number: EL123456789",
+    );
+    expect(document.body.textContent).toContain("Acme Co");
+    cleanup();
+    renderCard({
+      input: {
+        expenseDate: "2026-04-13",
+        contactVatNumber: "EL123456789",
+        items: [],
+      },
+    });
+    expect(document.body.textContent).toContain("EL123456789");
+    expect(document.body.textContent).not.toContain("No supplier linked");
+  });
+
   it("does not ask for a supplier that is only a name", () => {
     const load = stored();
     renderCard({ loadContact: load });

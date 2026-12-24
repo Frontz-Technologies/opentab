@@ -27,6 +27,32 @@ const FIELDS = {
   ],
 } as const;
 
+/**
+ * Every input key of each tool the card shows: these lists, the contact lines
+ * of the card and the line keys below. A test compares them with the tool's
+ * schema, so a field added to a tool cannot be saved without being shown.
+ */
+const KEYS_SHOWN_ELSEWHERE = ["currencyCode", "usesInclusiveTax", "items"];
+export const SHOWN_INPUT_KEYS = {
+  createDraftInvoice: [
+    ...FIELDS.createDraftInvoice.map(([key]) => key),
+    ...KEYS_SHOWN_ELSEWHERE,
+    "contactId",
+  ],
+  createDraftExpense: [
+    ...FIELDS.createDraftExpense.map(([key]) => key),
+    ...KEYS_SHOWN_ELSEWHERE,
+    "contactId",
+    "contactName",
+    "contactVatNumber",
+  ],
+} as const;
+const LINE_KEYS = ["name", "description", "quantity", "unitPrice", "taxRate"];
+export const SHOWN_LINE_KEYS = {
+  createDraftInvoice: [...LINE_KEYS, "unit"],
+  createDraftExpense: LINE_KEYS,
+} as const;
+
 type Fields = (typeof FIELDS)[keyof typeof FIELDS];
 type Rec = Record<string, unknown>;
 

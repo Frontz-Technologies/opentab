@@ -6,7 +6,11 @@ import en from "../messages/en.json";
 import el from "../messages/el.json";
 import es from "../messages/es.json";
 import { NumberFormatProvider } from "../components/providers/number-format-provider";
-import { DraftInputList } from "../components/ai/draft-input-list";
+import {
+  DraftInputList,
+  SHOWN_INPUT_KEYS,
+  SHOWN_LINE_KEYS,
+} from "../components/ai/draft-input-list";
 
 const line = (over = {}) => ({
   name: "Logo design",
@@ -196,4 +200,46 @@ describe("DraftInputList: every language has the keys", () => {
     fireEvent.click(screen.getByRole("button", { expanded: false }));
     expect(screen.getByRole("button", { expanded: true })).toBeTruthy();
   });
+});
+
+describe("DraftInputList: every key it claims to show is shown", () => {
+  afterEach(cleanup);
+  const SKIP = new Set([
+    "items",
+    "usesInclusiveTax",
+    "currencyCode",
+    "contactId",
+    "contactName",
+    "contactVatNumber",
+  ]);
+
+  it.each(["createDraftInvoice", "createDraftExpense"] as const)(
+    "%s: a value in each text key reaches the screen",
+    (name) => {
+      const input: Record<string, unknown> = {
+        currencyCode: "ZZZ",
+        items: [
+          {
+            name: "S-name",
+            description: "S-description",
+            unit: "S-unit",
+            quantity: "7",
+            unitPrice: "123",
+            taxRate: "19",
+          },
+        ],
+      };
+      for (const key of SHOWN_INPUT_KEYS[name])
+        if (!SKIP.has(key)) input[key] = `S-${key}`;
+      show(name, input);
+      for (const key of SHOWN_INPUT_KEYS[name])
+        if (!SKIP.has(key)) expect(text(), key).toContain(`S-${key}`);
+      const textKeys = SHOWN_LINE_KEYS[name].filter((k) =>
+        ["name", "description", "unit"].includes(k),
+      );
+      for (const key of textKeys) expect(text(), key).toContain(`S-${key}`);
+      expect(text()).toContain("ZZZ");
+      expect(text()).toContain("19");
+    },
+  );
 });

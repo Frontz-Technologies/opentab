@@ -108,6 +108,7 @@
       "expenseDate": "Expense date: {date}",
       "noSupplier": "No supplier linked",
       "supplierNotLinked": "Supplier: <n>{name}</n> (not linked to a contact)",
+      "supplierVat": "Supplier tax number: <n>{value}</n>",
       "contactEmpty": "This contact has no name, city or tax number to check. Reject this and ask again.",
       "retry": "Retry",
       "contact": "Contact: <n>{name}</n>",

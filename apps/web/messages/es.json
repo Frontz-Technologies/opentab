@@ -108,6 +108,7 @@
       "expenseDate": "Fecha del gasto: {date}",
       "noSupplier": "Sin proveedor vinculado",
       "supplierNotLinked": "Proveedor: <n>{name}</n> (no vinculado a un contacto)",
+      "supplierVat": "Número fiscal del proveedor: <n>{value}</n>",
       "contactEmpty": "Este contacto no tiene nombre, ciudad ni número fiscal que comprobar. Recházalo y vuelve a pedirlo.",
       "retry": "Reintentar",
       "contact": "Contacto: <n>{name}</n>",

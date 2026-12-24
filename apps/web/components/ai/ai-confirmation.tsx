@@ -80,6 +80,17 @@ function storedContactLines(
   return lines;
 }
 
+/** A supplier that is only a name and a tax number the model was given. */
+function unlinkedSupplierLines(t: Translate, data: Record<string, unknown>) {
+  const name = asText(data.contactName);
+  const vat = asText(data.contactVatNumber);
+  const bdi = (chunks: ReactNode) => <bdi>{chunks}</bdi>;
+  const lines: ReactNode[] = [];
+  if (name) lines.push(t.rich("supplierNotLinked", { name, n: bdi }));
+  if (vat) lines.push(t.rich("supplierVat", { value: vat, n: bdi }));
+  return lines.length > 0 ? lines : [t("noSupplier")];
+}
+
 /** Approve and reject card for a write tool call the SDK paused. */
 export function AiConfirmation({
   toolName,
@@ -107,15 +118,8 @@ export function AiConfirmation({
   if (toolName === "createDraftExpense") {
     if (linkedId) {
       details.push(...contactLines("supplierLinked"));
-    } else if (asText(data.contactName)) {
-      details.push(
-        t.rich("supplierNotLinked", {
-          name: asText(data.contactName),
-          n: (chunks) => <bdi>{chunks}</bdi>,
-        }),
-      );
     } else {
-      details.push(t("noSupplier"));
+      details.push(...unlinkedSupplierLines(t, data));
     }
   } else if (toolName === "createDraftInvoice") {
     details.push(...contactLines("contact"));

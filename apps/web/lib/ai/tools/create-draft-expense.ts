@@ -13,7 +13,6 @@ const createDraftExpenseParameters = z
       .describe(
         "Id of an existing supplier from search_contacts. Send it alone: leave out contactName and contactVatNumber then.",
       ),
-    categoryId: z.string().uuid().optional(),
     expenseDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     paymentDate: z
       .string()
@@ -57,7 +56,7 @@ const createDraftExpenseParameters = z
 function normalizeArgs(args: z.infer<typeof createDraftExpenseParameters>) {
   return {
     contactId: args.contactId ?? "",
-    categoryId: args.categoryId ?? "",
+    categoryId: "",
     expenseDate: args.expenseDate,
     paymentDate: args.paymentDate ?? "",
     currencyCode: args.currencyCode ?? "EUR",

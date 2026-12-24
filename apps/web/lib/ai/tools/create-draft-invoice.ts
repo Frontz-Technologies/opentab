@@ -15,7 +15,6 @@ const createDraftInvoiceParameters = z.object({
   usesInclusiveTax: z.boolean().optional(),
   notes: z.string().optional(),
   terms: z.string().optional(),
-  internalNotes: z.string().optional(),
   items: draftInvoiceLines,
 });
 
@@ -28,7 +27,7 @@ function normalizeArgs(args: z.infer<typeof createDraftInvoiceParameters>) {
     usesInclusiveTax: args.usesInclusiveTax ?? false,
     notes: args.notes ?? "",
     terms: args.terms ?? "",
-    internalNotes: args.internalNotes ?? "",
+    internalNotes: "",
     items: args.items.map((item, index) => ({
       sortOrder: index,
       name: item.name,
@@ -36,7 +35,7 @@ function normalizeArgs(args: z.infer<typeof createDraftInvoiceParameters>) {
       quantity: item.quantity,
       unitPrice: item.unitPrice,
       unit: item.unit ?? "",
-      taxCategory: item.taxCategory ?? "standard",
+      taxCategory: "standard",
       taxRate: item.taxRate,
     })),
   };
