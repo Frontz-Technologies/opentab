@@ -216,6 +216,7 @@ describe("what the card shows", () => {
 describe("approving", () => {
   it("does not focus Approve first, and Tab starts on another button", async () => {
     show();
+    arm();
     expect(document.activeElement).not.toBe(approveBtn());
     await userEvent.tab();
     expect(document.activeElement).toBe(
@@ -241,6 +242,7 @@ describe("approving", () => {
     fireEvent.click(approveBtn());
     await waitFor(() => expect(screen.getByText("Sparta")).toBeTruthy());
     expect((approveBtn() as HTMLButtonElement).disabled).toBe(true);
+    await act(async () => {});
     arm();
     await waitFor(() =>
       expect((approveBtn() as HTMLButtonElement).disabled).toBe(false),
@@ -254,8 +256,11 @@ describe("approving", () => {
     show({ api });
     arm();
     const b = approveBtn();
-    fireEvent.click(b);
-    fireEvent.click(b);
+    // Both clicks land before React shows the busy state.
+    act(() => {
+      b.click();
+      b.click();
+    });
     await waitFor(() => expect(api.load).toHaveBeenCalled());
     expect(api.approve).toHaveBeenCalledTimes(1);
   });
