@@ -579,3 +579,159 @@ describe("K-10 lines come in pages for an agent and MCP, all of them on the web"
     expect([d.lines.length, d.lineCount]).toEqual([100, 101]);
   });
 });
+
+type Found = {
+  items: (Detail & { id: string })[];
+  total: number;
+  nextCursor: string | null;
+};
+const search = async (name: string, input: object = {}, org = ORG) => {
+  const r = await run(name, input, org);
+  expect(r.ok, JSON.stringify(r)).toBe(true);
+  return (r as { data: Found }).data;
+};
+const idsOf = (f: Found) => f.items.map((i) => i.id);
+
+describe("K-11, K-16 search finds documents of one kind, one page at a time", () => {
+  it("filters by kind, status, contact and text, and answers the total of the filter", async () => {
+    const a = await create("invoice", { contactId: contactA });
+    const issued = await create("invoice", { contactId: contactA });
+    await ok("issue_invoice", { id: issued.id });
+    const bill = await create("bill", { counterpartyName: "Zeta Supplies" });
+    const quote = await create("quote");
+    expect(
+      idsOf(await search("search_invoices", { contactId: contactA })),
+    ).toEqual(expect.arrayContaining([a.id, issued.id]));
+    const onlyIssued = await search("search_invoices", { status: "issued" });
+    expect(idsOf(onlyIssued)).toEqual([issued.id]);
+    expect(onlyIssued.total).toBe(1);
+    expect(onlyIssued.items[0]).toMatchObject({
+      status: "issued",
+      openBalance: "124.00",
+      paymentState: "unpaid",
+    });
+    expect(
+      idsOf(await search("search_invoices", { query: "client a" })),
+    ).toHaveLength(2);
+    expect(idsOf(await search("search_bills", { query: "ZETA" }))).toEqual([
+      bill.id,
+    ]);
+    // The kind decides: the bill and the quote never turn up among invoices.
+    const all = idsOf(await search("search_invoices"));
+    expect(all).not.toContain(bill.id);
+    expect(all).not.toContain(quote.id);
+    // A % or _ in the text is not a wildcard.
+    expect((await search("search_bills", { query: "%" })).total).toBe(0);
+    expect((await search("search_bills", { query: "Z_ta" })).total).toBe(0);
+  });
+
+  it("names the statuses of the kind when one is unknown", async () => {
+    const bad = await refusal("search_invoices", { status: "booked" });
+    expect(bad).toMatchObject({
+      code: "invalid_input",
+      issues: [{ message: "unknown_status" }],
+    });
+    expect(bad.message).toContain("draft, issued, void");
+    const quote = await refusal("search_quotes", { status: "issued" });
+    expect(quote.message).toContain(
+      "draft, sent, accepted, rejected, converted",
+    );
+    expect(
+      (await refusal("search_bills", { status: "draft" })).message,
+    ).toContain("booked, void");
+  });
+
+  it("takes an inclusive date range and refuses an inverted one", async () => {
+    const march = await create("invoice", { issueDate: "2026-03-10" });
+    const april = await create("invoice", { issueDate: "2026-04-10" });
+    const from = await search("search_invoices", { from: "2026-04-10" });
+    expect(idsOf(from)).toContain(april.id);
+    expect(idsOf(from)).not.toContain(march.id);
+    const only = await search("search_invoices", {
+      from: "2026-03-10",
+      to: "2026-03-10",
+    });
+    expect(idsOf(only)).toContain(march.id);
+    expect(idsOf(only)).not.toContain(april.id);
+    const inverted = await refusal("search_invoices", {
+      from: "2026-04-10",
+      to: "2026-03-10",
+    });
+    expect(inverted).toMatchObject({
+      code: "invalid_input",
+      issues: [{ message: "date_range" }],
+    });
+  });
+
+  it("pages with a cursor: every document once, the same total on each page", async () => {
+    const made = [] as string[];
+    for (let i = 0; i < 5; i++) {
+      made.push(
+        (await create("supplier_credit", { issueDate: `2026-05-0${i + 1}` }))
+          .id,
+      );
+    }
+    const seen: string[] = [];
+    let cursor: string | null = null;
+    let pages = 0;
+    do {
+      const page: Found = await search("search_supplier_credits", {
+        limit: 2,
+        ...(cursor && { cursor }),
+      });
+      expect(page.total).toBe(5);
+      expect(page.items.length).toBeLessThanOrEqual(2);
+      seen.push(...idsOf(page));
+      cursor = page.nextCursor;
+      pages++;
+    } while (cursor);
+    expect(pages).toBe(3);
+    // Newest first, no document twice, none missed.
+    expect(seen).toEqual([...made].reverse());
+    expect(
+      (await refusal("search_supplier_credits", { cursor: "not-a-cursor" }))
+        .issues,
+    ).toEqual([expect.objectContaining({ message: "bad_cursor" })]);
+    for (const limit of [0, 51]) {
+      expect((await refusal("search_invoices", { limit })).code).toBe(
+        "invalid_input",
+      );
+    }
+  });
+
+  it("shows each organisation its own documents and nothing of the other's", async () => {
+    const mine = await create("invoice", { contactId: contactA });
+    const theirs = await create("invoice", { contactId: contactB }, OTHER);
+    const found = await search("search_invoices");
+    // Always runs: the other organisation's document is in neither the items nor the total.
+    expect(idsOf(found)).toContain(mine.id);
+    expect(idsOf(found)).not.toContain(theirs.id);
+    const total = (await search("search_invoices", {}, OTHER)).total;
+    expect(idsOf(await search("search_invoices", {}, OTHER))).toEqual([
+      theirs.id,
+    ]);
+    expect(total).toBe(1);
+    // Another organisation's contact finds nothing here.
+    expect(
+      (await search("search_invoices", { contactId: contactB })).total,
+    ).toBe(0);
+    expect((await search("search_invoices", { query: "Client B" })).total).toBe(
+      0,
+    );
+  });
+
+  it("is offered to the accountant (a read) and carries each row's allowed actions", async () => {
+    const made = await create("invoice");
+    const found = await search("search_invoices");
+    const row = found.items.find((i) => i.id === made.id)!;
+    expect(row.allowedActions).toEqual(expect.arrayContaining(["issue"]));
+    const c = ctxFor(db, { role: "accountant" });
+    const r = await execute(
+      "search_invoices",
+      {},
+      { ...c, principal: { ...c.principal, orgId: ORG } },
+      { dryRun: false },
+    );
+    expect(r.ok).toBe(true);
+  });
+});
