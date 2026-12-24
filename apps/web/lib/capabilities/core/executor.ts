@@ -331,6 +331,14 @@ function keyRule(
   }
 }
 
+function emitDiff(
+  opts: ExecuteOptions | undefined,
+  pending: Pending,
+  changed: boolean,
+) {
+  if (pending.diff) opts?.onDiff?.(pending.diff, changed);
+}
+
 /** What the audit wrapper learns from a run: the parsed input, once it exists. */
 type Seen = { input?: unknown; output?: unknown };
 
@@ -387,13 +395,13 @@ export function createExecutor(registry: Registry) {
     try {
       result = await inTenantScope(registry, def, input, ctx, dryRun, pending);
     } catch (e) {
-      if (pending.diff) opts?.onDiff?.(pending.diff, pending.changed === true);
+      emitDiff(opts, pending, pending.changed === true);
       if (pending.planned && e instanceof TransactionRollbackError) {
         return { ok: true, data: pending.planned.value, dryRun: true };
       }
       return errorResult(registry, e, def, ctx);
     }
-    if (pending.diff) opts?.onDiff?.(pending.diff, false);
+    emitDiff(opts, pending, false);
     if (pending.replayed) return result;
     const after = await afterRun(registry, def, ctx, result, pending);
     seen.output = pending.committed?.output;

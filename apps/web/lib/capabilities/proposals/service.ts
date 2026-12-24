@@ -51,30 +51,45 @@ function contextOf(
   };
 }
 
+/** A dry run of the input: its diff, or why it cannot be proposed. */
+async function preview(
+  execute: ReturnType<typeof createExecutor>,
+  ctx: ExecutionContext,
+  name: string,
+  input: unknown,
+) {
+  let diff: Diff | undefined;
+  const r = await execute(name, input, ctx, {
+    dryRun: true,
+    onDiff: (d) => (diff = d),
+  });
+  if (!r.ok) return { error: r.error };
+  const size = JSON.stringify(input).length + JSON.stringify(diff).length;
+  if (size > MAX_PROPOSAL_BYTES) {
+    return {
+      error: {
+        code: "invalid_input",
+        message: "This change is too large to propose. Split it.",
+      } as CapabilityErrorDto,
+    };
+  }
+  return { diff: diff ?? {} };
+}
+
+const closed = (row: ProposalRow): Outcome => ({
+  status: "closed",
+  state: viewOf(row).status as "done" | "rejected" | "withdrawn" | "expired",
+});
+const changed = (row: ProposalRow): Outcome => ({
+  status: "changed",
+  revision: row.revision,
+  diff: row.diff as Diff,
+});
+
 /** Proposals over one registry: propose, edit, run. The app binds the real one. */
 export function createProposals(registry: Registry) {
   const execute = createExecutor(registry);
   const inScope = (ctx: ExecutionContext) => scopeFor(ctx).inOrg;
-
-  /** A dry run of the input: its diff, or why it cannot be proposed. */
-  async function preview(ctx: ExecutionContext, name: string, input: unknown) {
-    let diff: Diff | undefined;
-    const r = await execute(name, input, ctx, {
-      dryRun: true,
-      onDiff: (d) => (diff = d),
-    });
-    if (!r.ok) return { error: r.error };
-    const size = JSON.stringify(input).length + JSON.stringify(diff).length;
-    if (size > MAX_PROPOSAL_BYTES) {
-      return {
-        error: {
-          code: "invalid_input",
-          message: "This change is too large to propose. Split it.",
-        } as CapabilityErrorDto,
-      };
-    }
-    return { diff: diff ?? {} };
-  }
 
   /** Checks a write and stores it for the user, or runs it at once in Auto. */
   async function propose(
@@ -94,7 +109,7 @@ export function createProposals(registry: Registry) {
     if (decision === "refuse") {
       return refused("forbidden", `${name} is not available here.`);
     }
-    const shown = await preview(ctx, name, input);
+    const shown = await preview(execute, ctx, name, input);
     if (shown.error) return { status: "failed", error: shown.error };
     const row = await inScope(ctx)((db) =>
       insertRow(db, ctx, { capability: name, input, diff: shown.diff }),
@@ -128,7 +143,7 @@ export function createProposals(registry: Registry) {
     if (!def || !offered(rowCtx, def)) {
       return refused("forbidden", "You cannot change this any more.");
     }
-    const shown = await preview(rowCtx, row.capability, v.input);
+    const shown = await preview(execute, rowCtx, row.capability, v.input);
     if (shown.error) return { status: "failed", error: shown.error };
     const revision = await inScope(ctx)((db) =>
       replaceContent(db, ctx, row, {
@@ -140,16 +155,6 @@ export function createProposals(registry: Registry) {
       ? { status: "changed", revision, diff: shown.diff }
       : { status: "changed", revision: row.revision, diff: row.diff as Diff };
   }
-
-  const closed = (row: ProposalRow): Outcome => ({
-    status: "closed",
-    state: viewOf(row).status as "done" | "rejected" | "withdrawn" | "expired",
-  });
-  const changed = (row: ProposalRow): Outcome => ({
-    status: "changed",
-    revision: row.revision,
-    diff: row.diff as Diff,
-  });
 
   /**
    * Approve what the user saw. Not a capability: a command cannot run inside a
