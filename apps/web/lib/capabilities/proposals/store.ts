@@ -64,12 +64,27 @@ export type ProposalStatus =
 
 export type ProposalRow = typeof proposals.$inferSelect & { expired: boolean };
 
+/** No fact has this name: a stored diff with it only says "too large to show". */
+export const TOO_LARGE_KEY = "$tooLarge";
+
+/** What an MCP proposal stores when its real diff does not fit the table. */
+export const tooLargeDiff = (): Diff => ({
+  [TOO_LARGE_KEY]: { before: null, after: true },
+});
+
+export const isTooLarge = (diff: unknown): boolean =>
+  typeof diff === "object" &&
+  diff !== null &&
+  Object.hasOwn(diff, TOO_LARGE_KEY);
+
 export type ProposalView = {
   id: string;
   capability: string;
   status: ProposalStatus;
   revision: number;
   diff: Diff;
+  /** The change is too large to show, so it cannot be approved. */
+  tooLarge: boolean;
   input: unknown;
   /** Fields the user changed from what was proposed. */
   edited: string[];
@@ -255,6 +270,7 @@ export function viewOf(row: ProposalRow): ProposalView {
         : (row.status as ProposalStatus),
     revision: row.revision,
     diff: row.diff as Diff,
+    tooLarge: isTooLarge(row.diff),
     input: row.editedInput ?? row.input,
     edited: row.editedInput ? keysChanged(row.input, row.editedInput) : [],
     note: row.note,

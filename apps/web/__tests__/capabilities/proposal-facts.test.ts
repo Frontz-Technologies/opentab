@@ -8,7 +8,18 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@opentab/db";
 import { contacts, products, proposals } from "@opentab/db/schema";
-import { createProposals } from "@/lib/capabilities";
+import {
+  createExecutor,
+  createProposals,
+  outcomeOf,
+  viewOf,
+} from "@/lib/capabilities";
+import {
+  MAX_PROPOSAL_BYTES,
+  isTooLarge,
+  proposalBytes,
+  tooLargeDiff,
+} from "@/lib/capabilities/proposals/store";
 import { registry } from "@/lib/capabilities/registry";
 import { ctxFor, ORG, setupDb } from "../helpers/capability-fixtures";
 
@@ -117,6 +128,7 @@ const proposable = registry.capabilities.filter(
 
 let db: Db;
 let teardown: () => Promise<void>;
+const web = () => ctxFor(db);
 const agent = () =>
   ctxFor(db, { channel: "agent", actor: { kind: "agent", threadId: null } });
 
@@ -262,23 +274,79 @@ describe("facts show every input field", () => {
     expect(out.status).toBe("pending");
   });
 
-  it("on MCP a diff made too large by huge stored values gets the same plain answer", async () => {
-    await db
-      .update(contacts)
-      .set({ notes: "s".repeat(40_000) })
-      .where(eq(contacts.id, CONTACT));
-    const out = await createProposals(registry).propose(
-      ctxFor(db, { channel: "mcp" }),
-      "update_contact",
-      { id: CONTACT, notes: "d" },
-    );
-    expect(out).toEqual({
-      status: "failed",
-      error: {
-        code: "unavailable",
-        message: "update_contact is not available here.",
-      },
+  it("on MCP a diff too large for the table is stored with a marker; guesses at the exact boundary look the same", async () => {
+    const stored = "AB1234567";
+    const mcp = ctxFor(db, { channel: "mcp" });
+    const inputOf = (vatNumber: string) => ({
+      id: CONTACT,
+      vatNumber,
+      notes: "f".repeat(6_000),
     });
+    const total = async (vatNumber: string) => {
+      let diff = {};
+      await createExecutor(registry)(
+        "update_contact",
+        inputOf(vatNumber),
+        mcp,
+        {
+          dryRun: true,
+          onDiff: (d) => (diff = d),
+        },
+      );
+      return proposalBytes({ input: inputOf(vatNumber), diff })!;
+    };
+    const setStored = (notes: string) =>
+      db
+        .update(contacts)
+        .set({ vatNumber: stored, notes })
+        .where(eq(contacts.id, CONTACT));
+    // The stored notes appear once in the diff, so one byte of filler is one byte of total.
+    await setStored("s".repeat(1_000));
+    const filler = 1_000 + MAX_PROPOSAL_BYTES - (await total(stored));
+    await setStored("s".repeat(filler));
+    expect(await total(stored)).toBe(MAX_PROPOSAL_BYTES);
+    expect(await total("ZZ9999999")).toBeGreaterThan(MAX_PROPOSAL_BYTES);
+
+    const p = createProposals(registry);
+    const equal = await p.propose(mcp, "update_contact", inputOf(stored));
+    const different = await p.propose(
+      mcp,
+      "update_contact",
+      inputOf("ZZ9999999"),
+    );
+    expect(equal.status).toBe("pending");
+    expect({ ...equal, id: 0 }).toEqual({ ...different, id: 0 });
+    expect((equal as { diff: unknown }).diff).toEqual({});
+
+    const rows = await db.select().from(proposals);
+    const [kept, marked] = [equal, different].map((o) =>
+      rows.find((r) => r.id === (o as { id: string }).id)!,
+    );
+    expect(isTooLarge(kept.diff)).toBe(false);
+    expect(marked.diff).toEqual(tooLargeDiff());
+    // The client reads the same status for both.
+    expect(outcomeOf(viewOf({ ...kept, expired: false }))).toEqual(
+      outcomeOf(viewOf({ ...marked, expired: false })),
+    );
+
+    // Never runs what was not shown; rejecting still works.
+    expect(await p.runProposal(web(), { id: marked.id, revision: 1 })).toEqual({
+      status: "too_large",
+    });
+    const [row] = await db
+      .select()
+      .from(contacts)
+      .where(eq(contacts.id, CONTACT));
+    expect(row.vatNumber).toBe(stored);
+    expect(
+      (
+        await createExecutor(registry)(
+          "reject_proposal",
+          { id: marked.id },
+          web(),
+        )
+      ).ok,
+    ).toBe(true);
   });
 
   it.each(proposable.map((c) => [c.name, c] as const))(

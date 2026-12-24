@@ -19,6 +19,7 @@ const proposalOutput = z.object({
   status: z.enum(["pending", "done", "rejected", "withdrawn", "expired"]),
   revision: z.number().int(),
   diff: z.record(z.string(), z.object({ before: fact, after: fact })),
+  tooLarge: z.boolean(),
   input: z.unknown(),
   edited: z.array(z.string()),
   note: z.string().nullable(),

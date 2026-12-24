@@ -14,11 +14,13 @@ import { policy } from "./policy";
 import {
   MAX_PROPOSAL_BYTES,
   insertRow,
+  isTooLarge,
   markDoneError,
   markError,
   proposalBytes,
   readRow,
   replaceContent,
+  tooLargeDiff,
   viewOf,
   type ProposalRow,
 } from "./store";
@@ -34,6 +36,8 @@ export type Outcome =
   | { status: "changed"; revision: number; diff: Diff }
   | { status: "failed"; error: CapabilityErrorDto }
   | { status: "closed"; state: "done" | "rejected" | "withdrawn" | "expired" }
+  /** The diff did not fit the table (MCP only): nothing shown, so nothing runs. */
+  | { status: "too_large" }
   | { status: "not_found" };
 
 const isUuid = (id: string) => z.uuid().safeParse(id).success;
@@ -69,12 +73,12 @@ function contextOf(
 }
 
 /**
- * An MCP client is checked on its own input, before the dry run, so a
+ * An MCP client is refused on the size of its own input only, before the dry run, so a
  * refusal never depends on stored values. Ordinary stored values fit beside it.
  */
 const MCP_INPUT_BYTES = 16 * 1024;
 
-/** The one answer for a proposal an MCP client cannot make; the reason stays in the log. */
+/** The one answer for an MCP input that is too large; the reason stays in the log. */
 const notHere = (name: string) =>
   ({
     code: "unavailable",
@@ -139,8 +143,9 @@ async function preview(
   }
   const error = sizeError({ ...held, diff: shown });
   if (error && mcp) {
-    log.warn("mcp proposal refused", { errorCode: "proposal.mcp_diff_size" });
-    return { error: notHere(name) };
+    // Stored all the same, with a marker: the client's answer never depends on stored values.
+    log.warn("mcp diff too large", { errorCode: "proposal.mcp_diff_size" });
+    return { diff: tooLargeDiff() };
   }
   return error ? { error } : { diff: shown };
 }
@@ -211,6 +216,8 @@ async function runRow(
   if (!row) return { status: "not_found" };
   if (row.status !== "pending" || row.expired) return closed(row);
   if (row.revision !== revision) return changed(row);
+  // What was never shown never runs.
+  if (isTooLarge(row.diff)) return { status: "too_large" };
   const rowCtx = contextOf(ctx, row, by, revision);
   const def = registry.get(row.capability);
   if (!def || !offered(rowCtx, def)) {
