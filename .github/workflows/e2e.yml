@@ -95,6 +95,8 @@ jobs:
       # spec saves a dummy key through that page.
       OPENTAB_E2E_MOCK_MODEL: "1"
       AI_MODEL_CHAT: e2e-mock
+      # Where the app writes its output; a spec reads it (e2e/66-query-error-log.spec.ts).
+      E2E_APP_LOG: ${{ github.workspace }}/app.log
 
     steps:
       - uses: actions/checkout@v7
