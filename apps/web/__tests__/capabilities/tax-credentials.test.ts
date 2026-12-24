@@ -67,7 +67,7 @@ m.plain.validateCredentials.mockImplementation(async () => {
 });
 
 const execute = createExecutor(registry);
-const SECRET = "fictional-secret-9f31c2";
+const SECRET = `secret-${randomBytes(6).toString("hex")}`;
 const NAMES = [
   "save_integration_credentials",
   "test_integration_connection",

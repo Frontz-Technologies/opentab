@@ -4,9 +4,7 @@ import { useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { capabilityErrorMessage } from "@/components/forms/capability-error";
-import {
-  fieldErrorsOf,
-} from "@/components/forms/credential-errors";
+import { fieldErrorsOf } from "@/components/forms/credential-errors";
 import { Button } from "@/components/ui/button";
 import { FormCheckbox } from "@/components/ui/form-checkbox";
 import { Input } from "@/components/ui/input";
