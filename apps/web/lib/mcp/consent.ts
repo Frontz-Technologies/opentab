@@ -34,7 +34,8 @@ export type ConsentView =
   | { kind: "invalid" }
   | { kind: "forbidden" };
 
-function hostOf(uri: string): string | null {
+/** The host of an address, whole, or null when it is no URL or has no host. */
+export function urlHost(uri: string): string | null {
   try {
     const url = new URL(uri);
     // An address with no host (mailto:, data:) has nothing to show the user.
@@ -89,8 +90,8 @@ export function describeConsent(
   if (!client || client.disabled || !params.clientId || !params.redirectUri) {
     return { kind: "invalid" };
   }
-  const clientHost = hostOf(params.clientId);
-  const redirectHost = hostOf(params.redirectUri);
+  const clientHost = urlHost(params.clientId);
+  const redirectHost = urlHost(params.redirectUri);
   if (!clientHost || !redirectHost) return { kind: "invalid" };
   if (!isRegisteredRedirect(params.redirectUri, client.redirectUris)) {
     return { kind: "invalid" };

@@ -80,6 +80,7 @@ describe("get_proposal", () => {
       channel: "agent",
       clientName: null,
       clientHost: null,
+      clientHostVerified: false,
       tooLarge: false,
       edited: [],
     });
@@ -161,14 +162,40 @@ describe("who proposed it, by host", () => {
     });
   });
 
-  it("cleans a host that is not a URL", async () => {
+  const hostOfClient = async (clientId: string) => {
     const row = await insertRow({
       channel: "mcp",
       actorKind: "mcp_client",
-      mcpClientId: "bad\u202Eclient[x](https://y.test)",
+      mcpClientId: clientId,
       threadId: null,
     });
-    const data = (await get(row.id)).data as { clientHost: string };
+    return (await get(row.id)).data as {
+      clientHost: string;
+      clientHostVerified: boolean;
+    };
+  };
+
+  it.each([
+    ["https://www.evil.com/c.json", "www.evil.com"],
+    ["https://xn--80ak6aa92e.com/c.json", "xn--80ak6aa92e.com"],
+    ["https://app.example.test:8443/c.json", "app.example.test:8443"],
+  ])("shows the host of %s as it is: %s", async (id, host) => {
+    expect(await hostOfClient(id)).toMatchObject({
+      clientHost: host,
+      clientHostVerified: true,
+    });
+  });
+
+  it("never shortens a long host, so its real end stays", async () => {
+    const host = `trusted.com.${"a".repeat(70)}.evil.com`;
+    expect((await hostOfClient(`https://${host}/c.json`)).clientHost).toBe(
+      host,
+    );
+  });
+
+  it("cleans a client id that is no URL and says it is not verified", async () => {
+    const data = await hostOfClient("bad\u202Eclient[x](https://y.test)");
+    expect(data.clientHostVerified).toBe(false);
     expect(data.clientHost).not.toMatch(/[\u202E<>[\]]|https?:/);
   });
 });
