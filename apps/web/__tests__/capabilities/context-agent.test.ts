@@ -30,7 +30,12 @@ describe("contextForAgent", () => {
     const ctx = await contextForAgent({ threadId: null });
     expect(ctx.channel).toBe("agent");
     expect(ctx.actor).toEqual({ kind: "agent", threadId: null });
-    expect(ctx.principal).toEqual({ orgId: "o1", userId: "u1", role: "admin" });
+    expect(ctx.principal).toEqual({
+      orgId: "o1",
+      userId: "u1",
+      role: "admin",
+      demo: false,
+    });
   });
 
   it("carries the thread and approval mode", async () => {

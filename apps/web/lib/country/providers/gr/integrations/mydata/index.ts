@@ -1,7 +1,11 @@
 import { z } from "zod";
 import { and, desc, eq } from "drizzle-orm";
 import {
+  CREDENTIALS_UNREADABLE_MESSAGE,
+  MISSING_PARENT_MARK_MESSAGE,
+  NO_TAX_ID_MESSAGE,
   SEND_UNCLEAR_CODE,
+  VAT_RATE_NOT_SUPPORTED_MESSAGE,
   type FindSentResult,
   type Integration,
   type IntegrationCreditNoteInput,
@@ -27,14 +31,12 @@ import {
 import { TRANSPORT_MESSAGE_PREFIX } from "@opentab/country-kit";
 import { decryptCredentials } from "./inbound/credentials";
 import { findSentInvoice } from "./inbound/find-sent";
-import {
-  resolveDocumentType,
-  zeroRatedLineErrors,
-} from "@opentab/country-gr/mydata";
+import { resolveDocumentType } from "@opentab/country-gr/mydata";
 import { buildCounterpart, resolveCounterpartCountry } from "./counterpart";
+import { lineNet, lineRefusal, type LineItem } from "./line-check";
 import {
   resolveClassification,
-  MYDATA_VAT_CATEGORIES,
+  vatCategoryForRate,
 } from "@opentab/country-gr/mydata";
 import type {
   MyDataConfig,
@@ -63,22 +65,6 @@ export type { BatchInvoice } from "./inbound/bulk-history";
 
 const log = createLogger("mydata");
 
-const VAT_EXEMPTION_REQUIRED_CODE = "VAT_EXEMPTION_REQUIRED";
-
-/**
- * Credit-note refusal for a 0% line, or null. No reason is stored per line
- * yet, so AADE would answer error 217. Invoices are stopped in `validate`; a
- * credit note has no preflight yet.
- */
-function refuseZeroRated(
-  items: LineItem[],
-): { ok: false; errorCode: string; errorMessage: string } | null {
-  const [errorMessage] = zeroRatedLineErrors(items);
-  return errorMessage
-    ? { ok: false, errorCode: VAT_EXEMPTION_REQUIRED_CODE, errorMessage }
-    : null;
-}
-
 async function findParentMark(
   orgId: string,
   parentInvoiceId: string,
@@ -102,8 +88,6 @@ async function findParentMark(
   return row?.externalId ?? null;
 }
 
-type LineItem = IntegrationInvoiceInput["items"][number];
-
 /**
  * Shared by invoices and credit notes; the only place a line becomes a myDATA
  * detail, so line-level fields like VAT exemption category go here.
@@ -116,17 +100,19 @@ function buildInvoiceDetails(
     .slice()
     .sort((a, b) => a.sortOrder - b.sortOrder)
     .map((item, idx) => {
-      const taxRate = Number(item.taxRate);
-      const vatCat = MYDATA_VAT_CATEGORIES[taxRate]?.category ?? 1;
+      const vatCategory = vatCategoryForRate(item.taxRate);
+      // `lineRefusal` stops such a line first; never send a guessed category.
+      if (vatCategory === null) throw new Error(VAT_RATE_NOT_SUPPORTED_MESSAGE);
+      const netValue = lineNet(item);
       return {
         lineNumber: idx + 1,
-        netValue: item.lineTotal,
-        vatCategory: vatCat,
+        netValue,
+        vatCategory,
         vatAmount: item.taxAmount,
         incomeClassification: {
           classificationType: classification.type,
           classificationCategory: classification.category,
-          amount: item.lineTotal,
+          amount: netValue,
         },
       };
     });
@@ -332,7 +318,8 @@ export const MydataIntegration: Integration = {
     if (!input.orgTaxId) errors.push("Organisation has no tax ID");
     if (!input.invoice.invoiceNumber) errors.push("Invoice has no number");
     if (input.items.length === 0) errors.push("Invoice has no items");
-    errors.push(...zeroRatedLineErrors(input.items));
+    const refusal = lineRefusal(input.items, input.invoice);
+    if (refusal) errors.push(refusal.errorMessage);
     return {
       ok: errors.length === 0,
       errors: errors.length ? errors : undefined,
@@ -463,11 +450,12 @@ export const MydataIntegration: Integration = {
     input: IntegrationCreditNoteInput,
   ): Promise<IntegrationSubmitResult> {
     if (!input.orgTaxId) {
-      return { ok: false, errorMessage: "Organisation has no tax ID" };
+      return { ok: false, errorMessage: NO_TAX_ID_MESSAGE };
     }
 
-    const zeroRated = refuseZeroRated(input.items);
-    if (zeroRated) return zeroRated;
+    // Invoices are stopped in `validate`; a credit note has no preflight.
+    const refusal = lineRefusal(input.items, input.creditNote);
+    if (refusal) return { ok: false, ...refusal };
 
     const isService = input.items.some(
       (i) => i.unit === "hour" || i.unit === "day" || i.unit === "service",
@@ -499,8 +487,7 @@ export const MydataIntegration: Integration = {
         return {
           ok: false,
           errorCode: "MISSING_PARENT_MARK",
-          errorMessage:
-            "Parent invoice has no confirmed myDATA MARK — cannot submit as 5.1",
+          errorMessage: MISSING_PARENT_MARK_MESSAGE,
         };
       }
     }
@@ -523,7 +510,7 @@ export const MydataIntegration: Integration = {
       });
       return {
         ok: false,
-        errorMessage: "Unable to decrypt credentials — contact support",
+        errorMessage: CREDENTIALS_UNREADABLE_MESSAGE,
       };
     }
 
