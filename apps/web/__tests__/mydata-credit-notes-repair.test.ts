@@ -202,6 +202,25 @@ describe("AC-5: credit notes stored by earlier syncs count at the next run", () 
     expect(cards[0].flagDetail?.documentAmount).toBe("-990.00");
   });
 
+  it("a sales credit note keeps the tax ID text bare for a Greek client and prefixed for a foreign one", async () => {
+    await park(
+      "transmitted",
+      credit(1, { counterpartVat: "987654321", counterpartCountry: "GR" }),
+    );
+    await park(
+      "transmitted",
+      credit(2, { counterpartVat: "811111111", counterpartCountry: "DE" }),
+    );
+    await sync();
+    const texts = (await creditRows()).map((c) => c.contactVatNumber).sort();
+    expect(texts).toEqual(["987654321", "DE811111111"].sort());
+    // Another organisation's credit notes are not read.
+    const other = await seedOrg(db(), `credit-other-${++slug}`);
+    expect(
+      await db().select().from(creditNotes).where(eq(creditNotes.orgId, other)),
+    ).toHaveLength(0);
+  });
+
   it("a parked sales credit note becomes an external credit note that lowers revenue", async () => {
     await park("transmitted", credit(1));
     await sync();

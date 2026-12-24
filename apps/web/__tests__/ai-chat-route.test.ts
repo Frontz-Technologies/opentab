@@ -18,6 +18,8 @@ import {
   AiConfigError,
   AiDemoUnavailableError,
 } from "@/lib/ai-usage";
+import { AI_CONTACT_GONE_TEXT, AI_INPUT_REFUSED_TEXT } from "@/lib/ai-shared";
+import { ContactNotFoundError } from "@/lib/security";
 import { parseUiStreamChunks } from "./helpers/ai-stream";
 
 const dbHolder = vi.hoisted(() => ({
@@ -27,7 +29,7 @@ const dbHolder = vi.hoisted(() => ({
 }));
 const getSessionMock = vi.fn();
 const getAiSettingsSecretMock = vi.fn();
-const isAiChatEnabledMock = vi.fn();
+const getAiSetupStateMock = vi.fn();
 const createChatModelMock = vi.fn();
 const getSystemPromptMock = vi.fn();
 const chatRateLimitConsumeMock = vi.fn();
@@ -46,7 +48,7 @@ vi.mock("@/lib/db", () => ({
 
 vi.mock("@/lib/ai/settings", () => ({
   getAiSettingsSecret: getAiSettingsSecretMock,
-  isAiChatEnabled: isAiChatEnabledMock,
+  getAiSetupState: getAiSetupStateMock,
 }));
 
 vi.mock("@/lib/ai/provider", async (importOriginal) => ({
@@ -334,7 +336,7 @@ describe("POST /api/ai/chat", () => {
     vi.resetAllMocks();
     chatRateLimitConsumeMock.mockResolvedValue({ ok: true, remaining: 19 });
     getSystemPromptMock.mockResolvedValue("system prompt");
-    isAiChatEnabledMock.mockResolvedValue(true);
+    getAiSetupStateMock.mockResolvedValue("ready");
     getAiSettingsSecretMock.mockResolvedValue({
       enabled: true,
       apiKey: "sk-test",
@@ -369,18 +371,24 @@ describe("POST /api/ai/chat", () => {
     expect(response.status).toBe(401);
   });
 
-  it("returns 400 when the master AI toggle is off", async () => {
-    isAiChatEnabledMock.mockResolvedValue(false);
-    const response = await send(userMessage("hi"));
+  it.each(["off", "no_key", "no_model"])(
+    "answers 400 with the setup code when the state is %s",
+    async (state) => {
+      getAiSetupStateMock.mockResolvedValue(state);
+      const response = await send(userMessage("hi"));
 
-    expect(response.status).toBe(400);
-    expect(getAiSettingsSecretMock).not.toHaveBeenCalled();
-  });
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({ code: "ai_not_set_up", state });
+      expect(getAiSettingsSecretMock).not.toHaveBeenCalled();
+      expectModelNotRun();
+    },
+  );
 
-  it("returns 400 when AI is not configured", async () => {
+  it("stays a plain 400 when a ready state has no usable settings", async () => {
     getAiSettingsSecretMock.mockResolvedValue(null);
     const response = await send(userMessage("hi"));
     expect(response.status).toBe(400);
+    expect(await response.text()).toBe("AI not configured");
   });
 
   it("returns 429 when the org exceeds the AI rate limit", async () => {
@@ -814,6 +822,88 @@ describe("POST /api/ai/chat", () => {
 
     expect(error).toBeDefined();
     expect(JSON.stringify(error)).not.toContain("sk-secret");
+  });
+
+  it("treats a refused tool input as info, with no values, and marks it for the UI", async () => {
+    const spies = (["error", "warn", "log", "info"] as const).map((level) =>
+      vi.spyOn(console, level).mockImplementation(() => undefined),
+    );
+    createChatModelMock.mockReturnValue(
+      scriptedModel(
+        {
+          toolCall: {
+            toolName: "createDraftExpense",
+            input: {
+              ...EXPENSE_INPUT,
+              contactId: "11111111-1111-4111-8111-111111111111",
+              contactName: "Acme Secret Ltd",
+            },
+            id: "call-refused",
+          },
+        },
+        { text: "Sorry, one moment." },
+      ),
+    );
+
+    const chunks = await parseUiStreamChunks(await send(userMessage("add it")));
+    await savedAssistantCount(1);
+    const logged = spies
+      .flatMap((spy) => spy.mock.calls.map((call) => [spy, call] as const))
+      .map(([, call]) => inspect(call, { depth: 8 }))
+      .join("\n");
+    spies.forEach((spy) => spy.mockRestore());
+
+    const refused = chunks.find((c) => c.type === "tool-input-error");
+    expect(JSON.stringify(refused)).toContain(AI_INPUT_REFUSED_TEXT);
+    expect(logged).toContain("AI tool input refused");
+    expect(logged).not.toContain("AI chat stream error");
+    expect(logged).not.toContain("Acme");
+    expect(createDraftExpenseMock).not.toHaveBeenCalled();
+  });
+
+  it("treats an approved call whose contact is gone as a refusal, logged as info without values", async () => {
+    const spies = (["error", "warn", "log", "info"] as const).map((level) =>
+      vi.spyOn(console, level).mockImplementation(() => undefined),
+    );
+    createChatModelMock.mockReturnValue(
+      scriptedModel(
+        {
+          toolCall: {
+            toolName: "createDraftExpense",
+            input: EXPENSE_INPUT,
+            id: "call-gone",
+          },
+        },
+        { text: "Done." },
+      ),
+    );
+    const chunks = await parseUiStreamChunks(await send(userMessage("add it")));
+    await savedAssistantCount(1);
+    createDraftExpenseMock.mockRejectedValueOnce(new ContactNotFoundError());
+    createChatModelMock.mockReturnValue(scriptedModel({ text: "Done." }));
+    const { POST } = await import("@/app/api/ai/chat/route");
+    const answered = await parseUiStreamChunks(
+      await POST(
+        new Request("http://localhost/api/ai/chat", {
+          method: "POST",
+          body: JSON.stringify({
+            id: threadId,
+            message: approvalAnswer(chunks, { approved: true }),
+          }),
+        }),
+      ),
+    );
+    const logged = spies
+      .flatMap((spy) => spy.mock.calls)
+      .map((call) => inspect(call, { depth: 8 }))
+      .join("\n");
+    spies.forEach((spy) => spy.mockRestore());
+
+    const refused = answered.find((c) => c.type === "tool-output-error");
+    expect(JSON.stringify(refused)).toContain(AI_CONTACT_GONE_TEXT);
+    expect(logged).toContain("AI tool refused: contact gone");
+    expect(logged).not.toContain("AI chat stream error");
+    expect(logged).not.toContain("Acme");
   });
 
   it("logs a stream error without the message text", async () => {

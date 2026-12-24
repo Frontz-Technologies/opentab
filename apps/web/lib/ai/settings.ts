@@ -10,8 +10,10 @@ import {
   getEnvAiApiKey,
   getEnvAiBaseUrl,
   getFeatureModel,
+  isFeatureEnabled,
   type AiFeature,
 } from "./features";
+import type { AiSetupState } from "@/lib/ai-shared";
 import { isPrivateBaseUrlAllowed, validateAiBaseUrl } from "./base-url";
 
 // Server-only AI settings readers, kept out of the "use server" actions file so
@@ -262,12 +264,22 @@ export async function isReceiptExtractionEnabled(
   );
 }
 
-// Gates chat on the same "Enable AI assistant" toggle as extraction. Env
-// OPENROUTER_API_KEY overrides the per-org toggle, as in extraction.
-export async function isAiChatEnabled(orgId: string): Promise<boolean> {
-  if (getEnvAiApiKey()) return true;
+/**
+ * Whether the chat can answer, from one row and the environment (no decrypting,
+ * no lookups), so the layout and the route use one rule. A deployment key
+ * bypasses the organisation's switch, as in extraction. A refused base URL is
+ * not a setup state.
+ */
+export async function getAiSetupState(orgId: string): Promise<AiSetupState> {
+  if (!isFeatureEnabled("chat")) return "off";
+  const envModel = getFeatureModel("chat");
+  const hasEnvKey = Boolean(getEnvAiApiKey());
+  if (hasEnvKey && envModel) return "ready";
 
-  const settings = await getAiSettingsRow(orgId);
-  if (!settings) return false;
-  return settings.enabled && Boolean(settings.apiKeyEncrypted);
+  const row = await getAiSettingsRow(orgId);
+  if (!hasEnvKey) {
+    if (!row?.apiKeyEncrypted) return "no_key";
+    if (!row.enabled) return "off";
+  }
+  return (envModel ?? row?.chatModel) ? "ready" : "no_model";
 }

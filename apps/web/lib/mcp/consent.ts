@@ -1,13 +1,15 @@
 import { can, type Role } from "@/lib/permissions";
 import { sanitizeUntrusted } from "@/lib/security";
+import { MCP_SCOPE, MCP_WRITE_SCOPE } from "./scopes";
+import { canGrantWrite } from "./write-consent";
 
 /** Roles that may connect an outside app. Members are refused. */
 export function canUseMcp(role: string): boolean {
   return can(role as Role, "mcp.use");
 }
 
-/** Scopes a request may carry: the one data scope, and refresh tokens. */
-const ALLOWED_SCOPES = new Set(["mcp:read", "offline_access"]);
+/** Scopes a request may carry: read, suggesting changes, refresh tokens. */
+const ALLOWED_SCOPES = new Set([MCP_SCOPE, MCP_WRITE_SCOPE, "offline_access"]);
 
 export interface ConsentParams {
   clientId?: string;
@@ -30,6 +32,10 @@ export type ConsentView =
       clientHost: string;
       /** Host the user returns to, only when it differs from `clientHost`. */
       redirectHost: string | null;
+      /** What the request asked for, for the answer to send back. */
+      scopes: string[];
+      /** Show the box to let the app suggest changes. */
+      canSuggest: boolean;
     }
   | { kind: "invalid" }
   | { kind: "forbidden" };
@@ -78,12 +84,13 @@ function isRegisteredRedirect(
 /**
  * Consent page view. The client name is attacker-controlled: sanitize it and
  * always show it beside the host. Reject unregistered redirect_uri and any
- * scope beyond mcp:read and offline_access.
+ * scope beyond mcp:read, mcp:write and offline_access.
  */
 export function describeConsent(
   params: ConsentParams,
   client: ConsentClient | undefined,
   role: string,
+  isDemo = false,
 ): ConsentView {
   if (!canUseMcp(role)) return { kind: "forbidden" };
   if (!client || client.disabled || !params.clientId || !params.redirectUri) {
@@ -97,7 +104,7 @@ export function describeConsent(
   }
   const scopes = (params.scope ?? "").split(" ").filter(Boolean);
   if (
-    !scopes.includes("mcp:read") ||
+    !scopes.includes(MCP_SCOPE) ||
     !scopes.every((s) => ALLOWED_SCOPES.has(s))
   ) {
     return { kind: "invalid" };
@@ -107,5 +114,7 @@ export function describeConsent(
     clientName: sanitizeUntrusted(client.name ?? "", 60) || clientHost,
     clientHost,
     redirectHost: redirectHost === clientHost ? null : redirectHost,
+    scopes,
+    canSuggest: scopes.includes(MCP_WRITE_SCOPE) && canGrantWrite(role, isDemo),
   };
 }

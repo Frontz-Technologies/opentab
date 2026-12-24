@@ -37,29 +37,19 @@ export function resolveEntry(entry: ActionEntry): {
 
 export const ACTIONS: Record<string, ActionEntry> = {
   "app/(app)/accountant/actions.ts#startBuild": {
-    permission: "books.export",
-    kind: "write",
-    demo: "allowed",
+    capability: "start_accountant_package_build",
   },
   "app/(app)/accountant/share-actions.ts#createShareLink": {
-    permission: "settings.manage",
-    kind: "write",
-    demo: { refused: "create_share_link" },
+    capability: "create_accountant_share_link",
   },
   "app/(app)/accountant/share-actions.ts#revokeShareLink": {
-    permission: "settings.manage",
-    kind: "write",
-    demo: "allowed",
+    capability: "revoke_accountant_share_link",
   },
   "app/(app)/accountant/share-actions.ts#emailShareLink": {
-    permission: "settings.manage",
-    kind: "write",
-    demo: { refused: "email_share_link" },
+    capability: "email_accountant_share_link",
   },
   "app/(app)/accountant/share-actions.ts#getShareActivity": {
-    permission: "settings.manage",
-    kind: "read",
-    demo: "allowed",
+    capability: "get_accountant_share_activity",
   },
   "app/(app)/contacts/actions.ts#createContact": {
     capability: "create_contact",
@@ -72,6 +62,9 @@ export const ACTIONS: Record<string, ActionEntry> = {
   },
   "app/(app)/contacts/actions.ts#lookupVat": {
     capability: "lookup_contact_vat",
+  },
+  "app/(app)/contacts/actions.ts#getContactForCard": {
+    capability: "get_contact",
   },
   "app/(app)/credit-notes/actions.ts#createCreditNote": {
     permission: "books.write",
@@ -104,14 +97,10 @@ export const ACTIONS: Record<string, ActionEntry> = {
     demo: "allowed",
   },
   "app/(app)/dashboard/actions.ts#getDashboardData": {
-    permission: "books.read",
-    kind: "read",
-    demo: "allowed",
+    capability: "get_dashboard_data",
   },
   "app/(app)/dashboard/actions.ts#hasAnyData": {
-    permission: "books.read",
-    kind: "read",
-    demo: "allowed",
+    capability: "has_any_data",
   },
   "app/(app)/documents/actions.ts#applySourceValues": {
     permission: "books.write",
@@ -354,24 +343,16 @@ export const ACTIONS: Record<string, ActionEntry> = {
     demo: "allowed",
   },
   "app/(app)/reports/actions.ts#resolveReportPeriod": {
-    permission: "books.read",
-    kind: "read",
-    demo: "allowed",
+    capability: "resolve_report_period",
   },
   "app/(app)/reports/actions.ts#getPnlReport": {
-    permission: "books.read",
-    kind: "read",
-    demo: "allowed",
+    capability: "get_pnl_report",
   },
   "app/(app)/reports/actions.ts#exportPnlCsv": {
-    permission: "books.read",
-    kind: "read",
-    demo: "allowed",
+    capability: "export_pnl_csv",
   },
   "app/(app)/reports/actions.ts#getVatReport": {
-    permission: "books.read",
-    kind: "read",
-    demo: "allowed",
+    capability: "get_vat_report",
   },
   "app/(app)/settings/account/actions.ts#updateProfile": {
     capability: "update_profile",
@@ -421,27 +402,16 @@ export const ACTIONS: Record<string, ActionEntry> = {
       demo: "allowed",
     },
   "app/(app)/settings/integrations/mydata/actions.ts#saveMyDataCredentials": {
-    permission: "settings.manage",
-    kind: "write",
-    demo: { refused: "save_mydata_credentials" },
+    capability: "save_mydata_credentials",
   },
   "app/(app)/settings/integrations/mydata/actions.ts#testMyDataConnection": {
-    permission: "settings.manage",
-    kind: "write",
-    demo: "allowed",
+    capability: "test_mydata_connection",
   },
   "app/(app)/settings/integrations/mydata/actions.ts#deleteMyDataCredentials": {
-    permission: "settings.manage",
-    kind: "write",
-    demo: "allowed",
+    capability: "delete_mydata_credentials",
   },
   "app/(app)/settings/integrations/mydata/actions.ts#getMyDataCredentialsStatus":
-    { permission: "books.read", kind: "read", demo: "allowed" },
-  "app/(app)/settings/integrations/mydata/actions.ts#getMyDataSyncStatus": {
-    permission: "books.read",
-    kind: "read",
-    demo: "allowed",
-  },
+    { capability: "get_mydata_credentials_status" },
   "app/(app)/settings/integrations/mydata/sync-actions.ts#syncNow": {
     permission: "settings.manage",
     kind: "write",

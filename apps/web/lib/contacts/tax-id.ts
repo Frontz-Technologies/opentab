@@ -24,8 +24,19 @@ export function isoCountry(code: string | null | undefined): string | null {
 export const LOOK_ALIKE_GREEK = "ΑΒΕΖΗΙΚΜΝΟΡΤΥΧ";
 export const LOOK_ALIKE_LATIN = "ABEZHIKMNOPTYX";
 
-/** What may separate the groups of a tax ID: a regular expression character class. */
-export const TAX_ID_SEPARATORS = "[ \\t\\r\\n\\u00a0.,;:/_()-]";
+/**
+ * What may separate the groups of a tax ID, as a regular expression character
+ * class: every Unicode space, dash and zero-width character, and the usual
+ * punctuation. Written with escapes so JavaScript and PostgreSQL read it alike.
+ */
+export const TAX_ID_SEPARATORS =
+  "[ \\t\\r\\n\\u00a0\\u00ad\\u1680\\u180e\\u2000-\\u200f\\u2010-\\u2015\\u2028-\\u202f\\u205f-\\u2064\\u2212\\u3000\\ufeff.,;:/_()-]";
+
+/** The label some people write in front: ΑΦΜ (Greek or Latin letters) or AFM, either case. */
+export const TAX_ID_LABEL = "^[ΑAαa][ΦFφf][ΜMμm]";
+
+/** A leading Greek "ΕΛ" is the VAT prefix EL, whichever script each letter is in. */
+export const TAX_ID_GREEK_PREFIX = "^[ΕEεe][ΛLλl]";
 
 /** Prefixes outside the EU that name a country, VAT-style, and the country they name. */
 const OTHER_PREFIX_COUNTRY: Record<string, string> = { GB: "GB", XI: "XI" };
@@ -42,8 +53,10 @@ const PREFIXED = new Set([...EU_COUNTRY_CODES, "GB", "XI"]);
  */
 export function readableTaxText(raw: string): string | null {
   const folded = raw
-    .toUpperCase()
     .replace(new RegExp(TAX_ID_SEPARATORS, "g"), "")
+    .replace(new RegExp(TAX_ID_LABEL), "")
+    .replace(new RegExp(TAX_ID_GREEK_PREFIX), "EL")
+    .toUpperCase()
     .replace(/[Α-Ω]/g, (c) => {
       const i = LOOK_ALIKE_GREEK.indexOf(c);
       return i < 0 ? c : LOOK_ALIKE_LATIN[i];

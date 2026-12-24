@@ -2,6 +2,8 @@ import { sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import {
   LOOK_ALIKE_GREEK,
   LOOK_ALIKE_LATIN,
+  TAX_ID_GREEK_PREFIX,
+  TAX_ID_LABEL,
   TAX_ID_SEPARATORS,
 } from "@/lib/contacts";
 import { ownTaxIdPrefixes } from "./normalize-number";
@@ -18,7 +20,8 @@ export function taxIdSql(
   // Both cases of the look-alike letters: upper() may not know Greek.
   const from = LOOK_ALIKE_GREEK + LOOK_ALIKE_GREEK.toLowerCase();
   const to = LOOK_ALIKE_LATIN + LOOK_ALIKE_LATIN;
-  const cleaned = sql`regexp_replace(translate(upper(${column}), ${from}, ${to}), ${TAX_ID_SEPARATORS}, '', 'g')`;
+  const unlabelled = sql`regexp_replace(regexp_replace(regexp_replace(${column}, ${TAX_ID_SEPARATORS}, '', 'g'), ${TAX_ID_LABEL}, ''), ${TAX_ID_GREEK_PREFIX}, 'EL')`;
+  const cleaned = sql`translate(upper(${unlabelled}), ${from}, ${to})`;
   const prefixes = ownTaxIdPrefixes(orgCountryCode);
   const stripped =
     prefixes.length === 0

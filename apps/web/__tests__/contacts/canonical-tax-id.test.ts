@@ -53,12 +53,27 @@ describe("canonicalTaxId: prefixes outside the EU and look-alike letters", () =>
     expect(canonicalTaxId(raw, country, orgCountry)).toEqual(expected);
   });
 
-  it.each(["ΕΛ123456789", "123Δ456", "12é3456", "123456789 ✓"])(
+  it.each(["ΛΜ123456789", "123Δ456", "12é3456", "123456789 ✓"])(
     "does not read %j: a letter that is not a look-alike is never dropped",
     (raw) => {
       expect(canonicalTaxId(raw, null, "GR")).toBeNull();
     },
   );
+});
+
+describe("canonicalTaxId: what main reads today stays readable", () => {
+  it.each([
+    ["ΕΛ123456789", null, { number: "123456789", country: "GR" }],
+    ["ΑΦΜ 123456789", "GR", { number: "123456789", country: "GR" }],
+    ["AFM: 123456789", "DE", { number: "123456789", country: "DE" }],
+    [
+      "EL\u200b123\u2011456\u202f789",
+      null,
+      { number: "123456789", country: "GR" },
+    ],
+  ])("%j", (raw, country, expected) => {
+    expect(canonicalTaxId(raw, country, "GR")).toEqual(expected);
+  });
 });
 
 describe("taxIdDisplay", () => {

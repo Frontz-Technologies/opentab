@@ -17,7 +17,7 @@ import {
 } from "@opentab/db/schema";
 import { createMcpPost } from "@/lib/capabilities";
 import { downRateLimit, fakeRateLimit } from "./helpers/fake-rate-limit";
-import { catalogueTools, runCatalogueTool } from "./helpers/tool-catalogue-db";
+import { mcpTools, runCatalogueTool } from "./helpers/tool-catalogue-db";
 import { contextForMcp } from "@/lib/capabilities";
 import {
   setupMcpAuth,
@@ -107,6 +107,31 @@ describe("POST /api/mcp", () => {
       expect(res.headers.get("www-authenticate")).toContain(
         "resource_metadata",
       );
+      expect(res.headers.get("www-authenticate")).toContain('scope="mcp:read"');
+    });
+
+    it("names every offered data scope in both 401 answers when write is offered", async () => {
+      const wide = createMcpPost({
+        auth: h.auth as never,
+        config: h.config,
+        db: h.db as unknown as Db,
+        rateLimit: fakeRateLimit(30),
+        offeredScopes: ["mcp:read", "mcp:write", "offline_access"],
+      });
+      const none = await wide(mcpRequest(h, rpc("tools/list")));
+      expect(none.headers.get("www-authenticate")).toContain(
+        'scope="mcp:read mcp:write"',
+      );
+      const u = await signUp(h, "wide@example.test");
+      const c = await connect(h, u);
+      await h.db.delete(oauthConsent).where(eq(oauthConsent.userId, u.userId));
+      const gone = await wide(
+        mcpRequest(h, rpc("tools/list"), { token: c.accessToken }),
+      );
+      expect(gone.status).toBe(401);
+      expect(gone.headers.get("www-authenticate")).toContain(
+        'scope="mcp:read mcp:write"',
+      );
     });
 
     it("serves POST only: the other methods answer 405 when the flag is on", async () => {
@@ -133,9 +158,8 @@ describe("POST /api/mcp", () => {
       expect(res.status).toBe(200);
       const { result } = await readRpc(res);
       const names = result.tools.map((t: { name: string }) => t.name);
-      expect([...names].sort()).toEqual(
-        catalogueTools.map((t) => t.name).sort(),
-      );
+      expect([...names].sort()).toEqual(mcpTools.map((t) => t.name).sort());
+      expect(names).toContain("search_contacts");
       expect(names.length).toBeGreaterThan(1);
       for (const t of result.tools) {
         expect(t.annotations.readOnlyHint, t.name).toBe(true);
@@ -275,6 +299,8 @@ describe("POST /api/mcp", () => {
       const res = await callTool(u.accessToken);
       expect(res.status).toBe(401);
       expect(res.headers.get("www-authenticate")).toContain("invalid_token");
+      // Our own 401 names the scope to ask for again, like the library's.
+      expect(res.headers.get("www-authenticate")).toContain('scope="mcp:read"');
     });
 
     it("an old token after the user disconnected and connected again", async () => {
