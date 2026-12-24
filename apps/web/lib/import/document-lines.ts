@@ -11,9 +11,14 @@ import {
 import type { Db } from "@opentab/db";
 import { recordActivityInTx } from "@/lib/activities";
 import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
-import { calculateLineTotal } from "@/lib/invoicing/calculations";
+import {
+  DocumentTotalError,
+  blockWrongTotals,
+  documentAmounts,
+} from "./core/document-total";
 import { computeIdempotencyKey } from "./core/idempotency";
 import type { ImportedDocument } from "./core/runner";
+import type { RowResult } from "./core/types";
 import { getImporter } from "./importers";
 import { groupRowsByCreditNote } from "./importers/credit-notes";
 import { groupRowsByInvoice } from "./importers/invoices";
@@ -66,6 +71,18 @@ const KINDS = {
 
 export type DocumentKind = keyof typeof KINDS;
 
+/**
+ * The one document the rows of an idempotency key become: its header and the
+ * lines saved under it. The total check and `completeDocuments` both read the
+ * rows through this, so what is checked is what is written.
+ */
+function documentToWrite(
+  kind: DocumentKind,
+  rows: Record<string, unknown>[],
+): Group | undefined {
+  return KINDS[kind].group(rows as never[])[0];
+}
+
 type Saved = {
   id: string;
   taxAmount: string;
@@ -83,27 +100,28 @@ const matchesFile = (saved: Saved, file: Record<string, unknown>) =>
   saved.issueDate === file.issueDate &&
   saved.currencyCode === (file.currencyCode ?? saved.currencyCode);
 
-function lineRowsOf(parentName: string, id: string, lines: Line[]) {
-  return lines.map((line, sortOrder) => {
-    const totals = calculateLineTotal({
-      quantity: line.quantity,
-      unitPrice: line.unitPrice,
-      taxRate: line.taxRate,
-      usesInclusiveTax: false,
-    });
-    return {
-      [parentName]: id,
-      sortOrder,
-      name: line.itemName,
-      quantity: line.quantity,
-      unitPrice: line.unitPrice,
-      unit: line.unit ?? null,
-      taxCategory: "standard",
-      taxRate: line.taxRate,
-      taxAmount: totals.taxAmount,
-      lineTotal: totals.lineTotal,
-    };
-  });
+function lineRowsOf(
+  parentName: string,
+  id: string,
+  lines: Line[],
+  total: string,
+  currency: string,
+) {
+  const doc = documentAmounts(lines, total, currency);
+  if (!doc.matches) throw new DocumentTotalError();
+  const amounts = doc.lines;
+  return lines.map((line, sortOrder) => ({
+    [parentName]: id,
+    sortOrder,
+    name: line.itemName,
+    quantity: line.quantity,
+    unitPrice: line.unitPrice,
+    unit: line.unit ?? null,
+    taxCategory: "standard",
+    taxRate: line.taxRate,
+    taxAmount: amounts[sortOrder].taxAmount,
+    lineTotal: amounts[sortOrder].lineTotal,
+  }));
 }
 
 type Repairs = {
@@ -188,7 +206,7 @@ export async function completeDocuments(
 ): Promise<CompleteResult> {
   const none: CompleteResult = { completed: 0, differing: [] };
   if (docs.length === 0) return none;
-  const { header, items, parent, parentName, group, submitted, cancelled } =
+  const { header, items, parent, parentName, submitted, cancelled } =
     KINDS[kind];
   const importer = getImporter(kind);
   const keyOf = (g: Group) =>
@@ -249,7 +267,7 @@ export async function completeDocuments(
   const linesAdded = new Map<string, number>();
   const lineRows: Record<string, unknown>[] = [];
   for (const doc of docs) {
-    const [g] = group(doc.rows as never[]);
+    const g = documentToWrite(kind, doc.rows as Record<string, unknown>[]);
     const saved = g && byKey.get(keyOf(g));
     if (!saved) continue;
     keyById.set(saved.id, doc.idempotencyKey);
@@ -261,7 +279,15 @@ export async function completeDocuments(
       continue;
     }
     linesAdded.set(saved.id, g.lines.length);
-    lineRows.push(...lineRowsOf(parentName, saved.id, g.lines));
+    lineRows.push(
+      ...lineRowsOf(
+        parentName,
+        saved.id,
+        g.lines,
+        String(g.header.total),
+        saved.currencyCode,
+      ),
+    );
   }
   if (lineRows.length > 0) await db.insert(items).values(lineRows as never);
 
@@ -292,4 +318,45 @@ export async function completeDocuments(
     completed: touched.filter((h) => !landed.has(h.id)).length,
     differing,
   };
+}
+
+/**
+ * Refuses the documents of an import whose lines do not add up to the file's
+ * total (see `blockWrongTotals`). A document already saved with lines is the
+ * books' own: it is not checked again, so an old file imports again without
+ * errors. Needs the rows' currency, so it runs after the rates.
+ */
+export async function blockWrongDocumentTotals(
+  db: Db,
+  kind: DocumentKind,
+  orgId: string,
+  rows: RowResult<Record<string, unknown>>[],
+  fileRows: Record<string, string>[],
+  differsText: (fileTotal: string, linesTotal: string) => string,
+): Promise<RowResult<Record<string, unknown>>[]> {
+  const { header, items, parent } = KINDS[kind];
+  const keys = [
+    ...new Set(
+      rows.flatMap((r) => (r.kind === "blocked" ? [] : [r.idempotencyKey])),
+    ),
+  ];
+  const complete = keys.length
+    ? await db
+        .selectDistinct({ key: header.importIdempotencyKey })
+        .from(header)
+        .innerJoin(items, eq(parent, header.id))
+        .where(
+          and(
+            eq(header.orgId, orgId),
+            inArray(header.importIdempotencyKey, keys),
+          ),
+        )
+    : [];
+  return blockWrongTotals(
+    rows,
+    fileRows,
+    new Set(complete.map((c) => c.key as string)),
+    (members) => documentToWrite(kind, members),
+    differsText,
+  );
 }

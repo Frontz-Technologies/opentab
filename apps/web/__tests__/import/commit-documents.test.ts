@@ -88,7 +88,8 @@ async function commit(
 const line = (extra: Record<string, string>) => ({
   issueDate: "2026-04-25",
   contactName: "Acme Co",
-  total: "100.00",
+  // One line of 100.00 at 24%. A document of two such lines needs 248.00.
+  total: "124.00",
   itemName: "Hours",
   quantity: "1",
   unitPrice: "100.00",
@@ -261,7 +262,7 @@ describe("commitImport: invoice currency and whole documents", () => {
 
   it("rows without a number stand alone", async () => {
     const result = await commit("invoices", [
-      line({ invoiceNumber: "", total: "10.00", currencyCode: "GBP" }),
+      line({ invoiceNumber: "", currencyCode: "GBP" }),
       line({ invoiceNumber: "", total: "20.00", currencyCode: "XYZ" }),
     ]);
     expect(result).toMatchObject({ created: 1, failed: 1 });
@@ -272,9 +273,15 @@ describe("commitImport: invoice currency and whole documents", () => {
   const longVat = "REFUSE-ME-12345";
   it("a refused later row refuses the whole document: no header, no lines, row values kept", async () => {
     const result = await commit("invoices", [
-      line({ invoiceNumber: "R-LATER", itemName: "A", contactVatNumber: "" }),
       line({
         invoiceNumber: "R-LATER",
+        total: "248.00",
+        itemName: "A",
+        contactVatNumber: "",
+      }),
+      line({
+        invoiceNumber: "R-LATER",
+        total: "248.00",
         itemName: "B",
         contactVatNumber: longVat,
       }),
@@ -300,8 +307,18 @@ describe("commitImport: invoice currency and whole documents", () => {
           ...r,
           invoiceNumber: `${name}-${i}`,
         })),
-        line({ invoiceNumber: name, itemName: "A", contactVatNumber: vats[0] }),
-        line({ invoiceNumber: name, itemName: "B", contactVatNumber: vats[1] }),
+        line({
+          invoiceNumber: name,
+          total: "248.00",
+          itemName: "A",
+          contactVatNumber: vats[0],
+        }),
+        line({
+          invoiceNumber: name,
+          total: "248.00",
+          itemName: "B",
+          contactVatNumber: vats[1],
+        }),
       ]);
       expect(result).toMatchObject({ created: 99, failed: 2 });
       expect(await invoiceByNumber(name)).toBeUndefined();
@@ -332,12 +349,14 @@ describe("commitImport: invoice currency and whole documents", () => {
     const result = await commit("credit-notes", [
       line({
         creditNoteNumber: "RC-1",
+        total: "248.00",
         reason: "return",
         itemName: "A",
         contactVatNumber: "",
       }),
       line({
         creditNoteNumber: "RC-1",
+        total: "248.00",
         reason: "return",
         itemName: "B",
         contactVatNumber: longVat,

@@ -39,6 +39,7 @@ import {
   aiSuggestionsInputSchema,
   type AiSuggestionsInput,
   type AmountMessages,
+  blockWrongDocumentTotals,
   documentSettler,
   completeDocuments,
   type DocumentKind,
@@ -258,6 +259,7 @@ async function resolveCommitRows(
   settle: (rows: CommitRows) => CommitRows,
   noRateText: (currency: string, base: string, date: string) => string,
   contactTexts: ContactTexts,
+  totalText: (fileTotal: string, linesTotal: string) => string,
 ): Promise<CommitRows> {
   const { orgId } = scope;
   let resolved = settled;
@@ -268,6 +270,19 @@ async function resolveCommitRows(
     // Rates first, so a document without a rate creates no contact.
     resolved = settle(
       await resolveRates(orgId, resolved, fileRows, "issueDate", noRateText),
+    );
+    // Before any contact exists: a document that does not add up creates none.
+    resolved = settle(
+      await inOrg(scope, (tx) =>
+        blockWrongDocumentTotals(
+          tx,
+          args.entityKey as DocumentKind,
+          orgId,
+          resolved,
+          fileRows,
+          totalText,
+        ),
+      ),
     );
     // Defaults to true; the wizard sets false for strict mode.
     const autoCreateContact = args.autoCreateToggles.contact !== false;
@@ -412,6 +427,7 @@ export async function commitImport(args: CommitArgs) {
         t("errorContactTaxIdDiffers", { name, contact }),
       taxIdsInFile: (name) => t("errorContactTaxIdsInFile", { name }),
     },
+    (file, lines) => t("errorDocumentTotalDiffers", { file, lines }),
   );
 
   const isDocument =

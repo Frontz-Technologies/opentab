@@ -1903,6 +1903,7 @@
     "errorNoRate": "no hay tipo de cambio de {currency} a {base} para {date}",
     "errorRowRefused": "la base de datos rechazó esta fila y no se importó",
     "errorDocumentDiffers": "este documento ya existe y no se puede completar desde este archivo, por lo que no se modificó",
+    "errorDocumentTotalDiffers": "no se importó porque el total del archivo ({file}) no es la suma de sus líneas ({lines}). Razones comunes: el total es después de la retención o de un descuento, o los precios incluyen IVA. Corrija el archivo e importe de nuevo.",
     "errorInterrupted": "La importación se ha detenido. {count, plural, one {# registro se guardó} other {# registros se guardaron}}. Importe de nuevo el mismo archivo para completarla.",
     "completedNote": "{count, plural, one {# documento existente se completó desde el archivo (se añadieron líneas o IVA). Consulte su actividad.} other {# documentos existentes se completaron desde el archivo (se añadieron líneas o IVA). Consulte su actividad.}}",
     "errorInvalidSession": "Sesión de importación no válida. Vuelva a subir el archivo.",
