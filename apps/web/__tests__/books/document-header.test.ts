@@ -493,6 +493,40 @@ describe("attachFile and detachFile", () => {
   });
 });
 
+describe("U-6: a recompute keeps the line description", () => {
+  it("keeps the description of a line when prices include tax changes", async () => {
+    const { id } = await asApp(db, org, (tx) =>
+      createDocument(tx, {
+        orgId: org,
+        kind: "invoice",
+        origin: "manual",
+        contactId: contact,
+        issueDate: "2026-02-10",
+        currencyCode: "EUR",
+        exchangeRate: "1",
+        content: {
+          mode: "computed",
+          lines: [
+            {
+              name: "Work",
+              description: "Two days on site",
+              quantity: "1",
+              unitPrice: "100.00",
+              taxes: [],
+            },
+          ],
+        },
+      }),
+    );
+    await edit(org, id, { pricesIncludeTax: true });
+    const [line] = await db
+      .select()
+      .from(documentLines)
+      .where(eq(documentLines.documentId, id));
+    expect(line.description).toBe("Two days on site");
+  });
+});
+
 describe("U-1: the header takes only known fields", () => {
   it("refuses a status, a number, a paid total and the totals", async () => {
     const id = await draft();

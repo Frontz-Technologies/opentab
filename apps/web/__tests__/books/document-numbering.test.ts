@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
 import { documentSeries } from "@opentab/db/schema";
 import { allocateNumber } from "@/lib/books/numbering";
+import { DocumentConflictError } from "@/lib/books";
 import { asApp, createDocument, createOrg } from "./writer-fixtures";
 
 let db: TestDatabase;
@@ -103,6 +104,27 @@ describe("R-3: numbers beside existing documents", () => {
       .where(eq(documentSeries.orgId, org));
     expect(got.seriesId).toBe(series.id);
     expect(series.nextNumber).toBe(3);
+  });
+
+  it("U-6: skips 20 taken numbers and refuses past that", async () => {
+    const taken = (org: string, count: number) =>
+      Promise.all(
+        Array.from({ length: count }, (_, i) =>
+          createDocument(db, org, "invoice", {
+            number: `INV-${String(i + 1).padStart(4, "0")}`,
+          }),
+        ),
+      );
+    const ok = await createOrg(db);
+    await taken(ok, 20);
+    expect(
+      (await asApp(db, ok, (tx) => allocateNumber(tx, ok, "invoice"))).number,
+    ).toBe("INV-0021");
+    const stuck = await createOrg(db);
+    await taken(stuck, 21);
+    await expect(
+      asApp(db, stuck, (tx) => allocateNumber(tx, stuck, "invoice")),
+    ).rejects.toBeInstanceOf(DocumentConflictError);
   });
 
   it("takes the only series of a kind as the default, even when it is not marked", async () => {
