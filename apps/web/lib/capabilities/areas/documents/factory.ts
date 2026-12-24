@@ -4,6 +4,7 @@ import { jobOutbox } from "@opentab/db/schema";
 import {
   KINDS,
   applyTransition,
+  contentOf,
   createDocument,
   ACTIONS,
   restoreDocument,
@@ -182,7 +183,7 @@ function createCap(k: Kit) {
           kind,
           origin: "manual",
           exchangeRate: input.exchangeRate ?? rate?.rate,
-          content: { mode: "computed", lines },
+          content: contentOf("computed", lines),
         });
         return await viewOf(ctx.db, orgId, id, kind, pageFor(ctx.channel));
       } catch (e) {
@@ -210,7 +211,7 @@ function updateCap(k: Kit) {
         documentId: input.id,
       }),
     handler: (ctx, { id, lines, ...header }, rate) =>
-      act(ctx, id, (orgId) =>
+      act(ctx, id, (orgId, row) =>
         updateDocument(ctx.db, {
           orgId,
           documentId: id,
@@ -219,7 +220,9 @@ function updateCap(k: Kit) {
             ...(rate && { exchangeRate: rate.rate }),
           } as HeaderChanges,
           seenRate: rate?.seen,
-          content: lines && { mode: "computed", lines },
+          content:
+            lines &&
+            contentOf(row.amountsMode as "computed" | "recorded", lines),
         }),
       ),
   });

@@ -39,17 +39,15 @@ const categoryCode = code(/^[A-Z]{1,2}$/)
   .nullable()
   .default(null);
 
-const documentTaxSchema = z
-  .strictObject({
-    taxType,
-    categoryCode,
-    rate: rate.nullable().default(null),
-    exemptionReasonCode: z.string().max(30).nullable().optional(),
-    exemptionReasonText: nullableText(MAX.text).optional(),
-    amount: z.string().optional(),
-    baseAmount: z.string().optional(),
-  })
-  .transform(({ amount: _amount, baseAmount: _base, ...tax }) => tax);
+const documentTaxSchema = z.strictObject({
+  taxType,
+  categoryCode,
+  rate: rate.nullable().default(null),
+  exemptionReasonCode: z.string().max(30).nullable().optional(),
+  exemptionReasonText: nullableText(MAX.text).optional(),
+  amount: z.string().optional(),
+  baseAmount: z.string().optional(),
+});
 
 const documentLineSchema = z.strictObject({
   name: z

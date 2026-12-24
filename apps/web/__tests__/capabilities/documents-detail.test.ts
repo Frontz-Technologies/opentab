@@ -52,7 +52,13 @@ import {
   organisations,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { KINDS, recordPayment, voidPayment, type Kind } from "@/lib/books";
+import {
+  KINDS,
+  createDocument,
+  recordPayment,
+  voidPayment,
+  type Kind,
+} from "@/lib/books";
 import { updateDocumentSchema } from "@/lib/entities";
 import { viewOf } from "@/lib/capabilities/areas/documents/view";
 import {
@@ -595,15 +601,24 @@ const idsOf = (f: Found) => f.items.map((i) => i.id);
 
 describe("K-11, K-16 search finds documents of one kind, one page at a time", () => {
   it("filters by kind, status, contact and text, and answers the total of the filter", async () => {
-    const a = await create("invoice", { contactId: contactA });
-    const issued = await create("invoice", { contactId: contactA });
+    const [mine] = await asOwner(() =>
+      db
+        .insert(contacts)
+        .values({ orgId: ORG, displayName: "Search Client" })
+        .returning(),
+    );
+    const a = await create("invoice", { contactId: mine.id });
+    const issued = await create("invoice", { contactId: mine.id });
     await ok("issue_invoice", { id: issued.id });
     const bill = await create("bill", { counterpartyName: "Zeta Supplies" });
     const quote = await create("quote");
     expect(
-      idsOf(await search("search_invoices", { contactId: contactA })),
-    ).toEqual(expect.arrayContaining([a.id, issued.id]));
-    const onlyIssued = await search("search_invoices", { status: "issued" });
+      idsOf(await search("search_invoices", { contactId: mine.id })).sort(),
+    ).toEqual([a.id, issued.id].sort());
+    const onlyIssued = await search("search_invoices", {
+      status: "issued",
+      contactId: mine.id,
+    });
     expect(idsOf(onlyIssued)).toEqual([issued.id]);
     expect(onlyIssued.total).toBe(1);
     expect(onlyIssued.items[0]).toMatchObject({
@@ -612,7 +627,7 @@ describe("K-11, K-16 search finds documents of one kind, one page at a time", ()
       paymentState: "unpaid",
     });
     expect(
-      idsOf(await search("search_invoices", { query: "client a" })),
+      idsOf(await search("search_invoices", { query: "search client" })),
     ).toHaveLength(2);
     expect(idsOf(await search("search_bills", { query: "ZETA" }))).toEqual([
       bill.id,
@@ -678,6 +693,8 @@ describe("K-11, K-16 search finds documents of one kind, one page at a time", ()
     do {
       const page: Found = await search("search_supplier_credits", {
         limit: 2,
+        from: "2026-05-01",
+        to: "2026-05-31",
         ...(cursor && { cursor }),
       });
       expect(page.total).toBe(5);
@@ -765,5 +782,107 @@ describe("P-7 an issued document shows the name it was issued to", () => {
       null,
       "New Name Ltd",
     ]);
+  });
+});
+
+describe("P-4 what get returns for a recorded or stamped document can be saved back", () => {
+  const vat = { taxType: "vat" as const, categoryCode: "S", rate: "24" };
+  const back = async (kind: Kind, id: string) => {
+    const got = await get(kind, id);
+    return ok(`update_${kind}`, { id, lines: got.lines, notes: "touched" });
+  };
+
+  it("keeps the stated amounts and the recorded mode of a recorded bill", async () => {
+    const made = await asOwner(() =>
+      createDocument(db, {
+        orgId: ORG,
+        kind: "bill",
+        origin: "import",
+        issueDate: "2026-03-10",
+        currencyCode: "EUR",
+        counterpartyName: "Supplier",
+        content: {
+          mode: "recorded",
+          lines: [
+            {
+              name: "Stated",
+              quantity: "1",
+              unitPrice: "100",
+              netAmount: "123.99",
+              taxes: [{ ...vat, baseAmount: "123.99", amount: "29.76" }],
+            },
+          ],
+        },
+      }),
+    );
+    const after = await back("bill", made.id);
+    expect(after.totals.taxExclusiveTotal).toBe("123.99");
+    expect(after.totals.payableTotal).toBe("153.75");
+    expect(after.lines[0]).toMatchObject({ netAmount: "123.99" });
+    expect(after).toMatchObject({ notes: "touched", amountsMode: "recorded" });
+  });
+
+  it("keeps the stamp duty of a computed invoice", async () => {
+    const made = await asOwner(() =>
+      createDocument(db, {
+        orgId: ORG,
+        kind: "invoice",
+        origin: "import",
+        issueDate: "2026-03-10",
+        currencyCode: "EUR",
+        contactId: contactA,
+        content: {
+          mode: "computed",
+          lines: [
+            { name: "Work", quantity: "1", unitPrice: "100", taxes: [vat] },
+            { name: "More", quantity: "1", unitPrice: "50", taxes: [vat] },
+          ],
+          documentTaxes: [
+            { taxType: "stamp_duty", categoryCode: null, amount: "1.50" },
+          ],
+        },
+      }),
+    );
+    // 150.00 + VAT 36.00 + stamp duty 1.50, spread over two lines.
+    expect((await get("invoice", made.id)).totals.payableTotal).toBe("187.50");
+    const after = await back("invoice", made.id);
+    expect(after.totals).toMatchObject({
+      vatTotal: "36.00",
+      payableTotal: "187.50",
+    });
+  });
+
+  it("refuses lines of a recorded bill that lack their stated amounts", async () => {
+    const made = await asOwner(() =>
+      createDocument(db, {
+        orgId: ORG,
+        kind: "bill",
+        origin: "import",
+        issueDate: "2026-03-10",
+        currencyCode: "EUR",
+        counterpartyName: "Supplier",
+        content: {
+          mode: "recorded",
+          lines: [
+            {
+              name: "Stated",
+              quantity: "1",
+              unitPrice: "100",
+              netAmount: "123.99",
+              taxes: [{ ...vat, baseAmount: "123.99", amount: "29.76" }],
+            },
+          ],
+        },
+      }),
+    );
+    const refused = await refusal("update_bill", {
+      id: made.id,
+      lines: [{ name: "Stated", quantity: "1", unitPrice: "100", taxes: [] }],
+    });
+    expect(refused).toMatchObject({
+      code: "invalid_state",
+      issues: [{ message: "recorded_amounts" }],
+    });
+    expect((await get("bill", made.id)).totals.payableTotal).toBe("153.75");
   });
 });

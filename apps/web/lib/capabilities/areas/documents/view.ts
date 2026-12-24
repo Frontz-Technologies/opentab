@@ -95,6 +95,7 @@ export const detail = summary.extend({
           rate: nullableText,
           exemptionReasonCode: nullableText,
           exemptionReasonText: nullableText,
+          baseAmount: z.string(),
           amount: z.string(),
         }),
       ),
