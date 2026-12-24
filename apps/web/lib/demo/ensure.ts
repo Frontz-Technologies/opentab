@@ -1,7 +1,9 @@
+import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import * as schema from "@opentab/db/schema";
 import { auth } from "@/lib/auth-server";
 import { inOrg, inUser } from "@/lib/tenancy";
+import { generateUniqueSlug } from "@/lib/utils";
 import { DEMO_USER, DEMO_ORG } from "./data-pool";
 import { checkDemoAddress } from "./account";
 import { populateOrgDemo } from "./populate";
@@ -21,6 +23,37 @@ export async function ensureDemoAccount(): Promise<{ orgId: string }> {
     throw new Error("DEMO_SAMPLE_DATA_ENABLED is not set");
   }
   return withDemoLock(createDemoAccount);
+}
+
+/**
+ * The demo user's organisation. A user left without one (a stop between the
+ * sign-up's two inserts) gets it here, so a restart or a visit repairs it.
+ */
+async function findOrCreateOrg(userId: string): Promise<string> {
+  const membership = await inUser(userId, (db) =>
+    db
+      .select({ orgId: schema.orgMemberships.orgId })
+      .from(schema.orgMemberships)
+      .where(eq(schema.orgMemberships.userId, userId))
+      .limit(1),
+  );
+  if (membership.length > 0) return membership[0].orgId;
+  const orgId = randomUUID();
+  await inOrg({ orgId, userId }, async (tx) => {
+    await tx.insert(schema.organisations).values({
+      id: orgId,
+      name: DEMO_ORG.name,
+      slug: generateUniqueSlug(DEMO_ORG.name),
+      isDemo: true,
+    });
+    await tx.insert(schema.orgMemberships).values({
+      userId,
+      orgId,
+      role: "owner",
+      acceptedAt: new Date(),
+    });
+  });
+  return orgId;
 }
 
 async function createDemoAccount(): Promise<{ orgId: string }> {
@@ -55,18 +88,7 @@ async function createDemoAccount(): Promise<{ orgId: string }> {
     userId = res.user.id;
   }
 
-  // Find the user's org (the auth hook created exactly one on sign-up).
-  const membership = await inUser(userId, (db) =>
-    db
-      .select({ orgId: schema.orgMemberships.orgId })
-      .from(schema.orgMemberships)
-      .where(eq(schema.orgMemberships.userId, userId))
-      .limit(1),
-  );
-  if (membership.length === 0) {
-    throw new Error("Demo user has no org membership — auth hook failed?");
-  }
-  const orgId = membership[0].orgId;
+  const orgId = await findOrCreateOrg(userId);
 
   // The mark first, in its own transaction: a filling that fails leaves a
   // marked organisation, and the next start repairs it.
