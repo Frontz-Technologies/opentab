@@ -6,10 +6,10 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
+import { allocateNumber } from "@/lib/books/numbering";
 import { lockOrgWork } from "@/lib/tenancy/lock";
 import { createDb, type Db } from "@opentab/db";
 import {
-  allocateNumber,
   createDocumentLinks,
   applyTransition,
   saveDocumentContent,

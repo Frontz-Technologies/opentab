@@ -102,7 +102,7 @@ async function storeLink(
   }
   if (
     type === "credits" &&
-    (to.deletedAt !== null || !["issued", "booked"].includes(to.status))
+    (to.deletedAt !== null || !isRecordStatus(to.status))
   ) {
     throw new InvalidLinkError(
       to.status === "void" ? "void_document" : "target_state",
