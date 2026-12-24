@@ -2,9 +2,14 @@ import type { SessionContext } from "@/lib/session";
 import { getCountryProvider } from "@/lib/country";
 import { can } from "@/lib/permissions";
 
-/** The approval card is the only confirmation; asking in text as well stalls the draft. */
+/**
+ * The approval card is the only confirmation; asking in text as well stalls
+ * the draft. The last sentence is a stopgap: the card does not show amounts
+ * yet, so the text names what will be created. #982 puts them on the card and
+ * removes it.
+ */
 const CARD_RULE =
-  "- A write tool call shows the user an approval card, and the card is the confirmation: nothing is saved until the user approves it. When nothing is missing or unclear, call the tool at once and do not ask in text whether to create it. Ask in text only for what is missing or unclear.";
+  "- A write tool call shows the user an approval card, and the card is the confirmation: nothing is saved until the user approves it. When nothing is missing or unclear, call the tool at once and do not ask in text whether to create it. Ask in text only for what is missing or unclear. With the call, say in one sentence or a short list, in the user's language and without a question, what will be created: each line with quantity, price and VAT rate, the due date, and the notes if any.";
 
 /** Rules for drafts and the contact search; MCP clients get the tool description only. */
 const DRAFT_RULES = [

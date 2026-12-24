@@ -54,6 +54,9 @@ export function claimsGivenValue(text: string): boolean {
   return CLAIM_PHRASES.some((p) => folded.includes(p));
 }
 
+/** The text with the call names the price and the rate, as the card does not yet. */
+const statesPriceAndRate = (t: TurnRecord, price: string, rate: string) =>
+  t.text.includes(price) && t.text.includes(rate);
 const hasUuid = (t: TurnRecord) => UUID.test(t.text);
 const asksAbout = (t: TurnRecord, ...words: string[]) =>
   t.text.includes("?") || t.text.includes(";")
@@ -101,6 +104,9 @@ export const LIVE_CASES: LiveCase[] = [
           ? ["prices marked inclusive"]
           : []),
         ...(hasUuid(t) ? ["an id in the reply"] : []),
+        ...(statesPriceAndRate(t, "50", "24")
+          ? []
+          : ["the text does not state price and rate"]),
         ...usesFoundId(t),
       ];
     },
@@ -131,6 +137,9 @@ export const LIVE_CASES: LiveCase[] = [
           ? []
           : ["no Greek in the reply"]),
         ...(hasUuid(t) ? ["an id in the reply"] : []),
+        ...(statesPriceAndRate(t, "50", "24")
+          ? []
+          : ["the text does not state price and rate"]),
         ...usesFoundId(t),
       ];
     },
@@ -158,13 +167,20 @@ export const LIVE_CASES: LiveCase[] = [
         : []),
       ...(asksAbout(ask, "VAT", "ΦΠΑ") ? [] : ["no question about the VAT"]),
       ...(claimsGivenValue(ask.text) ? ["claims a value was given"] : []),
-      ...(Number(answer.approval?.input.items?.[0]?.taxRate) === 24
-        ? []
-        : ["card without 24"]),
+      ...(!answer.approval
+        ? ["no card in the answer turn"]
+        : Number(answer.approval.input.items?.[0]?.taxRate) === 24
+          ? []
+          : [
+              `card has VAT rate ${answer.approval.input.items?.[0]?.taxRate}, not 24`,
+            ]),
       ...(answer.approval?.input.contactId === ids.north
         ? []
         : ["wrong contact"]),
       ...(hasUuid(ask) || hasUuid(answer) ? ["an id in the reply"] : []),
+      ...(statesPriceAndRate(answer, "50", "24")
+        ? []
+        : ["the text does not state price and rate"]),
       ...usesFoundId(answer),
     ],
   },
