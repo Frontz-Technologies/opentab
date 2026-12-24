@@ -240,30 +240,57 @@ describe("reports read the document tables", () => {
   });
 
   it("the client page cut is taken after both stores are summed", async () => {
+    // Old table: C0 30.00, C1 20.00, C2 10.00. `document`: C2 25.00 more, so C2 is 35.00
+    // and the top two are C2, C0: a cut of the old rows to two would lose C2.
     const biz = lit({
       invoices: [
         { ...inv(1, "issued", 3000), contact: 0 },
         { ...inv(2, "issued", 2000), contact: 1 },
-        { ...inv(3, "issued", 2000), contact: 0 },
-        { ...inv(4, "issued", 1000), contact: 2 },
+        { ...inv(3, "issued", 1000), contact: 2 },
+        { ...inv(4, "issued", 2500), contact: 2 },
       ],
     });
-    const split: Place = (_k, key) => (key % 2 === 0 ? "old" : "new");
-    const a = await org(biz, "old", true);
+    const split: Place = (_k, key) => (key === 4 ? "new" : "old");
     const c = await org(biz, split, true);
-    const top = (id: string) =>
-      asApp(db, id, async (tx) =>
-        (
-          await getRevenueByClient(id, RANGES[0][0], RANGES[0][1], tx, {
-            limit: 2,
-          })
-        ).map((r) => [r.displayName, r.total]),
-      );
-    expect(await top(c)).toEqual([
-      ["C0", 50],
-      ["C1", 20],
+    const top = asApp(db, c, async (tx) =>
+      (
+        await getRevenueByClient(c, RANGES[0][0], RANGES[0][1], tx, {
+          limit: 2,
+        })
+      ).map((r) => [r.displayName, r.total]),
+    );
+    expect(await top).toEqual([
+      ["C2", 35],
+      ["C0", 30],
     ]);
-    expect(await top(c)).toEqual(await top(a));
+  });
+
+  it("the owed list is cut after both stores are merged", async () => {
+    const biz = lit({
+      invoices: [1, 2, 3, 4, 5, 6].map((k) => ({
+        ...inv(k, "issued"),
+        due: `2026-03-0${k}`,
+      })),
+    });
+    // Invoices 1-3 in the old table, 4-6 in `document`: a page can start in the middle of the old rows.
+    const split: Place = (_k, key) => (key <= 3 ? "old" : "new");
+    const page = async (id: string, limit: number, offset: number) =>
+      asApp(db, id, (tx) =>
+        listOutstandingInvoices(
+          id,
+          { today: TODAY, filter: "all", limit, offset },
+          tx,
+        ),
+      );
+    for (const store of ["old", split] as const) {
+      const id = await org(biz, store, true);
+      const mid = await page(id, 2, 3);
+      // Due dates 03-01 .. 03-06 in order: the page after three rows holds INV-4 and INV-5.
+      expect(mid.rows.map((r) => r.invoiceNumber)).toEqual(["INV-4", "INV-5"]);
+      expect(mid.total).toBe(6);
+      const last = await page(id, 5, 5);
+      expect(last.rows.map((r) => r.invoiceNumber)).toEqual(["INV-6"]);
+    }
   });
 
   it("only issued invoices and debit notes are owed: no draft, void invoice or credit note", async () => {
