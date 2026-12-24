@@ -285,18 +285,6 @@ async function resolveCommitRows(
   return resolved;
 }
 
-function refusedCommit() {
-  return {
-    created: 0,
-    skippedDup: 0,
-    skippedByUser: 0,
-    failed: 0,
-    errorCsv: null,
-    ok: false as const,
-    error: FORBIDDEN,
-  };
-}
-
 // The counts of a run. The error file holds the values of the rows: never log it.
 const countsOf = (r: ImportRunResult) => ({
   created: r.created,
@@ -343,21 +331,14 @@ const failedCommit = (error: string) => ({
 
 export async function commitImport(args: CommitArgs) {
   const principal = await authorize("settings.manage");
-  if (!principal) return refusedCommit();
+  if (!principal) return failedCommit(FORBIDDEN);
 
   const orgId = principal.orgId;
   const importer = getImporter(args.entityKey);
+  const t = await getTranslations("import");
 
   if (!isValidImportId(args.importId)) {
-    return {
-      created: 0,
-      skippedDup: 0,
-      skippedByUser: 0,
-      failed: 0,
-      errorCsv: null,
-      ok: false as const,
-      error: "Invalid import session — please re-upload the file.",
-    };
+    return failedCommit(t("errorInvalidSession"));
   }
 
   const storageKey = `${orgId}/imports/tmp/${args.importId}.csv`;
@@ -369,34 +350,17 @@ export async function commitImport(args: CommitArgs) {
     // Only a genuinely missing file counts as expired; S3 5xx, IAM, network and
     // malformed-key errors propagate as 500.
     if (!isMissingFileError(err)) throw err;
-    return {
-      created: 0,
-      skippedDup: 0,
-      skippedByUser: 0,
-      failed: 0,
-      errorCsv: null,
-      ok: false as const,
-      error: "Import session expired — please re-upload the file.",
-    };
+    return failedCommit(t("errorSessionExpired"));
   }
 
   let parsed;
   try {
     parsed = await parseCsv(buffer);
-  } catch (err) {
-    return {
-      created: 0,
-      skippedDup: 0,
-      skippedByUser: 0,
-      failed: 0,
-      errorCsv: null,
-      ok: false as const,
-      error: err instanceof Error ? err.message : "Failed to parse CSV",
-    };
+  } catch {
+    return failedCommit(t("errorFileUnreadable"));
   }
 
   // Amounts are read the way this user writes numbers, as in the money input.
-  const t = await getTranslations("import");
   const numberFormat = (await getUserNumberFormat(principal.userId)) ?? "eu";
   const validated = validateRows(
     parsed.rows,

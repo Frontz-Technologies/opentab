@@ -188,17 +188,8 @@ export async function completeDocuments(
 ): Promise<CompleteResult> {
   const none: CompleteResult = { completed: 0, differing: [] };
   if (docs.length === 0) return none;
-  const {
-    header,
-    items,
-    parent,
-    parentName,
-    group,
-    entityType,
-    activityType,
-    submitted,
-    cancelled,
-  } = KINDS[kind];
+  const { header, items, parent, parentName, group, submitted, cancelled } =
+    KINDS[kind];
   const importer = getImporter(kind);
   const keyOf = (g: Group) =>
     computeIdempotencyKey(importer.idempotencyKeyParts(g.header, orgId));
@@ -247,25 +238,30 @@ export async function completeDocuments(
   );
   const locked = (h: (typeof found)[number]) =>
     h.status === cancelled || h.origin === "external" || reported.has(h.id);
+  const landed = new Set(landedIds);
 
+  // One decision per document, from the first group of its rows: documents
+  // created by this run are the file's own; an existing one must be open and
+  // be the document the file describes.
   const differing: string[] = [];
   const keyById = new Map<string, string>();
+  const mayChange = new Set<string>();
   const linesAdded = new Map<string, number>();
   const lineRows: Record<string, unknown>[] = [];
   for (const doc of docs) {
-    for (const g of group(doc.rows as never[])) {
-      const saved = byKey.get(keyOf(g));
-      if (!saved) continue;
-      keyById.set(saved.id, doc.idempotencyKey);
-      if (withLines.has(saved.id)) continue;
-      const file = g.header;
-      if (locked(saved) || !matchesFile(saved, file)) {
-        differing.push(doc.idempotencyKey);
-        continue;
-      }
-      linesAdded.set(saved.id, g.lines.length);
-      lineRows.push(...lineRowsOf(parentName, saved.id, g.lines));
+    const [g] = group(doc.rows as never[]);
+    const saved = g && byKey.get(keyOf(g));
+    if (!saved) continue;
+    keyById.set(saved.id, doc.idempotencyKey);
+    const open = !locked(saved) && matchesFile(saved, g.header);
+    if (landed.has(saved.id) || open) mayChange.add(saved.id);
+    if (withLines.has(saved.id)) continue;
+    if (!mayChange.has(saved.id)) {
+      differing.push(doc.idempotencyKey);
+      continue;
     }
+    linesAdded.set(saved.id, g.lines.length);
+    lineRows.push(...lineRowsOf(parentName, saved.id, g.lines));
   }
   if (lineRows.length > 0) await db.insert(items).values(lineRows as never);
 
@@ -282,12 +278,10 @@ export async function completeDocuments(
   const newTax = new Map<string, string>();
   for (const { id, tax } of taxes) {
     if (Number(tax) === 0) continue;
-    if (locked(found.find((h) => h.id === id)!)) {
-      differing.push(keyById.get(id)!);
-    } else newTax.set(id, tax);
+    if (mayChange.has(id)) newTax.set(id, tax);
+    else differing.push(keyById.get(id)!);
   }
 
-  const landed = new Set(landedIds);
   const touched = found.filter((h) => linesAdded.has(h.id) || newTax.has(h.id));
   await saveRepairs(db, kind, orgId, userId, touched, {
     linesAdded,

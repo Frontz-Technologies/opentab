@@ -58,8 +58,9 @@ export interface RunImportArgs<T extends Record<string, unknown>> {
     column: string;
     next(exec: DbInstance, count: number): Promise<string[]>;
   };
-  // Text for a document that exists with a different total (see addChildren);
-  // defaults to rowRefusedMessage.
+  // Text for an existing document that is cancelled, external, reported to a
+  // tax authority, or differs from the file in contact, issue date, currency
+  // or total (see addChildren); defaults to rowRefusedMessage.
   rowDiffersMessage?: string;
   // Runs on the batch's transaction right after its headers, for the
   // documents of the batch: lines and totals. A refused row there refuses the

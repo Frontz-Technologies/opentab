@@ -17,6 +17,7 @@ import {
   invoiceItems,
   creditNotes,
   creditNoteItems,
+  CREDIT_NOTE_STATUS,
   activities,
   countryIntegrationSubmissions,
 } from "@opentab/db/schema";
@@ -25,8 +26,8 @@ import {
 // not at all, per batch. A trigger makes the database fail at one step, and
 // every table is compared with its state before.
 
-const { dbHolder, getSessionMock, fakeFileBuffer, lockCalls } = vi.hoisted(
-  () => ({
+const { dbHolder, getSessionMock, fakeFileBuffer, lockCalls, tCalls } =
+  vi.hoisted(() => ({
     dbHolder: {
       current: null as unknown as Awaited<
         ReturnType<typeof import("@opentab/db/test-utils").createTestDb>
@@ -35,11 +36,14 @@ const { dbHolder, getSessionMock, fakeFileBuffer, lockCalls } = vi.hoisted(
     getSessionMock: vi.fn(),
     fakeFileBuffer: { current: Buffer.from("") },
     lockCalls: [] as string[][],
-  }),
-);
+    tCalls: [] as [string, unknown][],
+  }));
 
 vi.mock("next-intl/server", () => ({
-  getTranslations: async () => (key: string) => key,
+  getTranslations: async () => (key: string, values?: unknown) => {
+    tCalls.push([key, values]);
+    return key;
+  },
 }));
 vi.mock("@/lib/db", () => ({
   get db() {
@@ -344,12 +348,37 @@ describe("commitImport saves a batch whole or not at all", () => {
       ok: false,
       error: "errorInterrupted",
     });
+    expect(tCalls).toContainEqual(["errorInterrupted", { count: 100 }]);
     const now = await entries();
     expect(now).toHaveLength(prior + 1);
     expect(now.at(-1)?.payload).toMatchObject({
       created: 100,
       interrupted: true,
     });
+  });
+
+  it("a crash that also stops the run entry still tells the user what was saved", async () => {
+    const rows = Array.from({ length: 120 }, (_, i) =>
+      invoiceRow(`W-${i}`, i === 110 ? "BOOM" : "Hours"),
+    );
+    const entries = async () =>
+      (await db().select().from(activities)).filter(
+        (a) => a.type === "import.run_completed",
+      );
+    const prior = (await entries()).length;
+    // The entry is refused too, as when the database goes away after batch 1.
+    await failAt("activity");
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    let result;
+    try {
+      result = await commit("invoices", rows, INVOICE_MAP);
+    } finally {
+      spy.mockRestore();
+      await failAt("");
+    }
+    expect(result).toMatchObject({ ok: false, error: "errorInterrupted" });
+    expect(tCalls).toContainEqual(["errorInterrupted", { count: 100 }]);
+    expect(await entries()).toHaveLength(prior);
   });
 
   it("a document the database refuses on a line leaves no header and no line", async () => {
@@ -360,6 +389,10 @@ describe("commitImport saves a batch whole or not at all", () => {
       INVOICE_MAP,
     );
     expect(result).toMatchObject({ created: 1, failed: 1 });
+    const entry = (await db().select().from(activities))
+      .filter((a) => a.type === "import.run_completed")
+      .at(-1);
+    expect(entry?.payload).toMatchObject({ created: 1, failed: 1 });
     const headers = await db().select().from(invoices);
     expect(headers.map((h) => h.invoiceNumber)).not.toContain("R-1");
     expect(headers.map((h) => h.invoiceNumber)).toContain("R-2");
@@ -568,8 +601,10 @@ describe("commitImport saves a batch whole or not at all", () => {
         expect(h.updatedAt.getTime()).toBeGreaterThan(old.getTime());
         const mine = (await updates()).filter((a) => a.entityId === id);
         expect(mine).toHaveLength(1);
+        expect(mine[0].userId).toBe("user-1");
         expect(mine[0].payload).toMatchObject({
           source: "import",
+          linesAdded: 0,
           oldTaxAmount: "0.00",
           newTaxAmount: "24.00",
           oldSubtotal: "124.00",
@@ -681,6 +716,107 @@ describe("commitImport saves a batch whole or not at all", () => {
       expect((await snapshot()).invoice).toEqual(before.invoice);
     });
 
+    it("counts the lines it adds, not the documents", async () => {
+      const id = await seedLegacy("LA-1", { lines: false, tax: "0.00" });
+      const two = [
+        { ...invoiceRow("LA-1", "A"), unitPrice: "50.00" },
+        { ...invoiceRow("LA-1", "B"), unitPrice: "50.00" },
+      ];
+      await commit("invoices", two, INVOICE_MAP);
+      const mine = (await updates()).filter((a) => a.entityId === id);
+      expect(mine).toHaveLength(1);
+      expect(mine[0].payload).toMatchObject({ linesAdded: 2 });
+    });
+
+    it.each([
+      ["external", { origin: "external" }],
+      ["reported to a tax authority", "reported"],
+    ] as const)(
+      "does not repair the VAT of an invoice that has lines and is %s",
+      async (name, extra) => {
+        const number = `X-${name.replace(/\W/g, "")}vat`;
+        const id = await seedLegacy(number, {
+          lines: true,
+          tax: "0.00",
+          extra: extra === "reported" ? {} : extra,
+        });
+        if (extra === "reported") {
+          await db().insert(countryIntegrationSubmissions).values({
+            orgId,
+            countryCode: "GR",
+            kind: "mydata",
+            invoiceId: id,
+          });
+        }
+        const before = await snapshot();
+        const result = await commit(
+          "invoices",
+          [invoiceRow(number)],
+          INVOICE_MAP,
+        );
+        expect(result).toMatchObject({ completed: 0, failed: 1 });
+        expect((await snapshot()).invoice).toEqual(before.invoice);
+      },
+    );
+
+    it("does not repair a header with lines whose stored total differs from the file", async () => {
+      await seedLegacy("D-2", {
+        lines: true,
+        tax: "0.00",
+        extra: { total: "10.00", subtotal: "10.00", balance: "10.00" },
+      });
+      const before = await snapshot();
+      const result = await commit("invoices", [invoiceRow("D-2")], INVOICE_MAP);
+      expect(result).toMatchObject({ completed: 0, failed: 1 });
+      expect((await snapshot()).invoice).toEqual(before.invoice);
+    });
+
+    describe("a document that the file lists twice", () => {
+      const twice = async (rows: Row[]) => {
+        const result = await commit("invoices", rows, INVOICE_MAP);
+        const made = (await db().select().from(invoices)).filter((h) =>
+          rows.some(
+            (r) =>
+              r.invoiceNumber.toLowerCase() ===
+              (h.invoiceNumber ?? "").toLowerCase(),
+          ),
+        );
+        return { result, made };
+      };
+
+      it("is created once when its rows name the contact in another case", async () => {
+        const { result, made } = await twice([
+          { ...invoiceRow("ZQ-1"), contactName: "Acme Co" },
+          { ...invoiceRow("zq-1"), contactName: "ACME CO" },
+        ]);
+        expect(result).toMatchObject({ created: 1, skippedDup: 1, failed: 0 });
+        expect(made).toHaveLength(1);
+        const lines = await db()
+          .select()
+          .from(invoiceItems)
+          .where(sql`invoice_id = ${made[0].id}`);
+        expect(lines).toHaveLength(1);
+      });
+
+      it("is created once when its numbers differ in case and its second row has another total", async () => {
+        const { result, made } = await twice([
+          invoiceRow("ZQ-2"),
+          { ...invoiceRow("zq-2"), total: "62.00", unitPrice: "50.00" },
+        ]);
+        expect(result).toMatchObject({ created: 1, skippedDup: 1, failed: 0 });
+        expect(made).toHaveLength(1);
+      });
+
+      it("is created once when its rows have no number and name the contact in another case", async () => {
+        const rows = [
+          { ...invoiceRow(""), contactName: "Acme Co" },
+          { ...invoiceRow(""), contactName: "ACME CO" },
+        ];
+        const result = await commit("invoices", rows, INVOICE_MAP);
+        expect(result).toMatchObject({ created: 1, skippedDup: 1, failed: 0 });
+      });
+    });
+
     it("leaves a real zero VAT alone", async () => {
       const zero = { ...invoiceRow("L-4"), total: "100.00", taxRate: "0" };
       await commit("invoices", [zero], INVOICE_MAP);
@@ -738,6 +874,108 @@ describe("commitImport saves a batch whole or not at all", () => {
         .where(sql`id = ${h.id}`);
       expect(lines).toHaveLength(1);
       expect(fixed.taxAmount).toBe("24.00");
+    });
+
+    describe("credit notes", () => {
+      const seedCredit = async (
+        number: string,
+        extra: Partial<typeof creditNotes.$inferInsert> = {},
+        lines = false,
+      ) => {
+        const [contact] = await db().select().from(contacts);
+        const { getImporter } = await import("@/lib/import/importers");
+        const { computeIdempotencyKey } =
+          await import("@/lib/import/core/idempotency");
+        const [h] = await db()
+          .insert(creditNotes)
+          .values({
+            orgId,
+            contactId: contact.id,
+            status: 3,
+            creditNoteNumber: number,
+            issueDate: "2026-04-25",
+            currencyCode: "EUR",
+            exchangeRate: "1.000000",
+            subtotal: "124.00",
+            taxAmount: "0.00",
+            total: "124.00",
+            contactName: "Acme Co",
+            reason: "return",
+            importIdempotencyKey: computeIdempotencyKey(
+              getImporter("credit-notes").idempotencyKeyParts(
+                { creditNoteNumber: number } as never,
+                orgId,
+              ),
+            ),
+            ...extra,
+          })
+          .returning();
+        if (lines) {
+          await db().insert(creditNoteItems).values({
+            creditNoteId: h.id,
+            sortOrder: 0,
+            name: "Refund",
+            quantity: "1",
+            unitPrice: "100.00",
+            taxRate: "24.00",
+            taxAmount: "24.00",
+            lineTotal: "124.00",
+          });
+        }
+        return h.id;
+      };
+
+      it("records the completion as a credit note update, by the user", async () => {
+        const id = await seedCredit("CA-1");
+        await commit("credit-notes", [creditRow("CA-1")], CREDIT_MAP);
+        const mine = (await db().select().from(activities)).filter(
+          (a) => a.entityId === id,
+        );
+        expect(mine).toHaveLength(1);
+        expect(mine[0]).toMatchObject({
+          entityType: "credit_note",
+          type: "credit_note.updated",
+          userId: "user-1",
+        });
+        expect(mine[0].payload).toMatchObject({
+          source: "import",
+          linesAdded: 1,
+        });
+      });
+
+      it("does not complete a cancelled credit note", async () => {
+        await seedCredit("CA-2", { status: CREDIT_NOTE_STATUS.CANCELLED });
+        const before = await snapshot();
+        const result = await commit(
+          "credit-notes",
+          [creditRow("CA-2")],
+          CREDIT_MAP,
+        );
+        expect(result).toMatchObject({ completed: 0, failed: 1 });
+        const after = await snapshot();
+        expect(after.credit_note).toEqual(before.credit_note);
+        expect(after.credit_note_item).toEqual(before.credit_note_item);
+      });
+
+      it("does not complete a credit note that was reported to a tax authority", async () => {
+        const id = await seedCredit("CA-3");
+        await db().insert(countryIntegrationSubmissions).values({
+          orgId,
+          countryCode: "GR",
+          kind: "mydata",
+          creditNoteId: id,
+        });
+        const before = await snapshot();
+        const result = await commit(
+          "credit-notes",
+          [creditRow("CA-3")],
+          CREDIT_MAP,
+        );
+        expect(result).toMatchObject({ completed: 0, failed: 1 });
+        const after = await snapshot();
+        expect(after.credit_note).toEqual(before.credit_note);
+        expect(after.credit_note_item).toEqual(before.credit_note_item);
+      });
     });
   });
 
