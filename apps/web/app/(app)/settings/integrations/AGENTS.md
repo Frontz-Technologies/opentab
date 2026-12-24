@@ -9,3 +9,4 @@ One folder per integration (`mydata/`, `mailbox/`, `ai/`, `fx/`, `business-looku
 - Keep what the user typed when a save is refused.
 - Never put a credential, or a host taken from a server error, in UI text or logs. See "Outbound requests" in `docs/ARCHITECTURE.md`.
 - Check Greek and Spanish at 375 px: the buttons wrap.
+- Saving, testing and deleting a tax login go through capabilities (`lib/capabilities/areas/tax-credentials.ts`): web only, the key is in no log, audit row, error or stored answer (`__tests__/capabilities/tax-credentials.test.ts`). The check against the service runs with no transaction open. Tests stub it; never call a tax system, not its test service either.

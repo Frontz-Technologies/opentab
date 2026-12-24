@@ -45,6 +45,7 @@ vi.mock("../app/(auth)/login/actions", () => ({
 }));
 
 import { LoginForm } from "../app/(auth)/login/login-form";
+import { getDemoCredentialsAction } from "../app/(auth)/login/actions";
 import { RegisterClient } from "../app/(auth)/register/register-client";
 import ForgotPasswordPage from "../app/(auth)/forgot-password/page";
 import ResetPasswordPage from "../app/(auth)/reset-password/page";
@@ -90,6 +91,18 @@ function fillLogin(locale: string) {
   fireEvent.click(screen.getByRole("button", { name: t.login }));
 }
 
+function fillDemo(locale: string) {
+  vi.mocked(getDemoCredentialsAction).mockResolvedValue({
+    email: "demo@example.test",
+    password: "demo-password-1",
+  });
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: locales[locale].messages.demo.loginCardAction,
+    }),
+  );
+}
+
 function fillRegister(locale: string) {
   const t = locales[locale].messages.auth;
   type(t.name, "Some One");
@@ -114,8 +127,12 @@ function fillForgot(locale: string) {
 
 const pages = {
   login: {
-    show: () => <LoginForm publicRegistration />,
+    show: () => <LoginForm demoEnabled={false} publicRegistration />,
     fill: fillLogin,
+  },
+  "login with the demo": {
+    show: () => <LoginForm demoEnabled publicRegistration />,
+    fill: fillDemo,
   },
   register: {
     show: () => <RegisterClient termsUrl={null} privacyUrl={null} />,
@@ -169,7 +186,7 @@ describe("login errors", () => {
           message: "Invalid email or password",
         },
       };
-      renderIn(locale, <LoginForm publicRegistration />);
+      renderIn(locale, <LoginForm demoEnabled={false} publicRegistration />);
       fillLogin(locale);
 
       expect(await alertText()).toBe(
@@ -182,7 +199,7 @@ describe("login errors", () => {
     reply.current = {
       error: { status: 400, code: "SOMETHING_NEW", message: "Raw server text" },
     };
-    renderIn("es", <LoginForm publicRegistration />);
+    renderIn("es", <LoginForm demoEnabled={false} publicRegistration />);
     fillLogin("es");
 
     expect(await alertText()).toBe(es.auth.somethingWentWrong);

@@ -9,7 +9,8 @@ import {
 } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
-import { accountantPackages, users } from "@opentab/db/schema";
+import { accountantPackages, jobOutbox, users } from "@opentab/db/schema";
+import { capabilityReason } from "@/components/forms/capability-error";
 import { seedOrgWithUser } from "./helpers/accountant-package-fixture";
 
 const { dbHolder, sessionMock, enqueueMock } = vi.hoisted(() => ({
@@ -28,11 +29,20 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 vi.mock("@/lib/session", () => ({ getSession: sessionMock }));
-vi.mock("@/lib/jobs", () => ({
-  enqueue: enqueueMock,
-  enqueueSourceRead: vi.fn(),
-  QUEUE: { BUILD_ACCOUNTANT_PACKAGE: "build-accountant-package" },
+vi.mock("@/lib/tenancy/pool", () => ({
+  get appDb() {
+    return dbHolder.current;
+  },
 }));
+vi.mock("@/lib/jobs", async () => {
+  const outbox = await import("@/lib/jobs/outbox");
+  return {
+    enqueue: enqueueMock,
+    enqueueInTx: outbox.enqueueInTx,
+    enqueueSourceRead: vi.fn(),
+    QUEUE: { BUILD_ACCOUNTANT_PACKAGE: "build-accountant-package" },
+  };
+});
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 import { startBuild } from "@/app/(app)/accountant/actions";
@@ -76,14 +86,10 @@ describe("startBuild", () => {
   });
 
   it("rejects a malformed period and a future month", async () => {
-    expect(await startBuild("2026-3")).toEqual({
-      success: false,
-      error: "invalidPeriod",
-    });
-    expect(await startBuild("2099-01")).toEqual({
-      success: false,
-      error: "futurePeriod",
-    });
+    const bad = await startBuild("2026-3");
+    expect(!bad.ok && bad.error.code).toBe("invalid_input");
+    const future = await startBuild("2099-01");
+    expect(!future.ok && capabilityReason(future.error)).toBe("future_period");
     expect(enqueueMock).not.toHaveBeenCalled();
   });
 
@@ -102,9 +108,11 @@ describe("startBuild", () => {
           .set({ timezone: zone })
           .where(eq(users.id, org.userId));
         const result = await startBuild("2026-07");
-        if (rejected)
-          expect(result).toEqual({ success: false, error: "futurePeriod" });
-        else expect(result.success).toBe(true);
+        if (rejected) {
+          expect(!result.ok && capabilityReason(result.error)).toBe(
+            "future_period",
+          );
+        } else expect(result.ok).toBe(true);
       } finally {
         vi.useRealTimers();
         await db
@@ -121,7 +129,7 @@ describe("startBuild", () => {
   it("creates a building row and enqueues the job for the session org", async () => {
     const result = await startBuild("2026-03");
 
-    expect(result.success).toBe(true);
+    expect(result.ok).toBe(true);
     const rows = await rowsFor("2026-03");
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({
@@ -129,11 +137,21 @@ describe("startBuild", () => {
       createdBy: org.userId,
       status: "building",
     });
-    // The package id is the job id, so a retry after a lost reply adds nothing.
+    // The job is saved with the package; its row id is the job id, so the
+    // quick enqueue after the commit and the outbox pass make one job.
+    const saved = (
+      await db.select().from(jobOutbox).where(eq(jobOutbox.orgId, org.orgId))
+    ).find(
+      (r) => (r.payload as { packageId: string }).packageId === rows[0].id,
+    )!;
+    expect(saved).toMatchObject({
+      queue: "build-accountant-package",
+      payload: { orgId: org.orgId, packageId: rows[0].id },
+    });
     expect(enqueueMock).toHaveBeenCalledWith(
       "build-accountant-package",
       { orgId: org.orgId, packageId: rows[0].id },
-      { jobId: rows[0].id },
+      { jobId: saved.id },
     );
   });
 
@@ -142,17 +160,25 @@ describe("startBuild", () => {
     enqueueMock.mockClear();
     const again = await startBuild("2026-02");
 
-    expect(again.success).toBe(true);
+    expect(again.ok).toBe(true);
+    expect(again.ok && again.data.created).toBe(false);
     expect(await rowsFor("2026-02")).toHaveLength(1);
     expect(enqueueMock).not.toHaveBeenCalled();
   });
 
-  it("marks the build failed when the queue is unreachable", async () => {
+  it("keeps the build and its saved job when the queue is unreachable", async () => {
     enqueueMock.mockRejectedValue(new Error("redis down"));
     const result = await startBuild("2026-01");
 
-    expect(result).toEqual({ success: false, error: "enqueueFailed" });
+    expect(result.ok).toBe(true);
     const rows = await rowsFor("2026-01");
-    expect(rows[0].status).toBe("failed");
+    expect(rows[0].status).toBe("building");
+    const saved = await db
+      .select()
+      .from(jobOutbox)
+      .where(eq(jobOutbox.orgId, org.orgId));
+    expect(
+      saved.map((r) => (r.payload as { packageId: string }).packageId),
+    ).toContain(rows[0].id);
   });
 });

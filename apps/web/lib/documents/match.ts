@@ -5,7 +5,7 @@ import type { Kind } from "@/lib/books";
 import { DOCUMENT_READ_KINDS } from "./read-kinds";
 
 export type MatchTarget =
-  | { type: "expense"; id: string }
+  | { type: "expense"; id: string; document?: true }
   | { type: "invoice"; id: string; document?: true }
   | { type: "credit_note"; id: string; document?: true };
 

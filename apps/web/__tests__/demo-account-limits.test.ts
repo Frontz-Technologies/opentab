@@ -137,6 +137,23 @@ describe("what the demo account cannot do", () => {
       },
     );
 
+    it.each([
+      "save_integration_credentials",
+      "test_integration_connection",
+      "save_mydata_credentials",
+      "test_mydata_connection",
+      "create_accountant_share_link",
+      "email_accountant_share_link",
+    ])("keeps %s refused: the tax login and the share link", async (name) => {
+      expect(registry.get(name)).toBeDefined();
+      expect(refused).toContain(name);
+      const result = await createExecutor(registry)(name, {}, asDemo(db));
+      expect(result).toMatchObject({
+        ok: false,
+        error: { code: "forbidden" },
+      });
+    });
+
     it.each(refused)("does not refuse %s for another owner", async (name) => {
       const result = await createExecutor(registry)(name, {}, ctxFor(db));
       expect(result.ok === false && result.error.code).not.toBe("forbidden");
@@ -267,14 +284,18 @@ describe("what the demo account cannot do", () => {
   });
 
   describe("server actions that are not capabilities", () => {
-    it.each(DEMO_LIMITS.actions.refused)(
-      "refuses %s for the demo user only",
-      (name) => {
+    const refusedActions: readonly string[] = DEMO_LIMITS.actions.refused;
+    if (refusedActions.length === 0) {
+      it("has none left: every refused action is a capability", () => {
+        expect(refusedActions).toEqual([]);
+      });
+    } else {
+      it.each(refusedActions)("refuses %s for the demo user only", (name) => {
         expect(isRefusedInDemo({ demo: true }, name)).toBe(true);
         expect(isRefusedInDemo({ demo: false }, name)).toBe(false);
         expect(isRefusedInDemo({}, name)).toBe(false);
-      },
-    );
+      });
+    }
   });
 
   it("shows the demo text for a demo refusal and the permission text otherwise", () => {
