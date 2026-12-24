@@ -187,7 +187,7 @@ export function crossOrgCases(db: CrossOrgDb): void {
     it.each(SAME_ORG)(
       "accepts a %s inside one organisation",
       async (_name, text) => {
-        await db.run(as, orgs.A, text(as));
+        await expect(db.run(as, orgs.A, text(as))).resolves.not.toThrow();
       },
     );
   });
