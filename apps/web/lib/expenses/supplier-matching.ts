@@ -1,8 +1,7 @@
 import type { Db } from "@opentab/db";
 import { contacts, organisations } from "@opentab/db/schema";
-import { eq, and, or, ilike, asc, isNull } from "drizzle-orm";
+import { eq, and, or, ilike, asc } from "drizzle-orm";
 import { canonicalTaxId } from "@/lib/contacts";
-import { normalizeTaxId, taxIdSql } from "@/lib/documents";
 
 interface SupplierMatch {
   contactId: string;
@@ -50,25 +49,19 @@ export async function matchSupplier(
         .from(organisations)
         .where(eq(organisations.id, orgId))
     : [];
-  if (stated && !canonicalTaxId(stated, null, org?.countryCode)) return null;
+  const statedTaxId = stated
+    ? canonicalTaxId(stated, null, org?.countryCode)
+    : null;
+  if (stated && !statedTaxId) return null;
 
   // Fuzzy name match
   if (name && name.length >= 3) {
-    const [match] = await db
+    const candidates = await db
       .select()
       .from(contacts)
       .where(
         and(
           eq(contacts.orgId, orgId),
-          stated
-            ? or(
-                isNull(contacts.vatNumber),
-                eq(
-                  taxIdSql(contacts.vatNumber, org?.countryCode),
-                  normalizeTaxId(stated, org?.countryCode),
-                ),
-              )
-            : undefined,
           or(eq(contacts.type, "supplier"), eq(contacts.type, "both")),
           or(
             ilike(contacts.displayName, `%${name}%`),
@@ -76,7 +69,15 @@ export async function matchSupplier(
           ),
         ),
       )
-      .limit(1);
+      .orderBy(asc(contacts.createdAt), asc(contacts.id))
+      .limit(50);
+    const match = candidates.find(
+      (c) =>
+        !statedTaxId ||
+        !c.vatNumber ||
+        canonicalTaxId(c.vatNumber, c.countryCode, org?.countryCode)?.number ===
+          statedTaxId.number,
+    );
 
     if (match) {
       return {
