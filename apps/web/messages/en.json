@@ -111,6 +111,7 @@
       "noSupplier": "No supplier linked",
       "contact": "Contact: {name}",
       "contactUnknown": "Contact: not loaded",
+      "contactUnnamed": "Unnamed contact",
       "supplierUnknown": "Supplier: not loaded",
       "taxIdEnd": "tax number ending {end}",
       "contactLoading": "Checking the contact...",

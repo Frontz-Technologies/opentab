@@ -3,10 +3,9 @@
 import { useEffect, useState } from "react";
 
 export type CardContact = {
-  name: string;
+  name: string | null;
   city: string | null;
   taxIdEnd: string | null;
-  nameCount: number;
 };
 
 export type LoadContact = (

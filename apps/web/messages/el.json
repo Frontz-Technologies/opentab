@@ -111,6 +111,7 @@
       "noSupplier": "Δεν υπάρχει συνδεδεμένος προμηθευτής",
       "contact": "Επαφή: {name}",
       "contactUnknown": "Επαφή: δεν έχει φορτωθεί",
+      "contactUnnamed": "Επαφή χωρίς όνομα",
       "supplierUnknown": "Προμηθευτής: δεν έχει φορτωθεί",
       "taxIdEnd": "ΑΦΜ με κατάληξη {end}",
       "contactLoading": "Γίνεται έλεγχος της επαφής...",

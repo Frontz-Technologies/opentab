@@ -199,11 +199,10 @@ export const getContact = defineCapability({
   input: z.object({ id: z.uuid() }),
   output: z.object({
     id: z.uuid(),
-    name: z.string(),
-    city: z.string().nullable(),
-    taxIdEnd: z.string().nullable(),
-    /** How many contacts of the organisation have this name. */
-    nameCount: z.number().int(),
+    /** Null when nothing is left of the name after cleaning. */
+    name: untrustedText(80).nullable(),
+    city: untrustedText(60).nullable(),
+    taxIdEnd: z.string().max(TAX_ID_END_LENGTH).nullable(),
   }),
   risk: "R0",
   permission: "books.read",
@@ -219,21 +218,11 @@ export const getContact = defineCapability({
       .from(contacts)
       .where(and(eq(contacts.id, id), eq(contacts.orgId, ctx.principal.orgId)));
     if (!row) throw new CapabilityError("not_found", "Contact not found");
-    const [{ n }] = await ctx.db
-      .select({ n: sql<number>`count(*)::int` })
-      .from(contacts)
-      .where(
-        and(
-          eq(contacts.orgId, ctx.principal.orgId),
-          sql`${foldSql(contacts.displayName)} = ${foldSearchText(row.displayName)}`,
-        ),
-      );
     return {
       id: row.id,
-      name: row.displayName,
-      city: row.city || null,
+      name: sanitizeUntrusted(row.displayName) || null,
+      city: (row.city && sanitizeUntrusted(row.city, 60)) || null,
       taxIdEnd: taxIdEnd(row.vatNumber, ctx.org.countryCode),
-      nameCount: n,
     };
   },
 });

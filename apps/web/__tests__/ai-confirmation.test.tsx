@@ -103,22 +103,44 @@ describe("AiConfirmation: the contact behind the card", () => {
       loadContact,
     });
 
-  it("shows the stored name and never the id or the model's name", async () => {
+  const lines = () =>
+    Array.from(document.querySelectorAll("li")).map((li) => li.textContent);
+
+  it("shows the stored name, then city and tax number end on a second line", async () => {
     const load = stored();
     invoice(load);
-    expect(await screen.findByText("Contact: Stored Ltd")).toBeTruthy();
+    await screen.findByText("Stored Ltd");
+    expect(lines()).toContain("Contact: Stored Ltd");
+    expect(lines()).toContain("Athens, tax number ending 2333");
     expect(load).toHaveBeenCalledWith("c-1");
-    expect(screen.queryByText(/c-1|Name From The Model/)).toBeNull();
+    expect(document.body.textContent).not.toMatch(/c-1|Name From The Model/);
     await waitFor(() => expect(approve().disabled).toBe(false));
   });
 
-  it("adds city and the tax number end only when the name is not unique", async () => {
-    invoice(stored({ nameCount: 2 }));
-    expect(
-      await screen.findByText(
-        "Contact: Stored Ltd (Athens, tax number ending 2333)",
-      ),
-    ).toBeTruthy();
+  it("shows what the contact has, and no second line when it has neither", async () => {
+    invoice(stored({ taxIdEnd: null }));
+    await screen.findByText("Stored Ltd");
+    expect(lines()).toContain("Athens");
+    cleanup();
+    invoice(stored({ city: null, taxIdEnd: null }));
+    await screen.findByText("Stored Ltd");
+    expect(lines()).toEqual([
+      "Contact: Stored Ltd",
+      "Issue date: 2026-04-13",
+      "Line items: 0",
+    ]);
+  });
+
+  it("puts the name and the city in <bdi>", async () => {
+    invoice(stored({ name: "\u05e9\u05dc\u05d5\u05dd Ltd" }));
+    const name = await screen.findByText("\u05e9\u05dc\u05d5\u05dd Ltd");
+    expect(name.tagName).toBe("BDI");
+    expect(screen.getByText("Athens").tagName).toBe("BDI");
+  });
+
+  it("says so when the name is empty after cleaning", async () => {
+    invoice(stored({ name: null }));
+    expect(await screen.findByText("Unnamed contact")).toBeTruthy();
   });
 
   it("keeps Approve off while loading, and Reject on", () => {
@@ -173,7 +195,7 @@ describe("AiConfirmation: the contact behind the card", () => {
       input: { ...expenseInput, contactId: "c-2" },
       loadContact: stored({ name: "Stored Supplier" }),
     });
-    expect(await screen.findByText("Supplier: Stored Supplier")).toBeTruthy();
+    expect(await screen.findByText("Stored Supplier")).toBeTruthy();
     expect(screen.queryByText("Supplier: Acme Co")).toBeNull();
   });
 
@@ -186,7 +208,7 @@ describe("AiConfirmation: the contact behind the card", () => {
 
   it("stays off when the whole card is disabled", async () => {
     invoice(stored());
-    await screen.findByText("Contact: Stored Ltd");
+    await screen.findByText("Stored Ltd");
     cleanup();
     renderCard({
       toolName: "createDraftInvoice",
@@ -194,7 +216,7 @@ describe("AiConfirmation: the contact behind the card", () => {
       loadContact: stored(),
       disabled: true,
     });
-    await screen.findByText("Contact: Stored Ltd");
+    await screen.findByText("Stored Ltd");
     expect(approve().disabled).toBe(true);
   });
 });

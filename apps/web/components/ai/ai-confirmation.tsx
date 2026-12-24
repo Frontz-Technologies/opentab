@@ -1,13 +1,10 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { getContactForCard } from "@/app/(app)/contacts/actions";
-import {
-  useCardContact,
-  type CardContact,
-  type LoadContact,
-} from "./use-card-contact";
+import { useCardContact, type LoadContact } from "./use-card-contact";
 
 type AiConfirmationProps = {
   toolName: string;
@@ -58,33 +55,39 @@ export function AiConfirmation({
         : contact.status === "failed"
           ? "contactFailed"
           : null;
-  const describeContact = (c: CardContact) => {
-    const detail =
-      c.nameCount > 1
-        ? [c.city, c.taxIdEnd ? t("taxIdEnd", { end: c.taxIdEnd }) : null]
-            .filter(Boolean)
-            .join(", ")
-        : "";
-    return detail ? `${c.name} (${detail})` : c.name;
+  // Names come from the stored contact and may hold right-to-left text, so
+  // each sits in its own <bdi>.
+  const contactLines = (key: "contact" | "supplier"): ReactNode[] => {
+    if (contact.status !== "found") return [t(`${key}Unknown`)];
+    const { name, city, taxIdEnd } = contact.contact;
+    const lines: ReactNode[] = [
+      name ? t.rich(key, { name: <bdi>{name}</bdi> }) : t("contactUnnamed"),
+    ];
+    if (city || taxIdEnd) {
+      lines.push(
+        <>
+          {city ? <bdi>{city}</bdi> : null}
+          {city && taxIdEnd ? ", " : null}
+          {taxIdEnd ? t("taxIdEnd", { end: taxIdEnd }) : null}
+        </>,
+      );
+    }
+    return lines;
   };
-  const contactText = (key: "contact" | "supplier") =>
-    contact.status === "found"
-      ? t(key, { name: describeContact(contact.contact) })
-      : t(`${key}Unknown`);
 
-  const details: string[] = [];
+  const details: ReactNode[] = [];
   if (toolName === "createDraftExpense") {
     details.push(t("expenseDate", { date: asText(data.expenseDate) }));
     details.push(t("lineItems", { count: itemCount }));
     if (linkedId) {
-      details.push(contactText("supplier"));
+      details.push(...contactLines("supplier"));
     } else if (asText(data.contactName)) {
       details.push(t("supplier", { name: asText(data.contactName) }));
     } else {
       details.push(t("noSupplier"));
     }
   } else if (toolName === "createDraftInvoice") {
-    details.push(contactText("contact"));
+    details.push(...contactLines("contact"));
     details.push(t("issueDate", { date: asText(data.issueDate) }));
     details.push(t("lineItems", { count: itemCount }));
   }
@@ -103,8 +106,8 @@ export function AiConfirmation({
       </p>
       <p className="mt-2 text-sm font-medium text-on-surface">{title}</p>
       <ul className="mt-3 space-y-1 text-sm text-on-surface/70">
-        {details.map((detail) => (
-          <li key={detail}>{detail}</li>
+        {details.map((detail, index) => (
+          <li key={index}>{detail}</li>
         ))}
       </ul>
       {needsContact && blocked ? (

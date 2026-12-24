@@ -111,6 +111,7 @@
       "noSupplier": "Sin proveedor vinculado",
       "contact": "Contacto: {name}",
       "contactUnknown": "Contacto: no cargado",
+      "contactUnnamed": "Contacto sin nombre",
       "supplierUnknown": "Proveedor: no cargado",
       "taxIdEnd": "número fiscal que termina en {end}",
       "contactLoading": "Comprobando el contacto...",

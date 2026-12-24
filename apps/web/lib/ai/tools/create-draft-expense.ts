@@ -4,23 +4,39 @@ import { z } from "zod";
 import { draftExpenseLines } from "./draft-lines";
 import { createDraftExpense } from "@/lib/expenses/draft-expenses";
 
-const createDraftExpenseParameters = z.object({
-  contactId: z.string().uuid().optional(),
-  categoryId: z.string().uuid().optional(),
-  expenseDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  paymentDate: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/)
-    .optional(),
-  currencyCode: z.string().length(3).optional(),
-  usesInclusiveTax: z.boolean().optional(),
-  supplierInvoiceNumber: z.string().optional(),
-  contactName: z.string().max(255).optional(),
-  contactVatNumber: z.string().max(50).optional(),
-  description: z.string().optional(),
-  notes: z.string().optional(),
-  items: draftExpenseLines,
-});
+const createDraftExpenseParameters = z
+  .object({
+    contactId: z.string().uuid().optional(),
+    categoryId: z.string().uuid().optional(),
+    expenseDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    paymentDate: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .optional(),
+    currencyCode: z.string().length(3).optional(),
+    usesInclusiveTax: z.boolean().optional(),
+    supplierInvoiceNumber: z.string().optional(),
+    contactName: z.string().max(255).optional(),
+    contactVatNumber: z.string().max(50).optional(),
+    description: z.string().optional(),
+    notes: z.string().optional(),
+    items: draftExpenseLines,
+  })
+  // The card shows the linked contact's own name, so the saved expense must
+  // not carry another name or tax number.
+  .superRefine((args, ctx) => {
+    if (!args.contactId) return;
+    for (const field of ["contactName", "contactVatNumber"] as const) {
+      if (args[field] !== undefined) {
+        ctx.addIssue({
+          code: "custom",
+          path: [field],
+          message:
+            "cannot be sent together with contactId: the linked contact's own name and tax number are used. Leave it out",
+        });
+      }
+    }
+  });
 
 function normalizeArgs(args: z.infer<typeof createDraftExpenseParameters>) {
   return {

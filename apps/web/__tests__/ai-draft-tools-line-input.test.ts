@@ -232,6 +232,46 @@ describe("createDraftInvoice other fields", () => {
   });
 });
 
+describe("an expense linked to a contact", () => {
+  const linked = (over: Record<string, unknown>) => ({
+    ...expense([good]),
+    contactId: CONTACT,
+    ...over,
+  });
+
+  it.each([
+    ["contactName", { contactName: "Other Ltd" }],
+    ["contactVatNumber", { contactVatNumber: "EL999999999" }],
+  ])("refuses %s with a contactId, and saves nothing", async (field, over) => {
+    const t = await tools();
+    const result = await t.createDraftExpense.inputSchema.validate(
+      linked(over),
+    );
+    expect(result.success).toBe(false);
+    const message = text(result.error);
+    expect(message).toContain(
+      `${field}: cannot be sent together with contactId`,
+    );
+    expect(message).toMatch(/Leave it out/);
+    await expect(
+      (t.createDraftExpense as any).execute(linked(over), {}),
+    ).rejects.toThrow();
+    expect(createDraftExpenseMock).not.toHaveBeenCalled();
+  });
+
+  it("accepts the contactId alone, and a name alone", async () => {
+    const t = await tools();
+    for (const input of [
+      linked({}),
+      { ...expense([good]), contactName: "Cafe", contactVatNumber: "1" },
+    ]) {
+      expect(
+        (await t.createDraftExpense.inputSchema.validate(input)).success,
+      ).toBe(true);
+    }
+  });
+});
+
 it("an empty items list is refused before the approval card", async () => {
   const t = await tools();
   for (const name of ["createDraftInvoice", "createDraftExpense"] as const) {
