@@ -71,6 +71,8 @@ export function AccountForm({ initialData }: AccountFormProps) {
         form.reset();
       } else if (error.code === "PASSWORD_TOO_SHORT") {
         showToast("error", t("passwordTooShort"));
+      } else if (error.code === "DEMO_LIMIT") {
+        showToast("error", tCommon("demoNotAvailable"));
       } else if (error.code === "INVALID_PASSWORD") {
         showToast("error", t("wrongPassword"));
       } else {

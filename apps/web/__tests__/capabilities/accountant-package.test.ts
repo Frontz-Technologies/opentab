@@ -165,6 +165,35 @@ describe("start_accountant_package_build", () => {
   });
 });
 
+describe("the shared demo account", () => {
+  it.each([
+    "create_accountant_share_link",
+    "email_accountant_share_link",
+  ] as const)(
+    "is refused %s: no link is made, nothing is sent",
+    async (name) => {
+      const pkg = await seedReadyPackage(db as never, {
+        orgId: ORG,
+        userId: USER,
+      });
+      const ctx = ctxFor(db);
+      const r = await execute(
+        name,
+        { packageId: pkg.id, ...SHARE },
+        { ...ctx, principal: { ...ctx.principal, demo: true } },
+      );
+      expect(r).toMatchObject({
+        ok: false,
+        error: {
+          code: "forbidden",
+          issues: [{ path: "reason", message: "demo" }],
+        },
+      });
+      expect((await pkgRow(pkg.id)).shareTokenHash).toBeNull();
+    },
+  );
+});
+
 describe("accountant share link", () => {
   it("a refused role changes nothing and leaves one audit row", async () => {
     const pkg = await seedReadyPackage(db as never, {

@@ -1,4 +1,7 @@
 export * from "./invoice";
+export * from "./quote";
+export * from "./document-line";
+export * from "./number-input";
 export * from "./expense";
 export * from "./contact";
 export * from "./product";
@@ -9,6 +12,8 @@ export * from "./ai-thread";
 export * from "./ai-settings";
 export * from "./mailbox";
 export * from "./document-flag";
+export * from "./document-amounts";
 export * from "./user-preferences";
 export * from "./accountant-share";
 export * from "./organisation";
+export * from "./integration-credentials";

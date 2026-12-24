@@ -10,6 +10,7 @@ import {
   index,
 } from "drizzle-orm/pg-core";
 import { expenses } from "./expenses";
+import { parentIsolation } from "./tenancy";
 import { inboundDocuments } from "./country-integrations";
 
 export const expenseAttachments = pgTable(
@@ -41,6 +42,7 @@ export const expenseAttachments = pgTable(
   (table) => [
     index("expense_attachment_expense_id_idx").on(table.expenseId),
     index("expense_attachment_hash_idx").on(table.fileHash),
+    parentIsolation(expenses, expenses.id, table.expenseId),
   ],
 );
 

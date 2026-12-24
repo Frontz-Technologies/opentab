@@ -1,32 +1,25 @@
 import { revalidatePath } from "next/cache";
 import { defineTool } from "./define-tool";
 import { z } from "zod";
+import { draftInvoiceLines, checkDraftAmounts } from "./draft-lines";
 import { createDraftInvoice } from "@/lib/invoicing/draft-invoices";
 
-const createDraftInvoiceParameters = z.object({
-  contactId: z.string().uuid(),
-  issueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  dueDate: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/)
-    .optional(),
-  currencyCode: z.string().length(3).optional(),
-  usesInclusiveTax: z.boolean().optional(),
-  notes: z.string().optional(),
-  terms: z.string().optional(),
-  internalNotes: z.string().optional(),
-  items: z.array(
-    z.object({
-      name: z.string().min(1).max(255),
-      description: z.string().optional(),
-      quantity: z.number().positive(),
-      unitPrice: z.number().nonnegative(),
-      unit: z.string().optional(),
-      taxCategory: z.string().optional(),
-      taxRate: z.number().nonnegative(),
-    }),
-  ),
-});
+const createDraftInvoiceParameters = z
+  .object({
+    contactId: z.string().uuid(),
+    issueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    dueDate: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .optional(),
+    currencyCode: z.string().length(3).optional(),
+    usesInclusiveTax: z.boolean().optional(),
+    notes: z.string().optional(),
+    terms: z.string().optional(),
+    internalNotes: z.string().optional(),
+    items: draftInvoiceLines,
+  })
+  .superRefine(checkDraftAmounts);
 
 function normalizeArgs(args: z.infer<typeof createDraftInvoiceParameters>) {
   return {
@@ -42,11 +35,11 @@ function normalizeArgs(args: z.infer<typeof createDraftInvoiceParameters>) {
       sortOrder: index,
       name: item.name,
       description: item.description ?? "",
-      quantity: String(item.quantity),
-      unitPrice: String(item.unitPrice),
+      quantity: item.quantity,
+      unitPrice: item.unitPrice,
       unit: item.unit ?? "",
       taxCategory: item.taxCategory ?? "standard",
-      taxRate: String(item.taxRate),
+      taxRate: item.taxRate,
     })),
   };
 }

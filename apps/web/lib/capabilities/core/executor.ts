@@ -1,7 +1,7 @@
 import { sql, TransactionRollbackError } from "drizzle-orm";
 import type { Db } from "@opentab/db";
 import { createLogger } from "@/lib/logging";
-import { can } from "@/lib/permissions";
+import { can, demoRefusal } from "@/lib/permissions";
 import {
   commandScope,
   currentTenant,
@@ -325,6 +325,29 @@ function keyRule(
 /** What the audit wrapper learns from a run: the parsed input, once it exists. */
 type Seen = { input?: unknown; output?: unknown };
 
+/** The checks that run before the input is read: surface, risk, role, demo. */
+function refusedBeforeParsing(
+  def: Capability,
+  ctx: ExecutionContext,
+): CapabilityResult<unknown> | null {
+  const where = { def, ctx };
+  if (!def.surfaces.includes(ctx.channel)) {
+    return fail(
+      {
+        code: "unavailable",
+        message: `${def.name} is not available here.`,
+      },
+      where,
+    );
+  }
+  // A wrong definition must not expose R3 to an agent or MCP client.
+  if (def.risk === "R3" && isOutside(ctx.channel)) return forbidden(where);
+  // Permission before parsing, so a refused role learns nothing about input.
+  if (!can(ctx.principal.role, def.permission)) return forbidden(where);
+  const demo = demoRefusal(ctx.principal, def.name);
+  return demo ? fail(demo, where) : null;
+}
+
 /** Builds `execute` over one registry; the app binds it to the real one. */
 export function createExecutor(registry: Registry) {
   async function attempt(
@@ -334,20 +357,9 @@ export function createExecutor(registry: Registry) {
     opts: ExecuteOptions | undefined,
     seen: Seen,
   ): Promise<CapabilityResult<unknown>> {
+    const refused = refusedBeforeParsing(def, ctx);
+    if (refused) return refused;
     const where = { def, ctx };
-    if (!def.surfaces.includes(ctx.channel)) {
-      return fail(
-        {
-          code: "unavailable",
-          message: `${def.name} is not available here.`,
-        },
-        where,
-      );
-    }
-    // A wrong definition must not expose R3 to an agent or MCP client.
-    if (def.risk === "R3" && isOutside(ctx.channel)) return forbidden(where);
-    // Permission before parsing, so a refused role learns nothing about input.
-    if (!can(ctx.principal.role, def.permission)) return forbidden(where);
 
     let parsed: ReturnType<typeof def.input.safeParse>;
     try {
