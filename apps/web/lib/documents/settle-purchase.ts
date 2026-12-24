@@ -43,11 +43,16 @@ import { raiseSuggestion } from "./suggest";
 import type { IngestOutcome } from "./types";
 
 type Review = Extract<Decision, { kind: "review" }>;
-type ExpenseTarget = { type: "expense"; id: string };
+type ExpenseTarget = { type: "expense"; id: string; document?: true };
 
 const firstExpense = (targets: Target[]): ExpenseTarget | null => {
   const found = targets.find((t) => t.type === "expense");
-  return found?.type === "expense" ? { type: "expense", id: found.id } : null;
+  if (found?.type !== "expense") return null;
+  return {
+    type: "expense",
+    id: found.id,
+    ...("document" in found && { document: true as const }),
+  };
 };
 
 /**
@@ -88,7 +93,7 @@ export interface WriteRequest {
   key: string;
   identity?: DocumentIdentity;
   /** The older expense a new draft may be: its card is raised in the booking's transaction. */
-  suggestion?: { expenseId: string };
+  suggestion?: { expenseId: string; document?: true };
 }
 
 /**
@@ -122,6 +127,7 @@ export async function writeRow(
                 { rowId: row.id, amount: row.amount ?? "0" },
                 expense.id,
                 suggestion.expenseId,
+                suggestion.document,
               );
             },
           }
@@ -129,6 +135,7 @@ export async function writeRow(
       return insertKeyedDraft(tx, orgId, row, withCard, key, req.method, {
         ...hooks,
         suggestionOf: suggestion?.expenseId,
+        suggestionOfBill: suggestion?.document === true,
         onReuse: () => {
           reused = true;
         },

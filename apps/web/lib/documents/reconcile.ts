@@ -326,7 +326,7 @@ export async function reconcileDocument(
       identity: identityOfExpense(e, countryCode),
     })),
     ...bills.map((b) => ({
-      target: { type: "expense" as const, id: b.id },
+      target: { type: "expense" as const, id: b.id, document: true as const },
       identity: identityOfBill(b, countryCode),
     })),
     ...waiting,

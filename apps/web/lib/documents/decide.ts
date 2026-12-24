@@ -252,11 +252,14 @@ function numberMissing(ctx: Ctx, pool: Candidate[]): Decision | null {
  * missing. In one currency the amounts must agree; across currencies the
  * suggestion stays.
  */
-function suggestionFor(ctx: Ctx, pool: Candidate[]): string | null {
+function suggestionFor(
+  ctx: Ctx,
+  pool: Candidate[],
+): { expenseId: string; document?: true } | null {
   const { id } = ctx;
   if (id.issueDate === null) return null;
   const name = normalizeSupplierName(id.partyName);
-  let winner: string | null = null;
+  let winner: { expenseId: string; document?: true } | null = null;
   let best = Number.POSITIVE_INFINITY;
   for (const c of pool) {
     if (c.target.type !== "expense" || c.identity.issueDate === null) continue;
@@ -271,7 +274,10 @@ function suggestionFor(ctx: Ctx, pool: Candidate[]): string | null {
     const apart = daysApart(c.identity.issueDate, id.issueDate);
     if (apart < best) {
       best = apart;
-      winner = c.target.id;
+      winner = {
+        expenseId: c.target.id,
+        ...("document" in c.target && { document: true as const }),
+      };
     }
   }
   return winner;
@@ -288,10 +294,8 @@ function decideInner(id: DocumentIdentity, input: DecideInput): Decision {
     byNumber(ctx, pool) ??
     byNearMiss(ctx, pool);
   if (found) return found;
-  const expenseId = suggestionFor(ctx, pool);
-  return expenseId
-    ? { kind: "new", suggestion: { expenseId } }
-    : { kind: "new" };
+  const suggestion = suggestionFor(ctx, pool);
+  return suggestion ? { kind: "new", suggestion } : { kind: "new" };
 }
 
 /**

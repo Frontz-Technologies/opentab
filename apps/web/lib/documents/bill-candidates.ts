@@ -3,12 +3,13 @@ import { documents, inboundDocuments, type Document } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { PURCHASE_KINDS, type Kind } from "@/lib/books";
 import { DUPLICATE_DAYS, WINDOW_DAYS } from "./decide";
+import { billGross } from "./bill-total";
 import { money } from "./identity";
-import { normalizeDocumentNumber, normalizeTaxId } from "./normalize-number";
+import { normalizeDocumentNumber } from "./normalize-number";
 import type { DocumentIdentity } from "./reconcile-types";
 import { DOCUMENT_READ_KINDS, listedKinds } from "./read-kinds";
 import { windowOf } from "./sql-window";
-import { taxIdSql } from "./tax-id-sql";
+import { documentTaxIdKey, documentTaxIdKeySql } from "./tax-id-key";
 
 /** The purchase kinds a matching run reads from `document`: none while the gate is closed. */
 export const billKinds = (kinds: readonly Kind[] = DOCUMENT_READ_KINDS) =>
@@ -21,10 +22,12 @@ export function identityOfBill(
     | "kind"
     | "counterpartyName"
     | "counterpartyTaxId"
+    | "counterpartyCountry"
     | "number"
     | "issueDate"
     | "currencyCode"
     | "payableTotal"
+    | "withholdingTotal"
     | "vatTotal"
   >,
   orgCountryCode: string | null | undefined,
@@ -33,23 +36,21 @@ export function identityOfBill(
   return {
     direction: "purchase",
     docType: d.kind === "supplier_credit" ? "credit_note" : "invoice",
-    partyTaxId: normalizeTaxId(d.counterpartyTaxId ?? "", orgCountryCode),
+    partyTaxId: documentTaxIdKey(
+      d.counterpartyTaxId ?? "",
+      d.counterpartyCountry,
+      orgCountryCode,
+    ),
     partyName: d.counterpartyName ?? "",
     number,
     numberText: d.number ?? "",
     bareNumber: number,
     issueDate: d.issueDate,
     currency: d.currencyCode.toUpperCase(),
-    amount: money(d.payableTotal),
+    amount: money(billGross(d)),
     bookedVat: money(d.vatTotal),
   };
 }
-
-/** The total a bill books with its sign: a supplier credit is negative, as an expense was. */
-export const signedTotal = (d: Pick<Document, "kind" | "payableTotal">) =>
-  d.kind === "supplier_credit" && Number(d.payableTotal) !== 0
-    ? `-${d.payableTotal}`
-    : d.payableTotal;
 
 /** Booked, undeleted bills the arriving document may be: the same windows as the expense search. */
 export async function loadBills(
@@ -65,7 +66,11 @@ export async function loadBills(
   const range = windowOf(id.issueDate, WINDOW_DAYS);
   const week = windowOf(id.issueDate, DUPLICATE_DAYS);
   if (!range && id.partyTaxId === "") return [];
-  const taxId = taxIdSql(documents.counterpartyTaxId, countryCode);
+  const taxId = documentTaxIdKeySql(
+    documents.counterpartyTaxId,
+    documents.counterpartyCountry,
+    countryCode,
+  );
   const between = (w: NonNullable<typeof range>) =>
     sql`${documents.issueDate} between ${w.from} and ${w.to}`;
   const sameSupplier =

@@ -18,7 +18,8 @@ import {
 import type { Db } from "@opentab/db";
 import type { Kind } from "@/lib/books";
 import { insertDraftExpense, lockExpense } from "@/lib/expenses";
-import { isBill, signedTotal } from "./bill-candidates";
+import { isBill } from "./bill-candidates";
+import { signedBillTotal } from "./bill-total";
 import { bookedVatAgrees } from "./booked-vat";
 import { closeFlag } from "./close-flag";
 import { draftOptionsFor, isDraftFor, type DraftPlan } from "./draft-expense";
@@ -185,7 +186,7 @@ async function claimAndFillBill(
   const differs =
     amount !== null
       ? !isDraftFor(
-          { total: signedTotal(bill), currencyCode: bill.currencyCode },
+          { total: signedBillTotal(bill), currencyCode: bill.currencyCode },
           { amount, currency: row.currency },
         )
       : !!row.currency && bill.currencyCode !== row.currency.toUpperCase();
@@ -256,6 +257,8 @@ export async function insertKeyedDraft(
     onReuse?: () => void;
     /** The older expense a card about the new draft will name: locked before the claim. */
     suggestionOf?: string;
+    /** The older record is a bill in `document`, not an expense. */
+    suggestionOfBill?: boolean;
   } = {},
 ): Promise<string | WriteFailure> {
   if (
@@ -264,11 +267,16 @@ export async function insertKeyedDraft(
   ) {
     throw new Error("A transmitted sale cannot become an expense");
   }
-  const { afterLink, onReuse, suggestionOf, ...claim } = options;
+  const { afterLink, onReuse, suggestionOf, suggestionOfBill, ...claim } =
+    options;
   // Every expense this write will touch is locked before the record is claimed.
   // The draft itself is new, or already held by the key: that one first.
-  const toLock = (await expenseHeldBy(tx, orgId, key)) ?? suggestionOf;
-  if (toLock) await lockExpense(tx, orgId, toLock);
+  const held = await expenseHeldBy(tx, orgId, key);
+  if (held) await lockExpense(tx, orgId, held);
+  else if (suggestionOf) {
+    if (suggestionOfBill) await lockBill(tx, orgId, suggestionOf);
+    else await lockExpense(tx, orgId, suggestionOf);
+  }
   if (!(await claimRow(tx, orgId, row.id, claim))) return { failed: "lost" };
   const { expense, created } = await insertDraftExpense(
     tx,
