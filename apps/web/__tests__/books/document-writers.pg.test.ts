@@ -10,7 +10,7 @@ import { lockOrgWork } from "@/lib/tenancy/lock";
 import { createDb, type Db } from "@opentab/db";
 import {
   allocateNumber,
-  createDocumentLink,
+  createDocumentLinks,
   applyTransition,
   saveDocumentContent,
 } from "@/lib/books";
@@ -42,8 +42,8 @@ describe.skipIf(!enabled)("lib/books writers race (PostgreSQL)", () => {
       `insert into contact (id, org_id, display_name) values ('${contact}', '${org}', 'C')`,
     );
     await owner.$client.unsafe(
-      `insert into document (id, org_id, kind, direction, origin, issuer, status, type_code, contact_id, issue_date, currency_code, exchange_rate)
-       values ('${id}', '${org}', 'invoice', 'sale', 'manual', 'opentab', 'draft', '380', '${contact}', '2026-02-10', 'EUR', 1)`,
+      `insert into document (id, org_id, kind, direction, origin, issuer, status, type_code, contact_id, issue_date, currency_code, exchange_rate, amounts_mode)
+       values ('${id}', '${org}', 'invoice', 'sale', 'manual', 'opentab', 'draft', '380', '${contact}', '2026-02-10', 'EUR', 1, 'computed')`,
     );
     await owner.$client.unsafe(
       `insert into document_line (org_id, document_id, position, name, quantity, unit_price, net_amount)
@@ -173,8 +173,8 @@ describe.skipIf(!enabled)("lib/books writers race (PostgreSQL)", () => {
       `insert into contact (id, org_id, display_name) values ('${contact}', '${org}', 'C')`,
     );
     await owner.$client.unsafe(
-      `insert into document (id, org_id, kind, direction, origin, issuer, status, type_code, number, contact_id, reason, issue_date, currency_code, exchange_rate, line_net_total, tax_exclusive_total, tax_inclusive_total, payable_total)
-       values ('${id}', '${org}', '${kind}', 'sale', 'manual', 'opentab', 'issued', '${kind === "invoice" ? "380" : "381"}', 'R-${id.slice(0, 8)}', '${contact}', ${kind === "invoice" ? "null" : "'return'"}, '2026-02-10', 'EUR', 1, ${total}, ${total}, ${total}, ${total})`,
+      `insert into document (amounts_mode, id, org_id, kind, direction, origin, issuer, status, type_code, number, contact_id, reason, issue_date, currency_code, exchange_rate, line_net_total, tax_exclusive_total, tax_inclusive_total, payable_total)
+       values ('computed', '${id}', '${org}', '${kind}', 'sale', 'manual', 'opentab', 'issued', '${kind === "invoice" ? "380" : "381"}', 'R-${id.slice(0, 8)}', '${contact}', ${kind === "invoice" ? "null" : "'return'"}, '2026-02-10', 'EUR', 1, ${total}, ${total}, ${total}, ${total})`,
     );
     return id;
   }
@@ -184,19 +184,22 @@ describe.skipIf(!enabled)("lib/books writers race (PostgreSQL)", () => {
     const i2 = await sale("invoice", "100");
     const c1 = await sale("credit_note", "200");
     const c2 = await sale("credit_note", "200");
-    const link = (from: string, to: string, amount: string) =>
+    // Several links in ONE transaction each, listed in opposite order.
+    const linkAll = (from: string, targets: string[]) =>
       asApp((tx) =>
-        createDocumentLink(tx, {
+        createDocumentLinks(tx, {
           orgId: org,
           fromDocumentId: from,
-          toDocumentId: to,
-          type: "credits",
-          amount,
+          links: targets.map((toDocumentId) => ({
+            toDocumentId,
+            type: "credits" as const,
+            amount: "100.00",
+          })),
         }),
       );
     const results = await Promise.allSettled([
-      link(c1, i1, "100.00").then(() => link(c1, i2, "100.00")),
-      link(c2, i2, "100.00").then(() => link(c2, i1, "100.00")),
+      linkAll(c1, [i1, i2]),
+      linkAll(c2, [i2, i1]),
     ]);
     expect(
       results.some(
@@ -206,7 +209,8 @@ describe.skipIf(!enabled)("lib/books writers race (PostgreSQL)", () => {
     const rows = await owner.$client.unsafe(
       `select to_document_id, sum(amount)::text as s from document_link where to_document_id in ('${i1}', '${i2}') group by 1`,
     );
-    for (const r of rows) expect(Number(r.s)).toBeLessThanOrEqual(100);
+    expect(rows.map((r) => r.s).sort()).toEqual(["100.00", "100.00"]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
   });
 
   it("closing a period waits for a write in flight and refuses the next one", async () => {

@@ -1,9 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
+import { PgSelectBase } from "drizzle-orm/pg-core";
+import { vi } from "vitest";
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
 import { documentLinks } from "@opentab/db/schema";
 import {
   createDocumentLink,
+  createDocumentLinks,
   DocumentNotFoundError,
   InvalidLinkError,
   PeriodClosedError,
@@ -157,6 +160,127 @@ describe("createDocumentLink", () => {
         "converted_from",
       ),
     ).rejects.toBeInstanceOf(DocumentNotFoundError);
+  });
+});
+
+describe("R-8: the target of a credit is issued or booked", () => {
+  it.each([
+    [
+      "draft invoice",
+      "invoice",
+      { status: "draft", number: null },
+      "target_state",
+    ],
+    ["void invoice", "invoice", { status: "void" }, "void_document"],
+    [
+      "draft debit note",
+      "debit_note",
+      { status: "draft", number: null },
+      "target_state",
+    ],
+  ] as const)(
+    "refuses a credit link to a %s, with or without an amount",
+    async (_n, kind, over, code) => {
+      const credit = await createDocument(db, orgA, "credit_note");
+      const target = await createDocument(db, orgA, kind, over);
+      await expect(
+        link(orgA, credit, target, "credits", "40.00"),
+      ).rejects.toMatchObject({ constructor: InvalidLinkError, code });
+      await expect(link(orgA, credit, target, "credits")).rejects.toMatchObject(
+        { constructor: InvalidLinkError, code },
+      );
+      expect(await rowsFor(credit)).toHaveLength(0);
+    },
+  );
+
+  it("links a bill target when booked, and refuses it when void", async () => {
+    const credit = await createDocument(db, orgA, "supplier_credit");
+    const bill = await createDocument(db, orgA, "bill");
+    await link(orgA, credit, bill, "credits", "40.00");
+    const voided = await createDocument(db, orgA, "bill", { status: "void" });
+    await expect(
+      link(orgA, credit, voided, "credits", "10.00"),
+    ).rejects.toMatchObject({ code: "void_document" });
+  });
+});
+
+describe("R-9: all links of a credit in one call, one lock statement", () => {
+  const manyLinks = (from: string, to: [string, string][]) =>
+    asApp(db, orgA, (tx) =>
+      createDocumentLinks(tx, {
+        orgId: orgA,
+        fromDocumentId: from,
+        links: to.map(([toDocumentId, amount]) => ({
+          toDocumentId,
+          type: "credits" as const,
+          amount,
+        })),
+      }),
+    );
+
+  it("stores every link, each checked against the ones before it", async () => {
+    const credit = await createDocument(db, orgA, "credit_note");
+    const a = await createDocument(db, orgA, "invoice");
+    const b = await createDocument(db, orgA, "invoice");
+    await manyLinks(credit, [
+      [a, "70.00"],
+      [b, "30.00"],
+    ]);
+    expect((await rowsFor(credit)).map((r) => r.amount).sort()).toEqual([
+      "30.00",
+      "70.00",
+    ]);
+    const other = await createDocument(db, orgA, "credit_note");
+    await expect(
+      manyLinks(other, [
+        [a, "20.00"],
+        [b, "90.00"],
+      ]),
+    ).rejects.toMatchObject({ code: "over_credit" });
+  });
+
+  it("locks the credit and all its targets in one FOR UPDATE statement", async () => {
+    const credit = await createDocument(db, orgA, "credit_note");
+    const a = await createDocument(db, orgA, "invoice");
+    const b = await createDocument(db, orgA, "invoice");
+    const c = await createDocument(db, orgA, "invoice");
+    await manyLinks(credit, [[a, "10.00"]]);
+    const spy = vi.spyOn(PgSelectBase.prototype, "for");
+    try {
+      await manyLinks(credit, [
+        [b, "10.00"],
+        [c, "10.00"],
+      ]);
+      const locks = spy.mock.calls.filter(([mode]) => mode === "update");
+      expect(locks).toHaveLength(1);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+});
+
+describe("R-9: debits take the same single lock", () => {
+  it("locks a debit note and its invoices in one FOR UPDATE statement", async () => {
+    const debit = await createDocument(db, orgA, "debit_note");
+    const a = await createDocument(db, orgA, "invoice");
+    const b = await createDocument(db, orgA, "invoice");
+    const spy = vi.spyOn(PgSelectBase.prototype, "for");
+    try {
+      await asApp(db, orgA, (tx) =>
+        createDocumentLinks(tx, {
+          orgId: orgA,
+          fromDocumentId: debit,
+          links: [
+            { toDocumentId: b, type: "debits" },
+            { toDocumentId: a, type: "debits" },
+          ],
+        }),
+      );
+      expect(spy.mock.calls.filter(([m]) => m === "update")).toHaveLength(1);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(await rowsFor(debit)).toHaveLength(2);
   });
 });
 

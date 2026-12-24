@@ -70,7 +70,8 @@ export {
   restoreDocument,
   softDeleteDocument,
 } from "./actions";
-export { createDocumentLink } from "./links";
+export { createDocumentLink, createDocumentLinks } from "./links";
+export type { LinkInput } from "./links";
 export {
   DocumentConflictError,
   InvalidContentError,

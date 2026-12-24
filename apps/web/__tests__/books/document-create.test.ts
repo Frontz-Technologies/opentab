@@ -6,6 +6,7 @@ import {
   createDocument,
   DocumentConflictError,
   PeriodClosedError,
+  saveDocumentContent,
   type NewDocument,
 } from "@/lib/books";
 import {
@@ -112,6 +113,40 @@ describe("createDocument", () => {
       seriesId: null,
       issuer: "external",
     });
+  });
+
+  it("R-2: amounts_mode follows the content mode, never the origin", async () => {
+    const recordedLine = {
+      name: "Stated",
+      quantity: "1",
+      unitPrice: "100.00",
+      netAmount: "100.00",
+      taxes: [{ ...vat24, baseAmount: "100.00", amount: "23.99" }],
+    };
+    const manualBill = await make(
+      base({
+        kind: "bill",
+        contactId: null,
+        number: "S-REC",
+        content: { mode: "recorded", lines: [recordedLine] },
+      }),
+    );
+    expect((await rowOf(manualBill.id)).amountsMode).toBe("recorded");
+    expect((await rowOf(manualBill.id)).vatTotal).toBe("23.99");
+    const imported = await make(
+      base({ origin: "import", status: "issued", number: "OLD-AM" }),
+    );
+    expect((await rowOf(imported.id)).amountsMode).toBe("computed");
+    const draft = await make(base());
+    expect((await rowOf(draft.id)).amountsMode).toBe("computed");
+    await asApp(db, orgA, (tx) =>
+      saveDocumentContent(tx, {
+        orgId: orgA,
+        documentId: manualBill.id,
+        content: { mode: "computed", lines: computed.lines },
+      }),
+    );
+    expect((await rowOf(manualBill.id)).amountsMode).toBe("computed");
   });
 
   it("stores an issued import with its number", async () => {
