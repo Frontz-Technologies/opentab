@@ -24,7 +24,7 @@ const outside = files
 const WRITES_LINES =
   /\.(insert|update|delete)\(\s*(documentLines|documentLineTaxes)\b/;
 const SETS_TOTALS =
-  /\.update\(\s*documents\s*\)[\s\S]{0,400}?\b(lineNetTotal|taxExclusiveTotal|vatTotal|taxInclusiveTotal|withholdingTotal|otherTaxTotal|payableTotal)\b/;
+  /\.update\(\s*documents\s*\)[\s\S]{0,400}?\b(paidTotal|lineNetTotal|taxExclusiveTotal|vatTotal|taxInclusiveTotal|withholdingTotal|otherTaxTotal|payableTotal)\b/;
 
 describe("only lib/books writes lines, line taxes and totals", () => {
   it("scans the app", () => {

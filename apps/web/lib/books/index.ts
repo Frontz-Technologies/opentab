@@ -68,3 +68,21 @@ export {
 } from "./actions";
 export { createDocumentLink } from "./links";
 export { InvalidLinkError } from "./errors";
+
+// payments and balance (A3b)
+export { recordPayment, voidPayment } from "./payments";
+export { PaymentRefusedError } from "./errors";
+export type { PaymentRefusal } from "./errors";
+export {
+  creditedSql,
+  loadCredited,
+  openBalance,
+  openBalanceSql,
+  paymentState,
+} from "./balance";
+export {
+  BALANCE_CREDIT_KINDS,
+  COUNTED_STATUSES,
+  PURCHASE_KINDS,
+  REVENUE_KINDS,
+} from "./basis";
