@@ -717,6 +717,86 @@ describe("an empty diff", () => {
   });
 });
 
+describe("every decision checks the state it needs", () => {
+  const expire = (id: string) => () =>
+    db
+      .update(proposals)
+      .set({ expiresAt: new Date(Date.now() - 1000) })
+      .where(eq(proposals.id, id));
+
+  it("an expired proposal cannot be rejected and stays as it was", async () => {
+    const r = await open();
+    await expire(r.id)();
+    expect(
+      await reject(db)("reject_proposal", { id: r.id }, web()),
+    ).toMatchObject({ ok: false, error: { code: "conflict" } });
+    expect(await rowOf(r.id)).toMatchObject({ status: "pending", note: null });
+  });
+
+  it("an edit that lost to the expiry is closed as expired", async () => {
+    const r = await open();
+    tap.after = expire(r.id);
+    expect(
+      await p.editProposal(web(), {
+        id: r.id,
+        revision: 1,
+        input: { id: CONTACT, email: "e@example.test" },
+      }),
+    ).toEqual({ status: "closed", state: "expired" });
+    expect(await rowOf(r.id)).toMatchObject({ revision: 1, editedInput: null });
+  });
+
+  it.each(["done", "rejected"])(
+    "a new message does not withdraw a proposal that is %s",
+    async (state) => {
+      const r = await open();
+      if (state === "done")
+        await p.runProposal(web(), { id: r.id, revision: 1 });
+      else await reject(db)("reject_proposal", { id: r.id }, web());
+      expect(await withdrawOpen(agent(), THREAD)).toBe(0);
+      expect((await rowOf(r.id)).status).toBe(state);
+    },
+  );
+
+  it("an edit by a role that may no longer see the write is refused", async () => {
+    const own = { ...updateContact, permission: "self.manage" } as Capability;
+    const q = createProposals(registryOf(own));
+    const r = await q.propose(agent(), "update_contact", {
+      id: CONTACT,
+      email: "a@example.test",
+    });
+    if (r.status !== "pending") throw new Error("not pending");
+    const acc = web();
+    acc.principal = { ...acc.principal, role: "accountant" };
+    expect(
+      await q.editProposal(acc, {
+        id: r.id,
+        revision: 1,
+        input: { id: CONTACT, email: "e@example.test" },
+      }),
+    ).toMatchObject({ status: "failed", error: { code: "forbidden" } });
+    expect(await rowOf(r.id)).toMatchObject({ revision: 1, editedInput: null });
+  });
+
+  it("an edit may not point at another record, also one that exists", async () => {
+    const other = "99999999-9999-4999-8999-999999999990";
+    await db
+      .insert(contacts)
+      .values({ id: other, orgId: ORG, displayName: "Other Ltd" });
+    const r = await open();
+    const out = await p.editProposal(web(), {
+      id: r.id,
+      revision: 1,
+      input: { id: other, email: "e@example.test" },
+    });
+    expect(out).toMatchObject({
+      status: "failed",
+      error: { code: "invalid_input" },
+    });
+    expect(await rowOf(r.id)).toMatchObject({ revision: 1, editedInput: null });
+  });
+});
+
 describe("a web call with an agent actor never decides", () => {
   it.each([
     ["an agent", { kind: "agent", threadId: THREAD }],

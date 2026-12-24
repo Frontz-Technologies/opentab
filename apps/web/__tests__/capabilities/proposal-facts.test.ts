@@ -280,4 +280,27 @@ describe("facts show every input field", () => {
       },
     });
   });
+
+  it.each(proposable.map((c) => [c.name, c] as const))(
+    "%s: facts takes the row lock, so the diff is of the row that is written",
+    async (_name, cap) => {
+      const modes: string[] = [];
+      const done = Promise.resolve([]);
+      const fake = {
+        select: () => ({
+          from: () => ({
+            where: () => ({
+              for: (mode: string) => {
+                modes.push(mode);
+                return done;
+              },
+            }),
+          }),
+        }),
+      };
+      const ctx = { ...agent(), db: fake } as never;
+      await cap.facts!(ctx, { id: CONTACT } as never, { id: CONTACT } as never);
+      expect(modes).toEqual(["update"]);
+    },
+  );
 });
