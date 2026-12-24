@@ -1,4 +1,6 @@
 import type { LineItem } from "@/components/invoicing/line-items-builder";
+import { isForbidden } from "@/components/forms/is-forbidden";
+import { INVOICE_SAVE_FAILED_CODE, RATE_UNAVAILABLE_CODE } from "@/lib/config";
 import { contactSnapshot } from "./contact-snapshot";
 
 type Snapshot = Parameters<typeof contactSnapshot>[0];
@@ -36,7 +38,14 @@ export function invoiceFormData(fields: InvoiceFormFields) {
   return formData;
 }
 
-/** The `_` codes of a refused save. */
-export function errorCodes(result: { error?: unknown }): string[] {
-  return (result.error as { _?: string[] } | undefined)?._ ?? [];
+/** What a `createInvoice` call came to; null is a call that was rejected. */
+export function saveOutcome(
+  result: { success: boolean; error?: unknown } | null,
+): "saved" | "forbidden" | "rate" | "failed" | "other" {
+  if (!result) return "failed";
+  if (result.success) return "saved";
+  if (isForbidden(result)) return "forbidden";
+  const codes = (result.error as { _?: string[] } | undefined)?._ ?? [];
+  if (codes.includes(RATE_UNAVAILABLE_CODE)) return "rate";
+  return codes.includes(INVOICE_SAVE_FAILED_CODE) ? "failed" : "other";
 }

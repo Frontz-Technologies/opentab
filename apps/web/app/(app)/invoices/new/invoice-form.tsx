@@ -9,7 +9,6 @@ import { Plus } from "lucide-react";
 import type { Contact, Product } from "@opentab/db/schema";
 import { Button } from "@/components/ui/button";
 import { callAction } from "@/components/forms/call-action";
-import { isForbidden } from "@/components/forms/is-forbidden";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { CurrencyCombobox } from "@/components/ui/currency-combobox";
@@ -36,9 +35,8 @@ import {
 import { EmptyEntityHint } from "@/components/forms/empty-entity-hint";
 import { DateField } from "@/components/forms/date-field";
 import { RequiredFieldsHint } from "@/components/forms/required-fields-hint";
-import { errorCodes, invoiceFormData } from "./invoice-form-data";
+import { invoiceFormData, saveOutcome } from "./invoice-form-data";
 import { addDaysIso } from "@/lib/iso-date";
-import { INVOICE_SAVE_FAILED_CODE, RATE_UNAVAILABLE_CODE } from "@/lib/config";
 import { lineFormErrors } from "@/lib/entities/document-amounts";
 import { createInvoice } from "../actions";
 import { createContact } from "../../contacts/actions";
@@ -186,15 +184,13 @@ export function InvoiceForm({
     startTransition(async () => {
       try {
         const result = await callAction(() => createInvoice(formData));
-        const codes = result && !result.success ? errorCodes(result) : [];
-        if (result?.success) router.push("/invoices");
-        else if (result && isForbidden(result)) {
-          toast.error(tCommon("noPermission"));
-        } else if (codes.includes(RATE_UNAVAILABLE_CODE)) {
+        const kind = saveOutcome(result);
+        if (kind === "saved") router.push("/invoices");
+        else if (kind === "forbidden") toast.error(tCommon("noPermission"));
+        else if (kind === "rate") {
           toast.error(tCommon("rateUnavailable", { currency: currencyCode }));
-        } else if (!result || codes.includes(INVOICE_SAVE_FAILED_CODE)) {
-          setError(tCommon("invoiceSaveFailed"));
-        } else setError(JSON.stringify(result.error));
+        } else if (kind === "failed") setError(tCommon("invoiceSaveFailed"));
+        else setError(JSON.stringify(result?.success ? "" : result?.error));
       } catch (err) {
         if (err instanceof Error && /no rate available/i.test(err.message)) {
           toast.error(tCommon("rateUnavailable", { currency: currencyCode }));
