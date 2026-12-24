@@ -246,7 +246,7 @@ Zod schemas that will be handed to the AI SDK's `generateObject({ schema })` cal
 
 ## Demo / Sample Data
 
-Opt-in "try it with real numbers" experience gated by `DEMO_SAMPLE_DATA_ENABLED=true` (+ `NEXT_PUBLIC_DEMO_SAMPLE_DATA_ENABLED=true` for the client bundle). When enabled:
+Opt-in "try it with real numbers" experience gated by `DEMO_SAMPLE_DATA_ENABLED=true`, read on the server for each request, so the published image needs no rebuild. When enabled:
 
 - The login page renders a **Try the demo** card that calls a server action which idempotently provisions a canonical demo user (`demo@opentab.dev`) via Better Auth's `signUpEmail`, stamps the resulting org as `isDemo=true`, and runs the seed factory if the org has no business data yet.
 - A persistent amber banner labels every `(app)` route as sample data when `session.org.isDemo === true`.
@@ -514,6 +514,10 @@ The AI assistant (`app/api/ai/chat/route.ts`) uses the Vercel AI SDK's `streamTe
 - **Mock model for e2e** (`lib/ai/mock-model.ts`) — `createAiProvider` returns a scripted `MockLanguageModelV4` only when `OPENTAB_E2E_MOCK_MODEL=1`. Only `playwright.config.ts` and `.github/workflows/e2e.yml` set it. The marker in the last user message picks the script (`[e2e:slow]`, `[e2e:error]`, `[e2e:expense]`, `[e2e:tool:<name>]` to run a catalogue tool, `[e2e:tool-fail]`)
 
 Tools are role-scoped: accountants see different capabilities than owners. Tool calls render inline with the conversation as `tool-<name>` parts (`isToolUIPart`).
+
+### Capability layer
+
+Every server action outside the document kinds, and every assistant and MCP tool, is a capability registered in `lib/capabilities/registry.ts`. `execute(name, input, ctx)` checks the surface and the permission (`lib/permissions`), parses the input, runs a query in a read-only tenant transaction or a command in a normal one (or as a dry run that rolls back), writes the audit row, and returns one `CapabilityResult`. A command on agent or MCP carries an idempotency key and a retry gets the first answer. Server actions are thin `runAction` wrappers; after-commit work (mail, queue) runs in hooks, and a job that must not be lost is saved with the command (`enqueueInTx`). Document kinds (invoices, credit notes, quotes, expenses, documents, import) and tax credentials are listed in `__tests__/capability-coverage.test.ts` until they move. Rules: `lib/capabilities/AGENTS.md`; how to add one: `.claude/skills/adding-capability/SKILL.md`.
 
 ### Assistant Tools (Capability Queries)
 
