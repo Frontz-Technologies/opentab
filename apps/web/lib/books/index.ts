@@ -2,6 +2,14 @@
  * Booked-record rules: money, totals and rounding, document kinds, the
  * action map and unit codes.
  *
+ * Errors and transactions: every write runs in the caller's transaction and a
+ * refusal throws a typed error (PeriodClosedError, InvalidContentError,
+ * InvalidLinkError, InvalidTransitionError, DocumentConflictError, ...). A caller
+ * that catches an error and goes on (a sync that skips one row) wraps each write
+ * in `tx.transaction()`, so that the rows written before the error are rolled
+ * back with it and the outer transaction stays usable. A dry run is a write
+ * whose transaction is rolled back; it changes nothing, numbers included.
+ *
  * @example
  *   import { computeDocument } from "@/lib/books";
  *
@@ -71,7 +79,7 @@ export {
   softDeleteDocument,
 } from "./actions";
 export { createDocumentLink, createDocumentLinks } from "./links";
-export type { LinkInput } from "./links";
+export type { LinkInput, StoredLink } from "./links";
 
 // payments and balance (A3b)
 export { recordPayment, voidPayment } from "./payments";

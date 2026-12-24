@@ -16,7 +16,7 @@ import {
 } from "./errors";
 import { CREDIT_KINDS, type Kind } from "./kinds";
 import { Money, minorUnits } from "./money";
-import { assertPeriodOpen } from "./period";
+import { assertPeriodOpen, isRecordStatus } from "./period";
 import { lockDocuments, lockWithLinks, requireAction } from "./state";
 import {
   computeDocument,
@@ -241,7 +241,7 @@ async function assertTotalCovers(
     return;
   }
   const credited = await creditedAmount(db, orgId, doc.id);
-  const minimum = Money.max(doc.paidTotal, credited).toFixed(2);
+  const minimum = new Money(doc.paidTotal).plus(credited).toFixed(2);
   if (new Money(payable).lt(minimum)) {
     throw new InvalidContentError(
       "total_below_committed",
@@ -268,7 +268,9 @@ export async function saveDocumentContent(
   const { orgId, documentId, content } = input;
   const { doc } = await lockWithLinks(db, orgId, documentId);
   await requireAction(db, doc, "update");
-  await assertPeriodOpen(db, orgId, [doc.issueDate, input.issueDate]);
+  if (isRecordStatus(doc.status)) {
+    await assertPeriodOpen(db, orgId, [doc.issueDate, input.issueDate]);
+  }
   return translateDbError(async () => {
     return writeContent(
       db,

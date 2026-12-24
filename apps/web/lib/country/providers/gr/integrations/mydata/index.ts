@@ -49,6 +49,8 @@ import {
   onMydataCredentialsRemoved,
   onMydataCredentialsSaved,
 } from "./inbound/credential-hooks";
+import { runMydataIntegrationSync } from "./inbound/job";
+import { MYDATA_SYNC_EVERY_MS } from "./inbound/sync-interval";
 
 export { onMydataCredentialsRemoved, onMydataCredentialsSaved };
 export { setStartDate } from "./inbound/sync";
@@ -645,6 +647,7 @@ export const MydataIntegration: Integration = {
     component: "./settings-form",
   },
 
+  sync: { everyMs: MYDATA_SYNC_EVERY_MS, run: runMydataIntegrationSync },
   onCredentialsSaved: onMydataCredentialsSaved,
   onCredentialsRemoved: onMydataCredentialsRemoved,
 };

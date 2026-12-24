@@ -1,3 +1,4 @@
+import { and, eq } from "drizzle-orm";
 import { documentLinks, type Document } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { committedAmount, creditedAmount, room } from "./credits";
@@ -6,6 +7,9 @@ import { canLink, type Kind, type LinkType } from "./kinds";
 import { Money, minorUnits } from "./money";
 import { assertPeriodOpen } from "./period";
 import { lockWithLinks } from "./state";
+
+/** What was stored: the amount of the link, null when none (a credit issued elsewhere above its cap). */
+export type StoredLink = { toDocumentId: string; amount: string | null };
 
 export type LinkInput = {
   toDocumentId: string;
@@ -29,7 +33,7 @@ export type LinkInput = {
 export async function createDocumentLinks(
   db: Db,
   input: { orgId: string; fromDocumentId: string; links: LinkInput[] },
-): Promise<void> {
+): Promise<StoredLink[]> {
   const { orgId, fromDocumentId } = input;
   const { doc: from, targets } = await lockWithLinks(
     db,
@@ -39,13 +43,19 @@ export async function createDocumentLinks(
   );
   const byId = new Map(targets.map((t) => [t.id, t]));
   await assertPeriodOpen(db, orgId, [from.issueDate]);
+  const stored: StoredLink[] = [];
   for (const link of input.links) {
-    await storeLink(db, orgId, from, byId.get(link.toDocumentId)!, link);
+    const to = byId.get(link.toDocumentId)!;
+    stored.push({
+      toDocumentId: to.id,
+      amount: await storeLink(db, orgId, from, to, link),
+    });
   }
+  return stored;
 }
 
 /** One link; see createDocumentLinks. */
-export const createDocumentLink = (
+export const createDocumentLink = async (
   db: Db,
   input: {
     orgId: string;
@@ -54,8 +64,8 @@ export const createDocumentLink = (
     type: LinkType;
     amount?: string | null;
   },
-) =>
-  createDocumentLinks(db, {
+): Promise<StoredLink> => {
+  const [stored] = await createDocumentLinks(db, {
     orgId: input.orgId,
     fromDocumentId: input.fromDocumentId,
     links: [
@@ -66,6 +76,8 @@ export const createDocumentLink = (
       },
     ],
   });
+  return stored;
+};
 
 async function storeLink(
   db: Db,
@@ -73,7 +85,7 @@ async function storeLink(
   from: Document,
   to: Document,
   link: LinkInput,
-): Promise<void> {
+): Promise<string | null> {
   const { type } = link;
   const fromDocumentId = from.id;
   const toDocumentId = to.id;
@@ -144,7 +156,7 @@ async function storeLink(
     }
   }
 
-  await translateDbError(async () => {
+  return translateDbError(async () => {
     const insert = db
       .insert(documentLinks)
       .values({ orgId, fromDocumentId, toDocumentId, type, amount });
@@ -158,5 +170,18 @@ async function storeLink(
           ],
           set: { amount },
         }));
+    // Linking again with no amount keeps the stored split.
+    const [row] = await db
+      .select({ amount: documentLinks.amount })
+      .from(documentLinks)
+      .where(
+        and(
+          eq(documentLinks.orgId, orgId),
+          eq(documentLinks.fromDocumentId, fromDocumentId),
+          eq(documentLinks.toDocumentId, toDocumentId),
+          eq(documentLinks.type, type),
+        ),
+      );
+    return row.amount;
   });
 }
