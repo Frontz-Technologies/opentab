@@ -15,20 +15,25 @@ describe("isDirectSubmissionEnabled", () => {
     delete process.env[ENV_KEY];
   });
 
-  it("is on when the variable is unset", () => {
-    expect(isDirectSubmissionEnabled()).toBe(true);
+  it("is off when the variable is unset", () => {
+    expect(isDirectSubmissionEnabled()).toBe(false);
   });
 
   it.each([
-    ["", true],
+    ["", false],
+    ["   ", false],
     ["on", true],
+    [" ON ", true],
+    ["true", true],
+    ["TRUE", true],
+    ["1", true],
+    [" 1 ", true],
     ["off", false],
-    [" OFF ", false],
     ["false", false],
-    ["FALSE", false],
     ["0", false],
-    ["no", true],
-    ["banana", true],
+    ["no", false],
+    ["yes", false],
+    ["banana", false],
   ])("EINVOICING_DIRECT_SUBMISSION=%j gives %s", (value, expected) => {
     process.env[ENV_KEY] = value;
     expect(isDirectSubmissionEnabled()).toBe(expected);

@@ -53,6 +53,7 @@ export function buildToolContext(input: {
       orgId: input.orgId,
       userId: input.userId,
       role: input.role,
+      demo: false,
     },
     channel: input.channel,
     countryCode: input.countryCode,

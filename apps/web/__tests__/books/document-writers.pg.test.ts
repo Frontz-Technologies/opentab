@@ -45,6 +45,10 @@ describe.skipIf(!enabled)("lib/books writers race (PostgreSQL)", () => {
       `insert into document (id, org_id, kind, direction, origin, issuer, status, type_code, contact_id, issue_date, currency_code, exchange_rate)
        values ('${id}', '${org}', 'invoice', 'sale', 'manual', 'opentab', 'draft', '380', '${contact}', '2026-02-10', 'EUR', 1)`,
     );
+    await owner.$client.unsafe(
+      `insert into document_line (org_id, document_id, position, name, quantity, unit_price, net_amount)
+       values ('${org}', '${id}', 1, 'Seed', 1, 10, 10.00)`,
+    );
     return id;
   }
 
@@ -156,10 +160,10 @@ describe.skipIf(!enabled)("lib/books writers race (PostgreSQL)", () => {
       `select status, line_net_total::text as net, (select count(*)::int from document_line where document_id = '${id}') as n from document where id = '${id}'`,
     );
     expect(doc.status).toBe("issued");
-    // Either the edit ran first (one line, 20.00) or the issue did and the edit was refused.
+    // Either the edit ran first (one line, 20.00) or the issue did and the edit was refused (the seed line stays).
     if (e.status === "fulfilled")
       expect([doc.n, doc.net]).toEqual([1, "20.00"]);
-    else expect([doc.n, doc.net]).toEqual([0, "0.00"]);
+    else expect([doc.n, doc.net]).toEqual([1, "0.00"]);
   });
 
   async function sale(kind: "invoice" | "credit_note", total: string) {

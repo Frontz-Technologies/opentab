@@ -167,4 +167,34 @@ test.describe("Products", () => {
       page.getByRole("cell", { name: "hour", exact: true }).first(),
     ).toBeVisible();
   });
+
+  test("edit product - stored VAT rate shows, and can be cleared", async () => {
+    const vatSelect = () => page.locator("form").getByRole("combobox").nth(2);
+    const open = async () => {
+      await goReady(page, "/products");
+      await page.getByRole("link", { name: "Web Development Pro" }).click();
+      await page.waitForURL("**/products/**");
+    };
+    const save = async () => {
+      await page
+        .getByRole("button", { name: "Save changes", exact: true })
+        .click();
+      await expect(page.getByText("Product saved successfully")).toBeVisible({
+        timeout: 10000,
+      });
+    };
+
+    await open();
+    await expect(vatSelect()).toHaveText("---");
+    await chooseSelectOption(page, vatSelect(), "No VAT (0%)");
+    await save();
+
+    await open();
+    await expect(vatSelect()).toHaveText("No VAT (0%)");
+    await chooseSelectOption(page, vatSelect(), "Use default rate");
+    await save();
+
+    await open();
+    await expect(vatSelect()).toHaveText("---");
+  });
 });

@@ -15,6 +15,7 @@ import {
   creditNotes,
   CREDIT_NOTE_STATUS,
   CREDIT_NOTE_REASON,
+  INVOICE_STATUS,
 } from "@opentab/db/schema";
 
 const { dbHolder, getProviderMock, submitMock, submitCreditNoteMock } =
@@ -46,6 +47,9 @@ vi.mock("@/lib/activities/record", () => ({
 import { submitInvoiceThroughPlugins } from "../lib/country/submit-invoice";
 import { submitCreditNoteThroughPlugins } from "../lib/country/submit-credit-note";
 
+// Sending to the tax system is off by default; these tests exercise it.
+vi.stubEnv("EINVOICING_DIRECT_SUBMISSION", "on");
+
 describe("external invoices are never submitted to country integrations", () => {
   let teardown: () => Promise<void>;
   let orgId: string;
@@ -63,6 +67,7 @@ describe("external invoices are never submitted to country integrations", () => 
         invoiceNumber: number,
         issueDate: "2026-04-25",
         contactName: "Test Client",
+        status: INVOICE_STATUS.SENT,
         origin,
       })
       .returning();
