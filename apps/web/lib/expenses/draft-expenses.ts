@@ -270,6 +270,11 @@ export async function createDraftExpense(
   options: DraftExpenseOptions = {},
 ) {
   const prepared = await prepareDraftExpense(orgId, input);
+  // The assistant's card showed this contact: a draft saved without it would
+  // differ from what the user approved.
+  if (input.contactId && !prepared.contactId) {
+    throw new Error("Contact not found");
+  }
   return db.transaction(async (tx) => {
     const { expense } = await insertDraftExpense(tx, orgId, prepared, options);
     return { expense };

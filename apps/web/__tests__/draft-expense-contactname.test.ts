@@ -242,4 +242,71 @@ describe("expenses — contactName snapshot semantics", () => {
       .where(eq(expenses.id, expense.id));
     expect(row?.contactName).toBeNull();
   });
+
+  describe("a contact id that does not resolve", () => {
+    const input = (id: string) =>
+      ({
+        contactId: id,
+        categoryId,
+        expenseDate: "2026-04-05",
+        currencyCode: "EUR",
+        usesInclusiveTax: false,
+        items: [
+          {
+            sortOrder: 0,
+            name: "Item",
+            description: "",
+            quantity: "1",
+            unitPrice: "10.00",
+            taxRate: "0.00",
+          },
+        ],
+      }) as CreateDraftExpenseInput;
+
+    async function expenseCount() {
+      const rows = await dbHolder.current.select().from(expenses);
+      return rows.length;
+    }
+
+    it("a deleted contact saves nothing and says that the contact is gone", async () => {
+      const [gone] = await dbHolder.current
+        .insert(contacts)
+        .values({
+          orgId,
+          type: "supplier",
+          classification: "business",
+          displayName: "Deleted Supplier",
+        })
+        .returning();
+      await dbHolder.current.delete(contacts).where(eq(contacts.id, gone.id));
+      const before = await expenseCount();
+
+      await expect(createDraftExpense(orgId, input(gone.id))).rejects.toThrow(
+        "Contact not found",
+      );
+      expect(await expenseCount()).toBe(before);
+    });
+
+    it("a contact of another organisation saves nothing", async () => {
+      const [other] = await dbHolder.current
+        .insert(organisations)
+        .values({ name: "Other", slug: "org-other-contact", countryCode: "GR" })
+        .returning();
+      const [foreign] = await dbHolder.current
+        .insert(contacts)
+        .values({
+          orgId: other.id,
+          type: "supplier",
+          classification: "business",
+          displayName: "Foreign Supplier",
+        })
+        .returning();
+      const before = await expenseCount();
+
+      await expect(
+        createDraftExpense(orgId, input(foreign.id)),
+      ).rejects.toThrow("Contact not found");
+      expect(await expenseCount()).toBe(before);
+    });
+  });
 });
