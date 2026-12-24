@@ -246,7 +246,7 @@ Zod schemas that will be handed to the AI SDK's `generateObject({ schema })` cal
 
 ## Demo / Sample Data
 
-Opt-in "try it with real numbers" experience gated by `DEMO_SAMPLE_DATA_ENABLED=true` (+ `NEXT_PUBLIC_DEMO_SAMPLE_DATA_ENABLED=true` for the client bundle). When enabled:
+Opt-in "try it with real numbers" experience gated by `DEMO_SAMPLE_DATA_ENABLED=true`, read on the server for each request, so the published image needs no rebuild. When enabled:
 
 - The login page renders a **Try the demo** card that calls a server action which idempotently provisions a canonical demo user (`demo@opentab.dev`) via Better Auth's `signUpEmail`, stamps the resulting org as `isDemo=true`, and runs the seed factory if the org has no business data yet.
 - A persistent amber banner labels every `(app)` route as sample data when `session.org.isDemo === true`.
@@ -489,7 +489,7 @@ Report queries can be expensive for organisations with large transaction volumes
 
 ## AI Integration
 
-The AI layer uses OpenRouter (model-agnostic) via the Vercel AI SDK. Each organisation configures their own API key and preferred model through encrypted settings (AES-256-GCM).
+The AI layer uses the Vercel AI SDK. The base URL picks the package: OpenRouter, OpenAI, Anthropic and Google at their own addresses (`lib/ai/presets.ts`), anything else through OpenAI-compatible chat completions. Every call goes through the pinned fetch and the usage meter, and calls to OpenAI and OpenRouter send `store: false` (Anthropic, Google and compatible addresses are sent no such field). Each organisation configures their own API key and preferred model through encrypted settings (AES-256-GCM).
 
 ### Capabilities
 

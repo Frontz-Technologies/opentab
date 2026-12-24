@@ -112,3 +112,34 @@ describe("createPinnedFetch", () => {
     ).rejects.toThrow("Too many redirects");
   });
 });
+
+describe("createPinnedFetch stream limits", () => {
+  const limits = { maxBufferedBytes: 4, maxStreamedBytes: 1000 };
+  const google = "https://generativelanguage.googleapis.com/v1beta/models/g";
+
+  it("gives the larger caps to Google's stream call, which has no flag in the body", async () => {
+    reply(200, "x".repeat(100));
+    const res = await createPinnedFetch("org-1", limits)(
+      `${google}:streamGenerateContent?alt=sse`,
+      {
+        method: "POST",
+        body: '{"contents":[]}',
+      },
+    );
+
+    await expect(res.text()).resolves.toHaveLength(100);
+  });
+
+  it("keeps the smaller caps for Google's call that is not a stream", async () => {
+    reply(200, "x".repeat(100));
+    const res = await createPinnedFetch("org-1", limits)(
+      `${google}:generateContent`,
+      {
+        method: "POST",
+        body: '{"contents":[]}',
+      },
+    );
+
+    await expect(res.text()).rejects.toThrow();
+  });
+});

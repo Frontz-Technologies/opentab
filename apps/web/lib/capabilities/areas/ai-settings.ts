@@ -40,6 +40,7 @@ const BASE_URL_CODES: Record<AiBaseUrlRejection, string> = {
   credentials: "baseUrlErrorCredentials",
   private: "baseUrlErrorPrivate",
   timeout: "baseUrlErrorTimeout",
+  native_path: "baseUrlErrorNativePath",
 };
 
 /**
@@ -234,7 +235,8 @@ const testConnection = defineCapability({
           keySource,
         }),
         prompt: "Hi",
-        maxOutputTokens: 5,
+        // OpenAI's Responses format refuses fewer than 16.
+        maxOutputTokens: 16,
       });
       return { connected: true as const };
     } catch (error) {
