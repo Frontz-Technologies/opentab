@@ -241,7 +241,7 @@ async function assertTotalCovers(
     return;
   }
   const credited = await creditedAmount(db, orgId, doc.id);
-  const minimum = Money.max(doc.paidTotal, credited).toFixed(2);
+  const minimum = new Money(doc.paidTotal).plus(credited).toFixed(2);
   if (new Money(payable).lt(minimum)) {
     throw new InvalidContentError(
       "total_below_committed",

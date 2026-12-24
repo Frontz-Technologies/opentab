@@ -79,7 +79,7 @@ export {
   softDeleteDocument,
 } from "./actions";
 export { createDocumentLink, createDocumentLinks } from "./links";
-export type { LinkInput } from "./links";
+export type { LinkInput, StoredLink } from "./links";
 export {
   DocumentConflictError,
   InvalidContentError,

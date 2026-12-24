@@ -5,6 +5,7 @@ import { documentLinks, documents } from "@opentab/db/schema";
 import {
   applyTransition,
   createDocumentLink,
+  createDocumentLinks,
   creditedAmount,
   DocumentNotFoundError,
   InvalidContentError,
@@ -300,6 +301,113 @@ describe("R-7: a credit's only link follows its total only when it was the whole
     ).rejects.toMatchObject({
       constructor: InvalidContentError,
       code: "total_below_committed",
+    });
+  });
+});
+
+describe("R-10: the total covers paid plus credited", () => {
+  it("refuses 60.00 on a bill with 30.00 paid and 40.00 credited, takes 70.00", async () => {
+    const bill = await createDocument(db, org, "bill", { paidTotal: "30.00" });
+    const credit = await createDocument(db, org, "supplier_credit");
+    await link(credit, bill, "40.00");
+    await expect(save(bill, "60.00")).rejects.toMatchObject({
+      code: "total_below_committed",
+      minimum: "70.00",
+    });
+    await expect(save(bill, "70.00")).resolves.toBeDefined();
+  });
+
+  it("returns the amount stored: the amount, or null above the cap of a credit issued elsewhere", async () => {
+    const bill = await createDocument(db, org, "bill");
+    const credit = await createDocument(db, org, "supplier_credit", {
+      payable: "500.00",
+    });
+    const send = (amount?: string) =>
+      run((tx) =>
+        createDocumentLinks(tx, {
+          orgId: org,
+          fromDocumentId: credit,
+          links: [{ toDocumentId: bill, type: "credits", amount }],
+        }),
+      );
+    expect(await send("60.00")).toEqual([
+      { toDocumentId: bill, amount: "60.00" },
+    ]);
+    expect(await send("100.05")).toEqual([
+      { toDocumentId: bill, amount: "100.05" },
+    ]);
+    expect(await send()).toEqual([{ toDocumentId: bill, amount: "100.05" }]);
+    expect(await send("100.06")).toEqual([
+      { toDocumentId: bill, amount: null },
+    ]);
+  });
+});
+
+describe("R-11: link and cap rules", () => {
+  it("refuses a link amount with more decimals than the currency", async () => {
+    const invoice = await createDocument(db, org, "invoice");
+    const credit = await draftCredit();
+    await expect(link(credit, invoice, "40.001")).rejects.toMatchObject({
+      constructor: InvalidLinkError,
+      code: "amount",
+    });
+    const yenInvoice = await createDocument(db, org, "invoice", {
+      currencyCode: "JPY",
+    });
+    const yenCredit = await createDocument(db, org, "credit_note", {
+      currencyCode: "JPY",
+      status: "draft",
+      number: null,
+    });
+    await expect(link(yenCredit, yenInvoice, "40.50")).rejects.toMatchObject({
+      code: "amount",
+    });
+    await link(yenCredit, yenInvoice, "40.00");
+  });
+
+  it("takes no credit from a void credit note", async () => {
+    const invoice = await createDocument(db, org, "invoice");
+    const credit = await createDocument(db, org, "credit_note", {
+      status: "void",
+    });
+    await expect(link(credit, invoice, "10.00")).rejects.toMatchObject({
+      code: "void_document",
+    });
+  });
+
+  it("names what remains when a credit goes over", async () => {
+    const a = await createDocument(db, org, "invoice");
+    const b = await createDocument(db, org, "invoice");
+    const credit = await draftCredit();
+    await link(credit, a, "70.00");
+    await expect(link(credit, b, "40.00")).rejects.toMatchObject({
+      code: "over_credit",
+      remaining: "30.00",
+    });
+  });
+
+  it("counts a booked supplier credit, also when it is saved again", async () => {
+    const bill = await createDocument(db, org, "bill");
+    const credit = await createDocument(db, org, "supplier_credit");
+    await link(credit, bill, "100.00");
+    expect(await run((tx) => creditedAmount(tx, org, bill))).toBe("100.00");
+    await save(credit, "100.00");
+    expect(await run((tx) => creditedAmount(tx, org, bill))).toBe("100.00");
+  });
+
+  it("checks the credit note's own total at issue", async () => {
+    const a = await createDocument(db, org, "invoice");
+    const b = await createDocument(db, org, "invoice");
+    const credit = await draftCredit();
+    await link(credit, a, "60.00");
+    await link(credit, b, "40.00");
+    await db
+      .update(documentLinks)
+      .set({ amount: "70.00" })
+      .where(eq(documentLinks.toDocumentId, a));
+    await expect(issue(credit)).rejects.toMatchObject({
+      code: "over_credit",
+      remaining: "100.00",
     });
   });
 });
