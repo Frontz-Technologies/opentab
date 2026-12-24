@@ -1,5 +1,5 @@
 {
-  "id": "3a1bdcab-3f90-4027-b86d-521cf3966f51",
+  "id": "51e752d4-2ff1-4203-acf9-0c95db282900",
   "prevId": "c1e74fd4-87cc-421d-a67a-60720183370a",
   "version": "7",
   "dialect": "postgresql",
@@ -1411,6 +1411,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "vat_number": {
+          "name": "vat_number",
+          "type": "varchar(50)",
+          "primaryKey": false,
+          "notNull": false
+        },
         "vat_validated": {
           "name": "vat_validated",
           "type": "boolean",
@@ -1421,6 +1427,18 @@
         "country_code": {
           "name": "country_code",
           "type": "varchar(2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "tax_office": {
+          "name": "tax_office",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ar_gemi": {
+          "name": "ar_gemi",
+          "type": "varchar(20)",
           "primaryKey": false,
           "notNull": false
         },
@@ -1526,6 +1544,27 @@
             },
             {
               "expression": "type",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "contact_org_vat_idx": {
+          "name": "contact_org_vat_idx",
+          "columns": [
+            {
+              "expression": "org_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "vat_number",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -3781,6 +3820,12 @@
           "notNull": true,
           "default": false
         },
+        "amounts_mode": {
+          "name": "amounts_mode",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
         "line_net_total": {
           "name": "line_net_total",
           "type": "numeric(15, 2)",
@@ -4184,6 +4229,10 @@
         "document_origin_integration": {
           "name": "document_origin_integration",
           "value": "(\"document\".\"origin\" = 'integration') = (\"document\".\"integration\" IS NOT NULL)"
+        },
+        "document_amounts_mode_valid": {
+          "name": "document_amounts_mode_valid",
+          "value": "\"document\".\"amounts_mode\" IN ('computed', 'recorded')"
         },
         "document_issuer_valid": {
           "name": "document_issuer_valid",
