@@ -21,6 +21,7 @@ import {
   creditNotes,
   creditNoteItems,
 } from "@opentab/db/schema";
+import type { Db } from "@opentab/db";
 import { recordActivityInTx } from "@/lib/activities/record";
 import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
 import { createLogger } from "@/lib/logging";
@@ -30,6 +31,7 @@ import {
   oversizedDocumentBlocker,
   runImport,
   ImportInterruptedError,
+  type FinalCounts,
 } from "@/lib/import/core/runner";
 import { getTranslations } from "next-intl/server";
 import { validateRows } from "@/lib/import/core/validator";
@@ -314,6 +316,41 @@ const countsOf = (r: ImportRunResult) => ({
   completed: r.completed,
 });
 
+// The run entry of an import: the counts, and `interrupted` after a crash.
+function recordRun(
+  tx: Db,
+  orgId: string,
+  userId: string,
+  entity: string,
+  unticked: number,
+  counts: FinalCounts,
+) {
+  const { interrupted, ...rest } = counts;
+  return recordActivityInTx(tx, {
+    orgId,
+    entityType: ENTITY_TYPE.IMPORT,
+    entityId: orgId,
+    userId,
+    type: ACTIVITY_TYPE.IMPORT_RUN_COMPLETED,
+    payload: {
+      entity,
+      ...rest,
+      skippedByUser: rest.skippedByUser + unticked,
+      ...(interrupted && { interrupted }),
+    },
+  });
+}
+
+const failedCommit = (error: string) => ({
+  created: 0,
+  skippedDup: 0,
+  skippedByUser: 0,
+  failed: 0,
+  errorCsv: null,
+  ok: false as const,
+  error,
+});
+
 export async function commitImport(args: CommitArgs) {
   const principal = await authorize("settings.manage");
   if (!principal) return refusedCommit();
@@ -431,22 +468,7 @@ export async function commitImport(args: CommitArgs) {
       : undefined,
     // The last batch records the run, so an untraceable import is not saved.
     finalize: (tx, counts) =>
-      recordActivityInTx(tx, {
-        orgId,
-        entityType: ENTITY_TYPE.IMPORT,
-        entityId: orgId,
-        userId: principal.userId,
-        type: ACTIVITY_TYPE.IMPORT_RUN_COMPLETED,
-        payload: {
-          entity: args.entityKey,
-          created: counts.created,
-          skippedDup: counts.skippedDup,
-          skippedByUser: counts.skippedByUser + unticked,
-          failed: counts.failed,
-          completed: counts.completed,
-          ...(counts.interrupted && { interrupted: true }),
-        },
-      }),
+      recordRun(tx, orgId, principal.userId, args.entityKey, unticked, counts),
     rowRefusedMessage: t("errorRowRefused"),
     rowDiffersMessage: t("errorDocumentDiffers"),
     fileRows: parsed.rows,
@@ -456,15 +478,7 @@ export async function commitImport(args: CommitArgs) {
   });
   if (run instanceof ImportInterruptedError) {
     revalidatePath(`/${args.entityKey}`);
-    return {
-      created: 0,
-      skippedDup: 0,
-      skippedByUser: 0,
-      failed: 0,
-      errorCsv: null,
-      ok: false as const,
-      error: t("errorInterrupted", { count: run.saved }),
-    };
+    return failedCommit(t("errorInterrupted", { count: run.saved }));
   }
   const result = run;
   result.skippedByUser += unticked;
