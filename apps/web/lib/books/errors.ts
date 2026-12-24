@@ -53,6 +53,29 @@ export class InvalidLinkError extends Error {
   }
 }
 
+export type PaymentRefusal =
+  | "invalid_amount"
+  | "duplicate_allocation"
+  | "allocation_exceeds_payment"
+  | "direction_mismatch"
+  | "currency_mismatch"
+  | "exchange_rate_required"
+  | "not_payable"
+  | "exceeds_open_balance"
+  | "payment_voided"
+  | "payment_not_found";
+
+/** A payment or its void is refused; `code` says why. */
+export class PaymentRefusedError extends Error {
+  constructor(
+    readonly code: PaymentRefusal,
+    message: string,
+  ) {
+    super(message);
+    this.name = "PaymentRefusedError";
+  }
+}
+
 export type ContentErrorCode =
   | "total_below_committed"
   | "too_many_decimals"

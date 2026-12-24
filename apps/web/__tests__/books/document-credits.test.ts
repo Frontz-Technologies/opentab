@@ -7,7 +7,6 @@ import {
   applyTransition,
   createDocumentLink,
   createDocumentLinks,
-  creditedAmount,
   DocumentNotFoundError,
   InvalidContentError,
   InvalidLinkError,
@@ -16,6 +15,7 @@ import {
   saveDocumentContent,
   softDeleteDocument,
 } from "@/lib/books";
+import { creditedAmount } from "@/lib/books/credits";
 import { lockWithLinks } from "@/lib/books/state";
 import { asApp, addLine, createDocument, createOrg } from "./writer-fixtures";
 
