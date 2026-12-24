@@ -24,7 +24,7 @@ export async function resolveReclaimsVat(
       ) OR EXISTS (
         SELECT 1 FROM document d
         WHERE ${docScope("sale", orgId, null, null, OWED_KINDS)}
-          AND ${revenueCounts(orgId)}
+          AND ${revenueCounts}
           AND d.vat_total > 0
       )
     END AS reclaims_vat
