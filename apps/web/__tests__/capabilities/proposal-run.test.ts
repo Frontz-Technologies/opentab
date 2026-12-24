@@ -21,6 +21,7 @@ import {
   withdrawOpen,
   type Capability,
 } from "@/lib/capabilities";
+import type { Facts } from "@/lib/capabilities/core/diff";
 import { CapabilityError } from "@/lib/capabilities/core/errors";
 import { proposalArea } from "@/lib/capabilities/areas/proposal";
 import { readRow } from "@/lib/capabilities/proposals/store";
@@ -42,7 +43,7 @@ const entity = defineEntity({
 
 const control = { fail: false, hook: false };
 
-async function contactFacts(ctx: { db: Db }, id?: string) {
+async function contactFacts(ctx: { db: Db }, id?: string): Promise<Facts> {
   if (!id) return {};
   const [row] = await ctx.db
     .select()
