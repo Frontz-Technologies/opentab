@@ -40,7 +40,7 @@ export type AiTestTarget = {
   extractionModel: string | null;
 };
 
-export type AiTestSetupFailure =
+type AiTestSetupFailure =
   "no_api_key" | "no_model" | "key_needed" | "base_url_rejected" | "timeout";
 
 /** Why a test could not start; a refused address says which rule it broke. */
