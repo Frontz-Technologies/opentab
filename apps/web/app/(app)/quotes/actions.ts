@@ -12,7 +12,6 @@ import {
 } from "@opentab/db/schema";
 import { eq, and } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { z } from "zod";
 import { nextSequenceNumbers } from "@/lib/sequences";
 import {
   assertContactInOrg,
@@ -28,42 +27,7 @@ import {
   isSupportedCurrency,
   type SupportedCurrencyCode,
 } from "@/lib/currency";
-import {
-  moneyString,
-  quantityString,
-  taxRateString,
-} from "@/lib/validation/money";
-
-const lineItemSchema = z.object({
-  productId: z.string().uuid().optional().or(z.literal("")),
-  sortOrder: z.coerce.number().int().min(0),
-  name: z.string().min(1).max(255),
-  description: z.string().optional().default(""),
-  quantity: quantityString,
-  unitPrice: moneyString,
-  unit: z.string().max(50).optional().default(""),
-  taxCategory: z.string().max(50).default("standard"),
-  taxRate: taxRateString,
-});
-
-const quoteSchema = z.object({
-  contactId: z.string().uuid(),
-  issueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  validUntil: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/)
-    .optional()
-    .or(z.literal("")),
-  currencyCode: z.string().length(3).default("EUR"),
-  usesInclusiveTax: z.coerce.boolean().default(false),
-  contactName: z.string().min(1).max(255),
-  contactEmail: z.string().email().optional().or(z.literal("")),
-  contactVatNumber: z.string().max(50).optional().default(""),
-  contactAddress: z.string().optional().default(""),
-  notes: z.string().optional().default(""),
-  terms: z.string().optional().default(""),
-  items: z.array(lineItemSchema).min(1),
-});
+import { createQuoteSchema, updateQuoteSchema } from "@/lib/entities";
 
 export async function createQuote(formData: FormData) {
   const session = await authorizeSession("books.write");
@@ -75,7 +39,7 @@ export async function createQuote(formData: FormData) {
   } catch {
     return { success: false, error: { items: ["Invalid line items data"] } };
   }
-  const parsed = quoteSchema.safeParse({
+  const parsed = createQuoteSchema.safeParse({
     contactId: formData.get("contactId"),
     issueDate: formData.get("issueDate"),
     validUntil: formData.get("validUntil") || undefined,
@@ -222,7 +186,7 @@ export async function updateQuote(id: string, formData: FormData) {
   } catch {
     return { success: false, error: { items: ["Invalid line items data"] } };
   }
-  const parsed = quoteSchema.safeParse({
+  const parsed = updateQuoteSchema.safeParse({
     contactId: formData.get("contactId"),
     issueDate: formData.get("issueDate"),
     validUntil: formData.get("validUntil") || undefined,

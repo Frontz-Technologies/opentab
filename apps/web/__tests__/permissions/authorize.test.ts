@@ -5,8 +5,8 @@ vi.mock("@/lib/session", () => ({ getSession }));
 
 import { authorize, getPrincipalContext } from "@/lib/permissions";
 
-function session(role: string) {
-  return { user: { id: "u1" }, org: { id: "o1" }, role };
+function session(role: string, isDemo?: boolean) {
+  return { user: { id: "u1", isDemo }, org: { id: "o1" }, role };
 }
 
 describe("authorize", () => {
@@ -18,6 +18,14 @@ describe("authorize", () => {
       orgId: "o1",
       userId: "u1",
       role: "member",
+      demo: false,
+    });
+  });
+
+  it("marks the principal of the shared demo account", async () => {
+    getSession.mockResolvedValue(session("member", true));
+    await expect(authorize("books.write")).resolves.toMatchObject({
+      demo: true,
     });
   });
 
@@ -36,7 +44,12 @@ describe("authorize", () => {
   it("builds a principal without a session field", async () => {
     getSession.mockResolvedValue(session("owner"));
     const principal = await authorize("account.manage");
-    expect(Object.keys(principal!).sort()).toEqual(["orgId", "role", "userId"]);
+    expect(Object.keys(principal!).sort()).toEqual([
+      "demo",
+      "orgId",
+      "role",
+      "userId",
+    ]);
   });
 });
 
@@ -50,7 +63,7 @@ describe("getPrincipalContext", () => {
       role: "member",
     });
     await expect(getPrincipalContext()).resolves.toEqual({
-      principal: { orgId: "o1", userId: "u1", role: "member" },
+      principal: { orgId: "o1", userId: "u1", role: "member", demo: false },
       countryCode: "GR",
       baseCurrency: "EUR",
       locale: "el",
