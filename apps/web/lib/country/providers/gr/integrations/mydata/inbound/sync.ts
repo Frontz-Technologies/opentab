@@ -5,6 +5,7 @@
 // never submits, cancels or issues.
 
 import { createLogger } from "@/lib/logging";
+import type { IntegrationSyncTrigger } from "@opentab/country-kit";
 import type { MyDataConfig } from "@opentab/country-gr/mydata";
 import { emptyCounts, mergeCounts, type SyncCounts } from "./counts";
 import {
@@ -42,9 +43,6 @@ import type { RequestedDocPage } from "@opentab/country-gr/mydata";
 export { setStartDate } from "./start-date";
 
 const log = createLogger("mydata-sync");
-
-/** Why a run started; the same values as the job payload. */
-export type MydataSyncTrigger = "schedule" | "manual" | "continue";
 
 type MydataSyncStatus =
   | "completed"
@@ -214,7 +212,7 @@ function errorCodeOf(err: unknown): string {
 async function runDirection(
   orgId: string,
   dir: Direction,
-  trigger: MydataSyncTrigger,
+  trigger: IntegrationSyncTrigger,
 ): Promise<MydataSyncResult> {
   const state = await readSyncState(orgId, dir.connector);
   if (isAuthBlocked(state, trigger, new Date())) {
@@ -294,7 +292,7 @@ async function runDirection(
  */
 export async function runMydataSync(
   orgId: string,
-  opts: { trigger: MydataSyncTrigger },
+  opts: { trigger: IntegrationSyncTrigger },
 ): Promise<MydataSyncResult> {
   let result: MydataSyncResult = { status: "completed", more: false };
   let more = false;
