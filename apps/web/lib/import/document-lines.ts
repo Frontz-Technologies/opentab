@@ -226,7 +226,8 @@ export async function completeDocuments(
         ),
       ),
     )
-    .orderBy(header.importIdempotencyKey);
+    .orderBy(header.importIdempotencyKey)
+    .for("update");
   if (found.length === 0) return none;
 
   const ids = found.map((h) => h.id);

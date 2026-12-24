@@ -1,4 +1,4 @@
-import { getTableColumns, sql } from "drizzle-orm";
+import { getTableColumns } from "drizzle-orm";
 import { createLogger } from "@/lib/logging";
 import { inOrg } from "@/lib/tenancy";
 import { numberLandedRows, pendingNumber } from "@/lib/sequences";
@@ -230,34 +230,23 @@ const saveDocuments = (
   db: DbInstance,
   groups: Insertable[][],
 ) =>
-  (async () => {
-    const tx = db;
-    await tx.execute(sql`savepoint mutation_sp`);
-    try {
-      const landed = await insertHeaders(
-        args,
-        tx,
-        valuesOf(args, groups.flat()),
-      );
-      const children = await args.addChildren?.(
-        tx,
-        groups.map((g) => ({
-          idempotencyKey: g[0].idempotencyKey,
-          rows: g.map((i) => i.row),
-        })),
-        landed.map((row) => row.id),
-      );
-      const differing = new Set(children?.differing);
-      return {
-        landed: landed.length,
-        completed: children?.completed ?? 0,
-        differing: groups.filter((g) => differing.has(g[0].idempotencyKey)),
-      };
-    } catch (e) {
-      await tx.execute(sql`rollback to savepoint mutation_sp`);
-      throw e;
-    }
-  })();
+  db.transaction(async (tx) => {
+    const landed = await insertHeaders(args, tx, valuesOf(args, groups.flat()));
+    const children = await args.addChildren?.(
+      tx,
+      groups.map((g) => ({
+        idempotencyKey: g[0].idempotencyKey,
+        rows: g.map((i) => i.row),
+      })),
+      landed.map((row) => row.id),
+    );
+    const differing = new Set(children?.differing);
+    return {
+      landed: landed.length,
+      completed: children?.completed ?? 0,
+      differing: groups.filter((g) => differing.has(g[0].idempotencyKey)),
+    };
+  });
 
 // One batch on one tenant transaction. A refused batch is retried by
 // document: a refused one goes to the error CSV, the rest land.
