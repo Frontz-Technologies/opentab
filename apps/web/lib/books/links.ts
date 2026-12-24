@@ -42,7 +42,10 @@ export async function createDocumentLinks(
     input.links.map((l) => l.toDocumentId),
   );
   const byId = new Map(targets.map((t) => [t.id, t]));
-  await assertPeriodOpen(db, orgId, [from.issueDate]);
+  // Drafts are free; a record stays out of closed periods.
+  if (isRecordStatus(from.status)) {
+    await assertPeriodOpen(db, orgId, [from.issueDate]);
+  }
   const stored: StoredLink[] = [];
   for (const link of input.links) {
     const to = byId.get(link.toDocumentId)!;

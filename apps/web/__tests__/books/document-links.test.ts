@@ -303,6 +303,19 @@ describe("createDocumentLink in a closed period", () => {
     ).rejects.toBeInstanceOf(PeriodClosedError);
   });
 
+  it("U-5: links a draft inside the period, drafts are free", async () => {
+    const invoice = await createDocument(db, org, "invoice", {
+      issueDate: "2026-04-01",
+    });
+    const draft = await createDocument(db, org, "credit_note", {
+      status: "draft",
+      number: null,
+      issueDate: "2026-03-31",
+    });
+    await link(org, draft, invoice, "credits", "40.00");
+    expect(await rowsFor(draft)).toHaveLength(1);
+  });
+
   it("allows a credit note of an open date on an invoice of a closed year", async () => {
     const invoice = await createDocument(db, org, "invoice", {
       issueDate: "2026-03-31",

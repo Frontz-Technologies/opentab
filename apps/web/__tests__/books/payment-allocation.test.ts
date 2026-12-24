@@ -39,7 +39,7 @@ type Pay = {
   paidOn?: string;
   currencyCode?: string;
   direction?: "in" | "out";
-  exchangeRate?: string;
+  exchangeRate?: string | null;
   contactId?: string;
 };
 
@@ -116,6 +116,16 @@ describe("R-14: amounts, exchange rate and database errors", () => {
       pay(org, {
         amount: "10.00",
         currencyCode: "USD",
+        allocations: [alloc(usd, "10.00")],
+      }),
+      "exchange_rate_required",
+    );
+    // U-3: a null rate is no rate, never 1
+    await expectRefused(
+      pay(org, {
+        amount: "10.00",
+        currencyCode: "USD",
+        exchangeRate: null,
         allocations: [alloc(usd, "10.00")],
       }),
       "exchange_rate_required",
