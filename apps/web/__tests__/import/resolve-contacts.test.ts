@@ -179,12 +179,12 @@ describe("contact names in imports", () => {
   });
 
   it("AC-2: the tax ID decides before the spelling", async () => {
-    await saved({ displayName: "Tax Co", vatNumber: "111111111" });
+    await saved({ displayName: "Tax Co", vatNumber: "121314151" });
     const second = await saved({
       displayName: "TAX CO",
-      vatNumber: "222222222",
+      vatNumber: "222324252",
     });
-    const row = invoice("Tax Co", { contactVatNumber: "EL222222222" });
+    const row = invoice("Tax Co", { contactVatNumber: "EL222324252" });
     await commit("invoices", [row]);
     expect((await invoiceOf(row.invoiceNumber)).contactId).toBe(second.id);
   });
@@ -238,8 +238,8 @@ describe("contact names in imports", () => {
       invoice("Fresh Ltd", { contactVatNumber: "040404040" }),
       invoice("Fresh Limited", { contactVatNumber: "EL040404040" }),
       invoice("FRESH LTD", { contactVatNumber: "" }),
-      invoice("Twin Co", { contactVatNumber: "333333333" }),
-      invoice("TWIN CO", { contactVatNumber: "444444444" }),
+      invoice("Twin Co", { contactVatNumber: "323334353" }),
+      invoice("TWIN CO", { contactVatNumber: "424344454" }),
     ];
     const before = await countOf();
     const result = await commit("invoices", rows);
@@ -459,6 +459,33 @@ describe("contact names in imports", () => {
     ).toHaveLength(1);
   });
 
+  it("a filler tax ID is no tax ID: customers sharing one stay two", async () => {
+    const before = await countOf();
+    const rows = [
+      "000000000",
+      "000000000",
+      "N/A",
+      "n/a",
+      "99999",
+      "99999",
+      "-",
+      "12",
+      "12",
+      "ABCDEFGH",
+      "ABCDEFGH",
+    ].map((vat, i) =>
+      invoice(`Filler Customer ${i}`, { contactVatNumber: vat }),
+    );
+    const result = await commit("invoices", rows);
+    expect(result).toMatchObject({ created: 11, failed: 0 });
+    expect(await countOf()).toBe(before + 11);
+    await saved({ displayName: "Filler Saved", vatNumber: "000000000" });
+    const other = invoice("Filler Other", { contactVatNumber: "000000000" });
+    await commit("invoices", [other]);
+    const [made] = await named("Filler Other");
+    expect((await invoiceOf(other.invoiceNumber)).contactId).toBe(made.id);
+  });
+
   describe("suppliers of expenses", () => {
     const expenseOf = async (ref: string) =>
       (
@@ -499,10 +526,10 @@ describe("contact names in imports", () => {
       await saved({
         displayName: "Vat Supplier",
         type: "supplier",
-        vatNumber: "555555555",
+        vatNumber: "525354555",
       });
       const many = expense("many ltd");
-      const differs = expense("Vat Supplier", { supplierVat: "666666666" });
+      const differs = expense("Vat Supplier", { supplierVat: "626364656" });
       const result = await commit("expenses", [many, differs]);
       expect(result).toMatchObject({ created: 1, failed: 1 });
       expect(await expenseOf(many.supplierInvoiceNumber)).toBeUndefined();
@@ -542,6 +569,17 @@ describe("contact names in imports", () => {
         ),
       );
       expect(links).toEqual([supplier.id, null]);
+    });
+
+    it("a filler tax ID does not link an expense to a supplier", async () => {
+      await saved({
+        displayName: "Filler Sup",
+        type: "supplier",
+        vatNumber: "000000000",
+      });
+      const row = expense("Another Sup", { supplierVat: "000000000" });
+      await commit("expenses", [row]);
+      expect((await expenseOf(row.supplierInvoiceNumber)).contactId).toBeNull();
     });
   });
 });

@@ -81,6 +81,19 @@ function matchContact(
     : match;
 }
 
+/**
+ * A normalised tax ID, or "" for a filler such as 000000000 or N/A: under five
+ * characters, no digit, or one digit repeated. No country checksum: a real
+ * number with a typo must not fall back to the name.
+ */
+function usableTaxId(normalised: string): string {
+  const usable =
+    normalised.length >= 5 &&
+    /\d/.test(normalised) &&
+    !/^(\d)\1*$/.test(normalised);
+  return usable ? normalised : "";
+}
+
 /** The organisation's contacts, indexed once so a row costs a map lookup. */
 async function loadIndex(tx: Db, orgId: string) {
   const [org] = await tx
@@ -104,7 +117,9 @@ async function loadIndex(tx: Db, orgId: string) {
   for (const c of saved) {
     taxOf.set(
       c,
-      c.vatNumber ? normalizeTaxId(c.vatNumber, org?.countryCode) : "",
+      c.vatNumber
+        ? usableTaxId(normalizeTaxId(c.vatNumber, org?.countryCode))
+        : "",
     );
     const key = contactNameKey(c.displayName);
     byKey.set(key, [...(byKey.get(key) ?? []), c]);
@@ -117,7 +132,8 @@ async function loadIndex(tx: Db, orgId: string) {
     byTax,
     byImportKey,
     tax: (c: SavedContact) => taxOf.get(c) ?? "",
-    taxOfText: (raw: string) => normalizeTaxId(raw, org?.countryCode),
+    taxOfText: (raw: string) =>
+      usableTaxId(normalizeTaxId(raw, org?.countryCode)),
   };
 }
 
@@ -195,7 +211,7 @@ const ownVat = (r: Live) =>
   ((r.data.contactVatNumber as string | undefined) ?? "").trim();
 
 // The tax ID of a row: its own, else the first one a row of its document gives.
-function documentTaxIds(rows: Row[]) {
+function documentTaxIds(rows: Row[], taxOf: (raw: string) => string) {
   const numberOf = (r: Live) =>
     String(r.data.invoiceNumber ?? r.data.creditNoteNumber ?? "")
       .trim()
@@ -203,9 +219,12 @@ function documentTaxIds(rows: Row[]) {
   const first = new Map<string, string>();
   for (const r of rows) {
     if (r.kind === "blocked" || !numberOf(r)) continue;
-    if (!first.get(numberOf(r))) first.set(numberOf(r), ownVat(r));
+    if (!first.get(numberOf(r)) && taxOf(ownVat(r))) {
+      first.set(numberOf(r), ownVat(r));
+    }
   }
-  return (r: Live) => ownVat(r) || first.get(numberOf(r)) || "";
+  return (r: Live) =>
+    taxOf(ownVat(r)) ? ownVat(r) : (first.get(numberOf(r)) ?? "");
 }
 
 // The saved contact for a name and tax ID: by name key, else the contact an
@@ -313,7 +332,7 @@ function planNewContacts(
         type: "client",
         classification: "business",
         displayName: first,
-        vatNumber: group.map(vatOf).find(Boolean) ?? null,
+        vatNumber: group.map(vatOf).find(index.taxOfText) ?? null,
         importIdempotencyKey: importKey,
       },
     });
@@ -341,7 +360,7 @@ export async function resolveInvoiceContacts(
   if (!rows.some((r) => r.kind !== "blocked" && nameOf(r))) return rows;
   await lockOrgWork(tx, "import:contact", orgId);
   const index = await loadIndex(tx, orgId);
-  const vatOf = documentTaxIds(rows);
+  const vatOf = documentTaxIds(rows, index.taxOfText);
   const keyOf = memoised(contactNameKey);
   const matchRow = matcherOf(index, orgId, keyOf);
 
@@ -354,12 +373,10 @@ export async function resolveInvoiceContacts(
     const match = matchRow(nameOf(r), vat);
     matches.set(r, match);
     if (alreadySaved.has(r.idempotencyKey)) continue;
-    if (match.kind === "found" && vat && !index.tax(match.contact)) {
+    const taxId = vat ? index.taxOfText(vat) : "";
+    if (match.kind === "found" && taxId && !index.tax(match.contact)) {
       const id = match.contact.id;
-      taxIdsOf.set(
-        id,
-        (taxIdsOf.get(id) ?? new Set()).add(index.taxOfText(vat)),
-      );
+      taxIdsOf.set(id, (taxIdsOf.get(id) ?? new Set()).add(taxId));
     }
     if (match.kind === "none") unmatched.push(r);
   }
