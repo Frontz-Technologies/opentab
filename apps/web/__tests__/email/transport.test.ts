@@ -125,9 +125,7 @@ describe("email transport", () => {
       ).rejects.toBeDefined();
       const line = errSpy.mock.calls[0][0] as string;
       expect(line).not.toContain("zephyr");
-      expect(line).not.toContain(
-        'nowhere.invalid"'.slice(0, 0) + "no such user",
-      );
+      expect(line).not.toContain("no such user");
       expect(JSON.parse(line)).toMatchObject({
         errorName: "EmailError",
         errorCode: code,
