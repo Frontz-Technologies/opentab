@@ -1,6 +1,8 @@
 import { and, eq, inArray, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import { unionAll } from "drizzle-orm/pg-core";
 import {
+  documentAttachments,
+  documents,
   expenseAttachments,
   expenses,
   inboundDocuments,
@@ -8,12 +10,14 @@ import {
   invoices,
   INBOUND_DOCUMENT_SOURCE,
   INBOUND_DOCUMENT_STATUS,
+  EXPENSE_SOURCE,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { db as sharedDb } from "@/lib/db";
 import { deriveBadges } from "./badges";
 import { isSourceRecordExpense } from "./expense-source";
 import {
+  documentConditions,
   expenseConditions,
   invoiceConditions,
   sourceConditions,
@@ -22,6 +26,8 @@ import {
 import { effectiveSourceDate, sourceDateSql } from "./source-date";
 import { signedAmount } from "./signed-amount";
 import type { DocumentRow } from "./types";
+import { DOCUMENT_READ_KINDS } from "./read-kinds";
+import type { Kind } from "@/lib/books";
 
 const OPENTAB = "opentab";
 const MAX_PAGE_SIZE = 200;
@@ -33,6 +39,7 @@ async function linkedSources(
   expenseIds: string[],
   invoiceIds: string[],
   db: Db,
+  documentIds: string[] = [],
 ): Promise<Map<string, Set<string>>> {
   const links = [
     ...(expenseIds.length
@@ -40,6 +47,9 @@ async function linkedSources(
       : []),
     ...(invoiceIds.length
       ? [inArray(inboundDocuments.matchedInvoiceId, invoiceIds)]
+      : []),
+    ...(documentIds.length
+      ? [inArray(inboundDocuments.documentId, documentIds)]
       : []),
   ];
   const sourcesFor = new Map<string, Set<string>>();
@@ -49,6 +59,7 @@ async function linkedSources(
     .select({
       expenseId: inboundDocuments.matchedExpenseId,
       invoiceId: inboundDocuments.matchedInvoiceId,
+      documentId: inboundDocuments.documentId,
       source: inboundDocuments.source,
     })
     .from(inboundDocuments)
@@ -60,7 +71,7 @@ async function linkedSources(
       ),
     );
   for (const row of rows) {
-    const id = row.expenseId ?? row.invoiceId;
+    const id = row.expenseId ?? row.invoiceId ?? row.documentId;
     if (!id) continue;
     sourcesFor.set(id, (sourcesFor.get(id) ?? new Set()).add(row.source));
   }
@@ -75,11 +86,21 @@ const wholeNumber = (value: number | undefined, fallback: number) =>
 export type DocumentKey = { type: DocumentRow["type"]; id: string };
 
 /** Extra conditions for one branch of the UNION, ANDed with its org scope. */
-export type BranchFilters = Partial<Record<DocumentKey["type"], SQL>>;
+export type BranchFilters = Partial<
+  Record<
+    DocumentKey["type"] | "documentExpense" | "documentInvoice",
+    SQL | undefined
+  >
+>;
 
 /** The list filters as extra conditions for each branch of the UNION. */
-function branchFilters(orgId: string, filters: DocumentFilters): BranchFilters {
+export function branchFilters(
+  orgId: string,
+  filters: DocumentFilters,
+): BranchFilters {
   return {
+    documentExpense: documentConditions(orgId, "expense", filters),
+    documentInvoice: documentConditions(orgId, "invoice", filters),
     expense: expenseConditions(orgId, filters),
     invoice: invoiceConditions(orgId, filters),
     source: sourceConditions(orgId, filters),
@@ -90,11 +111,28 @@ function branchFilters(orgId: string, filters: DocumentFilters): BranchFilters {
  * Keys of every document passing the filters: one UNION of the three tables, so
  * a page and the total count read the same rows. Each branch checks orgId.
  */
-function documentKeys(
+export function documentKeys(
   orgId: string,
   filters: BranchFilters,
   db: Db = sharedDb,
 ) {
+  // Only a side with an enabled kind joins the UNION: gated, the SQL is as before.
+  const fromDocument = (type: "expense" | "invoice", where: SQL | undefined) =>
+    where &&
+    db
+      .select({
+        type: sql<DocumentKey["type"]>`${sql.raw(`'${type}'`)}::text`.as(
+          "type",
+        ),
+        id: sql<string>`${documents.id}`.as("id"),
+        sort_date: sql<string | null>`${documents.issueDate}`.as("sort_date"),
+      })
+      .from(documents)
+      .where(where);
+  const extra = [
+    fromDocument("expense", filters.documentExpense),
+    fromDocument("invoice", filters.documentInvoice),
+  ].filter((q) => q !== undefined);
   return unionAll(
     db
       .select({
@@ -126,6 +164,7 @@ function documentKeys(
           filters.source,
         ),
       ),
+    ...extra,
   );
 }
 
@@ -151,11 +190,14 @@ export async function pageKeys(
 export async function countDocuments(
   orgId: string,
   filters: DocumentFilters = {},
+  db: Db = sharedDb,
 ): Promise<number> {
-  const [row] = await sharedDb
+  const [row] = await db
     .select({ total: sql<number>`count(*)::int` })
     .from(
-      documentKeys(orgId, branchFilters(orgId, filters)).as("document_keys"),
+      documentKeys(orgId, branchFilters(orgId, filters), db).as(
+        "document_keys",
+      ),
     );
   return row?.total ?? 0;
 }
@@ -165,8 +207,9 @@ async function withManualAttachment(
   expenseIds: string[],
   invoiceIds: string[],
   db: Db,
+  documentIds: string[] = [],
 ): Promise<Set<string>> {
-  const [fromExpenses, fromInvoices] = await Promise.all([
+  const [fromExpenses, fromInvoices, fromDocuments] = await Promise.all([
     expenseIds.length
       ? db
           .selectDistinct({ id: expenseAttachments.expenseId })
@@ -189,8 +232,21 @@ async function withManualAttachment(
             ),
           )
       : [],
+    documentIds.length
+      ? db
+          .selectDistinct({ id: documentAttachments.documentId })
+          .from(documentAttachments)
+          .where(
+            and(
+              inArray(documentAttachments.documentId, documentIds),
+              eq(documentAttachments.provenance, "manual"),
+            ),
+          )
+      : [],
   ]);
-  return new Set([...fromExpenses, ...fromInvoices].map((r) => r.id));
+  return new Set(
+    [...fromExpenses, ...fromInvoices, ...fromDocuments].map((r) => r.id),
+  );
 }
 
 /**
@@ -202,6 +258,7 @@ async function withManualAttachment(
 export async function listDocuments(
   orgId: string,
   options: { limit?: number; offset?: number } & DocumentFilters = {},
+  db: Db = sharedDb,
 ): Promise<DocumentRow[]> {
   const limit = Math.min(
     wholeNumber(options.limit, DEFAULT_PAGE_SIZE),
@@ -218,9 +275,57 @@ export async function listDocuments(
           branchFilters(orgId, {
             direction: options.direction,
             period: options.period,
+            documentKinds: options.documentKinds,
           }),
+          db,
         );
-  return documentsForKeys(orgId, keys);
+  return documentsForKeys(orgId, keys, db, options.documentKinds);
+}
+
+async function loadDocuments(db: Db, orgId: string, ids: string[]) {
+  if (ids.length === 0) return [];
+  return db
+    .select()
+    .from(documents)
+    .where(and(eq(documents.orgId, orgId), inArray(documents.id, ids)));
+}
+
+/** A `document` row as the list shows it: an invoice, or an expense for a bill or supplier credit. */
+function documentRow(
+  d: typeof documents.$inferSelect,
+  linked: Set<string>,
+  uploaded: Set<string>,
+): DocumentRow {
+  const type = d.kind === "invoice" ? "invoice" : "expense";
+  // Purchases read as the expense source of the old rows.
+  const expenseSource =
+    d.origin === "integration" ? EXPENSE_SOURCE.MYDATA : d.origin;
+  const fromApp =
+    type === "invoice"
+      ? d.issuer !== "external"
+      : !isSourceRecordExpense(expenseSource);
+  return {
+    type,
+    id: d.id,
+    date: d.issueDate,
+    number: d.number,
+    counterparty: d.counterpartyName,
+    // Supplier credits are negative, like the negative expenses they replace.
+    amount:
+      d.kind === "supplier_credit" && Number(d.payableTotal) !== 0
+        ? `-${d.payableTotal}`
+        : d.payableTotal,
+    currency: d.currencyCode,
+    fileName: null,
+    foundIn: [...(fromApp ? [OPENTAB] : []), ...linked],
+    badges: deriveBadges({
+      type,
+      expenseSource: type === "expense" ? expenseSource : undefined,
+      invoiceOrigin: type === "invoice" ? d.issuer : undefined,
+      linkedSources: linked,
+      hasManualAttachment: uploaded.has(d.id),
+    }),
+  };
 }
 
 /** Loads the rows of one page of keys, in the order of the keys. */
@@ -228,46 +333,52 @@ export async function documentsForKeys(
   orgId: string,
   keys: DocumentKey[],
   db: Db = sharedDb,
+  documentKinds: readonly Kind[] = DOCUMENT_READ_KINDS,
 ): Promise<DocumentRow[]> {
   const idsOf = (type: DocumentKey["type"]) =>
     keys.filter((k) => k.type === type).map((k) => k.id);
   const expenseIds = idsOf("expense");
   const invoiceIds = idsOf("invoice");
   const sourceIds = idsOf("source");
+  // Ids of the document table: unlike the old ones they are looked up only when enabled.
+  const documentIds =
+    documentKinds.length > 0 ? [...expenseIds, ...invoiceIds] : [];
 
-  const [expenseRows, invoiceRows, sourceRows] = await Promise.all([
-    expenseIds.length
-      ? db
-          .select()
-          .from(expenses)
-          .where(
-            and(eq(expenses.orgId, orgId), inArray(expenses.id, expenseIds)),
-          )
-      : [],
-    invoiceIds.length
-      ? db
-          .select()
-          .from(invoices)
-          .where(
-            and(eq(invoices.orgId, orgId), inArray(invoices.id, invoiceIds)),
-          )
-      : [],
-    sourceIds.length
-      ? db
-          .select()
-          .from(inboundDocuments)
-          .where(
-            and(
-              eq(inboundDocuments.orgId, orgId),
-              inArray(inboundDocuments.id, sourceIds),
-            ),
-          )
-      : [],
-  ]);
+  const [expenseRows, invoiceRows, sourceRows, documentRows] =
+    await Promise.all([
+      expenseIds.length
+        ? db
+            .select()
+            .from(expenses)
+            .where(
+              and(eq(expenses.orgId, orgId), inArray(expenses.id, expenseIds)),
+            )
+        : [],
+      invoiceIds.length
+        ? db
+            .select()
+            .from(invoices)
+            .where(
+              and(eq(invoices.orgId, orgId), inArray(invoices.id, invoiceIds)),
+            )
+        : [],
+      sourceIds.length
+        ? db
+            .select()
+            .from(inboundDocuments)
+            .where(
+              and(
+                eq(inboundDocuments.orgId, orgId),
+                inArray(inboundDocuments.id, sourceIds),
+              ),
+            )
+        : [],
+      loadDocuments(db, orgId, documentIds),
+    ]);
 
   const [sourcesFor, uploaded] = await Promise.all([
-    linkedSources(orgId, expenseIds, invoiceIds, db),
-    withManualAttachment(expenseIds, invoiceIds, db),
+    linkedSources(orgId, expenseIds, invoiceIds, db, documentIds),
+    withManualAttachment(expenseIds, invoiceIds, db, documentIds),
   ]);
   const foundIn = (id: string, fromApp: boolean) => [
     ...(fromApp ? [OPENTAB] : []),
@@ -312,6 +423,10 @@ export async function documentsForKeys(
         hasManualAttachment: uploaded.has(i.id),
       }),
     });
+  }
+  for (const d of documentRows) {
+    const row = documentRow(d, sourcesFor.get(d.id) ?? new Set(), uploaded);
+    byKey.set(`${row.type}:${d.id}`, row);
   }
   for (const d of sourceRows) {
     byKey.set(`source:${d.id}`, {
