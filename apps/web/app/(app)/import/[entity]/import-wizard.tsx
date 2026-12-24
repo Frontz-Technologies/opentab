@@ -246,10 +246,7 @@ export function ImportWizard({ entityKey, entityLabel, fields }: WizardProps) {
         toast.error(tCommon("noPermission"));
         return;
       }
-      if (!("success" in result)) {
-        toast.error(result.error);
-        return;
-      }
+      if (!("success" in result)) return toast.error(result.error);
       dispatch({ type: "RESULT", result });
     });
   }
