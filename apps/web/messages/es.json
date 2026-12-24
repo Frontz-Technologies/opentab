@@ -2145,7 +2145,7 @@
     "forbiddenBody": "Solo los propietarios, administradores y contables pueden conectar una aplicación. Pídeselo a un propietario de tu organización.",
     "suggestLabel": "Puede sugerir cambios. Cada uno espera tu aprobación en OpenTab.",
     "allowSuggest": "Permitir el acceso con sugerencias",
-    "permissionSuggest": "Acceso a los libros de tu organización: facturas, clientes, productos y precios, gastos y categorías de gastos, IVA, estimación de impuestos, estado de sincronización y documentos. La aplicación puede leerlos y sugerir cambios. Cada sugerencia espera tu aprobación en OpenTab; la aplicación no puede crear, cambiar ni borrar nada por sí sola."
+    "permissionSuggest": "Acceso a los libros de tu organización: facturas, contactos, productos y precios, gastos y categorías de gastos, IVA, estimación de impuestos, estado de sincronización y documentos. La aplicación puede leerlos y sugerir cambios. Cada sugerencia espera tu aprobación en OpenTab; la aplicación no puede crear, cambiar ni borrar nada por sí sola."
   },
   "accountantShare": {
     "email": {
