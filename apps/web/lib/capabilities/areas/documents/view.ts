@@ -13,6 +13,19 @@ import { isoDate, nullableText } from "../output";
 import { notFound } from "./errors";
 import { extras, extrasOf } from "./extras";
 
+/** The amounts of a document, by name: a misspelt one fails in tsc. */
+const TOTAL_KEYS = [
+  "lineNetTotal",
+  "taxExclusiveTotal",
+  "vatTotal",
+  "taxInclusiveTotal",
+  "withholdingTotal",
+  "otherTaxTotal",
+  "payableTotal",
+  "paidTotal",
+] as const;
+type Totals = Record<(typeof TOTAL_KEYS)[number], string>;
+
 export const summary = z.object({
   id: z.uuid(),
   kind: z.string(),
@@ -24,7 +37,11 @@ export const summary = z.object({
   issueDate: z.string(),
   dueDate: nullableText,
   currencyCode: z.string(),
-  totals: z.record(z.string(), z.string()),
+  totals: z.object(
+    Object.fromEntries(TOTAL_KEYS.map((k) => [k, z.string()])) as {
+      [K in keyof Totals]: z.ZodString;
+    },
+  ),
   /** Null where none applies: a draft, a void or deleted document, a credit note, a quote. */
   openBalance: nullableText,
   paymentState: z
@@ -119,9 +136,7 @@ export function summaryOf(
     ...doc,
     contactName: clean(contactName),
     counterpartyName: clean(doc.counterpartyName),
-    totals: Object.fromEntries(
-      Object.entries(doc).filter(([k]) => k.endsWith("Total")),
-    ) as Record<string, string>,
+    totals: Object.fromEntries(TOTAL_KEYS.map((k) => [k, doc[k]])) as Totals,
     openBalance: balance?.openBalance ?? null,
     paymentState: balance?.paymentState ?? null,
     deletedAt: iso(doc.deletedAt),

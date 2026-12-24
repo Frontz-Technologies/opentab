@@ -642,7 +642,7 @@ describe("K-2, K-7 what get returns can be sent back unchanged", () => {
 
 describe("K-14 the accountant reads and never writes", () => {
   it("is refused on every write and let through on every read, over all names", async () => {
-    expect(caps).toHaveLength(47);
+    expect(caps).toHaveLength(54);
     for (const c of caps) {
       const r = await execute(c.name, {}, {
         ...ctxFor(db, { role: "accountant" }),

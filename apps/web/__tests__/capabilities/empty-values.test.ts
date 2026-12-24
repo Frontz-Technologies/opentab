@@ -4,6 +4,7 @@ import { z } from "zod";
 import { eq } from "drizzle-orm";
 import type { Db } from "@opentab/db";
 import { products } from "@opentab/db/schema";
+import { KINDS } from "@/lib/books";
 import { createExecutor, registry } from "@/lib/capabilities";
 import * as entities from "@/lib/entities";
 import { readDecimal } from "@/lib/entities/number-input";
@@ -194,6 +195,7 @@ const MAILBOX = {
   username: "a@example.com",
 };
 const BASES: Record<string, unknown> = {
+  ...Object.fromEntries(KINDS.map((k) => [`get_${k}`, { id: UUID }])),
   save_mailbox: MAILBOX,
   test_mailbox_connection: {
     host: "imap.example.com",
@@ -374,6 +376,8 @@ const ZERO: Record<string, "ok" | "decimal" | "list" | number> = {
   unitPrice: "ok",
   vatRate: "ok",
   offset: "ok",
+  lineOffset: "ok",
+  lineLimit: 1,
   digitCount: 3,
   port: 1,
   maxAgeDays: 1,

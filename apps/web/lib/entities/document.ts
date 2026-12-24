@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { Kind } from "@/lib/books";
-import { NUMBER_INVALID_MESSAGE } from "./number-input";
+import { NUMBER_INVALID_MESSAGE, numberInput } from "./number-input";
 
 /**
  * Input of the document capabilities, one strict set per kind: a field the
@@ -179,7 +179,12 @@ export const searchDocumentsSchema = z.strictObject({
   from: date.optional(),
   to: date.optional(),
   cursor: z.string().max(200).optional(),
-  limit: z.number().int().min(1).max(MAX.page).optional(),
+  limit: numberInput({
+    int: true,
+    min: 1,
+    max: MAX.page,
+    empty: "undefined",
+  }).optional(),
 });
 
 export const documentIdSchema = z.strictObject({ id: z.uuid() });
@@ -191,6 +196,11 @@ export const voidDocumentSchema = documentIdSchema.extend({
 
 /** `get`: a page of the lines. The web gets all of them by default, an agent or MCP the first 100. */
 export const getDocumentSchema = documentIdSchema.extend({
-  lineOffset: z.number().int().min(0).optional(),
-  lineLimit: z.number().int().min(1).max(MAX.lines).optional(),
+  lineOffset: numberInput({ int: true, min: 0, empty: "undefined" }).optional(),
+  lineLimit: numberInput({
+    int: true,
+    min: 1,
+    max: MAX.lines,
+    empty: "undefined",
+  }).optional(),
 });

@@ -30,6 +30,7 @@ describe("K-8 the names and outputs of the document capabilities are typed", () 
       const acts = ACTIONS[kind].map((e) => e.action);
       return [
         `get_${kind}`,
+        `search_${kind}s`,
         `create_${kind}`,
         ...acts
           .filter((a) => a !== "convert" && a !== "record_payment")
@@ -41,5 +42,17 @@ describe("K-8 the names and outputs of the document capabilities are typed", () 
       .filter((c) => (KINDS as readonly string[]).includes(c.entity))
       .map((c) => c.name);
     expect(registered.sort()).toEqual(expected.sort());
+  });
+});
+
+describe("P-5 the amounts of a document have fixed names", () => {
+  it("knows each total by name and refuses a misspelt one", () => {
+    type Totals = CapabilityOutput<"get_bill">["totals"];
+    expectTypeOf<Totals>().toHaveProperty("payableTotal");
+    expectTypeOf<Totals>().toHaveProperty("paidTotal");
+    const totals = {} as Totals;
+    // @ts-expect-error no such total
+    const typo = totals.payabelTotal;
+    expect(typo).toBeUndefined();
   });
 });

@@ -28,7 +28,10 @@ const DOCUMENT_ACTS: Record<string, string[]> = {
   supplier_credit: ["update", "void"],
 };
 const documentCapabilities = Object.entries(DOCUMENT_ACTS).flatMap(
-  ([kind, acts]) => ["get", "create", ...acts].map((a) => `${a}_${kind}`),
+  ([kind, acts]) => [
+    `search_${kind}s`,
+    ...["get", "create", ...acts].map((a) => `${a}_${kind}`),
+  ],
 );
 
 export const DEMO_LIMITS = {

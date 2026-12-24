@@ -8,6 +8,7 @@ type IdActs<K extends Kind> =
 
 type NamesOf<K extends Kind> =
   | `get_${K}`
+  | `search_${K}s`
   | `create_${K}`
   | ("update" extends ActionName<K> ? `update_${K}` : never)
   | `${IdActs<K>}_${K}`;
