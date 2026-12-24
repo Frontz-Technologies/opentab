@@ -26,6 +26,13 @@ export function currentTenant(): ActiveTenant | undefined {
   return store.getStore();
 }
 
+/** Throws inside a tenant scope: `what` is a network call that must run after the scope closed. */
+export function assertOutsideTenantScope(what: string): void {
+  if (currentTenant()) {
+    throw new Error(`${what} must not run inside a tenant scope`);
+  }
+}
+
 /** Runs `fn` with `tenant` as the open scope (a copy that shares its state). */
 export function runInTenant<T>(tenant: ActiveTenant, fn: () => T): T {
   return store.run(tenant, fn);
