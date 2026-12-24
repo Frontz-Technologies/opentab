@@ -70,6 +70,15 @@ function dnsAnswers(...addresses: string[]) {
   );
 }
 
+/** A lookup that answers only when the test calls `settle`. */
+function pendingLookup() {
+  let settle: () => void = () => {};
+  const promise = new Promise((resolve) => {
+    settle = () => resolve([{ address: "93.184.216.34", family: 4 }]);
+  });
+  return { promise, settle };
+}
+
 beforeEach(() => {
   lookupMock.mockReset();
   requestMock.mockReset();
@@ -98,33 +107,35 @@ describe("assertPublicAddress", () => {
     ["IPv4-mapped RFC1918", "::ffff:10.1.2.3"],
   ])("rejects a DNS answer in the %s range", async (_name, address) => {
     dnsAnswers(address);
-    await expect(assertPublicAddress("files.example.com")).rejects.toThrow(
-      UnsafeAddressError,
-    );
+    await expect(
+      assertPublicAddress("files.example.com", { lookupKey: "org-1" }),
+    ).rejects.toThrow(UnsafeAddressError);
   });
 
   it("rejects when only one of several DNS answers is private", async () => {
     dnsAnswers("93.184.216.34", "10.0.0.8");
-    await expect(assertPublicAddress("files.example.com")).rejects.toThrow(
-      UnsafeAddressError,
-    );
+    await expect(
+      assertPublicAddress("files.example.com", { lookupKey: "org-1" }),
+    ).rejects.toThrow(UnsafeAddressError);
   });
 
   it("rejects private IP literals without a DNS lookup", async () => {
-    await expect(assertPublicAddress("127.0.0.1")).rejects.toThrow(
-      UnsafeAddressError,
-    );
-    await expect(assertPublicAddress("[::1]")).rejects.toThrow(
-      UnsafeAddressError,
-    );
-    await expect(assertPublicAddress("2130706433")).rejects.toThrow(
-      UnsafeAddressError,
-    );
+    await expect(
+      assertPublicAddress("127.0.0.1", { lookupKey: "org-1" }),
+    ).rejects.toThrow(UnsafeAddressError);
+    await expect(
+      assertPublicAddress("[::1]", { lookupKey: "org-1" }),
+    ).rejects.toThrow(UnsafeAddressError);
+    await expect(
+      assertPublicAddress("2130706433", { lookupKey: "org-1" }),
+    ).rejects.toThrow(UnsafeAddressError);
     expect(lookupMock).not.toHaveBeenCalled();
   });
 
   it("returns a normalised address for a public IP literal", async () => {
-    await expect(assertPublicAddress("134744072")).resolves.toEqual({
+    await expect(
+      assertPublicAddress("134744072", { lookupKey: "org-1" }),
+    ).resolves.toEqual({
       address: "8.8.8.8",
       family: 4,
     });
@@ -132,14 +143,16 @@ describe("assertPublicAddress", () => {
 
   it("rejects a host with no DNS answers", async () => {
     lookupMock.mockResolvedValue([]);
-    await expect(assertPublicAddress("files.example.com")).rejects.toThrow(
-      UnsafeAddressError,
-    );
+    await expect(
+      assertPublicAddress("files.example.com", { lookupKey: "org-1" }),
+    ).rejects.toThrow(UnsafeAddressError);
   });
 
   it("returns the first address when every answer is public", async () => {
     dnsAnswers("93.184.216.34", "2606:2800:220:1:248:1893:25c8:1946");
-    await expect(assertPublicAddress("files.example.com")).resolves.toEqual({
+    await expect(
+      assertPublicAddress("files.example.com", { lookupKey: "org-1" }),
+    ).resolves.toEqual({
       address: "93.184.216.34",
       family: 4,
     });
@@ -148,31 +161,35 @@ describe("assertPublicAddress", () => {
 
 describe("safeFetch", () => {
   it("refuses non-https URLs before any DNS or network call", async () => {
-    await expect(safeFetch("http://files.example.com/a")).rejects.toThrow(
-      SafeFetchError,
-    );
+    await expect(
+      safeFetch("http://files.example.com/a", { lookupKey: "org-1" }),
+    ).rejects.toThrow(SafeFetchError);
     expect(lookupMock).not.toHaveBeenCalled();
     expect(requestMock).not.toHaveBeenCalled();
   });
 
   it("refuses URLs with credentials", async () => {
     await expect(
-      safeFetch("https://user:secret@files.example.com/a"),
+      safeFetch("https://user:secret@files.example.com/a", {
+        lookupKey: "org-1",
+      }),
     ).rejects.toThrow("credentials");
     expect(requestMock).not.toHaveBeenCalled();
   });
 
   it("refuses a hostname that resolves to a private address", async () => {
     dnsAnswers("10.0.0.5");
-    await expect(safeFetch("https://files.example.com/a")).rejects.toThrow(
-      UnsafeAddressError,
-    );
+    await expect(
+      safeFetch("https://files.example.com/a", { lookupKey: "org-1" }),
+    ).rejects.toThrow(UnsafeAddressError);
     expect(requestMock).not.toHaveBeenCalled();
   });
 
   it("refuses a metadata IP literal", async () => {
     await expect(
-      safeFetch("https://169.254.169.254/latest/meta-data"),
+      safeFetch("https://169.254.169.254/latest/meta-data", {
+        lookupKey: "org-1",
+      }),
     ).rejects.toThrow(UnsafeAddressError);
     expect(requestMock).not.toHaveBeenCalled();
   });
@@ -181,7 +198,9 @@ describe("safeFetch", () => {
     dnsAnswers("93.184.216.34");
     replyWith({ status: 200, body: "ok" });
 
-    const res = await safeFetch("https://files.example.com/a?x=1");
+    const res = await safeFetch("https://files.example.com/a?x=1", {
+      lookupKey: "org-1",
+    });
 
     expect(res.status).toBe(200);
     expect(res.body.toString()).toBe("ok");
@@ -207,7 +226,9 @@ describe("safeFetch", () => {
       { status: 200, body: "final" },
     );
 
-    const res = await safeFetch("https://files.example.com/a");
+    const res = await safeFetch("https://files.example.com/a", {
+      lookupKey: "org-1",
+    });
 
     expect(res.body.toString()).toBe("final");
     expect(res.url).toBe("https://cdn.example.com/b");
@@ -223,9 +244,9 @@ describe("safeFetch", () => {
       headers: { location: "https://internal.example.com/b" },
     });
 
-    await expect(safeFetch("https://files.example.com/a")).rejects.toThrow(
-      UnsafeAddressError,
-    );
+    await expect(
+      safeFetch("https://files.example.com/a", { lookupKey: "org-1" }),
+    ).rejects.toThrow(UnsafeAddressError);
     expect(requestMock).toHaveBeenCalledTimes(1);
   });
 
@@ -236,9 +257,9 @@ describe("safeFetch", () => {
       headers: { location: "https://169.254.169.254/latest/meta-data" },
     });
 
-    await expect(safeFetch("https://files.example.com/a")).rejects.toThrow(
-      UnsafeAddressError,
-    );
+    await expect(
+      safeFetch("https://files.example.com/a", { lookupKey: "org-1" }),
+    ).rejects.toThrow(UnsafeAddressError);
     expect(requestMock).toHaveBeenCalledTimes(1);
   });
 
@@ -249,9 +270,9 @@ describe("safeFetch", () => {
       headers: { location: "http://files.example.com/plain" },
     });
 
-    await expect(safeFetch("https://files.example.com/a")).rejects.toThrow(
-      "https",
-    );
+    await expect(
+      safeFetch("https://files.example.com/a", { lookupKey: "org-1" }),
+    ).rejects.toThrow("https");
     expect(requestMock).toHaveBeenCalledTimes(1);
   });
 
@@ -267,7 +288,10 @@ describe("safeFetch", () => {
       );
 
       await expect(
-        safeFetch("https://files.example.com/a", { allowedPorts: [443] }),
+        safeFetch("https://files.example.com/a", {
+          lookupKey: "org-1",
+          allowedPorts: [443],
+        }),
       ).rejects.toThrow("port");
       expect(requestMock).toHaveBeenCalledTimes(1);
       expect(lookupMock).toHaveBeenCalledTimes(1);
@@ -275,7 +299,10 @@ describe("safeFetch", () => {
 
     it("refuses a first URL on a port that is not listed", async () => {
       await expect(
-        safeFetch("https://files.example.com:8443/a", { allowedPorts: [443] }),
+        safeFetch("https://files.example.com:8443/a", {
+          lookupKey: "org-1",
+          allowedPorts: [443],
+        }),
       ).rejects.toThrow("port");
       expect(lookupMock).not.toHaveBeenCalled();
       expect(requestMock).not.toHaveBeenCalled();
@@ -292,6 +319,7 @@ describe("safeFetch", () => {
       );
 
       const res = await safeFetch("https://files.example.com/a", {
+        lookupKey: "org-1",
         allowedPorts: [443],
       });
       expect(res.body.toString()).toBe("final");
@@ -300,7 +328,9 @@ describe("safeFetch", () => {
     it("keeps any port allowed when the option is not given", async () => {
       dnsAnswers("93.184.216.34");
       replyWith({ status: 200, body: "ok" });
-      const res = await safeFetch("https://files.example.com:8443/a");
+      const res = await safeFetch("https://files.example.com:8443/a", {
+        lookupKey: "org-1",
+      });
       expect(res.status).toBe(200);
     });
   });
@@ -316,16 +346,18 @@ describe("safeFetch", () => {
       status: 200,
       body: "done",
     });
-    const ok = await safeFetch("https://files.example.com/a");
+    const ok = await safeFetch("https://files.example.com/a", {
+      lookupKey: "org-1",
+    });
     expect(ok.body.toString()).toBe("done");
 
     requestMock.mockReset();
     replyWith(hop(1), hop(2), hop(3), hop(4), hop(5), hop(6), {
       status: 200,
     });
-    await expect(safeFetch("https://files.example.com/a")).rejects.toThrow(
-      "Too many redirects",
-    );
+    await expect(
+      safeFetch("https://files.example.com/a", { lookupKey: "org-1" }),
+    ).rejects.toThrow("Too many redirects");
   });
 
   it("does not let callers raise the redirect limit above 5", async () => {
@@ -337,7 +369,10 @@ describe("safeFetch", () => {
     replyWith(hop(1), hop(2), hop(3), hop(4), hop(5), hop(6), { status: 200 });
 
     await expect(
-      safeFetch("https://files.example.com/a", { maxRedirects: 50 }),
+      safeFetch("https://files.example.com/a", {
+        lookupKey: "org-1",
+        maxRedirects: 50,
+      }),
     ).rejects.toThrow("Too many redirects");
   });
 
@@ -349,6 +384,7 @@ describe("safeFetch", () => {
     );
 
     await safeFetch("https://files.example.com/a", {
+      lookupKey: "org-1",
       headers: { Authorization: "Bearer t", Accept: "text/plain" },
     });
 
@@ -363,7 +399,10 @@ describe("safeFetch", () => {
     replyWith({ status: 200, body: "x".repeat(50) });
 
     await expect(
-      safeFetch("https://files.example.com/a", { maxBytes: 10 }),
+      safeFetch("https://files.example.com/a", {
+        lookupKey: "org-1",
+        maxBytes: 10,
+      }),
     ).rejects.toThrow("Response too large");
   });
 
@@ -376,32 +415,46 @@ describe("safeFetch", () => {
     });
 
     await expect(
-      safeFetch("https://files.example.com/a", { maxBytes: 10 }),
+      safeFetch("https://files.example.com/a", {
+        lookupKey: "org-1",
+        maxBytes: 10,
+      }),
     ).rejects.toThrow("Response too large");
   });
 
   it("times out when the DNS lookup never resolves", async () => {
-    lookupMock.mockReturnValue(new Promise(() => {}));
+    // A lookup keeps its slot until it ends: end this one when the test is done.
+    const pending = pendingLookup();
+    lookupMock.mockReturnValue(pending.promise);
 
     await expect(
-      safeFetch("https://files.example.com/a", { timeoutMs: 20 }),
+      safeFetch("https://files.example.com/a", {
+        lookupKey: "org-1",
+        timeoutMs: 20,
+      }),
     ).rejects.toThrow("timed out");
     expect(requestMock).not.toHaveBeenCalled();
+    pending.settle();
   });
 
   it("times out when a redirect hop's DNS lookup never resolves", async () => {
+    const pending = pendingLookup();
     lookupMock
       .mockResolvedValueOnce([{ address: "93.184.216.34", family: 4 }])
-      .mockReturnValueOnce(new Promise(() => {}));
+      .mockReturnValueOnce(pending.promise);
     replyWith({
       status: 302,
       headers: { location: "https://cdn.example.com/b" },
     });
 
     await expect(
-      safeFetch("https://files.example.com/a", { timeoutMs: 50 }),
+      safeFetch("https://files.example.com/a", {
+        lookupKey: "org-1",
+        timeoutMs: 50,
+      }),
     ).rejects.toThrow("timed out");
     expect(requestMock).toHaveBeenCalledTimes(1);
+    pending.settle();
   });
 
   it("times out when the server never answers", async () => {
@@ -419,7 +472,10 @@ describe("safeFetch", () => {
     });
 
     await expect(
-      safeFetch("https://files.example.com/a", { timeoutMs: 20 }),
+      safeFetch("https://files.example.com/a", {
+        lookupKey: "org-1",
+        timeoutMs: 20,
+      }),
     ).rejects.toThrow("timed out");
   });
 });
@@ -430,6 +486,7 @@ describe("safeFetch request options", () => {
     replyWith({ status: 200, body: "ok" });
 
     await safeFetch("https://api.example.com/v1/chat", {
+      lookupKey: "org-1",
       method: "POST",
       headers: { "content-type": "application/json" },
       body: '{"a":1}',
@@ -449,7 +506,10 @@ describe("safeFetch request options", () => {
     );
 
     await expect(
-      safeFetch("https://api.example.com/v1", { maxRedirects: 0 }),
+      safeFetch("https://api.example.com/v1", {
+        lookupKey: "org-1",
+        maxRedirects: 0,
+      }),
     ).rejects.toThrow("Redirects are not allowed");
     expect(requestMock).toHaveBeenCalledTimes(1);
   });
@@ -468,6 +528,7 @@ describe("safeFetch request options", () => {
     const caller = new AbortController();
 
     const pending = safeFetch("https://api.example.com/v1", {
+      lookupKey: "org-1",
       signal: caller.signal,
       timeoutMs: 5_000,
     });
@@ -482,7 +543,10 @@ describe("safeFetch request options", () => {
     caller.abort();
 
     await expect(
-      safeFetch("https://api.example.com/v1", { signal: caller.signal }),
+      safeFetch("https://api.example.com/v1", {
+        lookupKey: "org-1",
+        signal: caller.signal,
+      }),
     ).rejects.toThrow();
     expect(requestMock).not.toHaveBeenCalled();
   });
@@ -490,12 +554,12 @@ describe("safeFetch request options", () => {
 
 describe("safeFetch allowPrivate", () => {
   it("refuses http and private addresses by default", async () => {
-    await expect(safeFetch("http://127.0.0.1:8080/v1")).rejects.toThrow(
-      "https",
-    );
-    await expect(safeFetch("https://127.0.0.1/v1")).rejects.toThrow(
-      UnsafeAddressError,
-    );
+    await expect(
+      safeFetch("http://127.0.0.1:8080/v1", { lookupKey: "org-1" }),
+    ).rejects.toThrow("https");
+    await expect(
+      safeFetch("https://127.0.0.1/v1", { lookupKey: "org-1" }),
+    ).rejects.toThrow(UnsafeAddressError);
     expect(httpRequestMock).not.toHaveBeenCalled();
     expect(requestMock).not.toHaveBeenCalled();
   });
@@ -505,6 +569,7 @@ describe("safeFetch allowPrivate", () => {
     replyOn(httpRequestMock, { status: 200, body: "local" });
 
     const res = await safeFetch("http://llm.internal:8080/v1/chat", {
+      lookupKey: "org-1",
       allowPrivate: true,
     });
 
@@ -520,7 +585,10 @@ describe("safeFetch allowPrivate", () => {
   it("uses port 80 for http without an explicit port", async () => {
     replyOn(httpRequestMock, { status: 200 });
 
-    await safeFetch("http://127.0.0.1/v1", { allowPrivate: true });
+    await safeFetch("http://127.0.0.1/v1", {
+      lookupKey: "org-1",
+      allowPrivate: true,
+    });
 
     expect(httpRequestMock.mock.calls[0][0].port).toBe(80);
   });
@@ -528,14 +596,20 @@ describe("safeFetch allowPrivate", () => {
   it("allows https to a private address", async () => {
     replyWith({ status: 200, body: "ok" });
 
-    const res = await safeFetch("https://10.0.0.5/v1", { allowPrivate: true });
+    const res = await safeFetch("https://10.0.0.5/v1", {
+      lookupKey: "org-1",
+      allowPrivate: true,
+    });
 
     expect(res.status).toBe(200);
   });
 
   it("still refuses URL credentials", async () => {
     await expect(
-      safeFetch("http://user:pw@127.0.0.1/v1", { allowPrivate: true }),
+      safeFetch("http://user:pw@127.0.0.1/v1", {
+        lookupKey: "org-1",
+        allowPrivate: true,
+      }),
     ).rejects.toThrow("credentials");
   });
 
@@ -552,11 +626,14 @@ describe("safeFetch allowPrivate", () => {
     ["unspecified", "0.0.0.0"],
   ])("blocks %s even with allowPrivate", async (_name, address) => {
     await expect(
-      assertPublicAddress(address, { allowPrivate: true }),
+      assertPublicAddress(address, { lookupKey: "org-1", allowPrivate: true }),
     ).rejects.toThrow(UnsafeAddressError);
     dnsAnswers(address);
     await expect(
-      assertPublicAddress("llm.internal", { allowPrivate: true }),
+      assertPublicAddress("llm.internal", {
+        lookupKey: "org-1",
+        allowPrivate: true,
+      }),
     ).rejects.toThrow(UnsafeAddressError);
   });
 
@@ -569,7 +646,10 @@ describe("safeFetch allowPrivate", () => {
     ["IPv6 unique local", "fd00::1"],
     ["IPv4-mapped RFC1918", "::ffff:10.1.2.3"],
   ])("allows %s with allowPrivate", async (_name, address) => {
-    const result = await assertPublicAddress(address, { allowPrivate: true });
+    const result = await assertPublicAddress(address, {
+      lookupKey: "org-1",
+      allowPrivate: true,
+    });
     expect(result.address).toBeTruthy();
   });
 
@@ -579,17 +659,23 @@ describe("safeFetch allowPrivate", () => {
       headers: { location: "http://169.254.169.254/latest" },
     });
     await expect(
-      safeFetch("http://127.0.0.1:8080/v1", { allowPrivate: true }),
+      safeFetch("http://127.0.0.1:8080/v1", {
+        lookupKey: "org-1",
+        allowPrivate: true,
+      }),
     ).rejects.toThrow(/Redirects|UnsafeAddress|non-public|Too many/);
     expect(httpRequestMock).toHaveBeenCalledTimes(1);
   });
 
   it("assertPublicAddress skips the range check only when asked", async () => {
-    await expect(assertPublicAddress("127.0.0.1")).rejects.toThrow(
-      UnsafeAddressError,
-    );
     await expect(
-      assertPublicAddress("127.0.0.1", { allowPrivate: true }),
+      assertPublicAddress("127.0.0.1", { lookupKey: "org-1" }),
+    ).rejects.toThrow(UnsafeAddressError);
+    await expect(
+      assertPublicAddress("127.0.0.1", {
+        lookupKey: "org-1",
+        allowPrivate: true,
+      }),
     ).resolves.toEqual({ address: "127.0.0.1", family: 4 });
   });
 });
@@ -600,6 +686,7 @@ describe("safeFetchStream", () => {
     replyWith({ status: 200, headers: { "x-a": "1" }, body: "streamed" });
 
     const res = await safeFetchStream("https://api.example.com/v1", {
+      lookupKey: "org-1",
       method: "POST",
       body: "{}",
     });
@@ -615,7 +702,9 @@ describe("safeFetchStream", () => {
     dnsAnswers("93.184.216.34");
     replyWith({ status: 200, body: "x".repeat(20 * 1024 * 1024) });
 
-    const res = await safeFetchStream("https://api.example.com/v1");
+    const res = await safeFetchStream("https://api.example.com/v1", {
+      lookupKey: "org-1",
+    });
 
     let total = 0;
     for await (const chunk of res.body) total += (chunk as Buffer).length;
@@ -633,6 +722,7 @@ describe("safeFetchStream", () => {
     });
 
     const res = await safeFetchStream("https://api.example.com/v1", {
+      lookupKey: "org-1",
       timeoutMs: 20,
     });
     // eslint-disable-next-line no-restricted-syntax -- proves the signal stays un-aborted after the head timeout has passed: no event to await
@@ -655,15 +745,18 @@ describe("safeFetchStream", () => {
     });
 
     await expect(
-      safeFetchStream("https://api.example.com/v1", { timeoutMs: 20 }),
+      safeFetchStream("https://api.example.com/v1", {
+        lookupKey: "org-1",
+        timeoutMs: 20,
+      }),
     ).rejects.toThrow("timed out");
   });
 
   it("refuses private addresses and redirects like safeFetch", async () => {
     dnsAnswers("10.0.0.5");
-    await expect(safeFetchStream("https://api.example.com/v1")).rejects.toThrow(
-      UnsafeAddressError,
-    );
+    await expect(
+      safeFetchStream("https://api.example.com/v1", { lookupKey: "org-1" }),
+    ).rejects.toThrow(UnsafeAddressError);
 
     dnsAnswers("93.184.216.34");
     replyWith({
@@ -671,7 +764,10 @@ describe("safeFetchStream", () => {
       headers: { location: "https://cdn.example.com/b" },
     });
     await expect(
-      safeFetchStream("https://api.example.com/v1", { maxRedirects: 0 }),
+      safeFetchStream("https://api.example.com/v1", {
+        lookupKey: "org-1",
+        maxRedirects: 0,
+      }),
     ).rejects.toThrow("Redirects are not allowed");
   });
 });

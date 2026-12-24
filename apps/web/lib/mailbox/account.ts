@@ -94,6 +94,7 @@ export function sameMailbox(
 /** Decrypts the stored password. Call only to open a connection. */
 export function connectionFromRow(row: MailboxAccount): MailboxConnection {
   return {
+    orgId: row.orgId,
     host: row.host,
     port: row.port,
     security: row.security === "starttls" ? "starttls" : "tls",
@@ -153,10 +154,12 @@ export type MailboxHostCheck = "public" | "unsafe";
  */
 export async function checkMailboxHost(
   host: string,
+  orgId: string,
 ): Promise<MailboxHostCheck> {
   try {
     await assertPublicAddress(host, {
       allowPrivate: isPrivateMailboxAllowed(),
+      lookupKey: orgId,
     });
   } catch (err) {
     if (err instanceof UnsafeAddressError && err.reason !== "unresolved") {
