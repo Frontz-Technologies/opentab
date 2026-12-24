@@ -6,6 +6,7 @@ import {
   numeric,
   pgTable,
   text,
+  unique,
   uniqueIndex,
   uuid,
   varchar,
@@ -35,7 +36,8 @@ export const documentLines = pgTable(
     netAmount: numeric("net_amount", { precision: 15, scale: 2 }).notNull(),
   },
   (t) => [
-    uniqueIndex("document_line_org_id_id_idx").on(t.orgId, t.id),
+    // Target of the line tax key: a tax row names its line and that line's own document.
+    unique("document_line_org_document_id_key").on(t.orgId, t.documentId, t.id),
     foreignKey({
       name: "document_line_document_fk",
       columns: [t.orgId, t.documentId],
@@ -48,6 +50,10 @@ export const documentLines = pgTable(
     }).onDelete("set null"),
     uniqueIndex("document_line_position_idx").on(t.documentId, t.position),
     index("document_line_org_idx").on(t.orgId),
+    check(
+      "document_line_finite",
+      sql`${t.quantity} <> 'NaN' AND ${t.unitPrice} <> 'NaN' AND ${t.netAmount} <> 'NaN'`,
+    ),
     check("document_line_quantity_positive", sql`${t.quantity} > 0`),
     check("document_line_unit_price_nonneg", sql`${t.unitPrice} >= 0`),
     check(

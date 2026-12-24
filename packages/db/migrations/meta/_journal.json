@@ -54,15 +54,15 @@
     {
       "idx": 7,
       "version": "7",
-      "when": 1798097071040,
-      "tag": "20261224072431_document_tables",
+      "when": 1798102031341,
+      "tag": "20261224084711_document_tables",
       "breakpoints": true
     },
     {
       "idx": 8,
       "version": "7",
-      "when": 1798097077311,
-      "tag": "20261224072437_seed_tax_rates",
+      "when": 1798102034298,
+      "tag": "20261224084714_seed_tax_rates",
       "breakpoints": true
     },
     {

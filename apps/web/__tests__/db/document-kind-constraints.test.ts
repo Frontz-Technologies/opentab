@@ -374,6 +374,76 @@ describe("document kind constraints", () => {
     );
   });
 
+  it("T-7: refuses NaN in the amounts and the exchange rate", async () => {
+    for (const col of [
+      "exchange_rate",
+      "line_net_total",
+      "vat_total",
+      "paid_total",
+    ]) {
+      await expectRejected(
+        validDocument("invoice", { number: "NAN-1", [col]: "NaN" }),
+        "document_finite",
+      );
+    }
+  });
+
+  it("T-7: refuses a blank number", async () => {
+    for (const number of ["", "   "]) {
+      await expectRejected(
+        validDocument("invoice", { number }),
+        "document_number_not_blank",
+      );
+    }
+  });
+
+  it("T-7: needs a currency of three capital letters", async () => {
+    for (const code of ["eur", "Eur", "EU", "E1R", "EU "]) {
+      await expectRejected(
+        validDocument("invoice", { number: "CUR-1", currency_code: code }),
+        "document_currency_format",
+      );
+    }
+    await insert("document", validDocument("invoice", { number: "CUR-OK" }));
+  });
+
+  it("T-7: a series belongs to the kind of its document", async () => {
+    await expectRejected(
+      validDocument("credit_note", { number: "CN-S", series_id: seriesId }),
+      "document_series_fk",
+    );
+    await insert(
+      "document",
+      validDocument("invoice", { number: "INV-S", series_id: seriesId }),
+    );
+  });
+
+  it("T-7: a series has a sale kind", async () => {
+    for (const kind of ["bill", "supplier_credit", "nonsense"]) {
+      let message = "";
+      try {
+        await insert("document_series", {
+          org_id: orgId,
+          kind,
+          prefix: "X-",
+        });
+      } catch (e) {
+        const err = e as { cause?: { message?: string } };
+        message = err.cause?.message ?? "";
+      }
+      expect(message).toContain("document_series_kind_valid");
+    }
+  });
+
+  it("T-7: indexes the series and the category of a document", async () => {
+    const res = await db.execute(
+      sql`select indexname from pg_indexes where tablename = 'document'`,
+    );
+    const names = res.rows.map((r) => r.indexname);
+    expect(names).toContain("document_org_series_idx");
+    expect(names).toContain("document_org_category_idx");
+  });
+
   it("has no default currency on the document", async () => {
     await expect(
       db.execute(
@@ -388,6 +458,6 @@ describe("document kind constraints", () => {
     );
     const names = res.rows.map((r) => r.conname as string);
     for (const kind of KINDS) expect(names).toContain(`document_${kind}_shape`);
-    expect(names.length).toBe(KINDS.length + 15);
+    expect(names.length).toBe(KINDS.length + 18);
   });
 });

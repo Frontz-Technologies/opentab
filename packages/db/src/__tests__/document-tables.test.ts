@@ -32,7 +32,7 @@ describe("document tables foreign keys", () => {
   it("document", () => {
     expect(targets(documents)).toEqual([
       ["org_id", "organisation"],
-      ["org_id+series_id", "document_series"],
+      ["org_id+series_id+kind", "document_series"],
       ["org_id+contact_id", "contact"],
       ["org_id+category_id", "expense_category"],
     ]);
@@ -47,8 +47,7 @@ describe("document tables foreign keys", () => {
     expect(targets(documentLineTaxes)).toEqual([
       ["org_id", "organisation"],
       ["tax_rate_id", "tax_rate"],
-      ["org_id+document_id", "document"],
-      ["org_id+line_id", "document_line"],
+      ["org_id+document_id+line_id", "document_line"],
     ]);
     expect(targets(documentLinks)).toEqual([
       ["org_id", "organisation"],

@@ -8,7 +8,7 @@ import {
   timestamp,
   pgEnum,
   index,
-  uniqueIndex,
+  unique,
 } from "drizzle-orm/pg-core";
 import { organisations } from "./organisations";
 import { orgIsolation } from "./tenancy";
@@ -43,7 +43,7 @@ export const products = pgTable(
   },
   (table) => [
     index("product_org_id_idx").on(table.orgId),
-    uniqueIndex("product_org_id_id_idx").on(table.orgId, table.id),
+    unique("product_org_id_id_idx").on(table.orgId, table.id),
     index("product_org_active_idx").on(table.orgId, table.active),
     orgIsolation(table.orgId),
   ],

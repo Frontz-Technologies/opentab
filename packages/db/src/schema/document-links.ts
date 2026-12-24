@@ -2,6 +2,7 @@ import {
   check,
   foreignKey,
   index,
+  numeric,
   pgTable,
   text,
   timestamp,
@@ -24,6 +25,9 @@ export const documentLinks = pgTable(
     fromDocumentId: uuid("from_document_id").notNull(),
     toDocumentId: uuid("to_document_id").notNull(),
     type: text("type").notNull(),
+    // Credits only: the part of the credit note that belongs to the target invoice (BG-3 lets
+    // a credit note name several). Null when the source names no split; it then reduces no balance.
+    amount: numeric("amount", { precision: 15, scale: 2 }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -49,6 +53,10 @@ export const documentLinks = pgTable(
     check(
       "document_link_type_valid",
       sql`${t.type} in ('credits','debits','converted_from')`,
+    ),
+    check(
+      "document_link_amount_valid",
+      sql`${t.amount} IS NULL OR (${t.type} = 'credits' AND ${t.amount} > 0 AND ${t.amount} <> 'NaN')`,
     ),
     check(
       "document_link_not_self",

@@ -10,6 +10,7 @@ import {
   pgTable,
   text,
   timestamp,
+  unique,
   uniqueIndex,
   uuid,
   varchar,
@@ -22,7 +23,8 @@ import { organisations } from "./organisations";
 import { orgIsolation } from "./tenancy";
 
 // Kind rules the CHECKs spell out. The same lists live in apps/web/lib/books (kinds.ts,
-// transitions.ts); apps/web/__tests__/db/document-kind-lists.test.ts fails when they differ.
+// transitions.ts, units.ts); apps/web/__tests__/db/document-kind-lists.test.ts fails when
+// the lists in the CHECKs and in the code differ, in either direction.
 type KindRule = {
   statuses: string[];
   sale: boolean;
@@ -200,11 +202,15 @@ export const documents = pgTable(
       .defaultNow(),
   },
   (t) => [
-    uniqueIndex("document_org_id_id_idx").on(t.orgId, t.id),
+    unique("document_org_id_id_idx").on(t.orgId, t.id),
     foreignKey({
       name: "document_series_fk",
-      columns: [t.orgId, t.seriesId],
-      foreignColumns: [documentSeries.orgId, documentSeries.id],
+      columns: [t.orgId, t.seriesId, t.kind],
+      foreignColumns: [
+        documentSeries.orgId,
+        documentSeries.id,
+        documentSeries.kind,
+      ],
     }),
     foreignKey({
       name: "document_contact_fk",
@@ -223,6 +229,8 @@ export const documents = pgTable(
       t.issueDate,
     ),
     index("document_org_contact_idx").on(t.orgId, t.contactId),
+    index("document_org_series_idx").on(t.orgId, t.seriesId),
+    index("document_org_category_idx").on(t.orgId, t.categoryId),
     index("document_org_counterparty_tax_id_idx").on(
       t.orgId,
       t.counterpartyTaxId,
@@ -268,6 +276,18 @@ export const documents = pgTable(
       sql`${t.issuer} = 'opentab' OR ${t.seriesId} IS NULL`,
     ),
     check("document_exchange_rate_positive", sql`${t.exchangeRate} > 0`),
+    check(
+      "document_finite",
+      sql`${t.exchangeRate} <> 'NaN' AND ${t.lineNetTotal} <> 'NaN' AND ${t.taxExclusiveTotal} <> 'NaN' AND ${t.vatTotal} <> 'NaN' AND ${t.taxInclusiveTotal} <> 'NaN' AND ${t.withholdingTotal} <> 'NaN' AND ${t.otherTaxTotal} <> 'NaN' AND ${t.payableTotal} <> 'NaN' AND ${t.paidTotal} <> 'NaN'`,
+    ),
+    check(
+      "document_number_not_blank",
+      sql`${t.number} IS NULL OR btrim(${t.number}) <> ''`,
+    ),
+    check(
+      "document_currency_format",
+      sql`${t.currencyCode}::text ~ '^[A-Z]{3}$'`,
+    ),
     check(
       "document_totals_nonneg",
       sql`${t.lineNetTotal} >= 0 AND ${t.taxExclusiveTotal} >= 0 AND ${t.vatTotal} >= 0 AND ${t.taxInclusiveTotal} >= 0 AND ${t.withholdingTotal} >= 0 AND ${t.otherTaxTotal} >= 0 AND ${t.payableTotal} >= 0 AND ${t.paidTotal} >= 0`,
