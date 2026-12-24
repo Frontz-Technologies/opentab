@@ -3,15 +3,23 @@ import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import { contacts, organisations } from "@opentab/db/schema";
 
-const { dbHolder, getSessionMock, fakeFileBuffer } = vi.hoisted(() => ({
-  dbHolder: {
-    current: null as unknown as Awaited<
-      ReturnType<typeof import("@opentab/db/test-utils").createTestDb>
-    >["db"],
-  },
-  getSessionMock: vi.fn(),
-  fakeFileBuffer: { current: Buffer.from("") },
-}));
+const { dbHolder, getSessionMock, fakeFileBuffer, logMock } = vi.hoisted(
+  () => ({
+    logMock: {
+      info: vi.fn(),
+      warn: vi.fn(),
+      error: vi.fn(),
+      debug: vi.fn(),
+    },
+    dbHolder: {
+      current: null as unknown as Awaited<
+        ReturnType<typeof import("@opentab/db/test-utils").createTestDb>
+      >["db"],
+    },
+    getSessionMock: vi.fn(),
+    fakeFileBuffer: { current: Buffer.from("") },
+  }),
+);
 
 vi.mock("next-intl/server", () => ({
   getTranslations: async () => (key: string) => key,
@@ -24,6 +32,10 @@ vi.mock("@/lib/db", () => ({
 vi.mock("@/lib/session", () => ({ getSession: getSessionMock }));
 vi.mock("@/lib/activities/record", () => ({
   recordActivity: vi.fn().mockResolvedValue(undefined),
+}));
+vi.mock("@/lib/logging", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/logging")>()),
+  createLogger: () => logMock,
 }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/expenses/file-storage", () => ({
@@ -91,6 +103,26 @@ describe("tax IDs that cannot be read are refused with their row", () => {
     expect(names).toContain("Gamma");
     expect(names).not.toContain("Delta");
     expect(await namesOf(other.id)).toEqual([]);
+  });
+
+  it("the log line of an import holds counters only, no row data", async () => {
+    logMock.info.mockClear();
+    await importContacts(
+      ["name,vat,country", "Epsilon Secret Ltd,n/a,GR"].join("\n"),
+    );
+    const call = logMock.info.mock.calls.find(
+      (c) => c[0] === "import committed",
+    );
+    expect(call).toBeDefined();
+    expect(Object.keys(call![1]).sort()).toEqual([
+      "created",
+      "entityKey",
+      "failed",
+      "orgId",
+      "skippedByUser",
+      "skippedDup",
+    ]);
+    expect(JSON.stringify(call)).not.toMatch(/Epsilon|n\/a/);
   });
 
   it("an invoice row whose new client has an unreadable tax ID is refused, and no client is made", async () => {
