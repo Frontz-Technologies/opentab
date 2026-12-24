@@ -1,5 +1,6 @@
 import { jsonSchema, tool, zodSchema } from "ai";
 import type { z } from "zod";
+import { AMOUNT_TOO_LARGE_MESSAGE } from "@/lib/entities";
 
 const LINE_FIELD_REASON: Record<string, string> = {
   name: "is missing, blank or longer than 255 characters",
@@ -10,6 +11,11 @@ const LINE_FIELD_REASON: Record<string, string> = {
   taxRate:
     "is missing or not a plain percentage from 0 to 100 with at most 2 decimals",
 };
+
+const AMOUNT_TOO_LARGE_LINE =
+  "the amount of the line (quantity times price, with its VAT) is too large to be stored: the most is 9,999,999,999.99.";
+const AMOUNT_TOO_LARGE_TOTAL =
+  "the total of all lines is too large to be stored: the most is 9,999,999,999.99.";
 
 /** Said once, after the list: retry a bad format, ask only for what is missing. */
 const WHAT_TO_DO = [
@@ -27,12 +33,17 @@ function describeToolInputIssues(issues: z.core.$ZodIssue[]): string {
   for (const issue of issues) {
     const [list, index, field] = issue.path;
     const reason = typeof field === "string" && LINE_FIELD_REASON[field];
+    const tooLarge = issue.message === AMOUNT_TOO_LARGE_MESSAGE;
     lines.add(
-      list === "items" && typeof index === "number" && reason
-        ? `Line ${index + 1}: ${field} ${reason}.`
-        : list === "contactId"
-          ? "contactId: needs the id of an existing contact; a name is not an id. A contact has to be chosen by the user, and there is no lookup for it yet."
-          : `${issue.path.join(".") || "input"}: ${issue.message}.`,
+      tooLarge && list === "items" && typeof index === "number"
+        ? `Line ${index + 1}: ${AMOUNT_TOO_LARGE_LINE}`
+        : tooLarge
+          ? `Total: ${AMOUNT_TOO_LARGE_TOTAL}`
+          : list === "items" && typeof index === "number" && reason
+            ? `Line ${index + 1}: ${field} ${reason}.`
+            : list === "contactId"
+              ? "contactId: needs the id of an existing contact; a name is not an id. A contact has to be chosen by the user, and there is no lookup for it yet."
+              : `${issue.path.join(".") || "input"}: ${issue.message}.`,
     );
   }
   return [...lines, WHAT_TO_DO].join("\n");
