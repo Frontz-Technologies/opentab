@@ -16,7 +16,7 @@ import {
 import { createLogger } from "@/lib/logging";
 import { defineCapability } from "../core/define";
 import { defineEntity } from "../core/entities";
-import { CapabilityError, issuesFromZod } from "../core/errors";
+import { CapabilityError, issuesFromZod, reasonError } from "../core/errors";
 import type { HandlerContext } from "../core/context";
 
 const log = createLogger("country-integration-credentials");
@@ -112,14 +112,6 @@ async function storeCredential(
   return existing;
 }
 
-/** The text of a failed check, without any stored secret a service echoed. */
-function withoutSecrets(text: string, secrets: string[]): string {
-  return secrets.reduce(
-    (out, secret) => (secret ? out.split(secret).join("***") : out),
-    text,
-  );
-}
-
 /**
  * Checks the stored login against the service. The outside call has no
  * transaction open (`db: "none"`): each piece of database work is its own
@@ -130,7 +122,6 @@ async function testStoredCredential(
   integration: Integration,
   countryCode: string,
   toConfig: (stored: Record<string, unknown>) => Record<string, unknown>,
-  secretsOf: (config: Record<string, unknown>) => string[],
 ) {
   if (!integration.validateCredentials) return { ok: true as const };
   const orgId = ctx.principal.orgId;
@@ -151,7 +142,7 @@ async function testStoredCredential(
       orgId,
       countryCode,
       kind,
-      errorMessage: error instanceof Error ? error.message : String(error),
+      errorName: error instanceof Error ? error.name : typeof error,
     });
     throw new CapabilityError(
       "invalid_state",
@@ -168,12 +159,12 @@ async function testStoredCredential(
     ok: result.ok,
   });
   if (!result.ok) {
-    throw new CapabilityError(
+    // The service's own text is never passed on: it may echo the login.
+    log.warn("test-connection: refused", { orgId, countryCode, kind });
+    throw reasonError(
       "external_failed",
-      withoutSecrets(
-        result.errors?.join("; ") ?? "Validation failed",
-        secretsOf(config),
-      ),
+      "The service did not accept the login.",
+      "check_failed",
     );
   }
 
@@ -258,17 +249,8 @@ const testIntegration = defineCapability({
   handler: (ctx, { slug }) => {
     const { integration, countryCode } = integrationFor(ctx, slug);
     const publicFields = integration.publicFields ?? [];
-    return testStoredCredential(
-      ctx,
-      integration,
-      countryCode,
-      (stored) => decryptConfig(stored, publicFields),
-      (config) =>
-        Object.entries(config).flatMap(([key, value]) =>
-          !publicFields.includes(key) && typeof value === "string"
-            ? [value]
-            : [],
-        ),
+    return testStoredCredential(ctx, integration, countryCode, (stored) =>
+      decryptConfig(stored, publicFields),
     );
   },
 });
