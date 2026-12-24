@@ -17,7 +17,7 @@ import {
 } from "@opentab/db/schema";
 import { createMcpPost } from "@/lib/capabilities";
 import { downRateLimit, fakeRateLimit } from "./helpers/fake-rate-limit";
-import { mcpTools, runCatalogueTool } from "./helpers/tool-catalogue-db";
+import { runCatalogueTool } from "./helpers/tool-catalogue-db";
 import { contextForMcp } from "@/lib/capabilities";
 import {
   setupMcpAuth,
@@ -94,7 +94,14 @@ describe("POST /api/mcp", () => {
     post(
       mcpRequest(
         h,
-        rpc("tools/call", { name: "get_revenue_summary", arguments: args }),
+        rpc("tools/call", {
+          name: "report",
+          arguments: {
+            entity: "insight",
+            action: "get_revenue_summary",
+            input: args,
+          },
+        }),
         { token },
       ),
     );
@@ -126,16 +133,14 @@ describe("POST /api/mcp", () => {
   });
 
   describe("tools", () => {
-    it("lists exactly the tools of the registry, all read-only", async () => {
+    it("lists the four read tools and no write, all read-only", async () => {
       const res = await post(
         mcpRequest(h, rpc("tools/list"), { token: conn.a.accessToken }),
       );
       expect(res.status).toBe(200);
       const { result } = await readRpc(res);
       const names = result.tools.map((t: { name: string }) => t.name);
-      expect([...names].sort()).toEqual(mcpTools.map((t) => t.name).sort());
-      expect(names).toContain("search_contacts");
-      expect(names.length).toBeGreaterThan(1);
+      expect(names).toEqual(["describe", "search", "get", "report"]);
       for (const t of result.tools) {
         expect(t.annotations.readOnlyHint, t.name).toBe(true);
       }
@@ -165,7 +170,14 @@ describe("POST /api/mcp", () => {
       const res = await post(
         mcpRequest(
           h,
-          rpc("tools/call", { name: "list_top_clients", arguments: MAY }),
+          rpc("tools/call", {
+            name: "report",
+            arguments: {
+              entity: "insight",
+              action: "list_top_clients",
+              input: MAY,
+            },
+          }),
           { token: conn.b.accessToken },
         ),
       );

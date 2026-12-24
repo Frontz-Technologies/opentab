@@ -474,22 +474,13 @@ describe("search_contacts: access (AC-4)", () => {
   });
 
   it("declares no city and no tax number end for MCP, and says what to do instead", async () => {
-    const { registerCapabilityTools } =
-      await import("@/lib/capabilities/adapters/mcp");
-    const tools: Record<string, any> = {};
-    registerCapabilityTools(
-      {
-        registerTool: (name: string, config: unknown) => (tools[name] = config),
-      } as never,
-      ctxFor(ORG_A, { channel: "mcp" }),
-    );
-    const tool = tools.search_contacts;
-    const shape = (tool.outputSchema as any).shape.contacts.element.shape;
+    const def = registry.get("search_contacts")!;
+    const shape = (def.mcp!.output as any).shape.contacts.element.shape;
     expect(Object.keys(shape).sort()).toEqual(
       ["currency", "exact", "id", "name", "type"].sort(),
     );
-    expect(tool.description).not.toMatch(/city|taxIdEnd/);
-    expect(tool.description).toMatch(
+    expect(def.mcp!.description).not.toMatch(/city|taxIdEnd/);
+    expect(def.mcp!.description).toMatch(
       /ask the user for the full tax number, the e-mail or a longer name, and search again/,
     );
     const chat = registry.capabilities.find(

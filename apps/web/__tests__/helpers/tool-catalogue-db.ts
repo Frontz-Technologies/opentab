@@ -87,6 +87,11 @@ export const mcpTools = registry.capabilities.filter(
   (c) => c.effect === "read" && c.surfaces.includes("mcp"),
 );
 
+/** Every query the chat's named tools serve. */
+export const agentTools = registry.capabilities.filter(
+  (c) => c.effect === "read" && c.surfaces.includes("agent"),
+);
+
 /** The insight tools: figures plus `meta`, on every surface. */
 export const catalogueTools = mcpTools.filter((c) => c.entity === "insight");
 

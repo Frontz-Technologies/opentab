@@ -1,6 +1,7 @@
 import type { Capability } from "../core/define";
 import type { ExecutionContext } from "../core/context";
 import type { CapabilityErrorDto } from "../core/errors";
+import type { Registry } from "../core/registry";
 import { registry } from "../registry";
 import { callOf, inputSchema } from "./catalogue";
 import { offered } from "./offered";
@@ -26,10 +27,11 @@ export function failureFor(
   ctx: ExecutionContext,
   cap: Capability,
   dto: CapabilityErrorDto,
+  from: Registry = registry,
 ): ToolError {
   const { nextActions, message, ...rest } = dto;
   const calls = (nextActions ?? []).flatMap((name) => {
-    const next = registry.get(name);
+    const next = from.get(name);
     return next && offered(ctx, next) ? [callOf(next)] : [];
   });
   return {
