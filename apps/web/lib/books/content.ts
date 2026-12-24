@@ -3,14 +3,21 @@ import { and, eq } from "drizzle-orm";
 import {
   documentLines,
   documentLineTaxes,
+  documentLinks,
   documents,
+  type Document,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { InvalidContentError, translateDbError } from "./errors";
+import { committedAmount, creditedAmount, room } from "./credits";
+import {
+  InvalidContentError,
+  InvalidLinkError,
+  translateDbError,
+} from "./errors";
+import { CREDIT_KINDS, isRecordStatus, type Kind } from "./kinds";
 import { Money, minorUnits } from "./money";
-import { isRecordStatus } from "./kinds";
 import { assertPeriodOpen } from "./period";
-import { lockDocument, requireAction } from "./state";
+import { lockDocuments, lockWithLinks, requireAction } from "./state";
 import {
   computeDocument,
   totalsFromRows,
@@ -160,6 +167,98 @@ export async function writeContent(
 }
 
 /**
+ * The new payable total must still cover what is paid and credited on the
+ * document; a credit note's total must still cover its link amounts, and a
+ * credit with one link keeps that link equal to its total.
+ */
+async function assertTotalCovers(
+  db: Db,
+  doc: Document,
+  payable: string,
+): Promise<void> {
+  const { orgId } = doc;
+  if (CREDIT_KINDS.includes(doc.kind as Kind)) {
+    const links = await db
+      .select()
+      .from(documentLinks)
+      .where(
+        and(
+          eq(documentLinks.orgId, orgId),
+          eq(documentLinks.type, "credits"),
+          eq(documentLinks.fromDocumentId, doc.id),
+        ),
+      );
+    const [only] = links;
+    // The link is the whole credit (not a part of it): it follows the total.
+    if (
+      links.length === 1 &&
+      only.amount !== null &&
+      new Money(only.amount).eq(doc.payableTotal)
+    ) {
+      if (new Money(payable).lte(0)) {
+        throw new InvalidContentError(
+          "total_below_committed",
+          "A credit note linked to a document needs a total above zero",
+          "0.01",
+        );
+      }
+      const [target] = await lockDocuments(db, orgId, [only.toDocumentId]);
+      const external = doc.issuer === "external";
+      if (target.status === "void") {
+        // A credit issued elsewhere keeps its link as it is.
+        if (external) return;
+        throw new InvalidLinkError(
+          "void_document",
+          "A void document takes no credit",
+        );
+      }
+      const taken = await creditedAmount(db, orgId, target.id, doc.id);
+      const left = room(target.payableTotal, taken, external);
+      if (new Money(payable).gt(left)) {
+        throw new InvalidLinkError(
+          "over_credit",
+          "The credits exceed the document's total",
+          left.toFixed(2),
+        );
+      }
+      await db
+        .update(documentLinks)
+        .set({ amount: payable })
+        .where(
+          and(eq(documentLinks.orgId, orgId), eq(documentLinks.id, only.id)),
+        );
+      return;
+    }
+    // Otherwise the amounts stay as they are, and the total must still cover them.
+    const committed = await committedAmount(db, orgId, doc.id);
+    // A total already inside the 0.05 tolerance may be saved as it is; only a lower one is refused.
+    if (
+      new Money(payable).lt(committed) &&
+      new Money(payable).lt(doc.payableTotal)
+    ) {
+      throw new InvalidContentError(
+        "total_below_committed",
+        "The total is below the amounts linked to other documents",
+        committed,
+      );
+    }
+    return;
+  }
+  const credited = await creditedAmount(db, orgId, doc.id);
+  const minimum = new Money(doc.paidTotal).plus(credited).toFixed(2);
+  if (
+    new Money(payable).lt(minimum) &&
+    new Money(payable).lt(doc.payableTotal)
+  ) {
+    throw new InvalidContentError(
+      "total_below_committed",
+      "The total is below what is paid or credited",
+      minimum,
+    );
+  }
+}
+
+/**
  * Replaces the lines of an existing document, under its row lock, and
  * optionally moves the issue date. Both the old and the new date must be in an
  * open period.
@@ -174,8 +273,8 @@ export async function saveDocumentContent(
   },
 ): Promise<Totals> {
   const { orgId, documentId, content } = input;
-  const doc = await lockDocument(db, orgId, documentId);
-  requireAction(doc, "update");
+  const { doc } = await lockWithLinks(db, orgId, documentId);
+  await requireAction(db, doc, "update");
   if (isRecordStatus(doc.status)) {
     await assertPeriodOpen(db, orgId, [doc.issueDate, input.issueDate]);
   }
@@ -186,6 +285,7 @@ export async function saveDocumentContent(
       doc,
       content,
       input.issueDate ? { issueDate: input.issueDate } : {},
+      (totals) => assertTotalCovers(db, doc, totals.payableTotal),
     );
   });
 }
