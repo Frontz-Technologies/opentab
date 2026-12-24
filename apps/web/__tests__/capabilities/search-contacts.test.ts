@@ -235,6 +235,19 @@ describe("search_contacts: what is found (AC-1)", () => {
     expect(rows.map((r) => r.id)).toEqual([ids.kilo, ids.kiloA]);
   });
 
+  it("folds the dotted and dotless i and the sharp s in the stored name too", async () => {
+    await add("istanbul", "İstanbul Trading");
+    await add("strasse", "Straße Bau");
+    await add("dotless", "Yıldız Ltd");
+    expect(await keysOf("istanbul trading")).toEqual(sorted("istanbul"));
+    expect(await keysOf("ISTANBUL")).toEqual(sorted("istanbul"));
+    expect(await keysOf("İstanbul")).toEqual(sorted("istanbul"));
+    expect(await keysOf("strasse bau")).toEqual(sorted("strasse"));
+    expect(await keysOf("STRAßE")).toEqual(sorted("strasse"));
+    expect(await keysOf("yildiz")).toEqual(sorted("dotless"));
+    expect(await keysOf("YILDIZ")).toEqual(sorted("dotless"));
+  });
+
   it("orders equals by name, then by id", async () => {
     await add("zyxBeta", "Zyx Beta");
     await add("zyxAlpha", "Zyx Alpha");

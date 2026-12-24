@@ -36,6 +36,16 @@ describe("foldSearchText", () => {
     expect(foldSearchText("ΐ ΰ ϊ ϋ")).toBe("ι υ ι υ");
   });
 
+  it("folds the dotted and dotless i and the German sharp s", () => {
+    expect(foldSearchText("İstanbul")).toBe("istanbul");
+    expect(foldSearchText("ISTANBUL")).toBe("istanbul");
+    expect(foldSearchText("ıstanbul")).toBe("istanbul");
+    expect(foldSearchText("Işık")).toBe(foldSearchText("IŞIK"));
+    expect(foldSearchText("Straße")).toBe("strasse");
+    expect(foldSearchText("STRASSE")).toBe("strasse");
+    expect(foldSearchText("STRAẞE")).toBe("strasse");
+  });
+
   it("matches a decomposed accent typed as base letter plus mark", () => {
     expect(foldSearchText("ΑΘΗΝΑ".normalize("NFD"))).toBe("αθηνα");
     expect(foldSearchText("αθηνά")).toBe("αθηνα");
