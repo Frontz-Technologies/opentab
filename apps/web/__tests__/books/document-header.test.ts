@@ -120,11 +120,8 @@ describe("updateDocumentHeader", () => {
     ).rejects.toMatchObject({
       code: "currency_locked",
     });
-    const credited = await fixture(db, org, "invoice", {
-      status: "draft",
-      number: null,
-    });
-    const credit = await fixture(db, org, "credit_note");
+    const credited = await fixture(db, org, "bill");
+    const credit = await fixture(db, org, "supplier_credit");
     await asApp(db, org, (tx) =>
       createDocumentLink(tx, {
         orgId: org,
@@ -147,6 +144,7 @@ describe("updateDocumentHeader", () => {
   it("never recomputes recorded amounts", async () => {
     const id = await fixture(db, org, "bill", {
       origin: "mailbox",
+      amountsMode: "recorded",
     });
     await expect(
       edit(org, id, { pricesIncludeTax: true }),
@@ -158,6 +156,67 @@ describe("updateDocumentHeader", () => {
     });
     await edit(org, id, { notes: "ok" });
     expect((await rowOf(id)).notes).toBe("ok");
+  });
+
+  it("R-12: keeps recorded 100.00 + 23.99 VAT whatever the origin and the prices-include-tax change", async () => {
+    const { id } = await asApp(db, org, (tx) =>
+      createDocument(tx, {
+        orgId: org,
+        kind: "bill",
+        origin: "manual",
+        number: "S-REC",
+        issueDate: "2026-02-10",
+        currencyCode: "EUR",
+        exchangeRate: "1",
+        content: {
+          mode: "recorded",
+          lines: [
+            {
+              name: "Stated",
+              quantity: "1",
+              unitPrice: "100.00",
+              netAmount: "100.00",
+              taxes: [{ ...vat24, baseAmount: "100.00", amount: "23.99" }],
+            },
+          ],
+        },
+      }),
+    );
+    await expect(
+      edit(org, id, { pricesIncludeTax: true }),
+    ).rejects.toMatchObject({ code: "recorded_amounts" });
+    expect(await rowOf(id)).toMatchObject({
+      amountsMode: "recorded",
+      pricesIncludeTax: false,
+      lineNetTotal: "100.00",
+      vatTotal: "23.99",
+      payableTotal: "123.99",
+    });
+  });
+
+  it("R-12: recomputes a computed document that came from an import", async () => {
+    const { id } = await asApp(db, org, (tx) =>
+      createDocument(tx, {
+        orgId: org,
+        kind: "invoice",
+        origin: "import",
+        contactId: contact,
+        issueDate: "2026-02-10",
+        currencyCode: "EUR",
+        exchangeRate: "1",
+        content: {
+          mode: "computed",
+          lines: [
+            { name: "A", quantity: "1", unitPrice: "100.00", taxes: [vat24] },
+          ],
+        },
+      }),
+    );
+    await edit(org, id, { pricesIncludeTax: true });
+    expect(await rowOf(id)).toMatchObject({
+      lineNetTotal: "80.65",
+      vatTotal: "19.35",
+    });
   });
 
   it("refuses an issued invoice and names what is allowed", async () => {

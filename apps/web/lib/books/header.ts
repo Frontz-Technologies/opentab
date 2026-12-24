@@ -120,7 +120,7 @@ export async function updateDocumentHeader(
       changes.currencyCode !== doc.currencyCode) ||
     (changes.pricesIncludeTax !== undefined &&
       changes.pricesIncludeTax !== doc.pricesIncludeTax);
-  if (recompute && doc.origin !== "manual") {
+  if (recompute && doc.amountsMode === "recorded") {
     // Amounts stated by the source must not be recomputed; new amounts go through saveDocumentContent.
     throw new InvalidContentError(
       "recorded_amounts",
