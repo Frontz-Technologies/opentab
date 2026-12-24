@@ -737,19 +737,3 @@ describe("K-16 refusals carry the amount that fits", () => {
     );
   });
 });
-
-describe("K-17 a second send while one waits", () => {
-  it("queues one delivery", async () => {
-    const made = await create("invoice");
-    await ok("send_invoice", { id: made.id });
-    await ok("send_invoice", { id: made.id });
-    const rows = await asOwner(() =>
-      db.select().from(jobOutbox).where(eq(jobOutbox.orgId, ORG)),
-    );
-    expect(
-      rows.filter(
-        (r) => (r.payload as { documentId?: string }).documentId === made.id,
-      ),
-    ).toHaveLength(1);
-  });
-});

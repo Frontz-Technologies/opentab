@@ -1,6 +1,4 @@
 import { z } from "zod";
-import { and, eq, isNull, sql } from "drizzle-orm";
-import { jobOutbox } from "@opentab/db/schema";
 import {
   KINDS,
   applyTransition,
@@ -154,22 +152,6 @@ function updateCap(k: Kit) {
   });
 }
 
-/** A delivery of this document is already waiting in the outbox. */
-async function waiting(db: Db, documentId: string): Promise<boolean> {
-  const [row] = await db
-    .select({ id: jobOutbox.id })
-    .from(jobOutbox)
-    .where(
-      and(
-        eq(jobOutbox.queue, QUEUE.SEND_DOCUMENT),
-        isNull(jobOutbox.failedAt),
-        sql`${jobOutbox.payload}->>'documentId' = ${documentId}`,
-      ),
-    )
-    .limit(1);
-  return !!row;
-}
-
 function actCap(k: Kit, action: string) {
   const { kind, noun, surfaces, writes, act } = k;
   const isDelete = action === "delete";
@@ -197,8 +179,7 @@ function actCap(k: Kit, action: string) {
           action,
           now: ctx.now(),
         });
-        // A second send while a delivery waits queues none.
-        if (action === "send" && !(await waiting(ctx.db, input.id))) {
+        if (action === "send") {
           await enqueueInTx(ctx.db, orgId, QUEUE.SEND_DOCUMENT, {
             orgId,
             documentId: input.id,
