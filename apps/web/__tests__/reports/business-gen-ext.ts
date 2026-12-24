@@ -25,7 +25,7 @@ export type ExtCredit = {
   links: { saleKey: number; share: number }[];
   trim: 0 | 2 | 6;
 };
-export type ExtPurchase = {
+type ExtPurchase = {
   key: number;
   kind: "bill" | "supplier_credit";
   status: "booked" | "void";

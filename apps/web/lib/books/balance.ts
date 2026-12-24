@@ -25,7 +25,7 @@ export function creditedSql(alias = "document"): SQL {
 }
 
 /** Reports treat a document as settled by credits that reach its payable total less this amount (rounding in the source). */
-export const FULL_CREDIT_TOLERANCE = "0.05";
+const FULL_CREDIT_TOLERANCE = "0.05";
 
 /** SQL: the document `alias` has a payable total and its counted credits reach it within the tolerance. */
 export function fullyCreditedSql(alias = "document"): SQL {

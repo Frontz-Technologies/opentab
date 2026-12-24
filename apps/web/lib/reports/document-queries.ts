@@ -34,7 +34,7 @@ const bucketRows = (rows: Record<string, unknown>[]): TimeBucketRow[] =>
   }));
 
 /** Sum and count of one side. Revenue counts invoices only; purchases count every row. */
-export async function docTotal(side: Side, w: W, amount: SQL) {
+async function docTotal(side: Side, w: W, amount: SQL) {
   const { orgId, start, end, db } = w;
   const counts = side === "sale" ? revenueCounts : purchaseCounts;
   const counted = side === "sale" ? sql`${signSql} > 0` : sql`true`;
