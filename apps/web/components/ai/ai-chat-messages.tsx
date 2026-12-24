@@ -12,6 +12,22 @@ import {
   notSetUpState,
 } from "@/lib/ai-shared";
 
+const ERROR_KEYS: Record<string, string> = {
+  thread_full: "threads.threadFull",
+  message_too_long: "threads.messageTooLong",
+  Conflict: "threads.conflict",
+  "Not Found": "threads.threadNotFound",
+  [AI_BUDGET_EXCEEDED_TEXT]: "budgetExceeded",
+  [AI_CONFIG_TEXT]: "configError",
+  [AI_STREAM_FAILURE_TEXT]: "streamError",
+};
+
+/** The `ai` message key for what the route or the stream answered. */
+function errorKey(message: string): string {
+  if (/rate limit/i.test(message)) return "rateLimited";
+  return ERROR_KEYS[message] ?? "requestFailed";
+}
+
 export function AiChatMessages() {
   const t = useTranslations("ai");
   const { messages, status, error, failed, activeThreadId } = useAiChat();
@@ -47,20 +63,7 @@ export function AiChatMessages() {
   let errorText: string | null = failed ? t("threads.loadFailed") : null;
   // The setup card in place of the question box says it.
   if (error && !notSetUpState(error.message)) {
-    if (/rate limit/i.test(error.message)) errorText = t("rateLimited");
-    else if (error.message === "thread_full")
-      errorText = t("threads.threadFull");
-    else if (error.message === "message_too_long")
-      errorText = t("threads.messageTooLong");
-    else if (error.message === "Conflict") errorText = t("threads.conflict");
-    else if (error.message === "Not Found")
-      errorText = t("threads.threadNotFound");
-    else if (error.message === AI_BUDGET_EXCEEDED_TEXT)
-      errorText = t("budgetExceeded");
-    else if (error.message === AI_CONFIG_TEXT) errorText = t("configError");
-    else if (error.message === AI_STREAM_FAILURE_TEXT)
-      errorText = t("streamError");
-    else errorText = t("requestFailed");
+    errorText = t(errorKey(error.message));
   }
 
   return (
