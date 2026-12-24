@@ -31,9 +31,11 @@ import {
 import { runAllSteps } from "@/lib/jobs/run-steps";
 import { defineOrgJob, defineSystemJob } from "@/lib/jobs/define-job";
 import { orgPayloadSchema } from "@/lib/jobs/define-job";
-import { createLogger, withoutQueryText } from "@/lib/logging";
+import path from "node:path";
+import { createRequire } from "node:module";
+import { createLogger, redactRemote, withoutQueryText } from "@/lib/logging";
 
-// A name nobody else would write: it must not reach any output.
+// An invented name for the checks below.
 const NAME = "Zephyrine Quokka Holdings";
 const ORG = "11111111-1111-4111-8111-111111111111";
 const ENTITY = "22222222-2222-4222-8222-222222222222";
@@ -212,5 +214,102 @@ describe("the frames of a job error", () => {
     const stack = cut(err).stack!;
     expect(stack).toContain("a.ts:1:2");
     expect(stack).not.toContain(NAME);
+  });
+});
+
+describe("what an operator still finds", () => {
+  const log = createLogger("t");
+
+  it("names the operation, table, SQLSTATE and constraint", async () => {
+    log.error("failed", { err: await failedInsert() });
+    expect(output()).toContain(
+      "insert activities 23503 activities_org_id_organisation_id_fk",
+    );
+  });
+
+  it("reads the constraint of a real driver error", () => {
+    const driver = createRequire(
+      path.resolve(__dirname, "../../../packages/db/package.json"),
+    )("postgres") as {
+      PostgresError: new (x: object) => Error;
+    };
+    const err = new driver.PostgresError({
+      message: `invalid input syntax for type date: "${NAME}"`,
+      code: "22007",
+      constraint_name: "invoices_date_chk",
+    });
+    log.error("failed", { err });
+    expect(output()).not.toContain(NAME);
+    expect(output()).toContain("22007 invoices_date_chk");
+    const job = withoutQueryText(err) as Error;
+    expect(job.message).not.toContain(NAME);
+    expect(job.message).toContain("22007 invoices_date_chk");
+    expect(job).toMatchObject({
+      code: "22007",
+      constraint: "invoices_date_chk",
+    });
+  });
+
+  it("keeps the SQLSTATE of a wrapper around a database error", () => {
+    const err = new Error(NAME, { cause: { code: "40001" } });
+    log.error("failed", { err });
+    expect(output()).toContain("40001");
+    expect(output()).not.toContain(NAME);
+  });
+
+  it("gives the codes of the parts of an AggregateError", () => {
+    const parts = [
+      Object.assign(new Error(NAME), { code: "23505" }),
+      Object.assign(new Error(NAME), { code: "ECONNREFUSED" }),
+    ];
+    log.error("failed", { err: new AggregateError(parts, NAME) });
+    expect(output()).toContain("23505,ECONNREFUSED");
+    expect(output()).not.toContain(NAME);
+  });
+
+  it("keeps the path and code of a system error", () => {
+    for (const code of ["EPERM", "EBUSY", "EPIPE"]) {
+      lines = [];
+      const err = Object.assign(new Error(`${code}: open 'C:/x/a.pdf'`), {
+        code,
+      });
+      log.error("failed", { err });
+      expect(output()).toContain("C:/x/a.pdf");
+      expect(output()).toContain(`"errorCode":"${code}"`);
+    }
+  });
+
+  it("handles an error under any key, also nested", async () => {
+    const err = await failedInsert();
+    log.error("failed", { error: err, nested: { cause: err } });
+    expect(output()).not.toContain(NAME);
+    expect(output()).toContain("23503");
+  });
+
+  it("keeps a long constraint name in the remote record", () => {
+    const error =
+      "insert activities 23503 activities_org_id_organisation_id_fk";
+    expect(redactRemote("failed", { error }).attributes.error).toBe(error);
+  });
+
+  it("keeps the frames of a path with parentheses", () => {
+    const err = new Error("Failed query: select 1");
+    err.stack = `${err.name}: ${err.message}\n    at f (C:/Program Files (x86)/app/(app)/a.ts:1:2)`;
+    expect((withoutQueryText(err) as Error).stack).toContain(
+      "app/(app)/a.ts:1:2",
+    );
+  });
+
+  it("throws an org sweep error without the query text", async () => {
+    const err = await failedInsert();
+    const handler = defineSystemJob("q", async () => {
+      throw err;
+    });
+    const thrown = (await handler({
+      id: "1",
+      data: {},
+    } as unknown as Job).catch((e: unknown) => e)) as Error;
+    expect(thrown.message).toContain("23503");
+    expect(JSON.stringify([thrown.message, thrown.stack])).not.toContain(NAME);
   });
 });

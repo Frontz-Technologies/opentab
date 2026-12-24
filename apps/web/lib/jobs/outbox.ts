@@ -1,7 +1,7 @@
 import type { Db } from "@opentab/db";
 import { jobOutbox } from "@opentab/db/schema";
 import { system } from "@/lib/tenancy/system";
-import { createLogger } from "@/lib/logging";
+import { createLogger, errorSummary } from "@/lib/logging";
 import { enqueue } from "./queues";
 import { QUEUE, type QueueName, type JobPayload } from "./types";
 
@@ -52,9 +52,7 @@ export async function drainOutbox(): Promise<{
       await system.deleteOutboxRow(row);
       sent++;
     } catch (err) {
-      const lastError = (
-        err instanceof Error ? err.message : String(err)
-      ).slice(0, 500);
+      const lastError = errorSummary(err).slice(0, 500);
       const giveUp = row.attempts >= OUTBOX_MAX_ATTEMPTS;
       try {
         await system.markOutboxRowFailed(row, lastError, giveUp);

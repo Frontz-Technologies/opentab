@@ -88,9 +88,10 @@ describe("email transport", () => {
     const logged = JSON.parse(errSpy.mock.calls[0][0] as string);
     expect(logged.level).toBe("error");
     expect(logged.module).toBe("email-transport");
-    expect(logged.to).toBe("user@example.com");
-    expect(logged.subject).toBe("Reset your password");
-    expect(logged.error).toMatch(/EAUTH/);
+    expect(logged.recipientDomain).toBe("example.com");
+    expect(JSON.stringify(logged)).not.toContain("user@");
+    expect(JSON.stringify(logged)).not.toContain("Reset your password");
+    expect(logged.errorMessage).toMatch(/EAUTH/);
 
     errSpy.mockRestore();
   });

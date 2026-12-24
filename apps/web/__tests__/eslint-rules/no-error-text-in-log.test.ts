@@ -21,6 +21,7 @@ new RuleTester({
       code: `const text = err.message; throw new Error(String(err));`,
       filename,
     },
+    { code: "log.error(`fixed ${id}`, { err });", filename },
     { code: `other.error("failed", { m: err.message });`, filename },
     {
       code: `log.error("failed", { m: err.message });`,
@@ -39,6 +40,9 @@ new RuleTester({
       errors: 1,
     },
     { code: `logger.info("failed", { m: String(err) });`, filename, errors: 1 },
+    { code: `log.error("failed", { s: err.stack });`, filename, errors: 1 },
+    { code: `log.error("failed", { s: \`x \${err}\` });`, filename, errors: 1 },
+    { code: `log.error("failed", { errorMessage });`, filename, errors: 1 },
   ],
 });
 
@@ -49,6 +53,6 @@ describe("legacy error-text loggers list", () => {
     );
     expect(missing).toEqual([]);
     expect([...listed].sort()).toEqual(listed);
-    expect(listed.length).toBeLessThanOrEqual(19);
+    expect(listed.length).toBeLessThanOrEqual(22);
   });
 });

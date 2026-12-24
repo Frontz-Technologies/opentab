@@ -58,6 +58,10 @@ export function isEmailConfigured(): boolean {
   ].every((key) => Boolean(process.env[key]));
 }
 
+function domainOf(to: string): string {
+  return to.split("@")[1] ?? "unknown";
+}
+
 export async function sendEmail(args: SendEmailArgs): Promise<void> {
   const transporter = getTransporter();
   const from = getFromHeader();
@@ -71,17 +75,15 @@ export async function sendEmail(args: SendEmailArgs): Promise<void> {
       attachments: args.attachments,
     });
     log.info("email sent", {
-      to: args.to,
-      subject: args.subject,
+      recipientDomain: domainOf(args.to),
       messageId: result.messageId,
     });
   } catch (err) {
     // Better Auth's sendResetPassword swallows exceptions to prevent user
     // enumeration; log here so SMTP failures still reach operator logs.
     log.error("email send failed", {
-      to: args.to,
-      subject: args.subject,
-      error: err instanceof Error ? err.message : String(err),
+      recipientDomain: domainOf(args.to),
+      err,
     });
     throw err;
   }

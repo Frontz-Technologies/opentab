@@ -32,12 +32,18 @@ function emit(
 ) {
   if (!shouldLog(level)) return;
 
-  // `err` is a caught error: it becomes its name, SQLSTATE and constraint, or
-  // its message when it is not from the database.
+  // A caught error, under `err` or any key, becomes its name, SQLSTATE and
+  // constraint, or its message when it is not from the database.
   let data = input;
-  if (input && "err" in input) {
-    const { err, ...others } = input;
-    data = { ...others, ...errorFields(err) };
+  if (input) {
+    data = {};
+    for (const [key, value] of Object.entries(input)) {
+      if (key === "err" || value instanceof Error) {
+        Object.assign(data, errorFields(value));
+      } else {
+        data[key] = value;
+      }
+    }
   }
 
   // Stdout keeps the key deny-list. Remote sinks do not use `safe`: they
