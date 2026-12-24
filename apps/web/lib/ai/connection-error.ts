@@ -47,7 +47,8 @@ function unwrap(error: unknown): ErrorLike[] {
 }
 
 // Google answers 400, not 401, for a key it does not know.
-function isGoogleKeyRefusal(err: ErrorLike): boolean {
+function isKeyRefusal(err: ErrorLike): boolean {
+  if (err.statusCode === 401 || err.statusCode === 403) return true;
   return (
     err.statusCode === 400 &&
     /API_KEY_INVALID|API key not valid/i.test(err.responseBody ?? "")
@@ -67,11 +68,7 @@ function classifyOne(err: ErrorLike): AiConnectionErrorCode | null {
     return "timeout";
   }
   if (typeof err.statusCode === "number") {
-    return err.statusCode === 401 ||
-      err.statusCode === 403 ||
-      isGoogleKeyRefusal(err)
-      ? "auth_failed"
-      : "bad_response";
+    return isKeyRefusal(err) ? "auth_failed" : "bad_response";
   }
   if (err.code && TIMEOUT_CODES.has(err.code)) return "timeout";
   if (err.code && UNREACHABLE_CODES.has(err.code)) return "unreachable";
