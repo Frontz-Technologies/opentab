@@ -1,0 +1,96 @@
+/** A date falls inside a closed fiscal period. */
+export class PeriodClosedError extends Error {
+  constructor(
+    readonly date: string,
+    readonly startsOn: string,
+    readonly endsOn: string,
+  ) {
+    super(`${date} is in the closed period ${startsOn} to ${endsOn}`);
+    this.name = "PeriodClosedError";
+  }
+}
+
+/** No such document in this organisation (another organisation's id looks the same). */
+export class DocumentNotFoundError extends Error {
+  constructor() {
+    super("Document not found");
+    this.name = "DocumentNotFoundError";
+  }
+}
+
+/** The action is not allowed in the document's state; `allowed` is what is. */
+export class InvalidTransitionError extends Error {
+  constructor(
+    readonly action: string,
+    readonly allowed: string[],
+    readonly kind: string,
+    readonly status: string,
+  ) {
+    super(
+      `Cannot ${action} a ${kind} that is ${status}; allowed: ${allowed.join(", ") || "none"}`,
+    );
+    this.name = "InvalidTransitionError";
+  }
+}
+
+export type ContentErrorCode =
+  | "total_below_committed"
+  | "too_many_decimals"
+  | "invalid_status"
+  | "empty_document";
+
+/** The content cannot be stored; `minimum` is the lowest payable total that fits (total_below_committed). */
+export class InvalidContentError extends Error {
+  constructor(
+    readonly code: ContentErrorCode,
+    message: string,
+    readonly minimum?: string,
+  ) {
+    super(message);
+    this.name = "InvalidContentError";
+  }
+}
+
+/** The database refused a row (duplicate number or key, a rule of the table): no raw SQL error escapes. */
+export class DocumentConflictError extends Error {
+  constructor(
+    readonly code: "duplicate" | "rule" | "reference",
+    readonly constraint: string | null,
+  ) {
+    super(
+      code === "duplicate"
+        ? "A document with this number or key exists"
+        : "The document breaks a rule of its kind",
+    );
+    this.name = "DocumentConflictError";
+  }
+}
+
+const CONFLICT = {
+  "23505": "duplicate",
+  "23514": "rule",
+  "23503": "reference",
+} as const;
+
+/** Runs `fn`; unique, check and key violations become DocumentConflictError. */
+export async function translateDbError<T>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (e) {
+    const err = e as {
+      code?: string;
+      constraint_name?: string;
+      constraint?: string;
+      cause?: { code?: string; constraint_name?: string; constraint?: string };
+    };
+    const code = (err.cause?.code ?? err.code) as keyof typeof CONFLICT;
+    if (code in CONFLICT) {
+      const src = err.cause ?? err;
+      throw new DocumentConflictError(
+        CONFLICT[code],
+        src.constraint_name ?? src.constraint ?? null,
+      );
+    }
+    throw e;
+  }
+}

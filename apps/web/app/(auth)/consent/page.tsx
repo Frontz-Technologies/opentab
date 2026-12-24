@@ -4,7 +4,7 @@ import { getTranslations } from "next-intl/server";
 import { oauthClient } from "@opentab/db/schema";
 import { inUser } from "@/lib/tenancy";
 import { getSession } from "@/lib/session";
-import { describeConsent, isMcpEnabled } from "@/lib/mcp";
+import { describeConsent, isMcpEnabled, MCP_WRITE_SCOPE } from "@/lib/mcp";
 import { ConsentClient } from "./consent-client";
 
 type SearchParams = Record<string, string | string[] | undefined>;
@@ -54,6 +54,7 @@ export default async function ConsentPage({
     },
     client,
     session.role,
+    session.user.isDemo === true,
   );
 
   const t = await getTranslations("mcpConsent");
@@ -74,6 +75,11 @@ export default async function ConsentPage({
       clientName={view.clientName}
       clientHost={view.clientHost}
       redirectHost={view.redirectHost}
+      canSuggest={view.canSuggest}
+      scopes={view.scopes.filter((s) => s !== MCP_WRITE_SCOPE)}
+      writeScope={
+        view.scopes.includes(MCP_WRITE_SCOPE) ? MCP_WRITE_SCOPE : undefined
+      }
     />
   );
 }

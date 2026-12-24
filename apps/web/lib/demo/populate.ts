@@ -928,6 +928,23 @@ export async function clearOrgData(
     .where(eq(schema.invoices.orgId, orgId));
   counts.invoices = (deletedInv as { rowCount?: number }).rowCount ?? 0;
 
+  // Payments and their allocations, and attachments, name documents and files:
+  // they go first. Fiscal periods and contact identifiers name nothing that stays.
+  await db
+    .delete(schema.paymentAllocations)
+    .where(eq(schema.paymentAllocations.orgId, orgId));
+  await db.delete(schema.payments).where(eq(schema.payments.orgId, orgId));
+  await db
+    .delete(schema.documentAttachments)
+    .where(eq(schema.documentAttachments.orgId, orgId));
+  await db.delete(schema.files).where(eq(schema.files.orgId, orgId));
+  await db
+    .delete(schema.fiscalPeriods)
+    .where(eq(schema.fiscalPeriods.orgId, orgId));
+  await db
+    .delete(schema.contactIdentifiers)
+    .where(eq(schema.contactIdentifiers.orgId, orgId));
+
   // Documents name a contact, a category and a series, so they go before
   // those; links, line taxes and lines go before the documents.
   await db
@@ -1015,7 +1032,16 @@ async function queueAttachmentFiles(db: Db, orgId: string): Promise<void> {
     })
     .from(schema.accountantPackages)
     .where(eq(schema.accountantPackages.orgId, orgId));
-  for (const row of [...expenseFiles, ...invoiceFiles, ...packageFiles]) {
+  const storedFiles = await db
+    .select({ owner: schema.files.id, path: schema.files.storageKey })
+    .from(schema.files)
+    .where(eq(schema.files.orgId, orgId));
+  for (const row of [
+    ...expenseFiles,
+    ...invoiceFiles,
+    ...packageFiles,
+    ...storedFiles,
+  ]) {
     add(row.owner, row.path);
   }
   for (const [owner, filePaths] of byOwner) {

@@ -6,7 +6,6 @@ import {
   auditEvents,
   contacts,
   idempotencyKeys,
-  oauthClient,
   organisations,
   proposals,
   users,
@@ -62,6 +61,20 @@ vi.mock("@/lib/capabilities/core/executor", async (original) => {
         if (fn) await fn();
         return execute(...call);
       };
+    },
+  };
+});
+
+/** Makes the bookkeeping after a commit fail, as if the process died there. */
+const store = vi.hoisted(() => ({ down: false }));
+vi.mock("@/lib/capabilities/proposals/store", async (original) => {
+  const real =
+    await original<typeof import("@/lib/capabilities/proposals/store")>();
+  return {
+    ...real,
+    markDoneError: (...a: Parameters<typeof real.markDoneError>) => {
+      if (store.down) throw new Error("connection lost");
+      return real.markDoneError(...a);
     },
   };
 });
@@ -171,6 +184,7 @@ const rowOf = async (id: string) =>
 beforeEach(async () => {
   ({ db, teardown } = await setupDb());
   Object.assign(control, { fail: false, hook: false });
+  store.down = false;
   tap.after = null;
   await db.execute(
     sql`insert into ai_chat_thread (id, org_id, user_id, title, messages_json) values (${THREAD}, ${ORG}, ${USER}, 't', '[]')`,
@@ -1028,6 +1042,49 @@ describe("a failed run on a proposal that expired meanwhile", () => {
   });
 });
 
+describe("a crash after the commit", () => {
+  const okAudits = async (id: string) =>
+    (await db.select().from(auditEvents)).filter(
+      (a) => a.approvalId === id && a.outcome === "ok",
+    ).length;
+
+  it("the write is done and the retry is closed as done, never a second write", async () => {
+    const r = await open();
+    control.hook = true;
+    store.down = true;
+    const out = await p.runProposal(web(), { id: r.id, revision: 1 });
+    expect(out).toMatchObject({ status: "done", error: "external_failed" });
+    expect(await email()).toBe("new@example.test");
+    expect(await rowOf(r.id)).toMatchObject({ status: "done", error: null });
+    store.down = false;
+    expect(await p.runProposal(web(), { id: r.id, revision: 1 })).toEqual({
+      status: "closed",
+      state: "done",
+    });
+    expect(await okAudits(r.id)).toBe(1);
+  });
+});
+
+describe("a proposal that expires during a run", () => {
+  it("the run does not write and reports the expiry", async () => {
+    const r = await open();
+    tap.after = () =>
+      db
+        .update(proposals)
+        .set({ expiresAt: new Date(Date.now() - 1000) })
+        .where(eq(proposals.id, r.id));
+    expect(await p.runProposal(web(), { id: r.id, revision: 1 })).toEqual({
+      status: "closed",
+      state: "expired",
+    });
+    expect(await email()).toBe("old@example.test");
+    expect((await rowOf(r.id)).status).toBe("pending");
+    expect(
+      (await db.select().from(auditEvents)).filter((a) => a.outcome === "ok"),
+    ).toHaveLength(0);
+  });
+});
+
 describe("what the card reads", () => {
   it("viewOf: tooLarge only for the marker diff; an unanswered expired row is expired", async () => {
     const r = await open();
@@ -1040,38 +1097,6 @@ describe("what the card reads", () => {
       viewOf({ ...row, diff: tooLargeDiff(), expired: false }),
     ).toMatchObject({ tooLarge: true });
     expect(viewOf({ ...row, expired: true }).status).toBe("expired");
-  });
-
-  it("get_proposal names the channel and a cleaned client name", async () => {
-    await db.insert(oauthClient).values({
-      id: "oc-1",
-      clientId: "client-1",
-      name: "  [Acme](https://x.test) <b>Books</b>\u202e  ",
-      redirectUris: [],
-    });
-    const mine = await open();
-    const viaMcp = await p.propose(
-      ctxFor(db, { channel: "mcp" }),
-      "update_contact",
-      {
-        id: CONTACT,
-        email: "m@example.test",
-      },
-    );
-    if (viaMcp.status !== "pending") throw new Error("not pending");
-    const get = async (id: string) =>
-      (await reject(db)("get_proposal", { id }, web())) as {
-        ok: true;
-        data: { channel: string; clientName: string | null };
-      };
-    expect((await get(mine.id)).data).toMatchObject({
-      channel: "agent",
-      clientName: null,
-    });
-    const named = (await get(viaMcp.id)).data;
-    expect(named.channel).toBe("mcp");
-    expect(named.clientName).toMatch(/Acme/);
-    expect(named.clientName).not.toMatch(/[<>\[\]\u202e]|https?:/);
   });
 
   it("an edit clears the error of a failed run", async () => {

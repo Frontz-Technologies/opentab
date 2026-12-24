@@ -1,0 +1,219 @@
+/**
+ * Races of the lib/books writers on a real PostgreSQL. Runs only with TENANCY_PG=1 and
+ * DATABASE_URL naming a migrated database owned by a superuser; CI fails the file when
+ * TENANCY_PG is missing.
+ */
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { sql } from "drizzle-orm";
+import { lockOrgWork } from "@/lib/tenancy/lock";
+import { createDb, type Db } from "@opentab/db";
+import {
+  allocateNumber,
+  applyTransition,
+  saveDocumentContent,
+} from "@/lib/books";
+
+const enabled = process.env.TENANCY_PG === "1";
+
+it.runIf(!enabled && !!process.env.CI)("runs with TENANCY_PG=1 in CI", () => {
+  expect.unreachable("TENANCY_PG=1 is required in CI");
+});
+
+describe.skipIf(!enabled)("lib/books writers race (PostgreSQL)", () => {
+  let owner: ReturnType<typeof createDb>;
+  const org = randomUUID();
+
+  /** One transaction as opentab_app inside the organisation. */
+  const asApp = <T>(fn: (tx: Db) => Promise<T>) =>
+    owner.transaction(async (tx) => {
+      await tx.execute(
+        sql`select set_config('app.org_id', ${org}, true), set_config('app.user_id', '', true)`,
+      );
+      await tx.execute(sql`set local role opentab_app`);
+      return fn(tx as unknown as Db);
+    });
+
+  async function draftInvoice(): Promise<string> {
+    const contact = randomUUID();
+    const id = randomUUID();
+    await owner.$client.unsafe(
+      `insert into contact (id, org_id, display_name) values ('${contact}', '${org}', 'C')`,
+    );
+    await owner.$client.unsafe(
+      `insert into document (id, org_id, kind, direction, origin, issuer, status, type_code, contact_id, issue_date, currency_code, exchange_rate, amounts_mode)
+       values ('${id}', '${org}', 'invoice', 'sale', 'manual', 'opentab', 'draft', '380', '${contact}', '2026-02-10', 'EUR', 1, 'computed')`,
+    );
+    await owner.$client.unsafe(
+      `insert into document_line (org_id, document_id, position, name, quantity, unit_price, net_amount)
+       values ('${org}', '${id}', 1, 'Seed', 1, 10, 10.00)`,
+    );
+    return id;
+  }
+
+  beforeAll(async () => {
+    owner = createDb(process.env.DATABASE_URL!, { max: 8 });
+    await owner.$client.unsafe(
+      `insert into organisation (id, name, slug) values ('${org}', 'Race', 'x-${org}')`,
+    );
+  });
+  afterAll(async () => {
+    for (const table of [
+      "document_link",
+      "document_line_tax",
+      "document_line",
+      "document",
+    ]) {
+      await owner.$client.unsafe(
+        `delete from ${table} where org_id = '${org}'`,
+      );
+    }
+    await owner.$client.unsafe(
+      `delete from document_series where org_id = '${org}'`,
+    );
+    await owner.$client.unsafe(`delete from contact where org_id = '${org}'`);
+    await owner.$client.unsafe(`delete from organisation where id = '${org}'`);
+    await owner.$client.end();
+  });
+
+  it("two numbers at once are different and have no gap", async () => {
+    const numbers = await Promise.all(
+      Array.from({ length: 10 }, () =>
+        asApp((tx) => allocateNumber(tx, org, "invoice")),
+      ),
+    );
+    const set = new Set(numbers.map((n) => n.number));
+    expect(set.size).toBe(10);
+    expect([...set].sort()[9]).toBe("INV-0010");
+  });
+
+  it("two edits at once leave the lines of one of them and matching totals", async () => {
+    const id = await draftInvoice();
+    const edit = (name: string, count: number) =>
+      asApp((tx) =>
+        saveDocumentContent(tx, {
+          orgId: org,
+          documentId: id,
+          content: {
+            mode: "computed",
+            lines: Array.from({ length: count }, () => ({
+              name,
+              quantity: "1",
+              unitPrice: "10.00",
+              taxes: [
+                { taxType: "vat" as const, categoryCode: "S", rate: "24" },
+              ],
+            })),
+          },
+        }),
+      );
+    await Promise.all([edit("A", 3), edit("B", 5)]);
+    const rows = await owner.$client.unsafe(
+      `select name, count(*)::int as n from document_line where document_id = '${id}' group by name`,
+    );
+    expect(rows).toHaveLength(1);
+    const [doc] = await owner.$client.unsafe(
+      `select line_net_total::text as net from document where id = '${id}'`,
+    );
+    expect(doc.net).toBe(`${rows[0].n * 10}.00`);
+  });
+
+  it("two issues of the same draft: one wins, one number is used", async () => {
+    const id = await draftInvoice();
+    const issue = () =>
+      asApp((tx) =>
+        applyTransition(tx, { orgId: org, documentId: id, action: "issue" }),
+      );
+    const results = await Promise.allSettled([issue(), issue()]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(results.find((r) => r.status === "rejected")).toMatchObject({
+      reason: { name: "InvalidTransitionError" },
+    });
+  });
+
+  it("an edit and an issue at once: lines and totals match, or the edit is refused", async () => {
+    const id = await draftInvoice();
+    const edit = asApp((tx) =>
+      saveDocumentContent(tx, {
+        orgId: org,
+        documentId: id,
+        content: {
+          mode: "computed",
+          lines: [
+            {
+              name: "L",
+              quantity: "2",
+              unitPrice: "10.00",
+              taxes: [{ taxType: "vat", categoryCode: "S", rate: "24" }],
+            },
+          ],
+        },
+      }),
+    );
+    const issue = asApp((tx) =>
+      applyTransition(tx, { orgId: org, documentId: id, action: "issue" }),
+    );
+    const [e, i] = await Promise.allSettled([edit, issue]);
+    expect(i.status).toBe("fulfilled");
+    const [doc] = await owner.$client.unsafe(
+      `select status, line_net_total::text as net, (select count(*)::int from document_line where document_id = '${id}') as n from document where id = '${id}'`,
+    );
+    expect(doc.status).toBe("issued");
+    // Either the edit ran first (one line, 20.00) or the issue did and the edit was refused (the seed line stays).
+    if (e.status === "fulfilled")
+      expect([doc.n, doc.net]).toEqual([1, "20.00"]);
+    else expect([doc.n, doc.net]).toEqual([1, "0.00"]);
+  });
+
+  it("closing a period waits for a write in flight and refuses the next one", async () => {
+    // Only a record (booked) document is guarded by the period; drafts are free.
+    const id = await draftInvoice();
+    await owner.$client.unsafe(
+      `update document set kind = 'bill', direction = 'purchase', issuer = 'external', status = 'booked', number = 'N-${id.slice(0, 8)}', line_net_total = 10, tax_exclusive_total = 10, tax_inclusive_total = 10, payable_total = 10 where id = '${id}'`,
+    );
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    let saved!: () => void;
+    const oneLine = {
+      mode: "computed" as const,
+      lines: [{ name: "Seed", quantity: "1", unitPrice: "10.00", taxes: [] }],
+    };
+    const written = new Promise<void>((r) => (saved = r));
+    const writer = asApp(async (tx) => {
+      await saveDocumentContent(tx, {
+        orgId: org,
+        documentId: id,
+        content: oneLine,
+      });
+      saved();
+      await gate;
+    });
+    await written;
+    let closed = false;
+    const closer = owner.transaction(async (tx) => {
+      await lockOrgWork(tx as unknown as Db, "fiscal_period", org);
+      closed = true;
+      await tx.execute(
+        sql`insert into fiscal_period (org_id, starts_on, ends_on, closed_at) values (${org}, '2026-01-01', '2026-12-31', now())`,
+      );
+    });
+    // eslint-disable-next-line no-restricted-syntax -- proves the closer did not run while the write was open
+    await new Promise((r) => setTimeout(r, 500));
+    expect(closed).toBe(false);
+    release();
+    await writer;
+    await closer;
+    await expect(
+      asApp((tx) =>
+        saveDocumentContent(tx, {
+          orgId: org,
+          documentId: id,
+          content: oneLine,
+        }),
+      ),
+    ).rejects.toMatchObject({ name: "PeriodClosedError" });
+    await owner.$client.unsafe(
+      `delete from fiscal_period where org_id = '${org}'`,
+    );
+  });
+});
