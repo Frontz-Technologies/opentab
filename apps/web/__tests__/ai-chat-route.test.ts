@@ -696,6 +696,41 @@ describe("POST /api/ai/chat", () => {
     expect(prompt).not.toContain("123456");
   });
 
+  it("sends no reasoning saved before the new question, which may come from another provider", async () => {
+    await dbHolder.current.insert(aiChatThreads).values({
+      id: threadId,
+      orgId: ids.org,
+      userId: "user-1",
+      title: "old",
+      messagesJson: JSON.stringify([
+        userMessage("old question"),
+        {
+          id: "a-old",
+          role: "assistant",
+          parts: [
+            {
+              type: "reasoning",
+              text: "OLD-THOUGHTS",
+              state: "done",
+              providerMetadata: { openai: { itemId: "rs_OLD" } },
+            },
+            { type: "text", text: "Old answer" },
+          ],
+        },
+      ]),
+    });
+    const model = scriptedModel({ text: "Hi" });
+    createChatModelMock.mockReturnValue(model);
+
+    const response = await send(userMessage("new question"));
+    await parseUiStreamChunks(response);
+
+    const prompt = JSON.stringify(model.doStreamCalls[0].prompt);
+    expect(prompt).toContain("Old answer");
+    expect(prompt).not.toContain("OLD-THOUGHTS");
+    expect(prompt).not.toContain("rs_OLD");
+  });
+
   it("names the thread and the key source in the usage context", async () => {
     getAiSettingsSecretMock.mockResolvedValue({
       enabled: true,

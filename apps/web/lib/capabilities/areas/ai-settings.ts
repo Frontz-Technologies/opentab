@@ -234,7 +234,8 @@ const testConnection = defineCapability({
           keySource,
         }),
         prompt: "Hi",
-        maxOutputTokens: 5,
+        // OpenAI's Responses format refuses fewer than 16.
+        maxOutputTokens: 16,
       });
       return { connected: true as const };
     } catch (error) {
