@@ -18,14 +18,8 @@ export const MAX_DOWNLOADS = 20;
 export const DEFAULT_DOWNLOADS = 5;
 
 /** A token and password with the password's hash. */
-export interface ShareSecrets {
-  token: string;
-  password: string;
-  passwordHash: string;
-}
-
 /** Slow: a command makes it before its transaction opens. */
-export async function newShareSecrets(): Promise<ShareSecrets> {
+export async function newShareSecrets() {
   const password = generateSharePassword();
   return {
     token: generateShareToken(),
@@ -33,6 +27,8 @@ export async function newShareSecrets(): Promise<ShareSecrets> {
     passwordHash: await hashPassword(password),
   };
 }
+
+export type ShareSecrets = Awaited<ReturnType<typeof newShareSecrets>>;
 
 export interface CreatedShare {
   /** Shown to the owner once. Only its hash is stored. */

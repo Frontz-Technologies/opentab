@@ -44,8 +44,7 @@ const packageEntity = defineEntity({
 const shareEntity = defineEntity({
   name: "accountant_share",
   title: "Accountant share link",
-  description:
-    "The link and password that let an accountant download one package.",
+  description: "The link and password for an accountant's download.",
   singleton: false,
 });
 
@@ -118,7 +117,6 @@ const createShareLink = defineCapability({
   input: createAccountantShareSchema,
   output: z.object({
     id: z.uuid(),
-    /** Null when no app URL is configured: the link can not be built. */
     link: z.string().nullable(),
     token: z.string(),
     password: z.string(),
