@@ -100,6 +100,7 @@ export function createContactDef(over: Partial<Capability> = {}) {
       risk: "R1",
       permission: "books.write",
       surfaces: ["web", "agent", "mcp"],
+      facts: async () => ({}),
       handler: async (ctx, input) => {
         const [row] = await ctx.db
           .insert(contacts)
@@ -114,6 +115,22 @@ export function createContactDef(over: Partial<Capability> = {}) {
 
 export function executorFor(...capabilities: Capability[]) {
   return createExecutor(defineRegistry([contactEntity], capabilities));
+}
+
+/** An approved proposal whose diff is the one a dry run of the input gives. */
+export async function approvedAfterDryRun(
+  execute: ReturnType<typeof executorFor>,
+  db: Db,
+  capability: string,
+  ctx: ExecutionContext,
+  input: unknown,
+): Promise<ExecutionContext> {
+  let diff = {};
+  await execute(capability, input, ctx, {
+    dryRun: true,
+    onDiff: (d) => (diff = d),
+  });
+  return approved(db, capability, ctx, input, { diff });
 }
 
 /**
