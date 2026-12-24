@@ -76,7 +76,6 @@ export const detail = summary.extend({
   voidReason: nullableText,
   /** Facts to tell the user, as words: credit_amount_unknown (a credit link with no stored amount). */
   notices: z.array(z.string()),
-  /** One page of the lines (see `lineCount` for how many there are). */
   lines: z.array(
     z.object({
       id: z.uuid(),

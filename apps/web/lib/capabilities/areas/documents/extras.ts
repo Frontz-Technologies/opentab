@@ -177,7 +177,6 @@ async function filesOf(db: Db, orgId: string, id: string) {
   }));
 }
 
-/** Every lookup names the organisation, so each one is read by its (org, id) key. */
 export async function extrasOf(
   db: Db,
   orgId: string,

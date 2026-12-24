@@ -54,7 +54,6 @@ const compact = <T extends object>(input: T): T =>
     Object.entries(input).filter(([, v]) => v !== undefined),
   ) as T;
 
-/** A delivery of this document is already waiting in the outbox. */
 async function waiting(db: Db, orgId: string, documentId: string) {
   const [row] = await db
     .select({ id: jobOutbox.id })
