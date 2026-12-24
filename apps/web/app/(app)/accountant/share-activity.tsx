@@ -34,7 +34,7 @@ export function ShareActivity({
     let cancelled = false;
     getShareActivity(packageId)
       .then((result) => {
-        if (!cancelled) setEvents(result.success ? result.events : []);
+        if (!cancelled) setEvents(result.ok ? result.data.events : []);
       })
       .catch(() => {
         if (!cancelled) setEvents([]);

@@ -40,6 +40,12 @@ type CapabilityShape = {
    */
   secretInput?: true;
   /**
+   * The output holds a secret shown once (a link token, a password). A
+   * keyed call is refused, so the answer is never stored for a replay. Web
+   * only.
+   */
+  secretOutput?: true;
+  /**
    * The record id for the audit row, for a capability whose id is not a UUID
    * (a UUID is always taken from the input, or from the output of a create).
    * Return null when unsure: an id that can hold typed text must not stay.

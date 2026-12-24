@@ -49,8 +49,6 @@ const PENDING_DOCUMENT_KIND = [
 
 /** Other areas, each PR of the capability layer takes some out. */
 const NOT_YET_MOVED = [
-  "app/(app)/accountant/actions.ts",
-  "app/(app)/accountant/share-actions.ts",
   "app/(app)/dashboard/actions.ts",
   "app/(app)/reports/actions.ts",
   "app/(app)/settings/integrations/[slug]/actions.ts",

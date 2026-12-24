@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
+import { capabilityReason } from "@/components/forms/capability-error";
 import { startBuild } from "./actions";
 
 interface BuildButtonProps {
@@ -30,11 +31,11 @@ export function BuildButton({
     setError(null);
     startTransition(async () => {
       const result = await startBuild(period);
-      if (!result.success) {
+      if (!result.ok) {
         setError(
-          result.error === "futurePeriod"
+          capabilityReason(result.error) === "future_period"
             ? t("build.futurePeriod")
-            : result.error === "forbidden"
+            : result.error.code === "forbidden"
               ? tCommon("noPermission")
               : t("build.failedToStart"),
         );

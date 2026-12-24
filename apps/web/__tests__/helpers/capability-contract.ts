@@ -82,6 +82,9 @@ export function contractViolations(
     if (c.secretInput && c.surfaces.some((s) => s !== "web")) {
       bad("secretInput is web only");
     }
+    if (c.secretOutput && c.surfaces.some((s) => s !== "web")) {
+      bad("secretOutput is web only");
+    }
 
     try {
       const input = z.toJSONSchema(c.input, { io: "input" });

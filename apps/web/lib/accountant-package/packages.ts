@@ -4,6 +4,7 @@ import {
   ACCOUNTANT_PACKAGE_STATUS,
   type AccountantPackage,
 } from "@opentab/db/schema";
+import type { Db } from "@opentab/db";
 import { db } from "@/lib/db";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -15,8 +16,12 @@ const STALE_BUILD_MINUTES = 30;
  * Stale building rows are failed so a lost job cannot block the month. Age uses
  * the database clock; a late job cannot revive one.
  */
-async function failStaleBuilds(orgId: string, period: string): Promise<void> {
-  await db
+async function failStaleBuilds(
+  orgId: string,
+  period: string,
+  conn: Db = db,
+): Promise<void> {
+  await conn
     .update(accountantPackages)
     .set({ status: ACCOUNTANT_PACKAGE_STATUS.FAILED })
     .where(
@@ -32,25 +37,27 @@ async function failStaleBuilds(orgId: string, period: string): Promise<void> {
 /**
  * Inserts a building row for the month; a duplicate insert hits the unique
  * index and returns the existing row with created: false, so a double click
- * starts no second build. A stale building row is given up first.
+ * starts no second build. A stale building row is given up first. A command
+ * passes its transaction as `conn`.
  */
 export async function createBuildingPackage(
   orgId: string,
   userId: string,
   period: string,
+  conn: Db = db,
 ): Promise<{ id: string; created: boolean }> {
-  await failStaleBuilds(orgId, period);
+  await failStaleBuilds(orgId, period, conn);
   // The building row can finish between the conflicting insert and the
   // select, so try the pair twice before giving up.
   for (let attempt = 0; attempt < 2; attempt++) {
-    const [row] = await db
+    const [row] = await conn
       .insert(accountantPackages)
       .values({ orgId, createdBy: userId, period })
       .onConflictDoNothing()
       .returning({ id: accountantPackages.id });
     if (row) return { id: row.id, created: true };
 
-    const [existing] = await db
+    const [existing] = await conn
       .select({ id: accountantPackages.id })
       .from(accountantPackages)
       .where(
