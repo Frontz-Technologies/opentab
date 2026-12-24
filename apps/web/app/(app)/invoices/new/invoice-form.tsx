@@ -186,9 +186,8 @@ export function InvoiceForm({
       try {
         const result = await callAction(() => createInvoice(formData));
         if (!result) setError(tCommon("invoiceSaveFailed"));
-        else if (result.success) {
-          router.push("/invoices");
-        } else {
+        else if (result.success) router.push("/invoices");
+        else {
           const codes =
             typeof result.error === "object" && "_" in result.error
               ? (result.error._ ?? [])
