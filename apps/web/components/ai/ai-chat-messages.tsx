@@ -8,6 +8,7 @@ import { useAiChat } from "@/components/ai/ai-chat-provider";
 import {
   AI_BUDGET_EXCEEDED_TEXT,
   AI_CONFIG_TEXT,
+  AI_DEMO_UNAVAILABLE_TEXT,
   AI_STREAM_FAILURE_TEXT,
 } from "@/lib/ai-shared";
 
@@ -55,6 +56,8 @@ export function AiChatMessages() {
       errorText = t("threads.threadNotFound");
     else if (error.message === AI_BUDGET_EXCEEDED_TEXT)
       errorText = t("budgetExceeded");
+    else if (error.message === AI_DEMO_UNAVAILABLE_TEXT)
+      errorText = t("demoUnavailable");
     else if (error.message === AI_CONFIG_TEXT) errorText = t("configError");
     else if (error.message === AI_STREAM_FAILURE_TEXT)
       errorText = t("streamError");

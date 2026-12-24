@@ -153,7 +153,7 @@ import {
   extractReceiptData,
   type ExtractedExpenseData,
 } from "@/lib/expenses/ai-extraction";
-import { findAiLimitError } from "@/lib/ai-usage";
+import { findAiLimitError, type AiLimitCode } from "@/lib/ai-usage";
 import {
   isReceiptExtractionEnabled,
   getAiSettingsSecret,
@@ -501,7 +501,7 @@ export type UploadReceiptResult =
       extractedData: ReceiptExtractedData | null;
       supplierMatch: ReceiptSupplierMatch | null;
       /** The read was skipped by the AI limit or config; the file is still stored. */
-      aiError?: "ai_budget_exceeded" | "ai_config";
+      aiError?: AiLimitCode;
     }
   | {
       // duplicateExpenseId feeds the 'Open existing expense' toast; the JOIN
@@ -533,7 +533,7 @@ async function readReceiptUpload(file: File): Promise<
 
 type ExtractAttempt = {
   raw: Awaited<ReturnType<typeof extractReceiptData>>;
-  aiError?: "ai_budget_exceeded" | "ai_config";
+  aiError?: AiLimitCode;
 };
 
 /** The file is already stored: a budget or config error keeps it so the user can attach it by hand. */
@@ -558,12 +558,11 @@ async function extractKeepingFile(
     return { raw };
   } catch (err) {
     const limit = findAiLimitError(err);
-    if (limit?.code === "ai_budget_exceeded") {
-      return { raw: null, aiError: "ai_budget_exceeded" };
-    }
     if (limit) {
-      log.error("ai extraction not configured", { orgId });
-      return { raw: null, aiError: "ai_config" };
+      if (limit.code === "ai_config") {
+        log.error("ai extraction not configured", { orgId });
+      }
+      return { raw: null, aiError: limit.code };
     }
     throw err;
   }
@@ -668,7 +667,7 @@ export async function uploadAndExtractReceipt(
   // Try AI extraction if enabled
   let extractedData: ReceiptExtractedData | null = null;
   let supplierMatch: ReceiptSupplierMatch | null = null;
-  let aiError: "ai_budget_exceeded" | "ai_config" | undefined;
+  let aiError: AiLimitCode | undefined;
 
   const extractionEnabled = await isReceiptExtractionEnabled(session.org.id);
   if (extractionEnabled) {

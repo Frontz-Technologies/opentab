@@ -83,6 +83,7 @@ const KNOWN_ERROR_KEYS = [
   "attachmentInvalid",
   "ai_budget_exceeded",
   "ai_config",
+  "ai_demo_unavailable",
 ] as const;
 type KnownErrorKey = (typeof KNOWN_ERROR_KEYS)[number] | "match.busy";
 

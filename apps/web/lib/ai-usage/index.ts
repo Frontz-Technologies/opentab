@@ -10,6 +10,8 @@ export type { UsageFeature, UsageMeta } from "./metered-model";
 export {
   AiBudgetExceededError,
   AiConfigError,
+  AiDemoUnavailableError,
   findAiLimitError,
 } from "./errors";
+export type { AiLimitCode, AiLimitError } from "./errors";
 export { assertAiUsageConfig, computeCostMicros } from "./config";
