@@ -62,6 +62,8 @@ const NOT_YET_MOVED = [
 /** Never capabilities, with the reason. */
 const EXEMPT: Record<string, string> = {
   "app/(auth)/login/actions.ts": "public demo login, no principal",
+  "app/(app)/proposals/actions.ts":
+    "approving and editing run the proposals service: a command cannot run inside a command",
 };
 
 const LISTED = new Set([

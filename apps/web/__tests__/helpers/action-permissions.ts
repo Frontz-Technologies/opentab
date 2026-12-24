@@ -22,6 +22,22 @@ export function resolveEntry(entry: ActionEntry): {
 }
 
 export const ACTIONS: Record<string, ActionEntry> = {
+  "app/(app)/proposals/actions.ts#getProposalCard": {
+    permission: "self.manage",
+    kind: "read",
+  },
+  "app/(app)/proposals/actions.ts#approveProposal": {
+    permission: "self.manage",
+    kind: "write",
+  },
+  "app/(app)/proposals/actions.ts#editProposalFields": {
+    permission: "self.manage",
+    kind: "write",
+  },
+  "app/(app)/proposals/actions.ts#rejectProposalCard": {
+    permission: "self.manage",
+    kind: "write",
+  },
   "app/(app)/accountant/actions.ts#startBuild": {
     permission: "books.export",
     kind: "write",

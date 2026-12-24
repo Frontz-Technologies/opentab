@@ -321,6 +321,112 @@
         "refused": "Not created",
         "unknown-outcome": "Not confirmed"
       }
+    },
+    "proposal": {
+      "label": "Proposed change",
+      "pageTitle": "Proposed change",
+      "loading": "Loading the proposal...",
+      "retry": "Try again",
+      "empty": "(empty)",
+      "yes": "Yes",
+      "no": "No",
+      "percent": "{value}%",
+      "noChanges": "These values are already saved. Nothing would change.",
+      "unlabelled": "No label for this field. Its technical name is shown.",
+      "before": "Now",
+      "after": "New",
+      "editedMark": "edited by you",
+      "editTitle": "Edit the proposed values",
+      "saveEdit": "Save changes",
+      "cancel": "Cancel",
+      "edit": "Edit",
+      "reject": "Reject",
+      "approve": "Approve",
+      "confirmReject": "Reject change",
+      "noteField": "Note for the assistant (optional)",
+      "noteHint": "The assistant reads this note. Up to 500 characters.",
+      "noteLabel": "Your note:",
+      "record": "Record:",
+      "unnamed": "Unnamed",
+      "recordState": {
+        "missing": "This record no longer exists, so nothing can be approved. Reject this and ask again.",
+        "failed": "The record could not be checked, so Approve is off. Try again."
+      },
+      "title": {
+        "create": "Create {entity}",
+        "update": "Change {entity}",
+        "other": "Run an action on {entity}"
+      },
+      "entities": {
+        "contact": "contact",
+        "product": "product"
+      },
+      "state": {
+        "done": "Approved and saved.",
+        "rejected": "You rejected this change. Nothing was saved.",
+        "withdrawn": "This change was withdrawn because you wrote a new message. Nothing was saved.",
+        "expired": "This change expired. Nothing was saved. Ask again.",
+        "followUp": "A follow-up step failed."
+      },
+      "notice": {
+        "changed": "This changed since you looked. Check the new values and approve again.",
+        "saved": "Your edit is saved. Check the new values and approve.",
+        "lastFailed": "The last attempt failed. Nothing was saved. You can edit, reject or try again."
+      },
+      "values": {
+        "client": "Client",
+        "supplier": "Supplier",
+        "both": "Client and supplier",
+        "individual": "Individual",
+        "business": "Business",
+        "government": "Government"
+      },
+      "errors": {
+        "invalid_input": "These values are not valid. Edit them or reject this change.",
+        "forbidden": "You are not allowed to do this.",
+        "not_found": "This proposal was not found.",
+        "conflict": "This change is busy or was decided elsewhere. Reload and check.",
+        "invalid_state": "The record is in a state that does not allow this change.",
+        "unavailable": "This change is not available here.",
+        "idempotency_mismatch": "This change was already sent with other values. Reload and check.",
+        "dry_run_unsupported": "This change cannot be previewed.",
+        "output_too_large": "This change is too large.",
+        "external_failed": "A connected service did not answer. Try again later.",
+        "internal": "Something went wrong. Nothing was saved. Try again.",
+        "demo": "The demo account cannot do this. Create your own account to try it."
+      },
+      "fields": {
+        "type": "Type",
+        "classification": "Classification",
+        "company": "Company",
+        "firstName": "First name",
+        "lastName": "Last name",
+        "displayName": "Display name",
+        "email": "Email",
+        "phone": "Phone",
+        "vatNumber": "Tax number",
+        "vatValidated": "Tax number checked",
+        "countryCode": "Country",
+        "taxOffice": "Tax office",
+        "arGemi": "Registry number",
+        "addressLine1": "Address line 1",
+        "addressLine2": "Address line 2",
+        "city": "City",
+        "postalCode": "Postal code",
+        "region": "Region",
+        "defaultCurrency": "Default currency",
+        "defaultLanguage": "Default language",
+        "defaultPaymentTerms": "Payment terms (days)",
+        "notes": "Notes",
+        "name": "Name",
+        "description": "Description",
+        "unitPrice": "Unit price",
+        "unit": "Unit",
+        "taxCategory": "Tax category",
+        "vatRate": "VAT rate",
+        "active": "Active"
+      },
+      "waiting": "Approve switches on in a moment, so you can read the values first."
     }
   },
   "auth": {

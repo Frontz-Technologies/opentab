@@ -321,6 +321,112 @@
         "refused": "No creado",
         "unknown-outcome": "Sin confirmar"
       }
+    },
+    "proposal": {
+      "label": "Cambio propuesto",
+      "pageTitle": "Cambio propuesto",
+      "loading": "Cargando la propuesta...",
+      "retry": "Reintentar",
+      "empty": "(vacío)",
+      "yes": "Sí",
+      "no": "No",
+      "percent": "{value}%",
+      "noChanges": "Estos valores ya están guardados. No cambiaría nada.",
+      "unlabelled": "Este campo no tiene etiqueta. Se muestra su nombre técnico.",
+      "before": "Ahora",
+      "after": "Nuevo",
+      "editedMark": "editado por ti",
+      "editTitle": "Editar los valores propuestos",
+      "saveEdit": "Guardar cambios",
+      "cancel": "Cancelar",
+      "edit": "Editar",
+      "reject": "Rechazar",
+      "approve": "Aprobar",
+      "waiting": "Aprobar se activa en un momento, para que leas antes los valores.",
+      "confirmReject": "Rechazar el cambio",
+      "noteField": "Nota para el asistente (opcional)",
+      "noteHint": "El asistente lee esta nota. Máximo 500 caracteres.",
+      "noteLabel": "Tu nota:",
+      "record": "Registro:",
+      "unnamed": "Sin nombre",
+      "recordState": {
+        "missing": "Este registro ya no existe, así que no se puede aprobar. Recházalo y vuelve a pedirlo.",
+        "failed": "No se pudo verificar el registro, así que Aprobar está desactivado. Reintenta."
+      },
+      "title": {
+        "create": "Crear {entity}",
+        "update": "Cambiar {entity}",
+        "other": "Ejecutar una acción en {entity}"
+      },
+      "entities": {
+        "contact": "contacto",
+        "product": "producto"
+      },
+      "state": {
+        "done": "Aprobado y guardado.",
+        "rejected": "Rechazaste este cambio. No se guardó nada.",
+        "withdrawn": "Este cambio se retiró porque escribiste un mensaje nuevo. No se guardó nada.",
+        "expired": "Este cambio caducó. No se guardó nada. Vuelve a pedirlo.",
+        "followUp": "Falló un paso de seguimiento."
+      },
+      "notice": {
+        "changed": "Esto cambió desde que lo viste. Revisa los nuevos valores y aprueba de nuevo.",
+        "saved": "Tu edición está guardada. Revisa los nuevos valores y aprueba.",
+        "lastFailed": "El último intento falló. No se guardó nada. Puedes editar, rechazar o reintentar."
+      },
+      "values": {
+        "client": "Cliente",
+        "supplier": "Proveedor",
+        "both": "Cliente y proveedor",
+        "individual": "Particular",
+        "business": "Empresa",
+        "government": "Administración pública"
+      },
+      "errors": {
+        "invalid_input": "Estos valores no son válidos. Edítalos o rechaza este cambio.",
+        "forbidden": "No tienes permiso para hacer esto.",
+        "not_found": "No se encontró esta propuesta.",
+        "conflict": "Este cambio está en uso o se decidió en otro lugar. Recarga y revisa.",
+        "invalid_state": "El registro está en un estado que no permite este cambio.",
+        "unavailable": "Este cambio no está disponible aquí.",
+        "idempotency_mismatch": "Este cambio ya se envió con otros valores. Recarga y revisa.",
+        "dry_run_unsupported": "Este cambio no se puede previsualizar.",
+        "output_too_large": "Este cambio es demasiado grande.",
+        "external_failed": "Un servicio conectado no respondió. Reintenta más tarde.",
+        "internal": "Algo salió mal. No se guardó nada. Reintenta.",
+        "demo": "La cuenta de demostración no puede hacer esto. Crea tu propia cuenta para probarlo."
+      },
+      "fields": {
+        "type": "Tipo",
+        "classification": "Clasificación",
+        "company": "Empresa",
+        "firstName": "Nombre",
+        "lastName": "Apellidos",
+        "displayName": "Nombre para mostrar",
+        "email": "Correo electrónico",
+        "phone": "Teléfono",
+        "vatNumber": "NIF",
+        "vatValidated": "NIF verificado",
+        "countryCode": "País",
+        "taxOffice": "Oficina fiscal",
+        "arGemi": "Número de registro",
+        "addressLine1": "Dirección línea 1",
+        "addressLine2": "Dirección línea 2",
+        "city": "Ciudad",
+        "postalCode": "Código postal",
+        "region": "Región",
+        "defaultCurrency": "Moneda predeterminada",
+        "defaultLanguage": "Idioma predeterminado",
+        "defaultPaymentTerms": "Condiciones de pago (días)",
+        "notes": "Notas",
+        "name": "Nombre",
+        "description": "Descripción",
+        "unitPrice": "Precio unitario",
+        "unit": "Unidad",
+        "taxCategory": "Categoría fiscal",
+        "vatRate": "Tipo de IVA",
+        "active": "Activo"
+      }
     }
   },
   "auth": {

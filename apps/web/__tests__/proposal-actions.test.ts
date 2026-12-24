@@ -1,0 +1,322 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const m = vi.hoisted(() => ({
+  runAction: vi.fn(),
+  runProposal: vi.fn(),
+  editProposal: vi.fn(),
+}));
+
+vi.mock("@/lib/capabilities", async (orig) => ({
+  ...(await orig<Record<string, unknown>>()),
+  runAction: m.runAction,
+  runProposal: m.runProposal,
+  editProposal: m.editProposal,
+  contextForWeb: async () => ({ ctx: true }),
+}));
+
+import {
+  approveProposal,
+  editProposalFields,
+  getProposalCard,
+  rejectProposalCard,
+} from "@/app/(app)/proposals/actions";
+
+const ID = "11111111-1111-4111-8111-111111111111";
+const CONTACT = "22222222-2222-4222-8222-222222222222";
+
+const view = (over: Record<string, unknown> = {}) => ({
+  id: ID,
+  capability: "update_contact",
+  status: "pending",
+  revision: 1,
+  diff: { city: { before: "Athens", after: "Patras" } },
+  input: { id: CONTACT, city: "Patras" },
+  edited: [],
+  note: null,
+  error: null,
+  ...over,
+});
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  m.runAction.mockImplementation(async (name: string) =>
+    name === "get_proposal"
+      ? { ok: true, data: view() }
+      : { ok: true, data: { id: CONTACT, name: "Stored Name" } },
+  );
+});
+
+describe("approve, edit and reject actions", () => {
+  it.each([
+    ["nope", 1],
+    [ID, -1],
+    [ID, 1.5],
+  ])(
+    "approve refuses bad input %s %s without calling the service",
+    async (id, rev) => {
+      expect(await approveProposal(id as string, rev as number)).toEqual({
+        ok: false,
+        error: { code: "invalid_input" },
+      });
+      expect(m.runProposal).not.toHaveBeenCalled();
+    },
+  );
+
+  it("approve gives the user's context and the row's revision to the service", async () => {
+    m.runProposal.mockResolvedValue({
+      status: "done",
+      data: { secret: "whole contact" },
+    });
+    const r = await approveProposal(ID, 3);
+    expect(m.runProposal).toHaveBeenCalledWith(
+      { ctx: true },
+      { id: ID, revision: 3 },
+    );
+    expect(r).toEqual({ ok: true, result: "done" });
+    expect(JSON.stringify(r)).not.toContain("whole contact");
+  });
+
+  it("maps each outcome to what the card needs", async () => {
+    const cases: [object, unknown][] = [
+      [
+        { status: "changed", revision: 4, diff: {} },
+        { ok: true, result: "changed" },
+      ],
+      [
+        { status: "closed", state: "rejected" },
+        { ok: true, result: "reload" },
+      ],
+      [{ status: "not_found" }, { ok: false, error: { code: "not_found" } }],
+      [
+        { status: "pending", id: ID, revision: 1, diff: {} },
+        { ok: false, error: { code: "internal" } },
+      ],
+    ];
+    for (const [outcome, reply] of cases) {
+      m.runProposal.mockResolvedValueOnce(outcome);
+      expect(await approveProposal(ID, 3)).toEqual(reply);
+    }
+  });
+
+  it("an error keeps its code and the demo reason, never the English text", async () => {
+    m.runProposal.mockResolvedValueOnce({
+      status: "failed",
+      error: {
+        code: "invalid_input",
+        message: "insert into proposal ($1) failed",
+      },
+    });
+    const a = await approveProposal(ID, 1);
+    expect(a).toEqual({ ok: false, error: { code: "invalid_input" } });
+    m.runProposal.mockResolvedValueOnce({
+      status: "failed",
+      error: {
+        code: "forbidden",
+        message: "x",
+        issues: [{ path: "reason", message: "demo" }],
+      },
+    });
+    expect(await approveProposal(ID, 1)).toEqual({
+      ok: false,
+      error: { code: "forbidden", reason: "demo" },
+    });
+    m.runProposal.mockResolvedValueOnce({
+      status: "failed",
+      error: { code: "made_up", message: "x" },
+    });
+    expect(await approveProposal(ID, 1)).toEqual({
+      ok: false,
+      error: { code: "internal" },
+    });
+  });
+
+  it("edit checks the input shape and size", async () => {
+    for (const input of [
+      { a: { b: 1 } },
+      { a: "x".repeat(5001) },
+      { a: [1] },
+      "x",
+      null,
+    ]) {
+      expect(await editProposalFields(ID, 1, input)).toEqual({
+        ok: false,
+        error: { code: "invalid_input" },
+      });
+    }
+    expect(m.editProposal).not.toHaveBeenCalled();
+  });
+
+  it("edit says saved when the revision moved on, changed when it did not", async () => {
+    m.editProposal.mockResolvedValueOnce({
+      status: "changed",
+      revision: 2,
+      diff: {},
+    });
+    expect(await editProposalFields(ID, 1, { city: "x" })).toEqual({
+      ok: true,
+      result: "saved",
+    });
+    m.editProposal.mockResolvedValueOnce({
+      status: "changed",
+      revision: 1,
+      diff: {},
+    });
+    expect(await editProposalFields(ID, 1, { city: "x" })).toEqual({
+      ok: true,
+      result: "changed",
+    });
+    expect(m.editProposal).toHaveBeenLastCalledWith(
+      { ctx: true },
+      { id: ID, revision: 1, input: { city: "x" } },
+    );
+  });
+
+  it("reject sends the note; a closed row reloads; a note over 500 is refused", async () => {
+    m.runAction.mockResolvedValueOnce({ ok: true, data: { id: ID } });
+    expect(await rejectProposalCard(ID, "no")).toEqual({
+      ok: true,
+      result: "rejected",
+    });
+    expect(m.runAction).toHaveBeenCalledWith("reject_proposal", {
+      id: ID,
+      note: "no",
+    });
+    m.runAction.mockResolvedValueOnce({
+      ok: false,
+      error: { code: "conflict", message: "x" },
+    });
+    expect(await rejectProposalCard(ID, "")).toEqual({
+      ok: true,
+      result: "reload",
+    });
+    expect(await rejectProposalCard(ID, "x".repeat(501))).toEqual({
+      ok: false,
+      error: { code: "invalid_input" },
+    });
+  });
+});
+
+describe("the card the browser gets", () => {
+  it("reads the record's name from the database, name only", async () => {
+    const r = await getProposalCard(ID);
+    expect(m.runAction).toHaveBeenCalledWith("get_contact", {
+      id: CONTACT,
+      fields: ["name"],
+    });
+    expect(r).toMatchObject({
+      ok: true,
+      card: { record: { state: "found", name: "Stored Name" } },
+    });
+  });
+
+  it("holds only what the card shows", async () => {
+    m.runAction.mockImplementation(async (name: string) =>
+      name === "get_proposal"
+        ? {
+            ok: true,
+            data: view({
+              input: { id: CONTACT, city: "Patras" },
+              error: "insert failed $1",
+            }),
+          }
+        : {
+            ok: true,
+            data: { id: CONTACT, name: "N", vatNumber: "123456789" },
+          },
+    );
+    const r = await getProposalCard(ID);
+    expect(Object.keys((r as { card: object }).card).sort()).toEqual([
+      "diff",
+      "edited",
+      "entity",
+      "failed",
+      "fields",
+      "id",
+      "note",
+      "operation",
+      "record",
+      "revision",
+      "status",
+    ]);
+    const text = JSON.stringify(r);
+    expect(text).not.toContain("123456789");
+    expect(text).not.toContain("insert failed");
+    expect(r).toMatchObject({ card: { failed: true } });
+  });
+
+  it("a record that is gone, or cannot be read, is told apart", async () => {
+    m.runAction.mockImplementation(async (name: string) =>
+      name === "get_proposal"
+        ? { ok: true, data: view() }
+        : { ok: false, error: { code: "not_found", message: "x" } },
+    );
+    expect(await getProposalCard(ID)).toMatchObject({
+      card: { record: { state: "missing" } },
+    });
+    m.runAction.mockImplementation(async (name: string) =>
+      name === "get_proposal"
+        ? { ok: true, data: view() }
+        : { ok: false, error: { code: "internal", message: "x" } },
+    );
+    expect(await getProposalCard(ID)).toMatchObject({
+      card: { record: { state: "failed" } },
+    });
+  });
+
+  it("a create has no record; an id that is no UUID is never read", async () => {
+    m.runAction.mockImplementation(async () => ({
+      ok: true,
+      data: view({ capability: "create_contact", input: { company: "A" } }),
+    }));
+    expect(await getProposalCard(ID)).toMatchObject({
+      card: { record: { state: "none" }, operation: "create" },
+    });
+    m.runAction.mockClear();
+    m.runAction.mockImplementation(async () => ({
+      ok: true,
+      data: view({ input: { id: "../etc" } }),
+    }));
+    expect(await getProposalCard(ID)).toMatchObject({
+      card: { record: { state: "failed" } },
+    });
+    expect(m.runAction).toHaveBeenCalledTimes(1);
+  });
+
+  it("an input that is not flat is not offered for edit", async () => {
+    m.runAction.mockImplementation(async (name: string) =>
+      name === "get_proposal"
+        ? {
+            ok: true,
+            data: view({
+              input: { id: CONTACT, lines: [{ a: 1 }] },
+              capability: "create_contact",
+            }),
+          }
+        : { ok: true, data: { id: CONTACT, name: "N" } },
+    );
+    expect(await getProposalCard(ID)).toMatchObject({ card: { fields: null } });
+  });
+
+  it("an id that is no UUID is not found and reads nothing", async () => {
+    expect(await getProposalCard("x")).toEqual({
+      ok: false,
+      error: { code: "not_found" },
+    });
+    expect(m.runAction).not.toHaveBeenCalled();
+  });
+
+  it("the demo account's refusal arrives with its reason", async () => {
+    m.runAction.mockResolvedValueOnce({
+      ok: false,
+      error: {
+        code: "forbidden",
+        message: "x",
+        issues: [{ path: "reason", message: "demo" }],
+      },
+    });
+    expect(await getProposalCard(ID)).toEqual({
+      ok: false,
+      error: { code: "forbidden", reason: "demo" },
+    });
+  });
+});
