@@ -1,6 +1,7 @@
-import { and, eq, gte, lte, ne, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull, lte, ne, sql } from "drizzle-orm";
 import type { SQL } from "drizzle-orm";
 import {
+  documents,
   expenses,
   inboundDocuments,
   invoices,
@@ -9,6 +10,8 @@ import {
 } from "@opentab/db/schema";
 import type { ExceptionPeriod } from "./exceptions";
 import { sourceDateSql } from "./source-date";
+import type { Kind } from "@/lib/books";
+import { listedKinds, type ListSide } from "./read-kinds";
 
 /** Issued = sales side (invoices and transmitted records). Received = purchases. */
 export type DocumentDirection = "issued" | "received";
@@ -16,6 +19,8 @@ export type DocumentDirection = "issued" | "received";
 export type DocumentFilters = {
   direction?: DocumentDirection;
   period?: ExceptionPeriod;
+  /** Kinds read from `document`; default `DOCUMENT_READ_KINDS`. */
+  documentKinds?: readonly Kind[];
 };
 
 /** A branch that can never match, so the database drops it from the UNION. */
@@ -61,5 +66,30 @@ export function sourceConditions(
         : undefined,
     period?.from ? gte(sourceDateSql, period.from) : undefined,
     period?.to ? lte(sourceDateSql, period.to) : undefined,
+  ) as SQL;
+}
+
+/**
+ * One side of the list over `document`, or undefined when no enabled kind
+ * belongs there. Soft-deleted rows never show; a void bill is a deleted
+ * expense of the old tables, while a void invoice stays like a cancelled one.
+ */
+export function documentConditions(
+  orgId: string,
+  side: ListSide,
+  { direction, period, documentKinds }: DocumentFilters,
+): SQL | undefined {
+  const kinds = listedKinds(side, documentKinds);
+  if (kinds.length === 0) return undefined;
+  const wrongDirection =
+    side === "invoice" ? direction === "received" : direction === "issued";
+  return and(
+    eq(documents.orgId, orgId),
+    isNull(documents.deletedAt),
+    inArray(documents.kind, kinds),
+    side === "expense" ? ne(documents.status, "void") : undefined,
+    wrongDirection ? never : undefined,
+    period?.from ? gte(documents.issueDate, period.from) : undefined,
+    period?.to ? lte(documents.issueDate, period.to) : undefined,
   ) as SQL;
 }

@@ -1,7 +1,11 @@
 import { and, between, eq, sql } from "drizzle-orm";
-import { expenses } from "@opentab/db/schema";
-import { db } from "@/lib/db";
+import { documents, expenses } from "@opentab/db/schema";
+import type { Db } from "@opentab/db";
+import { db as sharedDb } from "@/lib/db";
+import type { Kind } from "@/lib/books";
+import { arrivedSql, bookedPurchases } from "./document-issues";
 import { listExceptions } from "./exceptions";
+import { DOCUMENT_READ_KINDS } from "./read-kinds";
 import { SOURCE_RECORD_EXPENSE_SOURCES } from "./expense-source";
 
 /** How many months the scorecard covers, ending with the month of `today`. */
@@ -80,6 +84,8 @@ export function computeStreak(months: ScorecardMonth[]): number {
 export async function getScorecard(
   orgId: string,
   today: string,
+  db: Db = sharedDb,
+  documentKinds: readonly Kind[] = DOCUMENT_READ_KINDS,
 ): Promise<Scorecard> {
   const window = monthWindow(today);
   const from = window[0].from;
@@ -90,7 +96,9 @@ export async function getScorecard(
     sql`, `,
   );
   const monthKey = sql<string>`to_char(${expenses.expenseDate}::date, 'YYYY-MM')`;
-  const [counts, exceptions] = await Promise.all([
+  const purchases = bookedPurchases(orgId, documentKinds, { from, to });
+  const docMonth = sql<string>`to_char(${documents.issueDate}::date, 'YYYY-MM')`;
+  const [counts, fromDocument, exceptions] = await Promise.all([
     db
       .select({
         month: monthKey,
@@ -102,10 +110,28 @@ export async function getScorecard(
         and(eq(expenses.orgId, orgId), between(expenses.expenseDate, from, to)),
       )
       .groupBy(monthKey),
-    listExceptions(orgId, { period: { from, to } }),
+    purchases
+      ? db
+          .select({
+            month: docMonth,
+            total: sql<number>`count(*)::int`,
+            arrived: sql<number>`(count(*) filter (where ${arrivedSql}))::int`,
+          })
+          .from(documents)
+          .where(purchases)
+          .groupBy(docMonth)
+      : [],
+    listExceptions(orgId, { period: { from, to }, documentKinds }, db),
   ]);
 
-  const byMonth = new Map(counts.map((c) => [c.month, c]));
+  const byMonth = new Map<string, { total: number; arrived: number }>();
+  for (const c of [...counts, ...fromDocument]) {
+    const seen = byMonth.get(c.month);
+    byMonth.set(c.month, {
+      total: (seen?.total ?? 0) + c.total,
+      arrived: (seen?.arrived ?? 0) + c.arrived,
+    });
+  }
   const open = new Map<string, number>();
   const missingPdf = new Map<string, number>();
   let openFlagsWithoutMonth = 0;
