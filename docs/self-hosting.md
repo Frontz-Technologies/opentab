@@ -148,6 +148,8 @@ PostgreSQL's default `EXECUTE` for PUBLIC; only `SECURITY DEFINER` functions los
 
 New tables get their rights at the next `db-sync`, so migrations contain no `GRANT`.
 
+A query on an organisation table made by a login that obeys the policies, outside an organisation, fails with `invalid input syntax for type uuid` (22P02) or `unrecognized configuration parameter "app.org_id"` (42704). It means code ran a query without an organisation scope. If the login should have skipped the policies (the `opentab_worker` login or a backup login), check that it has `BYPASSRLS`: `SELECT rolname, rolbypassrls FROM pg_roles WHERE rolname = current_user`.
+
 ### Managed database whose owner is not a superuser
 
 `db-sync` still starts and prints warnings that contain the exact SQL. A superuser runs that SQL once,

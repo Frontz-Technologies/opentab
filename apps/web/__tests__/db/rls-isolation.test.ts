@@ -98,12 +98,16 @@ describe("row-level security isolation", () => {
 
   it("organisation and org_membership refuse a query outside any scope", async () => {
     for (const table of ["organisation", "org_membership"]) {
-      expect(
-        await sqlState(
-          asApp((tx) => tx.execute(sql.raw(`select * from "${table}"`))),
-        ),
-        table,
-      ).toBe("22P02");
+      for (const stmt of [
+        `select * from "${table}"`,
+        `update "${table}" set id = id`,
+        `delete from "${table}"`,
+      ]) {
+        expect(
+          await sqlState(asApp((tx) => tx.execute(sql.raw(stmt)))),
+          `${table}: ${stmt}`,
+        ).toBe("22P02");
+      }
     }
   });
 
