@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { hintsOf, type ToolName } from "@/lib/capabilities/tools/hints";
+import { hintsOf } from "@/lib/capabilities/tools/hints";
+import type { ToolName } from "@/lib/capabilities/tools/catalogue";
 import type { Capability, Risk } from "@/lib/capabilities";
 
 const caps = (...risks: Risk[]) =>
