@@ -37,6 +37,11 @@ describe.skipIf(!enabled)(
       owner = createDb(process.env.DATABASE_URL!, { max: 1 }).$client;
     });
     afterAll(async () => {
+      for (const table of ["payment_allocation", "document_attachment"]) {
+        await owner.unsafe(
+          `delete from ${table} where org_id in (select id from organisation where slug like 'x-%')`,
+        );
+      }
       await owner.unsafe(
         "delete from document_link where org_id in (select id from organisation where slug like 'x-%')",
       );
