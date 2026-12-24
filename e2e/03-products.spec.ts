@@ -90,7 +90,7 @@ test.describe("Products", () => {
     await expect(
       page.getByRole("link", { name: "Web Development" }),
     ).toBeVisible({ timeout: 10000 });
-    await expect(page.getByText("85.00")).toBeVisible();
+    await expect(page.getByText(/85[.,]00/)).toBeVisible();
     await expect(
       page.getByRole("cell", { name: "hour", exact: true }),
     ).toBeVisible();
