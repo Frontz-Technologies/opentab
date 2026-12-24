@@ -60,7 +60,7 @@ export const documentFlags = pgTable(
       () => inboundDocuments.id,
       { onDelete: "cascade" },
     ),
-    // Bridge to the document model; dropped with the four columns above in #817 F3.
+    // Bridge to the document model. These stay; #817 F3 drops the four old id columns beside them.
     documentId: uuid("document_id"),
     relatedDocumentId: uuid("related_document_id"),
     detailJson: jsonb("detail_json"),

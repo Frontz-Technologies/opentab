@@ -64,6 +64,10 @@ export const payments = pgTable(
     ),
     check("payment_currency_valid", sql`${t.currencyCode} ~ '^[A-Z]{3}$'`),
     check(
+      "payment_means_code_not_blank",
+      sql`${t.meansCode} IS NULL OR btrim(${t.meansCode}) <> ''`,
+    ),
+    check(
       "payment_reference_not_blank",
       sql`${t.reference} IS NULL OR btrim(${t.reference}) <> ''`,
     ),

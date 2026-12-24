@@ -43,7 +43,6 @@ export const files = pgTable(
     unique("file_org_id_id_unique").on(t.orgId, t.id),
     uniqueIndex("file_storage_key_idx").on(t.storageKey),
     uniqueIndex("file_org_sha256_idx").on(t.orgId, t.sha256),
-    index("file_org_idx").on(t.orgId),
     check("file_sha256_valid", sql`${t.sha256} ~ '^[0-9a-f]{64}$'`),
     check(
       "file_text_not_blank",
