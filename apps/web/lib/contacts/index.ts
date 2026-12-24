@@ -6,4 +6,12 @@
  *   canonicalTaxId("DE 811111111", null, "GR"); // { number: "811111111", country: "DE" }
  *   taxIdDisplay("811111111", "DE"); // "DE811111111"
  */
-export { canonicalTaxId, taxIdDisplay, taxIdText } from "./tax-id";
+export {
+  canonicalTaxId,
+  LOOK_ALIKE_GREEK,
+  LOOK_ALIKE_LATIN,
+  readableTaxText,
+  TAX_ID_SEPARATORS,
+  taxIdDisplay,
+  taxIdText,
+} from "./tax-id";

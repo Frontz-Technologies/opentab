@@ -36,6 +36,8 @@ const GREEK_LETTERS = new RegExp(
   "g",
 );
 
+import { readableTaxText } from "@/lib/contacts";
+
 /**
  * Normalises a document number for matching; "" means no number. Strip zeros
  * before separators: A-001/0002 becomes A12, not A10002.
@@ -65,7 +67,8 @@ export function ownTaxIdPrefixes(
 }
 
 /**
- * Uppercases a tax ID, keeps only letters and digits, and drops the org's own
+ * Reads a tax ID the way `canonicalTaxId` does ("" when it cannot be read:
+ * an empty key matches nothing), and drops the org's own
  * country prefix: for a Greek org EL 123456789, GR123456789 and 123456789 are
  * equal. A foreign prefix stays, so DE123456789 never equals 123456789.
  * tax-id-sql.ts applies the same steps in SQL; keep the two in step.
@@ -74,7 +77,8 @@ export function normalizeTaxId(
   raw: string,
   orgCountryCode: string | null | undefined,
 ): string {
-  const id = raw.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const id = readableTaxText(raw);
+  if (!id) return "";
   const prefixes = ownTaxIdPrefixes(orgCountryCode);
   if (prefixes.length === 0) return id;
   return id.replace(new RegExp(`^(${prefixes.join("|")})(?=[0-9])`), "");
