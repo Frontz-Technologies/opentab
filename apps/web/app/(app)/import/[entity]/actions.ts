@@ -436,7 +436,7 @@ export async function commitImport(args: CommitArgs) {
 
   const isDocument =
     args.entityKey === "invoices" || args.entityKey === "credit-notes";
-  const run = await runImport({
+  const result = await runImport({
     orgId,
     userId: principal.userId,
     descriptor: importer,
@@ -476,11 +476,10 @@ export async function commitImport(args: CommitArgs) {
     if (!(err instanceof ImportInterruptedError)) throw err;
     return err;
   });
-  if (run instanceof ImportInterruptedError) {
+  if (result instanceof ImportInterruptedError) {
     revalidatePath(`/${args.entityKey}`);
-    return failedCommit(t("errorInterrupted", { count: run.saved }));
+    return failedCommit(t("errorInterrupted", { count: result.saved }));
   }
-  const result = run;
   result.skippedByUser += unticked;
 
   log.info("import committed", {
