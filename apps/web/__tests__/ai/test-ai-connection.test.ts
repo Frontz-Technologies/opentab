@@ -374,7 +374,8 @@ describe("testAiConnection: what it refuses and what it never does", () => {
       unavailable: true,
       retryAfterSec: 5,
     });
-    expect(await reason()).toBe("rate_limited");
+    // A store that is down is not "too many tests".
+    expect(await reason()).toBe("rate_limit_unavailable");
     expect(generateTextMock).not.toHaveBeenCalled();
     expect(consumeMock).toHaveBeenCalledWith(orgId);
   });
@@ -449,6 +450,69 @@ describe("testAiConnection: what it refuses and what it never does", () => {
       await reason({ baseUrl: "https://api.anthropic.com", apiKey: TYPED }),
     ).toBe("base_url_rejected");
     expect(generateTextMock).not.toHaveBeenCalled();
+  });
+
+  it("names what is wrong with the address, in the words the settings page uses", async () => {
+    const issue = async (input: unknown) => {
+      const r = await testAction(input);
+      return r.ok
+        ? "ok"
+        : r.error.issues?.find((i) => i.path === "baseUrl")?.message;
+    };
+    expect(await issue({ baseUrl: "http://10.0.0.5/v1", apiKey: TYPED })).toBe(
+      "baseUrlErrorScheme",
+    );
+    expect(
+      await issue({ baseUrl: "https://api.anthropic.com", apiKey: TYPED }),
+    ).toBe("baseUrlErrorNativePath");
+    // A host name that does not exist (a typo) is not a private address.
+    assertPublicAddressMock.mockRejectedValue(
+      Object.assign(new Error("nx"), { code: "ENOTFOUND" }),
+    );
+    expect(
+      await issue({ baseUrl: "https://llm.exmaple.com/v1", apiKey: TYPED }),
+    ).toBe("baseUrlErrorInvalid");
+    const { UnsafeAddressError } = await import("@/lib/net-safety");
+    assertPublicAddressMock.mockRejectedValue(new UnsafeAddressError("no"));
+    expect(
+      await issue({ baseUrl: "https://rebinds.example.com/v1", apiKey: TYPED }),
+    ).toBe("baseUrlErrorPrivate");
+    await setRow(row({ baseUrl: "http://192.168.1.5/v1" }));
+    expect(await issue({})).toBe("baseUrlErrorScheme");
+    expect(generateTextMock).not.toHaveBeenCalled();
+  });
+
+  it("uses the deployment's model, key and address over typed ones", async () => {
+    process.env.AI_MODEL_CHAT = "env-chat";
+    process.env.AI_MODEL_EXTRACTION = "env-extract";
+    process.env.AI_API_KEY = "env-key-1111";
+    process.env.AI_BASE_URL = "https://env.example.com/v1";
+    await testAction({
+      apiKey: TYPED,
+      baseUrl: "https://typed.example.com/v1",
+      chatModel: "typed-chat",
+      extractionModel: "typed-extract",
+    });
+    const calls = createAiProviderMock.mock.calls.map((c) => c.slice(0, 3));
+    expect(calls).toContainEqual([
+      "env-key-1111",
+      "env-chat",
+      "https://env.example.com/v1",
+    ]);
+    expect(calls).toContainEqual([
+      "env-key-1111",
+      "env-extract",
+      "https://env.example.com/v1",
+    ]);
+    expect(JSON.stringify(calls)).not.toContain("typed");
+  });
+
+  it("with only a deployment key, a typed address is ignored and the key goes to the deployment's own", async () => {
+    process.env.AI_API_KEY = "env-key-2222";
+    await testAction({ baseUrl: "https://typed.example.com/v1" });
+    const [apiKey, , baseUrl] = createAiProviderMock.mock.calls[0];
+    expect(apiKey).toBe("env-key-2222");
+    expect(baseUrl).toBeUndefined();
   });
 
   it("never sends the saved key to an address it was not saved for", async () => {

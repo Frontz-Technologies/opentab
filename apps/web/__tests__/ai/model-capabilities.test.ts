@@ -99,3 +99,31 @@ describe("getExtractionStrategy with flags", () => {
     expect(getExtractionStrategy("image/png", caps("no", "no"))).toBeNull();
   });
 });
+
+describe("modelCapabilities with a conditional or missing flag", () => {
+  it.each([
+    ["a conditional value", { usage: "conditional" }, { image: true }],
+    ["a missing tools block", undefined, { image: "conditional" }],
+    ["an empty capabilities block", undefined, undefined],
+  ])("keeps %s unknown, never yes or no", async (_n, tools, inputs) => {
+    vi.resetModules();
+    vi.doMock("@/lib/ai/provider", () => ({
+      catalogueEntry: () => ({
+        endpoints: {
+          main: { operation: "language", capabilities: { tools, inputs } },
+        },
+      }),
+    }));
+    const { modelCapabilities: caps } =
+      await import("@/lib/ai/model-capabilities");
+    const result = await caps("m", "https://api.anthropic.com/v1");
+    expect(result.tools).toBe("unknown");
+    expect(result.file).toBe("unknown");
+    expect(result.image).toBe(
+      inputs && (inputs as { image: unknown }).image === true
+        ? "yes"
+        : "unknown",
+    );
+    vi.doUnmock("@/lib/ai/provider");
+  });
+});

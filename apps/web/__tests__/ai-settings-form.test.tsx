@@ -17,7 +17,17 @@ vi.mock("@/lib/actions/ai-settings", () => ({
   checkModelCapabilities,
 }));
 vi.mock("@/components/settings/ai-provider-fields", () => ({
-  AiProviderFields: () => null,
+  AiProviderFields: (props: {
+    onPresetChange: (id: string) => void;
+    errorKey: string | null;
+  }) => (
+    <>
+      <button type="button" onClick={() => props.onPresetChange("anthropic")}>
+        switch provider
+      </button>
+      <p data-testid="base-url-error">{props.errorKey}</p>
+    </>
+  ),
 }));
 
 import { AiSettingsForm } from "../components/settings/ai-settings-form";
@@ -30,7 +40,11 @@ const presets = [
   },
 ] as unknown as React.ComponentProps<typeof AiSettingsForm>["presets"];
 
-function renderForm() {
+function renderForm(
+  initialCapabilities?: React.ComponentProps<
+    typeof AiSettingsForm
+  >["initialCapabilities"],
+) {
   render(
     <NextIntlClientProvider locale="en" messages={en}>
       <AiSettingsForm
@@ -47,6 +61,7 @@ function renderForm() {
           baseUrl: null,
           baseUrlOverriddenByEnv: false,
         }}
+        initialCapabilities={initialCapabilities}
         presets={presets}
         initialPresetId="openrouter"
         deploymentBaseUrl={null}
@@ -140,7 +155,8 @@ describe("AiSettingsForm test connection", () => {
     typeAll();
     fireEvent.click(screen.getByRole("button", { name: "Test connection" }));
 
-    const message = await screen.findByRole("alert");
+    const message = await screen.findByText(/Chat model: This model/);
+    expect(message.closest("[role=status]")).toBe(screen.getByRole("status"));
     expect(message.textContent).toContain(
       "Chat model: This model does not support tool calling",
     );
@@ -169,5 +185,72 @@ describe("AiSettingsForm test connection", () => {
     expect(
       screen.getByText(/Tool support for this model is not known/),
     ).toBeTruthy();
+  });
+  it("keeps one live region from the start, so a result is announced", async () => {
+    testAiConnection.mockResolvedValue({
+      ok: true,
+      data: { chat: { ok: true }, extraction: null },
+    });
+    renderForm();
+    const region = screen.getByRole("status");
+    expect(region.getAttribute("aria-live")).toBe("polite");
+    expect(region.textContent).toBe("");
+    fireEvent.click(screen.getByRole("button", { name: "Test connection" }));
+    await waitFor(() =>
+      expect(region.textContent).toContain("Chat model works"),
+    );
+    expect(screen.getByRole("status")).toBe(region);
+  });
+
+  it("says that a test is running until the answer arrives", async () => {
+    let finish: (value: unknown) => void = () => {};
+    testAiConnection.mockReturnValue(new Promise((r) => (finish = r)));
+    renderForm();
+    fireEvent.click(screen.getByRole("button", { name: "Test connection" }));
+    await waitFor(() =>
+      expect(screen.getByRole("status").textContent).toBe(
+        "Testing the connection...",
+      ),
+    );
+    finish({ ok: true, data: { chat: { ok: true }, extraction: null } });
+    await waitFor(() =>
+      expect(screen.getByRole("status").textContent).toContain("works"),
+    );
+  });
+
+  it("forgets the old model flags when the provider changes", async () => {
+    renderForm({
+      chat: { tools: "yes", image: "yes", file: "yes" },
+      extraction: { tools: "yes", image: "no", file: "yes" },
+    });
+    expect(screen.getByText("Tools: yes")).toBeTruthy();
+    expect(screen.getByText("Image: no")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "switch provider" }));
+    expect(screen.queryByText("Tools: yes")).toBeNull();
+    expect(screen.queryByText("Image: no")).toBeNull();
+  });
+
+  it("shows a refused address under the address, not as 'no longer allowed'", async () => {
+    testAiConnection.mockResolvedValue({
+      ok: false,
+      error: {
+        code: "invalid_state",
+        message: "x",
+        issues: [
+          { path: "reason", message: "base_url_rejected" },
+          { path: "baseUrl", message: "baseUrlErrorInvalid" },
+        ],
+      },
+    });
+    renderForm();
+    fireEvent.click(screen.getByRole("button", { name: "Test connection" }));
+    await waitFor(() =>
+      expect(screen.getByTestId("base-url-error").textContent).toBe(
+        "baseUrlErrorInvalid",
+      ),
+    );
+    expect(screen.getByRole("status").textContent).not.toContain(
+      "no longer allowed",
+    );
   });
 });

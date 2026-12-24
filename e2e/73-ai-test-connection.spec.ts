@@ -76,13 +76,14 @@ test.describe("AI test connection", () => {
     await page.getByLabel("API key").fill(TYPED_KEY);
     await page.getByRole("button", { name: "Test connection" }).click();
 
-    const answer = page.locator("form [role=status], form [role=alert]");
+    const answer = page.locator("form [role=status][aria-live=polite]");
     await expect(answer).toContainText(
       "Chat model works, including tool calling.",
     );
     await expect(answer).toContainText("Extraction model works.");
     await expect(answer).not.toContainText(TYPED_KEY);
-    expect(seen.map((s) => s.withTools)).toEqual([true, false]);
+    // Both models are asked together, so the order of arrival is not fixed.
+    expect(seen.map((s) => s.withTools).sort()).toEqual([false, true]);
     expect(seen.every((s) => s.auth === `Bearer ${TYPED_KEY}`)).toBe(true);
 
     // No sideways scroll at 375 px.

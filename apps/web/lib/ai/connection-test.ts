@@ -16,11 +16,13 @@ import {
   resolveBaseUrl,
   type AiSettingsRow,
 } from "./settings";
+import type { AiBaseUrlRejection } from "./base-url";
 import { createLogger } from "@/lib/logging";
 
 const log = createLogger("ai-connection-test");
 
 const TEST_TIMEOUT_MS = 20_000;
+const TEST_OUTPUT_TOKENS = 2000;
 
 /** What the form has typed but not saved; a field left out means "as saved". */
 export type AiTestInput = {
@@ -41,6 +43,12 @@ export type AiTestTarget = {
 export type AiTestSetupFailure =
   "no_api_key" | "no_model" | "key_needed" | "base_url_rejected" | "timeout";
 
+/** Why a test could not start; a refused address says which rule it broke. */
+export type AiTestRefusal = {
+  reason: AiTestSetupFailure;
+  rejection?: AiBaseUrlRejection;
+};
+
 type AiTestOutcome = { ok: true } | { ok: false; code: AiConnectionErrorCode };
 
 export type AiTestRun = {
@@ -58,7 +66,7 @@ async function pickEndpoint(
   typed: AiTestInput,
 ): Promise<
   | { ok: true; baseUrl?: string; moved: boolean }
-  | { ok: false; reason: AiTestSetupFailure }
+  | ({ ok: false } & AiTestRefusal)
 > {
   const fixed = isBaseUrlDeploymentControlled();
   const typedUrl = fixed ? undefined : typed.baseUrl;
@@ -68,7 +76,11 @@ async function pickEndpoint(
   );
   if (!endpoint.ok) {
     const timedOut = endpoint.reason === "base_url_timeout";
-    return { ok: false, reason: timedOut ? "timeout" : "base_url_rejected" };
+    return {
+      ok: false,
+      reason: timedOut ? "timeout" : "base_url_rejected",
+      rejection: endpoint.rejection,
+    };
   }
   const moved =
     !fixed && normalise(endpoint.baseUrl) !== normalise(row?.baseUrl);
@@ -104,7 +116,7 @@ export async function resolveTestTarget(
   row: AiSettingsRow | null,
   typed: AiTestInput,
 ): Promise<
-  { ok: true; target: AiTestTarget } | { ok: false; reason: AiTestSetupFailure }
+  { ok: true; target: AiTestTarget } | ({ ok: false } & AiTestRefusal)
 > {
   const envKey = getEnvAiApiKey();
   const ownKey = envKey ? undefined : typed.apiKey || undefined;
@@ -156,8 +168,10 @@ async function probe(
         keySource: target.keySource,
       }),
       prompt: withTool ? "Call the record_greeting tool with hello." : "Hi",
-      // OpenAI's Responses format refuses fewer than 16.
-      maxOutputTokens: 64,
+      // A model that thinks first needs room to reach the tool call.
+      maxOutputTokens: TEST_OUTPUT_TOKENS,
+      // One paid request per model, not three after a 429.
+      maxRetries: 0,
       abortSignal: AbortSignal.timeout(TEST_TIMEOUT_MS),
       ...(withTool
         ? {
@@ -167,7 +181,9 @@ async function probe(
         : {}),
     });
     if (withTool && result.toolCalls.length === 0) {
-      return { ok: false, code: "no_tools" };
+      // Cut at the limit is not the model's failing.
+      const cut = result.finishReason === "length";
+      return { ok: false, code: cut ? "output_limit" : "no_tools" };
     }
     return { ok: true };
   } catch (error) {
@@ -192,13 +208,13 @@ export async function runAiConnectionTest(
   orgId: string,
   target: AiTestTarget,
 ): Promise<AiTestRun> {
-  const chat = target.chatModel
-    ? await probe(orgId, target, target.chatModel, true)
-    : null;
   const same = target.extractionModel === target.chatModel;
-  const extraction =
+  // Both models at once: a test is two slow requests, not one after the other.
+  const [chat, extraction] = await Promise.all([
+    target.chatModel ? probe(orgId, target, target.chatModel, true) : null,
     target.extractionModel && !same
-      ? await probe(orgId, target, target.extractionModel, false)
-      : null;
+      ? probe(orgId, target, target.extractionModel, false)
+      : null,
+  ]);
   return { chat, extraction };
 }

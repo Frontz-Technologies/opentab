@@ -14,7 +14,11 @@ import {
   type AiFeature,
 } from "./features";
 import type { AiSetupState } from "@/lib/ai-shared";
-import { isPrivateBaseUrlAllowed, validateAiBaseUrl } from "./base-url";
+import {
+  isPrivateBaseUrlAllowed,
+  validateAiBaseUrl,
+  type AiBaseUrlRejection,
+} from "./base-url";
 
 // Server-only AI settings readers, kept out of the "use server" actions file so
 // the decrypted API key reader is never exposed as a server action.
@@ -95,7 +99,11 @@ export async function resolveBaseUrl(
   storedBaseUrl: string | null | undefined,
 ): Promise<
   | { ok: true; baseUrl?: string }
-  | { ok: false; reason: "base_url_rejected" | "base_url_timeout" }
+  | {
+      ok: false;
+      reason: "base_url_rejected" | "base_url_timeout";
+      rejection: AiBaseUrlRejection;
+    }
 > {
   const raw =
     getEnvAiBaseUrl() ??
@@ -115,6 +123,7 @@ export async function resolveBaseUrl(
       ok: false,
       reason:
         result.reason === "timeout" ? "base_url_timeout" : "base_url_rejected",
+      rejection: result.reason,
     };
   }
   return { ok: true, baseUrl: result.url };

@@ -226,16 +226,29 @@ const testConnection = defineCapability({
       throw reasonError(
         "unavailable",
         "Too many tests. Try again later.",
-        "rate_limited",
+        limit.unavailable ? "rate_limit_unavailable" : "rate_limited",
       );
     }
     const row = await ctx.inOrg((db) => getAiSettingsRow(orgId, db));
     const resolved = await resolveTestTarget(orgId, row, input);
     if (!resolved.ok) {
-      throw reasonError(
+      throw new CapabilityError(
         SETUP_FAILURE_CODES[resolved.reason],
         "The AI connection cannot be tested yet.",
-        resolved.reason,
+        {
+          issues: [
+            { path: "reason", message: resolved.reason },
+            // The same fixed words as a refused save, so the form shows them.
+            ...(resolved.rejection
+              ? [
+                  {
+                    path: "baseUrl",
+                    message: BASE_URL_CODES[resolved.rejection],
+                  },
+                ]
+              : []),
+          ],
+        },
       );
     }
     return runAiConnectionTest(orgId, resolved.target);
