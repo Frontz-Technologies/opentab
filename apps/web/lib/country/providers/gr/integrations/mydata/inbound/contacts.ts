@@ -7,7 +7,7 @@ import { contacts, organisations } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import {
   addContactTaxFields,
-  canonicalTaxId,
+  taxIdKey,
   contactIdsByTaxId,
   selectContactsWithVat,
   withVatNumber,
@@ -115,9 +115,8 @@ export async function clientContactFor(
   }
   const existing = await findByVat(orgId, party);
   if (existing) return existing;
-  const taxId = canonicalTaxId(party.vatNumber, party.country, null);
   const key = sha256(
-    `${orgId}\nmydata-contact\n${taxId?.country}\n${taxId?.number}`,
+    `${orgId}\nmydata-contact\n${taxIdKey(party.vatNumber, party.country)}`,
   );
   return (
     (await byKey(orgId, key)) ??

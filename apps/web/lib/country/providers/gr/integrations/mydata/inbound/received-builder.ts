@@ -10,7 +10,7 @@ import {
   type InboundDocument,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
-import { addContactTaxFields, canonicalTaxId } from "@/lib/contacts";
+import { addContactTaxFields, taxIdKey } from "@/lib/contacts";
 import {
   raiseAmountMismatch,
   type DraftPlan,
@@ -74,9 +74,8 @@ async function supplierContactId(
   );
   if (match) return match.contactId;
 
-  const taxId = canonicalTaxId(issuer.vatNumber, issuer.country, null);
   const key = sha256(
-    `${orgId}\nmydata-contact\n${taxId?.country}\n${taxId?.number}`,
+    `${orgId}\nmydata-contact\n${taxIdKey(issuer.vatNumber, issuer.country)}`,
   );
   const created = await db.transaction(async (tx) => {
     const [row] = await tx

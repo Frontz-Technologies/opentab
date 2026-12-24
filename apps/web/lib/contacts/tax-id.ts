@@ -45,6 +45,21 @@ export function canonicalTaxId(
   return { number: cleaned, country: result };
 }
 
+/**
+ * What names one taxpayer in an idempotency key: the country and bare number
+ * when the text is readable, else the text itself, trimmed and upper-cased, so
+ * two different unreadable numbers never share a key.
+ */
+export function taxIdKey(
+  raw: string,
+  country: string | null | undefined,
+): string {
+  const taxId = canonicalTaxId(raw, country, null);
+  return taxId
+    ? `${taxId.country ?? ""}\n${taxId.number}`
+    : `raw\n${(country ?? "").trim().toUpperCase()}\n${raw.trim().toUpperCase()}`;
+}
+
 /** The number as people write it: the EU prefix of its country (EL for GR) in front. */
 export function taxIdDisplay(
   number: string,

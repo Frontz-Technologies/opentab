@@ -138,6 +138,25 @@ describe("prepareReceived through the documents engine", () => {
     ]);
   });
 
+  it("issuers with different unreadable tax IDs stay two contacts, the same one twice is one", async () => {
+    const issuer = (vat: string, name: string) => ({
+      issuerVat: vat,
+      issuerCountry: "DE",
+      issuerName: name,
+    });
+    const one = await prepare(
+      await park("500000000000093", issuer("--", "Dash GmbH"), "UID-U-1"),
+    );
+    const two = await prepare(
+      await park("500000000000094", issuer("//", "Slash GmbH"), "UID-U-2"),
+    );
+    const again = await prepare(
+      await park("500000000000095", issuer("--", "Dash GmbH"), "UID-U-3"),
+    );
+    expect(two?.prepared.contactId).not.toBe(one?.prepared.contactId);
+    expect(again?.prepared.contactId).toBe(one?.prepared.contactId);
+  });
+
   it("returns no plan for a record that needs a person", async () => {
     const row = await park("500000000000002", {}, "UID-R");
     const plan = await prepareReceived(

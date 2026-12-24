@@ -26,4 +26,4 @@ export {
   taxIdentifierRows,
 } from "./save";
 export type { TaxFields } from "./save";
-export { canonicalTaxId, taxIdDisplay, taxIdText } from "./tax-id";
+export { canonicalTaxId, taxIdDisplay, taxIdKey, taxIdText } from "./tax-id";
