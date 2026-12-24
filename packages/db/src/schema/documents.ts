@@ -23,7 +23,7 @@ import { organisations } from "./organisations";
 import { orgIsolation } from "./tenancy";
 
 // Kind rules the CHECKs spell out. The same lists live in apps/web/lib/books (kinds.ts,
-// transitions.ts, units.ts); apps/web/__tests__/db/document-kind-lists.test.ts fails when
+// transitions.ts); apps/web/__tests__/db/document-kind-lists.test.ts fails when
 // the lists in the CHECKs and in the code differ, in either direction.
 type KindRule = {
   statuses: string[];

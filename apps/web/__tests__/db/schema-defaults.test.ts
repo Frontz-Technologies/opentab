@@ -7,7 +7,7 @@ let db: TestDatabase;
 let teardown: () => Promise<void>;
 
 // credit_note, expense, invoice and quote leave this list when #817 F3 drops the tables.
-// organisation stays a table: its currency and country defaults go in a separate change that
+// organisation stays a table: removing its EUR currency default is a separate change that
 // takes it off this list. Shrink only: a table that is gone or has no such default must leave
 // this list, and a table that is not listed may not carry one.
 const LEGACY_TABLES = [
