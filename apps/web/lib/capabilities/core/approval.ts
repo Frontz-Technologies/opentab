@@ -79,7 +79,7 @@ export async function claimProposal(
   }
   const [claimed] = await db
     .update(proposals)
-    .set({ status: "done", decidedBy: by, decidedAt: sql`now()` })
+    .set({ status: "done", decidedBy: by, decidedAt: sql`now()`, error: null })
     .where(where)
     .returning({
       input: proposals.input,
