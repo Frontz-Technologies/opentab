@@ -177,11 +177,13 @@ function Body({
   const { card: c, mode } = v;
   const state = v.applied ?? c.status;
   const open = state === "pending";
-  const message = open
-    ? (v.notice && t(`notice.${v.notice}`)) ||
-      (c.failed ? t("notice.lastFailed") : "")
-    : t(`state.${state as "done"}`) +
-      (state === "done" && c.failed ? ` ${t("state.followUp")}` : "");
+  const message = p.slow
+    ? t("working")
+    : open
+      ? (v.notice && t(`notice.${v.notice}`)) ||
+        (c.failed ? t("notice.lastFailed") : "")
+      : t(`state.${state as "done"}`) +
+        (state === "done" && c.failed ? ` ${t("state.followUp")}` : "");
   return (
     <div
       role="group"

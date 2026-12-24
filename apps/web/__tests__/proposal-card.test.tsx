@@ -332,6 +332,73 @@ describe("approving", () => {
   });
 });
 
+describe("a lost answer", () => {
+  const lost = () => vi.fn(async () => Promise.reject(new Error("network")));
+
+  it("reads the row again and shows its real state", async () => {
+    const api = makeApi({
+      approve: lost(),
+      load: vi.fn(async () => ({
+        ok: true as const,
+        card: base({ status: "done" }),
+      })),
+    });
+    show({ api });
+    arm();
+    fireEvent.click(approveBtn());
+    await screen.findByText("Approved and saved.");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("says the change is still open when the row is still open", async () => {
+    show({ api: makeApi({ approve: lost() }) });
+    arm();
+    fireEvent.click(approveBtn());
+    await screen.findByText(/still waiting for your decision/);
+    expect(screen.queryByText(/Nothing was saved/)).toBeNull();
+  });
+
+  it("asks for a reload when the row cannot be read either, never claiming nothing was saved", async () => {
+    const api = makeApi({
+      approve: lost(),
+      load: vi.fn(async () => Promise.reject(new Error("network"))),
+    });
+    show({ api });
+    arm();
+    fireEvent.click(approveBtn());
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe(
+      "We could not confirm this. Reload the page.",
+    );
+    expect(document.body.textContent).not.toMatch(/Nothing was saved/);
+  });
+
+  it("asks for a reload when a changed answer cannot be reloaded", async () => {
+    const api = makeApi({
+      approve: vi.fn(async () => ok("changed")),
+      load: vi.fn(async () => ({
+        ok: false as const,
+        error: { code: "internal" },
+      })),
+    });
+    show({ api });
+    arm();
+    fireEvent.click(approveBtn());
+    expect((await screen.findByRole("alert")).textContent).toMatch(/Reload/);
+  });
+
+  it("says it is still working when an answer takes over ten seconds", async () => {
+    show({
+      api: makeApi({ approve: vi.fn(() => new Promise<Reply>(() => {})) }),
+    });
+    arm();
+    fireEvent.click(approveBtn());
+    expect(screen.queryByText("Still working…")).toBeNull();
+    await act(async () => void vi.advanceTimersByTime(10_000));
+    expect(screen.getByRole("status").textContent).toBe("Still working…");
+  });
+});
+
 describe("too large to show", () => {
   it("says so, shows no values, and offers Reject only", () => {
     show({ initial: base({ tooLarge: true, diff: {} }) });

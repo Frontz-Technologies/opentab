@@ -357,7 +357,8 @@
       },
       "notice": {
         "changed": "Esto cambió desde que lo viste. Revisa los nuevos valores y aprueba de nuevo.",
-        "lastFailed": "El último intento falló. Puedes rechazarlo o reintentarlo."
+        "lastFailed": "El último intento falló. Puedes rechazarlo o reintentarlo.",
+        "stillOpen": "No recibimos respuesta, pero este cambio sigue esperando tu decisión."
       },
       "errors": {
         "invalid_input": "Estos valores no son válidos. Edítalos o rechaza este cambio.",
@@ -370,8 +371,9 @@
         "dry_run_unsupported": "Este cambio no se puede previsualizar.",
         "output_too_large": "Este cambio es demasiado grande.",
         "external_failed": "Un servicio conectado no respondió. Reintenta más tarde.",
-        "internal": "Algo salió mal. No se guardó nada. Reintenta.",
-        "demo": "La cuenta de demostración no puede hacer esto. Crea tu propia cuenta para probarlo."
+        "internal": "Algo salió mal. Inténtalo de nuevo.",
+        "demo": "La cuenta de demostración no puede hacer esto. Crea tu propia cuenta para probarlo.",
+        "unconfirmed": "No pudimos confirmarlo. Recarga la página."
       },
       "fields": {
         "type": "Tipo",
@@ -410,7 +412,8 @@
         "contact": "contacto",
         "product": "producto",
         "other": "registro"
-      }
+      },
+      "working": "Sigue en curso…"
     }
   },
   "auth": {

@@ -356,7 +356,8 @@
       },
       "notice": {
         "changed": "This changed since you looked. Check the new values and approve again.",
-        "lastFailed": "The last attempt failed. You can reject it or try again."
+        "lastFailed": "The last attempt failed. You can reject it or try again.",
+        "stillOpen": "We did not get an answer, but this change is still waiting for your decision."
       },
       "errors": {
         "invalid_input": "These values are not valid. Edit them or reject this change.",
@@ -369,8 +370,9 @@
         "dry_run_unsupported": "This change cannot be previewed.",
         "output_too_large": "This change is too large.",
         "external_failed": "A connected service did not answer. Try again later.",
-        "internal": "Something went wrong. Nothing was saved. Try again.",
-        "demo": "The demo account cannot do this. Create your own account to try it."
+        "internal": "Something went wrong. Try again.",
+        "demo": "The demo account cannot do this. Create your own account to try it.",
+        "unconfirmed": "We could not confirm this. Reload the page."
       },
       "fields": {
         "type": "Type",
@@ -410,7 +412,8 @@
         "contact": "contact",
         "product": "product",
         "other": "record"
-      }
+      },
+      "working": "Still working…"
     }
   },
   "auth": {

@@ -29,6 +29,7 @@ const WEB_ONLY: Record<string, string> = {
   test_mailbox_connection: "screen: a form helper",
   list_ai_threads: "screen: the chat's own list",
   get_ai_thread: "screen: the chat's own page",
+  get_record_name: "screen: the proposal card's own read",
   get_contact: "later #820: the contact read of A1a",
   search_products: "later #820: A5a offers the read",
   get_product: "later #820: A5a offers the read",

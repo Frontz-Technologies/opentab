@@ -11,7 +11,7 @@ import type {
 } from "./proposal-model";
 
 export type Mode = "view" | "reject";
-type Notice = "changed";
+type Notice = "changed" | "stillOpen";
 
 export type ProposalView =
   | { phase: "loading" }
@@ -27,6 +27,8 @@ export type ProposalView =
     };
 
 const internal: ErrorView = { code: "internal" };
+const unconfirmed: ErrorView = { code: "unconfirmed" };
+const SLOW_MS = 10_000;
 
 const viewOf = (r: LoadReply | null, notice?: Notice): ProposalView =>
   r?.ok
@@ -43,6 +45,7 @@ export function useProposal(id: string, api: ProposalApi, initial?: CardModel) {
     initial ? viewOf({ ok: true, card: initial }) : { phase: "loading" },
   );
   const [busy, setBusy] = useState(false);
+  const [slow, setSlow] = useState(false);
   const running = useRef(false);
   const read = () => api.load(id).catch(() => null);
 
@@ -59,16 +62,30 @@ export function useProposal(id: string, api: ProposalApi, initial?: CardModel) {
     fn: (v: Extract<ProposalView, { phase: "ready" }>) => ProposalView,
   ) => setView((v) => (v.phase === "ready" ? fn(v) : v));
 
-  const settle = async (reply: Reply) => {
-    if (!reply.ok) return ready((v) => ({ ...v, error: reply.error }));
-    const { result } = reply;
+  /**
+   * Shows what happened. A null reply means the call was lost: the row is
+   * read again, and only when that fails too does the card say it does not
+   * know. It never says that nothing was saved without knowing.
+   */
+  const settle = async (reply: Reply | null) => {
+    if (reply && !reply.ok) return ready((v) => ({ ...v, error: reply.error }));
+    const result = reply?.result;
     const r = await read();
     if (r?.ok)
-      return setView(viewOf(r, result === "changed" ? result : undefined));
+      return setView(
+        viewOf(
+          r,
+          result === "changed"
+            ? "changed"
+            : !reply && r.card.status === "pending"
+              ? "stillOpen"
+              : undefined,
+        ),
+      );
     ready((v) =>
       result === "done" || result === "rejected"
         ? { ...v, mode: "view", applied: result, error: undefined }
-        : { ...v, error: internal },
+        : { ...v, mode: "view", error: unconfirmed },
     );
   };
 
@@ -76,13 +93,14 @@ export function useProposal(id: string, api: ProposalApi, initial?: CardModel) {
     if (running.current) return;
     running.current = true;
     setBusy(true);
+    const slowTimer = setTimeout(() => setSlow(true), SLOW_MS);
     try {
-      await settle(
-        await call().catch((): Reply => ({ ok: false, error: internal })),
-      );
+      await settle(await call().catch(() => null));
     } finally {
+      clearTimeout(slowTimer);
       running.current = false;
       setBusy(false);
+      setSlow(false);
     }
   };
 
@@ -90,6 +108,7 @@ export function useProposal(id: string, api: ProposalApi, initial?: CardModel) {
   return {
     view,
     busy,
+    slow,
     retry: async () => setView(viewOf(await read())),
     setMode: (mode: Mode) => ready((v) => ({ ...v, mode, error: undefined })),
     approve: () => card && run(() => api.approve(id, card.revision)),
