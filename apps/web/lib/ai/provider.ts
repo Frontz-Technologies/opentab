@@ -1,9 +1,11 @@
+import { createAnthropic } from "@ai-sdk/anthropic";
+import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createOpenAI } from "@ai-sdk/openai";
+import { defaultSettingsMiddleware, wrapLanguageModel } from "ai";
 import { meteredModel, type UsageMeta } from "@/lib/ai-usage";
 import { createLogger } from "@/lib/logging";
 import { createPinnedFetch } from "./pinned-fetch";
-
-const OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1";
+import { aiKindForUrl, AI_PRESETS, type AiKind } from "./presets";
 
 const log = createLogger("ai-provider");
 
@@ -16,32 +18,50 @@ export function createAiProvider(
   baseUrl: string | undefined,
   usage: AiUsageContext,
 ) {
-  return meteredModel(buildModel(apiKey, model, baseUrl, usage.orgId), usage);
+  const kind = aiKindForUrl(baseUrl);
+  return meteredModel(
+    buildModel(
+      kind,
+      apiKey,
+      model,
+      baseUrl || AI_PRESETS[0].baseUrl,
+      usage.orgId,
+    ),
+    usage,
+  );
 }
 
+// OpenAI keeps a response for 30 days unless told not to, and the Responses
+// format then sends earlier replies as item references, which a stateless
+// gateway cannot resolve. Compatible endpoints may refuse the unknown field.
+const NOT_STORED = defaultSettingsMiddleware({
+  settings: { providerOptions: { openai: { store: false } } },
+});
+
 function buildModel(
+  kind: AiKind,
   apiKey: string,
   model: string,
-  baseUrl: string | undefined,
+  baseURL: string,
   orgId: string,
 ) {
-  if (baseUrl) {
-    // Custom OpenAI-compatible endpoints mostly implement only
-    // /chat/completions, so use the chat model rather than the Responses one.
-    const custom = createOpenAI({
-      apiKey,
-      baseURL: baseUrl,
-      fetch: createPinnedFetch(orgId),
-    });
-    return custom.chat(model);
+  const options = { apiKey, baseURL, fetch: createPinnedFetch(orgId) };
+  switch (kind) {
+    case "anthropic":
+      return createAnthropic(options)(model);
+    case "google":
+      return createGoogleGenerativeAI(options)(model);
+    case "openai":
+    case "openrouter":
+      return wrapLanguageModel({
+        model: createOpenAI(options)(model),
+        middleware: NOT_STORED,
+      });
+    case "compatible":
+      // Custom endpoints mostly implement only /chat/completions, not the
+      // Responses format.
+      return createOpenAI(options).chat(model);
   }
-
-  const openrouter = createOpenAI({
-    apiKey,
-    baseURL: OPENROUTER_BASE_URL,
-  });
-
-  return openrouter(model);
 }
 
 /**
@@ -61,13 +81,4 @@ export async function createChatModel(
   }
 
   return createAiProvider(apiKey, model, baseUrl, usage);
-}
-
-/**
- * Sends earlier replies in full: the default provider uses item_reference ids,
- * which a stateless gateway cannot resolve, so the model loses its own replies.
- * A custom base URL uses chat-completions, which has no references.
- */
-export function chatProviderOptions(baseUrl?: string) {
-  return baseUrl ? undefined : { openai: { store: false } };
 }

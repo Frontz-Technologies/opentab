@@ -17,6 +17,7 @@ type ErrorLike = {
   message?: string;
   code?: string;
   statusCode?: number;
+  responseBody?: string;
   cause?: unknown;
   lastError?: unknown;
 };
@@ -45,6 +46,15 @@ function unwrap(error: unknown): ErrorLike[] {
   return chain;
 }
 
+// Google answers 400, not 401, for a key it does not know.
+function isKeyRefusal(err: ErrorLike): boolean {
+  if (err.statusCode === 401 || err.statusCode === 403) return true;
+  return (
+    err.statusCode === 400 &&
+    /API_KEY_INVALID|API key not valid/i.test(err.responseBody ?? "")
+  );
+}
+
 function classifyOne(err: ErrorLike): AiConnectionErrorCode | null {
   if (err.name === "UnsafeAddressError") return "blocked_address";
   if (err.name === "SafeFetchError") {
@@ -58,9 +68,7 @@ function classifyOne(err: ErrorLike): AiConnectionErrorCode | null {
     return "timeout";
   }
   if (typeof err.statusCode === "number") {
-    return err.statusCode === 401 || err.statusCode === 403
-      ? "auth_failed"
-      : "bad_response";
+    return isKeyRefusal(err) ? "auth_failed" : "bad_response";
   }
   if (err.code && TIMEOUT_CODES.has(err.code)) return "timeout";
   if (err.code && UNREACHABLE_CODES.has(err.code)) return "unreachable";
