@@ -10,7 +10,7 @@ const isGreek = (code: string | null | undefined) =>
   code === "GR" || code === "EL";
 
 /** An ISO country code, with EL read as GR; null for anything else. */
-function isoCountry(code: string | null | undefined): string | null {
+export function isoCountry(code: string | null | undefined): string | null {
   const c = code?.trim().toUpperCase();
   if (!c || !/^[A-Z]{2}$/.test(c)) return null;
   // VIES writes Greece as EL.
@@ -94,6 +94,21 @@ export function canonicalTaxId(
     result = "GR";
   }
   return { number: cleaned, country: result };
+}
+
+/**
+ * What names one taxpayer in an idempotency key: the country and bare number
+ * when the text is readable, else the text itself, trimmed and upper-cased, so
+ * two different unreadable numbers never share a key.
+ */
+export function taxIdKey(
+  raw: string,
+  country: string | null | undefined,
+): string {
+  const taxId = canonicalTaxId(raw, country, null);
+  return taxId
+    ? `${taxId.country ?? ""}\n${taxId.number}`
+    : `raw\n${(country ?? "").trim().toUpperCase()}\n${raw.trim().toUpperCase()}`;
 }
 
 /**
