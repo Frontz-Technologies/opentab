@@ -47,6 +47,8 @@ export const detail = summary.extend({
           taxType: z.string(),
           categoryCode: nullableText,
           rate: nullableText,
+          exemptionReasonCode: nullableText,
+          exemptionReasonText: nullableText,
           amount: z.string(),
         }),
       ),
