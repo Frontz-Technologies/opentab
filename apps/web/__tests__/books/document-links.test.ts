@@ -259,6 +259,31 @@ describe("R-9: all links of a credit in one call, one lock statement", () => {
   });
 });
 
+describe("R-9: debits take the same single lock", () => {
+  it("locks a debit note and its invoices in one FOR UPDATE statement", async () => {
+    const debit = await createDocument(db, orgA, "debit_note");
+    const a = await createDocument(db, orgA, "invoice");
+    const b = await createDocument(db, orgA, "invoice");
+    const spy = vi.spyOn(PgSelectBase.prototype, "for");
+    try {
+      await asApp(db, orgA, (tx) =>
+        createDocumentLinks(tx, {
+          orgId: orgA,
+          fromDocumentId: debit,
+          links: [
+            { toDocumentId: b, type: "debits" },
+            { toDocumentId: a, type: "debits" },
+          ],
+        }),
+      );
+      expect(spy.mock.calls.filter(([m]) => m === "update")).toHaveLength(1);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(await rowsFor(debit)).toHaveLength(2);
+  });
+});
+
 describe("createDocumentLink in a closed period", () => {
   let org: string;
   beforeAll(async () => {
