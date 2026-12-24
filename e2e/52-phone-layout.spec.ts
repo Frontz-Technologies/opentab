@@ -18,6 +18,15 @@ const ADD_ITEM: Record<string, string> = {
   el: "Προσθήκη είδους",
   es: "Agregar partida",
 };
+// invoices.itemName, quantity and unitPrice, which the credit note lines use.
+const LINE_LABELS: Record<
+  string,
+  { item: string; qty: string; price: string }
+> = {
+  en: { item: "Item", qty: "Qty", price: "Unit price" },
+  el: { item: "Είδος", qty: "Ποσότητα", price: "Τιμή μονάδας" },
+  es: { item: "Artículo", qty: "Cant.", price: "Precio unitario" },
+};
 const LONG_EMAIL =
   "accounts.payable.department@a-very-long-company-name.example";
 const LONG_ITEM =
@@ -167,9 +176,12 @@ test.describe("Phone and tablet layout", () => {
         await goReady(page, "/credit-notes/new");
         await expect(page).toHaveURL("/credit-notes/new");
         // The form starts with one line row: fill it as a user would.
-        await page.getByPlaceholder("Item", { exact: true }).fill(LONG_ITEM);
-        await page.getByLabel("Qty", { exact: true }).fill("1");
-        await page.getByLabel("Unit price", { exact: true }).fill("100");
+        const label = LINE_LABELS[locale];
+        await page
+          .getByPlaceholder(label.item, { exact: true })
+          .fill(LONG_ITEM);
+        await page.getByLabel(label.qty, { exact: true }).fill("1");
+        await page.getByLabel(label.price, { exact: true }).fill("100");
         await expectNoSidewaysScroll(
           page,
           `/credit-notes/new ${locale} ${width}`,
@@ -182,7 +194,7 @@ test.describe("Phone and tablet layout", () => {
     await setLocale(page, "el");
     await page.setViewportSize({ width: 320, height: 640 });
     await goReady(page, "/credit-notes/new");
-    const price = page.getByLabel("Unit price", { exact: true });
+    const price = page.getByLabel(LINE_LABELS.el.price, { exact: true });
     await price.fill("1250.50");
     await price.blur();
     const cut = await price.evaluate((el) => el.scrollWidth > el.clientWidth);
