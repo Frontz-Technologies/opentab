@@ -23,6 +23,8 @@ import {
   type ProposalRow,
 } from "./store";
 
+type Execute = ReturnType<typeof createExecutor>;
+
 const log = createLogger("proposals");
 
 export type Outcome =
@@ -89,7 +91,7 @@ function sizeError(held: {
 
 /** A dry run of the input: its diff, or why it cannot be proposed. */
 async function preview(
-  execute: ReturnType<typeof createExecutor>,
+  execute: Execute,
   ctx: ExecutionContext,
   name: string,
   input: unknown,
@@ -140,25 +142,113 @@ const current = (row: ProposalRow | undefined): Outcome =>
       ? closed(row)
       : changed(row);
 
+/** The store, inside the tenant scope; any failure becomes a `StoreFailed`. */
+const inScope =
+  (ctx: ExecutionContext) =>
+  async <T>(fn: (db: Db) => Promise<T>): Promise<T> => {
+    try {
+      return await scopeFor(ctx).inOrg(fn);
+    } catch (e) {
+      log.warn("proposal store failed", {
+        errorCode: "capability.proposal_store_failed",
+        sqlState: sqlStateOf(e),
+        errorName: e instanceof Error ? e.constructor.name : "unknown",
+      });
+      throw new StoreFailed();
+    }
+  };
+
+/** A store failure is a typed answer; nothing of the database text leaves. */
+const guard =
+  <A extends unknown[]>(fn: (...a: A) => Promise<Outcome>) =>
+  async (...a: A): Promise<Outcome> => {
+    try {
+      return await fn(...a);
+    } catch (e) {
+      if (e instanceof StoreFailed) return storeFailed;
+      throw e;
+    }
+  };
+
+async function runRow(
+  registry: Registry,
+  execute: Execute,
+  ctx: ExecutionContext,
+  id: string,
+  revision: number,
+  by: "user" | "auto",
+): Promise<Outcome> {
+  const row = await inScope(ctx)((db) => readRow(db, ctx, id));
+  if (!row) return { status: "not_found" };
+  if (row.status !== "pending" || row.expired) return closed(row);
+  if (row.revision !== revision) return changed(row);
+  const rowCtx = contextOf(ctx, row, by, revision);
+  const def = registry.get(row.capability);
+  if (!def || !offered(rowCtx, def)) {
+    return refused("forbidden", "You cannot approve this any more.");
+  }
+  const seen: { newDiff?: Diff; committed: boolean } = { committed: false };
+  const r = await execute(
+    row.capability,
+    row.editedInput ?? row.input,
+    rowCtx,
+    {
+      onDiff: (d, c) => {
+        if (c) seen.newDiff = d;
+      },
+      onCommit: () => {
+        seen.committed = true;
+      },
+    },
+  );
+  if (r.ok) return { status: "done", data: r.data };
+  return afterFailure(ctx, row, r, seen);
+}
+
+/** What a failed `execute` leaves: the row is told only while it is still the same pending revision. */
+async function afterFailure(
+  ctx: ExecutionContext,
+  row: ProposalRow,
+  r: { error: CapabilityErrorDto },
+  seen: { newDiff?: Diff; committed: boolean },
+): Promise<Outcome> {
+  const id = row.id;
+  // The write is in: only a follow-up step failed. Never a failure, never "repeat".
+  if (seen.committed) {
+    await inScope(ctx)((db) => markDoneError(db, ctx, id, r.error.code)).catch(
+      () => undefined,
+    );
+    return { status: "done", error: r.error.code };
+  }
+  if (seen.newDiff) {
+    const diff = seen.newDiff;
+    // The new diff must fit the table too; the card stays as it was.
+    const tooLarge = sizeError({
+      input: row.input,
+      editedInput: row.editedInput,
+      diff,
+    });
+    if (tooLarge) return { status: "failed", error: tooLarge };
+    const next = await inScope(ctx)((db) =>
+      replaceContent(db, ctx, row, { diff }),
+    );
+    if (next) return { status: "changed", revision: next, diff };
+    return current(await inScope(ctx)((db) => readRow(db, ctx, id)));
+  }
+  const after = await inScope(ctx)(async (db: Db) => {
+    await markError(db, ctx, row, r.error.code);
+    return readRow(db, ctx, id);
+  });
+  // Another call decided or edited the row meanwhile: report that, not this error.
+  if (!after || after.status !== "pending" || after.revision !== row.revision) {
+    return current(after);
+  }
+  return { status: "failed", error: r.error };
+}
+
 /** Proposals over one registry: propose, edit, run. The app binds the real one. */
 export function createProposals(registry: Registry) {
   const execute = createExecutor(registry);
-  /** The store, inside the tenant scope; any failure becomes a `StoreFailed`. */
-  const inScope =
-    (ctx: ExecutionContext) =>
-    async <T>(fn: (db: Db) => Promise<T>): Promise<T> => {
-      try {
-        return await scopeFor(ctx).inOrg(fn);
-      } catch (e) {
-        log.warn("proposal store failed", {
-          errorCode: "capability.proposal_store_failed",
-          sqlState: sqlStateOf(e),
-          errorName: e instanceof Error ? e.constructor.name : "unknown",
-        });
-        throw new StoreFailed();
-      }
-    };
-
   /** Checks a write and stores it for the user, or runs it at once in Auto. */
   async function propose(
     ctx: ExecutionContext,
@@ -183,7 +273,7 @@ export function createProposals(registry: Registry) {
       insertRow(db, ctx, { capability: name, input, diff: shown.diff }),
     );
     if (decision === "run") {
-      return runRow(ctx, row.id, row.revision, "auto");
+      return runRow(registry, execute, ctx, row.id, row.revision, "auto");
     }
     return { status: "pending", ...row, diff: shown.diff };
   }
@@ -238,88 +328,8 @@ export function createProposals(registry: Registry) {
   ): Promise<Outcome> {
     if (!decidedByUser(ctx)) return onlyUser;
     if (!isUuid(v.id)) return { status: "not_found" };
-    return runRow(ctx, v.id, v.revision, "user");
+    return runRow(registry, execute, ctx, v.id, v.revision, "user");
   }
-
-  async function runRow(
-    ctx: ExecutionContext,
-    id: string,
-    revision: number,
-    by: "user" | "auto",
-  ): Promise<Outcome> {
-    const row = await inScope(ctx)((db) => readRow(db, ctx, id));
-    if (!row) return { status: "not_found" };
-    if (row.status !== "pending" || row.expired) return closed(row);
-    if (row.revision !== revision) return changed(row);
-    const rowCtx = contextOf(ctx, row, by, revision);
-    const def = registry.get(row.capability);
-    if (!def || !offered(rowCtx, def)) {
-      return refused("forbidden", "You cannot approve this any more.");
-    }
-    let newDiff: Diff | undefined;
-    let committed = false;
-    const r = await execute(
-      row.capability,
-      row.editedInput ?? row.input,
-      rowCtx,
-      {
-        onDiff: (d, c) => {
-          if (c) newDiff = d;
-        },
-        onCommit: () => {
-          committed = true;
-        },
-      },
-    );
-    if (r.ok) return { status: "done", data: r.data };
-    // The write is in: only a follow-up step failed. Never a failure, never "repeat".
-    if (committed) {
-      await inScope(ctx)((db) =>
-        markDoneError(db, ctx, id, r.error.code),
-      ).catch(() => undefined);
-      return { status: "done", error: r.error.code };
-    }
-    if (newDiff) {
-      const diff = newDiff;
-      // The new diff must fit the table too; the card stays as it was.
-      const tooLarge = sizeError({
-        input: row.input,
-        editedInput: row.editedInput,
-        diff,
-      });
-      if (tooLarge) return { status: "failed", error: tooLarge };
-      const next = await inScope(ctx)((db) =>
-        replaceContent(db, ctx, row, { diff }),
-      );
-      if (next) return { status: "changed", revision: next, diff };
-      return current(await inScope(ctx)((db) => readRow(db, ctx, id)));
-    }
-    const after = await inScope(ctx)(async (db: Db) => {
-      await markError(db, ctx, row, r.error.code);
-      return readRow(db, ctx, id);
-    });
-    // Another call decided or edited the row meanwhile: report that, not this error.
-    if (
-      !after ||
-      after.status !== "pending" ||
-      after.revision !== row.revision
-    ) {
-      return current(after);
-    }
-    return { status: "failed", error: r.error };
-  }
-
-  /** A store failure is a typed answer; nothing of the database text leaves. */
-  const guard =
-    <A extends unknown[]>(fn: (...a: A) => Promise<Outcome>) =>
-    async (...a: A): Promise<Outcome> => {
-      try {
-        return await fn(...a);
-      } catch (e) {
-        if (e instanceof StoreFailed) return storeFailed;
-        throw e;
-      }
-    };
 
   return {
     propose: guard(propose),
