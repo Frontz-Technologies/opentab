@@ -340,7 +340,7 @@
       "empty": "(empty)",
       "yes": "Yes",
       "no": "No",
-      "noChanges": "These values are already saved. Nothing would change.",
+      "noChanges": "No values are listed for this change.",
       "unlabelled": "No label for this field. Its technical name is shown.",
       "before": "Now",
       "after": "New",
@@ -352,9 +352,15 @@
       "record": "Record:",
       "unnamed": "Unnamed",
       "title": {
-        "create": "Create {entity}",
-        "update": "Change {entity}",
-        "other": "Run an action on {entity}"
+        "create": {
+          "contact": "Create contact",
+          "product": "Create product"
+        },
+        "update": {
+          "contact": "Change contact",
+          "product": "Change product"
+        },
+        "other": "Run an action on a record"
       },
       "state": {
         "done": "Approved and saved.",
@@ -370,7 +376,7 @@
         "stillOpen": "We did not get an answer, but this change is still waiting for your decision."
       },
       "errors": {
-        "invalid_input": "These values are not valid. Edit them or reject this change.",
+        "invalid_input": "These values are not valid. Reject this change and ask again.",
         "forbidden": "You are not allowed to do this.",
         "not_found": "This proposal was not found.",
         "conflict": "This change is busy or was decided elsewhere. Reload and check.",
@@ -416,24 +422,23 @@
         "active": "Active"
       },
       "waiting": "Approve switches on in a moment, so you can read the values first.",
-      "recordFailed": "This record no longer exists or could not be checked, so Approve is off. Reject this and ask again.",
-      "tooLarge": "This change is too large to show, so it cannot be approved. You can reject it.",
-      "entities": {
-        "contact": "contact",
-        "product": "product",
-        "other": "record"
-      },
+      "recordFailed": "This record no longer exists or could not be checked.",
+      "tooLarge": "This change was too large to show.",
       "working": "Still working…",
       "beforeDecided": "Before",
       "afterDecided": "After",
-      "recordUnread": "The name of this kind of record cannot be shown here, so it cannot be approved here.",
+      "recordUnread": "The name of this kind of record cannot be shown here.",
       "noteFieldApp": "Note for the app (optional)",
       "yourNote": "Your note:",
       "source": {
         "assistant": "Proposed by the assistant",
         "app": "Proposed by",
         "unnamed": "Proposed by a connected app"
-      }
+      },
+      "recordFailedOpen": "This record no longer exists or could not be checked, so Approve is off. Reject this and ask again.",
+      "recordUnreadOpen": "The name of this kind of record cannot be shown here, so it cannot be approved here.",
+      "tooLargeOpen": "This change is too large to show, so it cannot be approved. You can reject it.",
+      "noChangesOpen": "These values are already saved. Nothing would change."
     }
   },
   "auth": {

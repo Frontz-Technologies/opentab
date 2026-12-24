@@ -62,4 +62,47 @@ describe("proposal field labels", () => {
       expect(Object.keys(en.ai.proposal.errors)).toContain(code);
     }
   });
+
+  it("has one full title per entity and operation in every language", () => {
+    const expected = {
+      en: [
+        "Create contact",
+        "Change contact",
+        "Create product",
+        "Change product",
+        "Run an action on a record",
+      ],
+      el: [
+        "Δημιουργία επαφής",
+        "Αλλαγή επαφής",
+        "Δημιουργία προϊόντος",
+        "Αλλαγή προϊόντος",
+        "Εκτέλεση ενέργειας σε εγγραφή",
+      ],
+      es: [
+        "Crear contacto",
+        "Cambiar contacto",
+        "Crear producto",
+        "Cambiar producto",
+        "Ejecutar una acción en un registro",
+      ],
+    };
+    for (const [lang, m] of Object.entries({ en, el, es })) {
+      const t = m.ai.proposal.title as unknown as Record<
+        string,
+        Record<string, string>
+      >;
+      expect(
+        [
+          t.create.contact,
+          t.update.contact,
+          t.create.product,
+          t.update.product,
+          t.other,
+        ],
+        lang,
+      ).toEqual(expected[lang as keyof typeof expected]);
+      expect(JSON.stringify(Object.values(t)), lang).not.toContain("{entity");
+    }
+  });
 });

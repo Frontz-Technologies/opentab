@@ -141,10 +141,10 @@ describe("what the card shows", () => {
   it("makes invisible and right-to-left characters visible", () => {
     show({
       initial: base({
-        diff: { city: { before: "a​b", after: "x‮y\n" } },
+        diff: { city: { before: "a​b", after: "x‮y\u0007" } },
       }),
     });
-    for (const code of ["U+200B", "U+202E", "U+000A"]) {
+    for (const code of ["U+200B", "U+202E", "U+0007"]) {
       expect(screen.getByText(code)).toBeTruthy();
     }
   });
@@ -617,6 +617,71 @@ describe("who proposed it, notes and formats", () => {
     expect(screen.getByText("13,5")).toBeTruthy();
     expect(screen.getByText("02/01/2026")).toBeTruthy();
     expect(screen.getByText("2026-01-02")).toBeTruthy();
+  });
+});
+
+describe("returning to the buttons", () => {
+  it("keeps Approve off for a second again after Cancel of the reject form", async () => {
+    show();
+    await act(async () => {});
+    arm();
+    expect((approveBtn() as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Reject" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect((approveBtn() as HTMLButtonElement).disabled).toBe(true);
+    await act(async () => {});
+    arm();
+    await waitFor(() =>
+      expect((approveBtn() as HTMLButtonElement).disabled).toBe(false),
+    );
+  });
+
+  it("keeps Approve off for a second again when an error appears above it", async () => {
+    const api = makeApi({
+      approve: vi.fn(async () => ({
+        ok: false as const,
+        error: { code: "conflict" },
+      })),
+    });
+    show({ api });
+    arm();
+    fireEvent.click(approveBtn());
+    await screen.findByRole("alert");
+    expect((approveBtn() as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+describe("a decided card says nothing about what can still be done", () => {
+  const sentence = /approv|reject|you can/i;
+
+  it("says plainly that no values are listed", () => {
+    show({ initial: base({ status: "expired", diff: {} }) });
+    expect(
+      screen.getByText("No values are listed for this change."),
+    ).toBeTruthy();
+  });
+
+  it.each([
+    ["too large", { tooLarge: true, diff: {} }],
+    ["no values", { diff: {} }],
+    ["a record that failed", { record: { state: "failed" as const } }],
+    ["a record kind with no reader", { record: { state: "unread" as const } }],
+  ])("%s", (_name, over) => {
+    show({ initial: base({ status: "expired", ...over }) });
+    expect(screen.getByRole("group").textContent).not.toMatch(sentence);
+  });
+});
+
+describe("a note keeps its line breaks", () => {
+  it("shows a line break as one, never as a code", () => {
+    show({
+      initial: base({
+        diff: { notes: { before: null, after: "one\r\ntwo\n\nthree" } },
+      }),
+    });
+    const value = screen.getByText(/one/).closest("span.rounded")!;
+    expect(value.textContent).toBe("\u201Cone\ntwo\n\nthree\u201D");
+    expect(value.textContent).not.toContain("U+000");
   });
 });
 

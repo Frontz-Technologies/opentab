@@ -13,7 +13,7 @@ export function Btn({
   const t = useTranslations("ai.proposal");
   return (
     <Button type="button" variant="outline" {...props}>
-      {t(k as "edit")}
+      {t(k as "reject")}
     </Button>
   );
 }
