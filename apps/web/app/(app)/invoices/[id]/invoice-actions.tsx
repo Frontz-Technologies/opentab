@@ -3,7 +3,7 @@
 import { useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { storedErrorText } from "@opentab/country-kit";
+import { storedErrorsText } from "@opentab/country-kit";
 import { toast } from "sonner";
 import { isForbidden } from "@/components/forms/is-forbidden";
 import {
@@ -27,6 +27,7 @@ import {
   CANCEL_UNSUPPORTED_CODE,
   DIRECT_SUBMISSION_DISABLED_CODE,
   EXTERNAL_INVOICE_CODE,
+  DOCUMENT_NOT_SENDABLE_CODE,
   NO_CREDENTIALS_CODE,
   SEND_ALREADY_CONFIRMED_CODE,
   SEND_CHECK_FAILED_CODE,
@@ -62,6 +63,7 @@ const RETRY_ERROR_KEYS = {
   [SEND_CHECK_FAILED_CODE]: "sendCheckFailed",
   [SEND_IN_PROGRESS_CODE]: "sendInProgress",
   [SEND_ALREADY_CONFIRMED_CODE]: "sendAlreadyConfirmed",
+  [DOCUMENT_NOT_SENDABLE_CODE]: "sendNotAllowed",
 } as const;
 
 /** Message key for a Retry failure that has its own translated text. */
@@ -288,7 +290,8 @@ export function InvoiceActions({
         mydataStatus !== undefined &&
         mydataStatus !== COUNTRY_INTEGRATION_SUBMISSION_STATUS.CONFIRMED &&
         mydataStatus !== COUNTRY_INTEGRATION_SUBMISSION_STATUS.CANCELLED &&
-        invoice.status !== INVOICE_STATUS.DRAFT && (
+        invoice.status !== INVOICE_STATUS.DRAFT &&
+        invoice.status !== INVOICE_STATUS.CANCELLED && (
           <Button
             variant="outline"
             size="sm"
@@ -302,7 +305,7 @@ export function InvoiceActions({
                 } else if (retryErrorKey(result.errorCode)) {
                   toast.error(t(retryErrorKey(result.errorCode)!));
                 } else if (result.error) {
-                  toast.error(storedErrorText(result.error, t));
+                  toast.error(storedErrorsText(result.error, t));
                 }
                 router.refresh();
               });
@@ -329,7 +332,7 @@ export function InvoiceActions({
               } else if (cancelKey) {
                 toast.error(t(cancelKey));
               } else if (result.error) {
-                toast.error(storedErrorText(result.error, t));
+                toast.error(storedErrorsText(result.error, t));
               }
               router.refresh();
             });
