@@ -57,12 +57,12 @@ export function ProductForm({ product, vatRates }: ProductFormProps) {
   const [taxCategory, setTaxCategory] = useState<string>(
     product?.taxCategory ?? "standard",
   );
-  const [vatRate, setVatRate] = useState<string>(
-    // The database returns "24.00", the options are keyed "24".
-    product?.vatRate == null ? "" : String(Number(product.vatRate)),
-  );
+  // The database returns "24.00", the options are keyed "24".
+  const storedRate =
+    product?.vatRate == null ? "" : String(Number(product.vatRate));
+  const [vatRate, setVatRate] = useState<string>(storedRate);
   const [active, setActive] = useState<boolean>(product?.active ?? true);
-  const rateOptions = withStoredRate(vatRates, vatRate);
+  const rateOptions = withStoredRate(vatRates, storedRate);
 
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();

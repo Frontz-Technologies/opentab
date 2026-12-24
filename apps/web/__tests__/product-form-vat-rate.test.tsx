@@ -149,6 +149,45 @@ describe("product form VAT rate", () => {
     expect(await stored(p.id)).toBe("5.50");
   });
 
+  it("offers the stored off-list rate again after choosing another rate", async () => {
+    const p = await seed("17.00");
+    const trigger = renderEdit(p);
+    await choose(trigger, "24%");
+    await waitFor(() => expect(trigger.textContent).toBe("24%"));
+    await choose(trigger, "17%");
+    await waitFor(() => expect(trigger.textContent).toBe("17%"));
+    await save();
+    expect(await stored(p.id)).toBe("17.00");
+  });
+
+  it("offers the stored off-list rate again after choosing the default rate", async () => {
+    const p = await seed("5.50");
+    const trigger = renderEdit(p);
+    await choose(trigger, "Use default rate");
+    await waitFor(() => expect(trigger.textContent).toBe("---"));
+    await choose(trigger, "5.5%");
+    await waitFor(() => expect(trigger.textContent).toBe("5.5%"));
+    await save();
+    expect(await stored(p.id)).toBe("5.50");
+  });
+
+  it("lists the stored off-list rate once, not twice, after a change", async () => {
+    const trigger = renderEdit(await seed("17.00"));
+    await choose(trigger, "17%");
+    await userEvent.setup().click(trigger);
+    expect(await screen.findAllByRole("option", { name: "17%" })).toHaveLength(
+      1,
+    );
+  });
+
+  it("shows no extra option for a product without a stored rate", async () => {
+    const trigger = renderEdit(await seed(null));
+    await userEvent.setup().click(trigger);
+    expect(await screen.findAllByRole("option")).toHaveLength(
+      vatRates.length + 1,
+    );
+  });
+
   it("stores 0% when 0% is chosen", async () => {
     const p = await seed(null);
     const trigger = renderEdit(p);
