@@ -17,7 +17,7 @@ const stubDb = {
     fn({ execute: async () => [] }),
 } as never;
 const ctx = buildContext({
-  principal: { orgId: ORG, userId: "user", role: "owner" },
+  principal: { orgId: ORG, userId: "user", role: "owner", demo: false },
   channel: "mcp",
   countryCode: null,
   baseCurrency: "EUR",

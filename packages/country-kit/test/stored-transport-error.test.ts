@@ -3,7 +3,12 @@ import {
   storedErrorText,
   storedErrorsText,
   storedTransportCode,
+  CREDENTIALS_UNREADABLE_MESSAGE,
+  LINE_TOTALS_MISMATCH_MESSAGE,
+  MISSING_PARENT_MARK_MESSAGE,
+  NO_TAX_ID_MESSAGE,
   VAT_EXEMPTION_REQUIRED_MESSAGE,
+  VAT_RATE_NOT_SUPPORTED_MESSAGE,
 } from "../src";
 
 const t = (key: string) => `translated:${key}`;
@@ -35,5 +40,40 @@ describe("stored transport error", () => {
     expect(storedErrorText(VAT_EXEMPTION_REQUIRED_MESSAGE, t)).toBe(
       "translated:vatExemptionRequired",
     );
+  });
+
+  it("translates the refusals of a line's VAT rate and amounts", () => {
+    expect(VAT_RATE_NOT_SUPPORTED_MESSAGE).toBe("vat:rate_not_supported");
+    expect(storedErrorText(VAT_RATE_NOT_SUPPORTED_MESSAGE, t)).toBe(
+      "translated:vatRateNotSupported",
+    );
+    expect(LINE_TOTALS_MISMATCH_MESSAGE).toBe("amounts:lines_mismatch");
+    expect(storedErrorText(LINE_TOTALS_MISMATCH_MESSAGE, t)).toBe(
+      "translated:lineTotalsMismatch",
+    );
+  });
+
+  it("translates the refusals of a credit note before sending", () => {
+    expect(NO_TAX_ID_MESSAGE).toBe("mydata:no_tax_id");
+    expect(storedErrorText(NO_TAX_ID_MESSAGE, t)).toBe("translated:noTaxId");
+    expect(MISSING_PARENT_MARK_MESSAGE).toBe("mydata:missing_parent_mark");
+    expect(storedErrorText(MISSING_PARENT_MARK_MESSAGE, t)).toBe(
+      "translated:missingParentMark",
+    );
+    expect(CREDENTIALS_UNREADABLE_MESSAGE).toBe(
+      "mydata:credentials_unreadable",
+    );
+    expect(storedErrorText(CREDENTIALS_UNREADABLE_MESSAGE, t)).toBe(
+      "translated:credentialsUnreadable",
+    );
+  });
+
+  it("translates two refusals stored together", () => {
+    expect(
+      storedErrorsText(
+        `${VAT_RATE_NOT_SUPPORTED_MESSAGE}; ${LINE_TOTALS_MISMATCH_MESSAGE}`,
+        t,
+      ),
+    ).toBe("translated:vatRateNotSupported; translated:lineTotalsMismatch");
   });
 });

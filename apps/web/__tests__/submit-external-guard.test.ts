@@ -15,6 +15,7 @@ import {
   creditNotes,
   CREDIT_NOTE_STATUS,
   CREDIT_NOTE_REASON,
+  INVOICE_STATUS,
 } from "@opentab/db/schema";
 
 const { dbHolder, getProviderMock, submitMock, submitCreditNoteMock } =
@@ -66,6 +67,7 @@ describe("external invoices are never submitted to country integrations", () => 
         invoiceNumber: number,
         issueDate: "2026-04-25",
         contactName: "Test Client",
+        status: INVOICE_STATUS.SENT,
         origin,
       })
       .returning();
