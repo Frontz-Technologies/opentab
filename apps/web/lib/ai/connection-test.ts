@@ -41,8 +41,7 @@ export type AiTestTarget = {
 export type AiTestSetupFailure =
   "no_api_key" | "no_model" | "key_needed" | "base_url_rejected" | "timeout";
 
-export type AiTestOutcome =
-  { ok: true } | { ok: false; code: AiConnectionErrorCode };
+type AiTestOutcome = { ok: true } | { ok: false; code: AiConnectionErrorCode };
 
 export type AiTestRun = {
   chat: AiTestOutcome | null;

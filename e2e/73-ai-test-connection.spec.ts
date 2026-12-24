@@ -76,7 +76,7 @@ test.describe("AI test connection", () => {
     await page.getByLabel("API key").fill(TYPED_KEY);
     await page.getByRole("button", { name: "Test connection" }).click();
 
-    const answer = page.getByRole("status");
+    const answer = page.locator("form [role=status], form [role=alert]");
     await expect(answer).toContainText(
       "Chat model works, including tool calling.",
     );
