@@ -141,7 +141,7 @@ function updateCap(k: Kit) {
           documentId: id,
           changes: {
             ...compact(header),
-            ...(rate && { exchangeRate: rate.rate }),
+            ...(rate?.rate && { exchangeRate: rate.rate }),
           } as HeaderChanges,
           seenRate: rate?.seen,
           content: lines && { mode: "computed", lines },

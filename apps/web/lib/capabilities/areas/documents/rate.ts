@@ -6,7 +6,7 @@ import { inOrg } from "@/lib/tenancy";
 import { reasonError } from "../../core/errors";
 
 export type LookedUp = {
-  rate: string;
+  rate?: string;
   seen?: { currencyCode: string; issueDate: string };
 };
 
@@ -24,7 +24,9 @@ export async function lookUpRate(
     documentId?: string;
   },
 ): Promise<LookedUp | undefined> {
-  if (want.rate) return undefined;
+  if (want.rate || (want.documentId && !want.currency && !want.date)) {
+    return undefined;
+  }
   const { base, stored } = await inOrg({ orgId }, async (db) => {
     const [org] = await db
       .select({ base: organisations.defaultCurrency })
@@ -43,14 +45,16 @@ export async function lookUpRate(
       : [];
     return { base: org?.base, stored: doc };
   });
+  // Nothing to look up still says what the update saw: the lock checks it.
+  const unchanged = stored && { seen: stored };
   const currency = want.currency ?? stored?.currencyCode;
   const date = want.date ?? stored?.issueDate;
-  if (!currency || !date || !base || base === currency) return undefined;
+  if (!currency || !date || !base || base === currency) return unchanged;
   if (stored?.currencyCode === currency && stored.issueDate === date) {
-    return undefined;
+    return unchanged;
   }
   if (!isCurrencySupported(currency) || !isCurrencySupported(base)) {
-    return undefined;
+    return unchanged;
   }
   const found = await getFxRate(
     new Date(`${date}T00:00:00Z`),

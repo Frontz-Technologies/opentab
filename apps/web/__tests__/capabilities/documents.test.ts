@@ -16,7 +16,10 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 // The rate lookup is an outside call: here USD is worth 0.92 EUR, GBP has no rate.
 const { getFxRate, held } = vi.hoisted(() => ({
   getFxRate: vi.fn(),
-  held: { db: undefined as unknown },
+  held: {
+    db: undefined as unknown,
+    after: undefined as undefined | (() => Promise<void>),
+  },
 }));
 vi.mock("@/lib/fx", () => ({
   getFxRate,
@@ -32,12 +35,18 @@ vi.mock("@/lib/tenancy", async (original) => {
         held.db as {
           transaction: (f: (t: never) => Promise<unknown>) => Promise<unknown>;
         }
-      ).transaction(async (tx: never) => {
-        await (tx as { execute: (q: unknown) => Promise<unknown> }).execute(
-          sql`select set_config('app.org_id', ${id.orgId}, true)`,
-        );
-        return fn(tx);
-      }),
+      )
+        .transaction(async (tx: never) => {
+          await (tx as { execute: (q: unknown) => Promise<unknown> }).execute(
+            sql`select set_config('app.org_id', ${id.orgId}, true)`,
+          );
+          return fn(tx);
+        })
+        // Another request lands after the read of `prepare` and before the write.
+        .then(async (out) => {
+          await held.after?.();
+          return out;
+        }),
   };
 });
 
@@ -880,6 +889,67 @@ describe("P-3, P-8 a rate that was given is never replaced", () => {
       issues: [{ message: "stale_rate" }],
     });
     expect(await rateOf(made.id)).toBe("0.92000000");
+  });
+});
+
+describe("PP-1 a rate is checked under the lock also when nothing was looked up", () => {
+  const move = (id: string, set: Partial<typeof documents.$inferInsert>) => {
+    held.after = async () => {
+      held.after = undefined;
+      await asOwner(() =>
+        db.update(documents).set(set).where(eq(documents.id, id)),
+      );
+    };
+  };
+  afterEach(() => {
+    held.after = undefined;
+  });
+  const row = async (id: string) =>
+    (
+      await asOwner(() =>
+        db.select().from(documents).where(eq(documents.id, id)),
+      )
+    )[0];
+
+  it("saving the same date while another request moves it to June is refused", async () => {
+    const made = await ok("create_invoice", {
+      ...sale(),
+      currencyCode: "USD",
+      exchangeRate: "0.92",
+    });
+    move(made.id, { issueDate: "2026-06-10", exchangeRate: "0.80000000" });
+    const err = await refusal("update_invoice", {
+      id: made.id,
+      issueDate: "2026-03-10",
+      notes: "mine",
+    });
+    expect(err).toMatchObject({
+      code: "conflict",
+      issues: [{ message: "stale_rate" }],
+    });
+    expect(await row(made.id)).toMatchObject({
+      issueDate: "2026-06-10",
+      exchangeRate: "0.80000000",
+      notes: null,
+    });
+  });
+
+  it("moving the date of a EUR invoice while another request switches it to USD is refused", async () => {
+    const made = await create("invoice");
+    move(made.id, { currencyCode: "USD", exchangeRate: "0.92000000" });
+    const err = await refusal("update_invoice", {
+      id: made.id,
+      issueDate: "2026-06-10",
+    });
+    expect(err).toMatchObject({
+      code: "conflict",
+      issues: [{ message: "stale_rate" }],
+    });
+    expect(await row(made.id)).toMatchObject({
+      issueDate: "2026-03-10",
+      currencyCode: "USD",
+      exchangeRate: "0.92000000",
+    });
   });
 });
 
