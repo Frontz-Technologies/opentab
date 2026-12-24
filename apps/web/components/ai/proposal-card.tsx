@@ -132,36 +132,22 @@ function Actions({
   );
 }
 
-function Body({
-  p,
-  v,
+function Header({
+  c,
+  titleId,
   ctx,
 }: {
-  p: ReturnType<typeof useProposal>;
-  v: Ready;
+  c: CardModel;
+  titleId: string;
   ctx: Ctx;
 }) {
   const t = useTranslations("ai.proposal");
-  const titleId = useId();
-  const armed = useArmed(`${v.card.id}:${v.card.revision}`);
-  const { card: c, mode } = v;
-  const state = v.applied ?? c.status;
-  const open = state === "pending";
   const op =
     c.operation === "create" || c.operation === "update"
       ? c.operation
       : "other";
-  const message = open
-    ? (v.notice && t(`notice.${v.notice}`)) ||
-      (c.failed ? t("notice.lastFailed") : "")
-    : t(`state.${state as "done"}`) +
-      (state === "done" && c.failed ? ` ${t("state.followUp")}` : "");
   return (
-    <div
-      role="group"
-      aria-labelledby={titleId}
-      className={`${FRAME} ${open ? "border border-warning/30" : ""}`}
-    >
+    <>
       <p className="text-xs font-medium uppercase tracking-[0.18em] text-warning">
         {t("label")}
       </p>
@@ -181,6 +167,37 @@ function Body({
       {c.record.state === "failed" && (
         <p className="mt-1 text-sm text-tertiary">{t("recordFailed")}</p>
       )}
+    </>
+  );
+}
+
+function Body({
+  p,
+  v,
+  ctx,
+}: {
+  p: ReturnType<typeof useProposal>;
+  v: Ready;
+  ctx: Ctx;
+}) {
+  const t = useTranslations("ai.proposal");
+  const titleId = useId();
+  const armed = useArmed(`${v.card.id}:${v.card.revision}`);
+  const { card: c, mode } = v;
+  const state = v.applied ?? c.status;
+  const open = state === "pending";
+  const message = open
+    ? (v.notice && t(`notice.${v.notice}`)) ||
+      (c.failed ? t("notice.lastFailed") : "")
+    : t(`state.${state as "done"}`) +
+      (state === "done" && c.failed ? ` ${t("state.followUp")}` : "");
+  return (
+    <div
+      role="group"
+      aria-labelledby={titleId}
+      className={`${FRAME} ${open ? "border border-warning/30" : ""}`}
+    >
+      <Header c={c} titleId={titleId} ctx={ctx} />
       <Status
         text={message}
         focusKey={v}
