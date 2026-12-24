@@ -135,8 +135,9 @@ for (const [answerCase, width] of CHECK_ANSWERS.flatMap((c) =>
     account: _account,
     gotoReady,
   }) => {
-    // Tall enough that Save is fully on screen, so the pointer stays on it.
-    await page.setViewportSize({ width, height: 1600 });
+    // Tall enough that Save is on screen and clear of the assistant button,
+    // so the pointer stays on it.
+    await page.setViewportSize({ width, height: 2400 });
     if (answerCase.contact) {
       await createContact(page, {
         company: TYPED.supplier,
@@ -184,6 +185,10 @@ for (const [answerCase, width] of CHECK_ANSWERS.flatMap((c) =>
         page.getByRole("button", { name: /to your contacts/ }),
       ).toBeVisible();
     const after = await save.boundingBox();
+    test.info().annotations.push({
+      type: "save-y",
+      description: `${width}px, ${answerCase.name}: ${before.y} -> ${after?.y}`,
+    });
     expect(
       after?.y,
       `${width}px, ${answerCase.name}: Save y ${before.y} -> ${after?.y}`,
