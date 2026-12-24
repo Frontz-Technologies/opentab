@@ -19,13 +19,9 @@ import type {
   VatLineRow,
 } from "./types";
 
-/**
- * The `document` branch of every report reader. Same row shapes as the old
- * branches in queries.ts, which merges both. Rows of one organisation only.
- */
+// The `document` branch of every report reader, in the row shapes of queries.ts.
 
 type Side = "sale" | "purchase";
-/** Organisation, period and connection of one read. */
 export type W = { orgId: string; start: Date; end: Date; db: DbInstance };
 const day = (d: Date) => d.toISOString().slice(0, 10);
 const bucketRows = (rows: Record<string, unknown>[]): TimeBucketRow[] =>
@@ -114,7 +110,6 @@ export async function docExpensesByCategory(
   }));
 }
 
-// Owed: issued invoices and debit notes with an open balance (issued credits taken off).
 const OPEN = openBalanceSql("d");
 const owed = (orgId: string): SQL =>
   sql`${docScope("sale", orgId, null, null, OWED_KINDS)} AND d.status = 'issued' AND ${OPEN} > 0`;

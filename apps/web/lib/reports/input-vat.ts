@@ -12,12 +12,8 @@ export async function getInputVat(
   end: Date,
   dbInstance: DbInstance = db,
 ): Promise<VatLineRow[]> {
-  const docRows = await doc.docVat("purchase", {
-    orgId,
-    start,
-    end,
-    db: dbInstance,
-  });
+  const q = { orgId, start, end, db: dbInstance };
+  const docRows = await doc.docVat("purchase", q);
   const startDate = start.toISOString().slice(0, 10);
   const endDate = end.toISOString().slice(0, 10);
   // Known rates: the country's own, and any rate on this org's documents.
