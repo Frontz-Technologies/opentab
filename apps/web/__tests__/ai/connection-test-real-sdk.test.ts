@@ -40,7 +40,8 @@ vi.mock("@/lib/logging", () => {
   };
 });
 
-import { runAiConnectionTest, type AiTestTarget } from "@/lib/ai";
+import { runAiConnectionTest } from "@/lib/ai";
+import type { AiTestTarget } from "@/lib/ai/connection-test";
 
 const KEY = "sk-secret-4242";
 const COMPAT = "https://llm.example.com/v1";
