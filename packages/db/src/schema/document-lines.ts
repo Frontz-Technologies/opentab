@@ -1,0 +1,54 @@
+import {
+  check,
+  index,
+  integer,
+  numeric,
+  pgTable,
+  text,
+  uniqueIndex,
+  uuid,
+  varchar,
+} from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { documents } from "./documents";
+import { organisations } from "./organisations";
+import { orgIsolation } from "./tenancy";
+import { products } from "./products";
+
+/** One priced line of a document. */
+export const documentLines = pgTable(
+  "document_line",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organisations.id, { onDelete: "cascade" }),
+    documentId: uuid("document_id")
+      .notNull()
+      .references(() => documents.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    productId: uuid("product_id").references(() => products.id, {
+      onDelete: "set null",
+    }),
+    name: varchar("name", { length: 255 }).notNull(),
+    description: text("description"),
+    quantity: numeric("quantity", { precision: 15, scale: 4 }).notNull(),
+    unitCode: varchar("unit_code", { length: 3 }),
+    unitPrice: numeric("unit_price", { precision: 19, scale: 6 }).notNull(),
+    netAmount: numeric("net_amount", { precision: 15, scale: 2 }).notNull(),
+  },
+  (t) => [
+    uniqueIndex("document_line_position_idx").on(t.documentId, t.position),
+    index("document_line_org_idx").on(t.orgId),
+    check("document_line_quantity_positive", sql`${t.quantity} > 0`),
+    check("document_line_unit_price_nonneg", sql`${t.unitPrice} >= 0`),
+    check(
+      "document_line_unit_code_valid",
+      sql`${t.unitCode} is null or ${t.unitCode} in ('C62','HUR','DAY','E48','MON','KGM','LTR','MTR','KMT','MTK')`,
+    ),
+    orgIsolation(t.orgId),
+  ],
+);
+
+export type DocumentLine = typeof documentLines.$inferSelect;
+export type NewDocumentLine = typeof documentLines.$inferInsert;

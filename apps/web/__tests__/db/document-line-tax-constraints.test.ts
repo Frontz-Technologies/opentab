@@ -1,0 +1,358 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { sql } from "drizzle-orm";
+import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
+import { UNIT_CODES } from "@/lib/books";
+
+let db: TestDatabase;
+let teardown: () => Promise<void>;
+let orgId: string;
+let documentId: string;
+let creditNoteId: string;
+let position = 0;
+
+type Row = Record<string, string | number | boolean | null>;
+
+async function insert(table: string, row: Row): Promise<void> {
+  const cols = Object.keys(row);
+  const vals = cols.map((c) => sql`${row[c]}`);
+  await db.execute(
+    sql`insert into ${sql.raw(table)} (${sql.raw(cols.join(", "))}) values (${sql.join(vals, sql`, `)})`,
+  );
+}
+
+async function expectRejected(
+  table: string,
+  row: Row,
+  constraint: string,
+): Promise<void> {
+  let message = "";
+  try {
+    await insert(table, row);
+  } catch (e) {
+    const err = e as { message?: string; cause?: { message?: string } };
+    message = `${err.message ?? ""} ${err.cause?.message ?? ""}`;
+  }
+  expect(message).toContain(constraint);
+}
+
+function lineRow(over: Row = {}): Row {
+  position += 1;
+  return {
+    org_id: orgId,
+    document_id: documentId,
+    position,
+    name: "x",
+    quantity: 1,
+    unit_price: 10,
+    net_amount: 10,
+    ...over,
+  };
+}
+
+async function newLine(): Promise<string> {
+  const row = lineRow();
+  await insert("document_line", row);
+  const res = await db.execute(
+    sql`select id from document_line where document_id = ${documentId} and position = ${row.position as number}`,
+  );
+  return res.rows[0].id as string;
+}
+
+function taxRow(line: string, over: Row = {}): Row {
+  return {
+    org_id: orgId,
+    document_id: documentId,
+    line_id: line,
+    tax_type: "vat",
+    category_code: "S",
+    rate: 24,
+    base_amount: 10,
+    amount: 2.4,
+    exemption_reason_code: null,
+    exemption_reason_text: null,
+    ...over,
+  };
+}
+
+beforeAll(async () => {
+  ({ db, teardown } = await createTestDb());
+  const org = await db.execute(
+    sql`insert into organisation (name, slug) values ('Org', 'org') returning id`,
+  );
+  orgId = org.rows[0].id as string;
+  const contact = await db.execute(
+    sql`insert into contact (org_id, display_name) values (${orgId}, 'C') returning id`,
+  );
+  const contactId = contact.rows[0].id as string;
+  const doc = await db.execute(
+    sql`insert into document (org_id, kind, direction, origin, issuer, status, contact_id, issue_date, currency_code, exchange_rate, type_code, number) values (${orgId}, 'invoice', 'sale', 'manual', 'opentab', 'issued', ${contactId}, '2026-01-01', 'EUR', 1, '380', 'INV-1') returning id`,
+  );
+  documentId = doc.rows[0].id as string;
+  const credit = await db.execute(
+    sql`insert into document (org_id, kind, direction, origin, issuer, status, contact_id, issue_date, currency_code, exchange_rate, type_code, reason) values (${orgId}, 'credit_note', 'sale', 'manual', 'opentab', 'draft', ${contactId}, '2026-01-01', 'EUR', 1, '381', 'return') returning id`,
+  );
+  creditNoteId = credit.rows[0].id as string;
+});
+
+afterAll(async () => {
+  await teardown();
+});
+
+const EU_132 = { exemption_reason_code: "VATEX-EU-132" };
+const ZERO = { rate: 0, amount: 0 };
+
+describe("document_line_tax constraints", () => {
+  const CASES: [string, Row, string | null][] = [
+    ["vat S at 24 without exemption", {}, null],
+    ["vat Z at 0", { category_code: "Z", ...ZERO }, null],
+    [
+      "vat E at 0 with a code",
+      { category_code: "E", ...ZERO, ...EU_132 },
+      null,
+    ],
+    [
+      "vat E at 0 with only text",
+      { category_code: "E", ...ZERO, exemption_reason_text: "x" },
+      null,
+    ],
+    [
+      "vat AE at 0 with a code",
+      { category_code: "AE", ...ZERO, ...EU_132 },
+      null,
+    ],
+    [
+      "vat K at 0 with a code",
+      { category_code: "K", ...ZERO, ...EU_132 },
+      null,
+    ],
+    [
+      "vat G at 0 with a code",
+      { category_code: "G", ...ZERO, ...EU_132 },
+      null,
+    ],
+    [
+      "vat O with no rate and a code",
+      { category_code: "O", rate: null, amount: 0, ...EU_132 },
+      null,
+    ],
+    ["vat L at 7", { category_code: "L", rate: 7, amount: 0.7 }, null],
+    ["vat M at 0", { category_code: "M", ...ZERO }, null],
+    [
+      "withholding without a category",
+      { tax_type: "withholding", category_code: null, rate: 20, amount: 20 },
+      null,
+    ],
+    [
+      "stamp duty",
+      { tax_type: "stamp_duty", category_code: null, rate: 0, amount: 1 },
+      null,
+    ],
+    ["vat S at 0", ZERO, "document_line_tax_vat_s"],
+    ["vat S with no rate", { rate: null }, "document_line_tax_vat_s"],
+    ["vat S with a code", EU_132, "document_line_tax_vat_s"],
+    [
+      "vat Z at 5",
+      { category_code: "Z", rate: 5, amount: 0.5 },
+      "document_line_tax_vat_z",
+    ],
+    [
+      "vat Z at 0 with text",
+      { category_code: "Z", ...ZERO, exemption_reason_text: "x" },
+      "document_line_tax_vat_z",
+    ],
+    [
+      "vat E at 0 without exemption",
+      { category_code: "E", ...ZERO },
+      "document_line_tax_vat_exempt",
+    ],
+    [
+      "vat E at 5 with a code",
+      { category_code: "E", rate: 5, amount: 0.5, ...EU_132 },
+      "document_line_tax_vat_exempt",
+    ],
+    [
+      "vat AE at 0 without exemption",
+      { category_code: "AE", ...ZERO },
+      "document_line_tax_vat_exempt",
+    ],
+    [
+      "vat K at 0 without exemption",
+      { category_code: "K", ...ZERO },
+      "document_line_tax_vat_exempt",
+    ],
+    [
+      "vat G at 0 without exemption",
+      { category_code: "G", ...ZERO },
+      "document_line_tax_vat_exempt",
+    ],
+    [
+      "vat O with a rate",
+      { category_code: "O", ...ZERO, ...EU_132 },
+      "document_line_tax_vat_o",
+    ],
+    [
+      "vat O with an amount",
+      { category_code: "O", rate: null, amount: 1, ...EU_132 },
+      "document_line_tax_vat_o",
+    ],
+    [
+      "vat O without exemption",
+      { category_code: "O", rate: null, amount: 0 },
+      "document_line_tax_vat_o",
+    ],
+    [
+      "vat L with no rate",
+      { category_code: "L", rate: null, amount: 0 },
+      "document_line_tax_vat_lm",
+    ],
+    [
+      "vat without a category",
+      { category_code: null },
+      "document_line_tax_vat_category",
+    ],
+    [
+      "an unknown tax type",
+      { tax_type: "customs" },
+      "document_line_tax_type_valid",
+    ],
+    [
+      "a negative withholding amount",
+      { tax_type: "withholding", category_code: null, rate: 20, amount: -1 },
+      "document_line_tax_amount_nonneg",
+    ],
+  ];
+
+  it.each(CASES)("%s", async (_name, over, constraint) => {
+    const row = taxRow(await newLine(), over);
+    if (constraint === null) await insert("document_line_tax", row);
+    else await expectRejected("document_line_tax", row, constraint);
+  });
+
+  it("keeps one vat row per line", async () => {
+    const line = await newLine();
+    await insert("document_line_tax", taxRow(line));
+    await expectRejected(
+      "document_line_tax",
+      taxRow(line),
+      "document_line_tax_one_vat_idx",
+    );
+    await insert(
+      "document_line_tax",
+      taxRow(line, {
+        tax_type: "withholding",
+        category_code: null,
+        rate: 20,
+        amount: 20,
+      }),
+    );
+  });
+
+  it("has eight named checks", async () => {
+    const res = await db.execute(
+      sql`select count(*)::int as n from pg_constraint where conrelid = 'document_line_tax'::regclass and contype = 'c' and conname like 'document_line_tax_%'`,
+    );
+    expect(res.rows[0].n).toBe(8);
+  });
+});
+
+describe("document_line, document_link, tax_rate", () => {
+  it("rejects a non-positive quantity and a negative unit price", async () => {
+    await expectRejected(
+      "document_line",
+      lineRow({ quantity: 0 }),
+      "document_line_quantity_positive",
+    );
+    await expectRejected(
+      "document_line",
+      lineRow({ unit_price: -1 }),
+      "document_line_unit_price_nonneg",
+    );
+  });
+
+  it("validates the unit code against lib/books", async () => {
+    await expectRejected(
+      "document_line",
+      lineRow({ unit_code: "XXX" }),
+      "document_line_unit_code_valid",
+    );
+    for (const unit of UNIT_CODES) {
+      await insert("document_line", lineRow({ unit_code: unit }));
+    }
+  });
+
+  it("keeps one position per document", async () => {
+    const row = lineRow();
+    await insert("document_line", row);
+    await expectRejected(
+      "document_line",
+      { ...row, name: "y" },
+      "document_line_position_idx",
+    );
+  });
+
+  it("validates document links", async () => {
+    const link = (over: Row): Row => ({
+      org_id: orgId,
+      from_document_id: creditNoteId,
+      to_document_id: documentId,
+      type: "credits",
+      ...over,
+    });
+    await expectRejected(
+      "document_link",
+      link({ to_document_id: creditNoteId }),
+      "document_link_not_self",
+    );
+    await expectRejected(
+      "document_link",
+      link({ type: "parent" }),
+      "document_link_type_valid",
+    );
+    await insert("document_link", link({}));
+    await expectRejected("document_link", link({}), "document_link_unique_idx");
+  });
+
+  it("keeps tax rates unique and ordered", async () => {
+    const rate = (over: Row): Row => ({
+      country_code: "GR",
+      tax_type: "vat",
+      category_code: "S",
+      rate: 24,
+      valid_from: "2025-01-01",
+      source_url: "https://example.test",
+      reviewed_on: "2026-12-24",
+      label_key: "x",
+      ...over,
+    });
+    await expectRejected("tax_rate", rate({}), "tax_rate_unique_idx");
+    await expectRejected(
+      "tax_rate",
+      rate({ category_code: "Z", valid_to: "2024-01-01" }),
+      "tax_rate_valid_range",
+    );
+  });
+
+  it("seeds vat rates that do not overlap", async () => {
+    const res = await db.execute(
+      sql`select country_code, tax_type, category_code, rate::text as rate, valid_from::text as valid_from, coalesce(valid_to::text, 'infinity') as valid_to, source_url from tax_rate`,
+    );
+    const rows = res.rows as Record<string, string>[];
+    expect(rows.length).toBeGreaterThan(0);
+    const groups = new Map<string, { from: string; to: string }[]>();
+    for (const r of rows) {
+      expect(r.tax_type).toBe("vat");
+      expect(r.source_url.startsWith("https://")).toBe(true);
+      const key = `${r.country_code}|${r.category_code}|${Number(r.rate)}`;
+      groups.set(key, [
+        ...(groups.get(key) ?? []),
+        { from: r.valid_from, to: r.valid_to },
+      ]);
+    }
+    for (const list of groups.values()) {
+      list.sort((a, b) => a.from.localeCompare(b.from));
+      for (let i = 1; i < list.length; i += 1) {
+        expect(list[i - 1].to < list[i].from).toBe(true);
+      }
+    }
+  });
+});

@@ -60,6 +60,25 @@ export async function seedOrg(
   await db.execute(
     sql`insert into invoice_number_sequence (org_id, type) values (${orgId}, 'invoice')`,
   );
+  const documentRes = await db.execute(
+    sql`insert into document (org_id, kind, direction, origin, issuer, status, contact_id, issue_date, currency_code, exchange_rate, type_code, number) values (${orgId}, 'invoice', 'sale', 'manual', 'opentab', 'issued', ${contactId}, ${day}, 'EUR', 1, '380', ${`D-${label}`}) returning id`,
+  );
+  const documentId = documentRes.rows[0].id as string;
+  const lineRes = await db.execute(
+    sql`insert into document_line (org_id, document_id, position, name, quantity, unit_price, net_amount) values (${orgId}, ${documentId}, 1, 'x', 1, 10, 10) returning id`,
+  );
+  await db.execute(
+    sql`insert into document_line_tax (org_id, document_id, line_id, tax_type, category_code, rate, base_amount, amount) values (${orgId}, ${documentId}, ${lineRes.rows[0].id as string}, 'vat', 'S', 24, 10, 2.4)`,
+  );
+  const creditRes = await db.execute(
+    sql`insert into document (org_id, kind, direction, origin, issuer, status, contact_id, issue_date, currency_code, exchange_rate, type_code, reason) values (${orgId}, 'credit_note', 'sale', 'manual', 'opentab', 'draft', ${contactId}, ${day}, 'EUR', 1, '381', 'other') returning id`,
+  );
+  await db.execute(
+    sql`insert into document_link (org_id, from_document_id, to_document_id, type) values (${orgId}, ${creditRes.rows[0].id as string}, ${documentId}, 'credits')`,
+  );
+  await db.execute(
+    sql`insert into document_series (org_id, kind, prefix) values (${orgId}, 'invoice', 'INV-')`,
+  );
   await db.execute(
     sql`insert into activities (org_id, entity_type, entity_id, type) values (${orgId}, 'invoice', ${invoiceId}, 'created')`,
   );
