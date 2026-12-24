@@ -103,7 +103,10 @@ describe("generic integration actions", () => {
         kind: "stub",
         configJson: { token: "x" },
       });
-      const refused = { success: false, error: "Integration not found" };
+      const refused = {
+        ok: false,
+        error: { code: "not_found", message: "Integration not found" },
+      };
       expect(await actions.saveIntegrationCredentials(slug, form())).toEqual(
         refused,
       );
@@ -121,11 +124,11 @@ describe("generic integration actions", () => {
   it("still saves and deletes an integration without its own page", async () => {
     expect(
       await actions.saveIntegrationCredentials("plain", form()),
-    ).toMatchObject({ success: true });
+    ).toMatchObject({ ok: true });
     expect((await rows()).map((r) => r.kind)).toEqual(["plain"]);
     expect(plain.onCredentialsSaved).toHaveBeenCalledWith(orgId);
     expect(await actions.deleteIntegrationCredentials("plain")).toMatchObject({
-      success: true,
+      ok: true,
     });
     expect(await rows()).toHaveLength(0);
     expect(plain.onCredentialsRemoved).toHaveBeenCalledWith(orgId);

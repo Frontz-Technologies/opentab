@@ -12,3 +12,4 @@ export * from "./document-flag";
 export * from "./user-preferences";
 export * from "./accountant-share";
 export * from "./organisation";
+export * from "./integration-credentials";

@@ -2,9 +2,12 @@
 
 import { useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
-import { storedErrorsText } from "@opentab/country-kit";
 import { toast } from "sonner";
-import { isForbidden } from "@/components/forms/is-forbidden";
+import { capabilityErrorMessage } from "@/components/forms/capability-error";
+import {
+  fieldErrorsOf,
+  testFailureText,
+} from "@/components/forms/credential-errors";
 import { Button } from "@/components/ui/button";
 import { FormCheckbox } from "@/components/ui/form-checkbox";
 import { Input } from "@/components/ui/input";
@@ -115,42 +118,31 @@ export function GenericIntegrationSettingsForm({
       setTestResult(null);
       setFieldErrors({});
       const result = await saveIntegrationCredentials(slug, formData);
-      if (result.success) {
+      if (result.ok) {
         toast.success(t("saveSuccess"));
-      } else if (isForbidden(result)) {
-        toast.error(tCommon("noPermission"));
-      } else if (result.error) {
-        if (typeof result.error === "string") {
-          toast.error(result.error);
-        } else {
-          setFieldErrors(result.error as Record<string, string[]>);
-          const summary = Object.values(result.error).flat().join(". ");
-          toast.error(summary || t("saveFailed"));
-        }
+      } else if (result.error.code === "invalid_input") {
+        const errors = fieldErrorsOf(result.error);
+        setFieldErrors(errors);
+        toast.error(Object.values(errors).flat().join(". ") || t("saveFailed"));
+      } else {
+        toast.error(capabilityErrorMessage(result.error, tCommon));
       }
     });
   }
 
   function handleTest() {
     startTransition(async () => {
-      const raw = (await testIntegrationConnection(slug)) as {
-        success: boolean;
-        error?: string;
-      };
-      const result = {
-        ...raw,
-        error: raw.error ? storedErrorsText(raw.error, tTransport) : raw.error,
-      };
-      setTestResult(result);
-      if (result.success) {
+      const raw = await testIntegrationConnection(slug);
+      if (raw.ok) {
+        setTestResult({ success: true });
         toast.success(t("testSuccess"));
-      } else if (isForbidden(raw)) {
-        toast.error(tCommon("noPermission"));
-      } else {
-        toast.error(
-          t("testFailed", { error: result.error ?? t("unknownError") }),
-        );
+        return;
       }
+      const error = testFailureText(raw.error, tCommon, tTransport);
+      setTestResult({ success: false, error });
+      toast.error(
+        raw.error.code === "forbidden" ? error : t("testFailed", { error }),
+      );
     });
   }
 
@@ -158,13 +150,8 @@ export function GenericIntegrationSettingsForm({
     if (!confirm(t("deleteConfirm", { label }))) return;
     startTransition(async () => {
       const result = await deleteIntegrationCredentials(slug);
-      if (result.success) {
-        toast.success(t("deleteSuccess"));
-      } else if (isForbidden(result)) {
-        toast.error(tCommon("noPermission"));
-      } else if (result.error && typeof result.error === "string") {
-        toast.error(result.error);
-      }
+      if (result.ok) toast.success(t("deleteSuccess"));
+      else toast.error(capabilityErrorMessage(result.error, tCommon));
     });
   }
 

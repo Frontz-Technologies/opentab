@@ -12,7 +12,12 @@ export type {
 } from "@opentab/country-kit";
 
 export { enabledIntegrations } from "./enablement";
-export { encryptField, decryptField } from "./crypto";
+export {
+  encryptField,
+  decryptField,
+  encryptConfig,
+  decryptConfig,
+} from "./crypto";
 export { throttleTestConnection } from "./test-connection-throttle";
 export {
   fillMissingVat,

@@ -53,7 +53,6 @@ const NOT_YET_MOVED = [
   "app/(app)/accountant/share-actions.ts",
   "app/(app)/dashboard/actions.ts",
   "app/(app)/reports/actions.ts",
-  "app/(app)/settings/integrations/[slug]/actions.ts",
   "app/(app)/settings/integrations/mydata/actions.ts",
   // A write route reaches the database like an action does.
   ...WRITE_ROUTES.map((r) => r.file),
