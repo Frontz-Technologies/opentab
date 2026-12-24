@@ -1,11 +1,14 @@
 import { money } from "./identity";
-import { normalizeDocumentNumber, normalizeTaxId } from "./normalize-number";
+import { normalizeDocumentNumber } from "./normalize-number";
 import type { DocType, DocumentIdentity } from "./reconcile-types";
+import { documentTaxIdKey } from "./tax-id-key";
 
 /** What an invoice or credit note stores that the engine compares. */
 export interface SaleFields {
   number: string | null;
   contactVatNumber: string | null;
+  /** The country a document of `document` states beside the number; absent on the old tables. */
+  contactCountry?: string | null;
   contactName: string | null;
   issueDate: string;
   currencyCode: string;
@@ -27,7 +30,11 @@ export function identityOfSale(
   return {
     direction: "sale",
     docType,
-    partyTaxId: normalizeTaxId(s.contactVatNumber ?? "", orgCountryCode),
+    partyTaxId: documentTaxIdKey(
+      s.contactVatNumber ?? "",
+      s.contactCountry,
+      orgCountryCode,
+    ),
     partyName: s.contactName ?? "",
     number,
     numberText: s.number ?? "",

@@ -696,3 +696,71 @@ describe("N-5: siblings of a record booked to a sale document", () => {
     expect(build).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("N-2: the client's tax ID carries its country", () => {
+  const open = async <T>(fn: () => Promise<T>) => {
+    const kinds = (await import("@/lib/documents/read-kinds"))
+      .DOCUMENT_READ_KINDS as Kind[];
+    kinds.push("invoice", "credit_note");
+    try {
+      return await fn();
+    } finally {
+      kinds.length = 0;
+    }
+  };
+
+  it("a German 987654321 never links to a Greek 987654321, DE987654321 does", async () => {
+    const { a, b } = await twoOrgs();
+    const doc = await seedSaleDocument(db, a, { counterpartyCountry: "DE" });
+    // The same number and client text in another organisation must stay out.
+    await seedSaleDocument(db, b);
+    const bare = await saleRow(db, a);
+    const build = vi.fn(async () => ({ invoiceId: "built" }));
+    const first = await open(() =>
+      inOrg(a, () => settleSale(a, bare, { buildInvoice: build })),
+    );
+    expect(first.kind).not.toBe("linked");
+    const [untouched] = await db
+      .select()
+      .from(inboundDocuments)
+      .where(eq(inboundDocuments.id, bare.id));
+    expect(untouched.documentId).toBeNull();
+    const prefixed = await saleRow(db, a, {
+      counterpartyTaxId: "DE987654321",
+      documentNumber: "A 0040",
+    });
+    const second = await open(() =>
+      inOrg(a, () => settleSale(a, prefixed, { buildInvoice: build })),
+    );
+    expect(second).toMatchObject({ kind: "linked", invoiceId: doc });
+  });
+
+  it("the SQL candidate search reads the country too", async () => {
+    const { a } = await twoOrgs();
+    const old = { issueDate: "2026-03-01", number: "ZZ 77" };
+    const german = await seedSaleDocument(db, a, {
+      ...old,
+      counterpartyCountry: "DE",
+    });
+    const greek = await seedSaleDocument(db, a, { ...old, number: "ZZ 78" });
+    const row = (taxId: string) =>
+      saleRow(db, a, {
+        counterpartyTaxId: taxId,
+        documentNumber: "QQ 5",
+        documentNumberNormalized: "QQ5",
+        bareNumber: "0005",
+        issueDate: "2026-03-04",
+      });
+    const ids = async (taxId: string) => {
+      const identity = identityOfRow(await row(taxId));
+      const found = await inOrg(a, (tx) =>
+        loadSaleCandidates(tx, a, identity, "GR", SALES),
+      );
+      return found.flatMap((c) =>
+        c.target.type === "pending" ? [] : [c.target.id],
+      );
+    };
+    expect(await ids("987654321")).toEqual([greek]);
+    expect(await ids("DE987654321")).toEqual([german]);
+  });
+});

@@ -24,6 +24,7 @@ import { identityOfSale } from "./identity-sale";
 import type { Candidate, DocumentIdentity } from "./reconcile-types";
 import { DOCUMENT_READ_KINDS } from "./read-kinds";
 import { windowOf } from "./sql-window";
+import { documentTaxIdKeySql } from "./tax-id-key";
 import { taxIdSql } from "./tax-id-sql";
 
 /** The digits of a number with leading zeros of each run dropped: "A-001/0002" gives "12". */
@@ -33,6 +34,8 @@ const digitKeySql = (column: AnyColumn): SQL<string> =>
 interface SaleColumns {
   number: AnyColumn;
   taxId: AnyColumn;
+  /** Rows of `document` state the client's country apart from the number. */
+  country?: AnyColumn;
   date: AnyColumn;
 }
 
@@ -62,7 +65,10 @@ function candidateFilter(
   ];
   if (id.partyTaxId !== "") {
     const range = windowOf(id.issueDate, DUPLICATE_DAYS);
-    const sameClient = sql`${taxIdSql(c.taxId, countryCode)} = ${id.partyTaxId}`;
+    const key = c.country
+      ? documentTaxIdKeySql(c.taxId, c.country, countryCode)
+      : taxIdSql(c.taxId, countryCode);
+    const sameClient = sql`${key} = ${id.partyTaxId}`;
     const noWindow = numbers.length > 0 && digits.length === 0;
     if (noWindow) filters.push(sameClient);
     else if (range) {
@@ -89,6 +95,7 @@ async function loadDocumentCandidates(
     {
       number: documents.number,
       taxId: documents.counterpartyTaxId,
+      country: documents.counterpartyCountry,
       date: documents.issueDate,
     },
     id,
@@ -117,6 +124,7 @@ async function loadDocumentCandidates(
       {
         number: r.number,
         contactVatNumber: r.counterpartyTaxId,
+        contactCountry: r.counterpartyCountry,
         contactName: r.counterpartyName,
         issueDate: r.issueDate,
         currencyCode: r.currencyCode,

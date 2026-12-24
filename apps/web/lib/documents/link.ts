@@ -207,6 +207,7 @@ async function linkRowToSaleDocument(
     !agrees({
       number: sale.number,
       contactVatNumber: sale.counterpartyTaxId,
+      contactCountry: sale.counterpartyCountry,
       contactName: sale.counterpartyName,
       issueDate: sale.issueDate,
       currencyCode: sale.currencyCode,
