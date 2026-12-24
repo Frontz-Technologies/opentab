@@ -1,10 +1,9 @@
 import { z } from "zod";
-import { and, asc, count, desc, eq, ilike, isNull, or, sql } from "drizzle-orm";
-import { contacts, documents, jobOutbox } from "@opentab/db/schema";
+import { and, eq, isNull, sql } from "drizzle-orm";
+import { jobOutbox } from "@opentab/db/schema";
 import {
   DIRECTION,
   KINDS,
-  KIND_STATUSES,
   applyTransition,
   createDocument,
   entriesOf,
@@ -19,7 +18,6 @@ import {
   createDocumentSchema,
   documentIdSchema,
   recordPaymentSchema,
-  searchDocumentsSchema,
   updateDocumentSchema,
 } from "@/lib/entities";
 import { enqueueInTx, QUEUE } from "@/lib/jobs";
@@ -32,15 +30,7 @@ import { defineEntity } from "../../core/entities";
 import { reasonError } from "../../core/errors";
 import { lookUpRate } from "./rate";
 import { translate } from "./errors";
-import {
-  detail,
-  joinContact,
-  rowOf,
-  summary,
-  summaryOf,
-  viewOf,
-  type Row,
-} from "./view";
+import { detail, rowOf, viewOf, type Row } from "./view";
 import type { Db } from "@opentab/db";
 
 /** The fields a caller sent: blank text is already null, an absent key stays absent. */
@@ -82,63 +72,6 @@ function kitFor(kind: Kind, surfaces: readonly Surface[]) {
   return { kind, noun: kind.replace(/_/g, " "), surfaces, reads, writes, act };
 }
 type Kit = ReturnType<typeof kitFor>;
-
-function searchCap(k: Kit) {
-  const { kind, noun, surfaces, reads, writes, act } = k;
-  return defineCapability({
-    ...reads,
-    name: `search_${kind}s`,
-    operation: "search",
-    title: `Search ${noun}s`,
-    description: `Finds ${noun}s by number or name, status, contact and date; one page and the real count.`,
-    input: searchDocumentsSchema,
-    output: z.object({ items: z.array(summary), total: z.number().int() }),
-    handler: async (ctx, input) => {
-      if (input.status && !KIND_STATUSES[kind].includes(input.status)) {
-        throw reasonError(
-          "invalid_input",
-          `${noun} statuses: ${KIND_STATUSES[kind].join(", ")}`,
-          "unknown_status",
-        );
-      }
-      const q = input.query?.trim().replace(/[\\%_]/g, "\\$&");
-      const like = q ? `%${q}%` : null;
-      const filter = and(
-        eq(documents.orgId, ctx.principal.orgId),
-        eq(documents.kind, kind),
-        isNull(documents.deletedAt),
-        input.status ? eq(documents.status, input.status) : undefined,
-        input.contactId ? eq(documents.contactId, input.contactId) : undefined,
-        like
-          ? or(
-              ilike(documents.number, like),
-              ilike(documents.counterpartyName, like),
-              ilike(contacts.displayName, like),
-            )
-          : undefined,
-      );
-      const [{ n }] = await ctx.db
-        .select({ n: count() })
-        .from(documents)
-        .leftJoin(contacts, joinContact)
-        .where(filter);
-      const found = await ctx.db
-        .select({ doc: documents, name: contacts.displayName })
-        .from(documents)
-        .leftJoin(contacts, joinContact)
-        .where(filter)
-        .orderBy(
-          desc(documents.issueDate),
-          desc(documents.createdAt),
-          asc(documents.id),
-        )
-        .limit(input.limit ?? 20);
-      const items = [];
-      for (const r of found) items.push(await summaryOf(ctx.db, r.doc, r.name));
-      return { items, total: n };
-    },
-  });
-}
 
 function getCap(k: Kit) {
   const { kind, noun, surfaces, reads, writes, act } = k;
@@ -332,11 +265,7 @@ export function documentKindCapabilities(
     (a) => !["update", "convert", "record_payment"].includes(a),
   );
   if (actions.includes("delete")) idActs.push("restore");
-  const caps: Capability[] = [
-    searchCap(k),
-    getCap(k),
-    createCap(k),
-  ] as Capability[];
+  const caps: Capability[] = [getCap(k), createCap(k)] as Capability[];
   if (actions.includes("update")) caps.push(updateCap(k) as Capability);
   for (const action of idActs) caps.push(actCap(k, action) as Capability);
   if (actions.includes("record_payment"))

@@ -3,7 +3,6 @@ import type { Kind } from "@/lib/books";
 import {
   createDocumentSchema,
   recordPaymentSchema,
-  searchDocumentsSchema,
   updateDocumentSchema,
 } from "@/lib/entities/document";
 
@@ -264,20 +263,7 @@ describe("update input", () => {
   ])("refuses $label", (c) => refused(schema, c));
 });
 
-describe("search and payment input", () => {
-  it.each([[{}], [{ limit: 50 }], [{ query: "x", status: "draft" }]])(
-    "search accepts %j",
-    (input) => accept(searchDocumentsSchema, input),
-  );
-  it.each([
-    [{ limit: 51 }],
-    [{ limit: 0 }],
-    [{ foo: 1 }],
-    [{ contactId: "abc" }],
-  ])("search refuses %j", (input) =>
-    refused(searchDocumentsSchema, { label: "", input }),
-  );
-
+describe("payment input", () => {
   const pay = { id: UUID, paidOn: "2026-03-10", amount: "12.50" };
   it("accepts a new currency with or without a rate (the capability looks it up)", () => {
     accept(updateDocumentSchema("invoice"), { id: UUID, currencyCode: "USD" });

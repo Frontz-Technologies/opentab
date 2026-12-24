@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { documents, organisations } from "@opentab/db/schema";
 import { getFxRate, isCurrencySupported } from "@/lib/fx";
 import type { SupportedCurrencyCode } from "@/lib/currency";
@@ -30,7 +30,9 @@ export async function lookUpRate(
       ? await db
           .select({ date: documents.issueDate })
           .from(documents)
-          .where(eq(documents.id, want.documentId))
+          .where(
+            and(eq(documents.orgId, orgId), eq(documents.id, want.documentId)),
+          )
       : [];
     return { base: org?.base, stored: doc?.date };
   });

@@ -74,7 +74,7 @@ const documentLineSchema = z.strictObject({
   taxes: z.array(documentTaxSchema).max(MAX.taxes),
   /** Echoed by `get`, ignored. */
   id: z.uuid().optional(),
-  position: z.number().int().optional(),
+  position: z.unknown().optional(),
   netAmount: z.string().optional(),
 });
 
@@ -193,13 +193,6 @@ export function updateDocumentSchema(kind: Kind) {
       }
     }) as unknown as typeof updateShape;
 }
-
-export const searchDocumentsSchema = z.strictObject({
-  query: z.string().max(100).optional(),
-  status: z.string().max(20).optional(),
-  contactId: z.uuid().optional(),
-  limit: z.number().int().min(1).max(MAX.page).optional(),
-});
 
 export const documentIdSchema = z.strictObject({ id: z.uuid() });
 

@@ -11,7 +11,6 @@ describe("K-8 the names and outputs of the document capabilities are typed", () 
       "restore_quote",
       "accept_quote",
       "record_payment_bill",
-      "search_supplier_credits",
     ];
     // @ts-expect-error a bill is never issued
     const bad: CapabilityName = "issue_bill";
@@ -23,7 +22,6 @@ describe("K-8 the names and outputs of the document capabilities are typed", () 
   });
 
   it("types the output by the prefix of the name", () => {
-    expectTypeOf<CapabilityOutput<"search_invoices">>().toHaveProperty("total");
     expectTypeOf<CapabilityOutput<"get_bill">>().toHaveProperty("lines");
     expectTypeOf<CapabilityOutput<"record_payment_invoice">>().toHaveProperty(
       "paymentId",
@@ -37,7 +35,6 @@ describe("K-8 the names and outputs of the document capabilities are typed", () 
     const expected = KINDS.flatMap((kind) => {
       const acts = entriesOf(kind).map((e) => e.action);
       return [
-        `search_${kind}s`,
         `get_${kind}`,
         `create_${kind}`,
         ...acts

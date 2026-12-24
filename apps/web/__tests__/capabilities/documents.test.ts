@@ -192,7 +192,7 @@ const create = (kind: Kind, over: object = {}, org = ORG) =>
   ok(`create_${kind}`, { ...NEW[kind][0](), ...over }, org);
 
 describe.each(KINDS)("%s capabilities", (kind) => {
-  it("creates, gets and searches in its own organisation only", async () => {
+  it("creates and gets in its own organisation only", async () => {
     const made = await create(kind);
     expect(made.allowedActions).toEqual(NEW[kind][1]);
     expect(made.totals.payableTotal).toBe("124.00");
@@ -206,14 +206,6 @@ describe.each(KINDS)("%s capabilities", (kind) => {
       allowedActions: NEW[kind][1],
     });
 
-    const found = (await run(`search_${kind}s`, {})) as {
-      data: { items: { id: string }[]; total: number };
-    };
-    expect(found.data.items.map((i) => i.id)).toContain(made.id);
-    const other = (await run(`search_${kind}s`, {}, OTHER)) as {
-      data: { total: number };
-    };
-    expect(other.data.total).toBe(0);
     expect((await refusal(`get_${kind}`, { id: made.id }, OTHER)).code).toBe(
       "not_found",
     );
@@ -300,10 +292,6 @@ describe("acts that change the status", () => {
       code: "invalid_state",
       nextActions: ["restore_invoice"],
     });
-    const items = (await run("search_invoices", { status: "draft" })) as {
-      data: { items: { id: string }[] };
-    };
-    expect(items.data.items.map((i) => i.id)).not.toContain(made.id);
     expect(
       (await ok("restore_invoice", { id: made.id })).allowedActions,
     ).toContain("issue");
@@ -756,7 +744,7 @@ describe("K-2, K-7 what get returns can be sent back unchanged", () => {
 
 describe("K-14 the accountant reads and never writes", () => {
   it("is refused on every write and let through on every read, over all names", async () => {
-    expect(caps).toHaveLength(57);
+    expect(caps).toHaveLength(50);
     for (const c of caps) {
       const r = await execute(c.name, {}, {
         ...ctxFor(db, { role: "accountant" }),
@@ -779,48 +767,6 @@ describe("K-15 what the survivors guard", () => {
         (r) => (r.payload as { documentId?: string }).documentId === made.id,
       ),
     ).toHaveLength(0);
-  });
-
-  it("search filters by kind, status, contact and text", async () => {
-    const [{ id: bank }] = await asOwner(() =>
-      db
-        .insert(contacts)
-        .values({ orgId: ORG, displayName: "Zebra Bank" })
-        .returning(),
-    );
-    const a = await create("invoice", { contactId: bank });
-    const issued = await create("invoice", { contactId: bank });
-    await ok("issue_invoice", { id: issued.id });
-    const b = await create("bill", { counterpartyName: "Zeta Supplies" });
-    const ids = async (name: string, input: object) =>
-      (
-        (await run(name, input)) as {
-          data: { items: { id: string }[]; total: number };
-        }
-      ).data;
-    expect(
-      (await ids("search_invoices", { contactId: bank })).items
-        .map((i) => i.id)
-        .sort(),
-    ).toEqual([a.id, issued.id].sort());
-    expect(
-      (
-        await ids("search_invoices", { contactId: bank, status: "issued" })
-      ).items.map((i) => i.id),
-    ).toEqual([issued.id]);
-    expect((await ids("search_invoices", { query: "zebra" })).total).toBe(2);
-    expect(
-      (await ids("search_bills", { query: "ZETA" })).items.map((i) => i.id),
-    ).toEqual([b.id]);
-    // The kind: a bill never shows up among invoices, and a % is not a wildcard.
-    expect((await ids("search_invoices", { query: "zeta" })).total).toBe(0);
-    expect((await ids("search_bills", { query: "%" })).total).toBe(0);
-    const bad = await refusal("search_invoices", { status: "booked" });
-    expect(bad).toMatchObject({
-      code: "invalid_input",
-      issues: [{ message: "unknown_status" }],
-    });
-    expect(bad.message).toContain("draft, issued, void");
   });
 
   it("update takes only the fields of its kind", async () => {

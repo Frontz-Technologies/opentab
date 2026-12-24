@@ -7,30 +7,22 @@
  * must be put on one of the two lists of its kind, or the table test fails.
  */
 
+import { KINDS, entriesOf } from "@/lib/books";
+
 /** The reason word a refused result carries; the screen shows the translation. */
 export const DEMO_REASON = "demo";
 
 /** Error code a server action returns when the demo account is refused. */
 export const DEMO_LIMIT = "demo_limit" as const;
 
-/** The names the document factory registers per kind; the demo test fails on drift. */
-const documentNames = (acts: Record<string, string[]>) =>
-  Object.entries(acts).flatMap(([kind, list]) =>
-    ["search", "get", "create", ...list].map((a) =>
-      a === "search" ? `search_${kind}s` : `${a}_${kind}`,
-    ),
-  );
-const SALE = ["update", "delete", "restore", "issue", "send", "void"];
-const DOCUMENT_ACTS = {
-  invoice: [...SALE, "record_payment"],
-  debit_note: [...SALE, "record_payment"],
-  credit_note: SALE,
-  proforma: SALE.filter((a) => a !== "send"),
-  quote: ["update", "delete", "restore", "send", "accept", "reject"],
-  bill: ["update", "record_payment", "void"],
-  supplier_credit: ["update", "void"],
-};
-const documentCapabilities = documentNames(DOCUMENT_ACTS);
+/** The document capabilities, named from the action map (the demo test fails on drift). */
+const documentCapabilities = KINDS.flatMap((kind) => {
+  const acts: string[] = entriesOf(kind)
+    .map((e) => e.action)
+    .filter((a) => a !== "convert");
+  if (acts.includes("delete")) acts.push("restore");
+  return ["get", "create", ...acts].map((a) => `${a}_${kind}`);
+});
 
 export const DEMO_LIMITS = {
   capabilities: {
