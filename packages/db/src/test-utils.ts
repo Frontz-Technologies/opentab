@@ -5,6 +5,7 @@ import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { applyAccess } from "../scripts/access.mjs";
 import * as schema from "./schema/index";
+import { withQueryErrors } from "./with-query-errors";
 
 export type TestDatabase = ReturnType<typeof drizzle<typeof schema>>;
 
@@ -52,7 +53,7 @@ export async function createTestDb(): Promise<{
   teardown: () => Promise<void>;
 }> {
   const pglite = new PGlite({ loadDataDir: await buildTemplate() });
-  const db = drizzle(pglite, { schema });
+  const db = withQueryErrors(drizzle(pglite, { schema }));
   return {
     db,
     teardown: async () => {

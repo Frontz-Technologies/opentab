@@ -21,7 +21,10 @@ vi.mock("@/lib/tenancy", () => ({
 }));
 
 import type { Job } from "bullmq";
+import { drizzle } from "drizzle-orm/pglite";
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
+import { QueryError } from "@opentab/db/query-error";
+import * as dbSchema from "@opentab/db/schema";
 import { activities } from "@opentab/db/schema";
 import { recordActivity } from "@/lib/activities/record";
 import {
@@ -33,7 +36,7 @@ import { defineOrgJob, defineSystemJob } from "@/lib/jobs/define-job";
 import { orgPayloadSchema } from "@/lib/jobs/define-job";
 import path from "node:path";
 import { createRequire } from "node:module";
-import { createLogger, redactRemote, withoutQueryText } from "@/lib/logging";
+import { createLogger, redactRemote } from "@/lib/logging";
 
 // An invented name for the checks below.
 const NAME = "Zephyrine Quokka Holdings";
@@ -80,10 +83,27 @@ afterEach(() => vi.restoreAllMocks());
 const output = () => lines.join("\n");
 
 describe("a failed insert in the log", () => {
-  it("the raw error holds the invented name, so the checks below mean something", async () => {
+  it("the driver's own error holds the invented name, so the checks below mean something", async () => {
+    const raw = drizzle(db.$client, { schema: dbSchema });
+    const err = await raw
+      .insert(activities)
+      .values({
+        orgId: ORG,
+        entityType: "invoice",
+        entityId: ENTITY,
+        type: "invoice.sent",
+        payload: { label: NAME },
+      })
+      .catch((e: Error) => e);
+    expect((err as Error).message).toContain(NAME);
+    expect((err as Error).message).toContain("Failed query:");
+  });
+
+  it("createDb's error is a QueryError that holds no name", async () => {
     const err = await failedInsert();
-    expect(err.message).toContain(NAME);
-    expect(err.message).toContain("Failed query:");
+    expect(err).toBeInstanceOf(QueryError);
+    expect(err.message).not.toContain(NAME);
+    expect(err.stack).not.toContain(NAME);
   });
 
   it("recordActivity logs name, SQLSTATE and constraint, not the query text", async () => {
@@ -183,37 +203,12 @@ describe("the error a job throws", () => {
   });
 });
 
-describe("the frames of a job error", () => {
-  const cut = (err: Error) => withoutQueryText(err) as Error;
-
-  it("drops lines of the message that look like frames", () => {
-    for (const line of [
-      `\n    at ${NAME}`,
-      `\n    at ${NAME} (file.ts:1:2)`,
-      `\n    at file.ts:1:2`,
-    ]) {
-      const err = new Error(`Failed query: insert ${line}`);
-      const stack = cut(err).stack!;
-      expect(stack).not.toContain(NAME);
-      expect(stack).toContain("    at ");
-    }
-  });
-
-  it("loses its frames when the message was changed after the error was made", () => {
-    const err = new Error("Failed query: insert");
-    err.stack = String(err.stack);
-    err.message = `Failed query: insert ${NAME}\n    at x (a.ts:1:2)`;
-    const safe = cut(err);
-    expect(JSON.stringify([safe.message, safe.stack])).not.toContain(NAME);
-    expect(safe.stack).not.toContain("    at ");
-  });
-
-  it("keeps only lines that are frames", () => {
-    const err = new Error("Failed query: insert");
-    err.stack = `${err.name}: ${err.message}\n    at f (a.ts:1:2)\n    at ${NAME}\nnote ${NAME}`;
-    const stack = cut(err).stack!;
-    expect(stack).toContain("a.ts:1:2");
-    expect(stack).not.toContain(NAME);
+describe("the stack of a failed query", () => {
+  it("names the function that made the call, and holds no value", async () => {
+    const err = await failedInsert();
+    expect(err.stack).toContain("    at ");
+    expect(err.stack).toContain("failedInsert");
+    expect(err.stack).not.toContain(NAME);
   });
 });
 
@@ -225,6 +220,49 @@ describe("what an operator still finds", () => {
     expect(output()).toContain(
       "insert activities 23503 activities_org_id_organisation_id_fk",
     );
+  });
+
+  it("keeps the operation of a QueryError that came from a bare driver error", () => {
+    const err = new QueryError({
+      operation: "insert activities",
+      code: "23503",
+      constraint: "activities_org_id_organisation_id_fk",
+    });
+    log.error("failed", { err });
+    expect(output()).toContain(
+      "insert activities 23503 activities_org_id_organisation_id_fk",
+    );
+    expect(output()).toContain("QueryError");
+  });
+
+  it("keeps the operation, code and constraint of a QueryError that an app error wraps", () => {
+    const cause = new QueryError({
+      operation: "update contacts",
+      code: "23505",
+      constraint: "contacts_vat_uq",
+    });
+    log.error("failed", { err: new Error("save failed", { cause }) });
+    expect(output()).toContain("update contacts 23505 contacts_vat_uq");
+  });
+
+  it("logs the server's text of a refused permission, which names no value", () => {
+    const err = new QueryError({
+      operation: "select contacts",
+      code: "42501",
+      reason: "permission denied for table contacts",
+    });
+    log.error("failed", { err });
+    expect(output()).toContain("select contacts 42501");
+    expect(output()).toContain("permission denied for table contacts");
+  });
+
+  it("keeps a driver code that is not a SQLSTATE", () => {
+    const err = new QueryError({
+      operation: "insert contacts",
+      code: "ECONNREFUSED",
+    });
+    log.error("failed", { err });
+    expect(output()).toContain('"error":"insert contacts ECONNREFUSED"');
   });
 
   it("reads the constraint of a real driver error", () => {
@@ -241,13 +279,6 @@ describe("what an operator still finds", () => {
     log.error("failed", { err });
     expect(output()).not.toContain(NAME);
     expect(output()).toContain("22007 invoices_date_chk");
-    const job = withoutQueryText(err) as Error;
-    expect(job.message).not.toContain(NAME);
-    expect(job.message).toContain("22007 invoices_date_chk");
-    expect(job).toMatchObject({
-      code: "22007",
-      constraint: "invoices_date_chk",
-    });
   });
 
   it("keeps the SQLSTATE of a wrapper around a database error", () => {
@@ -290,14 +321,6 @@ describe("what an operator still finds", () => {
     const error =
       "insert activities 23503 activities_org_id_organisation_id_fk";
     expect(redactRemote("failed", { error }).attributes.error).toBe(error);
-  });
-
-  it("keeps the frames of a path with parentheses", () => {
-    const err = new Error("Failed query: select 1");
-    err.stack = `${err.name}: ${err.message}\n    at f (C:/Program Files (x86)/app/(app)/a.ts:1:2)`;
-    expect((withoutQueryText(err) as Error).stack).toContain(
-      "app/(app)/a.ts:1:2",
-    );
   });
 
   it("throws an org sweep error without the query text", async () => {

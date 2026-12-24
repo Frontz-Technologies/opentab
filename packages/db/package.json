@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./query-error": "./src/query-error.ts",
     "./schema": "./src/schema/index.ts",
     "./test-utils": "./src/test-utils.ts"
   },

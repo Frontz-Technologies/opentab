@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { PgDialect } from "drizzle-orm/pg-core";
+import { QueryError } from "@opentab/db/query-error";
 
 const { statements, refuse } = vi.hoisted(() => ({
   statements: [] as unknown[],
@@ -16,11 +17,10 @@ vi.mock("@opentab/db", () => ({
             refuse.roleSwitch &&
             new PgDialect().sqlToQuery(query as never).sql.includes("role")
           ) {
-            // What drizzle throws: its own message, the server's in `cause`.
-            throw new Error('Failed query: set local role "opentab_backup"', {
-              cause: new Error(
-                'permission denied to set role "opentab_backup"',
-              ),
+            // What `createDb` throws: the server's text only in `reason`.
+            throw new QueryError({
+              code: "42501",
+              reason: 'permission denied to set role "opentab_backup"',
             });
           }
           return [{ snapshot: "00000003-1" }];
@@ -29,14 +29,12 @@ vi.mock("@opentab/db", () => ({
           from: () =>
             refuse.listing
               ? Promise.reject(
-                  new Error(
-                    'Failed query: select distinct "file_path" from ...',
-                    {
-                      cause: new Error(
-                        "query would be affected by row-level security policy",
-                      ),
-                    },
-                  ),
+                  new QueryError({
+                    operation: "select expense_attachments",
+                    code: "42501",
+                    reason:
+                      "query would be affected by row-level security policy",
+                  }),
                 )
               : Object.assign(Promise.resolve([]), { where: async () => [] }),
         }),
@@ -82,7 +80,7 @@ describe("the backup snapshot transaction", () => {
     }
   });
 
-  it("logs the cause of a refused read, which a bare Failed query hides", async () => {
+  it("logs the reason of a refused read, which the message leaves out", async () => {
     refuse.listing = true;
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     try {

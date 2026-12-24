@@ -5,6 +5,7 @@ const FAILED_QUERY = "Failed query:";
 // Five characters with a digit; `E...` names (EPERM, EBUSY) are system errors.
 const SQLSTATE = /^(?!E)(?=.*\d)[0-9A-Z]{5}$/;
 const DATABASE_ERROR_NAMES = new Set([
+  "QueryError",
   "DrizzleQueryError",
   "PostgresError",
   "DatabaseError",
@@ -56,23 +57,15 @@ function isDatabaseError(err: Error): boolean {
   );
 }
 
-/** "insert contacts": the verb and table of a failed query; it holds `$1`, never a value. */
+/** "insert contacts": the statement of a failed query, from the first error in the chain that has one. */
 function operationOf(err: Error): string | undefined {
-  const head = err.message.split(/\r?\nparams:/)[0];
-  if (!head.startsWith(FAILED_QUERY)) return undefined;
-  const sql = head.slice(FAILED_QUERY.length).trim();
-  const table = '(?:"?\\w+"?\\.)?"?(\\w+)"?';
-  const found =
-    sql.match(new RegExp(`^(insert)\\s+into\\s+${table}`, "i")) ??
-    sql.match(new RegExp(`^(update)\\s+${table}`, "i")) ??
-    sql.match(new RegExp(`^(delete)\\s+from\\s+${table}`, "i")) ??
-    sql.match(new RegExp(`^(select)\\b[\\s\\S]*?\\bfrom\\s+${table}`, "i"));
-  return found ? `${found[1].toLowerCase()} ${found[2]}` : undefined;
+  return firstString(chain(err), ["operation"]);
 }
 
 /** Operation, SQLSTATE (or the name) and constraint of a database error. */
 function describeDatabase(err: Error): string {
-  return [operationOf(err), sqlstate(err) ?? err.name, constraintOf(err)]
+  const code = sqlstate(err) ?? firstString(chain(err), ["code"]);
+  return [operationOf(err), code ?? err.name, constraintOf(err)]
     .filter(Boolean)
     .join(" ");
 }
@@ -97,7 +90,13 @@ function shortForm(err: Error): string {
 export function errorFields(err: unknown): Record<string, unknown> {
   if (!(err instanceof Error)) return { errorMessage: String(err) };
   if (err instanceof AggregateError || isDatabaseError(err)) {
-    return { errorName: err.name, error: shortForm(err) };
+    // The server's text, which `QueryError` keeps only where it names no value.
+    const reason = firstString(chain(err), ["reason"]);
+    return {
+      errorName: err.name,
+      error: shortForm(err),
+      ...(reason ? { reason } : {}),
+    };
   }
   const code = (err as { code?: unknown }).code;
   return {
@@ -118,47 +117,4 @@ export function errorSummary(err: unknown): string {
 /** Replaces a string that holds a query text by its short form. */
 export function cutFailedQuery(text: string): string {
   return text.includes(FAILED_QUERY) ? "Failed query" : text;
-}
-
-// One V8 frame: "    at fn (path:line:col)", "    at path:line:col", or a
-// native or anonymous one. A path may hold parentheses.
-const FRAME =
-  /^ {4}at (?:async )?(?:new )?(?:.+ \((?:.+:\d+:\d+|<anonymous>|native)\)|.+:\d+:\d+|<anonymous>|native)$/;
-
-/**
- * The frames of the stack, taken after the end of the message. The message may
- * hold lines that look like frames, so they are cut by position. A stack that
- * does not hold the message (it was changed after the error was made) gives none.
- */
-function framesAfterMessage(err: Error): string[] {
-  const stack = err.stack ?? "";
-  const at = err.message ? stack.indexOf(err.message) : -1;
-  if (at < 0) return [];
-  return stack
-    .slice(at + err.message.length)
-    .split("\n")
-    .filter((line) => FRAME.test(line));
-}
-
-/**
- * The error to throw out of a job, for a database error: its short form and
- * the frames of the stack. Name, SQLSTATE and constraint stay as properties.
- */
-export function withoutQueryText(err: unknown): unknown {
-  if (!(err instanceof Error)) return err;
-  if (
-    !isDatabaseError(err) &&
-    !err.message.includes(FAILED_QUERY) &&
-    !err.stack?.includes(FAILED_QUERY)
-  ) {
-    return err;
-  }
-  const safe = new Error(`Failed query (${shortForm(err)})`);
-  safe.name = err.name;
-  safe.stack = [
-    `${safe.name}: ${safe.message}`,
-    ...framesAfterMessage(err),
-  ].join("\n");
-  Object.assign(safe, { code: sqlstate(err), constraint: constraintOf(err) });
-  return safe;
 }
