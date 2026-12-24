@@ -1290,19 +1290,23 @@ export function ExpenseForm({
             </div>
             {supplierName.trim() &&
               supplierVat.trim() &&
-              vatMatchChecked ===
-                supplierVat.trim().replace(/\s/g, "").toUpperCase() && (
+              (vatMatchChecked ===
+              supplierVat.trim().replace(/\s/g, "").toUpperCase() ? (
                 <button
                   type="button"
                   onClick={() => setQuickCreateOpen(true)}
-                  className="group flex items-center gap-2 self-start rounded-md bg-primary/5 px-3 py-2 text-sm text-primary hover:bg-primary/10 transition-colors"
+                  className="group flex h-9 items-center gap-2 self-start rounded-md bg-primary/5 px-3 text-sm text-primary hover:bg-primary/10 transition-colors"
                 >
                   <Sparkles className="h-4 w-4 opacity-70 group-hover:opacity-100 transition-opacity" />
                   <span>
                     {t("addAsContact", { name: supplierName.trim() })}
                   </span>
                 </button>
-              )}
+              ) : (
+                // The button's height, kept while the check runs: its answer
+                // must not push down what is below, a Save under the pointer.
+                <div aria-hidden className="h-9" />
+              ))}
           </>
         )}
         {vatMatchToast && (
