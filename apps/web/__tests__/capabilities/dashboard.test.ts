@@ -1,6 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-const { failing } = vi.hoisted(() => ({ failing: { revenue: false } }));
+const { failing, fake } = vi.hoisted(() => ({
+  failing: { revenue: false },
+  fake: { card: null as null | object },
+}));
 
 vi.mock("@/lib/db", async () =>
   (await import("../helpers/shared-db-mock")).sharedDbModule(),
@@ -24,7 +27,18 @@ vi.mock("@/lib/reports/queries", async (original) => {
   };
 });
 
-import { execute } from "@/lib/capabilities";
+vi.mock("@/lib/reports", async (original) => {
+  const actual = await original<typeof import("@/lib/reports")>();
+  return {
+    ...actual,
+    generateInsights: (...args: Parameters<typeof actual.generateInsights>) =>
+      fake.card ? [fake.card as never] : actual.generateInsights(...args),
+  };
+});
+
+import { expectTypeOf } from "vitest";
+import { execute, type CapabilityOutput } from "@/lib/capabilities";
+import type { InsightCard } from "@/lib/reports/insights/types";
 import { setSharedDb } from "../helpers/shared-db-mock";
 import {
   addContact,
@@ -73,6 +87,58 @@ describe("dashboard capabilities", () => {
           "unavailable",
         );
       }
+    }
+  });
+
+  it("an insight card keeps every field the insight code gives it", async () => {
+    // Types: the output schema holds exactly the fields of an insight card.
+    expectTypeOf<
+      CapabilityOutput<"get_dashboard_data">["insights"][number]
+    >().toEqualTypeOf<InsightCard>();
+    const card: InsightCard = {
+      id: "x",
+      type: "risk",
+      icon: "Clock",
+      titleKey: "t",
+      descriptionKey: "d",
+      values: { count: 2, name: "n" },
+      money: { amount: { amount: 5, currency: "USD" } },
+      percent: { share: 12.5 },
+      action: { labelKey: "a", href: "/h" },
+    };
+    fake.card = card;
+    try {
+      const r = await execute(
+        "get_dashboard_data",
+        { period: "all" },
+        ctxFor(db, ORG_A),
+      );
+      expect(r.ok && r.data.insights).toEqual([card]);
+    } finally {
+      fake.card = null;
+    }
+  });
+
+  it("names the organisation's currency in the amounts of an insight", async () => {
+    await addInvoice(db, {
+      orgId: ORG_A,
+      contactId: await addContact(db, ORG_A, "Late"),
+      issueDate: "2026-05-01",
+      dueDate: "2026-06-01",
+      status: S.SENT,
+      total: "40.00",
+    });
+    const base = ctxFor(db, ORG_A);
+    const usd = { ...base, org: { ...base.org, baseCurrency: "USD" } };
+    for (const [ctx, currency] of [
+      [base, "EUR"],
+      [usd, "USD"],
+    ] as const) {
+      const r = await execute("get_dashboard_data", { period: "all" }, ctx);
+      const overdue = r.ok
+        ? r.data.insights.find((i) => i.id === "overdue-invoices")
+        : undefined;
+      expect(overdue?.money?.amount.currency).toBe(currency);
     }
   });
 
