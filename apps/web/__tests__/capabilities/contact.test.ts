@@ -513,7 +513,7 @@ describe("contact tax fields live in identifier rows", () => {
       ["vat", "123456789", "GR", "Athens A"],
     ]);
     expect(r.data).toMatchObject({
-      vatNumber: "EL123456789",
+      vatNumber: "123456789",
       taxOffice: "Athens A",
       arGemi: "000111",
     });
@@ -546,7 +546,7 @@ describe("contact tax fields live in identifier rows", () => {
       ctxFor(db),
     );
     expect(await taxOf(id)).toMatchObject({
-      vatNumber: "EL987654321",
+      vatNumber: "987654321",
       taxOffice: "Office B",
     });
     await execute("update_contact", { id, vatNumber: "" }, ctxFor(db));
@@ -571,7 +571,7 @@ describe("contact tax fields live in identifier rows", () => {
     );
     await execute("update_contact", { id, phone: "5" }, ctxFor(db));
     expect(await taxOf(id)).toEqual({
-      vatNumber: "EL111222333",
+      vatNumber: "111222333",
       taxOffice: "Office",
       arGemi: "777",
     });
@@ -631,7 +631,7 @@ describe("contact tax fields live in identifier rows", () => {
     );
     for (const [country, shown] of [
       ["CY", "CY123456789"],
-      ["GR", "EL123456789"],
+      ["GR", "123456789"],
     ] as const) {
       await execute("update_contact", { id, countryCode: country }, ctxFor(db));
       expect(await identifiers(id)).toMatchObject([
@@ -752,6 +752,30 @@ describe("a tax ID with the organisation's country", () => {
       .from(contactIdentifiers)
       .where(eq(contactIdentifiers.contactId, id));
     expect(vat).toMatchObject({ value: "123456789", countryCode: "GR" });
+  });
+
+  it("refuses a tax ID that, with its country prefix, passes 50 characters", async () => {
+    const r = await execute(
+      "create_contact",
+      fields({
+        company: "Long",
+        countryCode: "DE",
+        vatNumber: "1".repeat(50),
+      }),
+      ctxFor(db),
+    );
+    expect(r).toMatchObject({ ok: false, error: { code: "invalid_input" } });
+    expect(!r.ok && r.error.issues?.[0]?.path).toBe("vatNumber");
+    const fits = await execute(
+      "create_contact",
+      fields({
+        company: "Fits",
+        countryCode: "DE",
+        vatNumber: "1".repeat(48),
+      }),
+      ctxFor(db),
+    );
+    expect(fits.ok).toBe(true);
   });
 
   it("reads look-alike Greek capitals as the Latin letters", async () => {

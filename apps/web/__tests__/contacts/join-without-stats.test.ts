@@ -35,6 +35,7 @@ describe("contacts joined to their VAT row, before the first ANALYZE", () => {
     );
     expect(Date.now() - started).toBeLessThan(2000);
     expect(rows).toHaveLength(20000);
-    expect(rows.every((r) => r.vatNumber?.startsWith("EL"))).toBe(true);
+    // The organisation is Greek: its own country has no prefix.
+    expect(rows.every((r) => /^\d{9}$/.test(r.vatNumber ?? ""))).toBe(true);
   }, 60_000);
 });

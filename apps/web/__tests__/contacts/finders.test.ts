@@ -145,7 +145,7 @@ describe("finders read the identifier rows", () => {
     );
     expect(await findContactByVat(" el 123 456 789 ")).toMatchObject({
       id: c.id,
-      vatNumber: "EL123456789",
+      vatNumber: "123456789",
     });
   });
 
@@ -245,7 +245,7 @@ describe("finders read the identifier rows", () => {
       party("094014201", "GR"),
       "Someone",
     );
-    expect(found).toMatchObject({ id: c.id, vatNumber: "EL094014201" });
+    expect(found).toMatchObject({ id: c.id, vatNumber: "094014201" });
   });
 
   it("createSupplierContact stores the bare tax ID, its country and the office", async () => {
@@ -256,7 +256,7 @@ describe("finders read the identifier rows", () => {
     });
     expect(out).toMatchObject({
       success: true,
-      contact: { vatNumber: "EL987654321" },
+      contact: { vatNumber: "987654321" },
     });
     if (!out.success) return;
     const [id] = await db
@@ -276,7 +276,7 @@ describe("finders read the identifier rows", () => {
     const first = await clientContactFor(orgA, p, "Fresh client");
     const second = await clientContactFor(orgA, p, "Fresh client");
     expect(second.id).toBe(first.id);
-    expect(first.vatNumber).toBe("EL094014201");
+    expect(first.vatNumber).toBe("094014201");
     const ids = await db
       .select()
       .from(contactIdentifiers)

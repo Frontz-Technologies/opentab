@@ -4,6 +4,7 @@ import { contacts } from "@opentab/db/schema";
 import {
   addContactTaxFields,
   canonicalTaxId,
+  taxIdDisplay,
   contactTaxFieldsOf,
   saveTaxFields,
   type ContactTaxFields,
@@ -84,11 +85,29 @@ type ContactFields = z.output<typeof createContactSchema>;
 const TAX_ID_MESSAGE =
   "The tax ID has a character that is not part of a tax ID. Use digits and Latin letters.";
 
-/** A tax ID that cannot be read is refused, not shortened to what could be read. */
-function assertReadableTaxId(vatNumber: string | undefined) {
-  if (vatNumber && !canonicalTaxId(vatNumber, null, null)) {
-    throw new CapabilityError("invalid_input", TAX_ID_MESSAGE, {
-      issues: [{ path: "vatNumber", message: TAX_ID_MESSAGE }],
+const TAX_ID_TOO_LONG =
+  "The tax ID is too long: with its country prefix it must fit in 50 characters.";
+
+/**
+ * A tax ID that cannot be read is refused, not shortened to what could be
+ * read; so is one whose text, with the prefix of its country, passes 50
+ * characters, the room a document has for it.
+ */
+function assertReadableTaxId(
+  vatNumber: string | undefined,
+  country: string | null,
+  orgCountry: string | null,
+) {
+  if (!vatNumber) return;
+  const taxId = canonicalTaxId(vatNumber, country, orgCountry);
+  const message = !taxId
+    ? TAX_ID_MESSAGE
+    : taxIdDisplay(taxId.number, taxId.country).length > 50
+      ? TAX_ID_TOO_LONG
+      : null;
+  if (message) {
+    throw new CapabilityError("invalid_input", message, {
+      issues: [{ path: "vatNumber", message }],
     });
   }
 }
@@ -183,7 +202,11 @@ const createContact = defineCapability({
   surfaces: ["web", "agent", "mcp"],
   revalidate: () => ["/contacts"],
   handler: async (ctx, data) => {
-    assertReadableTaxId(data.vatNumber);
+    assertReadableTaxId(
+      data.vatNumber,
+      data.countryCode || null,
+      ctx.org.countryCode,
+    );
     const columns = columnsFor(data, ctx.org.countryCode);
     const [created] = await ctx.db
       .insert(contacts)
@@ -251,7 +274,13 @@ const updateContact = defineCapability({
       .where(where)
       .for("update");
     if (!current) throw new CapabilityError("not_found", "Contact not found");
-    assertReadableTaxId(data.vatNumber);
+    assertReadableTaxId(
+      data.vatNumber,
+      data.countryCode === undefined
+        ? current.countryCode
+        : data.countryCode || null,
+      ctx.org.countryCode,
+    );
     const merged = {
       company: data.company ?? current.company ?? "",
       firstName: data.firstName ?? current.firstName ?? "",

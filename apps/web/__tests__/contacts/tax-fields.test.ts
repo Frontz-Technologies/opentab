@@ -104,7 +104,8 @@ describe("contact tax fields", () => {
   });
 
   it.each([
-    ["GR", "123456789", "EL123456789"],
+    // The organisation is Greek: its own country has no prefix.
+    ["GR", "123456789", "123456789"],
     ["FR", "12345678901", "FR12345678901"],
     ["AT", "U12345678", "ATU12345678"],
     ["US", "123456789", "123456789"],
@@ -113,6 +114,25 @@ describe("contact tax fields", () => {
     const c = await contact(orgA, { countryCode: country });
     await identifier(orgA, c.id, { value, countryCode: country });
     expect((await read(orgA, c.id)).vatNumber).toBe(shown);
+  });
+
+  it("shows the prefix only for a country other than the organisation's", async () => {
+    const [orgDe] = await db
+      .insert(organisations)
+      .values({ name: "DE org", slug: "tax-fields-de", countryCode: "DE" })
+      .returning();
+    const greek = await contact(orgDe.id, { countryCode: "GR" });
+    await identifier(orgDe.id, greek.id, {
+      value: "123456789",
+      countryCode: "GR",
+    });
+    const german = await contact(orgDe.id, { countryCode: "DE" });
+    await identifier(orgDe.id, german.id, {
+      value: "811111111",
+      countryCode: "DE",
+    });
+    expect((await read(orgDe.id, greek.id)).vatNumber).toBe("EL123456789");
+    expect((await read(orgDe.id, german.id)).vatNumber).toBe("811111111");
   });
 
   it("shows the country of the contact when the identifier has none", async () => {

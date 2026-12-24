@@ -112,7 +112,7 @@ describe("commitImport: invoice currency and whole documents", () => {
     ]) {
       await ctx.db.execute(
         sql.raw(
-          `ALTER TABLE ${table} ADD CONSTRAINT t_refuse_${table} CHECK (${column} IS DISTINCT FROM '${table === "contact_identifier" ? "REFUSEME" : "REFUSE-ME"}')`,
+          `ALTER TABLE ${table} ADD CONSTRAINT t_refuse_${table} CHECK (${column} IS DISTINCT FROM '${table === "contact_identifier" ? "REFUSEME1" : "REFUSE-ME-1"}')`,
         ),
       );
     }
@@ -264,7 +264,7 @@ describe("commitImport: invoice currency and whole documents", () => {
 
   // A test-only CHECK makes the database refuse this VAT value; the preview
   // cannot know it, so the retry path is tested.
-  const longVat = "REFUSE-ME";
+  const longVat = "REFUSE-ME-1";
   it("a refused later row refuses the whole document: no header, no lines, row values kept", async () => {
     const result = await commit("invoices", [
       line({ invoiceNumber: "R-LATER", itemName: "A", contactVatNumber: "" }),

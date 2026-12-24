@@ -2,7 +2,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
 import { canonicalTaxId } from "@/lib/contacts";
-import { normalizeTaxId, taxIdSql } from "@/lib/documents";
+import { normalizeTaxId } from "@/lib/documents";
+import { taxIdSql } from "@/lib/documents/tax-id-sql";
 
 // Three readings of one text: canonicalTaxId decides what is readable; the
 // TypeScript and SQL normalisations used for matching must agree with it.

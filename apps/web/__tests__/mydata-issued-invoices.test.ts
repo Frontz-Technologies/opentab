@@ -401,7 +401,7 @@ describe("client contact", () => {
       id: mine.id,
       displayName: "Typed by me",
       email: "me@example.com",
-      vatNumber: "EL987654321",
+      vatNumber: "987654321",
     });
     const [inv] = await invoiceRows();
     expect(inv.contactId).toBe(mine.id);
@@ -415,10 +415,29 @@ describe("client contact", () => {
     expect(all[0]).toMatchObject({
       type: "client",
       displayName: "New Client SA",
-      vatNumber: "EL987654321",
+      vatNumber: "987654321",
       countryCode: "GR",
     });
     expect(new Set((await invoiceRows()).map((i) => i.contactId)).size).toBe(1);
+  });
+
+  it("the tax ID text on the invoice has the country's prefix abroad, none in Greece", async () => {
+    await ingest(
+      orgId,
+      issued(43, {
+        counterpartName: "Berlin GmbH",
+        counterpartVat: "811111111",
+        counterpartCountry: "DE",
+      }),
+    );
+    await ingest(orgId, issued(44, { counterpartName: "Athens SA" }));
+    const byNumber = Object.fromEntries(
+      (await invoiceRows()).map((i) => [i.contactName, i.contactVatNumber]),
+    );
+    expect(byNumber).toMatchObject({
+      "Berlin GmbH": "DE811111111",
+      "Athens SA": "987654321",
+    });
   });
 
   it("never uses a contact of another organisation", async () => {
