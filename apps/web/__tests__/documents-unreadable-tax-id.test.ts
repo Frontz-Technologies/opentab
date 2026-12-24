@@ -22,9 +22,9 @@ const idn = (taxText: string): DocumentIdentity => ({
 
 describe("saleAgrees with tax IDs that cannot be read", () => {
   it.each([
-    ["two different unreadable IDs", "ΕΛ123456789", "ΕΛ987654321", false],
+    ["two different unreadable IDs", "Δ123456789", "Δ987654321", false],
     ["the same unreadable text twice", "n/a", "n/a", false],
-    ["an unreadable ID against none", "ΕΛ123456789", "", false],
+    ["an unreadable ID against none", "Δ123456789", "", false],
     ["none against an unreadable ID", "", "---", false],
     ["an unreadable ID against a real one", "ΑΒΓ", "123456789", false],
     ["both blank (as today)", "", "   ", true],
@@ -44,11 +44,11 @@ describe("a stored document keeps the unreadable text", () => {
     const stored = storedIdentityOf(
       {
         direction: "purchase",
-        counterpartyTaxId: " ΕΛ123456789 ",
+        counterpartyTaxId: " Δ123456789 ",
       } as never,
       "GR",
     );
-    expect(stored.counterpartyTaxId).toBe("ΕΛ123456789");
+    expect(stored.counterpartyTaxId).toBe("Δ123456789");
     // read back as the identity key: still not a taxpayer
     expect(
       saleAgrees(
@@ -85,9 +85,9 @@ describe("a purchase whose tax ID cannot be read", () => {
 
   it("is never linked on tax ID alone: a person looks at it", () => {
     for (const [arriving, stored] of [
-      ["ΕΛ123456789", "ΕΛ987654321"],
+      ["Δ123456789", "Δ987654321"],
       ["n/a", "n/a"],
-      ["ΕΛ123456789", ""],
+      ["Δ123456789", ""],
     ]) {
       expect(decideOne(arriving, stored)).toMatchObject({ kind: "review" });
     }

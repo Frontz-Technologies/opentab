@@ -11,6 +11,8 @@ export {
   LOOK_ALIKE_GREEK,
   LOOK_ALIKE_LATIN,
   readableTaxText,
+  TAX_ID_GREEK_PREFIX,
+  TAX_ID_LABEL,
   TAX_ID_SEPARATORS,
   taxIdDisplay,
   taxIdText,

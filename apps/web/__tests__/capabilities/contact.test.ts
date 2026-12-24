@@ -485,7 +485,7 @@ describe("a tax ID with the organisation's country", () => {
     const before = await db.select().from(contacts);
     const r = await execute(
       "create_contact",
-      fields({ company: "Athens", vatNumber: "ΕΛ123456789" }),
+      fields({ company: "Athens", vatNumber: "Δ123456789" }),
       ctxFor(db),
     );
     expect(r).toMatchObject({ ok: false, error: { code: "invalid_input" } });

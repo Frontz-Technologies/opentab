@@ -161,6 +161,7 @@ export async function buildExternalInvoice(
           ? taxIdText(
               invoice.counterpart.vatNumber,
               invoice.counterpart.country,
+              "GR",
             ).slice(0, 50)
           : contact.vatNumber,
         contactAddress: addressOf(invoice.counterpart),

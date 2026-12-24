@@ -35,6 +35,16 @@ const VALUES = [
   "βε0123456789",
   "ιι12",
   "abc",
+  "ΑΦΜ: 123456789",
+  "AFM 123456789",
+  "αφμ 123456789",
+  "ΑΦΜ",
+  "ΕΛ 123 456 789",
+  "ελ123456789",
+  "ΕΛ",
+  "EL\u200b123456789",
+  "12\u2011345\u202f678\u20139",
+  "\u3000123456789\ufeff",
 ];
 
 let db: TestDatabase;
@@ -63,6 +73,22 @@ describe("the readings of a tax ID agree value by value", () => {
       }
     },
   );
+
+  it("the label and the Greek prefix are read, other letters are not", () => {
+    expect(canonicalTaxId("ΑΦΜ: 123456789", null, "GR")?.number).toBe(
+      "123456789",
+    );
+    expect(canonicalTaxId("AFM 123456789", "DE", "GR")).toEqual({
+      number: "123456789",
+      country: "DE",
+    });
+    expect(canonicalTaxId("ΕΛ 123 456 789", null, null)).toEqual({
+      number: "123456789",
+      country: "GR",
+    });
+    expect(canonicalTaxId("ΑΦΜ", null, "GR")).toBeNull();
+    expect(canonicalTaxId("ΑΦΜ Δ123", null, "GR")).toBeNull();
+  });
 
   it("two unreadable texts never match in SQL", async () => {
     const result = await db.execute(

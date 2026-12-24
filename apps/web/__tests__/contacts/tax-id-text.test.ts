@@ -15,10 +15,35 @@ describe("taxIdText", () => {
     ["123456", "GB", "GB123456"],
     ["", "DE", ""],
     // Text a document carries stays text when it cannot be read.
-    ["ΕΛ 123456789", "DE", "ΕΛ 123456789 (DE)"],
-    ["ΕΛ 123456789", null, "ΕΛ 123456789"],
+    ["Δ12 345", "DE", "Δ12 345 (DE)"],
+    ["Δ12 345", null, "Δ12 345"],
+    // The Greek prefix and the label people write in front are read.
+    ["ΕΛ 123456789", "DE", "EL123456789"],
+    ["ΑΦΜ: 123456789", "GR", "EL123456789"],
   ])("%s in %s reads %s", (raw, country, text) => {
     expect(taxIdText(raw, country)).toBe(text);
+  });
+});
+
+describe("taxIdText for an organisation's own country", () => {
+  it.each([
+    ["123456789", "GR", "GR", "123456789"],
+    ["EL123456789", "GR", "GR", "123456789"],
+    ["811111111", "DE", "GR", "DE811111111"],
+    ["123456789", "GR", "DE", "EL123456789"],
+  ])("%s of %s for an organisation in %s reads %s", (raw, c, org, text) => {
+    expect(taxIdText(raw, c, org)).toBe(text);
+  });
+
+  it("the issued-invoice import writes the bare number for a Greek client", () => {
+    const sent = toSourceRecord(
+      invoice("400000000000002", {
+        counterpartVat: "123456789",
+        counterpartCountry: "GR",
+      }),
+      "transmitted",
+    ).counterpartyTaxId;
+    expect(sent).toBe("123456789");
   });
 });
 

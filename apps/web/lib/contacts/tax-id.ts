@@ -24,8 +24,19 @@ function isoCountry(code: string | null | undefined): string | null {
 export const LOOK_ALIKE_GREEK = "ΑΒΕΖΗΙΚΜΝΟΡΤΥΧ";
 export const LOOK_ALIKE_LATIN = "ABEZHIKMNOPTYX";
 
-/** What may separate the groups of a tax ID: a regular expression character class. */
-export const TAX_ID_SEPARATORS = "[ \\t\\r\\n\\u00a0.,;:/_()-]";
+/**
+ * What may separate the groups of a tax ID, as a regular expression character
+ * class: every Unicode space, dash and zero-width character, and the usual
+ * punctuation. Written with escapes so JavaScript and PostgreSQL read it alike.
+ */
+export const TAX_ID_SEPARATORS =
+  "[ \\t\\r\\n\\u00a0\\u00ad\\u1680\\u180e\\u2000-\\u200f\\u2010-\\u2015\\u2028-\\u202f\\u205f-\\u2064\\u2212\\u3000\\ufeff.,;:/_()-]";
+
+/** The label some people write in front: ΑΦΜ (Greek or Latin letters) or AFM, either case. */
+export const TAX_ID_LABEL = "^[ΑAαa][ΦFφf][ΜMμm]";
+
+/** A leading Greek "ΕΛ" is the VAT prefix EL, whichever script each letter is in. */
+export const TAX_ID_GREEK_PREFIX = "^[ΕEεe][ΛLλl]";
 
 /** Prefixes outside the EU that name a country, VAT-style, and the country they name. */
 const OTHER_PREFIX_COUNTRY: Record<string, string> = { GB: "GB", XI: "XI" };
@@ -42,8 +53,10 @@ const PREFIXED = new Set([...EU_COUNTRY_CODES, "GB", "XI"]);
  */
 export function readableTaxText(raw: string): string | null {
   const folded = raw
-    .toUpperCase()
     .replace(new RegExp(TAX_ID_SEPARATORS, "g"), "")
+    .replace(new RegExp(TAX_ID_LABEL), "")
+    .replace(new RegExp(TAX_ID_GREEK_PREFIX), "EL")
+    .toUpperCase()
     .replace(/[Α-Ω]/g, (c) => {
       const i = LOOK_ALIKE_GREEK.indexOf(c);
       return i < 0 ? c : LOOK_ALIKE_LATIN[i];
@@ -83,28 +96,35 @@ export function canonicalTaxId(
   return { number: cleaned, country: result };
 }
 
-/** The number as people write it: the EU prefix of its country (EL for GR) in front. */
+/**
+ * The number as people write it: the prefix of its country (EL for GR) in
+ * front, only when that country is not the organisation's own. A Greek
+ * organisation's Greek client shows the bare number; a German one shows DE.
+ */
 export function taxIdDisplay(
   number: string,
   country: string | null | undefined,
+  orgCountry?: string | null,
 ): string {
   const c = isoCountry(country);
-  if (!c || !PREFIXED.has(c)) return number;
+  if (!c || !PREFIXED.has(c) || c === isoCountry(orgCountry)) return number;
   return (c === "GR" ? "EL" : c) + number;
 }
 
 /**
  * A tax ID with its country as the text snapshots on documents keep: the
- * number with its EU prefix. "811111111" of a German party and "DE811111111"
- * give the same text, so they are the same party. Text that cannot be read
+ * number with its country's prefix, unless that is the organisation's own
+ * country. "811111111" of a German party and "DE811111111" give the same
+ * text, so they are the same party. Text that cannot be read
  * stays as it is written.
  */
 export function taxIdText(
   raw: string,
   country: string | null | undefined,
+  orgCountry?: string | null,
 ): string {
-  const id = canonicalTaxId(raw, country, null);
-  if (id) return taxIdDisplay(id.number, id.country);
+  const id = canonicalTaxId(raw, country, orgCountry);
+  if (id) return taxIdDisplay(id.number, id.country, orgCountry);
   // Text that cannot be read stays as the document has it, the country beside it.
   const text = raw.trim();
   const c = isoCountry(country);
