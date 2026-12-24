@@ -5,14 +5,18 @@
 //
 // opentab_app: what the web app and the worker run as. Row-level security applies.
 // opentab_system: cross-org sweeps only, with the narrow grants listed below.
+// opentab_backup: reads every table and sequence for pg_dump, writes nothing. Nobody logs in as it
+// by default; opentab_system reaches it with SET ROLE only (it does not inherit its rights).
 //
 // Scope: our two schemas (public and drizzle) and the database itself, and the drift or mistakes
 // that can happen there. Another application's schema, an extension's schema or objects, and a
-// superuser who hands out rights on purpose are not looked at, changed or warned about.
+// superuser who hands out rights on purpose are not looked at, changed or warned about; only
+// opentab_backup is also given read rights there, so that a dump covers them.
 // Needs PostgreSQL 16 (pg_auth_members.inherit_option and set_option).
 const ROLES = {
   opentab_app: { bypassrls: false },
   opentab_system: { bypassrls: true },
+  opentab_backup: { bypassrls: true },
 };
 const NAMES = Object.keys(ROLES);
 const SCHEMAS = ["public", "drizzle"];
@@ -145,13 +149,36 @@ const ACL_QUERY = `
   LEFT JOIN pg_roles ge ON ge.oid = a.grantee
   LEFT JOIN pg_roles gr ON gr.oid = a.grantor`;
 
+// What a dump reads: every relation outside the system schemas, except extension members whose
+// data is not dumped (pg_dump does read an extension's configuration tables).
+const BACKUP_RELATIONS = `FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+  WHERE c.relkind IN ('r', 'p', 'v', 'm', 'S') AND n.nspname NOT LIKE 'pg\\_%' AND n.nspname <> 'information_schema'
+  AND (${notExtension("pg_class", "c")} OR c.oid IN (SELECT unnest(extconfig) FROM pg_extension WHERE extconfig IS NOT NULL))`;
+
+/**
+ * The relations opentab_backup cannot read (no SELECT, or no USAGE on their schema), in any
+ * schema, with the owners who can fix it. Empty when the role does not exist.
+ */
+export async function unreadableRelations(run) {
+  return run(`
+    SELECT format('%I.%I', n.nspname, c.relname) AS name, quote_ident(n.nspname) AS schema,
+           o.rolname AS owner, so.rolname AS schema_owner,
+           has_schema_privilege('opentab_backup', n.oid, 'USAGE') AS usage
+    ${BACKUP_RELATIONS.replace("WHERE", "JOIN pg_roles o ON o.oid = c.relowner JOIN pg_roles so ON so.oid = n.nspowner WHERE")}
+    AND EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'opentab_backup')
+    AND NOT (has_schema_privilege('opentab_backup', n.oid, 'USAGE') AND has_table_privilege('opentab_backup', c.oid, 'SELECT'))
+    ORDER BY 1`);
+}
+
 /**
  * Brings the roles, memberships and rights to the target above. `run(sql)` runs one
  * statement in the caller's transaction and resolves to its rows. Repairs what this user may
  * repair, warns about a role it may not create, and throws, with the SQL that fixes it and the
  * user who runs it, when something wrong or missing is left.
+ * `backupLogin` is the login backups switch roles from: undefined for this user, a name for the
+ * user of SYSTEM_DATABASE_URL, null when BACKUP_DATABASE_URL is set (nothing to switch).
  */
-export async function applyAccess(run, { warn }) {
+export async function applyAccess(run, { warn, backupLogin }) {
   const [{ v, n }] = await run(
     "SELECT current_setting('server_version') AS v, current_setting('server_version_num')::int AS n",
   );
@@ -197,13 +224,15 @@ export async function applyAccess(run, { warn }) {
     Object.keys(FLAGS)
       .filter((c) => r[c] !== wants(r.rolname, c))
       .map((c) => (wants(r.rolname, c) ? "" : "NO") + FLAGS[c]);
+  const createRole = (name) =>
+    `CREATE ROLE ${q(name)} NOLOGIN NOSUPERUSER NOCREATEROLE NOCREATEDB NOREPLICATION ${ROLES[name].bypassrls ? "" : "NO"}BYPASSRLS`;
   // Created here, but the caller rolls everything back when we stop, so the printed SQL starts with them.
   const created = [];
   let present = await readRoles();
   for (const name of NAMES.filter(
     (n) => !present.some((r) => r.rolname === n),
   )) {
-    const stmt = `CREATE ROLE ${q(name)} NOLOGIN NOSUPERUSER NOCREATEROLE NOCREATEDB NOREPLICATION ${ROLES[name].bypassrls ? "" : "NO"}BYPASSRLS`;
+    const stmt = createRole(name);
     // Losing the race to another database of this cluster (42710, or 23505 on the name index) is fine.
     const err = await attempt(stmt, ["42710", "23505"]);
     if (!err) created.push(stmt);
@@ -219,9 +248,9 @@ export async function applyAccess(run, { warn }) {
   }
   present = await readRoles();
   for (const r of present.filter((x) => wrong(x).length > 0)) {
-    // Only an opentab_system without BYPASSRLS is safe to run on: its sweeps see nothing.
-    const safe =
-      r.rolname === "opentab_system" && wrong(r).join() === "BYPASSRLS";
+    // Only a role without BYPASSRLS that needs it is safe to run on: sweeps see nothing, and a
+    // dump stops with an error instead of writing a file.
+    const safe = ROLES[r.rolname].bypassrls && wrong(r).join() === "BYPASSRLS";
     if (safe) {
       warn(
         `${r.rolname} has wrong flags.\n${steps([["a superuser", [alter(r)]]])}`,
@@ -232,12 +261,17 @@ export async function applyAccess(run, { warn }) {
   }
   const roles = present.map((r) => r.rolname);
 
-  // 2. Memberships. Our roles are members of nothing and nobody gets rights through
-  // them except operator logins, which are left alone (docs/self-hosting.md).
+  // 2. Memberships. Our roles are members of nothing, except opentab_system in opentab_backup
+  // (SET only). Nobody gets rights through them except operator logins, which are left alone
+  // (docs/self-hosting.md), and nobody but opentab_system may switch to opentab_backup.
+  const isBackupSet = (m) =>
+    m.role === "opentab_backup" && m.member === "opentab_system";
+  const wanted = (m) => isBackupSet(m) && m.set && !m.inherit && !m.admin;
   const memberships = () =>
     run(`
       SELECT r.rolname AS role, mem.rolname AS member, g.rolname AS grantor,
-             m.member = m.grantor AND (m.inherit_option OR m.set_option) AS self_grant
+             m.member = m.grantor AND (m.inherit_option OR m.set_option) AS self_grant,
+             m.admin_option AS admin, m.inherit_option AS inherit, m.set_option AS set
       FROM pg_auth_members m
       JOIN pg_roles r ON r.oid = m.roleid
       JOIN pg_roles mem ON mem.oid = m.member
@@ -245,7 +279,11 @@ export async function applyAccess(run, { warn }) {
       WHERE r.rolname IN (${list(NAMES)}) OR mem.rolname IN (${list(NAMES)})`);
   const wrongMember = async () =>
     (await memberships()).filter(
-      (m) => NAMES.includes(m.member) || m.self_grant,
+      (m) =>
+        !wanted(m) &&
+        (NAMES.includes(m.member) ||
+          m.self_grant ||
+          (m.role === "opentab_backup" && (m.inherit || m.set))),
     );
   const revokeMember = (m) =>
     `REVOKE ${q(m.role)} FROM ${q(m.member)} GRANTED BY ${q(m.grantor)} CASCADE`;
@@ -256,6 +294,62 @@ export async function applyAccess(run, { warn }) {
       "a superuser",
       revokeMember(m),
     );
+  }
+  if (
+    roles.includes("opentab_backup") &&
+    roles.includes("opentab_system") &&
+    !(await memberships()).some(wanted)
+  ) {
+    const stmt =
+      'GRANT "opentab_backup" TO "opentab_system" WITH INHERIT FALSE, SET TRUE';
+    if (await attempt(stmt)) {
+      warn(
+        `opentab_system may not switch to opentab_backup, so backups made as it fail.\n${steps([["a superuser", [stmt]]])}`,
+      );
+    }
+  }
+
+  // Backups switch to opentab_backup from one login: BACKUP_DATABASE_URL needs no switch,
+  // otherwise SYSTEM_DATABASE_URL, otherwise this user. A login that may not switch gets a
+  // success here and a failed backup later, so say it now, with every statement that is needed.
+  if (backupLogin !== null) {
+    const [{ me }] = await run("SELECT current_user AS me");
+    const login = backupLogin ?? me;
+    const lit = (name) => `'${name.replaceAll("'", "''")}'`;
+    const [{ exists, can, inSystem }] = await run(`
+      SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = ${lit(login)}) AS exists,
+             CASE WHEN EXISTS (SELECT 1 FROM pg_roles WHERE rolname = ${lit(login)}) AND EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'opentab_backup')
+               THEN pg_has_role(${lit(login)}, 'opentab_backup', 'SET') ELSE false END AS can,
+             CASE WHEN EXISTS (SELECT 1 FROM pg_roles WHERE rolname = ${lit(login)}) AND EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'opentab_system')
+               THEN pg_has_role(${lit(login)}, 'opentab_system', 'MEMBER') ELSE false END AS "inSystem"`);
+    if (!can) {
+      // In the order that works: the roles, the membership, then the login.
+      const todo = ["opentab_system", "opentab_backup"]
+        .filter((name) => !roles.includes(name))
+        .map(createRole);
+      if (!(
+        roles.includes("opentab_backup") &&
+        roles.includes("opentab_system") &&
+        (await memberships()).some(wanted)
+      )) {
+        todo.push(
+          'GRANT "opentab_backup" TO "opentab_system" WITH INHERIT FALSE, SET TRUE',
+        );
+      }
+      const own = backupLogin === undefined;
+      const create = `CREATE ROLE ${own ? "opentab_worker" : q(login)} LOGIN PASSWORD '<password>' NOSUPERUSER BYPASSRLS IN ROLE opentab_system`;
+      if (own || !exists) todo.push(create);
+      else if (!inSystem) todo.push(`GRANT "opentab_system" TO ${q(login)}`);
+      const why = roles.includes("opentab_backup")
+        ? `${login} may not switch to opentab_backup`
+        : "opentab_backup does not exist";
+      const then = own
+        ? "Then run db-sync again, and set SYSTEM_DATABASE_URL to postgres://opentab_worker:<password>@<host>:5432/<database>, or set BACKUP_DATABASE_URL to a login that can read every table."
+        : "Then run db-sync again, or set BACKUP_DATABASE_URL to a login that can read every table.";
+      warn(
+        `backups will fail with "permission denied to set role": ${why}.\n${steps([["a superuser", todo]]).replace(/\nSee /, `\n${then}\nSee `)}`,
+      );
+    }
   }
 
   // 3. Default privileges: new tables get their rights from step 4, not from the owner's defaults.
@@ -352,6 +446,12 @@ export async function applyAccess(run, { warn }) {
     );
   }
   for (const role of NAMES) want("SCHEMA", ["public"], role, "USAGE");
+  // opentab_backup: read everything in both schemas (pg_dump also reads sequences).
+  want("SCHEMA", ["drizzle"], "opentab_backup", "USAGE");
+  for (const kind of ["TABLE", "SEQUENCE"]) {
+    const found = objects.filter((o) => o.kind === kind).map((o) => o.obj);
+    want(kind, found, "opentab_backup", "SELECT");
+  }
 
   const key = (r) => `${r.kind}|${r.obj}|${r.col}|${r.grantee}|${r.priv}`;
   // Allowed, not required: PostgreSQL gives PUBLIC the right to connect and to use schema public.
@@ -404,6 +504,27 @@ export async function applyAccess(run, { warn }) {
     }
   }
 
+  // 5b. opentab_backup reads the schemas this script does not manage too, where this user may grant.
+  if (roles.includes("opentab_backup")) {
+    const other = await run(`
+      SELECT format('%I.%I', n.nspname, c.relname) AS obj, quote_ident(n.nspname) AS schema,
+             pg_has_role(current_user, c.relowner, 'USAGE') AS can_rel,
+             pg_has_role(current_user, n.nspowner, 'USAGE') AS can_schema,
+             has_schema_privilege('opentab_backup', n.oid, 'USAGE') AS usage,
+             has_table_privilege('opentab_backup', c.oid, 'SELECT') AS read
+      ${BACKUP_RELATIONS} AND n.nspname NOT IN (${list(SCHEMAS)})`);
+    const schemas = other.filter((r) => !r.usage && r.can_schema);
+    for (const sch of new Set(schemas.map((r) => r.schema))) {
+      await attempt(`GRANT USAGE ON SCHEMA ${sch} TO "opentab_backup"`);
+    }
+    const unread = other.filter((r) => !r.read && r.can_rel).map((r) => r.obj);
+    const readSql = (objs) =>
+      `GRANT SELECT ON TABLE ${objs.join(", ")} TO "opentab_backup"`;
+    if (unread.length && (await attempt(readSql(unread)))) {
+      for (const obj of unread) await attempt(readSql([obj]));
+    }
+  }
+
   // 6. Ask again and compare both ways with the wanted list; what is left is an error.
   rows = await run(ACL_QUERY);
   for (const r of rows.filter(
@@ -450,10 +571,31 @@ export async function applyAccess(run, { warn }) {
     const fact = `${e.grantee} lacks ${e.priv} on ${on}`;
     // An object of a role this user cannot act for is another tool's: the owner decides.
     if (o.can) problem(fact, who(o.owner), grantSql(e, [e.obj]));
-    else
+    else if (e.grantee !== "opentab_backup")
       warn(
         `${fact}; it belongs to ${o.owner}.\n${steps([[o.owner, [grantSql(e, [e.obj])]]])}`,
       );
+  }
+  // What no repair above could reach: the backup would stop with a permission error.
+  const lost = roles.includes("opentab_backup")
+    ? await unreadableRelations(run)
+    : [];
+  if (lost.length > 0) {
+    const fixes = new Map();
+    const add = (who, text) =>
+      fixes.set(who, new Set([...(fixes.get(who) ?? []), text]));
+    for (const r of lost) {
+      if (!r.usage) {
+        add(
+          r.schema_owner,
+          `GRANT USAGE ON SCHEMA ${r.schema} TO "opentab_backup"`,
+        );
+      }
+      add(r.owner, `GRANT SELECT ON TABLE ${r.name} TO "opentab_backup"`);
+    }
+    warn(
+      `opentab_backup cannot read ${lost.map((r) => r.name).join(", ")}, so a backup fails until it can.\n${steps(fixes)}`,
+    );
   }
   if (facts.size > 0) {
     const all = new Map([["a user with CREATEROLE", created], ...todo]);

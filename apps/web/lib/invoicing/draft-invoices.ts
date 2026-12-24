@@ -11,7 +11,7 @@ import {
   isSupportedCurrency,
   type SupportedCurrencyCode,
 } from "@/lib/currency";
-import { assertProductsInOrg } from "@/lib/security";
+import { assertProductsInOrg, CROSS_ORG_ACCESS_ERROR } from "@/lib/security";
 import {
   moneyString,
   quantityString,
@@ -73,33 +73,33 @@ export function parseDraftInvoice(input: unknown): CreateDraftInvoiceInput {
 /**
  * Snapshots the FX rate at save time so historical reports stay stable if ECB
  * revises a published rate. Returns `unsupportedRate` for a currency without
- * a provider rate. Calls out to the rate provider: never inside a
- * tenant scope.
+ * a provider rate, and null when the provider has no rate. Calls out to
+ * the rate provider: never inside a tenant scope.
  */
 export async function draftExchangeRate(
   currencyCode: string,
   orgDefaultCurrency: string,
   issueDate: string,
   unsupportedRate = "1.000000",
-): Promise<string> {
+): Promise<string | null> {
   if (
     !isSupportedCurrency(currencyCode) ||
     !isSupportedCurrency(orgDefaultCurrency)
   ) {
     return unsupportedRate;
   }
-  const fx = await getFxRateWithFallback(
-    new Date(`${issueDate}T00:00:00Z`),
-    currencyCode as SupportedCurrencyCode,
-    orgDefaultCurrency as SupportedCurrencyCode,
-  );
-  return fx.rate.toFixed(6);
+  try {
+    const fx = await getFxRateWithFallback(
+      new Date(`${issueDate}T00:00:00Z`),
+      currencyCode as SupportedCurrencyCode,
+      orgDefaultCurrency as SupportedCurrencyCode,
+    );
+    return fx.rate.toFixed(6);
+  } catch {
+    return null;
+  }
 }
 
-/**
- * Assistant entry point: looks up the rate first, then saves the invoice and
- * its lines in one scope.
- */
 export async function createDraftInvoice(
   orgId: string,
   input: CreateDraftInvoiceInput,
@@ -120,16 +120,13 @@ export async function createDraftInvoice(
     org?.defaultCurrency ?? "EUR",
     data.issueDate,
   );
+  if (exchangeRate === null) throw new Error("No exchange rate available");
   return inOrg({ orgId }, (db) =>
     saveDraftInvoice(db, orgId, data, exchangeRate),
   );
 }
 
-/**
- * Writes the draft invoice and its lines on the caller's transaction; a failure
- * leaves neither. Drafts do not reserve an invoice number: it is assigned on
- * the first publish or send.
- */
+/** Writes the draft and its lines on the caller's transaction. No number yet. */
 export async function saveDraftInvoice(
   db: Db,
   orgId: string,
@@ -143,7 +140,7 @@ export async function saveDraftInvoice(
     .limit(1);
 
   if (!contact) {
-    throw new Error("Contact not found");
+    throw new Error(CROSS_ORG_ACCESS_ERROR);
   }
 
   // Zod accepts any UUID for productId; this batch check stops a cross-org id

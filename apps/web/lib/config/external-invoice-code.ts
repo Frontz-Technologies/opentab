@@ -10,3 +10,5 @@ export const EXTERNAL_CREDIT_NOTE_CODE = "external_credit_note";
 
 /** Returned when saving an invoice failed and nothing was written. */
 export const INVOICE_SAVE_FAILED_CODE = "invoice_save_failed";
+/** Returned when the currency has no exchange rate. */
+export const RATE_UNAVAILABLE_CODE = "rate_unavailable";

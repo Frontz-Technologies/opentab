@@ -19,9 +19,11 @@ import {
 import {
   DIRECT_SUBMISSION_DISABLED_CODE,
   INVOICE_SAVE_FAILED_CODE,
+  RATE_UNAVAILABLE_CODE,
 } from "@/lib/config";
 import { eq, and } from "drizzle-orm";
 import { db } from "@/lib/db";
+import type { Db } from "@opentab/db";
 import { calculateInvoiceTotals } from "@/lib/invoicing/calculations";
 import {
   draftExchangeRate,
@@ -52,6 +54,30 @@ import {
 } from "@/lib/security";
 
 const log = createLogger("invoices");
+
+const RATE_FAILED = {
+  success: false as const,
+  error: { _: [RATE_UNAVAILABLE_CODE] },
+};
+const NOT_FOUND_MESSAGE = "Referenced contact or product not found";
+
+/** Zod accepts any UUID: check the contact and products against orgId. */
+async function referencesInOrg(
+  tx: Db,
+  data: { contactId: string; items: { productId?: string }[] },
+  orgId: string,
+) {
+  try {
+    await assertContactInOrg(tx, data.contactId, orgId);
+    const productIds = data.items.flatMap((i) => i.productId || []);
+    await assertProductsInOrg(tx, productIds, orgId);
+    return true;
+  } catch (err) {
+    if (err instanceof Error && err.message === CROSS_ORG_ACCESS_ERROR)
+      return false;
+    throw err;
+  }
+}
 
 /** Logs the failed save and returns the code the UI shows as a message. */
 function saveFailed(err: unknown, ids: { orgId: string; invoiceId?: string }) {
@@ -98,8 +124,6 @@ export async function createInvoice(formData: FormData) {
     return { success: false, error: parsed.error.flatten().fieldErrors };
   }
 
-  // The invoice, its lines, the number and the activity entries are one
-  // transaction: a failure keeps none of them, and the number stays free.
   const publish = formData.get("publish") === "true";
   const draft = parseDraftInvoice(parsed.data);
   const exchangeRate = await draftExchangeRate(
@@ -107,6 +131,7 @@ export async function createInvoice(formData: FormData) {
     session.org.defaultCurrency,
     draft.issueDate,
   );
+  if (exchangeRate === null) return RATE_FAILED;
   let result;
   try {
     result = await inOrg({ orgId, userId: session.user.id }, async (tx) => {
@@ -150,6 +175,8 @@ export async function createInvoice(formData: FormData) {
       return { invoice, assignedNumber: number };
     });
   } catch (err) {
+    if (err instanceof Error && err.message === CROSS_ORG_ACCESS_ERROR)
+      return { success: false, error: { _: [NOT_FOUND_MESSAGE] } };
     return {
       success: false,
       error: { _: [saveFailed(err, { orgId })] },
@@ -257,11 +284,10 @@ export async function updateInvoice(id: string, formData: FormData) {
         data.issueDate,
         existing.exchangeRate,
       )
-    : null;
+    : undefined;
+  if (nextExchangeRate === null) return RATE_FAILED;
 
-  // One transaction: the header, the lines and the activity entry are kept
-  // together or not at all. The row lock also makes two edits at the same
-  // moment run one after the other, so the result is never a mix of both.
+  // One transaction; the row lock runs two edits at once one after the other.
   let outcome;
   try {
     outcome = await inOrg({ orgId, userId: session.user.id }, async (tx) => {
@@ -270,32 +296,19 @@ export async function updateInvoice(id: string, formData: FormData) {
         .from(invoices)
         .where(and(eq(invoices.id, id), eq(invoices.orgId, orgId)))
         .for("update");
-      if (locked?.status !== INVOICE_STATUS.DRAFT) return "not_draft" as const;
+      if (locked?.status !== INVOICE_STATUS.DRAFT)
+        return { error: "Only draft invoices can be edited" };
 
-      // Zod accepts any UUID; verify contactId and productIds against orgId
-      // first, or a cross-org productId silently links to another org's
-      // product.
-      try {
-        await assertContactInOrg(tx, data.contactId, orgId);
-        const productIds = data.items
-          .map((i) => i.productId)
-          .filter((id): id is string => !!id);
-        await assertProductsInOrg(tx, productIds, orgId);
-      } catch (err) {
-        if (err instanceof Error && err.message === CROSS_ORG_ACCESS_ERROR) {
-          return "cross_org" as const;
-        }
-        throw err;
-      }
+      if (!(await referencesInOrg(tx, data, orgId)))
+        return { error: NOT_FOUND_MESSAGE };
 
-      // Another edit changed the currency or date since the rate was looked
-      // up: save nothing, the user retries on the new state.
       const exchangeRate = changedFrom(locked)
         ? nextExchangeRate
         : locked.exchangeRate;
-      if (exchangeRate === null) {
-        throw new Error("invoice changed during the edit");
-      }
+      if (exchangeRate === undefined)
+        return {
+          error: "The invoice changed during the edit. Try again.",
+        };
 
       await tx
         .update(invoices)
@@ -321,8 +334,7 @@ export async function updateInvoice(id: string, formData: FormData) {
         })
         .where(and(eq(invoices.id, id), eq(invoices.orgId, orgId)));
 
-      // invoice_item has no orgId column; scope flows through the parent,
-      // locked and verified above.
+      // invoice_item has no orgId column; the locked parent scopes it.
       await tx.delete(invoiceItems).where(eq(invoiceItems.invoiceId, id));
       await insertInvoiceLines(tx, id, data.items, usesInclusiveTax);
 
@@ -343,17 +355,8 @@ export async function updateInvoice(id: string, formData: FormData) {
     };
   }
 
-  if (outcome === "not_draft") {
-    return {
-      success: false,
-      error: { _: ["Only draft invoices can be edited"] },
-    };
-  }
-  if (outcome === "cross_org") {
-    return {
-      success: false,
-      error: { _: ["Referenced contact or product not found"] },
-    };
+  if (outcome !== "saved") {
+    return { success: false, error: { _: [outcome.error] } };
   }
 
   log.info("invoice updated", {
@@ -470,8 +473,6 @@ export async function publishInvoice(id: string) {
 
   const orgId = principal.orgId;
 
-  // One transaction keeps the status flip, the number and the activity entry
-  // together: a failure leaves the draft as it was and the number free.
   let outcome;
   try {
     outcome = await inOrg({ orgId, userId: principal.userId }, async (tx) => {

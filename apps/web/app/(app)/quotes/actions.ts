@@ -397,9 +397,7 @@ export async function convertToInvoice(id: string) {
   const orgId = session.org.id;
   const issueDate = todayFor(await contextForWeb());
 
-  // One transaction: the invoice, its lines and the quote's new status are
-  // kept together or not at all. The quote row is locked, so two conversions
-  // of the same quote cannot both pass the status check.
+  // One transaction; the quote row lock stops two conversions of one quote.
   let outcome;
   try {
     outcome = await inOrg({ orgId, userId: session.user.id }, async (tx) => {

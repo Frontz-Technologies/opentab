@@ -405,17 +405,10 @@ export const ACTIONS: Record<string, ActionEntry> = {
   "lib/actions/ai-settings.ts#checkModelCapabilities": {
     capability: "check_model_capabilities",
   },
-  "lib/actions/ai-threads.ts#listAiThreads": {
-    permission: "self.manage",
-    kind: "read",
-  },
-  "lib/actions/ai-threads.ts#loadAiThread": {
-    permission: "self.manage",
-    kind: "read",
-  },
+  "lib/actions/ai-threads.ts#listAiThreads": { capability: "list_ai_threads" },
+  "lib/actions/ai-threads.ts#loadAiThread": { capability: "get_ai_thread" },
   "lib/actions/ai-threads.ts#deleteAiThread": {
-    permission: "self.manage",
-    kind: "write",
+    capability: "delete_ai_thread",
   },
   "lib/actions/user-preferences.ts#getUserPreferences": {
     capability: "get_user_preferences",
