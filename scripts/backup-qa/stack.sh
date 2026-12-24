@@ -145,6 +145,12 @@ dc stka up -d --wait
 mkbuckets() { for b in uploads backups; do dc "$1" exec -T worker curl -fsS -X PUT "http://objects:5000/$b" >/dev/null; done; }
 mkbuckets stka
 
+# A browser upload of 10 MiB: the image must run with the settings of next.config.ts.
+if [ -n "${UPLOAD_CHECK:-}" ]; then
+  say "upload a receipt of 10 MiB in a browser"
+  node "$root/scripts/stack-qa/upload-check.mjs" http://127.0.0.1:3000
+fi
+
 say "seed two organisations"
 sqlin stka <<'SQL'
 insert into organisation (name, slug) values ('Org One', 'stack-one'), ('Org Two', 'stack-two');
