@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const insightCardSchema = z.object({
+const insightCardSchema = z.object({
   id: z.string(),
   type: z.enum(["info", "risk", "success"]),
   icon: z.string(),
