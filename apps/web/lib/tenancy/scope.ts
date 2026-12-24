@@ -30,7 +30,7 @@ function warnOnce(probe: RoleProbe): void {
         ? grant
         : probe.canCreate
           ? "Run db-sync (pnpm db:migrate): it creates the role opentab_app and lets this login switch to it."
-          : `A superuser runs: ${create} ${grant}`,
+          : `In this order: a superuser runs: ${create} Then run db-sync (pnpm db:migrate): it gives the role its table rights. Then a superuser runs: ${grant}`,
     },
   );
 }

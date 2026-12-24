@@ -10,6 +10,7 @@ import {
 import { sql } from "drizzle-orm";
 import {
   createTestDb,
+  grantAccess,
   resetRole,
   type TestDatabase,
 } from "@opentab/db/test-utils";
@@ -172,11 +173,97 @@ describe("the role of a tenant scope when opentab_app does not exist", () => {
     const text = await warned("scope_plain");
     expect(text).toContain("CREATE ROLE opentab_app NOLOGIN");
     expect(text).toContain('GRANT opentab_app TO \\"scope_plain\\"');
-    expect(text).not.toContain("Run db-sync");
+    // The role gets its table rights from db-sync: the switch comes after it.
+    const create = text.indexOf("CREATE ROLE opentab_app");
+    const sync = text.indexOf("db-sync");
+    const grant = text.indexOf("GRANT opentab_app");
+    expect(create, "CREATE ROLE is printed").toBeGreaterThanOrEqual(0);
+    expect(sync, "db-sync is printed after CREATE ROLE").toBeGreaterThan(
+      create,
+    );
+    expect(grant, "GRANT is printed after db-sync").toBeGreaterThan(sync);
   });
 
   it("tells a login that may create it to run db-sync", async () => {
     const text = await warned("scope_creator");
     expect(text).toContain("Run db-sync");
+  });
+
+  it("works at every step of the printed order: CREATE ROLE, db-sync, GRANT", async () => {
+    const text = await warned("scope_plain");
+    const steps = [
+      { name: "create", at: text.indexOf("CREATE ROLE opentab_app") },
+      { name: "sync", at: text.indexOf("db-sync") },
+      { name: "grant", at: text.indexOf("GRANT opentab_app") },
+    ].sort((a, b) => a.at - b.at);
+    const run = async (name: string) => {
+      await own.db.execute(sql`set session authorization postgres`);
+      if (name === "create")
+        await own.db.execute(
+          sql`create role opentab_app nologin nosuperuser nocreaterole nocreatedb noreplication nobypassrls`,
+        );
+      // db-sync, run here as the superuser: it gives the role its table rights.
+      if (name === "sync") await grantAccess(own.db);
+      if (name === "grant")
+        await own.db.execute(
+          sql`grant opentab_app to scope_plain with inherit false, set true`,
+        );
+    };
+    // The login scope_plain: which role a scope runs as, and whether a table query in it works.
+    const scope = async () => {
+      await own.db.execute(sql`set session authorization scope_plain`);
+      const base = own.db as unknown as Db;
+      const user = await inOrg({ orgId: ORG }, (tx) => who(tx as never), {
+        base,
+      });
+      const failure = await inOrg(
+        { orgId: ORG },
+        (tx) => (tx as never as Db).execute(sql`select count(*) from contact`),
+        { base },
+      ).then(
+        () => null,
+        (e: { cause?: { code?: string }; code?: string }) =>
+          e.cause?.code ?? e.code ?? "error",
+      );
+      return { user, failure };
+    };
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      expect(steps.map((x) => x.name)).toEqual(["create", "sync", "grant"]);
+      await run("create");
+      expect(await scope(), "after CREATE ROLE only").toMatchObject({
+        user: "scope_plain",
+      });
+      await run("sync");
+      expect(await scope(), "after db-sync").toMatchObject({
+        user: "scope_plain",
+      });
+      await run("grant");
+      expect(await scope(), "after GRANT").toEqual({
+        user: "opentab_app",
+        failure: null,
+      });
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
+  it("raises 42501 when the switch comes before db-sync (why the order matters)", async () => {
+    await own.db.execute(sql`set session authorization postgres`);
+    await own.db.execute(sql`drop owned by opentab_app`);
+    await own.db.execute(sql`revoke opentab_app from scope_plain`);
+    await own.db.execute(sql`drop role opentab_app`);
+    await own.db.execute(sql`create role opentab_app nologin`);
+    await own.db.execute(
+      sql`grant opentab_app to scope_plain with inherit false, set true`,
+    );
+    await own.db.execute(sql`set session authorization scope_plain`);
+    await expect(
+      inOrg(
+        { orgId: ORG },
+        (tx) => (tx as never as Db).execute(sql`select count(*) from contact`),
+        { base: own.db as unknown as Db },
+      ),
+    ).rejects.toMatchObject({ cause: { code: "42501" } });
   });
 });
