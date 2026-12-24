@@ -918,7 +918,10 @@
     "since": "{host} - conectada el {date}",
     "disconnect": "Desconectar",
     "disconnecting": "Desconectando...",
-    "error": "No se pudo desconectar. Inténtalo de nuevo."
+    "error": "No se pudo desconectar. Inténtalo de nuevo.",
+    "readOnly": "Solo lectura",
+    "maySuggest": "Puede sugerir cambios",
+    "changeHint": "Para cambiarlo, desconecta la aplicación y vuelve a conectarla."
   },
   "notFound": {
     "title": "Parece que te has perdido…",
@@ -2129,7 +2132,7 @@
     "appLabel": "Aplicación",
     "hostLabel": "Obtenida de",
     "redirectLabel": "Te devuelve a",
-    "permission": "Acceso de solo lectura a los libros de tu organización: facturas, contactos, gastos, IVA, estimación de impuestos, estado de sincronización y documentos. La aplicación no puede crear, cambiar ni borrar nada.",
+    "permission": "Acceso de solo lectura a los libros de tu organización: facturas, contactos, productos y precios, gastos y categorías de gastos, IVA, estimación de impuestos, estado de sincronización y documentos. La aplicación no puede crear, cambiar ni borrar nada.",
     "disconnectHint": "Puedes desconectarla en cualquier momento en Ajustes > Integraciones > Aplicaciones conectadas.",
     "caution": "Cualquiera puede publicar una aplicación con cualquier nombre. Continúa solo si iniciaste esta conexión y reconoces la dirección de arriba.",
     "allow": "Permitir acceso de solo lectura",
@@ -2139,7 +2142,10 @@
     "invalidTitle": "Esta solicitud de conexión no es válida",
     "invalidBody": "Vuelve a la aplicación e inicia la conexión de nuevo.",
     "forbiddenTitle": "Tu rol no permite conectar aplicaciones",
-    "forbiddenBody": "Solo los propietarios, administradores y contables pueden conectar una aplicación. Pídeselo a un propietario de tu organización."
+    "forbiddenBody": "Solo los propietarios, administradores y contables pueden conectar una aplicación. Pídeselo a un propietario de tu organización.",
+    "suggestLabel": "Puede sugerir cambios. Cada uno espera tu aprobación en OpenTab.",
+    "allowSuggest": "Permitir el acceso con sugerencias",
+    "permissionSuggest": "Acceso a los libros de tu organización: facturas, clientes, productos y precios, gastos y categorías de gastos, IVA, estimación de impuestos, estado de sincronización y documentos. La aplicación puede leerlos y sugerir cambios. Cada sugerencia espera tu aprobación en OpenTab; la aplicación no puede crear, cambiar ni borrar nada por sí sola."
   },
   "accountantShare": {
     "email": {

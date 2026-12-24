@@ -7,6 +7,7 @@
  */
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { randomUUID } from "crypto";
+import { inspect } from "node:util";
 import { and, eq, inArray } from "drizzle-orm";
 import {
   contacts,
@@ -111,6 +112,14 @@ const record = (overrides: Record<string, unknown> = {}) => {
 
 const expensesOf = (orgId: string) =>
   db.select().from(expenses).where(eq(expenses.orgId, orgId));
+
+/** A failure prints each rejection in full: the error, its cause and SQLSTATE. */
+function expectAllFulfilled(settled: PromiseSettledResult<unknown>[]) {
+  const rejections = settled.flatMap((s, call) =>
+    s.status === "rejected" ? [`call ${call}: ${inspect(s.reason)}`] : [],
+  );
+  expect(rejections).toEqual([]);
+}
 
 describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
   afterAll(async () => {
@@ -630,7 +639,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
         deleteCreditNoteRow(orgId, typed.id),
       ]);
       expect(Date.now() - t0).toBeLessThan(10_000);
-      expect(settled.map((s) => s.status)).toEqual(["fulfilled", "fulfilled"]);
+      expectAllFulfilled(settled);
       const left = await creditsOf(orgId);
       if (!left.some((c) => c.id === typed.id)) deletedRounds += 1;
       for (const row of await rowsOf(orgId)) {
@@ -681,10 +690,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
           ingestSourceRecord(orgId, record({ sourceUid })),
         ]);
 
-        expect(settled.map((s) => s.status)).toEqual([
-          "fulfilled",
-          "fulfilled",
-        ]);
+        expectAllFulfilled(settled);
         // A row that lost a waiting record to the other is settled by the next repair.
         for (const row of await rowsOf(orgId)) {
           if (row.status === INBOUND_DOCUMENT_STATUS.UNMATCHED) {
@@ -706,10 +712,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
           ingestSourceRecord(orgId, record({ sourceUid, amount: "124.00" })),
           ingestSourceRecord(orgId, record({ sourceUid, amount: "200.00" })),
         ]);
-        expect(settled.map((s) => s.status)).toEqual([
-          "fulfilled",
-          "fulfilled",
-        ]);
+        expectAllFulfilled(settled);
 
         for (const row of await rowsOf(orgId)) {
           if (row.status === INBOUND_DOCUMENT_STATUS.UNMATCHED) {
@@ -748,10 +751,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
           ids.map((id) => resumeSourceRecord(orgId, id)),
         );
         expect(Date.now() - t0).toBeLessThan(10_000);
-        expect(settled.map((s) => s.status)).toEqual([
-          "fulfilled",
-          "fulfilled",
-        ]);
+        expectAllFulfilled(settled);
         const made = await expensesOf(orgId);
         expect(made).toHaveLength(1);
         expect(
@@ -1125,8 +1125,11 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
         if (row.matchedExpenseId) expect(ids).toContain(row.matchedExpenseId);
       }
     };
-    /** "Use myDATA values" as the dialog sends it, for the amounts the expense has now. */
-    async function overwriteFromSource(
+    /**
+     * "Use myDATA values" as the dialog sends it, for the amounts the expense
+     * has now. Await this before the race: the other call may delete the expense.
+     */
+    async function prepareOverwrite(
       orgId: string,
       flagId: string,
       expenseId: string,
@@ -1139,12 +1142,8 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
         .select()
         .from(expenses)
         .where(eq(expenses.id, expenseId));
-      return resolveFlag(
-        orgId,
-        flagId,
-        "use_source",
-        fillOf(e.total, e.taxAmount),
-        {
+      return () =>
+        resolveFlag(orgId, flagId, "use_source", fillOf(e.total, e.taxAmount), {
           userId,
           expected: {
             expenseTotal: e.total,
@@ -1152,8 +1151,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
             recordTotal: e.total,
             recordVat: e.taxAmount,
           },
-        },
-      );
+        });
     }
     /** A suggestion card, and an open amount_mismatch card on the same draft and record. */
     async function mismatchOnDraft(orgId: string, over = {}) {
@@ -1175,17 +1173,37 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
       for (let i = 0; i < 20; i += 1) {
         const orgId = await newOrg();
         const { suggested, card } = await mismatchOnDraft(orgId);
+        const overwrite = await prepareOverwrite(
+          orgId,
+          card.id,
+          suggested.expenseId!,
+        );
         const settled = await Promise.allSettled([
-          overwriteFromSource(orgId, card.id, suggested.expenseId!),
+          overwrite(),
           resolveFlag(orgId, suggested.id, "same_document"),
         ]);
-        expect(settled.map((s) => s.status)).toEqual([
-          "fulfilled",
-          "fulfilled",
-        ]);
+        expectAllFulfilled(settled);
         await existingTargets(orgId);
       }
     }, 120_000);
+
+    it("RACE-26 (in turn): Use myDATA values after Same document removed the draft: it settles on the expense that stays", async () => {
+      const orgId = await newOrg();
+      const { suggested, card } = await mismatchOnDraft(orgId);
+      const overwrite = await prepareOverwrite(
+        orgId,
+        card.id,
+        suggested.expenseId!,
+      );
+
+      const merged = await resolveFlag(orgId, suggested.id, "same_document");
+
+      expect(merged.kind).toBe("resolved");
+      // The open card moved to the older expense with the record.
+      expect(await overwrite()).toEqual({ kind: "resolved" });
+      const left = await expensesOf(orgId);
+      expect(left.map((e) => e.id)).toEqual([suggested.relatedExpenseId]);
+    }, 30_000);
 
     it("RACE-27: a file attached next to Same document: no deadlock, the file ends on one expense (20 rounds)", async () => {
       for (let i = 0; i < 20; i += 1) {
@@ -1195,10 +1213,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
           attach(orgId, suggested.inboundDocumentId!),
           resolveFlag(orgId, suggested.id, "same_document"),
         ]);
-        expect(settled.map((s) => s.status)).toEqual([
-          "fulfilled",
-          "fulfilled",
-        ]);
+        expectAllFulfilled(settled);
         const files = await db
           .select()
           .from(expenseAttachments)
@@ -1223,10 +1238,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
           attach(orgId, booked.inboundDocumentId),
           deleteExpense(booked.expenseId),
         ]);
-        expect(settled.map((s) => s.status)).toEqual([
-          "fulfilled",
-          "fulfilled",
-        ]);
+        expectAllFulfilled(settled);
         await existingTargets(orgId);
       }
     }, 120_000);
@@ -1248,10 +1260,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
             }),
           ),
         ]);
-        expect(settled.map((s) => s.status)).toEqual([
-          "fulfilled",
-          "fulfilled",
-        ]);
+        expectAllFulfilled(settled);
         await existingTargets(orgId);
       }
     }, 120_000);
@@ -1261,14 +1270,16 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
         const orgId = await newOrg();
         asUser(orgId);
         const { card } = await mismatchOnDraft(orgId);
+        const overwrite = await prepareOverwrite(
+          orgId,
+          card.id,
+          card.expenseId!,
+        );
         const settled = await Promise.allSettled([
-          overwriteFromSource(orgId, card.id, card.expenseId!),
+          overwrite(),
           deleteExpense(card.expenseId!),
         ]);
-        expect(settled.map((s) => s.status)).toEqual([
-          "fulfilled",
-          "fulfilled",
-        ]);
+        expectAllFulfilled(settled);
         await existingTargets(orgId);
       }
     }, 120_000);
@@ -1305,10 +1316,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
           resolveFlag(orgId, keep.id, "keep"),
           resolveFlag(orgId, suggested.id, "same_document"),
         ]);
-        expect(settled.map((s) => s.status)).toEqual([
-          "fulfilled",
-          "fulfilled",
-        ]);
+        expectAllFulfilled(settled);
         await existingTargets(orgId);
       }
     }, 120_000);
@@ -1338,10 +1346,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
           attach(orgId, row.id),
           deleteInvoice(typed.id),
         ]);
-        expect(settled.map((s) => s.status)).toEqual([
-          "fulfilled",
-          "fulfilled",
-        ]);
+        expectAllFulfilled(settled);
         const left = await invoicesOf(orgId);
         for (const r of await rowsOf(orgId)) {
           if (r.matchedInvoiceId) {
@@ -1360,10 +1365,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
           resolveFlag(orgId, flagId, "not_duplicate"),
           resolveFlag(orgId, flagId, "duplicate", fillOf("124.00", "24.00")),
         ]);
-        expect(settled.map((s) => s.status)).toEqual([
-          "fulfilled",
-          "fulfilled",
-        ]);
+        expectAllFulfilled(settled);
         expect([1, 2]).toContain((await expensesOf(orgId)).length);
         await existingTargets(orgId);
       }
@@ -1376,14 +1378,16 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
           .select()
           .from(documentFlags)
           .where(eq(documentFlags.id, flagId));
+        const overwrite = await prepareOverwrite(
+          orgId,
+          flagId,
+          flag.expenseId!,
+        );
         const settled = await Promise.allSettled([
-          overwriteFromSource(orgId, flagId, flag.expenseId!),
+          overwrite(),
           resolveFlag(orgId, flagId, "keep"),
         ]);
-        expect(settled.map((s) => s.status)).toEqual([
-          "fulfilled",
-          "fulfilled",
-        ]);
+        expectAllFulfilled(settled);
         await existingTargets(orgId);
       }
     }, 120_000);
