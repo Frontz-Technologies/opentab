@@ -171,6 +171,33 @@ describe("the proposal is claimed in the command's transaction", () => {
     expect(claimed).toEqual({ diff: { name: [null, "A"] } });
   });
 
+  it("a stored diff that differs from the approved one: conflict, nothing written", async () => {
+    const ctx = await approved(db, "create_contact", agent(), input, {
+      diff: { name: { before: null, after: "A" } },
+    });
+    const r = await executorFor(createContactDef())(
+      "create_contact",
+      input,
+      ctx,
+    );
+    expect(codeOf(r as never)).toBe("conflict");
+    expect(await contactCount(db)).toBe(0);
+    expect((await stateOf(ctx.approvalId!)).status).toBe("pending");
+  });
+
+  it("a claim clears the error of an earlier failed try", async () => {
+    const ctx = await approved(db, "create_contact", agent(), input, {
+      error: "The earlier try failed.",
+    });
+    const r = await executorFor(createContactDef())(
+      "create_contact",
+      input,
+      ctx,
+    );
+    expect(r.ok).toBe(true);
+    expect((await stateOf(ctx.approvalId!)).error).toBeNull();
+  });
+
   it("runs once: the same proposal with a new key is a conflict", async () => {
     const execute = executorFor(createContactDef());
     const ctx = await approved(db, "create_contact", agent("k1"), input);
