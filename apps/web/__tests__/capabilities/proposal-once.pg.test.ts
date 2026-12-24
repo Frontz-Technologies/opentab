@@ -175,13 +175,14 @@ describe.skipIf(!enabled)("one proposal on real connections", () => {
       const ctx = await newProposal();
       const approving = run(ctx, `vs-${status}`);
       await vi.waitFor(() => expect(probe.runs).toBe(1));
-      const deciding = owner
-        .update(proposals)
-        .set({ status, decidedAt: sql`now()` })
-        .where(
-          sql`${proposals.id} = ${ctx.approvalId} and ${proposals.status} = 'pending'`,
-        )
-        .returning({ id: proposals.id });
+      const deciding = (async () =>
+        owner
+          .update(proposals)
+          .set({ status, decidedAt: sql`now()` })
+          .where(
+            sql`${proposals.id} = ${ctx.approvalId} and ${proposals.status} = 'pending'`,
+          )
+          .returning({ id: proposals.id }))();
       await waitingOnTheProposal();
       probe.release();
       const [result, decided] = await Promise.all([approving, deciding]);
