@@ -131,40 +131,20 @@ const OPEN = openBalanceSql("d");
 const owed = (orgId: string): SQL =>
   sql`${docScope("sale", orgId, null, null, OWED_KINDS)} AND d.status = 'issued' AND ${OPEN} > 0`;
 
-export async function docOutstanding(
+export async function docOutstandingAgeing(
   orgId: string,
   today: string | undefined,
   db: DbInstance,
-) {
-  const t = today ? sql`${today}::date` : sql`CURRENT_DATE`;
-  const r = rowsOf(
-    await db.execute(sql`
-      SELECT COALESCE(SUM(${OPEN} * d.exchange_rate), 0) AS total, COUNT(*)::int AS count,
-        COALESCE(SUM(CASE WHEN d.due_date < ${t} THEN ${OPEN} * d.exchange_rate ELSE 0 END), 0) AS overdue_total,
-        COALESCE(SUM(CASE WHEN d.due_date < ${t} THEN 1 ELSE 0 END), 0)::int AS overdue_count
-      FROM document d WHERE ${owed(orgId)}`),
-  )[0];
-  return {
-    total: Number(r?.total ?? 0),
-    count: Number(r?.count ?? 0),
-    overdueTotal: Number(r?.overdue_total ?? 0),
-    overdueCount: Number(r?.overdue_count ?? 0),
-  };
-}
-
-export async function docOutstandingAgeing(
-  orgId: string,
-  today: string,
-  db: DbInstance,
 ): Promise<AgeingBucketRow[]> {
+  const t = today ? sql`${t}` : sql`CURRENT_DATE`;
   const rows = rowsOf(
     await db.execute(sql`
       SELECT CASE
           WHEN d.due_date IS NULL THEN 'no_due_date'
-          WHEN d.due_date >= ${today}::date THEN 'not_due'
-          WHEN (${today}::date - d.due_date) <= 30 THEN 'overdue_1_30'
-          WHEN (${today}::date - d.due_date) <= 60 THEN 'overdue_31_60'
-          WHEN (${today}::date - d.due_date) <= 90 THEN 'overdue_61_90'
+          WHEN d.due_date >= ${t} THEN 'not_due'
+          WHEN (${t} - d.due_date) <= 30 THEN 'overdue_1_30'
+          WHEN (${t} - d.due_date) <= 60 THEN 'overdue_31_60'
+          WHEN (${t} - d.due_date) <= 90 THEN 'overdue_61_90'
           ELSE 'overdue_over_90' END AS bucket,
         COALESCE(SUM(${OPEN} * d.exchange_rate), 0) AS total, COUNT(*)::int AS count
       FROM document d WHERE ${owed(orgId)} GROUP BY 1`),
@@ -174,6 +154,19 @@ export async function docOutstandingAgeing(
     total: Number(r.total),
     count: Number(r.count),
   }));
+}
+
+/** Owed total and count, and the part past its due date, from the ageing buckets. */
+export function owedTotals(buckets: AgeingBucketRow[]) {
+  const late = buckets.filter((b) => b.bucket.startsWith("overdue"));
+  const sum = (rows: AgeingBucketRow[], k: "total" | "count") =>
+    rows.reduce((n, r) => n + r[k], 0);
+  return {
+    total: sum(buckets, "total"),
+    count: sum(buckets, "count"),
+    overdueTotal: sum(late, "total"),
+    overdueCount: sum(late, "count"),
+  };
 }
 
 /** The oldest-due owed documents first; `total` is the count before limit and offset. */

@@ -290,7 +290,9 @@ export async function getOutstanding(
   overdueCount: number;
 }> {
   const todaySql = today ? sql`${today}::date` : sql`CURRENT_DATE`;
-  const docs = await doc.docOutstanding(orgId, today, dbInstance);
+  const docs = doc.owedTotals(
+    await doc.docOutstandingAgeing(orgId, today, dbInstance),
+  );
   const result = await dbInstance.execute(sql`
     SELECT
       COALESCE(SUM(${OPEN_BALANCE} * exchange_rate::numeric), 0) AS total,
