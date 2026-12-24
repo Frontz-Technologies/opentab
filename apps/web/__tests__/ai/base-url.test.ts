@@ -155,6 +155,31 @@ describe("validateAiBaseUrl", () => {
   });
 });
 
+describe("validateAiBaseUrl native hosts", () => {
+  beforeEach(() => assertPublicAddress.mockResolvedValue(undefined));
+
+  it.each([
+    "https://api.anthropic.com",
+    "https://api.openai.com/v2",
+    "https://generativelanguage.googleapis.com/v1",
+  ])("refuses %s: a maker's host with the wrong path", async (url) => {
+    await expect(
+      validateAiBaseUrl(url, { allowPrivate: false, orgId: "o" }),
+    ).resolves.toEqual({ ok: false, reason: "native_path" });
+    expect(assertPublicAddress).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    "https://api.anthropic.com/v1",
+    "https://generativelanguage.googleapis.com/v1beta/openai",
+    "https://api.mistral.ai/v1",
+  ])("accepts %s", async (url) => {
+    await expect(
+      validateAiBaseUrl(url, { allowPrivate: false, orgId: "o" }),
+    ).resolves.toMatchObject({ ok: true });
+  });
+});
+
 describe("isPrivateBaseUrlAllowed", () => {
   it.each([
     ["true", true],

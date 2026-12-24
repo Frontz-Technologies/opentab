@@ -82,6 +82,14 @@
     "configError": "La IA no está configurada para el modelo que eligió su organización. Pida a su administrador que revise la configuración de IA.",
     "requestFailed": "El asistente no está disponible en este momento. Inténtelo más tarde.",
     "rateLimited": "Demasiadas solicitudes. Espere un momento e inténtelo de nuevo.",
+    "setup": {
+      "title": "Configurar el asistente de IA",
+      "bodyNoKey": "Añada una clave de API de un proveedor de IA en la configuración para utilizar el asistente.",
+      "bodyNoModel": "Seleccione un modelo de chat en la configuración para utilizar el asistente.",
+      "bodyOff": "El asistente está desactivado para su organización.",
+      "openSettings": "Abrir la configuración de IA",
+      "askOwner": "El asistente aún no está configurado. Pida a un propietario o administrador de su organización que lo configure."
+    },
     "threads": {
       "history": "Historial de chats",
       "newChat": "Nuevo chat",
@@ -729,6 +737,10 @@
     "presetLabel": "Proveedor",
     "presetOpenrouter": "OpenRouter (predeterminado)",
     "presetMistral": "Mistral",
+    "presetAnthropic": "Anthropic",
+    "presetOpenai": "OpenAI",
+    "presetOpenaiEu": "OpenAI EU",
+    "presetGoogle": "Google Gemini",
     "presetRequestyEu": "Requesty EU",
     "presetCustom": "Personalizado (compatible con OpenAI)",
     "baseUrlLabel": "URL base",
@@ -740,10 +752,14 @@
     "baseUrlErrorCredentials": "La URL no debe contener nombre de usuario ni contraseña.",
     "baseUrlErrorPrivate": "La URL apunta a una dirección privada o interna, lo cual no está permitido.",
     "baseUrlErrorTimeout": "No se pudo buscar el nombre del servidor a tiempo. Vuelva a intentarlo en un minuto.",
+    "baseUrlErrorNativePath": "Es el servidor propio del proveedor, pero la ruta no es correcta. Use {address}.",
     "baseUrlRejectedNotice": "La dirección guardada del endpoint ya no está permitida en este servidor. Introduce una nueva dirección y guarda.",
     "keyClearedNotice": "Ajustes guardados. El punto de acceso cambió, por lo que se eliminó la clave API almacenada. Introduzca una clave para el nuevo punto de acceso.",
     "modelHintOpenrouter": "Use identificadores de modelo de OpenRouter, por ejemplo openai/gpt-4o-mini.",
     "modelHintMistral": "Use identificadores de modelo de Mistral, por ejemplo mistral-small-latest.",
+    "modelHintAnthropic": "Use identificadores de modelo de Anthropic, por ejemplo claude-haiku-5-5.",
+    "modelHintOpenai": "Use identificadores de modelo de OpenAI, por ejemplo gpt-5-mini.",
+    "modelHintGoogle": "Use identificadores de modelo de Google, por ejemplo gemini-2.5-flash.",
     "modelHintRequestyEu": "Use identificadores de modelo que terminen en @eu para mantener el procesamiento en la UE.",
     "modelHintCustom": "Use el identificador de modelo que espera su punto de acceso.",
     "privacy": {
@@ -1653,6 +1669,7 @@
       "tooMany": "Un gasto puede tener hasta 10 archivos.",
       "alreadyAttached": "Este archivo ya está adjunto a este gasto.",
       "usedElsewhere": "Este archivo ya está adjunto a otro gasto o documento.",
+      "demoStorage": "La versión de demostración no tiene espacio para más archivos.",
       "failed": "No se pudo cambiar el archivo. Inténtelo de nuevo."
     }
   },

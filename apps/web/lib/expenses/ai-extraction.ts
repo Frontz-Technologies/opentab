@@ -305,6 +305,12 @@ const DEFAULT_EXTRACTION_TIMEOUT_MS = 45_000;
 /** One SDK retry (429, 5xx); the default 2 would stack on a refusing provider. */
 const EXTRACTION_MAX_RETRIES = 1;
 
+// The limit also counts a reasoning model's thinking (OpenAI's `max_output_tokens`
+// and Gemini's `maxOutputTokens` both include it). The receipt JSON is a few
+// hundred tokens, but at 2,000 a model that reasons first could stop before
+// writing any of it. Only the tokens used are billed.
+const EXTRACTION_MAX_OUTPUT_TOKENS = 8000;
+
 /** Parses a model's text answer; throws when it is not the expected shape. */
 function parseTextAnswer(
   text: string,
@@ -416,7 +422,7 @@ export async function extractReceiptData(
         model: provider,
         schema: extractionSchema,
         messages,
-        maxOutputTokens: 2000,
+        maxOutputTokens: EXTRACTION_MAX_OUTPUT_TOKENS,
         abortSignal,
         maxRetries: EXTRACTION_MAX_RETRIES,
       });
@@ -451,7 +457,7 @@ export async function extractReceiptData(
     const { text } = await generateText({
       model: provider,
       messages,
-      maxOutputTokens: 2000,
+      maxOutputTokens: EXTRACTION_MAX_OUTPUT_TOKENS,
       abortSignal,
       maxRetries: EXTRACTION_MAX_RETRIES,
     });

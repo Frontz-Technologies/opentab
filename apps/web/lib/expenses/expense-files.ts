@@ -10,7 +10,7 @@ import {
 import type { Db } from "@opentab/db";
 import { db } from "@/lib/db";
 import { createLogger } from "@/lib/logging";
-import { isOrgStorageKey } from "@/lib/storage";
+import { isOrgStorageKey, StorageLimitError } from "@/lib/storage";
 import { checkReceiptFile } from "./file-checks";
 import { deleteStoredFile, storeExpenseFile } from "./file-storage";
 import { lockExpense } from "./lock-expense";
@@ -32,6 +32,7 @@ export type AddFileResult =
         | "tooMany"
         | "alreadyAttached"
         | "usedElsewhere"
+        | "demoStorage"
         | "failed";
       /** With `usedElsewhere`: the other expense that holds the file. */
       expenseId?: string;
@@ -137,6 +138,7 @@ export async function addFileToExpense(
       check.ext,
     );
   } catch (err) {
+    if (err instanceof StorageLimitError) return refused("demoStorage");
     log.error("expense file store failed", {
       orgId,
       expenseId,
