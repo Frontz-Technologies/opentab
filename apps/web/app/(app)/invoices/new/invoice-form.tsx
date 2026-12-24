@@ -8,6 +8,7 @@ import { useTranslations } from "next-intl";
 import { Plus } from "lucide-react";
 import type { Contact, Product } from "@opentab/db/schema";
 import { Button } from "@/components/ui/button";
+import { callAction } from "@/components/forms/call-action";
 import { isForbidden } from "@/components/forms/is-forbidden";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -37,6 +38,7 @@ import { DateField } from "@/components/forms/date-field";
 import { RequiredFieldsHint } from "@/components/forms/required-fields-hint";
 import { contactSnapshot } from "./contact-snapshot";
 import { addDaysIso } from "@/lib/iso-date";
+import { INVOICE_SAVE_FAILED_CODE, RATE_UNAVAILABLE_CODE } from "@/lib/config";
 import { lineFormErrors } from "@/lib/entities/document-amounts";
 import { createInvoice } from "../actions";
 import { createContact } from "../../contacts/actions";
@@ -185,20 +187,17 @@ export function InvoiceForm({
     if (publish) formData.set("publish", "true");
 
     startTransition(async () => {
-      try {
-        const result = await createInvoice(formData);
-        if (result.success) {
-          router.push("/invoices");
-        } else {
-          if (isForbidden(result)) toast.error(tCommon("noPermission"));
-          else setError(JSON.stringify(result.error));
-        }
-      } catch (err) {
-        if (err instanceof Error && /no rate available/i.test(err.message)) {
+      const result = await callAction(() => createInvoice(formData));
+      if (!result) setError(tCommon("invoiceSaveFailed"));
+      else if (result.success) router.push("/invoices");
+      else {
+        const codes = (result.error as { _?: string[] })._ ?? [];
+        if (isForbidden(result)) toast.error(tCommon("noPermission"));
+        else if (codes.includes(RATE_UNAVAILABLE_CODE)) {
           toast.error(tCommon("rateUnavailable", { currency: currencyCode }));
-          return;
-        }
-        throw err;
+        } else if (codes.includes(INVOICE_SAVE_FAILED_CODE)) {
+          setError(tCommon("invoiceSaveFailed"));
+        } else setError(JSON.stringify(result.error));
       }
     });
   }

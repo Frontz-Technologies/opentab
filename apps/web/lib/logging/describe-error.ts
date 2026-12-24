@@ -8,7 +8,15 @@ export function describeError(error: unknown): string {
     const code =
       (error as { code?: unknown }).code ??
       (error.cause as { code?: unknown } | undefined)?.code;
-    return typeof code === "string" ? code : error.name;
+    const label = typeof code === "string" ? code : error.name;
+    const constraint = constraintOf(error) ?? constraintOf(error.cause);
+    return constraint ? `${label} ${constraint}` : label;
   }
   return "unknown";
+}
+
+/** postgres.js calls it `constraint_name`, other drivers `constraint`. */
+function constraintOf(e: unknown) {
+  const { constraint_name, constraint } = (e ?? {}) as Record<string, unknown>;
+  return [constraint_name, constraint].find((c) => typeof c === "string");
 }

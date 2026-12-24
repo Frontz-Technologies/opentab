@@ -2,7 +2,7 @@
 import type { UIMessage } from "ai";
 import { createLogger } from "@/lib/logging";
 import { AI_THREAD_LIMITS } from "./limits";
-import { describeError } from "./describe-error";
+import { describeError } from "@/lib/logging";
 import {
   placeReply,
   replyNote,

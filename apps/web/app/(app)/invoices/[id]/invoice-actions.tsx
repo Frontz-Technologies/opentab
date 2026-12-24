@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { storedErrorText } from "@opentab/country-kit";
 import { toast } from "sonner";
+import { callAction } from "@/components/forms/call-action";
 import { isForbidden } from "@/components/forms/is-forbidden";
 import {
   CheckCircle2,
@@ -27,6 +28,7 @@ import {
   CANCEL_UNSUPPORTED_CODE,
   DIRECT_SUBMISSION_DISABLED_CODE,
   EXTERNAL_INVOICE_CODE,
+  INVOICE_SAVE_FAILED_CODE,
   NO_CREDENTIALS_CODE,
   SEND_ALREADY_CONFIRMED_CODE,
   SEND_CHECK_FAILED_CODE,
@@ -119,7 +121,8 @@ function reportResult(result: ActionResult, t: Translate, tCommon: Translate) {
   if (isForbidden(result)) toast.error(tCommon("noPermission"));
   else if (!result.success && result.error === EXTERNAL_INVOICE_CODE) {
     toast.error(tCommon("externalInvoiceRefused"));
-  }
+  } else if (!result.success && result.error === INVOICE_SAVE_FAILED_CODE)
+    toast.error(tCommon("invoiceSaveFailed"));
 }
 
 function cancelConfirmKey(confirmed: boolean, sending: boolean) {
@@ -157,7 +160,8 @@ export function InvoiceActions({
   ) {
     if (!confirm(confirmMessage)) return;
     startTransition(async () => {
-      const result = await action(invoice.id);
+      const result = await callAction(() => action(invoice.id));
+      if (!result) return void toast.error(tCommon("invoiceSaveFailed"));
       if (result.success && redirectTo) {
         router.push(redirectTo);
       }

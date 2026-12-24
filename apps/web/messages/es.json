@@ -22,6 +22,7 @@
     "rateHintStale": "Usando la tasa de {date} (fuente en vivo no disponible)",
     "rateUnavailable": "No se pudo obtener la tasa para {currency}. Vuelve a intentarlo en breve o cambia la moneda.",
     "externalInvoiceRefused": "Esta factura se emitió en otro sistema, así que no se puede cambiar aquí.",
+    "invoiceSaveFailed": "No se guardó nada. Revisa el formulario e inténtalo de nuevo.",
     "requiredFieldHint": "Campo obligatorio",
     "showPassword": "Mostrar contraseña",
     "hidePassword": "Ocultar contraseña",
