@@ -298,9 +298,14 @@ describe("contact names in imports", () => {
     });
     const number = `DOC-${++seq}`;
     const rows = [
-      invoice("Doc Co", { invoiceNumber: number, contactVatNumber: "" }),
       invoice("Doc Co", {
         invoiceNumber: number,
+        total: "248.00",
+        contactVatNumber: "",
+      }),
+      invoice("Doc Co", {
+        invoiceNumber: number,
+        total: "248.00",
         contactVatNumber: "444555666",
         itemName: "Setup",
       }),
