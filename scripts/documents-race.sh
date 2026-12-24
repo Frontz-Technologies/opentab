@@ -14,7 +14,8 @@ fi
 
 cd "$(dirname "$0")/.."
 export DATABASE_URL="$1"
+export TENANCY_PG=1
 export DOCUMENTS_RACE=1
 
 pnpm db:migrate
-pnpm --filter @opentab/web exec vitest run --maxWorkers=1 __tests__/documents-race.test.ts __tests__/jobs/outbox-race.test.ts
+pnpm --filter @opentab/web exec vitest run --maxWorkers=1 __tests__/documents-race.pg.test.ts __tests__/jobs/outbox-race.test.ts

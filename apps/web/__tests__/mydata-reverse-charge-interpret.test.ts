@@ -391,7 +391,11 @@ describe("the review gate in matching", () => {
       .returning();
     const { reconcileDocument } = await import("@/lib/documents");
     const { identityOfRow } = await import("@/lib/documents/identity");
-    const withReason = await reconcileDocument(orgId, identityOfRow(row));
+    const withReason = await reconcileDocument(
+      dbHolder.current,
+      orgId,
+      identityOfRow(row),
+    );
     expect(withReason.kind).toBe("review");
     expect(withReason).toMatchObject({
       reason: "needs_person",
@@ -405,9 +409,10 @@ describe("the review gate in matching", () => {
       .select()
       .from(inboundDocuments)
       .where(eq(inboundDocuments.id, row.id));
-    expect((await reconcileDocument(orgId, identityOfRow(cleared))).kind).toBe(
-      "link",
-    );
+    expect(
+      (await reconcileDocument(dbHolder.current, orgId, identityOfRow(cleared)))
+        .kind,
+    ).toBe("link");
   });
 });
 

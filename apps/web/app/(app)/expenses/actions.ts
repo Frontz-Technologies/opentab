@@ -171,7 +171,7 @@ import { enqueueInTx } from "@/lib/jobs";
 import { createLogger } from "@/lib/logging";
 import { runUpdateExpense } from "./update-expense";
 import { runCheckReceiptMatch, type ReceiptForm } from "./check-receipt-match";
-import { isOrgTempKey } from "@/lib/storage";
+import { isOrgTempKey, StorageLimitError } from "@/lib/storage";
 
 const log = createLogger("expenses");
 
@@ -260,10 +260,11 @@ async function saveChecked(
     }
 > {
   const orgId = session.org.id;
-  const prepared = await prepareDraftExpense(orgId, data);
+  const prepared = await prepareDraftExpense(db, orgId, data);
   let outcome: Awaited<ReturnType<typeof applyChecked>>;
   try {
     outcome = await applyChecked(
+      db,
       orgId,
       typedDoc(orgId, prepared, session.org.countryCode),
       { idempotencyKey: key, separate: data.separate },
@@ -590,6 +591,21 @@ function toExtractedData(
   };
 }
 
+/** The stored temp path, or null when a demo organisation has no room left. */
+async function storeReceiptTemp(
+  orgId: string,
+  tempId: string,
+  buffer: Buffer,
+  ext: string,
+): Promise<string | null> {
+  try {
+    return await storeTempFile(orgId, tempId, buffer, `receipt.${ext}`);
+  } catch (err) {
+    if (err instanceof StorageLimitError) return null;
+    throw err;
+  }
+}
+
 export async function uploadAndExtractReceipt(
   formData: FormData,
 ): Promise<UploadReceiptResult> {
@@ -647,12 +663,13 @@ export async function uploadAndExtractReceipt(
   // Store file immediately
   const storeTimer = log.time("file-store");
   const tempId = generateTempId();
-  const filePath = await storeTempFile(
+  const filePath = await storeReceiptTemp(
     session.org.id,
     tempId,
     buffer,
-    `receipt.${check.ext}`,
+    check.ext,
   );
+  if (filePath === null) return { success: false, error: "demoStorage" };
   storeTimer("file stored", { tempId, filePath });
 
   const fileInfo: UploadedFileInfo = {
@@ -719,6 +736,7 @@ export async function uploadAndExtractReceipt(
       // Try supplier matching if we got a VAT number or name
       if (raw?.vendorVat || raw?.vendorName) {
         supplierMatch = await matchSupplier(
+          db,
           session.org.id,
           raw.vendorVat || null,
           raw.vendorName,

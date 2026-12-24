@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { documentFlags, DOCUMENT_FLAG_KIND } from "@opentab/db/schema";
-import { db } from "@/lib/db";
+import type { Db } from "@opentab/db";
 import { openFlagId } from "./open-flag";
 
 /**
@@ -8,6 +8,7 @@ import { openFlagId } from "./open-flag";
  * `candidateExpenseId` goes on the flag only; the record is never linked. Scoped to orgId.
  */
 export async function raiseSourceReview(
+  db: Db,
   orgId: string,
   doc: { id: string; amount: string | null },
   candidateExpenseId: string | null,
