@@ -76,6 +76,24 @@ export async function seedOrg(
   await db.execute(
     sql`insert into document_link (org_id, from_document_id, to_document_id, type) values (${orgId}, ${creditRes.rows[0].id as string}, ${documentId}, 'credits')`,
   );
+  const paymentRes = await db.execute(
+    sql`insert into payment (org_id, direction, paid_on, amount, currency_code, exchange_rate) values (${orgId}, 'in', ${day}, 10, 'EUR', 1) returning id`,
+  );
+  await db.execute(
+    sql`insert into payment_allocation (org_id, payment_id, document_id, amount) values (${orgId}, ${paymentRes.rows[0].id as string}, ${documentId}, 1)`,
+  );
+  await db.execute(
+    sql`insert into fiscal_period (org_id, starts_on, ends_on) values (${orgId}, ${day}, ${day})`,
+  );
+  const fileRes = await db.execute(
+    sql`insert into file (org_id, storage_key, sha256, mime_type, size, original_name) values (${orgId}, ${`k/${label}`}, ${label.padEnd(64, "0")}, 'application/pdf', 1, 'a.pdf') returning id`,
+  );
+  await db.execute(
+    sql`insert into document_attachment (org_id, document_id, file_id, provenance) values (${orgId}, ${documentId}, ${fileRes.rows[0].id as string}, 'manual')`,
+  );
+  await db.execute(
+    sql`insert into contact_identifier (org_id, contact_id, scheme, value) values (${orgId}, ${contactId}, 'vat', '123')`,
+  );
   await db.execute(
     sql`insert into document_series (org_id, kind, prefix) values (${orgId}, 'invoice', 'INV-')`,
   );

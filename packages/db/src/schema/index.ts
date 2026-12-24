@@ -190,3 +190,29 @@ export {
   type DocumentLink,
   type NewDocumentLink,
 } from "./document-links";
+export {
+  payments,
+  paymentAllocations,
+  type Payment,
+  type NewPayment,
+  type PaymentAllocation,
+  type NewPaymentAllocation,
+} from "./payments";
+export {
+  fiscalPeriods,
+  type FiscalPeriod,
+  type NewFiscalPeriod,
+} from "./fiscal-periods";
+export {
+  files,
+  documentAttachments,
+  type StoredFile,
+  type NewStoredFile,
+  type DocumentAttachment,
+  type NewDocumentAttachment,
+} from "./files";
+export {
+  contactIdentifiers,
+  type ContactIdentifier,
+  type NewContactIdentifier,
+} from "./contact-identifiers";

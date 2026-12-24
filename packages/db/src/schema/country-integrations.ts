@@ -12,12 +12,14 @@ import {
   index,
   uniqueIndex,
   check,
+  foreignKey,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { organisations } from "./organisations";
 import { invoices } from "./invoices";
 import { expenses } from "./expenses";
 import { creditNotes } from "./credit-notes";
+import { documents } from "./documents";
 import { orgIsolation } from "./tenancy";
 
 export const COUNTRY_INTEGRATION_SUBMISSION_STATUS = {
@@ -114,6 +116,8 @@ export const countryIntegrationSubmissions = pgTable(
     creditNoteId: uuid("credit_note_id").references(() => creditNotes.id, {
       onDelete: "cascade",
     }),
+    // Bridge to the document model; dropped with invoice_id and credit_note_id in #817 F3.
+    documentId: uuid("document_id"),
     status: integer("status")
       .notNull()
       .default(COUNTRY_INTEGRATION_SUBMISSION_STATUS.PENDING),
@@ -134,6 +138,12 @@ export const countryIntegrationSubmissions = pgTable(
       table.orgId,
       table.status,
     ),
+    foreignKey({
+      name: "country_integration_submission_document_fk",
+      columns: [table.orgId, table.documentId],
+      foreignColumns: [documents.orgId, documents.id],
+    }).onDelete("cascade"),
+    index("country_integration_submission_document_idx").on(table.documentId),
     index("country_integration_submission_invoice_idx").on(table.invoiceId),
     index("country_integration_submission_credit_note_idx").on(
       table.creditNoteId,
@@ -235,10 +245,18 @@ export const inboundDocuments = pgTable(
       () => creditNotes.id,
       { onDelete: "set null" },
     ),
+    // Bridge to the document model; dropped with the matched_* columns in #817 F3.
+    documentId: uuid("document_id"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },
   (table) => [
+    foreignKey({
+      name: "inbound_document_document_fk",
+      columns: [table.orgId, table.documentId],
+      foreignColumns: [documents.orgId, documents.id],
+    }).onDelete("set null"),
+    index("inbound_document_document_idx").on(table.documentId),
     index("inbound_document_org_status_idx").on(table.orgId, table.status),
     index("inbound_document_matched_expense_idx").on(table.matchedExpenseId),
     index("inbound_document_external_ref_idx").on(table.externalRef),

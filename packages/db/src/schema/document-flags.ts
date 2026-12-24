@@ -6,6 +6,7 @@ import {
   jsonb,
   index,
   uniqueIndex,
+  foreignKey,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { organisations } from "./organisations";
@@ -13,6 +14,7 @@ import { invoices } from "./invoices";
 import { expenses } from "./expenses";
 import { creditNotes } from "./credit-notes";
 import { inboundDocuments } from "./country-integrations";
+import { documents } from "./documents";
 import { orgIsolation } from "./tenancy";
 
 export const DOCUMENT_FLAG_KIND = {
@@ -58,6 +60,9 @@ export const documentFlags = pgTable(
       () => inboundDocuments.id,
       { onDelete: "cascade" },
     ),
+    // Bridge to the document model; dropped with the four columns above in #817 F3.
+    documentId: uuid("document_id"),
+    relatedDocumentId: uuid("related_document_id"),
     detailJson: jsonb("detail_json"),
     status: varchar("status", { length: 20 })
       .notNull()
@@ -66,6 +71,17 @@ export const documentFlags = pgTable(
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },
   (table) => [
+    foreignKey({
+      name: "document_flag_document_fk",
+      columns: [table.orgId, table.documentId],
+      foreignColumns: [documents.orgId, documents.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "document_flag_related_document_fk",
+      columns: [table.orgId, table.relatedDocumentId],
+      foreignColumns: [documents.orgId, documents.id],
+    }).onDelete("cascade"),
+    index("document_flag_document_idx").on(table.documentId),
     index("document_flag_org_status_idx").on(table.orgId, table.status),
     // One open card of a kind per record.
     uniqueIndex("document_flag_open_kind_idx")

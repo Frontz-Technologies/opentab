@@ -1,0 +1,98 @@
+import {
+  check,
+  char,
+  date,
+  foreignKey,
+  index,
+  numeric,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+  varchar,
+} from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { contacts } from "./contacts";
+import { documents } from "./documents";
+import { organisations } from "./organisations";
+import { orgIsolation } from "./tenancy";
+
+/** Money received or paid, in one direction, on one date. */
+export const payments = pgTable(
+  "payment",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organisations.id, { onDelete: "cascade" }),
+    direction: text("direction").notNull(),
+    paidOn: date("paid_on", { mode: "string" }).notNull(),
+    amount: numeric("amount", { precision: 15, scale: 2 }).notNull(),
+    currencyCode: char("currency_code", { length: 3 }).notNull(),
+    exchangeRate: numeric("exchange_rate", {
+      precision: 18,
+      scale: 8,
+    }).notNull(),
+    meansCode: varchar("means_code", { length: 3 }),
+    reference: varchar("reference", { length: 140 }),
+    contactId: uuid("contact_id"),
+    notes: text("notes"),
+    voidedAt: timestamp("voided_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("payment_org_id_id_idx").on(t.orgId, t.id),
+    foreignKey({
+      name: "payment_contact_fk",
+      columns: [t.orgId, t.contactId],
+      foreignColumns: [contacts.orgId, contacts.id],
+    }).onDelete("set null"),
+    index("payment_org_idx").on(t.orgId),
+    index("payment_org_paid_on_idx").on(t.orgId, t.paidOn),
+    check("payment_direction_valid", sql`${t.direction} in ('in','out')`),
+    check("payment_amount_positive", sql`${t.amount} > 0`),
+    check("payment_exchange_rate_positive", sql`${t.exchangeRate} > 0`),
+    orgIsolation(t.orgId),
+  ],
+);
+
+export type Payment = typeof payments.$inferSelect;
+export type NewPayment = typeof payments.$inferInsert;
+
+/** Share of one payment applied to one document. */
+export const paymentAllocations = pgTable(
+  "payment_allocation",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organisations.id, { onDelete: "cascade" }),
+    paymentId: uuid("payment_id").notNull(),
+    documentId: uuid("document_id").notNull(),
+    amount: numeric("amount", { precision: 15, scale: 2 }).notNull(),
+  },
+  (t) => [
+    uniqueIndex("payment_allocation_org_id_id_idx").on(t.orgId, t.id),
+    foreignKey({
+      name: "payment_allocation_payment_fk",
+      columns: [t.orgId, t.paymentId],
+      foreignColumns: [payments.orgId, payments.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "payment_allocation_document_fk",
+      columns: [t.orgId, t.documentId],
+      foreignColumns: [documents.orgId, documents.id],
+    }).onDelete("restrict"),
+    uniqueIndex("payment_allocation_unique_idx").on(t.paymentId, t.documentId),
+    index("payment_allocation_org_idx").on(t.orgId),
+    index("payment_allocation_document_idx").on(t.documentId),
+    check("payment_allocation_amount_positive", sql`${t.amount} > 0`),
+    orgIsolation(t.orgId),
+  ],
+);
+
+export type PaymentAllocation = typeof paymentAllocations.$inferSelect;
+export type NewPaymentAllocation = typeof paymentAllocations.$inferInsert;

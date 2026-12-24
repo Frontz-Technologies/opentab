@@ -8,6 +8,15 @@ import {
   documentLinks,
   documentSeries,
   taxRates,
+  payments,
+  paymentAllocations,
+  fiscalPeriods,
+  files,
+  documentAttachments,
+  contactIdentifiers,
+  inboundDocuments,
+  documentFlags,
+  countryIntegrationSubmissions,
 } from "../schema/index";
 
 const targets = (table: Parameters<typeof getTableConfig>[0]) =>
@@ -48,5 +57,38 @@ describe("document tables foreign keys", () => {
     ]);
     expect(targets(documentSeries)).toEqual([["org_id", "organisation"]]);
     expect(targets(taxRates)).toEqual([]);
+  });
+
+  it("payments, files, identifiers and bridge columns", () => {
+    expect(targets(payments)).toEqual([
+      ["org_id", "organisation"],
+      ["org_id+contact_id", "contact"],
+    ]);
+    expect(targets(paymentAllocations)).toEqual([
+      ["org_id", "organisation"],
+      ["org_id+payment_id", "payment"],
+      ["org_id+document_id", "document"],
+    ]);
+    expect(targets(fiscalPeriods)).toEqual([
+      ["org_id", "organisation"],
+      ["closed_by_user_id", "user"],
+    ]);
+    expect(targets(files)).toEqual([["org_id", "organisation"]]);
+    expect(targets(documentAttachments)).toEqual([
+      ["org_id", "organisation"],
+      ["org_id+document_id", "document"],
+      ["org_id+file_id", "file"],
+    ]);
+    expect(targets(contactIdentifiers)).toEqual([
+      ["org_id", "organisation"],
+      ["org_id+contact_id", "contact"],
+    ]);
+    for (const table of [
+      inboundDocuments,
+      documentFlags,
+      countryIntegrationSubmissions,
+    ]) {
+      expect(targets(table)).toContainEqual(["org_id+document_id", "document"]);
+    }
   });
 });
