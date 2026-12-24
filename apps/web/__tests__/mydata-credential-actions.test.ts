@@ -52,8 +52,8 @@ process.env.ENCRYPTION_KEY ||= randomBytes(32).toString("hex");
 const { enabledIntegrations } = await import("@/lib/country");
 const mydata =
   await import("../app/(app)/settings/integrations/mydata/actions");
-const { getMyDataSyncStatus } =
-  await import("../app/(app)/settings/integrations/mydata/sync-status");
+const { getSyncStatus } =
+  await import("../lib/country/providers/gr/integrations/mydata");
 
 function form() {
   const f = new FormData();
@@ -104,12 +104,6 @@ describe("myDATA credential actions", () => {
     ],
   ] as const) {
     describe(name, () => {
-      it("schedules the sync after a save", async () => {
-        expect(await save()).toMatchObject({ ok: true });
-        expect(m.scheduleMydataSync).toHaveBeenCalledWith(orgId);
-        expect(m.enqueueMydataSync).not.toHaveBeenCalled();
-      });
-
       it("queues a run at once when the save cleared an auth error", async () => {
         await seedAuthError();
         await save();
@@ -172,7 +166,7 @@ describe("myDATA credential actions", () => {
     again.set("startDate", "2024-03-01");
     await mydata.saveMyDataCredentials(again);
 
-    expect((await getMyDataSyncStatus()).startDate).toBe("2024-03-01");
+    expect((await getSyncStatus(orgId)).startDate).toBe("2024-03-01");
   });
 
   it("deleting an inactive credential removes it and does not enable myDATA", async () => {

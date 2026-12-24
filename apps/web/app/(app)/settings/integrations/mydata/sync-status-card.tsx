@@ -1,9 +1,9 @@
 import { getFormatter, getTranslations } from "next-intl/server";
-import type { getMyDataSyncStatus } from "./sync-status";
+import type { getSyncStatus } from "@/lib/country/providers/gr/integrations/mydata";
 import { okHeadlineKey } from "./headline-key";
 import { SyncControls } from "./sync-controls";
 
-type SyncStatus = Awaited<ReturnType<typeof getMyDataSyncStatus>>;
+type SyncStatus = Awaited<ReturnType<typeof getSyncStatus>>;
 type DirectionStatus = SyncStatus["directions"][number];
 type T = Awaited<ReturnType<typeof getTranslations>>;
 
