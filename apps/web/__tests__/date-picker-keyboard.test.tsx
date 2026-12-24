@@ -1,25 +1,45 @@
 // @vitest-environment jsdom
 import React from "react";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import { DatePicker } from "../components/ui/date-picker";
+import en from "../messages/en.json";
+import el from "../messages/el.json";
+import es from "../messages/es.json";
 
 afterEach(cleanup);
 
-function setup(value: Date | undefined, locale = "en") {
+const MESSAGES = {
+  en: en.common,
+  el: el.common,
+  es: es.common,
+} as const;
+
+function setup(
+  value: Date | undefined,
+  locale: "en" | "el" | "es" = "en",
+  clearable = false,
+) {
   const onChange = vi.fn();
   const user = userEvent.setup();
   render(
     <NextIntlClientProvider
       locale={locale}
-      messages={{ common: { pickDate: "Pick" } }}
+      messages={{ common: MESSAGES[locale] }}
     >
-      <DatePicker value={value} onChange={onChange} ariaLabel="Issue date" />
+      <DatePicker
+        value={value}
+        onChange={onChange}
+        ariaLabel="Issue date"
+        clearable={clearable}
+      />
     </NextIntlClientProvider>,
   );
-  const trigger = screen.getByRole("button", { name: "Issue date" });
+  const trigger = screen.getByRole("button", { name: /^Issue date/ });
   return { onChange, user, trigger };
 }
 
@@ -102,5 +122,112 @@ describe("DatePicker keyboard", () => {
     await user.keyboard("{Enter}");
     await waitFor(() => expect(screen.queryByRole("grid")).toBeNull());
     await waitFor(() => expect(document.activeElement).toBe(trigger));
+  });
+
+  it("U-1: a clearable field has a Clear button that empties it and returns focus", async () => {
+    const { user, trigger, onChange } = setup(
+      new Date(2026, 5, 15),
+      "en",
+      true,
+    );
+    await openWithKeyboard(user, trigger);
+    await user.tab();
+    expect(document.activeElement?.textContent).toBe(en.common.clearDate);
+    await user.keyboard("{Enter}");
+    expect(onChange).toHaveBeenCalledWith(undefined);
+    await waitFor(() => expect(screen.queryByRole("grid")).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(trigger));
+  });
+
+  it("U-1: a required field has no Clear button", async () => {
+    const { user, trigger } = setup(new Date(2026, 5, 15));
+    await openWithKeyboard(user, trigger);
+    expect(screen.queryByText(en.common.clearDate)).toBeNull();
+  });
+
+  it("U-1: no Clear button while the field is empty", async () => {
+    const { user, trigger } = setup(undefined, "en", true);
+    await openWithKeyboard(user, trigger);
+    expect(screen.queryByText(en.common.clearDate)).toBeNull();
+  });
+
+  it.each([
+    [
+      "en",
+      "Today, ",
+      ", selected",
+      "Go to the Previous Month",
+      "Go to the Next Month",
+    ],
+    [
+      "el",
+      "Σήμερα, ",
+      ", επιλεγμένο",
+      "Μετάβαση στον προηγούμενο μήνα",
+      "Μετάβαση στον επόμενο μήνα",
+    ],
+    [
+      "es",
+      "Hoy, ",
+      ", seleccionado",
+      "Ir al mes anterior",
+      "Ir al mes siguiente",
+    ],
+  ] as const)(
+    "U-2: %s labels for today, selected and the month buttons",
+    async (locale, today, selected, prev, next) => {
+      const now = new Date();
+      const { user, trigger } = setup(now, locale);
+      await openWithKeyboard(user, trigger);
+      const label = document.activeElement?.getAttribute("aria-label") ?? "";
+      expect(label.startsWith(today)).toBe(true);
+      expect(label.endsWith(selected)).toBe(true);
+      expect(screen.getByRole("button", { name: prev })).toBeTruthy();
+      expect(screen.getByRole("button", { name: next })).toBeTruthy();
+    },
+  );
+
+  it("U-3: the field is named with its chosen date", () => {
+    const { trigger } = setup(new Date(2026, 5, 15));
+    expect(trigger.getAttribute("aria-label")).toBe("Issue date, 2026-06-15");
+  });
+
+  it("U-3: an empty field is named by its label only", () => {
+    const { trigger } = setup(undefined);
+    expect(trigger.getAttribute("aria-label")).toBe("Issue date");
+  });
+
+  it.each([
+    ["app/(app)/invoices/new/invoice-form.tsx", "dueDate", true],
+    ["app/(app)/invoices/new/invoice-form.tsx", "issueDate", false],
+    ["app/(app)/quotes/new/quote-form.tsx", "validUntil", true],
+    ["app/(app)/quotes/new/quote-form.tsx", "issueDate", false],
+    ["app/(app)/credit-notes/new/credit-note-form.tsx", "issueDate", false],
+    ["app/(app)/expenses/new/expense-form.tsx", "paymentDate", true],
+    ["app/(app)/expenses/new/expense-form.tsx", "expenseDate", false],
+    [
+      "app/(app)/expenses/[id]/edit/expense-edit-sections.tsx",
+      "paymentDate",
+      true,
+    ],
+    [
+      "app/(app)/expenses/[id]/edit/expense-edit-sections.tsx",
+      "expenseDate",
+      false,
+    ],
+    ["app/(app)/documents/documents-filters.tsx", "from", true],
+    ["app/(app)/documents/documents-filters.tsx", "to", true],
+  ] as const)("U-1: %s %s clearable=%s", (file, field, clearable) => {
+    const src = readFileSync(resolve(__dirname, "..", file), "utf8");
+    const blocks = src.split("<DatePicker").slice(1);
+    const block = blocks.find(
+      (b) =>
+        b.slice(0, b.indexOf("/>")).includes(`("${field}")`) ||
+        b.slice(0, b.indexOf("/>")).includes(`name="${field}"`),
+    );
+    expect(block, field).toBeDefined();
+    expect(block!.slice(0, block!.indexOf("/>")).includes("clearable")).toBe(
+      clearable,
+    );
   });
 });

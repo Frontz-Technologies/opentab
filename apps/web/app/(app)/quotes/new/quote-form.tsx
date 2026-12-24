@@ -214,6 +214,7 @@ export function QuoteForm({
               onChange={(d) => setValidUntil(d ? format(d, "yyyy-MM-dd") : "")}
               name="validUntil"
               ariaLabel={t("validUntil")}
+              clearable
             />
           </div>
           <div>

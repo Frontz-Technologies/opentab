@@ -15,6 +15,7 @@
     "soonBadge": "Pronto",
     "pickRange": "Selecciona rango",
     "pickDate": "Selecciona fecha",
+    "clearDate": "Borrar fecha",
     "currencyPlaceholder": "Seleccionar moneda",
     "currencySearchPlaceholder": "Buscar monedas…",
     "currencyEmpty": "Ninguna moneda coincide",

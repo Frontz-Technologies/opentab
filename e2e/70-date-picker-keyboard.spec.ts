@@ -49,5 +49,17 @@ test.describe("Date picker with the keyboard", () => {
     await page.keyboard.press("Enter");
     await expect(grid).toBeHidden();
     await expect(due).toHaveText(picked);
+
+    // An optional date can still be cleared with the keyboard.
+    await page.keyboard.press("Enter");
+    await expect(focusedDay).toHaveCount(1);
+    await page.keyboard.press("Tab");
+    await expect(
+      page.getByRole("button", { name: "Clear date" }),
+    ).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(grid).toBeHidden();
+    await expect(due).not.toHaveText(/\d{4}-\d{2}-\d{2}/);
+    await expect(due).toBeFocused();
   });
 });

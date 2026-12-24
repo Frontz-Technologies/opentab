@@ -22,6 +22,7 @@ export interface DatePickerProps {
   disabled?: boolean;
   triggerClassName?: string;
   ariaLabel?: string;
+  clearable?: boolean;
   /** Optional `name` for forms that read the date via FormData. */
   name?: string;
 }
@@ -34,6 +35,7 @@ export function DatePicker({
   disabled,
   triggerClassName,
   ariaLabel,
+  clearable,
   name,
 }: DatePickerProps) {
   const t = useTranslations("common");
@@ -56,7 +58,11 @@ export function DatePicker({
               type="button"
               variant="outline"
               disabled={disabled}
-              aria-label={ariaLabel}
+              aria-label={
+                ariaLabel && value
+                  ? `${ariaLabel}, ${format(value, displayFormat)}`
+                  : ariaLabel
+              }
               className={cn(
                 "w-full justify-start text-left font-normal",
                 !value && "text-muted-foreground",
@@ -84,6 +90,22 @@ export function DatePicker({
             }}
             autoFocus
           />
+          {clearable && value ? (
+            <div className="border-t p-2">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="w-full"
+                onClick={() => {
+                  onChange(undefined);
+                  setOpen(false);
+                }}
+              >
+                {t("clearDate")}
+              </Button>
+            </div>
+          ) : null}
         </PopoverContent>
       </Popover>
     </>

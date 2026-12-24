@@ -8,7 +8,7 @@ import {
   type Locale,
 } from "react-day-picker";
 import { useLocale } from "next-intl";
-import { el, es, enUS } from "date-fns/locale";
+import { el, es, enUS } from "react-day-picker/locale";
 
 import { cn } from "@/lib/utils";
 

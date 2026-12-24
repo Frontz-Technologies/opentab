@@ -386,6 +386,7 @@ export function InvoiceForm({
               onChange={(d) => setDueDate(d ? format(d, "yyyy-MM-dd") : "")}
               name="dueDate"
               ariaLabel={t("dueDate")}
+              clearable
             />
           </div>
           <div>

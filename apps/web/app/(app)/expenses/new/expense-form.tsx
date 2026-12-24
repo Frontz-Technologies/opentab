@@ -1410,6 +1410,7 @@ export function ExpenseForm({
               value={paymentDate ? parseISO(paymentDate) : undefined}
               onChange={(d) => setPaymentDate(d ? format(d, "yyyy-MM-dd") : "")}
               ariaLabel={t("paymentDate")}
+              clearable
             />
           </div>
           <div>
