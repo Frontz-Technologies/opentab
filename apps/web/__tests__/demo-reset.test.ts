@@ -6,6 +6,7 @@ import {
   utimesSync,
   writeFileSync,
 } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import {
@@ -21,6 +22,7 @@ import {
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
+  activities,
   aiSettings,
   contacts,
   countryIntegrationCredentials,
@@ -279,6 +281,28 @@ describe("resetting the demo organisation", () => {
         outage.on = false;
       }
     });
+  });
+
+  it("clears what visitors did from the activity list, and leaves only the sample's rows", async () => {
+    const rows = async () =>
+      db.select().from(activities).where(eq(activities.orgId, orgId));
+    await resetDemoOrg(db as never, orgId);
+    const sample = (await rows()).length;
+    await db.insert(activities).values({
+      orgId,
+      entityType: "invoice",
+      entityId: randomUUID(),
+      userId,
+      type: "visitor_made",
+    });
+
+    await resetDemoOrg(db as never, orgId);
+
+    const after = await rows();
+    expect(after.some((r) => r.type === "visitor_made")).toBe(false);
+    expect(after.length, "the list does not grow with every reset").toBe(
+      sample,
+    );
   });
 
   it("is not made to fail by a contact that appears while it runs", async () => {
