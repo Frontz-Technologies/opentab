@@ -1,7 +1,8 @@
 import { assertPublicAddress, UnsafeAddressError } from "@/lib/net-safety";
+import { nativeAddressFor } from "./presets";
 
 export type AiBaseUrlRejection =
-  "invalid" | "scheme" | "credentials" | "private" | "timeout";
+  "invalid" | "scheme" | "credentials" | "private" | "timeout" | "native_path";
 
 export type AiBaseUrlResult =
   { ok: true; url: string } | { ok: false; reason: AiBaseUrlRejection };
@@ -54,6 +55,9 @@ export async function validateAiBaseUrl(
   if (rejection || !parsed) {
     return { ok: false, reason: rejection ?? "invalid" };
   }
+  // A maker's own host with another path would be treated as compatible.
+  if (nativeAddressFor(parsed.href))
+    return { ok: false, reason: "native_path" };
 
   // Private mode still resolves the host: link-local and metadata addresses
   // are refused there too.

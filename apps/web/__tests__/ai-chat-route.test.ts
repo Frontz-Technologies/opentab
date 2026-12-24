@@ -436,26 +436,6 @@ describe("POST /api/ai/chat", () => {
     ).toEqual(["Hi"]);
   });
 
-  it("sends earlier replies in full: store is off for the default provider only", async () => {
-    const model = scriptedModel({ text: "Hi" });
-    createChatModelMock.mockReturnValue(model);
-    await (await send(userMessage("hi"))).text();
-    expect(model.doStreamCalls[0].providerOptions).toEqual({
-      openai: { store: false },
-    });
-
-    getAiSettingsSecretMock.mockResolvedValue({
-      enabled: true,
-      apiKey: "sk-test",
-      model: "m",
-      baseUrl: "https://llm.example.com/v1",
-    });
-    const custom = scriptedModel({ text: "Hi" });
-    createChatModelMock.mockReturnValue(custom);
-    await (await send(userMessage("hi"))).text();
-    expect(custom.doStreamCalls[0].providerOptions).toBeUndefined();
-  });
-
   it("passes the configured base URL to the chat model", async () => {
     getAiSettingsSecretMock.mockResolvedValue({
       enabled: true,
@@ -721,6 +701,41 @@ describe("POST /api/ai/chat", () => {
     expect(prompt).toContain("Old answer");
     expect(prompt).not.toContain("getRevenueSummary");
     expect(prompt).not.toContain("123456");
+  });
+
+  it("sends no reasoning saved before the new question, which may come from another provider", async () => {
+    await dbHolder.current.insert(aiChatThreads).values({
+      id: threadId,
+      orgId: ids.org,
+      userId: "user-1",
+      title: "old",
+      messagesJson: JSON.stringify([
+        userMessage("old question"),
+        {
+          id: "a-old",
+          role: "assistant",
+          parts: [
+            {
+              type: "reasoning",
+              text: "OLD-THOUGHTS",
+              state: "done",
+              providerMetadata: { openai: { itemId: "rs_OLD" } },
+            },
+            { type: "text", text: "Old answer" },
+          ],
+        },
+      ]),
+    });
+    const model = scriptedModel({ text: "Hi" });
+    createChatModelMock.mockReturnValue(model);
+
+    const response = await send(userMessage("new question"));
+    await parseUiStreamChunks(response);
+
+    const prompt = JSON.stringify(model.doStreamCalls[0].prompt);
+    expect(prompt).toContain("Old answer");
+    expect(prompt).not.toContain("OLD-THOUGHTS");
+    expect(prompt).not.toContain("rs_OLD");
   });
 
   it("names the thread and the key source in the usage context", async () => {
