@@ -114,6 +114,16 @@ describe("the document branch of the list", () => {
       const oldPages = await run(orgOld, undefined, size);
       const newPages = await run(orgNew, ALL, size);
       expect(newPages).toEqual(oldPages);
+      // Absolute checks: the pages join into the whole list, in the stated order.
+      const whole = (await run(orgNew, ALL, 200)).flat();
+      expect(newPages.flat()).toEqual(whole);
+      const sorted = [...whole].sort(
+        (x, y) =>
+          (y.date ?? "").localeCompare(x.date ?? "") ||
+          (x.type < y.type ? -1 : x.type > y.type ? 1 : 0) ||
+          (x.id < y.id ? -1 : x.id > y.id ? 1 : 0),
+      );
+      expect(whole.map((r) => r.id)).toEqual(sorted.map((r) => r.id));
       const ids = newPages.flat().map((r) => r.id);
       expect(new Set(ids).size).toBe(ids.length);
     }
@@ -154,6 +164,30 @@ describe("the document branch of the list", () => {
         ),
       ).toBe(a.length);
     }
+  });
+
+  it("reads only its own organisation, with no row level security to lean on", async () => {
+    const direct = db as unknown as Db;
+    expect(
+      await listDocuments(orgEmpty, { limit: 200, documentKinds: ALL }, direct),
+    ).toEqual([]);
+    expect(
+      await listExceptions(orgEmpty, { documentKinds: ALL }, direct),
+    ).toEqual([]);
+    expect(await countExpenseIssues(orgEmpty, direct, ALL)).toEqual({
+      receipt: 0,
+      category: 0,
+      vat: 0,
+      any: 0,
+    });
+    const fromOld = await listDocuments(
+      orgOld,
+      { limit: 200, documentKinds: ALL },
+      direct,
+    );
+    expect(fromOld).toEqual(
+      await listDocuments(orgOld, { limit: 200 }, direct),
+    );
   });
 
   it("never shows another organisation's document rows", async () => {
