@@ -7,6 +7,7 @@ import {
   invoiceAttachments,
   invoices,
 } from "@opentab/db/schema";
+import type { Db } from "@opentab/db";
 import { db } from "@/lib/db";
 import { createLogger } from "@/lib/logging";
 import { isOrgStorageKey, StorageLimitError } from "@/lib/storage";
@@ -315,7 +316,7 @@ export async function deleteUnusedFiles(orgId: string, paths: string[]) {
  * expense.
  */
 export async function moveFilesToExpense(
-  tx: FileTx,
+  tx: Db,
   fromId: string,
   toId: string,
 ): Promise<string[]> {
