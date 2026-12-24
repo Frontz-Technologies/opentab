@@ -13,7 +13,7 @@ import { sanitizeUntrusted } from "@/lib/security";
 import { isoDate, nullableText } from "../output";
 import { notFound } from "./errors";
 
-export const summary = z.object({
+const summary = z.object({
   id: z.uuid(),
   kind: z.string(),
   status: z.string(),
@@ -83,13 +83,13 @@ export async function rowOf(db: Db, orgId: string, id: string, kind: Kind) {
   return doc;
 }
 
-export const joinContact = and(
+const joinContact = and(
   eq(contacts.orgId, documents.orgId),
   eq(contacts.id, documents.contactId),
 );
 const clean = (s: string | null) => (s && sanitizeUntrusted(s, 255)) || null;
 
-export async function summaryOf(db: Db, doc: Row, contactName: string | null) {
+async function summaryOf(db: Db, doc: Row, contactName: string | null) {
   return {
     ...doc,
     contactName: clean(contactName),
