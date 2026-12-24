@@ -1855,7 +1855,15 @@
       "testConnection": "Test Connection",
       "delete": "Delete",
       "deleteSuccess": "Credentials deleted",
-      "deleteConfirm": "Delete {label} credentials? Pending transmissions will fail."
+      "deleteConfirm": "Delete {label} credentials? Pending transmissions will fail.",
+      "testErrors": {
+        "invalid_credentials": "The service did not accept this login. Check the user name and key, then try again.",
+        "unreachable": "The service could not be reached. Try again in a few minutes.",
+        "service_error": "The service answered with an error. Try again later.",
+        "decrypt_failed": "The stored login cannot be read. Save it again.",
+        "check_failed": "The service did not accept the login.",
+        "too_soon": "Please wait {seconds}s before testing again."
+      }
     }
   },
   "demo": {

@@ -18,7 +18,10 @@ export {
   encryptConfig,
   decryptConfig,
 } from "./crypto";
-export { throttleTestConnection } from "./test-connection-throttle";
+export {
+  testConnectionWaitSeconds,
+  throttleTestConnection,
+} from "./test-connection-throttle";
 export {
   fillMissingVat,
   prepareReceivedFromRow,

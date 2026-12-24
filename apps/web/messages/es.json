@@ -1855,7 +1855,15 @@
       "testConnection": "Probar conexión",
       "delete": "Eliminar",
       "deleteSuccess": "Credenciales eliminadas",
-      "deleteConfirm": "¿Eliminar credenciales de {label}? Las transmisiones pendientes fallarán."
+      "deleteConfirm": "¿Eliminar credenciales de {label}? Las transmisiones pendientes fallarán.",
+      "testErrors": {
+        "invalid_credentials": "El servicio no aceptó estos datos de inicio de sesión. Compruebe el nombre de usuario y la clave, e inténtelo de nuevo.",
+        "unreachable": "No se pudo contactar con el servicio. Inténtelo de nuevo en unos minutos.",
+        "service_error": "El servicio respondió con un error. Inténtelo de nuevo más tarde.",
+        "decrypt_failed": "No se pueden leer los datos de inicio de sesión guardados. Guárdelos de nuevo.",
+        "check_failed": "El servicio no aceptó el inicio de sesión.",
+        "too_soon": "Espere {seconds} s antes de probarlo de nuevo."
+      }
     }
   },
   "demo": {

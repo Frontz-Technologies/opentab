@@ -10,3 +10,4 @@ export {
 export * from "./tax-table";
 export * from "./host";
 export * from "./stored-transport-error";
+export * from "./credential-check";

@@ -4,7 +4,10 @@ import { useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { capabilityErrorMessage } from "@/components/forms/capability-error";
-import { fieldErrorsOf } from "@/components/forms/credential-errors";
+import {
+  credentialTestError,
+  fieldErrorsOf,
+} from "@/components/forms/credential-errors";
 import { Button } from "@/components/ui/button";
 import { FormCheckbox } from "@/components/ui/form-checkbox";
 import { Input } from "@/components/ui/input";
@@ -134,7 +137,10 @@ export function GenericIntegrationSettingsForm({
         toast.success(t("testSuccess"));
         return;
       }
-      const error = capabilityErrorMessage(raw.error, tCommon);
+      const own = credentialTestError(raw.error);
+      const error = own
+        ? t(own.key, own.values)
+        : capabilityErrorMessage(raw.error, tCommon);
       setTestResult({ success: false, error });
       toast.error(
         raw.error.code === "forbidden" ? error : t("testFailed", { error }),
