@@ -8,7 +8,7 @@ export interface CrossOrgDb {
   query(text: string): Promise<Record<string, unknown>[]>;
 }
 
-const orgs = { A: randomUUID(), B: randomUUID() };
+export const orgs = { A: randomUUID(), B: randomUUID() };
 const ids = (org: string) => ({
   contact: randomUUID(),
   product: randomUUID(),
@@ -20,6 +20,8 @@ const ids = (org: string) => ({
 });
 const a = ids(orgs.A);
 const b = ids(orgs.B);
+/** A second document of organisation A, for a link inside it. */
+const secondDocument = randomUUID();
 
 const documentSql = (
   org: string,
@@ -108,7 +110,7 @@ const SAME_ORG: [string, (as: string) => string][] = [
       linkSql(
         orgs.A,
         a.document,
-        a.document.replace(/.$/, "0"),
+        secondDocument,
         as === "owner" ? "credits" : "debits",
       ),
   ],
@@ -171,7 +173,7 @@ export function crossOrgCases(db: CrossOrgDb): void {
       "owner",
       orgs.A,
       documentSql(orgs.A, {
-        id: a.document.replace(/.$/, "0"),
+        id: secondDocument,
         contact: a.contact,
       }),
     );

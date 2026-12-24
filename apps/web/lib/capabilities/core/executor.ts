@@ -320,6 +320,13 @@ function keyRule(
   if (refusedApproval) return { refused: refusedApproval };
   const approved = isOutside(ctx.channel) ? (true as const) : undefined;
   const key = ctx.idempotencyKey;
+  if (key && def.secretOutput) {
+    const error = {
+      code: "invalid_input",
+      message: `${def.name} does not take an idempotency key.`,
+    } as const; // a stored answer would keep the secret
+    return { refused: fail(error, { def, ctx }) };
+  }
   if (key ? !isValidKey(key) : isOutside(ctx.channel)) {
     const message = key
       ? "The idempotency key is not valid."

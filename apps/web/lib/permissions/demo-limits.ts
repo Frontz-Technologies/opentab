@@ -22,6 +22,14 @@ export const DEMO_LIMITS = {
       "check_model_capabilities",
       "save_mailbox",
       "test_mailbox_connection",
+      // The tax-authority login is a stored secret.
+      "save_integration_credentials",
+      "test_integration_connection",
+      "save_mydata_credentials",
+      "test_mydata_connection",
+      // A share link is a way in for somebody outside.
+      "create_accountant_share_link",
+      "email_accountant_share_link",
       // Visitors share one user: nobody lists or opens earlier chats.
       "list_ai_threads",
       "get_ai_thread",
@@ -67,18 +75,23 @@ export const DEMO_LIMITS = {
       // By an id nobody can guess, and the card must be dismissable.
       "get_proposal",
       "reject_proposal",
+      "delete_integration_credentials",
+      "delete_mydata_credentials",
+      "get_mydata_credentials_status",
+      "start_accountant_package_build",
+      "revoke_accountant_share_link",
+      "get_accountant_share_activity",
+      "resolve_report_period",
+      "get_pnl_report",
+      "export_pnl_csv",
+      "get_vat_report",
+      "get_dashboard_data",
+      "has_any_data",
     ],
   },
   /** Server actions that are not capabilities yet. */
   actions: {
-    refused: [
-      "create_share_link",
-      "email_share_link",
-      "save_integration_credentials",
-      "save_mydata_credentials",
-      "sync_mydata_now",
-      "rescan_mydata",
-    ],
+    refused: ["sync_mydata_now", "rescan_mydata"],
   },
   /** Auth endpoints, by path. The refused ones answer 403 to the demo session. */
   authPaths: {

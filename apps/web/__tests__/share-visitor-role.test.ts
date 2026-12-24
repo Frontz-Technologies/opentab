@@ -61,13 +61,16 @@ describe("share link visitor as opentab_app", () => {
 
   async function shareOf(org: typeof alpha) {
     const pkg = await seedReadyPackage(db, org);
-    const share = await createShare({
-      orgId: org.orgId,
-      userId: org.userId,
-      packageId: pkg.id,
-      expiryDays: 7,
-      maxDownloads: 5,
-    });
+    const share = await createShare(
+      {
+        orgId: org.orgId,
+        userId: org.userId,
+        packageId: pkg.id,
+        expiryDays: 7,
+        maxDownloads: 5,
+      },
+      db,
+    );
     return { id: pkg.id, hash: hashShareToken(share!.token) };
   }
 
