@@ -129,20 +129,6 @@ function notTaken(kind: Kind): Record<string, true> {
   return Object.fromEntries(keys.map((k) => [k, true]));
 }
 
-/** A due date or a validity date is not before the issue date, when both are sent. */
-function checkDateOrder(input: object, ctx: z.RefinementCtx): void {
-  const d = input as Record<string, string | null | undefined>;
-  const rules = [
-    ["dueDate", "due_before_issue"],
-    ["validUntil", "valid_until_before_issue"],
-  ];
-  for (const [key, message] of rules) {
-    if (d.issueDate && d[key] && d[key] < d.issueDate) {
-      ctx.addIssue({ code: "custom", path: [key], message });
-    }
-  }
-}
-
 const createShape = z.strictObject({
   ...headerFields,
   issueDate: date,
@@ -165,7 +151,6 @@ export function createDocumentSchema(kind: Kind) {
     .omit(notTaken(kind) as never)
     .extend(needs)
     .superRefine((d, ctx) => {
-      checkDateOrder(d, ctx);
       const named = PURCHASE.includes(kind)
         ? d.contactId || d.counterpartyName
         : d.contactId;
@@ -183,7 +168,6 @@ export function updateDocumentSchema(kind: Kind) {
   return updateShape
     .omit({ ...notTaken(kind), seriesId: true, number: true } as never)
     .superRefine((d, ctx) => {
-      checkDateOrder(d, ctx);
       if (Object.keys(d).length <= 1) {
         ctx.addIssue({ code: "custom", message: "nothing_to_change" });
       }

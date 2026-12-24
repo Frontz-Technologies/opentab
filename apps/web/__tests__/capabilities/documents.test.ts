@@ -738,6 +738,33 @@ describe("K-16 refusals carry the amount that fits", () => {
   });
 });
 
+describe("K-5 dates in order are a rule of lib/books, answered as a typed refusal", () => {
+  it("refuses a due date or a validity before the issue date, on create and update", async () => {
+    const early = { issueDate: "2026-03-10" };
+    const due = await refusal("create_invoice", {
+      ...sale(),
+      ...early,
+      dueDate: "2026-03-09",
+    });
+    expect(due).toMatchObject({ issues: [{ message: "due_before_issue" }] });
+    const valid = await refusal("create_quote", {
+      ...sale(),
+      ...early,
+      validUntil: "2026-03-09",
+    });
+    expect(valid).toMatchObject({
+      issues: [{ message: "valid_until_before_issue" }],
+    });
+    const made = await create("invoice");
+    const moved = await refusal("update_invoice", {
+      id: made.id,
+      issueDate: "2026-04-10",
+      dueDate: "2026-04-01",
+    });
+    expect(moved).toMatchObject({ issues: [{ message: "due_before_issue" }] });
+  });
+});
+
 describe("P-3, P-8 a rate that was given is never replaced", () => {
   const foreign = (over: object = {}) => ({
     ...sale(),
