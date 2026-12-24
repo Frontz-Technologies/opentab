@@ -1,0 +1,30 @@
+/** A date falls inside a closed fiscal period. */
+export class PeriodClosedError extends Error {
+  constructor(
+    readonly date: string,
+    readonly startsOn: string,
+    readonly endsOn: string,
+  ) {
+    super(`${date} is in the closed period ${startsOn} to ${endsOn}`);
+    this.name = "PeriodClosedError";
+  }
+}
+
+/** No such document in this organisation (another organisation's id looks the same). */
+export class DocumentNotFoundError extends Error {
+  constructor() {
+    super("Document not found");
+    this.name = "DocumentNotFoundError";
+  }
+}
+
+/** The action is not allowed in the document's state; `allowed` is what is. */
+export class InvalidTransitionError extends Error {
+  constructor(
+    readonly action: string,
+    readonly allowed: string[],
+  ) {
+    super(`Cannot ${action}; allowed: ${allowed.join(", ") || "none"}`);
+    this.name = "InvalidTransitionError";
+  }
+}

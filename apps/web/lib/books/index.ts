@@ -50,3 +50,14 @@ export {
 export type { ActionEntry, DocState } from "./transitions";
 export { UNIT_CODES, isServiceUnit, unitCodeFor } from "./units";
 export type { UnitCode } from "./units";
+
+// writers (A3a)
+export {
+  DocumentNotFoundError,
+  InvalidTransitionError,
+  PeriodClosedError,
+} from "./errors";
+export { assertPeriodOpen } from "./period";
+export { allocateNumber } from "./numbering";
+export { saveDocumentContent } from "./content";
+export type { ContentInput, LineContent, TaxContent } from "./content";

@@ -1,0 +1,78 @@
+import { randomUUID } from "node:crypto";
+import { sql } from "drizzle-orm";
+import {
+  contacts,
+  documents,
+  fiscalPeriods,
+  organisations,
+} from "@opentab/db/schema";
+import type { Db } from "@opentab/db";
+import type { TestDatabase } from "@opentab/db/test-utils";
+
+/** Runs `fn` in one transaction as opentab_app inside the organisation, like a request does. */
+export function asApp<T>(
+  db: TestDatabase,
+  orgId: string,
+  fn: (tx: Db) => Promise<T>,
+): Promise<T> {
+  return db.transaction(async (tx) => {
+    await tx.execute(
+      sql`select set_config('app.org_id', ${orgId}, true), set_config('app.user_id', '', true)`,
+    );
+    await tx.execute(sql`set local role opentab_app`);
+    return fn(tx as unknown as Db);
+  });
+}
+
+export async function createOrg(db: TestDatabase): Promise<string> {
+  const id = randomUUID();
+  await db
+    .insert(organisations)
+    .values({ id, name: "Org", slug: `o-${id}`, defaultCurrency: "EUR" });
+  return id;
+}
+
+/** A draft invoice (sale, EUR, no lines) in the organisation. */
+export async function createDraftInvoice(
+  db: TestDatabase,
+  orgId: string,
+  over: Partial<typeof documents.$inferInsert> = {},
+): Promise<string> {
+  const [contact] = await db
+    .insert(contacts)
+    .values({ orgId, displayName: "Client" })
+    .returning();
+  const [doc] = await db
+    .insert(documents)
+    .values({
+      orgId,
+      kind: "invoice",
+      direction: "sale",
+      typeCode: "380",
+      origin: "manual",
+      issuer: "opentab",
+      status: "draft",
+      contactId: contact.id,
+      issueDate: "2026-02-10",
+      currencyCode: "EUR",
+      exchangeRate: "1",
+      ...over,
+    })
+    .returning();
+  return doc.id;
+}
+
+export async function closePeriod(
+  db: TestDatabase,
+  orgId: string,
+  startsOn: string,
+  endsOn: string,
+  closed = true,
+): Promise<void> {
+  await db.insert(fiscalPeriods).values({
+    orgId,
+    startsOn,
+    endsOn,
+    closedAt: closed ? new Date() : null,
+  });
+}
