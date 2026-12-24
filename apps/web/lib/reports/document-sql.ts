@@ -23,7 +23,7 @@ const statusesOf = (kinds: readonly Kind[]): string[] => [
 
 /**
  * The part (0 to 1) of a credit note `d` that belongs to documents that still count:
- * its link amounts to a void document not credited in full, over its own total, drop out. Links without
+ * its link amounts to a void document not credited in full drop out. Links without
  * amounts count whole when any target counts; a credit without links counts whole.
  */
 const creditShare: SQL = (() => {

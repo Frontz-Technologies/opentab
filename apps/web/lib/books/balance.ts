@@ -50,13 +50,13 @@ export function openBalance(input: {
     (sum, amount) => (amount === null ? sum : sum.plus(amount)),
     new Money(0),
   );
-  const payable = new Money(input.payableTotal);
+  const open = new Money(input.payableTotal)
+    .minus(input.paidTotal)
+    .minus(credited);
   const settled =
-    credited.gt(0) && credited.gte(payable.minus(FULL_CREDIT_TOLERANCE));
-  const open = settled
-    ? new Money(0)
-    : payable.minus(input.paidTotal).minus(credited);
-  return (open.isNegative() ? new Money(0) : open).toFixed(2);
+    credited.gt(0) &&
+    credited.gte(new Money(input.payableTotal).minus(FULL_CREDIT_TOLERANCE));
+  return (settled || open.isNegative() ? new Money(0) : open).toFixed(2);
 }
 
 /**
