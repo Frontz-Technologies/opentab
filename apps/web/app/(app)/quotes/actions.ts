@@ -405,7 +405,7 @@ export async function convertToInvoice(id: string) {
         .select()
         .from(quotes)
         .where(and(eq(quotes.id, id), eq(quotes.orgId, orgId)))
-        .limit(1);
+        .for("update");
       if (!quote) return { error: "Quote not found" };
       if (quote.status !== QUOTE_STATUS.ACCEPTED) {
         return { error: "Only accepted quotes can be converted" };

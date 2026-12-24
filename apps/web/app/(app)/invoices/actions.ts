@@ -296,7 +296,7 @@ export async function updateInvoice(id: string, formData: FormData) {
         .from(invoices)
         .where(and(eq(invoices.id, id), eq(invoices.orgId, orgId)))
         .for("update");
-      if (locked === undefined)
+      if (locked?.status !== INVOICE_STATUS.DRAFT)
         return { error: "Only draft invoices can be edited" };
 
       if (!(await referencesInOrg(tx, data, orgId)))
@@ -305,7 +305,7 @@ export async function updateInvoice(id: string, formData: FormData) {
       const exchangeRate = changedFrom(locked)
         ? nextExchangeRate
         : locked.exchangeRate;
-      if (exchangeRate === "x")
+      if (exchangeRate === undefined)
         return {
           error: "The invoice changed during the edit. Try again.",
         };
@@ -480,7 +480,7 @@ export async function publishInvoice(id: string) {
         .select()
         .from(invoices)
         .where(and(eq(invoices.id, id), eq(invoices.orgId, orgId)))
-        .limit(1);
+        .for("update");
       if (!invoice) return { kind: "missing" as const };
       if (isExternalInvoice(invoice)) return { kind: "external" as const };
       if (invoice.status !== INVOICE_STATUS.DRAFT) {
