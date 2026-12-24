@@ -37,29 +37,19 @@ export function resolveEntry(entry: ActionEntry): {
 
 export const ACTIONS: Record<string, ActionEntry> = {
   "app/(app)/accountant/actions.ts#startBuild": {
-    permission: "books.export",
-    kind: "write",
-    demo: "allowed",
+    capability: "start_accountant_package_build",
   },
   "app/(app)/accountant/share-actions.ts#createShareLink": {
-    permission: "settings.manage",
-    kind: "write",
-    demo: { refused: "create_share_link" },
+    capability: "create_accountant_share_link",
   },
   "app/(app)/accountant/share-actions.ts#revokeShareLink": {
-    permission: "settings.manage",
-    kind: "write",
-    demo: "allowed",
+    capability: "revoke_accountant_share_link",
   },
   "app/(app)/accountant/share-actions.ts#emailShareLink": {
-    permission: "settings.manage",
-    kind: "write",
-    demo: { refused: "email_share_link" },
+    capability: "email_accountant_share_link",
   },
   "app/(app)/accountant/share-actions.ts#getShareActivity": {
-    permission: "settings.manage",
-    kind: "read",
-    demo: "allowed",
+    capability: "get_accountant_share_activity",
   },
   "app/(app)/contacts/actions.ts#createContact": {
     capability: "create_contact",
