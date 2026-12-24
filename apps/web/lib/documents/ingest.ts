@@ -224,7 +224,7 @@ export async function isLegitimatelyUnmatched(
   ) {
     return !isEuroOrUnstated(row.currency);
   }
-  return !(await canDraftWithRealRate(orgId, {
+  return !(await canDraftWithRealRate(db, orgId, {
     currency: row.currency,
     issueDate: row.issueDate ?? new Date().toISOString().slice(0, 10),
   }));
@@ -290,7 +290,7 @@ export async function settleStoredRow(
   if (row.reviewReason !== null) return settleSourceReview(orgId, row, options);
   // The tax office returns an invoice OpenTab sent: link it, not a new document.
   if (row.kind !== SOURCE_RECORD_KIND.CREDIT_NOTE) {
-    const invoiceId = await findSubmittedInvoice(orgId, row.externalRef);
+    const invoiceId = await findSubmittedInvoice(db, orgId, row.externalRef);
     if (invoiceId) {
       const outcome = await linkSubmitted(orgId, row, invoiceId);
       if (outcome) return outcome;
