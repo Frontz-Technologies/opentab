@@ -114,7 +114,9 @@ export async function createSupplierContact(input: {
     const [row] = await tx
       .select(contactColumns)
       .from(contacts)
-      .where(eq(contacts.id, created.id));
+      .where(
+        and(eq(contacts.id, created.id), eq(contacts.orgId, session.org.id)),
+      );
     return row;
   });
 

@@ -176,7 +176,12 @@ const createContact = defineCapability({
     const [contact] = await ctx.db
       .select(contactColumns)
       .from(contacts)
-      .where(eq(contacts.id, created.id));
+      .where(
+        and(
+          eq(contacts.id, created.id),
+          eq(contacts.orgId, ctx.principal.orgId),
+        ),
+      );
     log.info("contact created", {
       orgId: ctx.principal.orgId,
       contactId: contact.id,
