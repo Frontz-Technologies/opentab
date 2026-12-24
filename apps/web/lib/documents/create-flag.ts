@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm";
 import {
   creditNotes,
   documentFlags,
+  documents,
   expenses,
   invoices,
   DOCUMENT_FLAG_KIND,
@@ -74,7 +75,7 @@ export async function createFlag(
   }
   const [canonical] = target ? await canonicalOf(db, orgId, target) : [];
   if (kind === DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH) {
-    if (!target || target.type === "credit_note") {
+    if (!target || target.type === "credit_note" || "document" in target) {
       throw new Error("An amount mismatch names an expense or an invoice");
     }
     const isInvoice = target.type === "invoice";
@@ -121,6 +122,7 @@ export async function createFlag(
 
 /** The flag column a target is stored in. */
 function targetColumns(target: MatchTarget | null) {
+  if (target && "document" in target) return { documentId: target.id };
   if (target?.type === "invoice") return { invoiceId: target.id };
   if (target?.type === "credit_note") return { creditNoteId: target.id };
   if (target?.type === "expense") return { expenseId: target.id };
@@ -129,6 +131,15 @@ function targetColumns(target: MatchTarget | null) {
 
 /** The target's own total and VAT, read by id within the org. */
 function canonicalOf(db: Db, orgId: string, target: MatchTarget) {
+  if ("document" in target) {
+    return db
+      .select({
+        total: documents.taxInclusiveTotal,
+        taxAmount: documents.vatTotal,
+      })
+      .from(documents)
+      .where(and(eq(documents.id, target.id), eq(documents.orgId, orgId)));
+  }
   if (target.type === "invoice") {
     return db
       .select({ total: invoices.total, taxAmount: invoices.taxAmount })

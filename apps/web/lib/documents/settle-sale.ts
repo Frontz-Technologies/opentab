@@ -54,7 +54,11 @@ async function raiseSaleFlag(
     orgId,
     saleFlagKind(decision),
     found?.type === "invoice" || found?.type === "credit_note"
-      ? { type: found.type, id: found.id }
+      ? {
+          type: found.type,
+          id: found.id,
+          ...("document" in found && { document: true as const }),
+        }
       : null,
     {
       id: row.id,

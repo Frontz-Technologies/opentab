@@ -1,13 +1,16 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import {
   creditNotes,
+  documents,
   expenses,
   inboundDocuments,
   invoices,
   INBOUND_DOCUMENT_SOURCE,
   type Expense,
+  type Document,
   type InboundDocument,
 } from "@opentab/db/schema";
+import { SIGN, type Kind } from "@/lib/books";
 import { db } from "@/lib/db";
 import { isSupportedCurrency } from "@/lib/currency";
 import { cardTarget, matchedTargetOf, type CardTarget } from "./card-target";
@@ -20,6 +23,7 @@ import { bookedVatAgrees } from "./booked-vat";
 import type { AfterLink } from "./missing-vat";
 import { prepareSourceOverwrite, type SourceChange } from "./source-overwrite";
 import { isTransmittedPurchase } from "./purchase";
+import { DOCUMENT_READ_KINDS } from "./read-kinds";
 import { readStateOf, type ReadState } from "./read-state";
 import { signedAmount } from "./signed-amount";
 import {
@@ -158,7 +162,22 @@ function sourceChecker(
   };
 }
 
-async function loadByIds(orgId: string, rows: ExceptionRow[]) {
+/** What a card says of a `document` row; a credit's amount is negative, as the old rows were. */
+function describeDocument(d: Document): Described {
+  return {
+    number: d.number,
+    counterparty: d.counterpartyName,
+    amount: SIGN[d.kind as Kind] < 0 ? `-${d.payableTotal}` : d.payableTotal,
+    currency: d.currencyCode,
+    day: d.issueDate,
+  };
+}
+
+async function loadByIds(
+  orgId: string,
+  rows: ExceptionRow[],
+  documentKinds: readonly Kind[],
+) {
   const ids = (pick: (r: ExceptionRow) => string | null) =>
     unique(rows.map(pick));
   const candidateIds = (type: "expense" | "invoice" | "credit_note") =>
@@ -225,7 +244,34 @@ async function loadByIds(orgId: string, rows: ExceptionRow[]) {
           )
       : [],
   ]);
-  return [expenseRows, invoiceRows, creditNoteRows, docRows] as const;
+  // Ids of `document` rows sit in the same slots as old ids; ids never collide.
+  const documentIds = unique([
+    ...expenseIds,
+    ...invoiceIds,
+    ...creditNoteIds,
+    ...docRows.map((d) => d.documentId),
+  ]);
+  const documentRows =
+    documentKinds.length > 0 && documentIds.length > 0
+      ? await db
+          .select()
+          .from(documents)
+          .where(
+            and(
+              eq(documents.orgId, orgId),
+              isNull(documents.deletedAt),
+              inArray(documents.id, documentIds),
+              inArray(documents.kind, [...documentKinds]),
+            ),
+          )
+      : [];
+  return [
+    expenseRows,
+    invoiceRows,
+    creditNoteRows,
+    docRows,
+    documentRows,
+  ] as const;
 }
 
 /**
@@ -236,11 +282,10 @@ export async function describeExceptions(
   orgId: string,
   rows: ExceptionRow[],
   afterLink?: AfterLink,
+  documentKinds: readonly Kind[] = DOCUMENT_READ_KINDS,
 ): Promise<ExceptionView[]> {
-  const [expenseRows, invoiceRows, creditNoteRows, docRows] = await loadByIds(
-    orgId,
-    rows,
-  );
+  const [expenseRows, invoiceRows, creditNoteRows, docRows, documentRows] =
+    await loadByIds(orgId, rows, documentKinds);
 
   const byExpense = new Map<string, Described>(
     expenseRows.map((e) => [
@@ -278,6 +323,16 @@ export async function describeExceptions(
       },
     ]),
   );
+  for (const d of documentRows) {
+    const slot =
+      d.kind === "invoice"
+        ? byInvoice
+        : d.kind === "credit_note"
+          ? byCreditNote
+          : byExpense;
+    slot.set(d.id, describeDocument(d));
+  }
+  const kindById = new Map(documentRows.map((d) => [d.id, d.kind]));
   // Loaded on demand: lib/country imports this module back.
   const parkReason: ParkReason = docRows.some(
     (d) => d.kind === SOURCE_RECORD_KIND.CREDIT_NOTE,
@@ -326,6 +381,7 @@ export async function describeExceptions(
       row,
       { byExpense, byInvoice, byCreditNote, byDoc },
       {
+        kindOf: (id) => kindById.get(id),
         matchedOf: (id) => (id ? docById.get(id) : undefined),
         sourceChange,
         currentExpense: (id) => (id ? expenseById.get(id) : undefined),
@@ -350,8 +406,9 @@ function targetOf(
     byInvoice: Map<string, unknown>;
     byCreditNote: Map<string, unknown>;
   },
+  kindOf: (documentId: string) => string | undefined,
 ): CardTarget {
-  return cardTarget(row, matchedTargetOf(doc), {
+  return cardTarget(row, matchedTargetOf(doc, kindOf), {
     expense: (id) => loaded.byExpense.has(id),
     invoice: (id) => loaded.byInvoice.has(id),
     creditNote: (id) => loaded.byCreditNote.has(id),
@@ -460,6 +517,7 @@ function withDetails(
     byDoc: Map<string, Described>;
   },
   ctx: {
+    kindOf: (documentId: string) => string | undefined;
     matchedOf: (docId: string | null) => InboundDocument | undefined;
     sourceChange: (row: ExceptionRow) => SourceChange | null;
     isIssued: (docId: string | null) => boolean;
@@ -481,7 +539,12 @@ function withDetails(
     (row.inboundDocumentId && byDoc.get(row.inboundDocumentId)) ||
     {};
   const reviewReason = own.reviewReason ?? doc?.reviewReason ?? null;
-  const target = targetOf(row, ctx.matchedOf(row.inboundDocumentId), byId);
+  const target = targetOf(
+    row,
+    ctx.matchedOf(row.inboundDocumentId),
+    byId,
+    ctx.kindOf,
+  );
   const sourceChange = ctx.sourceChange(row);
   return {
     ...row,

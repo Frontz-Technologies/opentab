@@ -36,16 +36,30 @@ export function cardTarget(
   };
 }
 
+/**
+ * What a source row is matched to. A row linked to a `document` has only
+ * `documentId`; `kindOf` says which slot it fills (sale kinds by their own,
+ * every purchase kind as an expense).
+ */
 export const matchedTargetOf = (
   doc:
     | {
         matchedExpenseId: string | null;
         matchedInvoiceId: string | null;
         matchedCreditNoteId: string | null;
+        documentId?: string | null;
       }
     | undefined,
-): CardTarget => ({
-  expenseId: doc?.matchedExpenseId ?? null,
-  invoiceId: doc?.matchedInvoiceId ?? null,
-  creditNoteId: doc?.matchedCreditNoteId ?? null,
-});
+  kindOf?: (documentId: string) => string | undefined,
+): CardTarget => {
+  const kind = doc?.documentId ? kindOf?.(doc.documentId) : undefined;
+  const linked = doc?.documentId ?? null;
+  return {
+    expenseId:
+      doc?.matchedExpenseId ??
+      (kind === "bill" || kind === "supplier_credit" ? linked : null),
+    invoiceId: doc?.matchedInvoiceId ?? (kind === "invoice" ? linked : null),
+    creditNoteId:
+      doc?.matchedCreditNoteId ?? (kind === "credit_note" ? linked : null),
+  };
+};

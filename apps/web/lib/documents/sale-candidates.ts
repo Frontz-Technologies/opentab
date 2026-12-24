@@ -3,6 +3,7 @@ import {
   asc,
   eq,
   inArray,
+  isNull,
   ne,
   or,
   sql,
@@ -12,13 +13,16 @@ import {
 import {
   creditNotes,
   CREDIT_NOTE_STATUS,
+  documents,
   invoices,
   INVOICE_STATUS,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
+import type { Kind } from "@/lib/books";
 import { DUPLICATE_DAYS } from "./decide";
 import { identityOfSale } from "./identity-sale";
 import type { Candidate, DocumentIdentity } from "./reconcile-types";
+import { DOCUMENT_READ_KINDS } from "./read-kinds";
 import { windowOf } from "./sql-window";
 import { taxIdSql } from "./tax-id-sql";
 
@@ -71,12 +75,87 @@ function candidateFilter(
   return found.length > 0 ? or(...found) : undefined;
 }
 
+/** The invoices or credit notes of `document` the arriving sale may be; none for a kind not read from there. */
+async function loadDocumentCandidates(
+  db: Db,
+  orgId: string,
+  id: DocumentIdentity,
+  countryCode: string | null,
+  documentKinds: readonly Kind[],
+): Promise<Candidate[]> {
+  const kind = id.docType === "credit_note" ? "credit_note" : "invoice";
+  if (!documentKinds.includes(kind)) return [];
+  const filter = candidateFilter(
+    {
+      number: documents.number,
+      taxId: documents.counterpartyTaxId,
+      date: documents.issueDate,
+    },
+    id,
+    countryCode,
+  );
+  if (!filter) return [];
+  const rows = await db
+    .select()
+    .from(documents)
+    .where(
+      and(
+        eq(documents.orgId, orgId),
+        eq(documents.kind, kind),
+        isNull(documents.deletedAt),
+        kind === "credit_note"
+          ? or(ne(documents.status, "void"), ne(documents.issuer, "external"))
+          : undefined,
+        filter,
+      ),
+    )
+    .orderBy(asc(documents.createdAt), asc(documents.id));
+  return rows.map((r) => ({
+    target: { type: kind, id: r.id, document: true as const },
+    identity: identityOfSale(
+      kind,
+      {
+        number: r.number,
+        contactVatNumber: r.counterpartyTaxId,
+        contactName: r.counterpartyName,
+        issueDate: r.issueDate,
+        currencyCode: r.currencyCode,
+        total: r.taxInclusiveTotal,
+        taxAmount: r.vatTotal,
+        cancelled: r.status === "void",
+      },
+      countryCode,
+    ),
+  }));
+}
+
 /**
  * Invoices or credit notes of the org the arriving sale may be. A cancelled
  * external credit note gave up its number, so it is no candidate. Every query is scoped to orgId; there is no row
  * limit.
  */
 export async function loadSaleCandidates(
+  db: Db,
+  orgId: string,
+  id: DocumentIdentity,
+  countryCode: string | null,
+  documentKinds: readonly Kind[] = DOCUMENT_READ_KINDS,
+): Promise<Candidate[]> {
+  const old = await loadOldSaleCandidates(db, orgId, id, countryCode);
+  if (documentKinds.length === 0) return old;
+  return [
+    ...old,
+    ...(await loadDocumentCandidates(
+      db,
+      orgId,
+      id,
+      countryCode,
+      documentKinds,
+    )),
+  ];
+}
+
+async function loadOldSaleCandidates(
   db: Db,
   orgId: string,
   id: DocumentIdentity,
