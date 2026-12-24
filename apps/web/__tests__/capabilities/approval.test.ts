@@ -292,6 +292,29 @@ describe("prepare runs only for a proposal that is open", () => {
   });
 });
 
+describe("prepare is not reached for another input or an Auto R2", () => {
+  it("another input and Auto on R2: prepare never runs", async () => {
+    const prepare = vi.fn(async () => ({}));
+    const other = await approved(db, "create_contact", agent(), input);
+    const e1 = await executorFor(createContactDef({ prepare } as never))(
+      "create_contact",
+      { name: "B" },
+      other,
+    );
+    expect(codeOf(e1 as never)).toBe("conflict");
+    const ctx = await approved(db, "create_contact", agent("k2"), input);
+    const e2 = await executorFor(
+      createContactDef({ prepare, risk: "R2" } as never),
+    )("create_contact", input, {
+      ...ctx,
+      approvalBy: "auto",
+      approvalMode: "auto",
+    });
+    expect(codeOf(e2 as never)).toBe("forbidden");
+    expect(prepare).not.toHaveBeenCalled();
+  });
+});
+
 describe("an Auto claim asks the policy again", () => {
   const auto = async (risk: "R1" | "R2", mode: "auto" | "manual" = "auto") => {
     const execute = executorFor(createContactDef({ risk }));
@@ -403,6 +426,11 @@ describe("an approval covers who asked", () => {
     });
     expect(codeOf(r as never)).toBe("conflict");
     expect(await contactCount(db)).toBe(0);
+    const none = await execute("create_contact", input, {
+      ...ctx,
+      actor: { kind: "agent", threadId: null },
+    });
+    expect(codeOf(none as never)).toBe("conflict");
     const same = await execute("create_contact", input, ctx);
     expect(same.ok).toBe(true);
   });

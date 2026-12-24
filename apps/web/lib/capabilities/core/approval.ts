@@ -69,17 +69,7 @@ export async function claimProposal(
   input: unknown,
 ) {
   const by = ctx.approvalBy;
-  const decision = policy({
-    risk: def.risk,
-    mode: ctx.approvalMode,
-    channel: ctx.channel,
-  });
-  if (decision === "refuse" || (by === "auto" && decision !== "run")) {
-    throw new CapabilityError(
-      "forbidden",
-      `${def.name} cannot run without the user's decision.`,
-    );
-  }
+  checkDecision(def, ctx);
   const where = openWhere(def, ctx);
   if (!where) {
     throw new CapabilityError(
@@ -103,14 +93,37 @@ export async function claimProposal(
     );
   }
   // The approval covers exactly what the user saw: a different input rolls back.
-  const stored = def.input.safeParse(claimed.editedInput ?? claimed.input);
-  if (!stored.success || hashInput(stored.data) !== hashInput(input)) {
+  if (!sameInput(def, claimed.editedInput ?? claimed.input, input)) {
     throw new CapabilityError(
       "conflict",
       "The input differs from the approved proposal. Ask the user again.",
     );
   }
   return { diff: claimed.diff };
+}
+
+/** An Auto approval of what only a user may decide is refused. */
+export function checkDecision(def: Capability, ctx: ExecutionContext) {
+  const decision = policy({
+    risk: def.risk,
+    mode: ctx.approvalMode,
+    channel: ctx.channel,
+  });
+  if (
+    decision === "refuse" ||
+    (ctx.approvalBy === "auto" && decision !== "run")
+  ) {
+    throw new CapabilityError(
+      "forbidden",
+      `${def.name} cannot run without the user's decision.`,
+    );
+  }
+}
+
+/** The stored input and the one to run are the same input. */
+function sameInput(def: Capability, stored: unknown, input: unknown) {
+  const parsed = def.input.safeParse(stored);
+  return parsed.success && hashInput(parsed.data) === hashInput(input);
 }
 
 /** The open proposal this context names, or undefined for an actor that has none. */
@@ -136,15 +149,16 @@ export async function proposalIsOpen(
   db: Db,
   def: Capability,
   ctx: ExecutionContext,
+  input: unknown,
 ): Promise<boolean> {
   const where = openWhere(def, ctx);
   if (!where) return false;
-  const rows = await db
-    .select({ id: proposals.id })
+  const [row] = await db
+    .select({ input: proposals.input, editedInput: proposals.editedInput })
     .from(proposals)
     .where(where)
     .limit(1);
-  return rows.length > 0;
+  return !!row && sameInput(def, row.editedInput ?? row.input, input);
 }
 
 /** Who asked: the agent's thread, or the MCP client. Any other actor has no proposal. */

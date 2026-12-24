@@ -182,6 +182,23 @@ describe("propose", () => {
     expect(await db.select().from(proposals)).toEqual([]);
   });
 
+  it("counts bytes, not characters: Greek text over the limit gets a typed error", async () => {
+    const wide = {
+      ...updateContact,
+      input: z.strictObject({ id: z.uuid(), notes: z.string().max(40_000) }),
+    } as Capability;
+    const q = createProposals(registryOf(wide));
+    const r = await q.propose(agent(), "update_contact", {
+      id: CONTACT,
+      notes: "α".repeat(20_000),
+    });
+    expect(r).toMatchObject({
+      status: "failed",
+      error: { code: "invalid_input" },
+    });
+    expect(await db.select().from(proposals)).toEqual([]);
+  });
+
   it("a role that cannot write, an R3 and an unknown name get no row", async () => {
     const acc = agent();
     acc.principal = { ...acc.principal, role: "accountant" };

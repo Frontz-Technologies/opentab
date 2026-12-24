@@ -64,8 +64,11 @@ async function preview(
     onDiff: (d) => (diff = d),
   });
   if (!r.ok) return { error: r.error };
-  const size = JSON.stringify(input).length + JSON.stringify(diff).length;
-  if (size > MAX_PROPOSAL_BYTES) {
+  const size =
+    Buffer.byteLength(JSON.stringify(input)) +
+    Buffer.byteLength(JSON.stringify(diff));
+  // jsonb text adds spaces, so the check keeps a margin under the table's.
+  if (size > MAX_PROPOSAL_BYTES - 2048) {
     return {
       error: {
         code: "invalid_input",

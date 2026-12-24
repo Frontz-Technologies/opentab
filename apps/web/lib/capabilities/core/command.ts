@@ -22,7 +22,7 @@ import {
 import { entityIdOf } from "./audit";
 import { diffOf, sameDiff, type Diff } from "./diff";
 import { finish, lookup, replayOf, type KeyId } from "./idempotency";
-import { proposalIsOpen } from "./approval";
+import { checkDecision, proposalIsOpen } from "./approval";
 
 const log = createLogger("capabilities");
 
@@ -158,11 +158,13 @@ export async function runPrepare(
               if (!answer && check && !(await check({ ...ctx, db }))) {
                 throw notAvailable(def);
               }
-              // An outside call waits for a proposal that is still open.
+              // An outside call waits for a proposal that is still open, for
+              // this input, and that the policy lets this actor decide.
+              if (!answer && approved) checkDecision(def, ctx);
               if (
                 !answer &&
                 approved &&
-                !(await proposalIsOpen(db, def, ctx))
+                !(await proposalIsOpen(db, def, ctx, input))
               ) {
                 throw new CapabilityError(
                   "conflict",
