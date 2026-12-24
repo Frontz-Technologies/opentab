@@ -9,7 +9,7 @@ import {
   creditNotes,
   creditNoteItems,
 } from "@opentab/db/schema";
-import { sumAmounts } from "@/lib/books";
+import { computeDocument, sumAmounts } from "@/lib/books";
 import { completeDocuments } from "@/lib/import";
 import { computeIdempotencyKey } from "@/lib/import/core/idempotency";
 
@@ -494,5 +494,78 @@ describe("commitImport line-item insertion", () => {
       .from(invoiceItems)
       .where(eq(invoiceItems.invoiceId, header.id));
     expect(items).toHaveLength(0);
+  });
+
+  it("invented files of 1 to 5 lines: saved total, net and VAT equal the lines and the file", async () => {
+    let seed = 7;
+    const next = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+    const rates = ["0", "6", "13", "24", "25.5"];
+    for (const [currency, orgName] of [
+      ["EUR", "Eur Files"],
+      ["JPY", "Yen Files"],
+    ]) {
+      const [o] = await dbHolder.current
+        .insert(organisations)
+        .values({
+          name: orgName,
+          slug: `t-files-${currency}`,
+          countryCode: "GR",
+          defaultCurrency: currency,
+        })
+        .returning();
+      getSessionMock.mockResolvedValue({
+        org: { id: o.id },
+        user: { id: "user-1" },
+        role: "owner",
+      });
+      for (let f = 0; f < 12; f++) {
+        const lines = Array.from({ length: 1 + next(5) }, () => ({
+          quantity: (1 + next(90000) / 10000).toFixed(4),
+          unitPrice: (1 + next(9000) / (currency === "JPY" ? 10 : 100)).toFixed(
+            currency === "JPY" ? 0 : 2,
+          ),
+          taxRate: rates[next(rates.length)],
+        }));
+        const total = computeDocument({
+          currency,
+          pricesIncludeTax: false,
+          lines: lines.map((l, i) => ({
+            position: i + 1,
+            quantity: l.quantity,
+            unitPrice: l.unitPrice,
+            taxes: [{ taxType: "vat", categoryCode: null, rate: l.taxRate }],
+          })),
+        }).totals.taxInclusiveTotal;
+        const number = `F-${currency}-${f}`;
+        const rows = lines.map((l, i) => ({
+          invoiceNumber: number,
+          issueDate: "2026-04-26",
+          contactName: "Acme Co",
+          total,
+          itemName: `Line ${i + 1}`,
+          ...l,
+        }));
+        const result = await commitFromRows(rows, {
+          entityKey: "invoices",
+          mapping: MAP,
+        });
+        const label = `${number} ${JSON.stringify(lines)} ${total}`;
+        expect(result, label).toMatchObject({ created: 1, failed: 0 });
+        const { header, items } = await saved(number);
+        expect(sumAmounts(items.map((i) => i.lineTotal)), label).toBe(total);
+        expect(header.total, label).toBe(total);
+        expect(header.taxAmount, label).toBe(
+          sumAmounts(items.map((i) => i.taxAmount)),
+        );
+        expect(sumAmounts([header.subtotal, header.taxAmount]), label).toBe(
+          total,
+        );
+      }
+    }
+    getSessionMock.mockResolvedValue({
+      org: { id: orgId },
+      user: { id: "user-1" },
+      role: "owner",
+    });
   });
 });
