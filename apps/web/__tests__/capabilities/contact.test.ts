@@ -224,6 +224,32 @@ describe("update_contact", () => {
     });
   });
 
+  it("the diff of a real contact write is not empty", async () => {
+    let created = {};
+    const made = await execute(
+      "create_contact",
+      fields({ company: "Acme" }),
+      ctxFor(db, { channel: "agent" }),
+      { dryRun: true, onDiff: (d) => (created = d) },
+    );
+    expect(made.ok).toBe(true);
+    expect(Object.keys(created)).toContain("displayName");
+    const [r] = await db
+      .insert(contacts)
+      .values({ orgId: ORG, displayName: "Acme", company: "Acme" })
+      .returning({ id: contacts.id });
+    let changed = {};
+    await execute(
+      "update_contact",
+      { id: r.id, email: "ann@example.com" },
+      ctxFor(db, { channel: "agent" }),
+      { dryRun: true, onDiff: (d) => (changed = d) },
+    );
+    expect(changed).toEqual({
+      email: { before: null, after: "ann@example.com" },
+    });
+  });
+
   it("an empty text clears that field only", async () => {
     const [r] = await db
       .insert(contacts)

@@ -1,9 +1,5 @@
 import { createHash } from "node:crypto";
-import {
-  APIError,
-  getSessionFromCtx,
-  type createAuthMiddleware,
-} from "better-auth/api";
+import { APIError, type createAuthMiddleware } from "better-auth/api";
 
 type HookContext = Parameters<Parameters<typeof createAuthMiddleware>[0]>[0];
 type Adapter = HookContext["context"]["adapter"];
@@ -97,23 +93,4 @@ export async function refuseRefreshWithoutConsent(
     });
     throw invalidGrant();
   }
-}
-
-/**
- * Runs before the library's delete-consent endpoint: removes the user's consent
- * with every token of that client. If the consent does not exist or is not
- * theirs, touch nothing and let the endpoint answer.
- */
-export async function endTokensWithConsent(ctx: HookContext): Promise<void> {
-  const id = (ctx.body as { id?: unknown } | undefined)?.id;
-  if (typeof id !== "string") return;
-  const session = await getSessionFromCtx(ctx);
-  if (!session) return;
-  const adapter = ctx.context.adapter;
-  const consent = await adapter.findOne<{ userId: string; clientId: string }>({
-    model: "oauthConsent",
-    where: [{ field: "id", value: id }],
-  });
-  if (!consent || consent.userId !== session.user.id) return;
-  await endClientTokens(adapter, consent.userId, consent.clientId);
 }

@@ -4,7 +4,12 @@ import { PageHeader } from "@/components/layout/page-header";
 import { ConnectedAppsList } from "@/components/settings/connected-apps-list";
 import { db } from "@/lib/db";
 import { getSession } from "@/lib/session";
-import { isMcpEnabled, listConnections } from "@/lib/mcp";
+import {
+  isMcpEnabled,
+  listConnections,
+  MCP_WRITE_SCOPE,
+  OFFERED_SCOPES,
+} from "@/lib/mcp";
 import { contextForWeb } from "@/lib/capabilities";
 import { disconnectApp } from "./actions";
 
@@ -42,12 +47,17 @@ export default async function ConnectedAppsPage() {
                 host: c.host,
                 date: date.format(c.grantedAt),
               }),
+              permission: c.canSuggest ? t("maySuggest") : t("readOnly"),
             }))}
             labels={{
               empty: t("empty"),
               disconnect: t("disconnect"),
               disconnecting: t("disconnecting"),
               error: t("error"),
+              // Only once an app can be asked for the write scope.
+              changeHint: OFFERED_SCOPES.includes(MCP_WRITE_SCOPE)
+                ? t("changeHint")
+                : undefined,
             }}
             onDisconnect={disconnectApp}
           />

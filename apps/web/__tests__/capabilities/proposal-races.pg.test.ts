@@ -393,6 +393,27 @@ describe.skipIf(!enabled)("races on one proposal, real connections", () => {
     expect((await rowOf(r.id)).editedInput).toBeNull();
   });
 
+  it("edit first, reject meanwhile: the edit is closed as rejected, nothing is saved", async () => {
+    const id = await newContact();
+    const r = await open(id);
+    const inHandler = holdNextHandler();
+    const editing = edit(r.id, id, "edit@example.test");
+    await inHandler;
+    expect((await reject(r.id)).ok).toBe(true);
+    probe.release();
+    expect(await editing).toEqual({ status: "closed", state: "rejected" });
+    expect(await rowOf(r.id)).toMatchObject({
+      status: "rejected",
+      editedInput: null,
+      revision: 1,
+    });
+    expect(await approve(r.id)).toEqual({
+      status: "closed",
+      state: "rejected",
+    });
+    expect(await emailOf(id)).toBe("old@example.test");
+  });
+
   it("the record changed between the dry run and the approval: nothing runs, the card shows the new diff", async () => {
     const id = await newContact();
     const r = await open(id);

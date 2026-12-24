@@ -2,6 +2,14 @@
  * Booked-record rules: money, totals and rounding, document kinds, the
  * action map and unit codes.
  *
+ * Errors and transactions: every write runs in the caller's transaction and a
+ * refusal throws a typed error (PeriodClosedError, InvalidContentError,
+ * InvalidLinkError, InvalidTransitionError, DocumentConflictError, ...). A caller
+ * that catches an error and goes on (a sync that skips one row) wraps each write
+ * in `tx.transaction()`, so that the rows written before the error are rolled
+ * back with it and the outer transaction stays usable. A dry run is a write
+ * whose transaction is rolled back; it changes nothing, numbers included.
+ *
  * @example
  *   import { computeDocument } from "@/lib/books";
  *
@@ -50,3 +58,30 @@ export {
 export type { ActionEntry, DocState } from "./transitions";
 export { UNIT_CODES, isServiceUnit, unitCodeFor } from "./units";
 export type { UnitCode } from "./units";
+
+// writers (A3a)
+export {
+  DocumentNotFoundError,
+  InvalidTransitionError,
+  PeriodClosedError,
+} from "./errors";
+export { assertPeriodOpen } from "./period";
+export { allocateNumber } from "./numbering";
+export { saveDocumentContent } from "./content";
+export { createDocument } from "./create";
+export type { NewDocument } from "./create";
+export { creditedAmount } from "./credits";
+export { lockDocument, lockDocuments } from "./state";
+export type { ContentInput, LineContent, TaxContent } from "./content";
+export {
+  applyTransition,
+  restoreDocument,
+  softDeleteDocument,
+} from "./actions";
+export { createDocumentLink, createDocumentLinks } from "./links";
+export type { LinkInput, StoredLink } from "./links";
+export {
+  DocumentConflictError,
+  InvalidContentError,
+  InvalidLinkError,
+} from "./errors";

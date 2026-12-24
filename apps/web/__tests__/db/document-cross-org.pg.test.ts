@@ -43,7 +43,13 @@ describe.skipIf(!enabled)(
     afterAll(async () => {
       // Only this file's rows: other files use the same database at the same time.
       const own = Object.values(orgs);
-      await owner`delete from document_link where org_id in ${owner(own)}`;
+      for (const table of [
+        "payment_allocation",
+        "document_attachment",
+        "document_link",
+      ]) {
+        await owner`delete from ${owner(table)} where org_id in ${owner(own)}`;
+      }
       await owner`delete from organisation where id in ${owner(own)}`;
       await owner.end();
     });

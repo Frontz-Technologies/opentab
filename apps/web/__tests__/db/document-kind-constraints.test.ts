@@ -42,6 +42,7 @@ function validDocument(kind: Kind, over: Row = {}): Row {
     issue_date: "2026-01-01",
     currency_code: "EUR",
     exchange_rate: 1,
+    amounts_mode: "computed",
     ...BASE[kind],
     ...over,
   };
@@ -444,10 +445,29 @@ describe("document kind constraints", () => {
     expect(names).toContain("document_org_category_idx");
   });
 
+  it("R-1: amounts_mode is required and is computed or recorded", async () => {
+    const row = validDocument("invoice", { number: "AM-1" });
+    delete row.amounts_mode;
+    await expectRejected(row, "amounts_mode");
+    await expectRejected(
+      validDocument("invoice", { number: "AM-2", amounts_mode: "guess" }),
+      "document_amounts_mode_valid",
+    );
+    for (const mode of ["computed", "recorded"]) {
+      await insert(
+        "document",
+        validDocument("invoice", {
+          number: `AM-ok-${mode}`,
+          amounts_mode: mode,
+        }),
+      );
+    }
+  });
+
   it("has no default currency on the document", async () => {
     await expect(
       db.execute(
-        sql`insert into document (org_id, kind, direction, origin, issuer, status, issue_date, exchange_rate) values (${orgId}, 'bill', 'purchase', 'manual', 'external', 'booked', '2026-01-01', 1)`,
+        sql`insert into document (amounts_mode, org_id, kind, direction, origin, issuer, status, issue_date, exchange_rate) values ('computed', ${orgId}, 'bill', 'purchase', 'manual', 'external', 'booked', '2026-01-01', 1)`,
       ),
     ).rejects.toThrow();
   });
@@ -458,6 +478,6 @@ describe("document kind constraints", () => {
     );
     const names = res.rows.map((r) => r.conname as string);
     for (const kind of KINDS) expect(names).toContain(`document_${kind}_shape`);
-    expect(names.length).toBe(KINDS.length + 18);
+    expect(names.length).toBe(KINDS.length + 19);
   });
 });
