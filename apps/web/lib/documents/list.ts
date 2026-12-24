@@ -27,7 +27,7 @@ import { effectiveSourceDate, sourceDateSql } from "./source-date";
 import { signedAmount } from "./signed-amount";
 import type { DocumentRow } from "./types";
 import { DOCUMENT_READ_KINDS } from "./read-kinds";
-import type { Kind } from "../books/kinds";
+import type { Kind } from "@/lib/books";
 
 const OPENTAB = "opentab";
 const MAX_PAGE_SIZE = 200;
@@ -283,6 +283,42 @@ export async function listDocuments(
   return documentsForKeys(orgId, keys, db, options.documentKinds);
 }
 
+/** A `document` row as the list shows it: an invoice, or an expense for a bill or supplier credit. */
+function documentRow(
+  d: typeof documents.$inferSelect,
+  linked: Set<string>,
+  uploaded: Set<string>,
+): DocumentRow {
+  const type = d.kind === "invoice" ? "invoice" : "expense";
+  // Purchases read as the expense source of the old rows.
+  const expenseSource =
+    d.origin === "integration" ? EXPENSE_SOURCE.MYDATA : d.origin;
+  const fromApp =
+    type === "invoice"
+      ? d.issuer !== "external"
+      : !isSourceRecordExpense(expenseSource);
+  return {
+    type,
+    id: d.id,
+    date: d.issueDate,
+    number: d.number,
+    counterparty: d.counterpartyName,
+    // Supplier credits are negative, like the negative expenses they replace.
+    amount:
+      d.kind === "supplier_credit" ? `-${d.payableTotal}` : d.payableTotal,
+    currency: d.currencyCode,
+    fileName: null,
+    foundIn: [...(fromApp ? [OPENTAB] : []), ...linked],
+    badges: deriveBadges({
+      type,
+      expenseSource: type === "expense" ? expenseSource : undefined,
+      invoiceOrigin: type === "invoice" ? d.issuer : undefined,
+      linkedSources: linked,
+      hasManualAttachment: uploaded.has(d.id),
+    }),
+  };
+}
+
 /** Loads the rows of one page of keys, in the order of the keys. */
 export async function documentsForKeys(
   orgId: string,
@@ -390,34 +426,8 @@ export async function documentsForKeys(
     });
   }
   for (const d of documentRows) {
-    const type = d.kind === "invoice" ? "invoice" : "expense";
-    // Purchases read as the expense source of the old rows.
-    const expenseSource =
-      d.origin === "integration" ? EXPENSE_SOURCE.MYDATA : d.origin;
-    const fromApp =
-      type === "invoice"
-        ? d.issuer !== "external"
-        : !isSourceRecordExpense(expenseSource);
-    byKey.set(`${type}:${d.id}`, {
-      type,
-      id: d.id,
-      date: d.issueDate,
-      number: d.number,
-      counterparty: d.counterpartyName,
-      // Supplier credits are negative, like the negative expenses they replace.
-      amount:
-        d.kind === "supplier_credit" ? `-${d.payableTotal}` : d.payableTotal,
-      currency: d.currencyCode,
-      fileName: null,
-      foundIn: foundIn(d.id, fromApp),
-      badges: deriveBadges({
-        type,
-        expenseSource: type === "expense" ? expenseSource : undefined,
-        invoiceOrigin: type === "invoice" ? d.issuer : undefined,
-        linkedSources: sourcesFor.get(d.id) ?? [],
-        hasManualAttachment: uploaded.has(d.id),
-      }),
-    });
+    const row = documentRow(d, sourcesFor.get(d.id) ?? new Set(), uploaded);
+    byKey.set(`${row.type}:${d.id}`, row);
   }
   for (const d of sourceRows) {
     byKey.set(`source:${d.id}`, {

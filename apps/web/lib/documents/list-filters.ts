@@ -10,7 +10,7 @@ import {
 } from "@opentab/db/schema";
 import type { ExceptionPeriod } from "./exceptions";
 import { sourceDateSql } from "./source-date";
-import type { Kind } from "../books/kinds";
+import type { Kind } from "@/lib/books";
 import { listedKinds, type ListSide } from "./read-kinds";
 
 /** Issued = sales side (invoices and transmitted records). Received = purchases. */

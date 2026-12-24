@@ -24,7 +24,7 @@ import {
   INBOUND_DOCUMENT_SOURCE,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import type { Kind } from "../books/kinds";
+import type { Kind } from "@/lib/books";
 import type { ExceptionPeriod } from "./exceptions";
 import type { ExpenseIssueKind } from "./expense-issues";
 import { listedKinds } from "./read-kinds";

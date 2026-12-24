@@ -6,7 +6,7 @@ import {
   inboundDocuments,
   invoices,
 } from "@opentab/db/schema";
-import type { Kind } from "../books/kinds";
+import type { Kind } from "@/lib/books";
 import { documentConditions } from "./list-filters";
 import type { Db } from "@opentab/db";
 import {

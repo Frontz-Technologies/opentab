@@ -2,7 +2,7 @@ import { and, between, eq, sql } from "drizzle-orm";
 import { documents, expenses } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { db as sharedDb } from "@/lib/db";
-import type { Kind } from "../books/kinds";
+import type { Kind } from "@/lib/books";
 import { bookedPurchases } from "./document-issues";
 import { listExceptions } from "./exceptions";
 import { DOCUMENT_READ_KINDS } from "./read-kinds";

@@ -3,7 +3,7 @@ import type { SQL } from "drizzle-orm";
 import { documents, expenseAttachments, expenses } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { db as sharedDb } from "@/lib/db";
-import type { Kind } from "../books/kinds";
+import type { Kind } from "@/lib/books";
 import { bookedPurchases, documentIssueConditions } from "./document-issues";
 import { DOCUMENT_READ_KINDS } from "./read-kinds";
 import { missingVatCondition } from "./missing-vat-condition";

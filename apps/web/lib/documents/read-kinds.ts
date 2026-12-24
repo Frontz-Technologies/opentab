@@ -1,5 +1,4 @@
-import { PURCHASE_KINDS } from "../books/basis";
-import type { Kind } from "../books/kinds";
+import { PURCHASE_KINDS, type Kind } from "@/lib/books";
 
 /**
  * The kinds whose rows in `document` the shared readers return. A row shows

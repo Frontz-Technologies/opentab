@@ -41,7 +41,7 @@ import {
   type IssueRow,
 } from "./document-issues";
 import { DOCUMENT_READ_KINDS } from "./read-kinds";
-import type { Kind } from "../books/kinds";
+import type { Kind } from "@/lib/books";
 
 /** Merges two lists that are each newest first (then id) into one, as one query would. */
 function mergeNewest<T extends { id: string; date: string | null }>(
