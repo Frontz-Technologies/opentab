@@ -100,12 +100,12 @@ describe.skipIf(!enabled)("two imports of one file at the same moment", () => {
     // same documents in opposite order meet in the middle on every run.
     await owner.execute(
       sql.raw(`
-        create function slow_import_header() returns trigger as $
+        create function slow_import_header() returns trigger as $$
         begin
           if to_jsonb(new)::text like '%"O-%' then perform pg_sleep(0.2); end if;
           return new;
         end;
-        $ language plpgsql`),
+        $$ language plpgsql`),
     );
     for (const table of ["invoice", "expense"]) {
       await owner.execute(
