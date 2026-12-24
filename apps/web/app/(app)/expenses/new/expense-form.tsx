@@ -1227,7 +1227,7 @@ export function ExpenseForm({
                   {selectedContact.displayName}
                 </span>
                 {selectedContact.vatNumber && (
-                  <span className="text-xs text-on-surface-variant font-mono tracking-tight">
+                  <span className="text-xs text-on-surface-variant font-mono tracking-tight truncate">
                     {selectedContact.vatNumber}
                   </span>
                 )}
@@ -1302,10 +1302,10 @@ export function ExpenseForm({
                   <button
                     type="button"
                     onClick={() => setQuickCreateOpen(true)}
-                    className="group flex items-center gap-2 self-start rounded-md bg-primary/5 px-3 py-2 text-sm text-primary hover:bg-primary/10 transition-colors"
+                    className="group flex items-center gap-2 min-w-0 max-w-full self-start rounded-md bg-primary/5 px-3 py-2 text-sm text-primary hover:bg-primary/10 transition-colors"
                   >
-                    <Sparkles className="h-4 w-4 opacity-70 group-hover:opacity-100 transition-opacity" />
-                    <span>
+                    <Sparkles className="h-4 w-4 opacity-70 group-hover:opacity-100 shrink-0 transition-opacity" />
+                    <span className="min-w-0 truncate">
                       {t("addAsContact", { name: supplierName.trim() })}
                     </span>
                   </button>
@@ -1315,7 +1315,7 @@ export function ExpenseForm({
           {vatMatchToast && (
             <p
               role="status"
-              className="rounded-md border border-tertiary/20 bg-tertiary/10 px-3 py-2 text-xs text-tertiary"
+              className="rounded-md border border-tertiary/20 bg-tertiary/10 px-3 py-2 text-xs text-tertiary truncate"
             >
               {t("vatMatchedSwitching", { name: vatMatchToast })}
             </p>
