@@ -8,7 +8,7 @@ export interface CsvActivityRow {
   payload: Record<string, unknown> | null;
 }
 
-import { csvCell as csvField } from "@/lib/csv-cell";
+import { csvCell } from "@/lib/csv-cell";
 
 const HEADER = "timestamp_iso,actor_email,actor_kind,type,payload_json";
 
@@ -21,11 +21,11 @@ export function activitiesToCsv(rows: CsvActivityRow[]): string {
     const payloadJson = row.payload === null ? "" : JSON.stringify(row.payload);
     lines.push(
       [
-        csvField(timestampIso),
-        csvField(actorEmail),
-        csvField(actorKind),
-        csvField(row.type),
-        csvField(payloadJson),
+        csvCell(timestampIso),
+        csvCell(actorEmail),
+        csvCell(actorKind),
+        csvCell(row.type),
+        csvCell(payloadJson),
       ].join(","),
     );
   }
