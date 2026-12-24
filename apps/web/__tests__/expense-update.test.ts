@@ -171,10 +171,10 @@ describe("updateExpense", () => {
   it("rolls back when a line fails to save", async () => {
     const e = await seedExpense(dbHolder.current, orgId);
     const before = await rowOf(e.id);
-    // The quantity does not fit the column, the total is 0.
+    // Each field is in range, but the line total does not fit its column.
     const result = await updateExpense(
       e.id,
-      form([line({ quantity: "99999999999", unitPrice: "0.00" })], {
+      form([line({ quantity: "99999999", unitPrice: "9999999999.99" })], {
         notes: "must not stay",
       }),
     );

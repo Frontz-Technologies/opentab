@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState, useCallback } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  useCallback,
+  type RefObject,
+} from "react";
 import { useTranslations } from "next-intl";
 import { ArrowDown, ArrowUp, Package, Plus, X } from "lucide-react";
 import type { Product } from "@opentab/db/schema";
@@ -14,6 +20,7 @@ import {
 } from "@/lib/invoicing/calculations";
 import { randomUUID } from "@/lib/random-uuid";
 import { cn } from "@/lib/utils";
+import type { LineField } from "@/lib/entities/document-line";
 
 export interface LineItem {
   id: string;
@@ -45,16 +52,10 @@ interface LineItemsBuilderProps {
   /** When false, the per-row Description <Input> is hidden. The
    *  description column itself stays in the DB; this only affects render. */
   showDescription?: boolean;
-  /** Text shown under a row's name or price input, by row index. */
-  rowErrors?: Array<
-    | {
-        name?: string;
-        quantity?: string;
-        unitPrice?: string;
-        taxRate?: string;
-      }
-    | undefined
-  >;
+  /** The wrong fields of each row, by row index. The builder words them. */
+  fieldErrors?: Array<LineField[] | undefined>;
+  /** Moves the focus to the first wrong field each time the number changes. */
+  focusSignal?: number;
   /** When false, rows keep their saved amounts until the toggle flips or a
    *  row is edited. Saved amounts may not recompute exactly. */
   recalcOnMount?: boolean;
@@ -78,9 +79,22 @@ function FieldError({ message, id }: { message?: string; id?: string }) {
   );
 }
 
-/** Marks an input whose row has an error and points it at the error text. */
-function rateErrorProps(message: string | undefined, id: string) {
-  return message ? { "aria-invalid": true, "aria-describedby": id } : undefined;
+/** After a refused save (the signal goes up) the focus goes to the first wrong field in `root`. */
+export function useFocusFirstInvalid(
+  root: RefObject<HTMLElement | null>,
+  signal: number,
+) {
+  useEffect(() => {
+    if (signal > 0)
+      root.current
+        ?.querySelector<HTMLElement>('[aria-invalid="true"]')
+        ?.focus();
+  }, [root, signal]);
+}
+
+/** Marks an input whose field is wrong and points it at the error text. */
+function errorProps(wrong: boolean, id: string) {
+  return wrong ? { "aria-invalid": true, "aria-describedby": id } : undefined;
 }
 
 /** Under a row with an empty rate: says so, and fills a rate with one click. */
@@ -159,12 +173,17 @@ export function LineItemsBuilder({
   previewIds,
   onItemEdit,
   showDescription = true,
-  rowErrors,
+  fieldErrors,
+  focusSignal = 0,
   recalcOnMount = true,
   footerTotals,
   emptyRateHint,
 }: LineItemsBuilderProps) {
   const t = useTranslations("invoices");
+  const tLine = useTranslations("lineItems");
+  const root = useRef<HTMLDivElement>(null);
+
+  useFocusFirstInvalid(root, focusSignal);
 
   // The rate fields by row id: a click on a hint button removes the button, so
   // the focus goes to the rate it filled.
@@ -284,7 +303,7 @@ export function LineItemsBuilder({
   const total = footerTotals?.total ?? Number(totals.total);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" ref={root}>
       <div className="flex flex-wrap items-center justify-end gap-2">
         {products && products.length > 0 && (
           <Button
@@ -344,131 +363,149 @@ export function LineItemsBuilder({
             <span />
           </div>
 
-          {items.map((item, index) => (
-            <div
-              key={item.id}
-              className={cn(
-                "grid grid-cols-2 md:grid-cols-[1fr_80px_100px_80px_100px_100px_40px] gap-2 items-center bg-surface-container rounded-lg p-2",
-                previewIds?.has(item.id) &&
-                  "bg-primary/10 outline outline-1 outline-primary/15 outline-offset-0 transition-colors duration-200",
-              )}
-            >
-              <div className="col-span-2 md:col-span-1 min-w-0 space-y-1">
-                <Input
-                  value={item.name}
-                  onChange={(e) => updateItem(index, "name", e.target.value)}
-                  placeholder={t("itemName")}
-                  className="h-8 text-sm"
-                  aria-invalid={rowErrors?.[index]?.name ? true : undefined}
-                />
-                <FieldError message={rowErrors?.[index]?.name} />
-                {showDescription && (
+          {items.map((item, index) => {
+            const wrong = (f: LineField) =>
+              fieldErrors?.[index]?.includes(f) ?? false;
+            const errId = (f: LineField) => `${item.id}-${f}-error`;
+            return (
+              <div
+                key={item.id}
+                className={cn(
+                  "grid grid-cols-2 md:grid-cols-[1fr_80px_100px_80px_100px_100px_40px] gap-2 md:items-start bg-surface-container rounded-lg p-2",
+                  previewIds?.has(item.id) &&
+                    "bg-primary/10 outline outline-1 outline-primary/15 outline-offset-0 transition-colors duration-200",
+                )}
+              >
+                <div className="col-span-2 md:col-span-1 min-w-0 space-y-1">
                   <Input
-                    value={item.description}
-                    onChange={(e) =>
-                      updateItem(index, "description", e.target.value)
+                    value={item.name}
+                    onChange={(e) => updateItem(index, "name", e.target.value)}
+                    placeholder={t("itemName")}
+                    className="h-8 text-sm"
+                    {...errorProps(wrong("name"), errId("name"))}
+                  />
+                  <FieldError
+                    message={wrong("name") ? tLine("name") : undefined}
+                    id={errId("name")}
+                  />
+                  {showDescription && (
+                    <Input
+                      value={item.description}
+                      onChange={(e) =>
+                        updateItem(index, "description", e.target.value)
+                      }
+                      placeholder={t("itemDescription")}
+                      className="h-7 text-xs text-on-surface/60"
+                    />
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <span className={mobileLabel}>{t("quantity")}</span>
+                  <MoneyInput
+                    value={item.quantity}
+                    onChange={(v) => updateItem(index, "quantity", v)}
+                    decimalScale={4}
+                    aria-label={t("quantity")}
+                    {...errorProps(wrong("quantity"), errId("quantity"))}
+                  />
+                  <FieldError
+                    message={wrong("quantity") ? tLine("quantity") : undefined}
+                    id={errId("quantity")}
+                  />
+                </div>
+                <div className="min-w-0">
+                  <span className={mobileLabel}>{t("unitPrice")}</span>
+                  <MoneyInput
+                    value={item.unitPrice}
+                    onChange={(v) => updateItem(index, "unitPrice", v)}
+                    decimalScale={2}
+                    aria-label={t("unitPrice")}
+                    {...errorProps(wrong("unitPrice"), errId("unitPrice"))}
+                  />
+                  <FieldError
+                    message={
+                      wrong("unitPrice") ? tLine("unitPrice") : undefined
                     }
-                    placeholder={t("itemDescription")}
-                    className="h-7 text-xs text-on-surface/60"
+                    id={errId("unitPrice")}
+                  />
+                </div>
+                <div
+                  className="min-w-0"
+                  ref={(el) => {
+                    if (el) rateCells.current.set(item.id, el);
+                    else rateCells.current.delete(item.id);
+                  }}
+                >
+                  <span className={mobileLabel}>{t("taxRate")}</span>
+                  <MoneyInput
+                    value={item.taxRate}
+                    onChange={(v) => updateItem(index, "taxRate", v)}
+                    decimalScale={2}
+                    aria-label={t("taxRate")}
+                    {...errorProps(wrong("taxRate"), errId("taxRate"))}
+                  />
+                  <FieldError
+                    message={wrong("taxRate") ? tLine("taxRate") : undefined}
+                    id={errId("taxRate")}
+                  />
+                </div>
+                <div className="min-w-0 md:flex md:h-8 md:items-center md:justify-end">
+                  <span className={mobileLabel}>{t("taxAmount")}</span>
+                  <MoneyDisplay
+                    amount={item.taxAmount}
+                    currencyCode={currencyCode}
+                    align="right"
+                    className="text-sm text-on-surface/60 font-mono px-2"
+                  />
+                </div>
+                <div className="min-w-0 md:flex md:h-8 md:items-center md:justify-end">
+                  <span className={mobileLabel}>{t("lineTotal")}</span>
+                  <MoneyDisplay
+                    amount={item.lineTotal}
+                    currencyCode={currencyCode}
+                    align="right"
+                    className="text-sm text-on-surface font-mono font-medium px-2"
+                  />
+                </div>
+                <div className="flex items-center justify-end gap-4 md:flex-col md:items-stretch md:justify-start md:gap-0.5">
+                  <button
+                    type="button"
+                    onClick={() => moveItem(index, index - 1)}
+                    aria-label={tLine("moveUp", { number: index + 1 })}
+                    className="text-on-surface/40 hover:text-on-surface text-xs leading-none p-1.5 md:p-0"
+                    disabled={index === 0}
+                  >
+                    <ArrowUp className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => removeItem(index)}
+                    aria-label={tLine("remove", { number: index + 1 })}
+                    className="text-tertiary/60 hover:text-tertiary text-xs leading-none p-1.5 md:p-0"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => moveItem(index, index + 1)}
+                    aria-label={tLine("moveDown", { number: index + 1 })}
+                    className="text-on-surface/40 hover:text-on-surface text-xs leading-none p-1.5 md:p-0"
+                    disabled={index === items.length - 1}
+                  >
+                    <ArrowDown className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+                {emptyRateHint && item.taxRate.trim() === "" && (
+                  <EmptyRateHint
+                    hint={emptyRateHint}
+                    message={emptyRateHint.message(item.id)}
+                    onFill={(rate) => fillRate(index, rate)}
+                    defaultTaxRate={defaultTaxRate}
                   />
                 )}
               </div>
-              <div className="min-w-0">
-                <span className={mobileLabel}>{t("quantity")}</span>
-                <MoneyInput
-                  value={item.quantity}
-                  onChange={(v) => updateItem(index, "quantity", v)}
-                  decimalScale={4}
-                  aria-label={t("quantity")}
-                />
-                <FieldError message={rowErrors?.[index]?.quantity} />
-              </div>
-              <div className="min-w-0">
-                <span className={mobileLabel}>{t("unitPrice")}</span>
-                <MoneyInput
-                  value={item.unitPrice}
-                  onChange={(v) => updateItem(index, "unitPrice", v)}
-                  decimalScale={2}
-                  aria-label={t("unitPrice")}
-                />
-                <FieldError message={rowErrors?.[index]?.unitPrice} />
-              </div>
-              <div
-                className="min-w-0"
-                ref={(el) => {
-                  if (el) rateCells.current.set(item.id, el);
-                  else rateCells.current.delete(item.id);
-                }}
-              >
-                <span className={mobileLabel}>{t("taxRate")}</span>
-                <MoneyInput
-                  value={item.taxRate}
-                  onChange={(v) => updateItem(index, "taxRate", v)}
-                  decimalScale={2}
-                  aria-label={t("taxRate")}
-                  {...rateErrorProps(
-                    rowErrors?.[index]?.taxRate,
-                    `${item.id}-rate-error`,
-                  )}
-                />
-                <FieldError
-                  message={rowErrors?.[index]?.taxRate}
-                  id={`${item.id}-rate-error`}
-                />
-              </div>
-              <div className="min-w-0">
-                <span className={mobileLabel}>{t("taxAmount")}</span>
-                <MoneyDisplay
-                  amount={item.taxAmount}
-                  currencyCode={currencyCode}
-                  align="right"
-                  className="text-sm text-on-surface/60 font-mono px-2"
-                />
-              </div>
-              <div className="min-w-0">
-                <span className={mobileLabel}>{t("lineTotal")}</span>
-                <MoneyDisplay
-                  amount={item.lineTotal}
-                  currencyCode={currencyCode}
-                  align="right"
-                  className="text-sm text-on-surface font-mono font-medium px-2"
-                />
-              </div>
-              <div className="flex items-center justify-end gap-4 md:flex-col md:items-stretch md:justify-start md:gap-0.5">
-                <button
-                  type="button"
-                  onClick={() => moveItem(index, index - 1)}
-                  className="text-on-surface/40 hover:text-on-surface text-xs leading-none p-1.5 md:p-0"
-                  disabled={index === 0}
-                >
-                  <ArrowUp className="h-3.5 w-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => removeItem(index)}
-                  className="text-tertiary/60 hover:text-tertiary text-xs leading-none p-1.5 md:p-0"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => moveItem(index, index + 1)}
-                  className="text-on-surface/40 hover:text-on-surface text-xs leading-none p-1.5 md:p-0"
-                  disabled={index === items.length - 1}
-                >
-                  <ArrowDown className="h-3.5 w-3.5" />
-                </button>
-              </div>
-              {emptyRateHint && item.taxRate.trim() === "" && (
-                <EmptyRateHint
-                  hint={emptyRateHint}
-                  message={emptyRateHint.message(item.id)}
-                  onFill={(rate) => fillRate(index, rate)}
-                  defaultTaxRate={defaultTaxRate}
-                />
-              )}
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 

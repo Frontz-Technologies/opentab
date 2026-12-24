@@ -301,7 +301,7 @@ describe("new expense: a line whose VAT rate was not read", () => {
     await act(async () => fireEvent.click(screen.getByTestId("expense-save")));
     expect(createMock).not.toHaveBeenCalled();
     expect(screen.getAllByRole("alert").map((a) => a.textContent)).toContain(
-      "Choose a VAT rate for every line.",
+      en.lineItems.fixHighlighted,
     );
   });
 
@@ -331,7 +331,7 @@ describe("new expense: a line whose VAT rate was not read", () => {
     const described = document.getElementById(
       field.getAttribute("aria-describedby") ?? "none",
     );
-    expect(described?.textContent).toContain("Choose a VAT rate");
+    expect(described?.textContent).toContain(en.lineItems.taxRate);
   });
 
   it("says the rate is empty, not missing from the document, when the user cleared it", async () => {
