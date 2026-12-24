@@ -10,7 +10,7 @@ import {
   NO_CREDENTIALS_CODE,
 } from "@/lib/config";
 
-export type RemoteCopyReason =
+type RemoteCopyReason =
   "switched_off" | "no_credentials" | "no_cancel" | "failed" | "credit_note";
 
 /** What cancelling here did to one copy the tax system confirmed. */
