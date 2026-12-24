@@ -18,7 +18,6 @@ const REDACTED_KEYS = new Set([
   "aadeUserId",
   "configJson",
   "responseBody",
-  "errorCsv",
   "requestXml",
   "responseXml",
 ]);

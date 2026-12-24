@@ -1,14 +1,10 @@
 import { z } from "zod";
-import { canonicalTaxId } from "@/lib/contacts";
 import type { ImporterDescriptor } from "../core/types";
 import {
   DISPLAY_NAME_MAX,
   NAME_TOO_LONG,
   optionalText,
 } from "../core/row-fields";
-
-const UNREADABLE_TAX_ID =
-  "The tax ID has a character that is not part of a tax ID. Use digits and Latin letters.";
 
 // displayName is notNull at the DB level. The schema derives it from whichever
 // name field the user supplies.
@@ -41,11 +37,6 @@ export const contactRowSchema = z
   })
   .refine((d) => !!(d.company || (d.firstName && d.lastName)), {
     message: "must provide either company OR firstName + lastName",
-  })
-  // A tax ID that cannot be read is refused with its row, never saved without it.
-  .refine((d) => !d.vatNumber || canonicalTaxId(d.vatNumber, null, null), {
-    message: UNREADABLE_TAX_ID,
-    path: ["vatNumber"],
   })
   // displayName is built from the first and last name; its column is limited.
   .refine(

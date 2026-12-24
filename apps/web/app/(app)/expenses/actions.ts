@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { lookupVat as lookupVatAction } from "../contacts/actions";
+import { detectCountryFromTaxId } from "@/lib/utils";
 
 export async function lookupVat(vatNumber: string) {
   return lookupVatAction(vatNumber);
@@ -36,69 +37,51 @@ export async function findContactByVat(vatNumber: string) {
   return rows[0] ?? null;
 }
 
-/** The oldest contact whose tax ID reads the same as the stated one. */
-async function oldestSupplierWithTaxId(
-  orgId: string,
-  orgCountry: string | null,
-  stated: string,
-) {
-  const [existing] = await db
-    .select({
-      id: contacts.id,
-      displayName: contacts.displayName,
-      company: contacts.company,
-      vatNumber: contacts.vatNumber,
-      type: contacts.type,
-    })
-    .from(contacts)
-    .where(
-      and(
-        eq(contacts.orgId, orgId),
-        eq(
-          taxIdSql(contacts.vatNumber, orgCountry),
-          normalizeTaxId(stated, orgCountry),
-        ),
-      ),
-    )
-    .orderBy(asc(contacts.createdAt), asc(contacts.id))
-    .limit(1);
-  return existing ?? null;
-}
-
-/** The bounded input of a quick create with its tax ID read once, or the reason it is refused. */
-function readSupplierInput(raw: unknown, orgCountry: string | null) {
-  const parsed = quickCreateSupplierSchema.safeParse(raw);
-  if (!parsed.success || !parsed.data.supplierName.trim()) {
-    return { error: parsed.success ? "Name is required" : "invalid_input" };
-  }
-  const input = parsed.data;
-  const stated = input.supplierVat.trim();
-  const canon = stated ? canonicalTaxId(stated, null, orgCountry) : null;
-  // Text that is no tax ID is refused, never saved without it.
-  if (stated && !canon) return { error: UNREADABLE_TAX_ID };
-  const cleanedVat = stated ? (readableTaxText(stated) ?? "") : "";
-  return { input, stated, canon, cleanedVat };
-}
-
-export async function createSupplierContact(raw: unknown) {
+export async function createSupplierContact(input: {
+  supplierName: string;
+  supplierVat: string;
+  address?: string;
+  city?: string;
+  postalCode?: string;
+  taxOffice?: string;
+}) {
   const session = await getWriterSession();
   if (!session) return { success: false as const, error: FORBIDDEN };
 
-  const read = readSupplierInput(raw, session.org.countryCode);
-  if ("error" in read) return { success: false as const, error: read.error };
-  const { input, stated, canon, cleanedVat } = read;
-  const orgCountry = session.org.countryCode;
+  if (!input.supplierName.trim()) {
+    return { success: false as const, error: "Name is required" };
+  }
+
+  const cleanedVat = input.supplierVat.trim().replace(/\s/g, "").toUpperCase();
 
   // Pre-insert dedupe closes the race where two users submit the same VAT;
   // (orgId, vatNumber) is not unique, so a 23505 catch cannot help.
   if (cleanedVat) {
-    const existing = await oldestSupplierWithTaxId(
-      session.org.id,
-      orgCountry,
-      stated,
-    );
-    if (existing) return { success: true as const, contact: existing };
+    const existing = await db
+      .select({
+        id: contacts.id,
+        displayName: contacts.displayName,
+        company: contacts.company,
+        vatNumber: contacts.vatNumber,
+        type: contacts.type,
+      })
+      .from(contacts)
+      .where(
+        and(
+          eq(contacts.orgId, session.org.id),
+          eq(contacts.vatNumber, cleanedVat),
+        ),
+      )
+      .orderBy(asc(contacts.createdAt), asc(contacts.id))
+      .limit(1);
+    if (existing[0]) {
+      return { success: true as const, contact: existing[0] };
+    }
   }
+
+  const detectedCountry = cleanedVat
+    ? detectCountryFromTaxId(cleanedVat, session.org.countryCode)
+    : null;
 
   const trimmedName = input.supplierName.trim();
   const [contact] = await db
@@ -110,7 +93,7 @@ export async function createSupplierContact(raw: unknown) {
       displayName: trimmedName,
       company: trimmedName,
       vatNumber: cleanedVat || null,
-      countryCode: canon?.country || orgCountry || null,
+      countryCode: detectedCountry || session.org.countryCode || null,
       addressLine1: input.address?.trim() || null,
       city: input.city?.trim() || null,
       postalCode: input.postalCode?.trim() || null,
@@ -148,9 +131,6 @@ import {
   type ExpenseAttachmentInput,
 } from "@/lib/entities";
 import { eq, and, asc } from "drizzle-orm";
-import { canonicalTaxId, readableTaxText } from "@/lib/contacts";
-import { normalizeTaxId, taxIdSql } from "@/lib/documents";
-import { quickCreateSupplierSchema } from "@/lib/entities";
 import { db } from "@/lib/db";
 import { computeFileHash } from "@/lib/expenses/duplicate-detection";
 import { matchSupplier } from "@/lib/expenses/supplier-matching";
@@ -196,9 +176,6 @@ import { runCheckReceiptMatch, type ReceiptForm } from "./check-receipt-match";
 import { isOrgTempKey, StorageLimitError } from "@/lib/storage";
 
 const log = createLogger("expenses");
-
-/** The error code of a quick create whose tax ID cannot be read; the dialog translates it. */
-const UNREADABLE_TAX_ID = "unreadable_tax_id";
 
 /**
  * The session of a user who may change expenses, or null when the role may not

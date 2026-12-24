@@ -20,7 +20,6 @@ export function SaveSupplierBanner({
 }: SaveSupplierBannerProps) {
   const t = useTranslations("expenses");
   const tCommon = useTranslations("common");
-  const tContacts = useTranslations("contacts");
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [dismissed, setDismissed] = useState(false);
@@ -40,8 +39,6 @@ export function SaveSupplierBanner({
         setDismissed(true);
       } else if (result.error.code === "forbidden") {
         toast.error(tCommon("noPermission"));
-      } else if (result.error.code === "invalid_input") {
-        toast.error(tContacts("taxIdUnreadable"));
       }
     });
   }
