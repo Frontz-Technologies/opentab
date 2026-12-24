@@ -85,4 +85,18 @@ describe("getAiSetupState", () => {
     getRowMock.mockResolvedValue([{ enabled: false, chatModel: "m" }]);
     expect(await getAiSetupState("org-1")).toBe("ready");
   });
+
+  it("treats an empty AI_MODEL_CHAT as unset and uses the organisation's model", async () => {
+    process.env.AI_API_KEY = "env-key";
+    process.env.AI_MODEL_CHAT = "";
+    getRowMock.mockResolvedValue([{ enabled: false, chatModel: "m" }]);
+    expect(await getAiSetupState("org-1")).toBe("ready");
+  });
+
+  it("needs a model when AI_MODEL_CHAT is empty and the row has none", async () => {
+    process.env.AI_API_KEY = "env-key";
+    process.env.AI_MODEL_CHAT = "";
+    getRowMock.mockResolvedValue([{ enabled: false, chatModel: null }]);
+    expect(await getAiSetupState("org-1")).toBe("no_model");
+  });
 });

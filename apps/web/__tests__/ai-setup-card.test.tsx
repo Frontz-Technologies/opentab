@@ -24,6 +24,11 @@ vi.mock("@/lib/actions/ai-threads", () => ({
   deleteAiThread: vi.fn(),
 }));
 
+const { refreshMock } = vi.hoisted(() => ({ refreshMock: vi.fn() }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: refreshMock }),
+}));
+
 Element.prototype.scrollIntoView = vi.fn();
 
 function intl(node: React.ReactNode) {
@@ -66,6 +71,7 @@ describe("AiSetupCard", () => {
 
 describe("the chat footer", () => {
   beforeEach(() => {
+    refreshMock.mockReset();
     window.sessionStorage.clear();
     act(() => useAiChatStore.setState({ isOpen: true }));
   });
@@ -142,6 +148,41 @@ describe("the chat footer", () => {
     await screen.findByText(/Add an API key/);
 
     rerender(view("no_key"));
+    rerender(view("ready"));
+
+    expect(
+      await screen.findByPlaceholderText(/Ask about revenue/),
+    ).toBeTruthy();
+  });
+
+  it("refreshes the layout on the refusal, so a key saved afterwards brings the question box back", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValue(
+          Response.json(
+            { code: "ai_not_set_up", state: "no_key" },
+            { status: 400 },
+          ),
+        ),
+    );
+    const { rerender } = render(view("ready"));
+    // The refresh is what makes the layout report the real state.
+    refreshMock.mockImplementation(() => rerender(view("no_key")));
+    const input = await screen.findByPlaceholderText(/Ask about revenue/);
+    await vi.waitFor(() =>
+      expect((input as HTMLTextAreaElement).disabled).toBe(false),
+    );
+    fireEvent.change(input, { target: { value: "hello" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+    });
+    await screen.findByText(/Add an API key/);
+
+    expect(refreshMock).toHaveBeenCalled();
+
+    // The key is saved in this tab: the layout now says ready.
     rerender(view("ready"));
 
     expect(

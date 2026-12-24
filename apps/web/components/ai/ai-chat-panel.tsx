@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import {
   Sheet,
@@ -29,14 +30,22 @@ export function AiChatFooter({
 }) {
   const { error, clearError } = useAiChat();
   const refused = error ? notSetUpState(error.message) : null;
+  const router = useRouter();
 
-  // Once the settings are saved the layout sends "ready" again: the refusal
-  // from before must not keep the card up.
   const previous = useRef(setup);
   useEffect(() => {
-    if (previous.current !== "ready" && setup === "ready") clearError();
+    if (previous.current !== "ready" && setup === "ready") {
+      // Once the settings are saved the layout sends "ready" again: the
+      // refusal from before must not keep the card up.
+      clearError();
+    } else if (refused && setup === "ready") {
+      // The layout still says "ready" (the key went away in another tab or by
+      // another user): fetch the real state, so saving a key later flips it
+      // back.
+      router.refresh();
+    }
     previous.current = setup;
-  }, [setup, clearError]);
+  }, [setup, refused, clearError, router]);
 
   const state = setup === "ready" ? refused : setup;
   return state ? (
