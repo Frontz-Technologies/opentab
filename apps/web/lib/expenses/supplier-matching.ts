@@ -1,6 +1,6 @@
 import { db } from "@/lib/db";
 import { contacts } from "@opentab/db/schema";
-import { eq, and, or, ilike } from "drizzle-orm";
+import { eq, and, or, ilike, asc } from "drizzle-orm";
 
 interface SupplierMatch {
   contactId: string;
@@ -25,6 +25,7 @@ export async function matchSupplier(
           or(eq(contacts.type, "supplier"), eq(contacts.type, "both")),
         ),
       )
+      .orderBy(asc(contacts.createdAt), asc(contacts.id))
       .limit(1);
 
     if (match) {

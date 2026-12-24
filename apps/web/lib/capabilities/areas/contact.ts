@@ -7,7 +7,7 @@ import {
   hasContactName,
   updateContactSchema,
 } from "@/lib/entities";
-import { detectCountryFromTaxId } from "@/lib/utils";
+import { canonicalTaxId } from "@/lib/contacts";
 import { lookupCompany } from "@/lib/business-lookup";
 import { createLogger } from "@/lib/logging";
 import { defineCapability } from "../core/define";
@@ -79,9 +79,10 @@ type ContactFields = z.output<typeof createContactSchema>;
 const orNull = (v: string | undefined) => v || null;
 
 /** The columns a form edits, from the checked fields. */
-function columnsFor(data: ContactFields) {
+function columnsFor(data: ContactFields, orgCountry: string | null) {
   const detectedCountry = data.vatNumber
-    ? detectCountryFromTaxId(data.vatNumber)
+    ? canonicalTaxId(data.vatNumber, data.countryCode || null, orgCountry)
+        ?.country
     : null;
   return {
     type: data.type,
@@ -119,9 +120,14 @@ const patchText = (v: string | undefined) =>
   v === undefined ? undefined : v || null;
 
 /** Only the columns the caller sent. `displayName` comes from the merged contact. */
-function patchFor(data: ContactPatch, displayName: string) {
+function patchFor(
+  data: ContactPatch,
+  displayName: string,
+  orgCountry: string | null,
+) {
   const detectedCountry = data.vatNumber
-    ? detectCountryFromTaxId(data.vatNumber)
+    ? canonicalTaxId(data.vatNumber, data.countryCode || null, orgCountry)
+        ?.country
     : null;
   return {
     type: data.type,
@@ -164,7 +170,10 @@ const createContact = defineCapability({
   handler: async (ctx, data) => {
     const [contact] = await ctx.db
       .insert(contacts)
-      .values({ orgId: ctx.principal.orgId, ...columnsFor(data) })
+      .values({
+        orgId: ctx.principal.orgId,
+        ...columnsFor(data, ctx.org.countryCode),
+      })
       .returning();
     log.info("contact created", {
       orgId: ctx.principal.orgId,
@@ -219,6 +228,7 @@ const updateContact = defineCapability({
         ...patchFor(
           data,
           computeDisplayName(merged.company, merged.firstName, merged.lastName),
+          ctx.org.countryCode,
         ),
         updatedAt: ctx.now(),
       })
@@ -286,6 +296,7 @@ const lookupContactVat = defineCapability({
     const { result, sourceUsed } = await lookupCompany(
       cleaned,
       ctx.principal.orgId,
+      ctx.org.countryCode,
     );
     if (!result) {
       throw new CapabilityError(

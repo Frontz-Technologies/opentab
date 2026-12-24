@@ -1,3 +1,4 @@
+import { taxIdText } from "@/lib/contacts";
 // Read-only external copy of an issued myDATA credit note (5.1, 5.2, 11.4).
 // Keeps AADE's number and amounts, one item per VAT rate; never submits.
 
@@ -107,8 +108,12 @@ export async function buildExternalCreditNote(
         usesInclusiveTax: false,
         contactName:
           (row.counterpartyName ?? "").slice(0, 255) || contact.displayName,
-        contactVatNumber:
-          invoice.counterpart?.vatNumber.slice(0, 50) ?? contact.vatNumber,
+        contactVatNumber: invoice.counterpart
+          ? taxIdText(
+              invoice.counterpart.vatNumber,
+              invoice.counterpart.country,
+            ).slice(0, 50)
+          : contact.vatNumber,
         contactAddress: addressOf(invoice.counterpart),
         reason: CREDIT_NOTE_REASON.OTHER,
         notes: notesOf(invoice, totals),

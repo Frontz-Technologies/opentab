@@ -31,6 +31,7 @@ export async function findContactByVat(vatNumber: string) {
     .where(
       and(eq(contacts.orgId, session.org.id), eq(contacts.vatNumber, cleaned)),
     )
+    .orderBy(asc(contacts.createdAt), asc(contacts.id))
     .limit(1);
 
   return rows[0] ?? null;
@@ -71,6 +72,7 @@ export async function createSupplierContact(input: {
           eq(contacts.vatNumber, cleanedVat),
         ),
       )
+      .orderBy(asc(contacts.createdAt), asc(contacts.id))
       .limit(1);
     if (existing[0]) {
       return { success: true as const, contact: existing[0] };
@@ -78,7 +80,7 @@ export async function createSupplierContact(input: {
   }
 
   const detectedCountry = cleanedVat
-    ? detectCountryFromTaxId(cleanedVat)
+    ? detectCountryFromTaxId(cleanedVat, session.org.countryCode)
     : null;
 
   const trimmedName = input.supplierName.trim();
@@ -128,7 +130,7 @@ import {
   expenseAttachmentInputSchema,
   type ExpenseAttachmentInput,
 } from "@/lib/entities";
-import { eq, and } from "drizzle-orm";
+import { eq, and, asc } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { computeFileHash } from "@/lib/expenses/duplicate-detection";
 import { matchSupplier } from "@/lib/expenses/supplier-matching";

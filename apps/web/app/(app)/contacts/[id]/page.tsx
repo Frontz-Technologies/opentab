@@ -40,6 +40,7 @@ export default async function EditContactPage({
         capabilities={provider.capabilities}
         taxOffices={provider.taxOffices}
         vatRates={provider.vatRates}
+        orgCountryCode={session.org.countryCode}
       />
     </div>
   );

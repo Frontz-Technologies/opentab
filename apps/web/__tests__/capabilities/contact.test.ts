@@ -324,7 +324,7 @@ describe("lookup_contact_vat", () => {
       { vatNumber: " EL 123 456 789 " },
       ctxFor(db),
     );
-    expect(lookup).toHaveBeenCalledWith("EL123456789", ORG);
+    expect(lookup).toHaveBeenCalledWith("EL123456789", ORG, "GR");
     expect(r).toEqual({
       ok: true,
       data: {

@@ -57,7 +57,9 @@ function taxColumns(data: OrganisationFields) {
       data.formedByConversionOrMerger === "yes" ? true : null;
 
   // A tax id that names a country wins over the country field.
-  const detected = data.taxId ? detectCountryFromTaxId(data.taxId) : null;
+  const detected = data.taxId
+    ? detectCountryFromTaxId(data.taxId, data.country)
+    : null;
   return {
     defaultCurrency: data.defaultCurrency,
     fiscalYearStart: data.fiscalYearStart,
