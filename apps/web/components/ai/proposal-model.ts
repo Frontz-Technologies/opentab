@@ -1,8 +1,7 @@
 /** What the browser gets for a proposal card: only what the card shows. */
 export type Prim = string | number | boolean | null;
 
-export type CardStatus =
-  "pending" | "done" | "rejected" | "withdrawn" | "expired";
+type CardStatus = "pending" | "done" | "rejected" | "withdrawn" | "expired";
 
 /** A failure the card can translate. `reason` is set for the demo account only. */
 export type ErrorView = { code: string; reason?: "demo" };

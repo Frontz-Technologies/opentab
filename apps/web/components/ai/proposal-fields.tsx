@@ -14,7 +14,7 @@ export type DateFormat = "DD/MM/YYYY" | "MM/DD/YYYY" | "YYYY-MM-DD";
 export type Ctx = { numberFormat: NumberFormat; dateFormat: DateFormat };
 
 /** Text with every invisible or right-to-left character shown as its code point. */
-export function showInvisible(text: string) {
+function showInvisible(text: string) {
   const code = (c: string) =>
     (c.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0");
   const parts = text.split(HIDDEN);
