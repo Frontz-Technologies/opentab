@@ -99,6 +99,42 @@ export async function addTaxFields(
 }
 
 /**
+ * Stores the tax fields of imported contacts: `landed` are the rows the insert
+ * kept (a row that lost its idempotency key to an earlier one is not among
+ * them), `values` the rows as inserted, each with the `__vatNumber` the importer
+ * put on it. Two rows with one key insert once: the first one lands, so its tax
+ * ID belongs to the contact.
+ */
+export async function addImportedTaxFields(
+  db: Db,
+  orgId: string,
+  orgCountryCode: string | null,
+  landed: { id: string; key: string | null }[],
+  values: Record<string, unknown>[],
+): Promise<void> {
+  const byKey = new Map<unknown, Record<string, unknown>>();
+  for (const v of values) {
+    if (!byKey.has(v.importIdempotencyKey))
+      byKey.set(v.importIdempotencyKey, v);
+  }
+  await addTaxFields(
+    db,
+    landed.flatMap((l) => {
+      const v = byKey.get(l.key);
+      return v
+        ? taxIdentifierRows(
+            orgId,
+            l.id,
+            { vatNumber: v.__vatNumber as string | null },
+            orgCountryCode,
+            v.countryCode as string | null,
+          )
+        : [];
+    }),
+  );
+}
+
+/**
  * Changes the tax fields of one contact: a field left out keeps its value,
  * blank clears it. The country of the number is the contact's own country
  * (saved before this call), so changing the country alone moves it too.

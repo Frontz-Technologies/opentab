@@ -7,7 +7,9 @@ import {
   organisations,
 } from "@opentab/db/schema";
 import {
+  addImportedTaxFields,
   contactIdsByTaxId,
+  lockedContactIdByTaxId,
   selectContactsWithVat,
   taxIdentifierRows,
   withVatNumber,
@@ -235,5 +237,66 @@ describe("contact tax fields", () => {
     expect(
       await asApp(orgA, (tx) => contactIdsByTaxId(tx, orgA, "", "GR")),
     ).toEqual([]);
+  });
+
+  describe("imported contacts", () => {
+    it("keeps the tax ID of the first of two rows with one key, in its own organisation only", async () => {
+      const key = "imp-key-1";
+      const rows = [
+        { importIdempotencyKey: key, __vatNumber: "EL100200300" },
+        { importIdempotencyKey: key, __vatNumber: "EL900800700" },
+      ];
+      const c = await contact(orgA, { importIdempotencyKey: key });
+      await addImportedTaxFields(db, orgA, "GR", [{ id: c.id, key }], rows);
+      expect(
+        (await db.select().from(contactIdentifiers)).filter(
+          (r) => r.contactId === c.id,
+        ),
+      ).toMatchObject([{ orgId: orgA, value: "100200300", countryCode: "GR" }]);
+      expect((await read(orgB, c.id))?.vatNumber ?? null).toBeNull();
+    });
+
+    it("saves nothing for a row that did not land", async () => {
+      const c = await contact(orgA);
+      await addImportedTaxFields(
+        db,
+        orgA,
+        "GR",
+        [],
+        [{ importIdempotencyKey: "x", __vatNumber: "EL111222333" }],
+      );
+      expect(
+        (await db.select().from(contactIdentifiers)).filter(
+          (r) => r.contactId === c.id,
+        ),
+      ).toEqual([]);
+    });
+  });
+
+  describe("locked lookup", () => {
+    it("returns the oldest contact with the number, never another organisation's", async () => {
+      const first = await contact(orgA, { countryCode: "GR" });
+      await identifier(orgA, first.id, {
+        value: "555111222",
+        countryCode: "GR",
+      });
+      const second = await contact(orgA, { countryCode: "GR" });
+      await identifier(orgA, second.id, {
+        value: "555111222",
+        countryCode: "GR",
+      });
+      const other = await contact(orgB, { countryCode: "GR" });
+      await identifier(orgB, other.id, {
+        value: "777111222",
+        countryCode: "GR",
+      });
+      const find = (org: string, raw: string) =>
+        db.transaction((tx) =>
+          lockedContactIdByTaxId(tx as unknown as TestDatabase, org, raw, "GR"),
+        );
+      expect(await find(orgA, "EL555111222")).toBe(first.id);
+      expect(await find(orgA, "777111222")).toBeUndefined();
+      expect(await find(orgB, "777111222")).toBe(other.id);
+    });
   });
 });
