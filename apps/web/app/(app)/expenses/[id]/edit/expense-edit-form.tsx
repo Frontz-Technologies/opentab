@@ -266,8 +266,7 @@ export function ExpenseEditForm(props: ExpenseEditFormProps) {
               tax: taxCents / 100,
               total: totalCents / 100,
             }}
-            fieldErrors={attempted ? lineErrors?.rows : undefined}
-            totalInvalid={attempted && !!lineErrors?.total}
+            lineErrors={attempted ? lineErrors : null}
           />
           {totalMoved && (
             <p role="alert" className="mt-3 text-sm text-error">

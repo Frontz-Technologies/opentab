@@ -20,7 +20,9 @@ import {
 } from "@/lib/invoicing/calculations";
 import { randomUUID } from "@/lib/random-uuid";
 import { cn } from "@/lib/utils";
+import { FieldError, EmptyRateHint, errorProps } from "./line-item-parts";
 import type { LineField } from "@/lib/entities/document-line";
+import type { LineFormErrors } from "@/lib/entities/document-amounts";
 
 export interface LineItem {
   id: string;
@@ -52,10 +54,8 @@ interface LineItemsBuilderProps {
   /** When false, the per-row Description <Input> is hidden. The
    *  description column itself stays in the DB; this only affects render. */
   showDescription?: boolean;
-  /** The wrong fields of each row, by row index. The builder words them. */
-  fieldErrors?: Array<LineField[] | undefined>;
-  /** The sum of the rows is too large to save, though each row fits. */
-  totalInvalid?: boolean;
+  /** What a refused save found: the wrong fields of each row, and a total too large. The builder words them. */
+  lineErrors?: LineFormErrors | null;
   /** Moves the focus to the first wrong field each time the number changes. */
   focusSignal?: number;
   /** When false, rows keep their saved amounts until the toggle flips or a
@@ -72,15 +72,6 @@ interface LineItemsBuilderProps {
   footerTotals?: { subtotal: number; tax: number; total: number };
 }
 
-function FieldError({ message, id }: { message?: string; id?: string }) {
-  if (!message) return null;
-  return (
-    <p id={id} role="alert" className="mt-1 text-xs text-error">
-      {message}
-    </p>
-  );
-}
-
 /** After a refused save (the signal goes up) the focus goes to the first wrong field in `root`. */
 export function useFocusFirstInvalid(
   root: RefObject<HTMLElement | null>,
@@ -92,46 +83,6 @@ export function useFocusFirstInvalid(
         ?.querySelector<HTMLElement>('[aria-invalid="true"], [data-invalid]')
         ?.focus();
   }, [root, signal]);
-}
-
-/** Marks an input whose field is wrong and points it at the error text. */
-function errorProps(wrong: boolean, id: string) {
-  return wrong ? { "aria-invalid": true, "aria-describedby": id } : undefined;
-}
-
-/** Under a row with an empty rate: says so, and fills a rate with one click. */
-function EmptyRateHint({
-  hint,
-  message,
-  onFill,
-  defaultTaxRate,
-}: {
-  hint: { useLabel: string; noVatLabel: string };
-  message: string;
-  onFill: (rate: string) => void;
-  defaultTaxRate: string;
-}) {
-  return (
-    <div className="col-span-2 md:col-span-full flex flex-wrap items-center gap-2 text-xs text-on-surface-variant">
-      <span>{message}</span>
-      <Button
-        type="button"
-        size="sm"
-        variant="outline"
-        onClick={() => onFill(defaultTaxRate)}
-      >
-        {hint.useLabel}
-      </Button>
-      <Button
-        type="button"
-        size="sm"
-        variant="outline"
-        onClick={() => onFill("0")}
-      >
-        {hint.noVatLabel}
-      </Button>
-    </div>
-  );
 }
 
 /** The column header row is hidden on a phone, so each cell names itself. */
@@ -175,8 +126,7 @@ export function LineItemsBuilder({
   previewIds,
   onItemEdit,
   showDescription = true,
-  fieldErrors,
-  totalInvalid = false,
+  lineErrors,
   focusSignal = 0,
   recalcOnMount = true,
   footerTotals,
@@ -368,7 +318,7 @@ export function LineItemsBuilder({
 
           {items.map((item, index) => {
             const wrong = (f: LineField) =>
-              fieldErrors?.[index]?.includes(f) ?? false;
+              lineErrors?.rows[index]?.includes(f) ?? false;
             const errId = (f: LineField) => `${item.id}-${f}-error`;
             // A field with its own message points at it, else at the line's.
             const mark = (f: LineField) =>
@@ -555,7 +505,7 @@ export function LineItemsBuilder({
                 className="font-mono"
               />
             </div>
-            {totalInvalid && (
+            {lineErrors?.total && (
               <p
                 id="line-items-total-error"
                 role="alert"

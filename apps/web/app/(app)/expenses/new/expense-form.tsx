@@ -1511,8 +1511,7 @@ export function ExpenseForm({
           previewIds={previewLineItems}
           onItemEdit={handleExitItemPreview}
           showDescription={false}
-          fieldErrors={attempts ? lineErrors?.rows : undefined}
-          totalInvalid={attempts > 0 && !!lineErrors?.total}
+          lineErrors={attempts ? lineErrors : null}
           emptyRateHint={{
             message: (id) =>
               receiptPrinted?.unratedIds.has(id)

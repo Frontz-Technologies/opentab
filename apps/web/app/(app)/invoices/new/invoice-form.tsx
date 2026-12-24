@@ -456,8 +456,7 @@ export function InvoiceForm({
           defaultTaxRate={defaultTaxRate}
           usesInclusiveTax={usesInclusiveTax}
           currencyCode={currencyCode}
-          fieldErrors={attempts ? lineErrors?.rows : undefined}
-          totalInvalid={attempts > 0 && !!lineErrors?.total}
+          lineErrors={attempts ? lineErrors : null}
         />
       </div>
 
