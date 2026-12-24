@@ -6,7 +6,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { createDb } from "@opentab/db";
 import {
   contactIdentifiers,
@@ -32,6 +32,7 @@ vi.mock("@/lib/permissions", async (importOriginal) => ({
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 import { createSupplierContact } from "@/app/(app)/expenses/actions";
+import { clientContactFor } from "@/lib/country/providers/gr/integrations/mydata/inbound/contacts";
 
 const enabled = process.env.TENANCY_PG === "1";
 const ORG = randomUUID();
@@ -77,5 +78,32 @@ describe.skipIf(!enabled)("two quick creates of one tax ID", () => {
         .from(contactIdentifiers)
         .where(eq(contactIdentifiers.orgId, ORG)),
     ).toHaveLength(1);
+  });
+
+  it("a quick create during a myDATA lookup makes one contact, and both return it", async () => {
+    const [quick, looked] = await Promise.all([
+      createSupplierContact({
+        supplierName: "Quick",
+        supplierVat: "EL666123456",
+      }),
+      clientContactFor(
+        ORG,
+        { vatNumber: "666123456", country: "GR" } as never,
+        "Looked up",
+      ),
+    ]);
+    expect(quick.success).toBe(true);
+    if (!quick.success) return;
+    expect(looked.id).toBe(quick.contact.id);
+    const rows = await owner
+      .select()
+      .from(contactIdentifiers)
+      .where(
+        and(
+          eq(contactIdentifiers.orgId, ORG),
+          eq(contactIdentifiers.value, "666123456"),
+        ),
+      );
+    expect(rows).toHaveLength(1);
   });
 });

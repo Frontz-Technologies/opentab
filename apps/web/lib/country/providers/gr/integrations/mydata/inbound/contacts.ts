@@ -3,12 +3,14 @@
 
 import { createHash } from "node:crypto";
 import { and, eq } from "drizzle-orm";
-import { contacts, organisations } from "@opentab/db/schema";
+import { contacts } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import {
   addContactTaxFields,
   taxIdKey,
   contactIdsByTaxId,
+  lockedContactIdByTaxId,
+  organisationCountry,
   selectContactsWithVat,
   withVatNumber,
 } from "@/lib/contacts";
@@ -40,14 +42,29 @@ async function byKey(
   return row;
 }
 
-/** Inserts once per key; a repeat or a lost race returns the existing row. */
+/**
+ * Inserts once per key; a repeat or a lost race returns the existing row. A
+ * contact that another writer made for the same tax ID meanwhile (a quick
+ * create has no key) is the one returned.
+ */
 async function createOnce(
   orgId: string,
   key: string,
   values: Partial<typeof contacts.$inferInsert> & { displayName: string },
   vatNumber?: string,
+  orgCountry?: string | null,
 ): Promise<ClientContact> {
-  await db.transaction(async (tx) => {
+  const sameTaxId = await db.transaction(async (tx) => {
+    if (vatNumber) {
+      const id = await lockedContactIdByTaxId(
+        tx,
+        orgId,
+        vatNumber,
+        orgCountry,
+        values.countryCode,
+      );
+      if (id) return id;
+    }
     const [created] = await tx
       .insert(contacts)
       .values({ orgId, type: "client", importIdempotencyKey: key, ...values })
@@ -63,6 +80,7 @@ async function createOnce(
       );
     }
   });
+  if (sameTaxId) return (await byId(orgId, sameTaxId))!;
   const row = await byKey(orgId, key);
   if (!row) throw new Error("Contact insert returned no row");
   return row;
@@ -75,19 +93,22 @@ async function createOnce(
 async function findByVat(
   orgId: string,
   party: ParsedParty,
+  orgCountry: string | null,
 ): Promise<ClientContact | undefined> {
-  const [org] = await db
-    .select({ countryCode: organisations.countryCode })
-    .from(organisations)
-    .where(eq(organisations.id, orgId));
   const [id] = await contactIdsByTaxId(
     db,
     orgId,
     party.vatNumber,
-    org?.countryCode,
+    orgCountry,
     party.country,
   );
-  if (!id) return undefined;
+  return id ? byId(orgId, id) : undefined;
+}
+
+async function byId(
+  orgId: string,
+  id: string,
+): Promise<ClientContact | undefined> {
   const [row] = await selectContactsWithVat(db, {
     id: contacts.id,
     displayName: contacts.displayName,
@@ -113,7 +134,8 @@ export async function clientContactFor(
       createOnce(orgId, key, { displayName: RETAIL_NAME })
     );
   }
-  const existing = await findByVat(orgId, party);
+  const orgCountry = await organisationCountry(db, orgId);
+  const existing = await findByVat(orgId, party, orgCountry);
   if (existing) return existing;
   const key = sha256(
     `${orgId}\nmydata-contact\n${taxIdKey(party.vatNumber, party.country)}`,
@@ -129,6 +151,7 @@ export async function clientContactFor(
         countryCode: party.country,
       },
       party.vatNumber.slice(0, 50),
+      orgCountry,
     )
   );
 }

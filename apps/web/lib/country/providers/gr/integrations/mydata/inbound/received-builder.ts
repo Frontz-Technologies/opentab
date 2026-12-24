@@ -10,7 +10,12 @@ import {
   type InboundDocument,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
-import { addContactTaxFields, taxIdKey } from "@/lib/contacts";
+import {
+  addContactTaxFields,
+  lockedContactIdByTaxId,
+  organisationCountry,
+  taxIdKey,
+} from "@/lib/contacts";
 import {
   raiseAmountMismatch,
   type DraftPlan,
@@ -77,7 +82,17 @@ async function supplierContactId(
   const key = sha256(
     `${orgId}\nmydata-contact\n${taxIdKey(issuer.vatNumber, issuer.country)}`,
   );
+  const orgCountry = await organisationCountry(db, orgId);
   const created = await db.transaction(async (tx) => {
+    // A contact made for this tax ID meanwhile (a quick create has no key) is the one to use.
+    const sameTaxId = await lockedContactIdByTaxId(
+      tx,
+      orgId,
+      issuer.vatNumber,
+      orgCountry,
+      issuer.country,
+    );
+    if (sameTaxId) return { id: sameTaxId };
     const [row] = await tx
       .insert(contacts)
       .values({

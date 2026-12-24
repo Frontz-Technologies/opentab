@@ -5,7 +5,11 @@ import { revalidatePath } from "next/cache";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { authorize, FORBIDDEN } from "@/lib/permissions";
 import { db } from "@/lib/db";
-import { addTaxFields, taxIdentifierRows } from "@/lib/contacts";
+import {
+  addTaxFields,
+  canonicalTaxId,
+  taxIdentifierRows,
+} from "@/lib/contacts";
 import {
   storeImportTempFile,
   getImportTempFile,
@@ -511,6 +515,8 @@ async function resolveInvoiceContactIds(
   // Names whose stub contact the database refused (a value too long for a
   // column): their documents are refused, the rest of the file still imports.
   let refusedNames = new Set<string>();
+  // Names whose tax ID cannot be read: no stub is made, their documents are refused with the reason.
+  const unreadableTaxIds = new Set<string>();
 
   // ON CONFLICT DO NOTHING on the import_idempotency_key partial-unique index
   // keeps re-imports from creating duplicate stubs.
@@ -521,7 +527,7 @@ async function resolveInvoiceContactIds(
     if (missingNames.length > 0) {
       // Per-name idempotency key. Stable across imports of the same
       // displayName so the same stub is reused on re-import.
-      const stubsToInsert = missingNames.map((name) => {
+      const stubsToInsert = missingNames.flatMap((name) => {
         // Find the first row carrying this contactName to grab vat
         // (if any) — best-effort enrichment, no-op if no vat in CSV.
         let vat: string | undefined;
@@ -532,20 +538,27 @@ async function resolveInvoiceContactIds(
             break;
           }
         }
-        return {
-          orgId,
-          type: "client" as const,
-          classification: "business" as const,
-          displayName: name,
-          __vatNumber: vat ?? null,
-          importIdempotencyKey: computeIdempotencyKey([
+        if (vat && !canonicalTaxId(vat, null, null)) {
+          unreadableTaxIds.add(name);
+          return [];
+        }
+        return [
+          {
             orgId,
-            "auto-contact",
-            name.toLowerCase(),
-          ]),
-        };
+            type: "client" as const,
+            classification: "business" as const,
+            displayName: name,
+            __vatNumber: vat ?? null,
+            importIdempotencyKey: computeIdempotencyKey([
+              orgId,
+              "auto-contact",
+              name.toLowerCase(),
+            ]),
+          },
+        ];
       });
-      refusedNames = await insertContactStubs(stubsToInsert);
+      if (stubsToInsert.length > 0)
+        refusedNames = await insertContactStubs(stubsToInsert);
       // Re-query to pick up the auto-created ids (and any that lost
       // a race against another import — ON CONFLICT swallows them).
       const refound = await db
@@ -565,6 +578,16 @@ async function resolveInvoiceContactIds(
     if (r.kind === "blocked") return r;
     const name = r.data.contactName as string | undefined;
     const id = name ? nameToId.get(name) : undefined;
+    if (name && !id && unreadableTaxIds.has(name)) {
+      return {
+        kind: "blocked",
+        rowNumber: r.rowNumber,
+        raw: fileRows[r.rowNumber - 2] ?? {},
+        messages: [
+          "contactVatNumber: the tax ID has a character that is not part of a tax ID. Use digits and Latin letters.",
+        ],
+      };
+    }
     if (name && !id && refusedNames.has(name)) {
       return {
         kind: "blocked",

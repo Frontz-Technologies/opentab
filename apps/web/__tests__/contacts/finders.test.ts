@@ -104,6 +104,35 @@ describe("finders read the identifier rows", () => {
     });
   });
 
+  it("matchSupplier suggests a supplier by name only when the tax ID agrees", async () => {
+    const withId = await contact(
+      orgA,
+      { displayName: "Bolt Ltd", countryCode: "GR" },
+      { value: "111111111" },
+    );
+    const noId = await contact(orgA, { displayName: "Acme Supplies" });
+    const otherOrg = await contact(orgB, { displayName: "Acme Supplies" });
+    const name = (vat: string | null, n: string) =>
+      matchSupplier(db, orgA, vat, n);
+    // Another tax ID, or text that cannot be read: another taxpayer, no suggestion.
+    expect(await name("222222222", "Bolt")).toBeNull();
+    expect(await name("n/a", "Acme")).toBeNull();
+    expect(await name("n/a", "Bolt")).toBeNull();
+    // The same tax ID, none stated, or a contact without one: the name suggests.
+    expect(await name("EL111111111", "Bolt")).toMatchObject({
+      contactId: withId.id,
+    });
+    expect(await name(null, "Bolt")).toMatchObject({
+      contactId: withId.id,
+      confidence: "fuzzy_name",
+    });
+    expect(await name("333333333", "Acme")).toMatchObject({
+      contactId: noId.id,
+      confidence: "fuzzy_name",
+    });
+    expect((await name(null, "Acme"))?.contactId).not.toBe(otherOrg.id);
+  });
+
   it("matchSupplier never returns another organisation's supplier", async () => {
     await contact(orgB, { countryCode: "GR" }, { value: "123456789" });
     expect(await matchSupplier(db, orgA, "123456789", null)).toBeNull();
@@ -232,6 +261,16 @@ describe("finders read the identifier rows", () => {
       supplierVat: "123",
     });
     expect(out.success).toBe(false);
+  });
+
+  it("createSupplierContact refuses a tax ID that cannot be read, and makes no contact in any organisation", async () => {
+    const out = await createSupplierContact({
+      supplierName: "Vendor",
+      supplierVat: "n/a",
+    });
+    expect(out).toEqual({ success: false, error: "unreadable_tax_id" });
+    const [{ n }] = await db.select({ n: count() }).from(contacts);
+    expect(n).toBe(0);
   });
 
   it("clientContactFor finds a client by its identifier", async () => {

@@ -1,7 +1,11 @@
 import type { Db } from "@opentab/db";
-import { contacts, organisations } from "@opentab/db/schema";
-import { eq, and, or, ilike, inArray, asc } from "drizzle-orm";
-import { contactIdsByTaxId } from "@/lib/contacts";
+import {
+  contactIdentifiers as ci,
+  contacts,
+  organisations,
+} from "@opentab/db/schema";
+import { eq, and, or, ilike, inArray, asc, isNull } from "drizzle-orm";
+import { canonicalTaxId, contactIdsByTaxId, VAT_SCHEME } from "@/lib/contacts";
 
 interface SupplierMatch {
   contactId: string;
@@ -56,14 +60,29 @@ export async function matchSupplier(
     }
   }
 
+  // A name suggests a supplier only when the tax ID agrees: with one stated,
+  // a contact with another tax ID is another taxpayer, and a stated text that
+  // cannot be read suggests nothing.
+  const stated = vatNumber?.trim()
+    ? canonicalTaxId(vatNumber, issuerCountry, org?.countryCode)
+    : null;
+  if (vatNumber?.trim() && !stated) return null;
+
   // Fuzzy name match
   if (name && name.length >= 3) {
     const [match] = await db
-      .select()
+      .select({ id: contacts.id, displayName: contacts.displayName })
       .from(contacts)
+      .leftJoin(
+        ci,
+        and(eq(ci.contactId, contacts.id), eq(ci.scheme, VAT_SCHEME)),
+      )
       .where(
         and(
           eq(contacts.orgId, orgId),
+          stated
+            ? or(isNull(ci.value), eq(ci.value, stated.number))
+            : undefined,
           or(eq(contacts.type, "supplier"), eq(contacts.type, "both")),
           or(
             ilike(contacts.displayName, `%${name}%`),

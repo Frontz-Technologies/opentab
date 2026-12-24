@@ -100,4 +100,68 @@ describe("contact import stores tax IDs as identifiers", () => {
       .where(eq(contacts.displayName, "Alpha"));
     expect(rows.find((r) => r.contactId === alpha.id)?.scheme).toBe("vat");
   });
+
+  it("refuses a contact row whose tax ID cannot be read, with the reason, and saves the rest", async () => {
+    const [other] = await dbHolder.current
+      .insert(organisations)
+      .values({ name: "Other", slug: "t-import-tax-ids-b", countryCode: "GR" })
+      .returning();
+    const result = (await importContacts(
+      ["name,vat,country", "Gamma,EL 111222333,GR", "Delta,n/a,GR"].join("\n"),
+    )) as { created: number; failed: number; errorCsv: string | null };
+    expect(result).toMatchObject({ created: 1, failed: 1 });
+    expect(result.errorCsv).toContain("Delta");
+    expect(result.errorCsv).toContain("not part of a tax ID");
+    const names = (
+      await dbHolder.current
+        .select({ name: contacts.displayName })
+        .from(contacts)
+        .where(eq(contacts.orgId, orgId))
+    ).map((c) => c.name);
+    expect(names).toContain("Gamma");
+    expect(names).not.toContain("Delta");
+    expect(await identifiersOf(other.id)).toHaveLength(0);
+  });
+
+  it("refuses an invoice row whose new client has an unreadable tax ID, and makes no client", async () => {
+    const row = (name: string, vat: string, number: string) => ({
+      invoiceNumber: number,
+      issueDate: "2026-04-25",
+      contactName: name,
+      contactVatNumber: vat,
+      total: "100.00",
+      itemName: "Hours",
+      quantity: "1",
+      unitPrice: "100.00",
+      taxRate: "24",
+    });
+    const rows = [
+      row("Unreadable Ltd", "ΑΒΓ", "T-1"),
+      row("Readable Ltd", "EL 444555666", "T-2"),
+    ];
+    const keys = Object.keys(rows[0]) as (keyof (typeof rows)[0])[];
+    fakeFileBuffer.current = Buffer.from(
+      [
+        keys.join(","),
+        ...rows.map((r) => keys.map((k) => r[k]).join(",")),
+      ].join("\n"),
+    );
+    const result = (await commitImport({
+      entityKey: "invoices",
+      importId: "tmp_00000000-0000-4000-8000-000000000000",
+      mapping: Object.fromEntries(keys.map((k) => [k, k])),
+      skippedByUser: [],
+      autoCreateToggles: {},
+    })) as { created: number; failed: number; errorCsv: string | null };
+    expect(result).toMatchObject({ created: 1, failed: 1 });
+    expect(result.errorCsv).toContain("not part of a tax ID");
+    const names = (
+      await dbHolder.current
+        .select({ name: contacts.displayName })
+        .from(contacts)
+        .where(eq(contacts.orgId, orgId))
+    ).map((c) => c.name);
+    expect(names).toContain("Readable Ltd");
+    expect(names).not.toContain("Unreadable Ltd");
+  });
 });

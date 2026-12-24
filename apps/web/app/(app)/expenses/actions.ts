@@ -57,6 +57,10 @@ export async function createSupplierContact(input: {
   const cleanedVat = input.supplierVat.trim().replace(/\s/g, "").toUpperCase();
   const orgId = session.org.id;
   const orgCountry = session.org.countryCode;
+  // Text that is no tax ID is refused, never saved without it.
+  if (cleanedVat && !canonicalTaxId(cleanedVat, null, orgCountry)) {
+    return { success: false as const, error: UNREADABLE_TAX_ID };
+  }
   const country =
     canonicalTaxId(cleanedVat, null, orgCountry)?.country || orgCountry || null;
 
@@ -65,8 +69,7 @@ export async function createSupplierContact(input: {
   // same number wait, then find the contact the first one made.
   const contact = await db.transaction(async (tx) => {
     if (cleanedVat) {
-      await lockTaxId(tx, orgId, cleanedVat, orgCountry);
-      const [id] = await contactIdsByTaxId(
+      const id = await lockedContactIdByTaxId(
         tx,
         orgId,
         cleanedVat,
@@ -133,7 +136,7 @@ import {
   addContactTaxFields,
   canonicalTaxId,
   contactIdsByTaxId,
-  lockTaxId,
+  lockedContactIdByTaxId,
   selectContactsWithVat,
   withVatNumber,
 } from "@/lib/contacts";
@@ -182,6 +185,9 @@ import { runCheckReceiptMatch, type ReceiptForm } from "./check-receipt-match";
 import { isOrgTempKey, StorageLimitError } from "@/lib/storage";
 
 const log = createLogger("expenses");
+
+/** The error code of a quick create whose tax ID cannot be read; the dialog translates it. */
+const UNREADABLE_TAX_ID = "unreadable_tax_id";
 
 /**
  * The session of a user who may change expenses, or null when the role may not
