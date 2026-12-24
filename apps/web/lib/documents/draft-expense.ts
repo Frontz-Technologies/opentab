@@ -12,6 +12,7 @@ import {
   type SupportedCurrencyCode,
 } from "@/lib/currency";
 import { getFxRateWithFallback } from "@/lib/fx";
+import { assertOutsideTenantScope } from "@/lib/tenancy";
 import { expenseSourceFor } from "./expense-source";
 import type { Tx } from "./link";
 
@@ -55,6 +56,7 @@ export async function hasRealRate(
   base: string,
   record: Pick<DraftableRecord, "currency" | "issueDate">,
 ): Promise<boolean> {
+  assertOutsideTenantScope("The exchange rate");
   const currency = record.currency?.toUpperCase() ?? base;
   if (!isSupportedCurrency(currency) || !isSupportedCurrency(base)) {
     return false;
@@ -130,7 +132,8 @@ export function isDraftFor(
 
 /**
  * Reads and computes a record's draft expense before any write, for ingest and
- * the user's "create expense". Insert with `insertDraftExpense` in the transaction that links the record.
+ * the user's "create expense". Reads and prices (a network call), so never in
+ * a scope: pass a `db` that is not one. Insert with `insertDraftExpense` in the transaction that links the record.
  */
 export async function prepareExpenseFromRecord(
   db: Db,

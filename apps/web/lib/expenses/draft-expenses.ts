@@ -18,6 +18,7 @@ import {
   calculateLineTotal,
 } from "@/lib/invoicing/calculations";
 import { getFxRateWithFallback } from "@/lib/fx";
+import { assertOutsideTenantScope } from "@/lib/tenancy";
 import {
   isSupportedCurrency,
   type SupportedCurrencyCode,
@@ -182,6 +183,7 @@ export async function priceDraft({
   contact,
   orgDefaultCurrency,
 }: DraftReads): Promise<PreparedDraftExpense> {
+  assertOutsideTenantScope("The exchange rate");
   const totals = draftTotals(data);
 
   const resolvedCurrency =

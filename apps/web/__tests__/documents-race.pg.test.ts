@@ -1,8 +1,9 @@
 /**
  * Race checks for the per-organisation ingest lock. They need real PostgreSQL
- * (PGlite has one connection), so they only run when DOCUMENTS_RACE=1 and
- * DATABASE_URL points at a database with the schema applied. Run them with
- * scripts/documents-race.sh.
+ * (PGlite has one connection), so they only run when TENANCY_PG=1 and
+ * DATABASE_URL points at a database with the schema applied. CI runs them in
+ * the "Real Postgres tests" step and fails them there when TENANCY_PG is
+ * missing. Locally: scripts/documents-race.sh.
  */
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { randomUUID } from "crypto";
@@ -24,7 +25,12 @@ import {
 import { fillOf } from "./helpers/documents-fixtures";
 import { invoice as parsedInvoice } from "./helpers/mydata-sync-fixtures";
 
-const enabled = process.env.DOCUMENTS_RACE === "1";
+const enabled = process.env.TENANCY_PG === "1";
+
+// In CI a skipped file would hide a dropped TENANCY_PG: fail instead.
+it.runIf(!enabled && !!process.env.CI)("runs with TENANCY_PG=1 in CI", () => {
+  throw new Error("TENANCY_PG=1 is required in CI");
+});
 
 // RACE-6 turns the organisation's turn off, so the unique index and the row
 // locks alone must keep the books right.

@@ -52,7 +52,8 @@ function withCard(
  * check. Otherwise it is saved as new and linked to a waiting record whose
  * values and VAT agree (applyReconciled); a possible no-number duplicate gets
  * its "possibly the same as" card in the same transaction. Nothing is sent to a
- * tax system.
+ * tax system. Not inside an open scope: the organisation's turn goes outside,
+ * scopes inside.
  */
 export function applyChecked(
   db: Db,

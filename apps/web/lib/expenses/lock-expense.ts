@@ -9,7 +9,8 @@ export type ExpenseTx = Db;
  * its lines or a linked source record takes it first, so writers run one after
  * the other. Writers holding more locks take them in order: document (expense
  * or invoice), inbound_documents, then flags. Null when not in orgId.
- * expenseId must be a UUID.
+ * expenseId must be a UUID. Needs an open transaction: outside one the lock
+ * ends with the statement.
  */
 export async function lockExpense(
   tx: ExpenseTx,

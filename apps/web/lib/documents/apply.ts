@@ -367,6 +367,7 @@ async function applyLocked(
  *    `amount_differs` is a `values_differ` review.
  *
  * Never submits anything to a tax system. Await nested calls one at a time.
+ * Not inside an open scope: the organisation's turn goes outside, scopes inside.
  */
 export function applyReconciled(
   db: Db,

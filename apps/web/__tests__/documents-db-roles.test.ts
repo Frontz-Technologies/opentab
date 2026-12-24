@@ -36,6 +36,7 @@ import {
 } from "@opentab/db/test-utils";
 import {
   contacts,
+  countryIntegrationSubmissions,
   documentFlags,
   DOCUMENT_FLAG_KIND,
   DOCUMENT_FLAG_STATUS,
@@ -56,6 +57,7 @@ import {
   ignoreStillUnmatched,
 } from "@/lib/documents/ignore-row";
 import { identityOfRow } from "@/lib/documents/identity";
+import { findSubmittedInvoice } from "@/lib/documents/match";
 import { openFlagId } from "@/lib/documents/open-flag";
 import { reconcileDocument } from "@/lib/documents/reconcile";
 import { raiseSourceReview } from "@/lib/documents/source-review";
@@ -67,7 +69,13 @@ import {
 import { lockExpense } from "@/lib/expenses/lock-expense";
 import { matchSupplier } from "@/lib/expenses/supplier-matching";
 import { setSharedDb } from "./helpers/shared-db-mock";
-import { seedExpense, seedOrg, storedRow } from "./helpers/documents-fixtures";
+import {
+  seedCreditNote,
+  seedExpense,
+  seedInvoice,
+  seedOrg,
+  storedRow,
+} from "./helpers/documents-fixtures";
 
 // Every helper below takes the db a scope gave it and runs as opentab_app on
 // the data of two organisations.
@@ -187,6 +195,70 @@ describe("document helpers take the db of the scope", () => {
     expect(made).toBe(flagId);
   });
 
+  it("looks up a submitted invoice and a flag target only inside its own organisation", async () => {
+    const [invoiceA, invoiceB, expenseA, creditA, expenseB] = await asOwner(
+      async () => {
+        const invoiceA = await seedInvoice(raw, a, { total: "222.00" });
+        const invoiceB = await seedInvoice(raw, b);
+        await raw.insert(countryIntegrationSubmissions).values([
+          {
+            orgId: a,
+            countryCode: "GR",
+            kind: "mydata",
+            invoiceId: invoiceA.id,
+            externalId: "MARK-ROLE",
+          },
+          {
+            orgId: b,
+            countryCode: "GR",
+            kind: "mydata",
+            invoiceId: invoiceB.id,
+            externalId: "MARK-ROLE-B",
+          },
+        ]);
+        return [
+          invoiceA,
+          invoiceB,
+          await seedExpense(raw, a, { total: "111.00" }),
+          await seedCreditNote(raw, a, { total: "333.00" }),
+          await seedExpense(raw, b, { total: "444.00" }),
+        ] as const;
+      },
+    );
+    expect(await inA((tx) => findSubmittedInvoice(tx, a, "MARK-ROLE"))).toBe(
+      invoiceA.id,
+    );
+    expect(await inA((tx) => findSubmittedInvoice(tx, a, "MARK-ROLE-B"))).toBe(
+      null,
+    );
+
+    // createFlag reads the target's own total through `canonicalOf`.
+    const targets = [
+      { type: "expense" as const, id: expenseA.id },
+      { type: "invoice" as const, id: invoiceA.id },
+      { type: "credit_note" as const, id: creditA.id },
+      { type: "expense" as const, id: expenseB.id },
+      { type: "invoice" as const, id: invoiceB.id },
+    ];
+    const seen: (string | null)[] = [];
+    for (const target of targets) {
+      const row = await asOwner(() => storedRow(raw, a));
+      const id = await inA((tx) =>
+        createFlag(tx, a, DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE, target, {
+          id: row.id,
+          amount: "1.00",
+        }),
+      );
+      const [flag] = await asOwner(() =>
+        raw.select().from(documentFlags).where(eq(documentFlags.id, id)),
+      );
+      seen.push(
+        (flag.detailJson as { canonicalAmount: string | null }).canonicalAmount,
+      );
+    }
+    expect(seen).toEqual(["111.00", "222.00", "333.00", null, null]);
+  });
+
   it("locks and matches only inside its own organisation", async () => {
     const [mine, theirs] = await asOwner(async () => [
       await seedExpense(raw, a),
@@ -256,5 +328,24 @@ describe("no exchange rate call runs inside a scope", () => {
       ),
     ).toBe(true);
     expect(rateSeen.at(-1)).toEqual({ inScope: false });
+  });
+
+  it("refuses the rate inside a scope, EUR included", async () => {
+    await inA(async (tx) => {
+      for (const currency of ["EUR", "USD"]) {
+        await expect(
+          hasRealRate("EUR", { currency, issueDate: "2026-03-10" }),
+        ).rejects.toThrow(/tenant scope/);
+        await expect(
+          canDraftWithRealRate(tx, a, { currency, issueDate: "2026-03-10" }),
+        ).rejects.toThrow(/tenant scope/);
+        const reads = await readDraftInputs(tx, a, {
+          ...input,
+          currencyCode: currency,
+        });
+        await expect(priceDraft(reads)).rejects.toThrow(/tenant scope/);
+      }
+    });
+    expect(rateSeen).toEqual([]);
   });
 });
