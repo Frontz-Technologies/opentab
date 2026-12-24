@@ -13,9 +13,11 @@ import { dropUnknownToolParts, isFeatureEnabled } from "@/lib/ai";
 import {
   AI_BUDGET_EXCEEDED_TEXT,
   AI_CONFIG_TEXT,
+  AI_CONTACT_GONE_TEXT,
   AI_INPUT_REFUSED_TEXT,
   AI_STREAM_FAILURE_TEXT,
 } from "@/lib/ai-shared";
+import { ContactNotFoundError } from "@/lib/security";
 import { findAiLimitError } from "@/lib/ai-usage";
 import { chatProviderOptions, createChatModel } from "@/lib/ai/provider";
 import { chatRateLimit, type RateLimitResult } from "@/lib/rate-limit";
@@ -43,6 +45,39 @@ function getToolApprovalSecret(): string {
   return createHmac("sha256", authSecret)
     .update("opentab:ai-tool-approval")
     .digest("hex");
+}
+
+/**
+ * The text a failed stream or tool sends to the browser, and what is logged
+ * for it. Two errors are not failures: an input the model was told to correct,
+ * and a contact deleted between the card and the approval.
+ */
+function streamErrorText(error: unknown, orgId: string): string {
+  // The model reads why the input was refused and corrects it: not a failure.
+  // The message quotes the input, so it is not logged.
+  if (InvalidToolInputError.isInstance(error)) {
+    log.info("AI tool input refused", { orgId, tool: error.toolName });
+    return AI_INPUT_REFUSED_TEXT;
+  }
+  // The contact was deleted between the card and the approval: the card
+  // says so, and nothing was saved.
+  if (
+    error instanceof ContactNotFoundError ||
+    (error as { cause?: unknown })?.cause instanceof ContactNotFoundError
+  ) {
+    log.info("AI tool refused: contact gone", { orgId });
+    return AI_CONTACT_GONE_TEXT;
+  }
+  log.error("AI chat stream error", {
+    orgId,
+    error: describeError(error),
+  });
+  const limit = findAiLimitError(error);
+  if (limit?.code === "ai_budget_exceeded") {
+    return AI_BUDGET_EXCEEDED_TEXT;
+  }
+  if (limit) return AI_CONFIG_TEXT;
+  return AI_STREAM_FAILURE_TEXT;
 }
 
 async function readBody(req: Request): Promise<unknown> {
@@ -192,24 +227,7 @@ export async function POST(req: Request): Promise<Response> {
     originalMessages: turn.messages,
     generateMessageId,
     onEnd: save,
-    onError: (error) => {
-      // The model reads why the input was refused and corrects it: not a failure.
-      // The message quotes the input, so it is not logged.
-      if (InvalidToolInputError.isInstance(error)) {
-        log.info("AI tool input refused", { orgId, tool: error.toolName });
-        return AI_INPUT_REFUSED_TEXT;
-      }
-      log.error("AI chat stream error", {
-        orgId,
-        error: describeError(error),
-      });
-      const limit = findAiLimitError(error);
-      if (limit?.code === "ai_budget_exceeded") {
-        return AI_BUDGET_EXCEEDED_TEXT;
-      }
-      if (limit) return AI_CONFIG_TEXT;
-      return AI_STREAM_FAILURE_TEXT;
-    },
+    onError: (error) => streamErrorText(error, orgId),
   });
   // Server reads its own copy to the end, so the saved thread keeps the reply
   // even if the browser stops reading.

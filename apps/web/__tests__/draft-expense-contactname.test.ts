@@ -55,6 +55,8 @@ import {
   createDraftExpense,
   type CreateDraftExpenseInput,
 } from "@/lib/expenses/draft-expenses";
+import { createDraftInvoice } from "@/lib/invoicing/draft-invoices";
+import { ContactNotFoundError } from "@/lib/security";
 
 describe("expenses — contactName snapshot semantics", () => {
   let teardown: () => Promise<void>;
@@ -281,9 +283,24 @@ describe("expenses — contactName snapshot semantics", () => {
       await dbHolder.current.delete(contacts).where(eq(contacts.id, gone.id));
       const before = await expenseCount();
 
-      await expect(createDraftExpense(orgId, input(gone.id))).rejects.toThrow(
-        "Contact not found",
-      );
+      await expect(
+        createDraftExpense(orgId, input(gone.id)),
+      ).rejects.toBeInstanceOf(ContactNotFoundError);
+      await expect(
+        createDraftInvoice(orgId, {
+          contactId: gone.id,
+          issueDate: "2026-04-05",
+          items: [
+            {
+              sortOrder: 0,
+              name: "Item",
+              quantity: "1",
+              unitPrice: "10",
+              taxRate: "0",
+            },
+          ],
+        } as never),
+      ).rejects.toBeInstanceOf(ContactNotFoundError);
       expect(await expenseCount()).toBe(before);
     });
 

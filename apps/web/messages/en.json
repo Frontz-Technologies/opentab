@@ -127,6 +127,7 @@
       "created": "Draft created. You can find it in the list.",
       "denied": "You rejected this action. Nothing was created.",
       "failed": "This action failed.",
+      "contactGone": "This contact no longer exists or is not in your organisation, so nothing was created. Ask again with another contact.",
       "resultLoaded": "Data loaded from your books for this answer.",
       "unknownOutcome": "We could not confirm whether this was made. Check your drafts before asking again.",
       "names": {
@@ -317,6 +318,7 @@
         "output-available": "Done",
         "output-error": "Failed",
         "output-denied": "Rejected",
+        "refused": "Not created",
         "unknown-outcome": "Not confirmed"
       }
     }
