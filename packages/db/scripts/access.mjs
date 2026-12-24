@@ -28,6 +28,7 @@ const APP_RIGHTS = "SELECT, INSERT, UPDATE, DELETE";
 const APP_TABLE_RIGHTS = {
   // Reference tables are written by migrations only.
   expense_group: "SELECT",
+  tax_rate: "SELECT",
   // Append-only: the app adds and reads audit rows, never changes or removes one.
   audit_event: "SELECT, INSERT",
   // A key is never released; only the daily purge (opentab_system) removes one.
