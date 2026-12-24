@@ -98,9 +98,22 @@ describe.skipIf(!enabled)("access.mjs on PostgreSQL", () => {
     expect(v).toBeGreaterThanOrEqual(160000);
   });
 
+  const NO_ORG = "00000000-0000-4000-8000-000000000000";
+
+  function inScope<T>(client: Sql, text: string): Promise<T> {
+    return client.begin(async (tx) => {
+      await tx`select set_config('app.org_id', ${NO_ORG}, true)`;
+      return tx.unsafe(text);
+    }) as Promise<T>;
+  }
+
   it("gives opentab_app its rights and opentab_system only its columns", async () => {
     const app = login(APP_LOGIN);
-    await app.unsafe("select 1 from contact limit 1");
+    await inScope(app, "select 1 from contact limit 1");
+    expect(await code(app.unsafe("select 1 from contact limit 1"))).toBeOneOf([
+      "42704",
+      "22P02",
+    ]);
     expect(
       await code(app.unsafe("insert into expense_group default values")),
     ).toBe("42501");
@@ -112,6 +125,22 @@ describe.skipIf(!enabled)("access.mjs on PostgreSQL", () => {
     expect(await code(sys.unsafe("select 1 from contact limit 1"))).toBe(
       "42501",
     );
+  });
+
+  it("fails outside a scope for opentab_app, not for the owner or a login that skips row-level security", async () => {
+    const app = login(APP_LOGIN);
+    for (const text of [
+      "select org_id from mailbox_account",
+      "select id from organisation",
+      "select org_id from org_membership",
+      "update mailbox_account set enabled = enabled",
+    ]) {
+      expect(await code(app.unsafe(text)), text).toBeOneOf(["42704", "22P02"]);
+    }
+    await owner.unsafe("select org_id from mailbox_account");
+    await owner.unsafe("select id from organisation");
+    const sys = login(SYS_LOGIN);
+    await sys.unsafe("select org_id, enabled from mailbox_account");
   });
 
   it("lets opentab_system, and nobody else, switch to opentab_backup, which only reads", async () => {
@@ -216,7 +245,7 @@ describe.skipIf(!enabled)("access.mjs on PostgreSQL", () => {
     const app = login(APP_LOGIN);
     const sys = login(SYS_LOGIN);
     await owner.unsafe("revoke select on contact from opentab_app");
-    expect(await code(app.unsafe("select 1 from contact limit 1"))).toBe(
+    expect(await code(inScope(app, "select 1 from contact limit 1"))).toBe(
       "42501",
     );
     await owner.unsafe(`grant select on contact to ${MID} with grant option`);
@@ -225,7 +254,7 @@ describe.skipIf(!enabled)("access.mjs on PostgreSQL", () => {
     );
     await owner.unsafe("grant select on contact to public");
     await sync();
-    await app.unsafe("select 1 from contact limit 1");
+    await inScope(app, "select 1 from contact limit 1");
     expect(await code(sys.unsafe("select 1 from contact limit 1"))).toBe(
       "42501",
     );

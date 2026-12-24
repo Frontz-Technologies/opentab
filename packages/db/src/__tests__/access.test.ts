@@ -322,23 +322,42 @@ describe("applyAccess: owner without superuser", () => {
     await pglite.close();
   });
 
-  it("removes the creator's self-grant and keeps its admin-only row", async () => {
+  it("replaces the creator's self-grant by one that may switch and does not inherit, and keeps its admin-only row", async () => {
     const { pglite, d } = await ownerDb("nosuperuser createrole");
     await grantAccess(d as never, () => {});
-    const admin =
+    const mine =
       "select admin_option, inherit_option, set_option, g.rolname as grantor from pg_auth_members m join pg_roles r on r.oid = m.roleid join pg_roles mem on mem.oid = m.member join pg_roles g on g.oid = m.grantor where r.rolname = 'opentab_app' and mem.rolname = 'dbowner' order by 1, 2, 3";
+    const selfRows = async () =>
+      ((await pglite.query(mine)).rows as Record<string, unknown>[]).filter(
+        (r) => r.grantor === "dbowner",
+      );
+    // The first run already grants the switch; a creator self-grant that also inherits is replaced.
     await pglite.exec(
       "grant opentab_app to dbowner with inherit true, set true",
     );
-    expect((await pglite.query(admin)).rows.length).toBe(2);
     await grantAccess(d as never, () => {});
-    const left = (await pglite.query(admin)).rows as Record<string, unknown>[];
-    expect(left).toHaveLength(1);
-    expect(left[0]).toMatchObject({
-      admin_option: true,
-      inherit_option: false,
-      set_option: false,
-    });
+    expect(await selfRows()).toEqual([
+      {
+        admin_option: false,
+        inherit_option: false,
+        set_option: true,
+        grantor: "dbowner",
+      },
+    ]);
+    expect(
+      (await pglite.query("select count(*)::int as n from (" + mine + ") x"))
+        .rows[0],
+    ).toEqual({ n: 2 });
+    // Run again: still exactly that one, and it still switches.
+    await grantAccess(d as never, () => {});
+    expect(await selfRows()).toHaveLength(1);
+    expect(
+      (
+        await pglite.query(
+          "select pg_has_role('dbowner', 'opentab_app', 'SET') as can, pg_has_role('dbowner', 'opentab_app', 'USAGE') as inherits",
+        )
+      ).rows,
+    ).toEqual([{ can: true, inherits: false }]);
     await pglite.close();
   });
 
