@@ -84,7 +84,6 @@ function translateOther(e: unknown): unknown {
   ) {
     return refuse("invalid_amount");
   }
-  // Bad format (22xxx) or a missing value (23502): never the database text.
   const db = e as { code?: string; cause?: { code?: string } };
   const sql = db.cause?.code ?? db.code ?? "";
   if (/^22|^23502$/.test(sql)) return refuse("invalid_value");

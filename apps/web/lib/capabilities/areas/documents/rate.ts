@@ -49,7 +49,6 @@ export async function lookUpRate(
   if (stored?.currencyCode === currency && stored.issueDate === date) {
     return undefined;
   }
-  // One the provider does not know: lib/books answers.
   if (!isCurrencySupported(currency) || !isCurrencySupported(base)) {
     return undefined;
   }

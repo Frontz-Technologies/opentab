@@ -50,7 +50,6 @@ function kitFor(kind: Kind, surfaces: readonly Surface[]) {
     permission: "books.write" as const,
     output: detail,
   };
-  /** Runs one write on a document of this kind and answers with the stored document. */
   const act = async (
     ctx: { db: Db; principal: { orgId: string } },
     id: string,
