@@ -346,9 +346,9 @@
       "record": "Record:",
       "unnamed": "Unnamed",
       "title": {
-        "create": "Create {entity, select, contact {contact} product {product} other {record}}",
-        "update": "Change {entity, select, contact {contact} product {product} other {record}}",
-        "other": "Run an action on {entity, select, contact {contact} product {product} other {record}}"
+        "create": "Create {entity}",
+        "update": "Change {entity}",
+        "other": "Run an action on {entity}"
       },
       "state": {
         "done": "Approved and saved.",
@@ -409,7 +409,12 @@
       },
       "waiting": "Approve switches on in a moment, so you can read the values first.",
       "recordFailed": "This record no longer exists or could not be checked, so Approve is off. Reject this and ask again.",
-      "tooLarge": "This change is too large to show, so it cannot be approved. You can reject it."
+      "tooLarge": "This change is too large to show, so it cannot be approved. You can reject it.",
+      "entities": {
+        "contact": "contact",
+        "product": "product",
+        "other": "record"
+      }
     }
   },
   "auth": {

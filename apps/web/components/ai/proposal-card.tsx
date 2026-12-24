@@ -142,6 +142,8 @@ function Header({
   ctx: Ctx;
 }) {
   const t = useTranslations("ai.proposal");
+  const known = /^\w+$/.test(c.entity) && t.has(`entities.${c.entity}`);
+  const entity = t(`entities.${known ? (c.entity as "contact") : "other"}`);
   const op =
     c.operation === "create" || c.operation === "update"
       ? c.operation
@@ -152,7 +154,7 @@ function Header({
         {t("label")}
       </p>
       <p id={titleId} className="mt-2 text-sm font-medium text-on-surface">
-        {t(`title.${op}`, { entity: c.entity })}
+        {t(`title.${op}`, { entity })}
       </p>
       {c.record.state === "found" && (
         <p className="mt-1 text-sm text-on-surface-variant">

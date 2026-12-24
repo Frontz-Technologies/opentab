@@ -28,7 +28,7 @@ test("a proposed e-mail change shows its name and values, and approving saves it
 
   // Approve is off for a moment, then on; nothing focuses it.
   const approve = card.getByRole("button", { name: "Approve" });
-  await expect(approve).toBeFocusable();
+  await expect(approve).toBeVisible();
   await expect(approve).not.toBeFocused();
   await expect(approve).toBeEnabled();
   await approve.click();

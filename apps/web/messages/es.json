@@ -347,9 +347,9 @@
       "record": "Registro:",
       "unnamed": "Sin nombre",
       "title": {
-        "create": "Crear {entity, select, contact {contacto} product {producto} other {registro}}",
-        "update": "Cambiar {entity, select, contact {contacto} product {producto} other {registro}}",
-        "other": "Ejecutar una acción en {entity, select, contact {contacto} product {producto} other {registro}}"
+        "create": "Crear {entity}",
+        "update": "Cambiar {entity}",
+        "other": "Ejecutar una acción en {entity}"
       },
       "state": {
         "done": "Aprobado y guardado.",
@@ -409,7 +409,12 @@
         "active": "Activo"
       },
       "recordFailed": "Este registro ya no existe o no se pudo verificar, así que Aprobar está desactivado. Recházalo y vuelve a pedirlo.",
-      "tooLarge": "Este cambio es demasiado grande para mostrarlo, así que no se puede aprobar. Puedes rechazarlo."
+      "tooLarge": "Este cambio es demasiado grande para mostrarlo, así que no se puede aprobar. Puedes rechazarlo.",
+      "entities": {
+        "contact": "contacto",
+        "product": "producto",
+        "other": "registro"
+      }
     }
   },
   "auth": {
