@@ -1,8 +1,10 @@
+import { TOOL_APPROVAL } from "@/lib/ai/tool-approval";
 import { createHmac } from "node:crypto";
 import {
   convertToModelMessages,
   createIdGenerator,
   createUIMessageStreamResponse,
+  InvalidToolInputError,
   isStepCount,
   streamText,
 } from "ai";
@@ -15,10 +17,13 @@ import {
 import {
   AI_BUDGET_EXCEEDED_TEXT,
   AI_CONFIG_TEXT,
+  AI_CONTACT_GONE_TEXT,
   AI_DEMO_UNAVAILABLE_TEXT,
+  AI_INPUT_REFUSED_TEXT,
   AI_NOT_SET_UP_CODE,
   AI_STREAM_FAILURE_TEXT,
 } from "@/lib/ai-shared";
+import { ContactNotFoundError } from "@/lib/security";
 import { findAiLimitError } from "@/lib/ai-usage";
 import { createChatModel } from "@/lib/ai/provider";
 import { chatRateLimit, type RateLimitResult } from "@/lib/rate-limit";
@@ -48,6 +53,42 @@ function getToolApprovalSecret(): string {
     .digest("hex");
 }
 
+/**
+ * The text a failed stream or tool sends to the browser, and what is logged
+ * for it. Two errors are not failures: an input the model was told to correct,
+ * and a contact deleted between the card and the approval.
+ */
+function streamErrorText(error: unknown, orgId: string): string {
+  // The model reads why the input was refused and corrects it: not a failure.
+  // The message quotes the input, so it is not logged.
+  if (InvalidToolInputError.isInstance(error)) {
+    log.info("AI tool input refused", { orgId, tool: error.toolName });
+    return AI_INPUT_REFUSED_TEXT;
+  }
+  // The contact was deleted between the card and the approval: the card
+  // says so, and nothing was saved.
+  if (
+    error instanceof ContactNotFoundError ||
+    (error as { cause?: unknown })?.cause instanceof ContactNotFoundError
+  ) {
+    log.info("AI tool refused: contact gone", { orgId });
+    return AI_CONTACT_GONE_TEXT;
+  }
+  log.error("AI chat stream error", {
+    orgId,
+    error: describeError(error),
+  });
+  const limit = findAiLimitError(error);
+  if (limit?.code === "ai_budget_exceeded") {
+    return AI_BUDGET_EXCEEDED_TEXT;
+  }
+  if (limit?.code === "ai_demo_unavailable") {
+    return AI_DEMO_UNAVAILABLE_TEXT;
+  }
+  if (limit) return AI_CONFIG_TEXT;
+  return AI_STREAM_FAILURE_TEXT;
+}
+
 async function readBody(req: Request): Promise<unknown> {
   try {
     return await req.json();
@@ -71,15 +112,6 @@ function rateLimitRefusal(
   }
   log.warn("AI rate limit exceeded", { orgId });
   return new Response("AI rate limit exceeded", { status: 429, headers });
-}
-
-/** The fixed text the panel shows for a failed stream; the error itself never leaves. */
-function streamErrorText(error: unknown): string {
-  const limit = findAiLimitError(error);
-  if (limit?.code === "ai_budget_exceeded") return AI_BUDGET_EXCEEDED_TEXT;
-  if (limit?.code === "ai_demo_unavailable") return AI_DEMO_UNAVAILABLE_TEXT;
-  if (limit) return AI_CONFIG_TEXT;
-  return AI_STREAM_FAILURE_TEXT;
 }
 
 export async function POST(req: Request): Promise<Response> {
@@ -185,10 +217,7 @@ export async function POST(req: Request): Promise<Response> {
     // Client disconnect cancels the upstream call, except when answering an
     // approval: the tool must finish and save its result.
     abortSignal: runsApprovedTool ? undefined : req.signal,
-    toolApproval: {
-      createDraftExpense: "user-approval",
-      createDraftInvoice: "user-approval",
-    },
+    toolApproval: TOOL_APPROVAL,
     experimental_toolApprovalSecret: getToolApprovalSecret(),
     // The stream's own `onError` below logs; the SDK default would print the
     // full error, whose message can quote the conversation.
@@ -210,13 +239,7 @@ export async function POST(req: Request): Promise<Response> {
     originalMessages: turn.messages,
     generateMessageId,
     onEnd: save,
-    onError: (error) => {
-      log.error("AI chat stream error", {
-        orgId,
-        error: describeError(error),
-      });
-      return streamErrorText(error);
-    },
+    onError: (error) => streamErrorText(error, orgId),
   });
   // Server reads its own copy to the end, so the saved thread keeps the reply
   // even if the browser stops reading.
