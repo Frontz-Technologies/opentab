@@ -95,6 +95,7 @@ services:
       BACKUP_DATABASE_URL: ${BACKUP_DATABASE_URL:-}
       REDIS_URL: redis://redis:6379
       APP_URL: ${APP_URL:?Set APP_URL to the origin users will open}
+      DEMO_SAMPLE_DATA_ENABLED: ${DEMO_SAMPLE_DATA_ENABLED:-false}
       EMAIL_SMTP_HOST: ${EMAIL_SMTP_HOST:-}
       EMAIL_SMTP_PORT: ${EMAIL_SMTP_PORT:-587}
       EMAIL_SMTP_USER: ${EMAIL_SMTP_USER:-}

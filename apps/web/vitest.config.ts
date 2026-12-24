@@ -6,6 +6,7 @@ export default defineConfig({
     globals: true,
     environment: "node",
     include: ["__tests__/**/*.test.{ts,tsx}"],
+    setupFiles: ["__tests__/setup/no-demo-organisations.ts"],
     // Off by default; CI runs `pnpm test -- --coverage`. Thresholds sit just
     // under the measured baseline so coverage can only go up. Raise them
     // when it does.

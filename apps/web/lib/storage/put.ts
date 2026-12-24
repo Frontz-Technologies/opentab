@@ -1,8 +1,6 @@
 import { mkdir, writeFile } from "fs/promises";
 import { dirname } from "path";
-import { eq } from "drizzle-orm";
-import { organisations } from "@opentab/db/schema";
-import { inOrg } from "@/lib/tenancy";
+import { isDemoOrganisation } from "./demo-org";
 import { resolveLocalPath } from "./local-path";
 import { orgStorageBytes } from "./usage";
 
@@ -18,21 +16,22 @@ export class StorageLimitError extends Error {
   }
 }
 
+// Whether an organisation is a demo one, per organisation and for a minute:
+// a normal organisation costs one lookup, not one per file.
+const DEMO_FLAG_TTL_MS = 60_000;
+const demoFlags = new Map<string, { demo: boolean; at: number }>();
+
 async function isDemoOrg(orgId: string): Promise<boolean> {
-  // A deployment without the demo never looks.
-  if (process.env.DEMO_SAMPLE_DATA_ENABLED !== "true") return false;
-  return inOrg(
-    { orgId },
-    async (db) => {
-      const [row] = await db
-        .select({ isDemo: organisations.isDemo })
-        .from(organisations)
-        .where(eq(organisations.id, orgId))
-        .limit(1);
-      return row?.isDemo === true;
-    },
-    { readOnly: true },
-  );
+  const known = demoFlags.get(orgId);
+  if (known && Date.now() - known.at < DEMO_FLAG_TTL_MS) return known.demo;
+  const demo = await isDemoOrganisation(orgId);
+  demoFlags.set(orgId, { demo, at: Date.now() });
+  return demo;
+}
+
+/** Forgets what is known about organisations (tests). */
+export function forgetDemoFlags(): void {
+  demoFlags.clear();
 }
 
 // One store at a time per organisation in this process, so two uploads at the
@@ -59,25 +58,22 @@ export function orgOfKey(key: string): string {
 
 /**
  * Runs `store` for a file of `incomingBytes` into the organisation's folder.
- * Any other organisation than a demo one is not measured at all; for a demo
- * one the stored total plus the file must stay within the limit, else
- * `StorageLimitError`.
+ * Only a demo organisation (`organisations.is_demo`) is measured: the stored
+ * total plus the file must stay within the limit, else `StorageLimitError`.
+ * `store` is told how many bytes may still be written (null: no limit), for a
+ * stream whose size is not known up front.
  */
 export async function withUploadRoom<T>(
   key: string,
   incomingBytes: number,
-  store: () => Promise<T>,
+  store: (roomLeft: number | null) => Promise<T>,
 ): Promise<T> {
   const orgId = orgOfKey(key);
-  if (!(await isDemoOrg(orgId))) return store();
+  if (!(await isDemoOrg(orgId))) return store(null);
   return inTurn(orgId, async () => {
-    if (
-      (await orgStorageBytes(orgId)) + incomingBytes >
-      DEMO_UPLOAD_LIMIT_BYTES
-    ) {
-      throw new StorageLimitError();
-    }
-    return store();
+    const roomLeft = DEMO_UPLOAD_LIMIT_BYTES - (await orgStorageBytes(orgId));
+    if (incomingBytes > roomLeft) throw new StorageLimitError();
+    return store(roomLeft);
   });
 }
 
