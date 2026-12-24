@@ -9,9 +9,14 @@ import { z } from "zod";
 import { contextForWeb, todayFor } from "@/lib/capabilities";
 import { db } from "@/lib/db";
 import { enabledIntegrations } from "@/lib/country";
-import { authorize, authorizeSession } from "@/lib/permissions";
+import {
+  authorize,
+  authorizeSession,
+  DEMO_LIMIT,
+  isRefusedInDemo,
+} from "@/lib/permissions";
 import type { SessionContext } from "@/lib/session";
-import { enqueueMydataSync, QueueUnavailableError } from "@/lib/jobs";
+import { enqueueIntegrationSync, QueueUnavailableError } from "@/lib/jobs";
 import { createLogger } from "@/lib/logging";
 import { MYDATA_SETTINGS_PATH } from "./paths";
 import {
@@ -38,7 +43,8 @@ export type SyncActionResult =
         | "invalidDate"
         | "busy"
         | "running"
-        | "unavailable";
+        | "unavailable"
+        | typeof DEMO_LIMIT;
     };
 
 const startDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -62,7 +68,7 @@ async function managerOrg(): Promise<
 /** Queues a run for the org; false when the queue (Redis) is unreachable. */
 async function queueManualSync(orgId: string): Promise<boolean> {
   try {
-    await enqueueMydataSync(orgId, "manual");
+    await enqueueIntegrationSync("mydata", orgId, "manual");
     return true;
   } catch (err) {
     if (err instanceof QueueUnavailableError) {
@@ -77,6 +83,9 @@ async function queueManualSync(orgId: string): Promise<boolean> {
 export async function syncNow(): Promise<SyncActionResult> {
   const who = await managerOrg();
   if ("error" in who) return { ok: false, error: who.error };
+  if (isRefusedInDemo({ demo: who.session.user.isDemo }, "sync_mydata_now")) {
+    return { ok: false, error: DEMO_LIMIT };
+  }
   if (!(await queueManualSync(who.orgId))) {
     return { ok: false, error: "unavailable" };
   }
@@ -92,6 +101,9 @@ export async function syncNow(): Promise<SyncActionResult> {
 export async function rescan(): Promise<SyncActionResult> {
   const who = await managerOrg();
   if ("error" in who) return { ok: false, error: who.error };
+  if (isRefusedInDemo({ demo: who.session.user.isDemo }, "rescan_mydata")) {
+    return { ok: false, error: DEMO_LIMIT };
+  }
   if (await isSyncRunning(who.orgId)) return { ok: false, error: "running" };
   const reset = await rescanHistory(who.orgId).catch(() => null);
   if (!reset) return { ok: false, error: "noCredentials" };

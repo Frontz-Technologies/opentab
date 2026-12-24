@@ -303,15 +303,18 @@ describe("edit expense: saved amounts are kept", () => {
 describe("new expense: a blank date is named at the date", () => {
   const ok = [{ name: "A", quantity: "1", unitPrice: "5.00", taxRate: "24" }];
   const dateButton = () =>
-    screen.getByRole("button", { name: en.expenses.expenseDate });
+    screen.getByRole("button", {
+      name: new RegExp(`^${en.expenses.expenseDate}`),
+    });
 
-  /** Opens the calendar and clicks the chosen day again, which clears it. */
+  /** Opens the calendar and presses its Clear button. */
   async function clearDate() {
     await act(async () => fireEvent.click(dateButton()));
-    const chosen = document.querySelector(
-      'td[data-selected="true"] button, button[data-selected-single="true"]',
-    ) as HTMLElement;
-    await act(async () => fireEvent.click(chosen));
+    await act(async () =>
+      fireEvent.click(
+        screen.getByRole("button", { name: en.common.clearDate }),
+      ),
+    );
   }
 
   it("names it alone: marked, worded, focused, nothing sent", async () => {

@@ -30,7 +30,7 @@ async function pickDueDate(daysAgo: number) {
     (now.getFullYear() - day.getFullYear()) * 12 +
     (now.getMonth() - day.getMonth());
 
-  await page.getByRole("button", { name: "Due date", exact: true }).click();
+  await page.getByRole("button", { name: "Due date" }).click();
   for (let i = 0; i < monthsBack; i++) {
     await page
       .getByRole("button", { name: "Go to the Previous Month" })

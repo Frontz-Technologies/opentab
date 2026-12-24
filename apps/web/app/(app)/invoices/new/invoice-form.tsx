@@ -99,9 +99,7 @@ export function InvoiceForm({
   } | null>(null);
 
   useEffect(() => {
-    if (currencyCode === defaultCurrency || !issueDate) {
-      return;
-    }
+    if (currencyCode === defaultCurrency || !issueDate) return;
     const ctrl = new AbortController();
     const timer = setTimeout(async () => {
       try {
@@ -394,6 +392,7 @@ export function InvoiceForm({
               onChange={(d) => setDueDate(d ? format(d, "yyyy-MM-dd") : "")}
               name="dueDate"
               ariaLabel={t("dueDate")}
+              clearable
             />
           </div>
           <div>
