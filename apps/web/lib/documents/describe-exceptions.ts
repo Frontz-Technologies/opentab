@@ -238,6 +238,7 @@ async function loadByIds(
   ]);
   // Ids of `document` rows sit in the same slots as old ids; ids never collide.
   const documentRows = await loadDocumentRows(
+    db,
     orgId,
     documentKinds,
     unique([

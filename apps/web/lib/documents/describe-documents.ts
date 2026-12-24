@@ -1,11 +1,11 @@
 import { and, eq, inArray, isNull } from "drizzle-orm";
+import type { Db } from "@opentab/db";
 import {
   documents,
   type Document,
   type InboundDocument,
 } from "@opentab/db/schema";
 import { SIGN, type Kind } from "@/lib/books";
-import { db } from "@/lib/db";
 import type { ExceptionView } from "./describe-exceptions";
 
 type Described = Partial<Omit<ExceptionView, "kind">> & {
@@ -14,6 +14,7 @@ type Described = Partial<Omit<ExceptionView, "kind">> & {
 
 /** The live documents of the enabled kinds among `ids`, scoped to `orgId`; ids of other kinds or organisations are left out. */
 export async function loadDocumentRows(
+  db: Db,
   orgId: string,
   kinds: readonly Kind[],
   ids: string[],
