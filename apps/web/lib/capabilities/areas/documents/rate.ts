@@ -10,10 +10,30 @@ export type LookedUp = {
   seen?: { currencyCode: string; issueDate: string };
 };
 
+const readStored = (orgId: string, documentId?: string) =>
+  inOrg({ orgId }, async (db) => {
+    const [org] = await db
+      .select({ base: organisations.defaultCurrency })
+      .from(organisations)
+      .where(eq(organisations.id, orgId));
+    const [doc] = documentId
+      ? await db
+          .select({
+            currencyCode: documents.currencyCode,
+            issueDate: documents.issueDate,
+          })
+          .from(documents)
+          .where(and(eq(documents.orgId, orgId), eq(documents.id, documentId)))
+      : [];
+    return { base: org?.base, stored: doc };
+  });
+
 /**
  * The rate of a foreign currency on the issue date, looked up before the
  * transaction opens. A rate the caller sent is never replaced; an update looks
- * up only when currency or date really change; none found is a refusal, never 1.
+ * up only when currency or date really change; none found is a refusal, never
+ * 1. An update that sends currency or date always says what it saw (`seen`),
+ * also when nothing was looked up: the lock checks it again.
  */
 export async function lookUpRate(
   orgId: string,
@@ -27,35 +47,14 @@ export async function lookUpRate(
   if (want.rate || (want.documentId && !want.currency && !want.date)) {
     return undefined;
   }
-  const { base, stored } = await inOrg({ orgId }, async (db) => {
-    const [org] = await db
-      .select({ base: organisations.defaultCurrency })
-      .from(organisations)
-      .where(eq(organisations.id, orgId));
-    const [doc] = want.documentId
-      ? await db
-          .select({
-            currencyCode: documents.currencyCode,
-            issueDate: documents.issueDate,
-          })
-          .from(documents)
-          .where(
-            and(eq(documents.orgId, orgId), eq(documents.id, want.documentId)),
-          )
-      : [];
-    return { base: org?.base, stored: doc };
-  });
-  // Nothing to look up still says what the update saw: the lock checks it.
-  const unchanged = stored && { seen: stored };
+  const { base, stored } = await readStored(orgId, want.documentId);
   const currency = want.currency ?? stored?.currencyCode;
   const date = want.date ?? stored?.issueDate;
-  if (!currency || !date || !base || base === currency) return unchanged;
-  if (stored?.currencyCode === currency && stored.issueDate === date) {
-    return unchanged;
-  }
-  if (!isCurrencySupported(currency) || !isCurrencySupported(base)) {
-    return unchanged;
-  }
+  const unchanged = stored && { seen: stored };
+  const same = stored?.currencyCode === currency && stored?.issueDate === date;
+  const known = !!currency && isCurrencySupported(currency);
+  if (!date || !base || base === currency || same || !known) return unchanged;
+  if (!isCurrencySupported(base)) return unchanged;
   const found = await getFxRate(
     new Date(`${date}T00:00:00Z`),
     currency as SupportedCurrencyCode,
