@@ -1,6 +1,7 @@
 import { z } from "zod";
+import { randomUUID } from "node:crypto";
 import { createTestDb } from "@opentab/db/test-utils";
-import { contacts, organisations } from "@opentab/db/schema";
+import { contacts, organisations, users } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { eq } from "drizzle-orm";
 import {
@@ -17,7 +18,7 @@ import {
 import type { Role } from "@/lib/permissions";
 
 export const ORG = "11111111-1111-4111-8111-111111111111";
-const USER = "33333333-3333-4333-8333-333333333333";
+export const USER = "33333333-3333-4333-8333-333333333333";
 
 const contactEntity = defineEntity({
   name: "contact",
@@ -31,6 +32,10 @@ export async function setupDb() {
   await db
     .insert(organisations)
     .values({ id: ORG, name: "Org", slug: "org", defaultCurrency: "EUR" });
+  // A key row names its user by foreign key.
+  await db
+    .insert(users)
+    .values({ id: USER, email: "user@example.test", name: "User" });
   return { db: db as unknown as Db, teardown };
 }
 
@@ -52,7 +57,12 @@ export function ctxFor(
     principal: { orgId: ORG, userId: USER, role: over.role ?? "owner" },
     channel: over.channel,
     actor: over.actor,
-    idempotencyKey: over.idempotencyKey,
+    // Agent and MCP commands need a key; null leaves it out.
+    idempotencyKey:
+      over.idempotencyKey === undefined &&
+      (over.channel === "agent" || over.channel === "mcp")
+        ? randomUUID()
+        : over.idempotencyKey,
     countryCode: "GR",
     baseCurrency: "EUR",
     locale: "en",
