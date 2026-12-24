@@ -5,7 +5,11 @@ import { createHash } from "node:crypto";
 import { and, asc, eq, inArray, isNull, or } from "drizzle-orm";
 import { contacts, organisations } from "@opentab/db/schema";
 import { db } from "@/lib/db";
-import { contactIdsByTaxId, contactTaxFields } from "@/lib/contacts";
+import {
+  addContactTaxFields,
+  contactIdsByTaxId,
+  contactTaxFields,
+} from "@/lib/contacts";
 import { normalizeTaxId } from "@/lib/documents";
 import type { ParsedParty } from "@opentab/country-gr/mydata";
 
@@ -42,17 +46,25 @@ async function createOnce(
   orgId: string,
   key: string,
   values: Partial<typeof contacts.$inferInsert> & { displayName: string },
+  vatNumber?: string,
 ): Promise<ClientContact> {
-  const [created] = await db
-    .insert(contacts)
-    .values({ orgId, type: "client", importIdempotencyKey: key, ...values })
-    .onConflictDoNothing()
-    .returning({
-      id: contacts.id,
-      displayName: contacts.displayName,
-      vatNumber: contactTaxFields.vatNumber,
-    });
-  const row = created ?? (await byKey(orgId, key));
+  await db.transaction(async (tx) => {
+    const [created] = await tx
+      .insert(contacts)
+      .values({ orgId, type: "client", importIdempotencyKey: key, ...values })
+      .onConflictDoNothing()
+      .returning({ id: contacts.id });
+    if (created) {
+      await addContactTaxFields(
+        tx,
+        orgId,
+        created.id,
+        { vatNumber },
+        values.countryCode,
+      );
+    }
+  });
+  const row = await byKey(orgId, key);
   if (!row) throw new Error("Contact insert returned no row");
   return row;
 }
@@ -124,11 +136,15 @@ export async function clientContactFor(
   );
   return (
     (await byKey(orgId, key)) ??
-    createOnce(orgId, key, {
-      displayName: (name ?? `VAT ${party.vatNumber}`).slice(0, 255),
-      company: name?.slice(0, 255) ?? null,
-      vatNumber: party.vatNumber.slice(0, 50),
-      countryCode: party.country,
-    })
+    createOnce(
+      orgId,
+      key,
+      {
+        displayName: (name ?? `VAT ${party.vatNumber}`).slice(0, 255),
+        company: name?.slice(0, 255) ?? null,
+        countryCode: party.country,
+      },
+      party.vatNumber.slice(0, 50),
+    )
   );
 }

@@ -6,7 +6,11 @@ import {
   contacts,
   organisations,
 } from "@opentab/db/schema";
-import { contactColumns, contactIdsByTaxId } from "@/lib/contacts";
+import {
+  contactColumns,
+  contactIdsByTaxId,
+  taxIdentifierRows,
+} from "@/lib/contacts";
 
 let db: TestDatabase;
 let teardown: () => Promise<void>;
@@ -147,6 +151,45 @@ describe("contact tax fields", () => {
       .set({ vatNumber: "888000333" })
       .where(eq(contacts.id, other.id));
     expect(await contactIdsByTaxId(db, orgA, "888000333", "GR")).toEqual([]);
+  });
+
+  describe("country prefixes", () => {
+    it.each(["444555666", "EL444555666", "GR444555666", "el 444 555 666"])(
+      "own country, written as %s, finds the contact stored without prefix",
+      async (raw) => {
+        const c = await contact(orgA, { displayName: "Own " + raw });
+        await identifier(orgA, c.id, { value: "444555666" });
+        const ids = await contactIdsByTaxId(db, orgA, raw, "GR");
+        expect(ids).toContain(c.id);
+      },
+    );
+
+    it("the same digits with a foreign prefix are another contact", async () => {
+      const own = await contact(orgA, { displayName: "Own digits" });
+      await identifier(orgA, own.id, { value: "222333444" });
+      const foreign = await contact(orgA, {
+        displayName: "German",
+        countryCode: "DE",
+      });
+      await identifier(orgA, foreign.id, { value: "DE222333444" });
+      expect(await contactIdsByTaxId(db, orgA, "DE222333444", "GR")).toEqual([
+        foreign.id,
+      ]);
+      expect(await contactIdsByTaxId(db, orgA, "EL222333444", "GR")).toEqual([
+        own.id,
+      ]);
+    });
+
+    it("a foreign prefix is kept when stored", async () => {
+      const rows = taxIdentifierRows(
+        orgA,
+        "c",
+        { vatNumber: "de 123456789" },
+        "GR",
+        "DE",
+      );
+      expect(rows[0].value).toBe("DE123456789");
+    });
   });
 
   it("does not match an empty tax ID", async () => {

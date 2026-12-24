@@ -1,6 +1,7 @@
 import { eq, sql } from "drizzle-orm";
 import * as schema from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
+import { addContactTaxFields } from "@/lib/contacts";
 import { calculateLineTotal } from "@/lib/invoicing/calculations";
 import { ensureCategoriesSeeded } from "@/lib/expenses/category-seed";
 import { createRng, type Rng } from "./rng";
@@ -202,11 +203,18 @@ async function seedContacts(
       .insert(contacts)
       .values(clientRow(orgId, c))
       .returning();
+    await addContactTaxFields(
+      db,
+      orgId,
+      row.id,
+      { vatNumber: c.vat },
+      c.countryCode,
+    );
     clients.push({
       id: row.id,
       displayName: row.displayName,
       email: row.email,
-      vat: row.vatNumber,
+      vat: c.vat,
       addressLine1: row.addressLine1,
       city: row.city,
       postalCode: row.postalCode,
@@ -220,11 +228,18 @@ async function seedContacts(
       .insert(contacts)
       .values(supplierRow(orgId, s))
       .returning();
+    await addContactTaxFields(
+      db,
+      orgId,
+      row.id,
+      { vatNumber: s.vat },
+      s.countryCode,
+    );
     suppliers.push({
       id: row.id,
       displayName: row.displayName,
       email: row.email,
-      vat: row.vatNumber,
+      vat: s.vat,
       addressLine1: null,
       city: null,
       postalCode: null,
@@ -247,7 +262,6 @@ function clientRow(orgId: string, c: ClientSeed) {
     displayName,
     email: c.email,
     phone: c.phone,
-    vatNumber: c.vat,
     vatValidated: c.vat !== null,
     countryCode: c.countryCode,
     addressLine1: c.addressLine1,
@@ -267,7 +281,6 @@ function supplierRow(orgId: string, s: SupplierSeed) {
     displayName: s.company,
     email: s.email,
     phone: s.phone,
-    vatNumber: s.vat,
     vatValidated: s.vat !== null,
     countryCode: s.countryCode,
     defaultCurrency: "EUR",

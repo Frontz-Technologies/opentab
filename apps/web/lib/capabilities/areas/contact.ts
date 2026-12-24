@@ -2,6 +2,11 @@ import { z } from "zod";
 import { and, eq } from "drizzle-orm";
 import { contacts } from "@opentab/db/schema";
 import {
+  addContactTaxFields,
+  contactColumns,
+  saveTaxFields,
+} from "@/lib/contacts";
+import {
   CONTACT_NAME_MESSAGE,
   createContactSchema,
   hasContactName,
@@ -96,10 +101,7 @@ function columnsFor(data: ContactFields) {
     ),
     email: orNull(data.email),
     phone: orNull(data.phone),
-    vatNumber: orNull(data.vatNumber),
     countryCode: detectedCountry || orNull(data.countryCode),
-    taxOffice: orNull(data.taxOffice),
-    arGemi: orNull(data.arGemi),
     addressLine1: orNull(data.addressLine1),
     addressLine2: orNull(data.addressLine2),
     city: orNull(data.city),
@@ -132,10 +134,7 @@ function patchFor(data: ContactPatch, displayName: string) {
     displayName,
     email: patchText(data.email),
     phone: patchText(data.phone),
-    vatNumber: patchText(data.vatNumber),
     countryCode: detectedCountry || patchText(data.countryCode),
-    taxOffice: patchText(data.taxOffice),
-    arGemi: patchText(data.arGemi),
     addressLine1: patchText(data.addressLine1),
     addressLine2: patchText(data.addressLine2),
     city: patchText(data.city),
@@ -162,10 +161,22 @@ const createContact = defineCapability({
   surfaces: ["web", "agent", "mcp"],
   revalidate: () => ["/contacts"],
   handler: async (ctx, data) => {
-    const [contact] = await ctx.db
+    const columns = columnsFor(data);
+    const [created] = await ctx.db
       .insert(contacts)
-      .values({ orgId: ctx.principal.orgId, ...columnsFor(data) })
-      .returning();
+      .values({ orgId: ctx.principal.orgId, ...columns })
+      .returning({ id: contacts.id });
+    await addContactTaxFields(
+      ctx.db,
+      ctx.principal.orgId,
+      created.id,
+      data,
+      columns.countryCode,
+    );
+    const [contact] = await ctx.db
+      .select(contactColumns)
+      .from(contacts)
+      .where(eq(contacts.id, created.id));
     log.info("contact created", {
       orgId: ctx.principal.orgId,
       contactId: contact.id,
@@ -213,18 +224,29 @@ const updateContact = defineCapability({
         issues: [{ path: "company", message: CONTACT_NAME_MESSAGE }],
       });
     }
+    const columns = patchFor(
+      data,
+      computeDisplayName(merged.company, merged.firstName, merged.lastName),
+    );
     const [row] = await ctx.db
       .update(contacts)
-      .set({
-        ...patchFor(
-          data,
-          computeDisplayName(merged.company, merged.firstName, merged.lastName),
-        ),
-        updatedAt: ctx.now(),
-      })
+      .set({ ...columns, updatedAt: ctx.now() })
       .where(where)
       .returning({ id: contacts.id });
     if (!row) throw new CapabilityError("not_found", "Contact not found");
+    if (
+      data.vatNumber !== undefined ||
+      data.taxOffice !== undefined ||
+      data.arGemi !== undefined
+    ) {
+      await saveTaxFields(
+        ctx.db,
+        ctx.principal.orgId,
+        id,
+        data,
+        columns.countryCode,
+      );
+    }
     log.info("contact updated", { orgId: ctx.principal.orgId, contactId: id });
     return row;
   },

@@ -20,7 +20,12 @@ import { z } from "zod";
 import { eq } from "drizzle-orm";
 import { PgSelectBase } from "drizzle-orm/pg-core";
 import type { Db } from "@opentab/db";
-import { contacts, organisations } from "@opentab/db/schema";
+import {
+  contactIdentifiers,
+  contacts,
+  organisations,
+} from "@opentab/db/schema";
+import { contactColumns } from "@/lib/contacts";
 import { createExecutor, registry } from "@/lib/capabilities";
 import { createContactSchema } from "@/lib/entities/contact";
 import { currentTenant } from "@/lib/tenancy";
@@ -459,5 +464,144 @@ describe("contact payment terms are not coerced", () => {
     );
     expect(r).toMatchObject({ ok: false, error: { code: "invalid_input" } });
     expect((await row(id)).defaultPaymentTerms).toBe(30);
+  });
+});
+
+describe("contact tax fields live in identifier rows", () => {
+  beforeAll(async () => {
+    await db
+      .update(organisations)
+      .set({ countryCode: "GR" })
+      .where(eq(organisations.id, ORG));
+  });
+  const identifiers = (id: string) =>
+    db
+      .select()
+      .from(contactIdentifiers)
+      .where(eq(contactIdentifiers.contactId, id));
+  const shown = async (id: string) => {
+    const [r] = await db
+      .select(contactColumns)
+      .from(contacts)
+      .where(eq(contacts.id, id));
+    return r;
+  };
+
+  it("create stores the tax ID, office and registry number as identifiers, not in the old columns", async () => {
+    const r = await execute(
+      "create_contact",
+      fields({
+        company: "Acme",
+        countryCode: "GR",
+        vatNumber: " el 123 456 789 ",
+        taxOffice: "Athens A",
+        arGemi: "000111",
+      }),
+      ctxFor(db),
+    );
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const id = (r.data as { id: string }).id;
+    expect(await row(id)).toMatchObject({
+      vatNumber: null,
+      taxOffice: null,
+      arGemi: null,
+    });
+    const ids = await identifiers(id);
+    expect(ids.map((i) => [i.scheme, i.value, i.authority]).sort()).toEqual([
+      ["gr:gemi", "000111", null],
+      ["vat", "123456789", "Athens A"],
+    ]);
+    expect(r.data).toMatchObject({
+      vatNumber: "EL123456789",
+      taxOffice: "Athens A",
+      arGemi: "000111",
+    });
+  });
+
+  it("update changes the tax ID and clears it with an empty text", async () => {
+    const created = await execute(
+      "create_contact",
+      fields({ company: "Acme", vatNumber: "123456789" }),
+      ctxFor(db),
+    );
+    const id = (created as { data: { id: string } }).data.id;
+    await execute(
+      "update_contact",
+      { id, vatNumber: "987654321", taxOffice: "Office B" },
+      ctxFor(db),
+    );
+    expect(await shown(id)).toMatchObject({
+      vatNumber: "EL987654321",
+      taxOffice: "Office B",
+    });
+    await execute("update_contact", { id, vatNumber: "" }, ctxFor(db));
+    expect((await shown(id)).vatNumber).toBeNull();
+    expect(await identifiers(id)).toEqual([]);
+  });
+
+  it("a contact made before keeps its tax ID when another field changes, and when the tax ID is cleared", async () => {
+    const [old] = await db
+      .insert(contacts)
+      .values({
+        orgId: ORG,
+        displayName: "Old",
+        company: "Old",
+        vatNumber: "EL111222333",
+        taxOffice: "Old office",
+      })
+      .returning({ id: contacts.id });
+    await execute(
+      "update_contact",
+      { id: old.id, taxOffice: "New office" },
+      ctxFor(db),
+    );
+    expect(await shown(old.id)).toMatchObject({
+      vatNumber: "EL111222333",
+      taxOffice: "New office",
+    });
+    expect(await row(old.id)).toMatchObject({
+      vatNumber: null,
+      taxOffice: null,
+    });
+    await execute("update_contact", { id: old.id, vatNumber: "" }, ctxFor(db));
+    expect((await shown(old.id)).vatNumber).toBeNull();
+  });
+
+  it("update uses only the identifiers of that contact", async () => {
+    const a = await execute(
+      "create_contact",
+      fields({ company: "A", vatNumber: "111111111" }),
+      ctxFor(db),
+    );
+    const b = await execute(
+      "create_contact",
+      fields({ company: "B" }),
+      ctxFor(db),
+    );
+    const idB = (b as { data: { id: string } }).data.id;
+    await execute(
+      "update_contact",
+      { id: idB, taxOffice: "Office" },
+      ctxFor(db),
+    );
+    expect(await identifiers(idB)).toEqual([]);
+    expect(
+      await identifiers((a as { data: { id: string } }).data.id),
+    ).toHaveLength(1);
+  });
+
+  it("update never touches another organisation's contact", async () => {
+    const [other] = await db
+      .insert(contacts)
+      .values({ orgId: OTHER, displayName: "Theirs", company: "Theirs" })
+      .returning({ id: contacts.id });
+    const r = await execute(
+      "update_contact",
+      { id: other.id, vatNumber: "123456789" },
+      ctxFor(db),
+    );
+    expect(r).toMatchObject({ ok: false, error: { code: "not_found" } });
+    expect(await identifiers(other.id)).toEqual([]);
   });
 });

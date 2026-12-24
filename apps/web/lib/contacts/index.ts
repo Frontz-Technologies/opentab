@@ -9,3 +9,10 @@
  */
 export { contactColumns, contactTaxFields } from "./tax-fields";
 export { contactIdsByTaxId } from "./find";
+export {
+  addContactTaxFields,
+  addTaxFields,
+  saveTaxFields,
+  taxIdentifierRows,
+} from "./save";
+export type { TaxFields } from "./save";

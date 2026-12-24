@@ -4,6 +4,7 @@ import { eq, and } from "drizzle-orm";
 import {
   organisations,
   contacts,
+  contactIdentifiers,
   invoices,
   creditNotes,
   INVOICE_STATUS,
@@ -150,7 +151,12 @@ describe("import v1.1 polish — auto-create + empty-number", () => {
       );
     expect(contact).toBeDefined();
     expect(contact.type).toBe("client");
-    expect(contact.vatNumber).toBe("EL999111222");
+    expect(contact.vatNumber).toBeNull();
+    const [taxId] = await dbHolder.current
+      .select()
+      .from(contactIdentifiers)
+      .where(eq(contactIdentifiers.contactId, contact.id));
+    expect(taxId).toMatchObject({ scheme: "vat", value: "999111222" });
     expect(contact.importIdempotencyKey).toBeTruthy();
 
     const [invoice] = await dbHolder.current

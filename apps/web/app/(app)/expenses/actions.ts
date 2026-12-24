@@ -89,22 +89,34 @@ export async function createSupplierContact(input: {
     : null;
 
   const trimmedName = input.supplierName.trim();
-  const [contact] = await db
-    .insert(contacts)
-    .values({
-      orgId: session.org.id,
-      type: "supplier",
-      classification: "business",
-      displayName: trimmedName,
-      company: trimmedName,
-      vatNumber: cleanedVat || null,
-      countryCode: detectedCountry || session.org.countryCode || null,
-      addressLine1: input.address?.trim() || null,
-      city: input.city?.trim() || null,
-      postalCode: input.postalCode?.trim() || null,
-      taxOffice: input.taxOffice?.trim() || null,
-    })
-    .returning();
+  const contact = await db.transaction(async (tx) => {
+    const [created] = await tx
+      .insert(contacts)
+      .values({
+        orgId: session.org.id,
+        type: "supplier",
+        classification: "business",
+        displayName: trimmedName,
+        company: trimmedName,
+        countryCode: detectedCountry || session.org.countryCode || null,
+        addressLine1: input.address?.trim() || null,
+        city: input.city?.trim() || null,
+        postalCode: input.postalCode?.trim() || null,
+      })
+      .returning({ id: contacts.id });
+    await addContactTaxFields(
+      tx,
+      session.org.id,
+      created.id,
+      { vatNumber: cleanedVat, taxOffice: input.taxOffice },
+      detectedCountry || session.org.countryCode,
+    );
+    const [row] = await tx
+      .select(contactColumns)
+      .from(contacts)
+      .where(eq(contacts.id, created.id));
+    return row;
+  });
 
   revalidatePath("/contacts");
 
@@ -136,7 +148,12 @@ import {
   type ExpenseAttachmentInput,
 } from "@/lib/entities";
 import { eq, and, inArray } from "drizzle-orm";
-import { contactIdsByTaxId, contactTaxFields } from "@/lib/contacts";
+import {
+  addContactTaxFields,
+  contactColumns,
+  contactIdsByTaxId,
+  contactTaxFields,
+} from "@/lib/contacts";
 import { db } from "@/lib/db";
 import { computeFileHash } from "@/lib/expenses/duplicate-detection";
 import { matchSupplier } from "@/lib/expenses/supplier-matching";

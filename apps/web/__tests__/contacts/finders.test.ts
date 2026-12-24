@@ -104,6 +104,17 @@ describe("finders read the identifier rows", () => {
     expect(await matchSupplier(orgA, "123456789", null)).toBeNull();
   });
 
+  it("a contact abroad saved without prefix is not the issuer's contact", async () => {
+    await contact(orgA, { countryCode: "DE" }, { value: "222333444" });
+    expect(await matchSupplier(orgA, "222333444", null, "GR")).toBeNull();
+    const found = await clientContactFor(
+      orgA,
+      { vatNumber: "222333444", country: "GR" } as never,
+      "Greek client",
+    );
+    expect(found.displayName).toBe("Greek client");
+  });
+
   it("findContactByVat finds a contact that has only an identifier", async () => {
     const c = await contact(
       orgA,
@@ -161,5 +172,45 @@ describe("finders read the identifier rows", () => {
       "Someone",
     );
     expect(found).toMatchObject({ id: c.id, vatNumber: "EL094014201" });
+  });
+
+  it("createSupplierContact stores the tax ID and office as an identifier, not in the old columns", async () => {
+    const out = await createSupplierContact({
+      supplierName: "New Vendor",
+      supplierVat: "el 987654321",
+      taxOffice: "Office C",
+    });
+    expect(out).toMatchObject({
+      success: true,
+      contact: { vatNumber: "EL987654321" },
+    });
+    if (!out.success) return;
+    const [old] = await db
+      .select()
+      .from(contacts)
+      .where(eq(contacts.id, out.contact.id));
+    expect(old).toMatchObject({ vatNumber: null, taxOffice: null });
+    const [id] = await db
+      .select()
+      .from(contactIdentifiers)
+      .where(eq(contactIdentifiers.contactId, out.contact.id));
+    expect(id).toMatchObject({
+      scheme: "vat",
+      value: "987654321",
+      authority: "Office C",
+    });
+  });
+
+  it("clientContactFor creates a missing client with its tax ID as an identifier, once", async () => {
+    const party = { vatNumber: "094014201", country: "GR" } as never;
+    const first = await clientContactFor(orgA, party, "Fresh client");
+    const second = await clientContactFor(orgA, party, "Fresh client");
+    expect(second.id).toBe(first.id);
+    expect(first.vatNumber).toBe("EL094014201");
+    const ids = await db
+      .select()
+      .from(contactIdentifiers)
+      .where(eq(contactIdentifiers.contactId, first.id));
+    expect(ids).toHaveLength(1);
   });
 });

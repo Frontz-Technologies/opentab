@@ -10,6 +10,7 @@ import {
   type InboundDocument,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
+import { addContactTaxFields } from "@/lib/contacts";
 import {
   raiseAmountMismatch,
   type DraftPlan,
@@ -64,25 +65,41 @@ async function supplierContactId(
   name: string | null,
 ): Promise<string | null> {
   if (!issuer?.vatNumber) return null;
-  const match = await matchSupplier(orgId, issuer.vatNumber, null);
+  const match = await matchSupplier(
+    orgId,
+    issuer.vatNumber,
+    null,
+    issuer.country,
+  );
   if (match) return match.contactId;
 
   const key = sha256(
     `${orgId}\nmydata-contact\n${issuer.country}\n${issuer.vatNumber}`,
   );
-  const [created] = await db
-    .insert(contacts)
-    .values({
-      orgId,
-      type: "supplier",
-      displayName: (name ?? `VAT ${issuer.vatNumber}`).slice(0, 255),
-      company: name?.slice(0, 255) ?? null,
-      vatNumber: issuer.vatNumber.slice(0, 50),
-      countryCode: issuer.country,
-      importIdempotencyKey: key,
-    })
-    .onConflictDoNothing()
-    .returning({ id: contacts.id });
+  const created = await db.transaction(async (tx) => {
+    const [row] = await tx
+      .insert(contacts)
+      .values({
+        orgId,
+        type: "supplier",
+        displayName: (name ?? `VAT ${issuer.vatNumber}`).slice(0, 255),
+        company: name?.slice(0, 255) ?? null,
+        countryCode: issuer.country,
+        importIdempotencyKey: key,
+      })
+      .onConflictDoNothing()
+      .returning({ id: contacts.id });
+    if (row) {
+      await addContactTaxFields(
+        tx,
+        orgId,
+        row.id,
+        { vatNumber: issuer.vatNumber.slice(0, 50) },
+        issuer.country,
+      );
+    }
+    return row;
+  });
   if (created) return created.id;
   const [existing] = await db
     .select({ id: contacts.id })

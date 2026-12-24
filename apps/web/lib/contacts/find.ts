@@ -1,8 +1,7 @@
 import { and, eq, sql } from "drizzle-orm";
 import type { Db } from "@opentab/db";
 import { contactIdentifiers, contacts } from "@opentab/db/schema";
-import { normalizeTaxId } from "@/lib/documents/normalize-number";
-import { taxIdSql } from "@/lib/documents/tax-id-sql";
+import { normalizeTaxId, taxIdSql } from "./tax-id";
 import { VAT_SCHEME } from "./tax-fields";
 
 /**

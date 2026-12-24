@@ -7,7 +7,10 @@ export const GEMI_SCHEME = "gr:gemi";
 
 /** One column of the contact's identifier row for a scheme (null when none). */
 function identifierColumn(
-  column: typeof contactIdentifiers.value | typeof contactIdentifiers.authority,
+  column:
+    | typeof contactIdentifiers.value
+    | typeof contactIdentifiers.authority
+    | typeof contactIdentifiers.countryCode,
   scheme: string,
 ): SQL {
   return sql`(select ${column} from ${contactIdentifiers} where ${contactIdentifiers.orgId} = ${contacts.orgId} and ${contactIdentifiers.contactId} = ${contacts.id} and ${contactIdentifiers.scheme} = ${scheme})`;
@@ -19,7 +22,7 @@ function withVatPrefix(value: SQL): SQL {
     [...EU_COUNTRY_CODES].map((code) => sql`${code}`),
     sql`, `,
   );
-  const country = sql`upper(${contacts.countryCode})`;
+  const country = sql`upper(coalesce(${identifierColumn(contactIdentifiers.countryCode, VAT_SCHEME)}, ${contacts.countryCode}))`;
   return sql`case when ${value} ~ '^[0-9]' and ${country} in (${eu}) then (case when ${country} = 'GR' then 'EL' else ${country} end) || ${value} else ${value} end`;
 }
 

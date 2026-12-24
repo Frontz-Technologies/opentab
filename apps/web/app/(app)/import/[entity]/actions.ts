@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { authorize, FORBIDDEN } from "@/lib/permissions";
 import { db } from "@/lib/db";
+import { addTaxFields, taxIdentifierRows } from "@/lib/contacts";
 import {
   storeImportTempFile,
   getImportTempFile,
@@ -20,7 +21,9 @@ import {
   invoiceItems,
   creditNotes,
   creditNoteItems,
+  organisations,
 } from "@opentab/db/schema";
+import type { Db } from "@opentab/db";
 import { recordActivity } from "@/lib/activities/record";
 import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
 import { createLogger } from "@/lib/logging";
@@ -153,7 +156,7 @@ function buildInsertForEntity(entityKey: string, orgId: string) {
         displayName: row.displayName,
         email: row.email ?? null,
         phone: row.phone ?? null,
-        vatNumber: row.vatNumber ?? null,
+        __vatNumber: row.vatNumber ?? null,
         countryCode: row.countryCode ?? null,
         addressLine1: row.addressLine1 ?? null,
         city: row.city ?? null,
@@ -400,6 +403,11 @@ export async function commitImport(args: CommitArgs) {
               nextSequenceNumbers(tx, orgId, "expense", count),
           }
         : undefined,
+    afterInsert:
+      args.entityKey === "contacts"
+        ? (exec, landed, values) =>
+            addImportedTaxIds(exec, orgId, landed, values)
+        : undefined,
     rowRefusedMessage: t("errorRowRefused"),
     fileRows: parsed.rows,
   });
@@ -520,7 +528,7 @@ async function resolveInvoiceContactIds(
           type: "client" as const,
           classification: "business" as const,
           displayName: name,
-          vatNumber: vat ?? null,
+          __vatNumber: vat ?? null,
           importIdempotencyKey: computeIdempotencyKey([
             orgId,
             "auto-contact",
@@ -576,24 +584,62 @@ async function resolveInvoiceContactIds(
 // Inserts stubs in one statement; on rejection retries one by one and returns
 // refused names so one bad contact doesn't fail the file.
 async function insertContactStubs(
-  stubs: (typeof contacts.$inferInsert)[],
+  stubs: (typeof contacts.$inferInsert & { __vatNumber?: string | null })[],
 ): Promise<Set<string>> {
   const refused = new Set<string>();
+  const save = (rows: typeof stubs) =>
+    db.transaction(async (tx) => {
+      const landed = await tx
+        .insert(contacts)
+        .values(rows)
+        .onConflictDoNothing()
+        .returning({ id: contacts.id, key: contacts.importIdempotencyKey });
+      await addImportedTaxIds(tx, rows[0].orgId, landed, rows);
+    });
   try {
-    await db.insert(contacts).values(stubs).onConflictDoNothing();
+    await save(stubs);
     return refused;
   } catch (err) {
     if (!isRowError(err)) throw err;
   }
   for (const stub of stubs) {
     try {
-      await db.insert(contacts).values(stub).onConflictDoNothing();
+      await save([stub]);
     } catch (err) {
       if (!isRowError(err)) throw err;
       refused.add(stub.displayName);
     }
   }
   return refused;
+}
+
+// The tax IDs of contacts that landed, saved with them as identifier rows.
+async function addImportedTaxIds(
+  exec: Db,
+  orgId: string,
+  landed: { id: string; key: string | null }[],
+  values: Record<string, unknown>[],
+): Promise<void> {
+  const [org] = await exec
+    .select({ countryCode: organisations.countryCode })
+    .from(organisations)
+    .where(eq(organisations.id, orgId));
+  const byKey = new Map(values.map((v) => [v.importIdempotencyKey, v]));
+  await addTaxFields(
+    exec,
+    landed.flatMap((l) => {
+      const v = byKey.get(l.key);
+      return v
+        ? taxIdentifierRows(
+            orgId,
+            l.id,
+            { vatNumber: v.__vatNumber as string | null },
+            org?.countryCode,
+            v.countryCode as string | null,
+          )
+        : [];
+    }),
+  );
 }
 
 // Links a parent invoice by number only; never auto-creates it. Unresolved

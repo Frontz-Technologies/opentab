@@ -1,0 +1,107 @@
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { and, count, eq } from "drizzle-orm";
+import { createTestDb } from "@opentab/db/test-utils";
+import {
+  contactIdentifiers,
+  contacts,
+  organisations,
+} from "@opentab/db/schema";
+
+const { dbHolder, getSessionMock, fakeFileBuffer } = vi.hoisted(() => ({
+  dbHolder: {
+    current: null as unknown as Awaited<
+      ReturnType<typeof import("@opentab/db/test-utils").createTestDb>
+    >["db"],
+  },
+  getSessionMock: vi.fn(),
+  fakeFileBuffer: { current: Buffer.from("") },
+}));
+
+vi.mock("next-intl/server", () => ({
+  getTranslations: async () => (key: string) => key,
+}));
+vi.mock("@/lib/db", () => ({
+  get db() {
+    return dbHolder.current;
+  },
+}));
+vi.mock("@/lib/session", () => ({ getSession: getSessionMock }));
+vi.mock("@/lib/activities/record", () => ({
+  recordActivity: vi.fn().mockResolvedValue(undefined),
+}));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("@/lib/expenses/file-storage", () => ({
+  getImportTempFile: async () => fakeFileBuffer.current,
+  deleteTempFile: async () => undefined,
+  storeImportTempFile: async () => "test-key",
+}));
+
+import { commitImport } from "../../app/(app)/import/[entity]/actions";
+
+let teardown: () => Promise<void>;
+let orgId: string;
+
+function importContacts(csv: string) {
+  fakeFileBuffer.current = Buffer.from(csv);
+  return commitImport({
+    entityKey: "contacts",
+    importId: "tmp_00000000-0000-4000-8000-000000000000",
+    mapping: { name: "company", vat: "vatNumber", country: "countryCode" },
+    skippedByUser: [],
+    autoCreateToggles: {},
+  });
+}
+
+const identifiersOf = (org: string) =>
+  dbHolder.current
+    .select()
+    .from(contactIdentifiers)
+    .where(eq(contactIdentifiers.orgId, org));
+
+describe("contact import stores tax IDs as identifiers", () => {
+  beforeAll(async () => {
+    const ctx = await createTestDb();
+    dbHolder.current = ctx.db;
+    teardown = ctx.teardown;
+    const [org] = await ctx.db
+      .insert(organisations)
+      .values({ name: "T", slug: "t-import-tax-ids", countryCode: "GR" })
+      .returning();
+    orgId = org.id;
+    getSessionMock.mockResolvedValue({
+      org: { id: orgId },
+      user: { id: "user-1" },
+      role: "owner",
+    });
+  });
+  afterAll(async () => {
+    await teardown();
+  });
+
+  it("saves each tax ID with its contact, once even when the file is imported twice", async () => {
+    const csv = [
+      "name,vat,country",
+      "Alpha,EL 123456789,GR",
+      "Beta,DE811111111,DE",
+    ].join("\n");
+    const first = await importContacts(csv);
+    expect(first).toMatchObject({ created: 2 });
+    expect(await importContacts(csv)).toMatchObject({ created: 0 });
+    const rows = await identifiersOf(orgId);
+    expect(rows.map((r) => r.value).sort()).toEqual([
+      "123456789",
+      "DE811111111",
+    ]);
+    const [{ n }] = await dbHolder.current
+      .select({ n: count() })
+      .from(contacts)
+      .where(and(eq(contacts.orgId, orgId)));
+    expect(n).toBe(2);
+    const [alpha] = await dbHolder.current
+      .select()
+      .from(contacts)
+      .where(eq(contacts.displayName, "Alpha"));
+    expect(alpha.vatNumber).toBeNull();
+    expect(rows.find((r) => r.contactId === alpha.id)?.scheme).toBe("vat");
+  });
+});
