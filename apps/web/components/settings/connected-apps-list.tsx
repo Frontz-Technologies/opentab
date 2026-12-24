@@ -61,7 +61,7 @@ export function ConnectedAppsList({ apps, labels, onDisconnect }: Props) {
               <p className="font-label text-sm font-semibold text-on-surface truncate">
                 {app.name}
               </p>
-              <p className="text-xs text-on-surface-variant break-all">
+              <p className="text-xs text-on-surface-variant break-words">
                 {app.detail}
               </p>
               <p
