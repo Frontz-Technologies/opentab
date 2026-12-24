@@ -1,6 +1,7 @@
 export type LookupLimiter = <T>(
   key: string,
   work: () => Promise<T>,
+  signal?: AbortSignal,
 ) => Promise<T>;
 
 interface Job {

@@ -193,7 +193,7 @@ export async function assertPublicAddresses(
 /** Like `assertPublicAddresses`, but returns only the first answer. */
 export async function assertPublicAddress(
   host: string,
-  opts: { allowPrivate?: boolean; lookupKey: string },
+  opts: { allowPrivate?: boolean; lookupKey: string; signal?: AbortSignal },
 ): Promise<PublicAddress> {
   const [first] = await assertPublicAddresses(host, opts);
   return first;
