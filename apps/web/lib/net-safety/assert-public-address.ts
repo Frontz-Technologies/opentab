@@ -1,6 +1,7 @@
 import ipaddr from "ipaddr.js";
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
+import { lookupTimeout, sharedLookupLimiter } from "./lookup-limit";
 
 /**
  * Thrown when a hostname resolves to a non-public (private, loopback) address.
@@ -15,6 +16,9 @@ export class UnsafeAddressError extends Error {
     super(message);
   }
 }
+
+/** The key for hosts the operator chose (not an organisation): one shared share. */
+export const OPERATOR_LOOKUPS = "operator";
 
 /** 0.0.0.0 or :: : what a DNS filter answers for a blocked name. */
 function isUnspecified(ip: string): boolean {
@@ -127,10 +131,15 @@ export function isAllowedInPrivateMode(ip: string): boolean {
  * answers in resolver order so a caller can try the next on failure.
  * allowPrivate also accepts private, unique-local and loopback; link-local and
  * cloud metadata stay blocked. Throws UnsafeAddressError.
+ *
+ * A name lookup runs a few at a time and waits at most 8 seconds (an error with
+ * code ETIMEDOUT, not UnsafeAddressError; so is EAI_AGAIN from the resolver). `lookupKey` (the organisation id)
+ * gives each key its own share; hosts the operator chose pass
+ * `OPERATOR_LOOKUPS`. IP literals are never limited.
  */
 export async function assertPublicAddresses(
   host: string,
-  opts: { allowPrivate?: boolean } = {},
+  opts: { allowPrivate?: boolean; lookupKey: string; signal?: AbortSignal },
 ): Promise<PublicAddress[]> {
   const stripped =
     host.startsWith("[") && host.endsWith("]") ? host.slice(1, -1) : host;
@@ -140,7 +149,20 @@ export async function assertPublicAddresses(
     // Normalise (e.g. a decimal IPv4 literal) so the pinned address is valid.
     answers = [{ address: ipaddr.parse(stripped).toString() }];
   } else {
-    answers = await lookup(stripped, { all: true, verbatim: true });
+    answers = await sharedLookupLimiter()(
+      opts.lookupKey,
+      () =>
+        lookup(stripped, { all: true, verbatim: true }).catch(
+          (err: unknown) => {
+            // "Try again later" from the resolver is a name that was too slow.
+            if ((err as { code?: unknown } | null)?.code === "EAI_AGAIN") {
+              throw lookupTimeout();
+            }
+            throw err;
+          },
+        ),
+      opts.signal,
+    );
   }
 
   if (answers.length === 0) {
@@ -171,7 +193,7 @@ export async function assertPublicAddresses(
 /** Like `assertPublicAddresses`, but returns only the first answer. */
 export async function assertPublicAddress(
   host: string,
-  opts: { allowPrivate?: boolean } = {},
+  opts: { allowPrivate?: boolean; lookupKey: string; signal?: AbortSignal },
 ): Promise<PublicAddress> {
   const [first] = await assertPublicAddresses(host, opts);
   return first;
