@@ -42,8 +42,9 @@ describe("N-2: the tax ID of a bill carries its country", () => {
     expect(documentTaxIdKey("123456789", "GR", "GR")).toBe("123456789");
     expect(documentTaxIdKey("EL123456789", null, "GR")).toBe("123456789");
     expect(documentTaxIdKey("123456789", null, "GR")).toBe("123456789");
-    expect(documentTaxIdKey("123456789", "GR", "DE")).toBe("EL123456789");
-    expect(documentTaxIdKey("GR123456789", null, "DE")).toBe("EL123456789");
+    expect(documentTaxIdKey("123456789", "GR", "DE")).toBe("GR123456789");
+    expect(documentTaxIdKey("GR123456789", null, "DE")).toBe("GR123456789");
+    expect(documentTaxIdKey(" 12 3456789", " de ", "GR")).toBe("DE123456789");
     expect(documentTaxIdKey("", "DE", "GR")).toBe("");
   });
 
@@ -71,12 +72,19 @@ describe("N-2: the tax ID of a bill carries its country", () => {
     const old = { issueDate: "2026-01-20" };
     const german = await bill(org, { ...old, counterpartyCountry: "DE" });
     const greek = await bill(org, { ...old, counterpartyCountry: "GR" });
+    const unstated = await bill(org, {
+      ...old,
+      counterpartyTaxId: "555555555",
+    });
     await bill(other, { ...old, counterpartyCountry: "DE" });
     const ids = async (taxId: string) =>
       (await loadBills(db, org, arriving(taxId), "GR", OPEN)).map((b) => b.id);
     expect(await ids("123456789")).toEqual([greek]);
     expect(await ids("DE123456789")).toEqual([german]);
     expect(await ids("EL123456789")).toEqual([greek]);
+    expect(await ids("")).toEqual([]);
+    // No country stated: the key is the bare number, as before.
+    expect(await ids("555555555")).toEqual([unstated]);
   });
 
   it("identityOfBill keeps the key of the bill's country", async () => {
