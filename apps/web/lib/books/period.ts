@@ -3,10 +3,6 @@ import { fiscalPeriods } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { PeriodClosedError } from "./errors";
 
-/** Issued and booked documents are records the period protects; drafts and quotes are free. */
-export const isRecordStatus = (status: string): boolean =>
-  status === "issued" || status === "booked";
-
 /**
  * Throws PeriodClosedError when any of the dates (YYYY-MM-DD) lies in a closed
  * period of the organisation. Both ends of a period are inside it.

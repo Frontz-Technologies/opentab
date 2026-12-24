@@ -14,9 +14,9 @@ import {
   InvalidLinkError,
   translateDbError,
 } from "./errors";
-import { CREDIT_KINDS, type Kind } from "./kinds";
+import { CREDIT_KINDS, isRecordStatus, type Kind } from "./kinds";
 import { Money, minorUnits } from "./money";
-import { assertPeriodOpen, isRecordStatus } from "./period";
+import { assertPeriodOpen } from "./period";
 import { lockDocuments, lockWithLinks, requireAction } from "./state";
 import {
   computeDocument,
