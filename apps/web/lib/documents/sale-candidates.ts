@@ -20,6 +20,7 @@ import { DUPLICATE_DAYS } from "./decide";
 import { identityOfSale } from "./identity-sale";
 import type { Candidate, DocumentIdentity } from "./reconcile-types";
 import { windowOf } from "./sql-window";
+import { hasTaxId } from "./normalize-number";
 import { taxIdSql } from "./tax-id-sql";
 
 /** The digits of a number with leading zeros of each run dropped: "A-001/0002" gives "12". */
@@ -56,7 +57,7 @@ function candidateFilter(
     // digit besides zeros is compared by the decision itself.
     plain.length > 0 ? sql`${c.number} !~ '[1-9]'` : undefined,
   ];
-  if (id.partyTaxId !== "") {
+  if (hasTaxId(id.partyTaxId)) {
     const range = windowOf(id.issueDate, DUPLICATE_DAYS);
     const sameClient = sql`${taxIdSql(c.taxId, countryCode)} = ${id.partyTaxId}`;
     const noWindow = numbers.length > 0 && digits.length === 0;

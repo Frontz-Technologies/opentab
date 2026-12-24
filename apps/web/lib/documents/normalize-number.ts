@@ -67,6 +67,29 @@ export function ownTaxIdPrefixes(
 }
 
 /**
+ * The key a party's tax ID has on a document identity: the normalised ID when
+ * it can be read, "" when the text is blank, else the text as written. "None
+ * stated" and "stated but unreadable" are different states: the second is never
+ * a match (see `hasTaxId`), and the text stays for a person to read.
+ */
+export function partyTaxIdKey(
+  raw: string,
+  orgCountryCode: string | null | undefined,
+): string {
+  return normalizeTaxId(raw, orgCountryCode) || raw.trim();
+}
+
+/** True for a key that names a taxpayer: not blank, not text that could not be read. */
+export function hasTaxId(key: string): boolean {
+  return key !== "" && readableTaxText(key) !== null;
+}
+
+/** Two keys name one party: both blank (nothing stated on either side), or both readable and equal. */
+export function sameTaxId(a: string, b: string): boolean {
+  return (a === "" && b === "") || (hasTaxId(a) && a === b);
+}
+
+/**
  * Reads a tax ID the way `canonicalTaxId` does ("" when it cannot be read:
  * an empty key matches nothing), and drops the org's own
  * country prefix: for a Greek org EL 123456789, GR123456789 and 123456789 are
