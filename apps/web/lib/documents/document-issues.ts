@@ -54,7 +54,7 @@ export function bookedPurchases(
 }
 
 /** An external invoice that was not issued here: the sale side of "missing PDF". */
-export function externalInvoices(
+function externalInvoices(
   orgId: string,
   kinds?: readonly Kind[],
   period?: ExceptionPeriod,
@@ -71,7 +71,7 @@ export function externalInvoices(
 }
 
 /** No file attached: the same rule as the old receipt check, on the new attachment table. */
-export function withoutFile(orgId: string): SQL {
+function withoutFile(orgId: string): SQL {
   return notExists(
     qb
       .select({ one: sql`1` })
@@ -162,7 +162,7 @@ export type DocumentIssues = {
 const arrived = sql<boolean>`${documents.origin} in ('integration', 'mailbox')`;
 
 /** Newest first, then id: the order of every to-do group. */
-export const newestFirstSql = [
+const newestFirstSql = [
   sql`${documents.issueDate} desc nulls last`,
   sql`${documents.id} asc`,
 ];

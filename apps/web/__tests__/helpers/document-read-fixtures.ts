@@ -33,7 +33,7 @@ const NAMES = [
   "Μήκος & Υιός ΟΕ",
 ] as const;
 
-export function normalise(b: Biz): Biz {
+function normalise(b: Biz): Biz {
   let { state, origin } = b;
   if (b.type !== "invoice") {
     if (state === "draft") state = "live";

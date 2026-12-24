@@ -8,7 +8,7 @@ import { PURCHASE_KINDS, type Kind } from "@/lib/books";
 export const DOCUMENT_READ_KINDS: readonly Kind[] = [];
 
 /** Sale kinds the list shows. Credit and debit notes stay off until they have detail pages. */
-export const LISTED_SALE_KINDS: readonly Kind[] = ["invoice"];
+const LISTED_SALE_KINDS: readonly Kind[] = ["invoice"];
 
 /** The side of the list a `document` row lands on: sales (`invoice`) or purchases (`expense`). */
 export type ListSide = "expense" | "invoice";
