@@ -80,13 +80,16 @@ describe("share page", () => {
   beforeEach(async () => {
     const pkg = await seedReadyPackage(dbHolder.current, org);
     packageId = pkg.id;
-    const share = (await createShare({
-      orgId: org.orgId,
-      userId: org.userId,
-      packageId,
-      expiryDays: 7,
-      maxDownloads: 5,
-    }))!;
+    const share = (await createShare(
+      {
+        orgId: org.orgId,
+        userId: org.userId,
+        packageId,
+        expiryDays: 7,
+        maxDownloads: 5,
+      },
+      dbHolder.current,
+    ))!;
     token = share.token;
     cookieJar.value = signShareCookie({
       tokenHash: hashShareToken(token),
@@ -129,7 +132,10 @@ describe("share page", () => {
   });
 
   it("shows the no-longer-available text and no data after a revoke", async () => {
-    await revokeShare({ orgId: org.orgId, userId: org.userId, packageId });
+    await revokeShare(
+      { orgId: org.orgId, userId: org.userId, packageId },
+      dbHolder.current,
+    );
     const html = await render();
     expect(html).toContain('data-testid="share-gone"');
     expect(html).not.toContain(await companyName());

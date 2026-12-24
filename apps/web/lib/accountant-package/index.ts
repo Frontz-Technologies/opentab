@@ -44,6 +44,7 @@ export { buildShareEmail } from "./share-email";
 export type { ShareLocale } from "./share-email";
 export {
   createShare,
+  newShareSecrets,
   DEFAULT_DOWNLOADS,
   DEFAULT_EXPIRY_DAYS,
   MAX_DOWNLOADS,

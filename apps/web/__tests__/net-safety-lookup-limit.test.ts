@@ -5,6 +5,7 @@ const { lookupMock } = vi.hoisted(() => ({ lookupMock: vi.fn() }));
 vi.mock("node:dns/promises", () => ({ lookup: lookupMock }));
 
 import { fetchPdf } from "@/lib/document-fetch";
+import { withMailboxClient } from "@/lib/mailbox/connect";
 import { recordLookupKeys } from "./helpers/lookup-keys";
 import { defaultHostDeps } from "@/lib/country/default-host-deps";
 import {
@@ -282,5 +283,126 @@ describe("createLookupLimiter", () => {
     await run("a", async () => "ok");
     await vi.advanceTimersByTimeAsync(0);
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  describe("caller abort", () => {
+    it("never starts a queued caller that aborted while it waited", async () => {
+      const run = createLookupLimiter({ total: 1, perKey: 1, waitMs: 5_000 });
+      const first = deferred();
+      void run("a", () => first.promise).catch(() => undefined);
+      const abort = new AbortController();
+      const secondWork = vi.fn(async () => "second");
+      const second = run("a", secondWork, abort.signal).catch((e) => e);
+      abort.abort(new Error("gone"));
+      expect(await second).toMatchObject({ message: "gone" });
+      first.end();
+      await nextTurn();
+      expect(secondWork).not.toHaveBeenCalled();
+      await expect(run("a", async () => "third")).resolves.toBe("third");
+    });
+
+    it("never queues a caller whose signal is already aborted", async () => {
+      const run = createLookupLimiter({ total: 1, perKey: 1, waitMs: 5_000 });
+      const work = vi.fn(async () => "x");
+      const abort = new AbortController();
+      abort.abort(new Error("gone"));
+      await expect(run("a", work, abort.signal)).rejects.toThrow("gone");
+      await nextTurn();
+      expect(work).not.toHaveBeenCalled();
+    });
+
+    it("keeps the slot of a running lookup until it ends", async () => {
+      const run = createLookupLimiter({ total: 1, perKey: 1, waitMs: 5_000 });
+      const first = deferred();
+      const abort = new AbortController();
+      const firstResult = run("a", () => first.promise, abort.signal).catch(
+        (e) => e,
+      );
+      await nextTurn();
+      abort.abort(new Error("gone"));
+      expect(await firstResult).toMatchObject({ message: "gone" });
+      const next = vi.fn(async () => "next");
+      void run("a", next).catch(() => undefined);
+      await nextTurn();
+      expect(next).not.toHaveBeenCalled();
+      first.end();
+      await nextTurn();
+      expect(next).toHaveBeenCalledTimes(1);
+    });
+
+    it("clears the wait timer and the listener after an abort", async () => {
+      vi.useFakeTimers();
+      const run = createLookupLimiter({ total: 1, perKey: 1, waitMs: 5_000 });
+      const abort = new AbortController();
+      const remove = vi.spyOn(abort.signal, "removeEventListener");
+      await run("a", async () => "ok");
+      void run("a", () => deferred().promise).catch(() => undefined);
+      void run("a", async () => "x", abort.signal).catch(() => undefined);
+      abort.abort();
+      expect(remove).toHaveBeenCalledWith("abort", expect.any(Function));
+      // Only the running lookup's timer is left.
+      expect(vi.getTimerCount()).toBe(1);
+    });
+
+    it("removes its listener when the lookup ends", async () => {
+      const run = createLookupLimiter({ total: 1, perKey: 1, waitMs: 5_000 });
+      const abort = new AbortController();
+      const remove = vi.spyOn(abort.signal, "removeEventListener");
+      await run("a", async () => "ok", abort.signal);
+      expect(remove).toHaveBeenCalledWith("abort", expect.any(Function));
+    });
+
+    it("never looks a name up for a mailbox whose deadline passed in the queue", async () => {
+      holdStuckNames();
+      for (let i = 0; i < 6; i++) {
+        void lookupFor(`org-${i}`, `stuck${i}.example.com`).catch(
+          () => undefined,
+        );
+      }
+      await nextTurn();
+      const outcome = await withMailboxClient(
+        {
+          orgId: "org-late",
+          host: "stuck-late.example.com",
+          port: 993,
+          security: "tls",
+          username: "u",
+          password: "pw",
+        },
+        { connectTimeoutMs: 1_000, socketTimeoutMs: 1_000, totalTimeoutMs: 50 },
+        async () => 1,
+      );
+      expect(outcome).toEqual({ kind: "error", code: "timeout" });
+      endStuck();
+      await nextTurn();
+      expect(lookupMock).not.toHaveBeenCalledWith(
+        "stuck-late.example.com",
+        expect.anything(),
+      );
+    });
+
+    it("never looks a name up for a safeFetch that aborted in the queue", async () => {
+      holdStuckNames();
+      for (let i = 0; i < 6; i++) {
+        void lookupFor(`org-${i}`, `stuck${i}.example.com`).catch(
+          () => undefined,
+        );
+      }
+      await nextTurn();
+      const abort = new AbortController();
+      const fetched = safeFetch("https://stuck-late.example.com/x", {
+        lookupKey: "org-late",
+        signal: abort.signal,
+      }).catch((e) => e);
+      await nextTurn();
+      abort.abort();
+      expect(await fetched).toBeInstanceOf(Error);
+      endStuck();
+      await nextTurn();
+      expect(lookupMock).not.toHaveBeenCalledWith(
+        "stuck-late.example.com",
+        expect.anything(),
+      );
+    });
   });
 });
