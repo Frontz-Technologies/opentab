@@ -110,7 +110,13 @@ describe("migrations", () => {
       cpSync(migrationsFolder, behindFolder, { recursive: true });
       writeFileSync(
         join(behindFolder, "meta", "_journal.json"),
-        JSON.stringify({ ...journal, entries: journal.entries.slice(0, -1) }),
+        JSON.stringify({
+          ...journal,
+          entries: journal.entries.slice(
+            0,
+            journal.entries.findIndex((e) => e.tag.endsWith("_user_is_demo")),
+          ),
+        }),
       );
       await migrate(drizzle(client), { migrationsFolder: behindFolder });
       // A populated database: the demo user, and a real person at that
