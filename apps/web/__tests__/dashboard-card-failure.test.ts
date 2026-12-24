@@ -69,7 +69,10 @@ vi.mock("@/lib/reports/queries", async (importOriginal) => {
   };
 });
 
-import { getDashboardData, hasAnyData } from "@/app/(app)/dashboard/actions";
+import {
+  getDashboardData,
+  hasAnyData,
+} from "@/__tests__/helpers/report-actions";
 
 type TestDb = Awaited<ReturnType<typeof createTestDb>>["db"];
 const ORG = "11111111-1111-4111-8111-111111111111";

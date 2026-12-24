@@ -37,7 +37,7 @@ Nav items are plain arrays inside client components. Add the entry where users s
 Put them in `apps/web/app/(app)/<page>/actions.ts`.
 
 1. First line `"use server";`. A `"use server"` file may export only async functions. Exporting constants, types-as-values, or a re-exported function breaks the build; wrap a re-export in an `async function` instead (fixed in `lookupVat` in the expenses actions). `pnpm lint` fails on this (`opentab-actions/use-server-async-exports`).
-2. Validate input with Zod. Schemas live in `apps/web/lib/entities/<name>.ts` (`create*Schema` / `update*Schema`), re-exported from `lib/entities/index.ts`. Import them into actions and forms. Use `safeParse` and return `{ success: false, error: parsed.error.flatten().fieldErrors }`.
+2. New actions go through a capability: follow `adding-capability` and keep the action a `runAction` wrapper. (Older notes below on session and role checks apply to files that have not moved.) Validate input with Zod. Schemas live in `apps/web/lib/entities/<name>.ts` (`create*Schema` / `update*Schema`), re-exported from `lib/entities/index.ts`. Import them into actions and forms. Use `safeParse` and return `{ success: false, error: parsed.error.flatten().fieldErrors }`.
 3. Auth: `const session = await getSession(); if (!session) throw new Error("Unauthorized");`.
 4. Role: `session.role` is `"owner" | "admin" | "member" | "accountant"`. There is no shared helper; restricted actions use a small local guard that throws `Error("Forbidden")` for roles other than owner/admin (see `app/(app)/settings/integrations/[slug]/actions.ts`). Add one only if the action needs restricting.
 5. Org scope: put `eq(table.orgId, session.org.id)` in every select, update and delete `where`. Before writing a foreign-key id from user input, verify it with the helpers in `@/lib/security` (`assertContactInOrg`, `assertInvoiceInOrg`, ...). See `docs/CONVENTIONS.md` "Cross-org safety".
@@ -52,7 +52,7 @@ Reports live under `apps/web/app/(app)/reports/<report>/` (examples: `pnl`, `vat
 
 1. Add the query to `apps/web/lib/reports/queries.ts`. Signature starts `(orgId, start, end, ...)` and every SQL clause filters `org_id = ${orgId}`.
 2. Add types to `lib/reports/types.ts`. Period helpers are in `lib/reports/periods.ts`.
-3. Expose it through a server action in `app/(app)/reports/actions.ts`: validate dates with `z.string().date()`, call `getSession()`, take `orgId` from the session, never from the client.
+3. Expose it as a query capability in `lib/capabilities/areas/report.ts` (`adding-capability`): validate dates with `z.string().date()`, take the org from `ctx.principal`, never from the client, and pass `ctx.db` to the query.
 4. Wrap expensive queries in `getCachedOrCompute` from `lib/reports/cache.ts`. It currently just calls the compute function (no Redis), so do not rely on it for speed.
 5. Charts go in `apps/web/components/reports/charts/` (Recharts). Date range UI: `components/reports/period-selector.tsx`.
 6. Reports are not linked from an overview list. `/reports` redirects to `/reports/pnl`; navigation is the tab list in `app/(app)/reports/reports-tabs.tsx`. Add the new report there. Gate it with a country-provider capability as `vat` does if it is country-specific.

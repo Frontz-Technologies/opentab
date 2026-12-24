@@ -74,12 +74,10 @@ export const ACTIONS: Record<string, ActionEntry> = {
     kind: "write",
   },
   "app/(app)/dashboard/actions.ts#getDashboardData": {
-    permission: "books.read",
-    kind: "read",
+    capability: "get_dashboard_data",
   },
   "app/(app)/dashboard/actions.ts#hasAnyData": {
-    permission: "books.read",
-    kind: "read",
+    capability: "has_any_data",
   },
   "app/(app)/documents/actions.ts#applySourceValues": {
     permission: "books.write",

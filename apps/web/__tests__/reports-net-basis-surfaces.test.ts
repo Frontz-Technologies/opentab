@@ -36,7 +36,7 @@ vi.mock("next-intl/server", () => ({
   getTranslations: async () => (key: string) => key,
 }));
 
-import { getDashboardData } from "@/app/(app)/dashboard/actions";
+import { getDashboardData } from "@/__tests__/helpers/report-actions";
 import { getPnlReport, exportPnlCsv } from "@/__tests__/helpers/report-actions";
 import {
   runCatalogueTool,

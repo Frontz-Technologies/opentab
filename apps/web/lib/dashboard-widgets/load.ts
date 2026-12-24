@@ -28,7 +28,7 @@ export async function loadPinnedWidgets(
 ): Promise<PinnedWidget[]> {
   const specs: {
     id: PinnedWidget["id"];
-    tool: string;
+    tool: CapabilityName;
     input: unknown;
     build: (output: unknown) => PinnedWidget;
     /** Replaces the plain tool call, to share its answer with other callers. */
@@ -73,7 +73,7 @@ export async function loadPinnedWidgets(
   const results = await Promise.allSettled(
     specs.map(async (s) => {
       if (s.run) return s.run(ctx);
-      const result = await execute(s.tool as CapabilityName, s.input, ctx);
+      const result = await execute(s.tool, s.input, ctx);
       if (!result.ok) throw new Error(result.error.message);
       return result.data;
     }),

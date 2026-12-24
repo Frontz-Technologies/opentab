@@ -515,6 +515,10 @@ The AI assistant (`app/api/ai/chat/route.ts`) uses the Vercel AI SDK's `streamTe
 
 Tools are role-scoped: accountants see different capabilities than owners. Tool calls render inline with the conversation as `tool-<name>` parts (`isToolUIPart`).
 
+### Capability layer
+
+Every server action outside the document kinds, and every assistant and MCP tool, is a capability registered in `lib/capabilities/registry.ts`. `execute(name, input, ctx)` checks the surface and the permission (`lib/permissions`), parses the input, runs a query in a read-only tenant transaction or a command in a normal one (or as a dry run that rolls back), writes the audit row, and returns one `CapabilityResult`. A command on agent or MCP carries an idempotency key and a retry gets the first answer. Server actions are thin `runAction` wrappers; after-commit work (mail, queue) runs in hooks, and a job that must not be lost is saved with the command (`enqueueInTx`). Document kinds (invoices, credit notes, quotes, expenses, documents, import) and tax credentials are listed in `__tests__/capability-coverage.test.ts` until they move. Rules: `lib/capabilities/AGENTS.md`; how to add one: `.claude/skills/adding-capability/SKILL.md`.
+
 ### Assistant Tools (Capability Queries)
 
 The same tools are served to outside AI apps over MCP, read-only; see [mcp.md](mcp.md).

@@ -44,16 +44,15 @@ const PENDING_DOCUMENT_KIND = [
   "app/(app)/documents/actions.ts",
   "app/(app)/import/[entity]/actions.ts",
   "app/(app)/settings/integrations/mydata/sync-actions.ts",
+  // A write route reaches the database like an action does.
+  ...WRITE_ROUTES.map((r) => r.file),
   "app/(app)/settings/integrations/mailbox/import-actions.ts",
 ];
 
-/** Other areas, each PR of the capability layer takes some out. */
+/** Tax credentials (#843 moves them and empties this list). */
 const NOT_YET_MOVED = [
-  "app/(app)/dashboard/actions.ts",
   "app/(app)/settings/integrations/[slug]/actions.ts",
   "app/(app)/settings/integrations/mydata/actions.ts",
-  // A write route reaches the database like an action does.
-  ...WRITE_ROUTES.map((r) => r.file),
 ];
 
 /** Never capabilities, with the reason. */

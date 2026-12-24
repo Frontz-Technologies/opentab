@@ -68,6 +68,10 @@ export async function createInvoice(data: CreateInvoiceInput) { ... }
 
 ---
 
+## Adding a capability
+
+A server action, assistant tool or MCP tool is a capability in `apps/web/lib/capabilities/areas/`. The action is a `runAction("name", input)` wrapper and holds no logic. Steps and traps: `.claude/skills/adding-capability/SKILL.md`. `capability-coverage.test.ts` fails on a moved action that does more.
+
 ## Cross-org safety
 
 Every Drizzle query against an org-owned entity table MUST include

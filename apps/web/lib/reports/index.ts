@@ -11,8 +11,11 @@ export {
   listOutstandingInvoices,
   getExpenseTotal,
   getExpensesByCategory,
+  getCashFlowData,
 } from "./queries";
-export { comparisonRange, timeBucket } from "./periods";
+export { comparisonRange, periodToDateRange, timeBucket } from "./periods";
+export { getCachedOrCompute } from "./cache";
+export { generateInsights } from "./insights";
 export { pnlToCsv } from "./export/csv";
 export {
   REVENUE_BASIS,
@@ -51,6 +54,12 @@ export type {
   TimeBucketRow,
 } from "./types";
 export type { VatCardData } from "./insights/types";
+export type {
+  DashboardData,
+  PeriodKey,
+  PnlReportData,
+  VatReportData,
+} from "./types";
 export {
   monthsBetween,
   PERIOD_PRESETS,

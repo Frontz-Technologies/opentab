@@ -32,7 +32,7 @@ vi.mock("next-intl/server", () => ({
   getTranslations: async () => (key: string) => key,
 }));
 
-import { getDashboardData } from "@/app/(app)/dashboard/actions";
+import { getDashboardData } from "@/__tests__/helpers/report-actions";
 import { withClientShares } from "@/lib/reports";
 
 // Share base is all eleven clients (2100), not the ten shown (2000). Big 1100 /

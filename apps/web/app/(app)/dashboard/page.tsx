@@ -8,6 +8,7 @@ import { loadPinnedWidgets } from "@/lib/dashboard-widgets";
 import { isFeatureEnabled } from "@/lib/ai";
 import { DashboardClient } from "./dashboard-client";
 import { EmptyKpiCards } from "./empty-kpi-cards";
+import { unwrapResult } from "@/components/forms/unwrap-result";
 import { getDashboardData, hasAnyData } from "./actions";
 import type { PeriodKey } from "@/lib/reports/types";
 import { getCountryProvider } from "@/lib/country";
@@ -22,7 +23,7 @@ export default async function DashboardPage({
 
   const params = await searchParams;
   const period = (params.period as PeriodKey) || "month";
-  const dataExists = await hasAnyData();
+  const dataExists = unwrapResult(await hasAnyData()).hasData;
 
   const hour = new Date().getHours();
   const greetingKey =
@@ -85,7 +86,7 @@ async function DashboardWithData({
     getDashboardData(period),
     loadPinnedWidgets(session),
   ]);
-  const { insights, ...data } = result;
+  const { insights, ...data } = unwrapResult(result);
   return (
     <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
       <div className="lg:col-span-3">

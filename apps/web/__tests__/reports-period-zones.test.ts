@@ -48,7 +48,7 @@ vi.mock("next-intl/server", () => ({
   getTranslations: async () => (key: string) => key,
 }));
 
-import { getDashboardData } from "@/app/(app)/dashboard/actions";
+import { getDashboardData } from "@/__tests__/helpers/report-actions";
 import { resolveReportPeriod } from "@/__tests__/helpers/report-actions";
 
 const ORG = "11111111-1111-4111-8111-111111111111";
