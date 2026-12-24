@@ -4,7 +4,6 @@ import { contacts, products } from "@opentab/db/schema";
 import en from "../messages/en.json";
 import el from "../messages/el.json";
 import es from "../messages/es.json";
-import { LABELLED_FIELDS } from "../components/ai/proposal-fields";
 
 const HIDDEN = new Set([
   "id",
@@ -33,12 +32,6 @@ describe("proposal field labels", () => {
       expect(columns.filter((c) => !labels.includes(c))).toEqual([]);
     },
   );
-
-  it("the label list of the component matches the messages", () => {
-    expect([...LABELLED_FIELDS].sort()).toEqual(
-      Object.keys(en.ai.proposal.fields).sort(),
-    );
-  });
 
   it.each(["el", "es"] as const)(
     "%s has the keys of en and the same placeholders",

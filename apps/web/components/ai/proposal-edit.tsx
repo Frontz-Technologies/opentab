@@ -3,41 +3,29 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import {
-  localizeSeparators,
-  readMoneyText,
-  type NumberFormat,
-} from "@/lib/validation/money";
+import { Textarea } from "@/components/ui/textarea";
 import { FieldLabel } from "./proposal-fields";
 import type { Prim } from "./proposal-model";
 
-const isMoney = (key: string) => key === "unitPrice";
-
-const shown = (key: string, v: Prim, f: NumberFormat) =>
-  v === null ? "" : isMoney(key) ? localizeSeparators(String(v), f) : String(v);
-
 /** The value to send back: the type of the proposed value is kept. */
-function parsed(key: string, text: string, was: Prim, f: NumberFormat): Prim {
+function parsed(text: string, was: Prim): Prim {
   if (was === null && text === "") return null;
-  if (isMoney(key)) return readMoneyText(text, f, 2);
-  if (typeof was === "number") {
-    const n = Number(text);
-    return text.trim() !== "" && Number.isFinite(n) ? n : text;
-  }
-  return text;
+  const n = Number(text);
+  return typeof was === "number" && text.trim() !== "" && Number.isFinite(n)
+    ? n
+    : text;
 }
 
 /** Edits the proposed fields only; the record and the action stay fixed. */
 export function ProposalEdit({
   fields,
-  numberFormat,
   busy,
   onSave,
   onCancel,
 }: {
   fields: Record<string, Prim>;
-  numberFormat: NumberFormat;
   busy: boolean;
   onSave: (input: Record<string, Prim>) => void;
   onCancel: () => void;
@@ -50,9 +38,7 @@ export function ProposalEdit({
     Object.fromEntries(
       keys.map((k) => [
         k,
-        typeof fields[k] === "boolean"
-          ? (fields[k] as boolean)
-          : shown(k, fields[k], numberFormat),
+        typeof fields[k] === "boolean" ? fields[k] : String(fields[k] ?? ""),
       ]),
     ),
   );
@@ -60,11 +46,10 @@ export function ProposalEdit({
 
   function submit(e: FormEvent) {
     e.preventDefault();
-    const out: Record<string, Prim> = { ...fields };
+    const out = { ...fields };
     for (const k of keys) {
       const v = draft[k];
-      out[k] =
-        typeof v === "boolean" ? v : parsed(k, v, fields[k], numberFormat);
+      out[k] = typeof v === "boolean" ? v : parsed(v, fields[k]);
     }
     onSave(out);
   }
@@ -84,13 +69,11 @@ export function ProposalEdit({
               <FieldLabel field={k} />
             </label>
             {typeof v === "boolean" ? (
-              <input
+              <Checkbox
                 id={id}
-                type="checkbox"
-                className="ms-2 size-4 accent-primary"
+                className="ms-2"
                 checked={v}
-                ref={i === 0 ? first : undefined}
-                onChange={(e) => setDraft({ ...draft, [k]: e.target.checked })}
+                onCheckedChange={(c) => setDraft({ ...draft, [k]: c === true })}
               />
             ) : (
               <Input
@@ -118,5 +101,56 @@ export function ProposalEdit({
         </Button>
       </div>
     </form>
+  );
+}
+
+/** The optional note a rejection sends back to the assistant. */
+export function RejectForm({
+  busy,
+  onReject,
+  onCancel,
+}: {
+  busy: boolean;
+  onReject: (note: string) => void;
+  onCancel: () => void;
+}) {
+  const t = useTranslations("ai.proposal");
+  const id = useId();
+  const box = useRef<HTMLTextAreaElement>(null);
+  const [note, setNote] = useState("");
+  useEffect(() => box.current?.focus(), []);
+  return (
+    <div className="mt-3 space-y-2">
+      <label htmlFor={id} className="text-sm font-medium text-on-surface">
+        {t("noteField")}
+      </label>
+      <Textarea
+        id={id}
+        ref={box}
+        dir="auto"
+        maxLength={500}
+        value={note}
+        onChange={(e) => setNote(e.target.value)}
+      />
+      <p className="text-xs text-on-surface-variant">{t("noteHint")}</p>
+      <div className="flex flex-wrap gap-3">
+        <Button
+          type="button"
+          variant="outline"
+          disabled={busy}
+          onClick={() => onReject(note.trim())}
+        >
+          {t("confirmReject")}
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          disabled={busy}
+          onClick={onCancel}
+        >
+          {t("cancel")}
+        </Button>
+      </div>
+    </div>
   );
 }

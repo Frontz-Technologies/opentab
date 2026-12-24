@@ -6,39 +6,6 @@ import { formatDecimal, formatNumber } from "@/lib/currency";
 import type { NumberFormat } from "@/lib/validation/money";
 import type { Prim } from "./proposal-model";
 
-/** Keys with a label in `ai.proposal.fields`. Any other key shows its own name. */
-export const LABELLED_FIELDS = [
-  "type",
-  "classification",
-  "company",
-  "firstName",
-  "lastName",
-  "displayName",
-  "email",
-  "phone",
-  "vatNumber",
-  "vatValidated",
-  "countryCode",
-  "taxOffice",
-  "arGemi",
-  "addressLine1",
-  "addressLine2",
-  "city",
-  "postalCode",
-  "region",
-  "defaultCurrency",
-  "defaultLanguage",
-  "defaultPaymentTerms",
-  "notes",
-  "name",
-  "description",
-  "unitPrice",
-  "unit",
-  "taxCategory",
-  "vatRate",
-  "active",
-] as const;
-
 const ENUM_VALUES = [
   "client",
   "supplier",
@@ -135,7 +102,8 @@ export function ProposalValue({
 /** The label of a field; an unknown key shows its own name, never nothing. */
 export function FieldLabel({ field }: { field: string }) {
   const t = useTranslations("ai.proposal");
-  if ((LABELLED_FIELDS as readonly string[]).includes(field)) {
+  // Only plain words are looked up: a key with dots would walk the messages.
+  if (/^[A-Za-z]+$/.test(field) && t.has(`fields.${field}`)) {
     return <>{t(`fields.${field as "city"}`)}</>;
   }
   return (

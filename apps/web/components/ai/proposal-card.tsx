@@ -3,7 +3,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
 import { useNumberFormat } from "@/components/providers/number-format-provider";
 import {
   approveProposal,
@@ -11,7 +10,7 @@ import {
   getProposalCard,
   rejectProposalCard,
 } from "@/app/(app)/proposals/actions";
-import { ProposalEdit } from "./proposal-edit";
+import { ProposalEdit, RejectForm } from "./proposal-edit";
 import {
   ProposalFields,
   ProposalValue,
@@ -19,7 +18,7 @@ import {
   type DateFormat,
 } from "./proposal-fields";
 import type { CardModel, ErrorView, ProposalApi } from "./proposal-model";
-import { useProposal } from "./use-proposal";
+import { useProposal, type Mode } from "./use-proposal";
 
 const serverApi: ProposalApi = {
   load: getProposalCard,
@@ -29,8 +28,8 @@ const serverApi: ProposalApi = {
 };
 
 const APPROVE_DELAY_MS = 1000;
-const KNOWN_ENTITIES = ["contact", "product"];
-const ERROR_CODES = [
+const ENTITIES = ["contact", "product"];
+const ERRORS = [
   "invalid_input",
   "forbidden",
   "not_found",
@@ -44,12 +43,74 @@ const ERROR_CODES = [
   "internal",
 ];
 
+/** The text of an error code; the English message never reaches the screen. */
 function useErrorText() {
   const t = useTranslations("ai.proposal.errors");
   return (e: ErrorView) =>
     e.reason === "demo"
       ? t("demo")
-      : t(ERROR_CODES.includes(e.code) ? (e.code as "internal") : "internal");
+      : t(ERRORS.includes(e.code) ? (e.code as "internal") : "internal");
+}
+
+/** Approve stays off for a moment after new content shows, so a double click cannot approve unseen values. */
+function useArmed(key: string) {
+  const [armedFor, setArmedFor] = useState("");
+  useEffect(() => {
+    if (!key) return;
+    const timer = setTimeout(() => setArmedFor(key), APPROVE_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [key]);
+  return armedFor === key;
+}
+
+/** Moves focus to what just happened, never to Approve. Not on first render. */
+function useFocusAfter(
+  stamp: string,
+  mode: Mode | undefined,
+  hasError: boolean,
+) {
+  const status = useRef<HTMLDivElement>(null);
+  const alert = useRef<HTMLParagraphElement>(null);
+  const mounted = useRef(false);
+  useEffect(() => {
+    if (!mounted.current) {
+      mounted.current = true;
+    } else if (mode === "view" || mode === undefined) {
+      (hasError ? alert : status).current?.focus();
+    }
+  }, [stamp]); // eslint-disable-line react-hooks/exhaustive-deps
+  return { status, alert };
+}
+
+function useStateText(card: CardModel, state: string, notice?: string) {
+  const t = useTranslations("ai.proposal");
+  if (state !== "pending") {
+    const done =
+      state === "done" && card.failed ? ` ${t("state.followUp")}` : "";
+    return t(`state.${state as "done"}`) + done;
+  }
+  if (notice) return t(`notice.${notice as "saved"}`);
+  return card.failed ? t("notice.lastFailed") : "";
+}
+
+function Frame({
+  label,
+  open,
+  children,
+}: {
+  label?: string;
+  open?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <div
+      role="group"
+      aria-labelledby={label}
+      className={`rounded-2xl bg-surface-container-high px-4 py-3 ${open ? "border border-warning/30" : ""}`}
+    >
+      {children}
+    </div>
+  );
 }
 
 /**
@@ -72,41 +133,28 @@ export function ProposalCard({
   const errorText = useErrorText();
   const numberFormat = useNumberFormat();
   const titleId = useId();
-  const noteId = useId();
-  const p = useProposal(proposalId, api, initial);
-  const [note, setNote] = useState("");
-  const status = useRef<HTMLDivElement>(null);
-  const alert = useRef<HTMLParagraphElement>(null);
-  const noteBox = useRef<HTMLTextAreaElement>(null);
-  const mounted = useRef(false);
   const waitId = useId();
-
+  const p = useProposal(proposalId, api, initial);
   const v = p.view;
   const ready = v.phase === "ready" ? v : null;
-  // Approve stays off for one second after new content shows, so a double
-  // click cannot approve values the user has not seen.
-  const contentKey = ready ? `${ready.card.id}:${ready.card.revision}` : "";
-  const [armedFor, setArmedFor] = useState("");
-  useEffect(() => {
-    if (!contentKey) return;
-    const timer = setTimeout(() => setArmedFor(contentKey), APPROVE_DELAY_MS);
-    return () => clearTimeout(timer);
-  }, [contentKey]);
-  const armed = armedFor === contentKey;
-  const shownError = v.phase === "error" ? v.error : ready?.error;
-  const stamp = `${v.phase}|${ready?.mode}|${ready?.card.status}|${ready?.card.revision}|${ready?.applied}|${ready?.notice}|${shownError?.code}`;
-
-  // After every action focus moves to what happened, never to Approve.
-  useEffect(() => {
-    if (!mounted.current) {
-      mounted.current = true;
-      return;
-    }
-    if (ready?.mode === "reject") noteBox.current?.focus();
-    else if (ready?.mode === "edit") return;
-    else if (shownError) alert.current?.focus();
-    else status.current?.focus();
-  }, [stamp]); // eslint-disable-line react-hooks/exhaustive-deps
+  const card = ready?.card;
+  const armed = useArmed(card ? `${card.id}:${card.revision}` : "");
+  const error = v.phase === "error" ? v.error : ready?.error;
+  const stamp = [
+    v.phase,
+    ready?.mode,
+    card?.status,
+    card?.revision,
+    ready?.applied,
+    ready?.notice,
+    error?.code,
+  ].join("|");
+  const focus = useFocusAfter(stamp, ready?.mode, Boolean(error));
+  const message = useStateText(
+    card ?? ({} as CardModel),
+    ready?.applied ?? card?.status ?? "",
+    ready?.notice,
+  );
 
   if (v.phase === "loading") {
     return (
@@ -115,18 +163,20 @@ export function ProposalCard({
       </p>
     );
   }
-  const frame = "rounded-2xl bg-surface-container-high px-4 py-3";
+  const alert = error && (
+    <p
+      ref={focus.alert}
+      tabIndex={-1}
+      role="alert"
+      className="mt-2 text-sm text-tertiary outline-none"
+    >
+      {errorText(error)}
+    </p>
+  );
   if (v.phase === "error") {
     return (
-      <div role="group" aria-label={t("label")} className={frame}>
-        <p
-          ref={alert}
-          tabIndex={-1}
-          role="alert"
-          className="text-sm text-tertiary"
-        >
-          {errorText(v.error)}
-        </p>
+      <Frame>
+        {alert}
         {v.error.code === "not_found" ? null : (
           <Button
             type="button"
@@ -137,144 +187,84 @@ export function ProposalCard({
             {t("retry")}
           </Button>
         )}
-      </div>
+      </Frame>
     );
   }
 
-  const { card, mode, applied, notice } = v;
-  const state = applied ?? card.status;
-  const open = state === "pending";
-  const canEdit =
-    card.fields !== null && Object.keys(card.fields).some((k) => k !== "id");
+  const { mode } = v;
+  const open = (v.applied ?? v.card.status) === "pending";
   const ctx = { numberFormat, dateFormat };
-  const entity = KNOWN_ENTITIES.includes(card.entity)
-    ? t(`entities.${card.entity as "contact"}`)
-    : card.entity;
-  const title =
-    card.operation === "create"
-      ? t("title.create", { entity })
-      : card.operation === "update"
-        ? t("title.update", { entity })
-        : t("title.other", { entity });
-  const nameOk = card.record.state === "none" || card.record.state === "found";
-
-  const message = !open
-    ? t(`state.${state as "done"}`)
-    : notice
-      ? t(`notice.${notice}`)
-      : card.failed
-        ? t("notice.lastFailed")
-        : "";
-  const followUp = state === "done" && card.failed;
+  const entity = ENTITIES.includes(v.card.entity)
+    ? t(`entities.${v.card.entity as "contact"}`)
+    : v.card.entity;
+  const op =
+    v.card.operation === "create" || v.card.operation === "update"
+      ? v.card.operation
+      : "other";
+  const rec = v.card.record;
+  const canEdit =
+    v.card.fields !== null &&
+    Object.keys(v.card.fields).some((k) => k !== "id");
 
   return (
-    <div
-      role="group"
-      aria-labelledby={titleId}
-      className={`${frame} ${open ? "border border-warning/30" : ""}`}
-    >
+    <Frame label={titleId} open={open}>
       <p className="text-xs font-medium uppercase tracking-[0.18em] text-warning">
         {t("label")}
       </p>
       <p id={titleId} className="mt-2 text-sm font-medium text-on-surface">
-        {title}
+        {t(`title.${op}`, { entity })}
       </p>
-      {card.record.state === "found" ? (
+      {rec.state === "found" ? (
         <p className="mt-1 text-sm text-on-surface-variant">
           {t("record")}{" "}
-          {card.record.name ? (
-            <ProposalValue
-              field="recordName"
-              value={card.record.name}
-              ctx={ctx}
-            />
+          {rec.name ? (
+            <ProposalValue field="recordName" value={rec.name} ctx={ctx} />
           ) : (
             <em>{t("unnamed")}</em>
           )}
         </p>
       ) : null}
-      {card.record.state === "missing" || card.record.state === "failed" ? (
+      {rec.state === "missing" || rec.state === "failed" ? (
         <p className="mt-1 text-sm text-tertiary">
-          {t(`recordState.${card.record.state}`)}
+          {t(`recordState.${rec.state}`)}
         </p>
       ) : null}
       <div
-        ref={status}
+        ref={focus.status}
         tabIndex={-1}
         role="status"
         aria-live="polite"
         className="mt-2 text-sm font-medium text-on-surface outline-none"
       >
         {message}
-        {followUp ? ` ${t("state.followUp")}` : ""}
-        {state === "rejected" && card.note ? (
+        {v.card.status === "rejected" && v.card.note ? (
           <span className="mt-1 block font-normal text-on-surface-variant">
             {t("noteLabel")}{" "}
             <bdi>
               {"“"}
-              {showInvisible(card.note)}
+              {showInvisible(v.card.note)}
               {"”"}
             </bdi>
           </span>
         ) : null}
       </div>
-      {shownError ? (
-        <p
-          ref={alert}
-          tabIndex={-1}
-          role="alert"
-          className="mt-2 text-sm text-tertiary outline-none"
-        >
-          {errorText(shownError)}
-        </p>
-      ) : null}
-      {mode === "edit" && card.fields ? (
+      {alert}
+      {mode === "edit" && v.card.fields ? (
         <ProposalEdit
-          fields={card.fields}
-          numberFormat={numberFormat}
+          fields={v.card.fields}
           busy={p.busy}
-          onSave={(input) => void p.saveEdit(input)}
+          onSave={(i) => void p.saveEdit(i)}
           onCancel={() => p.setMode("view")}
         />
       ) : (
-        <ProposalFields diff={card.diff} edited={card.edited} ctx={ctx} />
+        <ProposalFields diff={v.card.diff} edited={v.card.edited} ctx={ctx} />
       )}
       {open && mode === "reject" ? (
-        <div className="mt-3 space-y-2">
-          <label
-            htmlFor={noteId}
-            className="text-sm font-medium text-on-surface"
-          >
-            {t("noteField")}
-          </label>
-          <Textarea
-            id={noteId}
-            ref={noteBox}
-            dir="auto"
-            maxLength={500}
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-          />
-          <p className="text-xs text-on-surface-variant">{t("noteHint")}</p>
-          <div className="flex flex-wrap gap-3">
-            <Button
-              type="button"
-              variant="outline"
-              disabled={p.busy}
-              onClick={() => void p.reject(note.trim())}
-            >
-              {t("confirmReject")}
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              disabled={p.busy}
-              onClick={() => p.setMode("view")}
-            >
-              {t("cancel")}
-            </Button>
-          </div>
-        </div>
+        <RejectForm
+          busy={p.busy}
+          onReject={(n) => void p.reject(n)}
+          onCancel={() => p.setMode("view")}
+        />
       ) : null}
       {open && mode === "view" ? (
         <div className="mt-4 flex flex-wrap gap-3">
@@ -298,7 +288,12 @@ export function ProposalCard({
           </Button>
           <Button
             type="button"
-            disabled={p.busy || !nameOk || !armed}
+            disabled={
+              p.busy ||
+              !armed ||
+              rec.state === "missing" ||
+              rec.state === "failed"
+            }
             aria-describedby={armed ? undefined : waitId}
             onKeyDown={(e) => e.repeat && e.preventDefault()}
             onClick={() => void p.approve()}
@@ -312,6 +307,6 @@ export function ProposalCard({
           )}
         </div>
       ) : null}
-    </div>
+    </Frame>
   );
 }
