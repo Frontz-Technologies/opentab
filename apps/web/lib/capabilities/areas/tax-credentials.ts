@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import type { Db } from "@opentab/db";
 import { countryIntegrationCredentials } from "@opentab/db/schema";
 import { credentialCheckCode, type Integration } from "@opentab/country-kit";
@@ -185,6 +185,7 @@ async function testStoredCredential(
         and(
           eq(countryIntegrationCredentials.id, cred.id),
           eq(countryIntegrationCredentials.orgId, orgId),
+          sql`${countryIntegrationCredentials.configJson} = ${JSON.stringify(cred.configJson)}::jsonb`,
         ),
       ),
   );

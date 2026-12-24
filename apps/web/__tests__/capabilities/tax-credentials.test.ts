@@ -276,6 +276,19 @@ describe("a failed check", () => {
     expect(Number(wait?.message)).toBeGreaterThan(0);
     expect(Number(wait?.message)).toBeLessThanOrEqual(10);
   });
+
+  it("marks only the tested login as checked", async () => {
+    await saved();
+    m.plain.validateCredentials.mockImplementationOnce(async () => {
+      await db
+        .update(countryIntegrationCredentials)
+        .set({ configJson: { token: "changed-meanwhile" } });
+      return { ok: true };
+    });
+    expect((await test()).ok).toBe(true);
+    const [row] = await credentials();
+    expect(row.lastValidatedAt).toBeNull();
+  });
 });
 
 describe("saving again", () => {
