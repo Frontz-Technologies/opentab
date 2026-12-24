@@ -58,7 +58,6 @@ export const detail = summary.extend({
 
 export type Row = typeof documents.$inferSelect;
 
-/** The stored row of this kind in the caller's organisation; another kind's id is not found. */
 export async function rowOf(db: Db, orgId: string, id: string, kind: Kind) {
   const [doc] = await db
     .select()

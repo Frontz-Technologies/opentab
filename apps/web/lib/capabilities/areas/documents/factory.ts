@@ -187,11 +187,7 @@ function actCap(k: Kit, action: string) {
   });
 }
 
-/**
- * The capabilities of one kind, read off its action map (`convert` waits for a
- * lib/books writer). The factory adds no rule: it checks the id belongs to THIS
- * kind and calls lib/books. Empty `surfaces` offers nothing.
- */
+/** The capabilities of one kind, read off its action map; the factory adds no rule of its own. */
 export function documentKindCapabilities(
   kind: Kind,
   spec: { surfaces: readonly Surface[] },

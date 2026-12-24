@@ -3,11 +3,9 @@ import type { Kind } from "@/lib/books";
 import { NUMBER_INVALID_MESSAGE } from "./number-input";
 
 /**
- * Input of the document capabilities, one strict set per kind: a field the
- * kind does not take is refused, amounts are decimal strings, dates are real
- * calendar dates and blank text is null. Document rules live in lib/books.
- * At most 1,000 lines a document, 50 documents a page. What `get` returns for
- * a line goes back unchanged: read-only keys are ignored, null means "none".
+ * Input of the document capabilities, one strict set per kind (rules live in
+ * lib/books). What `get` returns for a line goes back unchanged: read-only
+ * keys are ignored, null means "none".
  */
 const MAX = { lines: 1000, taxes: 5, text: 4000, page: 50 };
 
