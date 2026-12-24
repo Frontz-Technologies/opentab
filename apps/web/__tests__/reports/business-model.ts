@@ -79,7 +79,7 @@ export function expected(
   ): [string, string] =>
     contact !== null
       ? [`c${contact}`, `C${contact}`]
-      : [`n:${name}|${taxId}`, name ?? taxId ?? "Unknown"];
+      : [`n:${name}|${taxId}`, name ?? taxId ?? ""];
   for (const s of biz.sales)
     if (saleCounts(s))
       rows.push({
