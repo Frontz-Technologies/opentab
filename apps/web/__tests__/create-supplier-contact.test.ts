@@ -38,7 +38,7 @@ function selectChain(rows: unknown[]) {
   return {
     from: () => ({
       where: () => ({
-        limit: () => Promise.resolve(rows),
+        orderBy: () => ({ limit: () => Promise.resolve(rows) }),
       }),
     }),
   };
