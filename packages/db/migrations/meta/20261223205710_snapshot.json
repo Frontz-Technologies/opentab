@@ -1,5 +1,5 @@
 {
-  "id": "d3d23212-8ff4-4b10-a023-c2a224b50145",
+  "id": "b5f9adc8-0883-42e6-ab53-cff86af0cd51",
   "prevId": "ecb96a3b-8278-48fb-b072-fffce9f7b330",
   "version": "7",
   "dialect": "postgresql",
@@ -320,8 +320,8 @@
           "as": "PERMISSIVE",
           "for": "ALL",
           "to": ["public"],
-          "using": "\"accountant_package\".\"org_id\" = current_setting('app.org_id')::uuid",
-          "withCheck": "\"accountant_package\".\"org_id\" = current_setting('app.org_id')::uuid"
+          "using": "\"accountant_package\".\"org_id\" = nullif(current_setting('app.org_id', true), '')::uuid",
+          "withCheck": "\"accountant_package\".\"org_id\" = nullif(current_setting('app.org_id', true), '')::uuid"
         }
       },
       "checkConstraints": {
@@ -472,8 +472,8 @@
           "as": "PERMISSIVE",
           "for": "ALL",
           "to": ["public"],
-          "using": "\"activities\".\"org_id\" = current_setting('app.org_id')::uuid",
-          "withCheck": "\"activities\".\"org_id\" = current_setting('app.org_id')::uuid"
+          "using": "\"activities\".\"org_id\" = nullif(current_setting('app.org_id', true), '')::uuid",
+          "withCheck": "\"activities\".\"org_id\" = nullif(current_setting('app.org_id', true), '')::uuid"
         }
       },
       "checkConstraints": {},
@@ -586,8 +586,8 @@
           "as": "PERMISSIVE",
           "for": "ALL",
           "to": ["public"],
-          "using": "\"ai_chat_thread\".\"org_id\" = current_setting('app.org_id')::uuid",
-          "withCheck": "\"ai_chat_thread\".\"org_id\" = current_setting('app.org_id')::uuid"
+          "using": "\"ai_chat_thread\".\"org_id\" = nullif(current_setting('app.org_id', true), '')::uuid",
+          "withCheck": "\"ai_chat_thread\".\"org_id\" = nullif(current_setting('app.org_id', true), '')::uuid"
         }
       },
       "checkConstraints": {},
@@ -711,8 +711,8 @@
           "as": "PERMISSIVE",
           "for": "ALL",
           "to": ["public"],
-          "using": "\"ai_settings\".\"org_id\" = current_setting('app.org_id')::uuid",
-          "withCheck": "\"ai_settings\".\"org_id\" = current_setting('app.org_id')::uuid"
+          "using": "\"ai_settings\".\"org_id\" = nullif(current_setting('app.org_id', true), '')::uuid",
+          "withCheck": "\"ai_settings\".\"org_id\" = nullif(current_setting('app.org_id', true), '')::uuid"
         }
       },
       "checkConstraints": {},
@@ -855,8 +855,8 @@
           "as": "PERMISSIVE",
           "for": "ALL",
           "to": ["public"],
-          "using": "\"ai_usage\".\"org_id\" = current_setting('app.org_id')::uuid",
-          "withCheck": "\"ai_usage\".\"org_id\" = current_setting('app.org_id')::uuid"
+          "using": "\"ai_usage\".\"org_id\" = nullif(current_setting('app.org_id', true), '')::uuid",
+          "withCheck": "\"ai_usage\".\"org_id\" = nullif(current_setting('app.org_id', true), '')::uuid"
         }
       },
       "checkConstraints": {
@@ -1014,8 +1014,8 @@
           "as": "PERMISSIVE",
           "for": "ALL",
           "to": ["public"],
-          "using": "\"audit_event\".\"org_id\" = current_setting('app.org_id')::uuid",
-          "withCheck": "\"audit_event\".\"org_id\" = current_setting('app.org_id')::uuid"
+          "using": "\"audit_event\".\"org_id\" = nullif(current_setting('app.org_id', true), '')::uuid",
+          "withCheck": "\"audit_event\".\"org_id\" = nullif(current_setting('app.org_id', true), '')::uuid"
         }
       },
       "checkConstraints": {
@@ -1140,8 +1140,8 @@
           "as": "PERMISSIVE",
           "for": "ALL",
           "to": ["public"],
-          "using": "\"connector_sync_state\".\"org_id\" = current_setting('app.org_id')::uuid",
-          "withCheck": "\"connector_sync_state\".\"org_id\" = current_setting('app.org_id')::uuid"
+          "using": "\"connector_sync_state\".\"org_id\" = nullif(current_setting('app.org_id', true), '')::uuid",
+          "withCheck": "\"connector_sync_state\".\"org_id\" = nullif(current_setting('app.org_id', true), '')::uuid"
         }
       },
       "checkConstraints": {},
@@ -1422,8 +1422,8 @@
           "as": "PERMISSIVE",
           "for": "ALL",
           "to": ["public"],
-          "using": "\"contact\".\"org_id\" = current_setting('app.org_id')::uuid",
-          "withCheck": "\"contact\".\"org_id\" = current_setting('app.org_id')::uuid"
+          "using": "\"contact\".\"org_id\" = nullif(current_setting('app.org_id', true), '')::uuid",
+          "withCheck": "\"contact\".\"org_id\" = nullif(current_setting('app.org_id', true), '')::uuid"
         }
       },
       "checkConstraints": {},
@@ -1540,8 +1540,8 @@
           "as": "PERMISSIVE",
           "for": "ALL",
           "to": ["public"],
-          "using": "\"country_integration_credential\".\"org_id\" = current_setting('app.org_id')::uuid",
-          "withCheck": "\"country_integration_credential\".\"org_id\" = current_setting('app.org_id')::uuid"
+          "using": "\"country_integration_credential\".\"org_id\" = nullif(current_setting('app.org_id', true), '')::uuid",
+          "withCheck": "\"country_integration_credential\".\"org_id\" = nullif(current_setting('app.org_id', true), '')::uuid"
         }
       },
       "checkConstraints": {},
@@ -1791,8 +1791,8 @@
           "as": "PERMISSIVE",
           "for": "ALL",
           "to": ["public"],
-          "using": "\"country_integration_submission\".\"org_id\" = current_setting('app.org_id')::uuid",
-          "withCheck": "\"country_integration_submission\".\"org_id\" = current_setting('app.org_id')::uuid"
+          "using": "\"country_integration_submission\".\"org_id\" = nullif(current_setting('app.org_id', true), '')::uuid",
+          "withCheck": "\"country_integration_submission\".\"org_id\" = nullif(current_setting('app.org_id', true), '')::uuid"
         }
       },
       "checkConstraints": {},
@@ -2236,8 +2236,8 @@
           "as": "PERMISSIVE",
           "for": "ALL",
           "to": ["public"],
-          "using": "\"credit_note\".\"org_id\" = current_setting('app.org_id')::uuid",
-          "withCheck": "\"credit_note\".\"org_id\" = current_setting('app.org_id')::uuid"
+          "using": "\"credit_note\".\"org_id\" = nullif(current_setting('app.org_id', true), '')::uuid",
+          "withCheck": "\"credit_note\".\"org_id\" = nullif(current_setting('app.org_id', true), '')::uuid"
         }
       },
       "checkConstraints": {},
@@ -2439,8 +2439,8 @@
           "as": "PERMISSIVE",
           "for": "ALL",
           "to": ["public"],
-          "using": "\"document_flag\".\"org_id\" = current_setting('app.org_id')::uuid",
-          "withCheck": "\"document_flag\".\"org_id\" = current_setting('app.org_id')::uuid"
+          "using": "\"document_flag\".\"org_id\" = nullif(current_setting('app.org_id', true), '')::uuid",
+          "withCheck": "\"document_flag\".\"org_id\" = nullif(current_setting('app.org_id', true), '')::uuid"
         }
       },
       "checkConstraints": {},
@@ -2773,8 +2773,8 @@
           "as": "PERMISSIVE",
           "for": "ALL",
           "to": ["public"],
-          "using": "\"expense_category\".\"org_id\" = current_setting('app.org_id')::uuid",
-          "withCheck": "\"expense_category\".\"org_id\" = current_setting('app.org_id')::uuid"
+          "using": "\"expense_category\".\"org_id\" = nullif(current_setting('app.org_id', true), '')::uuid",
+          "withCheck": "\"expense_category\".\"org_id\" = nullif(current_setting('app.org_id', true), '')::uuid"
         }
       },
       "checkConstraints": {},
@@ -3290,8 +3290,8 @@
           "as": "PERMISSIVE",
           "for": "ALL",
           "to": ["public"],
-          "using": "\"expense\".\"org_id\" = current_setting('app.org_id')::uuid",
-          "withCheck": "\"expense\".\"org_id\" = current_setting('app.org_id')::uuid"
+          "using": "\"expense\".\"org_id\" = nullif(current_setting('app.org_id', true), '')::uuid",
+          "withCheck": "\"expense\".\"org_id\" = nullif(current_setting('app.org_id', true), '')::uuid"
         }
       },
       "checkConstraints": {},
@@ -3456,8 +3456,8 @@
           "as": "PERMISSIVE",
           "for": "ALL",
           "to": ["public"],
-          "using": "\"idempotency_key\".\"org_id\" = current_setting('app.org_id')::uuid",
-          "withCheck": "\"idempotency_key\".\"org_id\" = current_setting('app.org_id')::uuid"
+          "using": "\"idempotency_key\".\"org_id\" = nullif(current_setting('app.org_id', true), '')::uuid",
+          "withCheck": "\"idempotency_key\".\"org_id\" = nullif(current_setting('app.org_id', true), '')::uuid"
         }
       },
       "checkConstraints": {},
@@ -3894,8 +3894,8 @@
           "as": "PERMISSIVE",
           "for": "ALL",
           "to": ["public"],
-          "using": "\"inbound_document\".\"org_id\" = current_setting('app.org_id')::uuid",
-          "withCheck": "\"inbound_document\".\"org_id\" = current_setting('app.org_id')::uuid"
+          "using": "\"inbound_document\".\"org_id\" = nullif(current_setting('app.org_id', true), '')::uuid",
+          "withCheck": "\"inbound_document\".\"org_id\" = nullif(current_setting('app.org_id', true), '')::uuid"
         }
       },
       "checkConstraints": {
@@ -4271,8 +4271,8 @@
           "as": "PERMISSIVE",
           "for": "ALL",
           "to": ["public"],
-          "using": "\"invoice_number_sequence\".\"org_id\" = current_setting('app.org_id')::uuid",
-          "withCheck": "\"invoice_number_sequence\".\"org_id\" = current_setting('app.org_id')::uuid"
+          "using": "\"invoice_number_sequence\".\"org_id\" = nullif(current_setting('app.org_id', true), '')::uuid",
+          "withCheck": "\"invoice_number_sequence\".\"org_id\" = nullif(current_setting('app.org_id', true), '')::uuid"
         }
       },
       "checkConstraints": {},
@@ -4600,8 +4600,8 @@
           "as": "PERMISSIVE",
           "for": "ALL",
           "to": ["public"],
-          "using": "\"invoice\".\"org_id\" = current_setting('app.org_id')::uuid",
-          "withCheck": "\"invoice\".\"org_id\" = current_setting('app.org_id')::uuid"
+          "using": "\"invoice\".\"org_id\" = nullif(current_setting('app.org_id', true), '')::uuid",
+          "withCheck": "\"invoice\".\"org_id\" = nullif(current_setting('app.org_id', true), '')::uuid"
         }
       },
       "checkConstraints": {},
@@ -4722,8 +4722,8 @@
           "as": "PERMISSIVE",
           "for": "ALL",
           "to": ["public"],
-          "using": "\"job_outbox\".\"org_id\" = current_setting('app.org_id')::uuid",
-          "withCheck": "\"job_outbox\".\"org_id\" = current_setting('app.org_id')::uuid"
+          "using": "\"job_outbox\".\"org_id\" = nullif(current_setting('app.org_id', true), '')::uuid",
+          "withCheck": "\"job_outbox\".\"org_id\" = nullif(current_setting('app.org_id', true), '')::uuid"
         }
       },
       "checkConstraints": {},
@@ -4916,8 +4916,8 @@
           "as": "PERMISSIVE",
           "for": "ALL",
           "to": ["public"],
-          "using": "\"mailbox_account\".\"org_id\" = current_setting('app.org_id')::uuid",
-          "withCheck": "\"mailbox_account\".\"org_id\" = current_setting('app.org_id')::uuid"
+          "using": "\"mailbox_account\".\"org_id\" = nullif(current_setting('app.org_id', true), '')::uuid",
+          "withCheck": "\"mailbox_account\".\"org_id\" = nullif(current_setting('app.org_id', true), '')::uuid"
         }
       },
       "checkConstraints": {},
@@ -6067,8 +6067,8 @@
           "as": "PERMISSIVE",
           "for": "ALL",
           "to": ["public"],
-          "using": "\"org_membership\".\"org_id\" = coalesce(nullif(current_setting('app.org_id', true), ''), case when coalesce(current_setting('app.user_id', true), '') = '' then 'no tenant scope' end)::uuid",
-          "withCheck": "\"org_membership\".\"org_id\" = coalesce(nullif(current_setting('app.org_id', true), ''), case when coalesce(current_setting('app.user_id', true), '') = '' then 'no tenant scope' end)::uuid"
+          "using": "\"org_membership\".\"org_id\" = nullif(current_setting('app.org_id', true), '')::uuid",
+          "withCheck": "\"org_membership\".\"org_id\" = nullif(current_setting('app.org_id', true), '')::uuid"
         },
         "user_lookup": {
           "name": "user_lookup",
@@ -6241,8 +6241,8 @@
           "as": "PERMISSIVE",
           "for": "ALL",
           "to": ["public"],
-          "using": "\"organisation\".\"id\" = coalesce(nullif(current_setting('app.org_id', true), ''), case when coalesce(current_setting('app.user_id', true), '') = '' then 'no tenant scope' end)::uuid",
-          "withCheck": "\"organisation\".\"id\" = coalesce(nullif(current_setting('app.org_id', true), ''), case when coalesce(current_setting('app.user_id', true), '') = '' then 'no tenant scope' end)::uuid"
+          "using": "\"organisation\".\"id\" = nullif(current_setting('app.org_id', true), '')::uuid",
+          "withCheck": "\"organisation\".\"id\" = nullif(current_setting('app.org_id', true), '')::uuid"
         },
         "user_lookup": {
           "name": "user_lookup",
@@ -6391,8 +6391,8 @@
           "as": "PERMISSIVE",
           "for": "ALL",
           "to": ["public"],
-          "using": "\"product\".\"org_id\" = current_setting('app.org_id')::uuid",
-          "withCheck": "\"product\".\"org_id\" = current_setting('app.org_id')::uuid"
+          "using": "\"product\".\"org_id\" = nullif(current_setting('app.org_id', true), '')::uuid",
+          "withCheck": "\"product\".\"org_id\" = nullif(current_setting('app.org_id', true), '')::uuid"
         }
       },
       "checkConstraints": {},
@@ -6764,8 +6764,8 @@
           "as": "PERMISSIVE",
           "for": "ALL",
           "to": ["public"],
-          "using": "\"quote\".\"org_id\" = current_setting('app.org_id')::uuid",
-          "withCheck": "\"quote\".\"org_id\" = current_setting('app.org_id')::uuid"
+          "using": "\"quote\".\"org_id\" = nullif(current_setting('app.org_id', true), '')::uuid",
+          "withCheck": "\"quote\".\"org_id\" = nullif(current_setting('app.org_id', true), '')::uuid"
         }
       },
       "checkConstraints": {},
@@ -6905,6 +6905,13 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "is_demo": {
+          "name": "is_demo",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "created_at": {
           "name": "created_at",
