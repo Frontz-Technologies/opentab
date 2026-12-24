@@ -296,13 +296,19 @@ function keyOf(
   };
 }
 
-/** A command's key rule: a refusal, or the row to claim (none for the web). */
+/**
+ * A command's write rules: an agent or MCP write needs an approval; then the
+ * key rule. A refusal, or the row to claim (none for the web).
+ */
 function keyRule(
   registry: Registry,
   def: Capability,
   ctx: ExecutionContext,
   input: unknown,
-): { refused: CapabilityResult<unknown> } | { key?: KeyId } {
+): { refused: CapabilityResult<unknown> } | { key?: KeyId; approved?: true } {
+  const refusedApproval = isOutside(ctx.channel) && approvalRule(def, ctx);
+  if (refusedApproval) return { refused: refusedApproval };
+  const approved = isOutside(ctx.channel) ? (true as const) : undefined;
   const key = ctx.idempotencyKey;
   if (key ? !isValidKey(key) : isOutside(ctx.channel)) {
     const message = key
@@ -310,9 +316,9 @@ function keyRule(
       : `${def.name} needs an idempotency key.`;
     return { refused: fail({ code: "invalid_input", message }, { def, ctx }) };
   }
-  if (!key) return {};
+  if (!key) return { approved };
   try {
-    return { key: keyOf(def, ctx, input, key) };
+    return { key: keyOf(def, ctx, input, key), approved };
   } catch (e) {
     return { refused: errorResult(registry, e, def, ctx) };
   }
@@ -362,14 +368,10 @@ export function createExecutor(registry: Registry) {
     }
     const pending: Pending = { hooks: [] };
     if (def.effect === "write" && !dryRun) {
-      if (isOutside(ctx.channel)) {
-        const refused = approvalRule(def, ctx);
-        if (refused) return refused;
-        pending.approved = true;
-      }
       const keyed = keyRule(registry, def, ctx, input);
       if ("refused" in keyed) return keyed.refused;
       pending.key = keyed.key;
+      pending.approved = keyed.approved;
     }
     const prep = await runPrepare(registry, def, input, ctx, pending.key);
     if ("ended" in prep) return prep.ended;
