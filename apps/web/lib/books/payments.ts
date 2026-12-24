@@ -1,6 +1,7 @@
 import { and, eq, sql } from "drizzle-orm";
 import {
   documents,
+  organisations,
   paymentAllocations,
   payments,
   type Document,
@@ -8,10 +9,10 @@ import {
 import type { Db } from "@opentab/db";
 import { openBalance } from "./balance";
 import { creditedAmount } from "./credits";
-import { PaymentRefusedError } from "./errors";
+import { PaymentRefusedError, translateDbError } from "./errors";
 import { ACTIONS } from "./transitions";
 import { DIRECTION, type Kind } from "./kinds";
-import { Money } from "./money";
+import { Money, minorUnits } from "./money";
 import { assertPeriodOpen } from "./period";
 import { lockDocuments } from "./state";
 
@@ -23,8 +24,11 @@ const isPayable = (doc: Document): boolean =>
     (e) => e.action === "record_payment" && e.from.includes(doc.status),
   );
 
-const isMoney = (value: string): boolean =>
-  /^\d+(\.\d{1,2})?$/.test(value) && new Money(value).gt(0);
+/** A positive amount with no more decimals than the currency has (0.50 JPY is refused). */
+const isMoney = (value: string, currency: string): boolean =>
+  /^\d+(\.\d+)?$/.test(value) &&
+  new Money(value).gt(0) &&
+  new Money(value).decimalPlaces() <= minorUnits(currency);
 
 /**
  * Records a payment and applies it to documents. The payment row is inserted
@@ -34,7 +38,7 @@ const isMoney = (value: string): boolean =>
  * checked against closed periods. A refusal throws; the caller's transaction
  * rolls back what was written before it.
  */
-export async function recordPayment(
+async function recordPaymentRows(
   db: Db,
   input: {
     orgId: string;
@@ -51,8 +55,15 @@ export async function recordPayment(
   },
 ): Promise<{ paymentId: string }> {
   const { orgId, allocations } = input;
-  if (!isMoney(input.amount) || !allocations.every((a) => isMoney(a.amount))) {
-    throw new PaymentRefusedError("invalid_amount", "Amounts must be positive");
+  const currency = input.currencyCode;
+  if (
+    !isMoney(input.amount, currency) ||
+    !allocations.every((a) => isMoney(a.amount, currency))
+  ) {
+    throw new PaymentRefusedError(
+      "invalid_amount",
+      `Amounts must be positive with at most ${minorUnits(currency)} decimals`,
+    );
   }
   const ids = allocations.map((a) => a.documentId);
   if (new Set(ids).size !== ids.length) {
@@ -72,6 +83,17 @@ export async function recordPayment(
     );
   }
   await assertPeriodOpen(db, orgId, [input.paidOn]);
+  const [org] = await db
+    .select({ base: organisations.defaultCurrency })
+    .from(organisations)
+    .where(eq(organisations.id, orgId));
+  // 1 is the rate of the base currency only; a foreign payment states its rate.
+  if (input.exchangeRate === undefined && org?.base !== currency) {
+    throw new PaymentRefusedError(
+      "exchange_rate_required",
+      "A payment in a foreign currency needs an exchange rate",
+    );
+  }
 
   const [payment] = await db
     .insert(payments)
@@ -147,7 +169,7 @@ export async function recordPayment(
  * Voids a payment and takes its allocations back. Locks the payment row first,
  * then its documents in id order, the order recordPayment uses.
  */
-export async function voidPayment(
+async function voidPaymentRows(
   db: Db,
   input: { orgId: string; paymentId: string; now?: Date },
 ): Promise<void> {
@@ -196,3 +218,15 @@ export async function voidPayment(
     .set({ voidedAt: input.now ?? new Date() })
     .where(and(eq(payments.orgId, orgId), eq(payments.id, paymentId)));
 }
+
+/** Records a payment; a refusal of the database is a DocumentConflictError, never raw SQL. */
+export const recordPayment = (
+  db: Db,
+  input: Parameters<typeof recordPaymentRows>[1],
+) => translateDbError(() => recordPaymentRows(db, input));
+
+/** Voids a payment; a refusal of the database is a DocumentConflictError. */
+export const voidPayment = (
+  db: Db,
+  input: Parameters<typeof voidPaymentRows>[1],
+) => translateDbError(() => voidPaymentRows(db, input));

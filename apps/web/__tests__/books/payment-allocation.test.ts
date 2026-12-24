@@ -5,6 +5,7 @@ import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
 import { documents, paymentAllocations, payments } from "@opentab/db/schema";
 import {
   createDocumentLink,
+  DocumentConflictError,
   DocumentNotFoundError,
   openBalance,
   PaymentRefusedError,
@@ -37,6 +38,8 @@ type Pay = {
   paidOn?: string;
   currencyCode?: string;
   direction?: "in" | "out";
+  exchangeRate?: string;
+  contactId?: string;
 };
 
 const pay = (orgId: string, args: Pay) =>
@@ -47,6 +50,8 @@ const pay = (orgId: string, args: Pay) =>
       paidOn: args.paidOn ?? "2026-04-10",
       currencyCode: args.currencyCode ?? "EUR",
       amount: args.amount,
+      exchangeRate: args.exchangeRate,
+      contactId: args.contactId,
       allocations: args.allocations,
     }),
   );
@@ -72,6 +77,79 @@ const expectRefused = async (promise: Promise<unknown>, code: string) => {
 };
 
 const alloc = (documentId: string, amount: string) => ({ documentId, amount });
+
+describe("R-14: amounts, exchange rate and database errors", () => {
+  it("refuses 0.50 JPY for the payment and for an allocation, and takes 100 JPY", async () => {
+    const org = await createOrg(db);
+    const invoice = await createDocument(db, org, "invoice", {
+      currencyCode: "JPY",
+      payable: "1000.00",
+    });
+    const yen = { currencyCode: "JPY", exchangeRate: "0.0062" };
+    await expectRefused(
+      pay(org, { ...yen, amount: "0.50", allocations: [] }),
+      "invalid_amount",
+    );
+    await expectRefused(
+      pay(org, {
+        ...yen,
+        amount: "100.00",
+        allocations: [alloc(invoice, "0.50")],
+      }),
+      "invalid_amount",
+    );
+    await pay(org, {
+      ...yen,
+      amount: "100.00",
+      allocations: [alloc(invoice, "100.00")],
+    });
+    expect(await paidOf(invoice)).toBe("100.00");
+  });
+
+  it("needs a rate for a foreign currency and takes 1 only for the base currency", async () => {
+    const org = await createOrg(db);
+    const usd = await createDocument(db, org, "invoice", {
+      currencyCode: "USD",
+    });
+    await expectRefused(
+      pay(org, {
+        amount: "10.00",
+        currencyCode: "USD",
+        allocations: [alloc(usd, "10.00")],
+      }),
+      "exchange_rate_required",
+    );
+    await pay(org, {
+      amount: "10.00",
+      currencyCode: "USD",
+      exchangeRate: "0.92",
+      allocations: [alloc(usd, "10.00")],
+    });
+    const eur = await createDocument(db, org, "invoice");
+    await pay(org, { amount: "10.00", allocations: [alloc(eur, "10.00")] });
+    const [row] = await db
+      .select({ rate: payments.exchangeRate })
+      .from(payments)
+      .where(eq(payments.orgId, org));
+    expect(row.rate).toBe("0.92000000");
+  });
+
+  it("turns a database refusal into a typed error and leaves nothing behind", async () => {
+    const org = await createOrg(db);
+    const invoice = await createDocument(db, org, "invoice");
+    await expect(
+      pay(org, {
+        amount: "10.00",
+        contactId: randomUUID(),
+        allocations: [alloc(invoice, "10.00")],
+      }),
+    ).rejects.toMatchObject({
+      constructor: DocumentConflictError,
+      code: "reference",
+    });
+    expect(await paidOf(invoice)).toBe("0.00");
+  });
+});
 
 describe("recordPayment", () => {
   it("accumulates partial payments and refuses beyond the open balance", async () => {
@@ -102,6 +180,7 @@ describe("recordPayment", () => {
       pay(org, {
         amount: "100.00",
         currencyCode: "USD",
+        exchangeRate: "1.1",
         allocations: [alloc(invoice, "100.00")],
       }),
       "currency_mismatch",

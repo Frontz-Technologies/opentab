@@ -46,9 +46,9 @@ describe.skipIf(!enabled)("payments race (PostgreSQL)", () => {
       `insert into contact (id, org_id, display_name) values ('${contact}', '${orgId}', 'C')`,
     );
     await owner.$client.unsafe(
-      `insert into document (id, org_id, kind, direction, origin, issuer, status, type_code, number, contact_id, issue_date,
+      `insert into document (amounts_mode, id, org_id, kind, direction, origin, issuer, status, type_code, number, contact_id, issue_date,
          currency_code, exchange_rate, line_net_total, tax_exclusive_total, tax_inclusive_total, payable_total)
-       values ('${id}', '${orgId}', '${kind}', '${sale ? "sale" : "purchase"}', 'manual', '${sale ? "opentab" : "external"}',
+       values ('computed', '${id}', '${orgId}', '${kind}', '${sale ? "sale" : "purchase"}', 'manual', '${sale ? "opentab" : "external"}',
          '${sale ? "issued" : "booked"}', '380', 'N-${id.slice(0, 8)}', '${contact}', '2026-02-10', 'EUR', 1,
          ${payable}, ${payable}, ${payable}, ${payable})`,
     );

@@ -59,6 +59,7 @@ export type PaymentRefusal =
   | "allocation_exceeds_payment"
   | "direction_mismatch"
   | "currency_mismatch"
+  | "exchange_rate_required"
   | "not_payable"
   | "exceeds_open_balance"
   | "payment_voided"
