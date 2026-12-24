@@ -42,7 +42,9 @@ export function selectContactsWithVat<
     .leftJoin(
       ci,
       and(
-        eq(ci.orgId, contacts.orgId),
+        // The composite key keeps both rows in one organisation; leaving org_id
+        // out lets the planner use the (contact_id, scheme) unique index even
+        // before the table has statistics.
         eq(ci.contactId, contacts.id),
         eq(ci.scheme, VAT_SCHEME),
       ),
