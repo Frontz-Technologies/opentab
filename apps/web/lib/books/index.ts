@@ -52,7 +52,6 @@ export {
   ACTIONS,
   KIND_STATUSES,
   allowedActions,
-  entriesOf,
   resolveAction,
 } from "./transitions";
 export type { ActionEntry, ActionName, DocState } from "./transitions";

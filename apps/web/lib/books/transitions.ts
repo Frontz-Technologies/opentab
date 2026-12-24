@@ -39,7 +39,7 @@ const saleDraftEntries = [
 ] as const satisfies readonly ActionEntry[];
 
 // One map for every act, status changes (to) and the rest (to: null).
-export const ACTIONS = {
+const MAP = {
   invoice: [
     ...saleDraftEntries,
     {
@@ -112,12 +112,10 @@ export const ACTIONS = {
     { action: "void", from: ["booked"], to: "void" },
   ],
 } as const satisfies Record<Kind, readonly ActionEntry[]>;
+export const ACTIONS: Record<Kind, readonly ActionEntry[]> = MAP;
 
 /** The action names of a kind, as literal types (the capability names are built from them). */
-export type ActionName<K extends Kind> = (typeof ACTIONS)[K][number]["action"];
-
-/** The entries of a kind with the general type, for code that reads `when` and `blockedHint`. */
-export const entriesOf = (kind: Kind): readonly ActionEntry[] => ACTIONS[kind];
+export type ActionName<K extends Kind> = (typeof MAP)[K][number]["action"];
 
 // Purchase documents are always external; only sale documents are restricted.
 const isExternalSale = (d: DocState): boolean =>
@@ -127,7 +125,7 @@ const EXTERNAL_ACTIONS: readonly string[] = ["record_payment", "void"];
 
 export function allowedActions(d: DocState): string[] {
   if (d.deletedAt) return ["restore"];
-  return entriesOf(d.kind)
+  return ACTIONS[d.kind]
     .filter(
       (e) =>
         e.from.includes(d.status) &&
@@ -143,14 +141,14 @@ export function resolveAction(
 ): { ok: true; to: string | null } | { ok: false; allowed: string[] } {
   if (d.deletedAt && action === "restore") return { ok: true, to: null };
   const allowed = allowedActions(d);
-  const entry = entriesOf(d.kind).find(
+  const entry = ACTIONS[d.kind].find(
     (e) => e.action === action && allowed.includes(e.action),
   );
   if (entry) return { ok: true, to: entry.to };
 
   // A refused act whose guard failed names what to do first (e.g. void_payment).
   if (!d.deletedAt) {
-    for (const e of entriesOf(d.kind)) {
+    for (const e of ACTIONS[d.kind]) {
       if (e.action !== action || !e.blockedHint || !e.when) continue;
       if (
         e.from.includes(d.status) &&

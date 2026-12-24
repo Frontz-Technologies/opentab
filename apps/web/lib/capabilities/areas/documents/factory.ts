@@ -5,7 +5,7 @@ import {
   KINDS,
   applyTransition,
   createDocument,
-  entriesOf,
+  ACTIONS,
   restoreDocument,
   softDeleteDocument,
   updateDocument,
@@ -219,7 +219,7 @@ export function documentKindCapabilities(
   spec: { surfaces: readonly Surface[] },
 ): Capability[] {
   const k = kitFor(kind, spec.surfaces);
-  const actions: string[] = entriesOf(kind).map((e) => e.action);
+  const actions: string[] = ACTIONS[kind].map((e) => e.action);
   const idActs = actions.filter(
     (a) => !["update", "convert", "record_payment"].includes(a),
   );

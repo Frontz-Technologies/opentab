@@ -1,5 +1,5 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
-import { KINDS, entriesOf } from "@/lib/books";
+import { ACTIONS, KINDS } from "@/lib/books";
 import { registry } from "@/lib/capabilities";
 import type { CapabilityName, CapabilityOutput } from "@/lib/capabilities";
 
@@ -27,7 +27,7 @@ describe("K-8 the names and outputs of the document capabilities are typed", () 
 
   it("registers exactly the names the action map implies", () => {
     const expected = KINDS.flatMap((kind) => {
-      const acts = entriesOf(kind).map((e) => e.action);
+      const acts = ACTIONS[kind].map((e) => e.action);
       return [
         `get_${kind}`,
         `create_${kind}`,
