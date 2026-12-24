@@ -1,5 +1,6 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { eq } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { eq, type SQL } from "drizzle-orm";
+import { PgDialect, PgSelectBase } from "drizzle-orm/pg-core";
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
 import { documentLinks, documents } from "@opentab/db/schema";
 import {
@@ -15,6 +16,7 @@ import {
   saveDocumentContent,
   softDeleteDocument,
 } from "@/lib/books";
+import { lockWithLinks } from "@/lib/books/state";
 import { asApp, addLine, createDocument, createOrg } from "./writer-fixtures";
 
 let db: TestDatabase;
@@ -448,5 +450,77 @@ describe("lockDocuments", () => {
     await expect(
       run((tx) => lockDocuments(tx, org, [a, foreign])),
     ).rejects.toBeInstanceOf(DocumentNotFoundError);
+  });
+
+  it("U-6: orders the one statement by id", async () => {
+    const original = PgSelectBase.prototype.for;
+    const orderings: string[] = [];
+    const dialect = new PgDialect();
+    const spy = vi
+      .spyOn(PgSelectBase.prototype, "for")
+      .mockImplementation(function (
+        this: { config: { orderBy?: SQL[] } },
+        ...args: Parameters<typeof original>
+      ) {
+        for (const o of this.config.orderBy ?? []) {
+          orderings.push(dialect.sqlToQuery(o).sql);
+        }
+        return original.apply(this as never, args);
+      } as never);
+    try {
+      const a = await createDocument(db, org, "invoice");
+      const b = await createDocument(db, org, "invoice");
+      await run((tx) => lockDocuments(tx, org, [b, a]));
+    } finally {
+      spy.mockRestore();
+    }
+    expect(orderings).toEqual(['"document"."id" asc']);
+  });
+});
+
+describe("U-6: lockWithLinks takes a link added after the first read", () => {
+  it("locks the late target in a second statement and returns it", async () => {
+    const credit = await createDocument(db, org, "credit_note");
+    const early = await createDocument(db, org, "invoice");
+    const late = await createDocument(db, org, "invoice");
+    await link(credit, early, "10.00");
+    const original = PgSelectBase.prototype.for;
+    let first = true;
+    await run(async (tx) => {
+      const spy = vi
+        .spyOn(PgSelectBase.prototype, "for")
+        .mockImplementation(function (
+          this: object,
+          ...args: Parameters<typeof original>
+        ) {
+          const query = original.apply(
+            this as never,
+            args,
+          ) as PromiseLike<unknown>;
+          if (!first) return query;
+          first = false;
+          // The link is written after the targets were read, before the lock is taken.
+          return {
+            then: (res: never, rej: never) =>
+              tx
+                .insert(documentLinks)
+                .values({
+                  orgId: org,
+                  fromDocumentId: credit,
+                  toDocumentId: late,
+                  type: "credits",
+                  amount: "10.00",
+                })
+                .then(() => query)
+                .then(res, rej),
+          };
+        } as never);
+      try {
+        const { targets } = await lockWithLinks(tx, org, credit);
+        expect(targets.map((t) => t.id).sort()).toEqual([early, late].sort());
+      } finally {
+        spy.mockRestore();
+      }
+    });
   });
 });
