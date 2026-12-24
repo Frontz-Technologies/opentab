@@ -54,7 +54,7 @@ describe("two contacts with one tax ID", () => {
   afterAll(async () => teardown());
 
   it("matchSupplier returns the oldest", async () => {
-    expect((await matchSupplier(orgId, "123456789", null))?.contactId).toBe(
+    expect((await matchSupplier(db, orgId, "123456789", null))?.contactId).toBe(
       oldest,
     );
   });
