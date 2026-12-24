@@ -38,6 +38,9 @@ export const TAX_ID_LABEL = "^[ΑAαa][ΦFφf][ΜMμm]";
 /** A leading Greek "ΕΛ" is the VAT prefix EL, whichever script each letter is in. */
 export const TAX_ID_GREEK_PREFIX = "^[ΕEεe][ΛLλl]";
 
+/** Longer text is no tax ID; checked before any other step so reading stays linear and cheap. */
+export const TAX_ID_MAX_LENGTH = 100;
+
 /** Prefixes outside the EU that name a country, VAT-style, and the country they name. */
 const OTHER_PREFIX_COUNTRY: Record<string, string> = { GB: "GB", XI: "XI" };
 
@@ -52,6 +55,7 @@ const PREFIXED = new Set([...EU_COUNTRY_CODES, "GB", "XI"]);
  * rule: `normalizeTaxId` and its SQL version in `lib/documents` mirror it.
  */
 export function readableTaxText(raw: string): string | null {
+  if (raw.length > TAX_ID_MAX_LENGTH) return null;
   const folded = raw
     .replace(new RegExp(TAX_ID_SEPARATORS, "g"), "")
     .replace(new RegExp(TAX_ID_LABEL), "")
@@ -61,7 +65,7 @@ export function readableTaxText(raw: string): string | null {
       const i = LOOK_ALIKE_GREEK.indexOf(c);
       return i < 0 ? c : LOOK_ALIKE_LATIN[i];
     });
-  return /^[A-Z0-9]*[0-9][A-Z0-9]*$/.test(folded) ? folded : null;
+  return /^[A-Z0-9]+$/.test(folded) && /[0-9]/.test(folded) ? folded : null;
 }
 
 /**

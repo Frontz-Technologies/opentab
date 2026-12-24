@@ -37,6 +37,7 @@ export {
   readableTaxText,
   TAX_ID_GREEK_PREFIX,
   TAX_ID_LABEL,
+  TAX_ID_MAX_LENGTH,
   TAX_ID_SEPARATORS,
   taxIdDisplay,
   taxIdKey,

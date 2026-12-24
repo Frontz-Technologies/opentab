@@ -4,6 +4,7 @@ import {
   LOOK_ALIKE_LATIN,
   TAX_ID_GREEK_PREFIX,
   TAX_ID_LABEL,
+  TAX_ID_MAX_LENGTH,
   TAX_ID_SEPARATORS,
 } from "@/lib/contacts";
 import { ownTaxIdPrefixes } from "./normalize-number";
@@ -27,5 +28,5 @@ export function taxIdSql(
     prefixes.length === 0
       ? cleaned
       : sql`regexp_replace(${cleaned}, ${`^(${prefixes.join("|")})(?=[0-9])`}, '')`;
-  return sql`(case when ${cleaned} ~ '^[A-Z0-9]*[0-9][A-Z0-9]*$' then ${stripped} end)`;
+  return sql`(case when char_length(${column}) <= ${TAX_ID_MAX_LENGTH} and ${cleaned} ~ '^[A-Z0-9]+$' and ${cleaned} ~ '[0-9]' then ${stripped} end)`;
 }
