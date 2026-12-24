@@ -99,12 +99,12 @@ describe.skipIf(!enabled)("two imports of one file at the same moment", () => {
     // reads the header before the first has committed unless the row is locked.
     await owner.execute(
       sql.raw(`
-        create function slow_import_repair() returns trigger as $
+        create function slow_import_repair() returns trigger as $$
         begin
           if new.tax_amount <> old.tax_amount then perform pg_sleep(0.5); end if;
           return new;
         end;
-        $ language plpgsql`),
+        $$ language plpgsql`),
     );
     await owner.execute(
       sql.raw(`
