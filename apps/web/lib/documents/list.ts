@@ -133,7 +133,6 @@ export function documentKeys(
     fromDocument("expense", filters.documentExpense),
     fromDocument("invoice", filters.documentInvoice),
   ].filter((q) => q !== undefined);
-  const [first, ...rest] = extra;
   return unionAll(
     db
       .select({
@@ -165,7 +164,7 @@ export function documentKeys(
           filters.source,
         ),
       ),
-    ...(first ? [first, ...rest] : []),
+    ...extra,
   );
 }
 
@@ -313,7 +312,9 @@ function documentRow(
     counterparty: d.counterpartyName,
     // Supplier credits are negative, like the negative expenses they replace.
     amount:
-      d.kind === "supplier_credit" ? `-${d.payableTotal}` : d.payableTotal,
+      d.kind === "supplier_credit" && Number(d.payableTotal) !== 0
+        ? `-${d.payableTotal}`
+        : d.payableTotal,
     currency: d.currencyCode,
     fileName: null,
     foundIn: [...(fromApp ? [OPENTAB] : []), ...linked],

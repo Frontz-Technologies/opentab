@@ -271,7 +271,7 @@ describe("exceptions, issues and scorecard over document", () => {
     ).toBe(0);
   });
 
-  it("only reads kinds and states that count, never a credit note, draft or void row", async () => {
+  it("only reads kinds and states that count, never a credit note, a deleted row or a void purchase", async () => {
     const b = await asApp(db, orgNew, (tx) =>
       listExceptions(orgNew, { documentKinds: ALL }, tx),
     );
