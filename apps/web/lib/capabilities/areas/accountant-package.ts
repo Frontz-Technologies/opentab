@@ -32,6 +32,7 @@ import { CapabilityError, reasonError } from "../core/errors";
 import { todayFor } from "../core/context";
 
 const log = createLogger("accountant-share-actions");
+const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 const packageEntity = defineEntity({
   name: "accountant_package",
@@ -81,9 +82,8 @@ const startBuild = defineCapability({
     );
     if (!pkg.created) return { id: pkg.id, created: false };
 
-    // The job row is saved with the package, so a lost queue loses no build.
-    // The same job id is also tried at once after the commit: the worker then
-    // starts now, not at the next outbox pass.
+    // The job row is saved with the package; the same id is tried at once
+    // after the commit so the worker starts now.
     const payload = { orgId, packageId: pkg.id };
     const jobId = await enqueueInTx(
       ctx.db,
@@ -98,7 +98,7 @@ const startBuild = defineCapability({
         log.warn("package build waits for the outbox", {
           orgId,
           packageId: pkg.id,
-          errorMessage: err instanceof Error ? err.message : String(err),
+          errorMessage: message(err),
         });
       }
     });
@@ -249,17 +249,14 @@ const emailShareLink = defineCapability({
       } catch (err) {
         log.error("share email failed", {
           packageId: id,
-          errorMessage: err instanceof Error ? err.message : String(err),
+          errorMessage: message(err),
         });
         // The slot goes back; a failure here must not hide the send failure.
         await inOrg((db) => releaseEmailSlot(orgId, slot.id, db)).catch(
           (releaseErr) =>
             log.error("share email slot not released", {
               packageId: id,
-              errorMessage:
-                releaseErr instanceof Error
-                  ? releaseErr.message
-                  : String(releaseErr),
+              errorMessage: message(releaseErr),
             }),
         );
         throw reasonError(

@@ -17,14 +17,14 @@ export const MIN_DOWNLOADS = 1;
 export const MAX_DOWNLOADS = 20;
 export const DEFAULT_DOWNLOADS = 5;
 
-/** A new token and password with the password's hash, made before a transaction. */
+/** A token and password with the password's hash. */
 export interface ShareSecrets {
   token: string;
   password: string;
   passwordHash: string;
 }
 
-/** Hashing the password is slow, so a command does it before its transaction. */
+/** Slow: a command makes it before its transaction opens. */
 export async function newShareSecrets(): Promise<ShareSecrets> {
   const password = generateSharePassword();
   return {
