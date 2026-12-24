@@ -5,6 +5,7 @@ import { callOf, catalogueLine } from "@/lib/capabilities/tools/catalogue";
 import { offered } from "@/lib/capabilities/tools/offered";
 import { resolve } from "@/lib/capabilities/tools/resolve";
 import { agentCtx, callTool, toolsFor } from "../helpers/agent-tools";
+import { FACTS_LATER } from "../helpers/capability-contract";
 
 /**
  * Capabilities the assistant never reaches, each with a fixed reason. The list
@@ -45,7 +46,7 @@ describe("agent tool coverage (AC-1)", () => {
   const reachable = registry.capabilities.filter((c) => offered(ctx, c));
 
   it("reaches every capability offered to the agent through one call", () => {
-    expect(reachable.length).toBeGreaterThan(20);
+    expect(reachable.length).toBeGreaterThan(10);
     for (const cap of reachable) {
       expect(
         resolve(ctx, cap.operation, cap.entity, cap.action),
@@ -65,7 +66,8 @@ describe("agent tool coverage (AC-1)", () => {
       .filter((c) => c.entity !== "proposal" && !offered(ctx, c))
       .map((c) => c.name)
       .sort();
-    expect(rest).toEqual(Object.keys(WEB_ONLY).sort());
+    // A write without a diff is not offered yet; its own list only shrinks.
+    expect(rest).toEqual([...Object.keys(WEB_ONLY), ...FACTS_LATER].sort());
     for (const reason of Object.values(WEB_ONLY)) {
       expect(reason).toMatch(/^(never|secret|screen|later #\d+): /);
     }

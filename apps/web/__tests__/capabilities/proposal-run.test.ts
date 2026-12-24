@@ -24,10 +24,42 @@ import {
 import type { Facts } from "@/lib/capabilities/core/diff";
 import { CapabilityError } from "@/lib/capabilities/core/errors";
 import { proposalArea } from "@/lib/capabilities/areas/proposal";
-import { readRow } from "@/lib/capabilities/proposals/store";
+import { proposalBytes, readRow } from "@/lib/capabilities/proposals/store";
 import { ORG, USER, ctxFor, setupDb } from "../helpers/capability-fixtures";
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+
+const logged = vi.hoisted(() => ({ calls: [] as unknown[][] }));
+vi.mock("@/lib/logging", async (original) => {
+  const real = await original<typeof import("@/lib/logging")>();
+  const note = (...a: unknown[]) => void logged.calls.push(a);
+  return {
+    ...real,
+    createLogger: () => ({ debug: note, info: note, warn: note, error: note }),
+  };
+});
+
+/** One-shot: runs before the next `execute`, after the service read the row, so a test can change the row in between. */
+const tap = vi.hoisted(() => ({
+  after: null as null | (() => Promise<unknown>),
+}));
+vi.mock("@/lib/capabilities/core/executor", async (original) => {
+  const real =
+    await original<typeof import("@/lib/capabilities/core/executor")>();
+  return {
+    ...real,
+    createExecutor: (...args: Parameters<typeof real.createExecutor>) => {
+      const execute = real.createExecutor(...args);
+      return async (...call: Parameters<typeof execute>) => {
+        const fn = tap.after;
+        tap.after = null;
+        logged.calls = [];
+        if (fn) await fn();
+        return execute(...call);
+      };
+    },
+  };
+});
 
 const OTHER_ORG = "66666666-6666-4666-8666-666666666666";
 const OTHER_USER = "55555555-5555-4555-8555-555555555555";
@@ -55,6 +87,7 @@ async function contactFacts(ctx: { db: Db }, id?: string): Promise<Facts> {
         displayName: row.displayName,
         email: row.email,
         defaultCurrency: row.defaultCurrency,
+        notes: row.notes,
       }
     : {};
 }
@@ -71,6 +104,7 @@ const updateContact = defineCapability({
     id: z.uuid(),
     displayName: z.string().min(1).max(40).optional(),
     email: z.string().max(40).optional(),
+    notes: z.string().max(60_000).optional(),
   }),
   output: z.object({ id: z.uuid() }),
   risk: "R1",
@@ -132,6 +166,7 @@ const rowOf = async (id: string) =>
 beforeEach(async () => {
   ({ db, teardown } = await setupDb());
   Object.assign(control, { fail: false, hook: false });
+  tap.after = null;
   await db.execute(
     sql`insert into ai_chat_thread (id, org_id, user_id, title, messages_json) values (${THREAD}, ${ORG}, ${USER}, 't', '[]')`,
   );
@@ -251,7 +286,7 @@ describe("approve", () => {
       revision: 1,
       input: { id: CONTACT, email: "edit@example.test" },
     });
-    expect(e).toMatchObject({ status: "changed", revision: 2 });
+    expect(e).toMatchObject({ status: "edited", revision: 2 });
     await p.runProposal(web(), { id: r.id, revision: 2 });
     expect(await email()).toBe("edit@example.test");
     const view = viewOf((await readRow(db, web(), r.id))!);
@@ -331,7 +366,7 @@ describe("approve", () => {
     });
     expect(await rowOf(r.id)).toMatchObject({
       status: "pending",
-      error: "Try later.",
+      error: "conflict",
     });
     control.fail = false;
     expect((await p.runProposal(web(), { id: r.id, revision: 1 })).status).toBe(
@@ -345,9 +380,12 @@ describe("approve", () => {
     const out = await p.runProposal(web(), { id: r.id, revision: 1 });
     expect(out).toMatchObject({
       status: "done",
-      error: expect.stringContaining("Mail not sent"),
+      error: "external_failed",
     });
-    expect(await rowOf(r.id)).toMatchObject({ status: "done" });
+    expect(await rowOf(r.id)).toMatchObject({
+      status: "done",
+      error: "external_failed",
+    });
     expect(await email()).toBe("new@example.test");
   });
 
@@ -465,6 +503,325 @@ describe("an agent or MCP client never decides", () => {
       expect(await email()).toBe("old@example.test");
     },
   );
+});
+
+describe("a lost update never misleads", () => {
+  const rejectIt = (id: string) => () =>
+    reject(db)("reject_proposal", { id }, web());
+  const editIt = (id: string, mail: string) => () =>
+    p.editProposal(web(), {
+      id,
+      revision: 1,
+      input: { id: CONTACT, email: mail },
+    });
+
+  it("an edit that lost to another edit gets the current revision, not a saved one", async () => {
+    const r = await open();
+    tap.after = editIt(r.id, "other@example.test");
+    const out = await editIt(r.id, "mine@example.test")();
+    expect(out).toMatchObject({ status: "changed", revision: 2 });
+    expect((out as { diff: Record<string, unknown> }).diff).toHaveProperty(
+      "email.after",
+      "other@example.test",
+    );
+    expect(await rowOf(r.id)).toMatchObject({
+      revision: 2,
+      editedInput: { id: CONTACT, email: "other@example.test" },
+    });
+  });
+
+  it("an edit that lost to a rejection is closed", async () => {
+    const r = await open();
+    tap.after = rejectIt(r.id);
+    expect(await editIt(r.id, "mine@example.test")()).toEqual({
+      status: "closed",
+      state: "rejected",
+    });
+  });
+
+  it("a run that failed on a row rejected meanwhile leaves the row as it is", async () => {
+    const r = await open();
+    control.fail = true;
+    tap.after = rejectIt(r.id);
+    expect(await p.runProposal(web(), { id: r.id, revision: 1 })).toEqual({
+      status: "closed",
+      state: "rejected",
+    });
+    expect(await rowOf(r.id)).toMatchObject({
+      status: "rejected",
+      error: null,
+    });
+  });
+
+  it("a run that failed on a row edited meanwhile gives the current revision and no error", async () => {
+    const r = await open();
+    control.fail = true;
+    tap.after = async () => {
+      control.fail = false;
+      await editIt(r.id, "other@example.test")();
+      control.fail = true;
+    };
+    expect(await p.runProposal(web(), { id: r.id, revision: 1 })).toMatchObject(
+      { status: "changed", revision: 2 },
+    );
+    expect(await rowOf(r.id)).toMatchObject({
+      status: "pending",
+      revision: 2,
+      error: null,
+    });
+  });
+
+  it("an approval that lost to another approval gets the stored answer, never an error", async () => {
+    const r = await open();
+    tap.after = () => p.runProposal(web(), { id: r.id, revision: 1 });
+    const out = await p.runProposal(web(), { id: r.id, revision: 1 });
+    expect(out.status).toBe("done");
+    expect(out).not.toHaveProperty("error");
+    expect(await email()).toBe("new@example.test");
+    expect(await rowOf(r.id)).toMatchObject({ status: "done", error: null });
+    expect((await db.select().from(auditEvents)).map((a) => a.outcome)).toEqual(
+      ["ok"],
+    );
+  });
+
+  it("an approval that lost to an edit does not run and asks again", async () => {
+    const r = await open();
+    tap.after = editIt(r.id, "other@example.test");
+    expect(await p.runProposal(web(), { id: r.id, revision: 1 })).toMatchObject(
+      { status: "changed", revision: 2 },
+    );
+    expect(await email()).toBe("old@example.test");
+  });
+});
+
+describe("a store error never leaves as database text", () => {
+  const DELETED_THREAD = "88888888-8888-4888-8888-888888888888";
+  const secret = "secret@example.test";
+
+  const noLeak = (out: unknown) => {
+    const seen = JSON.stringify([out, logged.calls]);
+    expect(seen).not.toContain("example.test");
+    expect(seen).not.toMatch(/insert into|update "|params/i);
+  };
+
+  it("a deleted thread: typed failure, no row, nothing of the input in the answer or the log", async () => {
+    const ctx = agent({ actor: { kind: "agent", threadId: DELETED_THREAD } });
+    const out = await p.propose(ctx, "update_contact", {
+      id: CONTACT,
+      email: secret,
+    });
+    expect(out).toMatchObject({
+      status: "failed",
+      error: { code: "internal" },
+    });
+    noLeak(out);
+    expect(logged.calls.length).toBeGreaterThan(0);
+    expect(await db.select().from(proposals)).toEqual([]);
+  });
+
+  it("a lone surrogate: invalid_input, no row", async () => {
+    const out = await p.propose(agent(), "update_contact", {
+      id: CONTACT,
+      notes: "a\ud800b",
+    });
+    expect(out).toMatchObject({
+      status: "failed",
+      error: { code: "invalid_input" },
+    });
+    expect(await db.select().from(proposals)).toEqual([]);
+  });
+
+  it.each([
+    ["run", (id: string) => p.runProposal(web(), { id, revision: 1 })],
+    [
+      "edit",
+      (id: string) =>
+        p.editProposal(web(), { id, revision: 1, input: { id: CONTACT } }),
+    ],
+  ])("an id that is no uuid: %s gives not_found", async (_n, call) => {
+    expect(await call("not-a-uuid")).toEqual({ status: "not_found" });
+  });
+
+  it("notes that grew before the approval: the new diff is too large, the row stays as it was", async () => {
+    const r = await open({ id: CONTACT, notes: "short" });
+    await db
+      .update(contacts)
+      .set({ notes: "x".repeat(40_000) })
+      .where(eq(contacts.id, CONTACT));
+    const out = await p.runProposal(web(), { id: r.id, revision: 1 });
+    expect(out).toMatchObject({
+      status: "failed",
+      error: { code: "invalid_input" },
+    });
+    expect(await rowOf(r.id)).toMatchObject({
+      status: "pending",
+      revision: 1,
+      diff: r.diff,
+    });
+    noLeak(out);
+  });
+
+  it("an edit that makes the proposal too large is refused and the row stays", async () => {
+    const r = await open({ id: CONTACT, notes: "short" });
+    const out = await p.editProposal(web(), {
+      id: r.id,
+      revision: 1,
+      input: { id: CONTACT, notes: "y".repeat(20_000) },
+    });
+    expect(out).toMatchObject({
+      status: "failed",
+      error: { code: "invalid_input" },
+    });
+    expect(await rowOf(r.id)).toMatchObject({ revision: 1, editedInput: null });
+  });
+});
+
+describe("the size is the table's own formula", () => {
+  const samples: [string, unknown][] = [
+    [
+      "a nested object with keys of different lengths",
+      { bb: 1, a: [1, 2, { z: "x", yy: null }], ccc: { d: true } },
+    ],
+    ["Greek text", { notes: "Καλημέρα κόσμε", e: "é" }],
+    ["escapes", { s: 'a"b\\c\n\t\u0001\u007f' }],
+    ["numbers", { n: [0, -1, 1.5, 100000, 12345678901234] }],
+    ["empty containers", { a: {}, b: [] }],
+  ];
+  it.each(samples)("%s: the same bytes as PostgreSQL", async (_n, v) => {
+    const diff = { f: { before: "a", after: v === null ? null : "b" } };
+    const res = await db.execute(sql`
+      select octet_length(${JSON.stringify(v)}::jsonb::text)
+        + octet_length(${JSON.stringify(diff)}::jsonb::text) as n`);
+    const row = (res as unknown as { rows: { n: number }[] }).rows[0];
+    expect(proposalBytes({ input: v, diff })).toBe(Number(row.n));
+  });
+});
+
+describe("an empty diff", () => {
+  it("an edit that changes nothing is refused and the row stays", async () => {
+    const r = await open();
+    await db
+      .update(contacts)
+      .set({ defaultCurrency: "EUR" })
+      .where(eq(contacts.id, CONTACT));
+    const out = await p.editProposal(web(), {
+      id: r.id,
+      revision: 1,
+      input: { id: CONTACT, email: "old@example.test" },
+    });
+    expect(out).toMatchObject({
+      status: "failed",
+      error: { code: "invalid_input" },
+    });
+    expect(await rowOf(r.id)).toMatchObject({ revision: 1, editedInput: null });
+  });
+});
+
+describe("every decision checks the state it needs", () => {
+  const expire = (id: string) => () =>
+    db
+      .update(proposals)
+      .set({ expiresAt: new Date(Date.now() - 1000) })
+      .where(eq(proposals.id, id));
+
+  it("an expired proposal cannot be rejected and stays as it was", async () => {
+    const r = await open();
+    await expire(r.id)();
+    expect(
+      await reject(db)("reject_proposal", { id: r.id }, web()),
+    ).toMatchObject({ ok: false, error: { code: "conflict" } });
+    expect(await rowOf(r.id)).toMatchObject({ status: "pending", note: null });
+  });
+
+  it("an edit that lost to the expiry is closed as expired", async () => {
+    const r = await open();
+    tap.after = expire(r.id);
+    expect(
+      await p.editProposal(web(), {
+        id: r.id,
+        revision: 1,
+        input: { id: CONTACT, email: "e@example.test" },
+      }),
+    ).toEqual({ status: "closed", state: "expired" });
+    expect(await rowOf(r.id)).toMatchObject({ revision: 1, editedInput: null });
+  });
+
+  it.each(["done", "rejected"])(
+    "a new message does not withdraw a proposal that is %s",
+    async (state) => {
+      const r = await open();
+      if (state === "done")
+        await p.runProposal(web(), { id: r.id, revision: 1 });
+      else await reject(db)("reject_proposal", { id: r.id }, web());
+      expect(await withdrawOpen(agent(), THREAD)).toBe(0);
+      expect((await rowOf(r.id)).status).toBe(state);
+    },
+  );
+
+  it("an edit by a role that may no longer see the write is refused", async () => {
+    const own = { ...updateContact, permission: "self.manage" } as Capability;
+    const q = createProposals(registryOf(own));
+    const r = await q.propose(agent(), "update_contact", {
+      id: CONTACT,
+      email: "a@example.test",
+    });
+    if (r.status !== "pending") throw new Error("not pending");
+    const acc = web();
+    acc.principal = { ...acc.principal, role: "accountant" };
+    expect(
+      await q.editProposal(acc, {
+        id: r.id,
+        revision: 1,
+        input: { id: CONTACT, email: "e@example.test" },
+      }),
+    ).toMatchObject({ status: "failed", error: { code: "forbidden" } });
+    expect(await rowOf(r.id)).toMatchObject({ revision: 1, editedInput: null });
+  });
+
+  it("an edit may not point at another record, also one that exists", async () => {
+    const other = "99999999-9999-4999-8999-999999999990";
+    await db
+      .insert(contacts)
+      .values({ id: other, orgId: ORG, displayName: "Other Ltd" });
+    const r = await open();
+    const out = await p.editProposal(web(), {
+      id: r.id,
+      revision: 1,
+      input: { id: other, email: "e@example.test" },
+    });
+    expect(out).toMatchObject({
+      status: "failed",
+      error: { code: "invalid_input" },
+    });
+    expect(await rowOf(r.id)).toMatchObject({ revision: 1, editedInput: null });
+  });
+});
+
+describe("a web call with an agent actor never decides", () => {
+  it.each([
+    ["an agent", { kind: "agent", threadId: THREAD }],
+    ["an MCP client", { kind: "mcp_client", clientId: "client-1" }],
+    ["the system", { kind: "system", job: "test" }],
+  ] as const)("%s as the actor cannot approve or edit", async (_n, actor) => {
+    const r = await open();
+    const ctx = { ...web(), actor } as ReturnType<typeof web>;
+    const run = await p.runProposal(ctx, { id: r.id, revision: 1 });
+    expect(run).toMatchObject({
+      status: "failed",
+      error: { code: "forbidden" },
+    });
+    const edit = await p.editProposal(ctx, {
+      id: r.id,
+      revision: 1,
+      input: { id: CONTACT, email: "x@example.test" },
+    });
+    expect(edit).toMatchObject({
+      status: "failed",
+      error: { code: "forbidden" },
+    });
+    expect(await email()).toBe("old@example.test");
+    expect(await rowOf(r.id)).toMatchObject({ status: "pending", revision: 1 });
+  });
 });
 
 describe("another user or organisation", () => {

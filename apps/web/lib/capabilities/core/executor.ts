@@ -47,6 +47,8 @@ export type ExecuteOptions = {
   dryRun?: boolean;
   /** Gets the diff of the run; `changed` when an approved run found another one. */
   onDiff?: (diff: Diff, changed: boolean) => void;
+  /** Called once when this call's own transaction committed, before its hooks run. */
+  onCommit?: () => void;
 };
 
 async function runQuery(
@@ -340,6 +342,14 @@ function emitDiff(
   if (pending.diff) opts?.onDiff?.(pending.diff, changed);
 }
 
+/** Tells the caller that this call's own transaction committed. */
+function announceCommit(
+  opts: ExecuteOptions | undefined,
+  result: CapabilityResult<unknown>,
+) {
+  if (result.ok) opts?.onCommit?.();
+}
+
 /** The first checks of a call: its actor fits the channel, the surface offers it. */
 function entryRule(
   def: Capability,
@@ -418,6 +428,7 @@ export function createExecutor(registry: Registry) {
     }
     emitDiff(opts, pending, false);
     if (pending.replayed) return result;
+    announceCommit(opts, result);
     const after = await afterRun(registry, def, ctx, result, pending);
     seen.output = pending.committed?.output;
     return after;

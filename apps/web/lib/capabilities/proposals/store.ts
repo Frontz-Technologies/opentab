@@ -7,10 +7,75 @@ import type { Diff } from "../core/diff";
 /** Input plus diff may not pass this: a cut card would hide a change. */
 export const MAX_PROPOSAL_BYTES = 32 * 1024;
 
+const byteLength = (s: string) => Buffer.byteLength(s);
+
+/** jsonb orders keys by length, then bytes, and prints `": "` and `", "`. */
+const byKey = (a: string, b: string) =>
+  byteLength(a) - byteLength(b) ||
+  Buffer.compare(Buffer.from(a), Buffer.from(b));
+
+/** The text PostgreSQL prints for a jsonb value; undefined when jsonb cannot hold it. */
+function jsonbText(v: unknown): string | undefined {
+  if (v === null) return "null";
+  if (typeof v === "boolean") return String(v);
+  if (typeof v === "number") return Number.isFinite(v) ? String(v) : undefined;
+  if (typeof v === "string") {
+    return v.isWellFormed() && !v.includes("\u0000")
+      ? JSON.stringify(v)
+      : undefined;
+  }
+  if (Array.isArray(v)) {
+    const parts = v.map((x) => jsonbText(x === undefined ? null : x));
+    return parts.includes(undefined) ? undefined : `[${parts.join(", ")}]`;
+  }
+  if (typeof v !== "object") return undefined;
+  const parts: string[] = [];
+  const entries = Object.entries(v).filter(([, x]) => x !== undefined);
+  for (const [key, x] of entries.sort(([a], [b]) => byKey(a, b))) {
+    const k = jsonbText(key);
+    const t = jsonbText(x);
+    if (k === undefined || t === undefined) return undefined;
+    parts.push(`${k}: ${t}`);
+  }
+  return `{${parts.join(", ")}}`;
+}
+
+/**
+ * The table's size check (`proposal_size_check`) for these values: the larger
+ * of input and edited input, plus the diff, as jsonb text. Undefined when
+ * jsonb cannot store a value (a lone surrogate, a NUL character).
+ */
+export function proposalBytes(v: {
+  input: unknown;
+  editedInput?: unknown;
+  diff: unknown;
+}): number | undefined {
+  const input = jsonbText(v.input);
+  const edited = v.editedInput == null ? "" : jsonbText(v.editedInput);
+  const diff = jsonbText(v.diff);
+  if (input === undefined || edited === undefined || diff === undefined) {
+    return undefined;
+  }
+  return Math.max(byteLength(input), byteLength(edited)) + byteLength(diff);
+}
+
 export type ProposalStatus =
   "pending" | "done" | "rejected" | "withdrawn" | "expired";
 
 export type ProposalRow = typeof proposals.$inferSelect & { expired: boolean };
+
+/** No fact has this name: a stored diff with it only says "too large to show". */
+export const TOO_LARGE_KEY = "$tooLarge";
+
+/** What an MCP proposal stores when its real diff does not fit the table. */
+export const tooLargeDiff = (): Diff => ({
+  [TOO_LARGE_KEY]: { before: null, after: true },
+});
+
+export const isTooLarge = (diff: unknown): boolean =>
+  typeof diff === "object" &&
+  diff !== null &&
+  Object.hasOwn(diff, TOO_LARGE_KEY);
 
 export type ProposalView = {
   id: string;
@@ -18,6 +83,8 @@ export type ProposalView = {
   status: ProposalStatus;
   revision: number;
   diff: Diff;
+  /** The change is too large to show, so it cannot be approved. */
+  tooLarge: boolean;
   input: unknown;
   /** Fields the user changed from what was proposed. */
   edited: string[];
@@ -104,17 +171,39 @@ export async function replaceContent(
   return done?.revision;
 }
 
-/** Keeps the card open with the reason a run failed. */
+/**
+ * Keeps the card open with the code of a failed run. Only the pending row of
+ * the revision that ran: a row decided or edited meanwhile stays as it is.
+ */
 export async function markError(
   db: Db,
   ctx: ExecutionContext,
-  id: string,
-  message: string,
+  row: { id: string; revision: number },
+  code: string,
 ) {
   await db
     .update(proposals)
-    .set({ error: message.slice(0, 500) })
-    .where(mine(ctx, id));
+    .set({ error: code })
+    .where(
+      and(
+        mine(ctx, row.id),
+        eq(proposals.revision, row.revision),
+        eq(proposals.status, "pending"),
+      ),
+    );
+}
+
+/** A follow-up step failed after this run's own commit: the row is done and says so. */
+export async function markDoneError(
+  db: Db,
+  ctx: ExecutionContext,
+  id: string,
+  code: string,
+) {
+  await db
+    .update(proposals)
+    .set({ error: code })
+    .where(and(mine(ctx, id), eq(proposals.status, "done")));
 }
 
 /** A new user message in a thread withdraws what is still open there. */
@@ -181,6 +270,7 @@ export function viewOf(row: ProposalRow): ProposalView {
         : (row.status as ProposalStatus),
     revision: row.revision,
     diff: row.diff as Diff,
+    tooLarge: isTooLarge(row.diff),
     input: row.editedInput ?? row.input,
     edited: row.editedInput ? keysChanged(row.input, row.editedInput) : [],
     note: row.note,

@@ -59,6 +59,8 @@ describe("registry contract", () => {
   });
 
   it("the list of writes without facts only shrinks", () => {
+    // Pinned: add `facts` to a write and lower this number, never raise it.
+    expect(FACTS_LATER.length).toBeLessThanOrEqual(8);
     for (const name of FACTS_LATER) {
       expect(registry.get(name)?.facts, name).toBeUndefined();
     }
