@@ -43,7 +43,7 @@ import { ReceiptNoticeBox } from "@/components/expenses/receipt-notice";
 import { buildAutofilledLineItems } from "@/lib/expenses/autofill-line-items";
 import type { ExpenseSeed } from "@/lib/expenses/seed-from-source";
 import { GROUP_TYPE_MARKER } from "@/lib/expenses/group-type";
-import { lineFieldErrors } from "@/lib/entities/document-line";
+import { lineFormErrors } from "@/lib/entities/document-amounts";
 import {
   acceptExtractionPreview,
   discardPreview,
@@ -297,6 +297,7 @@ export function ExpenseForm({
   } | null>(null);
   // Wrong lines are named, and focused, once the user has tried to save.
   const [attempts, setAttempts] = useState(0);
+  const lineErrors = lineFormErrors({ items, usesInclusiveTax });
   const root = useRef<HTMLDivElement>(null);
   useFocusFirstInvalid(root, attempts);
   const [isUploading, setIsUploading] = useState(false);
@@ -925,7 +926,7 @@ export function ExpenseForm({
       return;
     }
     setAttempts((n) => n + 1);
-    if (!expenseDate || lineFieldErrors(items)) {
+    if (!expenseDate || lineErrors) {
       setError(tLine("fixHighlighted"));
       return;
     }
@@ -1510,7 +1511,7 @@ export function ExpenseForm({
           previewIds={previewLineItems}
           onItemEdit={handleExitItemPreview}
           showDescription={false}
-          fieldErrors={attempts ? lineFieldErrors(items) : undefined}
+          lineErrors={attempts ? lineErrors : null}
           emptyRateHint={{
             message: (id) =>
               receiptPrinted?.unratedIds.has(id)
