@@ -62,32 +62,10 @@ export const extras = z.object({
   ),
 });
 
-/** Every lookup names the organisation, so each one is read by its (org, id) key. */
-export async function extrasOf(
-  db: Db,
-  orgId: string,
-  doc: { id: string; categoryId: string | null },
-): Promise<z.input<typeof extras> & { credited: string }> {
-  const id = doc.id;
-  const [lineN] = await db
-    .select({ n: count() })
-    .from(documentLines)
-    .where(
-      and(eq(documentLines.orgId, orgId), eq(documentLines.documentId, id)),
-    );
-  const [category] = doc.categoryId
-    ? await db
-        .select({ name: expenseCategories.name })
-        .from(expenseCategories)
-        .where(
-          and(
-            eq(expenseCategories.orgId, orgId),
-            eq(expenseCategories.id, doc.categoryId),
-          ),
-        )
-    : [];
+/** Tax base and amount per type, category and rate, summed over the lines. */
+async function taxBreakdownOf(db: Db, orgId: string, id: string) {
   const t = documentLineTaxes;
-  const taxBreakdown = await db
+  return await db
     .select({
       taxType: t.taxType,
       categoryCode: t.categoryCode,
@@ -99,6 +77,10 @@ export async function extrasOf(
     .where(and(eq(t.orgId, orgId), eq(t.documentId, id)))
     .groupBy(t.taxType, t.categoryCode, t.rate)
     .orderBy(asc(t.taxType), asc(t.categoryCode), asc(t.rate));
+}
+
+/** The documents this one links to or is linked from, with the other side's kind and number. */
+async function linksOf(db: Db, orgId: string, id: string) {
   const other = (side: "from" | "to") =>
     side === "from" ? documentLinks.toDocumentId : documentLinks.fromDocumentId;
   const links = [];
@@ -132,7 +114,12 @@ export async function extrasOf(
       );
     links.push(...rows.map((r) => ({ ...r, direction: side })));
   }
-  const paid = await db
+  return links;
+}
+
+/** The payments allocated to the document. */
+async function paymentsOf(db: Db, orgId: string, id: string) {
+  const rows = await db
     .select({
       paymentId: payments.id,
       paidOn: payments.paidOn,
@@ -157,7 +144,15 @@ export async function extrasOf(
       ),
     )
     .orderBy(asc(payments.paidOn), asc(payments.id));
-  const attached = await db
+  return rows.map((p) => ({
+    ...p,
+    voidedAt: p.voidedAt?.toISOString() ?? null,
+  }));
+}
+
+/** The files attached to the document; the name is untrusted text. */
+async function filesOf(db: Db, orgId: string, id: string) {
+  const rows = await db
     .select({
       fileId: files.id,
       name: files.originalName,
@@ -180,21 +175,45 @@ export async function extrasOf(
       ),
     )
     .orderBy(asc(documentAttachments.createdAt), asc(files.id));
+  return rows.map((f) => ({
+    ...f,
+    name: sanitizeUntrusted(f.name, 255),
+  }));
+}
+
+/** Every lookup names the organisation, so each one is read by its (org, id) key. */
+export async function extrasOf(
+  db: Db,
+  orgId: string,
+  doc: { id: string; categoryId: string | null },
+): Promise<z.input<typeof extras> & { credited: string }> {
+  const id = doc.id;
+  const [lineN] = await db
+    .select({ n: count() })
+    .from(documentLines)
+    .where(
+      and(eq(documentLines.orgId, orgId), eq(documentLines.documentId, id)),
+    );
+  const [category] = doc.categoryId
+    ? await db
+        .select({ name: expenseCategories.name })
+        .from(expenseCategories)
+        .where(
+          and(
+            eq(expenseCategories.orgId, orgId),
+            eq(expenseCategories.id, doc.categoryId),
+          ),
+        )
+    : [];
   return {
     categoryName: category
       ? sanitizeUntrusted(category.name, 255) || null
       : null,
     lineCount: lineN.n,
-    taxBreakdown,
-    links,
-    payments: paid.map((p) => ({
-      ...p,
-      voidedAt: p.voidedAt?.toISOString() ?? null,
-    })),
-    files: attached.map((f) => ({
-      ...f,
-      name: sanitizeUntrusted(f.name, 255),
-    })),
+    taxBreakdown: await taxBreakdownOf(db, orgId, id),
+    links: await linksOf(db, orgId, id),
+    payments: await paymentsOf(db, orgId, id),
+    files: await filesOf(db, orgId, id),
     credited: await creditedAmount(db, orgId, id),
   };
 }

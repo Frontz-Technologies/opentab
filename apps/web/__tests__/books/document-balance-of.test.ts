@@ -19,12 +19,7 @@ describe("balanceOf: kind and status are filtered first", () => {
       "0.00",
       null,
     ],
-    [
-      "credit note",
-      d("credit_note", "issued", "124.00", "0.00"),
-      "0.00",
-      null,
-    ],
+    ["credit note", d("credit_note", "issued", "124.00", "0.00"), "0.00", null],
     ["draft quote", d("quote", "draft", "124.00", "0.00"), "0.00", null],
     [
       "supplier credit",
