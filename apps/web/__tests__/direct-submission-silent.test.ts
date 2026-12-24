@@ -36,6 +36,8 @@ const { dbHolder, getSessionMock, transport } = vi.hoisted(() => {
     sent: [] as string[],
     /** When set, a send or cancel request is recorded and answered, not refused. */
     allow: false,
+    /** What a cancel request is answered with while `allow` is set; null: no answer. */
+    cancelReply: null as null | { status: number; body: string },
   };
   const noopLog = {
     info: () => {},
@@ -63,6 +65,12 @@ const { dbHolder, getSessionMock, transport } = vi.hoisted(() => {
               state.sent.push(url);
               if (!state.allow) {
                 throw new Error(`a request reached the tax system: ${url}`);
+              }
+              if (state.cancelReply && url.includes("CancelInvoice")) {
+                return {
+                  status: state.cancelReply.status,
+                  body: Buffer.from(state.cancelReply.body),
+                };
               }
             }
             // Reads fail as an unreachable host; a stand-in never answers.
@@ -253,6 +261,7 @@ beforeEach(async () => {
   getSessionMock.mockResolvedValue(session(orgId));
   transport.state.sent.length = 0;
   transport.state.allow = false;
+  transport.state.cancelReply = null;
 });
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -347,7 +356,9 @@ describe.each([
     );
     expect(await invoiceActions.cancelInvoice(inv.id)).toEqual({
       success: true,
-      staysAtMydata: true,
+      remoteCopies: [
+        { kind: "mydata", cancelled: false, reason: "switched_off" },
+      ],
     });
     const [after] = await db()
       .select()
@@ -380,6 +391,154 @@ describe.each([
     const { processMydataSync } =
       await import("@/lib/country/providers/gr/integrations/mydata/inbound/job");
     await processMydataSync({ orgId, trigger: "manual" }).catch(() => {});
+  });
+});
+
+describe("cancelling says what happened to the confirmed copy at the tax system", () => {
+  const CANCEL_OK = `<ResponseDoc><response><index>1</index>
+    <invoiceMark>400000000000009</invoiceMark>
+    <cancellationMark>400000000000010</cancellationMark>
+    <statusCode>Success</statusCode></response></ResponseDoc>`;
+
+  const confirmed = (id: string) =>
+    submissionRows().then((rows) => rows.find((r) => r.invoiceId === id));
+
+  beforeEach(() => {
+    vi.stubEnv("EINVOICING_DIRECT_SUBMISSION", "on");
+    transport.state.allow = true;
+  });
+
+  it("switch on, credentials removed: not cancelled there, nothing sent", async () => {
+    const inv = await seedInvoice(
+      INVOICE_STATUS.SENT,
+      STATUS.CONFIRMED,
+      "400003",
+    );
+    await db()
+      .delete(countryIntegrationCredentials)
+      .where(eq(countryIntegrationCredentials.orgId, orgId));
+    expect(await invoiceActions.cancelInvoice(inv.id)).toEqual({
+      success: true,
+      remoteCopies: [
+        { kind: "mydata", cancelled: false, reason: "no_credentials" },
+      ],
+    });
+    expect(transport.state.sent).toEqual([]);
+    expect((await confirmed(inv.id))?.status).toBe(STATUS.CONFIRMED);
+  });
+
+  it("switch on, credentials switched off: not cancelled there", async () => {
+    const inv = await seedInvoice(
+      INVOICE_STATUS.SENT,
+      STATUS.CONFIRMED,
+      "400004",
+    );
+    await db()
+      .update(countryIntegrationCredentials)
+      .set({ isActive: false })
+      .where(eq(countryIntegrationCredentials.orgId, orgId));
+    expect(await invoiceActions.cancelInvoice(inv.id)).toMatchObject({
+      remoteCopies: [{ cancelled: false, reason: "no_credentials" }],
+    });
+  });
+
+  it("switch on, the tax system cancels it: cancelled there", async () => {
+    transport.state.cancelReply = { status: 200, body: CANCEL_OK };
+    const inv = await seedInvoice(
+      INVOICE_STATUS.SENT,
+      STATUS.CONFIRMED,
+      "400005",
+    );
+    expect(await invoiceActions.cancelInvoice(inv.id)).toEqual({
+      success: true,
+      remoteCopies: [{ kind: "mydata", cancelled: true }],
+    });
+    expect((await confirmed(inv.id))?.status).toBe(STATUS.CANCELLED);
+  });
+
+  it.each([
+    ["an error answer", { status: 500, body: "boom" }],
+    ["no answer at all", null],
+  ])(
+    "switch on, the tax system gives %s: not cancelled there",
+    async (_n, reply) => {
+      transport.state.cancelReply = reply;
+      const inv = await seedInvoice(
+        INVOICE_STATUS.SENT,
+        STATUS.CONFIRMED,
+        "400006",
+      );
+      expect(await invoiceActions.cancelInvoice(inv.id)).toEqual({
+        success: true,
+        remoteCopies: [{ kind: "mydata", cancelled: false, reason: "failed" }],
+      });
+      expect((await confirmed(inv.id))?.status).toBe(STATUS.CONFIRMED);
+    },
+  );
+
+  it("an invoice the tax system never confirmed has no remote copy to report", async () => {
+    const inv = await seedInvoice(INVOICE_STATUS.SENT, STATUS.FAILED);
+    expect(await invoiceActions.cancelInvoice(inv.id)).toEqual({
+      success: true,
+    });
+    expect(transport.state.sent).toEqual([]);
+  });
+
+  it("a copy of another invoice is not reported", async () => {
+    await seedInvoice(INVOICE_STATUS.SENT, STATUS.CONFIRMED, "400007");
+    const other = await seedInvoice(INVOICE_STATUS.SENT);
+    expect(await invoiceActions.cancelInvoice(other.id)).toEqual({
+      success: true,
+    });
+  });
+
+  it("the manual cancel at the tax system fails when credentials are gone", async () => {
+    const inv = await seedInvoice(
+      INVOICE_STATUS.SENT,
+      STATUS.CONFIRMED,
+      "400008",
+    );
+    await db()
+      .delete(countryIntegrationCredentials)
+      .where(eq(countryIntegrationCredentials.orgId, orgId));
+    expect(
+      await integrationActions.cancelIntegrationSubmission(inv.id),
+    ).toMatchObject({ success: false, errorCode: "NO_CREDENTIALS" });
+    expect((await confirmed(inv.id))?.status).toBe(STATUS.CONFIRMED);
+  });
+
+  it.each([
+    ["switch on", "on"],
+    ["switch off", "off"],
+  ])(
+    "a credit note with a confirmed copy says it stays valid there (%s)",
+    async (_n, value) => {
+      vi.stubEnv("EINVOICING_DIRECT_SUBMISSION", value);
+      const cn = await seedCreditNote(CREDIT_NOTE_STATUS.SENT);
+      await db().insert(countryIntegrationSubmissions).values({
+        orgId,
+        countryCode: "GR",
+        kind: "mydata",
+        creditNoteId: cn.id,
+        status: STATUS.CONFIRMED,
+        externalId: "400100",
+        attemptCount: 1,
+      });
+      expect(await creditNoteActions.cancelCreditNote(cn.id)).toEqual({
+        success: true,
+        remoteCopies: [
+          { kind: "mydata", cancelled: false, reason: "credit_note" },
+        ],
+      });
+      expect(transport.state.sent).toEqual([]);
+    },
+  );
+
+  it("a credit note without a confirmed copy has nothing to report", async () => {
+    const cn = await seedCreditNote(CREDIT_NOTE_STATUS.SENT);
+    expect(await creditNoteActions.cancelCreditNote(cn.id)).toEqual({
+      success: true,
+    });
   });
 });
 

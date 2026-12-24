@@ -38,6 +38,10 @@ import {
 } from "@/lib/currency";
 import { recordActivity } from "@/lib/activities/record";
 import { submitCreditNoteThroughPlugins } from "@/lib/country/submit-credit-note";
+import {
+  confirmedKinds,
+  creditNoteRemoteCopies,
+} from "@/lib/country/remote-copy";
 import { createLogger } from "@/lib/logging";
 import {
   assertContactInOrg,
@@ -525,7 +529,12 @@ export async function cancelCreditNote(id: string) {
 
   revalidatePath("/credit-notes");
   revalidatePath(`/credit-notes/${id}`);
-  return { success: true };
+  const remoteCopies = creditNoteRemoteCopies(
+    await confirmedKinds(db, orgId, { creditNoteId: id }),
+  );
+  return remoteCopies.length > 0
+    ? { success: true, remoteCopies }
+    : { success: true };
 }
 
 export async function deleteCreditNote(id: string) {

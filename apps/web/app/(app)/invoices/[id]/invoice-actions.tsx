@@ -22,9 +22,12 @@ import {
   COUNTRY_INTEGRATION_SUBMISSION_STATUS,
 } from "@opentab/db/schema";
 import { Button } from "@/components/ui/button";
+import type { RemoteCopy } from "@/lib/country/remote-copy";
 import {
+  CANCEL_UNSUPPORTED_CODE,
   DIRECT_SUBMISSION_DISABLED_CODE,
   EXTERNAL_INVOICE_CODE,
+  NO_CREDENTIALS_CODE,
   SEND_ALREADY_CONFIRMED_CODE,
   SEND_CHECK_FAILED_CODE,
   SEND_IN_PROGRESS_CODE,
@@ -89,7 +92,7 @@ function IssueCreditNoteButton({
 type ActionResult = {
   success: boolean;
   error?: string;
-  staysAtMydata?: boolean;
+  remoteCopies?: RemoteCopy[];
 };
 
 // Cancelling a confirmed invoice goes to the tax authority only when sending is
@@ -97,8 +100,8 @@ type ActionResult = {
 type Translate = ReturnType<typeof useTranslations>;
 
 function reportResult(result: ActionResult, t: Translate, tCommon: Translate) {
-  if (result.success && result.staysAtMydata) {
-    toast.warning(t("cancelStaysAtMydata"));
+  for (const copy of result.success ? (result.remoteCopies ?? []) : []) {
+    if (!copy.cancelled) toast.warning(t(`cancelRemote.${copy.reason}`));
   }
   if (isForbidden(result)) toast.error(tCommon("noPermission"));
   else if (!result.success && result.error === EXTERNAL_INVOICE_CODE) {
@@ -311,6 +314,10 @@ export function InvoiceActions({
                 toast.error(tCommon("noPermission"));
               } else if (result.errorCode === DIRECT_SUBMISSION_DISABLED_CODE) {
                 toast.error(t("directSubmissionOff"));
+              } else if (result.errorCode === NO_CREDENTIALS_CODE) {
+                toast.error(t("mydataCancelNoCredentials"));
+              } else if (result.errorCode === CANCEL_UNSUPPORTED_CODE) {
+                toast.error(t("mydataCancelNoCancel"));
               } else if (result.error) {
                 toast.error(storedErrorText(result.error, t));
               }

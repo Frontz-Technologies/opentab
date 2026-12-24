@@ -1053,7 +1053,14 @@
     "cancelConfirm": "Are you sure you want to cancel this invoice?",
     "cancelConfirmStaysAtMydata": "Cancel this invoice here? It stays valid at myDATA, where it was already confirmed. Cancel it there too.",
     "cancelConfirmTax": "Are you sure you want to cancel this invoice? The cancellation will also be sent to the tax authority (myDATA).",
-    "cancelStaysAtMydata": "Invoice cancelled here. It stays valid at myDATA and must be cancelled there.",
+    "cancelRemote": {
+      "switched_off": "Invoice cancelled here. Sending to the tax authority is switched off, so it stays valid at myDATA and must be cancelled there.",
+      "no_credentials": "Invoice cancelled here. The myDATA credentials are missing or switched off, so it stays valid at myDATA and must be cancelled there.",
+      "no_cancel": "Invoice cancelled here. This connection cannot cancel at the tax authority, so it stays valid at myDATA and must be cancelled there.",
+      "failed": "Invoice cancelled here. The tax authority did not accept the cancellation, so it stays valid at myDATA and must be cancelled there."
+    },
+    "mydataCancelNoCredentials": "The myDATA credentials are missing or switched off. Nothing was cancelled at myDATA.",
+    "mydataCancelNoCancel": "This connection cannot cancel at the tax authority. Nothing was cancelled at myDATA.",
     "saved": "Invoice saved successfully",
     "sent": "Invoice sent",
     "markedPaid": "Invoice marked as paid",
@@ -1176,6 +1183,9 @@
     "sendConfirmTax": "Mark this credit note as sent? It will also be sent to the tax authority (myDATA).",
     "cancelConfirm": "Cancel this credit note?",
     "cancelConfirmStaysAtMydata": "Cancel this credit note here? It stays valid at myDATA, where it was already confirmed. Cancel it there too.",
+    "cancelRemote": {
+      "credit_note": "Credit note cancelled here. OpenTab does not cancel credit notes at the tax authority, so it stays valid at myDATA and must be cancelled there."
+    },
     "mydataReported": "Reported to myDATA, MARK:",
     "deleteConfirm": "Delete this draft credit note?",
     "downloadPdf": "Download PDF",

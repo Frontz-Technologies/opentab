@@ -17,10 +17,7 @@ import {
   cancelInvoiceOnPlugins,
 } from "@/lib/country/submit-invoice";
 import { DIRECT_SUBMISSION_DISABLED_CODE } from "@/lib/config";
-import {
-  countryIntegrationSubmissions,
-  COUNTRY_INTEGRATION_SUBMISSION_STATUS,
-} from "@opentab/db/schema";
+import { confirmedKinds, remoteCopiesOf } from "@/lib/country/remote-copy";
 import { eq, and } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
@@ -557,33 +554,15 @@ export async function cancelInvoice(id: string) {
     })
     .where(and(eq(invoices.id, id), eq(invoices.orgId, orgId)));
 
+  // Read first: a cancel that works turns the confirmed copy into a cancelled one.
+  const confirmed = await confirmedKinds(db, orgId, { invoiceId: id });
   const cancellations = await cancelInvoiceOnPlugins(id, {
     id: session.org.id,
     taxId: session.org.taxId,
     countryCode: session.org.countryCode,
   });
-  let staysAtMydata = false;
   for (const r of cancellations) {
-    if (r.errorCode === DIRECT_SUBMISSION_DISABLED_CODE) {
-      // Sending is off: a copy the tax system confirmed stays valid there.
-      const [confirmed] = await db
-        .select({ id: countryIntegrationSubmissions.id })
-        .from(countryIntegrationSubmissions)
-        .where(
-          and(
-            eq(countryIntegrationSubmissions.orgId, orgId),
-            eq(countryIntegrationSubmissions.invoiceId, id),
-            eq(
-              countryIntegrationSubmissions.status,
-              COUNTRY_INTEGRATION_SUBMISSION_STATUS.CONFIRMED,
-            ),
-          ),
-        )
-        .limit(1);
-      staysAtMydata = confirmed !== undefined;
-      continue;
-    }
-    if (!r.ok) {
+    if (!r.ok && r.errorCode !== DIRECT_SUBMISSION_DISABLED_CODE) {
       log.error("integration cancellation failed", {
         orgId,
         invoiceId: id,
@@ -592,6 +571,7 @@ export async function cancelInvoice(id: string) {
       });
     }
   }
+  const remoteCopies = remoteCopiesOf(confirmed, cancellations);
 
   log.info("invoice cancelled", { orgId, invoiceId: id });
 
@@ -606,7 +586,9 @@ export async function cancelInvoice(id: string) {
 
   revalidatePath("/invoices");
   revalidatePath(`/invoices/${id}`);
-  return staysAtMydata ? { success: true, staysAtMydata } : { success: true };
+  return remoteCopies.length > 0
+    ? { success: true, remoteCopies }
+    : { success: true };
 }
 
 export async function deleteInvoice(id: string) {

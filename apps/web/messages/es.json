@@ -1053,7 +1053,14 @@
     "cancelConfirm": "¿Está seguro de que desea cancelar esta factura?",
     "cancelConfirmStaysAtMydata": "¿Cancelar esta factura aquí? Sigue siendo válida en myDATA, donde ya se confirmó. Cancélela también allí.",
     "cancelConfirmTax": "¿Está seguro de que desea cancelar esta factura? La cancelación también se enviará a la autoridad fiscal (myDATA).",
-    "cancelStaysAtMydata": "Factura cancelada aquí. Sigue siendo válida en myDATA y debe cancelarse allí.",
+    "cancelRemote": {
+      "switched_off": "Factura cancelada aquí. El envío a la autoridad tributaria está desactivado, así que sigue siendo válida en myDATA y debe cancelarse allí.",
+      "no_credentials": "Factura cancelada aquí. Faltan las credenciales de myDATA o están desactivadas, así que sigue siendo válida en myDATA y debe cancelarse allí.",
+      "no_cancel": "Factura cancelada aquí. Esta conexión no puede cancelar en la autoridad tributaria, así que sigue siendo válida en myDATA y debe cancelarse allí.",
+      "failed": "Factura cancelada aquí. La autoridad tributaria no aceptó la cancelación, así que sigue siendo válida en myDATA y debe cancelarse allí."
+    },
+    "mydataCancelNoCredentials": "Faltan las credenciales de myDATA o están desactivadas. No se canceló nada en myDATA.",
+    "mydataCancelNoCancel": "Esta conexión no puede cancelar en la autoridad tributaria. No se canceló nada en myDATA.",
     "saved": "Factura guardada exitosamente",
     "sent": "Factura enviada",
     "markedPaid": "Factura marcada como pagada",
@@ -1176,6 +1183,9 @@
     "sendConfirmTax": "¿Marcar esta nota de crédito como enviada? También se enviará a la autoridad fiscal (myDATA).",
     "cancelConfirm": "¿Cancelar esta nota de crédito?",
     "cancelConfirmStaysAtMydata": "¿Cancelar esta nota de crédito aquí? Sigue siendo válida en myDATA, donde ya se confirmó. Cancélela también allí.",
+    "cancelRemote": {
+      "credit_note": "Nota de crédito cancelada aquí. OpenTab no cancela notas de crédito en la autoridad tributaria, así que sigue siendo válida en myDATA y debe cancelarse allí."
+    },
     "mydataReported": "Declarado a myDATA, MARK:",
     "deleteConfirm": "¿Eliminar este borrador de nota de crédito?",
     "downloadPdf": "Descargar PDF",

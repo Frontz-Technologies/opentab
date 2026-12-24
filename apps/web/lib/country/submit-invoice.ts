@@ -11,7 +11,10 @@ import { and, asc, desc, eq } from "drizzle-orm";
 import { getCountryProvider } from "@/lib/country";
 import {
   isDirectSubmissionEnabled,
+  CANCEL_FAILED_CODE,
+  CANCEL_UNSUPPORTED_CODE,
   DIRECT_SUBMISSION_DISABLED_CODE,
+  NO_CREDENTIALS_CODE,
 } from "@/lib/config";
 import type {
   Integration,
@@ -446,8 +449,6 @@ export async function cancelInvoiceOnPlugins(
   const results: SubmitInvoiceResult[] = [];
 
   for (const integration of provider.integrations) {
-    if (!integration.cancel) continue;
-
     const [latest] = await db
       .select()
       .from(countryIntegrationSubmissions)
@@ -468,12 +469,32 @@ export async function cancelInvoiceOnPlugins(
 
     if (!latest?.externalId) continue;
 
+    if (!integration.cancel) {
+      results.push({
+        kind: integration.kind,
+        ok: false,
+        submissionId: latest.id,
+        errorCode: CANCEL_UNSUPPORTED_CODE,
+        error: "The integration cannot cancel",
+      });
+      continue;
+    }
+
     const cred = await loadCredentials(
       orgCtx.id,
       provider.code,
       integration.kind,
     );
-    if (!cred) continue;
+    if (!cred) {
+      results.push({
+        kind: integration.kind,
+        ok: false,
+        submissionId: latest.id,
+        errorCode: NO_CREDENTIALS_CODE,
+        error: "No active credentials",
+      });
+      continue;
+    }
 
     const ctx = {
       invoiceId,
@@ -500,6 +521,7 @@ export async function cancelInvoiceOnPlugins(
         ok: false,
         submissionId: latest.id,
         error: errorMessage,
+        errorCode: CANCEL_FAILED_CODE,
       });
       continue;
     }
@@ -527,6 +549,7 @@ export async function cancelInvoiceOnPlugins(
       ok: result.ok,
       submissionId: latest.id,
       error: result.errorMessage,
+      errorCode: result.ok ? undefined : CANCEL_FAILED_CODE,
     });
   }
 
