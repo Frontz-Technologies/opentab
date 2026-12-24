@@ -95,10 +95,7 @@ export async function createTestDbAt(lastTag: string): Promise<{
   const db = drizzle(pglite, { schema });
   try {
     await migrate(db, { migrationsFolder: partial });
-    // A table a later migration adds has no rights to give yet; `upgrade` gives all.
-    await grantAccess(db).catch((e: unknown) => {
-      if (!String(e).includes("the migrations did not run")) throw e;
-    });
+    // No rights yet: a table a later migration adds has none to give. `upgrade` gives all.
   } finally {
     rmSync(partial, { recursive: true, force: true });
   }
