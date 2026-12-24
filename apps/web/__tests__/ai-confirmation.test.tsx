@@ -17,7 +17,7 @@ vi.mock("@/app/(app)/contacts/actions", () => ({ getContactForCard: vi.fn() }));
 const expenseInput = {
   expenseDate: "2026-04-13",
   contactName: "Acme Co",
-  items: [{ name: "Office supplies" }],
+  items: [{ name: "Office supplies", quantity: 2, unitPrice: 10, taxRate: 24 }],
 };
 
 function renderCard(
@@ -43,7 +43,9 @@ describe("AiConfirmation", () => {
 
     expect(screen.getByText("Create draft expense")).toBeTruthy();
     expect(screen.getByText("Expense date: 2026-04-13")).toBeTruthy();
-    expect(screen.getByText("Line items: 1")).toBeTruthy();
+    expect(document.body.textContent).toContain(
+      "Office supplies: 2 × €10,00, VAT 24%",
+    );
     const line = screen.getByText(/^Supplier:/);
     expect(line.textContent).toBe(
       "Supplier: Acme Co (not linked to a contact)",
@@ -134,11 +136,7 @@ describe("AiConfirmation: the contact behind the card", () => {
     cleanup();
     invoice(stored({ city: null, taxIdEnd: null }));
     await screen.findByText("Stored Ltd");
-    expect(lines()).toEqual([
-      "Contact: Stored Ltd",
-      "Issue date: 2026-04-13",
-      "Line items: 0",
-    ]);
+    expect(lines()).toEqual(["Contact: Stored Ltd", "Issue date: 2026-04-13"]);
   });
 
   it("puts the name and the city in <bdi>", async () => {
@@ -289,6 +287,26 @@ describe("AiConfirmation: the contact behind the card", () => {
     });
     expect(await screen.findByText("Stored Supplier")).toBeTruthy();
     expect(screen.queryByText("Supplier: Acme Co")).toBeNull();
+  });
+
+  it("shows a tax number given without a contact, with or without a name", () => {
+    renderCard({
+      input: { ...expenseInput, contactVatNumber: "EL123456789" },
+    });
+    expect(document.body.textContent).toContain(
+      "Supplier tax number: EL123456789",
+    );
+    expect(document.body.textContent).toContain("Acme Co");
+    cleanup();
+    renderCard({
+      input: {
+        expenseDate: "2026-04-13",
+        contactVatNumber: "EL123456789",
+        items: [],
+      },
+    });
+    expect(document.body.textContent).toContain("EL123456789");
+    expect(document.body.textContent).not.toContain("No supplier linked");
   });
 
   it("does not ask for a supplier that is only a name", () => {
