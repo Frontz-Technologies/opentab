@@ -33,6 +33,7 @@ export const documentSeries = pgTable(
       .defaultNow(),
   },
   (t) => [
+    uniqueIndex("document_series_org_id_id_idx").on(t.orgId, t.id),
     uniqueIndex("document_series_org_kind_prefix_idx").on(
       t.orgId,
       t.kind,

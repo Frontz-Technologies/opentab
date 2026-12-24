@@ -154,21 +154,27 @@ CREATE TABLE "tax_rate" (
 	CONSTRAINT "tax_rate_rate_range" CHECK ("tax_rate"."rate" is null or "tax_rate"."rate" >= 0)
 );
 --> statement-breakpoint
+CREATE UNIQUE INDEX "document_line_org_id_id_idx" ON "document_line" USING btree ("org_id","id");--> statement-breakpoint
+CREATE UNIQUE INDEX "document_series_org_id_id_idx" ON "document_series" USING btree ("org_id","id");--> statement-breakpoint
+CREATE UNIQUE INDEX "document_org_id_id_idx" ON "document" USING btree ("org_id","id");--> statement-breakpoint
+CREATE UNIQUE INDEX "contact_org_id_id_idx" ON "contact" USING btree ("org_id","id");--> statement-breakpoint
+CREATE UNIQUE INDEX "expense_category_org_id_id_idx" ON "expense_category" USING btree ("org_id","id");--> statement-breakpoint
+CREATE UNIQUE INDEX "product_org_id_id_idx" ON "product" USING btree ("org_id","id");--> statement-breakpoint
 ALTER TABLE "document_line_tax" ADD CONSTRAINT "document_line_tax_org_id_organisation_id_fk" FOREIGN KEY ("org_id") REFERENCES "public"."organisation"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "document_line_tax" ADD CONSTRAINT "document_line_tax_document_id_document_id_fk" FOREIGN KEY ("document_id") REFERENCES "public"."document"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "document_line_tax" ADD CONSTRAINT "document_line_tax_line_id_document_line_id_fk" FOREIGN KEY ("line_id") REFERENCES "public"."document_line"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "document_line_tax" ADD CONSTRAINT "document_line_tax_tax_rate_id_tax_rate_id_fk" FOREIGN KEY ("tax_rate_id") REFERENCES "public"."tax_rate"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "document_line_tax" ADD CONSTRAINT "document_line_tax_document_fk" FOREIGN KEY ("org_id","document_id") REFERENCES "public"."document"("org_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "document_line_tax" ADD CONSTRAINT "document_line_tax_line_fk" FOREIGN KEY ("org_id","line_id") REFERENCES "public"."document_line"("org_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "document_line" ADD CONSTRAINT "document_line_org_id_organisation_id_fk" FOREIGN KEY ("org_id") REFERENCES "public"."organisation"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "document_line" ADD CONSTRAINT "document_line_document_id_document_id_fk" FOREIGN KEY ("document_id") REFERENCES "public"."document"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "document_line" ADD CONSTRAINT "document_line_product_id_product_id_fk" FOREIGN KEY ("product_id") REFERENCES "public"."product"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "document_line" ADD CONSTRAINT "document_line_document_fk" FOREIGN KEY ("org_id","document_id") REFERENCES "public"."document"("org_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "document_line" ADD CONSTRAINT "document_line_product_fk" FOREIGN KEY ("org_id","product_id") REFERENCES "public"."product"("org_id","id") ON DELETE set null ("product_id") ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "document_link" ADD CONSTRAINT "document_link_org_id_organisation_id_fk" FOREIGN KEY ("org_id") REFERENCES "public"."organisation"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "document_link" ADD CONSTRAINT "document_link_from_document_id_document_id_fk" FOREIGN KEY ("from_document_id") REFERENCES "public"."document"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "document_link" ADD CONSTRAINT "document_link_to_document_id_document_id_fk" FOREIGN KEY ("to_document_id") REFERENCES "public"."document"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "document_link" ADD CONSTRAINT "document_link_from_fk" FOREIGN KEY ("org_id","from_document_id") REFERENCES "public"."document"("org_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "document_link" ADD CONSTRAINT "document_link_to_fk" FOREIGN KEY ("org_id","to_document_id") REFERENCES "public"."document"("org_id","id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "document_series" ADD CONSTRAINT "document_series_org_id_organisation_id_fk" FOREIGN KEY ("org_id") REFERENCES "public"."organisation"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "document" ADD CONSTRAINT "document_org_id_organisation_id_fk" FOREIGN KEY ("org_id") REFERENCES "public"."organisation"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "document" ADD CONSTRAINT "document_series_id_document_series_id_fk" FOREIGN KEY ("series_id") REFERENCES "public"."document_series"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "document" ADD CONSTRAINT "document_contact_id_contact_id_fk" FOREIGN KEY ("contact_id") REFERENCES "public"."contact"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "document" ADD CONSTRAINT "document_category_id_expense_category_id_fk" FOREIGN KEY ("category_id") REFERENCES "public"."expense_category"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "document" ADD CONSTRAINT "document_series_fk" FOREIGN KEY ("org_id","series_id") REFERENCES "public"."document_series"("org_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "document" ADD CONSTRAINT "document_contact_fk" FOREIGN KEY ("org_id","contact_id") REFERENCES "public"."contact"("org_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "document" ADD CONSTRAINT "document_category_fk" FOREIGN KEY ("org_id","category_id") REFERENCES "public"."expense_category"("org_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "document_line_tax_org_idx" ON "document_line_tax" USING btree ("org_id");--> statement-breakpoint
 CREATE INDEX "document_line_tax_document_idx" ON "document_line_tax" USING btree ("document_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "document_line_tax_one_vat_idx" ON "document_line_tax" USING btree ("line_id") WHERE "document_line_tax"."tax_type" = 'vat';--> statement-breakpoint

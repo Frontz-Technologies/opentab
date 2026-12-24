@@ -1,5 +1,6 @@
 import {
   check,
+  foreignKey,
   index,
   pgTable,
   text,
@@ -20,18 +21,24 @@ export const documentLinks = pgTable(
     orgId: uuid("org_id")
       .notNull()
       .references(() => organisations.id, { onDelete: "cascade" }),
-    fromDocumentId: uuid("from_document_id")
-      .notNull()
-      .references(() => documents.id, { onDelete: "cascade" }),
-    toDocumentId: uuid("to_document_id")
-      .notNull()
-      .references(() => documents.id, { onDelete: "restrict" }),
+    fromDocumentId: uuid("from_document_id").notNull(),
+    toDocumentId: uuid("to_document_id").notNull(),
     type: text("type").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
   },
   (t) => [
+    foreignKey({
+      name: "document_link_from_fk",
+      columns: [t.orgId, t.fromDocumentId],
+      foreignColumns: [documents.orgId, documents.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "document_link_to_fk",
+      columns: [t.orgId, t.toDocumentId],
+      foreignColumns: [documents.orgId, documents.id],
+    }).onDelete("restrict"),
     uniqueIndex("document_link_unique_idx").on(
       t.fromDocumentId,
       t.toDocumentId,

@@ -65,6 +65,7 @@ export const contacts = pgTable(
   },
   (table) => [
     index("contact_org_id_idx").on(table.orgId),
+    uniqueIndex("contact_org_id_id_idx").on(table.orgId, table.id),
     index("contact_org_type_idx").on(table.orgId, table.type),
     index("contact_org_vat_idx").on(table.orgId, table.vatNumber),
     uniqueIndex("contact_import_idempotency_idx")

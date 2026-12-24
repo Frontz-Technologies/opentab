@@ -3,6 +3,7 @@ import {
   char,
   check,
   date,
+  foreignKey,
   index,
   jsonb,
   numeric,
@@ -133,9 +134,9 @@ export const documents = pgTable(
     integration: varchar("integration", { length: 50 }),
     issuer: text("issuer").notNull(),
     status: text("status").notNull(),
-    seriesId: uuid("series_id").references(() => documentSeries.id),
+    seriesId: uuid("series_id"),
     number: varchar("number", { length: 100 }),
-    contactId: uuid("contact_id").references(() => contacts.id),
+    contactId: uuid("contact_id"),
     counterpartyName: varchar("counterparty_name", { length: 255 }),
     counterpartyTaxId: varchar("counterparty_tax_id", { length: 50 }),
     counterpartyCountry: char("counterparty_country", { length: 2 }),
@@ -143,7 +144,7 @@ export const documents = pgTable(
     issueDate: date("issue_date", { mode: "string" }).notNull(),
     dueDate: date("due_date", { mode: "string" }),
     validUntil: date("valid_until", { mode: "string" }),
-    categoryId: uuid("category_id").references(() => expenseCategories.id),
+    categoryId: uuid("category_id"),
     currencyCode: char("currency_code", { length: 3 }).notNull(),
     exchangeRate: numeric("exchange_rate", {
       precision: 18,
@@ -199,6 +200,22 @@ export const documents = pgTable(
       .defaultNow(),
   },
   (t) => [
+    uniqueIndex("document_org_id_id_idx").on(t.orgId, t.id),
+    foreignKey({
+      name: "document_series_fk",
+      columns: [t.orgId, t.seriesId],
+      foreignColumns: [documentSeries.orgId, documentSeries.id],
+    }),
+    foreignKey({
+      name: "document_contact_fk",
+      columns: [t.orgId, t.contactId],
+      foreignColumns: [contacts.orgId, contacts.id],
+    }),
+    foreignKey({
+      name: "document_category_fk",
+      columns: [t.orgId, t.categoryId],
+      foreignColumns: [expenseCategories.orgId, expenseCategories.id],
+    }),
     index("document_org_kind_status_idx").on(t.orgId, t.kind, t.status),
     index("document_org_direction_date_idx").on(
       t.orgId,

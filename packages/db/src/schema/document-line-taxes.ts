@@ -1,5 +1,6 @@
 import {
   check,
+  foreignKey,
   index,
   numeric,
   pgTable,
@@ -23,12 +24,8 @@ export const documentLineTaxes = pgTable(
     orgId: uuid("org_id")
       .notNull()
       .references(() => organisations.id, { onDelete: "cascade" }),
-    documentId: uuid("document_id")
-      .notNull()
-      .references(() => documents.id, { onDelete: "cascade" }),
-    lineId: uuid("line_id")
-      .notNull()
-      .references(() => documentLines.id, { onDelete: "cascade" }),
+    documentId: uuid("document_id").notNull(),
+    lineId: uuid("line_id").notNull(),
     taxType: text("tax_type").notNull(),
     categoryCode: varchar("category_code", { length: 10 }),
     rate: numeric("rate", { precision: 7, scale: 4 }),
@@ -41,6 +38,16 @@ export const documentLineTaxes = pgTable(
     }),
   },
   (t) => [
+    foreignKey({
+      name: "document_line_tax_document_fk",
+      columns: [t.orgId, t.documentId],
+      foreignColumns: [documents.orgId, documents.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "document_line_tax_line_fk",
+      columns: [t.orgId, t.lineId],
+      foreignColumns: [documentLines.orgId, documentLines.id],
+    }).onDelete("cascade"),
     index("document_line_tax_org_idx").on(t.orgId),
     index("document_line_tax_document_idx").on(t.documentId),
     uniqueIndex("document_line_tax_one_vat_idx")

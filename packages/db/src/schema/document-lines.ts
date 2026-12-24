@@ -1,5 +1,6 @@
 import {
   check,
+  foreignKey,
   index,
   integer,
   numeric,
@@ -23,13 +24,9 @@ export const documentLines = pgTable(
     orgId: uuid("org_id")
       .notNull()
       .references(() => organisations.id, { onDelete: "cascade" }),
-    documentId: uuid("document_id")
-      .notNull()
-      .references(() => documents.id, { onDelete: "cascade" }),
+    documentId: uuid("document_id").notNull(),
     position: integer("position").notNull(),
-    productId: uuid("product_id").references(() => products.id, {
-      onDelete: "set null",
-    }),
+    productId: uuid("product_id"),
     name: varchar("name", { length: 255 }).notNull(),
     description: text("description"),
     quantity: numeric("quantity", { precision: 15, scale: 4 }).notNull(),
@@ -38,6 +35,17 @@ export const documentLines = pgTable(
     netAmount: numeric("net_amount", { precision: 15, scale: 2 }).notNull(),
   },
   (t) => [
+    uniqueIndex("document_line_org_id_id_idx").on(t.orgId, t.id),
+    foreignKey({
+      name: "document_line_document_fk",
+      columns: [t.orgId, t.documentId],
+      foreignColumns: [documents.orgId, documents.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "document_line_product_fk",
+      columns: [t.orgId, t.productId],
+      foreignColumns: [products.orgId, products.id],
+    }).onDelete("set null"),
     uniqueIndex("document_line_position_idx").on(t.documentId, t.position),
     index("document_line_org_idx").on(t.orgId),
     check("document_line_quantity_positive", sql`${t.quantity} > 0`),
