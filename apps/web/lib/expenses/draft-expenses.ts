@@ -34,6 +34,7 @@ import {
 import { negateAmount } from "./negate-draft";
 
 const draftExpenseItemSchema = lineSchema.extend({
+  sortOrder: z.coerce.number().int().min(0).default(0),
   // The tax authority's own VAT for the line, kept as sent so that cents match
   // the source. Only used on exclusive-tax drafts; otherwise it is derived.
   // Left out means "work it out"; empty or null is refused.
