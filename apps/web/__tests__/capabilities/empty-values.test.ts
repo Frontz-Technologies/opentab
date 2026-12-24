@@ -215,6 +215,7 @@ const BASES: Record<string, unknown> = {
   createProductSchema: PRODUCT,
   create_product: PRODUCT,
   createAccountantShareSchema: { packageId: UUID, expiryDays: 7 },
+  create_accountant_share_link: { packageId: UUID, expiryDays: 7 },
 };
 
 /**
@@ -225,6 +226,7 @@ const BASES: Record<string, unknown> = {
 const DEFAULTS: Record<string, number> = {
   "save_mailbox.maxAgeDays": 60,
   "createAccountantShareSchema.maxDownloads": 5,
+  "create_accountant_share_link.maxDownloads": 5,
   "list_top_clients.limit": 10,
   "get_expense_breakdown.limit": 10,
   "list_unpaid_invoices.limit": 20,
