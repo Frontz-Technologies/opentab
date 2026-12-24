@@ -16,6 +16,7 @@ import {
 import {
   asApp,
   closePeriod,
+  createContact,
   createDocument,
   createOrg,
 } from "./writer-fixtures";
@@ -148,6 +149,26 @@ describe("R-14: amounts, exchange rate and database errors", () => {
       code: "reference",
     });
     expect(await paidOf(invoice)).toBe("0.00");
+  });
+});
+
+describe("R-16: the payment's contact is who paid", () => {
+  it("takes a payer that is not the document's contact, and none at all", async () => {
+    const org = await createOrg(db);
+    const invoice = await createDocument(db, org, "invoice");
+    const payer = await createContact(db, org);
+    const { paymentId } = await pay(org, {
+      amount: "10.00",
+      contactId: payer,
+      allocations: [alloc(invoice, "10.00")],
+    });
+    await pay(org, { amount: "5.00", allocations: [alloc(invoice, "5.00")] });
+    const rows = await db
+      .select({ id: payments.id, contactId: payments.contactId })
+      .from(payments)
+      .where(eq(payments.orgId, org));
+    expect(rows.find((r) => r.id === paymentId)?.contactId).toBe(payer);
+    expect(rows.filter((r) => r.contactId === null)).toHaveLength(1);
   });
 });
 

@@ -38,16 +38,22 @@ export function openBalance(input: {
   return (open.isNegative() ? new Money(0) : open).toFixed(2);
 }
 
-/** Derived, never stored: paid, partly_paid or unpaid. */
+/**
+ * Derived, never stored. `credited` when a credit settled it and nothing was
+ * paid, `paid` only with a paid amount, `nothing_due` for a zero total.
+ */
 export function paymentState(input: {
   payableTotal: string;
   paidTotal: string;
   openBalance: string;
-}): "paid" | "partly_paid" | "unpaid" {
-  if (
-    new Money(input.openBalance).isZero() &&
-    new Money(input.payableTotal).gt(0)
-  )
-    return "paid";
-  return new Money(input.paidTotal).gt(0) ? "partly_paid" : "unpaid";
+  credited: string;
+}): "paid" | "credited" | "nothing_due" | "partly_paid" | "unpaid" {
+  if (new Money(input.payableTotal).isZero()) return "nothing_due";
+  const paid = new Money(input.paidTotal).gt(0);
+  if (new Money(input.openBalance).isZero()) {
+    if (paid) return "paid";
+    if (new Money(input.credited).gt(0)) return "credited";
+    return "unpaid";
+  }
+  return paid ? "partly_paid" : "unpaid";
 }

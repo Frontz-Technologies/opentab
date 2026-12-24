@@ -135,7 +135,8 @@ async function assertAllocatable(
  * first, then every allocated document is locked in id order (one statement),
  * which is the order voidPayment takes too. Allocations may add up to less
  * than the amount: the rest stays unallocated. Only the payment's own date is
- * checked against closed periods. A refusal throws; the caller's transaction
+ * checked against closed periods. The payment's contact is who paid: it may be
+ * empty and need not be the document's contact. A refusal throws; the caller's transaction
  * rolls back what was written before it.
  */
 async function recordPaymentRows(

@@ -3,9 +3,14 @@ import fc from "fast-check";
 import { eq, sql } from "drizzle-orm";
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
 import { documentLinks, documents } from "@opentab/db/schema";
-import { openBalance, openBalanceSql, paymentState } from "@/lib/books";
+import {
+  allowedActionsFor,
+  openBalance,
+  openBalanceSql,
+  paymentState,
+} from "@/lib/books";
 import { creditedAmount } from "@/lib/books/credits";
-import { createDocument, createOrg } from "./writer-fixtures";
+import { asApp, createDocument, createOrg } from "./writer-fixtures";
 
 let db: TestDatabase;
 let teardown: () => Promise<void>;
@@ -88,34 +93,63 @@ describe("open balance, SQL and TypeScript", () => {
 });
 
 describe("paymentState", () => {
+  const state = (
+    payableTotal: string,
+    paidTotal: string,
+    openBalance: string,
+    credited = "0.00",
+  ) => paymentState({ payableTotal, paidTotal, openBalance, credited });
+
   it("is paid, partly_paid or unpaid", () => {
-    expect(
-      paymentState({
-        payableTotal: "10.00",
-        paidTotal: "10.00",
-        openBalance: "0.00",
-      }),
-    ).toBe("paid");
-    expect(
-      paymentState({
-        payableTotal: "10.00",
-        paidTotal: "4.00",
-        openBalance: "6.00",
-      }),
-    ).toBe("partly_paid");
-    expect(
-      paymentState({
-        payableTotal: "10.00",
-        paidTotal: "0.00",
-        openBalance: "10.00",
-      }),
-    ).toBe("unpaid");
-    expect(
-      paymentState({
-        payableTotal: "0.00",
-        paidTotal: "0.00",
-        openBalance: "0.00",
-      }),
-    ).toBe("unpaid");
+    expect(state("10.00", "10.00", "0.00")).toBe("paid");
+    expect(state("10.00", "4.00", "6.00")).toBe("partly_paid");
+    expect(state("10.00", "0.00", "10.00")).toBe("unpaid");
+  });
+
+  it("is credited when a credit settled it and nothing was paid", () => {
+    expect(state("100.00", "0.00", "0.00", "100.00")).toBe("credited");
+    expect(state("100.00", "0.00", "0.03", "99.97")).toBe("unpaid");
+  });
+
+  it("is paid, not credited, when a payment helped to settle it", () => {
+    expect(state("100.00", "60.00", "0.00", "40.00")).toBe("paid");
+  });
+
+  it("is nothing_due for a zero total, never paid", () => {
+    expect(state("0.00", "0.00", "0.00")).toBe("nothing_due");
+  });
+
+  it("needs a paid amount to be paid", () => {
+    expect(state("10.00", "0.00", "0.00")).not.toBe("paid");
+  });
+});
+
+describe("allowedActionsFor reads the same open balance", () => {
+  const actionsAfterCredit = async (credit: string) => {
+    const org = await createOrg(db);
+    const invoice = await createDocument(db, org, "invoice");
+    const note = await createDocument(db, org, "credit_note", {
+      payable: credit,
+    });
+    await db.insert(documentLinks).values({
+      orgId: org,
+      fromDocumentId: note,
+      toDocumentId: invoice,
+      type: "credits",
+      amount: credit,
+    });
+    const [row] = await db
+      .select()
+      .from(documents)
+      .where(eq(documents.id, invoice));
+    return asApp(db, org, (tx) => allowedActionsFor(tx, row));
+  };
+
+  it("keeps record_payment while 0.03 is open after a credit of 99.97", async () => {
+    expect(await actionsAfterCredit("99.97")).toContain("record_payment");
+  });
+
+  it("drops record_payment once the credit covers the invoice", async () => {
+    expect(await actionsAfterCredit("100.00")).not.toContain("record_payment");
   });
 });
