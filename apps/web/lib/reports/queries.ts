@@ -25,7 +25,7 @@ import {
   mergeOwed,
   mergeVat,
 } from "./document-merge";
-export { getInputVat } from "./input-vat";
+import { inputVat } from "./input-vat";
 import type {
   RevenueByCientRow,
   TimeBucketRow,
@@ -516,3 +516,10 @@ export async function getCashFlowData(
   ]);
   return { revenue, expenses };
 }
+
+export const getInputVat = (
+  orgId: string,
+  start: Date,
+  end: Date,
+  dbInstance: DbInstance = db,
+) => inputVat(orgId, start, end, dbInstance);

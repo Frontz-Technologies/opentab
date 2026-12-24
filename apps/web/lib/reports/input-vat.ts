@@ -1,16 +1,15 @@
 import { sql } from "drizzle-orm";
-import { db } from "@/lib/db";
 import { getCountryProvider } from "@/lib/country";
 import * as doc from "./document-queries";
 import { mergeVat } from "./document-merge";
 import { rowsOf, type DbInstance } from "./sql";
 import type { VatLineRow } from "./types";
 
-export async function getInputVat(
+export async function inputVat(
   orgId: string,
   start: Date,
   end: Date,
-  dbInstance: DbInstance = db,
+  dbInstance: DbInstance,
 ): Promise<VatLineRow[]> {
   const q = { orgId, start, end, db: dbInstance };
   const docRows = await doc.docVat("purchase", q);
