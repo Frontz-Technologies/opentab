@@ -1,6 +1,6 @@
 // Seeded random business: the same sets are written into the old tables and into `document`.
 export type Line = { net: number; rate: 0 | 6 | 13 | 24 };
-export type Inv = {
+type Inv = {
   key: number;
   contact: 0 | 1 | 2;
   date: string;
@@ -12,14 +12,14 @@ export type Inv = {
   paidCents: number;
   withholdingCents: number;
 };
-export type Credit = {
+type Credit = {
   key: number;
   invoiceKey: number | null;
   date: string;
   status: "draft" | "issued" | "void";
   lines: Line[];
 };
-export type Bill = {
+type Bill = {
   key: number;
   category: 0 | 1 | null;
   date: string;
@@ -28,7 +28,7 @@ export type Bill = {
   lines: Line[];
   withholdingCents: number;
 };
-export type SupplierCredit = {
+type SupplierCredit = {
   key: number;
   category: 0 | 1 | null;
   date: string;

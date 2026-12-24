@@ -18,7 +18,7 @@ import {
 import type { TestDatabase } from "@opentab/db/test-utils";
 import { totals, vatCents, type Business, type Line } from "./business-gen";
 
-export type Store = "old" | "new";
+type Store = "old" | "new";
 /** Which store takes a row: by kind and key. A credit follows its invoice. */
 export type Place = (
   kind: "inv" | "credit" | "bill" | "sc",
