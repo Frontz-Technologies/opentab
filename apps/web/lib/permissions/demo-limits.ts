@@ -41,6 +41,8 @@ export const DEMO_LIMITS = {
       "update_contact",
       "delete_contact",
       "lookup_contact_vat",
+      "search_contacts",
+      "get_contact",
       "create_product",
       "update_product",
       "delete_product",
