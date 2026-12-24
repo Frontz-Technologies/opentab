@@ -7,7 +7,7 @@ import {
   capabilityReason,
   forbiddenMessage,
 } from "@/components/forms/capability-error";
-import { CheckCircle2, Lock, XCircle } from "lucide-react";
+import { CheckCircle2, HelpCircle, Lock, XCircle } from "lucide-react";
 import {
   updateAiSettings,
   testAiConnection,
@@ -20,7 +20,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AiProviderFields } from "@/components/settings/ai-provider-fields";
 import type { CapabilityErrorDto } from "@/lib/capabilities";
-import type { AiPreset, ModelCapabilities } from "@/lib/ai";
+import type { AiPreset, CapabilityFlag, ModelCapabilities } from "@/lib/ai";
 
 interface AiSettingsFormProps {
   initialData: {
@@ -36,7 +36,10 @@ interface AiSettingsFormProps {
     baseUrl: string | null;
     baseUrlOverriddenByEnv: boolean;
   };
-  initialCapabilities?: ModelCapabilities | null;
+  initialCapabilities?: {
+    chat: ModelCapabilities | null;
+    extraction: ModelCapabilities | null;
+  };
   presets: readonly AiPreset[];
   initialPresetId: string;
   /** Endpoint the deployment uses when it controls the base URL, else null. */
@@ -66,27 +69,33 @@ function baseUrlErrorKey(code: string | undefined): string | null {
   return code.startsWith("baseUrlError") ? code : "baseUrlErrorInvalid";
 }
 
+const FLAG_STYLE: Record<CapabilityFlag, string> = {
+  yes: "bg-primary-container/15 text-primary",
+  no: "bg-on-surface/5 text-on-surface/50",
+  unknown: "bg-on-surface/5 text-on-surface/60",
+};
+const FLAG_ICON = { yes: CheckCircle2, no: XCircle, unknown: HelpCircle };
+const FLAG_TEXT = {
+  yes: "capYes",
+  no: "capNo",
+  unknown: "capUnknown",
+} as const;
+
 function CapabilityBadge({
   label,
-  supported,
+  flag,
 }: {
   label: string;
-  supported: boolean;
+  flag: CapabilityFlag;
 }) {
+  const t = useTranslations("settingsAi");
+  const Icon = FLAG_ICON[flag];
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium ${
-        supported
-          ? "bg-primary-container/15 text-primary"
-          : "bg-on-surface/5 text-on-surface/30"
-      }`}
+      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium ${FLAG_STYLE[flag]}`}
     >
-      {supported ? (
-        <CheckCircle2 className="h-3.5 w-3.5" />
-      ) : (
-        <XCircle className="h-3.5 w-3.5" />
-      )}
-      {label}
+      <Icon className="h-3.5 w-3.5" />
+      {label}: {t(FLAG_TEXT[flag])}
     </span>
   );
 }
@@ -132,8 +141,11 @@ export function AiSettingsForm({
     initialData.extractionModel ?? "",
   );
   const [apiKey, setApiKey] = useState("");
+  const [chatCaps, setChatCaps] = useState<ModelCapabilities | null>(
+    initialCapabilities?.chat ?? null,
+  );
   const [capabilities, setCapabilities] = useState<ModelCapabilities | null>(
-    initialCapabilities ?? null,
+    initialCapabilities?.extraction ?? null,
   );
   const [isLoadingCaps, setIsLoadingCaps] = useState(false);
   const [enabled, setEnabled] = useState<boolean>(initialData.enabled);
@@ -156,17 +168,39 @@ export function AiSettingsForm({
     : requestedBaseUrl;
 
   const fetchCapabilities = useCallback(
-    (model: string) => {
+    (model: string, apply: (caps: ModelCapabilities) => void) => {
       if (!model.trim()) return;
       setIsLoadingCaps(true);
       checkModelCapabilities(model.trim(), capabilityBaseUrl).then((result) => {
         // A refused role keeps the previous capabilities; the save refuses too.
-        if (result.ok) setCapabilities(result.data);
+        if (result.ok) apply(result.data);
         setIsLoadingCaps(false);
       });
     },
     [capabilityBaseUrl],
   );
+
+  /** One line of the test answer; the code is one of a fixed set the server sends. */
+  function testLine(
+    outcome: { ok: true } | { ok: false; code: string } | null,
+    model: "Chat" | "Extraction",
+  ) {
+    if (!outcome) return null;
+    if (outcome.ok) {
+      return {
+        text: t(model === "Chat" ? "testChatOk" : "testExtractionOk"),
+        failed: false,
+      };
+    }
+    const key = `testError.${outcome.code}`;
+    const reason = t(t.has(key) ? key : "testError.failed");
+    return {
+      text: t(model === "Chat" ? "testChatFailed" : "testExtractionFailed", {
+        reason,
+      }),
+      failed: true,
+    };
+  }
 
   function handlePresetChange(id: string) {
     setPresetId(id);
@@ -219,14 +253,30 @@ export function AiSettingsForm({
 
   function handleTest() {
     startTransition(async () => {
-      const result = await testAiConnection();
+      // What the form shows is tested as typed; nothing is saved by it.
+      const result = await testAiConnection({
+        apiKey: apiKey || undefined,
+        ...(initialData.baseUrlOverriddenByEnv
+          ? {}
+          : { baseUrl: requestedBaseUrl }),
+        chatModel: chatModel || null,
+        extractionModel: extractionModel || null,
+      });
       if (!result.ok && result.error.code === "forbidden") {
         toast.error(forbiddenMessage(result.error, tCommon));
         return;
       }
+      if (!result.ok) {
+        setStatus({ text: t(testErrorKey(result.error)), isError: true });
+        return;
+      }
+      const lines = [
+        testLine(result.data.chat, "Chat"),
+        testLine(result.data.extraction, "Extraction"),
+      ].filter((l): l is { text: string; failed: boolean } => l !== null);
       setStatus({
-        text: t(result.ok ? "testSuccess" : testErrorKey(result.error)),
-        isError: !result.ok,
+        text: lines.map((l) => l.text).join("\n"),
+        isError: lines.some((l) => l.failed),
       });
     });
   }
@@ -312,10 +362,23 @@ export function AiSettingsForm({
               value={chatModel}
               onChange={(e) => setChatModel(e.target.value)}
               placeholder="openai/gpt-4o-mini"
+              onBlur={(e) => fetchCapabilities(e.target.value, setChatCaps)}
             />
             <p className="text-xs text-on-surface/50">
               {t(preset.modelHintKey)}
             </p>
+            {chatCaps && (
+              <div className="flex flex-wrap items-center gap-2">
+                <CapabilityBadge label={t("capTools")} flag={chatCaps.tools} />
+              </div>
+            )}
+            {chatCaps && chatCaps.tools !== "yes" && (
+              <p className="text-xs text-on-surface/60">
+                {t(
+                  chatCaps.tools === "no" ? "capChatNoTools" : "capChatUnknown",
+                )}
+              </p>
+            )}
           </div>
         )}
       </section>
@@ -343,24 +406,26 @@ export function AiSettingsForm({
               value={extractionModel}
               onChange={(e) => setExtractionModel(e.target.value)}
               placeholder="openai/gpt-4o"
-              onBlur={(e) => fetchCapabilities(e.target.value)}
+              onBlur={(e) => fetchCapabilities(e.target.value, setCapabilities)}
             />
             <p className="text-xs text-on-surface/50">
               {t(preset.modelHintKey)}
             </p>
-            <div className="flex items-center gap-2 min-h-[24px]">
+            <div className="flex min-h-[24px] flex-wrap items-center gap-2">
               {isLoadingCaps ? (
                 <span className="text-xs text-on-surface/40">
                   {t("checkingCapabilities")}
                 </span>
               ) : capabilities ? (
                 <>
-                  <CapabilityBadge label="Text" supported={capabilities.text} />
                   <CapabilityBadge
-                    label="Image"
-                    supported={capabilities.image}
+                    label={t("capImage")}
+                    flag={capabilities.image}
                   />
-                  <CapabilityBadge label="File" supported={capabilities.file} />
+                  <CapabilityBadge
+                    label={t("capFile")}
+                    flag={capabilities.file}
+                  />
                 </>
               ) : null}
             </div>
@@ -422,7 +487,7 @@ export function AiSettingsForm({
       {status && (
         <div
           role={status.isError ? "alert" : "status"}
-          className={`rounded-xl px-4 py-3 text-sm ${
+          className={`rounded-xl px-4 py-3 text-sm break-words whitespace-pre-line ${
             status.isError
               ? "bg-error/10 text-error"
               : "bg-primary/10 text-primary"

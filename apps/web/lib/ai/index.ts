@@ -20,6 +20,9 @@ export type { AiBaseUrlRejection, AiBaseUrlResult } from "./base-url";
 export { encryptApiKey } from "./encryption";
 export { createAiProvider } from "./provider";
 
+/** One small real request per model for "Test connection"; nothing is stored. */
+export { resolveTestTarget, runAiConnectionTest } from "./connection-test";
+
 /** Maps a failed connection test to a message code, never the raw message. */
 export { classifyAiConnectionError } from "./connection-error";
 export type { AiConnectionErrorCode } from "./connection-error";
@@ -34,13 +37,16 @@ export {
   getAiSettingsRow,
   getAiSettingsSecret,
   getAiSettingsSecretResult,
-  getModelCapabilities,
   getAiSetupState,
   isBaseUrlDeploymentControlled,
   isStoredBaseUrlRejected,
   isReceiptExtractionEnabled,
 } from "./settings";
-export type { AiSecret, AiSettingsPublic, ModelCapabilities } from "./settings";
+export type { AiSecret, AiSettingsPublic } from "./settings";
+
+/** What a model takes: tools, image, file as yes, no or unknown. */
+export { modelCapabilities } from "./model-capabilities";
+export type { CapabilityFlag, ModelCapabilities } from "./model-capabilities";
 
 /** Drops saved tool parts whose tool is no longer offered, before the history goes to the model. */
 export { dropUnknownToolParts } from "./drop-unknown-tool-parts";

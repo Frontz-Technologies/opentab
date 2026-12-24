@@ -1,22 +1,25 @@
 import { z } from "zod";
 import { and, eq } from "drizzle-orm";
-import { generateText } from "ai";
 import { aiSettings } from "@opentab/db/schema";
 import {
   AI_PRESETS,
-  classifyAiConnectionError,
-  createAiProvider,
   encryptApiKey,
   getAiSettingsRow,
-  getAiSettingsSecretResult,
   getEnvAiApiKey,
-  getModelCapabilities,
+  modelCapabilities,
   isBaseUrlDeploymentControlled,
   isPrivateBaseUrlAllowed,
+  resolveTestTarget,
+  runAiConnectionTest,
   validateAiBaseUrl,
   type AiBaseUrlRejection,
 } from "@/lib/ai";
-import { checkModelSchema, updateAiSettingsSchema } from "@/lib/entities";
+import {
+  checkModelSchema,
+  testAiConnectionSchema,
+  updateAiSettingsSchema,
+} from "@/lib/entities";
+import { aiConnectionTestRateLimit } from "@/lib/rate-limit";
 import { createLogger } from "@/lib/logging";
 import { lockOrgWork } from "@/lib/tenancy";
 import { defineCapability } from "../core/define";
@@ -31,6 +34,8 @@ const aiSettingsEntity = defineEntity({
   description: "The organisation's AI provider, models and API key.",
   singleton: true,
 });
+
+const flag = z.enum(["yes", "no", "unknown"]);
 
 const NO_KEY = { apiKeyEncrypted: null, apiKeyIv: null, apiKeyLast4: null };
 
@@ -180,81 +185,60 @@ const deleteApiKey = defineCapability({
   },
 });
 
+const testOutcome = z.union([
+  z.object({ ok: z.literal(true) }),
+  z.object({ ok: z.literal(false), code: z.string() }),
+]);
+
+const SETUP_FAILURE_CODES = {
+  no_api_key: "invalid_state",
+  no_model: "invalid_state",
+  key_needed: "invalid_state",
+  base_url_rejected: "invalid_state",
+  timeout: "external_failed",
+} as const;
+
 const testConnection = defineCapability({
   name: "test_ai_connection",
+  secretInput: true,
   entity: "ai_settings",
   operation: "act",
   action: "test_connection",
   target: "entity",
   effect: "read",
   title: "Test the AI connection",
-  description: "Sends a tiny request to the configured AI endpoint.",
-  input: z.object({}).strict(),
-  output: z.object({ connected: z.literal(true) }),
+  description:
+    "Sends one tiny request to the chat model (with a tool call) and one to the extraction model. Stores nothing.",
+  input: testAiConnectionSchema,
+  output: z.object({
+    chat: testOutcome.nullable(),
+    extraction: testOutcome.nullable(),
+  }),
   risk: "R0",
   permission: "settings.manage",
   surfaces: ["web"],
   db: "none",
-  handler: async (ctx) => {
+  handler: async (ctx, input) => {
     const orgId = ctx.principal.orgId;
+    // Each test calls a paid provider; a store that is down refuses too.
+    const limit = await aiConnectionTestRateLimit.consume(orgId);
+    if (!limit.ok) {
+      throw reasonError(
+        "unavailable",
+        "Too many tests. Try again later.",
+        "rate_limited",
+      );
+    }
     const row = await ctx.inOrg((db) => getAiSettingsRow(orgId, db));
-    // Probe extraction first (OCR needs a working key); fall back to chat.
-    const extraction = await getAiSettingsSecretResult(
-      orgId,
-      "extraction",
-      row,
-    );
-    // A name that was too slow once is not tried again for the chat model.
-    const timedOut = () =>
-      reasonError(
-        "external_failed",
-        "The AI endpoint could not be looked up in time.",
-        "timeout",
-      );
-    if (!extraction.ok && extraction.reason === "base_url_timeout") {
-      throw timedOut();
-    }
-    const found = extraction.ok
-      ? extraction
-      : await getAiSettingsSecretResult(orgId, "chat", row);
-    if (!found.ok) {
-      if (found.reason === "base_url_timeout") throw timedOut();
-      const rejected =
-        found.reason === "base_url_rejected" ||
-        (!extraction.ok && extraction.reason === "base_url_rejected");
+    const resolved = await resolveTestTarget(orgId, row, input);
+    if (!resolved.ok) {
       throw reasonError(
-        "invalid_state",
-        "AI is not set up.",
-        rejected ? "base_url_rejected" : "no_api_key",
+        SETUP_FAILURE_CODES[resolved.reason],
+        "The AI connection cannot be tested yet.",
+        resolved.reason,
       );
     }
-    const { apiKey, model, baseUrl, keySource } = found.secret;
-    try {
-      await generateText({
-        model: createAiProvider(apiKey, model, baseUrl, {
-          orgId,
-          feature: "connection_test",
-          keySource,
-        }),
-        prompt: "Hi",
-        // OpenAI's Responses format refuses fewer than 16.
-        maxOutputTokens: 16,
-      });
-      return { connected: true as const };
-    } catch (error) {
-      // The raw message can echo the endpoint's answer: only a code leaves.
-      const code = classifyAiConnectionError(error);
-      log.error("AI connection test error", {
-        orgId,
-        errorCode: code,
-        host: baseUrl ? new URL(baseUrl).host : "default",
-      });
-      throw reasonError(
-        "external_failed",
-        "The AI endpoint did not accept the test.",
-        code,
-      );
-    }
+    return runAiConnectionTest(orgId, resolved.target);
   },
 });
 
@@ -266,18 +250,18 @@ const checkModel = defineCapability({
   target: "entity",
   effect: "read",
   title: "Check a model's capabilities",
-  description: "Says whether a model takes text, images and files.",
+  description: "Says whether a model takes tools, images and files.",
   input: checkModelSchema,
   output: z.object({
-    text: z.boolean(),
-    image: z.boolean(),
-    file: z.boolean(),
+    tools: flag,
+    image: flag,
+    file: flag,
   }),
   risk: "R0",
   permission: "settings.manage",
   surfaces: ["web"],
   db: "none",
-  handler: (_ctx, { model, baseUrl }) => getModelCapabilities(model, baseUrl),
+  handler: (_ctx, { model, baseUrl }) => modelCapabilities(model, baseUrl),
 });
 
 export const aiSettingsArea = {

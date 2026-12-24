@@ -17,4 +17,12 @@ export const checkModelSchema = z.strictObject({
   baseUrl: z.string().trim().max(2048).nullable().optional(),
 });
 
+/** What the form shows but has not saved: tested as typed, never stored. */
+export const testAiConnectionSchema = z.strictObject({
+  apiKey: z.string().trim().max(2000).optional(),
+  baseUrl: z.string().trim().max(2048).nullable().optional(),
+  chatModel: z.string().max(100).nullable().optional(),
+  extractionModel: z.string().max(100).nullable().optional(),
+});
+
 export type AiSettingsInput = z.input<typeof updateAiSettingsSchema>;

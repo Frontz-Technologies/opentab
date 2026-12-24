@@ -706,7 +706,6 @@
     "saveFailed": "Failed to save AI settings.",
     "encryptionKeyMissing": "AI_ENCRYPTION_KEY is not configured. Add it to your docker/.env file: AI_ENCRYPTION_KEY=$(openssl rand -hex 32)",
     "test": "Test connection",
-    "testSuccess": "Connection successful.",
     "testFailed": "Connection failed.",
     "delete": "Delete API key",
     "deleted": "Stored API key removed.",
@@ -763,7 +762,9 @@
       "offNoKey": "None of your data is sent while \"Enable AI assistant\" is off.",
       "offEnvKey": "This deployment sets its own AI key, so chat and receipt reading still use it while the switch is off. Column suggestions and mail reading follow the switch once AI settings are saved.",
       "euTitle": "Keeping processing in the EU",
-      "eu": "Choose the \"Requesty EU\" provider and use model IDs ending in @eu."
+      "eu": "Choose the \"Requesty EU\" provider and use model IDs ending in @eu.",
+      "retentionTitle": "How long the provider keeps it",
+      "retention": "After it is sent, the provider's own retention rules apply. Some providers may use data from free plans for training. Check your provider's terms, and use a paid plan for business data."
     },
     "testError": {
       "unreachable": "Could not reach the endpoint. Check the base URL and that the server is running.",
@@ -776,8 +777,25 @@
       "timeout": "The endpoint did not answer in time.",
       "failed": "Connection failed.",
       "no_api_key": "No API key is configured.",
-      "base_url_rejected": "The saved endpoint address is no longer allowed on this server."
-    }
+      "base_url_rejected": "The saved endpoint address is no longer allowed on this server.",
+      "model_unknown": "The provider does not know this model. Check the model ID.",
+      "no_tools": "This model does not support tool calling, which the assistant needs. Choose another model.",
+      "rate_limited": "Too many tests in a short time. Wait a minute and try again.",
+      "key_needed": "The address changed. Enter an API key for it to test.",
+      "no_model": "No model is set. Enter a model ID first."
+    },
+    "testChatOk": "Chat model works, including tool calling.",
+    "testExtractionOk": "Extraction model works.",
+    "testChatFailed": "Chat model: {reason}",
+    "testExtractionFailed": "Extraction model: {reason}",
+    "capTools": "Tools",
+    "capImage": "Image",
+    "capFile": "File",
+    "capYes": "yes",
+    "capNo": "no",
+    "capUnknown": "not known",
+    "capChatNoTools": "This model is listed as not supporting tool calling, so the assistant may not work. Use Test connection to check.",
+    "capChatUnknown": "Tool support for this model is not known. Use Test connection to check."
   },
   "settingsNav": {
     "organisation": "Organisation",

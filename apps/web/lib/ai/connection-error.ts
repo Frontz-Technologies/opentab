@@ -4,6 +4,8 @@ import { findAiLimitError } from "@/lib/ai-usage";
 export type AiConnectionErrorCode =
   | "unreachable"
   | "auth_failed"
+  | "model_unknown"
+  | "no_tools"
   | "bad_response"
   | "blocked_address"
   | "redirect"
@@ -68,7 +70,14 @@ function classifyOne(err: ErrorLike): AiConnectionErrorCode | null {
     return "timeout";
   }
   if (typeof err.statusCode === "number") {
-    return isKeyRefusal(err) ? "auth_failed" : "bad_response";
+    if (isKeyRefusal(err)) return "auth_failed";
+    // Providers say it in their own words: a body about tools, or about the model.
+    const body = err.responseBody ?? "";
+    const rejected = err.statusCode === 400 || err.statusCode === 422;
+    if (rejected && /tool|function.?call/i.test(body)) return "no_tools";
+    const notFound = err.statusCode === 404 || err.statusCode === 400;
+    if (notFound && /model/i.test(body)) return "model_unknown";
+    return "bad_response";
   }
   if (err.code && TIMEOUT_CODES.has(err.code)) return "timeout";
   if (err.code && UNREACHABLE_CODES.has(err.code)) return "unreachable";

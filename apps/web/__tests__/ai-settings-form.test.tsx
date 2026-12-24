@@ -4,12 +4,17 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import en from "../messages/en.json";
 
-const { updateAiSettings } = vi.hoisted(() => ({ updateAiSettings: vi.fn() }));
+const { updateAiSettings, testAiConnection, checkModelCapabilities } =
+  vi.hoisted(() => ({
+    updateAiSettings: vi.fn(),
+    testAiConnection: vi.fn(),
+    checkModelCapabilities: vi.fn(),
+  }));
 vi.mock("@/lib/actions/ai-settings", () => ({
   updateAiSettings,
-  testAiConnection: vi.fn(),
+  testAiConnection,
   deleteApiKey: vi.fn(),
-  checkModelCapabilities: vi.fn(),
+  checkModelCapabilities,
 }));
 vi.mock("@/components/settings/ai-provider-fields", () => ({
   AiProviderFields: () => null,
@@ -114,5 +119,55 @@ describe("AiSettingsForm after saving", () => {
     expect(field("chatModel").value).toBe("chat-model");
     expect(field("extractionModel").value).toBe("extract-model");
     expect(field("apiKey").value).toBe("");
+  });
+});
+
+describe("AiSettingsForm test connection", () => {
+  beforeEach(() => {
+    testAiConnection.mockReset();
+    checkModelCapabilities.mockReset();
+  });
+
+  it("tests what is typed and reports each model in words, with no key", async () => {
+    testAiConnection.mockResolvedValue({
+      ok: true,
+      data: {
+        chat: { ok: false, code: "no_tools" },
+        extraction: { ok: true },
+      },
+    });
+    renderForm();
+    typeAll();
+    fireEvent.click(screen.getByRole("button", { name: "Test connection" }));
+
+    const message = await screen.findByRole("alert");
+    expect(message.textContent).toContain(
+      "Chat model: This model does not support tool calling",
+    );
+    expect(message.textContent).toContain("Extraction model works.");
+    expect(message.textContent).not.toContain("sk-typed");
+    expect(testAiConnection.mock.calls[0][0]).toMatchObject({
+      apiKey: "sk-typed",
+      chatModel: "chat-model",
+      extractionModel: "extract-model",
+    });
+    // Testing does not save, and does not clear what was typed.
+    expect(updateAiSettings).not.toHaveBeenCalled();
+    expect(field("apiKey").value).toBe("sk-typed");
+  });
+
+  it("shows tool support as unknown, with a hint, and never blocks", async () => {
+    checkModelCapabilities.mockResolvedValue({
+      ok: true,
+      data: { tools: "unknown", image: "no", file: "unknown" },
+    });
+    renderForm();
+    fireEvent.change(field("chatModel"), { target: { value: "new-model" } });
+    fireEvent.blur(field("chatModel"));
+
+    expect(await screen.findByText("Tools: not known")).toBeTruthy();
+    expect(
+      screen.getByText(/Tool support for this model is not known/),
+    ).toBeTruthy();
   });
 });
