@@ -11,7 +11,7 @@ Pattern source: `apps/web/app/(app)/contacts/` (page.tsx + actions.ts + client l
 
 1. Create `apps/web/app/(app)/<page>/page.tsx` as an async server component. Do not add `"use client"` to it.
 2. Start with the session guard: `const session = await getSession(); if (!session) redirect("/login");` (`getSession` from `@/lib/session`, `redirect` from `next/navigation`).
-3. Query with the shared `db` from `@/lib/db`. Scope every query by `session.org.id` (one org per user; no org slug in URLs).
+3. Read data through a query capability (`runAction` from `@/lib/capabilities`, or a thin action that calls it). Do not import `@/lib/db`. The organisation comes from the session inside the capability, never from the client.
 4. Render `<PageHeader heading=... userName={session.user.name} userEmail={session.user.email} actions=... />` from `@/components/layout/page-header`, then a `<main>` body. Sub-pages can pass `headingPrefix` (see `app/(app)/reports/vat/page.tsx`).
 5. Extract interactivity (state, handlers, forms) into a `"use client"` component in the same folder (e.g. `contact-list.tsx`). Keep data fetching in the server page and pass plain props down.
 6. List pages: use `parsePage`, `paginationOffset`, `DEFAULT_PAGE_SIZE` from `@/lib/pagination` and `components/ui/pagination`.
@@ -36,13 +36,13 @@ Nav items are plain arrays inside client components. Add the entry where users s
 
 Put them in `apps/web/app/(app)/<page>/actions.ts`.
 
-1. First line `"use server";`. A `"use server"` file may export only async functions. Exporting constants, types-as-values, or a re-exported function breaks the build; wrap a re-export in an `async function` instead (fixed in `lookupVat` in the expenses actions). `pnpm lint` fails on this (`opentab-actions/use-server-async-exports`).
-2. New actions go through a capability: follow `adding-capability` and keep the action a `runAction` wrapper. (Older notes below on session and role checks apply to files that have not moved.) Validate input with Zod. Schemas live in `apps/web/lib/entities/<name>.ts` (`create*Schema` / `update*Schema`), re-exported from `lib/entities/index.ts`. Import them into actions and forms. Use `safeParse` and return `{ success: false, error: parsed.error.flatten().fieldErrors }`.
-3. Auth: `const session = await getSession(); if (!session) throw new Error("Unauthorized");`.
-4. Role: `session.role` is `"owner" | "admin" | "member" | "accountant"`. There is no shared helper; restricted actions use a small local guard that throws `Error("Forbidden")` for roles other than owner/admin (see `app/(app)/settings/integrations/[slug]/actions.ts`). Add one only if the action needs restricting.
-5. Org scope: put `eq(table.orgId, session.org.id)` in every select, update and delete `where`. Before writing a foreign-key id from user input, verify it with the helpers in `@/lib/security` (`assertContactInOrg`, `assertInvoiceInOrg`, ...). See `docs/CONVENTIONS.md` "Cross-org safety".
-6. After a write, call `revalidatePath()` for each affected route.
-7. Return `{ success: true }` / `{ success: false, error }` for expected failures; throw for unauthorised or forbidden.
+1. First line `"use server";`. A `"use server"` file may export only async functions. Exporting constants, types-as-values, or a re-exported function breaks the build; wrap a re-export in an `async function` instead. `pnpm lint` fails on this (`opentab-actions/use-server-async-exports`).
+2. An action is a thin wrapper: `return runAction("<capability_name>", input)` from `@/lib/capabilities`, nothing else. It imports only `@/lib/capabilities` and `next/navigation`; the coverage test fails on any other value import.
+3. The capability lives in `apps/web/lib/capabilities/areas/<area>.ts`. Follow `adding-capability` for the input and output schemas, the permission, the risk level and the surfaces. Input schemas live in `apps/web/lib/entities/<name>.ts` (`create*Schema` / `update*Schema`).
+4. Auth, role, organisation scope and the audit row come from the capability executor. Use `ctx.db` and `ctx.principal`; do not read the session or import `@/lib/db`. Before writing a foreign-key id from user input, verify it with the helpers in `@/lib/security`. See `docs/CONVENTIONS.md` "Cross-org safety".
+5. A write lists its pages in `revalidate`; the executor revalidates them after the commit. Work that waits on a queue or the network runs in `prepare` (before the transaction) or `ctx.afterCommit`.
+6. The wrapper returns a `CapabilityResult` (`{ ok, data }` or `{ ok: false, error }`). Forms read it with `capabilityErrorMessage` and `capabilityReason` from `@/components/forms/capability-error`; a server page unwraps it with `unwrapResult`.
+7. Add the action to `__tests__/helpers/action-permissions.ts` as `{ capability: "<name>" }`.
 
 Tables for the feature: follow `changing-db-schema`.
 
