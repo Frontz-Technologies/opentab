@@ -36,6 +36,35 @@ export async function findContactByVat(vatNumber: string) {
   return rows[0] ?? null;
 }
 
+/** The oldest contact whose tax ID reads the same as the stated one. */
+async function oldestSupplierWithTaxId(
+  orgId: string,
+  orgCountry: string | null,
+  stated: string,
+) {
+  const [existing] = await db
+    .select({
+      id: contacts.id,
+      displayName: contacts.displayName,
+      company: contacts.company,
+      vatNumber: contacts.vatNumber,
+      type: contacts.type,
+    })
+    .from(contacts)
+    .where(
+      and(
+        eq(contacts.orgId, orgId),
+        eq(
+          taxIdSql(contacts.vatNumber, orgCountry),
+          normalizeTaxId(stated, orgCountry),
+        ),
+      ),
+    )
+    .orderBy(asc(contacts.createdAt), asc(contacts.id))
+    .limit(1);
+  return existing ?? null;
+}
+
 export async function createSupplierContact(raw: unknown) {
   const session = await getWriterSession();
   if (!session) return { success: false as const, error: FORBIDDEN };
@@ -62,32 +91,13 @@ export async function createSupplierContact(raw: unknown) {
   // Pre-insert dedupe closes the race where two users submit the same VAT;
   // (orgId, vatNumber) is not unique, so a 23505 catch cannot help.
   if (cleanedVat) {
-    const existing = await db
-      .select({
-        id: contacts.id,
-        displayName: contacts.displayName,
-        company: contacts.company,
-        vatNumber: contacts.vatNumber,
-        type: contacts.type,
-      })
-      .from(contacts)
-      .where(
-        and(
-          eq(contacts.orgId, session.org.id),
-          eq(
-            taxIdSql(contacts.vatNumber, orgCountry),
-            normalizeTaxId(stated, orgCountry),
-          ),
-        ),
-      )
-      .orderBy(asc(contacts.createdAt), asc(contacts.id))
-      .limit(1);
-    if (existing[0]) {
-      return { success: true as const, contact: existing[0] };
-    }
+    const existing = await oldestSupplierWithTaxId(
+      session.org.id,
+      orgCountry,
+      stated,
+    );
+    if (existing) return { success: true as const, contact: existing };
   }
-
-  const detectedCountry = canon?.country ?? null;
 
   const trimmedName = input.supplierName.trim();
   const [contact] = await db
@@ -99,7 +109,7 @@ export async function createSupplierContact(raw: unknown) {
       displayName: trimmedName,
       company: trimmedName,
       vatNumber: cleanedVat || null,
-      countryCode: detectedCountry || session.org.countryCode || null,
+      countryCode: canon?.country || orgCountry || null,
       addressLine1: input.address?.trim() || null,
       city: input.city?.trim() || null,
       postalCode: input.postalCode?.trim() || null,
