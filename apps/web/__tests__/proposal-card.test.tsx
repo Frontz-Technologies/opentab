@@ -339,8 +339,11 @@ describe("approving", () => {
     expect(await screen.findByText(/changed since you looked/)).toBeTruthy();
     expect(screen.getByText("Sparta")).toBeTruthy();
     expect(screen.queryByText("Patras")).toBeNull();
+    await act(async () => {});
     arm();
-    expect((approveBtn() as HTMLButtonElement).disabled).toBe(false);
+    await waitFor(() =>
+      expect((approveBtn() as HTMLButtonElement).disabled).toBe(false),
+    );
   });
 });
 
@@ -432,8 +435,11 @@ describe("one card per proposal", () => {
     again({ proposalId: OTHER, initial: undefined });
     expect(await screen.findByText("Corfu")).toBeTruthy();
     expect(screen.queryByText("Patras")).toBeNull();
+    await act(async () => {});
     arm();
-    expect((approveBtn() as HTMLButtonElement).disabled).toBe(false);
+    await waitFor(() =>
+      expect((approveBtn() as HTMLButtonElement).disabled).toBe(false),
+    );
   });
 
   it("says Now and New while open, Before and After once decided", () => {

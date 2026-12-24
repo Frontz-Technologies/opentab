@@ -67,17 +67,13 @@ async function recordOf(
     : { state: "failed" };
 }
 
-/**
- * Who proposed it. The view carries `channel` and `clientName` once the
- * service adds them; until then every proposal reads as the assistant's.
- */
-function sourceOf(v: object): CardModel["source"] {
-  const { channel, clientName } = v as {
-    channel?: string;
-    clientName?: string | null;
-  };
-  return channel === "mcp"
-    ? { kind: "app", name: clientName || null }
+/** Who proposed it: the assistant (chat), or a connected app by the name it gave. */
+function sourceOf(v: {
+  channel: "agent" | "mcp";
+  clientName: string | null;
+}): CardModel["source"] {
+  return v.channel === "mcp"
+    ? { kind: "app", name: v.clientName || null }
     : { kind: "assistant" };
 }
 
