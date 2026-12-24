@@ -76,3 +76,51 @@ export async function closePeriod(
     closedAt: closed ? new Date() : null,
   });
 }
+
+type Kind = "invoice" | "credit_note" | "debit_note" | "quote" | "bill";
+
+/** A document of the kind with a unique number and a payable total (net = payable, no VAT). */
+export async function createDocument(
+  db: TestDatabase,
+  orgId: string,
+  kind: Kind,
+  over: Partial<typeof documents.$inferInsert> & { payable?: string } = {},
+): Promise<string> {
+  const { payable = "100.00", ...rest } = over;
+  const purchase = kind === "bill";
+  const [contact] = await db
+    .insert(contacts)
+    .values({ orgId, displayName: "Client" })
+    .returning();
+  const [doc] = await db
+    .insert(documents)
+    .values({
+      orgId,
+      kind,
+      direction: purchase ? "purchase" : "sale",
+      typeCode: {
+        invoice: "380",
+        credit_note: "381",
+        debit_note: "383",
+        bill: "380",
+        quote: null,
+      }[kind],
+      origin: "manual",
+      issuer: purchase ? "external" : "opentab",
+      status: purchase ? "booked" : kind === "quote" ? "draft" : "issued",
+      number: `N-${randomUUID().slice(0, 8)}`,
+      contactId: contact.id,
+      reason: kind === "credit_note" ? "return" : null,
+      validUntil: kind === "quote" ? "2026-12-31" : null,
+      issueDate: "2026-02-10",
+      currencyCode: "EUR",
+      exchangeRate: "1",
+      lineNetTotal: payable,
+      taxExclusiveTotal: payable,
+      taxInclusiveTotal: payable,
+      payableTotal: payable,
+      ...rest,
+    })
+    .returning();
+  return doc.id;
+}

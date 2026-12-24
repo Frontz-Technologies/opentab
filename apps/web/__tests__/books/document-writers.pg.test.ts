@@ -7,7 +7,11 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
 import { createDb, type Db } from "@opentab/db";
-import { allocateNumber, saveDocumentContent } from "@/lib/books";
+import {
+  allocateNumber,
+  applyTransition,
+  saveDocumentContent,
+} from "@/lib/books";
 
 const enabled = process.env.TENANCY_PG === "1";
 
@@ -102,5 +106,52 @@ describe.skipIf(!enabled)("lib/books writers race (PostgreSQL)", () => {
       `select line_net_total::text as net from document where id = '${id}'`,
     );
     expect(doc.net).toBe(`${rows[0].n * 10}.00`);
+  });
+
+  it("two issues of the same draft: one wins, one number is used", async () => {
+    const id = await draftInvoice();
+    const issue = () =>
+      asApp((tx) =>
+        applyTransition(tx, { orgId: org, documentId: id, action: "issue" }),
+      );
+    const results = await Promise.allSettled([issue(), issue()]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(results.find((r) => r.status === "rejected")).toMatchObject({
+      reason: { name: "InvalidTransitionError" },
+    });
+  });
+
+  it("an edit and an issue at once: lines and totals match, or the edit is refused", async () => {
+    const id = await draftInvoice();
+    const edit = asApp((tx) =>
+      saveDocumentContent(tx, {
+        orgId: org,
+        documentId: id,
+        content: {
+          mode: "computed",
+          lines: [
+            {
+              name: "L",
+              quantity: "2",
+              unitPrice: "10.00",
+              taxes: [{ taxType: "vat", categoryCode: "S", rate: "24" }],
+            },
+          ],
+        },
+      }),
+    );
+    const issue = asApp((tx) =>
+      applyTransition(tx, { orgId: org, documentId: id, action: "issue" }),
+    );
+    const [e, i] = await Promise.allSettled([edit, issue]);
+    expect(i.status).toBe("fulfilled");
+    const [doc] = await owner.$client.unsafe(
+      `select status, line_net_total::text as net, (select count(*)::int from document_line where document_id = '${id}') as n from document where id = '${id}'`,
+    );
+    expect(doc.status).toBe("issued");
+    // Either the edit ran first (one line, 20.00) or the issue did and the edit was refused.
+    if (e.status === "fulfilled")
+      expect([doc.n, doc.net]).toEqual([1, "20.00"]);
+    else expect([doc.n, doc.net]).toEqual([0, "0.00"]);
   });
 });

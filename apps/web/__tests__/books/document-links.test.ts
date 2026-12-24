@@ -1,0 +1,191 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { eq } from "drizzle-orm";
+import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
+import { documentLinks } from "@opentab/db/schema";
+import {
+  createDocumentLink,
+  DocumentNotFoundError,
+  InvalidLinkError,
+  PeriodClosedError,
+  type LinkType,
+} from "@/lib/books";
+import {
+  asApp,
+  closePeriod,
+  createDocument,
+  createOrg,
+} from "./writer-fixtures";
+
+let db: TestDatabase;
+let teardown: () => Promise<void>;
+let orgA: string;
+let orgB: string;
+
+beforeAll(async () => {
+  ({ db, teardown } = await createTestDb());
+  orgA = await createOrg(db);
+  orgB = await createOrg(db);
+});
+afterAll(async () => {
+  await teardown();
+});
+
+const link = (
+  orgId: string,
+  from: string,
+  to: string,
+  type: LinkType,
+  amount?: string,
+) =>
+  asApp(db, orgId, (tx) =>
+    createDocumentLink(tx, {
+      orgId,
+      fromDocumentId: from,
+      toDocumentId: to,
+      type,
+      amount,
+    }),
+  );
+
+const rowsFor = (id: string) =>
+  db.select().from(documentLinks).where(eq(documentLinks.fromDocumentId, id));
+
+describe("createDocumentLink", () => {
+  it("credits part of a credit note to an invoice", async () => {
+    const credit = await createDocument(db, orgA, "credit_note");
+    const invoice = await createDocument(db, orgA, "invoice");
+    await link(orgA, credit, invoice, "credits", "40.00");
+    const rows = await rowsFor(credit);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].amount).toBe("40.00");
+  });
+
+  it("replaces the amount when the same pair is linked again", async () => {
+    const credit = await createDocument(db, orgA, "credit_note");
+    const invoice = await createDocument(db, orgA, "invoice");
+    await link(orgA, credit, invoice, "credits", "40.00");
+    await link(orgA, credit, invoice, "credits", "60.00");
+    const rows = await rowsFor(credit);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].amount).toBe("60.00");
+  });
+
+  it.each([
+    ["invoice", "credit_note", "credits"],
+    ["credit_note", "bill", "credits"],
+    ["invoice", "quote", "credits"],
+    ["credit_note", "invoice", "converted_from"],
+  ] as const)("refuses %s -> %s %s", async (fromKind, toKind, type) => {
+    const from = await createDocument(db, orgA, fromKind);
+    const to = await createDocument(db, orgA, toKind);
+    await expect(link(orgA, from, to, type)).rejects.toBeInstanceOf(
+      InvalidLinkError,
+    );
+  });
+
+  it("links an invoice to a quote without an amount", async () => {
+    const invoice = await createDocument(db, orgA, "invoice");
+    const quote = await createDocument(db, orgA, "quote");
+    await link(orgA, invoice, quote, "converted_from");
+    expect((await rowsFor(invoice))[0].amount).toBeNull();
+  });
+
+  it("refuses an amount where it does not belong", async () => {
+    const invoice = await createDocument(db, orgA, "invoice");
+    const quote = await createDocument(db, orgA, "quote");
+    const debit = await createDocument(db, orgA, "debit_note");
+    const credit = await createDocument(db, orgA, "credit_note");
+    await expect(
+      link(orgA, invoice, quote, "converted_from", "40.00"),
+    ).rejects.toBeInstanceOf(InvalidLinkError);
+    await expect(
+      link(orgA, debit, invoice, "debits", "40.00"),
+    ).rejects.toBeInstanceOf(InvalidLinkError);
+    await expect(
+      link(orgA, credit, invoice, "credits", "0.00"),
+    ).rejects.toBeInstanceOf(InvalidLinkError);
+  });
+
+  it("splits one credit note over two invoices without over-crediting", async () => {
+    const credit = await createDocument(db, orgA, "credit_note");
+    const first = await createDocument(db, orgA, "invoice");
+    const second = await createDocument(db, orgA, "invoice");
+    await link(orgA, credit, first, "credits", "70.00");
+    await expect(
+      link(orgA, credit, second, "credits", "40.00"),
+    ).rejects.toBeInstanceOf(InvalidLinkError);
+    await link(orgA, credit, second, "credits", "30.00");
+    expect((await rowsFor(credit)).map((r) => r.amount).sort()).toEqual([
+      "30.00",
+      "70.00",
+    ]);
+  });
+
+  it("does not credit one invoice past its total", async () => {
+    const first = await createDocument(db, orgA, "credit_note");
+    const second = await createDocument(db, orgA, "credit_note");
+    const invoice = await createDocument(db, orgA, "invoice");
+    await link(orgA, first, invoice, "credits", "60.00");
+    await expect(
+      link(orgA, second, invoice, "credits", "50.00"),
+    ).rejects.toBeInstanceOf(InvalidLinkError);
+    await link(orgA, second, invoice, "credits", "40.00");
+    expect((await rowsFor(second))[0].amount).toBe("40.00");
+  });
+
+  it("refuses a credit in another currency", async () => {
+    const credit = await createDocument(db, orgA, "credit_note", {
+      currencyCode: "USD",
+    });
+    const invoice = await createDocument(db, orgA, "invoice");
+    await expect(
+      link(orgA, credit, invoice, "credits", "40.00"),
+    ).rejects.toBeInstanceOf(InvalidLinkError);
+  });
+
+  it("does not see another organisation's documents, or an unknown one", async () => {
+    const invoice = await createDocument(db, orgA, "invoice");
+    const quote = await createDocument(db, orgA, "quote");
+    await expect(
+      link(orgB, invoice, quote, "converted_from"),
+    ).rejects.toBeInstanceOf(DocumentNotFoundError);
+    await expect(
+      link(
+        orgA,
+        invoice,
+        "00000000-0000-4000-8000-000000000001",
+        "converted_from",
+      ),
+    ).rejects.toBeInstanceOf(DocumentNotFoundError);
+  });
+});
+
+describe("createDocumentLink in a closed period", () => {
+  let org: string;
+  beforeAll(async () => {
+    org = await createOrg(db);
+    await closePeriod(db, org, "2026-01-01", "2026-03-31");
+  });
+
+  it.each([
+    ["from", "2026-03-31", "2026-04-01"],
+    ["to", "2026-04-01", "2026-03-31"],
+  ])("refuses a link when the %s document is inside it", async (_s, a, b) => {
+    const invoice = await createDocument(db, org, "invoice", { issueDate: a });
+    const quote = await createDocument(db, org, "quote", { issueDate: b });
+    await expect(
+      link(org, invoice, quote, "converted_from"),
+    ).rejects.toBeInstanceOf(PeriodClosedError);
+  });
+
+  it("links documents dated after the period", async () => {
+    const invoice = await createDocument(db, org, "invoice", {
+      issueDate: "2026-04-01",
+    });
+    const quote = await createDocument(db, org, "quote", {
+      issueDate: "2026-04-01",
+    });
+    await link(org, invoice, quote, "converted_from");
+    expect(await rowsFor(invoice)).toHaveLength(1);
+  });
+});

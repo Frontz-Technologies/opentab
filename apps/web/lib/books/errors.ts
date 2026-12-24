@@ -28,3 +28,11 @@ export class InvalidTransitionError extends Error {
     this.name = "InvalidTransitionError";
   }
 }
+
+/** The two documents cannot be linked this way, or the credited amount is not allowed. */
+export class InvalidLinkError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "InvalidLinkError";
+  }
+}

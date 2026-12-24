@@ -61,3 +61,10 @@ export { assertPeriodOpen } from "./period";
 export { allocateNumber } from "./numbering";
 export { saveDocumentContent } from "./content";
 export type { ContentInput, LineContent, TaxContent } from "./content";
+export {
+  applyTransition,
+  restoreDocument,
+  softDeleteDocument,
+} from "./actions";
+export { createDocumentLink } from "./links";
+export { InvalidLinkError } from "./errors";
