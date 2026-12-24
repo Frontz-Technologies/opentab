@@ -13,5 +13,5 @@ export function taxIdSql(
   const prefixes = ownTaxIdPrefixes(orgCountryCode);
   return prefixes.length === 0
     ? cleaned
-    : sql`regexp_replace(${cleaned}, ${`^(${prefixes.join("|")})(?=[0-9])`}, '')`;
+    : sql`regexp_replace(${cleaned}, ${`^(${prefixes.join("|")})(?=[A-Z]?[0-9])`}, '')`;
 }

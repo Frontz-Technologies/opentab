@@ -61,7 +61,11 @@ export type {
   Target,
 } from "./reconcile-types";
 export type { MatchTarget } from "./match";
-export { normalizeDocumentNumber, normalizeTaxId } from "./normalize-number";
+export {
+  contactNameKey,
+  normalizeDocumentNumber,
+  normalizeTaxId,
+} from "./normalize-number";
 export { taxIdSql } from "./tax-id-sql";
 export { listExceptions, listInbox } from "./exceptions";
 export {
