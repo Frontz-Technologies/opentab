@@ -51,7 +51,6 @@ export function toAmount(v: string | null): string {
 }
 
 // Max values numeric(12,2) and numeric(12,4) hold; CSV importers refuse more.
-// Not from MONEY_REGEX: the regex checks format, these check value.
 export const MONEY_MAX = 9_999_999_999.99;
 export const QUANTITY_MAX = 99_999_999.9999;
 

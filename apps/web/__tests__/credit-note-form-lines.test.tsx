@@ -16,6 +16,7 @@ import {
   screen,
 } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
+import { toast } from "sonner";
 import { createTestDb } from "@opentab/db/test-utils";
 import { organisations, contacts, creditNotes } from "@opentab/db/schema";
 import en from "../messages/en.json";
@@ -192,6 +193,34 @@ describe("new credit note form", () => {
 
     expect(create).not.toHaveBeenCalled();
     expect(screen.getByText(en.invoices.issueDateRequired)).toBeTruthy();
+  });
+
+  it("names the missing line when the only line is removed", async () => {
+    renderForm("24");
+    fireEvent.click(screen.getByRole("button", { name: /^Remove line 1/ }));
+    await save();
+
+    expect(create).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledWith(en.invoices.itemRequired);
+  });
+
+  it("adds a line with the starting rate, not a fixed 24", () => {
+    renderForm("");
+    fireEvent.click(screen.getByRole("button", { name: "Add item" }));
+    const rates = screen.getAllByLabelText("Tax %") as HTMLInputElement[];
+    expect(rates.map((r) => r.value)).toEqual(["", ""]);
+  });
+
+  it("refuses a rate over 100 and shows the message at the line", async () => {
+    renderForm("1000");
+    name("Refund");
+    await save();
+
+    expect(create).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Tax %").getAttribute("aria-invalid")).toBe(
+      "true",
+    );
+    expect(screen.getByText(en.lineItems.taxRate)).toBeTruthy();
   });
 
   it("shows the total that is saved", async () => {

@@ -117,6 +117,10 @@ export function CreditNoteForm({
       toast.error(t("validationFailed"));
       return;
     }
+    if (items.length === 0) {
+      toast.error(tInv("itemRequired"));
+      return;
+    }
     setAttempts((n) => n + 1);
     if (!issueDate || lineFieldErrors(items)) {
       toast.error(tLine("fixHighlighted"));

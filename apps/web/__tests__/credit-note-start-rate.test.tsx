@@ -9,8 +9,7 @@ import {
   countryIntegrationCredentials,
 } from "@opentab/db/schema";
 
-// The rate the first line of a new credit note starts with. A guess never
-// reaches a credit note that would go to a tax system.
+// The rate the first line of a new credit note starts with.
 
 const { dbHolder, getSessionMock } = vi.hoisted(() => ({
   dbHolder: {
@@ -140,8 +139,8 @@ describe("new credit note: the rate the first line starts with", () => {
     expect(await startRate()).toBe("24");
   });
 
-  it("is empty with no invoice when the credit note goes to a tax system", async () => {
+  it("is the country's usual rate with no invoice, tax system or not", async () => {
     await setup({ taxSystem: true });
-    expect(await startRate()).toBe("");
+    expect(await startRate()).toBe("24");
   });
 });

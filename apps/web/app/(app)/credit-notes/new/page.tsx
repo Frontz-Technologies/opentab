@@ -7,7 +7,7 @@ import { getSession } from "@/lib/session";
 import { db } from "@/lib/db";
 import { contacts, invoiceItems, invoices } from "@opentab/db/schema";
 import { isExternalInvoice, sharedRate } from "@/lib/invoicing";
-import { enabledIntegrations, getCountryProvider } from "@/lib/country";
+import { getCountryProvider } from "@/lib/country";
 import { contextForWeb, todayFor } from "@/lib/capabilities";
 import { CreditNoteForm } from "./credit-note-form";
 
@@ -38,7 +38,7 @@ export default async function NewCreditNotePage({
     .orderBy(desc(contacts.createdAt));
 
   // If invoiceId is supplied (from the "Issue Credit Note" entry path),
-  // load the invoice + items to pre-fill the form.
+  // load the invoice to pre-fill the form.
   const params = await searchParams;
   let prefilledInvoice = null;
   if (params.invoiceId) {
@@ -57,8 +57,7 @@ export default async function NewCreditNotePage({
 
   // The first line starts with the rate every line of the invoice has, and
   // with no rate when they differ. Without an invoice it starts with the
-  // country's usual rate, unless the credit note would go to a tax system:
-  // that one never carries a guess.
+  // country's usual rate, as the invoice and quote forms do.
   let startRate = "";
   if (prefilledInvoice) {
     const lines = await db
@@ -66,7 +65,7 @@ export default async function NewCreditNotePage({
       .from(invoiceItems)
       .where(eq(invoiceItems.invoiceId, prefilledInvoice.id));
     startRate = sharedRate(lines) ?? "";
-  } else if ((await enabledIntegrations(db, session.org)).length === 0) {
+  } else {
     startRate = String(
       getCountryProvider(session.org.countryCode ?? null).getDefaultVatRate(),
     );
