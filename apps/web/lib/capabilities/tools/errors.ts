@@ -27,7 +27,7 @@ export function failureFor(
   cap: Capability,
   dto: CapabilityErrorDto,
 ): ToolError {
-  const { nextActions, ...rest } = dto;
+  const { nextActions, message, ...rest } = dto;
   const calls = (nextActions ?? []).flatMap((name) => {
     const next = registry.get(name);
     return next && offered(ctx, next) ? [callOf(next)] : [];
@@ -35,6 +35,7 @@ export function failureFor(
   return {
     error: {
       ...rest,
+      message: message.replaceAll(cap.name, callOf(cap)),
       ...(calls.length ? { nextActions: calls } : {}),
       ...(dto.code === "invalid_input" ? { schema: inputSchema(cap) } : {}),
     },

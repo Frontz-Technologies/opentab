@@ -5,13 +5,14 @@ import type { ExecutionContext } from "../core/context";
 import { execute } from "../core/execute";
 import type { CapabilityName } from "../registry";
 import {
+  callOf,
   catalogueLine,
   describeEntity,
   inputSchema,
   offeredCapabilities,
 } from "./catalogue";
 import { failureFor, toolError } from "./errors";
-import { resolve } from "./resolve";
+import { echo, refusal, resolve } from "./resolve";
 
 type Args = {
   entity: string;
@@ -24,7 +25,8 @@ const NOT_YET =
   "Changes through the assistant are not available yet. Tell the user to make this change in the app.";
 
 const HELP: Record<Operation | "describe", string> = {
-  describe: "Shows every call for one entity with its full input schema.",
+  describe:
+    "Shows the calls for one entity with their input schemas. For an entity with many actions, name one in action to see its schema.",
   search: "Finds records of an entity. input: the filters.",
   get: "Reads one record, or the entity's only record. id: the record id.",
   create: "Creates a record. input: its fields.",
@@ -35,7 +37,7 @@ const HELP: Record<Operation | "describe", string> = {
 };
 
 /** The call with its id and input as one capability input; the id wins. */
-function payloadOf({ id, input }: Args) {
+export function payloadOf({ id, input }: Args) {
   return { ...input, ...(id === undefined ? {} : { id }) };
 }
 
@@ -44,7 +46,7 @@ async function run(ctx: ExecutionContext, operation: Operation, args: Args) {
   if ("error" in found) return found;
   const { cap } = found;
   if (args.id !== undefined && !inputSchema(cap).properties?.id) {
-    return toolError("invalid_input", `${cap.name} takes no id.`);
+    return toolError("invalid_input", `${callOf(cap)} takes no id.`);
   }
   if (cap.effect === "write") return toolError("unavailable", NOT_YET);
   const result = await execute(
@@ -54,8 +56,6 @@ async function run(ctx: ExecutionContext, operation: Operation, args: Args) {
   );
   return result.ok ? result.data : failureFor(ctx, cap, result.error);
 }
-
-const entityEnum = (names: string[]) => z.enum(names as [string, ...string[]]);
 
 /**
  * The seven tools for one user, keyed by name. A tool with nothing to offer is
@@ -78,6 +78,7 @@ export function createGenericTools(
     const own = caps.filter((c) => ops.includes(c.operation));
     if (!own.length) return;
     const entities = [...new Set(own.map((c) => c.entity))];
+    const op = name;
     const lines =
       name === "describe"
         ? `Entities: ${entities.join(", ")}`
@@ -85,7 +86,12 @@ export function createGenericTools(
     tools[name] = (tool as Function)({
       description: `${HELP[name]}\n${lines}`,
       inputSchema: zodSchema(
-        z.object({ entity: entityEnum(entities), ...shape }),
+        z.object({
+          entity: z.enum(entities as [string, ...string[]], {
+            error: (issue) => refusal(ctx, op, issue.input),
+          }),
+          ...shape,
+        }),
       ),
       strict: false,
       execute: async (args: Args) => call(args),
@@ -97,16 +103,32 @@ export function createGenericTools(
   add(
     "describe",
     ["search", "get", "create", "update", "delete", "act"],
-    {},
-    (a) => describeEntity(ctx, a.entity),
+    { action: z.string().optional() },
+    (a) => {
+      const calls = describeEntity(ctx, a.entity, a.action);
+      return calls.length
+        ? calls
+        : toolError(
+            "invalid_input",
+            refusal(ctx, "describe", a.entity, a.action),
+          );
+    },
   );
   add("search", ["search"], { input }, (a) => run(ctx, "search", a));
   add("get", ["get"], { id, input }, (a) => run(ctx, "get", a));
   add("create", ["create"], { input }, (a) => run(ctx, "create", a));
   add("update", ["update"], { id, input }, (a) => run(ctx, "update", a));
   add("delete", ["delete"], { id: z.string() }, (a) => run(ctx, "delete", a));
-  add("act", ["act"], { id, action: z.string(), input }, (a) =>
-    run(ctx, "act", a),
-  );
+  const actions = caps.filter((c) => c.operation === "act");
+  if (actions.length) {
+    const action = z.enum(
+      actions.map((c) => c.action!) as [string, ...string[]],
+      {
+        error: (issue) =>
+          `Unknown action "${echo(issue.input)}". Actions: ${actions.map(callOf).join("; ")}.`,
+      },
+    );
+    add("act", ["act"], { id, action, input }, (a) => run(ctx, "act", a));
+  }
   return tools;
 }

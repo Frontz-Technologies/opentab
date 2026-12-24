@@ -27,25 +27,40 @@ export function inputSchema(cap: Capability): JsonSchema {
   }) as JsonSchema;
 }
 
-/** One line for the tool descriptions: the call and its fields, `?` when optional. */
+/** One line for the tool descriptions: the call and its fields, `id` first when needed, `?` when optional. */
 export function catalogueLine(cap: Capability): string {
   const { properties = {}, required = [] } = inputSchema(cap);
-  const fields = Object.keys(properties)
-    .filter((key) => key !== "id")
-    .map((key) => (required.includes(key) ? key : `${key}?`));
+  const keys = Object.keys(properties).filter(
+    (key) => key !== "id" || required.includes("id"),
+  );
+  const fields = [
+    ...keys.filter((k) => k === "id"),
+    ...keys.filter((k) => k !== "id"),
+  ].map((key) => (required.includes(key) ? key : `${key}?`));
   return `${callOf(cap)}: ${fields.join(", ")}`;
 }
 
-/** The answer of `describe`: every call on one entity, with its full input schema. */
-export function describeEntity(ctx: ExecutionContext, entity: string) {
+/**
+ * The answer of `describe`: the calls on one entity. An action call shows its
+ * schema only when `action` names it, so the ten insights stay small.
+ */
+export function describeEntity(
+  ctx: ExecutionContext,
+  entity: string,
+  action?: string,
+) {
   return offeredCapabilities(ctx)
-    .filter((c) => c.entity === entity)
+    .filter((c) => c.entity === entity && (!action || c.action === action))
     .map((c) => ({
       call: callOf(c),
       title: c.title,
-      description: c.description,
-      effect: c.effect,
-      risk: c.risk,
-      input: inputSchema(c),
+      ...(c.operation === "act" && !action
+        ? {}
+        : {
+            description: c.description,
+            effect: c.effect,
+            risk: c.risk,
+            input: inputSchema(c),
+          }),
     }));
 }

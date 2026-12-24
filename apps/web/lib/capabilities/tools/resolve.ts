@@ -3,32 +3,42 @@ import type { ExecutionContext } from "../core/context";
 import { callOf, offeredCapabilities } from "./catalogue";
 import { toolError, type ToolError } from "./errors";
 
+/** A name from the model, cut for an error text. */
+export const echo = (value: unknown) => String(value).slice(0, 64);
+
 /**
- * The one capability a call reaches, or an error that says what to call
- * instead. An entity the user may not use is "unknown", so nothing leaks.
+ * Why a call reaches nothing, and what to call instead. An entity the user
+ * may not use is "unknown", so nothing leaks.
  */
+export function refusal(
+  ctx: ExecutionContext,
+  operation: string,
+  entity: unknown,
+  action?: unknown,
+): string {
+  const all = offeredCapabilities(ctx);
+  const ofEntity = all.filter((c) => c.entity === entity);
+  if (!ofEntity.length) {
+    const names = [...new Set(all.map((c) => c.entity))].join(", ");
+    return `Unknown entity "${echo(entity)}". Entities: ${names}.`;
+  }
+  const withAction = action ? ` with action "${echo(action)}"` : "";
+  return `${operation} does not work for ${entity}${withAction}. You can call: ${ofEntity.map(callOf).join("; ")}.`;
+}
+
+/** The one capability a call reaches, or an error that says what to call instead. */
 export function resolve(
   ctx: ExecutionContext,
   operation: Operation,
   entity: string,
   action?: string,
 ): { cap: Capability } | ToolError {
-  const all = offeredCapabilities(ctx);
-  const ofEntity = all.filter((c) => c.entity === entity);
-  if (!ofEntity.length) {
-    const names = [...new Set(all.map((c) => c.entity))].join(", ");
-    return toolError(
-      "invalid_input",
-      `Unknown entity "${entity}". Entities: ${names}.`,
-    );
-  }
-  const cap = ofEntity.find(
+  const cap = offeredCapabilities(ctx).find(
     (c) =>
-      c.operation === operation && (operation !== "act" || c.action === action),
+      c.entity === entity &&
+      c.operation === operation &&
+      (operation !== "act" || c.action === action),
   );
   if (cap) return { cap };
-  return toolError(
-    "invalid_input",
-    `${operation} does not work for ${entity}${action ? ` with action "${action}"` : ""}. You can call: ${ofEntity.map(callOf).join("; ")}.`,
-  );
+  return toolError("invalid_input", refusal(ctx, operation, entity, action));
 }
