@@ -48,6 +48,13 @@ describe("AI feature flags", () => {
     expect(getFeatureModel("extraction")).toBe("openai/gpt-4o");
   });
 
+  it('getFeatureModel treats an empty variable as unset (compose passes "")', () => {
+    process.env.AI_MODEL_CHAT = "";
+    process.env.AI_MODEL_EXTRACTION = "";
+    expect(getFeatureModel("chat")).toBeNull();
+    expect(getFeatureModel("extraction")).toBeNull();
+  });
+
   it("typed feature names cover known features", () => {
     const features: AiFeature[] = ["chat", "extraction"];
     for (const f of features) {

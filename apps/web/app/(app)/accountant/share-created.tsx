@@ -5,9 +5,8 @@ import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { formatUserDate, type UserFormatPrefs } from "@/lib/user-format";
-import { emailShareLink, type CreateShareResult } from "./share-actions";
-
-type Created = Extract<CreateShareResult, { success: true }>;
+import { emailShareLink } from "./share-actions";
+import { shareErrorKey, type CreatedShare as Created } from "./share-error";
 
 function CopyField({
   label,
@@ -93,7 +92,7 @@ export function ShareCreated({
         recipient,
         confirmed: true,
       });
-      setMailState(result.success ? "sent" : result.error);
+      setMailState(result.ok ? "sent" : shareErrorKey(result.error));
     } catch {
       setMailState("sendFailed");
     } finally {
