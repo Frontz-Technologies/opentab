@@ -5,6 +5,7 @@ import {
   pgTable,
   text,
   timestamp,
+  unique,
   uniqueIndex,
   uuid,
   varchar,
@@ -12,6 +13,16 @@ import {
 import { sql } from "drizzle-orm";
 import { organisations } from "./organisations";
 import { orgIsolation } from "./tenancy";
+
+// Kinds that are numbered by a series; the bill kinds carry the supplier's number.
+// apps/web/__tests__/db/document-kind-lists.test.ts compares this list with lib/books.
+const SALE_KINDS = [
+  "invoice",
+  "credit_note",
+  "debit_note",
+  "proforma",
+  "quote",
+];
 
 /** Numbering series per document kind, holding the next number to hand out. */
 export const documentSeries = pgTable(
@@ -33,7 +44,12 @@ export const documentSeries = pgTable(
       .defaultNow(),
   },
   (t) => [
-    uniqueIndex("document_series_org_id_id_idx").on(t.orgId, t.id),
+    // Target of the document key: a document's series is of the document's own kind.
+    unique("document_series_org_id_kind_key").on(t.orgId, t.id, t.kind),
+    check(
+      "document_series_kind_valid",
+      sql.raw(`kind IN (${SALE_KINDS.map((k) => `'${k}'`).join(", ")})`),
+    ),
     uniqueIndex("document_series_org_kind_prefix_idx").on(
       t.orgId,
       t.kind,

@@ -6,8 +6,10 @@ import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
 let db: TestDatabase;
 let teardown: () => Promise<void>;
 
-// Dropped in #817 F3, with the tables themselves. Shrink only: a table that is gone must leave
-// this list, and a table that is not listed may not carry such a default.
+// credit_note, expense, invoice and quote leave this list when #817 F3 drops the tables.
+// organisation stays a table: its currency and country defaults go in a separate change that
+// takes it off this list. Shrink only: a table that is gone or has no such default must leave
+// this list, and a table that is not listed may not carry one.
 const LEGACY_TABLES = [
   "credit_note",
   "expense",

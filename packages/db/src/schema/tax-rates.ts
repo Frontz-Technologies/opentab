@@ -5,7 +5,7 @@ import {
   numeric,
   pgTable,
   text,
-  uniqueIndex,
+  unique,
   uuid,
   varchar,
 } from "drizzle-orm/pg-core";
@@ -27,13 +27,11 @@ export const taxRates = pgTable(
     labelKey: varchar("label_key", { length: 60 }).notNull(),
   },
   (t) => [
-    uniqueIndex("tax_rate_unique_idx").on(
-      t.countryCode,
-      t.taxType,
-      t.categoryCode,
-      t.rate,
-      t.validFrom,
-    ),
+    // A rate of no value (category O) counts as one value, so it can't be seeded twice.
+    unique("tax_rate_unique_idx")
+      .on(t.countryCode, t.taxType, t.categoryCode, t.rate, t.validFrom)
+      .nullsNotDistinct(),
+    check("tax_rate_finite", sql`${t.rate} <> 'NaN'`),
     check(
       "tax_rate_type_valid",
       sql`${t.taxType} in ('vat','withholding','stamp_duty','fee','other')`,

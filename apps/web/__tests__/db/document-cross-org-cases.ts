@@ -63,14 +63,14 @@ const REFERENCES: [string, string, () => string][] = [
     () => lineSql(orgs.A, a.document, b.product),
   ],
   [
-    "document_line_tax_document_fk",
-    "line tax to a document",
-    () => taxSql(orgs.A, b.document, a.line),
-  ],
-  [
     "document_line_tax_line_fk",
     "line tax to a line",
     () => taxSql(orgs.A, a.document, b.line),
+  ],
+  [
+    "document_line_tax_line_fk",
+    "line tax to a document",
+    () => taxSql(orgs.A, b.document, a.line),
   ],
   [
     "document_link_from_fk",

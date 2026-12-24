@@ -100,6 +100,10 @@ afterAll(async () => {
 
 const EU_132 = { exemption_reason_code: "VATEX-EU-132" };
 const ZERO = { rate: 0, amount: 0 };
+// Rule texts: https://docs.peppol.eu/poacc/billing/3.0/rules/ubl-tc434/ (EN 16931 business
+// rules as published for Peppol BIS Billing 3.0); categories: .../codelist/UNCL5305/.
+// Per category, the rate rule (-05), the zero tax amount rule (-09) and the exemption reason
+// rule (-10) of BR-S, BR-Z, BR-E, BR-AE, BR-IC (K), BR-G, BR-O and BR-AF/BR-AG (L, M).
 
 describe("document_line_tax constraints", () => {
   const CASES: [string, Row, string | null][] = [
@@ -220,6 +224,63 @@ describe("document_line_tax constraints", () => {
       { tax_type: "withholding", category_code: null, rate: 20, amount: -1 },
       "document_line_tax_amount_nonneg",
     ],
+    [
+      "BR-Z-09: vat Z with an amount",
+      { category_code: "Z", rate: 0, amount: 1 },
+      "document_line_tax_vat_z",
+    ],
+    ...["E", "AE", "K", "G"].map((c): [string, Row, string] => [
+      `BR-${{ E: "E", AE: "AE", K: "IC", G: "G" }[c]}-09: vat ${c} with an amount`,
+      { category_code: c, rate: 0, amount: 1, ...EU_132 },
+      "document_line_tax_vat_exempt",
+    ]),
+    ...["E", "AE", "K", "G", "O"].flatMap((c): [string, Row, string][] => {
+      const over = c === "O" ? { rate: null, amount: 0 } : ZERO;
+      const name =
+        c === "O" ? "document_line_tax_vat_o" : "document_line_tax_vat_exempt";
+      return [
+        [
+          `BR-${c === "K" ? "IC" : c}-10: vat ${c} with blank text`,
+          { category_code: c, ...over, exemption_reason_text: "  " },
+          name,
+        ],
+        [
+          `BR-${c === "K" ? "IC" : c}-10: vat ${c} with blank code`,
+          { category_code: c, ...over, exemption_reason_code: "" },
+          name,
+        ],
+      ];
+    }),
+    ...["L", "M"].flatMap((c): [string, Row, string][] => [
+      [
+        `BR-${c === "L" ? "AF" : "AG"}-10: vat ${c} with a code`,
+        { category_code: c, rate: 0, amount: 0, ...EU_132 },
+        "document_line_tax_vat_lm",
+      ],
+      [
+        `BR-${c === "L" ? "AF" : "AG"}-10: vat ${c} with text`,
+        { category_code: c, rate: 0, amount: 0, exemption_reason_text: "x" },
+        "document_line_tax_vat_lm",
+      ],
+    ]),
+    [
+      "vat S with blank text",
+      { exemption_reason_text: "" },
+      "document_line_tax_vat_s",
+    ],
+    [
+      "a vat category outside UNCL5305 list",
+      { category_code: "X", rate: 0, amount: 0 },
+      "document_line_tax_vat_category",
+    ],
+    [
+      "a lower case vat category",
+      { category_code: "s" },
+      "document_line_tax_vat_category",
+    ],
+    ["a NaN amount", { amount: "NaN" }, "document_line_tax_finite"],
+    ["a NaN rate", { rate: "NaN" }, "document_line_tax_finite"],
+    ["a NaN base amount", { base_amount: "NaN" }, "document_line_tax_finite"],
   ];
 
   it.each(CASES)("%s", async (_name, over, constraint) => {
@@ -247,11 +308,40 @@ describe("document_line_tax constraints", () => {
     );
   });
 
-  it("has eight named checks", async () => {
+  it("T-1: refuses a tax row whose line belongs to another document", async () => {
+    const line = await newLine();
+    await expectRejected(
+      "document_line_tax",
+      taxRow(line, { document_id: creditNoteId }),
+      "document_line_tax_line_fk",
+    );
+  });
+
+  it("T-2: deleting the lines of a 5,000-line document stays under 2 s", async () => {
+    const doc = await db.execute(
+      sql`insert into document (org_id, kind, direction, origin, issuer, status, issue_date, currency_code, exchange_rate, type_code, number) values (${orgId}, 'bill', 'purchase', 'manual', 'external', 'booked', '2026-01-01', 'EUR', 1, '380', 'B-5000') returning id`,
+    );
+    const id = doc.rows[0].id as string;
+    await db.execute(
+      sql`insert into document_line (org_id, document_id, position, name, quantity, unit_price, net_amount) select ${orgId}, ${id}, g, 'x', 1, 10, 10 from generate_series(1, 5000) g`,
+    );
+    await db.execute(
+      sql`insert into document_line_tax (org_id, document_id, line_id, tax_type, category_code, rate, base_amount, amount) select org_id, document_id, id, 'vat', 'S', 24, 10, 2.4 from document_line where document_id = ${id}`,
+    );
+    const started = performance.now();
+    await db.execute(sql`delete from document_line where document_id = ${id}`);
+    expect(performance.now() - started).toBeLessThan(2000);
+    const left = await db.execute(
+      sql`select count(*)::int as n from document_line_tax where document_id = ${id}`,
+    );
+    expect(left.rows[0].n).toBe(0);
+  }, 60_000);
+
+  it("has nine named checks", async () => {
     const res = await db.execute(
       sql`select count(*)::int as n from pg_constraint where conrelid = 'document_line_tax'::regclass and contype = 'c' and conname like 'document_line_tax_%'`,
     );
-    expect(res.rows[0].n).toBe(8);
+    expect(res.rows[0].n).toBe(9);
   });
 });
 
@@ -267,6 +357,16 @@ describe("document_line, document_link, tax_rate", () => {
       lineRow({ unit_price: -1 }),
       "document_line_unit_price_nonneg",
     );
+  });
+
+  it("T-7: refuses NaN in quantity, price and net amount", async () => {
+    for (const col of ["quantity", "unit_price", "net_amount"]) {
+      await expectRejected(
+        "document_line",
+        lineRow({ [col]: "NaN" }),
+        "document_line_finite",
+      );
+    }
   });
 
   it("validates the unit code against lib/books", async () => {
@@ -312,22 +412,71 @@ describe("document_line, document_link, tax_rate", () => {
     await expectRejected("document_link", link({}), "document_link_unique_idx");
   });
 
+  it("T-4: an amount is only for a credits link and is positive", async () => {
+    const other = await db.execute(
+      sql`insert into document (org_id, kind, direction, origin, issuer, status, issue_date, currency_code, exchange_rate, type_code, number) values (${orgId}, 'invoice', 'sale', 'import', 'external', 'issued', '2026-01-01', 'EUR', 1, '380', 'INV-T4') returning id`,
+    );
+    const to = other.rows[0].id as string;
+    const link = (over: Row): Row => ({
+      org_id: orgId,
+      from_document_id: creditNoteId,
+      to_document_id: to,
+      type: "credits",
+      ...over,
+    });
+    for (const amount of [0, -1, "NaN"]) {
+      await expectRejected(
+        "document_link",
+        link({ amount }),
+        "document_link_amount_valid",
+      );
+    }
+    await expectRejected(
+      "document_link",
+      link({ type: "debits", amount: 5 }),
+      "document_link_amount_valid",
+    );
+    await expectRejected(
+      "document_link",
+      link({ type: "converted_from", amount: 5 }),
+      "document_link_amount_valid",
+    );
+    await insert("document_link", link({ type: "debits" }));
+    await insert("document_link", link({ amount: 12.5 }));
+    const res = await db.execute(
+      sql`select amount::text as amount from document_link where to_document_id = ${to} and type = 'credits'`,
+    );
+    expect(res.rows[0].amount).toBe("12.50");
+  });
+
   it("keeps tax rates unique and ordered", async () => {
     const rate = (over: Row): Row => ({
       country_code: "GR",
       tax_type: "vat",
       category_code: "S",
       rate: 24,
-      valid_from: "2025-01-01",
+      valid_from: "2016-06-01",
       source_url: "https://example.test",
       reviewed_on: "2026-12-24",
       label_key: "x",
       ...over,
     });
     await expectRejected("tax_rate", rate({}), "tax_rate_unique_idx");
+    // T-7: a rate of no value (category O) is a duplicate of itself too.
+    await insert("tax_rate", rate({ category_code: "O", rate: null }));
     await expectRejected(
       "tax_rate",
-      rate({ category_code: "Z", valid_to: "2024-01-01" }),
+      rate({ category_code: "O", rate: null }),
+      "tax_rate_unique_idx",
+    );
+    await expectRejected(
+      "tax_rate",
+      rate({ category_code: "Z", rate: "NaN" }),
+      "tax_rate_finite",
+    );
+    await expectRejected(
+      "tax_rate",
+      rate({ category_code: "Z", valid_to: "2015-01-01" }),
       "tax_rate_valid_range",
     );
   });

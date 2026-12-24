@@ -5,6 +5,7 @@ import {
   boolean,
   integer,
   timestamp,
+  unique,
   uniqueIndex,
   index,
 } from "drizzle-orm/pg-core";
@@ -34,7 +35,7 @@ export const expenseCategories = pgTable(
   },
   (table) => [
     uniqueIndex("expense_category_org_code_idx").on(table.orgId, table.code),
-    uniqueIndex("expense_category_org_id_id_idx").on(table.orgId, table.id),
+    unique("expense_category_org_id_id_idx").on(table.orgId, table.id),
     index("expense_category_org_group_idx").on(table.orgId, table.groupCode),
     index("expense_category_org_active_idx").on(table.orgId, table.active),
     orgIsolation(table.orgId),
