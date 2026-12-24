@@ -148,6 +148,31 @@ function ChatToolsNote({ flag }: { flag: CapabilityFlag }) {
   );
 }
 
+/** What the extraction model takes: pictures and files. */
+function ReceiptCapabilities({
+  loading,
+  caps,
+}: {
+  loading: boolean;
+  caps: ModelCapabilities | null | undefined;
+}) {
+  const t = useTranslations("settingsAi");
+  if (loading) {
+    return (
+      <span className="text-xs text-on-surface/40">
+        {t("checkingCapabilities")}
+      </span>
+    );
+  }
+  if (!caps) return null;
+  return (
+    <>
+      <CapabilityBadge label={t("capImage")} flag={caps.image} />
+      <CapabilityBadge label={t("capFile")} flag={caps.file} />
+    </>
+  );
+}
+
 function DeploymentPill({
   labelKey,
   helpKey,
@@ -418,22 +443,10 @@ export function AiSettingsForm({
               {t(preset.modelHintKey)}
             </p>
             <div className="flex min-h-[24px] flex-wrap items-center gap-2">
-              {isLoadingCaps ? (
-                <span className="text-xs text-on-surface/40">
-                  {t("checkingCapabilities")}
-                </span>
-              ) : capabilities ? (
-                <>
-                  <CapabilityBadge
-                    label={t("capImage")}
-                    flag={capabilities.image}
-                  />
-                  <CapabilityBadge
-                    label={t("capFile")}
-                    flag={capabilities.file}
-                  />
-                </>
-              ) : null}
+              <ReceiptCapabilities
+                loading={isLoadingCaps}
+                caps={capabilities}
+              />
             </div>
           </div>
         )}
