@@ -44,6 +44,10 @@ describe.skipIf(!enabled)("lib/books writers race (PostgreSQL)", () => {
       `insert into document (id, org_id, kind, direction, origin, issuer, status, type_code, contact_id, issue_date, currency_code, exchange_rate)
        values ('${id}', '${org}', 'invoice', 'sale', 'manual', 'opentab', 'draft', '380', '${contact}', '2026-02-10', 'EUR', 1)`,
     );
+    await owner.$client.unsafe(
+      `insert into document_line (org_id, document_id, position, name, quantity, unit_price, net_amount)
+       values ('${org}', '${id}', 1, 'Seed', 1, 10, 10.00)`,
+    );
     return id;
   }
 
