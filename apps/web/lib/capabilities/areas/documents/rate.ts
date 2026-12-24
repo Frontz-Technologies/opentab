@@ -7,16 +7,13 @@ import { reasonError } from "../../core/errors";
 
 export type LookedUp = {
   rate: string;
-  /** The stored currency and date the lookup started from; lib/books checks them again under the lock. */
   seen?: { currencyCode: string; issueDate: string };
 };
 
 /**
  * The rate of a foreign currency on the issue date, looked up before the
- * transaction opens (never a network call inside one). A rate the caller sent
- * is never replaced; an update looks up only when the currency or the date
- * really changes. The organisation's own currency needs none; no rate found
- * is a refusal, never 1.
+ * transaction opens. A rate the caller sent is never replaced; an update looks
+ * up only when currency or date really change; none found is a refusal, never 1.
  */
 export async function lookUpRate(
   orgId: string,
