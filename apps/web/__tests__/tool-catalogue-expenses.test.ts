@@ -356,13 +356,15 @@ describe("get_expense_breakdown", () => {
     expect(JSON.stringify(out)).not.toContain("evil.test");
   });
 
-  it("never reads another organisation and ignores an orgId in the input", async () => {
+  it("never reads another organisation and refuses an orgId in the input", async () => {
     const b = await run(APRIL, ORG_B);
     expect(b.total).toBe(7777);
     expect(b.expenseCount).toBe(1);
     expect(b.categories.map((c: any) => c.name)).toEqual(["Software"]);
-    const a = await run({ ...APRIL, orgId: ORG_B });
-    expect(a.total).toBe(540);
+    await expect(run({ ...APRIL, orgId: ORG_B })).rejects.toThrow(
+      /invalid_input/,
+    );
+    expect((await run(APRIL)).total).toBe(540);
   });
 
   it("describes its caveats and sources, and changes no row", async () => {
