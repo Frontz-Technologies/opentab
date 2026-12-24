@@ -153,6 +153,9 @@ export const documents = pgTable(
       scale: 8,
     }).notNull(),
     pricesIncludeTax: boolean("prices_include_tax").notNull().default(false),
+    // computed: the writer derives every amount from lines; recorded: the amounts are
+    // stated by the source and never recomputed. Set by the writer, no default.
+    amountsMode: text("amounts_mode").notNull(),
     lineNetTotal: numeric("line_net_total", { precision: 15, scale: 2 })
       .notNull()
       .default("0.00"),
@@ -265,6 +268,10 @@ export const documents = pgTable(
     check(
       "document_origin_integration",
       sql`(${t.origin} = 'integration') = (${t.integration} IS NOT NULL)`,
+    ),
+    check(
+      "document_amounts_mode_valid",
+      sql`${t.amountsMode} IN ('computed', 'recorded')`,
     ),
     check("document_issuer_valid", sql`${t.issuer} IN ('opentab', 'external')`),
     check(

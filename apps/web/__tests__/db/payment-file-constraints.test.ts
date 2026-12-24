@@ -73,7 +73,7 @@ beforeAll(async () => {
   ).rows[0].id as string;
   documentId = (
     await db.execute(
-      sql`insert into document (org_id, kind, direction, origin, issuer, status, contact_id, issue_date, currency_code, exchange_rate, type_code, number) values (${orgId}, 'invoice', 'sale', 'manual', 'opentab', 'issued', ${contactId}, '2026-01-01', 'EUR', 1, '380', 'INV-1') returning id`,
+      sql`insert into document (amounts_mode, org_id, kind, direction, origin, issuer, status, contact_id, issue_date, currency_code, exchange_rate, type_code, number) values ('computed', ${orgId}, 'invoice', 'sale', 'manual', 'opentab', 'issued', ${contactId}, '2026-01-01', 'EUR', 1, '380', 'INV-1') returning id`,
     )
   ).rows[0].id as string;
 });
@@ -168,7 +168,7 @@ describe("AC-1 payment and allocation", () => {
   it("refuses to delete a document that has an allocation", async () => {
     const doc = (
       await db.execute(
-        sql`insert into document (org_id, kind, direction, origin, issuer, status, contact_id, issue_date, currency_code, exchange_rate, type_code, number) values (${orgId}, 'invoice', 'sale', 'manual', 'opentab', 'issued', ${contactId}, '2026-01-01', 'EUR', 1, '380', 'INV-2') returning id`,
+        sql`insert into document (amounts_mode, org_id, kind, direction, origin, issuer, status, contact_id, issue_date, currency_code, exchange_rate, type_code, number) values ('computed', ${orgId}, 'invoice', 'sale', 'manual', 'opentab', 'issued', ${contactId}, '2026-01-01', 'EUR', 1, '380', 'INV-2') returning id`,
       )
     ).rows[0].id as string;
     const payment = await insert("payment", paymentRow());
@@ -334,7 +334,7 @@ describe("AC-3 file and attachment", () => {
   it("refuses to delete an attached file, and deleting the document drops the attachment", async () => {
     const doc = (
       await db.execute(
-        sql`insert into document (org_id, kind, direction, origin, issuer, status, contact_id, issue_date, currency_code, exchange_rate, type_code, number) values (${orgId}, 'invoice', 'sale', 'manual', 'opentab', 'issued', ${contactId}, '2026-01-01', 'EUR', 1, '380', 'INV-3') returning id`,
+        sql`insert into document (amounts_mode, org_id, kind, direction, origin, issuer, status, contact_id, issue_date, currency_code, exchange_rate, type_code, number) values ('computed', ${orgId}, 'invoice', 'sale', 'manual', 'opentab', 'issued', ${contactId}, '2026-01-01', 'EUR', 1, '380', 'INV-3') returning id`,
       )
     ).rows[0].id as string;
     const file = await insert("file", fileRow());
@@ -425,7 +425,7 @@ describe("AC-5 bridge columns", () => {
   const bridge = async () => {
     const doc = (
       await db.execute(
-        sql`insert into document (org_id, kind, direction, origin, issuer, status, contact_id, issue_date, currency_code, exchange_rate, type_code, number) values (${orgId}, 'invoice', 'sale', 'manual', 'opentab', 'issued', ${contactId}, '2026-01-01', 'EUR', 1, '380', ${`B-${next()}`}) returning id`,
+        sql`insert into document (amounts_mode, org_id, kind, direction, origin, issuer, status, contact_id, issue_date, currency_code, exchange_rate, type_code, number) values ('computed', ${orgId}, 'invoice', 'sale', 'manual', 'opentab', 'issued', ${contactId}, '2026-01-01', 'EUR', 1, '380', ${`B-${next()}`}) returning id`,
       )
     ).rows[0].id as string;
     const inbound = await insert("inbound_document", {
