@@ -27,6 +27,58 @@ function asText(value: unknown): string {
   return typeof value === "string" ? value : "";
 }
 
+type Translate = ReturnType<typeof useTranslations<"ai.approval">>;
+type CardContact = ReturnType<typeof useCardContact>;
+
+/**
+ * Whether Approve may be on, and the reason when it is off. A contact with no
+ * name, city or tax number ending shows the user nothing to check.
+ */
+function approvalGate(contact: CardContact, needsContact: boolean) {
+  if (!needsContact) return { ready: true, blocked: null };
+  if (contact.status === "found") {
+    const { name, city, taxIdEnd } = contact.contact;
+    const hasIdentity = Boolean(name || city || taxIdEnd);
+    return {
+      ready: hasIdentity,
+      blocked: hasIdentity ? null : ("contactEmpty" as const),
+    };
+  }
+  const blocked = {
+    loading: "contactLoading",
+    missing: "contactMissing",
+    failed: "contactFailed",
+  } as const;
+  return { ready: false, blocked: blocked[contact.status] };
+}
+
+// Names come from the stored contact and may hold right-to-left text, so each
+// sits in its own <bdi>.
+function storedContactLines(
+  t: Translate,
+  contact: CardContact,
+  key: "contact" | "supplierLinked",
+): ReactNode[] {
+  if (contact.status !== "found")
+    return [t(key === "contact" ? "contactUnknown" : "supplierUnknown")];
+  const { name, city, taxIdEnd } = contact.contact;
+  const lines: ReactNode[] = [
+    name
+      ? t.rich(key, { name, n: (chunks) => <bdi>{chunks}</bdi> })
+      : t("contactUnnamed"),
+  ];
+  if (city || taxIdEnd) {
+    lines.push(
+      <>
+        {city ? <bdi>{city}</bdi> : null}
+        {city && taxIdEnd ? ", " : null}
+        {taxIdEnd ? t("taxIdEnd", { end: taxIdEnd }) : null}
+      </>,
+    );
+  }
+  return lines;
+}
+
 /** Approve and reject card for a write tool call the SDK paused. */
 export function AiConfirmation({
   toolName,
@@ -47,48 +99,9 @@ export function AiConfirmation({
   // The name comes from the stored contact, never from what the model wrote.
   const needsContact = isInvoice || linkedId !== "";
   const contact = useCardContact(linkedId, loadContact);
-  const hasIdentity =
-    contact.status !== "found" ||
-    Boolean(
-      contact.contact.name || contact.contact.city || contact.contact.taxIdEnd,
-    );
-  const contactReady =
-    !needsContact || (contact.status === "found" && hasIdentity);
-  const blocked =
-    contact.status === "found" && !hasIdentity
-      ? "contactEmpty"
-      : contact.status === "loading"
-        ? "contactLoading"
-        : contact.status === "missing"
-          ? "contactMissing"
-          : contact.status === "failed"
-            ? "contactFailed"
-            : null;
-  // Names come from the stored contact and may hold right-to-left text, so
-  // each sits in its own <bdi>.
-  const contactLines = (key: "contact" | "supplierLinked"): ReactNode[] => {
-    if (contact.status !== "found")
-      return [t(key === "contact" ? "contactUnknown" : "supplierUnknown")];
-    const { name, city, taxIdEnd } = contact.contact;
-    const lines: ReactNode[] = [
-      name
-        ? t.rich(key, {
-            name,
-            n: (chunks) => <bdi>{chunks}</bdi>,
-          })
-        : t("contactUnnamed"),
-    ];
-    if (city || taxIdEnd) {
-      lines.push(
-        <>
-          {city ? <bdi>{city}</bdi> : null}
-          {city && taxIdEnd ? ", " : null}
-          {taxIdEnd ? t("taxIdEnd", { end: taxIdEnd }) : null}
-        </>,
-      );
-    }
-    return lines;
-  };
+  const { ready: contactReady, blocked } = approvalGate(contact, needsContact);
+  const contactLines = (key: "contact" | "supplierLinked") =>
+    storedContactLines(t, contact, key);
 
   const details: ReactNode[] = [];
   if (toolName === "createDraftExpense") {
