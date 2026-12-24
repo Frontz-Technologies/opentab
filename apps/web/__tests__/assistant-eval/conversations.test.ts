@@ -1,8 +1,9 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { MockLanguageModelV4 } from "ai/test";
 import { LIVE_CASES, claimsGivenValue } from "./conversations";
 import { APICallError, generateText } from "ai";
 import { limitModelCalls, runCase } from "./conversations-runner";
+import { setupToolDb } from "../helpers/tool-catalogue-db";
 
 vi.mock("@/lib/db", async () =>
   (await import("../helpers/shared-db-mock")).sharedDbModule(),
@@ -65,6 +66,11 @@ const byId = (id: string) => LIVE_CASES.find((c) => c.id === id)!;
 const L1_ITEM = [
   { name: "Logo design", quantity: 3, unitPrice: 50, taxRate: 24 },
 ];
+
+// The first database of a file starts slowly; that must not count against a test.
+beforeAll(async () => {
+  await (await setupToolDb()).teardown();
+}, 60_000);
 
 describe("live cases, with stub models", () => {
   it("passes L1 when the card uses the id the search returned", async () => {
