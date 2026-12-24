@@ -27,7 +27,13 @@ export type CardModel = {
   /** Who proposed it: the assistant, or a connected app: its host first, then the name it chose. */
   source:
     | { kind: "assistant" }
-    | { kind: "app"; host: string | null; name: string | null };
+    | {
+        kind: "app";
+        host: string | null;
+        /** False when the app's client id is no URL, so nothing vouches for the host. */
+        verified: boolean;
+        name: string | null;
+      };
   /** The note of a rejection. */
   note: string | null;
   /** The row holds an error text; the text itself stays on the server. */

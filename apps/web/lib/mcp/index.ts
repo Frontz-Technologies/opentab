@@ -6,7 +6,7 @@ export { isMcpEnabled, getMcpConfig } from "./config";
 export type { McpConfig } from "./config";
 export { buildMcpAuthOptions, mcpAuthOptions, MCP_SCOPE } from "./auth-plugins";
 export { isClientDocumentUrlAllowed } from "./client-url-policy";
-export { canUseMcp, describeConsent } from "./consent";
+export { canUseMcp, describeConsent, urlHost } from "./consent";
 export type { RoleLoader } from "./role-lookup";
 export type { ConsentView, ConsentParams, ConsentClient } from "./consent";
 export { checkAccess } from "./access";
