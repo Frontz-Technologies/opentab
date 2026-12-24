@@ -104,17 +104,39 @@ export async function replaceContent(
   return done?.revision;
 }
 
-/** Keeps the card open with the reason a run failed. */
+/**
+ * Keeps the card open with the code of a failed run. Only the pending row of
+ * the revision that ran: a row decided or edited meanwhile stays as it is.
+ */
 export async function markError(
   db: Db,
   ctx: ExecutionContext,
-  id: string,
-  message: string,
+  row: { id: string; revision: number },
+  code: string,
 ) {
   await db
     .update(proposals)
-    .set({ error: message.slice(0, 500) })
-    .where(mine(ctx, id));
+    .set({ error: code })
+    .where(
+      and(
+        mine(ctx, row.id),
+        eq(proposals.revision, row.revision),
+        eq(proposals.status, "pending"),
+      ),
+    );
+}
+
+/** A follow-up step failed after this run's own commit: the row is done and says so. */
+export async function markDoneError(
+  db: Db,
+  ctx: ExecutionContext,
+  id: string,
+  code: string,
+) {
+  await db
+    .update(proposals)
+    .set({ error: code })
+    .where(and(mine(ctx, id), eq(proposals.status, "done")));
 }
 
 /** A new user message in a thread withdraws what is still open there. */

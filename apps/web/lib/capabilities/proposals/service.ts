@@ -11,6 +11,7 @@ import { policy } from "./policy";
 import {
   MAX_PROPOSAL_BYTES,
   insertRow,
+  markDoneError,
   markError,
   readRow,
   replaceContent,
@@ -21,6 +22,7 @@ import {
 export type Outcome =
   | { status: "done"; data?: unknown; error?: string }
   | { status: "pending"; id: string; revision: number; diff: Diff }
+  | { status: "edited"; revision: number; diff: Diff }
   | { status: "changed"; revision: number; diff: Diff }
   | { status: "failed"; error: CapabilityErrorDto }
   | { status: "closed"; state: "done" | "rejected" | "withdrawn" | "expired" }
@@ -94,6 +96,14 @@ const changed = (row: ProposalRow): Outcome => ({
   diff: row.diff as Diff,
 });
 
+/** What a lost update leaves: the row as it is now, read again. */
+const current = (row: ProposalRow | undefined): Outcome =>
+  !row
+    ? { status: "not_found" }
+    : row.status !== "pending" || row.expired
+      ? closed(row)
+      : changed(row);
+
 /** Proposals over one registry: propose, edit, run. The app binds the real one. */
 export function createProposals(registry: Registry) {
   const execute = createExecutor(registry);
@@ -159,9 +169,8 @@ export function createProposals(registry: Registry) {
         diff: shown.diff,
       }),
     );
-    return revision
-      ? { status: "changed", revision, diff: shown.diff }
-      : { status: "changed", revision: row.revision, diff: row.diff as Diff };
+    if (revision) return { status: "edited", revision, diff: shown.diff };
+    return current(await inScope(ctx)((db) => readRow(db, ctx, row.id)));
   }
 
   /**
@@ -193,6 +202,7 @@ export function createProposals(registry: Registry) {
       return refused("forbidden", "You cannot approve this any more.");
     }
     let newDiff: Diff | undefined;
+    let committed = false;
     const r = await execute(
       row.capability,
       row.editedInput ?? row.input,
@@ -201,23 +211,40 @@ export function createProposals(registry: Registry) {
         onDiff: (d, c) => {
           if (c) newDiff = d;
         },
+        onCommit: () => {
+          committed = true;
+        },
       },
     );
     if (r.ok) return { status: "done", data: r.data };
+    // The write is in: only a follow-up step failed. Never a failure, never "repeat".
+    if (committed) {
+      await inScope(ctx)((db) =>
+        markDoneError(db, ctx, id, r.error.code),
+      ).catch(() => undefined);
+      return { status: "done", error: r.error.code };
+    }
     if (newDiff) {
       const diff = newDiff;
       const next = await inScope(ctx)((db) =>
         replaceContent(db, ctx, row, { diff }),
       );
-      return { status: "changed", revision: next ?? row.revision, diff };
+      if (next) return { status: "changed", revision: next, diff };
+      return current(await inScope(ctx)((db) => readRow(db, ctx, id)));
     }
     const after = await inScope(ctx)(async (db: Db) => {
-      await markError(db, ctx, id, r.error.message);
+      await markError(db, ctx, row, r.error.code);
       return readRow(db, ctx, id);
     });
-    return after?.status === "done"
-      ? { status: "done", error: r.error.message }
-      : { status: "failed", error: r.error };
+    // Another call decided or edited the row meanwhile: report that, not this error.
+    if (
+      !after ||
+      after.status !== "pending" ||
+      after.revision !== row.revision
+    ) {
+      return current(after);
+    }
+    return { status: "failed", error: r.error };
   }
 
   return { propose, editProposal, runProposal };
