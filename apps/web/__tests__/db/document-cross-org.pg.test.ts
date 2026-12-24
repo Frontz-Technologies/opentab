@@ -5,7 +5,11 @@
  */
 import { afterAll, beforeAll, describe, it } from "vitest";
 import { createDb } from "@opentab/db";
-import { crossOrgCases, type CrossOrgDb } from "./document-cross-org-cases";
+import {
+  crossOrgCases,
+  orgs,
+  type CrossOrgDb,
+} from "./document-cross-org-cases";
 
 type Sql = ReturnType<typeof createDb>["$client"];
 const enabled = process.env.TENANCY_PG === "1";
@@ -37,15 +41,16 @@ describe.skipIf(!enabled)(
       owner = createDb(process.env.DATABASE_URL!, { max: 1 }).$client;
     });
     afterAll(async () => {
-      for (const table of ["payment_allocation", "document_attachment"]) {
-        await owner.unsafe(
-          `delete from ${table} where org_id in (select id from organisation where slug like 'x-%')`,
-        );
+      // Only this file's rows: other files use the same database at the same time.
+      const own = Object.values(orgs);
+      for (const table of [
+        "payment_allocation",
+        "document_attachment",
+        "document_link",
+      ]) {
+        await owner`delete from ${owner(table)} where org_id in ${owner(own)}`;
       }
-      await owner.unsafe(
-        "delete from document_link where org_id in (select id from organisation where slug like 'x-%')",
-      );
-      await owner.unsafe("delete from organisation where slug like 'x-%'");
+      await owner`delete from organisation where id in ${owner(own)}`;
       await owner.end();
     });
     crossOrgCases(pg);

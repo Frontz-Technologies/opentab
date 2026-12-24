@@ -1,37 +1,42 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-const {
-  mockCreateOpenAI,
-  mockProviderFn,
-  mockChatFn,
-  mockCreatePinnedFetch,
-  sentinelFetch,
-} = vi.hoisted(() => {
+const { creators, sentinelFetch, mockCreatePinnedFetch } = vi.hoisted(() => {
   const sentinelFetch = () => "sentinel-fetch";
-  const mockChatFn = vi.fn(() => ({ kind: "chat" as const }));
-  const mockProviderFn = Object.assign(
-    vi.fn(() => ({ kind: "responses" as const })),
-    { chat: mockChatFn },
-  );
-  const mockCreateOpenAI = vi.fn(() => mockProviderFn);
-  const mockCreatePinnedFetch = vi.fn(() => sentinelFetch);
+  const model = (label: string) => ({
+    specificationVersion: "v4" as const,
+    provider: label,
+    modelId: "m",
+    supportedUrls: {},
+  });
+  const make = (label: string) => {
+    const chat = vi.fn(() => model(`${label}.chat`));
+    const call = Object.assign(
+      vi.fn(() => model(label)),
+      { chat },
+    );
+    return { create: vi.fn(() => call), call, chat };
+  };
   return {
-    mockCreateOpenAI,
-    mockProviderFn,
-    mockChatFn,
-    mockCreatePinnedFetch,
+    creators: {
+      openai: make("openai"),
+      anthropic: make("anthropic"),
+      google: make("google"),
+    },
     sentinelFetch,
+    mockCreatePinnedFetch: vi.fn(() => sentinelFetch),
   };
 });
 
-vi.mock("@ai-sdk/openai", () => ({
-  createOpenAI: mockCreateOpenAI,
+vi.mock("@ai-sdk/openai", () => ({ createOpenAI: creators.openai.create }));
+vi.mock("@ai-sdk/anthropic", () => ({
+  createAnthropic: creators.anthropic.create,
 }));
-
+vi.mock("@ai-sdk/google", () => ({
+  createGoogleGenerativeAI: creators.google.create,
+}));
 vi.mock("@/lib/ai/pinned-fetch", () => ({
   createPinnedFetch: mockCreatePinnedFetch,
 }));
-
 vi.mock("@/lib/ai-usage", () => ({
   meteredModel: (model: unknown) => model,
 }));
@@ -45,49 +50,75 @@ describe("createAiProvider", () => {
     vi.clearAllMocks();
   });
 
-  it("uses the OpenRouter URL and the default model call without a baseUrl", () => {
-    const result = createAiProvider("k", "gpt-4", undefined, USAGE);
+  it.each([
+    [undefined, "openai", "https://openrouter.ai/api/v1", false],
+    ["", "openai", "https://openrouter.ai/api/v1", false],
+    [
+      "https://openrouter.ai/api/v1",
+      "openai",
+      "https://openrouter.ai/api/v1",
+      false,
+    ],
+    ["https://api.openai.com/v1", "openai", "https://api.openai.com/v1", false],
+    [
+      "https://eu.api.openai.com/v1",
+      "openai",
+      "https://eu.api.openai.com/v1",
+      false,
+    ],
+    [
+      "https://api.anthropic.com/v1",
+      "anthropic",
+      "https://api.anthropic.com/v1",
+      false,
+    ],
+    [
+      "https://generativelanguage.googleapis.com/v1beta",
+      "google",
+      "https://generativelanguage.googleapis.com/v1beta",
+      false,
+    ],
+    ["https://api.mistral.ai/v1", "openai", "https://api.mistral.ai/v1", true],
+    [
+      "https://llm.example.com/v1",
+      "openai",
+      "https://llm.example.com/v1",
+      true,
+    ],
+    [
+      "https://api.anthropic.com/v1/x",
+      "openai",
+      "https://api.anthropic.com/v1/x",
+      true,
+    ],
+  ] as const)(
+    "%s uses the %s package at %s (chat completions: %s) with the pinned fetch",
+    (baseUrl, pkg, baseURL, chatCompletions) => {
+      createAiProvider("k", "m", baseUrl, USAGE);
 
-    expect(mockCreateOpenAI).toHaveBeenCalledWith({
-      apiKey: "k",
-      baseURL: "https://openrouter.ai/api/v1",
-    });
-    expect(mockProviderFn).toHaveBeenCalledWith("gpt-4");
-    expect(mockChatFn).not.toHaveBeenCalled();
-    expect(mockCreatePinnedFetch).not.toHaveBeenCalled();
-    expect(result).toEqual({ kind: "responses" });
-  });
-
-  it("uses the chat model and the pinned fetch with a custom baseUrl", () => {
-    const baseUrl = "https://llm.example.com/v1";
-    const result = createAiProvider("k", "gpt-4", baseUrl, USAGE);
-
-    expect(mockCreateOpenAI).toHaveBeenCalledWith({
-      apiKey: "k",
-      baseURL: baseUrl,
-      fetch: sentinelFetch,
-    });
-    expect(mockChatFn).toHaveBeenCalledWith("gpt-4");
-    expect(result).toEqual({ kind: "chat" });
-  });
+      expect(creators[pkg].create).toHaveBeenCalledWith({
+        apiKey: "k",
+        baseURL,
+        fetch: sentinelFetch,
+      });
+      expect(creators[pkg].chat).toHaveBeenCalledTimes(chatCompletions ? 1 : 0);
+      expect(creators[pkg].call).toHaveBeenCalledTimes(chatCompletions ? 0 : 1);
+      for (const other of Object.keys(creators)) {
+        if (other !== pkg) {
+          expect(
+            creators[other as keyof typeof creators].create,
+          ).not.toHaveBeenCalled();
+        }
+      }
+    },
+  );
 
   it("gives the pinned fetch the organisation of the usage", () => {
-    createAiProvider("k", "gpt-4", "https://llm.example.com/v1", {
+    createAiProvider("k", "m", "https://llm.example.com/v1", {
       ...USAGE,
       orgId: "org-7",
     });
 
     expect(mockCreatePinnedFetch).toHaveBeenCalledWith("org-7");
-  });
-
-  it("treats an empty baseUrl like no baseUrl", () => {
-    const result = createAiProvider("k", "gpt-4", "", USAGE);
-
-    expect(mockCreateOpenAI).toHaveBeenCalledWith({
-      apiKey: "k",
-      baseURL: "https://openrouter.ai/api/v1",
-    });
-    expect(mockChatFn).not.toHaveBeenCalled();
-    expect(result).toEqual({ kind: "responses" });
   });
 });
