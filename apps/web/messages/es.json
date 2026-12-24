@@ -16,6 +16,7 @@
     "soonBadge": "Pronto",
     "pickRange": "Selecciona rango",
     "pickDate": "Selecciona fecha",
+    "clearDate": "Borrar fecha",
     "currencyPlaceholder": "Seleccionar moneda",
     "currencySearchPlaceholder": "Buscar monedas…",
     "currencyEmpty": "Ninguna moneda coincide",
@@ -1652,6 +1653,7 @@
       "tooMany": "Un gasto puede tener hasta 10 archivos.",
       "alreadyAttached": "Este archivo ya está adjunto a este gasto.",
       "usedElsewhere": "Este archivo ya está adjunto a otro gasto o documento.",
+      "demoStorage": "La versión de demostración no tiene espacio para más archivos.",
       "failed": "No se pudo cambiar el archivo. Inténtelo de nuevo."
     }
   },
