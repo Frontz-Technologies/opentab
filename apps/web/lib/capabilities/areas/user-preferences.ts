@@ -37,6 +37,17 @@ function toPrefs(row: typeof userPreferences.$inferSelect) {
   return prefs;
 }
 
+const SHOWN_LOCALES = ["en", "el", "es"];
+
+/** The language the page shows: the browser's cookie on the web, else the context's. */
+async function shownLocale(ctx: HandlerContext): Promise<string> {
+  if (ctx.channel === "web") {
+    const cookie = (await cookies()).get("locale")?.value;
+    if (cookie && SHOWN_LOCALES.includes(cookie)) return cookie;
+  }
+  return ctx.org.locale;
+}
+
 /**
  * Writes the caller's own row: insert it, or update the row already there.
  * `patch` holds only the fields the caller sent; drizzle leaves an undefined
@@ -45,7 +56,13 @@ function toPrefs(row: typeof userPreferences.$inferSelect) {
 async function savePrefs(ctx: HandlerContext, patch: Record<string, unknown>) {
   const [row] = await ctx.db
     .insert(userPreferences)
-    .values({ userId: ctx.principal.userId, ...patch })
+    // A first save of another field must not turn the language to English:
+    // the new row stores the language the page shows now.
+    .values({
+      userId: ctx.principal.userId,
+      locale: await shownLocale(ctx),
+      ...patch,
+    })
     .onConflictDoUpdate({
       target: userPreferences.userId,
       set: { ...patch, updatedAt: ctx.now() },
