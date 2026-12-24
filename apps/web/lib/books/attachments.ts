@@ -1,7 +1,13 @@
 import { and, eq } from "drizzle-orm";
 import { documentAttachments, documents } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { DocumentNotFoundError, translateDbError } from "./errors";
+import {
+  DocumentNotFoundError,
+  InvalidContentError,
+  translateDbError,
+} from "./errors";
+import { assertPeriodOpen } from "./period";
+import { lockDocument } from "./state";
 
 async function assertDocument(db: Db, orgId: string, id: string) {
   const [row] = await db
@@ -30,18 +36,34 @@ export async function attachFile(
   );
 }
 
+/**
+ * Removes a file from a document, under its lock and in an open period. The
+ * original or fetched source file of a document that is no longer a draft stays.
+ */
 export async function detachFile(
   db: Db,
   input: { orgId: string; documentId: string; fileId: string },
 ): Promise<void> {
-  await assertDocument(db, input.orgId, input.documentId);
-  await db
-    .delete(documentAttachments)
-    .where(
-      and(
-        eq(documentAttachments.orgId, input.orgId),
-        eq(documentAttachments.documentId, input.documentId),
-        eq(documentAttachments.fileId, input.fileId),
-      ),
+  const doc = await lockDocument(db, input.orgId, input.documentId);
+  await assertPeriodOpen(db, input.orgId, [doc.issueDate]);
+  const where = and(
+    eq(documentAttachments.orgId, input.orgId),
+    eq(documentAttachments.documentId, input.documentId),
+    eq(documentAttachments.fileId, input.fileId),
+  );
+  const [attachment] = await db
+    .select({ provenance: documentAttachments.provenance })
+    .from(documentAttachments)
+    .where(where);
+  if (
+    attachment &&
+    attachment.provenance !== "manual" &&
+    doc.status !== "draft"
+  ) {
+    throw new InvalidContentError(
+      "source_file_locked",
+      "The source file of an issued document cannot be removed",
     );
+  }
+  await db.delete(documentAttachments).where(where);
 }

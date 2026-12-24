@@ -52,6 +52,9 @@ export type ContentErrorCode =
   | "total_below_committed"
   | "too_many_decimals"
   | "invalid_status"
+  | "currency_locked"
+  | "recorded_amounts"
+  | "source_file_locked"
   | "empty_document";
 
 /** The content cannot be stored; `minimum` is the lowest payable total that fits (total_below_committed). */

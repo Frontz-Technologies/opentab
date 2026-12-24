@@ -1,12 +1,13 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, or } from "drizzle-orm";
 import {
   documentLines,
   documentLineTaxes,
+  documentLinks,
   documents,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { writeContent, type ContentInput, type TaxContent } from "./content";
-import { translateDbError } from "./errors";
+import { InvalidContentError, translateDbError } from "./errors";
 import { Money } from "./money";
 import { assertPeriodOpen } from "./period";
 import { lockDocument, requireAction } from "./state";
@@ -119,6 +120,38 @@ export async function updateDocumentHeader(
       changes.currencyCode !== doc.currencyCode) ||
     (changes.pricesIncludeTax !== undefined &&
       changes.pricesIncludeTax !== doc.pricesIncludeTax);
+  if (recompute && doc.origin !== "manual") {
+    // Amounts stated by the source must not be recomputed; new amounts go through saveDocumentContent.
+    throw new InvalidContentError(
+      "recorded_amounts",
+      "Amounts recorded from a source cannot be recomputed",
+    );
+  }
+  if (
+    changes.currencyCode !== undefined &&
+    changes.currencyCode !== doc.currencyCode
+  ) {
+    const [linked] = await db
+      .select({ id: documentLinks.id })
+      .from(documentLinks)
+      .where(
+        and(
+          eq(documentLinks.orgId, orgId),
+          eq(documentLinks.type, "credits"),
+          or(
+            eq(documentLinks.fromDocumentId, documentId),
+            eq(documentLinks.toDocumentId, documentId),
+          ),
+        ),
+      )
+      .limit(1);
+    if (linked || !new Money(doc.paidTotal).isZero()) {
+      throw new InvalidContentError(
+        "currency_locked",
+        "The currency cannot change once the document is paid or credited",
+      );
+    }
+  }
   await translateDbError(async () => {
     if (recompute) {
       await writeContent(
@@ -131,6 +164,7 @@ export async function updateDocumentHeader(
         },
         await storedContent(db, orgId, documentId),
         changes,
+        doc,
       );
       return;
     }

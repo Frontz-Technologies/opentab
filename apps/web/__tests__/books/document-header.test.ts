@@ -10,6 +10,7 @@ import {
 import {
   attachFile,
   createDocument,
+  createDocumentLink,
   detachFile,
   DocumentNotFoundError,
   InvalidTransitionError,
@@ -97,6 +98,68 @@ describe("updateDocumentHeader", () => {
     });
   });
 
+  it("refuses a total below what is paid when prices start to include tax", async () => {
+    const id = await draft();
+    await db
+      .update(documents)
+      .set({ paidTotal: "120.00", payableTotal: "127.00" })
+      .where(eq(documents.id, id));
+    await expect(
+      edit(org, id, { pricesIncludeTax: true }),
+    ).rejects.toMatchObject({
+      code: "total_below_committed",
+      minimum: "120.00",
+    });
+    expect((await rowOf(id)).pricesIncludeTax).toBe(false);
+  });
+
+  it("refuses a currency change once paid or credited", async () => {
+    const paid = await fixture(db, org, "bill", { paidTotal: "10.00" });
+    await expect(
+      edit(org, paid, { currencyCode: "USD" }),
+    ).rejects.toMatchObject({
+      code: "currency_locked",
+    });
+    const credited = await fixture(db, org, "invoice", {
+      status: "draft",
+      number: null,
+    });
+    const credit = await fixture(db, org, "credit_note");
+    await asApp(db, org, (tx) =>
+      createDocumentLink(tx, {
+        orgId: org,
+        fromDocumentId: credit,
+        toDocumentId: credited,
+        type: "credits",
+        amount: "10.00",
+      }),
+    );
+    await expect(
+      edit(org, credited, { currencyCode: "USD" }),
+    ).rejects.toMatchObject({
+      code: "currency_locked",
+    });
+    const free = await draft();
+    await edit(org, free, { currencyCode: "USD" });
+    expect((await rowOf(free)).currencyCode).toBe("USD");
+  });
+
+  it("never recomputes recorded amounts", async () => {
+    const id = await fixture(db, org, "bill", {
+      origin: "mailbox",
+    });
+    await expect(
+      edit(org, id, { pricesIncludeTax: true }),
+    ).rejects.toMatchObject({
+      code: "recorded_amounts",
+    });
+    await expect(edit(org, id, { currencyCode: "USD" })).rejects.toMatchObject({
+      code: "recorded_amounts",
+    });
+    await edit(org, id, { notes: "ok" });
+    expect((await rowOf(id)).notes).toBe("ok");
+  });
+
   it("refuses an issued invoice and names what is allowed", async () => {
     const id = await fixture(db, org, "invoice");
     await expect(edit(org, id, { notes: "x" })).rejects.toBeInstanceOf(
@@ -147,7 +210,7 @@ describe("attachFile and detachFile", () => {
         .values({
           orgId,
           storageKey: `k-${crypto.randomUUID()}`,
-          sha256: "a".repeat(64),
+          sha256: crypto.randomUUID().replaceAll("-", "").repeat(2),
           mimeType: "application/pdf",
           size: 1,
           originalName: "r.pdf",
@@ -166,18 +229,67 @@ describe("attachFile and detachFile", () => {
         .where(eq(documentAttachments.documentId, documentId))
     ).length;
 
-  it("attaches once, also in a closed period, and detaches", async () => {
+  it("attaches once, also in a closed period", async () => {
     const o = await createOrg(db);
-    await closePeriod(db, o, "2026-01-01", "2026-03-31");
     const id = await fixture(db, o, "invoice", { issueDate: "2026-02-01" });
     const file = await newFile(o);
     await attach(o, id, file);
+    await closePeriod(db, o, "2026-01-01", "2026-03-31");
     await attach(o, id, file);
     expect(await count(id)).toBe(1);
-    await asApp(db, o, (tx) =>
-      detachFile(tx, { orgId: o, documentId: id, fileId: file }),
+  });
+
+  it("keeps an original file once the document is not a draft, but lets a manual one go", async () => {
+    const issued = await fixture(db, org, "invoice");
+    const original = await newFile(org);
+    const manual = await newFile(org);
+    await asApp(db, org, (tx) =>
+      attachFile(tx, {
+        orgId: org,
+        documentId: issued,
+        fileId: original,
+        provenance: "original",
+      }),
     );
-    expect(await count(id)).toBe(0);
+    await attach(org, issued, manual);
+    const detach = (fileId: string) =>
+      asApp(db, org, (tx) =>
+        detachFile(tx, { orgId: org, documentId: issued, fileId }),
+      );
+    await expect(detach(original)).rejects.toMatchObject({
+      code: "source_file_locked",
+    });
+    await detach(manual);
+    expect(await count(issued)).toBe(1);
+    const draftDoc = await fixture(db, org, "invoice", {
+      status: "draft",
+      number: null,
+    });
+    await asApp(db, org, (tx) =>
+      attachFile(tx, {
+        orgId: org,
+        documentId: draftDoc,
+        fileId: original,
+        provenance: "fetched",
+      }),
+    );
+    await asApp(db, org, (tx) =>
+      detachFile(tx, { orgId: org, documentId: draftDoc, fileId: original }),
+    );
+    expect(await count(draftDoc)).toBe(0);
+  });
+
+  it("detaches only in an open period", async () => {
+    const o = await createOrg(db);
+    const id = await fixture(db, o, "invoice", { issueDate: "2026-02-01" });
+    const file = await newFile(o);
+    await attach(o, id, file);
+    await closePeriod(db, o, "2026-01-01", "2026-03-31");
+    await expect(
+      asApp(db, o, (tx) =>
+        detachFile(tx, { orgId: o, documentId: id, fileId: file }),
+      ),
+    ).rejects.toBeInstanceOf(PeriodClosedError);
   });
 
   it("refuses another organisation's document or file", async () => {
