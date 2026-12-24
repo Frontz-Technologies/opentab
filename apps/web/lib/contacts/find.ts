@@ -53,9 +53,22 @@ export async function contactIdsByTaxId(
 
 /**
  * Makes the rest of this transaction the only one working on this tax ID in
- * this organisation: a second caller waits here, then finds what the first made.
+ * this organisation, then returns the oldest contact that has it. A second
+ * caller waits here and finds what the first one made, so a caller that makes
+ * a contact when this returns nothing never makes a second one.
  */
-export async function lockTaxId(
+export async function lockedContactIdByTaxId(
+  db: Db,
+  orgId: string,
+  rawTaxId: string,
+  orgCountry: string | null | undefined,
+  country?: string | null,
+): Promise<string | undefined> {
+  await lockTaxId(db, orgId, rawTaxId, orgCountry);
+  return (await contactIdsByTaxId(db, orgId, rawTaxId, orgCountry, country))[0];
+}
+
+async function lockTaxId(
   db: Db,
   orgId: string,
   rawTaxId: string,

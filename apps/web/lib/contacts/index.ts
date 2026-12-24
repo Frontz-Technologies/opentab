@@ -9,6 +9,8 @@
  */
 export {
   contactTaxFieldsOf,
+  organisationCountry,
+  VAT_SCHEME,
   selectContactsWithVat,
   withVatNumber,
   withVatNumbers,
@@ -18,9 +20,10 @@ export type {
   ContactWithTaxFields,
   ContactWithVat,
 } from "./tax-fields";
-export { contactIdsByTaxId, lockTaxId } from "./find";
+export { contactIdsByTaxId, lockedContactIdByTaxId } from "./find";
 export {
   addContactTaxFields,
+  addImportedTaxFields,
   addTaxFields,
   saveTaxFields,
   taxIdentifierRows,
