@@ -52,8 +52,6 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
 describe.skipIf(!enabled)("one send at a time per document", () => {
   let orgId: string;
   let contactId: string;
@@ -147,15 +145,16 @@ describe.skipIf(!enabled)("one send at a time per document", () => {
   it("two first sends started together make one call, with a lookup too", async () => {
     provider(true);
     const inv = await newInvoice();
-    submit.mockImplementation(async () => {
-      await wait(300);
-      return { ok: true, externalId: "MARK-1" };
-    });
+    const release = deferred<{ ok: true; externalId: string }>();
+    submit.mockReturnValueOnce(release.promise);
 
-    const [a, b] = await Promise.all([
+    const both = Promise.all([
       submitInvoiceThroughPlugins(inv.id, org()),
       submitInvoiceThroughPlugins(inv.id, org()),
     ]);
+    await vi.waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+    release.resolve({ ok: true, externalId: "MARK-1" });
+    const [a, b] = await both;
 
     expect(submit).toHaveBeenCalledTimes(1);
     expect([a[0].ok, b[0].ok].sort()).toEqual([false, true]);
