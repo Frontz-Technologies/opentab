@@ -21,7 +21,11 @@ import { bookedVatAgrees } from "./booked-vat";
 import type { AfterLink } from "./missing-vat";
 import { prepareSourceOverwrite, type SourceChange } from "./source-overwrite";
 import { isTransmittedPurchase } from "./purchase";
-import { describeDocuments, loadDocumentRows } from "./describe-documents";
+import {
+  describeDocuments,
+  linkedToDocuments,
+  loadDocumentRows,
+} from "./describe-documents";
 import { DOCUMENT_READ_KINDS } from "./read-kinds";
 import { readStateOf, type ReadState } from "./read-state";
 import { signedAmount } from "./signed-amount";
@@ -302,7 +306,6 @@ export async function describeExceptions(
     ]),
   );
   describeDocuments(documentRows, { byExpense, byInvoice, byCreditNote });
-  const kindById = new Map(documentRows.map((d) => [d.id, d.kind]));
   // Loaded on demand: lib/country imports this module back.
   const parkReason: ParkReason = docRows.some(
     (d) => d.kind === SOURCE_RECORD_KIND.CREDIT_NOTE,
@@ -338,7 +341,9 @@ export async function describeExceptions(
   );
 
   const expenseById = new Map(expenseRows.map((e) => [e.id, e]));
-  const docById = new Map(docRows.map((d) => [d.id, d]));
+  const docById = new Map(
+    linkedToDocuments(docRows, documentRows).map((d) => [d.id, d]),
+  );
   const sourceChange = sourceChecker(
     expenseById,
     docById,
@@ -351,7 +356,6 @@ export async function describeExceptions(
       row,
       { byExpense, byInvoice, byCreditNote, byDoc },
       {
-        kindOf: (id) => kindById.get(id),
         matchedOf: (id) => (id ? docById.get(id) : undefined),
         sourceChange,
         currentExpense: (id) => (id ? expenseById.get(id) : undefined),
@@ -376,9 +380,8 @@ function targetOf(
     byInvoice: Map<string, unknown>;
     byCreditNote: Map<string, unknown>;
   },
-  kindOf: (documentId: string) => string | undefined,
 ): CardTarget {
-  return cardTarget(row, matchedTargetOf(doc, kindOf), {
+  return cardTarget(row, matchedTargetOf(doc), {
     expense: (id) => loaded.byExpense.has(id),
     invoice: (id) => loaded.byInvoice.has(id),
     creditNote: (id) => loaded.byCreditNote.has(id),
@@ -487,7 +490,6 @@ function withDetails(
     byDoc: Map<string, Described>;
   },
   ctx: {
-    kindOf: (documentId: string) => string | undefined;
     matchedOf: (docId: string | null) => InboundDocument | undefined;
     sourceChange: (row: ExceptionRow) => SourceChange | null;
     isIssued: (docId: string | null) => boolean;
@@ -509,12 +511,7 @@ function withDetails(
     (row.inboundDocumentId && byDoc.get(row.inboundDocumentId)) ||
     {};
   const reviewReason = own.reviewReason ?? doc?.reviewReason ?? null;
-  const target = targetOf(
-    row,
-    ctx.matchedOf(row.inboundDocumentId),
-    byId,
-    ctx.kindOf,
-  );
+  const target = targetOf(row, ctx.matchedOf(row.inboundDocumentId), byId);
   const sourceChange = ctx.sourceChange(row);
   return {
     ...row,

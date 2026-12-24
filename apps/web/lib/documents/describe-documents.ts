@@ -1,5 +1,9 @@
 import { and, eq, inArray, isNull } from "drizzle-orm";
-import { documents, type Document } from "@opentab/db/schema";
+import {
+  documents,
+  type Document,
+  type InboundDocument,
+} from "@opentab/db/schema";
 import { SIGN, type Kind } from "@/lib/books";
 import { db } from "@/lib/db";
 import type { ExceptionView } from "./describe-exceptions";
@@ -56,4 +60,29 @@ export function describeDocuments(
       day: d.issueDate,
     });
   }
+}
+
+/**
+ * Source rows linked to a `document` as the old matched ids the card code
+ * reads: the id lands in the slot of the document's kind.
+ */
+export function linkedToDocuments(
+  rows: InboundDocument[],
+  linked: Document[],
+): InboundDocument[] {
+  const kindOf = new Map(linked.map((d) => [d.id, d.kind]));
+  return rows.map((r) => {
+    const kind = r.documentId ? kindOf.get(r.documentId) : undefined;
+    if (!kind) return r;
+    return {
+      ...r,
+      matchedInvoiceId: kind === "invoice" ? r.documentId : r.matchedInvoiceId,
+      matchedCreditNoteId:
+        kind === "credit_note" ? r.documentId : r.matchedCreditNoteId,
+      matchedExpenseId:
+        kind === "bill" || kind === "supplier_credit"
+          ? r.documentId
+          : r.matchedExpenseId,
+    };
+  });
 }
