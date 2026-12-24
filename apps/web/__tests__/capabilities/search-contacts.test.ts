@@ -235,6 +235,16 @@ describe("search_contacts: what is found (AC-1)", () => {
     expect(rows.map((r) => r.id)).toEqual([ids.kilo, ids.kiloA]);
   });
 
+  it("orders equals by name, then by id", async () => {
+    await add("zyxBeta", "Zyx Beta");
+    await add("zyxAlpha", "Zyx Alpha");
+    await add("zyxSameOne", "Zyx Same");
+    await add("zyxSameTwo", "Zyx Same");
+    const { contacts: rows } = await search("zyx");
+    const same = [ids.zyxSameOne, ids.zyxSameTwo].sort();
+    expect(rows.map((r) => r.id)).toEqual([ids.zyxAlpha, ids.zyxBeta, ...same]);
+  });
+
   it("returns 5 rows and hasMore for a 6th, none for exactly 5", async () => {
     const six = await search("many");
     expect(six.contacts).toHaveLength(5);
@@ -341,6 +351,8 @@ describe("search_contacts: what the model sees (AC-2)", () => {
     expect(needsDisambiguation([{ exact: true }, { exact: true }])).toBe(true);
     expect(taxIdEnd("EL123456789", "GR")).toBe("6789");
     expect(taxIdEnd("1234567", "GR")).toBeNull();
+    // 8 characters is the first length that shows an end.
+    expect(taxIdEnd("12345678", "GR")).toBe("5678");
     expect(taxIdEnd(null, "GR")).toBeNull();
   });
 });

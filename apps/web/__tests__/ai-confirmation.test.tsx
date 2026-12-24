@@ -204,6 +204,46 @@ describe("AiConfirmation: the contact behind the card", () => {
     await waitFor(() => expect(approve().disabled).toBe(false));
   });
 
+  it("treats any error code but not_found as a failed check, not a missing contact", async () => {
+    invoice(
+      vi.fn(async () => ({
+        ok: false,
+        error: { code: "forbidden" },
+      })) as unknown as LoadContact,
+    );
+    expect((await screen.findByRole("status")).textContent).toMatch(
+      /could not be checked/,
+    );
+    expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy();
+  });
+
+  it("drops the old name at once when the card gets another contact id", async () => {
+    const load = vi.fn(async (id: string) => ({
+      ok: true as const,
+      data: {
+        name: id === "c-1" ? "First Ltd" : "Second Ltd",
+        city: null,
+        taxIdEnd: null,
+      },
+    })) as unknown as LoadContact;
+    const ui = (id: string) => (
+      <NextIntlClientProvider locale="en" messages={en}>
+        <AiConfirmation
+          toolName="createDraftInvoice"
+          input={{ ...invoiceInput, contactId: id }}
+          onRespond={vi.fn()}
+          loadContact={load}
+        />
+      </NextIntlClientProvider>
+    );
+    const { rerender } = render(ui("c-1"));
+    await screen.findByText("First Ltd");
+    rerender(ui("c-2"));
+    expect(screen.queryByText("First Ltd")).toBeNull();
+    expect(approve().disabled).toBe(true);
+    await screen.findByText("Second Ltd");
+  });
+
   it("offers no Retry when the contact is not found", async () => {
     invoice(
       vi.fn(async () => ({
