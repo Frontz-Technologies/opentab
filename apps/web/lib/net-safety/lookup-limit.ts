@@ -42,7 +42,8 @@ export function lookupLimits(env: string | undefined): {
  * over. A caller that has not finished after `waitMs` (queue time included)
  * gets an error with code ETIMEDOUT. A caller that timed out in the queue is
  * never started; one that timed out while running keeps its slot until `work`
- * ends, so the thread pool is never over-committed.
+ * ends, so the thread pool is never over-committed. The same holds when the
+ * caller's `signal` aborts: the caller gets the signal's reason at once.
  */
 export function createLookupLimiter({
   total,
@@ -81,21 +82,48 @@ export function createLookupLimiter({
     }
   }
 
-  return <T>(key: string, work: () => Promise<T>): Promise<T> =>
+  return <T>(
+    key: string,
+    work: () => Promise<T>,
+    signal?: AbortSignal,
+  ): Promise<T> =>
     new Promise<T>((resolve, reject) => {
-      const timer = setTimeout(() => {
+      if (signal?.aborted) {
+        reject(signal.reason);
+        return;
+      }
+      const leave = () => {
+        clearTimeout(timer);
+        signal?.removeEventListener("abort", onAbort);
         const at = queue.indexOf(job);
         if (at >= 0) queue.splice(at, 1);
+      };
+      const onAbort = () => {
+        leave();
+        reject(signal?.reason);
+      };
+      const timer = setTimeout(() => {
+        leave();
         reject(lookupTimeout());
       }, waitMs);
       const job: Job = {
         key,
         start: () => {
           const run = Promise.resolve().then(work);
-          run.then(resolve, reject).finally(() => clearTimeout(timer));
+          run.then(
+            (value) => {
+              leave();
+              resolve(value);
+            },
+            (err: unknown) => {
+              leave();
+              reject(err);
+            },
+          );
           return run;
         },
       };
+      signal?.addEventListener("abort", onAbort, { once: true });
       queue.push(job);
       pump();
     });

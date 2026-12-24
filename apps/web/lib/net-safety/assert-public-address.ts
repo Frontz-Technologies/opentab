@@ -139,7 +139,7 @@ export function isAllowedInPrivateMode(ip: string): boolean {
  */
 export async function assertPublicAddresses(
   host: string,
-  opts: { allowPrivate?: boolean; lookupKey: string },
+  opts: { allowPrivate?: boolean; lookupKey: string; signal?: AbortSignal },
 ): Promise<PublicAddress[]> {
   const stripped =
     host.startsWith("[") && host.endsWith("]") ? host.slice(1, -1) : host;
@@ -149,14 +149,19 @@ export async function assertPublicAddresses(
     // Normalise (e.g. a decimal IPv4 literal) so the pinned address is valid.
     answers = [{ address: ipaddr.parse(stripped).toString() }];
   } else {
-    answers = await sharedLookupLimiter()(opts.lookupKey, () =>
-      lookup(stripped, { all: true, verbatim: true }).catch((err: unknown) => {
-        // "Try again later" from the resolver is a name that was too slow.
-        if ((err as { code?: unknown } | null)?.code === "EAI_AGAIN") {
-          throw lookupTimeout();
-        }
-        throw err;
-      }),
+    answers = await sharedLookupLimiter()(
+      opts.lookupKey,
+      () =>
+        lookup(stripped, { all: true, verbatim: true }).catch(
+          (err: unknown) => {
+            // "Try again later" from the resolver is a name that was too slow.
+            if ((err as { code?: unknown } | null)?.code === "EAI_AGAIN") {
+              throw lookupTimeout();
+            }
+            throw err;
+          },
+        ),
+      opts.signal,
     );
   }
 
