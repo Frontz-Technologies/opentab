@@ -1,25 +1,15 @@
-import { and, eq } from "drizzle-orm";
-import { documentAttachments, documents } from "@opentab/db/schema";
+import { and, eq, sql } from "drizzle-orm";
+import { documentAttachments } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import {
-  DocumentNotFoundError,
-  InvalidContentError,
-  translateDbError,
-} from "./errors";
+import { InvalidContentError, translateDbError } from "./errors";
 import { assertPeriodOpen } from "./period";
 import { lockDocument } from "./state";
 
-async function assertDocument(db: Db, orgId: string, id: string) {
-  const [row] = await db
-    .select({ id: documents.id })
-    .from(documents)
-    .where(and(eq(documents.orgId, orgId), eq(documents.id, id)));
-  if (!row) throw new DocumentNotFoundError();
-}
-
 /**
- * Attaches a stored file to a document. Not guarded by closed periods: a
- * receipt can be added to a booked record at any time. Attaching twice is one.
+ * Attaches a stored file to a document, under its lock. Not guarded by closed
+ * periods: a receipt can be added to a booked record at any time. Attaching
+ * twice is one; a file first attached by hand and later received as the
+ * original or fetched source becomes that source, and never goes back.
  */
 export async function attachFile(
   db: Db,
@@ -30,9 +20,17 @@ export async function attachFile(
     provenance: "manual" | "original" | "fetched";
   },
 ): Promise<void> {
-  await assertDocument(db, input.orgId, input.documentId);
+  await lockDocument(db, input.orgId, input.documentId);
   await translateDbError(() =>
-    db.insert(documentAttachments).values(input).onConflictDoNothing(),
+    db
+      .insert(documentAttachments)
+      .values(input)
+      .onConflictDoUpdate({
+        target: [documentAttachments.documentId, documentAttachments.fileId],
+        set: {
+          provenance: sql`case when ${documentAttachments.provenance} = 'manual' then excluded.provenance else ${documentAttachments.provenance} end`,
+        },
+      }),
   );
 }
 

@@ -279,6 +279,39 @@ describe("attachFile and detachFile", () => {
     expect(await count(draftDoc)).toBe(0);
   });
 
+  it("raises a hand-attached file to original, never back to manual", async () => {
+    const withFile = async (
+      first: "manual" | "original",
+      then: "manual" | "original",
+    ) => {
+      const id = await fixture(db, org, "invoice");
+      const file = await newFile(org);
+      for (const provenance of [first, then]) {
+        await asApp(db, org, (tx) =>
+          attachFile(tx, {
+            orgId: org,
+            documentId: id,
+            fileId: file,
+            provenance,
+          }),
+        );
+      }
+      return { id, file };
+    };
+    const a = await withFile("manual", "original");
+    await expect(
+      asApp(db, org, (tx) =>
+        detachFile(tx, { orgId: org, documentId: a.id, fileId: a.file }),
+      ),
+    ).rejects.toMatchObject({ code: "source_file_locked" });
+    const b = await withFile("original", "manual");
+    const [row] = await db
+      .select()
+      .from(documentAttachments)
+      .where(eq(documentAttachments.documentId, b.id));
+    expect(row.provenance).toBe("original");
+  });
+
   it("detaches only in an open period", async () => {
     const o = await createOrg(db);
     const id = await fixture(db, o, "invoice", { issueDate: "2026-02-01" });
