@@ -50,7 +50,7 @@ function build(source: unknown, sql: string | undefined): QueryError {
  * The database error itself as a `QueryError`; anything else is returned as it
  * is, so an app error that wraps one keeps its identity.
  */
-export function toQueryError(err: unknown): unknown {
+function toQueryError(err: unknown): unknown {
   if (err instanceof DrizzleQueryError) return build(err.cause, err.query);
   // `transaction()` throws the bare driver error (failed commit, swallowed error).
   if (isServerError(err)) return build(err, text(err.query));
