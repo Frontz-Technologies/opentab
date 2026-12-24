@@ -1,5 +1,6 @@
 import { sql, type SQL } from "drizzle-orm";
-import { RECORD_STATUSES } from "./kinds";
+import { KINDS, RECORD_STATUSES, isRecordStatus } from "./kinds";
+import { ACTIONS } from "./transitions";
 import { Money } from "./money";
 
 const recordStatuses = sql.join(
@@ -62,4 +63,44 @@ export function paymentState(input: {
     return "unpaid";
   }
   return paid ? "partly_paid" : "unpaid";
+}
+
+const PAYABLE: readonly string[] = KINDS.filter((k) =>
+  ACTIONS[k].some((e) => e.action === "record_payment"),
+);
+
+/**
+ * The open balance and payment state a stored document shows, or null where
+ * neither applies: kind and status are filtered first, so a credit note, a
+ * draft, a void or a deleted invoice never reads "unpaid" with an amount open.
+ */
+export function balanceOf(
+  doc: {
+    kind: string;
+    status: string;
+    deletedAt: Date | null;
+    payableTotal: string;
+    paidTotal: string;
+  },
+  credited: string,
+): {
+  openBalance: string;
+  paymentState: ReturnType<typeof paymentState>;
+} | null {
+  if (doc.deletedAt || !isRecordStatus(doc.status)) return null;
+  if (!PAYABLE.includes(doc.kind)) return null;
+  const open = openBalance({
+    payableTotal: doc.payableTotal,
+    paidTotal: doc.paidTotal,
+    credits: [credited],
+  });
+  return {
+    openBalance: open,
+    paymentState: paymentState({
+      payableTotal: doc.payableTotal,
+      paidTotal: doc.paidTotal,
+      openBalance: open,
+      credited,
+    }),
+  };
 }

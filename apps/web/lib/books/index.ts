@@ -87,6 +87,7 @@ export {
   openBalance,
   openBalanceSql,
   paymentState,
+  balanceOf,
 } from "./balance";
 export { COUNTED_STATUSES, PURCHASE_KINDS, REVENUE_KINDS } from "./basis";
 export {
