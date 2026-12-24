@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { storedErrorText } from "@opentab/country-kit";
 import { toast } from "sonner";
+import { callAction } from "@/components/forms/call-action";
 import { isForbidden } from "@/components/forms/is-forbidden";
 import {
   CheckCircle2,
@@ -111,7 +112,11 @@ export function InvoiceActions({
   ) {
     if (!confirm(confirmMessage)) return;
     startTransition(async () => {
-      const result = await action(invoice.id);
+      const result = await callAction(() => action(invoice.id));
+      if (!result) {
+        toast.error(tCommon("invoiceSaveFailed"));
+        return;
+      }
       if (result.success && redirectTo) {
         router.push(redirectTo);
       }

@@ -8,6 +8,7 @@ import { useTranslations } from "next-intl";
 import { Plus } from "lucide-react";
 import type { Contact, Product } from "@opentab/db/schema";
 import { Button } from "@/components/ui/button";
+import { callAction } from "@/components/forms/call-action";
 import { isForbidden } from "@/components/forms/is-forbidden";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -183,8 +184,9 @@ export function InvoiceForm({
 
     startTransition(async () => {
       try {
-        const result = await createInvoice(formData);
-        if (result.success) {
+        const result = await callAction(() => createInvoice(formData));
+        if (!result) setError(tCommon("invoiceSaveFailed"));
+        else if (result.success) {
           router.push("/invoices");
         } else {
           const codes =

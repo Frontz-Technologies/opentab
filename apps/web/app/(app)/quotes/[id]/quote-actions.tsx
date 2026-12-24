@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import type { Quote } from "@opentab/db/schema";
 import { QUOTE_STATUS } from "@opentab/db/schema";
 import { Button } from "@/components/ui/button";
+import { callAction } from "@/components/forms/call-action";
 import { isForbidden } from "@/components/forms/is-forbidden";
 import { INVOICE_SAVE_FAILED_CODE } from "@/lib/config";
 import {
@@ -39,7 +40,11 @@ export function QuoteActions({ quote }: QuoteActionsProps) {
   ) {
     if (!confirm(confirmMessage)) return;
     startTransition(async () => {
-      const result = await action(quote.id);
+      const result = await callAction(() => action(quote.id));
+      if (!result) {
+        toast.error(tCommon("invoiceSaveFailed"));
+        return;
+      }
       if (isForbidden(result)) toast.error(tCommon("noPermission"));
       else if (result.error === INVOICE_SAVE_FAILED_CODE) {
         toast.error(tCommon("invoiceSaveFailed"));
