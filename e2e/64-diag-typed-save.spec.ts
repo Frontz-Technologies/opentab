@@ -5,69 +5,61 @@ import {
   typeExpense,
 } from "./typed-expense-rows";
 
-// Throwaway diagnosis: Save right after typing while the tax ID check answer is late.
-for (const cpu of [1, 4]) {
-  for (const delay of [0, 400, 1000]) {
-    for (let n = 0; n < 4; n++) {
-      test(`diag cpu ${cpu} delay ${delay} #${n}`, async ({
-        page,
-        account,
-        gotoReady,
-      }) => {
-        test.setTimeout(30_000);
-        await seedUnnumberedExpense(account.email);
-        await gotoReady("/expenses/new");
-        const cdp = await page.context().newCDPSession(page);
-        await cdp.send("Emulation.setCPUThrottlingRate", { rate: cpu });
-        const t0 = Date.now();
-        const log: string[] = [];
-        const isSave = (d: string | null | undefined) =>
-          !!d && d.includes("attemptId");
-        page.on("request", (r) => {
-          if (r.method() === "POST" && r.headers()["next-action"])
-            log.push(
-              `${Date.now() - t0} req ${isSave(r.postData()) ? "save" : "other"}`,
-            );
-        });
-        page.on("response", (r) => {
-          const q = r.request();
-          if (q.method() === "POST" && q.headers()["next-action"])
-            log.push(
-              `${Date.now() - t0} res ${isSave(q.postData()) ? "save" : "other"}`,
-            );
-        });
-        await page.route("**/expenses/new", async (route) => {
-          const req = route.request();
-          const lookup =
-            req.method() === "POST" &&
-            !!req.headers()["next-action"] &&
-            !isSave(req.postData()) &&
-            !!req.postData()?.includes(TYPED.taxId);
-          if (!lookup || delay === 0) return route.continue();
-          const res = await route.fetch();
-          await new Promise((r) => setTimeout(r, delay));
-          return route.fulfill({ response: res });
-        });
-        await typeExpense(page, TYPED.number);
-        const save = page.getByTestId("expense-save");
-        const box0 = await save.boundingBox();
-        log.push(`${Date.now() - t0} click save y=${box0?.y}`);
-        await save.click();
-        try {
-          await page.waitForURL("**/expenses", { timeout: 8000 });
-        } catch {
-          const box1 = await save.boundingBox().catch(() => null);
-          const alerts = await page
-            .getByRole("alert")
-            .allTextContents()
-            .catch(() => []);
-          throw new Error(
-            `NO NAV cpu=${cpu} delay=${delay} url=${page.url()} saveLabel=${await save.textContent()} disabled=${await save.isDisabled()} y0=${box0?.y} y1=${box1?.y} alerts=${JSON.stringify(alerts)} panel=${await page.getByTestId("expense-match-panel").count()} log=${log.join(" | ")}`,
-          );
-        }
-        await expect(page.getByTestId("expense-match-panel")).toHaveCount(0);
-        await page.unrouteAll({ behavior: "wait" });
-      });
+// Throwaway diagnosis: the tax ID check answers while the pointer is on Save.
+for (const when of ["before-move", "after-move", "between-down-up"] as const) {
+  test(`diag lookup answers ${when}`, async ({ page, account, gotoReady }) => {
+    test.setTimeout(30_000);
+    await seedUnnumberedExpense(account.email);
+    await gotoReady("/expenses/new");
+    let open!: () => void;
+    const gate = new Promise<void>((r) => (open = r));
+    await page.route("**/expenses/new", async (route) => {
+      const req = route.request();
+      const lookup =
+        req.method() === "POST" &&
+        !!req.headers()["next-action"] &&
+        !req.postData()?.includes("attemptId") &&
+        !!req.postData()?.includes(TYPED.taxId);
+      if (!lookup) return route.continue();
+      const res = await route.fetch();
+      await gate;
+      return route.fulfill({ response: res });
+    });
+    await typeExpense(page, TYPED.number);
+    const save = page.getByTestId("expense-save");
+    await save.scrollIntoViewIfNeeded();
+    const contactsButton = page.getByRole("button", {
+      name: /to your contacts/,
+    });
+    const settle = async () => {
+      open();
+      await expect(contactsButton).toBeVisible();
+      await page.waitForTimeout(300);
+    };
+    if (when === "before-move") await settle();
+    const b = (await save.boundingBox())!;
+    const x = b.x + b.width / 2;
+    const y = b.y + b.height / 2;
+    await page.mouse.move(x, y);
+    if (when === "after-move") await settle();
+    await page.mouse.down();
+    if (when === "between-down-up") await settle();
+    await page.mouse.up();
+    const b2 = (await save.boundingBox())!;
+    let navigated = true;
+    try {
+      await page.waitForURL("**/expenses", { timeout: 6000 });
+    } catch {
+      navigated = false;
     }
-  }
+    test.info().annotations.push({
+      type: "result",
+      description: `${when} navigated=${navigated} saveY ${b.y} -> ${b2.y}`,
+    });
+    expect(
+      navigated,
+      `${when}: click on Save lost; Save moved from y=${b.y} to y=${b2.y}`,
+    ).toBe(true);
+    await page.unrouteAll({ behavior: "wait" });
+  });
 }
