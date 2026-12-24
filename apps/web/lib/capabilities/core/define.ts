@@ -69,7 +69,7 @@ export type CapabilityDef<
    * `db: "none"` capability, which has no transaction already.
    */
   prepare?: (input: z.output<I>, orgId: string) => Promise<P>;
-  revalidate?: (input: z.output<I>, output: z.output<O>) => string[];
+  revalidate?: (input: z.output<I>, output: z.output<O>) => RevalidateTarget[];
   handler: (
     ctx: HandlerContext,
     input: z.output<I>,
@@ -77,11 +77,14 @@ export type CapabilityDef<
   ) => Promise<z.output<O>>;
 };
 
+/** A path to refresh, or a path whose layouts are refreshed too. */
+type RevalidateTarget = string | { path: string; layout: true };
+
 /** A definition with its types erased, as the registry holds it. */
 export type Capability = CapabilityShape & {
   input: z.ZodObject;
   output: z.ZodType;
-  revalidate?: (input: unknown, output: unknown) => string[];
+  revalidate?: (input: unknown, output: unknown) => RevalidateTarget[];
   prepare?: (input: unknown, orgId: string) => Promise<unknown>;
   /** Receives input already parsed with `input`, and what `prepare` returned. */
   handler: (

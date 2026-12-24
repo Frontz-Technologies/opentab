@@ -29,7 +29,7 @@ const dbHolder = vi.hoisted(() => ({
 }));
 const getSessionMock = vi.fn();
 const getAiSettingsSecretMock = vi.fn();
-const isAiChatEnabledMock = vi.fn();
+const getAiSetupStateMock = vi.fn();
 const createChatModelMock = vi.fn();
 const getSystemPromptMock = vi.fn();
 const chatRateLimitConsumeMock = vi.fn();
@@ -48,7 +48,7 @@ vi.mock("@/lib/db", () => ({
 
 vi.mock("@/lib/ai/settings", () => ({
   getAiSettingsSecret: getAiSettingsSecretMock,
-  isAiChatEnabled: isAiChatEnabledMock,
+  getAiSetupState: getAiSetupStateMock,
 }));
 
 vi.mock("@/lib/ai/provider", async (importOriginal) => ({
@@ -336,7 +336,7 @@ describe("POST /api/ai/chat", () => {
     vi.resetAllMocks();
     chatRateLimitConsumeMock.mockResolvedValue({ ok: true, remaining: 19 });
     getSystemPromptMock.mockResolvedValue("system prompt");
-    isAiChatEnabledMock.mockResolvedValue(true);
+    getAiSetupStateMock.mockResolvedValue("ready");
     getAiSettingsSecretMock.mockResolvedValue({
       enabled: true,
       apiKey: "sk-test",
@@ -371,18 +371,24 @@ describe("POST /api/ai/chat", () => {
     expect(response.status).toBe(401);
   });
 
-  it("returns 400 when the master AI toggle is off", async () => {
-    isAiChatEnabledMock.mockResolvedValue(false);
-    const response = await send(userMessage("hi"));
+  it.each(["off", "no_key", "no_model"])(
+    "answers 400 with the setup code when the state is %s",
+    async (state) => {
+      getAiSetupStateMock.mockResolvedValue(state);
+      const response = await send(userMessage("hi"));
 
-    expect(response.status).toBe(400);
-    expect(getAiSettingsSecretMock).not.toHaveBeenCalled();
-  });
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({ code: "ai_not_set_up", state });
+      expect(getAiSettingsSecretMock).not.toHaveBeenCalled();
+      expectModelNotRun();
+    },
+  );
 
-  it("returns 400 when AI is not configured", async () => {
+  it("stays a plain 400 when a ready state has no usable settings", async () => {
     getAiSettingsSecretMock.mockResolvedValue(null);
     const response = await send(userMessage("hi"));
     expect(response.status).toBe(400);
+    expect(await response.text()).toBe("AI not configured");
   });
 
   it("returns 429 when the org exceeds the AI rate limit", async () => {
@@ -434,26 +440,6 @@ describe("POST /api/ai/chat", () => {
     expect(
       chunks.filter((c) => c.type === "text-delta").map((c) => c.delta),
     ).toEqual(["Hi"]);
-  });
-
-  it("sends earlier replies in full: store is off for the default provider only", async () => {
-    const model = scriptedModel({ text: "Hi" });
-    createChatModelMock.mockReturnValue(model);
-    await (await send(userMessage("hi"))).text();
-    expect(model.doStreamCalls[0].providerOptions).toEqual({
-      openai: { store: false },
-    });
-
-    getAiSettingsSecretMock.mockResolvedValue({
-      enabled: true,
-      apiKey: "sk-test",
-      model: "m",
-      baseUrl: "https://llm.example.com/v1",
-    });
-    const custom = scriptedModel({ text: "Hi" });
-    createChatModelMock.mockReturnValue(custom);
-    await (await send(userMessage("hi"))).text();
-    expect(custom.doStreamCalls[0].providerOptions).toBeUndefined();
   });
 
   it("passes the configured base URL to the chat model", async () => {
@@ -721,6 +707,41 @@ describe("POST /api/ai/chat", () => {
     expect(prompt).toContain("Old answer");
     expect(prompt).not.toContain("getRevenueSummary");
     expect(prompt).not.toContain("123456");
+  });
+
+  it("sends no reasoning saved before the new question, which may come from another provider", async () => {
+    await dbHolder.current.insert(aiChatThreads).values({
+      id: threadId,
+      orgId: ids.org,
+      userId: "user-1",
+      title: "old",
+      messagesJson: JSON.stringify([
+        userMessage("old question"),
+        {
+          id: "a-old",
+          role: "assistant",
+          parts: [
+            {
+              type: "reasoning",
+              text: "OLD-THOUGHTS",
+              state: "done",
+              providerMetadata: { openai: { itemId: "rs_OLD" } },
+            },
+            { type: "text", text: "Old answer" },
+          ],
+        },
+      ]),
+    });
+    const model = scriptedModel({ text: "Hi" });
+    createChatModelMock.mockReturnValue(model);
+
+    const response = await send(userMessage("new question"));
+    await parseUiStreamChunks(response);
+
+    const prompt = JSON.stringify(model.doStreamCalls[0].prompt);
+    expect(prompt).toContain("Old answer");
+    expect(prompt).not.toContain("OLD-THOUGHTS");
+    expect(prompt).not.toContain("rs_OLD");
   });
 
   it("names the thread and the key source in the usage context", async () => {
