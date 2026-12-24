@@ -65,28 +65,29 @@ async function oldestSupplierWithTaxId(
   return existing ?? null;
 }
 
+/** The bounded input of a quick create with its tax ID read once, or the reason it is refused. */
+function readSupplierInput(raw: unknown, orgCountry: string | null) {
+  const parsed = quickCreateSupplierSchema.safeParse(raw);
+  if (!parsed.success || !parsed.data.supplierName.trim()) {
+    return { error: parsed.success ? "Name is required" : "invalid_input" };
+  }
+  const input = parsed.data;
+  const stated = input.supplierVat.trim();
+  const canon = stated ? canonicalTaxId(stated, null, orgCountry) : null;
+  // Text that is no tax ID is refused, never saved without it.
+  if (stated && !canon) return { error: UNREADABLE_TAX_ID };
+  const cleanedVat = stated ? (readableTaxText(stated) ?? "") : "";
+  return { input, stated, canon, cleanedVat };
+}
+
 export async function createSupplierContact(raw: unknown) {
   const session = await getWriterSession();
   if (!session) return { success: false as const, error: FORBIDDEN };
 
-  const parsed = quickCreateSupplierSchema.safeParse(raw);
-  if (!parsed.success) {
-    return { success: false as const, error: "invalid_input" };
-  }
-  const input = parsed.data;
-  if (!input.supplierName.trim()) {
-    return { success: false as const, error: "Name is required" };
-  }
-
-  // One reading for the check, the lookup and the saved text.
+  const read = readSupplierInput(raw, session.org.countryCode);
+  if ("error" in read) return { success: false as const, error: read.error };
+  const { input, stated, canon, cleanedVat } = read;
   const orgCountry = session.org.countryCode;
-  const stated = input.supplierVat.trim();
-  const canon = stated ? canonicalTaxId(stated, null, orgCountry) : null;
-  // Text that is no tax ID is refused, never saved without it.
-  if (stated && !canon) {
-    return { success: false as const, error: UNREADABLE_TAX_ID };
-  }
-  const cleanedVat = stated ? (readableTaxText(stated) ?? "") : "";
 
   // Pre-insert dedupe closes the race where two users submit the same VAT;
   // (orgId, vatNumber) is not unique, so a 23505 catch cannot help.
