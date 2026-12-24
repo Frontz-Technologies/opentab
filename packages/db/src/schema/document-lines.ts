@@ -6,6 +6,7 @@ import {
   pgTable,
   text,
   unique,
+  index,
   uniqueIndex,
   uuid,
   varchar,
@@ -48,6 +49,7 @@ export const documentLines = pgTable(
       foreignColumns: [products.orgId, products.id],
     }).onDelete("set null"),
     uniqueIndex("document_line_position_idx").on(t.documentId, t.position),
+    index("document_line_org_product_idx").on(t.orgId, t.productId),
     check(
       "document_line_finite",
       sql`${t.quantity} <> 'NaN' AND ${t.unitPrice} <> 'NaN' AND ${t.netAmount} <> 'NaN'`,
