@@ -122,6 +122,33 @@ describe.each([
     expect(message).toMatch(/ask the user/i);
   });
 
+  it("tells the model to retry a bad format, not to ask the user", async () => {
+    const t = await tools();
+    const result = await t[name].inputSchema.validate(
+      build([{ ...good, taxRate: "24%" }]),
+    );
+    const message = text(result.error);
+    expect(message).toMatch(/Line 1[^\n]*taxRate/);
+    expect(message).toMatch(/already gave .*call .*again/i);
+    expect(message).toContain("24, not 24%");
+    expect(message).toContain("YYYY-MM-DD");
+    expect(message).toMatch(/leave out .*empty/i);
+    expect(message).toMatch(/only .*missing or unclear/i);
+    expect(message).toMatch(/user's language/i);
+    expect(message).toMatch(/not .*field names/i);
+    expect(message).not.toMatch(/Ask the user for the missing or wrong/);
+  });
+
+  it("says what is missing for a missing rate", async () => {
+    const t = await tools();
+    const result = await t[name].inputSchema.validate(
+      build([{ ...good, taxRate: undefined }]),
+    );
+    const message = text(result.error);
+    expect(message).toMatch(/Line 1[^\n]*taxRate[^\n]*missing/);
+    expect(message).toMatch(/only .*missing or unclear/i);
+  });
+
   it("names every wrong field of every wrong line", async () => {
     const t = await tools();
     const result = await t[name].inputSchema.validate(
@@ -169,6 +196,49 @@ describe.each([
     const seen = await modelSees(name, build([good]));
     expect(seen.map((p) => p.type)).toContain("tool-approval-request");
   });
+});
+
+describe("createDraftInvoice other fields", () => {
+  it.each([
+    ["null", null],
+    ["a day-first date", "24/12/2026"],
+  ])(
+    "a due date of %s is told to be left out or dated YYYY-MM-DD",
+    async (_w, dueDate) => {
+      const t = await tools();
+      const result = await t.createDraftInvoice.inputSchema.validate({
+        ...invoice([good]),
+        dueDate,
+      });
+      expect(result.success).toBe(false);
+      const message = text(result.error);
+      expect(message).toContain("dueDate");
+      expect(message).toContain("YYYY-MM-DD");
+      expect(message).toMatch(/leave out .*empty/i);
+    },
+  );
+
+  it("says a contact has to be chosen when a name is given for the id", async () => {
+    const t = await tools();
+    const result = await t.createDraftInvoice.inputSchema.validate({
+      ...invoice([good]),
+      contactId: "Acme Ltd",
+    });
+    const message = text(result.error);
+    expect(message).toContain("contactId");
+    expect(message).toMatch(/contact has to be chosen/i);
+    expect(message).toMatch(/name is not/i);
+  });
+});
+
+it("an empty items list is refused before the approval card", async () => {
+  const t = await tools();
+  for (const name of ["createDraftInvoice", "createDraftExpense"] as const) {
+    const build = name === "createDraftInvoice" ? invoice : expense;
+    const result = await t[name].inputSchema.validate(build([]));
+    expect(result.success).toBe(false);
+    expect(text(result.error)).toMatch(/items/);
+  }
 });
 
 it("publishes its lines as number or text, with no default", async () => {
