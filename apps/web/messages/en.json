@@ -434,7 +434,8 @@
         "assistant": "Proposed by the assistant",
         "app": "Proposed by",
         "unnamed": "Proposed by a connected app",
-        "calls": "which calls itself"
+        "calls": "which calls itself",
+        "unverified": "this app is not verified"
       },
       "recordFailedOpen": "This record no longer exists or could not be checked, so Approve is off. Reject this and ask again.",
       "recordUnreadOpen": "The name of this kind of record cannot be shown here, so it cannot be approved here.",
