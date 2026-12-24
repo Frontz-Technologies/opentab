@@ -104,7 +104,12 @@ function missingVat(orgId: string): SQL {
       qb
         .select({ one: sql`1` })
         .from(documentLines)
-        .where(eq(documentLines.documentId, documents.id)),
+        .where(
+          and(
+            eq(documentLines.orgId, orgId),
+            eq(documentLines.documentId, documents.id),
+          ),
+        ),
     ),
     notExists(
       qb
@@ -112,6 +117,7 @@ function missingVat(orgId: string): SQL {
         .from(documentLineTaxes)
         .where(
           and(
+            eq(documentLineTaxes.orgId, orgId),
             eq(documentLineTaxes.documentId, documents.id),
             eq(documentLineTaxes.taxType, "vat"),
             sql`${documentLineTaxes.rate} <> 0`,
@@ -159,7 +165,7 @@ export type DocumentIssues = {
 };
 
 /** Received = it arrived by an integration or the mailbox, as `isSourceRecordExpense`. */
-const arrived = sql<boolean>`${documents.origin} in ('integration', 'mailbox')`;
+export const arrivedSql = sql<boolean>`${documents.origin} in ('integration', 'mailbox')`;
 
 /** Newest first, then id: the order of every to-do group. */
 const newestFirstSql = [
@@ -182,7 +188,7 @@ export async function documentIssueRows(
           .select({
             id: documents.id,
             date: documents.issueDate,
-            received: arrived,
+            received: arrivedSql,
           })
           .from(documents)
           .where(and(where, extra))
