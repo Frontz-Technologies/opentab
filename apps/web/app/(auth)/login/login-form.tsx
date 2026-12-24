@@ -15,17 +15,20 @@ import { FormError } from "@/components/auth/form-error";
 import { useOAuthContinue } from "@/hooks/use-oauth-continue";
 import { getDemoCredentialsAction } from "./actions";
 
-const DEMO_ENABLED =
-  process.env.NEXT_PUBLIC_DEMO_SAMPLE_DATA_ENABLED === "true";
-
 interface LoginFormProps {
   publicRegistration: boolean;
+  // Whether to offer the demo sign-in. Read on the server for each request.
+  demoEnabled: boolean;
   // Server-rendered legal footer slot. Renders only when at least one
   // of LEGAL_TERMS_URL / LEGAL_PRIVACY_URL is set on the server.
   legalFooter?: ReactNode;
 }
 
-export function LoginForm({ publicRegistration, legalFooter }: LoginFormProps) {
+export function LoginForm({
+  publicRegistration,
+  demoEnabled,
+  legalFooter,
+}: LoginFormProps) {
   const router = useRouter();
   const oauth = useOAuthContinue();
   const t = useTranslations("auth");
@@ -113,7 +116,7 @@ export function LoginForm({ publicRegistration, legalFooter }: LoginFormProps) {
 
       <FormError message={error} />
 
-      {DEMO_ENABLED && (
+      {demoEnabled && (
         <div
           data-testid="login-demo-card"
           className="mb-6 rounded-xl border border-primary/30 bg-primary-container/10 p-4"

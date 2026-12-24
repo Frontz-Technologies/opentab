@@ -386,15 +386,11 @@ export const ACTIONS: Record<string, ActionEntry> = {
     capability: "update_user_preferences",
   },
   "app/(app)/settings/integrations/[slug]/actions.ts#saveIntegrationCredentials":
-    {
-      permission: "settings.manage",
-      kind: "write",
-      demo: { refused: "save_integration_credentials" },
-    },
+    { capability: "save_integration_credentials" },
   "app/(app)/settings/integrations/[slug]/actions.ts#testIntegrationConnection":
-    { permission: "settings.manage", kind: "write", demo: "allowed" },
+    { capability: "test_integration_connection" },
   "app/(app)/settings/integrations/[slug]/actions.ts#deleteIntegrationCredentials":
-    { permission: "settings.manage", kind: "write", demo: "allowed" },
+    { capability: "delete_integration_credentials" },
   "app/(app)/settings/integrations/connected-apps/actions.ts#disconnectApp": {
     capability: "disconnect_connected_app",
   },

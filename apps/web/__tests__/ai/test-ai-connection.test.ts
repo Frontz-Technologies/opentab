@@ -22,6 +22,7 @@ const {
   generateTextMock,
   createAiProviderMock,
   logCalls,
+  pinnedFetch,
 } = vi.hoisted(() => ({
   dbHolder: {
     current: null as unknown as Awaited<
@@ -33,6 +34,7 @@ const {
   generateTextMock: vi.fn(),
   createAiProviderMock: vi.fn(),
   logCalls: [] as unknown[][],
+  pinnedFetch: vi.fn(),
 }));
 
 vi.mock("@/lib/db", () => ({
@@ -42,7 +44,13 @@ vi.mock("@/lib/db", () => ({
 }));
 vi.mock("@/lib/session", () => ({ getSession: getSessionMock }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
-vi.mock("ai", () => ({ generateText: generateTextMock }));
+vi.mock("ai", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("ai")>()),
+  generateText: generateTextMock,
+}));
+vi.mock("@/lib/ai/pinned-fetch", () => ({
+  createPinnedFetch: () => pinnedFetch,
+}));
 vi.mock("@/lib/ai/provider", () => ({
   createAiProvider: createAiProviderMock,
 }));
@@ -169,6 +177,41 @@ describe("testAiConnection", () => {
     );
   });
 
+  it("asks for at least 16 output tokens, the least OpenAI's Responses format takes", async () => {
+    await setRow(row({ baseUrl: "https://api.openai.com/v1" }));
+    const realAi = await vi.importActual<typeof import("ai")>("ai");
+    const realProvider =
+      await vi.importActual<typeof import("@/lib/ai/provider")>(
+        "@/lib/ai/provider",
+      );
+    createAiProviderMock.mockImplementation(realProvider.createAiProvider);
+    generateTextMock.mockImplementation((options) =>
+      realAi.generateText(options),
+    );
+    pinnedFetch.mockResolvedValue(
+      Response.json({
+        id: "resp_1",
+        created_at: 1,
+        model: "m",
+        usage: { input_tokens: 1, output_tokens: 1 },
+        output: [
+          {
+            type: "message",
+            id: "msg_1",
+            role: "assistant",
+            content: [{ type: "output_text", text: "hi", annotations: [] }],
+          },
+        ],
+      }),
+    );
+
+    const result = await testAiConnection();
+
+    expect(result).toEqual({ success: true });
+    const body = JSON.parse(String(pinnedFetch.mock.calls[0][1].body));
+    expect(body.max_output_tokens).toBeGreaterThanOrEqual(16);
+  });
+
   it("returns a code, not the raw message, and logs only the code and host", async () => {
     const leaked = "internal-host.corp:9000 said: secret body";
     generateTextMock.mockRejectedValue(
@@ -289,6 +332,21 @@ describe("classifyAiConnectionError", () => {
   it.each([
     [Object.assign(new Error("x"), { statusCode: 401 }), "auth_failed"],
     [Object.assign(new Error("x"), { statusCode: 403 }), "auth_failed"],
+    [
+      Object.assign(new Error("x"), {
+        statusCode: 400,
+        responseBody:
+          '{"error":{"code":400,"message":"API key not valid. Please pass a valid API key.","details":[{"reason":"API_KEY_INVALID"}]}}',
+      }),
+      "auth_failed",
+    ],
+    [
+      Object.assign(new Error("x"), {
+        statusCode: 400,
+        responseBody: '{"error":{"message":"Unknown field"}}',
+      }),
+      "bad_response",
+    ],
     [Object.assign(new Error("x"), { statusCode: 500 }), "bad_response"],
     [Object.assign(new Error("x"), { statusCode: 404 }), "bad_response"],
     [net("ECONNREFUSED"), "unreachable"],

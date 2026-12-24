@@ -31,7 +31,6 @@
   "app/(app)/quotes/actions.ts",
   "app/(app)/quotes/new/page.tsx",
   "app/(app)/quotes/page.tsx",
-  "app/(app)/settings/integrations/[slug]/actions.ts",
   "app/(app)/settings/integrations/[slug]/page.tsx",
   "app/(app)/settings/integrations/connected-apps/page.tsx",
   "app/(app)/settings/integrations/mydata/actions.ts",
