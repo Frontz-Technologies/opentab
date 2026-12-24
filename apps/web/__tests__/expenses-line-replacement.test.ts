@@ -40,7 +40,8 @@ import {
 
 type Db = Parameters<typeof writePreparedLineReplacement>[0];
 
-const fee = (over: Record<string, string> = {}) => ({
+const fee = (over: Record<string, string | number> = {}) => ({
+  sortOrder: 0,
   name: "Fee",
   quantity: "1",
   unitPrice: "100.00",

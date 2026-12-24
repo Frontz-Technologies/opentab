@@ -264,9 +264,22 @@ export async function applyAccess(run, { warn, backupLogin }) {
   // 2. Memberships. Our roles are members of nothing, except opentab_system in opentab_backup
   // (SET only). Nobody gets rights through them except operator logins, which are left alone
   // (docs/self-hosting.md), and nobody but opentab_system may switch to opentab_backup.
+  const [{ self, superuser }] = await run(
+    "SELECT current_user AS self, rolsuper AS superuser FROM pg_roles WHERE rolname = current_user",
+  );
   const isBackupSet = (m) =>
     m.role === "opentab_backup" && m.member === "opentab_system";
   const wanted = (m) => isBackupSet(m) && m.set && !m.inherit && !m.admin;
+  // The web app and the worker switch to opentab_app from their login, which is this user on a
+  // standard install: it keeps exactly this one self-grant, SET only (it does not inherit the
+  // rights). A superuser needs none.
+  const isAppSwitch = (m) =>
+    m.role === "opentab_app" &&
+    m.member === self &&
+    m.self_grant &&
+    m.set &&
+    !m.inherit &&
+    !m.admin;
   const memberships = () =>
     run(`
       SELECT r.rolname AS role, mem.rolname AS member, g.rolname AS grantor,
@@ -281,6 +294,7 @@ export async function applyAccess(run, { warn, backupLogin }) {
     (await memberships()).filter(
       (m) =>
         !wanted(m) &&
+        !(isAppSwitch(m) && !superuser) &&
         (NAMES.includes(m.member) ||
           m.self_grant ||
           (m.role === "opentab_backup" && (m.inherit || m.set))),
@@ -293,6 +307,16 @@ export async function applyAccess(run, { warn, backupLogin }) {
       `${m.member} is still a member of ${m.role}`,
       "a superuser",
       revokeMember(m),
+    );
+  }
+  if (
+    roles.includes("opentab_app") &&
+    !superuser &&
+    !(await memberships()).some(isAppSwitch)
+  ) {
+    // Refused when this user has no ADMIN OPTION on the role: the scope warns with the SQL.
+    await attempt(
+      `GRANT "opentab_app" TO ${q(self)} WITH INHERIT FALSE, SET TRUE`,
     );
   }
   if (
