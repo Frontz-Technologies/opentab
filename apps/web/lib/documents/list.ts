@@ -15,6 +15,7 @@ import {
 import type { Db } from "@opentab/db";
 import { db as sharedDb } from "@/lib/db";
 import { deriveBadges } from "./badges";
+import { signedBillTotal } from "./bill-total";
 import { isSourceRecordExpense } from "./expense-source";
 import {
   documentConditions,
@@ -310,11 +311,8 @@ function documentRow(
     date: d.issueDate,
     number: d.number,
     counterparty: d.counterpartyName,
-    // Supplier credits are negative, like the negative expenses they replace.
-    amount:
-      d.kind === "supplier_credit" && Number(d.payableTotal) !== 0
-        ? `-${d.payableTotal}`
-        : d.payableTotal,
+    // A bill shows what its paper states, a supplier credit negative: like an expense.
+    amount: type === "expense" ? signedBillTotal(d) : d.payableTotal,
     currency: d.currencyCode,
     fileName: null,
     foundIn: [...(fromApp ? [OPENTAB] : []), ...linked],

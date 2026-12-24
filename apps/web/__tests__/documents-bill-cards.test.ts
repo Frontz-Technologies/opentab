@@ -16,6 +16,7 @@ import {
 import { PeriodClosedError, recordPayment } from "@/lib/books";
 import type { Db } from "@opentab/db";
 import { asApp, closePeriod, createDocument } from "./books/writer-fixtures";
+import { identityFromFields } from "@/lib/documents/identity";
 import { planFor, seedOrg } from "./helpers/documents-fixtures";
 import {
   ARRIVING,
@@ -41,6 +42,7 @@ vi.mock("@/lib/documents/lock", async (importOriginal) => ({
   withOrgLock: serialReentrantLock(),
 }));
 
+import { reconcileDocument } from "@/lib/documents/reconcile";
 import { settlePurchase } from "@/lib/documents/settle-purchase";
 import { claimAndFill } from "@/lib/documents/claim";
 import { applyReconciled } from "@/lib/documents/apply";
@@ -322,5 +324,149 @@ describe("N-4: the fill pays the open balance", () => {
     expect(after.categoryId).toBeNull();
     expect(await paidOf(id)).toBe("0.00");
     expect(await allocationsOf(org)).toHaveLength(0);
+  });
+});
+
+describe("N-7: what a supplier credit, VAT, a deleted bill and the window do", () => {
+  const arriving = (over: Record<string, unknown> = {}) =>
+    identityFromFields(
+      {
+        direction: "purchase",
+        docType: "credit_note",
+        partyTaxId: "123456789",
+        partyName: "Supplier SA",
+        number: "INV-77",
+        issueDate: "2026-03-10",
+        currency: "EUR",
+        amount: "50.00",
+        bookedVat: "0.00",
+        ...over,
+      },
+      "GR",
+    );
+  const reconcile = (org: string, identity: ReturnType<typeof arriving>) =>
+    asApp(db, org, (tx) =>
+      reconcileDocument(tx, org, identity, {
+        documentKinds: ["bill", "supplier_credit"],
+      }),
+    );
+
+  it("links a credit note to a supplier credit, not an invoice", async () => {
+    const org = await seedOrg(db, "n7-kind");
+    await bill(org, { kind: "supplier_credit", payable: "50.00" });
+    expect((await reconcile(org, arriving())).kind).toBe("link");
+    expect(
+      (await reconcile(org, arriving({ docType: "invoice" }))).kind,
+    ).not.toBe("link");
+    expect(await flagsOf(orgB)).toHaveLength(0);
+  });
+
+  it("compares the booked VAT", async () => {
+    const org = await seedOrg(db, "n7-vat");
+    await bill(org, {
+      payable: "55.00",
+      lineNetTotal: "50.00",
+      taxExclusiveTotal: "50.00",
+      vatTotal: "5.00",
+      taxInclusiveTotal: "55.00",
+    });
+    const link = (bookedVat: string) =>
+      reconcile(
+        org,
+        arriving({ docType: "invoice", amount: "55.00", bookedVat }),
+      );
+    expect((await link("5.00")).kind).toBe("link");
+    expect((await link("9.00")).kind).not.toBe("link");
+    expect(await flagsOf(orgB)).toHaveLength(0);
+  });
+
+  it("keeps the 90-day window and drops the 91st day", async () => {
+    const org = await seedOrg(db, "n7-window");
+    await bill(org, { payable: "50.00", issueDate: "2025-12-09" });
+    const run = () =>
+      reconcile(org, arriving({ docType: "invoice", issueDate: "2026-03-10" }));
+    expect((await run()).kind).not.toBe("link");
+    await bill(org, { payable: "50.00", issueDate: "2025-12-10" });
+    expect((await run()).kind).toBe("link");
+    expect(await flagsOf(orgB)).toHaveLength(0);
+  });
+
+  it("loses a claim on an ignored record", async () => {
+    const org = await seedOrg(db, "n7-ignored");
+    const id = await bill(org, { payable: "100.00" });
+    const row = await storedRecord(db, org, {
+      status: INBOUND_DOCUMENT_STATUS.IGNORED,
+    });
+    expect(
+      await asApp(db, org, (tx) => claimAndFill(tx, org, row, id, "auto")),
+    ).toBe("lost");
+    expect((await rowOf(row.id)).status).toBe(INBOUND_DOCUMENT_STATUS.IGNORED);
+    expect(await flagsOf(orgB)).toHaveLength(0);
+  });
+
+  it("keeps the category already on the bill", async () => {
+    const org = await seedOrg(db, "n7-category");
+    const [first, second] = await db
+      .insert(expenseCategories)
+      .values([
+        { orgId: org, groupCode: "other", code: "c1", name: "One" },
+        { orgId: org, groupCode: "other", code: "c2", name: "Two" },
+      ])
+      .returning();
+    const id = await bill(org, { categoryId: first.id });
+    await asApp(db, org, (tx) =>
+      applyReconciled(
+        tx,
+        org,
+        {
+          entity: "expense" as const,
+          identity: ARRIVING,
+          insert: async () => ({ failed: "lost" as const }),
+        },
+        {
+          idempotencyKey: "n7-category",
+          resolve: { kind: "link", target: { type: "expense", id } },
+          fill: { categoryId: second.id },
+        },
+      ),
+    );
+    const [after] = await db
+      .select()
+      .from(documents)
+      .where(eq(documents.id, id));
+    expect(after.categoryId).toBe(first.id);
+    expect(await flagsOf(orgB)).toHaveLength(0);
+  });
+
+  it("signs the card of a supplier credit as negative", async () => {
+    const org = await seedOrg(db, "n7-sign");
+    await bill(org, { kind: "supplier_credit", payable: "50.00" });
+    const row = await storedRecord(db, org, {
+      kind: "credit_note",
+      amount: "-49.00",
+    });
+    expect((await settle(org, row)).kind).toBe("flagged");
+    const [flag] = await flagsOf(org);
+    expect(flag.detailJson).toMatchObject({ canonicalAmount: "-50.00" });
+    expect(await flagsOf(orgB)).toHaveLength(0);
+  });
+});
+
+describe("N-8: the signed total of a bill exists once", () => {
+  it("the list shows gross, signed, and never -0.00", async () => {
+    const { signedBillTotal } = await import("@/lib/documents/bill-total");
+    const gross = { payableTotal: "104.00", withholdingTotal: "20.00" };
+    expect(signedBillTotal({ kind: "bill", ...gross })).toBe("124.00");
+    expect(signedBillTotal({ kind: "supplier_credit", ...gross })).toBe(
+      "-124.00",
+    );
+    expect(
+      signedBillTotal({
+        kind: "supplier_credit",
+        payableTotal: "0.00",
+        withholdingTotal: "0.00",
+      }),
+    ).toBe("0.00");
+    expect(await flagsOf(orgB)).toHaveLength(0);
   });
 });
