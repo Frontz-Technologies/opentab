@@ -5,7 +5,6 @@ import type {
   CardModel,
   ErrorView,
   LoadReply,
-  Prim,
   ProposalApi,
   Reply,
 } from "./proposal-model";

@@ -4,15 +4,7 @@ import { contacts, products } from "@opentab/db/schema";
 import { defineCapability } from "../core/define";
 import { CapabilityError } from "../core/errors";
 
-/** The record kinds whose name a proposal card can show. */
-export const NAMED_ENTITIES = ["contact", "product"] as const;
-
-/**
- * The stored name of a record, as written: nothing removed, nothing cut. Only
- * the proposal card reads it (web only: the assistant is not offered it), and
- * it shows the name in a frame that makes hidden characters visible. The
- * model's reads clean names instead.
- */
+/** A record's name as stored: nothing removed, nothing cut. Only the proposal card reads it, in a frame that shows hidden characters. */
 const getRecordName = defineCapability({
   name: "get_record_name",
   entity: "proposal",
@@ -23,7 +15,7 @@ const getRecordName = defineCapability({
   title: "Get record name",
   description: "The stored name of a contact or product, for the card.",
   input: z.strictObject({
-    entity: z.enum(NAMED_ENTITIES),
+    entity: z.enum(["contact", "product"]),
     id: z.uuid(),
   }),
   output: z.object({ name: z.string() }),

@@ -127,22 +127,6 @@ function Actions({
   );
 }
 
-/** Who proposed the change; an app's name is frame-quoted, as it is text of another party. */
-function Source({ source, ctx }: { source: CardModel["source"]; ctx: Ctx }) {
-  const t = useTranslations("ai.proposal.source");
-  if (source.kind === "assistant" || !source.name)
-    return (
-      <p className="mt-1 text-xs text-on-surface-variant">
-        {t(source.kind === "assistant" ? "assistant" : "unnamed")}
-      </p>
-    );
-  return (
-    <p className="mt-1 text-xs text-on-surface-variant">
-      {t("app")} <ProposalValue field="appName" value={source.name} ctx={ctx} />
-    </p>
-  );
-}
-
 function Header({
   c,
   titleId,
@@ -164,7 +148,16 @@ function Header({
       <p className="text-xs font-medium uppercase tracking-[0.18em] text-warning">
         {t("label")}
       </p>
-      <Source source={c.source} ctx={ctx} />
+      <p className="mt-1 text-xs text-on-surface-variant">
+        {c.source.kind === "app" && c.source.name ? (
+          <>
+            {t("source.app")}{" "}
+            <ProposalValue field="appName" value={c.source.name} ctx={ctx} />
+          </>
+        ) : (
+          t(`source.${c.source.kind === "app" ? "unnamed" : "assistant"}`)
+        )}
+      </p>
       <p id={titleId} className="mt-2 text-sm font-medium text-on-surface">
         {t(`title.${op}`, { entity })}
       </p>
@@ -184,11 +177,10 @@ function Header({
           )}
         </p>
       )}
-      {c.record.state === "unread" && (
-        <p className="mt-1 text-sm text-tertiary">{t("recordUnread")}</p>
-      )}
-      {c.record.state === "failed" && (
-        <p className="mt-1 text-sm text-tertiary">{t("recordFailed")}</p>
+      {(c.record.state === "unread" || c.record.state === "failed") && (
+        <p className="mt-1 text-sm text-tertiary">
+          {t(c.record.state === "unread" ? "recordUnread" : "recordFailed")}
+        </p>
       )}
     </>
   );

@@ -76,7 +76,7 @@ export function ProposalValue({
 }
 
 /** The label of a field; an unknown key shows its own name, never nothing. */
-export function FieldLabel({ field }: { field: string }) {
+function FieldLabel({ field }: { field: string }) {
   const t = useTranslations("ai.proposal");
   // Only plain words are looked up: a key with dots would walk the messages.
   if (/^[A-Za-z]+$/.test(field) && t.has(`fields.${field}`))
