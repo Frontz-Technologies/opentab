@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures";
-import { RECEIPT_PNG } from "./helpers";
+import { RECEIPT_PNG, createContact } from "./helpers";
 import { TYPED, seedBookedExpense, typeExpense } from "./typed-expense-rows";
 
 // A typed expense is checked against what the user already has. A match shows
@@ -111,3 +111,109 @@ test("a lost answer keeps the form, and Save again opens the saved expense once"
     1,
   );
 });
+
+// The tax ID check answers a while after the tax ID is typed. Whatever it
+// answers, Save stays where it is, so a press that spans the answer still saves.
+const CHECK_ANSWERS = [
+  {
+    name: "no contact has this tax ID",
+    taxId: TYPED.taxId,
+    contact: false,
+    fails: false,
+  },
+  { name: "a contact has it", taxId: TYPED.taxId, contact: true, fails: false },
+  { name: "the check fails", taxId: TYPED.taxId, contact: false, fails: true },
+  { name: "the tax ID is short", taxId: "12", contact: false, fails: false },
+];
+
+// A name this long wraps over several lines on a phone unless it is cut.
+const LONG_SUPPLIER =
+  "Meridian Continental Trading and Distribution Company of Northern European Agricultural Machinery and Equipment Wholesale Limited";
+
+// Desktop, and a phone, where the tax ID field and the Lookup button stack.
+for (const [answerCase, width] of CHECK_ANSWERS.flatMap((c) =>
+  [1280, 375].map((w) => [c, w] as const),
+)) {
+  test(`Save does not move at ${width}px when ${answerCase.name}, and a press across the answer saves`, async ({
+    page,
+    account: _account,
+    gotoReady,
+  }) => {
+    // Tall enough that Save is on screen and clear of the assistant button,
+    // so the pointer stays on it.
+    await page.setViewportSize({ width, height: 2400 });
+    if (answerCase.contact) {
+      await createContact(page, {
+        company: LONG_SUPPLIER,
+        vatNumber: TYPED.taxId,
+        type: "supplier",
+      });
+    }
+    await gotoReady("/expenses/new");
+    // Hold the answer of the tax ID check until the pointer is down on Save.
+    let asked!: () => void;
+    const checkSent = new Promise<void>((resolve) => (asked = resolve));
+    let answer!: () => void;
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    await page.route("**/expenses/new", async (route) => {
+      const request = route.request();
+      const check =
+        request.method() === "POST" &&
+        !!request.headers()["next-action"] &&
+        !request.postData()?.includes("attemptId") &&
+        !!request.postData()?.includes(answerCase.taxId);
+      if (!check) return route.continue();
+      const response = answerCase.fails ? null : await route.fetch();
+      asked();
+      await held;
+      return response ? route.fulfill({ response }) : route.abort();
+    });
+    await typeExpense(page, "TYP-743-HELD", answerCase.taxId, LONG_SUPPLIER);
+    await checkSent;
+
+    const save = page.getByTestId("expense-save");
+    const before = await save.boundingBox();
+    if (!before) throw new Error("Save has no box");
+    await page.mouse.move(
+      before.x + before.width / 2,
+      before.y + before.height / 2,
+    );
+    await page.mouse.down();
+    const failed = answerCase.fails ? page.waitForEvent("requestfailed") : null;
+    answer();
+    if (failed) await failed;
+    else if (answerCase.contact) {
+      const notice = page
+        .getByRole("status")
+        .filter({ hasText: /switching to/ });
+      await expect(notice).toContainText(LONG_SUPPLIER);
+      // One line: the text is cut by the box, not wrapped.
+      expect((await notice.boundingBox())?.height).toBeLessThan(40);
+      await expect(page.getByText(LONG_SUPPLIER, { exact: true })).toHaveCSS(
+        "text-overflow",
+        "ellipsis",
+      );
+    } else {
+      // The full name stays the accessible name; only the picture is cut.
+      const add = page.getByRole("button", {
+        name: `Add ${LONG_SUPPLIER} to your contacts`,
+        exact: true,
+      });
+      await expect(add).toBeVisible();
+      expect((await add.boundingBox())?.height).toBeLessThan(44);
+    }
+    const after = await save.boundingBox();
+    test.info().annotations.push({
+      type: "save-y",
+      description: `${width}px, ${answerCase.name}: ${before.y} -> ${after?.y}`,
+    });
+    // Layout can differ by a hundredth of a pixel; a real shift is 28 px or more.
+    expect(
+      after?.y,
+      `${width}px, ${answerCase.name}: Save y ${before.y} -> ${after?.y}`,
+    ).toBeCloseTo(before.y, 0);
+    await page.mouse.up();
+    await page.waitForURL("**/expenses");
+    await page.unrouteAll({ behavior: "wait" });
+  });
+}

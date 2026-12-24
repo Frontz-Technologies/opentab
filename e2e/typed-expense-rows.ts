@@ -46,9 +46,14 @@ export async function seedBookedExpense(email: string): Promise<void> {
 }
 
 /** Types the 50.00 expense of `TYPED` with this invoice number into the new expense form. */
-export async function typeExpense(page: Page, number: string) {
-  await page.getByPlaceholder("Select or type a supplier").fill(TYPED.supplier);
-  await page.getByPlaceholder("VAT / Tax ID").fill(TYPED.taxId);
+export async function typeExpense(
+  page: Page,
+  number: string,
+  taxId: string = TYPED.taxId,
+  supplier: string = TYPED.supplier,
+) {
+  await page.getByPlaceholder("Select or type a supplier").fill(supplier);
+  await page.getByPlaceholder("VAT / Tax ID").fill(taxId);
   await pickFirstCategory(page);
   await page
     .getByText("Supplier invoice #")
