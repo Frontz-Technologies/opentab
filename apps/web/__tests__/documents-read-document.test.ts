@@ -138,6 +138,18 @@ describe("the document branch of the list", () => {
         expect(listed.has(b.id)).toBe(false);
     }
     expect(listed.size).toBeGreaterThan(5);
+    // Linked sources and manual files reach foundIn and the badges.
+    const rows = (await run(orgNew, ALL, 200)).flat();
+    const badges = new Set(rows.flatMap((r) => r.badges));
+    const sources = new Set(rows.flatMap((r) => r.foundIn));
+    expect([...badges].sort()).toEqual([
+      "email",
+      "mydata",
+      "opentab",
+      "upload",
+    ]);
+    expect(sources.has("mailbox")).toBe(true);
+    expect(sources.has("mydata_received")).toBe(true);
   });
 
   it("filters by direction and period like the old tables", async () => {
@@ -292,6 +304,14 @@ describe("exceptions, issues and scorecard over document", () => {
     );
     expect(b).toEqual(a);
     expect(a.any).toBeGreaterThan(0);
+    // Each fix is needed by some rows and not by others, so a broken rule shows.
+    const purchases = biz.filter(
+      (x) => x.type.endsWith("bill") || x.type === "supplier_credit",
+    ).length;
+    for (const k of ["receipt", "category", "vat"] as const) {
+      expect(a[k]).toBeGreaterThan(0);
+      expect(a[k]).toBeLessThan(purchases);
+    }
   });
 
   it("gives the same scorecard", async () => {

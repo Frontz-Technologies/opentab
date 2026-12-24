@@ -1,6 +1,20 @@
 import fc from "fast-check";
+import { eq } from "drizzle-orm";
 import {
   contacts,
+  documentAttachments,
+  documentFlags,
+  documentLines,
+  documentLineTaxes,
+  expenseAttachments,
+  expenseCategories,
+  expenseItems,
+  files,
+  inboundDocuments,
+  invoiceAttachments,
+  organisations,
+  DOCUMENT_FLAG_KIND,
+  INBOUND_DOCUMENT_STATUS,
   creditNotes,
   CREDIT_NOTE_STATUS,
   documents,
@@ -22,6 +36,17 @@ export type Biz = {
   cents: number;
   currency: "EUR" | "USD" | "GBP";
   origin: "manual" | "import" | "integration" | "mailbox";
+  x: Extra;
+};
+
+/** What hangs off a row: lines and their VAT, files, source records, a no-VAT confirmation. */
+export type Extra = {
+  category: boolean;
+  lines: "none" | "zero" | "vat";
+  file: "none" | "manual" | "source";
+  inbound: "none" | "zero" | "vat" | "mailbox" | "ignored";
+  confirmed: boolean;
+  country: null | "GR" | "DE";
 };
 
 // Few dates on purpose: most rows tie, so only the tie-break orders them.
@@ -75,17 +100,139 @@ export const bizArb: fc.Arbitrary<Biz> = fc
       "integration",
       "mailbox",
     ) as fc.Arbitrary<Biz["origin"]>,
+    x: fc.record({
+      category: fc.boolean(),
+      lines: fc.constantFrom("none", "zero", "vat", "zero", "zero"),
+      file: fc.constantFrom("none", "manual", "source"),
+      inbound: fc.constantFrom("none", "zero", "vat", "mailbox", "ignored"),
+      confirmed: fc.boolean(),
+      country: fc.constantFrom(null, "GR", "DE"),
+    }) as fc.Arbitrary<Extra>,
   })
   .map(normalise);
 
 const amountOf = (b: Biz) => (b.cents / 100).toFixed(2);
 
-async function contactOf(db: TestDb, orgId: string): Promise<string> {
+type Ctx = {
+  contactId: string;
+  contactByCountry: Record<string, string>;
+  categoryId: string;
+};
+
+async function context(db: TestDb, orgId: string): Promise<Ctx> {
+  await db
+    .update(organisations)
+    .set({ countryCode: "GR" })
+    .where(eq(organisations.id, orgId));
   const [c] = await db
     .insert(contacts)
     .values({ orgId, displayName: "C" })
     .returning();
-  return c.id;
+  const byCountry: Record<string, string> = { none: c.id };
+  for (const code of ["GR", "DE"]) {
+    const [r] = await db
+      .insert(contacts)
+      .values({ orgId, displayName: code, countryCode: code })
+      .returning();
+    byCountry[code] = r.id;
+  }
+  const [cat] = await db
+    .insert(expenseCategories)
+    .values({ orgId, groupCode: "other", code: "x", name: "X" })
+    .returning();
+  return { contactId: c.id, contactByCountry: byCountry, categoryId: cat.id };
+}
+
+let counter = 0;
+const next = () => (counter += 1);
+
+/** A record from a source, linked to the business through `link`. */
+async function inbound(
+  db: TestDb,
+  orgId: string,
+  b: Biz,
+  link: Partial<typeof inboundDocuments.$inferInsert>,
+  kind: "zero" | "vat" | "mailbox" | "ignored" | "file",
+): Promise<string> {
+  const n = next();
+  const [row] = await db
+    .insert(inboundDocuments)
+    .values({
+      orgId,
+      direction: "purchase",
+      countryCode: "GR",
+      kind: "invoice",
+      externalRef: `R-${n}`,
+      amount: "10.00",
+      issueDate: b.date,
+      source:
+        kind === "mailbox" || kind === "file" ? "mailbox" : "mydata_received",
+      bookedVat: kind === "zero" ? "0.00" : "2.40",
+      status:
+        kind === "ignored"
+          ? INBOUND_DOCUMENT_STATUS.IGNORED
+          : INBOUND_DOCUMENT_STATUS.MATCHED,
+      ...link,
+    })
+    .returning();
+  return row.id;
+}
+
+const fileFields = (n: number) => ({
+  fileName: `f${n}.pdf`,
+  mimeType: "application/pdf",
+});
+
+/** Rows around an old expense or invoice, which `ids` names. */
+async function oldExtras(
+  db: TestDb,
+  orgId: string,
+  b: Biz,
+  link: { matchedExpenseId: string } | { matchedInvoiceId: string },
+): Promise<void> {
+  const { x } = b;
+  const purchase = "matchedExpenseId" in link;
+  if (x.inbound !== "none") await inbound(db, orgId, b, link, x.inbound);
+  if (x.file !== "none") {
+    const n = next();
+    const source =
+      x.file === "source" ? await inbound(db, orgId, b, link, "file") : null;
+    const row = {
+      ...fileFields(n),
+      filePath: `p/${n}`,
+      fileSize: 1,
+      fileHash: String(n).padStart(64, "0"),
+      inboundDocumentId: source,
+    };
+    if (purchase) {
+      await db
+        .insert(expenseAttachments)
+        .values({ ...row, expenseId: link.matchedExpenseId });
+    } else {
+      await db.insert(invoiceAttachments).values({
+        ...row,
+        invoiceId: (link as { matchedInvoiceId: string }).matchedInvoiceId,
+      });
+    }
+  }
+  if (!purchase) return;
+  if (x.lines !== "none") {
+    await db.insert(expenseItems).values({
+      expenseId: link.matchedExpenseId,
+      name: "L",
+      unitPrice: "10.00",
+      taxRate: x.lines === "vat" ? "24.00" : "0.00",
+      taxAmount: x.lines === "vat" ? "2.40" : "0.00",
+      lineTotal: "10.00",
+    });
+  }
+  if (x.confirmed) {
+    await db.insert(documentFlags).values({
+      orgId,
+      kind: DOCUMENT_FLAG_KIND.VAT_ZERO_CONFIRMED,
+      expenseId: link.matchedExpenseId,
+    });
+  }
 }
 
 export async function seedOld(
@@ -93,7 +240,7 @@ export async function seedOld(
   orgId: string,
   bs: Biz[],
 ): Promise<void> {
-  const contactId = await contactOf(db, orgId);
+  const ctx = await context(db, orgId);
   for (const b of bs) {
     const amount = amountOf(b);
     if (b.type === "invoice") {
@@ -101,7 +248,7 @@ export async function seedOld(
       await db.insert(invoices).values({
         orgId,
         id: b.id,
-        contactId,
+        contactId: ctx.contactId,
         status:
           b.state === "live"
             ? INVOICE_STATUS.SENT
@@ -117,12 +264,13 @@ export async function seedOld(
         currencyCode: b.currency,
         origin: b.origin === "integration" ? "external" : "opentab",
       });
+      await oldExtras(db, orgId, b, { matchedInvoiceId: b.id });
     } else if (b.type === "credit_note") {
       if (b.state !== "live") continue;
       await db.insert(creditNotes).values({
         orgId,
         id: b.id,
-        contactId,
+        contactId: ctx.contactId,
         status: CREDIT_NOTE_STATUS.SENT,
         creditNoteNumber: b.number,
         issueDate: b.date,
@@ -144,13 +292,77 @@ export async function seedOld(
         expenseDate: b.date,
         contactName: b.name,
         contactVatNumber: b.taxId,
+        contactId: ctx.contactByCountry[b.x.country ?? "none"],
+        categoryId: b.x.category ? ctx.categoryId : null,
         total,
         subtotal: total,
         taxAmount: "0.00",
         currencyCode: b.currency,
         source: b.origin === "integration" ? "mydata" : b.origin,
       });
+      await oldExtras(db, orgId, b, { matchedExpenseId: b.id });
     }
+  }
+}
+
+/** The same extras on a `document` row. */
+async function newExtras(db: TestDb, orgId: string, b: Biz): Promise<void> {
+  const { x } = b;
+  const link = { documentId: b.id };
+  if (x.inbound !== "none") await inbound(db, orgId, b, link, x.inbound);
+  if (x.file !== "none") {
+    const n = next();
+    if (x.file === "source") await inbound(db, orgId, b, link, "file");
+    const [file] = await db
+      .insert(files)
+      .values({
+        orgId,
+        storageKey: `k/${n}`,
+        sha256: String(n).padStart(64, "0"),
+        mimeType: "application/pdf",
+        size: 1,
+        originalName: `f${n}.pdf`,
+      })
+      .returning();
+    await db.insert(documentAttachments).values({
+      orgId,
+      documentId: b.id,
+      fileId: file.id,
+      provenance: x.file === "source" ? "fetched" : "manual",
+    });
+  }
+  if (b.type === "invoice") return;
+  if (x.lines !== "none") {
+    const [line] = await db
+      .insert(documentLines)
+      .values({
+        orgId,
+        documentId: b.id,
+        position: 1,
+        name: "L",
+        quantity: "1",
+        unitPrice: "10",
+        netAmount: "10.00",
+      })
+      .returning();
+    const vat = x.lines === "vat";
+    await db.insert(documentLineTaxes).values({
+      orgId,
+      documentId: b.id,
+      lineId: line.id,
+      taxType: "vat",
+      categoryCode: vat ? "S" : "Z",
+      rate: vat ? "24.0000" : "0.0000",
+      baseAmount: "10.00",
+      amount: vat ? "2.40" : "0.00",
+    });
+  }
+  if (x.confirmed) {
+    await db.insert(documentFlags).values({
+      orgId,
+      kind: DOCUMENT_FLAG_KIND.VAT_ZERO_CONFIRMED,
+      documentId: b.id,
+    });
   }
 }
 
@@ -159,7 +371,7 @@ export async function seedNew(
   orgId: string,
   bs: Biz[],
 ): Promise<void> {
-  const contactId = await contactOf(db, orgId);
+  const ctx = await context(db, orgId);
   for (const b of bs) {
     const amount = amountOf(b);
     const common = {
@@ -188,11 +400,12 @@ export async function seedNew(
         status,
         deletedAt: b.state === "deleted" ? new Date() : null,
         issuer: external ? "external" : "opentab",
-        contactId: external ? null : contactId,
+        contactId: external ? null : ctx.contactId,
         number: b.number,
         origin: b.origin,
         integration: external ? "mydata" : null,
       });
+      if (b.state !== "deleted") await newExtras(db, orgId, b);
     } else if (b.type === "credit_note") {
       await db.insert(documents).values({
         ...common,
@@ -201,7 +414,7 @@ export async function seedNew(
         typeCode: "381",
         status: b.state === "void" ? "void" : "issued",
         issuer: "opentab",
-        contactId,
+        contactId: ctx.contactId,
         reason: "correction",
         number: b.number,
         origin: "manual",
@@ -215,9 +428,12 @@ export async function seedNew(
         status: b.state === "void" ? "void" : "booked",
         issuer: "external",
         number: b.number,
+        counterpartyCountry: b.x.country,
+        categoryId: b.x.category ? ctx.categoryId : null,
         origin: b.origin,
         integration: b.origin === "integration" ? "mydata" : null,
       });
+      if (b.state !== "void") await newExtras(db, orgId, b);
     }
   }
 }
