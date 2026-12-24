@@ -24,6 +24,38 @@ describe("describeConsent", () => {
       clientName: "Example Assistant",
       clientHost: "client.example.com",
       redirectHost: null,
+      scopes: ["mcp:read", "offline_access"],
+      canSuggest: false,
+    });
+  });
+
+  describe("the box to suggest changes", () => {
+    const ASK = { ...PARAMS, scope: "mcp:read mcp:write offline_access" };
+    const suggest = (params: typeof ASK, role: string, demo = false) => {
+      const v = describeConsent(params, CLIENT, role, demo);
+      return v.kind === "ok" && v.canSuggest;
+    };
+    it("is offered when write was asked and the role may write", () => {
+      expect(suggest(ASK, "owner")).toBe(true);
+      expect(suggest(ASK, "admin")).toBe(true);
+    });
+    it("is not offered when write was not asked", () => {
+      expect(suggest(PARAMS, "owner")).toBe(false);
+    });
+    it("is not offered to an accountant, who still connects read only", () => {
+      expect(suggest(ASK, "accountant")).toBe(false);
+      expect(describeConsent(ASK, CLIENT, "accountant").kind).toBe("ok");
+    });
+    it("is not offered to the demo account", () => {
+      expect(suggest(ASK, "owner", true)).toBe(false);
+    });
+    it("needs read beside write", () => {
+      const v = describeConsent(
+        { ...ASK, scope: "mcp:write" },
+        CLIENT,
+        "owner",
+      );
+      expect(v.kind).toBe("invalid");
     });
   });
 
@@ -97,7 +129,7 @@ describe("describeConsent", () => {
       { ...PARAMS, redirectUri: "https://evil.example/cb" },
     ],
     ["a missing redirect", CLIENT, { ...PARAMS, redirectUri: undefined }],
-    ["another scope", CLIENT, { ...PARAMS, scope: "mcp:read mcp:write" }],
+    ["another scope", CLIENT, { ...PARAMS, scope: "mcp:read mcp:admin" }],
     ["openid", CLIENT, { ...PARAMS, scope: "openid mcp:read" }],
     ["no data scope", CLIENT, { ...PARAMS, scope: "offline_access" }],
   ])("is invalid for %s", (_n, client, params) => {
@@ -122,12 +154,13 @@ describe("describeConsent", () => {
   });
 });
 
-type Answer = (accept: boolean) => Promise<string | null>;
+type Answer = (accept: boolean, suggest: boolean) => Promise<string | null>;
 
 function renderCard(
   onAnswer = vi.fn<Answer>(
     async () => "https://client.example.com/callback?code=1",
   ),
+  canSuggest = false,
 ) {
   render(
     <NextIntlClientProvider locale="en" messages={en}>
@@ -135,6 +168,7 @@ function renderCard(
         clientName="Example Assistant"
         clientHost="client.example.com"
         redirectHost="other.example.org"
+        canSuggest={canSuggest}
         onAnswer={onAnswer}
       />
     </NextIntlClientProvider>,
@@ -180,6 +214,7 @@ describe("ConsentCard", () => {
           clientName={'<img src=x onerror="alert(1)">'}
           clientHost="client.example.com"
           redirectHost={null}
+          canSuggest={false}
           onAnswer={vi.fn()}
         />
       </NextIntlClientProvider>,
@@ -193,14 +228,14 @@ describe("ConsentCard", () => {
   it("sends deny and allow to the server, and shows a plain error on failure", async () => {
     const onAnswer = renderCard(vi.fn<Answer>(async () => null));
     fireEvent.click(screen.getByText("Deny"));
-    await waitFor(() => expect(onAnswer).toHaveBeenCalledWith(false));
+    await waitFor(() => expect(onAnswer).toHaveBeenCalledWith(false, false));
     await waitFor(() =>
       expect(screen.getByRole("alert").textContent).toBe(
         "Something went wrong. Try again.",
       ),
     );
     fireEvent.click(screen.getByText("Allow read-only access"));
-    await waitFor(() => expect(onAnswer).toHaveBeenCalledWith(true));
+    await waitFor(() => expect(onAnswer).toHaveBeenCalledWith(true, false));
   });
 
   it("ignores a second click while an answer is pending", async () => {
@@ -214,5 +249,43 @@ describe("ConsentCard", () => {
     expect(onAnswer).toHaveBeenCalledTimes(1);
     release(null);
     await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
+  });
+
+  describe("suggest box", () => {
+    const BOX =
+      "May suggest changes. Each one waits for your approval in OpenTab.";
+    it("is absent unless offered", () => {
+      renderCard();
+      expect(screen.queryByRole("checkbox")).toBeNull();
+    });
+    it("starts unticked and is reachable by keyboard with a label", () => {
+      renderCard(undefined, true);
+      const box = screen.getByRole("checkbox", { name: BOX });
+      expect(box.getAttribute("aria-checked")).toBe("false");
+      expect(box.hasAttribute("disabled")).toBe(false);
+    });
+    it("sends suggest only when ticked", async () => {
+      const onAnswer = renderCard(undefined, true);
+      fireEvent.click(screen.getByText("Allow read-only access"));
+      await waitFor(() =>
+        expect(onAnswer).toHaveBeenLastCalledWith(true, false),
+      );
+    });
+    it("sends suggest when ticked, and the button says so", async () => {
+      const onAnswer = renderCard(undefined, true);
+      fireEvent.click(screen.getByRole("checkbox", { name: BOX }));
+      fireEvent.click(screen.getByText("Allow access with suggestions"));
+      await waitFor(() =>
+        expect(onAnswer).toHaveBeenLastCalledWith(true, true),
+      );
+    });
+    it("denying never carries suggest", async () => {
+      const onAnswer = renderCard(undefined, true);
+      fireEvent.click(screen.getByRole("checkbox", { name: BOX }));
+      fireEvent.click(screen.getByText("Deny"));
+      await waitFor(() =>
+        expect(onAnswer).toHaveBeenLastCalledWith(false, false),
+      );
+    });
   });
 });

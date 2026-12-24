@@ -906,7 +906,10 @@
     "since": "{host} - connected {date}",
     "disconnect": "Disconnect",
     "disconnecting": "Disconnecting...",
-    "error": "Could not disconnect. Try again."
+    "error": "Could not disconnect. Try again.",
+    "readOnly": "Read only",
+    "maySuggest": "May suggest changes",
+    "changeHint": "To change this, disconnect the app and connect it again."
   },
   "notFound": {
     "title": "Looks like you've lost your way…",
@@ -2117,7 +2120,7 @@
     "appLabel": "App",
     "hostLabel": "Fetched from",
     "redirectLabel": "Sends you back to",
-    "permission": "Read-only access to your organisation's books: invoices, clients, expenses, VAT, tax estimate, sync status and documents. The app cannot create, change or delete anything.",
+    "permission": "Read-only access to your organisation's books: invoices, clients, products and prices, expenses and expense categories, VAT, tax estimate, sync status and documents. The app cannot create, change or delete anything.",
     "disconnectHint": "You can disconnect any time in Settings > Integrations > Connected apps.",
     "caution": "Anyone can publish an app under any name. Continue only if you started this connection and recognise the address above.",
     "allow": "Allow read-only access",
@@ -2127,7 +2130,10 @@
     "invalidTitle": "This connection request is not valid",
     "invalidBody": "Go back to the app and start the connection again.",
     "forbiddenTitle": "Your role cannot connect apps",
-    "forbiddenBody": "Only owners, admins and accountants can connect an app. Ask an owner of your organisation."
+    "forbiddenBody": "Only owners, admins and accountants can connect an app. Ask an owner of your organisation.",
+    "suggestLabel": "May suggest changes. Each one waits for your approval in OpenTab.",
+    "allowSuggest": "Allow access with suggestions",
+    "permissionSuggest": "Access to your organisation's books: invoices, clients, products and prices, expenses and expense categories, VAT, tax estimate, sync status and documents. The app can read them and suggest changes. Each suggestion waits for your approval in OpenTab; the app cannot create, change or delete anything by itself."
   },
   "accountantShare": {
     "email": {
