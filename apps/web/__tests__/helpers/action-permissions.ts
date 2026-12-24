@@ -30,10 +30,6 @@ export const ACTIONS: Record<string, ActionEntry> = {
     permission: "self.manage",
     kind: "write",
   },
-  "app/(app)/proposals/actions.ts#editProposalFields": {
-    permission: "self.manage",
-    kind: "write",
-  },
   "app/(app)/proposals/actions.ts#rejectProposalCard": {
     permission: "self.manage",
     kind: "write",

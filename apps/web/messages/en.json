@@ -324,7 +324,6 @@
     },
     "proposal": {
       "label": "Proposed change",
-      "pageTitle": "Proposed change",
       "loading": "Loading the proposal...",
       "retry": "Try again",
       "empty": "(empty)",
@@ -334,15 +333,11 @@
       "unlabelled": "No label for this field. Its technical name is shown.",
       "before": "Now",
       "after": "New",
-      "editTitle": "Edit the proposed values",
-      "saveEdit": "Save changes",
       "cancel": "Cancel",
-      "edit": "Edit",
       "reject": "Reject",
       "approve": "Approve",
       "confirmReject": "Reject change",
       "noteField": "Note for the assistant (optional)",
-      "noteHint": "The assistant reads this note. Up to 500 characters.",
       "record": "Record:",
       "unnamed": "Unnamed",
       "title": {
@@ -355,12 +350,13 @@
         "rejected": "You rejected this change. Nothing was saved.",
         "withdrawn": "This change was withdrawn because you wrote a new message. Nothing was saved.",
         "expired": "This change expired. Nothing was saved. Ask again.",
-        "followUp": "A follow-up step failed."
+        "followUp": "A follow-up step failed.",
+        "withdrawnApp": "This change was withdrawn. Nothing was saved."
       },
       "notice": {
         "changed": "This changed since you looked. Check the new values and approve again.",
-        "saved": "Your edit is saved. Check the new values and approve.",
-        "lastFailed": "The last attempt failed. Nothing was saved. You can edit, reject or try again."
+        "lastFailed": "The last attempt failed. You can reject it or try again.",
+        "stillOpen": "We did not get an answer, but this change is still waiting for your decision."
       },
       "errors": {
         "invalid_input": "These values are not valid. Edit them or reject this change.",
@@ -373,8 +369,9 @@
         "dry_run_unsupported": "This change cannot be previewed.",
         "output_too_large": "This change is too large.",
         "external_failed": "A connected service did not answer. Try again later.",
-        "internal": "Something went wrong. Nothing was saved. Try again.",
-        "demo": "The demo account cannot do this. Create your own account to try it."
+        "internal": "Something went wrong. Try again.",
+        "demo": "The demo account cannot do this. Create your own account to try it.",
+        "unconfirmed": "We could not confirm this. Reload the page."
       },
       "fields": {
         "type": "Type",
@@ -414,6 +411,17 @@
         "contact": "contact",
         "product": "product",
         "other": "record"
+      },
+      "working": "Still working…",
+      "beforeDecided": "Before",
+      "afterDecided": "After",
+      "recordUnread": "The name of this kind of record cannot be shown here, so it cannot be approved here.",
+      "noteFieldApp": "Note for the app (optional)",
+      "yourNote": "Your note:",
+      "source": {
+        "assistant": "Proposed by the assistant",
+        "app": "Proposed by",
+        "unnamed": "Proposed by a connected app"
       }
     }
   },

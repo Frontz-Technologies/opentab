@@ -51,3 +51,22 @@ export async function seedEmailProposal(
     await sql.end();
   }
 }
+
+/** The e-mail stored for the user's contact, read from the database. */
+export async function storedEmail(
+  email: string,
+  company: string,
+): Promise<string | null> {
+  const postgres = loadPostgres();
+  const sql = postgres(databaseUrl(), { max: 1, onnotice: () => {} });
+  try {
+    const [row] = await sql`
+      SELECT c.email FROM contact c
+      JOIN org_membership m ON m.org_id = c.org_id
+      JOIN "user" u ON u.id = m.user_id
+      WHERE u.email = ${email} AND c.company = ${company}`;
+    return row ? row.email : null;
+  } finally {
+    await sql.end();
+  }
+}

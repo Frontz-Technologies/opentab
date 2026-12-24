@@ -324,7 +324,6 @@
     },
     "proposal": {
       "label": "Cambio propuesto",
-      "pageTitle": "Cambio propuesto",
       "loading": "Cargando la propuesta...",
       "retry": "Reintentar",
       "empty": "(vacío)",
@@ -334,16 +333,12 @@
       "unlabelled": "Este campo no tiene etiqueta. Se muestra su nombre técnico.",
       "before": "Ahora",
       "after": "Nuevo",
-      "editTitle": "Editar los valores propuestos",
-      "saveEdit": "Guardar cambios",
       "cancel": "Cancelar",
-      "edit": "Editar",
       "reject": "Rechazar",
       "approve": "Aprobar",
       "waiting": "Aprobar se activa en un momento, para que leas antes los valores.",
       "confirmReject": "Rechazar el cambio",
       "noteField": "Nota para el asistente (opcional)",
-      "noteHint": "El asistente lee esta nota. Máximo 500 caracteres.",
       "record": "Registro:",
       "unnamed": "Sin nombre",
       "title": {
@@ -356,12 +351,13 @@
         "rejected": "Rechazaste este cambio. No se guardó nada.",
         "withdrawn": "Este cambio se retiró porque escribiste un mensaje nuevo. No se guardó nada.",
         "expired": "Este cambio caducó. No se guardó nada. Vuelve a pedirlo.",
-        "followUp": "Falló un paso de seguimiento."
+        "followUp": "Falló un paso de seguimiento.",
+        "withdrawnApp": "Este cambio se retiró. No se guardó nada."
       },
       "notice": {
         "changed": "Esto cambió desde que lo viste. Revisa los nuevos valores y aprueba de nuevo.",
-        "saved": "Tu edición está guardada. Revisa los nuevos valores y aprueba.",
-        "lastFailed": "El último intento falló. No se guardó nada. Puedes editar, rechazar o reintentar."
+        "lastFailed": "El último intento falló. Puedes rechazarlo o reintentarlo.",
+        "stillOpen": "No recibimos respuesta, pero este cambio sigue esperando tu decisión."
       },
       "errors": {
         "invalid_input": "Estos valores no son válidos. Edítalos o rechaza este cambio.",
@@ -374,8 +370,9 @@
         "dry_run_unsupported": "Este cambio no se puede previsualizar.",
         "output_too_large": "Este cambio es demasiado grande.",
         "external_failed": "Un servicio conectado no respondió. Reintenta más tarde.",
-        "internal": "Algo salió mal. No se guardó nada. Reintenta.",
-        "demo": "La cuenta de demostración no puede hacer esto. Crea tu propia cuenta para probarlo."
+        "internal": "Algo salió mal. Inténtalo de nuevo.",
+        "demo": "La cuenta de demostración no puede hacer esto. Crea tu propia cuenta para probarlo.",
+        "unconfirmed": "No pudimos confirmarlo. Recarga la página."
       },
       "fields": {
         "type": "Tipo",
@@ -414,6 +411,17 @@
         "contact": "contacto",
         "product": "producto",
         "other": "registro"
+      },
+      "working": "Sigue en curso…",
+      "beforeDecided": "Antes",
+      "afterDecided": "Después",
+      "recordUnread": "El nombre de este tipo de registro no se puede mostrar aquí, así que no se puede aprobar aquí.",
+      "noteFieldApp": "Nota para la aplicación (opcional)",
+      "yourNote": "Tu nota:",
+      "source": {
+        "assistant": "Propuesto por el asistente",
+        "app": "Propuesto por",
+        "unnamed": "Propuesto por una aplicación conectada"
       }
     }
   },

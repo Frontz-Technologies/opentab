@@ -11,7 +11,6 @@ import type {
   CardModel,
   ErrorView,
   LoadReply,
-  Prim,
   Reply,
 } from "@/components/ai/proposal-model";
 
@@ -34,7 +33,6 @@ export function errorView(e: CapabilityErrorDto): ErrorView {
 export function replyOf(o: Outcome): Reply {
   if (o.status === "done") return { ok: true, result: "done" };
   if (o.status === "closed") return { ok: true, result: "reload" };
-  if (o.status === "edited") return { ok: true, result: "saved" };
   if (o.status === "changed") return { ok: true, result: "changed" };
   const code =
     o.status === "not_found"
@@ -48,8 +46,8 @@ export function replyOf(o: Outcome): Reply {
   };
 }
 
-/** The read that names a record, by entity. No reader means Approve stays off. */
-const NAME_READS = { contact: "get_contact", product: "get_product" } as const;
+/** Kinds of record whose name is read, and the page of one record. */
+const RECORD_PAGES = { contact: "/contacts", product: "/products" } as const;
 
 async function recordOf(
   entity: string,
@@ -57,18 +55,30 @@ async function recordOf(
 ): Promise<CardModel["record"]> {
   const id = input.id;
   if (id === undefined) return { state: "none" };
-  const read = NAME_READS[entity as keyof typeof NAME_READS];
-  if (!read || !uuid.safeParse(id).success) return { state: "failed" };
-  const r = await runAction(read, {
-    id,
-    ...(entity === "contact" && { fields: ["name"] }),
-  } as never);
-  if (r.ok)
-    return {
-      state: "found",
-      name: (r.data as { name?: string | null }).name ?? "",
-    };
-  return { state: "failed" };
+  if (!(entity in RECORD_PAGES)) return { state: "unread" };
+  if (!uuid.safeParse(id).success) return { state: "failed" };
+  const kind = entity as keyof typeof RECORD_PAGES;
+  const r = await runAction("get_record_name", {
+    entity: kind,
+    id: id as string,
+  });
+  return r.ok
+    ? { state: "found", name: r.data.name, href: `${RECORD_PAGES[kind]}/${id}` }
+    : { state: "failed" };
+}
+
+/**
+ * Who proposed it. The view carries `channel` and `clientName` once the
+ * service adds them; until then every proposal reads as the assistant's.
+ */
+function sourceOf(v: object): CardModel["source"] {
+  const { channel, clientName } = v as {
+    channel?: string;
+    clientName?: string | null;
+  };
+  return channel === "mcp"
+    ? { kind: "app", name: clientName || null }
+    : { kind: "assistant" };
 }
 
 /** The card of one proposal of this user: the row, and the record's name from the database. */
@@ -81,9 +91,6 @@ export async function loadCard(id: string): Promise<LoadReply> {
   const def = registry.get(v.capability);
   const entity = def?.entity ?? v.capability;
   const input = (v.input ?? {}) as Record<string, unknown>;
-  const flat = Object.values(input).every(
-    (x) => x === null || ["string", "number", "boolean"].includes(typeof x),
-  );
   return {
     ok: true,
     card: {
@@ -95,7 +102,7 @@ export async function loadCard(id: string): Promise<LoadReply> {
       record: await recordOf(entity, input),
       diff: v.tooLarge ? {} : v.diff,
       tooLarge: v.tooLarge,
-      fields: flat ? (input as Record<string, Prim>) : null,
+      source: sourceOf(v),
       note: v.note,
       failed: v.error !== null,
     },

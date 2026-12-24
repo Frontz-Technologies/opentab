@@ -1,6 +1,6 @@
 import { expect, test } from "./fixtures";
 import { createContact } from "./helpers";
-import { seedEmailProposal } from "./proposal-rows";
+import { seedEmailProposal, storedEmail } from "./proposal-rows";
 
 // The card of a proposed change. It is opened on its own page: the chat writes
 // proposals only from the next PR, so this spec starts from a stored proposal
@@ -36,8 +36,10 @@ test("a proposed e-mail change shows its name and values, and approving saves it
   await expect(card.getByText("Approved and saved.")).toBeVisible();
   await expect(card.getByRole("button")).toHaveCount(0);
 
-  await gotoReady("/contacts");
-  await expect(page.getByText("Card Client").first()).toBeVisible();
+  // The approval changed the stored record, not only the card.
+  expect(await storedEmail(account.email, "Card Client")).toBe(
+    "new-card@example.test",
+  );
   await gotoReady(`/proposals/${id}`);
   await expect(page.getByText("Approved and saved.")).toBeVisible();
 });
@@ -59,4 +61,8 @@ test("a proposal that is rejected with a note stays on the page as rejected", as
   await card.getByRole("button", { name: "Reject change" }).click();
   await expect(card.getByText(/You rejected this change/)).toBeVisible();
   await expect(card.getByText("reject-card@example.test")).toBeVisible();
+  // A rejection changes nothing.
+  expect(await storedEmail(account.email, "Reject Client")).not.toBe(
+    "reject-card@example.test",
+  );
 });

@@ -5,8 +5,9 @@ import { formatDecimal, formatNumber } from "@/lib/currency";
 import type { NumberFormat } from "@/lib/validation/money";
 import type { Prim } from "./proposal-model";
 
-/** Controls, format and direction marks, and spaces other than " ". */
-const HIDDEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Zs}­](?<! )/gu;
+/** Controls, format marks, spaces other than " ", characters shown as nothing, and the blank braille cell. */
+const HIDDEN =
+  /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Zs}\p{Default_Ignorable_Code_Point}\u2800](?<! )/gu;
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const CHIP = "mx-0.5 rounded bg-warning/20 px-1 font-mono text-xs text-warning";
 
@@ -27,13 +28,20 @@ function showInvisible(text: string) {
   ));
 }
 
-/** The user's own format for money, numbers and dates. */
+const DATE_FIELD = /(^|[a-z])Date$|^date$/;
+const MONEY_FIELD = /(price|amount|total|balance|fee|cost)$/i;
+const RATE_FIELD = /rate$/i;
+
+/** The user's own format for money, rates and numbers, and for date fields only. */
 function formatted(field: string, v: string | number, ctx: Ctx) {
-  const n = Number(v);
   if (typeof v === "number") return formatDecimal(v, ctx.numberFormat);
-  if (field === "unitPrice" && v.trim() && Number.isFinite(n))
+  const n = Number(v);
+  const numeric = v.trim() !== "" && Number.isFinite(n);
+  if (numeric && MONEY_FIELD.test(field))
     return formatNumber(n, ctx.numberFormat);
-  const m = DATE.exec(v);
+  if (numeric && RATE_FIELD.test(field))
+    return formatDecimal(n, ctx.numberFormat);
+  const m = DATE_FIELD.test(field) ? DATE.exec(v) : null;
   if (!m) return null;
   const [, y, mo, d] = m;
   return ctx.dateFormat === "YYYY-MM-DD"
@@ -59,7 +67,7 @@ export function ProposalValue({
   if (typeof value === "boolean") return <>{value ? t("yes") : t("no")}</>;
   const text = formatted(field, value, ctx) ?? value;
   return (
-    <span className="break-words rounded bg-surface-container-highest px-1.5 py-0.5 text-on-surface">
+    <span className="whitespace-pre-wrap break-words rounded bg-surface-container-highest px-1.5 py-0.5 text-on-surface">
       {"“"}
       <bdi>{showInvisible(String(text))}</bdi>
       {"”"}
@@ -68,7 +76,7 @@ export function ProposalValue({
 }
 
 /** The label of a field; an unknown key shows its own name, never nothing. */
-export function FieldLabel({ field }: { field: string }) {
+function FieldLabel({ field }: { field: string }) {
   const t = useTranslations("ai.proposal");
   // Only plain words are looked up: a key with dots would walk the messages.
   if (/^[A-Za-z]+$/.test(field) && t.has(`fields.${field}`))
@@ -84,9 +92,12 @@ export function FieldLabel({ field }: { field: string }) {
 export function ProposalFields({
   diff,
   ctx,
+  decided,
 }: {
   diff: Record<string, { before: Prim; after: Prim }>;
   ctx: Ctx;
+  /** Once decided the sides read Before and After, not Now and New. */
+  decided: boolean;
 }) {
   const t = useTranslations("ai.proposal");
   const keys = Object.keys(diff);
@@ -96,7 +107,9 @@ export function ProposalFields({
     );
   const side = (key: string, k: "before" | "after") => (
     <span className="block">
-      <span className="me-1 text-xs uppercase tracking-wide">{t(k)}</span>
+      <span className="me-1 text-xs uppercase tracking-wide">
+        {t(decided ? (`${k}Decided` as const) : k)}
+      </span>
       <ProposalValue field={key} value={diff[key][k]} ctx={ctx} />
     </span>
   );

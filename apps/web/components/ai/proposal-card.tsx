@@ -1,15 +1,15 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useNumberFormat } from "@/components/providers/number-format-provider";
 import {
   approveProposal,
-  editProposalFields,
   getProposalCard,
   rejectProposalCard,
 } from "@/app/(app)/proposals/actions";
-import { Btn, ProposalEdit, RejectForm } from "./proposal-edit";
+import { Btn, RejectForm } from "./proposal-reject";
 import {
   ProposalFields,
   ProposalValue,
@@ -22,7 +22,6 @@ import { useProposal, type ProposalView } from "./use-proposal";
 const serverApi: ProposalApi = {
   load: getProposalCard,
   approve: approveProposal,
-  edit: editProposalFields,
   reject: rejectProposalCard,
 };
 
@@ -101,19 +100,15 @@ function Actions({
 }) {
   const t = useTranslations("ai.proposal");
   const waitId = useId();
-  const { fields, tooLarge, record } = v.card;
-  const canEdit =
-    !tooLarge &&
-    fields !== null &&
-    Object.keys(fields).some(
-      (k) => k !== "id" && typeof fields[k] !== "boolean",
-    );
-  const blocked = tooLarge || record.state === "failed";
+  const { tooLarge, record, diff } = v.card;
+  const noChange = Object.keys(diff).length === 0;
+  const blocked =
+    tooLarge ||
+    noChange ||
+    record.state === "failed" ||
+    record.state === "unread";
   return (
     <div className="mt-4 flex flex-wrap gap-3">
-      {canEdit && (
-        <Btn k="edit" disabled={p.busy} onClick={() => p.setMode("edit")} />
-      )}
       <Btn k="reject" disabled={p.busy} onClick={() => p.setMode("reject")} />
       <Btn
         k="approve"
@@ -153,6 +148,16 @@ function Header({
       <p className="text-xs font-medium uppercase tracking-[0.18em] text-warning">
         {t("label")}
       </p>
+      <p className="mt-1 text-xs text-on-surface-variant">
+        {c.source.kind === "app" && c.source.name ? (
+          <>
+            {t("source.app")}{" "}
+            <ProposalValue field="appName" value={c.source.name} ctx={ctx} />
+          </>
+        ) : (
+          t(`source.${c.source.kind === "app" ? "unnamed" : "assistant"}`)
+        )}
+      </p>
       <p id={titleId} className="mt-2 text-sm font-medium text-on-surface">
         {t(`title.${op}`, { entity })}
       </p>
@@ -160,16 +165,42 @@ function Header({
         <p className="mt-1 text-sm text-on-surface-variant">
           {t("record")}{" "}
           {c.record.name ? (
-            <ProposalValue field="recordName" value={c.record.name} ctx={ctx} />
+            <Link href={c.record.href ?? ""} className="underline">
+              <ProposalValue
+                field="recordName"
+                value={c.record.name}
+                ctx={ctx}
+              />
+            </Link>
           ) : (
             <em>{t("unnamed")}</em>
           )}
         </p>
       )}
-      {c.record.state === "failed" && (
-        <p className="mt-1 text-sm text-tertiary">{t("recordFailed")}</p>
+      {(c.record.state === "unread" || c.record.state === "failed") && (
+        <p className="mt-1 text-sm text-tertiary">
+          {t(c.record.state === "unread" ? "recordUnread" : "recordFailed")}
+        </p>
       )}
     </>
+  );
+}
+
+type T = ReturnType<typeof useTranslations<"ai.proposal">>;
+
+/** The one line of the live region: what was decided, or what to know about an open change. */
+function messageOf(t: T, v: Ready, state: string) {
+  const { card: c } = v;
+  if (state === "pending")
+    return (
+      (v.notice && t(`notice.${v.notice}`)) ||
+      (c.failed ? t("notice.lastFailed") : "")
+    );
+  const app = c.source.kind === "app";
+  const key = state === "withdrawn" && app ? "withdrawnApp" : state;
+  return (
+    t(`state.${key as "done"}`) +
+    (state === "done" && c.failed ? ` ${t("state.followUp")}` : "")
   );
 }
 
@@ -188,11 +219,7 @@ function Body({
   const { card: c, mode } = v;
   const state = v.applied ?? c.status;
   const open = state === "pending";
-  const message = open
-    ? (v.notice && t(`notice.${v.notice}`)) ||
-      (c.failed ? t("notice.lastFailed") : "")
-    : t(`state.${state as "done"}`) +
-      (state === "done" && c.failed ? ` ${t("state.followUp")}` : "");
+  const message = p.slow ? t("working") : messageOf(t, v, state);
   return (
     <div
       role="group"
@@ -206,20 +233,20 @@ function Body({
         quiet={mode !== "view" || Boolean(v.error)}
       />
       {v.error && <Alert error={v.error} />}
-      {mode === "edit" && c.fields ? (
-        <ProposalEdit
-          fields={c.fields}
-          busy={p.busy}
-          onSave={(i) => void p.saveEdit(i)}
-          onCancel={() => p.setMode("view")}
-        />
-      ) : c.tooLarge ? (
+      {c.tooLarge ? (
         <p className="mt-3 text-sm text-tertiary">{t("tooLarge")}</p>
       ) : (
-        <ProposalFields diff={c.diff} ctx={ctx} />
+        <ProposalFields diff={c.diff} ctx={ctx} decided={!open} />
+      )}
+      {state === "rejected" && c.note && (
+        <p className="mt-3 text-sm text-on-surface-variant">
+          {t("yourNote")}{" "}
+          <ProposalValue field="note" value={c.note} ctx={ctx} />
+        </p>
       )}
       {open && mode === "reject" && (
         <RejectForm
+          app={c.source.kind === "app"}
           busy={p.busy}
           onReject={(n) => void p.reject(n)}
           onCancel={() => p.setMode("view")}
@@ -230,22 +257,12 @@ function Body({
   );
 }
 
-/**
- * One proposed change: what will change, old and new, and the way to edit,
- * reject or approve it. It reads the stored proposal by id and never the
- * chat, so any page can show it.
- */
-export function ProposalCard({
+function Card({
   proposalId,
   initial,
   api = serverApi,
   dateFormat = "DD/MM/YYYY",
-}: {
-  proposalId: string;
-  initial?: CardModel;
-  api?: ProposalApi;
-  dateFormat?: DateFormat;
-}) {
+}: ProposalCardProps) {
   const t = useTranslations("ai.proposal");
   const numberFormat = useNumberFormat();
   const p = useProposal(proposalId, api, initial);
@@ -268,4 +285,21 @@ export function ProposalCard({
     );
   }
   return <Body p={p} v={v} ctx={{ numberFormat, dateFormat }} />;
+}
+
+type ProposalCardProps = {
+  proposalId: string;
+  initial?: CardModel;
+  api?: ProposalApi;
+  dateFormat?: DateFormat;
+};
+
+/**
+ * One proposed change: what will change, old and new, and the way to edit,
+ * reject or approve it. It reads the stored proposal by id and never the
+ * chat, so any page can show it.
+ */
+export function ProposalCard(props: ProposalCardProps) {
+  // Keyed by id: a card shown for another proposal starts with no state of the last.
+  return <Card key={props.proposalId} {...props} />;
 }

@@ -12,13 +12,21 @@ export type CardModel = {
   status: CardStatus;
   entity: string;
   operation: string;
-  /** The record's name, read from the database, never from the proposal. */
-  record: { state: "none" | "found" | "failed"; name?: string };
+  /**
+   * The record's name as stored, read from the database, never from the
+   * proposal. "unread": no name reader exists for this kind of record.
+   */
+  record: {
+    state: "none" | "found" | "failed" | "unread";
+    name?: string;
+    href?: string;
+  };
   diff: Record<string, { before: Prim; after: Prim }>;
-  /** The proposed input, flat; edited as a whole. Null when a value is not flat. */
-  fields: Record<string, Prim> | null;
   /** Too large to show: it cannot be approved, only rejected. */
   tooLarge: boolean;
+  /** Who proposed it: the assistant, or a connected app by the name it gave. */
+  source: { kind: "assistant" } | { kind: "app"; name: string | null };
+  /** The note of a rejection. */
   note: string | null;
   /** The row holds an error text; the text itself stays on the server. */
   failed: boolean;
@@ -27,17 +35,16 @@ export type CardModel = {
 export type LoadReply =
   { ok: true; card: CardModel } | { ok: false; error: ErrorView };
 
-/** What an approve, edit or reject did; the card then reloads from the row. */
+/** What an approve or reject did; the card then reloads from the row. */
 export type Reply =
   | {
       ok: true;
-      result: "done" | "rejected" | "changed" | "saved" | "reload";
+      result: "done" | "rejected" | "changed" | "reload";
     }
   | { ok: false; error: ErrorView };
 
 export type ProposalApi = {
   load: typeof import("@/app/(app)/proposals/actions").getProposalCard;
   approve: typeof import("@/app/(app)/proposals/actions").approveProposal;
-  edit: typeof import("@/app/(app)/proposals/actions").editProposalFields;
   reject: typeof import("@/app/(app)/proposals/actions").rejectProposalCard;
 };

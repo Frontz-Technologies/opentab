@@ -25,7 +25,6 @@ import type {
 
 vi.mock("@/app/(app)/proposals/actions", () => ({
   approveProposal: vi.fn(),
-  editProposalFields: vi.fn(),
   getProposalCard: vi.fn(),
   rejectProposalCard: vi.fn(),
 }));
@@ -38,12 +37,12 @@ const base = (over: Partial<CardModel> = {}): CardModel => ({
   status: "pending",
   entity: "contact",
   operation: "update",
-  record: { state: "found", name: "Example Ltd" },
+  record: { state: "found", name: "Example Ltd", href: "/contacts/c1" },
   diff: {
     email: { before: "old@example.test", after: "new@example.test" },
     city: { before: "Athens", after: "Patras" },
   },
-  fields: { id: ID, email: "new@example.test", city: "Patras" },
+  source: { kind: "assistant" },
   note: null,
   failed: false,
   tooLarge: false,
@@ -59,7 +58,6 @@ function makeApi(over: Partial<ProposalApi> = {}) {
   return {
     load: vi.fn(async () => ({ ok: true as const, card: base() })),
     approve: vi.fn(async () => ok("done")),
-    edit: vi.fn(async () => ok("saved")),
     reject: vi.fn(async () => ok("rejected")),
     ...over,
   } satisfies ProposalApi;
@@ -70,7 +68,7 @@ function show(
   opts: { locale?: "en" | "el"; format?: "us" | "eu" } = {},
 ) {
   const api = makeApi();
-  const view = render(
+  const tree = (over: Partial<React.ComponentProps<typeof ProposalCard>>) => (
     <NextIntlClientProvider
       locale={opts.locale ?? "en"}
       messages={opts.locale === "el" ? el : en}
@@ -81,11 +79,18 @@ function show(
           initial={base()}
           api={props.api ?? api}
           {...props}
+          {...over}
         />
       </NumberFormatProvider>
-    </NextIntlClientProvider>,
+    </NextIntlClientProvider>
   );
-  return { api: (props.api ?? api) as ReturnType<typeof makeApi>, ...view };
+  const view = render(tree({}));
+  return {
+    api: (props.api ?? api) as ReturnType<typeof makeApi>,
+    again: (over: Partial<React.ComponentProps<typeof ProposalCard>>) =>
+      view.rerender(tree(over)),
+    ...view,
+  };
 }
 
 const approveBtn = () => screen.getByRole("button", { name: "Approve" });
@@ -124,15 +129,13 @@ describe("what the card shows", () => {
     expect(screen.getByText("X-1")).toBeTruthy();
   });
 
-  it("names the record from the database, not from the proposed fields", () => {
+  it("names the record from the database", () => {
     show({
       initial: base({
         record: { state: "found", name: "Stored Name" },
-        fields: { id: ID, name: "Name From The Model" },
       }),
     });
     expect(screen.getByText("Stored Name")).toBeTruthy();
-    expect(screen.queryByText("Name From The Model")).toBeNull();
   });
 
   it("makes invisible and right-to-left characters visible", () => {
@@ -166,7 +169,7 @@ describe("what the card shows", () => {
     const initial = base({
       diff: {
         unitPrice: { before: "1234.5", after: "99" },
-        notes: { before: "2026-03-04", after: null },
+        dueDate: { before: "2026-03-04", after: null },
       },
     });
     const { unmount } = show({ initial });
@@ -194,7 +197,7 @@ describe("what the card shows", () => {
   it("imports nothing from the chat", () => {
     for (const f of [
       "proposal-card",
-      "proposal-edit",
+      "proposal-reject",
       "proposal-fields",
       "use-proposal",
     ]) {
@@ -214,13 +217,15 @@ describe("what the card shows", () => {
 });
 
 describe("approving", () => {
-  it("does not focus Approve first, and Tab starts on another button", async () => {
+  it("does not focus Approve first, and Tab reaches Reject before it", async () => {
     show();
     arm();
     expect(document.activeElement).not.toBe(approveBtn());
     await userEvent.tab();
+    expect(document.activeElement).toBe(screen.getByRole("link"));
+    await userEvent.tab();
     expect(document.activeElement).toBe(
-      screen.getByRole("button", { name: "Edit" }),
+      screen.getByRole("button", { name: "Reject" }),
     );
   });
 
@@ -271,17 +276,6 @@ describe("approving", () => {
     expect(
       fireEvent.keyDown(approveBtn(), { key: "Enter", repeat: true }),
     ).toBe(false);
-  });
-
-  it("an Enter in the edit form saves the edit and never approves", async () => {
-    const { api } = show();
-    arm();
-    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
-    const field = screen.getByLabelText("Email");
-    expect(document.activeElement).toBe(field);
-    await userEvent.type(field, "{Enter}");
-    await waitFor(() => expect(api.edit).toHaveBeenCalled());
-    expect(api.approve).not.toHaveBeenCalled();
   });
 
   it("shows what was saved after Approve and stays in place", async () => {
@@ -345,6 +339,278 @@ describe("approving", () => {
     expect(await screen.findByText(/changed since you looked/)).toBeTruthy();
     expect(screen.getByText("Sparta")).toBeTruthy();
     expect(screen.queryByText("Patras")).toBeNull();
+    arm();
+    expect((approveBtn() as HTMLButtonElement).disabled).toBe(false);
+  });
+});
+
+describe("a lost answer", () => {
+  const lost = () => vi.fn(async () => Promise.reject(new Error("network")));
+
+  it("reads the row again and shows its real state", async () => {
+    const api = makeApi({
+      approve: lost(),
+      load: vi.fn(async () => ({
+        ok: true as const,
+        card: base({ status: "done" }),
+      })),
+    });
+    show({ api });
+    arm();
+    fireEvent.click(approveBtn());
+    await screen.findByText("Approved and saved.");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("says the change is still open when the row is still open", async () => {
+    show({ api: makeApi({ approve: lost() }) });
+    arm();
+    fireEvent.click(approveBtn());
+    await screen.findByText(/still waiting for your decision/);
+    expect(screen.queryByText(/Nothing was saved/)).toBeNull();
+  });
+
+  it("asks for a reload when the row cannot be read either, never claiming nothing was saved", async () => {
+    const api = makeApi({
+      approve: lost(),
+      load: vi.fn(async () => Promise.reject(new Error("network"))),
+    });
+    show({ api });
+    arm();
+    fireEvent.click(approveBtn());
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe(
+      "We could not confirm this. Reload the page.",
+    );
+    expect(document.body.textContent).not.toMatch(/Nothing was saved/);
+  });
+
+  it("asks for a reload when a changed answer cannot be reloaded", async () => {
+    const api = makeApi({
+      approve: vi.fn(async () => ok("changed")),
+      load: vi.fn(async () => ({
+        ok: false as const,
+        error: { code: "internal" },
+      })),
+    });
+    show({ api });
+    arm();
+    fireEvent.click(approveBtn());
+    expect((await screen.findByRole("alert")).textContent).toMatch(/Reload/);
+  });
+
+  it("says it is still working when an answer takes over ten seconds", async () => {
+    show({
+      api: makeApi({ approve: vi.fn(() => new Promise<Reply>(() => {})) }),
+    });
+    arm();
+    fireEvent.click(approveBtn());
+    expect(screen.queryByText("Still working…")).toBeNull();
+    await act(async () => void vi.advanceTimersByTime(10_000));
+    expect(screen.getByRole("status").textContent).toBe("Still working…");
+  });
+});
+
+describe("one card per proposal", () => {
+  const OTHER = "22222222-2222-4222-8222-222222222222";
+
+  it("starts clean when it is shown for another proposal", async () => {
+    const api = makeApi({
+      approve: vi.fn(() => new Promise<Reply>(() => {})),
+      load: vi.fn(async () => ({
+        ok: true as const,
+        card: base({
+          id: OTHER,
+          diff: { city: { before: "Athens", after: "Corfu" } },
+        }),
+      })),
+    });
+    const { again } = show({ api });
+    arm();
+    fireEvent.click(approveBtn());
+    expect(api.approve).toHaveBeenCalledTimes(1);
+    again({ proposalId: OTHER, initial: undefined });
+    expect(await screen.findByText("Corfu")).toBeTruthy();
+    expect(screen.queryByText("Patras")).toBeNull();
+    arm();
+    expect((approveBtn() as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("says Now and New while open, Before and After once decided", () => {
+    const { unmount } = show();
+    expect(screen.getAllByText("Now").length).toBe(2);
+    expect(screen.queryByText("Before")).toBeNull();
+    unmount();
+    show({ initial: base({ status: "done" }) });
+    expect(screen.getAllByText("Before").length).toBe(2);
+    expect(screen.getAllByText("After").length).toBe(2);
+    expect(screen.queryByText("Now")).toBeNull();
+  });
+});
+
+describe("the record and the values as stored", () => {
+  it("links the name to the record and never cuts it", () => {
+    const long = `Example ${"Long ".repeat(80)}Ltd`;
+    show({
+      initial: base({
+        record: { state: "found", name: long, href: "/contacts/abc" },
+      }),
+    });
+    const link = screen.getByRole("link");
+    expect(link.getAttribute("href")).toBe("/contacts/abc");
+    expect(link.textContent).toContain(long);
+    expect(link.querySelector(".truncate, .line-clamp-1")).toBeNull();
+  });
+
+  it("makes every hidden kind of character visible", () => {
+    const hidden = [
+      "\u00A0",
+      "\u3000",
+      "\u2800",
+      "\u3164",
+      "\u034F",
+      "\u200B",
+      "\u202E",
+    ];
+    show({
+      initial: base({
+        diff: {
+          note: { before: null, after: hidden.map((c) => `a${c}b`).join("|") },
+        },
+      }),
+    });
+    for (const c of hidden) {
+      const code = c
+        .codePointAt(0)!
+        .toString(16)
+        .toUpperCase()
+        .padStart(4, "0");
+      expect(screen.getByText(`U+${code}`), code).toBeTruthy();
+    }
+  });
+
+  it("keeps line breaks and runs of spaces of a value", () => {
+    show({
+      initial: base({
+        diff: { notes: { before: null, after: "one\n\ntwo  three" } },
+      }),
+    });
+    const value = screen.getByText(/one/).closest("span.rounded");
+    expect(value?.className).toContain("whitespace-pre-wrap");
+  });
+
+  it("says plainly when the name of a kind of record cannot be shown", () => {
+    show({ initial: base({ record: { state: "unread" } }) });
+    arm();
+    expect(screen.getByText(/name of this kind of record/)).toBeTruthy();
+    expect((approveBtn() as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+describe("what each side says", () => {
+  it("puts the old value under Now and the new one under New", () => {
+    show();
+    const row = screen.getByText("Email").closest("div")!;
+    const sides = within(row)
+      .getAllByText(/^(Now|New)$/)
+      .map((l) => l.parentElement!);
+    expect(sides[0].textContent).toContain("old@example.test");
+    expect(sides[0].textContent).not.toContain("new@example.test");
+    expect(sides[1].textContent).toContain("new@example.test");
+  });
+
+  it("names a create and an update differently", () => {
+    const { unmount } = show({ initial: base({ operation: "create" }) });
+    expect(screen.getByText("Create contact")).toBeTruthy();
+    unmount();
+    show();
+    expect(screen.getByText("Change contact")).toBeTruthy();
+  });
+
+  it("never cuts a value or a name with the stylesheet", () => {
+    const { container } = show({
+      initial: base({
+        diff: { notes: { before: null, after: "long ".repeat(200) } },
+      }),
+    });
+    expect(
+      container.querySelector(
+        "[class*=truncate],[class*=line-clamp],[class*=text-ellipsis],[class*=overflow-hidden]",
+      ),
+    ).toBeNull();
+  });
+});
+
+describe("who proposed it, notes and formats", () => {
+  it("says the assistant proposed it", () => {
+    show();
+    expect(screen.getByText("Proposed by the assistant")).toBeTruthy();
+  });
+
+  it("names the app that proposed it, in the frame of a value", () => {
+    show({
+      initial: base({ source: { kind: "app", name: "Acme\u200BSync" } }),
+    });
+    expect(screen.getByText(/Proposed by/).textContent).toContain("Acme");
+    expect(screen.queryByText("Proposed by the assistant")).toBeNull();
+    expect(screen.getByText("U+200B")).toBeTruthy();
+  });
+
+  it("says a connected app when the app has no name", () => {
+    show({ initial: base({ source: { kind: "app", name: null } }) });
+    expect(screen.getByText("Proposed by a connected app")).toBeTruthy();
+  });
+
+  it("speaks of the app, not the assistant, in the note field and a withdrawal", () => {
+    const { unmount } = show({
+      initial: base({ source: { kind: "app", name: "Acme" } }),
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Reject" }));
+    expect(screen.getByLabelText("Note for the app (optional)")).toBeTruthy();
+    unmount();
+    show({
+      initial: base({
+        status: "withdrawn",
+        source: { kind: "app", name: "Acme" },
+      }),
+    });
+    expect(screen.getByRole("status").textContent).toBe(
+      "This change was withdrawn. Nothing was saved.",
+    );
+  });
+
+  it("shows the note of a rejection in the frame of a value", () => {
+    show({
+      initial: base({ status: "rejected", note: "Wrong\u200B contact" }),
+    });
+    expect(screen.getByText(/Your note/)).toBeTruthy();
+    expect(screen.getByText("U+200B")).toBeTruthy();
+  });
+
+  it("keeps Approve off when nothing would change", () => {
+    show({ initial: base({ diff: {} }) });
+    arm();
+    expect((approveBtn() as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText(/Nothing would change/)).toBeTruthy();
+  });
+
+  it("shows amounts and rates in the user format and only date fields as dates", () => {
+    show({
+      initial: base({
+        diff: {
+          unitPrice: { before: "1250.5", after: "1300" },
+          vatRate: { before: "24.00", after: "13.5" },
+          dueDate: { before: null, after: "2026-01-02" },
+          reference: { before: null, after: "2026-01-02" },
+        },
+      }),
+    });
+    expect(screen.getByText("1.250,50")).toBeTruthy();
+    expect(screen.getByText("1.300,00")).toBeTruthy();
+    expect(screen.getByText("24")).toBeTruthy();
+    expect(screen.getByText("13,5")).toBeTruthy();
+    expect(screen.getByText("02/01/2026")).toBeTruthy();
+    expect(screen.getByText("2026-01-02")).toBeTruthy();
   });
 });
 
@@ -355,7 +621,6 @@ describe("too large to show", () => {
     expect(screen.getByText(/too large to show/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Approve" })).toBeTruthy();
     expect((approveBtn() as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
     expect(screen.getByRole("button", { name: "Reject" })).toBeTruthy();
   });
 });
@@ -463,36 +728,7 @@ describe("the other states", () => {
   });
 });
 
-describe("edit and reject", () => {
-  it("sends the whole input with the changed value and shows the saved notice", async () => {
-    const api = makeApi({
-      load: vi.fn(async () => ({
-        ok: true as const,
-        card: base({ revision: 2 }),
-      })),
-    });
-    show({ api });
-    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
-    expect(screen.queryByLabelText("id")).toBeNull();
-    const city = screen.getByLabelText("City");
-    await userEvent.clear(city);
-    await userEvent.type(city, "Sparta");
-    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
-    await waitFor(() =>
-      expect(api.edit).toHaveBeenCalledWith(ID, 1, {
-        id: ID,
-        email: "new@example.test",
-        city: "Sparta",
-      }),
-    );
-    expect(await screen.findByText(/Your edit is saved/)).toBeTruthy();
-  });
-
-  it("offers no edit when the input is not flat", () => {
-    show({ initial: base({ fields: null }) });
-    expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
-  });
-
+describe("reject", () => {
   it("rejects with a note, focusing the note first", async () => {
     const { api } = show();
     fireEvent.click(screen.getByRole("button", { name: "Reject" }));

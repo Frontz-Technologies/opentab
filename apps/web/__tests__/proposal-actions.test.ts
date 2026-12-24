@@ -3,20 +3,17 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const m = vi.hoisted(() => ({
   runAction: vi.fn(),
   runProposal: vi.fn(),
-  editProposal: vi.fn(),
 }));
 
 vi.mock("@/lib/capabilities", async (orig) => ({
   ...(await orig<Record<string, unknown>>()),
   runAction: m.runAction,
   runProposal: m.runProposal,
-  editProposal: m.editProposal,
   contextForWeb: async () => ({ ctx: true }),
 }));
 
 import {
   approveProposal,
-  editProposalFields,
   getProposalCard,
   rejectProposalCard,
 } from "@/app/(app)/proposals/actions";
@@ -46,7 +43,7 @@ beforeEach(() => {
   );
 });
 
-describe("approve, edit and reject actions", () => {
+describe("approve and reject actions", () => {
   it.each([
     ["nope", 1],
     [ID, -1],
@@ -130,50 +127,20 @@ describe("approve, edit and reject actions", () => {
     });
   });
 
-  it("edit checks the input shape and size", async () => {
-    for (const input of [
-      { a: { b: 1 } },
-      { a: "x".repeat(5001) },
-      { a: [1] },
-      "x",
-      null,
-    ]) {
-      expect(await editProposalFields(ID, 1, input)).toEqual({
-        ok: false,
-        error: { code: "invalid_input" },
-      });
-    }
-    expect(m.editProposal).not.toHaveBeenCalled();
-  });
-
-  it("a saved edit says saved; a moved record says changed; too large is an error", async () => {
-    m.editProposal.mockResolvedValueOnce({
-      status: "edited",
-      revision: 2,
-      diff: {},
-    });
-    expect(await editProposalFields(ID, 1, { city: "x" })).toEqual({
-      ok: true,
-      result: "saved",
-    });
-    m.editProposal.mockResolvedValueOnce({
-      status: "changed",
-      revision: 1,
-      diff: {},
-    });
-    expect(await editProposalFields(ID, 1, { city: "x" })).toEqual({
-      ok: true,
-      result: "changed",
-    });
-    expect(m.editProposal).toHaveBeenLastCalledWith(
-      { ctx: true },
-      { id: ID, revision: 1, input: { city: "x" } },
-    );
+  it("a change too large to approve is an error", async () => {
     m.runProposal.mockResolvedValueOnce({ status: "too_large" });
     expect(await approveProposal(ID, 1)).toEqual({
       ok: false,
       error: { code: "output_too_large" },
     });
+  });
+
+  it("reject refuses an id that is no UUID without running anything", async () => {
+    expect(await rejectProposalCard("../x", "")).toEqual({
+      ok: false,
+      error: { code: "invalid_input" },
+    });
+    expect(m.runAction).not.toHaveBeenCalled();
   });
 
   it("reject sends the note; a closed row reloads; a note over 500 is refused", async () => {
@@ -202,16 +169,64 @@ describe("approve, edit and reject actions", () => {
 });
 
 describe("the card the browser gets", () => {
-  it("reads the record's name from the database, name only", async () => {
+  it("reads the record's name from the database, with a link to it", async () => {
     const r = await getProposalCard(ID);
-    expect(m.runAction).toHaveBeenCalledWith("get_contact", {
+    expect(m.runAction).toHaveBeenCalledWith("get_record_name", {
+      entity: "contact",
       id: CONTACT,
-      fields: ["name"],
     });
     expect(r).toMatchObject({
       ok: true,
-      card: { record: { state: "found", name: "Stored Name" } },
+      card: {
+        record: {
+          state: "found",
+          name: "Stored Name",
+          href: `/contacts/${CONTACT}`,
+        },
+      },
     });
+  });
+
+  it("shows the name as stored: hidden characters and length kept", async () => {
+    const raw = `Ac\u200Bme ${"x".repeat(400)}`;
+    m.runAction.mockImplementation(async (name: string) =>
+      name === "get_proposal"
+        ? { ok: true, data: view() }
+        : { ok: true, data: { name: raw } },
+    );
+    expect(await getProposalCard(ID)).toMatchObject({
+      card: { record: { name: raw } },
+    });
+  });
+
+  it("says who proposed it: the assistant, or the app by name", async () => {
+    expect(await getProposalCard(ID)).toMatchObject({
+      card: { source: { kind: "assistant" } },
+    });
+    for (const [clientName, name] of [
+      ["Acme", "Acme"],
+      [undefined, null],
+    ]) {
+      m.runAction.mockImplementation(async (n: string) =>
+        n === "get_proposal"
+          ? { ok: true, data: view({ channel: "mcp", clientName }) }
+          : { ok: true, data: { name: "N" } },
+      );
+      expect(await getProposalCard(ID)).toMatchObject({
+        card: { source: { kind: "app", name } },
+      });
+    }
+  });
+
+  it("a kind of record with no name reader says so, not that it failed", async () => {
+    m.runAction.mockImplementation(async () => ({
+      ok: true,
+      data: view({ capability: "update_unknown_thing" }),
+    }));
+    expect(await getProposalCard(ID)).toMatchObject({
+      card: { record: { state: "unread" } },
+    });
+    expect(m.runAction).toHaveBeenCalledTimes(1);
   });
 
   it("holds only what the card shows", async () => {
@@ -227,7 +242,7 @@ describe("the card the browser gets", () => {
           }
         : {
             ok: true,
-            data: { id: CONTACT, name: "N", vatNumber: "123456789" },
+            data: { name: "N", vatNumber: "123456789" },
           },
     );
     const r = await getProposalCard(ID);
@@ -235,12 +250,12 @@ describe("the card the browser gets", () => {
       "diff",
       "entity",
       "failed",
-      "fields",
       "id",
       "note",
       "operation",
       "record",
       "revision",
+      "source",
       "status",
       "tooLarge",
     ]);
@@ -286,21 +301,6 @@ describe("the card the browser gets", () => {
       card: { record: { state: "failed" } },
     });
     expect(m.runAction).toHaveBeenCalledTimes(1);
-  });
-
-  it("an input that is not flat is not offered for edit", async () => {
-    m.runAction.mockImplementation(async (name: string) =>
-      name === "get_proposal"
-        ? {
-            ok: true,
-            data: view({
-              input: { id: CONTACT, lines: [{ a: 1 }] },
-              capability: "create_contact",
-            }),
-          }
-        : { ok: true, data: { id: CONTACT, name: "N" } },
-    );
-    expect(await getProposalCard(ID)).toMatchObject({ card: { fields: null } });
   });
 
   it("a change too large to show arrives with no diff", async () => {
