@@ -47,7 +47,8 @@ const matchSchema = z.object({
       confidence: z.number().min(0).max(1),
       // Strict structured output (the default for OpenAI) needs every field
       // listed as required, so "no reason" is null, not a missing key.
-      reason: z.string().max(80).nullable(),
+      // No length here: one long reason would fail the whole answer.
+      reason: z.string().nullable(),
     }),
   ),
 });
@@ -125,7 +126,7 @@ export async function getAiColumnMatches(
         ourField: m.ourField,
         theirHeader: m.theirHeader,
         confidence: m.confidence,
-        reason: m.reason ?? undefined,
+        reason: m.reason?.slice(0, 80),
         autoApply:
           m.confidence >= AUTO_APPLY_THRESHOLD && !confirmOnly.has(m.ourField),
       }));

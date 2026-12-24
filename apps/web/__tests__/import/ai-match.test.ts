@@ -224,6 +224,26 @@ describe("getAiColumnMatches", () => {
     expect(out[0].autoApply).toBe(false);
   });
 
+  it("keeps a match whose reason is long and cuts the reason", async () => {
+    const answer = {
+      matches: [
+        {
+          ourField: "invoiceNumber",
+          theirHeader: "#",
+          confidence: 0.9,
+          reason: "The samples look like invoice numbers. ".repeat(5),
+        },
+      ],
+    };
+    // As the AI SDK does: an answer that fails the schema is an error.
+    generateObjectMock.mockImplementation(({ schema }) =>
+      Promise.resolve({ object: schema.parse(answer) }),
+    );
+    const [match] = await getAiColumnMatches(FIXED_INPUT);
+    expect(match).toMatchObject({ ourField: "invoiceNumber", autoApply: true });
+    expect(match.reason).toBe(answer.matches[0].reason.slice(0, 80));
+  });
+
   it("returns [] on LLM error and does not throw", async () => {
     generateObjectMock.mockRejectedValue(new Error("network down"));
     const out = await getAiColumnMatches(FIXED_INPUT);
