@@ -110,6 +110,14 @@ async function storedContent(
   };
 }
 
+/** The rate was looked up for the currency and date the document has now (or no lookup was made). */
+const isFresh = (
+  doc: { currencyCode: string; issueDate: string },
+  seen?: { currencyCode: string; issueDate: string },
+) =>
+  !seen ||
+  (seen.currencyCode === doc.currencyCode && seen.issueDate === doc.issueDate);
+
 /**
  * The one writer of an existing document's header and lines: one lock, one
  * write, and every check on the RESULT (the document as it will be), so a
@@ -142,11 +150,7 @@ export async function updateDocument(
   // The credit and the documents it links to, in one statement: no other order of locks.
   const { doc } = await lockWithLinks(db, orgId, documentId);
   await requireAction(db, doc, "update");
-  const seen = input.seenRate;
-  if (
-    seen &&
-    (seen.currencyCode !== doc.currencyCode || seen.issueDate !== doc.issueDate)
-  ) {
+  if (!isFresh(doc, input.seenRate)) {
     throw new InvalidContentError(
       "stale_rate",
       "The document changed while its rate was looked up",
