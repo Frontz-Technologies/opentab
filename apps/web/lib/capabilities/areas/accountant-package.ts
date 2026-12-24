@@ -10,6 +10,7 @@ import {
   isFuturePeriod,
   isPrivateHost,
   listShareEvents,
+  newShareSecrets,
   periodSchema,
   releaseEmailSlot,
   reserveEmailSlot,
@@ -129,7 +130,9 @@ const createShareLink = defineCapability({
   permission: "settings.manage",
   surfaces: ["web"],
   revalidate: () => PAGE,
-  handler: async (ctx, input) => {
+  // The slow password hash runs before the transaction opens.
+  prepare: () => newShareSecrets(),
+  handler: async (ctx, input, secrets) => {
     const share = await createShare(
       {
         orgId: ctx.principal.orgId,
@@ -137,6 +140,7 @@ const createShareLink = defineCapability({
         ...input,
       },
       ctx.db,
+      secrets,
     );
     if (!share) throw new CapabilityError("not_found", "Package not found");
     const base = getShareBaseUrl();
@@ -249,7 +253,14 @@ const emailShareLink = defineCapability({
         });
         // The slot goes back; a failure here must not hide the send failure.
         await inOrg((db) => releaseEmailSlot(orgId, slot.id, db)).catch(
-          () => undefined,
+          (releaseErr) =>
+            log.error("share email slot not released", {
+              packageId: id,
+              errorMessage:
+                releaseErr instanceof Error
+                  ? releaseErr.message
+                  : String(releaseErr),
+            }),
         );
         throw reasonError(
           "external_failed",

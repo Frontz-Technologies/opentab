@@ -8,11 +8,36 @@ import {
   vi,
 } from "vitest";
 
-const { sendEmail, enqueue, logged } = vi.hoisted(() => ({
+const { sendEmail, enqueue, logged, hashed, flags } = vi.hoisted(() => ({
   sendEmail: vi.fn(),
   enqueue: vi.fn(),
   logged: [] as unknown[],
+  hashed: [] as string[],
+  flags: { releaseFails: false, probe: null as null | (() => Promise<string>) },
 }));
+
+// The password hash runs outside the transaction: the probe sees whether
+// another query can run while the hash is made.
+vi.mock("better-auth/crypto", async (original) => {
+  const actual = await original<typeof import("better-auth/crypto")>();
+  return {
+    ...actual,
+    hashPassword: async (p: string) => {
+      if (flags.probe) hashed.push(await flags.probe());
+      return actual.hashPassword(p);
+    },
+  };
+});
+vi.mock("@/lib/accountant-package", async (original) => {
+  const actual = await original<typeof import("@/lib/accountant-package")>();
+  return {
+    ...actual,
+    releaseEmailSlot: (...args: Parameters<typeof actual.releaseEmailSlot>) =>
+      flags.releaseFails
+        ? Promise.reject(new Error("release down"))
+        : actual.releaseEmailSlot(...args),
+  };
+});
 
 vi.mock("@/lib/db", async () =>
   (await import("../helpers/shared-db-mock")).sharedDbModule(),
@@ -67,6 +92,9 @@ beforeAll(async () => {
 afterAll(() => teardown());
 beforeEach(async () => {
   logged.length = 0;
+  hashed.length = 0;
+  flags.releaseFails = false;
+  flags.probe = null;
   sendEmail.mockReset().mockResolvedValue(undefined);
   enqueue.mockReset().mockResolvedValue({ id: "job" });
   await db.execute(sql`delete from audit_event`);
@@ -225,5 +253,65 @@ describe("accountant share link", () => {
     // The control: the same dump does hold what must be there.
     expect(stored).toContain("email_accountant_share_link");
     expect(stored).toContain("accountant_package.share_created");
+  });
+
+  it("makes the password hash before the transaction opens", async () => {
+    const pkg = await seedReadyPackage(db as never, {
+      orgId: ORG,
+      userId: USER,
+    });
+    // Inside a transaction the single test connection is busy, so a second
+    // query would wait; outside one it answers at once.
+    flags.probe = () =>
+      Promise.race([
+        db.execute(sql`select 1`).then(() => "outside"),
+        new Promise<string>((r) => setTimeout(() => r("inside"), 300)),
+      ]);
+    const r = await execute(
+      "create_accountant_share_link",
+      { packageId: pkg.id, ...SHARE },
+      ctxFor(db),
+    );
+    expect(r.ok).toBe(true);
+    expect(hashed).toEqual(["outside"]);
+  });
+
+  it("writes the share email in the organisation's language", async () => {
+    const { pkg, share } = await newShare();
+    const send = {
+      id: pkg.id,
+      token: share.token,
+      recipient: "acc@example.test",
+      confirmed: true,
+    };
+    await execute("email_accountant_share_link", send, ctxFor(db));
+    await execute(
+      "email_accountant_share_link",
+      { ...send, recipient: "other@example.test" },
+      ctxFor(db, { locale: "el" }),
+    );
+    const [en, el] = sendEmail.mock.calls.map(
+      (c) => c[0] as { subject: string },
+    );
+    expect(en.subject).not.toMatch(/[Α-ω]/);
+    expect(el.subject).toMatch(/[Α-ω]/);
+  });
+
+  it("logs a slot that could not be given back, and still answers external_failed", async () => {
+    const { pkg, share } = await newShare();
+    sendEmail.mockRejectedValueOnce(new Error("smtp down"));
+    flags.releaseFails = true;
+    const r = await execute(
+      "email_accountant_share_link",
+      {
+        id: pkg.id,
+        token: share.token,
+        recipient: "acc@example.test",
+        confirmed: true,
+      },
+      ctxFor(db),
+    );
+    expect(!r.ok && r.error.code).toBe("external_failed");
+    expect(JSON.stringify(logged)).toContain("share email slot not released");
   });
 });

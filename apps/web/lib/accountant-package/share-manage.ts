@@ -17,6 +17,23 @@ export const MIN_DOWNLOADS = 1;
 export const MAX_DOWNLOADS = 20;
 export const DEFAULT_DOWNLOADS = 5;
 
+/** A new token and password with the password's hash, made before a transaction. */
+export interface ShareSecrets {
+  token: string;
+  password: string;
+  passwordHash: string;
+}
+
+/** Hashing the password is slow, so a command does it before its transaction. */
+export async function newShareSecrets(): Promise<ShareSecrets> {
+  const password = generateSharePassword();
+  return {
+    token: generateShareToken(),
+    password,
+    passwordHash: await hashPassword(password),
+  };
+}
+
 export interface CreatedShare {
   /** Shown to the owner once. Only its hash is stored. */
   token: string;
@@ -29,8 +46,8 @@ export interface CreatedShare {
  * Creates or replaces a ready package's share link: new token and password,
  * cleared download count, lock and revoke mark, expiry capped at the package's
  * own. Returns null if not this org's, not ready or expired. The old link stops
- * at once because the token hash changes. A command passes its transaction as
- * `conn`.
+ * at once because the token hash changes. `conn` is the caller's transaction
+ * or database; a command passes `secrets` made by `newShareSecrets`.
  */
 export async function createShare(
   input: {
@@ -40,11 +57,11 @@ export async function createShare(
     expiryDays: number;
     maxDownloads: number;
   },
-  conn: Db = db,
+  conn: Db,
+  secrets?: ShareSecrets,
 ): Promise<CreatedShare | null> {
-  const token = generateShareToken();
-  const password = generateSharePassword();
-  const passwordHash = await hashPassword(password);
+  const { token, password, passwordHash } =
+    secrets ?? (await newShareSecrets());
 
   const [row] = await conn
     .update(t)
@@ -80,7 +97,7 @@ export async function createShare(
         maxDownloads: input.maxDownloads,
       },
     },
-    conn === db ? undefined : conn,
+    conn,
   );
   return { token, password, expiresAt: row.expiresAt };
 }
@@ -88,7 +105,7 @@ export async function createShare(
 /** Stops the link at once. False when this org's package has no live share. */
 export async function revokeShare(
   input: { orgId: string; userId: string; packageId: string },
-  conn: Db = db,
+  conn: Db,
 ): Promise<boolean> {
   const [row] = await conn
     .update(t)
@@ -111,7 +128,7 @@ export async function revokeShare(
       userId: input.userId,
       type: SHARE_EVENT.REVOKED,
     },
-    conn === db ? undefined : conn,
+    conn,
   );
   return true;
 }
@@ -122,7 +139,7 @@ export async function revokeShare(
  */
 export async function shareMatchesToken(
   input: { orgId: string; packageId: string; token: string },
-  conn: Db = db,
+  conn: Db,
 ): Promise<{ period: string; expiresAt: Date } | null> {
   const [row] = await conn
     .select({ period: t.period, expiresAt: t.shareExpiresAt })

@@ -81,13 +81,16 @@ describe("share password attempts", () => {
     verifySpy.mockClear();
     const pkg = await seedReadyPackage(db, org);
     packageId = pkg.id;
-    const share = await createShare({
-      orgId: org.orgId,
-      userId: org.userId,
-      packageId,
-      expiryDays: 7,
-      maxDownloads: 5,
-    });
+    const share = await createShare(
+      {
+        orgId: org.orgId,
+        userId: org.userId,
+        packageId,
+        expiryDays: 7,
+        maxDownloads: 5,
+      },
+      db,
+    );
     token = share!.token;
     password = share!.password;
   });
