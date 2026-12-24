@@ -110,6 +110,52 @@ async function storedContent(
   };
 }
 
+/** A rate looked up for another currency or date than the document has now is not saved. */
+function assertRateFresh(
+  doc: { currencyCode: string; issueDate: string },
+  seen?: { currencyCode: string; issueDate: string },
+): void {
+  const moved =
+    seen &&
+    (seen.currencyCode !== doc.currencyCode ||
+      seen.issueDate !== doc.issueDate);
+  if (moved) {
+    throw new InvalidContentError(
+      "stale_rate",
+      "The document changed while its rate was looked up",
+    );
+  }
+}
+
+/** The currency is fixed once the document is paid or credited. */
+async function assertCurrencyUnlocked(
+  db: Db,
+  orgId: string,
+  doc: { id: string; paidTotal: string },
+): Promise<void> {
+  const documentId = doc.id;
+  const [linked] = await db
+    .select({ id: documentLinks.id })
+    .from(documentLinks)
+    .where(
+      and(
+        eq(documentLinks.orgId, orgId),
+        eq(documentLinks.type, "credits"),
+        or(
+          eq(documentLinks.fromDocumentId, documentId),
+          eq(documentLinks.toDocumentId, documentId),
+        ),
+      ),
+    )
+    .limit(1);
+  if (linked || !new Money(doc.paidTotal).isZero()) {
+    throw new InvalidContentError(
+      "currency_locked",
+      "The currency cannot change once the document is paid or credited",
+    );
+  }
+}
+
 /**
  * The one writer of an existing document's header and lines: one lock, one
  * write, and every check on the RESULT (the document as it will be), so a
@@ -142,16 +188,7 @@ export async function updateDocument(
   // The credit and the documents it links to, in one statement: no other order of locks.
   const { doc } = await lockWithLinks(db, orgId, documentId);
   await requireAction(db, doc, "update");
-  const seen = input.seenRate;
-  if (
-    seen &&
-    (seen.currencyCode !== doc.currencyCode || seen.issueDate !== doc.issueDate)
-  ) {
-    throw new InvalidContentError(
-      "stale_rate",
-      "The document changed while its rate was looked up",
-    );
-  }
+  assertRateFresh(doc, input.seenRate);
   const next = { ...doc, ...changes };
   const kind = doc.kind as Kind;
   // Drafts are free; booked records stay in open periods.
@@ -180,26 +217,7 @@ export async function updateDocument(
   }
   const set: HeaderChanges = { ...changes };
   if (currencyChanged) {
-    const [linked] = await db
-      .select({ id: documentLinks.id })
-      .from(documentLinks)
-      .where(
-        and(
-          eq(documentLinks.orgId, orgId),
-          eq(documentLinks.type, "credits"),
-          or(
-            eq(documentLinks.fromDocumentId, documentId),
-            eq(documentLinks.toDocumentId, documentId),
-          ),
-        ),
-      )
-      .limit(1);
-    if (linked || !new Money(doc.paidTotal).isZero()) {
-      throw new InvalidContentError(
-        "currency_locked",
-        "The currency cannot change once the document is paid or credited",
-      );
-    }
+    await assertCurrencyUnlocked(db, orgId, doc);
   }
   if (currencyChanged || changes.exchangeRate !== undefined) {
     // The result decides: a rate alone is checked against the stored currency too.
