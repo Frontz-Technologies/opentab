@@ -311,9 +311,11 @@ describe("the card the browser gets", () => {
         diff: { $tooLarge: { before: null, after: true } },
       }),
     }));
-    expect(await getProposalCard(ID)).toMatchObject({
-      card: { tooLarge: true, diff: {} },
-    });
+    const r = (await getProposalCard(ID)) as {
+      card: { tooLarge: boolean; diff: object };
+    };
+    expect(r.card.tooLarge).toBe(true);
+    expect(r.card.diff).toEqual({});
   });
 
   it("an id that is no UUID is not found and reads nothing", async () => {
