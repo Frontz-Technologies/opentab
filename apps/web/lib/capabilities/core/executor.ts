@@ -315,8 +315,11 @@ function keyRule(
   }
 }
 
-/** The checks that run before the input is read, so a refusal learns nothing about it. */
-function refuseBeforeInput(
+/** What the audit wrapper learns from a run: the parsed input, once it exists. */
+type Seen = { input?: unknown; output?: unknown };
+
+/** The checks that run before the input is read: surface, risk, role, demo. */
+function refusedBeforeParsing(
   def: Capability,
   ctx: ExecutionContext,
 ): CapabilityResult<unknown> | null {
@@ -338,9 +341,6 @@ function refuseBeforeInput(
   return demo ? fail(demo, where) : null;
 }
 
-/** What the audit wrapper learns from a run: the parsed input, once it exists. */
-type Seen = { input?: unknown; output?: unknown };
-
 /** Builds `execute` over one registry; the app binds it to the real one. */
 export function createExecutor(registry: Registry) {
   async function attempt(
@@ -350,9 +350,9 @@ export function createExecutor(registry: Registry) {
     opts: ExecuteOptions | undefined,
     seen: Seen,
   ): Promise<CapabilityResult<unknown>> {
-    const where = { def, ctx };
-    const refused = refuseBeforeInput(def, ctx);
+    const refused = refusedBeforeParsing(def, ctx);
     if (refused) return refused;
+    const where = { def, ctx };
 
     let parsed: ReturnType<typeof def.input.safeParse>;
     try {
