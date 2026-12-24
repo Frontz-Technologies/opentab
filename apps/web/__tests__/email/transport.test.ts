@@ -91,10 +91,53 @@ describe("email transport", () => {
     expect(logged.recipientDomain).toBe("example.com");
     expect(JSON.stringify(logged)).not.toContain("user@");
     expect(JSON.stringify(logged)).not.toContain("Reset your password");
-    expect(logged.errorMessage).toMatch(/EAUTH/);
+    expect(logged.errorName).toBe("Error");
 
     errSpy.mockRestore();
   });
+
+  it.each([
+    ["EAUTH", 535, "AUTH PLAIN"],
+    ["EENVELOPE", 550, "RCPT TO"],
+    ["EENVELOPE", 553, "MAIL FROM"],
+    ["ECONNECTION", undefined, "CONN"],
+    ["ETIMEDOUT", undefined, "CONN"],
+    ["DEPTH_ZERO_SELF_SIGNED_CERT", undefined, "CONN"],
+  ])(
+    "logs %s %s as fields, never the address",
+    async (code, responseCode, command) => {
+      const address = "zephyr.quokka@nowhere.invalid";
+      sendMailMock.mockRejectedValueOnce(
+        Object.assign(new Error(`550 no such user ${address}`), {
+          name: "EmailError",
+          code,
+          responseCode,
+          command,
+          response: `550 5.1.1 <${address}> not found`,
+          rejected: [address],
+          envelope: { to: [address] },
+          stack: `EmailError: 550 no such user ${address}\n    at x (a.ts:1:2)`,
+        }),
+      );
+      const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+      await expect(
+        sendEmail({ to: address, subject: "Hi", text: "t" }),
+      ).rejects.toBeDefined();
+      const line = errSpy.mock.calls[0][0] as string;
+      expect(line).not.toContain("zephyr");
+      expect(line).not.toContain(
+        'nowhere.invalid"'.slice(0, 0) + "no such user",
+      );
+      expect(JSON.parse(line)).toMatchObject({
+        errorName: "EmailError",
+        errorCode: code,
+        command,
+        recipientDomain: "nowhere.invalid",
+        ...(responseCode ? { responseCode } : {}),
+      });
+      errSpy.mockRestore();
+    },
+  );
 
   it("reports whether every SMTP setting is present", () => {
     expect(isEmailConfigured()).toBe(true);
