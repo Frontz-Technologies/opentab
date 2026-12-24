@@ -42,7 +42,7 @@ const autoKey = (orgId: string, name: string) =>
  * one; several left is ambiguous. A contact whose tax ID differs from the
  * row's is no match.
  */
-export function matchContact(
+function matchContact(
   saved: SavedContact[],
   name: string,
   taxId: string,
