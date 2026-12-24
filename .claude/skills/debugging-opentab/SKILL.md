@@ -35,7 +35,7 @@ Walk this list for a change before you call it verified. Skip an item only when 
 ## Feature and data limits
 
 - The AI chat route returns 404 unless `FEATURE_AI_CHAT=on` was set before the server started. Live AI checks also need a model key (`OPENROUTER_API_KEY`) from the environment. Never print it or let it appear in logs or screenshots.
-- The demo organisation is Greek. Its myDATA e-invoicing UI (invoice list column, status card, Retry and Cancel) only shows once the integration has credentials, so save throwaway sandbox credentials in Settings > Integrations first.
+- The demo organisation is Greek. Its myDATA e-invoicing UI (invoice list column, status card, Retry and Cancel) only shows once the integration has credentials and `EINVOICING_DIRECT_SUBMISSION=on` is set, so set it and save throwaway sandbox credentials in Settings > Integrations first. Never press a send, Retry or Cancel button: they reach the tax system.
 - The demo data has no confirmed or failed e-invoicing submission. To check those states, insert rows on a disposable DB (statuses are in `COUNTRY_INTEGRATION_SUBMISSION_STATUS`, `packages/db/src/schema/country-integrations.ts`; 3 is confirmed, 4 is failed):
 
   ```sql

@@ -978,6 +978,7 @@
     "taxReverseCharge": "Inversión del sujeto pasivo",
     "vatRate": "Tasa de IVA personalizada",
     "vatRateHelp": "Deje vacío para usar la tasa predeterminada del país para esta categoría",
+    "vatRateNone": "Usar la tasa predeterminada",
     "active": "Activo",
     "inactive": "Inactivo",
     "showInactive": "Mostrar inactivos",
@@ -1050,8 +1051,19 @@
     "delete": "Eliminar",
     "deleteConfirm": "¿Está seguro de que desea eliminar esta factura?",
     "sendConfirm": "¿Enviar esta factura al cliente?",
+    "sendConfirmTax": "¿Enviar esta factura al cliente? También se enviará a la autoridad fiscal (myDATA).",
     "paidConfirm": "¿Marcar esta factura como totalmente pagada?",
     "cancelConfirm": "¿Está seguro de que desea cancelar esta factura?",
+    "cancelConfirmStaysAtMydata": "¿Cancelar esta factura aquí? Sigue siendo válida en myDATA, donde ya se confirmó. Cancélela también allí.",
+    "cancelConfirmTax": "¿Está seguro de que desea cancelar esta factura? La cancelación también se enviará a la autoridad fiscal (myDATA).",
+    "cancelRemote": {
+      "switched_off": "Factura cancelada aquí. El envío a la autoridad tributaria está desactivado, así que sigue siendo válida en myDATA y debe cancelarse allí.",
+      "no_credentials": "Factura cancelada aquí. Faltan las credenciales de myDATA o están desactivadas, así que sigue siendo válida en myDATA y debe cancelarse allí.",
+      "no_cancel": "Factura cancelada aquí. Esta conexión no puede cancelar en la autoridad tributaria, así que sigue siendo válida en myDATA y debe cancelarse allí.",
+      "failed": "Factura cancelada aquí. La autoridad tributaria no aceptó la cancelación, así que sigue siendo válida en myDATA y debe cancelarse allí."
+    },
+    "mydataCancelNoCredentials": "Faltan las credenciales de myDATA o están desactivadas. No se canceló nada en myDATA.",
+    "mydataCancelNoCancel": "Esta conexión no puede cancelar en la autoridad tributaria. No se canceló nada en myDATA.",
     "saved": "Factura guardada exitosamente",
     "sent": "Factura enviada",
     "markedPaid": "Factura marcada como pagada",
@@ -1184,7 +1196,13 @@
     "delete": "Eliminar",
     "publishConfirm": "¿Publicar esta nota de crédito? Se finalizará y se le asignará un número oficial.",
     "sendConfirm": "¿Marcar esta nota de crédito como enviada?",
+    "sendConfirmTax": "¿Marcar esta nota de crédito como enviada? También se enviará a la autoridad fiscal (myDATA).",
     "cancelConfirm": "¿Cancelar esta nota de crédito?",
+    "cancelConfirmStaysAtMydata": "¿Cancelar esta nota de crédito aquí? Sigue siendo válida en myDATA, donde ya se confirmó. Cancélela también allí.",
+    "cancelRemote": {
+      "credit_note": "Nota de crédito cancelada aquí. OpenTab no cancela notas de crédito en la autoridad tributaria, así que sigue siendo válida en myDATA y debe cancelarse allí."
+    },
+    "mydataReported": "Declarado a myDATA, MARK:",
     "deleteConfirm": "¿Eliminar este borrador de nota de crédito?",
     "downloadPdf": "Descargar PDF",
     "downloadActivityCsv": "Descargar actividad (CSV)",
@@ -1707,7 +1725,7 @@
     "mydata": {
       "title": "Integración myDATA",
       "settings": "Ajustes",
-      "description": "Conéctese a AADE myDATA para transmitir facturas automáticamente y recibir números MARK.",
+      "description": "Conéctese a AADE myDATA para importar las facturas y los gastos registrados allí.",
       "connectionStatus": "Estado de conexión",
       "connected": "Conectado",
       "notConnected": "No conectado",
@@ -1721,14 +1739,16 @@
       "environment": "Entorno",
       "sandbox": "Sandbox (pruebas)",
       "production": "Producción",
-      "environmentHelp": "Use Sandbox para pruebas. Cambie a Producción cuando esté listo para enviar facturas reales.",
+      "environmentHelp": "Use Sandbox para pruebas. Cambie a Producción cuando esté listo para usar sus datos reales.",
       "save": "Guardar credenciales",
       "testConnection": "Probar conexión",
       "testSuccess": "¡Conexión exitosa! Las credenciales son válidas.",
       "testFailed": "Error en la conexión: {error}",
       "deleteCredentials": "Eliminar",
       "aboutTitle": "Acerca de myDATA",
-      "aboutDescription": "myDATA es la plataforma digital de AADE (Autoridad Independiente de Ingresos Públicos) para la contabilidad electrónica. Cuando está habilitado, las facturas se transmiten automáticamente a AADE al enviarlas, y los números MARK se agregan a sus PDFs.",
+      "aboutDescription": "myDATA es la plataforma digital de AADE (Autoridad Independiente de Ingresos Públicos) para la contabilidad electrónica. Cuando está conectado, OpenTab importa los documentos registrados allí.",
+      "aboutSendsOn": "Las facturas y las notas de crédito también se envían a AADE cuando las envía, y los números MARK se añaden a sus PDF.",
+      "sendingOff": "El envío de documentos a myDATA está desactivado en esta instalación. La importación desde myDATA funciona con normalidad.",
       "aadePortalLink": "Portal de desarrolladores de AADE",
       "saveSuccess": "Credenciales guardadas",
       "deleteSuccess": "Credenciales eliminadas",
@@ -1845,7 +1865,7 @@
       }
     },
     "common": {
-      "decryptNotice": "opentab descifra sus credenciales al momento del envío para contactar con la autoridad fiscal en su nombre. Las instalaciones autoalojadas mantienen todo en el proceso.",
+      "decryptNotice": "opentab descifra sus credenciales solo cuando contacta con la autoridad fiscal en su nombre. Las instalaciones autoalojadas mantienen todo en el proceso.",
       "connectionStatus": "Estado de conexión",
       "lastValidated": "Última validación",
       "connected": "Conectado",
@@ -1862,7 +1882,7 @@
       "testConnection": "Probar conexión",
       "delete": "Eliminar",
       "deleteSuccess": "Credenciales eliminadas",
-      "deleteConfirm": "¿Eliminar credenciales de {label}? Las transmisiones pendientes fallarán."
+      "deleteConfirm": "¿Eliminar las credenciales de {label}?"
     }
   },
   "demo": {
