@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 import { storedErrorsText } from "@opentab/country-kit";
 import { toast } from "sonner";
-import { isForbidden } from "@/components/forms/is-forbidden";
+import { isDemoLimit, isForbidden } from "@/components/forms/is-forbidden";
 import { Button } from "@/components/ui/button";
 import { FormCheckbox } from "@/components/ui/form-checkbox";
 import { Input } from "@/components/ui/input";
@@ -119,6 +119,8 @@ export function GenericIntegrationSettingsForm({
         toast.success(t("saveSuccess"));
       } else if (isForbidden(result)) {
         toast.error(tCommon("noPermission"));
+      } else if (isDemoLimit(result)) {
+        toast.error(tCommon("demoNotAvailable"));
       } else if (result.error) {
         if (typeof result.error === "string") {
           toast.error(result.error);
