@@ -25,7 +25,7 @@ export async function lockDocument(
  * The action map's view of a row. Open balance here ignores credits: only
  * record_payment reads it, and that act is not decided in these writers.
  */
-export function stateOf(row: Document): DocState {
+function stateOf(row: Document): DocState {
   return {
     kind: row.kind as Kind,
     status: row.status,

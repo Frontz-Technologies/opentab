@@ -4,7 +4,7 @@ import type { Db } from "@opentab/db";
 import { formatInvoiceNumber } from "@/lib/sequences";
 import type { Kind } from "./kinds";
 
-export const DEFAULT_PREFIX: Partial<Record<Kind, string>> = {
+const DEFAULT_PREFIX: Partial<Record<Kind, string>> = {
   invoice: "INV-",
   credit_note: "CN-",
   debit_note: "DN-",
