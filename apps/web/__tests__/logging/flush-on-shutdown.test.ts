@@ -120,10 +120,9 @@ describe("next shutdown pin", () => {
       exitIndex !== -1 &&
       closeIndex < exitIndex &&
       source.includes("if (!process.env.NEXT_MANUAL_SIG_HANDLE)");
-    if (!ok) {
-      throw new Error(
-        "Next shutdown changed: revisit apps/web/lib/logging/flush-on-shutdown.ts",
-      );
-    }
+    expect(
+      ok,
+      "Next shutdown changed: revisit apps/web/lib/logging/flush-on-shutdown.ts",
+    ).toBe(true);
   });
 });

@@ -1,4 +1,6 @@
+import vitest from "@vitest/eslint-plugin";
 import { createRequire } from "module";
+import { vitestTestConfig } from "../../packages/eslint.vitest.mjs";
 
 const require = createRequire(import.meta.url);
 const noSharedDbImport = require("./eslint-rules/no-shared-db-import.cjs");
@@ -298,6 +300,8 @@ const eslintConfig = [
       ],
     },
   },
+  // A test that can never fail or checks nothing. Rules: packages/eslint.vitest.mjs.
+  vitestTestConfig(vitest, ["__tests__/**/*.{ts,tsx}"]),
   // "use server" files export async functions only. See the
   // adding-feature-page skill.
   {

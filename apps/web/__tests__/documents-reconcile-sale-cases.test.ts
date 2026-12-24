@@ -54,22 +54,24 @@ function expectDecision(
   next: Awaited<ReturnType<typeof decide>>,
   id?: string,
 ) {
-  if (expected === "none") return expect(next).toEqual({ kind: "new" });
-  if (expected === "linked") {
-    return expect(next).toMatchObject({
+  if (expected === "none") {
+    expect(next).toEqual({ kind: "new" });
+  } else if (expected === "linked") {
+    expect(next).toMatchObject({
       kind: "link",
       target: { id },
       via: "number_amount",
     });
+  } else {
+    expect(next).toMatchObject({
+      kind: "review",
+      reason:
+        expected === "possible_duplicate"
+          ? "number_missing"
+          : expect.stringMatching(/^(values_differ|cancelled)$/),
+      candidates: [{ id }],
+    });
   }
-  return expect(next).toMatchObject({
-    kind: "review",
-    reason:
-      expected === "possible_duplicate"
-        ? "number_missing"
-        : expect.stringMatching(/^(values_differ|cancelled)$/),
-    candidates: [{ id }],
-  });
 }
 
 const withPayload = {

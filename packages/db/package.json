@@ -13,8 +13,9 @@
     "db:migrate": "node scripts/migrate.mjs",
     "db:check": "drizzle-kit check",
     "db:studio": "drizzle-kit studio",
+    "lint": "eslint .",
     "test": "vitest run",
-    "check": "tsc --noEmit && vitest run"
+    "check": "pnpm lint && tsc --noEmit && vitest run"
   },
   "dependencies": {
     "drizzle-orm": "^0.45.4",
@@ -24,8 +25,11 @@
     "@electric-sql/pglite": "^0.2.0",
     "@types/node": "^22.20.7",
     "@vitest/coverage-v8": "5.1.2",
+    "@vitest/eslint-plugin": "^1.6.28",
     "drizzle-kit": "^0.31.11",
+    "eslint": "^9.39.4",
     "typescript": "^5.8.0",
+    "typescript-eslint": "^8.76.0",
     "vitest": "^5.1.2"
   }
 }

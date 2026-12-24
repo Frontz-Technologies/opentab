@@ -103,6 +103,7 @@ describe("validateRows", () => {
     const mapping = { firstName: "firstName", email: "email" };
     const a = validateRows(rows, mapping, descriptor, "org-1", "us", texts);
     const b = validateRows(rows, mapping, descriptor, "org-1", "us", texts);
+    expect([a[0].kind, b[0].kind]).toEqual(["ok", "ok"]);
     if (a[0].kind === "ok" && b[0].kind === "ok") {
       expect(a[0].idempotencyKey).toBe(b[0].idempotencyKey);
     }

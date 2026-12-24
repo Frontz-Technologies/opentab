@@ -244,12 +244,16 @@ describe("nightly backup job", () => {
           }),
       );
       const done = processBackup({ data: {} } as never);
-      const failed = expect(done).rejects.toThrow(/stopped after 4 hours/);
-      await vi.advanceTimersByTimeAsync(4 * 60 * 60 * 1000 - 1);
-      const dump = spawnMock.mock.results[1].value as { kill: unknown };
-      expect(dump.kill).not.toHaveBeenCalledWith("SIGKILL");
-      await vi.advanceTimersByTimeAsync(1);
-      await failed;
+      let dump = { kill: undefined as unknown };
+      await Promise.all([
+        expect(done).rejects.toThrow(/stopped after 4 hours/),
+        (async () => {
+          await vi.advanceTimersByTimeAsync(4 * 60 * 60 * 1000 - 1);
+          dump = spawnMock.mock.results[1].value as { kill: unknown };
+          expect(dump.kill).not.toHaveBeenCalledWith("SIGKILL");
+          await vi.advanceTimersByTimeAsync(1);
+        })(),
+      ]);
       expect(dump.kill).toHaveBeenCalledWith("SIGKILL");
       expect(
         (spawnMock.mock.results[2].value as { kill: unknown }).kill,

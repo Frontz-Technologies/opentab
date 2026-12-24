@@ -331,15 +331,10 @@ describe("generateInsights", () => {
     const insights = generateInsights(ctx);
     const types = insights.map((i) => i.type);
     // All risks come before info and success
-    const firstInfo = types.indexOf("info");
-    const lastRisk = types.lastIndexOf("risk");
-    const firstSuccess = types.indexOf("success");
-    if (lastRisk >= 0 && firstInfo >= 0) {
-      expect(lastRisk).toBeLessThan(firstInfo);
-    }
-    if (firstInfo >= 0 && firstSuccess >= 0) {
-      expect(firstInfo).toBeLessThan(firstSuccess);
-    }
+    const order = { risk: 0, info: 1, success: 2 };
+    const ranks = types.map((t) => order[t]);
+    expect(types).toContain("risk");
+    expect(ranks).toEqual([...ranks].sort((a, b) => a - b));
   });
 });
 

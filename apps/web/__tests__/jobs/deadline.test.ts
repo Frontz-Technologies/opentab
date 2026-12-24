@@ -15,21 +15,21 @@ describe("withDeadline", () => {
   it("rejects with QueueUnavailableError when the promise never settles", async () => {
     vi.useFakeTimers();
     const never = new Promise<string>(() => {});
-    const assertion = expect(withDeadline(never, 1000)).rejects.toBeInstanceOf(
-      QueueUnavailableError,
-    );
-    await vi.advanceTimersByTimeAsync(1000);
-    await assertion;
+    await Promise.all([
+      expect(withDeadline(never, 1000)).rejects.toBeInstanceOf(
+        QueueUnavailableError,
+      ),
+      vi.advanceTimersByTimeAsync(1000),
+    ]);
   });
 
   it("propagates the original error when the promise rejects first", async () => {
     vi.useFakeTimers();
     const err = new Error("boom");
-    const assertion = expect(
-      withDeadline(Promise.reject(err), 1000),
-    ).rejects.toBe(err);
-    await vi.advanceTimersByTimeAsync(0);
-    await assertion;
+    await Promise.all([
+      expect(withDeadline(Promise.reject(err), 1000)).rejects.toBe(err),
+      vi.advanceTimersByTimeAsync(0),
+    ]);
     expect(vi.getTimerCount()).toBe(0);
   });
 
@@ -43,11 +43,10 @@ describe("withDeadline", () => {
     process.on("unhandledRejection", spy);
     try {
       const result = withDeadline(deferred, 1000);
-      const assertion = expect(result).rejects.toBeInstanceOf(
-        QueueUnavailableError,
-      );
-      await vi.advanceTimersByTimeAsync(1000);
-      await assertion;
+      await Promise.all([
+        expect(result).rejects.toBeInstanceOf(QueueUnavailableError),
+        vi.advanceTimersByTimeAsync(1000),
+      ]);
       rejectDeferred(new Error("late"));
       await vi.advanceTimersByTimeAsync(0);
       expect(spy).not.toHaveBeenCalled();

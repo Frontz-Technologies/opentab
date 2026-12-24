@@ -135,12 +135,6 @@ describe("capability coverage", () => {
     expect(stale).toEqual([]);
   });
 
-  it("warns about what is left", () => {
-    console.warn(
-      `capabilities: ${PENDING_DOCUMENT_KIND.length} document-kind files wait for #817, ${NOT_YET_MOVED.length} files not moved yet`,
-    );
-  });
-
   it.each(moved)(
     "%s: every export runs a registered capability",
     async (file) => {

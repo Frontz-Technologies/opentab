@@ -89,7 +89,7 @@ function topAccepted(schema: z.ZodType, lo: number, hi: number): number {
   return ok;
 }
 
-function check(name: string, field: string, schema: z.ZodType) {
+function expectNoEmptyValue(name: string, field: string, schema: z.ZodType) {
   const num = numberArm(schema)!;
   // A decimal field (price, rate, quantity) gives its number back as text.
   const dec = ZERO[field] === "decimal";
@@ -316,7 +316,7 @@ describe("empty values never become numbers", () => {
 
   it.each(roots.map((r) => [r.name, r.field, r] as const))(
     "%s field %s takes no empty value",
-    (_n, _f, r) => check(r.name, r.field, r.fieldSchema),
+    (_n, _f, r) => expectNoEmptyValue(r.name, r.field, r.fieldSchema),
   );
 });
 
