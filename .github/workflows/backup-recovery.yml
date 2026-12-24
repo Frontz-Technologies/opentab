@@ -5,6 +5,7 @@ on:
     paths:
       - ".github/workflows/backup-recovery.yml"
       - "apps/web/Dockerfile"
+      - "apps/web/next.config.ts"
       - "apps/web/lib/jobs/**"
       - "apps/web/lib/tenancy/**"
       - "apps/web/scripts/backup-*.ts"
@@ -15,6 +16,7 @@ on:
       - "packages/db/**"
       - "pnpm-lock.yaml"
       - "scripts/backup-qa/**"
+      - "scripts/stack-qa/**"
 
 permissions:
   contents: read
@@ -48,7 +50,17 @@ jobs:
         run: |
           echo '{"registry-mirrors":["https://mirror.gcr.io"]}' | sudo tee /etc/docker/daemon.json
           sudo systemctl restart docker
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+          cache: "pnpm"
+      # Playwright drives the browser upload check; the runner's Chrome is used.
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
       - name: Build the production image
         run: docker build -f apps/web/Dockerfile --target runner -t opentab:ci .
-      - name: Database setup, role separation, backup and restore
+      - name: Upload, database setup, role separation, backup and restore
+        env:
+          UPLOAD_CHECK: "1"
         run: bash scripts/backup-qa/stack.sh

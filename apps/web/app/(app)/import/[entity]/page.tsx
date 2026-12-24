@@ -22,7 +22,6 @@ export default async function ImportPage({
     <div className="p-6">
       <ImportWizard
         entityKey={entity}
-        entityLabel={importer.label}
         fields={importer.fields.map((f) => ({
           name: f.name,
           required: f.required,
