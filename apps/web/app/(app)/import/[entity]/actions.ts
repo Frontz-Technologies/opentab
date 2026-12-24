@@ -417,14 +417,7 @@ export async function commitImport(args: CommitArgs) {
     // runner saves headers only: the dedup on a shared key swallows later rows
     // of a document, so its lines are added here.
     addChildren: isDocument
-      ? (tx, docs, landedIds) =>
-          completeDocuments(
-            tx,
-            args.entityKey as DocumentKind,
-            orgId,
-            docs,
-            landedIds,
-          )
+      ? completeDocuments(args.entityKey as DocumentKind, orgId)
       : undefined,
     // The last batch records the run, so an untraceable import is not saved.
     finalize: (tx, counts) =>

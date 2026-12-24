@@ -53,7 +53,7 @@ export type DocumentKind = keyof typeof KINDS;
  * Header `tax_amount` is the sum of the line taxes, and the file carries only a
  * total, so the net is that total less the VAT.
  */
-export async function completeDocuments(
+async function addLines(
   db: Db,
   kind: DocumentKind,
   orgId: string,
@@ -118,3 +118,9 @@ export async function completeDocuments(
       .where(and(eq(header.id, id), eq(header.orgId, orgId)));
   }
 }
+
+/** The `addChildren` hook of a document import, for one kind and organisation. */
+export const completeDocuments =
+  (kind: DocumentKind, orgId: string) =>
+  (db: Db, docs: ImportedDocument<Record<string, unknown>>[], ids: string[]) =>
+    addLines(db, kind, orgId, docs, ids);
