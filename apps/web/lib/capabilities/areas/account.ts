@@ -2,7 +2,7 @@ import { z } from "zod";
 import { eq } from "drizzle-orm";
 import { organisations, users } from "@opentab/db/schema";
 import { updateProfileSchema } from "@/lib/entities";
-import { isDemoModeEnabled, resetDemoOrg } from "@/lib/demo";
+import { isDemoModeEnabled, removeFilesBefore, resetDemoOrg } from "@/lib/demo";
 import { defineCapability } from "../core/define";
 import { defineEntity } from "../core/entities";
 import { CapabilityError } from "../core/errors";
@@ -84,7 +84,9 @@ const resetDemo = defineCapability({
         "This is not a demo organisation.",
       );
     }
+    const startedAt = ctx.now();
     await resetDemoOrg(ctx.db, ctx.principal.orgId);
+    ctx.afterCommit(() => removeFilesBefore(ctx.principal.orgId, startedAt));
     return { reset: true as const };
   },
 });
