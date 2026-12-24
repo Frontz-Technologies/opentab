@@ -136,6 +136,54 @@ describe("K-1 a foreign currency needs a rate", () => {
   });
 });
 
+describe("P-1 the organisation's own currency always has rate 1", () => {
+  it("create refuses another rate and keeps 1.00000000 for rate 1", async () => {
+    const before = await docCount(org);
+    await expect(newInvoice({ exchangeRate: "0.9" })).rejects.toMatchObject({
+      code: "exchange_rate_invalid",
+    });
+    await expect(
+      newInvoice(
+        {
+          currencyCode: "USD",
+          exchangeRate: "2",
+          contactId: await createContact(db, usOrg),
+        },
+        usOrg,
+      ),
+    ).rejects.toMatchObject({ code: "exchange_rate_invalid" });
+    expect(await docCount(org)).toBe(before);
+    const one = await newInvoice({ exchangeRate: "1.00000000" });
+    expect((await rowOf(one)).exchangeRate).toBe("1.00000000");
+  });
+
+  it("update checks the result whenever currency or rate is sent", async () => {
+    const own = await newInvoice();
+    await expect(
+      update(own, { changes: { exchangeRate: "0.9" } }),
+    ).rejects.toMatchObject({ code: "exchange_rate_invalid" });
+    await expect(
+      update(own, { changes: { currencyCode: "EUR", exchangeRate: "0.5" } }),
+    ).rejects.toMatchObject({ code: "exchange_rate_invalid" });
+    expect((await rowOf(own)).exchangeRate).toBe("1.00000000");
+    // Rate 1 is the right one, and a foreign document may change its rate alone.
+    await update(own, { changes: { exchangeRate: "1" } });
+    const foreign = await newInvoice({
+      currencyCode: "USD",
+      exchangeRate: "0.92",
+    });
+    await update(foreign, { changes: { exchangeRate: "0.9" } });
+    expect((await rowOf(foreign)).exchangeRate).toBe("0.90000000");
+    // Back to the own currency with a stated rate other than 1 is refused too.
+    await expect(
+      update(foreign, {
+        changes: { currencyCode: "EUR", exchangeRate: "0.9" },
+      }),
+    ).rejects.toMatchObject({ code: "exchange_rate_invalid" });
+    expect((await rowOf(foreign)).currencyCode).toBe("USD");
+  });
+});
+
 describe("K-3 one update: one lock, header and lines in one write", () => {
   it("a bill of 124 paid 124 becomes tax-inclusive with a 124 line", async () => {
     const id = await newBill();
@@ -481,6 +529,24 @@ describe("K-6 issuing freezes the counterparty", () => {
       ...frozen,
       counterpartyName: "Stated Name",
     });
+  });
+
+  it("P-6 sending a quote freezes its counterparty like issuing an invoice", async () => {
+    const c = await person(org, "Acme Ltd");
+    const id = await newInvoice({
+      kind: "quote",
+      contactId: c,
+      validUntil: "2026-03-10",
+    });
+    expect(await rowOf(id)).toMatchObject({ counterpartyName: null });
+    await asApp(db, org, (tx) =>
+      applyTransition(tx, { orgId: org, documentId: id, action: "send" }),
+    );
+    await db
+      .update(contacts)
+      .set({ displayName: "Renamed", city: "Patras" })
+      .where(eq(contacts.id, c));
+    expect(await rowOf(id)).toMatchObject(frozen);
   });
 
   it("an organisation's other contact never reaches the document", async () => {

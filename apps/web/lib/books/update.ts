@@ -188,10 +188,13 @@ export async function updateDocument(
         "The currency cannot change once the document is paid or credited",
       );
     }
+  }
+  if (currencyChanged || changes.exchangeRate !== undefined) {
+    // The result decides: a rate alone is checked against the stored currency too.
     set.exchangeRate = await resolveRate(
       db,
       orgId,
-      changes.currencyCode!,
+      next.currencyCode,
       changes.exchangeRate,
     );
   }
