@@ -27,7 +27,7 @@ import {
 } from "./failure";
 import { afterRun, runCommand, runPrepare, type Pending } from "./command";
 import { recordOk, recordRefusal } from "./audit";
-import { approvalRule, claimProposal } from "./approval";
+import { actorMatchesChannel, approvalRule, claimProposal } from "./approval";
 import type { Diff } from "./diff";
 import { hashInput } from "./input-hash";
 import {
@@ -339,6 +339,20 @@ function emitDiff(
   if (pending.diff) opts?.onDiff?.(pending.diff, changed);
 }
 
+/** The first checks of a call: its actor fits the channel, the surface offers it. */
+function entryRule(
+  def: Capability,
+  ctx: ExecutionContext,
+): CapabilityResult<never> | undefined {
+  const where = { def, ctx };
+  if (!actorMatchesChannel(ctx)) return forbidden(where);
+  if (def.surfaces.includes(ctx.channel)) return undefined;
+  return fail(
+    { code: "unavailable", message: `${def.name} is not available here.` },
+    where,
+  );
+}
+
 /** What the audit wrapper learns from a run: the parsed input, once it exists. */
 type Seen = { input?: unknown; output?: unknown };
 
@@ -352,15 +366,8 @@ export function createExecutor(registry: Registry) {
     seen: Seen,
   ): Promise<CapabilityResult<unknown>> {
     const where = { def, ctx };
-    if (!def.surfaces.includes(ctx.channel)) {
-      return fail(
-        {
-          code: "unavailable",
-          message: `${def.name} is not available here.`,
-        },
-        where,
-      );
-    }
+    const entry = entryRule(def, ctx);
+    if (entry) return entry;
     // A wrong definition must not expose R3 to an agent or MCP client.
     if (def.risk === "R3" && isOutside(ctx.channel)) return forbidden(where);
     // Permission before parsing, so a refused role learns nothing about input.

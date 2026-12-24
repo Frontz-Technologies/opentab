@@ -9,6 +9,18 @@ import { fail } from "./failure";
 import type { Diff } from "./diff";
 import { hashInput } from "./input-hash";
 
+const OWN_ACTOR = {
+  web: "user",
+  agent: "agent",
+  mcp: "mcp_client",
+  job: "system",
+} as const;
+
+/** A channel runs only with its own kind of actor. */
+export function actorMatchesChannel(ctx: ExecutionContext): boolean {
+  return OWN_ACTOR[ctx.channel] === ctx.actor.kind;
+}
+
 /**
  * A write on agent or MCP that is not a dry run needs an approved proposal:
  * the context names it, and `claimProposal` takes it in the command's own
@@ -29,8 +41,8 @@ export function approvalRule(
   }
   if (
     ctx.approvalId &&
-    ctx.approvalRevision !== null &&
-    ctx.approvalBy !== null
+    typeof ctx.approvalRevision === "number" &&
+    (ctx.approvalBy === "user" || ctx.approvalBy === "auto")
   ) {
     return undefined;
   }
