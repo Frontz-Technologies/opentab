@@ -131,6 +131,9 @@ export function invalidOutput(def: Capability) {
   );
 }
 
+/** An unknown-field issue names this many fields at most. */
+const MAX_NAMED_KEYS = 5;
+
 type JsonNode = {
   properties?: Record<string, JsonNode>;
   items?: JsonNode;
@@ -154,7 +157,9 @@ function unknownFieldIssues(def: Capability, e: ZodError): CapabilityIssue[] {
     const issue = e.issues[i];
     if (issue.code !== "unrecognized_keys") return item;
     const allowed = fieldsAt(def, issue.path);
-    const names = issue.keys.join(", ");
+    const shown = issue.keys.slice(0, MAX_NAMED_KEYS).join(", ");
+    const more = issue.keys.length - MAX_NAMED_KEYS;
+    const names = more > 0 ? `${shown} and ${more} more` : shown;
     const message = allowed
       ? `Unknown field ${names}. Allowed fields: ${allowed.join(", ")}.`
       : `Unknown field ${names}.`;

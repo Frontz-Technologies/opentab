@@ -377,16 +377,18 @@ describe("search_contacts: what the model sees (AC-2)", () => {
 
 describe("search_contacts: nothing found (AC-3)", () => {
   it("gives an empty list for no match", async () => {
-    expect(await search("zzzz nothing")).toEqual({
+    expect(await search("zzzz nothing")).toMatchObject({
       contacts: [],
       hasMore: false,
+      note: expect.stringContaining("No contact"),
     });
   });
 
   it("gives an empty list for a deleted contact", async () => {
-    expect(await search("Vanished Co")).toEqual({
+    expect(await search("Vanished Co")).toMatchObject({
       contacts: [],
       hasMore: false,
+      note: expect.stringContaining("No contact"),
     });
   });
 

@@ -40,6 +40,7 @@ export const searchProducts = defineCapability({
   output: z.object({
     products: z.array(productItem),
     hasMore: z.boolean(),
+    note: z.string().optional(),
   }),
   risk: "R0",
   permission: "books.read",
@@ -75,6 +76,7 @@ export const searchProducts = defineCapability({
         name: sanitizeUntrusted(r.name) || null,
       })),
       hasMore: rows.length > MAX_ROWS,
+      ...(rows.length ? {} : { note: "No product matches." }),
     };
   },
 });

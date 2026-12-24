@@ -113,6 +113,7 @@ const searchExpenseCategories = defineCapability({
       }),
     ),
     hasMore: z.boolean(),
+    note: z.string().optional(),
   }),
   risk: "R0",
   permission: "books.read",
@@ -147,6 +148,7 @@ const searchExpenseCategories = defineCapability({
         name: sanitizeUntrusted(r.name) || null,
       })),
       hasMore: rows.length > MAX_CATEGORIES,
+      ...(rows.length ? {} : { note: "No expense category matches." }),
     };
   },
 });

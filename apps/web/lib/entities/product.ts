@@ -20,8 +20,8 @@ const productFields = {
   ]),
 };
 
-/** A form sends text, an agent a boolean. */
-const flag = z.union([z.boolean(), z.string()]);
+/** A form sends text, an agent a boolean; any other word is an error. */
+const flag = z.union([z.boolean(), z.enum(["true", "false", "on", "off"])]);
 const isOn = (v: boolean | string) => v === true || v === "true" || v === "on";
 
 // No rate is null, "" (an empty form field) or omitted: never 0.

@@ -96,11 +96,13 @@ const outputSchema = z.object({
     }),
   ),
   hasMore: z.boolean(),
+  note: z.string().optional(),
 });
 
 const mcpOutputSchema = z.object({
   contacts: z.array(contactShape),
   hasMore: z.boolean(),
+  note: z.string().optional(),
 });
 
 export const searchContacts = defineCapability({
@@ -200,6 +202,11 @@ export const searchContacts = defineCapability({
         };
       }),
       hasMore: rows.length > MAX_ROWS,
+      ...(shown.length
+        ? {}
+        : {
+            note: "No contact matches. Try another name, the full tax number or the e-mail.",
+          }),
     };
   },
 });
@@ -208,26 +215,6 @@ const NOTES_MAX = 4000;
 
 /** Without `fields`, what the approval card shows. */
 const CARD_FIELDS = ["name", "city", "taxIdEnd"] as const;
-
-/** Longest cleaned text per field: names, places and the like. */
-const CLEANED_MAX: Record<string, number> = {
-  name: 80,
-  company: 255,
-  firstName: 255,
-  lastName: 255,
-  taxOffice: 255,
-  addressLine1: 255,
-  addressLine2: 255,
-  city: 100,
-  region: 100,
-  phone: 40,
-  vatNumber: 40,
-  arGemi: 40,
-  postalCode: 40,
-  countryCode: 40,
-  defaultCurrency: 40,
-  defaultLanguage: 40,
-};
 
 const CONTACT_FIELDS = [
   "name",
@@ -254,6 +241,26 @@ const CONTACT_FIELDS = [
   "notes",
 ] as const;
 
+/** Longest cleaned text per field: names, places and the like. */
+const CLEANED_MAX = {
+  name: 80,
+  company: 255,
+  firstName: 255,
+  lastName: 255,
+  taxOffice: 255,
+  addressLine1: 255,
+  addressLine2: 255,
+  city: 100,
+  region: 100,
+  phone: 50,
+  vatNumber: 50,
+  arGemi: 40,
+  postalCode: 40,
+  countryCode: 40,
+  defaultCurrency: 40,
+  defaultLanguage: 40,
+} as const satisfies Partial<Record<(typeof CONTACT_FIELDS)[number], number>>;
+
 /** An e-mail address is shown as stored; the output type says it is data. */
 const email = z.string().max(255).nullable().optional();
 const cleaned = (max: number) => untrustedText(max).nullable().optional();
@@ -271,35 +278,36 @@ const notesShape = z
 const INVISIBLE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu;
 
 /**
- * An address-shaped value (no spaces, one @) is kept as stored: cleaning would
- * turn `_` into a space. Anything else, a sentence included, is cleaned.
+ * An address-shaped value (one @, no spaces, brackets, angle brackets or
+ * quotes) is kept as stored: cleaning would turn `_` into a space. Anything
+ * else, a sentence included, is cleaned.
  */
 function emailText(value: string): string {
   const plain = value.replace(INVISIBLE, "");
-  return /^[^\s@:/]+@[^\s@:/]+$/.test(plain)
+  return /^[^\s@:/()[\]{}<>"']+@[^\s@:/()[\]{}<>"']+$/.test(plain)
     ? plain
     : sanitizeUntrusted(value, 255);
 }
 
 const contactOutput = z.object({
   id: z.uuid(),
-  name: cleaned(80),
-  company: cleaned(255),
-  firstName: cleaned(255),
-  lastName: cleaned(255),
-  taxOffice: cleaned(255),
-  addressLine1: cleaned(255),
-  addressLine2: cleaned(255),
-  city: cleaned(100),
-  region: cleaned(100),
+  name: cleaned(CLEANED_MAX.name),
+  company: cleaned(CLEANED_MAX.company),
+  firstName: cleaned(CLEANED_MAX.firstName),
+  lastName: cleaned(CLEANED_MAX.lastName),
+  taxOffice: cleaned(CLEANED_MAX.taxOffice),
+  addressLine1: cleaned(CLEANED_MAX.addressLine1),
+  addressLine2: cleaned(CLEANED_MAX.addressLine2),
+  city: cleaned(CLEANED_MAX.city),
+  region: cleaned(CLEANED_MAX.region),
   email,
-  phone: cleaned(40),
-  vatNumber: cleaned(40),
-  arGemi: cleaned(40),
-  postalCode: cleaned(40),
-  countryCode: cleaned(40),
-  defaultCurrency: cleaned(40),
-  defaultLanguage: cleaned(40),
+  phone: cleaned(CLEANED_MAX.phone),
+  vatNumber: cleaned(CLEANED_MAX.vatNumber),
+  arGemi: cleaned(CLEANED_MAX.arGemi),
+  postalCode: cleaned(CLEANED_MAX.postalCode),
+  countryCode: cleaned(CLEANED_MAX.countryCode),
+  defaultCurrency: cleaned(CLEANED_MAX.defaultCurrency),
+  defaultLanguage: cleaned(CLEANED_MAX.defaultLanguage),
   type: z.enum(["client", "supplier", "both"]).optional(),
   classification: z.enum(["individual", "business", "government"]).optional(),
   taxIdEnd: z.string().max(TAX_ID_END_LENGTH).nullable().optional(),
@@ -352,7 +360,7 @@ export const getContact = defineCapability({
         if (field === "email") {
           out.email = (typeof value === "string" && emailText(value)) || null;
         } else if (field in CLEANED_MAX) {
-          const max = CLEANED_MAX[field];
+          const max = CLEANED_MAX[field as keyof typeof CLEANED_MAX];
           out[field] =
             (typeof value === "string" && sanitizeUntrusted(value, max)) ||
             null;

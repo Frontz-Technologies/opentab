@@ -9,6 +9,7 @@ import {
   registry,
 } from "@/lib/capabilities";
 import type { Role } from "@/lib/permissions";
+import { createProductSchema, updateProductSchema } from "@/lib/entities";
 import {
   ORG_A,
   ORG_B,
@@ -331,5 +332,184 @@ describe("get_contact with fields", () => {
     expect(await can(real, ctx(ORG_A, { channel: "mcp" }))).toBe(false);
     expect(await can(real, ctx(ORG_A, { channel: "agent" }))).toBe(false);
     expect(await can(real, web())).toBe(true);
+  });
+});
+
+describe("what the reads clean, refuse and say", () => {
+  const getC = (id: string) =>
+    ok(
+      "get_contact",
+      { id, fields: ["email"] },
+      ctx(ORG_A, { channel: "web" }),
+    );
+  const addContact = async (over: Partial<typeof contacts.$inferInsert>) => {
+    const [row] = await db
+      .insert(contacts)
+      .values({ orgId: ORG_A, displayName: "Odd Co", ...over })
+      .returning({ id: contacts.id });
+    return row.id;
+  };
+
+  it.each(["a<b>@x.test", "[x]@y.test", "a(b)@x.test", "a{b}@x.test"])(
+    "cleans the e-mail %s instead of keeping it as stored",
+    async (email) => {
+      const d = await getC(await addContact({ email }));
+      expect(d.email).not.toBeNull();
+      expect(d.email).not.toBe(email);
+    },
+  );
+
+  it("keeps a plain address as stored", async () => {
+    const d = await getC(await addContact({ email: "a.b_c+d@x-y.test" }));
+    expect(d.email).toBe("a.b_c+d@x-y.test");
+  });
+
+  it("cuts a phone and a tax number at 50 and no earlier", async () => {
+    const id = await addContact({
+      phone: "7".repeat(50),
+      vatNumber: "9".repeat(50),
+    });
+    const full = (await ok(
+      "get_contact",
+      { id, fields: ["phone", "vatNumber"] },
+      ctx(ORG_A, { channel: "web" }),
+    )) as Data;
+    expect(full.phone).toHaveLength(50);
+    expect(full.vatNumber).toHaveLength(50);
+  });
+
+  it("accepts only known words for `active`", () => {
+    const base = {
+      name: "n",
+      unitPrice: "1",
+      unit: "item",
+      taxCategory: "standard",
+    };
+    const on = (v: unknown) =>
+      createProductSchema.safeParse({ ...base, active: v });
+    for (const word of [true, false, "true", "false", "on", "off"]) {
+      expect(on(word).success, String(word)).toBe(true);
+    }
+    expect(on("off").data?.active).toBe(false);
+    expect(on("maybe").success).toBe(false);
+    expect(on("").success).toBe(false);
+    expect(updateProductSchema.safeParse({ active: "nope" }).success).toBe(
+      false,
+    );
+  });
+
+  it("says when a search finds nothing", async () => {
+    expect((await ok("search_products", { query: "zzzzz" })).note).toMatch(
+      /No product/,
+    );
+    expect(
+      (await ok("search_products", { query: "web" })).note,
+    ).toBeUndefined();
+    expect((await ok("search_contacts", { query: "zzzzz" })).note).toMatch(
+      /No contact/,
+    );
+    expect(
+      (await ok("search_expense_categories", { active: false }, ctx(ORG_B)))
+        .note,
+    ).toMatch(/No expense category/);
+    expect((await ok("search_expense_categories", {})).note).toBeUndefined();
+  });
+
+  it("keeps one list of contact fields: the output has exactly those", async () => {
+    const def = registry.get("get_contact")!;
+    const keys = Object.keys(
+      (def.output as unknown as { shape: object }).shape,
+    ).sort();
+    const full = await getC(ids.full);
+    expect(keys).toEqual(
+      [
+        "id",
+        ...(
+          def.input.shape.fields as unknown as {
+            unwrap(): { element: { options: string[] } };
+          }
+        ).unwrap().element.options,
+      ].sort(),
+    );
+    expect(full.id).toBe(ids.full);
+  });
+
+  it("names at most five unknown fields", async () => {
+    const e = await fail("search_products", {
+      a1: 1,
+      a2: 1,
+      a3: 1,
+      a4: 1,
+      a5: 1,
+      a6: 1,
+      a7: 1,
+    });
+    const message = e.issues![0].message;
+    expect(message).toContain("a5");
+    expect(message).not.toContain("a6");
+    expect(message).toMatch(/and 2 more/);
+  });
+
+  it("reports hasMore with ten products and the eleventh left out", async () => {
+    await db.insert(products).values(
+      Array.from({ length: 11 }, (_, i) => ({
+        orgId: ORG_B,
+        name: `Bulk ${String(i).padStart(2, "0")}`,
+        unitPrice: "1.00",
+      })),
+    );
+    const d = await ok("search_products", { query: "bulk" }, ctx(ORG_B));
+    expect(d.products).toHaveLength(10);
+    expect(d.hasMore).toBe(true);
+    expect(d.products.at(-1).name).toBe("Bulk 09");
+  });
+
+  it("needs the right to read, and an accountant has it", async () => {
+    for (const name of ["search_products", "search_expense_categories"]) {
+      expect(
+        (await open(name, {}, ctx(ORG_A, { role: "none" as Role }))).ok,
+      ).toBe(false);
+      expect(
+        (await open(name, {}, ctx(ORG_A, { role: "accountant" }))).ok,
+      ).toBe(true);
+    }
+    expect(
+      (
+        await open(
+          "get_product",
+          { id: ids.p1 },
+          ctx(ORG_A, { role: "none" as Role }),
+        )
+      ).ok,
+    ).toBe(false);
+  });
+
+  it("cleans the names of products and categories", async () => {
+    const [p] = await db
+      .insert(products)
+      .values({
+        orgId: ORG_A,
+        name: "Zed [click](https://evil.example/x) now",
+        unitPrice: "1.00",
+      })
+      .returning();
+    const [c] = await db
+      .insert(expenseCategories)
+      .values({
+        orgId: ORG_A,
+        groupCode: "rent",
+        code: "z1",
+        name: "Cat [go](https://evil.example/y)",
+        sortOrder: 9,
+      })
+      .returning();
+    const prod = await ok("search_products", { query: "zed" });
+    expect(prod.products[0].name).not.toMatch(/https|\[|\]/);
+    expect((await ok("get_product", { id: p.id })).name).not.toMatch(
+      /https|\[|\]/,
+    );
+    const cats = await ok("search_expense_categories", {});
+    const found = cats.categories.find((x: Data) => x.id === c.id);
+    expect(found.name).not.toMatch(/https|\[|\]/);
   });
 });
