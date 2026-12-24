@@ -3,6 +3,43 @@ import type { Db } from "@opentab/db";
 import { appDb } from "./pool";
 import { commandScope } from "./db-guard";
 import { store, type NestedFailure } from "./store";
+import { createLogger } from "@/lib/logging";
+
+const log = createLogger("tenancy");
+let warnedNoSwitch = false;
+
+type RoleProbe = {
+  login: string;
+  known: boolean;
+  canCreate: boolean;
+  can: boolean;
+};
+
+function warnOnce(probe: RoleProbe): void {
+  if (warnedNoSwitch) return;
+  warnedNoSwitch = true;
+  const login = probe.login.replaceAll('"', '""');
+  const grant = `GRANT opentab_app TO "${login}" WITH INHERIT FALSE, SET TRUE;`;
+  const create =
+    "CREATE ROLE opentab_app NOLOGIN NOSUPERUSER NOCREATEROLE NOCREATEDB NOREPLICATION NOBYPASSRLS;";
+  log.warn(
+    "Tenant scopes run as the login itself: it cannot switch to opentab_app",
+    {
+      login: probe.login,
+      sql: probe.known
+        ? grant
+        : probe.canCreate
+          ? "Run db-sync (pnpm db:migrate): it creates the role opentab_app and lets this login switch to it."
+          : `In this order: a superuser runs: ${create} Then run db-sync (pnpm db:migrate): it gives the role its table rights. Then a superuser runs: ${grant}`,
+    },
+  );
+}
+
+function readProbe(res: unknown): RoleProbe | undefined {
+  const rows = Array.isArray(res) ? res : (res as { rows?: unknown[] })?.rows;
+  const row = rows?.[0] as Partial<RoleProbe> | undefined;
+  return row && typeof row.login === "string" ? (row as RoleProbe) : undefined;
+}
 
 export type TenantIdentity = { orgId: string; userId?: string | null };
 
@@ -81,9 +118,19 @@ async function openScope<T>(
 ): Promise<T> {
   return base.transaction(
     async (tx) => {
-      await tx.execute(
-        sql`select set_config('app.org_id', ${orgId ?? ""}, true), set_config('app.user_id', ${userId ?? ""}, true)`,
+      const probe = readProbe(
+        await tx.execute(
+          sql`with me as (select session_user::text as login, to_regrole('opentab_app') is not null as known,
+              coalesce((select rolsuper or rolcreaterole from pg_roles where rolname = session_user), false) as "canCreate",
+              case when to_regrole('opentab_app') is not null then pg_has_role(session_user, 'opentab_app', 'SET') else false end as can)
+            select me.login, me.known, me."canCreate", me.can,
+              set_config('app.org_id', ${orgId ?? ""}, true) as org,
+              set_config('app.user_id', ${userId ?? ""}, true) as usr,
+              set_config('role', case when me.can then 'opentab_app' else current_user::text end, true) as role
+            from me`,
+        ),
       );
+      if (probe && !probe.can) warnOnce(probe);
       const nested: NestedFailure = {};
       let out: T | undefined;
       let thrown: unknown;

@@ -91,14 +91,15 @@ describe("audit_event rights of opentab_app (append-only)", () => {
     ).toBe("42501");
   });
 
-  it("sees nothing and writes nothing with no organisation set", async () => {
-    await asApp(null, async (tx) => {
-      const rows = await tx.execute(sql`select 1 from audit_event`);
-      expect(rows.rows).toHaveLength(0);
-    });
-    expect(await sqlstate(asApp(null, (tx) => insertAudit(tx, a.orgId)))).toBe(
-      "42501",
-    );
+  it("reads and writes fail with no organisation set", async () => {
+    expect(
+      await sqlstate(
+        asApp(null, (tx) => tx.execute(sql`select 1 from audit_event`)),
+      ),
+    ).toBeOneOf(["42704", "22P02"]);
+    expect(
+      await sqlstate(asApp(null, (tx) => insertAudit(tx, a.orgId))),
+    ).toBeOneOf(["42704", "22P02"]);
   });
 
   it("is a table opentab_system cannot touch at all", async () => {

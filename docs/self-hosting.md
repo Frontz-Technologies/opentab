@@ -135,6 +135,12 @@ only, so nobody else can switch to it) and drops default privileges that name th
 Logins that are members of `opentab_app` or `opentab_system`, such as the optional worker login, are
 left alone. Never make one login a member of both roles.
 
+The web app and the worker run every tenant scope as `opentab_app` (`SET ROLE` inside the transaction), so the login they use
+must be allowed to switch to it. `db-sync` grants its own user `opentab_app` `WITH INHERIT FALSE, SET TRUE` when that user is not
+a superuser, and keeps exactly that one self-grant at every run (other self-grants of the three roles are removed). A login
+that is not the `db-sync` user needs the grant from a superuser: `GRANT opentab_app TO "<login>" WITH INHERIT FALSE, SET TRUE;`.
+A login that may not switch still works as itself, and logs one warning with that SQL.
+
 Scope: the two schemas `public` and `drizzle` and the database itself, and drift or mistakes there
 (a restored database, a hand-run `GRANT`, a table owned by the wrong role). Another application's
 schema, an extension's schema or objects, and a superuser who hands out rights on purpose are not
@@ -147,6 +153,8 @@ line for each, with the `GRANT` to give your own reporting login instead. A plai
 PostgreSQL's default `EXECUTE` for PUBLIC; only `SECURITY DEFINER` functions lose it.
 
 New tables get their rights at the next `db-sync`, so migrations contain no `GRANT`.
+
+A query on an organisation table made by a login that obeys the policies, outside an organisation, fails with `invalid input syntax for type uuid` (22P02) or `unrecognized configuration parameter "app.org_id"` (42704). It means code ran a query without an organisation scope. If the login should have skipped the policies (the `opentab_worker` login or a backup login), check that it has `BYPASSRLS`: `SELECT rolname, rolbypassrls FROM pg_roles WHERE rolname = current_user`.
 
 ### Managed database whose owner is not a superuser
 
@@ -170,6 +178,12 @@ in `opentab_backup`, and a login `opentab_worker` in `opentab_system`. A superus
 password in place of `<password>`; then set `SYSTEM_DATABASE_URL=postgres://opentab_worker:<password>@<host>:5432/<database>`
 (or set `BACKUP_DATABASE_URL` to a login that can read every table) and run `db-sync` again. The warning is
 gone from then on.
+
+A `CREATEROLE` owner creates `opentab_app` itself and `db-sync` gives it the switch; if the owner has no `CREATEROLE`
+and the role is missing, a superuser runs `CREATE ROLE opentab_app NOLOGIN NOSUPERUSER NOBYPASSRLS;`, then
+`db-sync` runs (it gives the role its table rights), then a superuser runs
+`GRANT opentab_app TO "<owner>" WITH INHERIT FALSE, SET TRUE;`. The scope warning prints this order. The
+`GRANT` comes last: a scope that switches to `opentab_app` before `db-sync` ran fails with 42501.
 
 ### When db-sync exits 1
 
@@ -274,6 +288,9 @@ root `docker-compose.yml`:
   `docker-compose.yml` and `docker/.env.sample`.
 
 ## Upgrade and rollback
+
+Stop `web` and `worker` for the upgrade, or expect a short pause: the policy migrations take locks on about 29
+tables, and a save that runs during them may be refused.
 
 1. Read the release notes and keep the current Compose files, image digest and
    configuration. Arrange a maintenance window, stop `web` and `worker`, and
