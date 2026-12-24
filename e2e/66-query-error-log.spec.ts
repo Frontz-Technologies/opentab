@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { closeSync, openSync, readSync, statSync } from "node:fs";
+import { closeSync, fstatSync, openSync, readSync, statSync } from "node:fs";
 import { expect, test, goReady } from "./fixtures";
 import { createContact, fillLineItem, pickClient } from "./helpers";
 
@@ -9,15 +9,14 @@ const LOG = process.env.E2E_APP_LOG;
 
 /** The part of the file after `from`: the lines the app wrote since. */
 function readFrom(path: string, from: number): string {
-  const size = statSync(path).size;
-  const buffer = Buffer.alloc(Math.max(size - from, 0));
   const fd = openSync(path, "r");
   try {
+    const buffer = Buffer.alloc(Math.max(fstatSync(fd).size - from, 0));
     readSync(fd, buffer, 0, buffer.length, from);
+    return buffer.toString("utf8");
   } finally {
     closeSync(fd);
   }
-  return buffer.toString("utf8");
 }
 
 test("a quote the database refuses is logged with its SQLSTATE and no value", async ({
