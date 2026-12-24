@@ -33,6 +33,9 @@ vi.mock("@/lib/tenancy/pool", () => ({
     return holder.db;
   },
 }));
+vi.mock("../lib/demo/lock", () => ({
+  withDemoLock: <T>(fn: () => Promise<T>) => fn(),
+}));
 vi.mock("../lib/demo/populate", () => ({
   populateOrgDemo: vi.fn(),
   clearOrgData: vi.fn(),
@@ -291,5 +294,34 @@ describe("an account that already holds the demo address", () => {
     vi.mocked(populateOrgDemo).mockClear();
     await expect(ensureDemoAccount()).resolves.toBeTruthy();
     expect(populateOrgDemo).toHaveBeenCalledTimes(1);
+  });
+
+  it("a demo user left without an organisation gets one, on the next visit", async () => {
+    await db.delete(users).where(eq(users.email, DEMO_USER.email));
+    await ensureDemoAccount();
+    // Stopped between the two inserts of the sign-up: the user stays alone.
+    const user = (await demoRow())!;
+    const [membership] = await db
+      .select()
+      .from(orgMemberships)
+      .where(eq(orgMemberships.userId, user.id));
+    await db.delete(orgMemberships).where(eq(orgMemberships.userId, user.id));
+    await db
+      .delete(organisations)
+      .where(eq(organisations.id, membership!.orgId));
+
+    const { orgId } = await ensureDemoAccount();
+    const [org] = await db
+      .select()
+      .from(organisations)
+      .where(eq(organisations.id, orgId));
+    expect(org).toMatchObject({ isDemo: true });
+    const [again] = await db
+      .select()
+      .from(orgMemberships)
+      .where(eq(orgMemberships.userId, user.id));
+    expect(again).toMatchObject({ orgId, role: "owner" });
+    expect(populateOrgDemo).toHaveBeenCalled();
+    expect((await ensureDemoAccount()).orgId).toBe(orgId);
   });
 });
