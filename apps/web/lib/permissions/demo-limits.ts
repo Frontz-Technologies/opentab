@@ -71,10 +71,7 @@ export const DEMO_LIMITS = {
   },
   /** Server actions that are not capabilities yet. */
   actions: {
-    refused: [
-      "create_share_link",
-      "email_share_link",
-    ],
+    refused: ["create_share_link", "email_share_link"],
   },
   /** Auth endpoints, by path. The refused ones answer 403 to the demo session. */
   authPaths: {
