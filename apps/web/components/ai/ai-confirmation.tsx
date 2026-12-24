@@ -4,6 +4,7 @@ import { useId, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { getContactForCard } from "@/app/(app)/contacts/actions";
+import { DraftInputList } from "./draft-input-list";
 import { useCardContact, type LoadContact } from "./use-card-contact";
 
 type AiConfirmationProps = {
@@ -79,6 +80,17 @@ function storedContactLines(
   return lines;
 }
 
+/** A supplier that is only a name and a tax number the model was given. */
+function unlinkedSupplierLines(t: Translate, data: Record<string, unknown>) {
+  const name = asText(data.contactName);
+  const vat = asText(data.contactVatNumber);
+  const bdi = (chunks: ReactNode) => <bdi>{chunks}</bdi>;
+  const lines: ReactNode[] = [];
+  if (name) lines.push(t.rich("supplierNotLinked", { name, n: bdi }));
+  if (vat) lines.push(t.rich("supplierVat", { value: vat, n: bdi }));
+  return lines.length > 0 ? lines : [t("noSupplier")];
+}
+
 /** Approve and reject card for a write tool call the SDK paused. */
 export function AiConfirmation({
   toolName,
@@ -90,7 +102,6 @@ export function AiConfirmation({
   const t = useTranslations("ai.approval");
   const titleId = useId();
   const data = asRecord(input);
-  const itemCount = Array.isArray(data.items) ? data.items.length : 0;
   const isInvoice = toolName === "createDraftInvoice";
   const linkedId =
     isInvoice || toolName === "createDraftExpense"
@@ -105,24 +116,13 @@ export function AiConfirmation({
 
   const details: ReactNode[] = [];
   if (toolName === "createDraftExpense") {
-    details.push(t("expenseDate", { date: asText(data.expenseDate) }));
-    details.push(t("lineItems", { count: itemCount }));
     if (linkedId) {
       details.push(...contactLines("supplierLinked"));
-    } else if (asText(data.contactName)) {
-      details.push(
-        t.rich("supplierNotLinked", {
-          name: asText(data.contactName),
-          n: (chunks) => <bdi>{chunks}</bdi>,
-        }),
-      );
     } else {
-      details.push(t("noSupplier"));
+      details.push(...unlinkedSupplierLines(t, data));
     }
   } else if (toolName === "createDraftInvoice") {
     details.push(...contactLines("contact"));
-    details.push(t("issueDate", { date: asText(data.issueDate) }));
-    details.push(t("lineItems", { count: itemCount }));
   }
 
   const title =
@@ -149,6 +149,7 @@ export function AiConfirmation({
           <li key={index}>{detail}</li>
         ))}
       </ul>
+      <DraftInputList toolName={toolName} input={input} />
       {needsContact && blocked ? (
         <p role="status" className="mt-3 text-sm text-warning">
           {t(blocked)}
