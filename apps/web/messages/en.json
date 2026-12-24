@@ -1116,6 +1116,8 @@
     "quantity": "Enter a quantity: a number up to 99,999,999 with up to 4 decimals.",
     "unitPrice": "Enter a price: a number up to 9,999,999,999 with up to 2 decimals.",
     "taxRate": "Enter a VAT rate from 0 to 100, with up to 2 decimals (0 for none).",
+    "amount": "This line is too large to save: its amounts can be at most 9,999,999,999.99.",
+    "total": "The lines add up to too much to save: the total can be at most 9,999,999,999.99.",
     "fixHighlighted": "Fill in the fields marked below.",
     "moveUp": "Move line {number} up",
     "moveDown": "Move line {number} down",
