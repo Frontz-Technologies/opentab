@@ -70,7 +70,7 @@ async function recordOf(
       state: "found",
       name: (r.data as { name?: string | null }).name ?? "",
     };
-  return { state: r.error.code === "not_found" ? "missing" : "failed" };
+  return { state: "failed" };
 }
 
 /** The card of one proposal of this user: the row, and the record's name from the database. */

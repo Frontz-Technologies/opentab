@@ -347,10 +347,6 @@
       "noteLabel": "Tu nota:",
       "record": "Registro:",
       "unnamed": "Sin nombre",
-      "recordState": {
-        "missing": "Este registro ya no existe, así que no se puede aprobar. Recházalo y vuelve a pedirlo.",
-        "failed": "No se pudo verificar el registro, así que Aprobar está desactivado. Reintenta."
-      },
       "title": {
         "create": "Crear {entity}",
         "update": "Cambiar {entity}",
@@ -416,7 +412,8 @@
         "taxCategory": "Categoría fiscal",
         "vatRate": "Tipo de IVA",
         "active": "Activo"
-      }
+      },
+      "recordFailed": "Este registro ya no existe o no se pudo verificar, así que Aprobar está desactivado. Recházalo y vuelve a pedirlo."
     }
   },
   "auth": {

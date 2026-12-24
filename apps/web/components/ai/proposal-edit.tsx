@@ -1,6 +1,13 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ComponentProps,
+  type FormEvent,
+} from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -8,6 +15,19 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { FieldLabel } from "./proposal-fields";
 import type { Prim } from "./proposal-model";
+
+/** An outline button with a translated label. */
+export function Btn({
+  k,
+  ...props
+}: { k: string } & ComponentProps<typeof Button>) {
+  const t = useTranslations("ai.proposal");
+  return (
+    <Button type="button" variant="outline" {...props}>
+      {t(k as "edit")}
+    </Button>
+  );
+}
 
 /** The value to send back: the type of the proposed value is kept. */
 function parsed(text: string, was: Prim): Prim {
@@ -88,9 +108,7 @@ export function ProposalEdit({
         );
       })}
       <div className="flex flex-wrap gap-3">
-        <Button type="submit" variant="outline" disabled={busy}>
-          {t("saveEdit")}
-        </Button>
+        <Btn k="saveEdit" type="submit" disabled={busy} />
         <Button
           type="button"
           variant="ghost"
@@ -133,14 +151,11 @@ export function RejectForm({
         onChange={(e) => setNote(e.target.value)}
       />
       <div className="flex flex-wrap gap-3">
-        <Button
-          type="button"
-          variant="outline"
+        <Btn
+          k="confirmReject"
           disabled={busy}
           onClick={() => onReject(note.trim())}
-        >
-          {t("confirmReject")}
-        </Button>
+        />
         <Button
           type="button"
           variant="ghost"

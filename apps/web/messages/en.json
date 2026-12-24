@@ -346,10 +346,6 @@
       "noteLabel": "Your note:",
       "record": "Record:",
       "unnamed": "Unnamed",
-      "recordState": {
-        "missing": "This record no longer exists, so nothing can be approved. Reject this and ask again.",
-        "failed": "The record could not be checked, so Approve is off. Try again."
-      },
       "title": {
         "create": "Create {entity}",
         "update": "Change {entity}",
@@ -416,7 +412,8 @@
         "vatRate": "VAT rate",
         "active": "Active"
       },
-      "waiting": "Approve switches on in a moment, so you can read the values first."
+      "waiting": "Approve switches on in a moment, so you can read the values first.",
+      "recordFailed": "This record no longer exists or could not be checked, so Approve is off. Reject this and ask again."
     }
   },
   "auth": {

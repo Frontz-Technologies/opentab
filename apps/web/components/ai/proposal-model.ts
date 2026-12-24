@@ -14,7 +14,7 @@ export type CardModel = {
   entity: string;
   operation: string;
   /** The record's name, read from the database, never from the proposal. */
-  record: { state: "none" | "found" | "missing" | "failed"; name?: string };
+  record: { state: "none" | "found" | "failed"; name?: string };
   diff: Record<string, { before: Prim; after: Prim }>;
   /** The proposed input, flat; edited as a whole. Null when a value is not flat. */
   fields: Record<string, Prim> | null;
@@ -35,12 +35,8 @@ export type Reply =
   | { ok: false; error: ErrorView };
 
 export type ProposalApi = {
-  load: (id: string) => Promise<LoadReply>;
-  approve: (id: string, revision: number) => Promise<Reply>;
-  edit: (
-    id: string,
-    revision: number,
-    input: Record<string, Prim>,
-  ) => Promise<Reply>;
-  reject: (id: string, note: string) => Promise<Reply>;
+  load: typeof import("@/app/(app)/proposals/actions").getProposalCard;
+  approve: typeof import("@/app/(app)/proposals/actions").approveProposal;
+  edit: typeof import("@/app/(app)/proposals/actions").editProposalFields;
+  reject: typeof import("@/app/(app)/proposals/actions").rejectProposalCard;
 };

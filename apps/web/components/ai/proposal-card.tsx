@@ -1,8 +1,7 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type ComponentProps } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { Button } from "@/components/ui/button";
 import { useNumberFormat } from "@/components/providers/number-format-provider";
 import {
   approveProposal,
@@ -10,11 +9,10 @@ import {
   getProposalCard,
   rejectProposalCard,
 } from "@/app/(app)/proposals/actions";
-import { ProposalEdit, RejectForm } from "./proposal-edit";
+import { Btn, ProposalEdit, RejectForm } from "./proposal-edit";
 import {
   ProposalFields,
   ProposalValue,
-  showInvisible,
   type DateFormat,
 } from "./proposal-fields";
 import type { CardModel, ErrorView, ProposalApi } from "./proposal-model";
@@ -61,24 +59,15 @@ function useArmed(key: string) {
 }
 
 /** After an action focus goes to what happened (the status or the error), never to Approve. Not on first render. */
-function useFocusAfter(stamp: string, skip: boolean, hasError: boolean) {
+function useFocusAfter(view: unknown, skip: boolean, hasError: boolean) {
   const status = useRef<HTMLDivElement>(null);
   const alert = useRef<HTMLParagraphElement>(null);
   const first = useRef(true);
   useEffect(() => {
     if (!first.current && !skip) (hasError ? alert : status).current?.focus();
     first.current = false;
-  }, [stamp]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [view]); // eslint-disable-line react-hooks/exhaustive-deps
   return { status, alert };
-}
-
-function Btn({ k, ...props }: { k: string } & ComponentProps<typeof Button>) {
-  const t = useTranslations("ai.proposal");
-  return (
-    <Button type="button" variant="outline" {...props}>
-      {t(k as "edit")}
-    </Button>
-  );
 }
 
 /**
@@ -108,17 +97,8 @@ export function ProposalCard({
   const card = ready?.card;
   const armed = useArmed(card ? `${card.id}:${card.revision}` : "");
   const error = v.phase === "error" ? v.error : ready?.error;
-  const stamp = [
-    v.phase,
-    ready?.mode,
-    card?.status,
-    card?.revision,
-    ready?.applied,
-    ready?.notice,
-    error?.code,
-  ].join();
   const focus = useFocusAfter(
-    stamp,
+    v,
     ready !== null && ready.mode !== "view",
     Boolean(error),
   );
@@ -197,10 +177,8 @@ export function ProposalCard({
           )}
         </p>
       )}
-      {(rec.state === "missing" || rec.state === "failed") && (
-        <p className="mt-1 text-sm text-tertiary">
-          {t(`recordState.${rec.state}`)}
-        </p>
+      {rec.state === "failed" && (
+        <p className="mt-1 text-sm text-tertiary">{t("recordFailed")}</p>
       )}
       <div
         ref={focus.status}
@@ -213,11 +191,7 @@ export function ProposalCard({
         {c.status === "rejected" && c.note && (
           <span className="mt-1 block font-normal text-on-surface-variant">
             {t("noteLabel")}{" "}
-            <bdi>
-              {"“"}
-              {showInvisible(c.note)}
-              {"”"}
-            </bdi>
+            <ProposalValue field="note" value={c.note} ctx={ctx} />
           </span>
         )}
       </div>
@@ -252,12 +226,7 @@ export function ProposalCard({
           <Btn
             k="approve"
             variant="default"
-            disabled={
-              p.busy ||
-              !armed ||
-              rec.state === "missing" ||
-              rec.state === "failed"
-            }
+            disabled={p.busy || !armed || rec.state === "failed"}
             aria-describedby={armed ? undefined : waitId}
             onKeyDown={(e) => e.repeat && e.preventDefault()}
             onClick={() => void p.approve()}
