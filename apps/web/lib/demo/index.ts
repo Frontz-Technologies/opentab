@@ -1,3 +1,4 @@
+export { demoClosedPlugin } from "./closed-plugin";
 export { isDemoModeEnabled, resetDemoOrg } from "./reset";
 export { demoLimitsPlugin } from "./auth-plugin";
 export {
