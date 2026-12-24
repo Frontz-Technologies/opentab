@@ -1,7 +1,4 @@
-import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
-import { documents } from "@opentab/db/schema";
-import type { Db } from "@opentab/db";
-import { BALANCE_CREDIT_KINDS, COUNTED_STATUSES } from "./basis";
+import { sql, type SQL } from "drizzle-orm";
 import { Money } from "./money";
 
 const ALIAS = /^[a-z_][a-z0-9_]*$/;
@@ -14,20 +11,10 @@ const ALIAS = /^[a-z_][a-z0-9_]*$/;
 export function creditedSql(alias = "document"): SQL {
   if (!ALIAS.test(alias)) throw new Error("Invalid alias");
   const a = sql.raw(alias);
-  const counted = sql.join(
-    BALANCE_CREDIT_KINDS.map(
-      (kind) =>
-        sql`(cr.kind = ${sql.raw(`'${kind}'`)} and cr.status in (${sql.join(
-          COUNTED_STATUSES[kind].map((s) => sql.raw(`'${s}'`)),
-          sql`, `,
-        )}))`,
-    ),
-    sql` or `,
-  );
   return sql`coalesce((select sum(cl.amount) from document_link cl
     join document cr on cr.org_id = cl.org_id and cr.id = cl.from_document_id
     where cl.org_id = ${a}.org_id and cl.to_document_id = ${a}.id
-      and cl.type = 'credits' and cr.deleted_at is null and (${counted})), 0)`;
+      and cl.type = 'credits' and cr.deleted_at is null and cr.status in ('issued', 'booked')), 0)`;
 }
 
 /** SQL: greatest(payable - paid - credited, 0) of the document `alias`, two decimals. */
@@ -64,18 +51,4 @@ export function paymentState(input: {
   )
     return "paid";
   return new Money(input.paidTotal).gt(0) ? "partly_paid" : "unpaid";
-}
-
-/** Credited amount per document, read with the same rule as openBalanceSql. */
-export async function loadCredited(
-  db: Db,
-  orgId: string,
-  ids: string[],
-): Promise<Map<string, string>> {
-  if (ids.length === 0) return new Map();
-  const rows = await db
-    .select({ id: documents.id, credited: sql<string>`${creditedSql()}` })
-    .from(documents)
-    .where(and(eq(documents.orgId, orgId), inArray(documents.id, ids)));
-  return new Map(rows.map((r) => [r.id, r.credited]));
 }

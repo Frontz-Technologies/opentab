@@ -227,6 +227,16 @@ describe("recordPayment", () => {
     expect(row.amount).toBe("150.00");
   });
 
+  it("keeps a payment with no allocation as unallocated", async () => {
+    const org = await createOrg(db);
+    const { paymentId } = await pay(org, { amount: "20.00", allocations: [] });
+    const rows = await db
+      .select()
+      .from(payments)
+      .where(eq(payments.id, paymentId));
+    expect(rows).toHaveLength(1);
+  });
+
   it("refuses a direction that does not fit the document", async () => {
     const org = await createOrg(db);
     const invoice = await createDocument(db, org, "invoice");

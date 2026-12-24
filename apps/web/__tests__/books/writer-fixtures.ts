@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import {
   contacts,
+  documentLines,
   documents,
   fiscalPeriods,
   organisations,
@@ -77,7 +78,13 @@ export async function closePeriod(
   });
 }
 
-type Kind = "invoice" | "credit_note" | "debit_note" | "quote" | "bill";
+type Kind =
+  | "invoice"
+  | "credit_note"
+  | "debit_note"
+  | "quote"
+  | "bill"
+  | "supplier_credit";
 
 /** A document of the kind with a unique number and a payable total (net = payable, no VAT). */
 export async function createDocument(
@@ -87,7 +94,7 @@ export async function createDocument(
   over: Partial<typeof documents.$inferInsert> & { payable?: string } = {},
 ): Promise<string> {
   const { payable = "100.00", ...rest } = over;
-  const purchase = kind === "bill";
+  const purchase = kind === "bill" || kind === "supplier_credit";
   const [contact] = await db
     .insert(contacts)
     .values({ orgId, displayName: "Client" })
@@ -103,6 +110,7 @@ export async function createDocument(
         credit_note: "381",
         debit_note: "383",
         bill: "380",
+        supplier_credit: "381",
         quote: null,
       }[kind],
       origin: "manual",
@@ -123,4 +131,32 @@ export async function createDocument(
     })
     .returning();
   return doc.id;
+}
+
+export async function createContact(
+  db: TestDatabase,
+  orgId: string,
+): Promise<string> {
+  const [contact] = await db
+    .insert(contacts)
+    .values({ orgId, displayName: "Client" })
+    .returning();
+  return contact.id;
+}
+
+/** One 10.00 line, so a draft can be issued. */
+export async function addLine(
+  db: TestDatabase,
+  orgId: string,
+  documentId: string,
+): Promise<void> {
+  await db.insert(documentLines).values({
+    orgId,
+    documentId,
+    position: 1,
+    name: "Line",
+    quantity: "1",
+    unitPrice: "10",
+    netAmount: "10.00",
+  });
 }

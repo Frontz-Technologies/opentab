@@ -1,7 +1,8 @@
 import { and, eq, sql } from "drizzle-orm";
-import { documentSeries } from "@opentab/db/schema";
+import { documents, documentSeries } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { formatInvoiceNumber } from "@/lib/sequences";
+import { DocumentConflictError } from "./errors";
 import type { Kind } from "./kinds";
 
 const DEFAULT_PREFIX: Partial<Record<Kind, string>> = {
@@ -12,47 +13,95 @@ const DEFAULT_PREFIX: Partial<Record<Kind, string>> = {
   quote: "QTE-",
 };
 
+// A number typed in by hand can sit in the way; skip at most this many.
+const MAX_SKIPS = 20;
+
+async function pickSeries(
+  db: Db,
+  orgId: string,
+  kind: Kind,
+  seriesId?: string | null,
+): Promise<string> {
+  if (seriesId) return seriesId;
+  const prefix = DEFAULT_PREFIX[kind];
+  if (!prefix) throw new Error(`${kind} has no number series`);
+  const all = await db
+    .select({ id: documentSeries.id, isDefault: documentSeries.isDefault })
+    .from(documentSeries)
+    .where(and(eq(documentSeries.orgId, orgId), eq(documentSeries.kind, kind)));
+  const chosen =
+    all.find((s) => s.isDefault) ?? (all.length === 1 ? all[0] : undefined);
+  if (chosen) return chosen.id;
+  if (all.length > 0) throw new Error("Number series not found");
+  await db
+    .insert(documentSeries)
+    .values({ orgId, kind, prefix, isDefault: true })
+    .onConflictDoNothing();
+  const [created] = await db
+    .select({ id: documentSeries.id })
+    .from(documentSeries)
+    .where(
+      and(
+        eq(documentSeries.orgId, orgId),
+        eq(documentSeries.kind, kind),
+        eq(documentSeries.isDefault, true),
+      ),
+    );
+  return created.id;
+}
+
 /**
  * Claims the next number of a series in the caller's transaction, so a rollback
- * returns it. With no `seriesId` the kind's default series is used and created on
- * first use. Lock the document first, then call this (series last).
+ * returns it. With no `seriesId` the kind's default series is used (the only one
+ * counts as the default; the first use creates it). The year (and month) of the
+ * number come from `date` (the document's issue date), not the server clock.
+ * A number already taken by a document is skipped, a few times at most. Lock the
+ * document first, then call this (series last).
  */
 export async function allocateNumber(
   db: Db,
   orgId: string,
   kind: Kind,
   seriesId?: string | null,
+  date?: string,
 ): Promise<{ seriesId: string; number: string }> {
-  const prefix = DEFAULT_PREFIX[kind];
-  if (!prefix) throw new Error(`${kind} has no number series`);
-  if (!seriesId) {
-    await db
-      .insert(documentSeries)
-      .values({ orgId, kind, prefix, isDefault: true })
-      .onConflictDoNothing();
-  }
-  const [row] = await db
-    .update(documentSeries)
-    .set({ nextNumber: sql`${documentSeries.nextNumber} + 1` })
-    .where(
-      and(
-        eq(documentSeries.orgId, orgId),
-        eq(documentSeries.kind, kind),
-        seriesId
-          ? eq(documentSeries.id, seriesId)
-          : eq(documentSeries.isDefault, true),
-      ),
-    )
-    .returning();
-  if (!row) throw new Error("Number series not found");
-  return {
-    seriesId: row.id,
-    number: formatInvoiceNumber({
+  const id = await pickSeries(db, orgId, kind, seriesId);
+  const [year, month] = date ? date.split("-").map(Number) : [];
+  for (let skipped = 0; skipped <= MAX_SKIPS; skipped++) {
+    const [row] = await db
+      .update(documentSeries)
+      .set({ nextNumber: sql`${documentSeries.nextNumber} + 1` })
+      .where(
+        and(
+          eq(documentSeries.orgId, orgId),
+          eq(documentSeries.kind, kind),
+          eq(documentSeries.id, id),
+        ),
+      )
+      .returning();
+    if (!row) throw new Error("Number series not found");
+    const number = formatInvoiceNumber({
       prefix: row.prefix,
       nextNumber: row.nextNumber - 1,
       digitCount: row.digitCount,
       includeYear: row.includeYear,
       pattern: row.pattern,
-    }),
-  };
+      year,
+      month,
+    });
+    const [taken] = await db
+      .select({ id: documents.id })
+      .from(documents)
+      .where(
+        and(
+          eq(documents.orgId, orgId),
+          eq(documents.kind, kind),
+          eq(documents.number, number),
+          sql`not (${documents.issuer} = 'external' and ${documents.status} = 'void')`,
+        ),
+      )
+      .limit(1);
+    if (!taken) return { seriesId: row.id, number };
+  }
+  throw new DocumentConflictError("duplicate", "document_org_kind_number_idx");
 }

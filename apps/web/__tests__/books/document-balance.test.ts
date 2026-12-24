@@ -4,6 +4,7 @@ import { eq, sql } from "drizzle-orm";
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
 import { documentLinks, documents } from "@opentab/db/schema";
 import { openBalance, openBalanceSql, paymentState } from "@/lib/books";
+import { creditedAmount } from "@/lib/books/credits";
 import { createDocument, createOrg } from "./writer-fixtures";
 
 let db: TestDatabase;
@@ -60,6 +61,14 @@ describe("open balance, SQL and TypeScript", () => {
         if (credit.issued)
           credits.push(credit.amount === null ? null : money(credit.amount));
       }
+      const input = {
+        payableTotal: money(c.payable),
+        paidTotal: money(c.paid),
+      };
+      const stored = await creditedAmount(db as never, org, invoice);
+      expect(openBalance({ ...input, credits: [stored] })).toBe(
+        openBalance({ ...input, credits }),
+      );
       expected.set(
         invoice,
         openBalance({

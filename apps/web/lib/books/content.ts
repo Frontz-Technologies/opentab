@@ -3,11 +3,21 @@ import { and, eq } from "drizzle-orm";
 import {
   documentLines,
   documentLineTaxes,
+  documentLinks,
   documents,
+  type Document,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
+import { committedAmount, creditedAmount, room } from "./credits";
+import {
+  InvalidContentError,
+  InvalidLinkError,
+  translateDbError,
+} from "./errors";
+import { CREDIT_KINDS, type Kind } from "./kinds";
+import { Money, minorUnits } from "./money";
 import { assertPeriodOpen } from "./period";
-import { lockDocument, requireAction } from "./state";
+import { lockDocument, lockDocuments, requireAction } from "./state";
 import {
   computeDocument,
   totalsFromRows,
@@ -58,26 +68,35 @@ async function insertChunks<T>(
   }
 }
 
-/**
- * The only writer of lines, line taxes and the total columns. Replaces all
- * rows of the document in one transaction (the caller's), under the row lock,
- * and optionally moves the issue date. Both the old and the new date must be in
- * an open period.
- */
-export async function saveDocumentContent(
-  db: Db,
-  input: {
-    orgId: string;
-    documentId: string;
-    issueDate?: string;
-    content: ContentInput;
-  },
-): Promise<Totals> {
-  const { orgId, documentId, content } = input;
-  const doc = await lockDocument(db, orgId, documentId);
-  requireAction(doc, "update");
-  await assertPeriodOpen(db, orgId, [doc.issueDate, input.issueDate]);
+function assertDecimals(content: ContentInput, currency: string): void {
+  if (content.mode !== "recorded") return;
+  const max = minorUnits(currency);
+  const amounts = content.lines.flatMap((l) => [
+    l.netAmount,
+    ...l.taxes.flatMap((t) => [t.baseAmount, t.amount]),
+  ]);
+  if (amounts.some((a) => new Money(a).decimalPlaces() > max)) {
+    throw new InvalidContentError(
+      "too_many_decimals",
+      `Amounts have more decimals than ${currency} allows`,
+    );
+  }
+}
 
+/**
+ * Replaces all lines and line taxes of a document and sets its total columns:
+ * the one place these are written (the header, status and rights are checked by
+ * the callers). Returns the totals.
+ */
+export async function writeContent(
+  db: Db,
+  orgId: string,
+  doc: { id: string; currencyCode: string; pricesIncludeTax: boolean },
+  content: ContentInput,
+  extra: Partial<typeof documents.$inferInsert> = {},
+  before?: (totals: Totals) => Promise<void>,
+): Promise<Totals> {
+  assertDecimals(content, doc.currencyCode);
   const lines: ComputedLine[] =
     content.mode === "computed"
       ? computeDocument({
@@ -92,19 +111,17 @@ export async function saveDocumentContent(
           taxes: l.taxes,
         }));
   const totals = totalsFromRows(lines);
+  await before?.(totals);
 
   await db
     .delete(documentLines)
     .where(
-      and(
-        eq(documentLines.orgId, orgId),
-        eq(documentLines.documentId, documentId),
-      ),
+      and(eq(documentLines.orgId, orgId), eq(documentLines.documentId, doc.id)),
     );
   const lineRows = content.lines.map((l, i) => ({
     id: randomUUID(),
     orgId,
-    documentId,
+    documentId: doc.id,
     position: i + 1,
     productId: l.productId ?? null,
     name: l.name,
@@ -118,33 +135,137 @@ export async function saveDocumentContent(
   const taxRows = lines.flatMap((line, i) =>
     line.taxes.map((t, j) => {
       // Computed rows keep the input order; document taxes come after and carry no extras.
-      const extra: TaxContent | undefined = content.lines[i].taxes[j];
+      const extras: TaxContent | undefined = content.lines[i].taxes[j];
       return {
         orgId,
-        documentId,
+        documentId: doc.id,
         lineId: lineRows[i].id,
         taxType: t.taxType,
         categoryCode: t.categoryCode,
         rate: t.rate,
         baseAmount: t.baseAmount,
         amount: t.amount,
-        exemptionReasonCode: extra?.exemptionReasonCode ?? null,
-        exemptionReasonText: extra?.exemptionReasonText ?? null,
-        taxRateId: extra?.taxRateId ?? null,
+        exemptionReasonCode: extras?.exemptionReasonCode ?? null,
+        exemptionReasonText: extras?.exemptionReasonText ?? null,
+        taxRateId: extras?.taxRateId ?? null,
       };
     }),
   );
   await insertChunks(taxRows, (rows) =>
     db.insert(documentLineTaxes).values(rows),
   );
-
   await db
     .update(documents)
-    .set({
-      ...totals,
-      ...(input.issueDate ? { issueDate: input.issueDate } : {}),
-      updatedAt: new Date(),
-    })
-    .where(and(eq(documents.orgId, orgId), eq(documents.id, documentId)));
+    .set({ ...totals, ...extra, updatedAt: new Date() })
+    .where(and(eq(documents.orgId, orgId), eq(documents.id, doc.id)));
   return totals;
+}
+
+/**
+ * The new payable total must still cover what is paid and credited on the
+ * document; a credit note's total must still cover its link amounts, and a
+ * credit with one link keeps that link equal to its total.
+ */
+async function assertTotalCovers(
+  db: Db,
+  doc: Document,
+  payable: string,
+): Promise<void> {
+  const { orgId } = doc;
+  if (CREDIT_KINDS.includes(doc.kind as Kind)) {
+    const links = await db
+      .select()
+      .from(documentLinks)
+      .where(
+        and(
+          eq(documentLinks.orgId, orgId),
+          eq(documentLinks.type, "credits"),
+          eq(documentLinks.fromDocumentId, doc.id),
+        ),
+      );
+    if (links.length === 1 && links[0].amount !== null) {
+      const [target] = await lockDocuments(db, orgId, [links[0].toDocumentId]);
+      const external = doc.issuer === "external";
+      if (target.status === "void") {
+        // A credit issued elsewhere keeps its link as it is.
+        if (external) return;
+        throw new InvalidLinkError(
+          "void_document",
+          "A void document takes no credit",
+        );
+      }
+      const taken = await creditedAmount(db, orgId, target.id, doc.id);
+      const left = room(target.payableTotal, taken, doc.issuer === "external");
+      if (new Money(payable).gt(left)) {
+        throw new InvalidLinkError(
+          "over_credit",
+          "The credits exceed the document's total",
+          left.toFixed(2),
+        );
+      }
+      await db
+        .update(documentLinks)
+        .set({ amount: payable })
+        .where(
+          and(
+            eq(documentLinks.orgId, orgId),
+            eq(documentLinks.id, links[0].id),
+          ),
+        );
+      return;
+    }
+    await lockDocuments(
+      db,
+      orgId,
+      links.map((l) => l.toDocumentId),
+    );
+    const committed = await committedAmount(db, orgId, doc.id);
+    if (new Money(payable).lt(committed)) {
+      throw new InvalidContentError(
+        "total_below_committed",
+        "The total is below the amounts linked to other documents",
+        committed,
+      );
+    }
+    return;
+  }
+  const credited = await creditedAmount(db, orgId, doc.id);
+  const minimum = Money.max(doc.paidTotal, credited).toFixed(2);
+  if (new Money(payable).lt(minimum)) {
+    throw new InvalidContentError(
+      "total_below_committed",
+      "The total is below what is paid or credited",
+      minimum,
+    );
+  }
+}
+
+/**
+ * Replaces the lines of an existing document, under its row lock, and
+ * optionally moves the issue date. Both the old and the new date must be in an
+ * open period.
+ */
+export async function saveDocumentContent(
+  db: Db,
+  input: {
+    orgId: string;
+    documentId: string;
+    issueDate?: string;
+    content: ContentInput;
+  },
+): Promise<Totals> {
+  const { orgId, documentId, content } = input;
+  const doc = await lockDocument(db, orgId, documentId);
+  await requireAction(db, doc, "update");
+  await assertPeriodOpen(db, orgId, [doc.issueDate, input.issueDate]);
+  return translateDbError(async () => {
+    return writeContent(
+      db,
+      orgId,
+      doc,
+      content,
+      input.issueDate ? { issueDate: input.issueDate } : {},
+      (totals) => assertTotalCovers(db, doc, totals.payableTotal),
+    );
+  });
 }

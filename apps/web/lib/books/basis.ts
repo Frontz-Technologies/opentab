@@ -20,9 +20,3 @@ export const COUNTED_STATUSES: Record<Kind, readonly string[]> = {
   bill: ["booked"],
   supplier_credit: ["booked"],
 };
-
-/** Credit kinds whose links reduce a balance. */
-export const BALANCE_CREDIT_KINDS: readonly Kind[] = [
-  "credit_note",
-  "supplier_credit",
-];

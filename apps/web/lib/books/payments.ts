@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import {
   documents,
   paymentAllocations,
@@ -6,29 +6,16 @@ import {
   type Document,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { loadCredited, openBalance } from "./balance";
-import { DocumentNotFoundError, PaymentRefusedError } from "./errors";
+import { openBalance } from "./balance";
+import { creditedAmount } from "./credits";
+import { PaymentRefusedError } from "./errors";
 import { ACTIONS } from "./transitions";
 import { DIRECTION, type Kind } from "./kinds";
 import { Money } from "./money";
 import { assertPeriodOpen } from "./period";
+import { lockDocuments } from "./state";
 
 type Allocation = { documentId: string; amount: string };
-
-/** Locks the documents of the organisation in id order, one statement. */
-async function lockInOrder(
-  db: Db,
-  orgId: string,
-  ids: string[],
-): Promise<Document[]> {
-  if (ids.length === 0) return [];
-  return db
-    .select()
-    .from(documents)
-    .where(and(eq(documents.orgId, orgId), inArray(documents.id, ids)))
-    .orderBy(documents.id)
-    .for("update");
-}
 
 const isPayable = (doc: Document): boolean =>
   !doc.deletedAt &&
@@ -102,9 +89,7 @@ export async function recordPayment(
     })
     .returning({ id: payments.id });
 
-  const rows = await lockInOrder(db, orgId, ids);
-  if (rows.length !== ids.length) throw new DocumentNotFoundError();
-  const credited = await loadCredited(db, orgId, ids);
+  const rows = ids.length ? await lockDocuments(db, orgId, ids) : [];
   for (const doc of rows) {
     const amount = allocations.find((a) => a.documentId === doc.id)!.amount;
     if (!isPayable(doc)) {
@@ -132,7 +117,7 @@ export async function recordPayment(
     const open = openBalance({
       payableTotal: doc.payableTotal,
       paidTotal: doc.paidTotal,
-      credits: [credited.get(doc.id) ?? null],
+      credits: [await creditedAmount(db, orgId, doc.id)],
     });
     if (new Money(amount).gt(open)) {
       throw new PaymentRefusedError(
@@ -191,7 +176,7 @@ export async function voidPayment(
         eq(paymentAllocations.paymentId, paymentId),
       ),
     );
-  const rows = await lockInOrder(
+  const rows = await lockDocuments(
     db,
     orgId,
     allocations.map((a) => a.documentId),

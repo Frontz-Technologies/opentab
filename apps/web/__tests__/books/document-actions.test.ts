@@ -13,6 +13,7 @@ import {
 import {
   asApp,
   closePeriod,
+  addLine,
   createDocument,
   createOrg,
 } from "./writer-fixtures";
@@ -37,8 +38,14 @@ const act = (orgId: string, documentId: string, action: string, over = {}) =>
   );
 const rowOf = async (id: string) =>
   (await db.select().from(documents).where(eq(documents.id, id)))[0];
-const draft = (kind: "invoice" | "credit_note", orgId = orgA) =>
-  createDocument(db, orgId, kind, { status: "draft", number: null });
+const draft = async (kind: "invoice" | "credit_note", orgId = orgA) => {
+  const id = await createDocument(db, orgId, kind, {
+    status: "draft",
+    number: null,
+  });
+  await addLine(db, orgId, id);
+  return id;
+};
 
 describe("applyTransition", () => {
   it("issues a draft: status, number from the series, issued_at", async () => {
@@ -52,6 +59,16 @@ describe("applyTransition", () => {
     const row = await rowOf(a);
     expect(row.issuedAt).not.toBeNull();
     expect(row.seriesId).not.toBeNull();
+  });
+
+  it("refuses to issue a draft with no lines", async () => {
+    const id = await createDocument(db, orgA, "invoice", {
+      status: "draft",
+      number: null,
+    });
+    await expect(act(orgA, id, "issue")).rejects.toMatchObject({
+      code: "empty_document",
+    });
   });
 
   it("numbers each kind in its own series", async () => {
