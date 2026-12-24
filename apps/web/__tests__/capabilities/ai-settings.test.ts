@@ -7,6 +7,10 @@ vi.mock("@/lib/db", async () =>
 const seen = vi.hoisted(() => ({
   tenantOpen: undefined as boolean | undefined,
   lookupTenantOpen: undefined as boolean | undefined,
+  /** The calls a recording db has seen so far; read at each lookup. */
+  watch: undefined as string[] | undefined,
+  /** What `watch` held at each lookup. */
+  callsAtLookup: [] as string[][],
 }));
 vi.mock("ai", async (importOriginal) => {
   const { currentTenant } = await import("@/lib/tenancy");
@@ -34,6 +38,7 @@ vi.mock("@/lib/net-safety", async () => {
   return {
     assertPublicAddress: vi.fn(async () => {
       seen.lookupTenantOpen = currentTenant() !== undefined;
+      if (seen.watch) seen.callsAtLookup.push([...seen.watch]);
       return { address: "93.184.216.34" };
     }),
     UnsafeAddressError: class UnsafeAddressError extends Error {},
@@ -150,6 +155,23 @@ describe("ai settings capabilities", () => {
     );
     expect(planned.ok && planned.dryRun).toBe(true);
     expect((await row()).baseUrl).toBe("https://llm.example.com/v1");
+  });
+
+  it("opens no transaction and takes no lock while the endpoint is looked up", async () => {
+    const { db: recording, calls } = recordingDb(db);
+    seen.watch = calls;
+    seen.callsAtLookup = [];
+    const r = await execute(
+      "update_ai_settings",
+      { baseUrl: "https://llm.example.com/v1" },
+      ctxFor(recording),
+    );
+    seen.watch = undefined;
+    expect(r.ok).toBe(true);
+    // Looked up at least once, before any call of a transaction, lock included.
+    expect(seen.callsAtLookup.length).toBeGreaterThan(0);
+    expect(seen.callsAtLookup.every((c) => c.length === 0)).toBe(true);
+    expect(calls).toContain("lock");
   });
 
   it("puts the key delete at tier R3, web only", () => {

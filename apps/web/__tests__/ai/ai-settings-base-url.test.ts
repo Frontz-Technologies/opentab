@@ -76,6 +76,17 @@ describe("getAiSettingsSecret base URL", () => {
     expect(assertPublicAddressMock).not.toHaveBeenCalled();
   });
 
+  it("looks the stored base URL up under the organisation's key", async () => {
+    getRowMock.mockResolvedValue([
+      row({ baseUrl: "https://llm.example.com/v1" }),
+    ]);
+    await getAiSettingsSecret("org-1", "chat");
+    expect(assertPublicAddressMock).toHaveBeenCalledWith(
+      "llm.example.com",
+      expect.objectContaining({ lookupKey: "org-1" }),
+    );
+  });
+
   it("uses the org base URL, normalised, with the org key", async () => {
     getRowMock.mockResolvedValue([
       row({ baseUrl: "https://llm.example.com/v1/" }),

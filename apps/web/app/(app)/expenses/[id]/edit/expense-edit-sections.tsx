@@ -188,9 +188,15 @@ export function DetailsSection({
               set("expenseDate", d ? format(d, "yyyy-MM-dd") : "")
             }
             ariaLabel={t("expenseDate")}
+            invalid={!!dateError}
+            ariaDescribedBy="expense-date-error"
           />
           {dateError && (
-            <p role="alert" className="mt-1 text-xs text-error">
+            <p
+              id="expense-date-error"
+              role="alert"
+              className="mt-1 text-xs text-error"
+            >
               {dateError}
             </p>
           )}

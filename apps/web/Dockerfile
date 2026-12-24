@@ -26,6 +26,8 @@ COPY apps/web/scripts apps/web/scripts
 COPY apps/web/worker.ts apps/web/tsconfig.json apps/web/
 WORKDIR /app/apps/web
 ENV NODE_ENV=production
+# Eight threads for name lookups (libuv uses half of them); see lib/net-safety.
+ENV UV_THREADPOOL_SIZE=16
 CMD ["node", "--conditions=react-server", "--import", "tsx", "./worker.ts"]
 
 # --- Builder stage ---
@@ -40,12 +42,17 @@ RUN pnpm --filter @opentab/web build
 # --- Runner stage ---
 FROM base AS runner
 ENV NODE_ENV=production
+# Eight threads for name lookups (libuv uses half of them); see lib/net-safety.
+ENV UV_THREADPOOL_SIZE=16
 ENV NEXT_TELEMETRY_DISABLED=1
 
 # Web entrypoint
 COPY --from=builder /app/apps/web/.next ./apps/web/.next
 COPY --from=builder /app/apps/web/public ./apps/web/public
 COPY --from=builder /app/apps/web/package.json ./apps/web/package.json
+# `next start` reads the config again at start: body limits and other runtime
+# settings come from it, so the server would run on Next's defaults without it.
+COPY --from=builder /app/apps/web/next.config.ts ./apps/web/next.config.ts
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/apps/web/node_modules ./apps/web/node_modules
 COPY --from=builder /app/packages ./packages

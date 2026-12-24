@@ -12,8 +12,16 @@ import {
   CREDIT_NOTE_STATUS,
 } from "@opentab/db/schema";
 import { Badge } from "@/components/ui/badge";
+import { MoneyDisplay } from "@/components/ui/money-display";
+import { NumberDisplay } from "@/components/ui/number-display";
 import { MoneyWithBase } from "@/components/ui/money-with-base";
 import { CreditNoteActions } from "./credit-note-actions";
+import { taxStateOf } from "./credit-note-tax-state";
+import { MydataMark } from "./mydata-mark";
+
+function Amount({ value, currency }: { value: string; currency: string }) {
+  return <MoneyDisplay amount={value} currencyCode={currency} />;
+}
 
 const statusColors: Record<number, string> = {
   [CREDIT_NOTE_STATUS.DRAFT]:
@@ -67,6 +75,8 @@ export default async function CreditNoteDetailPage({
     session.org.id,
   );
 
+  const { mydataMark, ...taxState } = await taxStateOf(db, session.org, cn.id);
+
   const statusLabels: Record<number, string> = {
     [CREDIT_NOTE_STATUS.DRAFT]: t("statusDraft"),
     [CREDIT_NOTE_STATUS.PUBLISHED]: t("statusPublished"),
@@ -91,8 +101,9 @@ export default async function CreditNoteDetailPage({
             {statusLabels[cn.status]}
           </Badge>
         </div>
-        <CreditNoteActions creditNote={cn} />
+        <CreditNoteActions creditNote={cn} {...taxState} />
       </div>
+      <MydataMark mark={mydataMark} />
 
       <div className="bg-surface-container rounded-xl p-6 space-y-4">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
@@ -192,13 +203,13 @@ export default async function CreditNoteDetailPage({
                   {item.name}
                 </td>
                 <td className="px-2 py-3 text-right text-on-surface text-sm font-mono">
-                  {item.quantity} {item.unit ?? ""}
+                  <NumberDisplay value={item.quantity} /> {item.unit ?? ""}
                 </td>
                 <td className="px-2 py-3 text-right text-on-surface text-sm font-mono">
-                  {item.unitPrice}
+                  <Amount value={item.unitPrice} currency={cn.currencyCode} />
                 </td>
                 <td className="px-2 py-3 text-right text-on-surface text-sm font-mono font-semibold">
-                  {item.lineTotal}
+                  <Amount value={item.lineTotal} currency={cn.currencyCode} />
                 </td>
               </tr>
             ))}
@@ -212,13 +223,13 @@ export default async function CreditNoteDetailPage({
                   {t("subtotal")}
                 </td>
                 <td className="text-right font-mono text-sm py-1">
-                  {cn.subtotal}
+                  <Amount value={cn.subtotal} currency={cn.currencyCode} />
                 </td>
               </tr>
               <tr>
                 <td className="text-on-surface/60 text-sm py-1">{t("tax")}</td>
                 <td className="text-right font-mono text-sm py-1">
-                  {cn.taxAmount}
+                  <Amount value={cn.taxAmount} currency={cn.currencyCode} />
                 </td>
               </tr>
               <tr className="border-t border-on-surface/20">
