@@ -17,6 +17,8 @@ import {
   invoiceItems,
   creditNotes,
   creditNoteItems,
+  activities,
+  countryIntegrationSubmissions,
 } from "@opentab/db/schema";
 
 // A document, its lines, its VAT and the expense numbers are saved together or
@@ -373,7 +375,11 @@ describe("commitImport saves a batch whole or not at all", () => {
   describe("a second import of the same file", () => {
     const seedLegacy = async (
       number: string,
-      opts: { lines: boolean; tax: string },
+      opts: {
+        lines: boolean;
+        tax: string;
+        extra?: Partial<typeof invoices.$inferInsert>;
+      },
     ) => {
       const [contact] = await db().select().from(contacts);
       const key = await legacyKey("invoices", number);
@@ -393,6 +399,7 @@ describe("commitImport saves a batch whole or not at all", () => {
           balance: "124.00",
           contactName: "Acme Co",
           importIdempotencyKey: key,
+          ...opts.extra,
         })
         .returning();
       if (opts.lines) {
@@ -471,6 +478,157 @@ describe("commitImport saves a batch whole or not at all", () => {
         ...settled,
         activities: [],
       });
+    });
+
+    const runEntries = async () =>
+      (await db().select().from(activities))
+        .filter((a) => a.type === "import.run_completed")
+        .map((a) => a.payload);
+    const updates = async () =>
+      (await db().select().from(activities)).filter(
+        (a) => a.type === "invoice.updated",
+      );
+
+    it("repairs a sent and a paid invoice, each with an activity and a count", async () => {
+      const old = new Date("2026-01-01T00:00:00Z");
+      const sent = await seedLegacy("M-1", {
+        lines: true,
+        tax: "0.00",
+        extra: { status: 2, updatedAt: old },
+      });
+      const paid = await seedLegacy("M-2", {
+        lines: true,
+        tax: "0.00",
+        extra: { status: 4, updatedAt: old, balance: "0.00" },
+      });
+      const prior = (await updates()).length;
+      const rows = [invoiceRow("M-1"), invoiceRow("M-2")];
+      const result = await commit("invoices", rows, INVOICE_MAP);
+      expect(result).toMatchObject({ completed: 2, skippedDup: 2, failed: 0 });
+      for (const id of [sent, paid]) {
+        const [h] = await db()
+          .select()
+          .from(invoices)
+          .where(sql`id = ${id}`);
+        expect([h.taxAmount, h.subtotal, h.total]).toEqual([
+          "24.00",
+          "100.00",
+          "124.00",
+        ]);
+        expect(h.updatedAt.getTime()).toBeGreaterThan(old.getTime());
+        const mine = (await updates()).filter((a) => a.entityId === id);
+        expect(mine).toHaveLength(1);
+        expect(mine[0].payload).toMatchObject({
+          source: "import",
+          oldTaxAmount: "0.00",
+          newTaxAmount: "24.00",
+          oldSubtotal: "124.00",
+          newSubtotal: "100.00",
+        });
+      }
+      expect((await runEntries()).at(-1)).toMatchObject({
+        completed: 2,
+        skippedDup: 2,
+        created: 0,
+        failed: 0,
+      });
+      // A second run completes nothing and writes no further update.
+      const again = await commit("invoices", rows, INVOICE_MAP);
+      expect((again as { completed?: number }).completed).toBe(0);
+      expect(await updates()).toHaveLength(prior + 2);
+    });
+
+    it("counts a new document as created, not as completed, and writes no update", async () => {
+      const prior = (await updates()).length;
+      const result = await commit("invoices", [invoiceRow("N-1")], INVOICE_MAP);
+      expect(result).toMatchObject({ created: 1, failed: 0 });
+      expect((result as { completed?: number }).completed).toBe(0);
+      expect(await updates()).toHaveLength(prior);
+    });
+
+    it("does not repair a header without lines whose total differs from the file", async () => {
+      await seedLegacy("D-1", {
+        lines: false,
+        tax: "0.00",
+        extra: { total: "10.00", subtotal: "10.00", balance: "10.00" },
+      });
+      const before = await snapshot();
+      const result = await commit("invoices", [invoiceRow("D-1")], INVOICE_MAP);
+      expect(result).toMatchObject({ created: 0, completed: 0, failed: 1 });
+      expect(result.errorCsv).toContain("D-1");
+      const after = await snapshot();
+      expect({ ...after, activities: [] }).toEqual({
+        ...before,
+        activities: [],
+      });
+    });
+
+    it.each([
+      ["cancelled", { status: 5 }],
+      ["external", { origin: "external" }],
+      ["a different issue date", { issueDate: "2026-05-01" }],
+      ["a different currency", { currencyCode: "USD" }],
+      ["a different contact", "contact"],
+    ] as const)(
+      "does not complete a header without lines that is %s",
+      async (name, extra) => {
+        const number = `X-${name.replace(/\W/g, "")}`;
+        let fields: Partial<typeof invoices.$inferInsert> = {};
+        if (extra === "contact") {
+          const [c] = await db()
+            .insert(contacts)
+            .values({ orgId, displayName: "Other Co" })
+            .returning();
+          fields = { contactId: c.id };
+        } else fields = extra as typeof fields;
+        await seedLegacy(number, { lines: false, tax: "0.00", extra: fields });
+        const before = await snapshot();
+        const result = await commit(
+          "invoices",
+          [invoiceRow(number)],
+          INVOICE_MAP,
+        );
+        expect(result).toMatchObject({ completed: 0, failed: 1 });
+        const after = await snapshot();
+        expect(after.invoice).toEqual(before.invoice);
+        expect(after.invoice_item).toEqual(before.invoice_item);
+      },
+    );
+
+    it("does not complete a header that was reported to a tax authority", async () => {
+      const id = await seedLegacy("X-reported", { lines: false, tax: "0.00" });
+      await db().insert(countryIntegrationSubmissions).values({
+        orgId,
+        countryCode: "GR",
+        kind: "mydata",
+        invoiceId: id,
+      });
+      const before = await snapshot();
+      const result = await commit(
+        "invoices",
+        [invoiceRow("X-reported")],
+        INVOICE_MAP,
+      );
+      expect(result).toMatchObject({ completed: 0, failed: 1 });
+      const after = await snapshot();
+      expect(after.invoice).toEqual(before.invoice);
+      expect(after.invoice_item).toEqual(before.invoice_item);
+    });
+
+    it("does not repair the VAT of a cancelled invoice that has lines", async () => {
+      await seedLegacy("X-cancelledvat", {
+        lines: true,
+        tax: "0.00",
+        extra: { status: 5 },
+      });
+      const before = await snapshot();
+      const result = await commit(
+        "invoices",
+        [invoiceRow("X-cancelledvat")],
+        INVOICE_MAP,
+      );
+      expect(result).toMatchObject({ completed: 0, failed: 1 });
+      expect((await snapshot()).invoice).toEqual(before.invoice);
     });
 
     it("leaves a real zero VAT alone", async () => {

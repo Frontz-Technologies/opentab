@@ -310,6 +310,7 @@ const countsOf = (r: ImportRunResult) => ({
   skippedDup: r.skippedDup,
   skippedByUser: r.skippedByUser,
   failed: r.failed,
+  completed: r.completed,
 });
 
 export async function commitImport(args: CommitArgs) {
@@ -417,8 +418,15 @@ export async function commitImport(args: CommitArgs) {
     // runner saves headers only: the dedup on a shared key swallows later rows
     // of a document, so its lines are added here.
     addChildren: isDocument
-      ? (tx, docs) =>
-          completeDocuments(tx, args.entityKey as DocumentKind, orgId, docs)
+      ? (tx, docs, landedIds) =>
+          completeDocuments(
+            tx,
+            args.entityKey as DocumentKind,
+            orgId,
+            principal.userId,
+            docs,
+            landedIds,
+          )
       : undefined,
     // The last batch records the run, so an untraceable import is not saved.
     finalize: (tx, counts) =>
@@ -434,9 +442,11 @@ export async function commitImport(args: CommitArgs) {
           skippedDup: counts.skippedDup,
           skippedByUser: counts.skippedByUser + unticked,
           failed: counts.failed,
+          completed: counts.completed,
         },
       }),
     rowRefusedMessage: t("errorRowRefused"),
+    rowDiffersMessage: t("errorDocumentDiffers"),
     fileRows: parsed.rows,
   });
   result.skippedByUser += unticked;

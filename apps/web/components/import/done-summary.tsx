@@ -10,6 +10,7 @@ interface DoneSummaryProps {
     skippedDup: number;
     skippedByUser: number;
     failed: number;
+    completed?: number;
     errorCsv: string | null;
   };
   entityKey: string;
@@ -51,6 +52,11 @@ export function DoneSummary({
         <StatCard label={t("skippedByUser")} value={result.skippedByUser} />
         <StatCard label={t("failed")} value={result.failed} />
       </div>
+      {!!result.completed && (
+        <p className="text-sm text-on-surface/70">
+          {t("completedNote", { count: result.completed })}
+        </p>
+      )}
       <div className="flex gap-3 justify-end">
         {result.failed > 0 && result.errorCsv && (
           <Button variant="outline" onClick={onDownloadErrors}>

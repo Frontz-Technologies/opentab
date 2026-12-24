@@ -23,6 +23,8 @@ export interface ImportRunResult {
   skippedDup: number;
   skippedByUser: number;
   failed: number;
+  // Existing documents completed from the file (lines or VAT added).
+  completed: number;
   errorCsv: string | null; // populated only when failed > 0
 }
 

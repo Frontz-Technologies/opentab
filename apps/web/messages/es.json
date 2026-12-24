@@ -1902,6 +1902,8 @@
     "errorMixedCurrencies": "{number}: no se importó porque las filas {rows} usan monedas distintas",
     "errorNoRate": "no hay tipo de cambio de {currency} a {base} para {date}",
     "errorRowRefused": "la base de datos rechazó esta fila y no se importó",
+    "errorDocumentDiffers": "este documento ya existe y no se puede completar desde este archivo, por lo que no se modificó",
+    "completedNote": "{count, plural, one {# documento existente se completó desde el archivo (se añadieron líneas o IVA). Consulte su actividad.} other {# documentos existentes se completaron desde el archivo (se añadieron líneas o IVA). Consulte su actividad.}}",
     "errorDocumentTooLong": "{number}: no se importó porque tiene más de {max} filas",
     "errorContactNotCreated": "no se pudo crear este contacto, así que la fila no se importó",
     "downloadErrorCsv": "Descargar CSV de errores",

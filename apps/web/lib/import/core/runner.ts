@@ -44,10 +44,19 @@ export interface RunImportArgs<T extends Record<string, unknown>> {
     column: string;
     next(exec: DbInstance, count: number): Promise<string[]>;
   };
+  // Text for a document that exists with a different total (see addChildren);
+  // defaults to rowRefusedMessage.
+  rowDiffersMessage?: string;
   // Runs on the batch's transaction right after its headers, for the
   // documents of the batch: lines and totals. A refused row there refuses the
-  // document, so a document is saved whole or not at all.
-  addChildren?(db: DbInstance, docs: ImportedDocument<T>[]): Promise<void>;
+  // document, so a document is saved whole or not at all. It returns how many
+  // existing documents it completed and the keys of those it left unchanged
+  // because they differ from the file; those rows go to the error file.
+  addChildren?(
+    db: DbInstance,
+    docs: ImportedDocument<T>[],
+    landedIds: string[],
+  ): Promise<{ completed: number; differing: string[] } | void>;
   // Runs once on the transaction of the last batch (or alone when nothing was
   // saved), with the counts so far: the activity entry. If it fails, that
   // batch is not saved.
@@ -158,7 +167,9 @@ async function insertHeaders(
 type BatchOutcome = {
   created: number;
   skippedDup: number;
+  completed: number;
   refused: Insertable[][];
+  differing: Insertable[][];
 };
 
 type RowError = {
@@ -203,6 +214,7 @@ export async function runImport<T extends Record<string, unknown>>(
   let created = 0;
   let skippedDup = 0;
   let failed = 0;
+  let completed = 0;
   const { insertable, errors, skippedByUserCount } = partitionRows(
     rows,
     skippedByUser,
@@ -219,14 +231,20 @@ export async function runImport<T extends Record<string, unknown>>(
   const saveDocuments = (db: DbInstance, groups: Insertable[][]) =>
     db.transaction(async (tx) => {
       const landed = await insertHeaders(args, tx, valuesOf(groups.flat()));
-      await args.addChildren?.(
+      const children = await args.addChildren?.(
         tx,
         groups.map((g) => ({
           idempotencyKey: g[0].idempotencyKey,
           rows: g.map((i) => i.row as T),
         })),
+        landed.map((row) => row.id),
       );
-      return landed.length;
+      const differing = new Set(children?.differing);
+      return {
+        landed: landed.length,
+        completed: children?.completed ?? 0,
+        differing: groups.filter((g) => differing.has(g[0].idempotencyKey)),
+      };
     });
 
   // One batch on one tenant transaction. A refused batch is retried by
@@ -237,8 +255,14 @@ export async function runImport<T extends Record<string, unknown>>(
   ): Promise<BatchOutcome> => {
     const size = groups.flat().length;
     try {
-      const landed = await saveDocuments(db, groups);
-      return { created: landed, skippedDup: size - landed, refused: [] };
+      const saved = await saveDocuments(db, groups);
+      return {
+        created: saved.landed,
+        skippedDup: size - saved.landed - saved.differing.flat().length,
+        completed: saved.completed,
+        refused: [],
+        differing: saved.differing,
+      };
     } catch (err) {
       if (!isRowError(err)) throw err;
       log.warn("import batch refused, retrying by document", {
@@ -247,12 +271,21 @@ export async function runImport<T extends Record<string, unknown>>(
         ...describeDbError(err),
       });
     }
-    const out: BatchOutcome = { created: 0, skippedDup: 0, refused: [] };
+    const out: BatchOutcome = {
+      created: 0,
+      skippedDup: 0,
+      completed: 0,
+      refused: [],
+      differing: [],
+    };
     for (const group of groups) {
       try {
-        const landed = await saveDocuments(db, [group]);
-        out.created += landed;
-        out.skippedDup += group.length - landed;
+        const saved = await saveDocuments(db, [group]);
+        out.created += saved.landed;
+        out.completed += saved.completed;
+        out.differing.push(...saved.differing);
+        out.skippedDup +=
+          group.length - saved.landed - saved.differing.flat().length;
       } catch (err) {
         if (!isRowError(err)) throw err;
         log.warn("import document refused", {
@@ -270,17 +303,26 @@ export async function runImport<T extends Record<string, unknown>>(
     skippedDup,
     skippedByUser: skippedByUserCount,
     failed,
+    completed,
   });
   // The counts and error rows of a batch are taken over only once its
   // transaction has committed, so they never describe rows that were rolled back.
   const take = (out: BatchOutcome) => {
     created += out.created;
     skippedDup += out.skippedDup;
-    for (const group of out.refused) {
+    completed += out.completed;
+    const bad = [
+      ...out.refused.map((group) => ({ group, text: args.rowRefusedMessage })),
+      ...out.differing.map((group) => ({
+        group,
+        text: args.rowDiffersMessage ?? args.rowRefusedMessage,
+      })),
+    ];
+    for (const { group, text } of bad) {
       for (const g of group) {
         errors.push({
           rowNumber: g.rowNumber,
-          messages: [args.rowRefusedMessage],
+          messages: [text],
           raw: args.fileRows?.[g.rowNumber - 2] ?? {},
         });
         failed++;
@@ -293,12 +335,13 @@ export async function runImport<T extends Record<string, unknown>>(
     const out = await inScope(async (db) => {
       const outcome = await saveBatch(db, groups);
       if (isLast && args.finalize) {
-        const refused = outcome.refused.flat().length;
         await args.finalize(db, {
           created: created + outcome.created,
           skippedDup: skippedDup + outcome.skippedDup,
           skippedByUser: skippedByUserCount,
-          failed: failed + refused,
+          failed:
+            failed + [...outcome.refused, ...outcome.differing].flat().length,
+          completed: completed + outcome.completed,
         });
       }
       return outcome;

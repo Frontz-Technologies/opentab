@@ -1,11 +1,16 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import {
+  CREDIT_NOTE_STATUS,
+  INVOICE_STATUS,
+  countryIntegrationSubmissions,
   creditNoteItems,
   creditNotes,
   invoiceItems,
   invoices,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
+import { recordActivityInTx } from "@/lib/activities/record";
+import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
 import { calculateLineTotal } from "@/lib/invoicing/calculations";
 import { computeIdempotencyKey } from "./core/idempotency";
 import type { ImportedDocument } from "./core/runner";
@@ -22,6 +27,16 @@ type Line = {
 };
 type Group = { header: Record<string, unknown>; lines: Line[] };
 
+export type CompleteResult = {
+  // Existing documents that got lines or a VAT total, one activity each.
+  completed: number;
+  // Keys of documents left as they are: cancelled, external, reported to a
+  // tax authority, or not the document the file describes.
+  differing: string[];
+};
+
+const cents = (v: unknown) => Math.round(Number(v) * 100);
+
 // Credit notes share the invoice columns used here, so one code path serves both.
 const KINDS = {
   invoices: {
@@ -30,6 +45,10 @@ const KINDS = {
     parent: invoiceItems.invoiceId,
     parentName: "invoiceId",
     group: groupRowsByInvoice as unknown as (rows: never[]) => Group[],
+    submitted: countryIntegrationSubmissions.invoiceId,
+    cancelled: INVOICE_STATUS.CANCELLED as number,
+    entityType: ENTITY_TYPE.INVOICE,
+    activityType: ACTIVITY_TYPE.INVOICE_UPDATED,
   },
   "credit-notes": {
     header: creditNotes as unknown as typeof invoices,
@@ -38,6 +57,10 @@ const KINDS = {
       creditNoteItems.creditNoteId as unknown as typeof invoiceItems.invoiceId,
     parentName: "creditNoteId",
     group: groupRowsByCreditNote as unknown as (rows: never[]) => Group[],
+    submitted: countryIntegrationSubmissions.creditNoteId,
+    cancelled: CREDIT_NOTE_STATUS.CANCELLED as number,
+    entityType: ENTITY_TYPE.CREDIT_NOTE,
+    activityType: ACTIVITY_TYPE.CREDIT_NOTE_UPDATED,
   },
 } as const;
 
@@ -47,7 +70,17 @@ export type DocumentKind = keyof typeof KINDS;
  * Completes the invoices or credit notes of one import batch on the batch's
  * transaction: lines for a header that has none, and the VAT total for a header
  * that has lines with VAT but a total of 0. A header that is complete is not
- * touched, so importing the same file again changes nothing else.
+ * touched, so importing the same file again changes nothing else. Each document
+ * it completes gets a new `updatedAt` and an activity with the old and new VAT
+ * and net, whatever its status.
+ *
+ * A document that is cancelled, external or reported to a tax authority is
+ * never completed. A header without lines is completed only when its contact,
+ * issue date, currency and total are those of the file; otherwise it is a
+ * different document under the same number. Both come back in `differing`.
+ * Sent and paid documents are completed: total and balance do not change.
+ * Documents the batch has just created (`landedIds`) get their lines and VAT
+ * the same way, but are not counted and have no activity: they are not repairs.
  *
  * The header rows are locked first: two imports of the same file at the same
  * moment wait for each other, and the second finds the lines the first wrote.
@@ -59,10 +92,23 @@ export async function completeDocuments(
   db: Db,
   kind: DocumentKind,
   orgId: string,
+  userId: string | null | undefined,
   docs: ImportedDocument<Record<string, unknown>>[],
-): Promise<void> {
-  if (docs.length === 0) return;
-  const { header, items, parent, parentName, group } = KINDS[kind];
+  landedIds: string[],
+): Promise<CompleteResult> {
+  const none: CompleteResult = { completed: 0, differing: [] };
+  if (docs.length === 0) return none;
+  const {
+    header,
+    items,
+    parent,
+    parentName,
+    group,
+    entityType,
+    activityType,
+    submitted,
+    cancelled,
+  } = KINDS[kind];
   const importer = getImporter(kind);
   const keyOf = (g: Group) =>
     computeIdempotencyKey(importer.idempotencyKeyParts(g.header, orgId));
@@ -72,6 +118,13 @@ export async function completeDocuments(
       id: header.id,
       key: header.importIdempotencyKey,
       taxAmount: header.taxAmount,
+      subtotal: header.subtotal,
+      total: header.total,
+      status: header.status,
+      origin: header.origin,
+      contactId: header.contactId,
+      issueDate: header.issueDate,
+      currencyCode: header.currencyCode,
     })
     .from(header)
     .where(
@@ -85,7 +138,7 @@ export async function completeDocuments(
     )
     .orderBy(header.importIdempotencyKey)
     .for("update");
-  if (found.length === 0) return;
+  if (found.length === 0) return none;
 
   const ids = found.map((h) => h.id);
   const withLines = new Set(
@@ -93,13 +146,40 @@ export async function completeDocuments(
       await db.select({ id: parent }).from(items).where(inArray(parent, ids))
     ).map((r) => r.id),
   );
-  const idByKey = new Map(found.map((h) => [h.key, h.id]));
+  const byKey = new Map(found.map((h) => [h.key, h]));
+  const reported = new Set(
+    (
+      await db
+        .select({ id: submitted })
+        .from(countryIntegrationSubmissions)
+        .where(inArray(submitted, ids))
+    ).map((r) => r.id),
+  );
+  const locked = (h: (typeof found)[number]) =>
+    h.status === cancelled || h.origin === "external" || reported.has(h.id);
 
+  const differing: string[] = [];
+  const keyById = new Map<string, string>();
+  const linesAdded = new Map<string, number>();
   const lineRows: Record<string, unknown>[] = [];
   for (const doc of docs) {
     for (const g of group(doc.rows as never[])) {
-      const id = idByKey.get(keyOf(g));
-      if (!id || withLines.has(id)) continue;
+      const saved = byKey.get(keyOf(g));
+      if (!saved) continue;
+      keyById.set(saved.id, doc.idempotencyKey);
+      if (withLines.has(saved.id)) continue;
+      const file = g.header;
+      if (
+        locked(saved) ||
+        cents(saved.total) !== cents(file.total) ||
+        saved.contactId !== file.__contactId ||
+        saved.issueDate !== file.issueDate ||
+        saved.currencyCode !== (file.currencyCode ?? saved.currencyCode)
+      ) {
+        differing.push(doc.idempotencyKey);
+        continue;
+      }
+      linesAdded.set(saved.id, g.lines.length);
       g.lines.forEach((line, sortOrder) => {
         const totals = calculateLineTotal({
           quantity: line.quantity,
@@ -108,7 +188,7 @@ export async function completeDocuments(
           usesInclusiveTax: false,
         });
         lineRows.push({
-          [parentName]: id,
+          [parentName]: saved.id,
           sortOrder,
           name: line.itemName,
           quantity: line.quantity,
@@ -127,20 +207,56 @@ export async function completeDocuments(
   // Headers at 0 take the VAT of their lines; the file carries only a total,
   // so the net is that total less the VAT.
   const unset = found.filter((h) => Number(h.taxAmount) === 0).map((h) => h.id);
-  if (unset.length === 0) return;
-  const taxes = await db
-    .select({ id: parent, tax: sql<string>`sum(${items.taxAmount})` })
-    .from(items)
-    .where(inArray(parent, unset))
-    .groupBy(parent);
+  const taxes = unset.length
+    ? await db
+        .select({ id: parent, tax: sql<string>`sum(${items.taxAmount})` })
+        .from(items)
+        .where(inArray(parent, unset))
+        .groupBy(parent)
+    : [];
+  const newTax = new Map<string, string>();
   for (const { id, tax } of taxes) {
     if (Number(tax) === 0) continue;
-    await db
+    if (locked(found.find((h) => h.id === id)!)) {
+      differing.push(keyById.get(id)!);
+    } else newTax.set(id, tax);
+  }
+
+  const landed = new Set(landedIds);
+  const touched = found.filter((h) => linesAdded.has(h.id) || newTax.has(h.id));
+  for (const h of touched) {
+    const tax = newTax.get(h.id);
+    const fresh = landed.has(h.id);
+    const [now] = await db
       .update(header)
       .set({
-        taxAmount: tax,
-        subtotal: sql`${header.total}::numeric - ${tax}::numeric`,
+        updatedAt: sql`now()`,
+        ...(tax && {
+          taxAmount: tax,
+          subtotal: sql`${header.total}::numeric - ${tax}::numeric`,
+        }),
       })
-      .where(and(eq(header.id, id), eq(header.orgId, orgId)));
+      .where(and(eq(header.id, h.id), eq(header.orgId, orgId)))
+      .returning({ taxAmount: header.taxAmount, subtotal: header.subtotal });
+    if (fresh) continue;
+    await recordActivityInTx(db, {
+      orgId,
+      entityType,
+      entityId: h.id,
+      userId: userId ?? null,
+      type: activityType,
+      payload: {
+        source: "import",
+        linesAdded: linesAdded.get(h.id) ?? 0,
+        oldTaxAmount: h.taxAmount,
+        newTaxAmount: now.taxAmount,
+        oldSubtotal: h.subtotal,
+        newSubtotal: now.subtotal,
+      },
+    });
   }
+  return {
+    completed: touched.filter((h) => !landed.has(h.id)).length,
+    differing,
+  };
 }

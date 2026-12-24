@@ -53,6 +53,7 @@ interface State {
     skippedDup: number;
     skippedByUser: number;
     failed: number;
+    completed?: number;
     errorCsv: string | null;
   } | null;
 }
