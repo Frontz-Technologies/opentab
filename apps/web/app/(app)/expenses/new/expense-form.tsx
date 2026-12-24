@@ -587,12 +587,7 @@ export function ExpenseForm({
       lines && "amount",
       lines && "vat",
     ].filter((f): f is NonNullable<typeof f> & string => !!f) as (
-      | "number"
-      | "date"
-      | "currency"
-      | "party"
-      | "amount"
-      | "vat"
+      "number" | "date" | "currency" | "party" | "amount" | "vat"
     )[];
   }
 
@@ -1224,7 +1219,7 @@ export function ExpenseForm({
             contact button, the contact swap, its notice. The height of the
             fullest state is kept, so no answer pushes down a Save under the
             pointer. */}
-        <div className="space-y-4 min-h-[9.25rem]">
+        <div className="min-h-[9.5rem] space-y-4">
           {contactId && selectedContact ? (
             <div className="flex items-center justify-between gap-3 rounded-lg bg-surface-container-low px-3.5 py-3 border border-outline/15">
               <div className="flex flex-col min-w-0">
