@@ -2,18 +2,23 @@ import { and, eq } from "drizzle-orm";
 import { oauthClient, oauthConsent, orgMemberships } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { inUser } from "@/lib/tenancy";
-import { isDemoUserClosed } from "@/lib/demo";
+import { isDemoUser, isDemoUserClosed } from "@/lib/demo";
 import { MCP_SCOPE } from "./auth-plugins";
+import { MCP_WRITE_SCOPE } from "./scopes";
 import { canUseMcp } from "./consent";
+import { canGrantWrite } from "./write-consent";
 
 export type AccessResult =
-  | { ok: true; userId: string; clientId: string }
+  | { ok: true; userId: string; clientId: string; canWrite: boolean }
   | { ok: false; status: 401 | 403; reason: string };
 
 /**
  * Tokens cannot be revoked, so each call re-checks: a consent holding mcp:read,
  * client not disabled, membership with role owner/admin/accountant. Missing:
- * 401 (client asks again). Role: 403. Only verified sub and azp are trusted.
+ * 401 (client asks again). Role: 403. Only verified sub, azp and scope are
+ * trusted. `canWrite` is the token's scope and every consent row of the client
+ * together, for a role that may write: a consent narrowed after the token, or a
+ * refresh token older than the consent, never gives more than the person saw.
  */
 export async function checkAccess(
   claims: Record<string, unknown>,
@@ -69,7 +74,13 @@ export async function checkAccess(
       if (!canUseMcp(membership.role)) {
         return { ok: false, status: 403, reason: "role" };
       }
-      return { ok: true, userId, clientId };
+      const tokenScopes =
+        typeof claims.scope === "string" ? claims.scope.split(" ") : [];
+      const canWrite =
+        tokenScopes.includes(MCP_WRITE_SCOPE) &&
+        consents.every((c) => c.scopes.includes(MCP_WRITE_SCOPE)) &&
+        canGrantWrite(membership.role, await isDemoUser(userId, db));
+      return { ok: true, userId, clientId, canWrite };
     },
     { base, readOnly: true },
   );

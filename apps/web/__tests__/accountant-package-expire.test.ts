@@ -345,13 +345,16 @@ describe("expirePackages", () => {
       .update(accountantPackages)
       .set({ expiresAt: sql.raw(`(${DB_UTC_NOW} + interval '10 days')`) })
       .where(eq(accountantPackages.id, p.id));
-    const share = await createShare({
-      orgId: orgA.orgId,
-      userId: orgA.userId,
-      packageId: p.id,
-      expiryDays: 7,
-      maxDownloads: 3,
-    });
+    const share = await createShare(
+      {
+        orgId: orgA.orgId,
+        userId: orgA.userId,
+        packageId: p.id,
+        expiryDays: 7,
+        maxDownloads: 3,
+      },
+      db,
+    );
     await db
       .update(accountantPackages)
       .set({ expiresAt: ago("2 days") })

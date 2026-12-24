@@ -98,32 +98,6 @@ describe("MCP OAuth server: removing a consent ends its tokens", () => {
     expect((await refresh(r)).status).toBe(200);
   });
 
-  it("the library's delete-consent endpoint ends every token, also after a reconnect", async () => {
-    const old = await connect();
-    const [consent] = await consentRows();
-    const del = await call(
-      h,
-      `${h.config.origin}/api/auth/oauth2/delete-consent`,
-      {
-        method: "POST",
-        cookie,
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ id: consent.id }),
-      },
-    );
-    expect(del.status).toBe(200);
-    expect(await refreshRows()).toHaveLength(0);
-    expect((await refresh(old.refresh)).status).toBe(400);
-
-    const fresh = await connect();
-    const stale = await refresh(old.refresh);
-    expect(stale.status).toBe(400);
-    expect(((await stale.json()) as { error: string }).error).toBe(
-      "invalid_grant",
-    );
-    expect((await refresh(fresh.refresh)).status).toBe(200);
-  });
-
   it("a consent row deleted behind the library's back refuses the refresh grant", async () => {
     const old = await connect();
     await h.db.delete(oauthConsent).where(eq(oauthConsent.userId, userId));

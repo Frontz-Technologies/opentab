@@ -51,6 +51,7 @@ export function ctxFor(
     channel?: Surface;
     actor?: Actor;
     idempotencyKey?: string | null;
+    locale?: string;
   } = {},
 ): ExecutionContext {
   return buildContext({
@@ -70,7 +71,7 @@ export function ctxFor(
         : over.idempotencyKey,
     countryCode: "GR",
     baseCurrency: "EUR",
-    locale: "en",
+    locale: over.locale ?? "en",
     timeZone: "UTC",
     now: () => new Date("2026-07-15T12:00:00Z"),
     db,
