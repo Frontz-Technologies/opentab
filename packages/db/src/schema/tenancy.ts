@@ -1,5 +1,5 @@
 import { sql, type SQL } from "drizzle-orm";
-import { pgPolicy, type AnyPgColumn } from "drizzle-orm/pg-core";
+import { pgPolicy, type AnyPgColumn, type PgTable } from "drizzle-orm/pg-core";
 
 // The only home of the row-level security expressions. The app sets the org and
 // user per transaction (`set_config(..., true)`). Outside a scope the setting is
@@ -20,6 +20,27 @@ export const orgIsolation = (orgId: AnyPgColumn) =>
     using: sql`${orgId} = ${strictOrg}`,
     withCheck: sql`${orgId} = ${strictOrg}`,
   });
+
+/**
+ * Policy for a line or attachment: a row is read, added, changed and removed only while its
+ * parent document is visible in the scope. The parent has its own policy, so this one raises
+ * outside a scope like the others; the same check on `WITH CHECK` keeps a row from moving to
+ * another parent.
+ */
+export const parentIsolation = (
+  parent: PgTable,
+  parentId: AnyPgColumn,
+  parentRef: AnyPgColumn,
+) => {
+  const visible = sql`exists (select 1 from ${parent} where ${parentId} = ${parentRef})`;
+  return pgPolicy("parent_isolation", {
+    as: "permissive",
+    for: "all",
+    to: "public",
+    using: visible,
+    withCheck: visible,
+  });
+};
 
 const rowOfOrg = (id: AnyPgColumn): SQL => sql`${id} = ${currentOrg}`;
 

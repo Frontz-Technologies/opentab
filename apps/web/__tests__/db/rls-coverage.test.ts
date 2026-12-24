@@ -31,17 +31,6 @@ const GLOBAL_TABLES: Record<string, string> = {
   fx_rate_cache: "public exchange rates",
 };
 
-// Child tables without org_id: scope comes from the parent. Shrink only; the
-// document rework deletes them.
-const LEGACY_UNSCOPED = [
-  "credit_note_item",
-  "expense_attachment",
-  "expense_item",
-  "invoice_attachment",
-  "invoice_item",
-  "quote_item",
-];
-
 // Every column opentab_system may read, as "table.column", one group per sweep
 // (see packages/db/scripts/access.mjs).
 const SYSTEM_SELECT = [
@@ -134,6 +123,30 @@ async function orgTablesMissingPolicy(): Promise<string[]> {
   return rows.map((r) => r.table_name);
 }
 
+// Customer data: the organisation, every table with an org_id column, and every table that
+// points by foreign key at one of those, directly or through another such table.
+const TENANT_TABLES = `
+  with recursive tenant(oid) as (
+    select c.oid from pg_class c
+    where c.relnamespace = 'public'::regnamespace and c.relkind = 'r'
+      and (c.relname = 'organisation'
+        or exists (select 1 from pg_attribute a
+                   where a.attrelid = c.oid and a.attname = 'org_id' and not a.attisdropped))
+    union
+    select k.conrelid from pg_constraint k join tenant t on t.oid = k.confrelid
+    where k.contype = 'f'
+  )
+  select c.oid, c.relname::text as name, c.relrowsecurity as rls from tenant join pg_class c on c.oid = tenant.oid`;
+
+async function tablesWithoutPolicy(): Promise<string[]> {
+  const rows = await q<{ name: string }>(
+    `select name from (${TENANT_TABLES}) t
+     where not rls or not exists (select 1 from pg_policy p where p.polrelid = t.oid)
+     order by 1`,
+  );
+  return rows.map((r) => r.name);
+}
+
 beforeAll(async () => {
   ({ db, teardown } = await createTestDb());
 });
@@ -168,17 +181,39 @@ describe("row-level security coverage", () => {
     expect(policies.some((p) => p.qual.includes("app.user_id"))).toBe(true);
   });
 
-  it("every other table is listed as global or legacy", async () => {
+  it("every other table is listed as global or has a policy", async () => {
     const org = new Set(await orgTableNames());
     const unlisted = (await tableNames())
       .filter((t) => !org.has(t) && t !== "organisation")
-      .filter((t) => !(t in GLOBAL_TABLES) && !LEGACY_UNSCOPED.includes(t));
-    expect(unlisted, `list or scope: ${unlisted.join(", ")}`).toEqual([]);
+      .filter((t) => !(t in GLOBAL_TABLES));
+    const bare = (await tablesWithoutPolicy()).filter((t) =>
+      unlisted.includes(t),
+    );
+    expect(bare, `scope or list: ${bare.join(", ")}`).toEqual([]);
+  });
+
+  it("every table that points at organisation data has row-level security and a policy", async () => {
+    const [{ n }] = await q<{ n: number }>(
+      `select count(*)::int as n from (${TENANT_TABLES}) t`,
+    );
+    expect(n).toBeGreaterThan(25);
+    expect(await tablesWithoutPolicy()).toEqual([]);
+  });
+
+  it("the checker reports a table that points at an org table and has no policy", async () => {
+    await db.execute(
+      sql.raw("create table tmp_line (parent_id uuid references contact(id))"),
+    );
+    try {
+      expect(await tablesWithoutPolicy()).toEqual(["tmp_line"]);
+    } finally {
+      await db.execute(sql.raw("drop table tmp_line"));
+    }
   });
 
   it("listed tables still exist", async () => {
     const tables = new Set(await tableNames());
-    for (const t of [...Object.keys(GLOBAL_TABLES), ...LEGACY_UNSCOPED]) {
+    for (const t of Object.keys(GLOBAL_TABLES)) {
       expect(tables.has(t), `stale entry: ${t}`).toBe(true);
     }
   });
