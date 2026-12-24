@@ -44,6 +44,8 @@ import {
   type Connection,
 } from "./helpers/mcp-connect";
 
+const mine0 = (apps: { canSuggest: boolean }[]) => apps[0].canSuggest;
+
 describe("MCP connected apps", () => {
   let h: McpAuthHarness;
   let db: Db;
@@ -97,6 +99,30 @@ describe("MCP connected apps", () => {
     expect(mine[0].host).toBe("client.example.com");
     expect(mine[0].name).toBe("Notes x do this now");
     expect(await listConnections(db, member.userId)).toEqual([]);
+  });
+
+  it("marks an app as able to suggest only when every consent row holds write", async () => {
+    expect(mine0(await listConnections(db, a.userId))).toBe(false);
+    const rows = {
+      clientId: CLIENT_ID,
+      userId: a.userId,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    await db
+      .update(oauthConsent)
+      .set({ scopes: ["mcp:read", "mcp:write"] })
+      .where(eq(oauthConsent.userId, a.userId));
+    expect(mine0(await listConnections(db, a.userId))).toBe(true);
+    await db
+      .insert(oauthConsent)
+      .values({ ...rows, id: "second-row", scopes: ["mcp:read"] });
+    expect(mine0(await listConnections(db, a.userId))).toBe(false);
+    await db.delete(oauthConsent).where(eq(oauthConsent.id, "second-row"));
+    await db
+      .update(oauthConsent)
+      .set({ scopes: ["mcp:read", "offline_access"] })
+      .where(eq(oauthConsent.userId, a.userId));
   });
 
   it("ends the tokens for good, leaves the other user's connection, and is safe to repeat", async () => {

@@ -7,6 +7,7 @@ import {
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { sanitizeUntrusted } from "@/lib/security";
+import { MCP_WRITE_SCOPE } from "./scopes";
 
 export interface ConnectedApp {
   clientId: string;
@@ -14,6 +15,8 @@ export interface ConnectedApp {
   name: string;
   host: string;
   grantedAt: Date;
+  /** True only when every consent row of the app holds the write scope. */
+  canSuggest: boolean;
 }
 
 function hostOf(clientId: string): string {
@@ -37,12 +40,18 @@ export async function listConnections(
       clientId: oauthConsent.clientId,
       name: oauthClient.name,
       grantedAt: oauthConsent.createdAt,
+      scopes: oauthConsent.scopes,
     })
     .from(oauthConsent)
     .innerJoin(oauthClient, eq(oauthClient.clientId, oauthConsent.clientId))
     .where(eq(oauthConsent.userId, userId))
     .orderBy(desc(oauthConsent.createdAt));
   // The table has no unique key on (user, client): show an app once.
+  const writing = new Map<string, boolean>();
+  for (const r of rows) {
+    const has = r.scopes.includes(MCP_WRITE_SCOPE);
+    writing.set(r.clientId, (writing.get(r.clientId) ?? true) && has);
+  }
   const seen = new Set<string>();
   const apps: ConnectedApp[] = [];
   for (const r of rows) {
@@ -54,6 +63,7 @@ export async function listConnections(
       name: sanitizeUntrusted(r.name ?? "", 60) || host,
       host,
       grantedAt: r.grantedAt,
+      canSuggest: writing.get(r.clientId) === true,
     });
   }
   return apps;

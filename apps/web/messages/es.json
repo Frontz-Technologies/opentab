@@ -890,7 +890,10 @@
     "since": "{host} - conectada el {date}",
     "disconnect": "Desconectar",
     "disconnecting": "Desconectando...",
-    "error": "No se pudo desconectar. Inténtalo de nuevo."
+    "error": "No se pudo desconectar. Inténtalo de nuevo.",
+    "readOnly": "Solo lectura",
+    "maySuggest": "Puede sugerir cambios",
+    "changeHint": "Para cambiarlo, desconecta la aplicación y vuelve a conectarla."
   },
   "notFound": {
     "title": "Parece que te has perdido…",
@@ -2102,7 +2105,9 @@
     "invalidTitle": "Esta solicitud de conexión no es válida",
     "invalidBody": "Vuelve a la aplicación e inicia la conexión de nuevo.",
     "forbiddenTitle": "Tu rol no permite conectar aplicaciones",
-    "forbiddenBody": "Solo los propietarios, administradores y contables pueden conectar una aplicación. Pídeselo a un propietario de tu organización."
+    "forbiddenBody": "Solo los propietarios, administradores y contables pueden conectar una aplicación. Pídeselo a un propietario de tu organización.",
+    "suggestLabel": "Puede sugerir cambios. Cada uno espera tu aprobación en OpenTab.",
+    "allowSuggest": "Permitir el acceso con sugerencias"
   },
   "accountantShare": {
     "email": {

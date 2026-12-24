@@ -8,6 +8,7 @@ import {
   guardRequest,
   MAX_BODY_BYTES,
   MCP_SCOPE,
+  OFFERED_SCOPES,
   type McpConfig,
 } from "@/lib/mcp";
 import { contextForMcp, type ExecutionContext } from "../core/context";
@@ -25,6 +26,9 @@ export interface McpRouteDeps {
   /** Call limit. Tests only. */
   rateLimit?: RateLimit;
 }
+
+/** The data scopes the sign-in names when it asks a client to connect again. */
+const CHALLENGE_SCOPES = OFFERED_SCOPES.filter((s) => s.startsWith("mcp:"));
 
 function jsonError(
   status: number,
@@ -84,7 +88,7 @@ export function createMcpPost(deps: McpRouteDeps) {
             : "This account cannot use this connection.",
           access.status === 401
             ? {
-                "www-authenticate": `Bearer error="invalid_token", resource_metadata="${config.origin}/.well-known/oauth-protected-resource/api/mcp"`,
+                "www-authenticate": `Bearer error="invalid_token", resource_metadata="${config.origin}/.well-known/oauth-protected-resource/api/mcp", scope="${CHALLENGE_SCOPES.join(" ")}"`,
               }
             : {},
         );
@@ -97,7 +101,11 @@ export function createMcpPost(deps: McpRouteDeps) {
         authInfo: { token: "", clientId, scopes: [MCP_SCOPE] },
       });
     },
-    { resource: config.resource, requiredScopes: [MCP_SCOPE] },
+    {
+      resource: config.resource,
+      requiredScopes: [MCP_SCOPE],
+      challengeScopes: CHALLENGE_SCOPES,
+    },
   );
 
   return async function POST(request: Request): Promise<Response> {

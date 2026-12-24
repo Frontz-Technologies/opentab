@@ -5,12 +5,20 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 
 interface Props {
-  apps: { clientId: string; name: string; detail: string }[];
+  apps: {
+    clientId: string;
+    name: string;
+    detail: string;
+    /** What the app may do: "Read only" or "May suggest changes". */
+    permission: string;
+  }[];
   labels: {
     empty: string;
     disconnect: string;
     disconnecting: string;
     error: string;
+    /** How to change the permission; shown once when set. */
+    changeHint?: string;
   };
   onDisconnect: (input: { clientId: string }) => Promise<{ ok: boolean }>;
 }
@@ -56,6 +64,12 @@ export function ConnectedAppsList({ apps, labels, onDisconnect }: Props) {
               <p className="text-xs text-on-surface-variant break-all">
                 {app.detail}
               </p>
+              <p
+                data-testid="connected-app-permission"
+                className="text-xs font-semibold text-on-surface"
+              >
+                {app.permission}
+              </p>
             </div>
             <Button
               variant="outline"
@@ -68,6 +82,11 @@ export function ConnectedAppsList({ apps, labels, onDisconnect }: Props) {
           </li>
         ))}
       </ul>
+      {labels.changeHint && (
+        <p className="text-xs text-on-surface-variant mt-3">
+          {labels.changeHint}
+        </p>
+      )}
       {error && (
         <p role="alert" className="text-sm text-error mt-2">
           {error}

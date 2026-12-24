@@ -107,6 +107,7 @@ describe("POST /api/mcp", () => {
       expect(res.headers.get("www-authenticate")).toContain(
         "resource_metadata",
       );
+      expect(res.headers.get("www-authenticate")).toContain('scope="mcp:read"');
     });
 
     it("serves POST only: the other methods answer 405 when the flag is on", async () => {

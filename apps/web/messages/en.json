@@ -890,7 +890,10 @@
     "since": "{host} - connected {date}",
     "disconnect": "Disconnect",
     "disconnecting": "Disconnecting...",
-    "error": "Could not disconnect. Try again."
+    "error": "Could not disconnect. Try again.",
+    "readOnly": "Read only",
+    "maySuggest": "May suggest changes",
+    "changeHint": "To change this, disconnect the app and connect it again."
   },
   "notFound": {
     "title": "Looks like you've lost your way…",
@@ -2102,7 +2105,9 @@
     "invalidTitle": "This connection request is not valid",
     "invalidBody": "Go back to the app and start the connection again.",
     "forbiddenTitle": "Your role cannot connect apps",
-    "forbiddenBody": "Only owners, admins and accountants can connect an app. Ask an owner of your organisation."
+    "forbiddenBody": "Only owners, admins and accountants can connect an app. Ask an owner of your organisation.",
+    "suggestLabel": "May suggest changes. Each one waits for your approval in OpenTab.",
+    "allowSuggest": "Allow access with suggestions"
   },
   "accountantShare": {
     "email": {

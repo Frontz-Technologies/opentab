@@ -11,15 +11,20 @@ import { isClientDocumentUrlAllowed } from "./client-url-policy";
 import { getMcpConfig, isMcpEnabled, type McpConfig } from "./config";
 import { createClientSweeper } from "./client-cleanup";
 import { canUseMcp } from "./consent";
-import {
-  endTokensWithConsent,
-  hashToken,
-  refuseRefreshWithoutConsent,
-} from "./consent-tokens";
+import { hashToken, refuseRefreshWithoutConsent } from "./consent-tokens";
+import { MCP_WRITE_SCOPE } from "./scopes";
+import { refuseUnseenWrite } from "./write-consent";
 import { loadMembershipRole, type RoleLoader } from "./role-lookup";
 
-/** The one scope a client can ask for: read-only access to the books. */
+/** The data scope every client asks for: read access to the books. */
 export const MCP_SCOPE = "mcp:read";
+export { MCP_WRITE_SCOPE };
+
+/**
+ * What the server offers. `mcp:write` joins this list when an app can really
+ * suggest changes: until then no one is asked for it.
+ */
+export const OFFERED_SCOPES: readonly string[] = [MCP_SCOPE, "offline_access"];
 
 const ACCESS_TOKEN_SECONDS = 600;
 const REFRESH_TOKEN_SECONDS = 14 * 24 * 60 * 60;
@@ -38,19 +43,23 @@ export function buildMcpAuthOptions(
   config: McpConfig,
   loadRole: RoleLoader,
   fetchMetadata: typeof fetchClientMetadataResource = fetchClientMetadataResource,
+  scopes: readonly string[] = OFFERED_SCOPES,
 ) {
   const sweepIdleClients = createClientSweeper();
   return {
     // One value for issuer, metadata and token checks, never the request.
     baseURL: config.origin,
-    disabledPaths: ["/token"],
+    // The two consent endpoints change or end a consent with no consent
+    // screen: nothing here uses them, and the connected apps page does it.
+    disabledPaths: [
+      "/token",
+      "/oauth2/update-consent",
+      "/oauth2/delete-consent",
+    ],
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
         if (ctx.path === "/oauth2/token") {
           return refuseRefreshWithoutConsent(ctx);
-        }
-        if (ctx.path === "/oauth2/delete-consent") {
-          return endTokensWithConsent(ctx);
         }
         if (ctx.path === "/oauth2/authorize") await sweepIdleClients(ctx);
         if (
@@ -69,6 +78,10 @@ export function buildMcpAuthOptions(
             message: "Your role cannot connect apps.",
           });
         }
+        if (ctx.path === "/oauth2/consent") {
+          const user = session.user as { isDemo?: boolean | null };
+          refuseUnseenWrite(ctx, role, user.isDemo === true);
+        }
       }),
     },
     plugins: [
@@ -77,7 +90,7 @@ export function buildMcpAuthOptions(
         loginPage: "/login",
         consentPage: "/consent",
         resource: config.resource,
-        scopes: [MCP_SCOPE, "offline_access"],
+        scopes: [...scopes],
         accessTokenExpiresIn: ACCESS_TOKEN_SECONDS,
         refreshTokenExpiresIn: REFRESH_TOKEN_SECONDS,
         refreshTokenReuseInterval: 0,

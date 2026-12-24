@@ -54,6 +54,7 @@ export default async function ConsentPage({
     },
     client,
     session.role,
+    session.user.isDemo === true,
   );
 
   const t = await getTranslations("mcpConsent");
@@ -74,6 +75,8 @@ export default async function ConsentPage({
       clientName={view.clientName}
       clientHost={view.clientHost}
       redirectHost={view.redirectHost}
+      canSuggest={view.canSuggest}
+      scopes={view.scopes}
     />
   );
 }
