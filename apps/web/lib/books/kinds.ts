@@ -63,3 +63,13 @@ export const LINK_PAIRS: Record<LinkType, readonly (readonly [Kind, Kind])[]> =
 export function canLink(type: LinkType, from: Kind, to: Kind): boolean {
   return LINK_PAIRS[type].some(([f, t]) => f === from && t === to);
 }
+
+/**
+ * The statuses of a document that counts as a record: issued (sales) and booked
+ * (purchases). The one source of "issued or booked": credits, the open balance,
+ * the period guard and the link targets all read it.
+ */
+export const RECORD_STATUSES: readonly string[] = ["issued", "booked"];
+
+export const isRecordStatus = (status: string): boolean =>
+  RECORD_STATUSES.includes(status);
