@@ -31,6 +31,10 @@ vi.mock("@/lib/session", () => ({
 vi.mock("next-intl/server", () => ({
   getTranslations: async () => (key: string) => key,
 }));
+vi.mock("next-intl", async (original) => ({
+  ...(await original<typeof import("next-intl")>()),
+  useTranslations: () => (key: string) => key,
+}));
 vi.mock("next/navigation", () => ({
   redirect: vi.fn(),
   notFound: vi.fn(),
