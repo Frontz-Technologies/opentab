@@ -137,7 +137,7 @@ describe("defineSystemJob", () => {
 });
 
 describe("the app role", () => {
-  it("sees nothing in a shared query outside inOrg", async () => {
-    expect(await db.select().from(contacts)).toEqual([]);
+  it("fails in a shared query outside inOrg", async () => {
+    await expect(db.select().from(contacts)).rejects.toThrow();
   });
 });

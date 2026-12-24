@@ -9,6 +9,7 @@ import { SyncStatusCard } from "./sync-status-card";
 import { MarkPaidPanel } from "./mark-paid-panel";
 import { BulkHistory } from "./bulk-history";
 import { getRecentBulkBatches } from "./sync-actions";
+import { isDirectSubmissionEnabled } from "@/lib/config";
 import { contextForWeb, todayFor } from "@/lib/capabilities";
 import { getSyncStatus } from "@/lib/country/providers/gr/integrations/mydata";
 
@@ -36,6 +37,7 @@ export default async function MyDataIntegrationPage() {
   const enabled = stored?.enabled ?? false;
   const credentials = enabled ? stored : null;
   const status = await getSyncStatus(session.org.id);
+  const sendingOn = isDirectSubmissionEnabled();
   const canManage = can(session.role, "settings.manage");
   const today = canManage ? todayFor(await contextForWeb()) : "";
 
@@ -52,6 +54,14 @@ export default async function MyDataIntegrationPage() {
       />
       <main className="px-6 py-6">
         <p className="text-on-surface/60 text-sm mb-8">{t("description")}</p>
+        {!sendingOn && (
+          <p
+            role="status"
+            className="rounded-2xl bg-surface-container-low p-4 text-sm text-on-surface-variant mb-6"
+          >
+            {t("sendingOff")}
+          </p>
+        )}
         {credentials && (
           <div className="mb-6">
             <SyncStatusCard
@@ -90,6 +100,7 @@ export default async function MyDataIntegrationPage() {
             credentials={stored}
             enabled={enabled}
             savedStartDate={status.startDate}
+            sendingOn={sendingOn}
           />
         )}
       </main>
