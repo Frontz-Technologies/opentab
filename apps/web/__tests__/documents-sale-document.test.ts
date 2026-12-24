@@ -45,6 +45,7 @@ import {
   linkDocumentToCreditNote,
   linkDocumentToInvoice,
 } from "@/lib/documents/link";
+import { flagDocumentSlots } from "@/lib/documents/flag-documents";
 import { findSubmittedInvoice } from "@/lib/documents/match";
 import { identityOfRow } from "@/lib/documents/identity";
 import { loadSaleCandidates } from "@/lib/documents/sale-candidates";
@@ -459,6 +460,20 @@ describe("sales on document: the code itself scopes by organisation", () => {
       .from(inboundDocuments)
       .where(eq(inboundDocuments.id, row.id));
     expect(after).toMatchObject({ documentId: null, status: 1 });
+    // Flag slots: another organisation's flag gives none, and a closed gate gives none.
+    const foreignFlag = await seedFlag(db, b, { documentId: foreign });
+    const own = await seedSaleDocument(db, a, { number: "A 0041" });
+    const ownFlag = await seedFlag(db, a, {
+      documentId: own,
+      relatedDocumentId: await createDocument(db, a, "bill"),
+    });
+    const slots = (ids: string[], kinds: Kind[]) =>
+      flagDocumentSlots(db as unknown as Db, a, ids, kinds);
+    expect((await slots([foreignFlag.id], SALES)).size).toBe(0);
+    expect((await slots([ownFlag.id], [])).size).toBe(0);
+    expect((await slots([ownFlag.id], SALES)).get(ownFlag.id)).toMatchObject({
+      invoiceId: own,
+    });
   });
 });
 
