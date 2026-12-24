@@ -7,7 +7,7 @@ import en from "@/messages/en.json";
 import el from "@/messages/el.json";
 import es from "@/messages/es.json";
 import { AiToolResult } from "@/components/ai/ai-tool-result";
-import { AI_INPUT_REFUSED_TEXT } from "@/lib/ai-shared";
+import { AI_CONTACT_GONE_TEXT, AI_INPUT_REFUSED_TEXT } from "@/lib/ai-shared";
 import { UNKNOWN_OUTCOME_TEXT } from "@/lib/ai-unknown-outcome";
 
 function show(errorText: string) {
@@ -50,6 +50,44 @@ describe("AiToolResult", () => {
     expect(screen.queryByText("Failed")).toBeNull();
     expect(screen.queryByText("Tool")).toBeNull();
     expect(document.body.textContent).toBe("");
+  });
+
+  it("says in words that the contact is gone, and not that the action failed", () => {
+    show(AI_CONTACT_GONE_TEXT);
+    expect(
+      screen.getByText(/no longer exists or is not in your organisation/),
+    ).toBeTruthy();
+    expect(screen.getByText("Not created")).toBeTruthy();
+    expect(screen.queryByText("Failed")).toBeNull();
+    expect(screen.queryByText("This action failed.")).toBeNull();
+    expect(screen.getByText("Create draft expense")).toBeTruthy();
+  });
+
+  it("says it in Greek and Spanish too", () => {
+    for (const [locale, messages, word] of [
+      ["el", el, "δεν υπάρχει πλέον"],
+      ["es", es, "ya no existe"],
+    ] as const) {
+      const { unmount } = render(
+        <NextIntlClientProvider locale={locale} messages={messages}>
+          <AiToolResult
+            part={
+              {
+                type: "tool-createDraftInvoice",
+                toolCallId: "c1",
+                state: "output-error",
+                input: {},
+                errorText: AI_CONTACT_GONE_TEXT,
+              } as ToolUIPart
+            }
+            disabled={false}
+            onRespond={vi.fn()}
+          />
+        </NextIntlClientProvider>,
+      );
+      expect(document.body.textContent).toContain(word);
+      unmount();
+    }
   });
 
   it("calls an error failed", () => {

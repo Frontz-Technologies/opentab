@@ -14,7 +14,8 @@ import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import { aiChatThreads, organisations, users } from "@opentab/db/schema";
 import { AiBudgetExceededError, AiConfigError } from "@/lib/ai-usage";
-import { AI_INPUT_REFUSED_TEXT } from "@/lib/ai-shared";
+import { AI_CONTACT_GONE_TEXT, AI_INPUT_REFUSED_TEXT } from "@/lib/ai-shared";
+import { ContactNotFoundError } from "@/lib/security";
 import { parseUiStreamChunks } from "./helpers/ai-stream";
 
 const dbHolder = vi.hoisted(() => ({
@@ -817,6 +818,51 @@ describe("POST /api/ai/chat", () => {
     expect(logged).not.toContain("AI chat stream error");
     expect(logged).not.toContain("Acme");
     expect(createDraftExpenseMock).not.toHaveBeenCalled();
+  });
+
+  it("treats an approved call whose contact is gone as a refusal, logged as info without values", async () => {
+    const spies = (["error", "warn", "log", "info"] as const).map((level) =>
+      vi.spyOn(console, level).mockImplementation(() => undefined),
+    );
+    createChatModelMock.mockReturnValue(
+      scriptedModel(
+        {
+          toolCall: {
+            toolName: "createDraftExpense",
+            input: EXPENSE_INPUT,
+            id: "call-gone",
+          },
+        },
+        { text: "Done." },
+      ),
+    );
+    const chunks = await parseUiStreamChunks(await send(userMessage("add it")));
+    await savedAssistantCount(1);
+    createDraftExpenseMock.mockRejectedValueOnce(new ContactNotFoundError());
+    createChatModelMock.mockReturnValue(scriptedModel({ text: "Done." }));
+    const { POST } = await import("@/app/api/ai/chat/route");
+    const answered = await parseUiStreamChunks(
+      await POST(
+        new Request("http://localhost/api/ai/chat", {
+          method: "POST",
+          body: JSON.stringify({
+            id: threadId,
+            message: approvalAnswer(chunks, { approved: true }),
+          }),
+        }),
+      ),
+    );
+    const logged = spies
+      .flatMap((spy) => spy.mock.calls)
+      .map((call) => inspect(call, { depth: 8 }))
+      .join("\n");
+    spies.forEach((spy) => spy.mockRestore());
+
+    const refused = answered.find((c) => c.type === "tool-output-error");
+    expect(JSON.stringify(refused)).toContain(AI_CONTACT_GONE_TEXT);
+    expect(logged).toContain("AI tool refused: contact gone");
+    expect(logged).not.toContain("AI chat stream error");
+    expect(logged).not.toContain("Acme");
   });
 
   it("logs a stream error without the message text", async () => {

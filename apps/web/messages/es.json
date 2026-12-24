@@ -127,6 +127,7 @@
       "created": "Borrador creado. Puede encontrarlo en la lista.",
       "denied": "Ha rechazado esta acción. No se ha creado nada.",
       "failed": "Esta acción ha fallado.",
+      "contactGone": "Este contacto ya no existe o no está en tu organización, así que no se creó nada. Pídelo de nuevo con otro contacto.",
       "resultLoaded": "Datos cargados de sus libros para esta respuesta.",
       "unknownOutcome": "No pudimos confirmar si se creó. Revise sus borradores antes de pedirlo de nuevo.",
       "names": {
@@ -316,6 +317,7 @@
         "output-available": "Completado",
         "output-error": "Fallido",
         "output-denied": "Rechazado",
+        "refused": "No creado",
         "unknown-outcome": "Sin confirmar"
       }
     }

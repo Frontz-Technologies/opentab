@@ -13,9 +13,11 @@ import { dropUnknownToolParts, isFeatureEnabled } from "@/lib/ai";
 import {
   AI_BUDGET_EXCEEDED_TEXT,
   AI_CONFIG_TEXT,
+  AI_CONTACT_GONE_TEXT,
   AI_INPUT_REFUSED_TEXT,
   AI_STREAM_FAILURE_TEXT,
 } from "@/lib/ai-shared";
+import { ContactNotFoundError } from "@/lib/security";
 import { findAiLimitError } from "@/lib/ai-usage";
 import { chatProviderOptions, createChatModel } from "@/lib/ai/provider";
 import { chatRateLimit, type RateLimitResult } from "@/lib/rate-limit";
@@ -198,6 +200,15 @@ export async function POST(req: Request): Promise<Response> {
       if (InvalidToolInputError.isInstance(error)) {
         log.info("AI tool input refused", { orgId, tool: error.toolName });
         return AI_INPUT_REFUSED_TEXT;
+      }
+      // The contact was deleted between the card and the approval: the card
+      // says so, and nothing was saved.
+      if (
+        error instanceof ContactNotFoundError ||
+        (error as { cause?: unknown })?.cause instanceof ContactNotFoundError
+      ) {
+        log.info("AI tool refused: contact gone", { orgId });
+        return AI_CONTACT_GONE_TEXT;
       }
       log.error("AI chat stream error", {
         orgId,

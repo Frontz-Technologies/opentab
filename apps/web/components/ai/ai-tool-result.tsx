@@ -1,6 +1,6 @@
 "use client";
 
-import { AI_INPUT_REFUSED_TEXT } from "@/lib/ai-shared";
+import { AI_CONTACT_GONE_TEXT, AI_INPUT_REFUSED_TEXT } from "@/lib/ai-shared";
 import { UNKNOWN_OUTCOME_TEXT } from "@/lib/ai-unknown-outcome";
 import { getToolName, type DynamicToolUIPart, type ToolUIPart } from "ai";
 import { useTranslations } from "next-intl";
@@ -43,8 +43,13 @@ export function AiToolResult({ part, disabled, onRespond }: AiToolResultProps) {
     toolName === "createDraftExpense" || toolName === "createDraftInvoice";
   const unknownOutcome =
     part.state === "output-error" && part.errorText === UNKNOWN_OUTCOME_TEXT;
+  // The contact was deleted before the user approved: nothing was saved, and
+  // saying so is the whole answer, not a failure.
+  const contactGone =
+    part.state === "output-error" && part.errorText === AI_CONTACT_GONE_TEXT;
   let body: string | null = null;
   if (part.state === "output-denied") body = t("denied");
+  else if (contactGone) body = t("contactGone");
   else if (part.state === "output-error")
     body = t(unknownOutcome ? "unknownOutcome" : "failed");
   else if (part.state === "output-available") {
@@ -54,7 +59,8 @@ export function AiToolResult({ part, disabled, onRespond }: AiToolResultProps) {
   // A failed or read-only lookup shows no tool name and none of its output:
   // the answer text carries the figures, and error text stays off the screen.
   const showName =
-    isWriteTool && (part.state !== "output-error" || unknownOutcome);
+    isWriteTool &&
+    (part.state !== "output-error" || unknownOutcome || contactGone);
 
   const plain = (
     <div className="rounded-2xl border border-on-surface/10 bg-surface-container-high px-4 py-3">
@@ -63,7 +69,9 @@ export function AiToolResult({ part, disabled, onRespond }: AiToolResultProps) {
           {t("label")}
         </p>
         <p className="text-xs text-on-surface/50">
-          {t(`state.${unknownOutcome ? "unknown-outcome" : part.state}`)}
+          {t(
+            `state.${unknownOutcome ? "unknown-outcome" : contactGone ? "refused" : part.state}`,
+          )}
         </p>
       </div>
       {showName ? (
