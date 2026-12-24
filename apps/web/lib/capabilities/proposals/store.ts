@@ -95,6 +95,8 @@ export type ProposalView = {
   channel: "agent" | "mcp";
   /** The connected app's name, cleaned; null for the chat or an app without one. */
   clientName: string | null;
+  /** The host of the app's client id, which the app cannot choose; show it before the name. */
+  clientHost: string | null;
   diff: Diff;
   /** The change is too large to show, so it cannot be approved. */
   tooLarge: boolean;
@@ -275,6 +277,18 @@ const keysChanged = (a: unknown, b: unknown): string[] => {
     .sort();
 };
 
+/** The host of a client id (a URL), cleaned; the id itself when it is no URL. */
+function hostOf(clientId: string | null): string | null {
+  if (!clientId) return null;
+  let host = clientId;
+  try {
+    host = new URL(clientId).host || clientId;
+  } catch {
+    // Not a URL: shown as it is, cleaned.
+  }
+  return sanitizeUntrusted(host, 60) || null;
+}
+
 export function viewOf(row: ProposalRow): ProposalView {
   return {
     id: row.id,
@@ -290,6 +304,7 @@ export function viewOf(row: ProposalRow): ProposalView {
       row.channel === "mcp"
         ? sanitizeUntrusted(row.clientName ?? "", 60) || null
         : null,
+    clientHost: row.channel === "mcp" ? hostOf(row.mcpClientId) : null,
     diff: row.diff as Diff,
     tooLarge: isTooLarge(row.diff),
     input: row.editedInput ?? row.input,
