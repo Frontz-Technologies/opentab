@@ -1,16 +1,16 @@
 /**
- * Queue names, payloads, `enqueue`, and per-organisation myDATA sync
+ * Queue names, payloads, `enqueue`, and per-organisation integration sync
  * scheduling. Processors and the worker entry stay private.
  */
 export { QUEUE } from "./types";
-export type { QueueName, JobPayload, MydataSyncTrigger } from "./types";
+export type { QueueName, JobPayload, IntegrationSyncTrigger } from "./types";
 export {
   enqueue,
-  enqueueMydataSync,
+  enqueueIntegrationSync,
   enqueueSourceRead,
   enqueueMailboxPoll,
-  scheduleMydataSync,
-  unscheduleMydataSync,
+  scheduleIntegrationSync,
+  unscheduleIntegrationSync,
   pingRedis,
 } from "./queues";
 export { QueueUnavailableError } from "./deadline";

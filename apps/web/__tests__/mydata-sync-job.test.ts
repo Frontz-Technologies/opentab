@@ -4,8 +4,6 @@ import { UnrecoverableError } from "bullmq";
 const m = vi.hoisted(() => ({
   runMydataSync: vi.fn(),
   recordSyncError: vi.fn().mockResolvedValue(undefined),
-  enqueueMydataSync: vi.fn().mockResolvedValue({ id: "j" }),
-  unscheduleMydataSync: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock("@/lib/country/providers/gr/integrations/mydata/inbound/sync", () => ({
@@ -15,65 +13,35 @@ vi.mock(
   "@/lib/country/providers/gr/integrations/mydata/inbound/sync-state",
   () => ({ recordSyncError: m.recordSyncError }),
 );
-vi.mock("@/lib/jobs", () => ({
-  enqueueMydataSync: m.enqueueMydataSync,
-  unscheduleMydataSync: m.unscheduleMydataSync,
-}));
 
-import { processMydataSync } from "../lib/country/providers/gr/integrations/mydata/inbound/job";
+import { runMydataIntegrationSync } from "../lib/country/providers/gr/integrations/mydata/inbound/job";
 import { MydataInboundError } from "@opentab/country-gr/mydata";
 
 const ORG = "11111111-1111-4111-8111-111111111111";
-const payload = { orgId: ORG, trigger: "schedule" };
+const run = () => runMydataIntegrationSync(ORG, "schedule");
 
 beforeEach(() => {
   for (const f of Object.values(m)) f.mockClear();
   m.runMydataSync.mockReset();
 });
 
-describe("processMydataSync", () => {
-  it("rejects a malformed payload before running anything", async () => {
-    for (const bad of [
-      null,
-      {},
-      { orgId: "x", trigger: "schedule" },
-      { orgId: ORG, trigger: "now" },
-    ]) {
-      await expect(processMydataSync(bad)).rejects.toThrow();
-    }
-    expect(m.runMydataSync).not.toHaveBeenCalled();
-  });
-
-  it("runs the sync for that org and queues a follow-up when it stopped early", async () => {
+describe("runMydataIntegrationSync", () => {
+  it("runs the sync for that org and trigger and reports whether it stopped early", async () => {
     m.runMydataSync.mockResolvedValue({ status: "completed", more: true });
-    await expect(processMydataSync(payload)).resolves.toEqual({
-      status: "completed",
-    });
+    await expect(run()).resolves.toEqual({ status: "completed", more: true });
     expect(m.runMydataSync).toHaveBeenCalledWith(ORG, { trigger: "schedule" });
-    expect(m.enqueueMydataSync).toHaveBeenCalledWith(ORG, "continue", {
-      delay: 60_000,
-    });
   });
 
-  it("queues no follow-up when the run is complete", async () => {
-    m.runMydataSync.mockResolvedValue({ status: "completed", more: false });
-    await processMydataSync(payload);
-    expect(m.enqueueMydataSync).not.toHaveBeenCalled();
-  });
-
-  it("removes the scheduler when the credentials are gone", async () => {
+  it("reports credentials_removed for both ways the sync finds them gone", async () => {
     m.runMydataSync.mockResolvedValue({
       status: "credentials_removed",
       more: false,
     });
-    await processMydataSync(payload);
-    expect(m.unscheduleMydataSync).toHaveBeenCalledWith(ORG);
-    m.unscheduleMydataSync.mockClear();
-    m.runMydataSync.mockRejectedValue(new MydataInboundError("no_credentials"));
-    await expect(processMydataSync(payload)).resolves.toEqual({
+    await expect(run()).resolves.toMatchObject({
       status: "credentials_removed",
     });
-    expect(m.unscheduleMydataSync).toHaveBeenCalledWith(ORG);
+    m.runMydataSync.mockRejectedValue(new MydataInboundError("no_credentials"));
+    await expect(run()).resolves.toEqual({ status: "credentials_removed" });
   });
 
   it.each([
@@ -85,9 +53,7 @@ describe("processMydataSync", () => {
     "redirect",
   ] as const)("%s is unrecoverable and its code is stored", async (code) => {
     m.runMydataSync.mockRejectedValue(new MydataInboundError(code));
-    await expect(processMydataSync(payload)).rejects.toBeInstanceOf(
-      UnrecoverableError,
-    );
+    await expect(run()).rejects.toBeInstanceOf(UnrecoverableError);
     expect(m.recordSyncError).toHaveBeenCalledWith(ORG, code);
   });
 
@@ -95,9 +61,7 @@ describe("processMydataSync", () => {
     m.runMydataSync.mockRejectedValue(
       new MydataInboundError("aade_error", { aadeCodes: [101, 104] }),
     );
-    await expect(processMydataSync(payload)).rejects.toThrow(
-      "aade_error:101,104",
-    );
+    await expect(run()).rejects.toThrow("aade_error:101,104");
     expect(m.recordSyncError).toHaveBeenCalledWith(ORG, "aade_error:101,104");
   });
 
@@ -106,7 +70,7 @@ describe("processMydataSync", () => {
     async (code) => {
       const err = new MydataInboundError(code);
       m.runMydataSync.mockRejectedValue(err);
-      const thrown = await processMydataSync(payload).catch((e) => e);
+      const thrown = await run().catch((e) => e);
       expect(thrown).toBe(err);
       expect(thrown).not.toBeInstanceOf(UnrecoverableError);
     },
@@ -116,7 +80,7 @@ describe("processMydataSync", () => {
     m.runMydataSync.mockRejectedValue(
       new MydataInboundError("rate_limited", { retryAfterMs: 600_000 }),
     );
-    await expect(processMydataSync(payload)).resolves.toEqual({
+    await expect(run()).resolves.toEqual({
       status: "rate_limited",
     });
     expect(m.recordSyncError).toHaveBeenCalledWith(ORG, "rate_limited");
@@ -124,7 +88,7 @@ describe("processMydataSync", () => {
 
   it("does not swallow an unknown error", async () => {
     m.runMydataSync.mockRejectedValue(new Error("boom"));
-    await expect(processMydataSync(payload)).rejects.toThrow("boom");
+    await expect(run()).rejects.toThrow("boom");
     expect(m.recordSyncError).not.toHaveBeenCalled();
   });
 });

@@ -2,7 +2,7 @@ import { and, eq } from "drizzle-orm";
 import type { Db } from "@opentab/db";
 import { countryIntegrationCredentials } from "@opentab/db/schema";
 import { getCountryProvider } from "./index";
-import type { Integration } from "@opentab/country-kit";
+import type { Integration, IntegrationSync } from "@opentab/country-kit";
 
 /**
  * The integrations that are on for one organisation: its country provider
@@ -29,4 +29,19 @@ export async function enabledIntegrations(
     );
   const active = new Set(rows.map((r) => r.kind));
   return provider.integrations.filter((i) => active.has(i.kind));
+}
+
+/**
+ * The integration that a credential row of this country and kind is for, when
+ * it declares a sync; undefined for an unknown country or kind. For sweeps
+ * that hold a credential row and no organisation.
+ */
+export function syncIntegration(
+  countryCode: string,
+  kind: string,
+): (Integration & { sync: IntegrationSync }) | undefined {
+  const provider = getCountryProvider(countryCode);
+  if (provider.code !== countryCode) return undefined;
+  const found = provider.integrations.find((i) => i.kind === kind);
+  return found?.sync ? { ...found, sync: found.sync } : undefined;
 }

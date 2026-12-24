@@ -28,9 +28,9 @@ const { dbHolder, m } = vi.hoisted(() => ({
   },
   m: {
     getSession: vi.fn(),
-    scheduleMydataSync: vi.fn(),
-    unscheduleMydataSync: vi.fn(),
-    enqueueMydataSync: vi.fn(),
+    scheduleIntegrationSync: vi.fn(),
+    unscheduleIntegrationSync: vi.fn(),
+    enqueueIntegrationSync: vi.fn(),
     client: vi.fn(),
     scheduledStartDates: [] as (string | null)[],
   },
@@ -47,9 +47,9 @@ vi.mock("next-intl/server", () => ({
 }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/jobs", () => ({
-  scheduleMydataSync: m.scheduleMydataSync,
-  unscheduleMydataSync: m.unscheduleMydataSync,
-  enqueueMydataSync: m.enqueueMydataSync,
+  scheduleIntegrationSync: m.scheduleIntegrationSync,
+  unscheduleIntegrationSync: m.unscheduleIntegrationSync,
+  enqueueIntegrationSync: m.enqueueIntegrationSync,
   enqueueSourceRead: vi.fn(),
   QueueUnavailableError,
 }));
@@ -114,9 +114,9 @@ describe("myDATA sync actions", () => {
   beforeEach(async () => {
     orgId = await seedOrg(db(), `sync-actions-${++n}`);
     for (const f of [
-      m.scheduleMydataSync,
-      m.unscheduleMydataSync,
-      m.enqueueMydataSync,
+      m.scheduleIntegrationSync,
+      m.unscheduleIntegrationSync,
+      m.enqueueIntegrationSync,
       m.client,
     ]) {
       f.mockReset().mockResolvedValue(undefined);
@@ -126,8 +126,8 @@ describe("myDATA sync actions", () => {
 
   async function connect(startDate = "2025-03-01") {
     await credentialActions.saveMyDataCredentials(form(startDate));
-    m.scheduleMydataSync.mockClear();
-    m.enqueueMydataSync.mockClear();
+    m.scheduleIntegrationSync.mockClear();
+    m.enqueueIntegrationSync.mockClear();
   }
 
   describe("permissions", () => {
@@ -140,7 +140,7 @@ describe("myDATA sync actions", () => {
         await syncActions.saveStartDate("2025-05-01"),
       ];
       expect(results).toEqual(Array(3).fill({ ok: false, error: "forbidden" }));
-      expect(m.enqueueMydataSync).not.toHaveBeenCalled();
+      expect(m.enqueueIntegrationSync).not.toHaveBeenCalled();
       expect((await cursorOf(orgId)).startDate).toBe("2025-03-01");
     });
 
@@ -162,7 +162,7 @@ describe("myDATA sync actions", () => {
         ok: false,
         error: "noCredentials",
       });
-      expect(m.enqueueMydataSync).not.toHaveBeenCalled();
+      expect(m.enqueueIntegrationSync).not.toHaveBeenCalled();
     });
 
     it("a credential stored for another country does not count", async () => {
@@ -196,8 +196,12 @@ describe("myDATA sync actions", () => {
     it("queues one manual run", async () => {
       await connect();
       expect(await syncActions.syncNow()).toEqual({ ok: true });
-      expect(m.enqueueMydataSync).toHaveBeenCalledTimes(1);
-      expect(m.enqueueMydataSync).toHaveBeenCalledWith(orgId, "manual");
+      expect(m.enqueueIntegrationSync).toHaveBeenCalledTimes(1);
+      expect(m.enqueueIntegrationSync).toHaveBeenCalledWith(
+        "mydata",
+        orgId,
+        "manual",
+      );
     });
 
     it("is allowed after an auth error", async () => {
@@ -207,14 +211,18 @@ describe("myDATA sync actions", () => {
         .set({ lastError: "auth" })
         .where(eq(connectorSyncStates.orgId, orgId));
       expect(await syncActions.syncNow()).toEqual({ ok: true });
-      expect(m.enqueueMydataSync).toHaveBeenCalledWith(orgId, "manual");
+      expect(m.enqueueIntegrationSync).toHaveBeenCalledWith(
+        "mydata",
+        orgId,
+        "manual",
+      );
     });
   });
 
   describe("job queue unavailable (Redis down)", () => {
     it("Sync now answers unavailable and does not throw", async () => {
       await connect();
-      m.enqueueMydataSync.mockRejectedValue(new QueueUnavailableError());
+      m.enqueueIntegrationSync.mockRejectedValue(new QueueUnavailableError());
       expect(await syncActions.syncNow()).toEqual({
         ok: false,
         error: "unavailable",
@@ -223,7 +231,7 @@ describe("myDATA sync actions", () => {
 
     it("Check history again answers unavailable; the reset is kept and safe to repeat", async () => {
       await connect();
-      m.enqueueMydataSync.mockRejectedValue(new QueueUnavailableError());
+      m.enqueueIntegrationSync.mockRejectedValue(new QueueUnavailableError());
       expect(await syncActions.rescan()).toEqual({
         ok: false,
         error: "unavailable",
@@ -232,13 +240,13 @@ describe("myDATA sync actions", () => {
       expect(cursor.baselineMark).toBe("0");
       expect(cursor.startDate).toBe("2025-03-01");
 
-      m.enqueueMydataSync.mockResolvedValue(undefined);
+      m.enqueueIntegrationSync.mockResolvedValue(undefined);
       expect(await syncActions.rescan()).toEqual({ ok: true });
     });
 
     it("an error that is not an outage still throws", async () => {
       await connect();
-      m.enqueueMydataSync.mockRejectedValue(new Error("boom"));
+      m.enqueueIntegrationSync.mockRejectedValue(new Error("boom"));
       await expect(syncActions.syncNow()).rejects.toThrow("boom");
     });
   });
@@ -259,7 +267,7 @@ describe("myDATA sync actions", () => {
         error: "running",
       });
       expect(await cursorOf(orgId)).toEqual(before);
-      expect(m.enqueueMydataSync).not.toHaveBeenCalled();
+      expect(m.enqueueIntegrationSync).not.toHaveBeenCalled();
     });
 
     it("says a run is going when it started after an earlier failed run", async () => {
@@ -289,7 +297,11 @@ describe("myDATA sync actions", () => {
       const started = new Date(Date.now() - 60_000);
       await setRun({ lastStartedAt: started, lastSuccessAt: new Date() });
       expect(await syncActions.rescan()).toEqual({ ok: true });
-      expect(m.enqueueMydataSync).toHaveBeenCalledWith(orgId, "manual");
+      expect(m.enqueueIntegrationSync).toHaveBeenCalledWith(
+        "mydata",
+        orgId,
+        "manual",
+      );
     });
   });
 
@@ -329,7 +341,11 @@ describe("myDATA sync actions", () => {
       const cursor = await cursorOf(orgId);
       expect(cursor.baselineMark).toBe("0");
       expect(cursor.startDate).toBe("2025-03-01");
-      expect(m.enqueueMydataSync).toHaveBeenCalledWith(orgId, "manual");
+      expect(m.enqueueIntegrationSync).toHaveBeenCalledWith(
+        "mydata",
+        orgId,
+        "manual",
+      );
     });
   });
 
@@ -343,7 +359,7 @@ describe("myDATA sync actions", () => {
       expect((await cursorOf(orgId, "mydata:transmitted")).startDate).toBe(
         "2025-06-01",
       );
-      expect(m.enqueueMydataSync).not.toHaveBeenCalled();
+      expect(m.enqueueIntegrationSync).not.toHaveBeenCalled();
     });
 
     it("an earlier date reads the history again", async () => {
@@ -394,9 +410,11 @@ describe("myDATA sync actions", () => {
 
   describe("first credentials save", () => {
     it("writes the chosen start date before the schedule is created", async () => {
-      m.scheduleMydataSync.mockImplementation(async (org: string) => {
-        m.scheduledStartDates.push((await cursorOf(org))?.startDate ?? null);
-      });
+      m.scheduleIntegrationSync.mockImplementation(
+        async (_kind: string, org: string) => {
+          m.scheduledStartDates.push((await cursorOf(org))?.startDate ?? null);
+        },
+      );
       m.scheduledStartDates.length = 0;
       expect(
         await credentialActions.saveMyDataCredentials(form("2024-07-01")),
@@ -416,7 +434,7 @@ describe("myDATA sync actions", () => {
         error: { startDate: ["startDateInvalid"] },
       });
       expect(await credentialActions.getMyDataCredentialsStatus()).toBeNull();
-      expect(m.scheduleMydataSync).not.toHaveBeenCalled();
+      expect(m.scheduleIntegrationSync).not.toHaveBeenCalled();
     });
 
     it("a later save with a new key keeps the saved start date", async () => {

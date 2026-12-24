@@ -19,17 +19,20 @@ import {
   getRedisConnection,
   getRegisteredQueues,
   limitDocumentFetchConcurrency,
-  limitMydataSyncConcurrency,
+  limitIntegrationSyncConcurrency,
   runAsWorker,
   scheduleMailboxTick,
-  scheduleMydataReconcile,
+  scheduleIntegrationReconcile,
   scheduleOutboxDrain,
 } from "./lib/jobs/queues";
 import { SCHEDULER_JOB_IDS, flushRemote } from "./lib/logging";
-import { reconcileMydataSchedulers } from "./lib/jobs/mydata-schedulers";
+import { reconcileIntegrationSchedulers } from "./lib/jobs/integration-schedulers";
 import { processOutboxDrain } from "./lib/jobs/processors/outbox-drain";
-import { processMydataReconcile } from "./lib/jobs/processors/mydata-reconcile";
-import { processMydataSync } from "./lib/country/providers/gr/integrations/mydata/inbound/job";
+import { processIntegrationReconcile } from "./lib/jobs/processors/integration-reconcile";
+import {
+  integrationSyncPayloadSchema,
+  processIntegrationSync,
+} from "./lib/jobs/processors/integration-sync";
 import { processCleanupTempFiles } from "./lib/jobs/processors/cleanup-temp-files";
 import { processExpirePackages } from "./lib/jobs/processors/expire-packages";
 import { processPurgeIdempotencyKeys } from "./lib/jobs/processors/purge-idempotency-keys";
@@ -142,8 +145,8 @@ async function registerRepeatables(
   await scheduleMailboxTick();
   log.info("registered repeatable mailbox-poll-tick (every 10 minutes)");
 
-  await scheduleMydataReconcile();
-  log.info("registered repeatable mydata-reconcile (every 15 minutes)");
+  await scheduleIntegrationReconcile();
+  log.info("registered repeatable integration-reconcile (every 15 minutes)");
 
   // The only way saved outbox rows (expense file cleanup) reach the queue.
   await scheduleOutboxDrain();
@@ -227,16 +230,18 @@ async function main() {
           { connection: getRedisConnection() },
         ),
         new Worker(
-          QUEUE.MYDATA_SYNC,
-          defineOrgJob(QUEUE.MYDATA_SYNC, orgPayloadSchema, async (data) =>
-            processMydataSync(data),
+          QUEUE.INTEGRATION_SYNC,
+          defineOrgJob(
+            QUEUE.INTEGRATION_SYNC,
+            integrationSyncPayloadSchema,
+            processIntegrationSync,
           ),
           { connection: getRedisConnection(), lockDuration: 60_000 },
         ),
         new Worker(
-          QUEUE.MYDATA_RECONCILE,
-          defineSystemJob(QUEUE.MYDATA_RECONCILE, async () =>
-            processMydataReconcile(),
+          QUEUE.INTEGRATION_RECONCILE,
+          defineSystemJob(QUEUE.INTEGRATION_RECONCILE, async () =>
+            processIntegrationReconcile(),
           ),
           { connection: getRedisConnection() },
         ),
@@ -306,12 +311,12 @@ async function main() {
     // schedulers match the credentials. Redis trouble here must not keep the
     // other queues from starting.
     try {
-      await limitMydataSyncConcurrency();
+      await limitIntegrationSyncConcurrency();
       await limitDocumentFetchConcurrency();
-      const r = await reconcileMydataSchedulers({ refresh: true });
-      log.info("reconciled mydata schedulers", r);
+      const r = await reconcileIntegrationSchedulers({ refresh: true });
+      log.info("reconciled integration schedulers", r);
     } catch (err) {
-      log.error("mydata scheduler setup failed", {
+      log.error("integration scheduler setup failed", {
         errorMessage: err instanceof Error ? err.message : String(err),
       });
     }

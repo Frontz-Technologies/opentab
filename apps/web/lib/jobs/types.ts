@@ -1,3 +1,5 @@
+import type { IntegrationSyncTrigger } from "@opentab/country-kit";
+
 // Queue names — enumerated so a typo at a queue.add() / Worker() call
 // site is a compile error rather than a silently-dropped job.
 export const QUEUE = {
@@ -7,12 +9,16 @@ export const QUEUE = {
   FX_PREWARM_RATES: "fx-prewarm-rates",
   FX_PRUNE_CACHE: "fx-prune-cache",
   BUILD_ACCOUNTANT_PACKAGE: "build-accountant-package",
+  INTEGRATION_SYNC: "integration-sync",
+  INTEGRATION_RECONCILE: "integration-reconcile",
+  // Names an earlier release used. Nothing runs on them; they are read only to
+  // remove the schedulers left in Redis. Delete with that clean-up.
   MYDATA_SYNC: "mydata-sync",
+  MYDATA_RECONCILE: "mydata-reconcile",
   DOCUMENT_FETCH: "document-fetch",
   PROCESS_SOURCE_RECORD: "process-source-record",
   MAILBOX_POLL_TICK: "mailbox-poll-tick",
   MAILBOX_POLL: "mailbox-poll",
-  MYDATA_RECONCILE: "mydata-reconcile",
   OUTBOX_DRAIN: "outbox-drain",
 } as const;
 
@@ -32,7 +38,13 @@ interface JobPayloadMap {
   [QUEUE.FX_PRUNE_CACHE]: { olderThanDays: number };
   [QUEUE.BUILD_ACCOUNTANT_PACKAGE]: { orgId: string; packageId: string };
   [QUEUE.DOCUMENT_FETCH]: Record<string, never>;
-  [QUEUE.MYDATA_SYNC]: { orgId: string; trigger: MydataSyncTrigger };
+  [QUEUE.INTEGRATION_SYNC]: {
+    orgId: string;
+    kind: string;
+    trigger: IntegrationSyncTrigger;
+  };
+  [QUEUE.INTEGRATION_RECONCILE]: Record<string, never>;
+  [QUEUE.MYDATA_SYNC]: { orgId: string; trigger: IntegrationSyncTrigger };
   [QUEUE.PROCESS_SOURCE_RECORD]: { orgId: string; inboundDocumentId: string };
   [QUEUE.MAILBOX_POLL_TICK]: Record<string, never>;
   [QUEUE.MAILBOX_POLL]: { orgId: string };
@@ -40,7 +52,6 @@ interface JobPayloadMap {
   [QUEUE.OUTBOX_DRAIN]: Record<string, never>;
 }
 
-// "continue" is the follow-up of a run that stopped at its page cap.
-export type MydataSyncTrigger = "schedule" | "manual" | "continue";
+export type { IntegrationSyncTrigger };
 
 export type JobPayload<Q extends QueueName> = JobPayloadMap[Q];

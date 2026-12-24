@@ -8,9 +8,9 @@ const m = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/jobs", () => ({
-  scheduleMydataSync: m.schedule,
-  enqueueMydataSync: m.enqueue,
-  unscheduleMydataSync: m.unschedule,
+  scheduleIntegrationSync: m.schedule,
+  enqueueIntegrationSync: m.enqueue,
+  unscheduleIntegrationSync: m.unschedule,
 }));
 vi.mock(
   "@/lib/country/providers/gr/integrations/mydata/inbound/sync-state",
@@ -47,8 +47,12 @@ describe("onMydataCredentialsSaved", () => {
     m.enqueue.mockResolvedValue(undefined);
     await onMydataCredentialsSaved("org-1");
     await vi.waitFor(() =>
-      expect(m.enqueue).toHaveBeenCalledWith("org-1", "manual"),
+      expect(m.enqueue).toHaveBeenCalledWith("mydata", "org-1", "manual"),
     );
-    expect(m.schedule).toHaveBeenCalledWith("org-1");
+    expect(m.schedule).toHaveBeenCalledWith(
+      "mydata",
+      "org-1",
+      4 * 60 * 60 * 1000,
+    );
   });
 });

@@ -1,9 +1,10 @@
 import { createLogger } from "@/lib/logging";
 import {
-  enqueueMydataSync,
-  scheduleMydataSync,
-  unscheduleMydataSync,
+  enqueueIntegrationSync,
+  scheduleIntegrationSync,
+  unscheduleIntegrationSync,
 } from "@/lib/jobs";
+import { MYDATA_SYNC_EVERY_MS } from "./sync-interval";
 import { clearAuthError } from "./sync-state";
 
 const log = createLogger("mydata-credentials");
@@ -35,8 +36,8 @@ export async function onMydataCredentialsSaved(orgId: string): Promise<void> {
 
 async function queueSync(orgId: string, runNow: boolean): Promise<void> {
   try {
-    await scheduleMydataSync(orgId);
-    if (runNow) await enqueueMydataSync(orgId, "manual");
+    await scheduleIntegrationSync("mydata", orgId, MYDATA_SYNC_EVERY_MS);
+    if (runNow) await enqueueIntegrationSync("mydata", orgId, "manual");
   } catch (err) {
     warn("could not schedule mydata sync", orgId, err);
   }
@@ -44,7 +45,7 @@ async function queueSync(orgId: string, runNow: boolean): Promise<void> {
 
 /** Call after myDATA credentials were deleted or deactivated. Never throws and never waits for the queue. */
 export async function onMydataCredentialsRemoved(orgId: string): Promise<void> {
-  void unscheduleMydataSync(orgId).catch((err: unknown) =>
+  void unscheduleIntegrationSync("mydata", orgId).catch((err: unknown) =>
     warn("could not remove mydata scheduler", orgId, err),
   );
 }

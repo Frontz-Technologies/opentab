@@ -84,7 +84,7 @@ vi.mock("@/lib/jobs", async (importOriginal) => {
   return {
     ...original,
     enqueue: record("enqueue"),
-    enqueueMydataSync: record("enqueueMydataSync"),
+    enqueueIntegrationSync: record("enqueueIntegrationSync"),
   };
 });
 

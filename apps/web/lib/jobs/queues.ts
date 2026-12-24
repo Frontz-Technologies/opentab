@@ -179,24 +179,33 @@ export async function enqueue<Q extends QueueName>(
   return { id: job.id };
 }
 
-// myDATA inbound sync. One job scheduler per organisation. BullMQ rejects a
+// Integration sync. One job scheduler per (kind, organisation). BullMQ rejects a
 // custom id that contains ":", so ids use "-".
-export const MYDATA_SYNC_INTERVAL_MS = 4 * 60 * 60 * 1000;
-const MYDATA_SCHEDULER_PREFIX = "mydata-sync-";
+const SYNC_SCHEDULER_PREFIX = "sync-";
+const KIND = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+const SYNC_SCHEDULER_ID = new RegExp(
+  `^${SYNC_SCHEDULER_PREFIX}([a-z0-9-]+)-(${UUID})$`,
+);
 
-export function mydataSchedulerId(orgId: string): string {
-  return `${MYDATA_SCHEDULER_PREFIX}${orgId}`;
+export function integrationSchedulerId(kind: string, orgId: string): string {
+  if (!KIND.test(kind)) throw new Error(`Bad integration kind "${kind}"`);
+  return `${SYNC_SCHEDULER_PREFIX}${kind}-${orgId}`;
 }
 
-/** Creates or updates the org's scheduler. Safe to call on every save and boot. */
-export async function scheduleMydataSync(orgId: string): Promise<void> {
-  await withQueue(QUEUE.MYDATA_SYNC, (q) =>
+/** Creates or updates the scheduler. Safe to call on every save and boot. */
+export async function scheduleIntegrationSync(
+  kind: string,
+  orgId: string,
+  everyMs: number,
+): Promise<void> {
+  await withQueue(QUEUE.INTEGRATION_SYNC, (q) =>
     q.upsertJobScheduler(
-      mydataSchedulerId(orgId),
-      { every: MYDATA_SYNC_INTERVAL_MS },
+      integrationSchedulerId(kind, orgId),
+      { every: everyMs },
       {
-        name: QUEUE.MYDATA_SYNC,
-        data: { orgId, trigger: "schedule" },
+        name: QUEUE.INTEGRATION_SYNC,
+        data: { orgId, kind, trigger: "schedule" },
         opts: {
           attempts: 3,
           backoff: { type: "exponential", delay: 60_000 },
@@ -208,43 +217,78 @@ export async function scheduleMydataSync(orgId: string): Promise<void> {
   );
 }
 
-export async function unscheduleMydataSync(orgId: string): Promise<void> {
-  await withQueue(QUEUE.MYDATA_SYNC, (q) =>
-    q.removeJobScheduler(mydataSchedulerId(orgId)),
+export async function unscheduleIntegrationSync(
+  kind: string,
+  orgId: string,
+): Promise<void> {
+  await withQueue(QUEUE.INTEGRATION_SYNC, (q) =>
+    q.removeJobScheduler(integrationSchedulerId(kind, orgId)),
   );
 }
 
-/** Org ids that have a scheduler right now (read from Redis). */
-export async function listMydataScheduledOrgIds(): Promise<string[]> {
-  const schedulers = await withQueue(QUEUE.MYDATA_SYNC, (q) =>
+/** The (kind, org) pairs that have a scheduler right now (read from Redis). */
+export async function listIntegrationSchedulers(): Promise<
+  { kind: string; orgId: string }[]
+> {
+  const schedulers = await withQueue(QUEUE.INTEGRATION_SYNC, (q) =>
     q.getJobSchedulers(),
   );
-  return schedulers
-    .map((s) => s.key)
-    .filter((k) => k.startsWith(MYDATA_SCHEDULER_PREFIX))
-    .map((k) => k.slice(MYDATA_SCHEDULER_PREFIX.length));
+  return schedulers.flatMap((s) => {
+    const m = SYNC_SCHEDULER_ID.exec(s.key);
+    return m ? [{ kind: m[1]!, orgId: m[2]! }] : [];
+  });
 }
 
 /**
- * Queues one sync for the org. While one is waiting or running for the same
- * org a second add is dropped, so Sync now cannot pile up runs.
+ * Queues one sync for the org and kind. While one is waiting or running for the
+ * same pair a second manual add is dropped, so Sync now cannot pile up runs.
  */
-export function enqueueMydataSync(
+export function enqueueIntegrationSync(
+  kind: string,
   orgId: string,
   trigger: "manual" | "continue",
   opts: { delay?: number } = {},
 ): Promise<{ id: string }> {
   return enqueue(
-    QUEUE.MYDATA_SYNC,
-    { orgId, trigger },
+    QUEUE.INTEGRATION_SYNC,
+    { orgId, kind, trigger },
     {
       // A follow-up is queued from inside the running job, so it must not be
       // dropped as a duplicate of that job.
       ...(trigger === "manual"
-        ? { deduplication: { id: mydataSchedulerId(orgId) } }
+        ? { deduplication: { id: integrationSchedulerId(kind, orgId) } }
         : {}),
       delay: opts.delay,
     },
+  );
+}
+
+// The ids an earlier release used: `mydata-sync-<org>` in queue `mydata-sync`
+// and `mydata-reconcile` in queue `mydata-reconcile`. Read and removed by the
+// first reconcile; nothing creates them any more.
+const LEGACY_MYDATA_PREFIX = "mydata-sync-";
+
+export async function listLegacyMydataSchedulerOrgIds(): Promise<string[]> {
+  const schedulers = await withQueue(QUEUE.MYDATA_SYNC, (q) =>
+    q.getJobSchedulers(),
+  );
+  return schedulers
+    .map((s) => s.key)
+    .filter((k) => k.startsWith(LEGACY_MYDATA_PREFIX))
+    .map((k) => k.slice(LEGACY_MYDATA_PREFIX.length));
+}
+
+export async function removeLegacyMydataScheduler(
+  orgId: string,
+): Promise<void> {
+  await withQueue(QUEUE.MYDATA_SYNC, (q) =>
+    q.removeJobScheduler(`${LEGACY_MYDATA_PREFIX}${orgId}`),
+  );
+}
+
+export async function removeLegacyMydataReconcile(): Promise<void> {
+  await withQueue(QUEUE.MYDATA_RECONCILE, (q) =>
+    q.removeJobScheduler("mydata-reconcile"),
   );
 }
 
@@ -288,19 +332,19 @@ export async function scheduleMailboxTick(): Promise<void> {
   );
 }
 
-export const MYDATA_RECONCILE_INTERVAL_MS = 15 * 60 * 1000;
+export const INTEGRATION_RECONCILE_INTERVAL_MS = 15 * 60 * 1000;
 
 /**
- * Heals myDATA schedulers left missing when a save happened while Redis was
- * down, without a restart.
+ * Heals integration schedulers left missing when a save happened while Redis
+ * was down, without a restart.
  */
-export async function scheduleMydataReconcile(): Promise<void> {
-  await withQueue(QUEUE.MYDATA_RECONCILE, (q) =>
+export async function scheduleIntegrationReconcile(): Promise<void> {
+  await withQueue(QUEUE.INTEGRATION_RECONCILE, (q) =>
     q.upsertJobScheduler(
-      "mydata-reconcile",
-      { every: MYDATA_RECONCILE_INTERVAL_MS },
+      "integration-reconcile",
+      { every: INTEGRATION_RECONCILE_INTERVAL_MS },
       {
-        name: QUEUE.MYDATA_RECONCILE,
+        name: QUEUE.INTEGRATION_RECONCILE,
         data: {},
         opts: {
           attempts: 1,
@@ -349,9 +393,9 @@ export function enqueueMailboxPoll(
   );
 }
 
-/** At most one myDATA sync runs at a time across all worker processes. */
-export async function limitMydataSyncConcurrency(): Promise<void> {
-  await withQueue(QUEUE.MYDATA_SYNC, (q) => q.setGlobalConcurrency(1));
+/** At most one integration sync runs at a time across all worker processes. */
+export async function limitIntegrationSyncConcurrency(): Promise<void> {
+  await withQueue(QUEUE.INTEGRATION_SYNC, (q) => q.setGlobalConcurrency(1));
 }
 
 /** At most one PDF sweep runs at a time across all worker processes (host spacing relies on it). */

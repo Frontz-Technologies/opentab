@@ -1,5 +1,6 @@
 import { and, eq, inArray, isNull, lte, sql } from "drizzle-orm";
 import {
+  countryIntegrationCredentials,
   idempotencyKeys,
   jobOutbox,
   mailboxAccounts,
@@ -84,6 +85,21 @@ export const system = {
       .select({ orgId: mailboxAccounts.orgId, id: mailboxAccounts.id })
       .from(mailboxAccounts)
       .where(eq(mailboxAccounts.enabled, true));
+  },
+
+  /**
+   * Which organisations have an integration on: the organisation, country and
+   * kind of each active credential, nothing from the credential itself. One
+   * organisation when `orgId` is given.
+   */
+  async activeIntegrationCredentials(
+    orgId?: string,
+  ): Promise<{ orgId: string; countryCode: string; kind: string }[]> {
+    const c = countryIntegrationCredentials;
+    return systemDb()
+      .select({ orgId: c.orgId, countryCode: c.countryCode, kind: c.kind })
+      .from(c)
+      .where(and(eq(c.isActive, true), orgId ? eq(c.orgId, orgId) : undefined));
   },
 
   /**

@@ -173,3 +173,39 @@ describe("defineCountry outboundHosts", () => {
     expect(defineCountry(p)).toBe(p);
   });
 });
+
+describe("defineCountry sync", () => {
+  const withSync = (sync: unknown): CountryProvider => ({
+    ...base,
+    integrations: [{ kind: "a", label: "A", sync } as never],
+  });
+  const run = async () => ({ status: "completed" });
+
+  it("accepts a sync with an interval and a run function", () => {
+    expect(() =>
+      defineCountry(withSync({ everyMs: 3_600_000, run })),
+    ).not.toThrow();
+  });
+
+  it("rejects a missing run, a zero or fractional interval, and one under a minute", () => {
+    for (const bad of [
+      { everyMs: 3_600_000 },
+      { everyMs: 0, run },
+      { everyMs: 1.5, run },
+      { everyMs: 59_999, run },
+    ]) {
+      expect(() => defineCountry(withSync(bad))).toThrow(/sync/);
+    }
+  });
+
+  it("rejects a kind a scheduler id cannot hold", () => {
+    expect(() =>
+      defineCountry({
+        ...base,
+        integrations: [
+          { kind: "a:b", label: "A", sync: { everyMs: 3_600_000, run } },
+        ],
+      }),
+    ).toThrow(/kind/);
+  });
+});

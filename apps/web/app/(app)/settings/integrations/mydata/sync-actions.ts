@@ -11,7 +11,7 @@ import { db } from "@/lib/db";
 import { enabledIntegrations } from "@/lib/country";
 import { authorize, authorizeSession } from "@/lib/permissions";
 import type { SessionContext } from "@/lib/session";
-import { enqueueMydataSync, QueueUnavailableError } from "@/lib/jobs";
+import { enqueueIntegrationSync, QueueUnavailableError } from "@/lib/jobs";
 import { createLogger } from "@/lib/logging";
 import { MYDATA_SETTINGS_PATH } from "./paths";
 import {
@@ -62,7 +62,7 @@ async function managerOrg(): Promise<
 /** Queues a run for the org; false when the queue (Redis) is unreachable. */
 async function queueManualSync(orgId: string): Promise<boolean> {
   try {
-    await enqueueMydataSync(orgId, "manual");
+    await enqueueIntegrationSync("mydata", orgId, "manual");
     return true;
   } catch (err) {
     if (err instanceof QueueUnavailableError) {

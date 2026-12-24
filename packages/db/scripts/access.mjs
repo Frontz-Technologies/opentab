@@ -37,10 +37,10 @@ const APP_TABLE_RIGHTS = {
 // opentab_system: one entry per sweep. Columns are the routing keys the sweep reads;
 // the per-org work then runs as opentab_app inside that org. No INSERT anywhere.
 const SYSTEM_RIGHTS = [
-  // Sweep: myDATA schedulers (which orgs have an active credential).
+  // Sweep: integration schedulers (which orgs have an active credential, for which country).
   {
     table: "country_integration_credential",
-    columns: ["org_id", "kind", "is_active"],
+    columns: ["org_id", "country_code", "kind", "is_active"],
   },
   // Sweep: mailbox tick (which mailboxes are due).
   {
