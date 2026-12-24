@@ -17,3 +17,7 @@ export async function deleteContact(id: string) {
 export async function lookupVat(vatNumber: string) {
   return runAction("lookup_contact_vat", { vatNumber });
 }
+
+export async function getContactForCard(id: string) {
+  return runAction("get_contact", { id });
+}

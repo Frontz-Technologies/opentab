@@ -95,3 +95,6 @@ export {
   InvalidContentError,
   InvalidLinkError,
 } from "./errors";
+export { updateDocumentHeader } from "./header";
+export type { HeaderChanges } from "./header";
+export { attachFile, detachFile } from "./attachments";
