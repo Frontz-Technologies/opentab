@@ -94,7 +94,7 @@ async function plantAccount(
     password: await (await proc.auth.$context).password.hash(password),
   });
   const orgId = randomUUID();
-  await db.insert(organisations).values({ id: orgId, name: id, slug: id });
+  await db.insert(organisations).values({ id: orgId, name: id, slug: orgId });
   await db.insert(orgMemberships).values({ orgId, userId: id, role: "owner" });
   await db.insert(session).values({
     id: `${id}-session`,
@@ -333,4 +333,141 @@ describe("the demo address when the check at start failed", () => {
     ).toBe(false);
     expect(lookup).not.toHaveBeenCalled();
   });
+});
+
+describe("the auth endpoints that carry a session, after a failed check at start", () => {
+  const hashOf = async (id: string) =>
+    (await db.select().from(account).where(eq(account.userId, id)))[0]!
+      .password;
+  const withCookie = (value: string) => new Headers({ cookie: value });
+
+  /** A leftover demo account that signed in while the demo was on. */
+  async function leftoverWithSession(proc: ServerProcess) {
+    vi.stubEnv("DEMO_SAMPLE_DATA_ENABLED", "true");
+    await plantAccount(proc, "leftover", DEMO_USER.email, DEMO_USER.password);
+    const signedIn = await signIn(proc, DEMO_USER.email, DEMO_USER.password);
+    vi.stubEnv("DEMO_SAMPLE_DATA_ENABLED", "false");
+    await failedStart(proc);
+    return signedIn;
+  }
+
+  it("refuses a password change by the leftover, marks it, and keeps the password", async () => {
+    const proc = await startProcess();
+    const signedIn = await leftoverWithSession(proc);
+    const before = await hashOf("leftover");
+
+    await expect(
+      proc.auth.api.changePassword({
+        body: {
+          currentPassword: DEMO_USER.password,
+          newPassword: "taken-over-password-1",
+        },
+        headers: withCookie(signedIn),
+      }),
+    ).rejects.toThrow();
+    expect((await row("leftover")).isDemo).toBe(true);
+    expect(await hashOf("leftover")).toBe(before);
+    expect(await sessionsOf("leftover")).toHaveLength(0);
+  });
+
+  it("answers get-session with nothing for the leftover", async () => {
+    const proc = await startProcess();
+    const signedIn = await leftoverWithSession(proc);
+    const res = await proc.auth.handler(
+      new Request("http://localhost:3000/api/auth/get-session", {
+        headers: withCookie(signedIn),
+      }),
+    );
+    expect(await res.json()).toBeNull();
+    expect((await row("leftover")).isDemo).toBe(true);
+  });
+
+  it("lets a verified real owner use every one of them", async () => {
+    const proc = await startProcess();
+    await plantAccount(proc, "owner", DEMO_USER.email, REAL_PASSWORD);
+    await failedStart(proc);
+    const signedIn = await signIn(proc, DEMO_USER.email, REAL_PASSWORD);
+    const headers = withCookie(signedIn);
+
+    const got = await proc.auth.api.getSession({ headers });
+    expect(got?.user.email).toBe(DEMO_USER.email);
+    await expect(proc.auth.api.listSessions({ headers })).resolves.toBeTruthy();
+    await expect(
+      proc.auth.api.changePassword({
+        body: {
+          currentPassword: REAL_PASSWORD,
+          newPassword: "a-new-real-password-1",
+        },
+        headers,
+      }),
+    ).resolves.toBeTruthy();
+  });
+
+  it("asks nothing more for another user", async () => {
+    const proc = await startProcess();
+    await plantAccount(proc, "other", "other@example.com", REAL_PASSWORD);
+    await failedStart(proc);
+    const signedIn = await signIn(proc, "other@example.com", REAL_PASSWORD);
+    const lookup = vi.spyOn(
+      (await proc.auth.$context).internalAdapter,
+      "findUserByEmail",
+    );
+    await proc.auth.api.listSessions({ headers: withCookie(signedIn) });
+    await proc.auth.api.getSession({ headers: withCookie(signedIn) });
+    expect(lookup).not.toHaveBeenCalled();
+  });
+
+  it("allows sign-out for the leftover", async () => {
+    const proc = await startProcess();
+    const signedIn = await leftoverWithSession(proc);
+    const res = await proc.auth.handler(
+      new Request("http://localhost:3000/api/auth/sign-out", {
+        method: "POST",
+        headers: {
+          cookie: signedIn,
+          origin: "http://localhost:3000",
+          "content-type": "application/json",
+        },
+        body: "{}",
+      }),
+    );
+    expect(res.status).toBe(200);
+  });
+
+  it("refuses every endpoint but sign-out and get-session, so a new one is covered", async () => {
+    const first = await startProcess();
+    const endpoints = Object.values(first.auth.api) as {
+      path?: string;
+      options?: { method?: string | string[] };
+    }[];
+    const allowed = new Set(["/sign-out", "/get-session"]);
+    const answers: Record<string, number> = {};
+    for (const e of endpoints) {
+      if (!e.path || allowed.has(e.path)) continue;
+      // Each one gets its own leftover session: the first call marks it.
+      await db.delete(users);
+      const proc = await startProcess();
+      const signedIn = await leftoverWithSession(proc);
+      const method = [e.options?.method ?? "GET"].flat()[0];
+      const res = await proc.auth.handler(
+        new Request(
+          `http://localhost:3000/api/auth${e.path.replace(/:\w+/g, "x")}`,
+          {
+            method: method === "*" ? "POST" : method,
+            headers: {
+              cookie: signedIn,
+              origin: "http://localhost:3000",
+              "content-type": "application/json",
+            },
+            body: method === "GET" ? undefined : "{}",
+          },
+        ),
+      );
+      answers[e.path] = res.status;
+    }
+    expect(Object.keys(answers).length).toBeGreaterThan(20);
+    expect(
+      Object.entries(answers).filter(([, status]) => status !== 403),
+    ).toEqual([]);
+  }, 120_000);
 });
