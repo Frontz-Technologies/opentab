@@ -568,13 +568,13 @@ describe("get_contact: the name the approval card shows", () => {
     }
   });
 
-  it("is for the web only and needs the right to read", async () => {
-    const model = await get(ids.twinA, ORG_A, { channel: "agent" });
+  it("is for the web and the chat, never MCP, and needs the right to read", async () => {
+    const model = await get(ids.twinA, ORG_A, { channel: "mcp" });
     expect(model.ok).toBe(false);
     const none = await get(ids.twinA, ORG_A, { role: "none" as Role });
     expect(none.ok).toBe(false);
     const def = registry.capabilities.find((c) => c.name === "get_contact")!;
-    expect(def.surfaces).toEqual(["web"]);
+    expect(def.surfaces).toEqual(["web", "agent"]);
   });
 
   describe("as the app role", () => {

@@ -5,6 +5,7 @@ import { createProductSchema, updateProductSchema } from "@/lib/entities";
 import { defineCapability } from "../core/define";
 import { defineEntity } from "../core/entities";
 import { CapabilityError } from "../core/errors";
+import { getProduct, searchProducts } from "./product-read";
 import { isoDate, nullableText } from "./output";
 
 const productEntity = defineEntity({
@@ -137,5 +138,11 @@ const deleteProduct = defineCapability({
 
 export const productArea = {
   entities: [productEntity],
-  capabilities: [createProduct, updateProduct, deleteProduct],
+  capabilities: [
+    searchProducts,
+    getProduct,
+    createProduct,
+    updateProduct,
+    deleteProduct,
+  ],
 };

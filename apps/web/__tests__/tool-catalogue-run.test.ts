@@ -246,7 +246,7 @@ describe("tool catalogue", () => {
         }
       >;
       expect(Object.keys(sdk).sort()).toEqual(
-        mcpTools.map((t) => t.name).sort(),
+        [...mcpTools.map((t) => t.name), "get_contact"].sort(),
       );
       for (const t of catalogueTools) {
         const shown = JSON.stringify(

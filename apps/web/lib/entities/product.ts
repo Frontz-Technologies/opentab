@@ -20,30 +20,28 @@ const productFields = {
   ]),
 };
 
-const isOn = (v: string) => v === "true" || v === "on";
+/** A form sends text, an agent a boolean. */
+const flag = z.union([z.boolean(), z.string()]);
+const isOn = (v: boolean | string) => v === true || v === "true" || v === "on";
 
 // No rate is null, "" (an empty form field) or omitted: never 0.
 const vatRate = <E extends "undefined" | "null">(empty: E) =>
   numberInput({ min: 0, max: 100, empty });
 
-export const createProductSchema = z.object({
+export const createProductSchema = z.strictObject({
   ...productFields,
   description: z.string().optional().default(""),
   vatRate: vatRate("undefined").optional(),
   // A missing value means active, as the old form default did.
-  active: z
-    .string()
-    .optional()
-    .transform((v) => v === undefined || isOn(v)),
+  active: flag.optional().transform((v) => v === undefined || isOn(v)),
 });
 
 /** A patch: a field left out keeps its value; `null` or "" clears the VAT rate. */
 export const updateProductSchema = z
-  .object({
+  .strictObject({
     ...productFields,
     vatRate: vatRate("null").optional(),
-    active: z
-      .string()
+    active: flag
       .optional()
       .transform((v) => (v === undefined ? undefined : isOn(v))),
   })
