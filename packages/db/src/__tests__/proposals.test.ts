@@ -162,6 +162,12 @@ describe("proposal table", () => {
         row({ channel: "mcp", actorKind: "mcp_client", mcpClientId: "c1" }),
       );
     await db.insert(proposals).values(row({ revision: 0 }));
+    const kept = await db
+      .select({ revision: proposals.revision, status: proposals.status })
+      .from(proposals)
+      .where(eq(proposals.orgId, ORG_A));
+    expect(kept.some((r) => r.status === "rejected")).toBe(true);
+    expect(kept.some((r) => r.revision === 0)).toBe(true);
   });
 
   it("has an index that starts with user_id", () => {
@@ -173,12 +179,16 @@ describe("proposal table", () => {
   });
 
   it("keeps a note of 500 characters and input plus diff just under 32 KB", async () => {
-    await db.insert(proposals).values(
-      row({
-        note: "x".repeat(500),
-        input: { t: "x".repeat(32000) },
-        diff: {},
-      }),
-    );
+    const [big] = await db
+      .insert(proposals)
+      .values(
+        row({
+          note: "x".repeat(500),
+          input: { t: "x".repeat(32000) },
+          diff: {},
+        }),
+      )
+      .returning({ id: proposals.id, note: proposals.note });
+    expect(big?.note).toHaveLength(500);
   });
 });

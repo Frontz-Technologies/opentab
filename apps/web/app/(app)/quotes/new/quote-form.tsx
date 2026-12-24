@@ -27,7 +27,7 @@ import {
 import { EmptyEntityHint } from "@/components/forms/empty-entity-hint";
 import { DateField } from "@/components/forms/date-field";
 import { RequiredFieldsHint } from "@/components/forms/required-fields-hint";
-import { lineFieldErrors } from "@/lib/entities/document-line";
+import { lineFormErrors } from "@/lib/entities/document-amounts";
 import { createQuote } from "../actions";
 
 interface QuoteFormProps {
@@ -63,6 +63,7 @@ export function QuoteForm({
   const [items, setItems] = useState<LineItem[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [attempts, setAttempts] = useState(0);
+  const lineErrors = lineFormErrors({ items, usesInclusiveTax });
   const root = useRef<HTMLDivElement>(null);
   useFocusFirstInvalid(root, attempts);
 
@@ -107,7 +108,7 @@ export function QuoteForm({
       return;
     }
     setAttempts((n) => n + 1);
-    if (!issueDate || lineFieldErrors(items)) {
+    if (!issueDate || lineErrors) {
       return setError(tLine("fixHighlighted"));
     }
 
@@ -231,6 +232,7 @@ export function QuoteForm({
               onChange={(d) => setValidUntil(d ? format(d, "yyyy-MM-dd") : "")}
               name="validUntil"
               ariaLabel={t("validUntil")}
+              clearable
             />
           </div>
           <div>
@@ -293,7 +295,7 @@ export function QuoteForm({
           defaultTaxRate={defaultTaxRate}
           usesInclusiveTax={usesInclusiveTax}
           currencyCode={currencyCode}
-          fieldErrors={attempts ? lineFieldErrors(items) : undefined}
+          lineErrors={attempts ? lineErrors : null}
         />
       </div>
 

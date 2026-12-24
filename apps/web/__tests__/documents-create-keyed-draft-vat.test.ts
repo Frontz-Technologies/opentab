@@ -227,6 +227,7 @@ describe("create expense from a document: the keyed draft's VAT disagrees", () =
 
       expect(
         await claimAndFillInOwnTx(
+          dbHolder.current,
           org,
           doc,
           expense.id,

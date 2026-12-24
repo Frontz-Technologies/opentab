@@ -36,12 +36,15 @@ export const salesLineSchema = lineSchema.extend({
   taxCategory: z.string().max(50).default("standard"),
 });
 
-export type LineField = "name" | "quantity" | "unitPrice" | "taxRate";
+/** `amount` is the whole line: its stored total does not fit (`document-amounts`). */
+export type LineField =
+  "name" | "quantity" | "unitPrice" | "taxRate" | "amount";
 const LINE_FIELDS: readonly LineField[] = [
   "name",
   "quantity",
   "unitPrice",
   "taxRate",
+  "amount",
 ];
 
 /**
@@ -65,12 +68,4 @@ export function lineErrorsOf(
   for (const row of rows)
     row.sort((a, b) => LINE_FIELDS.indexOf(a) - LINE_FIELDS.indexOf(b));
   return rows;
-}
-
-/** `lineErrorsOf` for the line editor: no entry for a line that is fine. */
-export function lineFieldErrors(
-  items: unknown[],
-  schema?: z.ZodType,
-): Array<LineField[] | undefined> | undefined {
-  return lineErrorsOf(items, schema)?.map((r) => (r.length ? r : undefined));
 }

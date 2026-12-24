@@ -3,7 +3,12 @@
 import { revalidatePath } from "next/cache";
 import { getTranslations } from "next-intl/server";
 import { getSession } from "@/lib/session";
-import { authorize, FORBIDDEN } from "@/lib/permissions";
+import {
+  authorize,
+  DEMO_LIMIT,
+  FORBIDDEN,
+  isRefusedInDemo,
+} from "@/lib/permissions";
 import { countryIntegrationCredentials } from "@opentab/db/schema";
 import { eq, and } from "drizzle-orm";
 import { db } from "@/lib/db";
@@ -52,6 +57,9 @@ function grMydataFilter(orgId: string) {
 export async function saveMyDataCredentials(formData: FormData) {
   const principal = await authorize("settings.manage");
   if (!principal) return { success: false as const, error: FORBIDDEN };
+  if (isRefusedInDemo(principal, "save_mydata_credentials")) {
+    return { success: false as const, error: DEMO_LIMIT };
+  }
 
   const parsed = credentialsSchema.safeParse({
     aadeUserId: formData.get("aadeUserId"),

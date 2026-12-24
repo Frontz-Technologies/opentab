@@ -1,7 +1,7 @@
 import { sql, TransactionRollbackError } from "drizzle-orm";
 import type { Db } from "@opentab/db";
 import { createLogger } from "@/lib/logging";
-import { can } from "@/lib/permissions";
+import { can, demoRefusal } from "@/lib/permissions";
 import {
   commandScope,
   currentTenant,
@@ -350,18 +350,29 @@ function announceCommit(
   if (result.ok) opts?.onCommit?.();
 }
 
-/** The first checks of a call: its actor fits the channel, the surface offers it. */
-function entryRule(
+/** Refusals that come before the input is parsed: actor, surface, risk, role, demo. */
+function refuseBeforeParsing(
   def: Capability,
   ctx: ExecutionContext,
-): CapabilityResult<never> | undefined {
+): CapabilityResult<unknown> | null {
   const where = { def, ctx };
+  // The channel must fit who calls: an approval counts only for its own actor.
   if (!actorMatchesChannel(ctx)) return forbidden(where);
-  if (def.surfaces.includes(ctx.channel)) return undefined;
-  return fail(
-    { code: "unavailable", message: `${def.name} is not available here.` },
-    where,
-  );
+  if (!def.surfaces.includes(ctx.channel)) {
+    return fail(
+      {
+        code: "unavailable",
+        message: `${def.name} is not available here.`,
+      },
+      where,
+    );
+  }
+  // A wrong definition must not expose R3 to an agent or MCP client.
+  if (def.risk === "R3" && isOutside(ctx.channel)) return forbidden(where);
+  // Permission before parsing, so a refused role learns nothing about input.
+  if (!can(ctx.principal.role, def.permission)) return forbidden(where);
+  const demo = demoRefusal(ctx.principal, def.name);
+  return demo ? fail(demo, where) : null;
 }
 
 /** What the audit wrapper learns from a run: the parsed input, once it exists. */
@@ -377,12 +388,8 @@ export function createExecutor(registry: Registry) {
     seen: Seen,
   ): Promise<CapabilityResult<unknown>> {
     const where = { def, ctx };
-    const entry = entryRule(def, ctx);
-    if (entry) return entry;
-    // A wrong definition must not expose R3 to an agent or MCP client.
-    if (def.risk === "R3" && isOutside(ctx.channel)) return forbidden(where);
-    // Permission before parsing, so a refused role learns nothing about input.
-    if (!can(ctx.principal.role, def.permission)) return forbidden(where);
+    const refused = refuseBeforeParsing(def, ctx);
+    if (refused) return refused;
 
     let parsed: ReturnType<typeof def.input.safeParse>;
     try {

@@ -28,14 +28,16 @@ const GLOBAL_TABLES: Record<string, string> = {
   oauth_resource: "oauth",
   user_preferences: "scoped by user, not org",
   expense_group: "system reference rows",
+  tax_rate: "system reference rows",
   fx_rate_cache: "public exchange rates",
 };
 
 // Every column opentab_system may read, as "table.column", one group per sweep
 // (see packages/db/scripts/access.mjs).
 const SYSTEM_SELECT = [
-  // myDATA schedulers
+  // integration schedulers
   "country_integration_credential.org_id",
+  "country_integration_credential.country_code",
   "country_integration_credential.kind",
   "country_integration_credential.is_active",
   // mailbox tick

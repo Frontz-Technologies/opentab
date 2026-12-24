@@ -106,7 +106,10 @@ describe("LineItemsBuilder wrong fields", () => {
         products={[] as never[]}
         defaultTaxRate="24"
         usesInclusiveTax={false}
-        fieldErrors={[undefined, ["quantity", "unitPrice", "taxRate"]]}
+        lineErrors={{
+          rows: [undefined, ["quantity", "unitPrice", "taxRate"]],
+          total: false,
+        }}
         focusSignal={signal}
       />,
     );

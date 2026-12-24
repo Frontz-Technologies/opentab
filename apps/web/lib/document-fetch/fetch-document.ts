@@ -15,6 +15,7 @@ import {
 import { createLogger } from "@/lib/logging";
 import type { safeFetch } from "@/lib/net-safety";
 import { fetchPdf } from "./fetch-pdf";
+import { StorageLimitError } from "@/lib/storage";
 import { classifyOutcome, type PdfDecision } from "./outcome";
 import { checkPdfUrl } from "./url-policy";
 
@@ -124,10 +125,14 @@ export async function fetchDocumentPdf(
   } catch (err) {
     // Storage or database errors count as transient so the five-try cap ends
     // them.
-    const decision = classifyOutcome(
-      { kind: "transient", reason: "network" },
-      claimed.attempts,
-    );
+    // A demo organisation with no room left is refused at once, not retried.
+    const decision: PdfDecision =
+      err instanceof StorageLimitError
+        ? { state: "failed", reason: "storage_limit" }
+        : classifyOutcome(
+            { kind: "transient", reason: "network" },
+            claimed.attempts,
+          );
     log.error("document pdf failed", {
       orgId,
       documentId: docId,

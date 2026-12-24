@@ -15,7 +15,7 @@ import {
   INBOUND_DOCUMENT_STATUS,
   type InboundDocument,
 } from "@opentab/db/schema";
-import { db } from "@/lib/db";
+import type { Db } from "@opentab/db";
 import { insertDraftExpense, lockExpense } from "@/lib/expenses";
 import { bookedVatAgrees } from "./booked-vat";
 import { closeFlag } from "./close-flag";
@@ -27,7 +27,7 @@ import type { WriteFailure } from "./reconcile-types";
 import { signedAmount } from "./signed-amount";
 
 /** Subquery: an open flag of this org on the outer `inbound_document` row. */
-export const openFlagOn = (orgId: string) =>
+export const openFlagOn = (db: Db, orgId: string) =>
   db
     .select({ one: sql`1` })
     .from(documentFlags)
@@ -54,6 +54,7 @@ export interface ClaimOptions {
  * wrote stays. Returns null for a lost claim or a failed step.
  */
 export async function inOneTransaction<T>(
+  db: Db,
   work: (tx: Tx) => Promise<T | null>,
 ): Promise<T | null> {
   return db
@@ -91,7 +92,7 @@ export async function claimRow(
         // A record for review is decided by a person, never claimed by a machine.
         isNull(inboundDocuments.reviewReason),
         // A flag raised since the caller looked still blocks the claim.
-        options.closeFlagId ? undefined : notExists(openFlagOn(orgId)),
+        options.closeFlagId ? undefined : notExists(openFlagOn(tx, orgId)),
         options.wasUnread ? isNull(inboundDocuments.amount) : undefined,
       ),
     )

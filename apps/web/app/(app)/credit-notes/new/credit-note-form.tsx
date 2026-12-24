@@ -26,7 +26,7 @@ import {
 } from "@/components/invoicing/line-items-builder";
 import { EmptyEntityHint } from "@/components/forms/empty-entity-hint";
 import { DateField } from "@/components/forms/date-field";
-import { lineFieldErrors } from "@/lib/entities/document-line";
+import { lineFormErrors } from "@/lib/entities/document-amounts";
 import { EXTERNAL_INVOICE_CODE } from "@/lib/config";
 import { useNumberFormat } from "@/components/providers/number-format-provider";
 import { createCreditNote } from "../actions";
@@ -77,6 +77,7 @@ export function CreditNoteForm({
     createEmptyItem(0, startRate),
   ]);
   const [attempts, setAttempts] = useState(0);
+  const lineErrors = lineFormErrors({ items, usesInclusiveTax: false });
   const root = useRef<HTMLFormElement>(null);
   useFocusFirstInvalid(root, attempts);
 
@@ -122,7 +123,7 @@ export function CreditNoteForm({
       return;
     }
     setAttempts((n) => n + 1);
-    if (!issueDate || lineFieldErrors(items)) {
+    if (!issueDate || lineErrors) {
       toast.error(tLine("fixHighlighted"));
       return;
     }
@@ -324,7 +325,7 @@ export function CreditNoteForm({
           defaultTaxRate={startRate}
           usesInclusiveTax={false}
           currencyCode={currencyCode}
-          fieldErrors={attempts ? lineFieldErrors(items) : undefined}
+          lineErrors={attempts ? lineErrors : null}
         />
       </div>
 

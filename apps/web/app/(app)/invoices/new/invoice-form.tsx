@@ -37,7 +37,7 @@ import { DateField } from "@/components/forms/date-field";
 import { RequiredFieldsHint } from "@/components/forms/required-fields-hint";
 import { contactSnapshot } from "./contact-snapshot";
 import { addDaysIso } from "@/lib/iso-date";
-import { lineFieldErrors } from "@/lib/entities/document-line";
+import { lineFormErrors } from "@/lib/entities/document-amounts";
 import { createInvoice } from "../actions";
 import { createContact } from "../../contacts/actions";
 
@@ -86,6 +86,7 @@ export function InvoiceForm({
   const [items, setItems] = useState<LineItem[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [attempts, setAttempts] = useState(0);
+  const lineErrors = lineFormErrors({ items, usesInclusiveTax });
   const root = useRef<HTMLDivElement>(null);
   useFocusFirstInvalid(root, attempts);
 
@@ -98,9 +99,7 @@ export function InvoiceForm({
   } | null>(null);
 
   useEffect(() => {
-    if (currencyCode === defaultCurrency || !issueDate) {
-      return;
-    }
+    if (currencyCode === defaultCurrency || !issueDate) return;
     const ctrl = new AbortController();
     const timer = setTimeout(async () => {
       try {
@@ -162,7 +161,7 @@ export function InvoiceForm({
       return;
     }
     setAttempts((n) => n + 1);
-    if (!issueDate || lineFieldErrors(items)) {
+    if (!issueDate || lineErrors) {
       return setError(tLine("fixHighlighted"));
     }
 
@@ -393,6 +392,7 @@ export function InvoiceForm({
               onChange={(d) => setDueDate(d ? format(d, "yyyy-MM-dd") : "")}
               name="dueDate"
               ariaLabel={t("dueDate")}
+              clearable
             />
           </div>
           <div>
@@ -455,7 +455,7 @@ export function InvoiceForm({
           defaultTaxRate={defaultTaxRate}
           usesInclusiveTax={usesInclusiveTax}
           currencyCode={currencyCode}
-          fieldErrors={attempts ? lineFieldErrors(items) : undefined}
+          lineErrors={attempts ? lineErrors : null}
         />
       </div>
 
