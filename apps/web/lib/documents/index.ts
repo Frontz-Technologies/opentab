@@ -76,6 +76,8 @@ export { sourceDateSql } from "./source-date";
 export type { ExceptionPeriod } from "./exceptions";
 export { listDocuments, countDocuments } from "./list";
 export { searchDocuments, cleanSearchQuery, MAX_QUERY_LENGTH } from "./search";
+export { escapeLike } from "./search-cursor";
+export { foldSearchText, foldSql } from "./search-fold";
 export type { SearchOptions, SearchResult } from "./search";
 export type { DocumentDirection, DocumentFilters } from "./list-filters";
 export { describeExceptions, describeGroups } from "./describe-exceptions";

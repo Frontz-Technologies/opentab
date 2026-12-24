@@ -25,7 +25,7 @@ vi.mock("@/lib/session", () => ({
   }),
 }));
 
-import { getVatReport } from "@/app/(app)/reports/actions";
+import { getVatReport } from "@/__tests__/helpers/report-actions";
 import { getExpenseTotal, getOutstanding, getRevenue } from "@/lib/reports";
 import { runCatalogueTool } from "../helpers/tool-catalogue-db";
 import { todayInZone } from "@/lib/reports";

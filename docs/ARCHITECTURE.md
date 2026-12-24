@@ -515,11 +515,17 @@ The AI assistant (`app/api/ai/chat/route.ts`) uses the Vercel AI SDK's `streamTe
 
 Tools are role-scoped: accountants see different capabilities than owners. Tool calls render inline with the conversation as `tool-<name>` parts (`isToolUIPart`).
 
+### Capability layer
+
+Every server action outside the document kinds, and every assistant and MCP tool, is a capability registered in `lib/capabilities/registry.ts`. `execute(name, input, ctx)` checks the surface and the permission (`lib/permissions`), parses the input, runs a query in a read-only tenant transaction or a command in a normal one (or as a dry run that rolls back), writes the audit row, and returns one `CapabilityResult`. A command on agent or MCP carries an idempotency key and a retry gets the first answer. Server actions are thin `runAction` wrappers; after-commit work (mail, queue) runs in hooks, and a job that must not be lost is saved with the command (`enqueueInTx`). Document kinds (invoices, credit notes, quotes, expenses, documents, import) and tax credentials are listed in `__tests__/capability-coverage.test.ts` until they move. Rules: `lib/capabilities/AGENTS.md`; how to add one: `.claude/skills/adding-capability/SKILL.md`.
+
 ### Assistant Tools (Capability Queries)
 
 The same tools are served to outside AI apps over MCP, read-only; see [mcp.md](mcp.md).
 
 `lib/capabilities/areas/insights/` holds ten read-only capabilities that answer business questions with the same queries as the report pages (`lib/reports`): entity `insight`, operation `act`, effect `read`, risk R0, permission `books.read`, surfaces web, agent and mcp. One file per tool, listed in `areas/insights/index.ts` and in `lib/capabilities/registry.ts`. The chat route offers these through `adapters/ai-sdk.ts`; the same code is the base for MCP and dashboard widgets.
+
+`areas/contact-search.ts` adds `search_contacts` (entity `contact`, operation `search`, agent and mcp). The assistant uses it to find the contact id for a draft. It matches the display name by words (case and Greek accents ignored) and a whole tax number or email, returns at most 5 rows with `id`, `name`, `type`, `exact` and `currency`, and adds `city` and the last 4 characters of a long tax number only when the user has to choose between rows. Email, phone, address and notes are never returned.
 
 - **One entry point.** `execute(name, rawInput, ctx)` from `@/lib/capabilities` checks the surface and the permission, parses the input, runs the handler in a read-only tenant transaction (`ctx.db` is that transaction), validates the output and caps it at 32 KB on the agent and MCP channels. It returns `{ ok: true, data }` or `{ ok: false, error: { code, message } }` and never throws for a business error; failures are logged as `capability.<code>`. Adapters (`adapters/ai-sdk.ts` with `toAiSdkTools(ctx)`, `adapters/mcp.ts` with `registerCapabilityTools(server, ctx)`) serve the registry's queries for their channel, MCP queries only; server code (dashboard widgets) calls `execute` too, so every caller gets identical numbers. Tools read the database only through `ctx.db`.
 - **Context is never model input.** `ExecutionContext` (principal `{ orgId, userId, role }`, actor, channel, `org` `{ countryCode, baseCurrency, timeZone, locale }`, now, db) is built on the server by `contextForWeb()`, `contextForAgent()` or `contextForMcp()` and closed over by the adapter. The schema the model sees has no org, user or role field. `todayFor(ctx)` gives today in the user's zone.

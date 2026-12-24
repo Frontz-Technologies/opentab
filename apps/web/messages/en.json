@@ -82,6 +82,14 @@
     "configError": "AI is not set up for the model your organisation chose. Ask your administrator to check the AI settings.",
     "requestFailed": "The assistant is not available right now. Try again later.",
     "rateLimited": "Too many requests. Wait a moment and try again.",
+    "setup": {
+      "title": "Set up the AI assistant",
+      "bodyNoKey": "Add an API key from an AI provider in the settings to use the assistant.",
+      "bodyNoModel": "Choose a chat model in the settings to use the assistant.",
+      "bodyOff": "The assistant is switched off for your organisation.",
+      "openSettings": "Open AI settings",
+      "askOwner": "The assistant is not set up yet. Ask an owner or admin of your organisation to set it up."
+    },
     "threads": {
       "history": "Chat history",
       "newChat": "New chat",
@@ -110,10 +118,19 @@
       "runTool": "Run {tool}",
       "expenseDate": "Expense date: {date}",
       "lineItems": "Line items: {count}",
-      "supplier": "Supplier: {name}",
-      "supplierId": "Supplier ID: {id}",
       "noSupplier": "No supplier linked",
-      "contactId": "Contact ID: {id}",
+      "supplierNotLinked": "Supplier: <n>{name}</n> (not linked to a contact)",
+      "contactEmpty": "This contact has no name, city or tax number to check. Reject this and ask again.",
+      "retry": "Retry",
+      "contact": "Contact: <n>{name}</n>",
+      "supplierLinked": "Supplier: <n>{name}</n>",
+      "contactUnknown": "Contact: not loaded",
+      "contactUnnamed": "Unnamed contact",
+      "supplierUnknown": "Supplier: not loaded",
+      "taxIdEnd": "tax number ending {end}",
+      "contactLoading": "Checking the contact...",
+      "contactMissing": "This contact no longer exists or is not in your organisation. Reject this and ask again.",
+      "contactFailed": "The contact could not be checked. Reject this and ask again.",
       "issueDate": "Issue date: {date}"
     },
     "tool": {
@@ -121,6 +138,7 @@
       "created": "Draft created. You can find it in the list.",
       "denied": "You rejected this action. Nothing was created.",
       "failed": "This action failed.",
+      "contactGone": "This contact no longer exists or is not in your organisation, so nothing was created. Ask again with another contact.",
       "resultLoaded": "Data loaded from your books for this answer.",
       "unknownOutcome": "We could not confirm whether this was made. Check your drafts before asking again.",
       "names": {
@@ -134,6 +152,7 @@
         "get_vat_position": "VAT position",
         "get_sync_status": "Connector sync status",
         "search_documents": "Search documents",
+        "search_contacts": "Search contacts",
         "get_tax_set_aside": "Tax set-aside estimate",
         "get_accountant_checklist": "Accountant checklist"
       },
@@ -309,6 +328,7 @@
         "output-available": "Done",
         "output-error": "Failed",
         "output-denied": "Rejected",
+        "refused": "Not created",
         "unknown-outcome": "Not confirmed"
       }
     }
@@ -898,7 +918,10 @@
     "since": "{host} - connected {date}",
     "disconnect": "Disconnect",
     "disconnecting": "Disconnecting...",
-    "error": "Could not disconnect. Try again."
+    "error": "Could not disconnect. Try again.",
+    "readOnly": "Read only",
+    "maySuggest": "May suggest changes",
+    "changeHint": "To change this, disconnect the app and connect it again."
   },
   "notFound": {
     "title": "Looks like you've lost your way…",
@@ -2109,7 +2132,7 @@
     "appLabel": "App",
     "hostLabel": "Fetched from",
     "redirectLabel": "Sends you back to",
-    "permission": "Read-only access to your organisation's books: invoices, clients, expenses, VAT, tax estimate, sync status and documents. The app cannot create, change or delete anything.",
+    "permission": "Read-only access to your organisation's books: invoices, contacts, products and prices, expenses and expense categories, VAT, tax estimate, sync status and documents. The app cannot create, change or delete anything.",
     "disconnectHint": "You can disconnect any time in Settings > Integrations > Connected apps.",
     "caution": "Anyone can publish an app under any name. Continue only if you started this connection and recognise the address above.",
     "allow": "Allow read-only access",
@@ -2119,7 +2142,10 @@
     "invalidTitle": "This connection request is not valid",
     "invalidBody": "Go back to the app and start the connection again.",
     "forbiddenTitle": "Your role cannot connect apps",
-    "forbiddenBody": "Only owners, admins and accountants can connect an app. Ask an owner of your organisation."
+    "forbiddenBody": "Only owners, admins and accountants can connect an app. Ask an owner of your organisation.",
+    "suggestLabel": "May suggest changes. Each one waits for your approval in OpenTab.",
+    "allowSuggest": "Allow access with suggestions",
+    "permissionSuggest": "Access to your organisation's books: invoices, contacts, products and prices, expenses and expense categories, VAT, tax estimate, sync status and documents. The app can read them and suggest changes. Each suggestion waits for your approval in OpenTab; the app cannot create, change or delete anything by itself."
   },
   "accountantShare": {
     "email": {

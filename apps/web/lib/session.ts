@@ -23,6 +23,8 @@ export type SessionContext = {
     locale: string;
     /** The shared demo account (see `lib/permissions/demo-limits.ts`). */
     isDemo?: boolean;
+    /** The user saved a language; otherwise `locale` is the default. */
+    localeSaved?: boolean;
   };
   org: {
     id: string;
@@ -57,6 +59,18 @@ export type SessionContext = {
   };
   role: Role;
 };
+
+/**
+ * The language of the user's preferences row. `localeSaved` means a row
+ * exists; the shared demo user never has a saved language of its own.
+ */
+function userLanguage(stored: string | null, demo: boolean) {
+  return {
+    isDemo: demo,
+    localeSaved: stored != null && !demo,
+    locale: stored && LOCALES.includes(stored) ? stored : "en",
+  };
+}
 
 /**
  * The signed-in user's session, read once per rendered request: React's
@@ -108,8 +122,7 @@ export const getSession = cache(async (): Promise<SessionContext | null> => {
       id: session.user.id,
       name: session.user.name,
       email: session.user.email,
-      isDemo: session.user.isDemo === true,
-      locale: row.locale && LOCALES.includes(row.locale) ? row.locale : "en",
+      ...userLanguage(row.locale, session.user.isDemo === true),
     },
     org: {
       id: org.id,

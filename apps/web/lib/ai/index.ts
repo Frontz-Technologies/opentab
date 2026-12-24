@@ -35,7 +35,7 @@ export {
   getAiSettingsSecret,
   getAiSettingsSecretResult,
   getModelCapabilities,
-  isAiChatEnabled,
+  getAiSetupState,
   isBaseUrlDeploymentControlled,
   isStoredBaseUrlRejected,
   isReceiptExtractionEnabled,
