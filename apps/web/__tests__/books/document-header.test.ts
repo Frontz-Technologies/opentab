@@ -1,5 +1,6 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { eq } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { eq, type SQL } from "drizzle-orm";
+import { PgDialect, PgSelectBase } from "drizzle-orm/pg-core";
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
 import {
   documentAttachments,
@@ -489,5 +490,86 @@ describe("attachFile and detachFile", () => {
     await expect(attach(org, id, foreign)).rejects.toMatchObject({
       code: "reference",
     });
+  });
+});
+
+describe("U-1: the header takes only known fields", () => {
+  it("refuses a status, a number, a paid total and the totals", async () => {
+    const id = await draft();
+    for (const changes of [
+      { status: "issued" },
+      { number: "X-1" },
+      { paidTotal: "5.00" },
+      { payableTotal: "1.00" },
+    ]) {
+      await expect(
+        edit(org, id, changes as unknown as HeaderChanges),
+      ).rejects.toMatchObject({ code: "unknown_field" });
+    }
+    expect(await rowOf(id)).toMatchObject({
+      status: "draft",
+      paidTotal: "0.00",
+    });
+  });
+
+  it("refuses an unknown currency, also on the recompute path", async () => {
+    const id = await draft();
+    await expect(
+      edit(org, id, { currencyCode: "QQQ", exchangeRate: "1" }),
+    ).rejects.toMatchObject({ code: "unknown_currency" });
+    expect((await rowOf(id)).currencyCode).toBe("EUR");
+  });
+});
+
+describe("U-2: a credit and its targets are locked in one statement", () => {
+  it("takes one FOR UPDATE for a recompute of a linked credit", async () => {
+    const invoice = await fixture(db, org, "invoice");
+    const { id: credit } = await asApp(db, org, (tx) =>
+      createDocument(tx, {
+        orgId: org,
+        kind: "credit_note",
+        origin: "manual",
+        contactId: contact,
+        reason: "return",
+        issueDate: "2026-02-10",
+        currencyCode: "EUR",
+        exchangeRate: "1",
+        content: {
+          mode: "computed",
+          lines: [
+            { name: "Back", quantity: "1", unitPrice: "100.00", taxes: [] },
+          ],
+        },
+      }),
+    );
+    await asApp(db, org, (tx) =>
+      createDocumentLink(tx, {
+        orgId: org,
+        fromDocumentId: credit,
+        toDocumentId: invoice,
+        type: "credits",
+        amount: "100.00",
+      }),
+    );
+    const original = PgSelectBase.prototype.for;
+    const locked: unknown[][] = [];
+    const dialect = new PgDialect();
+    const spy = vi
+      .spyOn(PgSelectBase.prototype, "for")
+      .mockImplementation(function (
+        this: { config: { where: SQL } },
+        ...args: Parameters<typeof original>
+      ) {
+        locked.push(dialect.sqlToQuery(this.config.where).params);
+        return original.apply(this as never, args);
+      } as never);
+    try {
+      await edit(org, credit, { pricesIncludeTax: true });
+      expect(spy.mock.calls.filter(([m]) => m === "update")).toHaveLength(1);
+      // The one statement names the credit and its target.
+      expect(locked[0]).toEqual(expect.arrayContaining([credit, invoice]));
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
