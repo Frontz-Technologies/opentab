@@ -82,6 +82,9 @@ describe.skipIf(!enabled)("two imports of one file at the same moment", () => {
         create function slow_import_item() returns trigger as $$
         begin
           if new.name like 'SLOW-%' then perform pg_sleep(0.5); end if;
+          if new.name = 'BAD' then
+            raise exception 'refused line' using errcode = '23514';
+          end if;
           return new;
         end;
         $$ language plpgsql`),
@@ -132,7 +135,7 @@ describe.skipIf(!enabled)("two imports of one file at the same moment", () => {
     taxRate: "taxRate",
   };
 
-  function importFile(numbers: string[]) {
+  function importFile(numbers: string[], item = (n: string) => `SLOW-${n}`) {
     const lines = [
       Object.keys(mapping).join(","),
       ...numbers.map((n) =>
@@ -141,7 +144,7 @@ describe.skipIf(!enabled)("two imports of one file at the same moment", () => {
           "2026-04-25",
           "Acme Co",
           "124.00",
-          `SLOW-${n}`,
+          item(n),
           "1",
           "100.00",
           "24",
@@ -192,6 +195,19 @@ describe.skipIf(!enabled)("two imports of one file at the same moment", () => {
       "24.00",
       "24.00",
     ]);
+  });
+
+  it("a refused document in the middle of a file leaves the others saved, with no error", async () => {
+    // Retrying the batch by document needs a savepoint that postgres.js accepts:
+    // a raw one fails the whole transaction here, though PGlite lets it pass.
+    const numbers = ["R-1", "R-2", "R-3"];
+    const result = await importFile(numbers, (n) =>
+      n === "R-2" ? "BAD" : "Hours",
+    );
+    expect(result).toMatchObject({ created: 2, failed: 1 });
+    const { headers, lines } = await stateOf(numbers);
+    expect(headers.map((h) => h.invoiceNumber).sort()).toEqual(["R-1", "R-3"]);
+    expect(lines).toHaveLength(2);
   });
 
   it("a header left without lines by the old import gets its lines once", async () => {
