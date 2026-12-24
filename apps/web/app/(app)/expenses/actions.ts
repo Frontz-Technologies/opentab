@@ -720,7 +720,8 @@ export async function uploadAndExtractReceipt(
 
       // Try supplier matching if we got a VAT number or name
       if (raw?.vendorVat || raw?.vendorName) {
-        supplierMatch = await matchSupplier(db, 
+        supplierMatch = await matchSupplier(
+          db,
           session.org.id,
           raw.vendorVat || null,
           raw.vendorName,

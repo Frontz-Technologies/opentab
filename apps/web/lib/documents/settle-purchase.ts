@@ -168,7 +168,9 @@ async function settleSourceReviewLocked(
 ): Promise<IngestOutcome> {
   const candidate =
     row.direction === INBOUND_DOCUMENT_DIRECTION.PURCHASE
-      ? candidateExpenseId(await reconcileDocument(db, orgId, identityOfRow(row)))
+      ? candidateExpenseId(
+          await reconcileDocument(db, orgId, identityOfRow(row)),
+        )
       : null;
   // Cancelled before it was first seen: nothing for a person to decide.
   if (!candidate && options.ignoreIfUnmatched) {

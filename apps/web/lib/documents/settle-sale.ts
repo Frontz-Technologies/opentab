@@ -49,7 +49,8 @@ async function raiseSaleFlag(
     (t) => t.type === "invoice" || t.type === "credit_note",
   );
   const identity = identityOfRow(row);
-  const flagId = await createFlag(db, 
+  const flagId = await createFlag(
+    db,
     orgId,
     saleFlagKind(decision),
     found?.type === "invoice" || found?.type === "credit_note"

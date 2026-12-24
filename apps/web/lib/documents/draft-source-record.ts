@@ -216,7 +216,8 @@ async function createLocked(
   };
   // A file nobody read compares its saved total, or none.
   const identity = identityOfRow(row);
-  const decision = await reconcileDocument(db, 
+  const decision = await reconcileDocument(
+    db,
     orgId,
     row.amount === null && saved
       ? { ...identity, amount: Math.abs(Number(saved)).toFixed(2) }
@@ -297,7 +298,8 @@ async function planOf(d: Draft): Promise<DraftPlan | CreateFromSourceResult> {
   // the user types the amount.
   const fallback = row.amount === null ? { amount: "0.00" } : {};
   return {
-    prepared: await prepareExpenseFromRecord(db, 
+    prepared: await prepareExpenseFromRecord(
+      db,
       orgId,
       usable ? record : { ...record, ...fallback, currency: null },
     ),
@@ -359,7 +361,8 @@ async function refuse(
   const closeFlagId = d.options.closeFlagId;
   const flag = reviewFlagOf(decision);
   if (flag) {
-    await createFlag(db, 
+    await createFlag(
+      db,
       orgId,
       flag.kind,
       flag.target,

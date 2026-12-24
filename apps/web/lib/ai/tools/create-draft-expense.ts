@@ -74,7 +74,11 @@ export function createCreateDraftExpenseTool(db: Db, orgId: string) {
     execute: async (rawArgs) => {
       const args = createDraftExpenseParameters.parse(rawArgs);
 
-      const { expense } = await createDraftExpense(db, orgId, normalizeArgs(args));
+      const { expense } = await createDraftExpense(
+        db,
+        orgId,
+        normalizeArgs(args),
+      );
       safeRevalidate("/expenses");
 
       return {
