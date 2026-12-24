@@ -8,27 +8,9 @@ export interface CsvActivityRow {
   payload: Record<string, unknown> | null;
 }
 
-const HEADER = "timestamp_iso,actor_email,actor_kind,type,payload_json";
+import { csvCell as csvField } from "@/lib/csv-cell";
 
-// Spreadsheets (Excel, Numbers, Sheets) run a field starting with = + - @ tab or
-// CR as a formula, so prefix an apostrophe.
-// actor_email is verbatim DB content, so hostile values can reach this. Other
-// parsers show the apostrophe verbatim; safer than code execution.
-function csvField(value: string): string {
-  let v = value;
-  if (v.length > 0 && /^[=+\-@\t\r]/.test(v)) {
-    v = "'" + v;
-  }
-  if (
-    v.includes(",") ||
-    v.includes('"') ||
-    v.includes("\r") ||
-    v.includes("\n")
-  ) {
-    return `"${v.replace(/"/g, '""')}"`;
-  }
-  return v;
-}
+const HEADER = "timestamp_iso,actor_email,actor_kind,type,payload_json";
 
 export function activitiesToCsv(rows: CsvActivityRow[]): string {
   const lines = [HEADER];
