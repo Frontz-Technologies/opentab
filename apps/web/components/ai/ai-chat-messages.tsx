@@ -12,6 +12,14 @@ import {
   AI_STREAM_FAILURE_TEXT,
 } from "@/lib/ai-shared";
 
+/** The text key of each error text the chat route sends. */
+const CODE_TEXT_KEY: Record<string, string> = {
+  [AI_BUDGET_EXCEEDED_TEXT]: "budgetExceeded",
+  [AI_DEMO_UNAVAILABLE_TEXT]: "demoUnavailable",
+  [AI_CONFIG_TEXT]: "configError",
+  [AI_STREAM_FAILURE_TEXT]: "streamError",
+};
+
 export function AiChatMessages() {
   const t = useTranslations("ai");
   const { messages, status, error, failed, activeThreadId } = useAiChat();
@@ -54,14 +62,7 @@ export function AiChatMessages() {
     else if (error.message === "Conflict") errorText = t("threads.conflict");
     else if (error.message === "Not Found")
       errorText = t("threads.threadNotFound");
-    else if (error.message === AI_BUDGET_EXCEEDED_TEXT)
-      errorText = t("budgetExceeded");
-    else if (error.message === AI_DEMO_UNAVAILABLE_TEXT)
-      errorText = t("demoUnavailable");
-    else if (error.message === AI_CONFIG_TEXT) errorText = t("configError");
-    else if (error.message === AI_STREAM_FAILURE_TEXT)
-      errorText = t("streamError");
-    else errorText = t("requestFailed");
+    else errorText = t(CODE_TEXT_KEY[error.message] ?? "requestFailed");
   }
 
   return (
