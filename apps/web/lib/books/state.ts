@@ -1,6 +1,7 @@
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { documentLinks, documents, type Document } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
+import { openBalance } from "./balance";
 import { creditedAmount } from "./credits";
 import {
   DocumentNotFoundError,
@@ -8,8 +9,7 @@ import {
   InvalidTransitionError,
 } from "./errors";
 import type { Kind } from "./kinds";
-import { Money } from "./money";
-import { resolveAction, type DocState } from "./transitions";
+import { allowedActions, resolveAction, type DocState } from "./transitions";
 
 /** Locks the document row until the transaction ends; every writer starts here. */
 export async function lockDocument(
@@ -96,16 +96,21 @@ async function stateOf(db: Db, row: Document): Promise<DocState> {
     status: row.status,
     issuer: row.issuer as DocState["issuer"],
     paidTotal: row.paidTotal,
-    openBalance: new Money(credited).gte(
-      new Money(row.payableTotal).minus("0.05"),
-    )
-      ? "0.00"
-      : Money.max(
-          new Money(row.payableTotal).minus(row.paidTotal).minus(credited),
-          0,
-        ).toFixed(2),
+    openBalance: openBalance({
+      payableTotal: row.payableTotal,
+      paidTotal: row.paidTotal,
+      credits: [credited],
+    }),
     deletedAt: row.deletedAt,
   };
+}
+
+/** The actions a stored row allows now: the action map with its open balance from the credits. */
+export async function allowedActionsFor(
+  db: Db,
+  row: Document,
+): Promise<string[]> {
+  return allowedActions(await stateOf(db, row));
 }
 
 /** The status the action leads to (null: unchanged), or InvalidTransitionError. */
