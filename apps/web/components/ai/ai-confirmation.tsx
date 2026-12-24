@@ -4,6 +4,7 @@ import { useId, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { getContactForCard } from "@/app/(app)/contacts/actions";
+import { DraftInputList } from "./draft-input-list";
 import { useCardContact, type LoadContact } from "./use-card-contact";
 
 type AiConfirmationProps = {
@@ -90,7 +91,6 @@ export function AiConfirmation({
   const t = useTranslations("ai.approval");
   const titleId = useId();
   const data = asRecord(input);
-  const itemCount = Array.isArray(data.items) ? data.items.length : 0;
   const isInvoice = toolName === "createDraftInvoice";
   const linkedId =
     isInvoice || toolName === "createDraftExpense"
@@ -105,8 +105,6 @@ export function AiConfirmation({
 
   const details: ReactNode[] = [];
   if (toolName === "createDraftExpense") {
-    details.push(t("expenseDate", { date: asText(data.expenseDate) }));
-    details.push(t("lineItems", { count: itemCount }));
     if (linkedId) {
       details.push(...contactLines("supplierLinked"));
     } else if (asText(data.contactName)) {
@@ -121,8 +119,6 @@ export function AiConfirmation({
     }
   } else if (toolName === "createDraftInvoice") {
     details.push(...contactLines("contact"));
-    details.push(t("issueDate", { date: asText(data.issueDate) }));
-    details.push(t("lineItems", { count: itemCount }));
   }
 
   const title =
@@ -149,6 +145,7 @@ export function AiConfirmation({
           <li key={index}>{detail}</li>
         ))}
       </ul>
+      <DraftInputList toolName={toolName} input={input} />
       {needsContact && blocked ? (
         <p role="status" className="mt-3 text-sm text-warning">
           {t(blocked)}

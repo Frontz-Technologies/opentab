@@ -106,7 +106,6 @@
       "createDraftInvoice": "Crear borrador de factura",
       "runTool": "Ejecutar {tool}",
       "expenseDate": "Fecha del gasto: {date}",
-      "lineItems": "Líneas: {count}",
       "noSupplier": "Sin proveedor vinculado",
       "supplierNotLinked": "Proveedor: <n>{name}</n> (no vinculado a un contacto)",
       "contactEmpty": "Este contacto no tiene nombre, ciudad ni número fiscal que comprobar. Recházalo y vuelve a pedirlo.",
@@ -120,7 +119,19 @@
       "contactLoading": "Comprobando el contacto...",
       "contactMissing": "Este contacto ya no existe o no pertenece a tu organización. Recházalo y vuelve a pedirlo.",
       "contactFailed": "No se pudo comprobar el contacto. Recházalo y vuelve a pedirlo.",
-      "issueDate": "Fecha de emisión: {date}"
+      "issueDate": "Fecha de emisión: {date}",
+      "linesLabel": "Líneas",
+      "line": "<n>{name}</n>: {quantity} × {price}, IVA {rate}%",
+      "showMoreLines": "Mostrar {count, plural, one {# línea más} other {# líneas más}}",
+      "showFirstLines": "Mostrar solo las primeras {count}",
+      "pricesInclude": "Los precios incluyen IVA",
+      "pricesExclude": "Los precios no incluyen IVA",
+      "dueDate": "Fecha de vencimiento: {date}",
+      "paymentDate": "Fecha de pago: {date}",
+      "notes": "Notas: <n>{value}</n>",
+      "terms": "Condiciones: <n>{value}</n>",
+      "description": "Descripción: <n>{value}</n>",
+      "supplierInvoiceNumber": "Número de factura del proveedor: <n>{value}</n>"
     },
     "tool": {
       "label": "Herramienta",

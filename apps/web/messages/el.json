@@ -106,7 +106,6 @@
       "createDraftInvoice": "Δημιουργία προσχεδίου τιμολογίου",
       "runTool": "Εκτέλεση {tool}",
       "expenseDate": "Ημερομηνία δαπάνης: {date}",
-      "lineItems": "Γραμμές: {count}",
       "noSupplier": "Δεν υπάρχει συνδεδεμένος προμηθευτής",
       "supplierNotLinked": "Προμηθευτής: <n>{name}</n> (δεν συνδέεται με επαφή)",
       "contactEmpty": "Η επαφή δεν έχει όνομα, πόλη ή ΑΦΜ για έλεγχο. Απορρίψτε το και ρωτήστε ξανά.",
@@ -120,7 +119,19 @@
       "contactLoading": "Γίνεται έλεγχος της επαφής...",
       "contactMissing": "Αυτή η επαφή δεν υπάρχει πλέον ή δεν ανήκει στον οργανισμό σας. Απορρίψτε το και ζητήστε το ξανά.",
       "contactFailed": "Δεν ήταν δυνατός ο έλεγχος της επαφής. Απορρίψτε το και ζητήστε το ξανά.",
-      "issueDate": "Ημερομηνία έκδοσης: {date}"
+      "issueDate": "Ημερομηνία έκδοσης: {date}",
+      "linesLabel": "Γραμμές",
+      "line": "<n>{name}</n>: {quantity} × {price}, ΦΠΑ {rate}%",
+      "showMoreLines": "Εμφάνιση {count, plural, one {ακόμη # γραμμή} other {ακόμη # γραμμές}}",
+      "showFirstLines": "Εμφάνιση μόνο των πρώτων {count}",
+      "pricesInclude": "Οι τιμές περιλαμβάνουν ΦΠΑ",
+      "pricesExclude": "Οι τιμές δεν περιλαμβάνουν ΦΠΑ",
+      "dueDate": "Ημερομηνία λήξης: {date}",
+      "paymentDate": "Ημερομηνία πληρωμής: {date}",
+      "notes": "Σημειώσεις: <n>{value}</n>",
+      "terms": "Όροι: <n>{value}</n>",
+      "description": "Περιγραφή: <n>{value}</n>",
+      "supplierInvoiceNumber": "Αριθμός τιμολογίου προμηθευτή: <n>{value}</n>"
     },
     "tool": {
       "label": "Εργαλείο",

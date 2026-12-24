@@ -106,7 +106,6 @@
       "createDraftInvoice": "Create draft invoice",
       "runTool": "Run {tool}",
       "expenseDate": "Expense date: {date}",
-      "lineItems": "Line items: {count}",
       "noSupplier": "No supplier linked",
       "supplierNotLinked": "Supplier: <n>{name}</n> (not linked to a contact)",
       "contactEmpty": "This contact has no name, city or tax number to check. Reject this and ask again.",
@@ -120,7 +119,19 @@
       "contactLoading": "Checking the contact...",
       "contactMissing": "This contact no longer exists or is not in your organisation. Reject this and ask again.",
       "contactFailed": "The contact could not be checked. Reject this and ask again.",
-      "issueDate": "Issue date: {date}"
+      "issueDate": "Issue date: {date}",
+      "linesLabel": "Lines",
+      "line": "<n>{name}</n>: {quantity} × {price}, VAT {rate}%",
+      "showMoreLines": "Show {count, plural, one {# more line} other {# more lines}}",
+      "showFirstLines": "Show the first {count} only",
+      "pricesInclude": "Prices include VAT",
+      "pricesExclude": "Prices exclude VAT",
+      "dueDate": "Due date: {date}",
+      "paymentDate": "Payment date: {date}",
+      "notes": "Notes: <n>{value}</n>",
+      "terms": "Terms: <n>{value}</n>",
+      "description": "Description: <n>{value}</n>",
+      "supplierInvoiceNumber": "Supplier invoice number: <n>{value}</n>"
     },
     "tool": {
       "label": "Tool",
