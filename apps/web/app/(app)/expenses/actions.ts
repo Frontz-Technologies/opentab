@@ -3,7 +3,6 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { lookupVat as lookupVatAction } from "../contacts/actions";
-import { detectCountryFromTaxId } from "@/lib/utils";
 
 export async function lookupVat(vatNumber: string) {
   return lookupVatAction(vatNumber);
@@ -16,25 +15,28 @@ export async function findContactByVat(vatNumber: string) {
   const session = await getSession();
   if (!session) throw new Error("Unauthorized");
 
+  const [id] = await contactIdsByTaxId(
+    db,
+    session.org.id,
+    cleaned,
+    session.org.countryCode,
+  );
+  if (!id) return null;
+
   // Narrow projection for the form consumer; defaultCurrency drives the
   // currency-sync side-effect on auto-promote.
-  const rows = await db
-    .select({
-      id: contacts.id,
-      displayName: contacts.displayName,
-      company: contacts.company,
-      vatNumber: contacts.vatNumber,
-      type: contacts.type,
-      defaultCurrency: contacts.defaultCurrency,
-    })
-    .from(contacts)
-    .where(
-      and(eq(contacts.orgId, session.org.id), eq(contacts.vatNumber, cleaned)),
-    )
-    .orderBy(asc(contacts.createdAt), asc(contacts.id))
-    .limit(1);
+  const [row] = await selectContactsWithVat(db, {
+    id: contacts.id,
+    displayName: contacts.displayName,
+    company: contacts.company,
+    type: contacts.type,
+    defaultCurrency: contacts.defaultCurrency,
+  })
+    .where(and(eq(contacts.orgId, session.org.id), eq(contacts.id, id)))
+    .limit(1)
+    .then((rows) => rows.map(withVatNumber));
 
-  return rows[0] ?? null;
+  return row ?? null;
 }
 
 export async function createSupplierContact(input: {
@@ -53,66 +55,65 @@ export async function createSupplierContact(input: {
   }
 
   const cleanedVat = input.supplierVat.trim().replace(/\s/g, "").toUpperCase();
-
-  // Pre-insert dedupe closes the race where two users submit the same VAT;
-  // (orgId, vatNumber) is not unique, so a 23505 catch cannot help.
-  if (cleanedVat) {
-    const existing = await db
-      .select({
-        id: contacts.id,
-        displayName: contacts.displayName,
-        company: contacts.company,
-        vatNumber: contacts.vatNumber,
-        type: contacts.type,
-      })
-      .from(contacts)
-      .where(
-        and(
-          eq(contacts.orgId, session.org.id),
-          eq(contacts.vatNumber, cleanedVat),
-        ),
-      )
-      .orderBy(asc(contacts.createdAt), asc(contacts.id))
-      .limit(1);
-    if (existing[0]) {
-      return { success: true as const, contact: existing[0] };
-    }
+  const orgId = session.org.id;
+  const orgCountry = session.org.countryCode;
+  // Text that is no tax ID is refused, never saved without it.
+  if (cleanedVat && !canonicalTaxId(cleanedVat, null, orgCountry)) {
+    return { success: false as const, error: UNREADABLE_TAX_ID };
   }
-
-  const detectedCountry = cleanedVat
-    ? detectCountryFromTaxId(cleanedVat, session.org.countryCode)
-    : null;
+  const country =
+    canonicalTaxId(cleanedVat, null, orgCountry)?.country || orgCountry || null;
 
   const trimmedName = input.supplierName.trim();
-  const [contact] = await db
-    .insert(contacts)
-    .values({
-      orgId: session.org.id,
-      type: "supplier",
-      classification: "business",
-      displayName: trimmedName,
-      company: trimmedName,
-      vatNumber: cleanedVat || null,
-      countryCode: detectedCountry || session.org.countryCode || null,
-      addressLine1: input.address?.trim() || null,
-      city: input.city?.trim() || null,
-      postalCode: input.postalCode?.trim() || null,
-      taxOffice: input.taxOffice?.trim() || null,
-    })
-    .returning();
+  // One transaction per tax ID: the lock makes a second quick create of the
+  // same number wait, then find the contact the first one made.
+  const contact = await db.transaction(async (tx) => {
+    if (cleanedVat) {
+      const id = await lockedContactIdByTaxId(
+        tx,
+        orgId,
+        cleanedVat,
+        orgCountry,
+        country,
+      );
+      if (id) return { existing: true as const, id };
+    }
+    const [created] = await tx
+      .insert(contacts)
+      .values({
+        orgId,
+        type: "supplier",
+        classification: "business",
+        displayName: trimmedName,
+        company: trimmedName,
+        countryCode: country,
+        addressLine1: input.address?.trim() || null,
+        city: input.city?.trim() || null,
+        postalCode: input.postalCode?.trim() || null,
+      })
+      .returning({ id: contacts.id });
+    await addContactTaxFields(
+      tx,
+      orgId,
+      created.id,
+      { vatNumber: cleanedVat, taxOffice: input.taxOffice },
+      country,
+    );
+    return { existing: false as const, id: created.id };
+  });
+  const [row] = await selectContactsWithVat(db, {
+    id: contacts.id,
+    displayName: contacts.displayName,
+    company: contacts.company,
+    type: contacts.type,
+  })
+    .where(and(eq(contacts.id, contact.id), eq(contacts.orgId, orgId)))
+    .then((rows) => rows.map(withVatNumber));
+  if (contact.existing) return { success: true as const, contact: row };
 
   revalidatePath("/contacts");
 
-  return {
-    success: true as const,
-    contact: {
-      id: contact.id,
-      displayName: contact.displayName,
-      company: contact.company,
-      vatNumber: contact.vatNumber,
-      type: contact.type,
-    },
-  };
+  return { success: true as const, contact: row };
 }
 import { getSession } from "@/lib/session";
 import { authorize, FORBIDDEN, authorizeSession } from "@/lib/permissions";
@@ -130,7 +131,15 @@ import {
   expenseAttachmentInputSchema,
   type ExpenseAttachmentInput,
 } from "@/lib/entities";
-import { eq, and, asc } from "drizzle-orm";
+import { eq, and, inArray } from "drizzle-orm";
+import {
+  addContactTaxFields,
+  canonicalTaxId,
+  contactIdsByTaxId,
+  lockedContactIdByTaxId,
+  selectContactsWithVat,
+  withVatNumber,
+} from "@/lib/contacts";
 import { db } from "@/lib/db";
 import { computeFileHash } from "@/lib/expenses/duplicate-detection";
 import { matchSupplier } from "@/lib/expenses/supplier-matching";
@@ -176,6 +185,9 @@ import { runCheckReceiptMatch, type ReceiptForm } from "./check-receipt-match";
 import { isOrgTempKey, StorageLimitError } from "@/lib/storage";
 
 const log = createLogger("expenses");
+
+/** The error code of a quick create whose tax ID cannot be read; the dialog translates it. */
+const UNREADABLE_TAX_ID = "unreadable_tax_id";
 
 /**
  * The session of a user who may change expenses, or null when the role may not

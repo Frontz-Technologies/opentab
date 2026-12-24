@@ -964,6 +964,7 @@
     "vatLookup": "Lookup",
     "vatLookupSuccess": "Company details found and auto-filled",
     "vatLookupError": "Could not find company details",
+    "taxIdUnreadable": "This tax ID can't be read. Use digits and Latin letters.",
     "vatValidated": "Validated",
     "taxOffice": "Tax office",
     "address": "Address",
