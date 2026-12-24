@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import {
   contacts,
+  documentLines,
   documents,
   fiscalPeriods,
   organisations,
@@ -123,4 +124,32 @@ export async function createDocument(
     })
     .returning();
   return doc.id;
+}
+
+export async function createContact(
+  db: TestDatabase,
+  orgId: string,
+): Promise<string> {
+  const [contact] = await db
+    .insert(contacts)
+    .values({ orgId, displayName: "Client" })
+    .returning();
+  return contact.id;
+}
+
+/** One 10.00 line, so a draft can be issued. */
+export async function addLine(
+  db: TestDatabase,
+  orgId: string,
+  documentId: string,
+): Promise<void> {
+  await db.insert(documentLines).values({
+    orgId,
+    documentId,
+    position: 1,
+    name: "Line",
+    quantity: "1",
+    unitPrice: "10",
+    netAmount: "10.00",
+  });
 }

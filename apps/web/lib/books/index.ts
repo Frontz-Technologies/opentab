@@ -60,6 +60,10 @@ export {
 export { assertPeriodOpen } from "./period";
 export { allocateNumber } from "./numbering";
 export { saveDocumentContent } from "./content";
+export { createDocument } from "./create";
+export type { NewDocument } from "./create";
+export { creditedAmount } from "./credits";
+export { lockDocument, lockDocuments } from "./state";
 export type { ContentInput, LineContent, TaxContent } from "./content";
 export {
   applyTransition,
@@ -67,4 +71,8 @@ export {
   softDeleteDocument,
 } from "./actions";
 export { createDocumentLink } from "./links";
-export { InvalidLinkError } from "./errors";
+export {
+  DocumentConflictError,
+  InvalidContentError,
+  InvalidLinkError,
+} from "./errors";

@@ -13,6 +13,7 @@ import {
 import {
   asApp,
   closePeriod,
+  addLine,
   createDocument,
   createOrg,
 } from "./writer-fixtures";
@@ -37,8 +38,14 @@ const act = (orgId: string, documentId: string, action: string, over = {}) =>
   );
 const rowOf = async (id: string) =>
   (await db.select().from(documents).where(eq(documents.id, id)))[0];
-const draft = (kind: "invoice" | "credit_note", orgId = orgA) =>
-  createDocument(db, orgId, kind, { status: "draft", number: null });
+const draft = async (kind: "invoice" | "credit_note", orgId = orgA) => {
+  const id = await createDocument(db, orgId, kind, {
+    status: "draft",
+    number: null,
+  });
+  await addLine(db, orgId, id);
+  return id;
+};
 
 describe("applyTransition", () => {
   it("issues a draft: status, number from the series, issued_at", async () => {

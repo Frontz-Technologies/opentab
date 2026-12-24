@@ -167,15 +167,27 @@ describe("createDocumentLink in a closed period", () => {
     await closePeriod(db, org, "2026-01-01", "2026-03-31");
   });
 
-  it.each([
-    ["from", "2026-03-31", "2026-04-01"],
-    ["to", "2026-04-01", "2026-03-31"],
-  ])("refuses a link when the %s document is inside it", async (_s, a, b) => {
-    const invoice = await createDocument(db, org, "invoice", { issueDate: a });
-    const quote = await createDocument(db, org, "quote", { issueDate: b });
+  it("refuses a link when the linking document is inside the period", async () => {
+    const invoice = await createDocument(db, org, "invoice", {
+      issueDate: "2026-03-31",
+    });
+    const quote = await createDocument(db, org, "quote", {
+      issueDate: "2026-04-01",
+    });
     await expect(
       link(org, invoice, quote, "converted_from"),
     ).rejects.toBeInstanceOf(PeriodClosedError);
+  });
+
+  it("allows a credit note of an open date on an invoice of a closed year", async () => {
+    const invoice = await createDocument(db, org, "invoice", {
+      issueDate: "2026-03-31",
+    });
+    const credit = await createDocument(db, org, "credit_note", {
+      issueDate: "2026-04-05",
+    });
+    await link(org, credit, invoice, "credits", "40.00");
+    expect(await rowsFor(credit)).toHaveLength(1);
   });
 
   it("links documents dated after the period", async () => {

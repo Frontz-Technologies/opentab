@@ -6,9 +6,11 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
+import { lockOrgWork } from "@/lib/tenancy/lock";
 import { createDb, type Db } from "@opentab/db";
 import {
   allocateNumber,
+  createDocumentLink,
   applyTransition,
   saveDocumentContent,
 } from "@/lib/books";
@@ -53,7 +55,12 @@ describe.skipIf(!enabled)("lib/books writers race (PostgreSQL)", () => {
     );
   });
   afterAll(async () => {
-    for (const table of ["document_line_tax", "document_line", "document"]) {
+    for (const table of [
+      "document_link",
+      "document_line_tax",
+      "document_line",
+      "document",
+    ]) {
       await owner.$client.unsafe(
         `delete from ${table} where org_id = '${org}'`,
       );
@@ -153,5 +160,88 @@ describe.skipIf(!enabled)("lib/books writers race (PostgreSQL)", () => {
     if (e.status === "fulfilled")
       expect([doc.n, doc.net]).toEqual([1, "20.00"]);
     else expect([doc.n, doc.net]).toEqual([0, "0.00"]);
+  });
+
+  async function sale(kind: "invoice" | "credit_note", total: string) {
+    const id = randomUUID();
+    const contact = randomUUID();
+    await owner.$client.unsafe(
+      `insert into contact (id, org_id, display_name) values ('${contact}', '${org}', 'C')`,
+    );
+    await owner.$client.unsafe(
+      `insert into document (id, org_id, kind, direction, origin, issuer, status, type_code, number, contact_id, reason, issue_date, currency_code, exchange_rate, line_net_total, tax_exclusive_total, tax_inclusive_total, payable_total)
+       values ('${id}', '${org}', '${kind}', 'sale', 'manual', 'opentab', 'issued', '${kind === "invoice" ? "380" : "381"}', 'R-${id.slice(0, 8)}', '${contact}', ${kind === "invoice" ? "null" : "'return'"}, '2026-02-10', 'EUR', 1, ${total}, ${total}, ${total}, ${total})`,
+    );
+    return id;
+  }
+
+  it("two credit notes over the same two invoices in opposite order do not deadlock or over-credit", async () => {
+    const i1 = await sale("invoice", "100");
+    const i2 = await sale("invoice", "100");
+    const c1 = await sale("credit_note", "200");
+    const c2 = await sale("credit_note", "200");
+    const link = (from: string, to: string, amount: string) =>
+      asApp((tx) =>
+        createDocumentLink(tx, {
+          orgId: org,
+          fromDocumentId: from,
+          toDocumentId: to,
+          type: "credits",
+          amount,
+        }),
+      );
+    const results = await Promise.allSettled([
+      link(c1, i1, "100.00").then(() => link(c1, i2, "100.00")),
+      link(c2, i2, "100.00").then(() => link(c2, i1, "100.00")),
+    ]);
+    expect(
+      results.some(
+        (r) => r.status === "rejected" && String(r.reason).includes("deadlock"),
+      ),
+    ).toBe(false);
+    const rows = await owner.$client.unsafe(
+      `select to_document_id, sum(amount)::text as s from document_link where to_document_id in ('${i1}', '${i2}') group by 1`,
+    );
+    for (const r of rows) expect(Number(r.s)).toBeLessThanOrEqual(100);
+  });
+
+  it("closing a period waits for a write in flight and refuses the next one", async () => {
+    const id = await draftInvoice();
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const writer = asApp(async (tx) => {
+      await saveDocumentContent(tx, {
+        orgId: org,
+        documentId: id,
+        content: { mode: "computed", lines: [] },
+      });
+      await gate;
+    });
+    await new Promise((r) => setTimeout(r, 300));
+    let closed = false;
+    const closer = owner.transaction(async (tx) => {
+      await lockOrgWork(tx as unknown as Db, "fiscal_period", org);
+      closed = true;
+      await tx.execute(
+        sql`insert into fiscal_period (org_id, starts_on, ends_on, closed_at) values (${org}, '2026-01-01', '2026-12-31', now())`,
+      );
+    });
+    await new Promise((r) => setTimeout(r, 500));
+    expect(closed).toBe(false);
+    release();
+    await writer;
+    await closer;
+    await expect(
+      asApp((tx) =>
+        saveDocumentContent(tx, {
+          orgId: org,
+          documentId: id,
+          content: { mode: "computed", lines: [] },
+        }),
+      ),
+    ).rejects.toMatchObject({ name: "PeriodClosedError" });
+    await owner.$client.unsafe(
+      `delete from fiscal_period where org_id = '${org}'`,
+    );
   });
 });
