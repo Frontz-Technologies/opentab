@@ -1,4 +1,5 @@
 import type { Db } from "@opentab/db";
+import { actorMatchesChannel } from "../core/approval";
 import type { ExecutionContext } from "../core/context";
 import type { Diff } from "../core/diff";
 import type { CapabilityErrorDto } from "../core/errors";
@@ -29,6 +30,10 @@ const refused = (code: CapabilityErrorDto["code"], message: string) =>
   ({ status: "failed", error: { code, message } }) as const;
 
 const onlyUser = refused("forbidden", "Only the user decides on a proposal.");
+
+/** Web with a user as the actor; `contextOf` swaps the actor, so ask before it. */
+const decidedByUser = (ctx: ExecutionContext) =>
+  ctx.channel === "web" && actorMatchesChannel(ctx);
 
 /** A proposal on the same channel and actor as the agent or client that made it. */
 function contextOf(
@@ -128,7 +133,7 @@ export function createProposals(registry: Registry) {
     ctx: ExecutionContext,
     v: { id: string; revision: number; input: Record<string, unknown> },
   ): Promise<Outcome> {
-    if (ctx.channel !== "web") return onlyUser;
+    if (!decidedByUser(ctx)) return onlyUser;
     const row = await inScope(ctx)((db) => readRow(db, ctx, v.id));
     if (!row) return { status: "not_found" };
     if (row.status !== "pending" || row.expired) return closed(row);
@@ -168,7 +173,7 @@ export function createProposals(registry: Registry) {
     ctx: ExecutionContext,
     v: { id: string; revision: number },
   ): Promise<Outcome> {
-    if (ctx.channel !== "web") return onlyUser;
+    if (!decidedByUser(ctx)) return onlyUser;
     return runRow(ctx, v.id, v.revision, "user");
   }
 

@@ -467,6 +467,33 @@ describe("an agent or MCP client never decides", () => {
   );
 });
 
+describe("a web call with an agent actor never decides", () => {
+  it.each([
+    ["an agent", { kind: "agent", threadId: THREAD }],
+    ["an MCP client", { kind: "mcp_client", clientId: "client-1" }],
+    ["the system", { kind: "system", job: "test" }],
+  ] as const)("%s as the actor cannot approve or edit", async (_n, actor) => {
+    const r = await open();
+    const ctx = { ...web(), actor } as ReturnType<typeof web>;
+    const run = await p.runProposal(ctx, { id: r.id, revision: 1 });
+    expect(run).toMatchObject({
+      status: "failed",
+      error: { code: "forbidden" },
+    });
+    const edit = await p.editProposal(ctx, {
+      id: r.id,
+      revision: 1,
+      input: { id: CONTACT, email: "x@example.test" },
+    });
+    expect(edit).toMatchObject({
+      status: "failed",
+      error: { code: "forbidden" },
+    });
+    expect(await email()).toBe("old@example.test");
+    expect(await rowOf(r.id)).toMatchObject({ status: "pending", revision: 1 });
+  });
+});
+
 describe("another user or organisation", () => {
   it("gets not_found for run, edit, reject and get", async () => {
     const r = await open();
