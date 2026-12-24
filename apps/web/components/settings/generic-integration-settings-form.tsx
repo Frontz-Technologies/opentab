@@ -6,7 +6,6 @@ import { toast } from "sonner";
 import { capabilityErrorMessage } from "@/components/forms/capability-error";
 import {
   fieldErrorsOf,
-  testFailureText,
 } from "@/components/forms/credential-errors";
 import { Button } from "@/components/ui/button";
 import { FormCheckbox } from "@/components/ui/form-checkbox";
@@ -103,7 +102,6 @@ export function GenericIntegrationSettingsForm({
 }: Props) {
   const t = useTranslations("integrations.common");
   const tCommon = useTranslations("common");
-  const tTransport = useTranslations("invoices");
   const [isPending, startTransition] = useTransition();
   const [testResult, setTestResult] = useState<{
     success: boolean;
@@ -138,7 +136,7 @@ export function GenericIntegrationSettingsForm({
         toast.success(t("testSuccess"));
         return;
       }
-      const error = testFailureText(raw.error, tCommon, tTransport);
+      const error = capabilityErrorMessage(raw.error, tCommon);
       setTestResult({ success: false, error });
       toast.error(
         raw.error.code === "forbidden" ? error : t("testFailed", { error }),

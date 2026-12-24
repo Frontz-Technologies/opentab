@@ -305,11 +305,48 @@ describe("the secret", () => {
       ok: false,
       error: {
         code: "external_failed",
-        message: "rejected token ***; try later",
+        message: "The service did not accept the login.",
       },
     });
     for (const r of [refused, bad, echoed]) {
       expect(JSON.stringify(r)).not.toContain(SECRET);
+    }
+  });
+
+  it("is in no log, audit row, result or stored answer when a service echoes it as text or as digits", async () => {
+    const digits = "4829105736";
+    const keyed = (token: string, key: string) =>
+      execute(
+        "save_integration_credentials",
+        { slug: "plain", values: { token } },
+        ctxFor(db, { idempotencyKey: key }),
+      );
+    let result: unknown;
+    const text = await logged(async () => {
+      await keyed(digits, "key-digits");
+      m.plain.validateCredentials.mockResolvedValueOnce({
+        ok: false,
+        errors: [`HTTP 401 for key ${digits}`, `token=${SECRET}`],
+      });
+      result = await execute(
+        "test_integration_connection",
+        { slug: "plain" },
+        ctxFor(db),
+      );
+    });
+    expect(result).toMatchObject({
+      ok: false,
+      error: { code: "external_failed", issues: [{ message: "check_failed" }] },
+    });
+    const everything =
+      text +
+      JSON.stringify([
+        result,
+        await db.select().from(auditEvents),
+        await db.select().from(idempotencyKeys),
+      ]);
+    for (const secret of [digits, SECRET, "HTTP 401"]) {
+      expect(everything).not.toContain(secret);
     }
   });
 

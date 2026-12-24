@@ -61,15 +61,18 @@ describe("generic credential form results", () => {
     );
   });
 
-  it("shows the service's reason after a failed test", async () => {
-    m.test.mockResolvedValue(error("external_failed", "Invalid credentials"));
+  it("shows our own text after a failed test, never the service's", async () => {
+    m.test.mockResolvedValue(
+      error("external_failed", "service words", [
+        { path: "reason", message: "check_failed" },
+      ]),
+    );
     renderForm();
     fireEvent.click(testButton());
-    await waitFor(() =>
-      expect(m.error).toHaveBeenCalledWith(
-        expect.stringContaining("Invalid credentials"),
-      ),
-    );
+    await waitFor(() => expect(m.error).toHaveBeenCalled());
+    const shown = JSON.stringify(m.error.mock.calls);
+    expect(shown).toContain(en.common.capabilityErrors.externalFailed);
+    expect(shown).not.toContain("service words");
   });
 
   it("shows the permission text when a test is refused", async () => {
