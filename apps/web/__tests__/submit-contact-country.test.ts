@@ -6,6 +6,8 @@ import {
   invoices,
   creditNotes,
   CREDIT_NOTE_REASON,
+  INVOICE_STATUS,
+  CREDIT_NOTE_STATUS,
 } from "@opentab/db/schema";
 
 // myDATA needs the client's country, which invoices and credit notes do not
@@ -33,6 +35,9 @@ vi.mock("@/lib/activities/record", () => ({
 
 import { submitInvoiceThroughPlugins } from "../lib/country/submit-invoice";
 import { submitCreditNoteThroughPlugins } from "../lib/country/submit-credit-note";
+
+// Sending to the tax system is off by default; these tests exercise it.
+vi.stubEnv("EINVOICING_DIRECT_SUBMISSION", "on");
 
 describe("submit passes the client's location to plugins", () => {
   let teardown: () => Promise<void>;
@@ -111,6 +116,7 @@ describe("submit passes the client's location to plugins", () => {
         invoiceNumber: number,
         issueDate: "2026-04-25",
         contactName: "Client",
+        status: INVOICE_STATUS.SENT,
       })
       .returning();
     return inv.id;
@@ -125,6 +131,7 @@ describe("submit passes the client's location to plugins", () => {
         creditNoteNumber: number,
         issueDate: "2026-04-25",
         contactName: "Client",
+        status: CREDIT_NOTE_STATUS.SENT,
         reason: CREDIT_NOTE_REASON.RETURN,
       })
       .returning();

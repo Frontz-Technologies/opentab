@@ -109,9 +109,9 @@ describe.skipIf(!enabled)("tenant transaction on a pooled connection", () => {
       { base: db },
     );
     expect(inside.map((r) => r.displayName)).toEqual(["A contact"]);
-    // Same single connection, no scope: nothing is set and nothing is visible.
+    // Same single connection, no scope: nothing is set and the query fails.
     expect(await setting(db)).toBe("");
-    expect(await db.select().from(contacts)).toEqual([]);
+    await expect(db.select().from(contacts)).rejects.toThrow();
   });
 
   it("keeps two organisations apart when their scopes overlap", async () => {
@@ -257,7 +257,12 @@ describe.skipIf(!enabled)("tenant transaction on a pooled connection", () => {
       "create_it",
       {},
       buildContext({
-        principal: { orgId: orgA, userId: randomUUID(), role: "owner" },
+        principal: {
+          orgId: orgA,
+          userId: randomUUID(),
+          role: "owner",
+          demo: false,
+        },
         countryCode: "GR",
         baseCurrency: "EUR",
         locale: "en",

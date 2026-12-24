@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { salesLineSchema } from "./document-line";
+import { checkAmounts } from "./document-amounts";
 import {
   creditNotes,
   creditNoteItems,
@@ -17,28 +18,30 @@ export type {
 
 export const creditNoteLineItemSchema = salesLineSchema;
 
-export const createCreditNoteSchema = z.object({
-  contactId: z.string().uuid(),
-  invoiceId: z.string().uuid().optional().or(z.literal("")),
-  issueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  currencyCode: z.string().length(3).default("EUR"),
-  usesInclusiveTax: z.coerce.boolean().default(false),
-  contactName: z.string().min(1).max(255),
-  contactEmail: z.string().email().optional().or(z.literal("")),
-  contactVatNumber: z.string().max(50).optional().default(""),
-  contactAddress: z.string().optional().default(""),
-  reason: z.enum([
-    CREDIT_NOTE_REASON.RETURN,
-    CREDIT_NOTE_REASON.CORRECTION,
-    CREDIT_NOTE_REASON.DISCOUNT,
-    CREDIT_NOTE_REASON.OTHER,
-  ]),
-  reasonNote: z.string().optional().default(""),
-  notes: z.string().optional().default(""),
-  terms: z.string().optional().default(""),
-  items: z
-    .array(creditNoteLineItemSchema)
-    .min(1, "At least one line item is required"),
-});
+export const createCreditNoteSchema = z
+  .object({
+    contactId: z.string().uuid(),
+    invoiceId: z.string().uuid().optional().or(z.literal("")),
+    issueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    currencyCode: z.string().length(3).default("EUR"),
+    usesInclusiveTax: z.coerce.boolean().default(false),
+    contactName: z.string().min(1).max(255),
+    contactEmail: z.string().email().optional().or(z.literal("")),
+    contactVatNumber: z.string().max(50).optional().default(""),
+    contactAddress: z.string().optional().default(""),
+    reason: z.enum([
+      CREDIT_NOTE_REASON.RETURN,
+      CREDIT_NOTE_REASON.CORRECTION,
+      CREDIT_NOTE_REASON.DISCOUNT,
+      CREDIT_NOTE_REASON.OTHER,
+    ]),
+    reasonNote: z.string().optional().default(""),
+    notes: z.string().optional().default(""),
+    terms: z.string().optional().default(""),
+    items: z
+      .array(creditNoteLineItemSchema)
+      .min(1, "At least one line item is required"),
+  })
+  .superRefine(checkAmounts);
 
 export const updateCreditNoteSchema = createCreditNoteSchema;

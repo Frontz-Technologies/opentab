@@ -12,6 +12,7 @@ export * from "./ai-thread";
 export * from "./ai-settings";
 export * from "./mailbox";
 export * from "./document-flag";
+export * from "./document-amounts";
 export * from "./user-preferences";
 export * from "./accountant-share";
 export * from "./organisation";

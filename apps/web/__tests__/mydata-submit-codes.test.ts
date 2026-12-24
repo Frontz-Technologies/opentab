@@ -64,7 +64,7 @@ function input(
       {
         id: "i1",
         sortOrder: 0,
-        lineTotal: "1000.00",
+        lineTotal: "1240.00",
         taxRate: "24",
         taxAmount: "240.00",
         unit: "service",

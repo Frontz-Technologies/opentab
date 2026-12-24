@@ -14,6 +14,7 @@ import {
   AI_BUDGET_EXCEEDED_TEXT,
   AI_CONFIG_TEXT,
   AI_CONTACT_GONE_TEXT,
+  AI_DEMO_UNAVAILABLE_TEXT,
   AI_INPUT_REFUSED_TEXT,
   AI_STREAM_FAILURE_TEXT,
 } from "@/lib/ai-shared";
@@ -75,6 +76,9 @@ function streamErrorText(error: unknown, orgId: string): string {
   const limit = findAiLimitError(error);
   if (limit?.code === "ai_budget_exceeded") {
     return AI_BUDGET_EXCEEDED_TEXT;
+  }
+  if (limit?.code === "ai_demo_unavailable") {
+    return AI_DEMO_UNAVAILABLE_TEXT;
   }
   if (limit) return AI_CONFIG_TEXT;
   return AI_STREAM_FAILURE_TEXT;

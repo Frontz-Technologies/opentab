@@ -15,7 +15,7 @@ import { sql } from "drizzle-orm";
 import { organisations } from "./organisations";
 import { contacts } from "./contacts";
 import { invoices } from "./invoices";
-import { orgIsolation } from "./tenancy";
+import { orgIsolation, parentIsolation } from "./tenancy";
 
 export const CREDIT_NOTE_STATUS = {
   DRAFT: 1,
@@ -134,7 +134,10 @@ export const creditNoteItems = pgTable(
       .default("0.00"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
   },
-  (t) => [index("credit_note_item_cn_id_idx").on(t.creditNoteId)],
+  (t) => [
+    index("credit_note_item_cn_id_idx").on(t.creditNoteId),
+    parentIsolation(creditNotes, creditNotes.id, t.creditNoteId),
+  ],
 );
 
 export type CreditNote = typeof creditNotes.$inferSelect;
