@@ -1,6 +1,7 @@
 import { and, count, eq } from "drizzle-orm";
 import { documentLines, documents } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
+import { frozenCounterparty } from "./counterparty";
 import { assertCreditCaps } from "./credits";
 import { allocateNumber } from "./numbering";
 import { assertPeriodOpen } from "./period";
@@ -67,6 +68,7 @@ export async function applyTransition(
     NUMBERED_ON_ISSUE.includes(kind)
   ) {
     set.issuedAt = now;
+    Object.assign(set, await frozenCounterparty(db, orgId, doc));
     if (!doc.number) {
       const next = await allocateNumber(
         db,

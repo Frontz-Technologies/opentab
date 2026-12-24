@@ -65,7 +65,6 @@ export {
   PeriodClosedError,
 } from "./errors";
 export { assertPeriodOpen } from "./period";
-export { saveDocumentContent } from "./content";
 export { createDocument } from "./create";
 export type { NewDocument } from "./create";
 export { allowedActionsFor, lockDocument, lockDocuments } from "./state";
@@ -94,6 +93,10 @@ export {
   InvalidContentError,
   InvalidLinkError,
 } from "./errors";
-export { updateDocumentHeader } from "./header";
-export type { HeaderChanges } from "./header";
+export {
+  saveDocumentContent,
+  updateDocument,
+  updateDocumentHeader,
+} from "./update";
+export type { HeaderChanges } from "./update";
 export { attachFile, detachFile } from "./attachments";

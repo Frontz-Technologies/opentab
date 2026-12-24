@@ -275,35 +275,3 @@ async function assertTotalCovers(
     );
   }
 }
-
-/**
- * Replaces the lines of an existing document, under its row lock, and
- * optionally moves the issue date. Both the old and the new date must be in an
- * open period.
- */
-export async function saveDocumentContent(
-  db: Db,
-  input: {
-    orgId: string;
-    documentId: string;
-    issueDate?: string;
-    content: ContentInput;
-  },
-): Promise<Totals> {
-  const { orgId, documentId, content } = input;
-  const { doc } = await lockWithLinks(db, orgId, documentId);
-  await requireAction(db, doc, "update");
-  if (isRecordStatus(doc.status)) {
-    await assertPeriodOpen(db, orgId, [doc.issueDate, input.issueDate]);
-  }
-  return translateDbError(async () => {
-    return writeContent(
-      db,
-      orgId,
-      doc,
-      content,
-      input.issueDate ? { issueDate: input.issueDate } : {},
-      doc,
-    );
-  });
-}
