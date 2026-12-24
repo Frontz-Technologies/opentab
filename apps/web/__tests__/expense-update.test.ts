@@ -168,17 +168,19 @@ describe("updateExpense", () => {
     );
   });
 
-  it("rolls back when a line fails to save", async () => {
+  it("refuses a line whose total does not fit, and changes nothing", async () => {
     const e = await seedExpense(dbHolder.current, orgId);
     const before = await rowOf(e.id);
-    // Each field is in range, but the line total does not fit its column.
     const result = await updateExpense(
       e.id,
       form([line({ quantity: "99999999", unitPrice: "9999999999.99" })], {
         notes: "must not stay",
       }),
     );
-    expect(result).toEqual({ success: false, error: { _: ["saveFailed"] } });
+    expect(result).toEqual({
+      success: false,
+      error: { items: ["amount_too_large"] },
+    });
     const after = await rowOf(e.id);
     expect(after.notes).toBe(before.notes);
     expect(after.total).toBe("124.00");
