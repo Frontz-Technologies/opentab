@@ -42,6 +42,7 @@ describe("create_contact from the web and from an agent", () => {
           actor: { kind: "agent", threadId: null },
           idempotencyKey: "agent:t1:call_1",
         }),
+        input,
       ),
     );
     expect(web.ok && agent.ok).toBe(true);

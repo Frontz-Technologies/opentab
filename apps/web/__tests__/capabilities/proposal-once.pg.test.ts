@@ -81,6 +81,7 @@ const newProposal = () =>
     owner as unknown as Db,
     "create_contact",
     ctxFor(pool as unknown as Db, { channel: "agent", idempotencyKey: "x" }),
+    { name: "A" },
   );
 const run = (ctx: Awaited<ReturnType<typeof approved>>, key: string) =>
   execute("create_contact", { name: "A" }, ctxOf(ctx, key));

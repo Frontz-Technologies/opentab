@@ -44,8 +44,17 @@ beforeEach(async () => {
 });
 afterEach(() => teardown());
 
-const agent = (key: string | null, name = "create_contact") =>
-  approved(db, name, ctxFor(db, { channel: "agent", idempotencyKey: key }));
+const agent = (
+  key: string | null,
+  input: unknown = { name: "A" },
+  name = "create_contact",
+) =>
+  approved(
+    db,
+    name,
+    ctxFor(db, { channel: "agent", idempotencyKey: key }),
+    input,
+  );
 const codeOf = (r: { ok: boolean; error?: { code: string } }) => r.error?.code;
 const audits = async () => (await db.select().from(auditEvents)).length;
 
@@ -159,7 +168,7 @@ describe("mismatch", () => {
     const other = await execute(
       "create_contact_b",
       { name: "A" },
-      await agent("k1", "create_contact_b"),
+      await agent("k1", undefined, "create_contact_b"),
     );
     expect(codeOf(other as never)).toBe("idempotency_mismatch");
   });
@@ -172,7 +181,11 @@ describe("mismatch", () => {
         input: z.object({ name: z.string() }),
       }),
     );
-    await execute("create_contact", { name: "one" }, await agent("k1"));
+    await execute(
+      "create_contact",
+      { name: "one" },
+      await agent("k1", { name: "one" }),
+    );
     const other = await execute(
       "create_contact",
       { name: "two" },

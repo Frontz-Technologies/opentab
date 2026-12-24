@@ -193,7 +193,10 @@ describe("update_contact", () => {
     const res = await execute(
       "update_contact",
       { id: r.id, email: "ann@example.com" },
-      await approved(db, "update_contact", ctxFor(db, { channel: "agent" })),
+      await approved(db, "update_contact", ctxFor(db, { channel: "agent" }), {
+        id: r.id,
+        email: "ann@example.com",
+      }),
     );
     expect(res.ok).toBe(true);
     expect(await row(r.id)).toMatchObject({
@@ -223,7 +226,10 @@ describe("update_contact", () => {
     const res = await execute(
       "update_contact",
       { id: r.id, phone: "" },
-      await approved(db, "update_contact", ctxFor(db, { channel: "agent" })),
+      await approved(db, "update_contact", ctxFor(db, { channel: "agent" }), {
+        id: r.id,
+        phone: "",
+      }),
     );
     expect(res.ok).toBe(true);
     expect(await row(r.id)).toMatchObject({ phone: null, city: "Athens" });
@@ -234,7 +240,10 @@ describe("update_contact", () => {
     const res = await execute(
       "update_contact",
       { id, company: "" },
-      await approved(db, "update_contact", ctxFor(db, { channel: "agent" })),
+      await approved(db, "update_contact", ctxFor(db, { channel: "agent" }), {
+        id,
+        company: "",
+      }),
     );
     expect(res).toMatchObject({
       ok: false,
@@ -253,7 +262,10 @@ describe("update_contact", () => {
       const res = await execute(
         "update_contact",
         { id, email: "a@example.com" },
-        await approved(db, "update_contact", ctxFor(db, { channel: "agent" })),
+        await approved(db, "update_contact", ctxFor(db, { channel: "agent" }), {
+          id,
+          email: "a@example.com",
+        }),
       );
       expect(res.ok).toBe(true);
       expect(lock).toHaveBeenCalledWith("update");
@@ -275,7 +287,10 @@ describe("update_contact", () => {
     const res = await execute(
       "update_contact",
       { id: r.id, lastName: "Kim" },
-      await approved(db, "update_contact", ctxFor(db, { channel: "agent" })),
+      await approved(db, "update_contact", ctxFor(db, { channel: "agent" }), {
+        id: r.id,
+        lastName: "Kim",
+      }),
     );
     expect(res.ok).toBe(true);
     expect(await row(r.id)).toMatchObject({ displayName: "Ann Kim" });

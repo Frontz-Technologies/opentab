@@ -106,6 +106,7 @@ const call = async (key: string, name = "A") =>
       owner as unknown as Db,
       "create_contact",
       ctxFor(pool as unknown as Db, { channel: "agent", idempotencyKey: key }),
+      { name },
     ),
   );
 

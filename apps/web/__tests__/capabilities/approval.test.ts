@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
+import { z } from "zod";
 import type { Db } from "@opentab/db";
 import {
   auditEvents,
@@ -11,9 +12,11 @@ import { CapabilityError } from "@/lib/capabilities/core/errors";
 import {
   approved,
   contactCount,
+  USER,
   createContactDef,
   ctxFor,
   executorFor,
+  ORG,
   setupDb,
 } from "../helpers/capability-fixtures";
 
@@ -53,7 +56,7 @@ describe("an agent or MCP write needs an approval", () => {
 
   it("an approval id without its revision is no approval", async () => {
     const execute = executorFor(createContactDef());
-    const ctx = await approved(db, "create_contact", agent());
+    const ctx = await approved(db, "create_contact", agent(), input);
     const r = await execute("create_contact", input, {
       ...ctx,
       approvalRevision: null,
@@ -80,7 +83,7 @@ describe("an agent or MCP write needs an approval", () => {
 describe("the proposal is claimed in the command's transaction", () => {
   it("marks it done with who decided, and the audit row names it", async () => {
     const execute = executorFor(createContactDef());
-    const ctx = await approved(db, "create_contact", agent());
+    const ctx = await approved(db, "create_contact", agent(), input);
     expect((await execute("create_contact", input, ctx)).ok).toBe(true);
     const row = await stateOf(ctx.approvalId!);
     expect(row).toMatchObject({ status: "done", decidedBy: "user" });
@@ -91,7 +94,7 @@ describe("the proposal is claimed in the command's transaction", () => {
 
   it("runs once: the same proposal with a new key is a conflict", async () => {
     const execute = executorFor(createContactDef());
-    const ctx = await approved(db, "create_contact", agent("k1"));
+    const ctx = await approved(db, "create_contact", agent("k1"), input);
     await execute("create_contact", input, ctx);
     const again = await execute("create_contact", input, {
       ...ctx,
@@ -109,7 +112,7 @@ describe("the proposal is claimed in the command's transaction", () => {
         },
       }),
     );
-    const ctx = await approved(db, "create_contact", agent());
+    const ctx = await approved(db, "create_contact", agent(), input);
     const r = await execute("create_contact", input, ctx);
     expect(codeOf(r as never)).toBe("not_found");
     expect((await stateOf(ctx.approvalId!)).status).toBe("pending");
@@ -117,7 +120,7 @@ describe("the proposal is claimed in the command's transaction", () => {
 
   it("a replay of the key does not need the proposal again", async () => {
     const execute = executorFor(createContactDef());
-    const ctx = await approved(db, "create_contact", agent());
+    const ctx = await approved(db, "create_contact", agent(), input);
     await execute("create_contact", input, ctx);
     const replay = await execute("create_contact", input, ctx);
     expect(replay).toMatchObject({ ok: true, replayed: true });
@@ -140,7 +143,7 @@ describe("the proposal is claimed in the command's transaction", () => {
       .insert(users)
       .values({ id: OTHER, email: "other@example.test", name: "Other" });
     const execute = executorFor(createContactDef());
-    const ctx = await approved(db, "create_contact", agent());
+    const ctx = await approved(db, "create_contact", agent(), input);
     const { id, ...set } = change(ctx.approvalId!);
     await db.update(proposals).set(set).where(eq(proposals.id, id));
     const r = await execute("create_contact", input, ctx);
@@ -154,7 +157,7 @@ describe("the proposal is claimed in the command's transaction", () => {
       .insert(organisations)
       .values({ id: orgB, name: "B", slug: "b", defaultCurrency: "EUR" });
     const execute = executorFor(createContactDef());
-    const ctx = await approved(db, "create_contact", agent());
+    const ctx = await approved(db, "create_contact", agent(), input);
     const r = await execute("create_contact", input, {
       ...ctx,
       principal: { ...ctx.principal, orgId: orgB },
@@ -168,7 +171,7 @@ describe("the proposal is claimed in the command's transaction", () => {
 describe("an Auto claim asks the policy again", () => {
   const auto = async (risk: "R1" | "R2", mode: "auto" | "manual" = "auto") => {
     const execute = executorFor(createContactDef({ risk }));
-    const ctx = await approved(db, "create_contact", agent());
+    const ctx = await approved(db, "create_contact", agent(), input);
     const run = {
       ...ctx,
       approvalBy: "auto" as const,
@@ -198,7 +201,148 @@ describe("an Auto claim asks the policy again", () => {
 
   it("a user decision on R2 runs", async () => {
     const execute = executorFor(createContactDef({ risk: "R2" }));
-    const ctx = await approved(db, "create_contact", agent());
+    const ctx = await approved(db, "create_contact", agent(), input);
     expect((await execute("create_contact", input, ctx)).ok).toBe(true);
+  });
+});
+
+describe("an approval covers exactly the stored input", () => {
+  const pendingAfter = async (
+    ctx: Awaited<ReturnType<typeof approved>>,
+    run: Record<string, unknown>,
+  ) => {
+    const execute = executorFor(createContactDef());
+    const r = await execute("create_contact", run, ctx);
+    return { r, status: (await stateOf(ctx.approvalId!)).status };
+  };
+
+  it("another input is a conflict, nothing written, still pending", async () => {
+    const ctx = await approved(db, "create_contact", agent(), input);
+    const { r, status } = await pendingAfter(ctx, { name: "B" });
+    expect(codeOf(r as never)).toBe("conflict");
+    expect(status).toBe("pending");
+    expect(await contactCount(db)).toBe(0);
+  });
+
+  it("another field order is the same input", async () => {
+    const stored = { name: "A", note: "x" };
+    const ctx = await approved(db, "create_contact", agent(), {
+      note: "x",
+      name: "A",
+    });
+    const execute = executorFor(
+      createContactDef({
+        input: z.object({ name: z.string(), note: z.string() }),
+      }),
+    );
+    expect((await execute("create_contact", stored, ctx)).ok).toBe(true);
+  });
+
+  it("an edited input is what runs: the original is refused", async () => {
+    const ctx = await approved(db, "create_contact", agent(), input, {
+      editedInput: { name: "Edited" },
+    });
+    const { r, status } = await pendingAfter(ctx, input);
+    expect(codeOf(r as never)).toBe("conflict");
+    expect(status).toBe("pending");
+    const ok = await executorFor(createContactDef())(
+      "create_contact",
+      { name: "Edited" },
+      ctx,
+    );
+    expect(ok.ok).toBe(true);
+  });
+});
+
+describe("an approval covers who asked", () => {
+  const T1 = "77777777-7777-4777-8777-777777777777";
+  const T2 = "88888888-8888-4888-8888-888888888888";
+
+  it("another thread", async () => {
+    await db.execute(
+      sql`insert into ai_chat_thread (id, org_id, user_id, title, messages_json) values (${T1}, ${ORG}, ${USER}, 't', '[]'), (${T2}, ${ORG}, ${USER}, 't', '[]')`,
+    );
+    const ctx = await approved(
+      db,
+      "create_contact",
+      ctxFor(db, {
+        channel: "agent",
+        idempotencyKey: "k1",
+        actor: { kind: "agent", threadId: T1 },
+      }),
+      input,
+    );
+    const execute = executorFor(createContactDef());
+    const r = await execute("create_contact", input, {
+      ...ctx,
+      actor: { kind: "agent", threadId: T2 },
+    });
+    expect(codeOf(r as never)).toBe("conflict");
+    expect(await contactCount(db)).toBe(0);
+    const same = await execute("create_contact", input, ctx);
+    expect(same.ok).toBe(true);
+  });
+
+  it("another MCP client", async () => {
+    const ctx = await approved(
+      db,
+      "create_contact",
+      ctxFor(db, { channel: "mcp", idempotencyKey: "k1" }),
+      input,
+    );
+    const execute = executorFor(createContactDef());
+    const r = await execute("create_contact", input, {
+      ...ctx,
+      actor: { kind: "mcp_client", clientId: "client-2" },
+    });
+    expect(codeOf(r as never)).toBe("conflict");
+    expect(await contactCount(db)).toBe(0);
+    expect((await stateOf(ctx.approvalId!)).status).toBe("pending");
+  });
+
+  it("an MCP proposal approved as an agent, and the reverse", async () => {
+    const mcp = await approved(
+      db,
+      "create_contact",
+      ctxFor(db, { channel: "mcp", idempotencyKey: "k1" }),
+      input,
+    );
+    const execute = executorFor(createContactDef());
+    const r = await execute("create_contact", input, {
+      ...mcp,
+      channel: "agent",
+      actor: { kind: "agent", threadId: null },
+    });
+    expect(codeOf(r as never)).toBe("conflict");
+  });
+
+  it.each([[{ kind: "user" }], [{ kind: "system", job: "sweep" }]] as const)(
+    "an actor of kind %o has no proposals",
+    async (actor) => {
+      const ctx = await approved(db, "create_contact", agent(), input);
+      const r = await executorFor(createContactDef())("create_contact", input, {
+        ...ctx,
+        actor,
+      });
+      expect(codeOf(r as never)).toBe("forbidden");
+      expect(await contactCount(db)).toBe(0);
+      expect((await stateOf(ctx.approvalId!)).status).toBe("pending");
+    },
+  );
+});
+
+describe("an agent proposal of another kind of actor", () => {
+  it("is not approved by the agent", async () => {
+    const ctx = await approved(db, "create_contact", agent(), input, {
+      actorKind: "mcp_client",
+      mcpClientId: "client-1",
+    });
+    const r = await executorFor(createContactDef())(
+      "create_contact",
+      input,
+      ctx,
+    );
+    expect(codeOf(r as never)).toBe("conflict");
+    expect(await contactCount(db)).toBe(0);
   });
 });

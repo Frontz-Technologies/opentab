@@ -1,4 +1,4 @@
-import { and, eq, gt, sql } from "drizzle-orm";
+import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import type { Db } from "@opentab/db";
 import { proposals } from "@opentab/db/schema";
 import { policy } from "../proposals/policy";
@@ -6,6 +6,7 @@ import type { Capability } from "./define";
 import type { ExecutionContext } from "./context";
 import { CapabilityError, type CapabilityResult } from "./errors";
 import { fail } from "./failure";
+import { hashInput } from "./input-hash";
 
 /**
  * A write on agent or MCP that is not a dry run needs an approved proposal:
@@ -43,6 +44,7 @@ export async function claimProposal(
   db: Db,
   def: Capability,
   ctx: ExecutionContext,
+  input: unknown,
 ) {
   const by = ctx.approvalBy;
   const decision = policy({
@@ -57,6 +59,13 @@ export async function claimProposal(
     );
   }
   const userId = ctx.principal.userId;
+  const who = actorMatch(ctx);
+  if (!who) {
+    throw new CapabilityError(
+      "forbidden",
+      `${def.name} cannot be approved for this actor.`,
+    );
+  }
   const [claimed] = userId
     ? await db
         .update(proposals)
@@ -68,12 +77,16 @@ export async function claimProposal(
             eq(proposals.userId, userId),
             eq(proposals.capability, def.name),
             eq(proposals.channel, ctx.channel),
+            who,
             eq(proposals.revision, ctx.approvalRevision ?? -1),
             eq(proposals.status, "pending"),
             gt(proposals.expiresAt, sql`now()`),
           ),
         )
-        .returning({ id: proposals.id })
+        .returning({
+          input: proposals.input,
+          editedInput: proposals.editedInput,
+        })
     : [];
   if (!claimed) {
     throw new CapabilityError(
@@ -81,4 +94,31 @@ export async function claimProposal(
       "This proposal is not open any more, or it changed. Ask the user again.",
     );
   }
+  // The approval covers exactly what the user saw: a different input rolls back.
+  const stored = def.input.safeParse(claimed.editedInput ?? claimed.input);
+  if (!stored.success || hashInput(stored.data) !== hashInput(input)) {
+    throw new CapabilityError(
+      "conflict",
+      "The input differs from the approved proposal. Ask the user again.",
+    );
+  }
+}
+
+/** Who asked: the agent's thread, or the MCP client. Any other actor has no proposal. */
+function actorMatch(ctx: ExecutionContext) {
+  const a = ctx.actor;
+  if (a.kind === "agent") {
+    return and(
+      eq(proposals.actorKind, "agent"),
+      sql`${proposals.threadId} is not distinct from ${a.threadId}`,
+      isNull(proposals.mcpClientId),
+    );
+  }
+  if (a.kind === "mcp_client") {
+    return and(
+      eq(proposals.actorKind, "mcp_client"),
+      eq(proposals.mcpClientId, a.clientId),
+    );
+  }
+  return undefined;
 }

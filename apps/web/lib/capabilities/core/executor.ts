@@ -112,7 +112,7 @@ async function runScoped(
     }
   }
   // Same transaction as the write: a failure below rolls the claim back.
-  if (pending.approved) await claimProposal(ctx.db, def, ctx);
+  if (pending.approved) await claimProposal(ctx.db, def, ctx, input);
   if (def.isAvailable && !(await def.isAvailable(ctx))) {
     // Thrown, not returned: the command's transaction must roll back.
     throw notAvailable(def);

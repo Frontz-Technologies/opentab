@@ -56,7 +56,13 @@ export function ctxFor(
   return buildContext({
     principal: { orgId: ORG, userId: USER, role: over.role ?? "owner" },
     channel: over.channel,
-    actor: over.actor,
+    actor:
+      over.actor ??
+      (over.channel === "agent"
+        ? { kind: "agent", threadId: null }
+        : over.channel === "mcp"
+          ? { kind: "mcp_client", clientId: "client-1" }
+          : undefined),
     // Agent and MCP commands need a key; null leaves it out.
     idempotencyKey:
       over.idempotencyKey === undefined &&
@@ -111,6 +117,8 @@ export async function approved(
   db: Db,
   capability: string,
   ctx: ExecutionContext,
+  input: unknown = {},
+  over: Partial<typeof proposals.$inferInsert> = {},
 ): Promise<ExecutionContext> {
   const [row] = await db
     .insert(proposals)
@@ -119,10 +127,13 @@ export async function approved(
       userId: ctx.principal.userId,
       channel: ctx.channel === "mcp" ? "mcp" : "agent",
       actorKind: ctx.channel === "mcp" ? "mcp_client" : "agent",
+      threadId: ctx.actor.kind === "agent" ? ctx.actor.threadId : null,
+      mcpClientId: ctx.actor.kind === "mcp_client" ? ctx.actor.clientId : null,
       capability,
-      input: {},
+      input,
       diff: {},
       expiresAt: new Date(Date.now() + 7 * 24 * 3600 * 1000),
+      ...over,
     })
     .returning({ id: proposals.id });
   return {

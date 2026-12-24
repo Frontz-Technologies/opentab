@@ -358,7 +358,9 @@ describe("every column of the row", () => {
       typeof ctxFor
     >;
     const run =
-      ctx.channel === "web" ? ctx : await approved(db, "create_contact", ctx);
+      ctx.channel === "web"
+        ? ctx
+        : await approved(db, "create_contact", ctx, input);
     await executorFor(base(def))("create_contact", input, run);
     const [row, ...rest] = await rows();
     expect(rest).toEqual([]);
