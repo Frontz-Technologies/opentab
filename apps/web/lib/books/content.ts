@@ -94,7 +94,7 @@ export async function writeContent(
   doc: { id: string; currencyCode: string; pricesIncludeTax: boolean },
   content: ContentInput,
   extra: Partial<typeof documents.$inferInsert> = {},
-  before?: (totals: Totals) => Promise<void>,
+  existing?: Document,
 ): Promise<Totals> {
   assertDecimals(content, doc.currencyCode);
   const lines: ComputedLine[] =
@@ -111,7 +111,8 @@ export async function writeContent(
           taxes: l.taxes,
         }));
   const totals = totalsFromRows(lines);
-  await before?.(totals);
+  // A document that exists keeps covering what is paid and credited, whoever calls.
+  if (existing) await assertTotalCovers(db, existing, totals.payableTotal);
 
   await db
     .delete(documentLines)
@@ -278,7 +279,7 @@ export async function saveDocumentContent(
       doc,
       content,
       input.issueDate ? { issueDate: input.issueDate } : {},
-      (totals) => assertTotalCovers(db, doc, totals.payableTotal),
+      doc,
     );
   });
 }
