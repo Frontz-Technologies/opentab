@@ -1,4 +1,4 @@
-import { EU_COUNTRY_CODES } from "@/lib/utils";
+import { EU_COUNTRY_CODES } from "@/lib/country/eu-codes";
 
 export interface CanonicalTaxId {
   /** Bare: upper case letters and digits, no country prefix. */
