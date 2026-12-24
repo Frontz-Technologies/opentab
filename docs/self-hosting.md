@@ -180,8 +180,10 @@ password in place of `<password>`; then set `SYSTEM_DATABASE_URL=postgres://open
 gone from then on.
 
 A `CREATEROLE` owner creates `opentab_app` itself and `db-sync` gives it the switch; if the owner has no `CREATEROLE`
-and the role is missing, a superuser runs `CREATE ROLE opentab_app NOLOGIN NOSUPERUSER NOBYPASSRLS;` and
-`GRANT opentab_app TO "<owner>" WITH INHERIT FALSE, SET TRUE;` once, which the scope warning prints.
+and the role is missing, a superuser runs `CREATE ROLE opentab_app NOLOGIN NOSUPERUSER NOBYPASSRLS;`, then
+`db-sync` runs (it gives the role its table rights), then a superuser runs
+`GRANT opentab_app TO "<owner>" WITH INHERIT FALSE, SET TRUE;`. The scope warning prints this order. The
+`GRANT` comes last: a scope that switches to `opentab_app` before `db-sync` ran fails with 42501.
 
 ### When db-sync exits 1
 
@@ -286,6 +288,9 @@ root `docker-compose.yml`:
   `docker-compose.yml` and `docker/.env.sample`.
 
 ## Upgrade and rollback
+
+Stop `web` and `worker` for the upgrade, or expect a short pause: the policy migrations take locks on about 29
+tables, and a save that runs during them may be refused.
 
 1. Read the release notes and keep the current Compose files, image digest and
    configuration. Arrange a maintenance window, stop `web` and `worker`, and
