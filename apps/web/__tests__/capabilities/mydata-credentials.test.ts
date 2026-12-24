@@ -21,9 +21,9 @@ vi.mock("@/lib/db", async () =>
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/jobs", async (orig) => ({
   ...(await orig<object>()),
-  scheduleMydataSync: m.schedule,
-  unscheduleMydataSync: m.unschedule,
-  enqueueMydataSync: m.enqueue,
+  scheduleIntegrationSync: m.schedule,
+  unscheduleIntegrationSync: m.unschedule,
+  enqueueIntegrationSync: m.enqueue,
 }));
 
 import type { Db } from "@opentab/db";
@@ -104,7 +104,7 @@ describe("myDATA login", () => {
     expect(
       (await execute("save_mydata_credentials", form(), ctxFor(db))).ok,
     ).toBe(true);
-    expect(m.schedule).toHaveBeenCalledWith(ORG);
+    expect(m.schedule).toHaveBeenCalledWith("mydata", ORG, 4 * 60 * 60 * 1000);
     const status = await execute(
       "get_mydata_credentials_status",
       {},
@@ -194,7 +194,7 @@ describe("myDATA login", () => {
       (await execute("delete_mydata_credentials", {}, ctxFor(db))).ok,
     ).toBe(true);
     expect(await credentials()).toEqual([]);
-    expect(m.unschedule).toHaveBeenCalledWith(ORG);
+    expect(m.unschedule).toHaveBeenCalledWith("mydata", ORG);
   });
 
   it("checks the service with no transaction open", async () => {
