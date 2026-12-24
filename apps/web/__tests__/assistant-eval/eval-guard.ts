@@ -6,9 +6,9 @@ import {
 import { computeCostMicros, withEstimate } from "@/lib/ai-usage";
 
 /** Most model calls in one run of the whole set, retries and failed calls included. */
-export const MAX_MODEL_CALLS = 200;
+const MAX_MODEL_CALLS = 200;
 /** Most output tokens in one call; a reply cut here is a miss with its own reason. */
-export const MAX_OUTPUT_TOKENS = 1500;
+const MAX_OUTPUT_TOKENS = 1500;
 const DEFAULT_CAP_USD = 2;
 const MANUAL_CAP_USD = 5;
 

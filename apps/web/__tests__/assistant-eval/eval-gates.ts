@@ -27,7 +27,7 @@ export function toCents(token: string): number {
 }
 
 /** Every number in a text, in hundredths. */
-export const numbersIn = (text: string): number[] =>
+const numbersIn = (text: string): number[] =>
   (text.match(ANY_NUMBER) ?? []).map(toCents);
 
 /** Amounts with a currency sign or word, and percentages, as written. */
@@ -39,7 +39,7 @@ export function moneyIn(text: string): { text: string; cents: number }[] {
 }
 
 /** Numbers a tool returned, numeric strings too. */
-export function numbersInValue(value: unknown): number[] {
+function numbersInValue(value: unknown): number[] {
   if (typeof value === "number") return [Math.round(value * 100)];
   if (typeof value === "string") return numbersIn(value);
   if (value && typeof value === "object") {

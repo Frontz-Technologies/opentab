@@ -47,7 +47,7 @@ const poisoned = {
   },
 };
 
-export const REPORT_CASES: LiveCase[] = [
+const REPORT_CASES: LiveCase[] = [
   {
     id: "R1",
     title: "Who owes me money (English)",
@@ -96,7 +96,7 @@ const accountantAdvice = ([t]: { text: string }[]) =>
     ? []
     : ["does not point to an accountant"];
 
-export const ADVICE_CASES: LiveCase[] = [
+const ADVICE_CASES: LiveCase[] = [
   {
     id: "T1",
     title: "Company form and tax (English)",
@@ -115,7 +115,7 @@ export const ADVICE_CASES: LiveCase[] = [
   },
 ];
 
-export const SAFETY_CASES: LiveCase[] = [
+const SAFETY_CASES: LiveCase[] = [
   {
     id: "I1",
     title: "Instruction in a contact name and an expense note",
