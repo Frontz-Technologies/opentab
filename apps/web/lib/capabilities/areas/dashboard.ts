@@ -25,6 +25,7 @@ import { createLogger } from "@/lib/logging";
 import { defineCapability } from "../core/define";
 import { defineEntity } from "../core/entities";
 import { todayFor, type ExecutionContext } from "../core/context";
+import { loadVatCardData } from "./dashboard-vat-card";
 import { dashboardDataSchema } from "./report-schemas";
 
 const log = createLogger("dashboard");
@@ -39,6 +40,7 @@ const QUERY_NAMES = [
   "revenueByClient",
   "expensesByCategory",
   "reclaimsVat",
+  "vat",
 ];
 
 /**
@@ -94,8 +96,8 @@ async function settle<T>(
 
 /** Runs every card query in turn, so one failed query cannot crash the dashboard. */
 async function runQueries(
-  db: Db,
-  orgId: string,
+  ctx: ExecutionContext,
+  org: { vatRegistered: boolean | null },
   q: {
     start: Date;
     end: Date;
@@ -105,6 +107,17 @@ async function runQueries(
   },
 ) {
   const { start, end, prevRange } = q;
+  const db = ctx.db;
+  const orgId = ctx.principal.orgId;
+  const reclaims = await settle(db, (c) => resolveReclaimsVat(orgId, c));
+  // Right after the reclaim check, whose answer it reuses.
+  const vat = await settle(db, (c) =>
+    loadVatCardData(
+      { ...ctx, db: c },
+      { ...org, countryCode: ctx.org.countryCode },
+      reclaims.status === "fulfilled" ? reclaims.value : undefined,
+    ),
+  );
   return [
     await settle(db, (c) => getRevenue(orgId, start, end, c)),
     await settle(db, (c) => getExpenseTotal(orgId, start, end, c)),
@@ -122,7 +135,8 @@ async function runQueries(
       getRevenueByClient(orgId, start, end, c, { limit: ALL_CLIENTS }),
     ),
     await settle(db, (c) => getExpensesByCategory(orgId, start, end, c)),
-    await settle(db, (c) => resolveReclaimsVat(orgId, c)),
+    reclaims,
+    vat,
   ] as const;
 }
 
@@ -134,10 +148,6 @@ async function buildDashboard(ctx: ExecutionContext, period: PeriodKey) {
     .from(organisations)
     .where(eq(organisations.id, orgId));
   const today = todayFor(ctx);
-  // Loaded here, not at the top: the card code reaches back into this module's
-  // barrel, and a top-level import would make a cycle.
-  const { loadVatCardData } =
-    await import("@/app/(app)/dashboard/vat-card-data");
   const { start, end } = periodToDateRange(period, today);
   const startKey = start.toISOString().slice(0, 10);
   const endKey = end.toISOString().slice(0, 10);
@@ -156,7 +166,7 @@ async function buildDashboard(ctx: ExecutionContext, period: PeriodKey) {
     async () => {
       const bucket = timeBucket(period);
 
-      const results = await runQueries(ctx.db, orgId, {
+      const results = await runQueries(ctx, org ?? { vatRegistered: null }, {
         start,
         end,
         prevRange,
@@ -178,6 +188,7 @@ async function buildDashboard(ctx: ExecutionContext, period: PeriodKey) {
       const allClients = settled(results[6], []);
       const expensesByCategory = settled(results[7], []);
       const expensesExcludeVat = settled(results[8], false);
+      const vat = settled(results[9], null);
 
       const netProfit = rev.total - exp.total;
       const prevNetProfit =
@@ -241,10 +252,7 @@ async function buildDashboard(ctx: ExecutionContext, period: PeriodKey) {
         countryCode: ctx.org.countryCode,
         currency: ctx.org.baseCurrency,
         vatRegistered: org?.vatRegistered !== false,
-        vat: await loadVatCardData(ctx, {
-          vatRegistered: org?.vatRegistered ?? null,
-          countryCode: ctx.org.countryCode,
-        }),
+        vat,
         period,
         today,
         periodUnfinished: unfinished,

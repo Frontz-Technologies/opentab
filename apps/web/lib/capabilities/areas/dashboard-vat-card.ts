@@ -1,14 +1,7 @@
 import { getCountryProvider } from "@/lib/country";
-import { getVatPositionOnce } from "@/lib/dashboard-widgets";
-import type { ExecutionContext } from "@/lib/capabilities";
 import type { VatCardData } from "@/lib/reports";
-
-/** The fields of the `get_vat_position` answer the card reads. */
-type VatPosition = {
-  currency: string;
-  period: { kind: "monthly" | "quarterly"; start: string; daysLeft: number };
-  figures: { netPayable: number } | null;
-};
+import type { ExecutionContext } from "../core/context";
+import { readVatPosition } from "./insights/get-vat-position";
 
 /**
  * Period parts for the card texts. The month name has a sentence form (Greek
@@ -36,37 +29,33 @@ function periodParts(start: string, net: number, locale: string) {
 }
 
 /**
- * VAT card figures from the same get_vat_position call the chat makes, so they
- * cannot disagree. Null when not registered, no report, or on error.
+ * VAT card figures from the same reader the chat's get_vat_position uses, so
+ * they cannot disagree. Null when not registered, no report or no figures. A
+ * failed query throws: the caller runs it in a savepoint.
  */
 export async function loadVatCardData(
   ctx: ExecutionContext,
   org: { vatRegistered: boolean | null; countryCode: string | null },
+  reclaimsVat?: boolean,
 ): Promise<VatCardData | null> {
   if (org.vatRegistered === false) return null;
   if (!getCountryProvider(org.countryCode).capabilities.vatReport) return null;
-  try {
-    const [current, previous] = (await Promise.all([
-      getVatPositionOnce(ctx, "current"),
-      getVatPositionOnce(ctx, "previous"),
-    ])) as VatPosition[];
-    if (!current.figures || !previous.figures) return null;
-    return {
-      kind: current.period.kind,
-      currency: current.currency,
-      current: periodParts(
-        current.period.start,
-        current.figures.netPayable,
-        ctx.org.locale,
-      ),
-      previous: periodParts(
-        previous.period.start,
-        previous.figures.netPayable,
-        ctx.org.locale,
-      ),
-      daysLeft: current.period.daysLeft,
-    };
-  } catch {
-    return null;
-  }
+  const current = await readVatPosition(ctx, "current", reclaimsVat);
+  const previous = await readVatPosition(ctx, "previous", reclaimsVat);
+  if (!current.figures || !previous.figures) return null;
+  return {
+    kind: current.period.kind,
+    currency: current.currency,
+    current: periodParts(
+      current.period.start,
+      current.figures.netPayable,
+      ctx.org.locale,
+    ),
+    previous: periodParts(
+      previous.period.start,
+      previous.figures.netPayable,
+      ctx.org.locale,
+    ),
+    daysLeft: current.period.daysLeft,
+  };
 }

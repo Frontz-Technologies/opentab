@@ -54,15 +54,20 @@ vi.mock("next-intl/server", () => ({
 vi.mock("@/lib/reports/cache", () => ({
   getCachedOrCompute: (_key: string, compute: () => unknown) => compute(),
 }));
-vi.mock("@/lib/capabilities", async (importOriginal) => {
-  const real = await importOriginal<typeof import("@/lib/capabilities")>();
-  return { ...real, execute: vi.fn(real.execute) };
+vi.mock("@/lib/reports", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/reports")>();
+  return {
+    ...real,
+    getVatPosition: vi.fn(real.getVatPosition),
+    resolveReclaimsVat: vi.fn(real.resolveReclaimsVat),
+  };
 });
 
 import { getDashboardData } from "@/__tests__/helpers/report-actions";
 import { getVatReport } from "@/__tests__/helpers/report-actions";
-import { execute } from "@/lib/capabilities";
-import { loadVatCardData } from "@/app/(app)/dashboard/vat-card-data";
+import { sql } from "drizzle-orm";
+import { getVatPosition, resolveReclaimsVat } from "@/lib/reports";
+import { loadVatCardData } from "@/lib/capabilities/areas/dashboard-vat-card";
 
 // VAT by month (net = output minus input):
 //   December 2026: sales 12            -> 12
@@ -71,10 +76,7 @@ import { loadVatCardData } from "@/app/(app)/dashboard/vat-card-data";
 describe("the dashboard's VAT card", () => {
   let db: TestDb;
   let teardown: () => Promise<void>;
-  const toolCalls = () =>
-    vi
-      .mocked(execute)
-      .mock.calls.filter(([name]) => name === "get_vat_position");
+  const toolCalls = () => vi.mocked(getVatPosition).mock.calls;
   const setOrg = (v: Partial<typeof organisations.$inferInsert>) =>
     db.update(organisations).set(v).where(eq(organisations.id, ORG_A));
   const at = (iso: string) =>
@@ -155,7 +157,8 @@ describe("the dashboard's VAT card", () => {
     await teardown();
   });
   afterEach(async () => {
-    vi.mocked(execute).mockClear();
+    vi.mocked(getVatPosition).mockClear();
+    vi.mocked(resolveReclaimsVat).mockClear();
     await db.update(users).set({ timezone: "UTC" }).where(eq(users.id, "u1"));
     sessionOrg.countryCode = "GR";
     sessionOrg.vatRegistered = true;
@@ -246,6 +249,14 @@ describe("the dashboard's VAT card", () => {
     expect((await card())?.values).toMatchObject({ month: "July", days: 0 });
   });
 
+  it("asks whether the business reclaims VAT once, for the whole dashboard", async () => {
+    await setOrg({ vatRegistered: null });
+    at("2026-07-15");
+    await getDashboardData("month");
+    expect(toolCalls()).toHaveLength(2);
+    expect(resolveReclaimsVat).toHaveBeenCalledTimes(1);
+  });
+
   it("runs nothing for an organisation that is not registered", async () => {
     await setOrg({ vatRegistered: false });
     sessionOrg.vatRegistered = false;
@@ -261,15 +272,22 @@ describe("the dashboard's VAT card", () => {
     expect(toolCalls()).toHaveLength(0);
   });
 
-  it("leaves the card out, and the dashboard working, when the tool fails", async () => {
-    vi.mocked(execute).mockResolvedValueOnce({
-      ok: false,
-      error: { code: "internal", message: "boom" },
-    });
+  it("leaves the card out, and every other card working, when the VAT query fails in SQL", async () => {
+    // A real statement error: it aborts the transaction unless it ran in a
+    // savepoint of its own.
+    vi.mocked(getVatPosition).mockImplementationOnce(((
+      ...args: Parameters<typeof getVatPosition>
+    ) =>
+      (args[4] as { execute: (q: unknown) => Promise<unknown> }).execute(
+        sql`select 1/0`,
+      )) as typeof getVatPosition);
     at("2026-07-15");
     const data = await getDashboardData("month");
     expect(data.insights.find((i) => i.id === "vat-filing")).toBeUndefined();
-    expect(data.revenue).toBeDefined();
+    expect(data.revenue.unavailable).toBeFalsy();
+    expect(data.revenue.value).toBeGreaterThan(0);
+    expect(data.expenses.unavailable).toBeFalsy();
+    expect(data.outstanding.unavailable).toBeFalsy();
   });
 
   it.each([
