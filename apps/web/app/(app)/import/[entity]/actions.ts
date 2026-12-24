@@ -2,7 +2,7 @@
 
 import { randomUUID } from "crypto";
 import { revalidatePath } from "next/cache";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { authorize, FORBIDDEN } from "@/lib/permissions";
 import { db } from "@/lib/db";
 import {
@@ -13,14 +13,7 @@ import {
 } from "@/lib/expenses/file-storage";
 import { parseCsv } from "@/lib/import/core/parser";
 import { isValidImportId } from "@/lib/import/import-id";
-import {
-  contacts,
-  expenses,
-  invoices,
-  invoiceItems,
-  creditNotes,
-  creditNoteItems,
-} from "@opentab/db/schema";
+import { contacts, expenses, invoices, creditNotes } from "@opentab/db/schema";
 import { recordActivityInTx } from "@/lib/activities/record";
 import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
 import { createLogger } from "@/lib/logging";
@@ -40,8 +33,6 @@ import {
 import { getAiSettings, getAiSettingsSecret } from "@/lib/ai";
 import { findAiLimitError } from "@/lib/ai-usage";
 import { computeIdempotencyKey } from "@/lib/import/core/idempotency";
-import { groupRowsByInvoice } from "@/lib/import/importers/invoices";
-import { groupRowsByCreditNote } from "@/lib/import/importers/credit-notes";
 import {
   aiSuggestionsInputSchema,
   type AiSuggestionsInput,
@@ -54,7 +45,6 @@ import {
 } from "@/lib/import";
 
 import { nextSequenceNumbers } from "@/lib/sequences";
-import { calculateLineTotal } from "@/lib/invoicing/calculations";
 import type { ImportRunResult, RowResult } from "@/lib/import/core/types";
 import type { PgTable } from "drizzle-orm/pg-core";
 

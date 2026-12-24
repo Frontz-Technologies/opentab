@@ -21,15 +21,18 @@ import {
 // not at all, per batch. A trigger makes the database fail at one step, and
 // every table is compared with its state before.
 
-const { dbHolder, getSessionMock, fakeFileBuffer } = vi.hoisted(() => ({
-  dbHolder: {
-    current: null as unknown as Awaited<
-      ReturnType<typeof import("@opentab/db/test-utils").createTestDb>
-    >["db"],
-  },
-  getSessionMock: vi.fn(),
-  fakeFileBuffer: { current: Buffer.from("") },
-}));
+const { dbHolder, getSessionMock, fakeFileBuffer, lockCalls } = vi.hoisted(
+  () => ({
+    dbHolder: {
+      current: null as unknown as Awaited<
+        ReturnType<typeof import("@opentab/db/test-utils").createTestDb>
+      >["db"],
+    },
+    getSessionMock: vi.fn(),
+    fakeFileBuffer: { current: Buffer.from("") },
+    lockCalls: [] as string[][],
+  }),
+);
 
 vi.mock("next-intl/server", () => ({
   getTranslations: async () => (key: string) => key,
@@ -44,6 +47,15 @@ vi.mock("@/lib/tenancy/pool", () => ({
     return dbHolder.current;
   },
 }));
+vi.mock("@/lib/tenancy/lock", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/tenancy/lock")>();
+  return {
+    lockOrgWork: (...args: Parameters<typeof actual.lockOrgWork>) => {
+      lockCalls.push([args[1], args[2]]);
+      return actual.lockOrgWork(...args);
+    },
+  };
+});
 vi.mock("@/lib/session", () => ({ getSession: getSessionMock }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/expenses/file-storage", () => ({
@@ -380,5 +392,13 @@ describe("commitImport saves a batch whole or not at all", () => {
       ...before,
       activities: [],
     });
+  });
+
+  it("takes the shared organisation lock for the table before each batch", async () => {
+    lockCalls.length = 0;
+    await commit("invoices", [invoiceRow("L-1")], INVOICE_MAP);
+    await commit("expenses", [expenseRow("L-E1")]);
+    expect(lockCalls).toContainEqual(["import:invoice", orgId]);
+    expect(lockCalls).toContainEqual(["import:expense", orgId]);
   });
 });
