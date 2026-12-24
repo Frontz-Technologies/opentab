@@ -31,6 +31,7 @@ import {
   getScorecard,
 } from "@/lib/documents";
 import { branchFilters, documentKeys } from "@/lib/documents/list";
+import { documentIssueConditions } from "@/lib/documents/document-issues";
 import { DOCUMENT_READ_KINDS } from "@/lib/documents/read-kinds";
 
 let db: TestDatabase;
@@ -138,6 +139,18 @@ describe("the document branch of the list", () => {
         expect(listed.has(b.id)).toBe(false);
     }
     expect(listed.size).toBeGreaterThan(5);
+    // Linked sources and manual files reach foundIn and the badges.
+    const rows = (await run(orgNew, ALL, 200)).flat();
+    const badges = new Set(rows.flatMap((r) => r.badges));
+    const sources = new Set(rows.flatMap((r) => r.foundIn));
+    expect([...badges].sort()).toEqual([
+      "email",
+      "mydata",
+      "opentab",
+      "upload",
+    ]);
+    expect(sources.has("mailbox")).toBe(true);
+    expect(sources.has("mydata_received")).toBe(true);
   });
 
   it("filters by direction and period like the old tables", async () => {
@@ -292,6 +305,14 @@ describe("exceptions, issues and scorecard over document", () => {
     );
     expect(b).toEqual(a);
     expect(a.any).toBeGreaterThan(0);
+    // Each fix is needed by some rows and not by others, so a broken rule shows.
+    const purchases = biz.filter(
+      (x) => x.type.endsWith("bill") || x.type === "supplier_credit",
+    ).length;
+    for (const k of ["receipt", "category", "vat"] as const) {
+      expect(a[k]).toBeGreaterThan(0);
+      expect(a[k]).toBeLessThan(purchases);
+    }
   });
 
   it("gives the same scorecard", async () => {
@@ -340,5 +361,49 @@ describe("the query plan", () => {
       .select({ n: sql<number>`count(*)::int` })
       .from(documents)) as { n: number }[];
     expect(n).toBeGreaterThanOrEqual(20000);
+  }, 120000);
+
+  it("scopes every subquery of the VAT rule by organisation", () => {
+    const q = (db as unknown as Db)
+      .select({ id: documents.id })
+      .from(documents)
+      .where(documentIssueConditions(orgNew).vat)
+      .toSQL().sql;
+    for (const table of [
+      "document_line_tax",
+      "document_line",
+      "document_flag",
+      "inbound_document",
+    ]) {
+      expect(q).toContain(`"${table}"."org_id" = `);
+    }
+  });
+
+  it("counts the issues of 20,000 documents with lines and taxes in about a second", async () => {
+    const org = await createOrg(db);
+    await db.execute(sql`
+      insert into document (org_id, kind, direction, type_code, origin, issuer, status,
+        number, issue_date, currency_code, exchange_rate, amounts_mode, counterparty_name,
+        line_net_total, tax_exclusive_total, tax_inclusive_total, payable_total)
+      select ${org}::uuid, 'bill', 'purchase', '380', 'manual', 'external', 'booked',
+        'B-' || g, date '2025-01-01' + (g % 700), 'EUR', 1, 'computed', 'S',
+        10, 10, 10, 10
+      from generate_series(1, 20000) g`);
+    await db.execute(sql`
+      insert into document_line (org_id, document_id, position, name, quantity, unit_price, net_amount)
+      select org_id, id, 1, 'L', 1, 10, 10 from document where org_id = ${org}::uuid`);
+    await db.execute(sql`
+      insert into document_line_tax (org_id, document_id, line_id, tax_type, category_code, rate, base_amount, amount)
+      select org_id, document_id, id, 'vat', 'Z', 0, 10, 0 from document_line where org_id = ${org}::uuid`);
+    await db.execute(sql`analyze document`);
+    await db.execute(sql`analyze document_line`);
+    await db.execute(sql`analyze document_line_tax`);
+    const started = performance.now();
+    const counts = await asApp(db, org, (tx) =>
+      countExpenseIssues(org, tx, ["bill"]),
+    );
+    const ms = performance.now() - started;
+    expect(counts.vat).toBe(20000);
+    expect(ms).toBeLessThan(3000);
   }, 120000);
 });

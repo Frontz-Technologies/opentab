@@ -3,7 +3,7 @@ import { documents, expenses } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { db as sharedDb } from "@/lib/db";
 import type { Kind } from "@/lib/books";
-import { bookedPurchases } from "./document-issues";
+import { arrivedSql, bookedPurchases } from "./document-issues";
 import { listExceptions } from "./exceptions";
 import { DOCUMENT_READ_KINDS } from "./read-kinds";
 import { SOURCE_RECORD_EXPENSE_SOURCES } from "./expense-source";
@@ -115,7 +115,7 @@ export async function getScorecard(
           .select({
             month: docMonth,
             total: sql<number>`count(*)::int`,
-            arrived: sql<number>`(count(*) filter (where ${documents.origin} in ('integration', 'mailbox')))::int`,
+            arrived: sql<number>`(count(*) filter (where ${arrivedSql}))::int`,
           })
           .from(documents)
           .where(purchases)
