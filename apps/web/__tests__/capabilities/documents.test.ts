@@ -831,10 +831,14 @@ describe("K-15 what the survivors guard", () => {
       { number: "A1" },
     ]) {
       expect(
-        (await refusal("update_invoice", { id: made.id, ...extra })).code,
+        (await refusal("update_invoice", { id: made.id, notes: "x", ...extra }))
+          .code,
       ).toBe("invalid_input");
     }
-    expect((await ok("get_invoice", { id: made.id })).status).toBe("draft");
+    // Nothing of the refused calls was written.
+    expect(await ok("get_invoice", { id: made.id })).toMatchObject({
+      notes: null,
+    });
   });
 
   it("another organisation's document is not found by any write", async () => {
