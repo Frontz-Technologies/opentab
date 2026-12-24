@@ -322,7 +322,7 @@ export function documentKindCapabilities(
 }
 
 /** Where each kind is offered; the PR with its screens adds it (`invoice: ["web", "agent", "mcp"]`). */
-export const DOCUMENT_SURFACES: Partial<Record<Kind, readonly Surface[]>> = {};
+const DOCUMENT_SURFACES: Partial<Record<Kind, readonly Surface[]>> = {};
 
 export const documentArea = {
   entities: KINDS.map((kind) =>
