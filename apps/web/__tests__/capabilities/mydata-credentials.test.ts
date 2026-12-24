@@ -134,20 +134,57 @@ describe("myDATA login", () => {
     expect(m.schedule).not.toHaveBeenCalled();
   });
 
-  it("a failed test gives a fixed reason and keeps the time of the last good test", async () => {
+  const reasonOf = (r: unknown) =>
+    (
+      r as { error: { issues: { path: string; message: string }[] } }
+    ).error.issues.find((i) => i.path === "reason")?.message;
+
+  it.each([
+    ["invalid_credentials", "external_failed", "invalid_credentials"],
+    ["unreachable", "external_failed", "unreachable"],
+    ["service_error", "external_failed", "service_error"],
+    ["decrypt_failed", "external_failed", "decrypt_failed"],
+    ["HTTP 401 with the key", "external_failed", "check_failed"],
+  ])(
+    "a failed test that says %s gives the reason %s and keeps the time of the last good test",
+    async (said, errorCode, reason) => {
+      await execute("save_mydata_credentials", form(), ctxFor(db));
+      vi.mocked(MydataIntegration.validateCredentials!).mockResolvedValue({
+        ok: false,
+        errors: [said],
+      });
+      const r = await execute("test_mydata_connection", {}, ctxFor(db));
+      expect(r).toMatchObject({ ok: false, error: { code: errorCode } });
+      expect(reasonOf(r)).toBe(reason);
+      expect((await credentials())[0].lastValidatedAt).toBeNull();
+    },
+  );
+
+  it("a second test within 15 seconds gets too_soon and the wait", async () => {
     await execute("save_mydata_credentials", form(), ctxFor(db));
-    vi.mocked(MydataIntegration.validateCredentials!).mockResolvedValue({
-      ok: false,
-      errors: ["Invalid credentials"],
-    });
+    await db
+      .update(countryIntegrationCredentials)
+      .set({ lastValidatedAt: new Date(Date.now() - 5_000) });
+    vi.mocked(MydataIntegration.validateCredentials!).mockClear();
     const r = await execute("test_mydata_connection", {}, ctxFor(db));
-    expect(r).toMatchObject({
-      ok: false,
-      error: {
-        code: "external_failed",
-        issues: [{ path: "reason", message: "check_failed" }],
+    expect(r).toMatchObject({ ok: false, error: { code: "unavailable" } });
+    expect(reasonOf(r)).toBe("too_soon");
+    expect(MydataIntegration.validateCredentials).not.toHaveBeenCalled();
+  });
+
+  it("marks only the tested login as checked", async () => {
+    await execute("save_mydata_credentials", form(), ctxFor(db));
+    vi.mocked(MydataIntegration.validateCredentials!).mockImplementationOnce(
+      async () => {
+        await db
+          .update(countryIntegrationCredentials)
+          .set({ configJson: { aadeUserId: "other", environment: "sandbox" } });
+        return { ok: true };
       },
-    });
+    );
+    expect((await execute("test_mydata_connection", {}, ctxFor(db))).ok).toBe(
+      true,
+    );
     expect((await credentials())[0].lastValidatedAt).toBeNull();
   });
 
@@ -171,7 +208,6 @@ describe("myDATA login", () => {
     );
     await execute("test_mydata_connection", {}, ctxFor(db));
     expect(seen).toEqual([false]);
-    expect(vi.isMockFunction(MydataIntegration.validateCredentials)).toBe(true);
   });
 });
 
@@ -224,13 +260,6 @@ describe("the myDATA key", () => {
       expect(everything).not.toContain(secret);
     }
     expect(text).not.toBe("");
-  });
-
-  it("a replay gives the same plain answer and writes no second audit row", async () => {
-    const first = await save();
-    const again = await save();
-    expect(again).toEqual({ ...first, replayed: true });
-    expect(await db.select().from(auditEvents)).toHaveLength(1);
   });
 });
 

@@ -8,7 +8,10 @@ import {
   capabilityErrorMessage,
   capabilityReason,
 } from "@/components/forms/capability-error";
-import { fieldErrorsOf } from "@/components/forms/credential-errors";
+import {
+  credentialTestError,
+  fieldErrorsOf,
+} from "@/components/forms/credential-errors";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -111,7 +114,10 @@ export function MyDataSettingsForm({
         router.refresh();
         return;
       }
-      const error = capabilityErrorMessage(raw.error, tPermission);
+      const own = credentialTestError(raw.error);
+      const error = own
+        ? tCommon(own.key, own.values)
+        : capabilityErrorMessage(raw.error, tPermission);
       setTestResult({ success: false, error });
       toast.error(
         raw.error.code === "forbidden" ? error : t("testFailed", { error }),

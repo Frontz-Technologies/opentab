@@ -59,19 +59,48 @@ describe("credential form results", () => {
     expect(m.refresh).toHaveBeenCalled();
   });
 
-  it("shows our own text after a failed test, never the service's, and does not refresh", async () => {
+  it.each([
+    "invalid_credentials",
+    "unreachable",
+    "service_error",
+    "decrypt_failed",
+    "check_failed",
+    "something the service said",
+  ])(
+    "shows our own text for the reason %s, never the service's, and does not refresh",
+    async (reason) => {
+      m.test.mockResolvedValue(
+        error("external_failed", "service words", [
+          { path: "reason", message: reason },
+        ]),
+      );
+      renderForm();
+      fireEvent.click(screen.getByRole("button", { name: /test connection/i }));
+      await waitFor(() => expect(m.error).toHaveBeenCalled());
+      const shown = JSON.stringify(m.error.mock.calls);
+      const errors = en.integrations.common.testErrors as Record<
+        string,
+        string
+      >;
+      expect(shown).toContain(errors[reason] ?? errors.check_failed);
+      expect(shown).not.toContain("service words");
+      expect(shown).not.toContain("the service said");
+      expect(m.refresh).not.toHaveBeenCalled();
+    },
+  );
+
+  it("tells how long to wait after a test that came too soon", async () => {
     m.test.mockResolvedValue(
-      error("external_failed", "service words", [
-        { path: "reason", message: "check_failed" },
+      error("unavailable", "x", [
+        { path: "reason", message: "too_soon" },
+        { path: "wait", message: "12" },
       ]),
     );
     renderForm();
     fireEvent.click(screen.getByRole("button", { name: /test connection/i }));
-    await waitFor(() => expect(m.error).toHaveBeenCalled());
-    const shown = JSON.stringify(m.error.mock.calls);
-    expect(shown).toContain(en.common.capabilityErrors.externalFailed);
-    expect(shown).not.toContain("service words");
-    expect(m.refresh).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(JSON.stringify(m.error.mock.calls)).toContain("12"),
+    );
   });
 
   it("shows the permission text when a test is refused", async () => {
