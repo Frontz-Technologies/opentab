@@ -78,7 +78,9 @@ export async function runCheckReceiptMatch(
     taxAmount: unrated ? null : drafted.taxAmount,
   };
   const [contact] = f.contactId
-    ? await selectContactsWithVat(db, { displayName: contacts.displayName })
+    ? await selectContactsWithVat(db, org.countryCode, {
+        displayName: contacts.displayName,
+      })
         .where(and(eq(contacts.id, f.contactId), eq(contacts.orgId, org.id)))
         .then((rows) => rows.map(withVatNumber))
     : [];

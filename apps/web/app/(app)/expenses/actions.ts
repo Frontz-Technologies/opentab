@@ -25,7 +25,7 @@ export async function findContactByVat(vatNumber: string) {
 
   // Narrow projection for the form consumer; defaultCurrency drives the
   // currency-sync side-effect on auto-promote.
-  const [row] = await selectContactsWithVat(db, {
+  const [row] = await selectContactsWithVat(db, session.org.countryCode, {
     id: contacts.id,
     displayName: contacts.displayName,
     company: contacts.company,
@@ -101,7 +101,7 @@ export async function createSupplierContact(input: {
     );
     return { existing: false as const, id: created.id };
   });
-  const [row] = await selectContactsWithVat(db, {
+  const [row] = await selectContactsWithVat(db, orgCountry, {
     id: contacts.id,
     displayName: contacts.displayName,
     company: contacts.company,

@@ -2,7 +2,7 @@
 // missing contact is created once under a key so repeats share the row.
 
 import { createHash } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { and, eq, type SQL } from "drizzle-orm";
 import { contacts } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import {
@@ -27,17 +27,17 @@ const RETAIL_NAME = "Retail customers";
 const sha256 = (value: string) =>
   createHash("sha256").update(value).digest("hex");
 
-async function byKey(
+/** One contact of the organisation, as the sync needs it. */
+async function readOne(
   orgId: string,
-  key: string,
+  orgCountry: string | null,
+  where: SQL,
 ): Promise<ClientContact | undefined> {
-  const [row] = await selectContactsWithVat(db, {
+  const [row] = await selectContactsWithVat(db, orgCountry, {
     id: contacts.id,
     displayName: contacts.displayName,
   })
-    .where(
-      and(eq(contacts.orgId, orgId), eq(contacts.importIdempotencyKey, key)),
-    )
+    .where(and(eq(contacts.orgId, orgId), where))
     .then((rows) => rows.map(withVatNumber));
   return row;
 }
@@ -51,8 +51,8 @@ async function createOnce(
   orgId: string,
   key: string,
   values: Partial<typeof contacts.$inferInsert> & { displayName: string },
+  orgCountry: string | null,
   vatNumber?: string,
-  orgCountry?: string | null,
 ): Promise<ClientContact> {
   const sameTaxId = await db.transaction(async (tx) => {
     if (vatNumber) {
@@ -80,8 +80,13 @@ async function createOnce(
       );
     }
   });
-  if (sameTaxId) return (await byId(orgId, sameTaxId))!;
-  const row = await byKey(orgId, key);
+  const row = await readOne(
+    orgId,
+    orgCountry,
+    sameTaxId
+      ? eq(contacts.id, sameTaxId)
+      : eq(contacts.importIdempotencyKey, key),
+  );
   if (!row) throw new Error("Contact insert returned no row");
   return row;
 }
@@ -102,20 +107,7 @@ async function findByVat(
     orgCountry,
     party.country,
   );
-  return id ? byId(orgId, id) : undefined;
-}
-
-async function byId(
-  orgId: string,
-  id: string,
-): Promise<ClientContact | undefined> {
-  const [row] = await selectContactsWithVat(db, {
-    id: contacts.id,
-    displayName: contacts.displayName,
-  })
-    .where(and(eq(contacts.orgId, orgId), eq(contacts.id, id)))
-    .then((rows) => rows.map(withVatNumber));
-  return row;
+  return id ? readOne(orgId, orgCountry, eq(contacts.id, id)) : undefined;
 }
 
 /**
@@ -127,21 +119,23 @@ export async function clientContactFor(
   party: ParsedParty | undefined,
   name: string | null,
 ): Promise<ClientContact> {
+  const orgCountry = await organisationCountry(db, orgId);
+  const byKey = (key: string) =>
+    readOne(orgId, orgCountry, eq(contacts.importIdempotencyKey, key));
   if (!party?.vatNumber) {
     const key = sha256(`${orgId}\nmydata-contact\nretail`);
     return (
-      (await byKey(orgId, key)) ??
-      createOnce(orgId, key, { displayName: RETAIL_NAME })
+      (await byKey(key)) ??
+      createOnce(orgId, key, { displayName: RETAIL_NAME }, orgCountry)
     );
   }
-  const orgCountry = await organisationCountry(db, orgId);
   const existing = await findByVat(orgId, party, orgCountry);
   if (existing) return existing;
   const key = sha256(
     `${orgId}\nmydata-contact\n${taxIdKey(party.vatNumber, party.country)}`,
   );
   return (
-    (await byKey(orgId, key)) ??
+    (await byKey(key)) ??
     createOnce(
       orgId,
       key,
@@ -150,8 +144,8 @@ export async function clientContactFor(
         company: name?.slice(0, 255) ?? null,
         countryCode: party.country,
       },
-      party.vatNumber.slice(0, 50),
       orgCountry,
+      party.vatNumber.slice(0, 50),
     )
   );
 }

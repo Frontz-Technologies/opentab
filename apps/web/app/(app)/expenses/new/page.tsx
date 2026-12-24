@@ -32,7 +32,10 @@ export default async function NewExpensePage({
 
   await ensureCategoriesSeeded(session.org.id, session.org.countryCode);
 
-  const supplierContacts = await selectContactsWithVat(db)
+  const supplierContacts = await selectContactsWithVat(
+    db,
+    session.org.countryCode,
+  )
     .where(eq(contacts.orgId, session.org.id))
     .orderBy(contacts.displayName)
     .then((rows) => rows.map(withVatNumber));

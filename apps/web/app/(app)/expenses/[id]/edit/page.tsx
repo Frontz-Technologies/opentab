@@ -60,7 +60,7 @@ export default async function EditExpensePage({
       .orderBy(asc(expenseItems.sortOrder)),
     isAmountLocked(orgId, { expenseId: id }),
     hasOpenAmountMismatch(orgId, id),
-    selectContactsWithVat(db)
+    selectContactsWithVat(db, session.org.countryCode)
       .where(eq(contacts.orgId, orgId))
       .orderBy(contacts.displayName)
       .then((rows) => rows.map(withVatNumber)),

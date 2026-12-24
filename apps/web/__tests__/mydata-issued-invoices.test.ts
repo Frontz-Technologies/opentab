@@ -379,7 +379,7 @@ describe("a number clash", () => {
 
 describe("client contact", () => {
   const clientRows = (org = orgId) =>
-    selectContactsWithVat(db())
+    selectContactsWithVat(db(), "GR")
       .where(eq(contacts.orgId, org))
       .then((rows) => rows.map(withVatNumber));
 

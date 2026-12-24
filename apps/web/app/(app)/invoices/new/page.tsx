@@ -15,7 +15,10 @@ export default async function NewInvoicePage() {
 
   const t = await getTranslations("invoices");
 
-  const clientContacts = await selectContactsWithVat(db)
+  const clientContacts = await selectContactsWithVat(
+    db,
+    session.org.countryCode,
+  )
     .where(
       and(
         eq(contacts.orgId, session.org.id),

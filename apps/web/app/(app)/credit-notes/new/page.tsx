@@ -22,11 +22,15 @@ export default async function NewCreditNotePage({
 
   const t = await getTranslations("creditNotes");
 
-  const clientContacts = await selectContactsWithVat(db, {
-    id: contacts.id,
-    displayName: contacts.displayName,
-    email: contacts.email,
-  })
+  const clientContacts = await selectContactsWithVat(
+    db,
+    session.org.countryCode,
+    {
+      id: contacts.id,
+      displayName: contacts.displayName,
+      email: contacts.email,
+    },
+  )
     .where(
       and(
         eq(contacts.orgId, session.org.id),

@@ -15,7 +15,10 @@ export default async function NewQuotePage() {
 
   const t = await getTranslations("quotes");
 
-  const clientContacts = await selectContactsWithVat(db)
+  const clientContacts = await selectContactsWithVat(
+    db,
+    session.org.countryCode,
+  )
     .where(
       and(
         eq(contacts.orgId, session.org.id),

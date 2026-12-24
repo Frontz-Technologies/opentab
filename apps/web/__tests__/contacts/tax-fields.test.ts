@@ -56,9 +56,9 @@ async function identifier(
     .values({ orgId, contactId, scheme: "vat", ...values });
 }
 
-const read = (orgId: string, id: string) =>
+const read = (orgId: string, id: string, orgCountry = "GR") =>
   asApp(orgId, async (tx) => {
-    const [row] = await selectContactsWithVat(tx)
+    const [row] = await selectContactsWithVat(tx, orgCountry)
       .where(eq(contacts.id, id))
       .then((rows) => rows.map(withVatNumber));
     return row;
@@ -133,8 +133,10 @@ describe("contact tax fields", () => {
       value: "811111111",
       countryCode: "DE",
     });
-    expect((await read(orgDe.id, greek.id)).vatNumber).toBe("EL123456789");
-    expect((await read(orgDe.id, german.id)).vatNumber).toBe("811111111");
+    expect((await read(orgDe.id, greek.id, "DE")).vatNumber).toBe(
+      "EL123456789",
+    );
+    expect((await read(orgDe.id, german.id, "DE")).vatNumber).toBe("811111111");
   });
 
   it("shows the country of the contact when the identifier has none", async () => {

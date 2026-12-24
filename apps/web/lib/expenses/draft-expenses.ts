@@ -9,6 +9,7 @@ import {
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import {
+  organisationCountry,
   selectContactsWithVat,
   withVatNumber,
   type ContactWithVat,
@@ -166,7 +167,7 @@ export async function readDraftInputs(
   const data = createDraftExpenseInputSchema.parse(input);
   const contactId = data.contactId || "";
   const [contact] = contactId
-    ? await selectContactsWithVat(db)
+    ? await selectContactsWithVat(db, await organisationCountry(db, orgId))
         .where(and(eq(contacts.id, contactId), eq(contacts.orgId, orgId)))
         .limit(1)
         .then((rows) => rows.map(withVatNumber))

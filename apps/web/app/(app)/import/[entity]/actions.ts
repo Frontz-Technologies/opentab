@@ -6,9 +6,9 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { authorize, FORBIDDEN } from "@/lib/permissions";
 import { db } from "@/lib/db";
 import {
-  addTaxFields,
+  addImportedTaxFields,
   canonicalTaxId,
-  taxIdentifierRows,
+  organisationCountry,
 } from "@/lib/contacts";
 import {
   storeImportTempFile,
@@ -25,9 +25,7 @@ import {
   invoiceItems,
   creditNotes,
   creditNoteItems,
-  organisations,
 } from "@opentab/db/schema";
-import type { Db } from "@opentab/db";
 import { recordActivity } from "@/lib/activities/record";
 import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
 import { createLogger } from "@/lib/logging";
@@ -400,7 +398,7 @@ export async function commitImport(args: CommitArgs) {
     t("errorContactNotCreated"),
   );
 
-  const orgCountryCode = await orgCountryOf(orgId);
+  const orgCountryCode = await organisationCountry(db, orgId);
   const { refusedKeys, ...result } = await runImport({
     orgId,
     descriptor: importer,
@@ -419,7 +417,7 @@ export async function commitImport(args: CommitArgs) {
     afterInsert:
       args.entityKey === "contacts"
         ? (exec, landed, values) =>
-            addImportedTaxIds(exec, orgId, orgCountryCode, landed, values)
+            addImportedTaxFields(exec, orgId, orgCountryCode, landed, values)
         : undefined,
     rowRefusedMessage: t("errorRowRefused"),
     fileRows: parsed.rows,
@@ -619,7 +617,7 @@ async function insertContactStubs(
   stubs: (typeof contacts.$inferInsert & { __vatNumber?: string | null })[],
 ): Promise<Set<string>> {
   const refused = new Set<string>();
-  const orgCountryCode = await orgCountryOf(stubs[0].orgId);
+  const orgCountryCode = await organisationCountry(db, stubs[0].orgId);
   const save = (rows: typeof stubs) =>
     db.transaction(async (tx) => {
       const landed = await tx
@@ -627,7 +625,13 @@ async function insertContactStubs(
         .values(rows)
         .onConflictDoNothing()
         .returning({ id: contacts.id, key: contacts.importIdempotencyKey });
-      await addImportedTaxIds(tx, rows[0].orgId, orgCountryCode, landed, rows);
+      await addImportedTaxFields(
+        tx,
+        rows[0].orgId,
+        orgCountryCode,
+        landed,
+        rows,
+      );
     });
   try {
     await save(stubs);
@@ -644,49 +648,6 @@ async function insertContactStubs(
     }
   }
   return refused;
-}
-
-// The organisation's country, read once per import: it decides how a tax ID
-// without a prefix is read.
-async function orgCountryOf(orgId: string): Promise<string | null> {
-  const [org] = await db
-    .select({ countryCode: organisations.countryCode })
-    .from(organisations)
-    .where(eq(organisations.id, orgId));
-  return org?.countryCode ?? null;
-}
-
-// Saves the tax IDs of the stubs that landed (a stub that lost its key to an
-// earlier one is not in `landed`) as identifier rows, in one statement.
-async function addImportedTaxIds(
-  exec: Db,
-  orgId: string,
-  orgCountryCode: string | null,
-  landed: { id: string; key: string | null }[],
-  values: Record<string, unknown>[],
-): Promise<void> {
-  // Two stubs with one key insert once: the first one lands, so its tax ID is
-  // the one that belongs to the contact.
-  const byKey = new Map<unknown, Record<string, unknown>>();
-  for (const v of values) {
-    if (!byKey.has(v.importIdempotencyKey))
-      byKey.set(v.importIdempotencyKey, v);
-  }
-  await addTaxFields(
-    exec,
-    landed.flatMap((l) => {
-      const v = byKey.get(l.key);
-      return v
-        ? taxIdentifierRows(
-            orgId,
-            l.id,
-            { vatNumber: v.__vatNumber as string | null },
-            orgCountryCode,
-            v.countryCode as string | null,
-          )
-        : [];
-    }),
-  );
 }
 
 // Links a parent invoice by number only; never auto-creates it. Unresolved
