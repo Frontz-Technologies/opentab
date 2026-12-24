@@ -6,7 +6,7 @@ import { InvalidContentError, translateDbError } from "./errors";
 import { assertHasLines } from "./state";
 import { DIRECTION, TYPE_CODE, type Kind } from "./kinds";
 import { allocateNumber } from "./numbering";
-import { assertPeriodOpen } from "./period";
+import { assertPeriodOpen, isRecordStatus } from "./period";
 import { KIND_STATUSES } from "./transitions";
 import type { Totals } from "./totals";
 
@@ -83,7 +83,9 @@ export async function createDocument(
       assertHasLines(content.lines.length);
     }
   }
-  await assertPeriodOpen(db, orgId, [input.issueDate]);
+  if (isRecordStatus(status)) {
+    await assertPeriodOpen(db, orgId, [input.issueDate]);
+  }
 
   return translateDbError(async () => {
     let { number, seriesId } = input;

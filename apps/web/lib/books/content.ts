@@ -8,7 +8,7 @@ import {
 import type { Db } from "@opentab/db";
 import { InvalidContentError, translateDbError } from "./errors";
 import { Money, minorUnits } from "./money";
-import { assertPeriodOpen } from "./period";
+import { assertPeriodOpen, isRecordStatus } from "./period";
 import { lockDocument, requireAction } from "./state";
 import {
   computeDocument,
@@ -175,7 +175,9 @@ export async function saveDocumentContent(
   const { orgId, documentId, content } = input;
   const doc = await lockDocument(db, orgId, documentId);
   requireAction(doc, "update");
-  await assertPeriodOpen(db, orgId, [doc.issueDate, input.issueDate]);
+  if (isRecordStatus(doc.status)) {
+    await assertPeriodOpen(db, orgId, [doc.issueDate, input.issueDate]);
+  }
   return translateDbError(async () => {
     return writeContent(
       db,

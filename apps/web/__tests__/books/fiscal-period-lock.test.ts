@@ -1,9 +1,20 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
-import { assertPeriodOpen, PeriodClosedError } from "@/lib/books";
 import {
+  applyTransition,
+  assertPeriodOpen,
+  createDocument,
+  PeriodClosedError,
+  restoreDocument,
+  saveDocumentContent,
+  softDeleteDocument,
+} from "@/lib/books";
+import {
+  addLine,
   asApp,
   closePeriod,
+  createContact,
+  createDocument as fixture,
   createDraftInvoice,
   createOrg,
 } from "./writer-fixtures";
@@ -61,7 +72,7 @@ describe("saveDocumentContent in a closed period", () => {
 
   it("refuses a document dated inside it and an edit moving into it", async () => {
     const { saveDocumentContent } = await import("@/lib/books");
-    const inside = await createDraftInvoice(db, orgA, {
+    const inside = await fixture(db, orgA, "bill", {
       issueDate: "2026-03-31",
     });
     await expect(
@@ -74,7 +85,7 @@ describe("saveDocumentContent in a closed period", () => {
       ),
     ).rejects.toBeInstanceOf(PeriodClosedError);
 
-    const open = await createDraftInvoice(db, orgA, {
+    const open = await fixture(db, orgA, "bill", {
       issueDate: "2026-04-01",
     });
     await expect(
@@ -97,5 +108,115 @@ describe("saveDocumentContent in a closed period", () => {
         }),
       ),
     ).resolves.toBeDefined();
+  });
+});
+
+describe("R-5: a closed period guards booked or issued records and issuing", () => {
+  const inside = "2026-03-15";
+  const content = {
+    mode: "computed" as const,
+    lines: [{ name: "x", quantity: "1", unitPrice: "10.00", taxes: [] }],
+  };
+  const act = (documentId: string, action: string) =>
+    asApp(db, orgA, (tx) =>
+      applyTransition(tx, { orgId: orgA, documentId, action }),
+    );
+
+  it("lets a draft inside the period be created, saved, moved, re-dated and deleted", async () => {
+    const contactId = await createContact(db, orgA);
+    const { id } = await asApp(db, orgA, (tx) =>
+      createDocument(tx, {
+        orgId: orgA,
+        kind: "invoice",
+        origin: "manual",
+        contactId,
+        issueDate: inside,
+        currencyCode: "EUR",
+        exchangeRate: "1",
+        content,
+      }),
+    );
+    await asApp(db, orgA, (tx) =>
+      saveDocumentContent(tx, { orgId: orgA, documentId: id, content }),
+    );
+    await asApp(db, orgA, (tx) =>
+      saveDocumentContent(tx, {
+        orgId: orgA,
+        documentId: id,
+        issueDate: "2026-02-01",
+        content,
+      }),
+    );
+    await asApp(db, orgA, (tx) =>
+      softDeleteDocument(tx, { orgId: orgA, documentId: id }),
+    );
+    await asApp(db, orgA, (tx) =>
+      restoreDocument(tx, { orgId: orgA, documentId: id }),
+    );
+  });
+
+  it("refuses issuing a draft dated inside, by issue and by send", async () => {
+    for (const action of ["issue", "send"]) {
+      const id = await createDraftInvoice(db, orgA, { issueDate: inside });
+      await addLine(db, orgA, id);
+      await expect(act(id, action)).rejects.toBeInstanceOf(PeriodClosedError);
+    }
+  });
+
+  it("refuses to create an issued or booked record, to save a booked bill and to void issued records", async () => {
+    const contactId = await createContact(db, orgA);
+    await expect(
+      asApp(db, orgA, (tx) =>
+        createDocument(tx, {
+          orgId: orgA,
+          kind: "bill",
+          origin: "manual",
+          number: "S-C",
+          issueDate: inside,
+          currencyCode: "EUR",
+          exchangeRate: "1",
+          content,
+        }),
+      ),
+    ).rejects.toBeInstanceOf(PeriodClosedError);
+    await expect(
+      asApp(db, orgA, (tx) =>
+        createDocument(tx, {
+          orgId: orgA,
+          kind: "invoice",
+          origin: "import",
+          status: "issued",
+          number: "OLD-C",
+          contactId,
+          issueDate: inside,
+          currencyCode: "EUR",
+          exchangeRate: "1",
+          content,
+        }),
+      ),
+    ).rejects.toBeInstanceOf(PeriodClosedError);
+    const bill = await fixture(db, orgA, "bill", { issueDate: inside });
+    await expect(
+      asApp(db, orgA, (tx) =>
+        saveDocumentContent(tx, { orgId: orgA, documentId: bill, content }),
+      ),
+    ).rejects.toBeInstanceOf(PeriodClosedError);
+    await expect(act(bill, "void")).rejects.toBeInstanceOf(PeriodClosedError);
+    const invoice = await fixture(db, orgA, "invoice", { issueDate: inside });
+    await expect(act(invoice, "void")).rejects.toBeInstanceOf(
+      PeriodClosedError,
+    );
+  });
+
+  it("does not block resending an issued invoice or a quote's send and accept", async () => {
+    const invoice = await fixture(db, orgA, "invoice", { issueDate: inside });
+    await expect(act(invoice, "send")).resolves.toMatchObject({
+      status: "issued",
+    });
+    const quote = await fixture(db, orgA, "quote", { issueDate: inside });
+    await act(quote, "send");
+    await expect(act(quote, "accept")).resolves.toMatchObject({
+      status: "accepted",
+    });
   });
 });

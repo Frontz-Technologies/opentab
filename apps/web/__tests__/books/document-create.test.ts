@@ -185,6 +185,9 @@ describe("createDocument", () => {
           orgId: org,
           contactId: await createContact(db, org),
           issueDate: "2026-03-31",
+          origin: "import",
+          status: "issued",
+          number: "OLD-CP",
         }),
       ),
     ).rejects.toBeInstanceOf(PeriodClosedError);

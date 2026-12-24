@@ -34,7 +34,10 @@ export async function applyTransition(
   const doc = await lockDocument(db, orgId, documentId);
   const to = requireAction(doc, action);
   if (to === null) throw new Error(`${action} is not a status change`);
-  await assertPeriodOpen(db, orgId, [doc.issueDate]);
+  // Issuing and voiding touch the record; resending and a quote's steps do not.
+  if ((doc.status === "draft" && to === "issued") || to === "void") {
+    await assertPeriodOpen(db, orgId, [doc.issueDate]);
+  }
   const kind = doc.kind as Kind;
   if (to === "issued" && doc.status === "draft") {
     const [lines] = await db
@@ -93,7 +96,6 @@ async function setDeleted(
 ): Promise<void> {
   const doc = await lockDocument(db, orgId, documentId);
   requireAction(doc, action);
-  await assertPeriodOpen(db, orgId, [doc.issueDate]);
   await db
     .update(documents)
     .set({ deletedAt, updatedAt: new Date() })
