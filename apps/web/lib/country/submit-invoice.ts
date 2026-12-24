@@ -7,7 +7,7 @@ import {
   countryIntegrationSubmissions,
   COUNTRY_INTEGRATION_SUBMISSION_STATUS,
 } from "@opentab/db/schema";
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { getCountryProvider } from "@/lib/country";
 import {
   isDirectSubmissionEnabled,
@@ -18,7 +18,8 @@ import type {
   IntegrationInvoiceInput,
 } from "@opentab/country-kit";
 import { createLogger } from "@/lib/logging";
-import { refuseExternalCancel } from "./external-invoice-refusal";
+import { loadCredentials } from "./load-credentials";
+import { cancelOnPlugins } from "./cancel-invoice";
 import {
   loadContactLocation,
   type ContactLocation,
@@ -45,25 +46,6 @@ interface OrgContext {
   id: string;
   taxId: string | null;
   countryCode: string | null;
-}
-
-async function loadCredentials(
-  orgId: string,
-  countryCode: string,
-  kind: string,
-) {
-  const [cred] = await db
-    .select()
-    .from(countryIntegrationCredentials)
-    .where(
-      and(
-        eq(countryIntegrationCredentials.orgId, orgId),
-        eq(countryIntegrationCredentials.countryCode, countryCode),
-        eq(countryIntegrationCredentials.kind, kind),
-        eq(countryIntegrationCredentials.isActive, true),
-      ),
-    );
-  return cred;
 }
 
 function buildInput(
@@ -178,6 +160,7 @@ export async function submitInvoiceThroughPlugins(
     let credId: string | undefined;
     if (integration.requiresCredentials !== false) {
       const cred = await loadCredentials(
+        db,
         orgCtx.id,
         provider.code,
         integration.kind,
@@ -425,110 +408,9 @@ export async function submitInvoiceThroughPlugins(
   return results;
 }
 
-export async function cancelInvoiceOnPlugins(
+export function cancelInvoiceOnPlugins(
   invoiceId: string,
   orgCtx: OrgContext,
 ): Promise<SubmitInvoiceResult[]> {
-  const refusal = await refuseExternalCancel(invoiceId, orgCtx.id);
-  if (refusal) return refusal;
-  const provider = getCountryProvider(orgCtx.countryCode);
-  if (provider.integrations.length === 0) return [];
-  if (!isDirectSubmissionEnabled()) {
-    return [
-      {
-        kind: "unknown",
-        ok: false,
-        errorCode: DIRECT_SUBMISSION_DISABLED_CODE,
-        error: "Direct submission is turned off",
-      },
-    ];
-  }
-  const results: SubmitInvoiceResult[] = [];
-
-  for (const integration of provider.integrations) {
-    if (!integration.cancel) continue;
-
-    const [latest] = await db
-      .select()
-      .from(countryIntegrationSubmissions)
-      .where(
-        and(
-          eq(countryIntegrationSubmissions.orgId, orgCtx.id),
-          eq(countryIntegrationSubmissions.countryCode, provider.code),
-          eq(countryIntegrationSubmissions.kind, integration.kind),
-          eq(countryIntegrationSubmissions.invoiceId, invoiceId),
-          eq(
-            countryIntegrationSubmissions.status,
-            COUNTRY_INTEGRATION_SUBMISSION_STATUS.CONFIRMED,
-          ),
-        ),
-      )
-      .orderBy(desc(countryIntegrationSubmissions.createdAt))
-      .limit(1);
-
-    if (!latest?.externalId) continue;
-
-    const cred = await loadCredentials(
-      orgCtx.id,
-      provider.code,
-      integration.kind,
-    );
-    if (!cred) continue;
-
-    const ctx = {
-      invoiceId,
-      orgId: orgCtx.id,
-      countryCode: provider.code,
-      kind: integration.kind,
-      externalId: latest.externalId,
-    };
-    const done = log.time("cancel");
-
-    let result;
-    try {
-      result = await integration.cancel({
-        externalId: latest.externalId,
-        orgId: orgCtx.id,
-        credentials: cred.configJson,
-      });
-    } catch (error) {
-      const errorMessage =
-        error instanceof Error ? error.message : "Cancel threw";
-      done("cancel threw", { ...ctx, errorMessage });
-      results.push({
-        kind: integration.kind,
-        ok: false,
-        submissionId: latest.id,
-        error: errorMessage,
-      });
-      continue;
-    }
-
-    done("cancel finished", { ...ctx, ok: result.ok });
-
-    if (result.ok) {
-      await db
-        .update(countryIntegrationSubmissions)
-        .set({
-          status: COUNTRY_INTEGRATION_SUBMISSION_STATUS.CANCELLED,
-          responseJson: result.responsePayload ?? null,
-          updatedAt: new Date(),
-        })
-        .where(
-          and(
-            eq(countryIntegrationSubmissions.id, latest.id),
-            eq(countryIntegrationSubmissions.orgId, orgCtx.id),
-          ),
-        );
-    }
-
-    results.push({
-      kind: integration.kind,
-      ok: result.ok,
-      submissionId: latest.id,
-      error: result.errorMessage,
-    });
-  }
-
-  return results;
+  return cancelOnPlugins(db, invoiceId, orgCtx);
 }

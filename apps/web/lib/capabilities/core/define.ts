@@ -33,6 +33,18 @@ type CapabilityShape = {
    * Short database work goes through `ctx.inOrg(db => ...)`. Reads only.
    */
   db?: "none";
+  /**
+   * The input holds a secret (a password, an API key). The audit row then
+   * stores no input hash: a keyed hash of a weak secret can be guessed, and
+   * audit rows are kept for good. Web only.
+   */
+  secretInput?: true;
+  /**
+   * The record id for the audit row, for a capability whose id is not a UUID
+   * (a UUID is always taken from the input, or from the output of a create).
+   * Return null when unsure: an id that can hold typed text must not stay.
+   */
+  auditId?: (input: unknown, output: unknown) => string | null;
 };
 
 export type CapabilityDef<
@@ -46,7 +58,8 @@ export type CapabilityDef<
    * An outside lookup (DNS, a network call) the handler needs, done before
    * any transaction opens: it runs after the permission and input checks, has
    * no db, and its result is the handler's third argument. It gets the id of
-   * the organisation, as the key for its share of outside lookups. Not for a
+   * the organisation, as the key for its share of outside lookups. It only
+   * looks things up and changes nothing outside. Not for a
    * `db: "none"` capability, which has no transaction already.
    */
   prepare?: (input: z.output<I>, orgId: string) => Promise<P>;

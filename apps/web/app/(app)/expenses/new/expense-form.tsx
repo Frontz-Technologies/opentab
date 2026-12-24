@@ -34,6 +34,7 @@ import {
 } from "@/components/ui/dialog";
 import {
   LineItemsBuilder,
+  useFocusFirstInvalid,
   type LineItem,
 } from "@/components/invoicing/line-items-builder";
 import { decidePriceBasis } from "@/lib/expenses/price-basis";
@@ -42,6 +43,7 @@ import { ReceiptNoticeBox } from "@/components/expenses/receipt-notice";
 import { buildAutofilledLineItems } from "@/lib/expenses/autofill-line-items";
 import type { ExpenseSeed } from "@/lib/expenses/seed-from-source";
 import { GROUP_TYPE_MARKER } from "@/lib/expenses/group-type";
+import { lineFormErrors } from "@/lib/entities/document-amounts";
 import {
   acceptExtractionPreview,
   discardPreview,
@@ -203,6 +205,7 @@ export function ExpenseForm({
 }: ExpenseFormProps) {
   const t = useTranslations("expenses");
   const tContacts = useTranslations("contacts");
+  const tLine = useTranslations("lineItems");
   const locale = useLocale();
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -294,8 +297,11 @@ export function ExpenseForm({
     /** The user closed the "not taken over" text. */
     refusedDismissed: boolean;
   } | null>(null);
-  // Set by a refused Save: the rows without a rate say so.
-  const [showRateErrors, setShowRateErrors] = useState(false);
+  // Wrong lines are named, and focused, once the user has tried to save.
+  const [attempts, setAttempts] = useState(0);
+  const lineErrors = lineFormErrors({ items, usesInclusiveTax });
+  const root = useRef<HTMLDivElement>(null);
+  useFocusFirstInvalid(root, attempts);
   const [isUploading, setIsUploading] = useState(false);
   const [clearDialogOpen, setClearDialogOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -897,7 +903,7 @@ export function ExpenseForm({
     setPreExtractionSnapshot({});
     setReceiptOrigin(emptyReceiptOrigin());
     setReceiptPrinted(null);
-    setShowRateErrors(false);
+    setAttempts(0);
     setError(null);
     setUploadMatch(null);
     setAddError(null);
@@ -921,10 +927,9 @@ export function ExpenseForm({
       setError(t("itemRequired"));
       return;
     }
-    const unrated = items.some((i) => i.taxRate.trim() === "");
-    setShowRateErrors(unrated);
-    if (unrated) {
-      setError(t("rateRequired"));
+    setAttempts((n) => n + 1);
+    if (!expenseDate || lineErrors) {
+      setError(tLine("fixHighlighted"));
       return;
     }
 
@@ -1059,7 +1064,7 @@ export function ExpenseForm({
   }
 
   return (
-    <div className="space-y-6 max-w-4xl">
+    <div className="space-y-6 max-w-4xl" ref={root}>
       <UnsavedChangesGuard isDirty={isDirty} />
       <div className="bg-surface-container rounded-xl p-6">
         {!uploadedFile ? (
@@ -1217,104 +1222,112 @@ export function ExpenseForm({
         <h2 className="font-headline text-lg font-semibold text-on-surface">
           {t("supplier")}
         </h2>
-        {contactId && selectedContact ? (
-          <div className="flex items-center justify-between gap-3 rounded-lg bg-surface-container-low px-3.5 py-3 border border-outline/15">
-            <div className="flex flex-col min-w-0">
-              <span className="text-sm font-medium text-on-surface truncate">
-                {selectedContact.displayName}
-              </span>
-              {selectedContact.vatNumber && (
-                <span className="text-xs text-on-surface-variant font-mono tracking-tight">
-                  {selectedContact.vatNumber}
+        {/* Every answer of the tax ID check changes what is shown here: the
+            contact button, the contact swap, its notice. The height of the
+            fullest state is kept, so no answer pushes down a Save under the
+            pointer. */}
+        <div className="min-h-[12.5rem] space-y-4 sm:min-h-[9.5rem]">
+          {contactId && selectedContact ? (
+            <div className="flex items-center justify-between gap-3 rounded-lg bg-surface-container-low px-3.5 py-3 border border-outline/15">
+              <div className="flex flex-col min-w-0">
+                <span className="text-sm font-medium text-on-surface truncate">
+                  {selectedContact.displayName}
                 </span>
-              )}
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                handleSupplierEdit(null);
-                setContactId("");
-                setSupplierName("");
-                setSupplierVat("");
-                setVatMatchChecked(null);
-              }}
-              className="shrink-0 text-xs text-on-surface-variant hover:text-on-surface px-2 py-1 rounded hover:bg-surface-container-high transition-colors"
-            >
-              {tCommon("clear")}
-            </button>
-          </div>
-        ) : (
-          <>
-            <div className={fieldWrapperClass("supplierName")}>
-              <SupplierCombobox
-                value={supplierName}
-                onChange={(v) => {
-                  handleSupplierEdit("supplierName");
-                  setSupplierName(v);
-                }}
-                onSelect={(c) => {
+                {selectedContact.vatNumber && (
+                  <span className="text-xs text-on-surface-variant font-mono tracking-tight truncate">
+                    {selectedContact.vatNumber}
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => {
                   handleSupplierEdit(null);
-                  setContactId(c.id);
-                  setSupplierName(c.displayName);
-                  setSupplierVat(c.vatNumber ?? "");
-                  const full = contacts.find((cc) => cc.id === c.id);
-                  if (full?.defaultCurrency)
-                    setCurrencyCode(full.defaultCurrency);
+                  setContactId("");
+                  setSupplierName("");
+                  setSupplierVat("");
+                  setVatMatchChecked(null);
                 }}
-                contacts={contacts}
-                placeholder={t("selectOrTypeSupplier")}
-              />
+                className="shrink-0 text-xs text-on-surface-variant hover:text-on-surface px-2 py-1 rounded hover:bg-surface-container-high transition-colors"
+              >
+                {tCommon("clear")}
+              </button>
             </div>
-            <div className="flex flex-col sm:flex-row gap-2">
-              <div className={`sm:w-[60%] ${fieldWrapperClass("supplierVat")}`}>
-                <Input
-                  value={supplierVat}
-                  onChange={(e) => {
-                    handleSupplierEdit("supplierVat");
-                    setSupplierVat(e.target.value);
+          ) : (
+            <>
+              <div className={fieldWrapperClass("supplierName")}>
+                <SupplierCombobox
+                  value={supplierName}
+                  onChange={(v) => {
+                    handleSupplierEdit("supplierName");
+                    setSupplierName(v);
                   }}
-                  placeholder={tContacts("vatNumber")}
-                  inputMode="text"
+                  onSelect={(c) => {
+                    handleSupplierEdit(null);
+                    setContactId(c.id);
+                    setSupplierName(c.displayName);
+                    setSupplierVat(c.vatNumber ?? "");
+                    const full = contacts.find((cc) => cc.id === c.id);
+                    if (full?.defaultCurrency)
+                      setCurrencyCode(full.defaultCurrency);
+                  }}
+                  contacts={contacts}
+                  placeholder={t("selectOrTypeSupplier")}
                 />
               </div>
-              {isCountrySupportedByAnySource(
-                detectCountryFromTaxId(supplierVat.trim()),
-              ) && (
-                <button
-                  type="button"
-                  onClick={handleSupplierLookup}
-                  disabled={supplierLookupPending}
-                  className="sm:w-[40%] h-10 px-3 rounded-md bg-surface-container-high text-on-surface font-label text-sm hover:bg-surface-container-highest transition-colors disabled:opacity-60 whitespace-nowrap"
+              <div className="flex flex-col sm:flex-row gap-2">
+                <div
+                  className={`sm:w-[60%] ${fieldWrapperClass("supplierVat")}`}
                 >
-                  {supplierLookupPending ? "..." : tContacts("vatLookup")}
-                </button>
-              )}
-            </div>
-            {supplierName.trim() &&
-              supplierVat.trim() &&
-              vatMatchChecked ===
-                supplierVat.trim().replace(/\s/g, "").toUpperCase() && (
-                <button
-                  type="button"
-                  onClick={() => setQuickCreateOpen(true)}
-                  className="group flex items-center gap-2 self-start rounded-md bg-primary/5 px-3 py-2 text-sm text-primary hover:bg-primary/10 transition-colors"
-                >
-                  <Sparkles className="h-4 w-4 opacity-70 group-hover:opacity-100 transition-opacity" />
-                  <span>
-                    {t("addAsContact", { name: supplierName.trim() })}
-                  </span>
-                </button>
-              )}
-          </>
-        )}
-        {vatMatchToast && (
-          <p
-            role="status"
-            className="rounded-md border border-tertiary/20 bg-tertiary/10 px-3 py-2 text-xs text-tertiary"
-          >
-            {t("vatMatchedSwitching", { name: vatMatchToast })}
-          </p>
-        )}
+                  <Input
+                    value={supplierVat}
+                    onChange={(e) => {
+                      handleSupplierEdit("supplierVat");
+                      setSupplierVat(e.target.value);
+                    }}
+                    placeholder={tContacts("vatNumber")}
+                    inputMode="text"
+                  />
+                </div>
+                {isCountrySupportedByAnySource(
+                  detectCountryFromTaxId(supplierVat.trim()),
+                ) && (
+                  <button
+                    type="button"
+                    onClick={handleSupplierLookup}
+                    disabled={supplierLookupPending}
+                    className="sm:w-[40%] h-10 px-3 rounded-md bg-surface-container-high text-on-surface font-label text-sm hover:bg-surface-container-highest transition-colors disabled:opacity-60 whitespace-nowrap"
+                  >
+                    {supplierLookupPending ? "..." : tContacts("vatLookup")}
+                  </button>
+                )}
+              </div>
+              {supplierName.trim() &&
+                supplierVat.trim() &&
+                vatMatchChecked ===
+                  supplierVat.trim().replace(/\s/g, "").toUpperCase() && (
+                  <button
+                    type="button"
+                    onClick={() => setQuickCreateOpen(true)}
+                    className="group flex items-center gap-2 min-w-0 max-w-full self-start rounded-md bg-primary/5 px-3 py-2 text-sm text-primary hover:bg-primary/10 transition-colors"
+                  >
+                    <Sparkles className="h-4 w-4 opacity-70 group-hover:opacity-100 shrink-0 transition-opacity" />
+                    <span className="min-w-0 truncate">
+                      {t("addAsContact", { name: supplierName.trim() })}
+                    </span>
+                  </button>
+                )}
+            </>
+          )}
+          {vatMatchToast && (
+            <p
+              role="status"
+              className="rounded-md border border-tertiary/20 bg-tertiary/10 px-3 py-2 text-xs text-tertiary truncate"
+            >
+              {t("vatMatchedSwitching", { name: vatMatchToast })}
+            </p>
+          )}
+        </div>
       </div>
       <ContactQuickCreateDialog
         open={quickCreateOpen}
@@ -1401,8 +1414,19 @@ export function ExpenseForm({
                   setExpenseDate(d ? format(d, "yyyy-MM-dd") : "");
                 }}
                 ariaLabel={t("expenseDate")}
+                invalid={attempts > 0 && !expenseDate}
+                ariaDescribedBy="expense-date-error"
               />
             </div>
+            {attempts > 0 && !expenseDate && (
+              <p
+                id="expense-date-error"
+                role="alert"
+                className="mt-1 text-xs text-error"
+              >
+                {t("dateRequired")}
+              </p>
+            )}
           </div>
           <div>
             <label className="block text-sm font-label text-on-surface/60 mb-1">
@@ -1497,15 +1521,7 @@ export function ExpenseForm({
           previewIds={previewLineItems}
           onItemEdit={handleExitItemPreview}
           showDescription={false}
-          rowErrors={
-            showRateErrors
-              ? items.map((i) =>
-                  i.taxRate.trim() === ""
-                    ? { taxRate: t("rateRequired") }
-                    : undefined,
-                )
-              : undefined
-          }
+          lineErrors={attempts ? lineErrors : null}
           emptyRateHint={{
             message: (id) =>
               receiptPrinted?.unratedIds.has(id)

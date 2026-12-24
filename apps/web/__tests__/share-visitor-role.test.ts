@@ -141,7 +141,7 @@ describe("share link visitor as opentab_app", () => {
     ).toEqual([alpha.orgId]);
   });
 
-  it("sees no package without the token's organisation scope", async () => {
-    expect(await db.select().from(accountantPackages)).toHaveLength(0);
+  it("cannot read a package without the token's organisation scope", async () => {
+    await expect(db.select().from(accountantPackages)).rejects.toThrow();
   });
 });
