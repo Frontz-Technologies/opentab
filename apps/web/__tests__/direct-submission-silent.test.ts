@@ -388,9 +388,12 @@ describe.each([
     await seedInvoice(INVOICE_STATUS.SENT, STATUS.PENDING);
     await seedInvoice(INVOICE_STATUS.SENT, STATUS.FAILED);
     await seedInvoice(INVOICE_STATUS.SENT, STATUS.RETRY_SCHEDULED);
-    const { processMydataSync } =
+    const before = await submissionRows();
+    const { runMydataIntegrationSync } =
       await import("@/lib/country/providers/gr/integrations/mydata/inbound/job");
-    await processMydataSync({ orgId, trigger: "manual" }).catch(() => {});
+    await runMydataIntegrationSync(orgId, "manual").catch(() => {});
+    expect(transport.state.sent).toEqual([]);
+    expect(await submissionRows()).toEqual(before);
   });
 });
 

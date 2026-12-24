@@ -35,7 +35,10 @@ export async function applyTransition(
   const { doc } = await lockWithLinks(db, orgId, documentId);
   const to = await requireAction(db, doc, action);
   if (to === null) throw new Error(`${action} is not a status change`);
-  await assertPeriodOpen(db, orgId, [doc.issueDate]);
+  // Issuing and voiding touch the record; resending and a quote's steps do not.
+  if ((doc.status === "draft" && to === "issued") || to === "void") {
+    await assertPeriodOpen(db, orgId, [doc.issueDate]);
+  }
   const kind = doc.kind as Kind;
   if (to === "issued" && doc.status === "draft") {
     const [lines] = await db
@@ -97,7 +100,6 @@ async function setDeleted(
 ): Promise<void> {
   const { doc } = await lockWithLinks(db, orgId, documentId);
   await requireAction(db, doc, action);
-  await assertPeriodOpen(db, orgId, [doc.issueDate]);
   if (action === "restore" && CREDIT_KINDS.includes(doc.kind as Kind)) {
     await assertCreditCaps(db, orgId, doc);
   }
