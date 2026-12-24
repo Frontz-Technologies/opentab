@@ -1,0 +1,98 @@
+import { describe, expect, it } from "vitest";
+import { asSchema } from "ai";
+import { registry } from "@/lib/capabilities";
+import { callOf, catalogueLine } from "@/lib/capabilities/tools/catalogue";
+import { offered } from "@/lib/capabilities/tools/offered";
+import { resolve } from "@/lib/capabilities/tools/resolve";
+import { agentCtx, callTool, toolsFor } from "../helpers/agent-tools";
+
+/**
+ * Capabilities the assistant never reaches, each with a fixed reason. The list
+ * only shrinks: a new web-only capability needs a reason here on purpose.
+ */
+const WEB_ONLY: Record<string, string> = {
+  delete_contact: "never: permanent delete",
+  delete_product: "never: permanent delete",
+  delete_expense_category: "never: permanent delete",
+  delete_mailbox: "never: permanent delete",
+  delete_ai_thread: "never: permanent delete",
+  reset_demo_organisation: "never: wipes the organisation",
+  update_organisation_settings: "never: tax settings",
+  disconnect_connected_app: "never: connected apps",
+  save_mailbox: "secret: holds a password",
+  update_ai_settings: "secret: holds an API key",
+  delete_ai_api_key: "secret: an API key",
+  test_ai_connection: "secret: uses the API key",
+  check_model_capabilities: "secret: uses the API key",
+  lookup_contact_vat: "screen: a form helper",
+  test_mailbox_connection: "screen: a form helper",
+  list_ai_threads: "screen: the chat's own list",
+  get_ai_thread: "screen: the chat's own page",
+  get_contact: "later #820: the contact read of A1a",
+  get_user_preferences: "later #820: the reads of A1b",
+};
+
+const ctx = agentCtx();
+const tools = toolsFor(ctx);
+const allText = Object.values(tools)
+  .map((t) => t.description)
+  .join("\n");
+
+describe("agent tool coverage (AC-1)", () => {
+  const reachable = registry.capabilities.filter((c) => offered(ctx, c));
+
+  it("reaches every capability offered to the agent through one call", () => {
+    expect(reachable.length).toBeGreaterThan(20);
+    for (const cap of reachable) {
+      expect(
+        resolve(ctx, cap.operation, cap.entity, cap.action),
+        cap.name,
+      ).toEqual({ cap });
+      expect(allText, cap.name).toContain(catalogueLine(cap));
+    }
+  });
+
+  it("gives each call to one capability only", () => {
+    const calls = reachable.map(callOf);
+    expect(new Set(calls).size).toBe(calls.length);
+  });
+
+  it("lists every other capability as web only, with a reason", () => {
+    const rest = registry.capabilities
+      .filter((c) => !offered(ctx, c))
+      .map((c) => c.name)
+      .sort();
+    expect(rest).toEqual(Object.keys(WEB_ONLY).sort());
+    for (const reason of Object.values(WEB_ONLY)) {
+      expect(reason).toMatch(/^(never|secret|screen|later #\d+): /);
+    }
+    expect(Object.keys(WEB_ONLY).length).toBeLessThanOrEqual(19);
+  });
+
+  it("describes an entity with the full schema of each call", async () => {
+    const result = (await callTool(tools, "describe", {
+      entity: "product",
+    })) as { call: string; input: { properties: object } }[];
+    expect(result.map((r) => r.call).sort()).toEqual([
+      "create(product)",
+      "update(product)",
+    ]);
+    expect(Object.keys(result[0].input.properties)).toContain("unitPrice");
+  });
+
+  it("keeps all descriptions under 8 KB and prints the size of the seven", async () => {
+    expect(allText.length).toBeLessThan(8 * 1024);
+    const bytes = async (name: string) =>
+      JSON.stringify({
+        name,
+        description: tools[name].description,
+        parameters: await asSchema(
+          (tools[name] as never as { inputSchema: never }).inputSchema,
+        ).jsonSchema,
+      }).length;
+    const sizes = await Promise.all(Object.keys(tools).map(bytes));
+    console.log(
+      `seven tools: ${Object.keys(tools).length} definitions, ${sizes.reduce((a, b) => a + b, 0)} bytes`,
+    );
+  });
+});

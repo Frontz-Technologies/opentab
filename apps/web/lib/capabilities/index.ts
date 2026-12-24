@@ -50,6 +50,7 @@ export type { Registry } from "./core/registry";
 export { registry, getCapability } from "./registry";
 export type { CapabilityName, CapabilityOutput } from "./registry";
 export { toAiSdkTools } from "./adapters/ai-sdk";
+export { createGenericTools } from "./tools/definitions";
 export { registerCapabilityTools } from "./adapters/mcp";
 export { createMcpPost } from "./adapters/mcp-route";
 export type { McpRouteDeps } from "./adapters/mcp-route";
