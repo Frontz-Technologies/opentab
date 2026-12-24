@@ -5,6 +5,7 @@ import {
   createDocument,
   ACTIONS,
   restoreDocument,
+  searchDocuments,
   softDeleteDocument,
   updateDocument,
   type HeaderChanges,
@@ -14,6 +15,7 @@ import {
   createDocumentSchema,
   documentIdSchema,
   getDocumentSchema,
+  searchDocumentsSchema,
   updateDocumentSchema,
   voidDocumentSchema,
 } from "@/lib/entities";
@@ -27,7 +29,15 @@ import { defineEntity } from "../../core/entities";
 import { reasonError } from "../../core/errors";
 import { lookUpRate } from "./rate";
 import { translate } from "./errors";
-import { detail, rowOf, viewOf, type LinePage, type Row } from "./view";
+import {
+  detail,
+  rowOf,
+  summary,
+  summaryOf,
+  viewOf,
+  type LinePage,
+  type Row,
+} from "./view";
 import type { Db } from "@opentab/db";
 
 /** Agent and MCP callers get the first 100 lines of a long document; the screen gets all of them. */
@@ -74,6 +84,41 @@ function kitFor(kind: Kind, surfaces: readonly Surface[]) {
   return { kind, noun: kind.replace(/_/g, " "), surfaces, reads, writes, act };
 }
 type Kit = ReturnType<typeof kitFor>;
+
+function searchCap(k: Kit) {
+  const { kind, noun, reads } = k;
+  return defineCapability({
+    ...reads,
+    name: `search_${kind}s`,
+    operation: "search",
+    title: `Search ${noun}s`,
+    description: `Finds ${noun}s by number or name, status, contact and issue date, newest first. One page (limit up to 50) with the open balance of each and the total of the whole filter; pass nextCursor back as cursor for the next page.`,
+    input: searchDocumentsSchema,
+    output: z.object({
+      items: z.array(summary),
+      total: z.number().int(),
+      nextCursor: z.string().nullable(),
+    }),
+    handler: async (ctx, input) => {
+      try {
+        const page = await searchDocuments(ctx.db, {
+          ...input,
+          orgId: ctx.principal.orgId,
+          kind,
+        });
+        return {
+          items: page.rows.map((r) =>
+            summaryOf(r.doc, r.contactName, r.balance, r.allowedActions),
+          ),
+          total: page.total,
+          nextCursor: page.nextCursor,
+        };
+      } catch (e) {
+        throw translate(e, kind);
+      }
+    },
+  });
+}
 
 function getCap(k: Kit) {
   const { kind, noun, surfaces, reads, writes, act } = k;
@@ -217,7 +262,11 @@ export function documentKindCapabilities(
     (a) => !["update", "convert", "record_payment"].includes(a),
   );
   if (actions.includes("delete")) idActs.push("restore");
-  const caps: Capability[] = [getCap(k), createCap(k)] as Capability[];
+  const caps: Capability[] = [
+    searchCap(k),
+    getCap(k),
+    createCap(k),
+  ] as Capability[];
   if (actions.includes("update")) caps.push(updateCap(k) as Capability);
   for (const action of idActs) caps.push(actCap(k, action) as Capability);
   return caps;

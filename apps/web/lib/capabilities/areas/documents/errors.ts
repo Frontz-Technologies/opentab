@@ -4,6 +4,7 @@ import {
   DocumentNotFoundError,
   InvalidContentError,
   InvalidLinkError,
+  InvalidSearchError,
   InvalidTotalsInputError,
   InvalidTransitionError,
   PaymentRefusedError,
@@ -65,6 +66,15 @@ export function translate(e: unknown, kind: Kind): unknown {
   }
   if (e instanceof InvalidLinkError) {
     return refuse(e.code, undefined, { path: "remaining", value: e.remaining });
+  }
+  if (e instanceof InvalidSearchError) {
+    return new CapabilityError(
+      "invalid_input",
+      e.code === "unknown_status"
+        ? `Unknown status for a ${kind}; use one of: ${e.allowed.join(", ")}`
+        : `Refused: ${e.code.replace(/_/g, " ")}`,
+      { issues: [{ path: "reason", message: e.code }] },
+    );
   }
   if (e instanceof DocumentConflictError) {
     return refuse(e.code, e.code === "duplicate" ? "conflict" : undefined);

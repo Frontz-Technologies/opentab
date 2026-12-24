@@ -109,11 +109,11 @@ const clean = (s: string | null) => (s && sanitizeUntrusted(s, 255)) || null;
 const iso = (d: Date | null) => d?.toISOString() ?? null;
 
 /** The header of a stored row as `summary` and `detail` show it. */
-export async function summaryOf(
-  db: Db,
+export function summaryOf(
   doc: Row,
   contactName: string | null,
   balance: ReturnType<typeof balanceOf>,
+  allowedActions: string[],
 ) {
   return {
     ...doc,
@@ -125,7 +125,7 @@ export async function summaryOf(
     openBalance: balance?.openBalance ?? null,
     paymentState: balance?.paymentState ?? null,
     deletedAt: iso(doc.deletedAt),
-    allowedActions: await allowedActionsFor(db, doc),
+    allowedActions,
   };
 }
 
@@ -178,7 +178,12 @@ export async function viewOf(
         )
     : [];
   return {
-    ...(await summaryOf(db, doc, found.name, balanceOf(doc, credited))),
+    ...summaryOf(
+      doc,
+      found.name,
+      balanceOf(doc, credited),
+      await allowedActionsFor(db, doc),
+    ),
     ...more,
     sentAt: iso(doc.sentAt),
     issuedAt: iso(doc.issuedAt),

@@ -15,7 +15,7 @@ import type { Db } from "@opentab/db";
 import { balanceOf, creditedSql } from "./balance";
 import { InvalidSearchError } from "./errors";
 import { DIRECTION, type Kind } from "./kinds";
-import { KIND_STATUSES } from "./transitions";
+import { KIND_STATUSES, allowedActions } from "./transitions";
 
 export type SearchInput = {
   orgId: string;
@@ -111,6 +111,7 @@ export type SearchRow = {
   doc: Document;
   contactName: string | null;
   balance: ReturnType<typeof balanceOf>;
+  allowedActions: string[];
 };
 
 export async function searchDocuments(
@@ -121,11 +122,23 @@ export async function searchDocuments(
   const limit = Math.min(Math.max(input.limit ?? 20, 1), 100);
   const page = found.slice(0, limit);
   return {
-    rows: page.map((r) => ({
-      doc: r.doc,
-      contactName: r.name,
-      balance: balanceOf(r.doc, String(r.credited)),
-    })),
+    rows: page.map((r) => {
+      const balance = balanceOf(r.doc, String(r.credited));
+      return {
+        doc: r.doc,
+        contactName: r.name,
+        balance,
+        // The row's credits are in hand: no query per row for the actions.
+        allowedActions: allowedActions({
+          kind: r.doc.kind as Kind,
+          status: r.doc.status,
+          issuer: r.doc.issuer as "opentab" | "external",
+          paidTotal: r.doc.paidTotal,
+          openBalance: balance?.openBalance ?? "0.00",
+          deletedAt: r.doc.deletedAt,
+        }),
+      };
+    }),
     total: Number(found[0]?.total ?? 0),
     nextCursor: found.length > limit ? encode(page[page.length - 1].doc) : null,
   };
