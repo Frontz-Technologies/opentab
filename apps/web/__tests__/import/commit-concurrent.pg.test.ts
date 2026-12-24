@@ -141,7 +141,7 @@ describe.skipIf(!enabled)("two imports of one file at the same moment", () => {
       sql.raw(`
         create function slow_import_contact() returns trigger as $$
         begin
-          if new.display_name like 'Slow%' then perform pg_sleep(0.5); end if;
+          if new.display_name ilike 'slow%' then perform pg_sleep(0.5); end if;
           return new;
         end;
         $$ language plpgsql`),
