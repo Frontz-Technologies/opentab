@@ -92,13 +92,19 @@ export function expected(
       });
   for (const { c, r } of credits) {
     if (c.status !== "issued") continue;
-    const total = r.links.reduce((n, l) => n + l.amount, 0);
+    // The credit's own total; what is linked to documents that do not count falls away from it.
+    const own = r.net + vatOf(r.net, r.rate);
     const share =
       r.links.length === 0
         ? 1
-        : r.links
-            .filter((l) => counted(l.saleKey))
-            .reduce((n, l) => n + l.amount, 0) / total;
+        : Math.max(
+            1 -
+              r.links
+                .filter((l) => !counted(l.saleKey))
+                .reduce((n, l) => n + l.amount, 0) /
+                own,
+            0,
+          );
     if (share === 0) continue;
     rows.push({
       who: whoOf(r.contact, r.name, r.taxId),

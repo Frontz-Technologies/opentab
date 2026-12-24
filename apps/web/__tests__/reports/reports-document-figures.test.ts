@@ -1,6 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
-import { contacts, expenses } from "@opentab/db/schema";
+import {
+  contacts,
+  documentLines,
+  documentLineTaxes,
+  expenses,
+  invoices,
+} from "@opentab/db/schema";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   getExpenseTotal,
@@ -158,6 +164,83 @@ describe("reports read document: hand-calculated figures", () => {
     });
   });
 
+  describe("MM-3 known rates are VAT rates", () => {
+    it("a stamp duty row on a bill is no known rate: the header takes the plain ratio", async () => {
+      // Stamp duty of 3.65% on a bill line. An old expense without lines: base 100.00, tax 3.65.
+      // Plain ratio 3.65 / 100.00 = 3.65%, rounded to 3.7%. As a known rate it would stay 3.65%.
+      const a = await org();
+      const bill = await put(db, a.orgId, {
+        kind: "bill",
+        net: 2000,
+        noVatRow: true,
+      });
+      const [line] = await db
+        .select()
+        .from(documentLines)
+        .where(eq(documentLines.documentId, bill));
+      await db.insert(documentLineTaxes).values({
+        orgId: a.orgId,
+        documentId: bill,
+        lineId: line.id,
+        taxType: "stamp_duty",
+        rate: "3.6500",
+        baseAmount: "20.00",
+        amount: "0.73",
+      });
+      await db.insert(expenses).values({
+        orgId: a.orgId,
+        expenseNumber: "E-2",
+        expenseDate: "2026-02-10",
+        currencyCode: "EUR",
+        exchangeRate: "1",
+        subtotal: "100.00",
+        taxAmount: "3.65",
+        total: "103.65",
+        contactName: "S",
+      });
+      expect(await as(a.orgId, (tx) => getInputVat(a.orgId, S, E, tx))).toEqual(
+        [
+          { rate: 3.7, label: "3.7%", taxableBase: 100, vatAmount: 3.65 },
+          { rate: 0, label: "0%", taxableBase: 20, vatAmount: 0 },
+        ],
+      );
+    });
+  });
+
+  describe("MM-3 a client in both stores", () => {
+    it("takes the current name of the contact, one row, both totals", async () => {
+      const a = await org();
+      const c = a.contactIds[0];
+      await put(db, a.orgId, { kind: "invoice", net: 10000, contactId: c });
+      await db.insert(invoices).values({
+        orgId: a.orgId,
+        contactId: c,
+        contactName: "Frozen old name",
+        invoiceNumber: "INV-OLD",
+        issueDate: "2026-02-10",
+        dueDate: "2026-03-01",
+        status: 2,
+        currencyCode: "EUR",
+        exchangeRate: "1",
+        subtotal: "50.00",
+        taxAmount: "0.00",
+        total: "50.00",
+        amountPaid: "0.00",
+        balance: "50.00",
+      });
+      await db
+        .update(contacts)
+        .set({ displayName: "Current name" })
+        .where(eq(contacts.id, c));
+      const rows = await as(a.orgId, (tx) =>
+        getRevenueByClient(a.orgId, S, E, tx),
+      );
+      expect(rows.map((r) => [r.displayName, r.total, r.invoiceCount])).toEqual(
+        [["Current name", 150, 2]],
+      );
+    });
+  });
+
   describe("M-2 one tolerance for a full credit", () => {
     const setup = async (creditGross: number) => {
       const a = await org();
@@ -258,6 +341,84 @@ describe("reports read document: hand-calculated figures", () => {
         await as(a.orgId, (tx) => getOutputVat(a.orgId, S, E, tx)),
       ).toEqual([{ rate: 24, label: "24%", taxableBase: 40, vatAmount: 9.6 }]);
       expect(await revenue(b)).toEqual({ total: 70, count: 1 });
+    });
+  });
+
+  describe("MM-1 the share divides by the credit's own total", () => {
+    // A (void) and B are 100.00 net, 124.00 gross; the credit is 100.00 net, 124.00 gross.
+    // 49.60 is linked to A. A does not count, so 49.60 / 124.00 = 0.4 of the credit falls away
+    // and 0.6 stays: -60.00 net, -14.40 VAT. Revenue is B 100.00 - 60.00 = 40.00, VAT 24.00 - 14.40 = 9.60.
+    const run = async (second: number | null | "none") => {
+      const a = await org();
+      const A = await put(db, a.orgId, {
+        kind: "invoice",
+        status: "void",
+        net: 10000,
+        vat: 2400,
+      });
+      const B = await put(db, a.orgId, {
+        kind: "invoice",
+        net: 10000,
+        vat: 2400,
+      });
+      const cn = await put(db, a.orgId, {
+        kind: "credit_note",
+        net: 10000,
+        vat: 2400,
+      });
+      await credits(db, a.orgId, cn, A, 4960);
+      if (second !== "none") await credits(db, a.orgId, cn, B, second);
+      return a.orgId;
+    };
+
+    it.each([
+      ["only the link to the void invoice", "none"],
+      ["a second link without an amount", null],
+    ] as const)("%s", async (_name, second) => {
+      const id = await run(second);
+      const b = await other();
+      expect(await revenue(id)).toEqual({ total: 40, count: 1 });
+      expect(await as(id, (tx) => getOutputVat(id, S, E, tx))).toEqual([
+        { rate: 24, label: "24%", taxableBase: 40, vatAmount: 9.6 },
+      ]);
+      expect(await revenue(b)).toEqual({ total: 70, count: 1 });
+    });
+  });
+
+  describe("MM-3 links without an amount and small invoices", () => {
+    const pair = async (second: boolean) => {
+      const a = await org();
+      const inv = (status: string) =>
+        put(db, a.orgId, { kind: "invoice", status, net: 10000, vat: 2400 });
+      const A = await inv("void");
+      const cn = await put(db, a.orgId, {
+        kind: "credit_note",
+        net: 10000,
+        vat: 2400,
+      });
+      await credits(db, a.orgId, cn, A, null);
+      if (second) await credits(db, a.orgId, cn, await inv("issued"), null);
+      return a.orgId;
+    };
+
+    it("links without an amount to a void invoice only: nothing counts", async () => {
+      expect(await revenue(await pair(false))).toEqual({ total: 0, count: 0 });
+    });
+
+    it("links without an amount, one target counts: the credit counts whole, 100.00 - 100.00", async () => {
+      expect(await revenue(await pair(true))).toEqual({ total: 0, count: 1 });
+    });
+
+    it("an unpaid invoice of 0.04 is owed; a void one with no credit does not count", async () => {
+      const a = await org();
+      await put(db, a.orgId, { kind: "invoice", net: 4 });
+      const v = await org();
+      await put(db, v.orgId, { kind: "invoice", status: "void", net: 4 });
+      expect((await owed(a.orgId)).totals).toMatchObject({
+        total: 0.04,
+        count: 1,
+      });
+      expect(await revenue(v.orgId)).toEqual({ total: 0, count: 0 });
     });
   });
 
