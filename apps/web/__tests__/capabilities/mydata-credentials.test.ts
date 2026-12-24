@@ -45,7 +45,7 @@ import { setSharedDb } from "../helpers/shared-db-mock";
 import { ORG, USER, ctxFor, setupDb } from "../helpers/capability-fixtures";
 
 const execute = createExecutor(registry);
-const SECRET = "fictional-secret-9f31c2";
+const SECRET = `secret-${randomBytes(6).toString("hex")}`;
 const DIGITS = "4829105736";
 const form = (key = SECRET) => ({
   aadeUserId: "user1",

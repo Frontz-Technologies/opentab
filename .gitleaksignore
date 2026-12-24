@@ -10,3 +10,4 @@ cba27fafcf847a6132c441dbd1a95902b0eac7fc:apps/web/lib/accountant-package/share-s
 01e52381f84fdb8fb3bea56a802ca680a78497ed:scripts/backup-qa/stack.sh:curl-auth-user:136
 # False positive: a made-up login in a capability test, not a secret. The test now builds it at run time.
 4b046605d162fa66fa6b6c7d550fdd59ab6cebb2:apps/web/__tests__/capabilities/tax-credentials.test.ts:generic-api-key:70
+c9f060afa570989f3393f0eebe3acff6c6e3f2ca:apps/web/__tests__/capabilities/mydata-credentials.test.ts:generic-api-key:48
