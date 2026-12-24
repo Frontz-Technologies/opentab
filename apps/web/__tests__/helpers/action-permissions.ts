@@ -344,23 +344,16 @@ export const ACTIONS: Record<string, ActionEntry> = {
       kind: "write",
     },
   "app/(app)/settings/integrations/mydata/actions.ts#saveMyDataCredentials": {
-    permission: "settings.manage",
-    kind: "write",
+    capability: "save_mydata_credentials",
   },
   "app/(app)/settings/integrations/mydata/actions.ts#testMyDataConnection": {
-    permission: "settings.manage",
-    kind: "write",
+    capability: "test_mydata_connection",
   },
   "app/(app)/settings/integrations/mydata/actions.ts#deleteMyDataCredentials": {
-    permission: "settings.manage",
-    kind: "write",
+    capability: "delete_mydata_credentials",
   },
   "app/(app)/settings/integrations/mydata/actions.ts#getMyDataCredentialsStatus":
-    { permission: "books.read", kind: "read" },
-  "app/(app)/settings/integrations/mydata/actions.ts#getMyDataSyncStatus": {
-    permission: "books.read",
-    kind: "read",
-  },
+    { capability: "get_mydata_credentials_status" },
   "app/(app)/settings/integrations/mydata/sync-actions.ts#syncNow": {
     permission: "settings.manage",
     kind: "write",

@@ -4,7 +4,8 @@ import { getTranslations } from "next-intl/server";
 import { getSession } from "@/lib/session";
 import { PageHeader } from "@/components/layout/page-header";
 import { MyDataSettingsForm } from "./mydata-settings-form";
-import { getMyDataCredentialsStatus, getMyDataSyncStatus } from "./actions";
+import { getMyDataCredentialsStatus } from "./actions";
+import { getMyDataSyncStatus } from "./sync-status";
 import { SyncStatusCard } from "./sync-status-card";
 import { MarkPaidPanel } from "./mark-paid-panel";
 import { BulkHistory } from "./bulk-history";
@@ -26,7 +27,8 @@ export default async function MyDataIntegrationPage() {
   const tCommon = await getTranslations("common");
   // Connected means enabled (active credential), not just a stored row: an
   // inactive credential shows the setup form and no sync status or controls.
-  const stored = await getMyDataCredentialsStatus();
+  const result = await getMyDataCredentialsStatus();
+  const stored = result.ok ? result.data : null;
   const enabled = stored?.enabled ?? false;
   const credentials = enabled ? stored : null;
   const status = await getMyDataSyncStatus();

@@ -40,7 +40,8 @@ vi.mock("@/lib/db", () => ({
 }));
 vi.mock("@/lib/session", () => ({ getSession: m.getSession }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
-vi.mock("@/lib/jobs", () => ({
+vi.mock("@/lib/jobs", async (orig) => ({
+  ...(await orig<object>()),
   scheduleMydataSync: m.scheduleMydataSync,
   unscheduleMydataSync: m.unscheduleMydataSync,
   enqueueMydataSync: m.enqueueMydataSync,
@@ -51,6 +52,8 @@ process.env.ENCRYPTION_KEY ||= randomBytes(32).toString("hex");
 const { enabledIntegrations } = await import("@/lib/country");
 const mydata =
   await import("../app/(app)/settings/integrations/mydata/actions");
+const { getMyDataSyncStatus } =
+  await import("../app/(app)/settings/integrations/mydata/sync-status");
 
 function form() {
   const f = new FormData();
@@ -102,7 +105,7 @@ describe("myDATA credential actions", () => {
   ] as const) {
     describe(name, () => {
       it("schedules the sync after a save", async () => {
-        expect(await save()).toMatchObject({ success: true });
+        expect(await save()).toMatchObject({ ok: true });
         expect(m.scheduleMydataSync).toHaveBeenCalledWith(orgId);
         expect(m.enqueueMydataSync).not.toHaveBeenCalled();
       });
@@ -122,13 +125,13 @@ describe("myDATA credential actions", () => {
         m.scheduleMydataSync.mockRejectedValue(new Error("redis down"));
         m.enqueueMydataSync.mockRejectedValue(new Error("redis down"));
         m.unscheduleMydataSync.mockRejectedValue(new Error("redis down"));
-        expect(await save()).toMatchObject({ success: true });
+        expect(await save()).toMatchObject({ ok: true });
         const saved = await dbHolder.current
           .select()
           .from(countryIntegrationCredentials)
           .where(eq(countryIntegrationCredentials.orgId, orgId));
         expect(saved).toHaveLength(1);
-        expect(await remove()).toMatchObject({ success: true });
+        expect(await remove()).toMatchObject({ ok: true });
         expect(m.unscheduleMydataSync).toHaveBeenCalledWith(orgId);
         const left = await dbHolder.current
           .select()
@@ -169,7 +172,7 @@ describe("myDATA credential actions", () => {
     again.set("startDate", "2024-03-01");
     await mydata.saveMyDataCredentials(again);
 
-    expect((await mydata.getMyDataSyncStatus()).startDate).toBe("2024-03-01");
+    expect((await getMyDataSyncStatus()).startDate).toBe("2024-03-01");
   });
 
   it("deleting an inactive credential removes it and does not enable myDATA", async () => {
@@ -201,24 +204,6 @@ describe("myDATA credential actions", () => {
         "/settings/integrations/mydata",
       );
       expect(revalidatePath).not.toHaveBeenCalledWith("/settings/mydata");
-    });
-
-    it("revalidates the myDATA settings page after a good connection test", async () => {
-      const { MydataIntegration } =
-        await import("@/lib/country/providers/gr/integrations/mydata");
-      const spy = vi
-        .spyOn(MydataIntegration, "validateCredentials")
-        .mockResolvedValue({ ok: true });
-      await mydata.saveMyDataCredentials(form());
-      const { revalidatePath } = await import("next/cache");
-      vi.mocked(revalidatePath).mockClear();
-
-      expect(await mydata.testMyDataConnection()).toEqual({ success: true });
-
-      expect(revalidatePath).toHaveBeenCalledWith(
-        "/settings/integrations/mydata",
-      );
-      spy.mockRestore();
     });
 
     it("revalidates the myDATA settings page after a delete", async () => {

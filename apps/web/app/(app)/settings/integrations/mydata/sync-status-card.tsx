@@ -1,5 +1,5 @@
 import { getFormatter, getTranslations } from "next-intl/server";
-import type { getMyDataSyncStatus } from "./actions";
+import type { getMyDataSyncStatus } from "./sync-status";
 import { okHeadlineKey } from "./headline-key";
 import { SyncControls } from "./sync-controls";
 

@@ -33,7 +33,6 @@
   "app/(app)/quotes/page.tsx",
   "app/(app)/settings/integrations/[slug]/page.tsx",
   "app/(app)/settings/integrations/connected-apps/page.tsx",
-  "app/(app)/settings/integrations/mydata/actions.ts",
   "app/(app)/settings/integrations/mydata/sync-actions.ts",
   "app/(app)/settings/integrations/page.tsx",
   "app/(app)/settings/numbering/page.tsx",

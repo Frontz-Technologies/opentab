@@ -3,8 +3,12 @@
 import { useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { isForbidden } from "@/components/forms/is-forbidden";
-import { storedErrorsText } from "@opentab/country-kit";
+import { useRouter } from "next/navigation";
+import {
+  capabilityErrorMessage,
+  capabilityReason,
+} from "@/components/forms/capability-error";
+import { fieldErrorsOf } from "@/components/forms/credential-errors";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -35,7 +39,7 @@ interface CredentialStatus {
   aadeUserId: string;
   environment: string;
   isActive: boolean;
-  lastValidatedAt: Date | null;
+  lastValidatedAt: Date | string | null;
 }
 
 interface MyDataSettingsFormProps {
@@ -56,7 +60,7 @@ export function MyDataSettingsForm({
   const tCommon = useTranslations("integrations.common");
   const tPermission = useTranslations("common");
   const tSync = useTranslations("integrations.mydata.sync");
-  const tTransport = useTranslations("invoices");
+  const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [testResult, setTestResult] = useState<{
     success: boolean;
@@ -82,14 +86,17 @@ export function MyDataSettingsForm({
       const result = await saveMyDataCredentials(formData);
       // Call toast directly: revalidatePath re-renders and can cancel a
       // useEffect-based toast before it runs.
-      if (result.success) {
+      if (result.ok) {
         toast.success(t("saveSuccess"));
-      } else if (isForbidden(result)) {
-        toast.error(tPermission("noPermission"));
-      } else if (typeof result.error === "object") {
-        setFieldErrors(result.error);
-        const summary = Object.values(result.error).flat().join(". ");
-        toast.error(summary || t("saveFailed"));
+      } else if (result.error.code === "invalid_input") {
+        const errors =
+          capabilityReason(result.error) === "start_date_invalid"
+            ? { startDate: [tSync("startDateInvalid")] }
+            : fieldErrorsOf(result.error);
+        setFieldErrors(errors);
+        toast.error(Object.values(errors).flat().join(". ") || t("saveFailed"));
+      } else {
+        toast.error(capabilityErrorMessage(result.error, tPermission));
       }
     });
   }
@@ -97,20 +104,18 @@ export function MyDataSettingsForm({
   function handleTest() {
     startTransition(async () => {
       const raw = await testMyDataConnection();
-      const result = {
-        ...raw,
-        error: raw.error ? storedErrorsText(raw.error, tTransport) : raw.error,
-      };
-      setTestResult(result);
-      if (result.success) {
+      if (raw.ok) {
+        setTestResult({ success: true });
         toast.success(t("testSuccess"));
-      } else if (isForbidden(raw)) {
-        toast.error(tPermission("noPermission"));
-      } else {
-        toast.error(
-          t("testFailed", { error: result.error ?? "Unknown error" }),
-        );
+        // The page shows the time of the last good test.
+        router.refresh();
+        return;
       }
+      const error = capabilityErrorMessage(raw.error, tPermission);
+      setTestResult({ success: false, error });
+      toast.error(
+        raw.error.code === "forbidden" ? error : t("testFailed", { error }),
+      );
     });
   }
 
@@ -118,8 +123,8 @@ export function MyDataSettingsForm({
     setConfirmDelete(false);
     startTransition(async () => {
       const result = await deleteMyDataCredentials();
-      if (isForbidden(result)) toast.error(tPermission("noPermission"));
-      else toast.success(t("deleteSuccess"));
+      if (result.ok) toast.success(t("deleteSuccess"));
+      else toast.error(capabilityErrorMessage(result.error, tPermission));
     });
   }
 

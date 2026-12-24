@@ -4,14 +4,22 @@ import type { Db } from "@opentab/db";
 import { countryIntegrationCredentials } from "@opentab/db/schema";
 import type { Integration } from "@opentab/country-kit";
 import {
+  MydataIntegration,
   decryptConfig,
+  enabledIntegrations,
   encryptConfig,
+  encryptMydataKey,
   getCountryProvider,
+  isValidStartDate,
+  onMydataCredentialsRemoved,
+  onMydataCredentialsSaved,
+  setStartDate,
   throttleTestConnection,
 } from "@/lib/country";
 import {
   integrationSlugSchema,
   saveIntegrationCredentialsSchema,
+  saveMyDataCredentialsSchema,
 } from "@/lib/entities";
 import { createLogger } from "@/lib/logging";
 import { defineCapability } from "../core/define";
@@ -29,6 +37,16 @@ const integrationEntity = defineEntity({
   singleton: true,
 });
 
+const mydataEntity = defineEntity({
+  name: "mydata_credentials",
+  title: "myDATA credentials",
+  description: "The organisation's stored login for the myDATA service.",
+  singleton: true,
+});
+
+const GR = "GR";
+const MYDATA = "mydata";
+const MYDATA_PAGE = "/settings/integrations/mydata";
 const OK = z.object({ ok: z.literal(true) });
 const DELETED = z.object({ deleted: z.literal(true) });
 
@@ -284,7 +302,158 @@ const deleteIntegration = defineCapability({
   },
 });
 
+const saveMyData = defineCapability({
+  name: "save_mydata_credentials",
+  secretInput: true,
+  entity: "mydata_credentials",
+  operation: "update",
+  effect: "write",
+  title: "Save myDATA credentials",
+  description: "Stores the myDATA login, encrypted, and starts the sync.",
+  input: saveMyDataCredentialsSchema,
+  output: OK,
+  risk: "R3",
+  permission: "settings.manage",
+  surfaces: WEB,
+  revalidate: () => [MYDATA_PAGE],
+  handler: async (ctx, input) => {
+    const orgId = ctx.principal.orgId;
+    const { aadeUserId, subscriptionKey, environment, startDate } = input;
+    if (
+      startDate &&
+      !isValidStartDate(startDate, ctx.now().toISOString().slice(0, 10))
+    ) {
+      throw reasonError(
+        "invalid_input",
+        "The start date is not valid.",
+        "start_date_invalid",
+      );
+    }
+    const existing = await storeCredential(
+      ctx.db,
+      { orgId, countryCode: GR, kind: MYDATA },
+      {
+        aadeUserId,
+        subscriptionKey: encryptMydataKey(subscriptionKey),
+        environment,
+      },
+      { forgetValidation: false },
+    );
+    // The first run, or a reconnect, uses the chosen date: written before scheduling.
+    const chosenDate =
+      (!existing || !existing.isActive) && startDate ? startDate : null;
+    ctx.afterCommit(async () => {
+      if (chosenDate) {
+        await setStartDate(orgId, chosenDate).catch((err) =>
+          log.warn("could not set the start date", {
+            orgId,
+            errorMessage: err instanceof Error ? err.message : String(err),
+          }),
+        );
+      }
+      // Never throws: Redis down must not fail the save.
+      await onMydataCredentialsSaved(orgId);
+    });
+    return { ok: true as const };
+  },
+});
+
+const testMyData = defineCapability({
+  name: "test_mydata_connection",
+  entity: "mydata_credentials",
+  operation: "act",
+  action: "test_connection",
+  target: "entity",
+  effect: "read",
+  title: "Test myDATA connection",
+  description: "Checks the stored myDATA login with the service.",
+  input: z.object({}).strict(),
+  output: OK,
+  risk: "R0",
+  permission: "settings.manage",
+  surfaces: WEB,
+  db: "none",
+  // The service decrypts the stored login itself.
+  handler: (ctx) =>
+    testStoredCredential(ctx, MydataIntegration, GR, (stored) => stored),
+});
+
+const deleteMyData = defineCapability({
+  name: "delete_mydata_credentials",
+  entity: "mydata_credentials",
+  operation: "delete",
+  effect: "write",
+  title: "Delete myDATA credentials",
+  description: "Deletes the stored myDATA login and stops the sync.",
+  input: z.object({}).strict(),
+  output: DELETED,
+  risk: "R3",
+  permission: "settings.manage",
+  surfaces: WEB,
+  revalidate: () => [MYDATA_PAGE],
+  handler: async (ctx) => {
+    const orgId = ctx.principal.orgId;
+    await ctx.db
+      .delete(countryIntegrationCredentials)
+      .where(credentialWhere(orgId, GR, MYDATA));
+    log.info("credentials deleted", { orgId, kind: MYDATA });
+    ctx.afterCommit(() => onMydataCredentialsRemoved(orgId));
+    return { deleted: true as const };
+  },
+});
+
+const getMyDataStatus = defineCapability({
+  name: "get_mydata_credentials_status",
+  entity: "mydata_credentials",
+  operation: "get",
+  effect: "read",
+  title: "Get myDATA credentials status",
+  description: "Shows whether a myDATA login is stored. Never the login.",
+  input: z.object({}).strict(),
+  output: z
+    .object({
+      id: z.uuid(),
+      enabled: z.boolean(),
+      aadeUserId: z.string(),
+      environment: z.string(),
+      isActive: z.boolean(),
+      lastValidatedAt: z.string().nullable(),
+    })
+    .nullable(),
+  risk: "R0",
+  permission: "books.read",
+  surfaces: WEB,
+  handler: async (ctx) => {
+    const orgId = ctx.principal.orgId;
+    const cred = await findCredential(ctx.db, orgId, GR, MYDATA);
+    if (!cred) return null;
+    const cfg = cred.configJson as { aadeUserId: string; environment: string };
+    const enabled = (
+      await enabledIntegrations(ctx.db, {
+        id: orgId,
+        countryCode: ctx.org.countryCode,
+      })
+    ).some((i) => i.kind === MYDATA);
+    return {
+      id: cred.id,
+      enabled,
+      aadeUserId: cfg.aadeUserId,
+      environment: cfg.environment,
+      isActive: cred.isActive,
+      lastValidatedAt: cred.lastValidatedAt?.toISOString() ?? null,
+    };
+  },
+});
+
 export const taxCredentialsArea = {
-  entities: [integrationEntity],
-  capabilities: [saveIntegration, testIntegration, deleteIntegration],
+  entities: [integrationEntity, mydataEntity],
+  capabilities: [
+    saveIntegration,
+    testIntegration,
+    deleteIntegration,
+    saveMyData,
+    testMyData,
+    deleteMyData,
+    getMyDataStatus,
+  ],
 };
