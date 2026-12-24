@@ -82,10 +82,7 @@ async function referencesInOrg(
 
 /** Logs the failed save and returns the code the UI shows as a message. */
 function saveFailed(err: unknown, ids: { orgId: string; invoiceId?: string }) {
-  log.error("invoice save failed", {
-    ...ids,
-    error: describeError(err),
-  });
+  log.error("invoice save failed", { ...ids, error: describeError(err) });
   return INVOICE_SAVE_FAILED_CODE;
 }
 
@@ -178,10 +175,7 @@ export async function createInvoice(formData: FormData) {
   } catch (err) {
     if (err instanceof Error && err.message === CROSS_ORG_ACCESS_ERROR)
       return { success: false, error: { _: [NOT_FOUND_MESSAGE] } };
-    return {
-      success: false,
-      error: { _: [saveFailed(err, { orgId })] },
-    };
+    return { success: false, error: { _: [saveFailed(err, { orgId })] } };
   }
   const { invoice, assignedNumber } = result;
 
