@@ -5,9 +5,9 @@ import { writeContent, type ContentInput } from "./content";
 import { InvalidContentError, translateDbError } from "./errors";
 import { assertCurrency, assertKnownFields } from "./input";
 import { assertHasLines } from "./state";
-import { DIRECTION, TYPE_CODE, type Kind } from "./kinds";
+import { DIRECTION, TYPE_CODE, isRecordStatus, type Kind } from "./kinds";
 import { allocateNumber } from "./numbering";
-import { assertPeriodOpen, isRecordStatus } from "./period";
+import { assertPeriodOpen } from "./period";
 import { KIND_STATUSES } from "./transitions";
 import type { Totals } from "./totals";
 
