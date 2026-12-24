@@ -25,6 +25,8 @@ import {
   USER,
 } from "../helpers/capability-fixtures";
 
+import { revalidatePath } from "next/cache";
+
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 let db: Db;
@@ -36,6 +38,7 @@ beforeAll(() => {
 });
 beforeEach(async () => {
   runs = 0;
+  vi.mocked(revalidatePath).mockClear();
   ({ db, teardown } = await setupDb());
 });
 afterEach(() => teardown());
@@ -69,11 +72,14 @@ function counting(
 
 describe("replay", () => {
   it("returns the first answer, runs nothing again and audits once", async () => {
-    const execute = executorFor(counting());
+    const execute = executorFor(
+      counting([], { revalidate: () => ["/contacts"] }),
+    );
     const first = await execute("create_contact", { name: "A" }, agent("k1"));
     const second = await execute("create_contact", { name: "A" }, agent("k1"));
     expect(first).toMatchObject({ ok: true });
     expect(second).toEqual({ ...first, replayed: true });
+    expect(revalidatePath).toHaveBeenCalledTimes(1);
     expect(runs).toBe(1);
     expect(await contactCount(db)).toBe(1);
     expect(await audits()).toBe(1);
@@ -220,6 +226,12 @@ describe("the key rule", () => {
     if (!works) {
       expect(codeOf(r as never)).toBe("invalid_input");
       expect(runs).toBe(0);
+      const rows = await db.select().from(auditEvents);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({
+        outcome: "invalid_input",
+        idempotencyKey: null,
+      });
     }
   });
 
