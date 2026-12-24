@@ -231,7 +231,11 @@ async function assertTotalCovers(
     }
     // Otherwise the amounts stay as they are, and the total must still cover them.
     const committed = await committedAmount(db, orgId, doc.id);
-    if (new Money(payable).lt(committed)) {
+    // A total already inside the 0.05 tolerance may be saved as it is; only a lower one is refused.
+    if (
+      new Money(payable).lt(committed) &&
+      new Money(payable).lt(doc.payableTotal)
+    ) {
       throw new InvalidContentError(
         "total_below_committed",
         "The total is below the amounts linked to other documents",
@@ -242,7 +246,10 @@ async function assertTotalCovers(
   }
   const credited = await creditedAmount(db, orgId, doc.id);
   const minimum = new Money(doc.paidTotal).plus(credited).toFixed(2);
-  if (new Money(payable).lt(minimum)) {
+  if (
+    new Money(payable).lt(minimum) &&
+    new Money(payable).lt(doc.payableTotal)
+  ) {
     throw new InvalidContentError(
       "total_below_committed",
       "The total is below what is paid or credited",
