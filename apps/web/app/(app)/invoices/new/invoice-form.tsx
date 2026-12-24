@@ -188,10 +188,7 @@ export function InvoiceForm({
         if (!result) setError(tCommon("invoiceSaveFailed"));
         else if (result.success) router.push("/invoices");
         else {
-          const codes =
-            typeof result.error === "object" && "_" in result.error
-              ? (result.error._ ?? [])
-              : [];
+          const codes = (result.error as { _?: string[] })._ ?? [];
           if (isForbidden(result)) toast.error(tCommon("noPermission"));
           else if (codes.includes(RATE_UNAVAILABLE_CODE)) {
             toast.error(tCommon("rateUnavailable", { currency: currencyCode }));
