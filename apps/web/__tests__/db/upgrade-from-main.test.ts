@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { sql } from "drizzle-orm";
 import { hashPassword } from "better-auth/crypto";
 import { createTestDbAt, type TestDatabase } from "@opentab/db/test-utils";
-import { seedOrg, type SeededOrg } from "../helpers/tenant-fixture";
+import { randomUUID } from "node:crypto";
 
 const { holder } = vi.hoisted(() => ({ holder: { db: null as unknown } }));
 
@@ -25,6 +25,35 @@ let teardown: () => Promise<void>;
 let db: TestDatabase;
 let a: SeededOrg;
 let b: SeededOrg;
+
+interface SeededOrg {
+  orgId: string;
+  userId: string;
+  label: string;
+}
+
+// Only tables that exist at main's state: the shared fixture also fills tables
+// that later migrations add.
+async function seedOrg(label: string): Promise<SeededOrg> {
+  const orgId = randomUUID();
+  const userId = `u-${label}`;
+  await db.execute(
+    sql`insert into "user" (id, email, name) values (${userId}, ${`user-${label}@example.test`}, ${`User ${label}`})`,
+  );
+  await db.execute(
+    sql`insert into organisation (id, name, slug) values (${orgId}, ${`Org ${label}`}, ${`org-${label}`})`,
+  );
+  await db.execute(
+    sql`insert into org_membership (user_id, org_id) values (${userId}, ${orgId})`,
+  );
+  const contact = await db.execute(
+    sql`insert into contact (org_id, display_name) values (${orgId}, ${`Contact ${label}`}) returning id`,
+  );
+  await db.execute(
+    sql`insert into invoice (org_id, contact_id, issue_date, contact_name) values (${orgId}, ${contact.rows[0]!.id as string}, '2026-01-01', ${`Contact ${label}`})`,
+  );
+  return { orgId, userId, label };
+}
 
 async function itemFor(org: SeededOrg) {
   const { rows } = await db.execute(
@@ -49,8 +78,8 @@ describe("a database at main's state, with data, upgraded to this branch", () =>
     db = at.db;
     upgrade = at.upgrade;
     teardown = at.teardown;
-    a = await seedOrg(db, "a");
-    b = await seedOrg(db, "b");
+    a = await seedOrg("a");
+    b = await seedOrg("b");
     await itemFor(a);
     await itemFor(b);
     await db.execute(sql`
@@ -74,6 +103,15 @@ describe("a database at main's state, with data, upgraded to this branch", () =>
       { id: a.userId, is_demo: false },
       { id: b.userId, is_demo: false },
     ]);
+  });
+
+  it("has the seeded Greek VAT rates and the new document tables", async () => {
+    const rates = await db.execute(
+      sql`select count(*)::int as n from tax_rate where country_code = 'GR' and tax_type = 'vat'`,
+    );
+    expect(rates.rows[0]!.n).toBe(4);
+    const docs = await db.execute(sql`select count(*)::int as n from document`);
+    expect(docs.rows[0]!.n).toBe(0);
   });
 
   it("lets an existing user sign in", async () => {

@@ -71,7 +71,8 @@ export async function createTestDb(): Promise<{
 
 /**
  * A database as a deploy left it before a later migration: migrated up to and
- * including the entry whose tag ends with `lastTag`. Put data in, then call
+ * including the entry whose tag ends with `lastTag`, without the rights (the
+ * access script of this branch may name tables that do not exist yet). Put data in, then call
  * `upgrade()` to run the rest, as the next deploy does.
  */
 export async function createTestDbAt(lastTag: string): Promise<{
@@ -95,7 +96,6 @@ export async function createTestDbAt(lastTag: string): Promise<{
   const db = drizzle(pglite, { schema });
   try {
     await migrate(db, { migrationsFolder: partial });
-    await grantAccess(db);
   } finally {
     rmSync(partial, { recursive: true, force: true });
   }
