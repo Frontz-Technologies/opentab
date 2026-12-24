@@ -1,10 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
-import { documentLines, documents } from "@opentab/db/schema";
+import { documentLines, documents, documentSeries } from "@opentab/db/schema";
 import {
   createDocument,
   DocumentConflictError,
+  MAX_LINES,
   PeriodClosedError,
   saveDocumentContent,
   type NewDocument,
@@ -383,5 +384,49 @@ describe("createDocument", () => {
       code: "rule",
     });
     expect(await db.select().from(documents)).toHaveLength(before.length);
+  });
+});
+
+describe("K-13 and K-16 typed refusals", () => {
+  it("refuses more than the line limit, whoever writes, and stores nothing", async () => {
+    const before = await db.select().from(documents);
+    const lines = Array.from({ length: MAX_LINES + 1 }, () => ({
+      name: "A",
+      quantity: "1",
+      unitPrice: "1.00",
+      taxes: [],
+    }));
+    await expect(
+      make(base({ content: { mode: "computed", lines } })),
+    ).rejects.toMatchObject({ code: "too_many_lines" });
+    expect(MAX_LINES).toBe(1000);
+    expect(await db.select().from(documents)).toHaveLength(before.length);
+  });
+
+  it("two series and none the default is a typed refusal, not a crash", async () => {
+    const org = await createOrg(db);
+    const contactId = await createContact(db, org);
+    await db.insert(documentSeries).values([
+      { orgId: org, kind: "invoice", prefix: "A-" },
+      { orgId: org, kind: "invoice", prefix: "B-" },
+    ]);
+    await expect(
+      make(base({ orgId: org, contactId, status: "issued", origin: "import" })),
+    ).rejects.toMatchObject({ code: "series_required" });
+    // The same organisation, naming one of its series, gets a number.
+    const [first] = await db
+      .select()
+      .from(documentSeries)
+      .where(eq(documentSeries.orgId, org));
+    const { number } = await make(
+      base({
+        orgId: org,
+        contactId,
+        status: "issued",
+        origin: "import",
+        seriesId: first.id,
+      }),
+    );
+    expect(number).toMatch(/^[AB]-/);
   });
 });

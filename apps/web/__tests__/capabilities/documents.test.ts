@@ -50,6 +50,7 @@ import {
   documentLinks,
   jobOutbox,
   organisations,
+  payments,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { ACTIONS, KINDS, type Kind } from "@/lib/books";
@@ -605,5 +606,300 @@ describe("registry", () => {
       accept_quote: "R1",
     });
     expect(caps.some((c) => c.risk === "R3")).toBe(false);
+  });
+});
+
+describe("K-1 a foreign currency is looked up, never rate 1", () => {
+  const foreign = (over: object = {}) => ({
+    ...sale(),
+    currencyCode: "USD",
+    ...over,
+  });
+  const stored = (id: string) =>
+    asOwner(() => db.select().from(documents).where(eq(documents.id, id)));
+
+  it("create looks the rate up for the issue date and keeps the tax-inclusive flag", async () => {
+    // 124.00 gross at 24%: net 100.00, VAT 24.00.
+    const made = await ok(
+      "create_invoice",
+      foreign({
+        pricesIncludeTax: true,
+        lines: [{ ...line, unitPrice: "124" }],
+      }),
+    );
+    const [row] = await stored(made.id);
+    expect(row).toMatchObject({
+      currencyCode: "USD",
+      exchangeRate: "0.92000000",
+      pricesIncludeTax: true,
+      vatTotal: "24.00",
+      payableTotal: "124.00",
+    });
+    expect(getFxRate).toHaveBeenCalledWith(
+      new Date("2026-03-10T00:00:00Z"),
+      "USD",
+      "EUR",
+    );
+  });
+
+  it("a rate that was sent is used, and none found is a refusal that stores nothing", async () => {
+    const sent = await ok("create_invoice", foreign({ exchangeRate: "0.5" }));
+    expect((await stored(sent.id))[0].exchangeRate).toBe("0.50000000");
+    const before = (await asOwner(() => db.select().from(documents))).length;
+    const err = await refusal(
+      "create_invoice",
+      foreign({ currencyCode: "GBP" }),
+    );
+    expect(err).toMatchObject({
+      code: "invalid_input",
+      issues: [{ message: "exchange_rate_required" }],
+    });
+    expect((await asOwner(() => db.select().from(documents))).length).toBe(
+      before,
+    );
+  });
+
+  it("update looks it up for the stored issue date, and refuses a currency with no rate", async () => {
+    const made = await create("invoice");
+    await ok("update_invoice", { id: made.id, currencyCode: "USD" });
+    expect(getFxRate).toHaveBeenLastCalledWith(
+      new Date("2026-03-10T00:00:00Z"),
+      "USD",
+      "EUR",
+    );
+    expect((await stored(made.id))[0]).toMatchObject({
+      currencyCode: "USD",
+      exchangeRate: "0.92000000",
+    });
+    const err = await refusal("update_invoice", {
+      id: made.id,
+      currencyCode: "GBP",
+    });
+    expect(err).toMatchObject({
+      issues: [{ message: "exchange_rate_required" }],
+    });
+    expect((await stored(made.id))[0].currencyCode).toBe("USD");
+  });
+
+  it("a payment keeps its own rate and the document's currency", async () => {
+    const usd = await ok("create_invoice", foreign());
+    await ok("issue_invoice", { id: usd.id });
+    await ok("record_payment_invoice", {
+      id: usd.id,
+      paidOn: "2026-03-11",
+      amount: "51.00",
+      exchangeRate: "0.9",
+    });
+    const rows = await asOwner(() =>
+      db.select().from(payments).where(eq(payments.orgId, ORG)),
+    );
+    expect(rows.find((r) => r.amount === "51.00")).toMatchObject({
+      currencyCode: "USD",
+      exchangeRate: "0.90000000",
+    });
+  });
+});
+
+describe("K-2, K-7 what get returns can be sent back unchanged", () => {
+  const exempt = {
+    name: "Exempt service",
+    quantity: "1",
+    unitPrice: "50",
+    taxes: [
+      {
+        taxType: "vat",
+        categoryCode: "E",
+        rate: "0",
+        exemptionReasonCode: "VATEX-EU-132",
+        exemptionReasonText: "Exempt under article 132",
+      },
+    ],
+  };
+  it.each(KINDS)(
+    "%s: lines go back through update with the same totals",
+    async (kind) => {
+      // 100 + 24% VAT = 124.00, plus the exempt 50.00: 174.00.
+      const made = await create(kind, { lines: [line, exempt] });
+      expect(made.totals.payableTotal).toBe("174.00");
+      const got = (await ok(`get_${kind}`, { id: made.id })) as Doc & {
+        lines: {
+          description: unknown;
+          taxes: { exemptionReasonCode: unknown }[];
+        }[];
+      };
+      expect(got.lines[0].description).toBeNull();
+      expect(got.lines[1].taxes[0].exemptionReasonCode).toBe("VATEX-EU-132");
+      const back = await ok(`update_${kind}`, {
+        id: made.id,
+        lines: got.lines,
+      });
+      expect(back.totals).toEqual(got.totals);
+      // The rows are written again, so only their ids change.
+      const bare = (l: Record<string, unknown>[]) =>
+        l.map(({ id: _id, ...r }) => r);
+      expect(bare(back.lines as never)).toEqual(bare(got.lines as never));
+    },
+  );
+
+  it("a line without its taxes is refused, an empty list says none", async () => {
+    const bare = { name: "W", quantity: "1", unitPrice: "100" };
+    expect(
+      (await refusal("create_invoice", { ...sale(), lines: [bare] })).code,
+    ).toBe("invalid_input");
+    const none = await ok("create_invoice", {
+      ...sale(),
+      lines: [{ ...bare, taxes: [] }],
+    });
+    expect(none.totals.payableTotal).toBe("100.00");
+  });
+});
+
+describe("K-14 the accountant reads and never writes", () => {
+  it("is refused on every write and let through on every read, over all names", async () => {
+    expect(caps).toHaveLength(57);
+    for (const c of caps) {
+      const r = await execute(c.name, {}, {
+        ...ctxFor(db, { role: "accountant" }),
+      } as never);
+      const code = r.ok ? null : r.error.code;
+      expect(code === "forbidden", c.name).toBe(c.effect === "write");
+    }
+  });
+});
+
+describe("K-15 what the survivors guard", () => {
+  it("issuing queues no delivery", async () => {
+    const made = await create("invoice");
+    await ok("issue_invoice", { id: made.id });
+    const rows = await asOwner(() =>
+      db.select().from(jobOutbox).where(eq(jobOutbox.orgId, ORG)),
+    );
+    expect(
+      rows.filter(
+        (r) => (r.payload as { documentId?: string }).documentId === made.id,
+      ),
+    ).toHaveLength(0);
+  });
+
+  it("search filters by kind, status, contact and text", async () => {
+    const [{ id: bank }] = await asOwner(() =>
+      db
+        .insert(contacts)
+        .values({ orgId: ORG, displayName: "Zebra Bank" })
+        .returning(),
+    );
+    const a = await create("invoice", { contactId: bank });
+    const issued = await create("invoice", { contactId: bank });
+    await ok("issue_invoice", { id: issued.id });
+    const b = await create("bill", { counterpartyName: "Zeta Supplies" });
+    const ids = async (name: string, input: object) =>
+      (
+        (await run(name, input)) as {
+          data: { items: { id: string }[]; total: number };
+        }
+      ).data;
+    expect(
+      (await ids("search_invoices", { contactId: bank })).items
+        .map((i) => i.id)
+        .sort(),
+    ).toEqual([a.id, issued.id].sort());
+    expect(
+      (
+        await ids("search_invoices", { contactId: bank, status: "issued" })
+      ).items.map((i) => i.id),
+    ).toEqual([issued.id]);
+    expect((await ids("search_invoices", { query: "zebra" })).total).toBe(2);
+    expect(
+      (await ids("search_bills", { query: "ZETA" })).items.map((i) => i.id),
+    ).toEqual([b.id]);
+    // The kind: a bill never shows up among invoices, and a % is not a wildcard.
+    expect((await ids("search_invoices", { query: "zeta" })).total).toBe(0);
+    expect((await ids("search_bills", { query: "%" })).total).toBe(0);
+    const bad = await refusal("search_invoices", { status: "booked" });
+    expect(bad).toMatchObject({
+      code: "invalid_input",
+      issues: [{ message: "unknown_status" }],
+    });
+    expect(bad.message).toContain("draft, issued, void");
+  });
+
+  it("update takes only the fields of its kind", async () => {
+    const made = await create("invoice");
+    for (const extra of [
+      { foo: 1 },
+      { counterpartyName: "x" },
+      { number: "A1" },
+    ]) {
+      expect(
+        (await refusal("update_invoice", { id: made.id, ...extra })).code,
+      ).toBe("invalid_input");
+    }
+    expect((await ok("get_invoice", { id: made.id })).status).toBe("draft");
+  });
+
+  it("another organisation's document is not found by any write", async () => {
+    const theirs = await create("invoice", { contactId: contactB }, OTHER);
+    const bill = await create("bill", {}, OTHER);
+    for (const [name, input] of [
+      ["update_invoice", { id: theirs.id, notes: "x" }],
+      [
+        "record_payment_invoice",
+        { id: theirs.id, paidOn: "2026-03-11", amount: "1.00" },
+      ],
+      ["void_bill", { id: bill.id }],
+    ] as const) {
+      expect((await refusal(name, input)).code, name).toBe("not_found");
+    }
+    expect((await ok("get_invoice", { id: theirs.id }, OTHER)).status).toBe(
+      "draft",
+    );
+  });
+
+  it("a name is cleaned before it is shown", async () => {
+    const made = await create("bill", {
+      counterpartyName: "Acme [click](http://x.test) <b>now</b>",
+    });
+    const got = (await ok("get_bill", { id: made.id })) as Doc & {
+      counterpartyName: string;
+    };
+    expect(got.counterpartyName).not.toMatch(/[<>\[\]]|http/);
+  });
+});
+
+describe("K-16 refusals carry the amount that fits", () => {
+  it("a total below what is paid names the minimum", async () => {
+    const bill = await create("bill");
+    await ok("record_payment_bill", {
+      id: bill.id,
+      paidOn: "2026-03-11",
+      amount: "124.00",
+    });
+    const err = await refusal("update_bill", {
+      id: bill.id,
+      lines: [{ ...line, unitPrice: "50" }],
+    });
+    expect(err).toMatchObject({ code: "invalid_state" });
+    expect(err.issues).toEqual(
+      expect.arrayContaining([
+        { path: "reason", message: "total_below_committed" },
+        { path: "minimum", message: "124.00" },
+      ] as never),
+    );
+  });
+});
+
+describe("K-17 a second send while one waits", () => {
+  it("queues one delivery", async () => {
+    const made = await create("invoice");
+    await ok("send_invoice", { id: made.id });
+    await ok("send_invoice", { id: made.id });
+    const rows = await asOwner(() =>
+      db.select().from(jobOutbox).where(eq(jobOutbox.orgId, ORG)),
+    );
+    expect(
+      rows.filter(
+        (r) => (r.payload as { documentId?: string }).documentId === made.id,
+      ),
+    ).toHaveLength(1);
   });
 });
