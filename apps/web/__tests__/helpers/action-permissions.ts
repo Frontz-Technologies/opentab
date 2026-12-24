@@ -39,14 +39,17 @@ export const ACTIONS: Record<string, ActionEntry> = {
   "app/(app)/proposals/actions.ts#getProposalCard": {
     permission: "self.manage",
     kind: "read",
+    demo: "allowed",
   },
   "app/(app)/proposals/actions.ts#approveProposal": {
     permission: "self.manage",
     kind: "write",
+    demo: "allowed",
   },
   "app/(app)/proposals/actions.ts#rejectProposalCard": {
     permission: "self.manage",
     kind: "write",
+    demo: "allowed",
   },
   "app/(app)/accountant/actions.ts#startBuild": {
     capability: "start_accountant_package_build",
