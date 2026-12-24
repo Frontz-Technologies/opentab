@@ -97,13 +97,16 @@ describe("share routes", () => {
     );
     const pkg = await seedReadyPackage(db, org);
     packageId = pkg.id;
-    const share = (await createShare({
-      orgId: org.orgId,
-      userId: org.userId,
-      packageId,
-      expiryDays: 7,
-      maxDownloads: 5,
-    }))!;
+    const share = (await createShare(
+      {
+        orgId: org.orgId,
+        userId: org.userId,
+        packageId,
+        expiryDays: 7,
+        maxDownloads: 5,
+      },
+      db,
+    ))!;
     token = share.token;
     password = share.password;
   });
@@ -295,13 +298,16 @@ describe("share routes", () => {
 
     it("an old cookie stops after Regenerate, on the old and the new link", async () => {
       cookieJar.value = validCookie();
-      const next = (await createShare({
-        orgId: org.orgId,
-        userId: org.userId,
-        packageId,
-        expiryDays: 7,
-        maxDownloads: 5,
-      }))!;
+      const next = (await createShare(
+        {
+          orgId: org.orgId,
+          userId: org.userId,
+          packageId,
+          expiryDays: 7,
+          maxDownloads: 5,
+        },
+        db,
+      ))!;
       // The old link is gone for good.
       expect((await get(token)).status).toBe(410);
       // The old cookie does not open the new link.
@@ -312,7 +318,10 @@ describe("share routes", () => {
     it("answers 410 at once after revoke, for a cookie holder", async () => {
       cookieJar.value = validCookie();
       expect((await get(token)).status).toBe(200);
-      await revokeShare({ orgId: org.orgId, userId: org.userId, packageId });
+      await revokeShare(
+        { orgId: org.orgId, userId: org.userId, packageId },
+        db,
+      );
       const res = await get(token);
       expect(res.status).toBe(410);
       expect(res.headers.get("content-type")).toContain("text/html");
@@ -342,7 +351,10 @@ describe("share routes", () => {
         head(new Request("https://x.test/d", { method: "HEAD" }), ctx(token));
       expect((await headReq()).status).toBe(401);
       cookieJar.value = validCookie();
-      await revokeShare({ orgId: org.orgId, userId: org.userId, packageId });
+      await revokeShare(
+        { orgId: org.orgId, userId: org.userId, packageId },
+        db,
+      );
       expect((await headReq()).status).toBe(410);
       expect((await get(token)).status).toBe(410);
       expect(await count()).toBe(0);

@@ -90,7 +90,7 @@ describe("share links", () => {
 
   it("stores only the token hash and a scrypt hash, and logs no secret", async () => {
     const pkg = await seedReadyPackage(db, a);
-    const share = (await createShare(input(a, pkg.id)))!;
+    const share = (await createShare(input(a, pkg.id), db))!;
     const row = await rowOf(pkg.id);
 
     expect(row.shareTokenHash).toBe(hashShareToken(share.token));
@@ -115,7 +115,10 @@ describe("share links", () => {
     await setShareColumns(db, pkg.id, {
       expires_at: `${DB_UTC_NOW} + interval '2 days'`,
     });
-    const share = (await createShare(input(a, pkg.id, { expiryDays: 30 })))!;
+    const share = (await createShare(
+      input(a, pkg.id, { expiryDays: 30 }),
+      db,
+    ))!;
     const row = await rowOf(pkg.id);
     expect(share.expiresAt.getTime()).toBe(row.expiresAt!.getTime());
   });
@@ -125,37 +128,43 @@ describe("share links", () => {
       status: "failed",
       filePath: null,
     });
-    expect(await createShare(input(a, building.id))).toBeNull();
+    expect(await createShare(input(a, building.id), db)).toBeNull();
 
     const expired = await seedReadyPackage(db, a);
     await setShareColumns(db, expired.id, {
       expires_at: `${DB_UTC_NOW} - interval '1 minute'`,
     });
-    expect(await createShare(input(a, expired.id))).toBeNull();
+    expect(await createShare(input(a, expired.id), db)).toBeNull();
     expect(
-      await createShare(input(a, "00000000-0000-4000-8000-000000000000")),
+      await createShare(input(a, "00000000-0000-4000-8000-000000000000"), db),
     ).toBeNull();
   });
 
   it("another org can not share, revoke, regenerate or match a package", async () => {
     const pkg = await seedReadyPackage(db, a);
-    const share = (await createShare(input(a, pkg.id)))!;
+    const share = (await createShare(input(a, pkg.id), db))!;
     const before = await rowOf(pkg.id);
 
-    expect(await createShare(input(b, pkg.id))).toBeNull();
+    expect(await createShare(input(b, pkg.id), db)).toBeNull();
     expect(
-      await revokeShare({
-        orgId: b.orgId,
-        userId: b.userId,
-        packageId: pkg.id,
-      }),
+      await revokeShare(
+        {
+          orgId: b.orgId,
+          userId: b.userId,
+          packageId: pkg.id,
+        },
+        db,
+      ),
     ).toBe(false);
     expect(
-      await shareMatchesToken({
-        orgId: b.orgId,
-        packageId: pkg.id,
-        token: share.token,
-      }),
+      await shareMatchesToken(
+        {
+          orgId: b.orgId,
+          packageId: pkg.id,
+          token: share.token,
+        },
+        db,
+      ),
     ).toBeNull();
     expect(await listShareEvents(b.orgId, pkg.id)).toEqual([]);
 
@@ -168,13 +177,17 @@ describe("share links", () => {
     const pkg = await seedReadyPackage(db, a);
     const first = (await createShare(
       input(a, pkg.id, { maxDownloads: 1, expiryDays: 1 }),
+      db,
     ))!;
     expect(await claimDownload(hashShareToken(first.token))).not.toBeNull();
     expect((await rowOf(pkg.id)).shareAccessCount).toBe(1);
     for (let i = 0; i < 5; i++) await attemptUnlock(first.token, "nope");
-    await revokeShare({ orgId: a.orgId, userId: a.userId, packageId: pkg.id });
+    await revokeShare(
+      { orgId: a.orgId, userId: a.userId, packageId: pkg.id },
+      db,
+    );
 
-    const second = (await createShare(input(a, pkg.id)))!;
+    const second = (await createShare(input(a, pkg.id), db))!;
     const row = await rowOf(pkg.id);
     expect(row.shareAccessCount).toBe(0);
     expect(row.shareExpiresAt!.getTime()).toBeGreaterThan(
@@ -197,7 +210,10 @@ describe("share links", () => {
 
   it("two parallel claims at the last allowed download give one", async () => {
     const pkg = await seedReadyPackage(db, a);
-    const share = (await createShare(input(a, pkg.id, { maxDownloads: 1 })))!;
+    const share = (await createShare(
+      input(a, pkg.id, { maxDownloads: 1 }),
+      db,
+    ))!;
     const hash = hashShareToken(share.token);
     const results = await Promise.all([
       claimDownload(hash),
@@ -209,7 +225,7 @@ describe("share links", () => {
 
   it("gives a claimed download back, never below zero", async () => {
     const pkg = await seedReadyPackage(db, a);
-    const share = (await createShare(input(a, pkg.id)))!;
+    const share = (await createShare(input(a, pkg.id), db))!;
     const hash = hashShareToken(share.token);
     await claimDownload(hash);
     await releaseDownload(hash, pkg.id);
@@ -225,7 +241,7 @@ describe("share links", () => {
     ["package failed", { status: `'failed'` }],
   ])("a %s link gives no download and no page data", async (_name, set) => {
     const pkg = await seedReadyPackage(db, a);
-    const share = (await createShare(input(a, pkg.id)))!;
+    const share = (await createShare(input(a, pkg.id), db))!;
     const hash = hashShareToken(share.token);
     expect(await getShareView(hash)).not.toBeNull();
     await setShareColumns(db, pkg.id, set);
@@ -242,7 +258,7 @@ describe("share links", () => {
 
   it("sets the share expiry from expiryDays, capped at the package expiry", async () => {
     const pkg = await seedReadyPackage(db, a);
-    await createShare(input(a, pkg.id, { expiryDays: 7 }));
+    await createShare(input(a, pkg.id, { expiryDays: 7 }), db);
     const res = await db.execute(
       sql.raw(
         `SELECT extract(epoch FROM (share_expires_at - (now() AT TIME ZONE 'UTC'))) AS s FROM accountant_package WHERE id = '${pkg.id}'`,
@@ -255,7 +271,7 @@ describe("share links", () => {
 
   it("writes share_opened only for the right password on an active link", async () => {
     const pkg = await seedReadyPackage(db, a);
-    const share = (await createShare(input(a, pkg.id)))!;
+    const share = (await createShare(input(a, pkg.id), db))!;
     for (let i = 0; i < 4; i++) await attemptUnlock(share.token, "nope");
     expect((await listShareEvents(a.orgId, pkg.id)).map((e) => e.type)).toEqual(
       ["accountant_package.share_created"],
@@ -292,7 +308,7 @@ describe("share links", () => {
 
   it("labels live shares by the database clock", async () => {
     const pkg = await seedReadyPackage(db, a, { period: "2025-11" });
-    const share = (await createShare(input(a, pkg.id)))!;
+    const share = (await createShare(input(a, pkg.id), db))!;
     expect(Object.keys(await listLiveShares(a.orgId, "2025-11"))).toEqual([
       pkg.id,
     ]);
@@ -306,13 +322,16 @@ describe("share links", () => {
 
   it("revoke is visible in the audit list and stops the link at once", async () => {
     const pkg = await seedReadyPackage(db, a);
-    const share = (await createShare(input(a, pkg.id)))!;
+    const share = (await createShare(input(a, pkg.id), db))!;
     expect(
-      await revokeShare({
-        orgId: a.orgId,
-        userId: a.userId,
-        packageId: pkg.id,
-      }),
+      await revokeShare(
+        {
+          orgId: a.orgId,
+          userId: a.userId,
+          packageId: pkg.id,
+        },
+        db,
+      ),
     ).toBe(true);
     expect(await claimDownload(hashShareToken(share.token))).toBeNull();
     const rows = await db

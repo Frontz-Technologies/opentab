@@ -1,5 +1,6 @@
 import { hashPassword } from "better-auth/crypto";
 import { and, eq, isNull, sql } from "drizzle-orm";
+import type { Db } from "@opentab/db";
 import { accountantPackages as t } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { dbNow, dbNowPlusSeconds } from "./share-clock";
@@ -16,6 +17,19 @@ export const MIN_DOWNLOADS = 1;
 export const MAX_DOWNLOADS = 20;
 export const DEFAULT_DOWNLOADS = 5;
 
+/** A token and password with the password's hash. */
+/** Slow: a command makes it before its transaction opens. */
+export async function newShareSecrets() {
+  const password = generateSharePassword();
+  return {
+    token: generateShareToken(),
+    password,
+    passwordHash: await hashPassword(password),
+  };
+}
+
+export type ShareSecrets = Awaited<ReturnType<typeof newShareSecrets>>;
+
 export interface CreatedShare {
   /** Shown to the owner once. Only its hash is stored. */
   token: string;
@@ -28,20 +42,24 @@ export interface CreatedShare {
  * Creates or replaces a ready package's share link: new token and password,
  * cleared download count, lock and revoke mark, expiry capped at the package's
  * own. Returns null if not this org's, not ready or expired. The old link stops
- * at once because the token hash changes.
+ * at once because the token hash changes. A command passes `secrets` made
+ * before its transaction.
  */
-export async function createShare(input: {
-  orgId: string;
-  userId: string;
-  packageId: string;
-  expiryDays: number;
-  maxDownloads: number;
-}): Promise<CreatedShare | null> {
-  const token = generateShareToken();
-  const password = generateSharePassword();
-  const passwordHash = await hashPassword(password);
+export async function createShare(
+  input: {
+    orgId: string;
+    userId: string;
+    packageId: string;
+    expiryDays: number;
+    maxDownloads: number;
+  },
+  conn: Db,
+  secrets?: ShareSecrets,
+): Promise<CreatedShare | null> {
+  const { token, password, passwordHash } =
+    secrets ?? (await newShareSecrets());
 
-  const [row] = await db
+  const [row] = await conn
     .update(t)
     .set({
       shareTokenHash: hashShareToken(token),
@@ -64,26 +82,28 @@ export async function createShare(input: {
     .returning({ expiresAt: t.shareExpiresAt });
   if (!row?.expiresAt) return null;
 
-  await recordShareEvent({
-    orgId: input.orgId,
-    packageId: input.packageId,
-    userId: input.userId,
-    type: SHARE_EVENT.CREATED,
-    payload: {
-      expiresAt: row.expiresAt.toISOString(),
-      maxDownloads: input.maxDownloads,
+  await recordShareEvent(
+    {
+      orgId: input.orgId,
+      packageId: input.packageId,
+      userId: input.userId,
+      type: SHARE_EVENT.CREATED,
+      payload: {
+        expiresAt: row.expiresAt.toISOString(),
+        maxDownloads: input.maxDownloads,
+      },
     },
-  });
+    conn,
+  );
   return { token, password, expiresAt: row.expiresAt };
 }
 
 /** Stops the link at once. False when this org's package has no live share. */
-export async function revokeShare(input: {
-  orgId: string;
-  userId: string;
-  packageId: string;
-}): Promise<boolean> {
-  const [row] = await db
+export async function revokeShare(
+  input: { orgId: string; userId: string; packageId: string },
+  conn: Db,
+): Promise<boolean> {
+  const [row] = await conn
     .update(t)
     .set({ shareRevokedAt: sql`${dbNow}` })
     .where(
@@ -97,12 +117,15 @@ export async function revokeShare(input: {
     .returning({ id: t.id });
   if (!row) return false;
 
-  await recordShareEvent({
-    orgId: input.orgId,
-    packageId: input.packageId,
-    userId: input.userId,
-    type: SHARE_EVENT.REVOKED,
-  });
+  await recordShareEvent(
+    {
+      orgId: input.orgId,
+      packageId: input.packageId,
+      userId: input.userId,
+      type: SHARE_EVENT.REVOKED,
+    },
+    conn,
+  );
   return true;
 }
 
@@ -110,12 +133,11 @@ export async function revokeShare(input: {
  * Checks that `token` is the current link of this org's package, for actions
  * that act on a link the owner holds (sending it by email).
  */
-export async function shareMatchesToken(input: {
-  orgId: string;
-  packageId: string;
-  token: string;
-}): Promise<{ period: string; expiresAt: Date } | null> {
-  const [row] = await db
+export async function shareMatchesToken(
+  input: { orgId: string; packageId: string; token: string },
+  conn: Db,
+): Promise<{ period: string; expiresAt: Date } | null> {
+  const [row] = await conn
     .select({ period: t.period, expiresAt: t.shareExpiresAt })
     .from(t)
     .where(

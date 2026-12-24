@@ -272,14 +272,18 @@ describe("what the demo account cannot do", () => {
   });
 
   describe("server actions that are not capabilities", () => {
-    it.each(DEMO_LIMITS.actions.refused)(
-      "refuses %s for the demo user only",
-      (name) => {
+    const refusedActions: readonly string[] = DEMO_LIMITS.actions.refused;
+    if (refusedActions.length === 0) {
+      it("has none left: every refused action is a capability", () => {
+        expect(refusedActions).toEqual([]);
+      });
+    } else {
+      it.each(refusedActions)("refuses %s for the demo user only", (name) => {
         expect(isRefusedInDemo({ demo: true }, name)).toBe(true);
         expect(isRefusedInDemo({ demo: false }, name)).toBe(false);
         expect(isRefusedInDemo({}, name)).toBe(false);
-      },
-    );
+      });
+    }
   });
 
   it("shows the demo text for a demo refusal and the permission text otherwise", () => {

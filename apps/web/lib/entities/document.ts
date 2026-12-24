@@ -175,6 +175,13 @@ export function updateDocumentSchema(kind: Kind) {
     .omit({ ...notTaken(kind), seriesId: true, number: true } as never)
     .superRefine((d, ctx) => {
       checkDateOrder(d, ctx);
+      if (d.currencyCode && !d.exchangeRate) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["exchangeRate"],
+          message: "exchange_rate_required",
+        });
+      }
       if (Object.keys(d).length <= 1) {
         ctx.addIssue({ code: "custom", message: NOTHING_TO_CHANGE_MESSAGE });
       }
