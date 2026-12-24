@@ -133,10 +133,23 @@ const AI_ERROR_KEY = {
   ai_config: "aiConfig",
 } as const;
 
+/** The server's reason for a refused upload, in the user's language where there is a text. */
+function useUploadErrorText() {
+  const noPermission = useTranslations("common")("noPermission");
+  const tExpenses = useTranslations("expenses");
+  return (result: { error: string }): string => {
+    if (isForbidden(result)) return noPermission;
+    return result.error === "demoStorage"
+      ? tExpenses("fileError.demoStorage")
+      : result.error;
+  };
+}
+
 export function ImportWizard({ entityKey, fields }: WizardProps) {
   const t = useTranslations("import");
   const entityName = useTranslations("nav")(ENTITY_NAV_KEY[entityKey]);
   const tCommon = useTranslations("common");
+  const uploadErrorText = useUploadErrorText();
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [state, dispatch] = useReducer(reducer, {
@@ -180,9 +193,7 @@ export function ImportWizard({ entityKey, fields }: WizardProps) {
       formData.set("file", file);
       const result = await uploadImportCsv(formData);
       if (!result.ok) {
-        toast.error(
-          isForbidden(result) ? tCommon("noPermission") : result.error,
-        );
+        toast.error(uploadErrorText(result));
         dispatch({ type: "PARSE_ERROR" });
         return;
       }

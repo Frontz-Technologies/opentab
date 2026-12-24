@@ -83,7 +83,7 @@ async function ignoreUnlinkedSource(orgId: string, inboundDocumentId: string) {
         eq(inboundDocuments.id, inboundDocumentId),
         eq(inboundDocuments.orgId, orgId),
         eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
-        notExists(openFlagOn(orgId)),
+        notExists(openFlagOn(db, orgId)),
       ),
     );
 }

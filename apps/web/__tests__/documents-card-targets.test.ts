@@ -59,6 +59,7 @@ describe("a flag names its credit note", () => {
     });
     const row = await saleRow(db(), orgId, { kind: "credit_note" });
     await createFlag(
+      dbHolder.current,
       orgId,
       "number_conflict",
       { type: "credit_note", id: cn.id },
@@ -80,6 +81,7 @@ describe("a flag names its credit note", () => {
     const cn = await seedCreditNote(db(), orgId, { total: "60.00" });
     const row = await saleRow(db(), orgId, { kind: "credit_note" });
     await createFlag(
+      dbHolder.current,
       orgId,
       "number_conflict",
       { type: "credit_note", id: cn.id },
