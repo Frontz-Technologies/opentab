@@ -269,7 +269,7 @@ describe("runImport", () => {
 
   it("rethrows an error that is not a data or constraint error", async () => {
     const failingDb = {
-      insert: () => {
+      transaction: () => {
         throw new Error("connection terminated");
       },
     };

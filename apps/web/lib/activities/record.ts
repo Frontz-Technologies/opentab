@@ -1,3 +1,4 @@
+import type { Db } from "@opentab/db";
 import { db } from "@/lib/db";
 import { activities } from "@opentab/db/schema";
 import { createLogger } from "@/lib/logging";
@@ -48,7 +49,7 @@ export async function recordActivity(
  * variant.
  */
 export async function recordActivityInTx(
-  tx: Pick<typeof db, "insert">,
+  tx: Pick<Db, "insert">,
   input: RecordActivityInput,
 ): Promise<void> {
   await tx.insert(activities).values({

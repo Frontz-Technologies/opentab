@@ -1,6 +1,6 @@
 import { getTableColumns } from "drizzle-orm";
 import { createLogger } from "@/lib/logging";
-import { db as prodDb } from "@/lib/db";
+import { inOrg } from "@/lib/tenancy";
 import { numberLandedRows, pendingNumber } from "@/lib/sequences";
 import type { Db } from "@opentab/db";
 import type { PgTable } from "drizzle-orm/pg-core";
@@ -13,8 +13,16 @@ const log = createLogger("import:runner");
 const BATCH_SIZE = 100;
 type DbInstance = Db;
 
+// The rows of one document (rows sharing an idempotency key), whether its
+// header landed now, was there already, or is a duplicate.
+export interface ImportedDocument<T> {
+  idempotencyKey: string;
+  rows: T[];
+}
+
 export interface RunImportArgs<T extends Record<string, unknown>> {
   orgId: string;
+  userId?: string | null;
   descriptor: ImporterDescriptor<T>;
   rows: RowResult<T>[];
   skippedByUser: Set<number>;
@@ -34,23 +42,27 @@ export interface RunImportArgs<T extends Record<string, unknown>> {
   // take none. Runs in the same transaction, so a refused batch returns them.
   numbering?: {
     column: string;
-    next(
-      exec: Parameters<Parameters<DbInstance["transaction"]>[0]>[0],
-      count: number,
-    ): Promise<string[]>;
+    next(exec: DbInstance, count: number): Promise<string[]>;
   };
+  // Runs on the batch's transaction right after its headers, for the
+  // documents of the batch: lines and totals. A refused row there refuses the
+  // document, so a document is saved whole or not at all.
+  addChildren?(db: DbInstance, docs: ImportedDocument<T>[]): Promise<void>;
+  // Runs once on the transaction of the last batch (or alone when nothing was
+  // saved), with the counts so far: the activity entry. If it fails, that
+  // batch is not saved.
+  finalize?(
+    db: DbInstance,
+    counts: Omit<ImportRunResult, "errorCsv">,
+  ): Promise<void>;
+  // The pool the batches open their transactions on; defaults to the app pool.
   dbInstance?: DbInstance;
-}
-
-export interface RunImportResult extends ImportRunResult {
-  // Idempotency keys of rows the database refused. Rows of one document
-  // share a key: the caller must not add line items for these.
-  refusedKeys: string[];
 }
 
 // Logs only code, constraint and column: message and detail hold row values.
 // Drizzle can wrap the pg error in cause; postgres-js names *_name fields.
-function describeDbError(err: unknown): {
+export function describeDbError(err: unknown): {
+  errorName: string;
   code?: string;
   constraint?: string;
   column?: string;
@@ -66,6 +78,7 @@ function describeDbError(err: unknown): {
   const cause = (err as { cause?: PgFields } | null)?.cause;
   const src = e?.code !== undefined ? e : (cause ?? {});
   return {
+    errorName: err instanceof Error ? err.name : "Unknown",
     code: src.code,
     constraint: src.constraint ?? src.constraint_name,
     column: src.column ?? src.column_name,
@@ -80,23 +93,6 @@ export function isRowError(err: unknown): boolean {
 }
 
 type Insertable = { row: unknown; idempotencyKey: string; rowNumber: number };
-
-// Document rows share a key and insert in one statement: a refused row refuses
-// the whole document. Returns how many rows the insert returned, or null when
-// the database refused; other errors throw.
-async function insertGroupOrNull(
-  insertRows: (vals: Record<string, unknown>[]) => Promise<unknown[]>,
-  values: Record<string, unknown>[],
-  orgId: string,
-): Promise<number | null> {
-  try {
-    return (await insertRows(values)).length;
-  } catch (err) {
-    if (!isRowError(err)) throw err;
-    log.warn("import document refused", { orgId, ...describeDbError(err) });
-    return null;
-  }
-}
 
 // Groups rows by idempotency key (first-seen order), so a document is never
 // split across two batches.
@@ -129,69 +125,48 @@ function toBatches(groups: Insertable[][]): Insertable[][][] {
   return batches;
 }
 
-async function retryByDocument(
-  groups: Insertable[][],
-  valuesOf: (items: Insertable[]) => Record<string, unknown>[],
-  insertRows: (vals: Record<string, unknown>[]) => Promise<unknown[]>,
-  orgId: string,
-): Promise<{ created: number; skippedDup: number; refused: Insertable[][] }> {
-  const out = { created: 0, skippedDup: 0, refused: [] as Insertable[][] };
-  for (const group of groups) {
-    const landed = await insertGroupOrNull(insertRows, valuesOf(group), orgId);
-    if (landed === null) {
-      out.refused.push(group);
-    } else {
-      out.created += landed;
-      out.skippedDup += group.length - landed;
-    }
-  }
-  return out;
-}
-
 // Rows skipped by the idempotency key or any unique rule are absent from the
 // result; with numbering, numbers go only to landed rows, in row order.
-function makeInserter(
+async function insertHeaders(
   args: RunImportArgs<any>,
   db: DbInstance,
-): (vals: Record<string, unknown>[]) => Promise<{ id: string }[]> {
+  vals: Record<string, unknown>[],
+): Promise<{ id: string }[]> {
   const { orgId, table, numbering } = args;
   const cols = getTableColumns(table) as Record<string, any>;
-  const insertOn = async (
-    exec: unknown,
-    vals: Record<string, unknown>[],
-  ): Promise<{ id: string }[]> =>
-    (await (exec as any)
-      .insert(table)
-      .values(vals)
-      .onConflictDoNothing()
-      .returning({ id: cols.id })) as { id: string }[];
-  if (!numbering) return (vals) => insertOn(db, vals);
-  return (vals) =>
-    db.transaction(async (tx) => {
-      const inserted = await insertOn(
-        tx,
-        vals.map((v) => ({
-          ...v,
-          [numbering.column]: pendingNumber(),
-        })),
-      );
-      await numberLandedRows(tx, {
-        table,
-        column: numbering.column,
-        orgId,
-        ids: inserted.map((row) => row.id),
-        next: (count) => numbering.next(tx, count),
-      });
-      return inserted;
+  const inserted = (await (db as any)
+    .insert(table)
+    .values(
+      numbering
+        ? vals.map((v) => ({ ...v, [numbering.column]: pendingNumber() }))
+        : vals,
+    )
+    .onConflictDoNothing()
+    .returning({ id: cols.id })) as { id: string }[];
+  if (numbering) {
+    await numberLandedRows(db, {
+      table,
+      column: numbering.column,
+      orgId,
+      ids: inserted.map((row) => row.id),
+      next: (count) => numbering.next(db, count),
     });
+  }
+  return inserted;
 }
+
+type BatchOutcome = {
+  created: number;
+  skippedDup: number;
+  refused: Insertable[][];
+};
 
 export async function runImport<T extends Record<string, unknown>>(
   args: RunImportArgs<T>,
-): Promise<RunImportResult> {
-  const { orgId, rows, skippedByUser, table, buildInsert } = args;
-  const db = args.dbInstance ?? prodDb;
-  const insertRows = makeInserter(args, db);
+): Promise<ImportRunResult> {
+  const { orgId, rows, skippedByUser, buildInsert } = args;
+  const inScope = <R>(fn: (db: DbInstance) => Promise<R>) =>
+    inOrg({ orgId, userId: args.userId }, fn, { base: args.dbInstance });
 
   let created = 0;
   let skippedDup = 0;
@@ -227,70 +202,112 @@ export async function runImport<T extends Record<string, unknown>>(
     });
   }
 
-  const refusedKeys = new Set<string>();
-  const refuse = (rowNumber: number) => {
-    errors.push({
-      rowNumber,
-      messages: [args.rowRefusedMessage],
-      raw: args.fileRows?.[rowNumber - 2] ?? {},
+  const valuesOf = (items: Insertable[]) =>
+    items.map((b) => ({
+      ...buildInsert(b.row as T),
+      importIdempotencyKey: b.idempotencyKey,
+    }));
+  // Headers and the children of the given documents on one savepoint: a
+  // refused row anywhere in them undoes all of them.
+  const saveDocuments = (db: DbInstance, groups: Insertable[][]) =>
+    db.transaction(async (tx) => {
+      const landed = await insertHeaders(args, tx, valuesOf(groups.flat()));
+      await args.addChildren?.(
+        tx,
+        groups.map((g) => ({
+          idempotencyKey: g[0].idempotencyKey,
+          rows: g.map((i) => i.row as T),
+        })),
+      );
+      return landed.length;
     });
-    failed++;
-  };
-  for (const groups of toBatches(groupByKey(insertable))) {
-    const batch = groups.flat();
-    const valuesOf = (items: Insertable[]) =>
-      items.map((b) => ({
-        ...buildInsert(b.row as T),
-        importIdempotencyKey: b.idempotencyKey,
-      }));
+
+  // One batch on one tenant transaction. A refused batch is retried by
+  // document: a refused one goes to the error CSV, the rest land.
+  const saveBatch = async (
+    db: DbInstance,
+    groups: Insertable[][],
+  ): Promise<BatchOutcome> => {
+    const size = groups.flat().length;
     try {
-      const values = valuesOf(batch);
-      const inserted = await insertRows(values);
-      created += inserted.length;
-      skippedDup += values.length - inserted.length;
+      const landed = await saveDocuments(db, groups);
+      return { created: landed, skippedDup: size - landed, refused: [] };
     } catch (err) {
       if (!isRowError(err)) throw err;
-      // A failed statement saves nothing, so retry per document: a refused one
-      // goes to the error CSV, the rest land. Reruns skip saved rows.
       log.warn("import batch refused, retrying by document", {
         orgId,
-        rows: batch.length,
+        rows: size,
         ...describeDbError(err),
       });
-      const retried = await retryByDocument(
-        groups,
-        valuesOf,
-        insertRows,
-        orgId,
-      );
-      created += retried.created;
-      skippedDup += retried.skippedDup;
-      for (const group of retried.refused) {
-        refusedKeys.add(group[0].idempotencyKey);
-        for (const g of group) refuse(g.rowNumber);
+    }
+    const out: BatchOutcome = { created: 0, skippedDup: 0, refused: [] };
+    for (const group of groups) {
+      try {
+        const landed = await saveDocuments(db, [group]);
+        out.created += landed;
+        out.skippedDup += group.length - landed;
+      } catch (err) {
+        if (!isRowError(err)) throw err;
+        log.warn("import document refused", {
+          orgId,
+          ...describeDbError(err),
+        });
+        out.refused.push(group);
       }
     }
-  }
+    return out;
+  };
 
-  errors.sort((a, b) => a.rowNumber - b.rowNumber);
-  const errorCsv = errors.length > 0 ? buildErrorCsv(errors) : null;
-
-  log.info("import run completed", {
-    orgId,
+  const counts = () => ({
     created,
     skippedDup,
     skippedByUser: skippedByUserCount,
     failed,
   });
-
-  return {
-    created,
-    skippedDup,
-    skippedByUser: skippedByUserCount,
-    failed,
-    errorCsv,
-    refusedKeys: Array.from(refusedKeys),
+  // The counts and error rows of a batch are taken over only once its
+  // transaction has committed, so they never describe rows that were rolled back.
+  const take = (out: BatchOutcome) => {
+    created += out.created;
+    skippedDup += out.skippedDup;
+    for (const group of out.refused) {
+      for (const g of group) {
+        errors.push({
+          rowNumber: g.rowNumber,
+          messages: [args.rowRefusedMessage],
+          raw: args.fileRows?.[g.rowNumber - 2] ?? {},
+        });
+        failed++;
+      }
+    }
   };
+  const batches = toBatches(groupByKey(insertable));
+  for (const [i, groups] of batches.entries()) {
+    const isLast = i === batches.length - 1;
+    const out = await inScope(async (db) => {
+      const outcome = await saveBatch(db, groups);
+      if (isLast && args.finalize) {
+        const refused = outcome.refused.flat().length;
+        await args.finalize(db, {
+          created: created + outcome.created,
+          skippedDup: skippedDup + outcome.skippedDup,
+          skippedByUser: skippedByUserCount,
+          failed: failed + refused,
+        });
+      }
+      return outcome;
+    });
+    take(out);
+  }
+  if (batches.length === 0 && args.finalize) {
+    await inScope((db) => args.finalize!(db, counts()));
+  }
+
+  errors.sort((a, b) => a.rowNumber - b.rowNumber);
+  const errorCsv = errors.length > 0 ? buildErrorCsv(errors) : null;
+
+  log.info("import run completed", { orgId, ...counts() });
+
+  return { ...counts(), errorCsv };
 }
 
 // Prefix fields starting with = + - @ tab CR with an apostrophe so spreadsheets

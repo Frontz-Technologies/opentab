@@ -122,7 +122,6 @@
   "lib/fx/jobs/prewarm-rates.ts",
   "lib/fx/jobs/prune-cache.ts",
   "lib/fx/orchestrator.ts",
-  "lib/import/core/runner.ts",
   "lib/import/resolve-expense-rows.ts",
   "lib/import/resolve-rates.ts",
   "lib/invoicing/delete-credit-note.ts",

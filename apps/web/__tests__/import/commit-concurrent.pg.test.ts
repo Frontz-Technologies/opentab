@@ -1,0 +1,235 @@
+/**
+ * Two imports of the same file at the same moment, on real PostgreSQL: every
+ * invoice, line and VAT total exists once. Runs only when TENANCY_PG=1 and
+ * DATABASE_URL names a migrated database owned by a superuser (see
+ * tenancy.pg.test.ts). The imports run as a temporary member of the runtime role.
+ */
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { eq, inArray, sql } from "drizzle-orm";
+import { createDb, type Db } from "@opentab/db";
+import {
+  activities,
+  contacts,
+  invoiceItems,
+  invoices,
+  organisations,
+  users,
+} from "@opentab/db/schema";
+
+const { holder, getSessionMock, fakeFileBuffer } = vi.hoisted(() => ({
+  holder: { owner: null as unknown, app: null as unknown },
+  getSessionMock: vi.fn(),
+  fakeFileBuffer: { current: Buffer.from("") },
+}));
+
+vi.mock("next-intl/server", () => ({
+  getTranslations: async () => (key: string) => key,
+}));
+vi.mock("@/lib/db", () => ({
+  get db() {
+    return holder.owner;
+  },
+}));
+vi.mock("@/lib/tenancy/pool", () => ({
+  get appDb() {
+    return holder.app;
+  },
+}));
+vi.mock("@/lib/session", () => ({ getSession: getSessionMock }));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("@/lib/expenses/file-storage", () => ({
+  getImportTempFile: async () => fakeFileBuffer.current,
+  deleteTempFile: async () => undefined,
+  storeImportTempFile: async () => "test-key",
+}));
+
+import { commitImport } from "../../app/(app)/import/[entity]/actions";
+
+const enabled = process.env.TENANCY_PG === "1";
+const PASSWORD = "import-pg-test";
+const ROLE = `import_pg_${randomUUID().slice(0, 8).replace(/-/g, "")}`;
+const orgId = randomUUID();
+const userId = `u-${randomUUID()}`;
+
+// In CI a skipped file would hide a dropped TENANCY_PG: fail instead.
+it.runIf(!enabled && !!process.env.CI)("runs with TENANCY_PG=1 in CI", () => {
+  throw new Error("TENANCY_PG=1 is required in CI");
+});
+
+describe.skipIf(!enabled)("two imports of one file at the same moment", () => {
+  let owner: ReturnType<typeof createDb>;
+  let appPool: ReturnType<typeof createDb>;
+
+  beforeAll(async () => {
+    owner = createDb(process.env.DATABASE_URL!, { max: 2 });
+    holder.owner = owner;
+    await owner.execute(
+      sql.raw(
+        `create role ${ROLE} login in role opentab_app password '${PASSWORD}'`,
+      ),
+    );
+    const url = new URL(process.env.DATABASE_URL!);
+    url.username = ROLE;
+    url.password = PASSWORD;
+    appPool = createDb(url.toString(), { max: 4 });
+    holder.app = appPool as unknown as Db;
+
+    // A line named SLOW-* keeps its transaction open for a moment, so the two
+    // imports overlap on every run.
+    await owner.execute(
+      sql.raw(`
+        create function slow_import_item() returns trigger as $$
+        begin
+          if new.name like 'SLOW-%' then perform pg_sleep(0.5); end if;
+          return new;
+        end;
+        $$ language plpgsql`),
+    );
+    await owner.execute(
+      sql.raw(`
+        create trigger slow_import_item_trg before insert on invoice_item
+        for each row execute function slow_import_item()`),
+    );
+
+    await owner
+      .insert(users)
+      .values({ id: userId, email: `${userId}@e.test`, name: "User" });
+    await owner
+      .insert(organisations)
+      .values({ id: orgId, name: "Org", slug: `org-${orgId}` });
+    await owner.insert(contacts).values({ orgId, displayName: "Acme Co" });
+    getSessionMock.mockResolvedValue({
+      org: { id: orgId },
+      user: { id: userId },
+      role: "owner",
+    });
+  });
+
+  afterAll(async () => {
+    await owner.delete(invoices).where(eq(invoices.orgId, orgId));
+    await owner.delete(activities).where(eq(activities.orgId, orgId));
+    await owner.delete(contacts).where(inArray(contacts.orgId, [orgId]));
+    await owner.delete(organisations).where(eq(organisations.id, orgId));
+    await owner.delete(users).where(eq(users.id, userId));
+    await owner.execute(
+      sql.raw("drop trigger if exists slow_import_item_trg on invoice_item"),
+    );
+    await owner.execute(sql.raw("drop function if exists slow_import_item()"));
+    await appPool.$client.end({ timeout: 5 });
+    await owner.execute(sql.raw(`drop role if exists ${ROLE}`));
+    await owner.$client.end({ timeout: 5 });
+  });
+
+  const mapping = {
+    invoiceNumber: "invoiceNumber",
+    issueDate: "issueDate",
+    contactName: "contactName",
+    total: "total",
+    itemName: "itemName",
+    quantity: "quantity",
+    unitPrice: "unitPrice",
+    taxRate: "taxRate",
+  };
+
+  function importFile(numbers: string[]) {
+    const lines = [
+      Object.keys(mapping).join(","),
+      ...numbers.map((n) =>
+        [
+          n,
+          "2026-04-25",
+          "Acme Co",
+          "124.00",
+          `SLOW-${n}`,
+          "1",
+          "100.00",
+          "24",
+        ].join(","),
+      ),
+    ];
+    fakeFileBuffer.current = Buffer.from(lines.join("\n"));
+    return commitImport({
+      entityKey: "invoices",
+      importId: "tmp_00000000-0000-4000-8000-000000000000",
+      mapping,
+      skippedByUser: [],
+      autoCreateToggles: {},
+    });
+  }
+
+  async function stateOf(numbers: string[]) {
+    const headers = await owner
+      .select()
+      .from(invoices)
+      .where(inArray(invoices.invoiceNumber, numbers));
+    const lines = await owner
+      .select()
+      .from(invoiceItems)
+      .where(
+        inArray(
+          invoiceItems.invoiceId,
+          headers.map((h) => h.id),
+        ),
+      );
+    return { headers, lines };
+  }
+
+  it("a new file is saved once", async () => {
+    const numbers = ["P-1", "P-2", "P-3"];
+    const [a, b] = await Promise.all([
+      importFile(numbers),
+      importFile(numbers),
+    ]);
+    expect(a.created + b.created).toBe(3);
+    expect(a.skippedDup + b.skippedDup).toBe(3);
+
+    const { headers, lines } = await stateOf(numbers);
+    expect(headers).toHaveLength(3);
+    expect(lines).toHaveLength(3);
+    expect(headers.map((h) => h.taxAmount)).toEqual([
+      "24.00",
+      "24.00",
+      "24.00",
+    ]);
+  });
+
+  it("a header left without lines by the old import gets its lines once", async () => {
+    const [contact] = await owner
+      .select()
+      .from(contacts)
+      .where(eq(contacts.orgId, orgId));
+    const { getImporter } = await import("@/lib/import/importers");
+    const { computeIdempotencyKey } =
+      await import("@/lib/import/core/idempotency");
+    const numbers = ["Q-1", "Q-2"];
+    for (const n of numbers) {
+      await owner.insert(invoices).values({
+        orgId,
+        contactId: contact.id,
+        status: 2,
+        invoiceNumber: n,
+        issueDate: "2026-04-25",
+        currencyCode: "EUR",
+        exchangeRate: "1.000000",
+        subtotal: "124.00",
+        taxAmount: "0.00",
+        total: "124.00",
+        balance: "124.00",
+        contactName: "Acme Co",
+        importIdempotencyKey: computeIdempotencyKey(
+          getImporter("invoices").idempotencyKeyParts(
+            { invoiceNumber: n } as never,
+            orgId,
+          ),
+        ),
+      });
+    }
+    await Promise.all([importFile(numbers), importFile(numbers)]);
+
+    const { headers, lines } = await stateOf(numbers);
+    expect(headers).toHaveLength(2);
+    expect(lines).toHaveLength(2);
+    expect(headers.map((h) => h.taxAmount)).toEqual(["24.00", "24.00"]);
+  });
+});
