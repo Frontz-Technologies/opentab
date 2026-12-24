@@ -27,7 +27,7 @@ import {
 } from "./failure";
 import { afterRun, runCommand, runPrepare, type Pending } from "./command";
 import { recordOk, recordRefusal } from "./audit";
-import { approvalRule, claimProposal } from "./approval";
+import { actorMatchesChannel, approvalRule, claimProposal } from "./approval";
 import { hashInput } from "./input-hash";
 import {
   claim,
@@ -337,6 +337,7 @@ export function createExecutor(registry: Registry) {
     seen: Seen,
   ): Promise<CapabilityResult<unknown>> {
     const where = { def, ctx };
+    if (!actorMatchesChannel(ctx)) return forbidden(where);
     if (!def.surfaces.includes(ctx.channel)) {
       return fail(
         {

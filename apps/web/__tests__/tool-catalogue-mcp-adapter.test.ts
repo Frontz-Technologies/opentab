@@ -19,6 +19,7 @@ const stubDb = {
 const ctx = buildContext({
   principal: { orgId: ORG, userId: "user", role: "owner" },
   channel: "mcp",
+  actor: { kind: "mcp_client", clientId: "client-1" },
   countryCode: null,
   baseCurrency: "EUR",
   locale: "en",

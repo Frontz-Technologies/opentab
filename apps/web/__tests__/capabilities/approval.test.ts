@@ -80,6 +80,68 @@ describe("an agent or MCP write needs an approval", () => {
   });
 });
 
+describe("a channel runs only with its own kind of actor", () => {
+  const actors = {
+    user: { kind: "user" },
+    agent: { kind: "agent", threadId: null },
+    mcp_client: { kind: "mcp_client", clientId: "client-1" },
+    system: { kind: "system", job: "test" },
+  } as const;
+  const own = {
+    web: "user",
+    agent: "agent",
+    mcp: "mcp_client",
+    job: "system",
+  } as const;
+  const wrong = (["web", "agent", "mcp", "job"] as const).flatMap((channel) =>
+    (Object.keys(actors) as (keyof typeof actors)[])
+      .filter((kind) => kind !== own[channel])
+      .flatMap((kind) =>
+        (["R2", "R3"] as const).map((risk) => [channel, kind, risk] as const),
+      ),
+  );
+
+  it.each(wrong)(
+    "%s with a %s actor, %s: forbidden",
+    async (channel, kind, risk) => {
+      const execute = executorFor(
+        createContactDef({
+          risk,
+          surfaces: ["web", "agent", "mcp", "job"],
+        }),
+      );
+      const ctx = ctxFor(db, { channel, actor: actors[kind] });
+      const r = await execute("create_contact", input, ctx);
+      expect(codeOf(r as never)).toBe("forbidden");
+      expect(await contactCount(db)).toBe(0);
+    },
+  );
+
+  it("an approval by anything but user or auto is no approval", async () => {
+    const execute = executorFor(createContactDef());
+    const ctx = await approved(db, "create_contact", agent(), input);
+    for (const approvalBy of [undefined, "admin", ""]) {
+      const r = await execute("create_contact", input, {
+        ...ctx,
+        approvalBy,
+      } as never);
+      expect(codeOf(r as never)).toBe("forbidden");
+    }
+    expect(await contactCount(db)).toBe(0);
+  });
+
+  it("an approval revision that is not a number is no approval", async () => {
+    const execute = executorFor(createContactDef());
+    const ctx = await approved(db, "create_contact", agent(), input);
+    const r = await execute("create_contact", input, {
+      ...ctx,
+      approvalRevision: undefined,
+    } as never);
+    expect(codeOf(r as never)).toBe("forbidden");
+    expect(await contactCount(db)).toBe(0);
+  });
+});
+
 describe("the proposal is claimed in the command's transaction", () => {
   it("marks it done with who decided, and the audit row names it", async () => {
     const execute = executorFor(createContactDef());

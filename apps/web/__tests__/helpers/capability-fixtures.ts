@@ -62,7 +62,9 @@ export function ctxFor(
         ? { kind: "agent", threadId: null }
         : over.channel === "mcp"
           ? { kind: "mcp_client", clientId: "client-1" }
-          : undefined),
+          : over.channel === "job"
+            ? { kind: "system", job: "test" }
+            : undefined),
     // Agent and MCP commands need a key; null leaves it out.
     idempotencyKey:
       over.idempotencyKey === undefined &&
