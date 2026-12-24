@@ -15,6 +15,7 @@ const ids = (org: string) => ({
   category: randomUUID(),
   series: randomUUID(),
   document: randomUUID(),
+  secondDocument: randomUUID(),
   line: randomUUID(),
   payment: randomUUID(),
   file: randomUUID(),
@@ -169,7 +170,7 @@ const REFERENCES: [string, string, () => string][] = [
 
 // A second document of organisation A, so each run (owner, app) inserts a row of its own.
 const otherDocument = (as: string) =>
-  as === "owner" ? a.document : a.document.replace(/.$/, "0");
+  as === "owner" ? a.document : a.secondDocument;
 
 const SAME_ORG: [string, (as: string) => string][] = [
   ["line", () => lineSql(orgs.A, a.document, a.product)],
@@ -180,7 +181,7 @@ const SAME_ORG: [string, (as: string) => string][] = [
       linkSql(
         orgs.A,
         a.document,
-        a.document.replace(/.$/, "0"),
+        a.secondDocument,
         as === "owner" ? "credits" : "debits",
       ),
   ],
@@ -265,7 +266,7 @@ export function crossOrgCases(db: CrossOrgDb): void {
       "owner",
       orgs.A,
       documentSql(orgs.A, {
-        id: a.document.replace(/.$/, "0"),
+        id: a.secondDocument,
         contact: a.contact,
       }),
     );
