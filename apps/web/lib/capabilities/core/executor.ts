@@ -23,8 +23,10 @@ import {
   invalidOutput,
   isOutside,
   notAvailable,
+  sqlStateOf,
 } from "./failure";
 import { afterRun, runCommand, runPrepare, type Pending } from "./command";
+import { recordOk, recordRefusal } from "./audit";
 
 const log = createLogger("capabilities");
 
@@ -101,21 +103,13 @@ async function runScoped(
   }
   const result = await runCommand(def, input, ctx, dryRun, pending);
   if (result.ok) {
+    await recordOk(ctx.db, def, ctx, input, result.data);
     pending.committed = { input, output: result.data };
   }
   return result;
 }
 
 let savepointCounter = 0;
-
-/** The SQLSTATE of a database error (wrapped by drizzle or bare), if any. */
-function sqlStateOf(e: unknown): string | undefined {
-  const err = e as { code?: unknown; cause?: { code?: unknown } };
-  const code = err?.cause?.code ?? err?.code;
-  return typeof code === "string" && /^[0-9A-Z]{5}$/.test(code)
-    ? code
-    : undefined;
-}
 
 /**
  * Runs a nested query in a read-only savepoint (a write fails with SQLSTATE
@@ -263,27 +257,19 @@ function refuseNested(
   );
 }
 
+/** What the audit wrapper learns from a run: the parsed input, once it exists. */
+type Seen = { input?: unknown; output?: unknown };
+
 /** Builds `execute` over one registry; the app binds it to the real one. */
 export function createExecutor(registry: Registry) {
-  return async function execute(
-    name: string,
+  async function attempt(
+    def: Capability,
     rawInput: unknown,
     ctx: ExecutionContext,
-    opts?: ExecuteOptions,
+    opts: ExecuteOptions | undefined,
+    seen: Seen,
   ): Promise<CapabilityResult<unknown>> {
-    const def = registry.get(name);
-    if (!def) {
-      return fail(
-        {
-          code: "invalid_input",
-          message: `Unknown capability ${name}.`,
-        },
-        { def: null, ctx },
-      );
-    }
     const where = { def, ctx };
-    const nested = refuseNested(def, ctx);
-    if (nested) return nested;
     if (!def.surfaces.includes(ctx.channel)) {
       return fail(
         {
@@ -306,6 +292,7 @@ export function createExecutor(registry: Registry) {
     }
     if (!parsed.success) return invalidInput(def, ctx, parsed.error);
     const input = parsed.data;
+    seen.input = input;
 
     const dryRun = opts?.dryRun === true;
     if (dryRun && def.dryRun === false) {
@@ -325,6 +312,36 @@ export function createExecutor(registry: Registry) {
       }
       return errorResult(registry, e, def, ctx);
     }
-    return afterRun(registry, def, ctx, result, pending);
+    const after = await afterRun(registry, def, ctx, result, pending);
+    seen.output = pending.committed?.output;
+    return after;
+  }
+
+  return async function execute(
+    name: string,
+    rawInput: unknown,
+    ctx: ExecutionContext,
+    opts?: ExecuteOptions,
+  ): Promise<CapabilityResult<unknown>> {
+    const def = registry.get(name);
+    if (!def) {
+      return fail(
+        {
+          code: "invalid_input",
+          message: `Unknown capability ${name}.`,
+        },
+        { def: null, ctx },
+      );
+    }
+    const nested = refuseNested(def, ctx);
+    if (nested) return nested;
+    const seen: Seen = {};
+    const result = await attempt(def, rawInput, ctx, opts, seen);
+    // The one place a refusal is recorded. A query and a dry run write
+    // nothing; a committed command wrote its own ok row in its transaction.
+    if (!result.ok && def.effect === "write" && opts?.dryRun !== true) {
+      await recordRefusal(def, ctx, result.error.code, seen);
+    }
+    return result;
   };
 }

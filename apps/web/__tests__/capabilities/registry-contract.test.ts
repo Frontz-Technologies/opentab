@@ -36,11 +36,11 @@ function cap(over: Record<string, unknown> = {}): Capability {
       title: "t",
       description: "d",
       input: z.object({ name: z.string() }),
-      output: z.object({ id: z.string() }),
+      output: z.object({ id: z.uuid() }),
       risk: "R1",
       permission: "books.write",
       surfaces: ["web", "agent"],
-      handler: async () => ({ id: "x" }),
+      handler: async () => ({ id: crypto.randomUUID() }),
     }),
     ...over,
   } as Capability;
@@ -95,6 +95,39 @@ describe("registry contract", () => {
       expect.stringContaining("prepare"),
     ]);
     expect(check(cap(read))).toEqual([]);
+  });
+
+  it("flags a secret-named input without secretInput, nested too", () => {
+    const v = check(cap({ input: z.object({ password: z.string() }) }));
+    expect(v).toEqual([expect.stringContaining("secretInput")]);
+    const nested = z.object({ auth: z.object({ apiKey: z.string() }) });
+    expect(check(cap({ input: nested }))).toEqual([
+      expect.stringContaining("secretInput"),
+    ]);
+  });
+
+  it("accepts secretInput on web only", () => {
+    const input = z.object({ password: z.string() });
+    expect(check(cap({ input, secretInput: true, surfaces: ["web"] }))).toEqual(
+      [],
+    );
+    expect(
+      check(cap({ input, secretInput: true, surfaces: ["web", "agent"] })),
+    ).toEqual([expect.stringContaining("web only")]);
+  });
+
+  it("flags a record id that is not a uuid unless auditId says how it looks", () => {
+    const output = z.object({ id: z.string() });
+    expect(check(cap({ output }))).toEqual([
+      expect.stringContaining("auditId"),
+    ]);
+    const update = {
+      name: "update_thing",
+      operation: "update",
+      input: z.object({ id: z.string() }),
+    };
+    expect(check(cap(update))).toEqual([expect.stringContaining("auditId")]);
+    expect(check(cap({ ...update, auditId: () => null }))).toEqual([]);
   });
 
   it("flags R3 offered to the agent or mcp", () => {

@@ -385,7 +385,7 @@ describe("order of checks", () => {
     ["without prepare", {}],
     ["with prepare", { prepare: async () => ({}) }],
   ])(
-    "opens no transaction and checks no availability for bad input %s",
+    "opens only the refusal's audit transaction and checks no availability for bad input %s",
     async (_label, extra) => {
       const isAvailable = vi.fn(() => true);
       const transaction = vi.spyOn(db, "transaction");
@@ -396,7 +396,7 @@ describe("order of checks", () => {
         error: { code: "invalid_input" },
       });
       expect(isAvailable).not.toHaveBeenCalled();
-      expect(transaction).not.toHaveBeenCalled();
+      expect(transaction).toHaveBeenCalledTimes(1);
       transaction.mockRestore();
     },
   );
