@@ -60,28 +60,17 @@ async function insertChunks<T>(
   }
 }
 
-const tooMany = (value: string, decimals: number): boolean =>
-  new Money(value).decimalPlaces() > decimals;
-
-/** Quantity has at most 4 decimals, unit price 6, and stated amounts the currency's own. */
 function assertDecimals(content: ContentInput, currency: string): void {
+  if (content.mode !== "recorded") return;
   const max = minorUnits(currency);
-  const stated =
-    content.mode === "recorded"
-      ? content.lines.flatMap((l) => [
-          l.netAmount,
-          ...l.taxes.flatMap((t) => [t.baseAmount, t.amount]),
-        ])
-      : (content.documentTaxes ?? []).map((t) => t.amount);
-  if (
-    content.lines.some(
-      (l) => tooMany(l.quantity, 4) || tooMany(l.unitPrice, 6),
-    ) ||
-    stated.some((a) => tooMany(a, max))
-  ) {
+  const amounts = content.lines.flatMap((l) => [
+    l.netAmount,
+    ...l.taxes.flatMap((t) => [t.baseAmount, t.amount]),
+  ]);
+  if (amounts.some((a) => new Money(a).decimalPlaces() > max)) {
     throw new InvalidContentError(
       "too_many_decimals",
-      `Quantity allows 4 decimals, unit price 6, amounts as many as ${currency}`,
+      `Amounts have more decimals than ${currency} allows`,
     );
   }
 }

@@ -2,7 +2,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { documents, documentSeries } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { formatInvoiceNumber } from "@/lib/sequences";
-import { DocumentConflictError, InvalidContentError } from "./errors";
+import { DocumentConflictError } from "./errors";
 import type { Kind } from "./kinds";
 
 const DEFAULT_PREFIX: Partial<Record<Kind, string>> = {
@@ -22,25 +22,7 @@ async function pickSeries(
   kind: Kind,
   seriesId?: string | null,
 ): Promise<string> {
-  if (seriesId) {
-    const [found] = await db
-      .select({ id: documentSeries.id })
-      .from(documentSeries)
-      .where(
-        and(
-          eq(documentSeries.orgId, orgId),
-          eq(documentSeries.kind, kind),
-          eq(documentSeries.id, seriesId),
-        ),
-      );
-    if (!found) {
-      throw new InvalidContentError(
-        "unknown_series",
-        "Number series not found",
-      );
-    }
-    return seriesId;
-  }
+  if (seriesId) return seriesId;
   const prefix = DEFAULT_PREFIX[kind];
   if (!prefix) throw new Error(`${kind} has no number series`);
   const all = await db
