@@ -162,7 +162,7 @@ describe.skipIf(!enabled)("a failed query on PostgreSQL", () => {
   });
 
   it("an error swallowed in the transaction", async () => {
-    await expectClean(
+    const err = await expectClean(
       () =>
         db.transaction(async (tx) => {
           await tx
@@ -172,6 +172,8 @@ describe.skipIf(!enabled)("a failed query on PostgreSQL", () => {
         }),
       "23505",
     );
+    // The swallowed error is the driver's own: it keeps its statement in `query`.
+    expect(err.operation).toBe(`insert ${T}`);
   });
 
   it("a write in a read-only transaction", async () => {

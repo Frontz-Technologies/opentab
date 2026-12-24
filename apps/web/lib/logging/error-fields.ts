@@ -91,7 +91,10 @@ export function errorFields(err: unknown): Record<string, unknown> {
   if (!(err instanceof Error)) return { errorMessage: String(err) };
   if (err instanceof AggregateError || isDatabaseError(err)) {
     // The server's text, which `QueryError` keeps only where it names no value.
-    const reason = firstString(chain(err), ["reason"]);
+    const reason = firstString(
+      chain(err).filter((node) => node.name === "QueryError"),
+      ["reason"],
+    );
     return {
       errorName: err.name,
       error: shortForm(err),

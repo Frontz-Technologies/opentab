@@ -389,7 +389,9 @@ describe("executor in a tenant scope", () => {
     const logged = JSON.stringify(spy.mock.calls);
     spy.mockRestore();
     expect(logged).toContain("nested_query_failed");
-    expect(logged).toContain("42P01");
+    // The query's own SQLSTATE, not the 25P02 of the probe after it.
+    expect(logged).toMatch(/sqlState\W+42P01/);
+    expect(logged).not.toContain("25P02");
     expect(result).toMatchObject({ ok: false, error: { code: "internal" } });
     const all = await names(ORG);
     expect(all).not.toContain("N9");

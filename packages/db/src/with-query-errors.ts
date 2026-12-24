@@ -66,7 +66,8 @@ async function converting<T>(run: () => Promise<T>): Promise<T> {
 }
 
 type AnyDb = PgDatabase<PgQueryResultHKT, Record<string, unknown>>;
-// One transaction session is shared by its savepoints: wrap it once.
+// PGlite shares one session between a transaction and its savepoints, so wrap it once;
+// postgres.js makes a session per savepoint, and each `tx` is wrapped when it is made.
 const wrapped = new WeakSet<object>();
 
 /**

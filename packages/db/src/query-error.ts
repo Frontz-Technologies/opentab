@@ -36,10 +36,28 @@ export class QueryError extends Error implements QueryErrorFields {
   }
 }
 
+/** The statement after the `with` list of a CTE, or the text itself. */
+function mainStatement(text: string): string {
+  if (!/^with\b/i.test(text)) return text;
+  let depth = 0;
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === "(") depth++;
+    else if (text[i] === ")") depth--;
+    else if (
+      depth === 0 &&
+      /\W/.test(text[i - 1] ?? " ") &&
+      /^(insert|update|delete|select)\b/i.test(text.slice(i))
+    ) {
+      return text.slice(i);
+    }
+  }
+  return text;
+}
+
 /** "insert contacts": the verb and table of a statement, which holds `$1`, never a value. */
 export function operationOf(sql: string): string | undefined {
   const table = '(?:"?\\w+"?\\.)?"?(\\w+)"?';
-  const text = sql.trim();
+  const text = mainStatement(sql.trim());
   const found =
     text.match(new RegExp(`^(insert)\\s+into\\s+${table}`, "i")) ??
     text.match(new RegExp(`^(update)\\s+${table}`, "i")) ??

@@ -89,6 +89,17 @@ describe("a failed query throws a QueryError that holds no value", () => {
     expect(err.message).not.toContain("invalid input syntax");
   });
 
+  it("names the main statement of a CTE as the operation", async () => {
+    await db.insert(t).values({ email: "cte@invented.example" });
+    const err = await failure(() =>
+      db.execute(
+        sql`with c as (select (1) as n) insert into qerr_t (email) select 'cte@invented.example' from c`,
+      ),
+    );
+    expect(err.code).toBe("23505");
+    expect(err.operation).toBe("insert qerr_t");
+  });
+
   it("bad date in a raw statement", async () => {
     const err = await failure(() =>
       db.execute(sql`select ${SECRET_DATE}::date`),
@@ -190,5 +201,26 @@ describe("a transaction", () => {
       sql`select 1 from qerr_t where email = 'after.savepoint@invented.example'`,
     );
     expect(rows.rows).toHaveLength(1);
+  });
+
+  it("passes the QueryError of a savepoint through the outer transaction as the same instance", async () => {
+    let caught: unknown;
+    const thrown = await db
+      .transaction(async (tx) => {
+        try {
+          await tx.transaction(async (inner) => {
+            await inner.insert(t).values({ email: SECRET_EMAIL });
+          });
+        } catch (err) {
+          caught = err;
+          throw err;
+        }
+      })
+      .then(
+        () => null,
+        (err: unknown) => err,
+      );
+    expect(caught).toBeInstanceOf(QueryError);
+    expect(thrown).toBe(caught);
   });
 });

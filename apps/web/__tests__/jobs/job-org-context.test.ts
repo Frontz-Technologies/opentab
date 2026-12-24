@@ -15,7 +15,6 @@ vi.mock("@/lib/db", async () =>
   (await import("../helpers/shared-db-mock")).sharedDbModule(),
 );
 vi.mock("@/lib/logging", () => ({
-  withoutQueryText: (err: unknown) => err,
   createLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: logError }),
 }));
 

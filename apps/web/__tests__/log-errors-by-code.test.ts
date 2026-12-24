@@ -256,6 +256,15 @@ describe("what an operator still finds", () => {
     expect(output()).toContain("permission denied for table contacts");
   });
 
+  it("reads `reason` only from a QueryError, not from any error in the chain", () => {
+    const cause = Object.assign(new Error("db refused"), {
+      code: "23505",
+      reason: "Key (email)=(zephyrine.quokka@invented.example) already exists",
+    });
+    log.error("failed", { err: new Error("save failed", { cause }) });
+    expect(output()).not.toContain("zephyrine.quokka");
+  });
+
   it("keeps a driver code that is not a SQLSTATE", () => {
     const err = new QueryError({
       operation: "insert contacts",
