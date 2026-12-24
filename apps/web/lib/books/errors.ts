@@ -56,6 +56,9 @@ export class InvalidLinkError extends Error {
 export type ContentErrorCode =
   | "total_below_committed"
   | "too_many_decimals"
+  | "unknown_currency"
+  | "unknown_series"
+  | "unknown_field"
   | "invalid_status"
   | "currency_locked"
   | "recorded_amounts"
