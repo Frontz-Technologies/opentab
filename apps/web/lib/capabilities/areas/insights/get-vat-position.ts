@@ -33,6 +33,7 @@ type Registration = { registered: boolean; source: "setting" | "detected" };
 async function readRegistration(
   ctx: ExecutionContext,
   db: Db,
+  reclaimsVat?: boolean,
 ): Promise<{ registration: Registration; taxSettings: unknown }> {
   const [org] = await db
     .select({
@@ -49,7 +50,8 @@ async function readRegistration(
   }
   return {
     registration: {
-      registered: await resolveReclaimsVat(ctx.principal.orgId, db),
+      registered:
+        reclaimsVat ?? (await resolveReclaimsVat(ctx.principal.orgId, db)),
       source: "detected",
     },
     taxSettings: org?.taxSettings,
@@ -83,6 +85,127 @@ async function readDataGaps(db: Db, orgId: string, from: string, to: string) {
   };
 }
 
+/**
+ * The VAT position of the current or previous filing period. `reclaimsVat`
+ * is a result the caller already has, so the dashboard asks it once.
+ */
+export async function readVatPosition(
+  ctx: ExecutionContext,
+  which: "current" | "previous",
+  reclaimsVat?: boolean,
+) {
+  const db = ctx.db;
+  const provider = getCountryProvider(ctx.org.countryCode);
+  const { registration, taxSettings } = await readRegistration(
+    ctx,
+    db,
+    reclaimsVat,
+  );
+  const today = todayInZone(ctx.now(), ctx.org.timeZone);
+  const range = vatPeriodRange(
+    parseTaxSettings(taxSettings).vatPeriod,
+    today,
+    which,
+  );
+  const complete = today > range.end;
+  const caveats: CaveatCode[] = [
+    "carry_forward_not_modelled",
+    "supplier_credit_notes_partial",
+  ];
+  if (range.assumed) caveats.push("vat_period_assumed");
+  if (!complete) caveats.push("period_open");
+
+  const supported = provider.capabilities.vatReport;
+  const hasFigures = supported && registration.registered;
+  let figures = null;
+  let dataGaps = null;
+  if (hasFigures) {
+    const position = await getVatPosition(
+      ctx.principal.orgId,
+      utcDate(range.start),
+      utcDate(range.end),
+      new Map(provider.vatRates.map((r) => [r.rate, r.label])),
+      db,
+    );
+    const totalOutput = roundMoney(position.totalOutput);
+    const totalInput = roundMoney(position.totalInput);
+    const net = roundMoney(position.netPayable);
+    const rounded = (rows: typeof position.output) =>
+      rows.map((r) => ({
+        ...r,
+        taxableBase: roundMoney(r.taxableBase),
+        vatAmount: roundMoney(r.vatAmount),
+      }));
+    figures = {
+      outputVat: rounded(position.output),
+      inputVat: rounded(position.input),
+      totalOutput,
+      totalInput,
+      netPayable: net,
+      direction: direction(net),
+    };
+    dataGaps = await readDataGaps(
+      db,
+      ctx.principal.orgId,
+      range.start,
+      range.end,
+    );
+    if (dataGaps.expensesMissingVat > 0) {
+      caveats.push("missing_vat_is_a_guess");
+    }
+    caveats.push(...(await syncCaveats(ctx)));
+  }
+
+  return {
+    status: !supported
+      ? ("unsupported_country" as const)
+      : registration.registered
+        ? ("ok" as const)
+        : ("not_vat_registered" as const),
+    registeredSource: supported ? registration.source : null,
+    note: !supported
+      ? UNSUPPORTED
+      : registration.registered
+        ? null
+        : NOT_REGISTERED,
+    currency: ctx.org.baseCurrency,
+    period: {
+      kind: range.period,
+      source: range.assumed
+        ? ("default_assumed" as const)
+        : ("setting" as const),
+      start: range.start,
+      end: range.end,
+      complete,
+      daysLeft: complete ? 0 : daysBetween(today, range.end),
+    },
+    figures,
+    dataGaps,
+    dueDate: null,
+    dueDateNote: NO_DUE_DATE,
+    meta: await buildMeta(
+      ctx,
+      REVENUE_BASIS,
+      hasFigures
+        ? [
+            {
+              type: "invoices" as const,
+              id: `vat-output:${range.start}..${range.end}`,
+              label: "Invoices and credit notes in the period",
+            },
+            {
+              type: "expenses" as const,
+              id: `vat-input:${range.start}..${range.end}`,
+              label: "Expenses in the period",
+            },
+          ]
+        : [],
+      undefined,
+      caveats,
+    ),
+  };
+}
+
 export const getVatPositionTool = defineCapability({
   name: "get_vat_position",
   entity: "insight",
@@ -104,112 +227,5 @@ export const getVatPositionTool = defineCapability({
     " Amounts are VAT amounts per rate; sales are dated by issue date, purchases by expense date.",
   input: inputSchema,
   output: outputSchema,
-  handler: async (ctx, input) => {
-    const db = ctx.db;
-    const provider = getCountryProvider(ctx.org.countryCode);
-    const { registration, taxSettings } = await readRegistration(ctx, db);
-    const today = todayInZone(ctx.now(), ctx.org.timeZone);
-    const range = vatPeriodRange(
-      parseTaxSettings(taxSettings).vatPeriod,
-      today,
-      input.which,
-    );
-    const complete = today > range.end;
-    const caveats: CaveatCode[] = [
-      "carry_forward_not_modelled",
-      "supplier_credit_notes_partial",
-    ];
-    if (range.assumed) caveats.push("vat_period_assumed");
-    if (!complete) caveats.push("period_open");
-
-    const supported = provider.capabilities.vatReport;
-    const hasFigures = supported && registration.registered;
-    let figures = null;
-    let dataGaps = null;
-    if (hasFigures) {
-      const position = await getVatPosition(
-        ctx.principal.orgId,
-        utcDate(range.start),
-        utcDate(range.end),
-        new Map(provider.vatRates.map((r) => [r.rate, r.label])),
-        db,
-      );
-      const totalOutput = roundMoney(position.totalOutput);
-      const totalInput = roundMoney(position.totalInput);
-      const net = roundMoney(position.netPayable);
-      const rounded = (rows: typeof position.output) =>
-        rows.map((r) => ({
-          ...r,
-          taxableBase: roundMoney(r.taxableBase),
-          vatAmount: roundMoney(r.vatAmount),
-        }));
-      figures = {
-        outputVat: rounded(position.output),
-        inputVat: rounded(position.input),
-        totalOutput,
-        totalInput,
-        netPayable: net,
-        direction: direction(net),
-      };
-      dataGaps = await readDataGaps(
-        db,
-        ctx.principal.orgId,
-        range.start,
-        range.end,
-      );
-      if (dataGaps.expensesMissingVat > 0) {
-        caveats.push("missing_vat_is_a_guess");
-      }
-      caveats.push(...(await syncCaveats(ctx)));
-    }
-
-    return {
-      status: !supported
-        ? ("unsupported_country" as const)
-        : registration.registered
-          ? ("ok" as const)
-          : ("not_vat_registered" as const),
-      registeredSource: supported ? registration.source : null,
-      note: !supported
-        ? UNSUPPORTED
-        : registration.registered
-          ? null
-          : NOT_REGISTERED,
-      currency: ctx.org.baseCurrency,
-      period: {
-        kind: range.period,
-        source: range.assumed
-          ? ("default_assumed" as const)
-          : ("setting" as const),
-        start: range.start,
-        end: range.end,
-        complete,
-        daysLeft: complete ? 0 : daysBetween(today, range.end),
-      },
-      figures,
-      dataGaps,
-      dueDate: null,
-      dueDateNote: NO_DUE_DATE,
-      meta: await buildMeta(
-        ctx,
-        REVENUE_BASIS,
-        hasFigures
-          ? [
-              {
-                type: "invoices" as const,
-                id: `vat-output:${range.start}..${range.end}`,
-                label: "Invoices and credit notes in the period",
-              },
-              {
-                type: "expenses" as const,
-                id: `vat-input:${range.start}..${range.end}`,
-                label: "Expenses in the period",
-              },
-            ]
-          : [],
-        undefined,
-        caveats,
-      ),
-    };
-  },
+  handler: (ctx, input) => readVatPosition(ctx, input.which),
 });
