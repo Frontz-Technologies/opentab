@@ -34,13 +34,16 @@ export {
   getAiSettingsRow,
   getAiSettingsSecret,
   getAiSettingsSecretResult,
-  getModelCapabilities,
   getAiSetupState,
   isBaseUrlDeploymentControlled,
   isStoredBaseUrlRejected,
   isReceiptExtractionEnabled,
 } from "./settings";
-export type { AiSecret, AiSettingsPublic, ModelCapabilities } from "./settings";
+export type { AiSecret, AiSettingsPublic } from "./settings";
+
+/** What a model takes: tools, image, file as yes, no or unknown. */
+export { modelCapabilities } from "./model-capabilities";
+export type { CapabilityFlag, ModelCapabilities } from "./model-capabilities";
 
 /** Drops saved tool parts whose tool is no longer offered, before the history goes to the model. */
 export { dropUnknownToolParts } from "./drop-unknown-tool-parts";
