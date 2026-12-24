@@ -15,6 +15,7 @@ const PASSWORD = "scope-role-pg-test";
 const suffix = randomUUID().slice(0, 8).replace(/-/g, "");
 const MEMBER = `scope_member_${suffix}`;
 const NO_SET = `scope_noset_${suffix}`;
+const SIDE = `scope_side_${suffix}`;
 const ORG = randomUUID();
 
 let owner: ReturnType<typeof createDb>;
@@ -54,12 +55,17 @@ describe.skipIf(!enabled)("the scope role on a pooled connection", () => {
     await owner.execute(
       sql.raw(`grant opentab_app to ${NO_SET} with inherit true, set false`),
     );
+    await owner.execute(sql.raw(`create role ${SIDE} nologin`));
+    await owner.execute(
+      sql.raw(`grant ${SIDE} to ${MEMBER} with inherit false, set true`),
+    );
   });
 
   afterAll(async () => {
     for (const made of pools) await made.$client.end({ timeout: 5 });
     await owner.execute(sql.raw(`drop role if exists ${MEMBER}`));
     await owner.execute(sql.raw(`drop role if exists ${NO_SET}`));
+    await owner.execute(sql.raw(`drop role if exists ${SIDE}`));
     await owner.$client.end({ timeout: 5 });
   });
 
@@ -102,6 +108,22 @@ describe.skipIf(!enabled)("the scope role on a pooled connection", () => {
     expect(await who(db)).toBe(MEMBER);
   });
 
+  it("judges the login, not a role set on the connection", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const db = pool(MEMBER);
+      await db.execute(sql.raw(`set role ${SIDE}`));
+      expect(await who(db)).toBe(SIDE);
+      expect(await inOrg({ orgId: ORG }, (tx) => who(tx), { base: db })).toBe(
+        "opentab_app",
+      );
+      expect(await who(db)).toBe(SIDE);
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
   it("works as the login, with one warning that prints the SQL, when it cannot switch", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {
@@ -113,7 +135,7 @@ describe.skipIf(!enabled)("the scope role on a pooled connection", () => {
       }
       expect(warn).toHaveBeenCalledTimes(1);
       expect(String(warn.mock.calls[0]![0])).toContain(
-        `GRANT opentab_app TO \\"${NO_SET}\\" WITH SET TRUE`,
+        `GRANT opentab_app TO \\"${NO_SET}\\" WITH INHERIT FALSE, SET TRUE;`,
       );
     } finally {
       warn.mockRestore();

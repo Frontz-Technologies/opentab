@@ -8,19 +8,29 @@ import { createLogger } from "@/lib/logging";
 const log = createLogger("tenancy");
 let warnedNoSwitch = false;
 
-type RoleProbe = { login: string; known: boolean; can: boolean };
+type RoleProbe = {
+  login: string;
+  known: boolean;
+  canCreate: boolean;
+  can: boolean;
+};
 
 function warnOnce(probe: RoleProbe): void {
   if (warnedNoSwitch) return;
   warnedNoSwitch = true;
   const login = probe.login.replaceAll('"', '""');
+  const grant = `GRANT opentab_app TO "${login}" WITH INHERIT FALSE, SET TRUE;`;
+  const create =
+    "CREATE ROLE opentab_app NOLOGIN NOSUPERUSER NOCREATEROLE NOCREATEDB NOREPLICATION NOBYPASSRLS;";
   log.warn(
     "Tenant scopes run as the login itself: it cannot switch to opentab_app",
     {
       login: probe.login,
       sql: probe.known
-        ? `GRANT opentab_app TO "${login}" WITH SET TRUE;`
-        : "Run db-sync (pnpm db:migrate): it creates the role opentab_app.",
+        ? grant
+        : probe.canCreate
+          ? "Run db-sync (pnpm db:migrate): it creates the role opentab_app and lets this login switch to it."
+          : `A superuser runs: ${create} ${grant}`,
     },
   );
 }
@@ -110,11 +120,13 @@ async function openScope<T>(
     async (tx) => {
       const probe = readProbe(
         await tx.execute(
-          sql`with me as (select current_user::text as login, to_regrole('opentab_app') is not null as known, case when to_regrole('opentab_app') is not null then pg_has_role(current_user, 'opentab_app', 'SET') else false end as can)
-            select me.login, me.known, me.can,
+          sql`with me as (select session_user::text as login, to_regrole('opentab_app') is not null as known,
+              coalesce((select rolsuper or rolcreaterole from pg_roles where rolname = session_user), false) as "canCreate",
+              case when to_regrole('opentab_app') is not null then pg_has_role(session_user, 'opentab_app', 'SET') else false end as can)
+            select me.login, me.known, me."canCreate", me.can,
               set_config('app.org_id', ${orgId ?? ""}, true) as org,
               set_config('app.user_id', ${userId ?? ""}, true) as usr,
-              set_config('role', case when me.can then 'opentab_app' else me.login end, true) as role
+              set_config('role', case when me.can then 'opentab_app' else current_user::text end, true) as role
             from me`,
         ),
       );

@@ -135,6 +135,12 @@ only, so nobody else can switch to it) and drops default privileges that name th
 Logins that are members of `opentab_app` or `opentab_system`, such as the optional worker login, are
 left alone. Never make one login a member of both roles.
 
+The web app and the worker run every tenant scope as `opentab_app` (`SET ROLE` inside the transaction), so the login they use
+must be allowed to switch to it. `db-sync` grants its own user `opentab_app` `WITH INHERIT FALSE, SET TRUE` when that user is not
+a superuser, and keeps exactly that one self-grant at every run (other self-grants of the three roles are removed). A login
+that is not the `db-sync` user needs the grant from a superuser: `GRANT opentab_app TO "<login>" WITH INHERIT FALSE, SET TRUE;`.
+A login that may not switch still works as itself, and logs one warning with that SQL.
+
 Scope: the two schemas `public` and `drizzle` and the database itself, and drift or mistakes there
 (a restored database, a hand-run `GRANT`, a table owned by the wrong role). Another application's
 schema, an extension's schema or objects, and a superuser who hands out rights on purpose are not
@@ -172,6 +178,10 @@ in `opentab_backup`, and a login `opentab_worker` in `opentab_system`. A superus
 password in place of `<password>`; then set `SYSTEM_DATABASE_URL=postgres://opentab_worker:<password>@<host>:5432/<database>`
 (or set `BACKUP_DATABASE_URL` to a login that can read every table) and run `db-sync` again. The warning is
 gone from then on.
+
+A `CREATEROLE` owner creates `opentab_app` itself and `db-sync` gives it the switch; if the owner has no `CREATEROLE`
+and the role is missing, a superuser runs `CREATE ROLE opentab_app NOLOGIN NOSUPERUSER NOBYPASSRLS;` and
+`GRANT opentab_app TO "<owner>" WITH INHERIT FALSE, SET TRUE;` once, which the scope warning prints.
 
 ### When db-sync exits 1
 
