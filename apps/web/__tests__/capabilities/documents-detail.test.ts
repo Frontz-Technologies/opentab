@@ -41,6 +41,7 @@ vi.mock("@/lib/tenancy", async (original) => {
   };
 });
 
+import { eq } from "drizzle-orm";
 import { asRole, resetRole, type TestDatabase } from "@opentab/db/test-utils";
 import {
   contacts,
@@ -733,5 +734,36 @@ describe("K-11, K-16 search finds documents of one kind, one page at a time", ()
       { dryRun: false },
     );
     expect(r.ok).toBe(true);
+  });
+});
+
+describe("P-7 an issued document shows the name it was issued to", () => {
+  it("keeps counterpartyName when the contact is renamed, and shows the new name beside it", async () => {
+    const [named] = await asOwner(() =>
+      db
+        .insert(contacts)
+        .values({ orgId: ORG, displayName: "Old Name Ltd" })
+        .returning(),
+    );
+    const draft = await create("invoice", { contactId: named.id });
+    const issued = await create("invoice", { contactId: named.id });
+    await ok("issue_invoice", { id: issued.id });
+    await asOwner(() =>
+      db
+        .update(contacts)
+        .set({ displayName: "New Name Ltd" })
+        .where(eq(contacts.id, named.id)),
+    );
+    const after = await get("invoice", issued.id);
+    expect([after.counterpartyName, after.contactName]).toEqual([
+      "Old Name Ltd",
+      "New Name Ltd",
+    ]);
+    // A draft follows the contact: nothing is frozen yet.
+    const stillDraft = await get("invoice", draft.id);
+    expect([stillDraft.counterpartyName, stillDraft.contactName]).toEqual([
+      null,
+      "New Name Ltd",
+    ]);
   });
 });

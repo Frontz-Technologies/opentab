@@ -32,7 +32,9 @@ export const summary = z.object({
   status: z.string(),
   number: nullableText,
   contactId: z.uuid().nullable(),
+  // The contact's name today; it changes when the contact is renamed.
   contactName: nullableText,
+  // The name the document was issued to; frozen once issued, null on a draft.
   counterpartyName: nullableText,
   issueDate: z.string(),
   dueDate: nullableText,
