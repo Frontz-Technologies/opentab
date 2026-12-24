@@ -6,6 +6,13 @@ import { formatDecimal, formatNumber } from "@/lib/currency";
 import { readMoneyText, SEPARATORS } from "@/lib/validation/money";
 import { useNumberFormat } from "@/components/providers/number-format-provider";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { Btn } from "./proposal-reject";
 import {
@@ -123,21 +130,26 @@ export function ProposalEdit({
               <FieldLabel field={k} />
             </label>
             {options ? (
-              <select
-                {...common}
-                className="h-10 w-full rounded-md border border-outline-variant bg-surface-container-low px-3"
+              <Select
+                value={draft[k]}
+                onValueChange={(v) => setDraft({ ...draft, [k]: v })}
               >
-                {(
-                  [
-                    ...Object.entries(options),
-                    ...(draft[k] in options ? [] : [[draft[k], null]]),
-                  ] as [string, string | null][]
-                ).map(([v, label]) => (
-                  <option key={v} value={v}>
-                    {label ? tp(label as "unitItem") : v}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger id={id} className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {(
+                    [
+                      ...Object.entries(options),
+                      ...(draft[k] in options ? [] : [[draft[k], null]]),
+                    ] as [string, string | null][]
+                  ).map(([v, label]) => (
+                    <SelectItem key={v} value={v}>
+                      {label ? tp(label as "unitItem") : v}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             ) : long ? (
               <Textarea {...common} dir="auto" maxLength={MAX_TEXT} />
             ) : (

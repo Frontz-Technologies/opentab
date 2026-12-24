@@ -103,6 +103,11 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+// jsdom lacks what Radix Select asks of a browser.
+Element.prototype.scrollIntoView = () => {};
+Element.prototype.hasPointerCapture = () => false;
+Element.prototype.releasePointerCapture = () => {};
+
 describe("what the card shows", () => {
   it("shows every key of the diff, old and new, with its label", () => {
     show();
@@ -1078,9 +1083,10 @@ describe("editing amounts, rates, notes and choices", () => {
     expect(screen.getByText("Hour")).toBeTruthy();
     expect(screen.getByText("Super-reduced")).toBeTruthy();
     fireEvent.click(editBtn());
-    fireEvent.change(screen.getByLabelText("Unit"), {
-      target: { value: "day" },
-    });
+    await act(async () => fireEvent.click(screen.getByLabelText("Unit")));
+    await act(async () =>
+      fireEvent.click(await screen.findByRole("option", { name: "Day" })),
+    );
     save();
     await waitFor(() =>
       expect(api.edit).toHaveBeenCalledWith(ID, 1, {
