@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { getTableName, is, sql } from "drizzle-orm";
 import { PgTable, getTableConfig } from "drizzle-orm/pg-core";
-import { createTestDb } from "@opentab/db/test-utils";
+import { asRole, createTestDb, resetRole } from "@opentab/db/test-utils";
 import * as schema from "@opentab/db/schema";
 
 vi.mock("@/lib/db", () => ({ db: {} }));
@@ -20,6 +20,29 @@ const KEPT: Record<string, string> = {
   audit_event: "the record of what happened is not wiped",
   ai_usage: "the usage record is not wiped",
   idempotency_key: "a retry guard, expires by itself",
+};
+
+/**
+ * Values that a table's check constraints need and the generic fill cannot guess,
+ * set after the foreign keys. A null clears a column a check wants empty.
+ */
+const ROW_VALUES: Record<string, Record<string, unknown>> = {
+  document_series: { kind: "invoice" },
+  // An invoice issued by the organisation from a series, for a contact.
+  document: {
+    kind: "invoice",
+    direction: "sale",
+    type_code: "380",
+    origin: "manual",
+    issuer: "opentab",
+    status: "issued",
+    number: "INV-1",
+    currency_code: "EUR",
+    exchange_rate: "1",
+    category_id: null,
+  },
+  // VAT category Z: rate and amount are zero.
+  document_line_tax: { category_code: "Z", rate: "0", amount: "0" },
 };
 
 /** Columns a check constraint limits to a list: the first allowed value, read from the migrations. */
@@ -50,25 +73,63 @@ describe("resetting the demo organisation, table by table", () => {
   let teardown: () => Promise<void>;
   let orgId: string;
   const ids = new Map<string, string>();
+  const rows = new Map<string, Record<string, unknown>>();
 
-  /** One row in `table`, with its parents first; returns its id. */
-  async function insertRow(table: PgTable): Promise<string> {
+  /** The property of the table object that holds each column name. */
+  function propertyOf(table: PgTable): Map<string, string> {
+    const found = new Map<string, string>();
+    for (const [prop, col] of Object.entries(
+      table as unknown as Record<string, { name?: string }>,
+    )) {
+      if (col && typeof col === "object" && col.name) found.set(col.name, prop);
+    }
+    return found;
+  }
+
+  /** A second document of the organisation, for a link between two. */
+  async function anotherDocument(): Promise<string> {
+    const first = rows.get("document")!;
+    const [row] = await db
+      .insert(schema.documents)
+      .values({
+        ...(first as typeof schema.documents.$inferInsert),
+        id: undefined,
+        number: "INV-2",
+      })
+      .returning();
+    return row!.id;
+  }
+
+  /** One row in `table`, with its parents first; returns its column values by column name. */
+  async function insertRow(table: PgTable): Promise<Record<string, unknown>> {
     const name = getTableName(table);
-    const known = ids.get(name);
-    if (known) return known;
+    const props = propertyOf(table);
+    const known = rows.get(name);
+    if (known) {
+      return Object.fromEntries(
+        [...props].map(([col, prop]) => [col, known[prop]]),
+      );
+    }
     const cfg = getTableConfig(table);
     const values: Record<string, unknown> = {};
     for (const fk of cfg.foreignKeys) {
       const ref = fk.reference();
       const parent = ref.foreignTable as PgTable;
       const parentName = getTableName(parent);
-      for (const col of ref.columns) {
+      const parentRow =
+        parentName === "organisation" || parentName === "user"
+          ? undefined
+          : await insertRow(parent);
+      ref.columns.forEach((col, i) => {
+        const target = ref.foreignColumns[i]!.name;
         if (parentName === "organisation") values[col.name] = orgId;
         else if (parentName === "user") values[col.name] = "every-table-user";
-        else values[col.name] = await insertRow(parent);
-      }
+        else values[col.name] = parentRow![target];
+      });
     }
-    Object.assign(values, allowedValues()[name]);
+    Object.assign(values, allowedValues()[name], ROW_VALUES[name]);
+    if (name === "document_link")
+      values.to_document_id = await anotherDocument();
     for (const col of cfg.columns) {
       if (col.name in values) continue;
       if (col.name === "org_id") values[col.name] = orgId;
@@ -87,28 +148,22 @@ describe("resetting the demo organisation, table by table", () => {
     }
     // Object keys are column names; drizzle wants the property names.
     const byProperty: Record<string, unknown> = {};
-    for (const [prop, col] of Object.entries(
-      (table as unknown as Record<string, { name?: string }>) ?? {},
-    )) {
-      if (col && typeof col === "object" && col.name && col.name in values) {
-        byProperty[prop] = values[col.name];
-      }
+    for (const [colName, prop] of props) {
+      if (colName in values) byProperty[prop] = values[colName];
     }
     const [row] = await db
       .insert(table)
       .values(byProperty as never)
       .returning();
-    const key =
-      cfg.primaryKeys[0]?.columns[0] ?? cfg.columns.find((c) => c.primary);
-    const id = String(
-      (row as Record<string, unknown>)[
-        Object.entries(
-          table as unknown as Record<string, { name?: string }>,
-        ).find(([, c]) => c?.name === key?.name)?.[0] ?? "id"
-      ],
+    rows.set(name, row as Record<string, unknown>);
+    const byColumn = Object.fromEntries(
+      [...props].map(([col, prop]) => [
+        col,
+        (row as Record<string, unknown>)[prop],
+      ]),
     );
-    ids.set(name, id);
-    return id;
+    ids.set(name, String(byColumn.id ?? ""));
+    return byColumn;
   }
 
   async function count(table: PgTable): Promise<number> {
@@ -150,7 +205,14 @@ describe("resetting the demo organisation, table by table", () => {
       expect(await count(table), getTableName(table)).toBeGreaterThan(0);
     }
 
-    await resetDemoOrg(db as never, orgId);
+    // As in the app: the runtime role, bound to the organisation, row-level security on.
+    await db.execute(sql`select set_config('app.org_id', ${orgId}, false)`);
+    await asRole(db, "opentab_app");
+    try {
+      await resetDemoOrg(db as never, orgId);
+    } finally {
+      await resetRole(db);
+    }
 
     const left: string[] = [];
     for (const table of tables) {

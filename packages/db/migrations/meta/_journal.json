@@ -57,6 +57,20 @@
       "when": 1798101572091,
       "tag": "20261224083932_line_policies",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798106137053,
+      "tag": "20261224095537_document_tables",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798106146893,
+      "tag": "20261224095546_seed_tax_rates",
+      "breakpoints": true
     }
   ]
 }
