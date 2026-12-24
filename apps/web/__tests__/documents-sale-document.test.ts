@@ -626,3 +626,73 @@ describe("settleSale on a document", () => {
     });
   });
 });
+
+describe("N-5: siblings of a record booked to a sale document", () => {
+  const settleOpen = async (
+    a: string,
+    row: Awaited<ReturnType<typeof saleRow>>,
+    build: () => Promise<{ invoiceId: string }>,
+  ) => {
+    const kinds = (await import("@/lib/documents/read-kinds"))
+      .DOCUMENT_READ_KINDS as Kind[];
+    kinds.push("invoice", "credit_note");
+    try {
+      return await inOrg(a, () => settleSale(a, row, { buildInvoice: build }));
+    } finally {
+      kinds.length = 0;
+    }
+  };
+  const bookTo = (rowId: string, documentId: string) =>
+    db
+      .update(inboundDocuments)
+      .set({ documentId, status: 2 })
+      .where(eq(inboundDocuments.id, rowId));
+
+  it("a second MARK of one UID with another number and amount raises a card, never a second invoice", async () => {
+    const { a, b } = await twoOrgs();
+    const doc = await seedSaleDocument(db, a);
+    const first = await saleRow(db, a, { sourceUid: "UID-SIB-1" });
+    await bookTo(first.id, doc);
+    const second = await saleRow(db, a, {
+      sourceUid: "UID-SIB-1",
+      documentNumber: "A 0099",
+      documentNumberNormalized: "A99",
+      amount: "200.00",
+    });
+    const build = vi.fn(async () => ({ invoiceId: "built" }));
+    const outcome = await settleOpen(a, second, build);
+    expect(outcome.kind).toBe("flagged");
+    expect(build).not.toHaveBeenCalled();
+    const [flag] = await db
+      .select()
+      .from(documentFlags)
+      .where(eq(documentFlags.orgId, a));
+    expect(flag).toMatchObject({ documentId: doc, invoiceId: null });
+    expect(
+      await db.select().from(documentFlags).where(eq(documentFlags.orgId, b)),
+    ).toHaveLength(0);
+  });
+
+  it("a sibling of a void document is a cancellation, not a new invoice", async () => {
+    const { a } = await twoOrgs();
+    const doc = await seedSaleDocument(db, a, { status: "void" });
+    const first = await saleRow(db, a, { sourceUid: "UID-SIB-2" });
+    await bookTo(first.id, doc);
+    const second = await saleRow(db, a, { sourceUid: "UID-SIB-2" });
+    const build = vi.fn(async () => ({ invoiceId: "built" }));
+    const outcome = await settleOpen(a, second, build);
+    expect(outcome.kind).toBe("flagged");
+    expect(build).not.toHaveBeenCalled();
+  });
+
+  it("a record booked to another organisation's document is nobody's sibling", async () => {
+    const { a, b } = await twoOrgs();
+    const foreign = await seedSaleDocument(db, b);
+    const first = await saleRow(db, b, { sourceUid: "UID-SIB-3" });
+    await bookTo(first.id, foreign);
+    const row = await saleRow(db, a, { sourceUid: "UID-SIB-3" });
+    const build = vi.fn(async () => ({ invoiceId: "built" }));
+    await settleOpen(a, row, build);
+    expect(build).toHaveBeenCalledTimes(1);
+  });
+});
