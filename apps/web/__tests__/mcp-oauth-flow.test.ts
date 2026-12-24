@@ -177,6 +177,33 @@ describe("MCP OAuth server (plugins on)", () => {
     }
   });
 
+  it.each(["update-consent", "delete-consent"])(
+    "closes the library's %s endpoint, so consent changes only on the consent screen",
+    async (name) => {
+      // The consent stored by the accept test above.
+      const [consent] = await h.db
+        .select()
+        .from(oauthConsent)
+        .where(eq(oauthConsent.userId, userId));
+      expect(consent).toBeTruthy();
+      const res = await call(h, `${h.config.origin}/api/auth/oauth2/${name}`, {
+        method: "POST",
+        cookie,
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          id: consent.id,
+          update: { scopes: ["mcp:write"] },
+        }),
+      });
+      expect(res.status).toBe(404);
+      const [after] = await h.db
+        .select()
+        .from(oauthConsent)
+        .where(eq(oauthConsent.id, consent.id));
+      expect(after.scopes).toEqual(consent.scopes);
+    },
+  );
+
   it("does not hand out session JWTs from /token", async () => {
     const res = await call(h, `${h.config.origin}/api/auth/token`, { cookie });
     expect(res.status).toBe(404);

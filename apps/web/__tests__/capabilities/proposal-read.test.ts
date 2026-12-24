@@ -123,7 +123,7 @@ describe("get_proposal", () => {
     await db.insert(oauthClient).values({
       id: "oc-1",
       clientId: "client-1",
-      name: "  [Acme](https://x.test) <b>Books</b>",
+      name: "  [Acme](https://x.test) <b>Books</b>\u202e",
       redirectUris: [],
     });
     const row = await insertRow({
@@ -138,7 +138,7 @@ describe("get_proposal", () => {
     };
     expect(data.channel).toBe("mcp");
     expect(data.clientName).toContain("Acme");
-    expect(data.clientName).not.toMatch(/[<>[\]]|https?:/);
+    expect(data.clientName).not.toMatch(/[<>[\]\u202e]|https?:/);
   });
 });
 

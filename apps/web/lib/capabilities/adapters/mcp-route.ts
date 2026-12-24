@@ -8,6 +8,7 @@ import {
   guardRequest,
   MAX_BODY_BYTES,
   MCP_SCOPE,
+  OFFERED_SCOPES,
   type McpConfig,
 } from "@/lib/mcp";
 import { contextForMcp, type ExecutionContext } from "../core/context";
@@ -24,7 +25,13 @@ export interface McpRouteDeps {
   db?: Db;
   /** Call limit. Tests only. */
   rateLimit?: RateLimit;
+  /** Scopes the server offers. Tests only; defaults to the real list. */
+  offeredScopes?: readonly string[];
 }
+
+/** The data scopes the sign-in names when it asks a client to connect again. */
+const dataScopes = (offered: readonly string[]) =>
+  offered.filter((s) => s.startsWith("mcp:"));
 
 function jsonError(
   status: number,
@@ -46,7 +53,14 @@ function jsonError(
  * Context comes from the verified user, never from caller-supplied data.
  */
 export function createMcpPost(deps: McpRouteDeps) {
-  const { auth, config, db, rateLimit = mcpRateLimit } = deps;
+  const {
+    auth,
+    config,
+    db,
+    rateLimit = mcpRateLimit,
+    offeredScopes = OFFERED_SCOPES,
+  } = deps;
+  const challengeScopes = dataScopes(offeredScopes);
   const contexts = new WeakMap<Request, ExecutionContext>();
 
   const mcpHandler = createMcpHandler(
@@ -84,7 +98,7 @@ export function createMcpPost(deps: McpRouteDeps) {
             : "This account cannot use this connection.",
           access.status === 401
             ? {
-                "www-authenticate": `Bearer error="invalid_token", resource_metadata="${config.origin}/.well-known/oauth-protected-resource/api/mcp"`,
+                "www-authenticate": `Bearer error="invalid_token", resource_metadata="${config.origin}/.well-known/oauth-protected-resource/api/mcp", scope="${challengeScopes.join(" ")}"`,
               }
             : {},
         );
@@ -97,7 +111,11 @@ export function createMcpPost(deps: McpRouteDeps) {
         authInfo: { token: "", clientId, scopes: [MCP_SCOPE] },
       });
     },
-    { resource: config.resource, requiredScopes: [MCP_SCOPE] },
+    {
+      resource: config.resource,
+      requiredScopes: [MCP_SCOPE],
+      challengeScopes,
+    },
   );
 
   return async function POST(request: Request): Promise<Response> {
