@@ -1,10 +1,11 @@
 import { and, count, eq } from "drizzle-orm";
 import { documentLines, documents } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
+import { assertCreditCaps } from "./credits";
 import { allocateNumber } from "./numbering";
 import { assertPeriodOpen } from "./period";
-import { assertHasLines, lockDocument, requireAction } from "./state";
-import type { Kind } from "./kinds";
+import { assertHasLines, lockWithLinks, requireAction } from "./state";
+import { CREDIT_KINDS, type Kind } from "./kinds";
 
 const NUMBERED_ON_ISSUE: readonly Kind[] = [
   "invoice",
@@ -31,8 +32,8 @@ export async function applyTransition(
 ): Promise<{ status: string; number: string | null }> {
   const { orgId, documentId, action } = input;
   const now = input.now ?? new Date();
-  const doc = await lockDocument(db, orgId, documentId);
-  const to = requireAction(doc, action);
+  const { doc } = await lockWithLinks(db, orgId, documentId);
+  const to = await requireAction(db, doc, action);
   if (to === null) throw new Error(`${action} is not a status change`);
   // Issuing and voiding touch the record; resending and a quote's steps do not.
   if ((doc.status === "draft" && to === "issued") || to === "void") {
@@ -50,6 +51,9 @@ export async function applyTransition(
         ),
       );
     assertHasLines(lines.n);
+    if (CREDIT_KINDS.includes(kind)) {
+      await assertCreditCaps(db, orgId, doc);
+    }
   }
 
   const set: Partial<typeof documents.$inferInsert> = {
@@ -94,8 +98,11 @@ async function setDeleted(
   action: "delete" | "restore",
   deletedAt: Date | null,
 ): Promise<void> {
-  const doc = await lockDocument(db, orgId, documentId);
-  requireAction(doc, action);
+  const { doc } = await lockWithLinks(db, orgId, documentId);
+  await requireAction(db, doc, action);
+  if (action === "restore" && CREDIT_KINDS.includes(doc.kind as Kind)) {
+    await assertCreditCaps(db, orgId, doc);
+  }
   await db
     .update(documents)
     .set({ deletedAt, updatedAt: new Date() })

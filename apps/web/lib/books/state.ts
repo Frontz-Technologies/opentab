@@ -1,6 +1,7 @@
 import { and, asc, eq, inArray } from "drizzle-orm";
-import { documents, type Document } from "@opentab/db/schema";
+import { documentLinks, documents, type Document } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
+import { creditedAmount } from "./credits";
 import {
   DocumentNotFoundError,
   InvalidContentError,
@@ -41,21 +42,79 @@ export async function lockDocuments(
   return ids.map((id) => byId.get(id)!);
 }
 
-/** The action map's view of a row (credits are not counted in the open balance here). */
-function stateOf(row: Document): DocState {
+async function linkTargets(
+  db: Db,
+  orgId: string,
+  documentId: string,
+): Promise<string[]> {
+  const rows = await db
+    .select({ to: documentLinks.toDocumentId })
+    .from(documentLinks)
+    .where(
+      and(
+        eq(documentLinks.orgId, orgId),
+        eq(documentLinks.fromDocumentId, documentId),
+      ),
+    );
+  return rows.map((r) => r.to);
+}
+
+/**
+ * Locks a document together with every document it links to (credits, debits,
+ * conversions) and the `more` the caller is about to link, in ONE statement
+ * ordered by id: two writers over the same documents take them in the same
+ * order, whatever order their links were written in. Returns the document and
+ * the locked targets. The links are read again once the lock is held (a writer
+ * of this document's links holds its lock, so they cannot change after that).
+ */
+export async function lockWithLinks(
+  db: Db,
+  orgId: string,
+  documentId: string,
+  more: string[] = [],
+): Promise<{ doc: Document; targets: Document[] }> {
+  const known = await linkTargets(db, orgId, documentId);
+  const wanted = [...new Set([...more, ...known])].filter(
+    (id) => id !== documentId,
+  );
+  const rows = await lockDocuments(db, orgId, [documentId, ...wanted]);
+  // A link added between the read and the lock (its writer held the lock first).
+  const held = new Set(rows.map((r) => r.id));
+  const late = (await linkTargets(db, orgId, documentId)).filter(
+    (id) => !held.has(id),
+  );
+  const lateRows = late.length ? await lockDocuments(db, orgId, late) : [];
+  const targets = [...rows.slice(1), ...lateRows];
+  return { doc: rows[0], targets };
+}
+
+/** The action map's view of a row, with what credits took off the balance. */
+async function stateOf(db: Db, row: Document): Promise<DocState> {
+  const credited = await creditedAmount(db, row.orgId, row.id);
   return {
     kind: row.kind as Kind,
     status: row.status,
     issuer: row.issuer as DocState["issuer"],
     paidTotal: row.paidTotal,
-    openBalance: new Money(row.payableTotal).minus(row.paidTotal).toFixed(2),
+    openBalance: new Money(credited).gte(
+      new Money(row.payableTotal).minus("0.05"),
+    )
+      ? "0.00"
+      : Money.max(
+          new Money(row.payableTotal).minus(row.paidTotal).minus(credited),
+          0,
+        ).toFixed(2),
     deletedAt: row.deletedAt,
   };
 }
 
 /** The status the action leads to (null: unchanged), or InvalidTransitionError. */
-export function requireAction(row: Document, action: string): string | null {
-  const result = resolveAction(stateOf(row), action);
+export async function requireAction(
+  db: Db,
+  row: Document,
+  action: string,
+): Promise<string | null> {
+  const result = resolveAction(await stateOf(db, row), action);
   if (!result.ok) {
     throw new InvalidTransitionError(
       action,
