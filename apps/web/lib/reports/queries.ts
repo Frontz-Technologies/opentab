@@ -58,6 +58,7 @@ export async function getRevenue(
   end: Date,
   dbInstance: DbInstance = db,
 ): Promise<{ total: number; count: number }> {
+  const q = { orgId, start, end, db: dbInstance };
   const startDate = start.toISOString().slice(0, 10);
   const endDate = end.toISOString().slice(0, 10);
   const [invResult, cnResult, docs] = await Promise.all([
@@ -76,7 +77,7 @@ export async function getRevenue(
         AND ${creditNoteCounts("credit_note")}
         AND issue_date BETWEEN ${startDate} AND ${endDate}
     `),
-    doc.docTotal("sale", orgId, start, end, docNet, dbInstance),
+    doc.docTotal("sale", q, docNet),
   ]);
   const invRow = rowsOf(invResult)[0] ?? { total: 0, count: 0 };
   const cnRow = rowsOf(cnResult)[0] ?? { credits: 0 };
@@ -93,9 +94,10 @@ export async function getRevenueByClient(
   dbInstance: DbInstance = db,
   { limit = 10 }: { limit?: number } = {},
 ): Promise<RevenueByCientRow[]> {
+  const q = { orgId, start, end, db: dbInstance };
   const startDate = start.toISOString().slice(0, 10);
   const endDate = end.toISOString().slice(0, 10);
-  const docRows = await doc.docRevenueByClient(orgId, start, end, dbInstance);
+  const docRows = await doc.docRevenueByClient(q);
   // The cut comes after both stores are summed: the old rows come unlimited then.
   const cut = docRows.length > 0 ? 1e9 : limit;
   const result = await dbInstance.execute(sql`
@@ -156,17 +158,10 @@ export async function getRevenueByPeriod(
   bucket: "day" | "week" | "month",
   dbInstance: DbInstance = db,
 ): Promise<TimeBucketRow[]> {
+  const q = { orgId, start, end, db: dbInstance };
   const startDate = start.toISOString().slice(0, 10);
   const endDate = end.toISOString().slice(0, 10);
-  const docRows = await doc.docPeriod(
-    "sale",
-    orgId,
-    start,
-    end,
-    bucket,
-    docNet,
-    dbInstance,
-  );
+  const docRows = await doc.docPeriod("sale", q, bucket, docNet);
   const result = await dbInstance.execute(sql`
     WITH inv AS (
       SELECT date_trunc(${bucket}, issue_date::timestamp) AS bucket,
@@ -215,16 +210,10 @@ export async function getExpenseTotal(
   end: Date,
   dbInstance: DbInstance = db,
 ): Promise<{ total: number; count: number }> {
+  const q = { orgId, start, end, db: dbInstance };
   const reclaims = await resolveReclaimsVat(orgId, dbInstance);
   const amount = expenseAmount(reclaims);
-  const docs = await doc.docTotal(
-    "purchase",
-    orgId,
-    start,
-    end,
-    doc.expenseAmount(reclaims),
-    dbInstance,
-  );
+  const docs = await doc.docTotal("purchase", q, doc.expenseAmount(reclaims));
   const result = await dbInstance.execute(sql`
     SELECT COALESCE(SUM(${amount}), 0) AS total, COUNT(*)::int AS count
     FROM expense
@@ -244,17 +233,12 @@ export async function getExpensesByCategory(
   end: Date,
   dbInstance: DbInstance = db,
 ): Promise<ExpenseByCategoryRow[]> {
+  const q = { orgId, start, end, db: dbInstance };
   const startDate = start.toISOString().slice(0, 10);
   const endDate = end.toISOString().slice(0, 10);
   const reclaims = await resolveReclaimsVat(orgId, dbInstance);
   const amount = expenseAmount(reclaims, "e");
-  const docRows = await doc.docExpensesByCategory(
-    orgId,
-    start,
-    end,
-    reclaims,
-    dbInstance,
-  );
+  const docRows = await doc.docExpensesByCategory(q, reclaims);
   const result = await dbInstance.execute(sql`
     SELECT e.category_id, COALESCE(ec.name, 'Uncategorized') AS category,
       COALESCE(SUM(${amount}), 0) AS total, COUNT(*)::int AS count
@@ -441,9 +425,10 @@ export async function getOutputVat(
   end: Date,
   dbInstance: DbInstance = db,
 ): Promise<VatLineRow[]> {
+  const q = { orgId, start, end, db: dbInstance };
   const startDate = start.toISOString().slice(0, 10);
   const endDate = end.toISOString().slice(0, 10);
-  const docRows = await doc.docVat("sale", orgId, start, end, dbInstance);
+  const docRows = await doc.docVat("sale", q);
   const result = await dbInstance.execute(sql`
     WITH lines AS (
       SELECT ii.tax_rate,
@@ -490,16 +475,14 @@ export async function getExpensesByPeriod(
   bucket: "day" | "week" | "month",
   dbInstance: DbInstance = db,
 ): Promise<TimeBucketRow[]> {
+  const q = { orgId, start, end, db: dbInstance };
   const reclaims = await resolveReclaimsVat(orgId, dbInstance);
   const amount = expenseAmount(reclaims);
   const docRows = await doc.docPeriod(
     "purchase",
-    orgId,
-    start,
-    end,
+    q,
     bucket,
     doc.expenseAmount(reclaims),
-    dbInstance,
   );
   const result = await dbInstance.execute(sql`
     SELECT date_trunc(${bucket}, expense_date::timestamp) AS bucket,

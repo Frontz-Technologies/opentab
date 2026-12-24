@@ -25,6 +25,8 @@ import type {
  */
 
 type Side = "sale" | "purchase";
+/** Organisation, period and connection of one read. */
+export type W = { orgId: string; start: Date; end: Date; db: DbInstance };
 const day = (d: Date) => d.toISOString().slice(0, 10);
 const bucketRows = (rows: Record<string, unknown>[]): TimeBucketRow[] =>
   rows.map((r) => ({
@@ -33,14 +35,8 @@ const bucketRows = (rows: Record<string, unknown>[]): TimeBucketRow[] =>
   }));
 
 /** Sum and count of one side. Revenue counts invoices only; purchases count every row. */
-export async function docTotal(
-  side: Side,
-  orgId: string,
-  start: Date,
-  end: Date,
-  amount: SQL,
-  db: DbInstance,
-) {
+export async function docTotal(side: Side, w: W, amount: SQL) {
+  const { orgId, start, end, db } = w;
   const counts = side === "sale" ? revenueCounts : purchaseCounts;
   const counted = side === "sale" ? sql`${signSql} > 0` : sql`true`;
   const r = rowsOf(
@@ -53,12 +49,8 @@ export async function docTotal(
   return { total: Number(r?.total ?? 0), count: Number(r?.count ?? 0) };
 }
 
-export async function docRevenueByClient(
-  orgId: string,
-  start: Date,
-  end: Date,
-  db: DbInstance,
-): Promise<RevenueByCientRow[]> {
+export async function docRevenueByClient(w: W): Promise<RevenueByCientRow[]> {
+  const { orgId, start, end, db } = w;
   const rows = rowsOf(
     await db.execute(sql`
       SELECT d.contact_id,
@@ -79,13 +71,11 @@ export async function docRevenueByClient(
 
 export async function docPeriod(
   side: Side,
-  orgId: string,
-  start: Date,
-  end: Date,
+  w: W,
   bucket: "day" | "week" | "month",
   amount: SQL,
-  db: DbInstance,
 ) {
+  const { orgId, start, end, db } = w;
   const counts = side === "sale" ? revenueCounts : purchaseCounts;
   return bucketRows(
     rowsOf(
@@ -103,12 +93,10 @@ export const expenseAmount = (reclaimsVat: boolean): SQL =>
   reclaimsVat ? docNet : docGross;
 
 export async function docExpensesByCategory(
-  orgId: string,
-  start: Date,
-  end: Date,
+  w: W,
   reclaimsVat: boolean,
-  db: DbInstance,
 ): Promise<Omit<ExpenseByCategoryRow, "percentage">[]> {
+  const { orgId, start, end, db } = w;
   const rows = rowsOf(
     await db.execute(sql`
       SELECT d.category_id, COALESCE(ec.name, 'Uncategorized') AS category,
@@ -136,7 +124,7 @@ export async function docOutstandingAgeing(
   today: string | undefined,
   db: DbInstance,
 ): Promise<AgeingBucketRow[]> {
-  const t = today ? sql`${t}` : sql`CURRENT_DATE`;
+  const t = today ? sql`${today}::date` : sql`CURRENT_DATE`;
   const rows = rowsOf(
     await db.execute(sql`
       SELECT CASE
@@ -218,13 +206,8 @@ export async function docOutstandingList(
  * VAT per rate over line and VAT rows. A line without a VAT row counts at rate 0
  * with its net amount, like the old tables, which store a rate on every line.
  */
-export async function docVat(
-  side: "sale" | "purchase",
-  orgId: string,
-  start: Date,
-  end: Date,
-  db: DbInstance,
-): Promise<VatLineRow[]> {
+export async function docVat(side: Side, w: W): Promise<VatLineRow[]> {
+  const { orgId, start, end, db } = w;
   const counts = side === "sale" ? revenueCounts : purchaseCounts;
   const rows = rowsOf(
     await db.execute(sql`
