@@ -71,6 +71,8 @@ export const DEMO_LIMITS = {
       "create_share_link",
       "email_share_link",
       "save_mydata_credentials",
+      "sync_mydata_now",
+      "rescan_mydata",
     ],
   },
   /** Auth endpoints, by path. The refused ones answer 403 to the demo session. */

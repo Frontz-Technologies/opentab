@@ -445,12 +445,12 @@ export const ACTIONS: Record<string, ActionEntry> = {
   "app/(app)/settings/integrations/mydata/sync-actions.ts#syncNow": {
     permission: "settings.manage",
     kind: "write",
-    demo: "allowed",
+    demo: { refused: "sync_mydata_now" },
   },
   "app/(app)/settings/integrations/mydata/sync-actions.ts#rescan": {
     permission: "settings.manage",
     kind: "write",
-    demo: "allowed",
+    demo: { refused: "rescan_mydata" },
   },
   "app/(app)/settings/integrations/mydata/sync-actions.ts#saveStartDate": {
     permission: "settings.manage",
