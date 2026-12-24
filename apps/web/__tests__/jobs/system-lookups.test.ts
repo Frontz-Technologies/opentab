@@ -8,7 +8,7 @@ import {
   vi,
 } from "vitest";
 import { createTestDb } from "@opentab/db/test-utils";
-import { jobOutbox } from "@opentab/db/schema";
+import { countryIntegrationCredentials, jobOutbox } from "@opentab/db/schema";
 import { sql } from "drizzle-orm";
 import { seedOrg } from "../helpers/documents-fixtures";
 import { seedOrg as seedTenant } from "../helpers/tenant-fixture";
@@ -53,6 +53,7 @@ const outboxRow = async (name: string) => {
 describe("system lookups", () => {
   it("are named statements: none hands out a database handle", () => {
     expect(Object.keys(system).sort()).toEqual([
+      "activeIntegrationCredentials",
       "claimDueOutboxRows",
       "deleteOutboxRow",
       "enabledMailboxes",
@@ -70,6 +71,33 @@ describe("system lookups", () => {
     const rows = await system.enabledMailboxes();
     expect(rows).toEqual([{ orgId: on, id: mailbox.id }]);
     expect(Object.keys(rows[0]).sort()).toEqual(["id", "orgId"]);
+  });
+
+  it("activeIntegrationCredentials returns org, country and kind of active credentials only", async () => {
+    const db = dbHolder.current;
+    const on = await seedOrg(db, "sys-cred-on");
+    const off = await seedOrg(db, "sys-cred-off");
+    const row = (orgId: string, kind: string, isActive: boolean) => ({
+      orgId,
+      countryCode: "GR",
+      kind,
+      isActive,
+      configJson: { secret: "never-read" },
+    });
+    await db
+      .insert(countryIntegrationCredentials)
+      .values([row(on, "mydata", true), row(off, "mydata", false)]);
+    const rows = await system.activeIntegrationCredentials();
+    expect(rows).toEqual([{ orgId: on, countryCode: "GR", kind: "mydata" }]);
+    expect(Object.keys(rows[0]).sort()).toEqual([
+      "countryCode",
+      "kind",
+      "orgId",
+    ]);
+    await expect(system.activeIntegrationCredentials(off)).resolves.toEqual([]);
+    await expect(system.activeIntegrationCredentials(on)).resolves.toEqual(
+      rows,
+    );
   });
 
   it("claimDueOutboxRows claims a due row and counts the attempt", async () => {

@@ -27,9 +27,9 @@ const { dbHolder, m } = vi.hoisted(() => ({
   },
   m: {
     getSession: vi.fn(),
-    scheduleMydataSync: vi.fn(),
-    unscheduleMydataSync: vi.fn(),
-    enqueueMydataSync: vi.fn(),
+    scheduleIntegrationSync: vi.fn(),
+    unscheduleIntegrationSync: vi.fn(),
+    enqueueIntegrationSync: vi.fn(),
   },
 }));
 
@@ -42,9 +42,9 @@ vi.mock("@/lib/session", () => ({ getSession: m.getSession }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/jobs", async (orig) => ({
   ...(await orig<object>()),
-  scheduleMydataSync: m.scheduleMydataSync,
-  unscheduleMydataSync: m.unscheduleMydataSync,
-  enqueueMydataSync: m.enqueueMydataSync,
+  scheduleIntegrationSync: m.scheduleIntegrationSync,
+  unscheduleIntegrationSync: m.unscheduleIntegrationSync,
+  enqueueIntegrationSync: m.enqueueIntegrationSync,
 }));
 
 process.env.ENCRYPTION_KEY ||= randomBytes(32).toString("hex");
@@ -107,7 +107,11 @@ describe("myDATA credential actions", () => {
       it("queues a run at once when the save cleared an auth error", async () => {
         await seedAuthError();
         await save();
-        expect(m.enqueueMydataSync).toHaveBeenCalledWith(orgId, "manual");
+        expect(m.enqueueIntegrationSync).toHaveBeenCalledWith(
+          "mydata",
+          orgId,
+          "manual",
+        );
         const [row] = await dbHolder.current
           .select()
           .from(connectorSyncStates)
@@ -116,9 +120,9 @@ describe("myDATA credential actions", () => {
       });
 
       it("a Redis failure does not fail the save or the delete", async () => {
-        m.scheduleMydataSync.mockRejectedValue(new Error("redis down"));
-        m.enqueueMydataSync.mockRejectedValue(new Error("redis down"));
-        m.unscheduleMydataSync.mockRejectedValue(new Error("redis down"));
+        m.scheduleIntegrationSync.mockRejectedValue(new Error("redis down"));
+        m.enqueueIntegrationSync.mockRejectedValue(new Error("redis down"));
+        m.unscheduleIntegrationSync.mockRejectedValue(new Error("redis down"));
         expect(await save()).toMatchObject({ ok: true });
         const saved = await dbHolder.current
           .select()
@@ -126,7 +130,10 @@ describe("myDATA credential actions", () => {
           .where(eq(countryIntegrationCredentials.orgId, orgId));
         expect(saved).toHaveLength(1);
         expect(await remove()).toMatchObject({ ok: true });
-        expect(m.unscheduleMydataSync).toHaveBeenCalledWith(orgId);
+        expect(m.unscheduleIntegrationSync).toHaveBeenCalledWith(
+          "mydata",
+          orgId,
+        );
         const left = await dbHolder.current
           .select()
           .from(countryIntegrationCredentials)
