@@ -29,6 +29,7 @@ import {
   isRowError,
   oversizedDocumentBlocker,
   runImport,
+  ImportInterruptedError,
 } from "@/lib/import/core/runner";
 import { getTranslations } from "next-intl/server";
 import { validateRows } from "@/lib/import/core/validator";
@@ -398,7 +399,7 @@ export async function commitImport(args: CommitArgs) {
 
   const isDocument =
     args.entityKey === "invoices" || args.entityKey === "credit-notes";
-  const result = await runImport({
+  const run = await runImport({
     orgId,
     userId: principal.userId,
     descriptor: importer,
@@ -443,12 +444,29 @@ export async function commitImport(args: CommitArgs) {
           skippedByUser: counts.skippedByUser + unticked,
           failed: counts.failed,
           completed: counts.completed,
+          ...(counts.interrupted && { interrupted: true }),
         },
       }),
     rowRefusedMessage: t("errorRowRefused"),
     rowDiffersMessage: t("errorDocumentDiffers"),
     fileRows: parsed.rows,
+  }).catch((err) => {
+    if (!(err instanceof ImportInterruptedError)) throw err;
+    return err;
   });
+  if (run instanceof ImportInterruptedError) {
+    revalidatePath(`/${args.entityKey}`);
+    return {
+      created: 0,
+      skippedDup: 0,
+      skippedByUser: 0,
+      failed: 0,
+      errorCsv: null,
+      ok: false as const,
+      error: t("errorInterrupted", { count: run.saved }),
+    };
+  }
+  const result = run;
   result.skippedByUser += unticked;
 
   log.info("import committed", {

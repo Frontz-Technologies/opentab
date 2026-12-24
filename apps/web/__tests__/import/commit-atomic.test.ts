@@ -299,7 +299,9 @@ describe("commitImport saves a batch whole or not at all", () => {
     const rows = Array.from({ length: 120 }, (_, i) =>
       invoiceRow(`B-${i}`, i === 110 ? "BOOM" : "Hours"),
     );
-    await expect(commit("invoices", rows, INVOICE_MAP)).rejects.toThrow();
+    expect(await commit("invoices", rows, INVOICE_MAP)).toMatchObject({
+      ok: false,
+    });
 
     const headers = await db().select().from(invoices);
     const lines = await db().select().from(invoiceItems);
@@ -314,6 +316,28 @@ describe("commitImport saves a batch whole or not at all", () => {
     const fixed = rows.map((r) => ({ ...r, itemName: "Hours" }));
     const again = await commit("invoices", fixed, INVOICE_MAP);
     expect(again).toMatchObject({ created: 20, skippedDup: 100, failed: 0 });
+  });
+
+  it("a crash in a later batch tells the user what was saved and leaves a run entry", async () => {
+    const rows = Array.from({ length: 120 }, (_, i) =>
+      invoiceRow(`K-${i}`, i === 110 ? "BOOM" : "Hours"),
+    );
+    const entries = async () =>
+      (await db().select().from(activities)).filter(
+        (a) => a.type === "import.run_completed",
+      );
+    const prior = (await entries()).length;
+    const result = await commit("invoices", rows, INVOICE_MAP);
+    expect(result).toMatchObject({
+      ok: false,
+      error: "errorInterrupted",
+    });
+    const now = await entries();
+    expect(now).toHaveLength(prior + 1);
+    expect(now.at(-1)?.payload).toMatchObject({
+      created: 100,
+      interrupted: true,
+    });
   });
 
   it("a document the database refuses on a line leaves no header and no line", async () => {

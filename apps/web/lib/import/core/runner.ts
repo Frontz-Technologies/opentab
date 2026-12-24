@@ -13,6 +13,20 @@ const log = createLogger("import:runner");
 const BATCH_SIZE = 100;
 type DbInstance = Db;
 
+export type FinalCounts = Omit<ImportRunResult, "errorCsv"> & {
+  interrupted?: boolean;
+};
+
+// A batch failed after earlier batches were saved: `saved` records are in.
+export class ImportInterruptedError extends Error {
+  constructor(
+    readonly saved: number,
+    options: { cause: unknown },
+  ) {
+    super("import interrupted", options);
+  }
+}
+
 // The rows of one document (rows sharing an idempotency key), whether its
 // header landed now, was there already, or is a duplicate.
 export interface ImportedDocument<T> {
@@ -59,11 +73,10 @@ export interface RunImportArgs<T extends Record<string, unknown>> {
   ): Promise<{ completed: number; differing: string[] } | void>;
   // Runs once on the transaction of the last batch (or alone when nothing was
   // saved), with the counts so far: the activity entry. If it fails, that
-  // batch is not saved.
-  finalize?(
-    db: DbInstance,
-    counts: Omit<ImportRunResult, "errorCsv">,
-  ): Promise<void>;
+  // batch is not saved. After a crash in a later batch it runs once more, on
+  // its own transaction, for the batches already saved (`interrupted`), and
+  // only as far as the database still answers.
+  finalize?(db: DbInstance, counts: FinalCounts): Promise<void>;
   // The pool the batches open their transactions on; defaults to the app pool.
   dbInstance?: DbInstance;
 }
@@ -329,23 +342,49 @@ export async function runImport<T extends Record<string, unknown>>(
       }
     }
   };
+  // After a crash the run entry covers the batches already saved.
+  const recordInterrupted = async () => {
+    if (!args.finalize) return;
+    try {
+      await inScope((db) =>
+        args.finalize!(db, { ...counts(), interrupted: true }),
+      );
+    } catch (err) {
+      log.error("import run entry not written", {
+        orgId,
+        ...describeDbError(err),
+      });
+    }
+  };
   const batches = toBatches(groupByKey(insertable));
   for (const [i, groups] of batches.entries()) {
     const isLast = i === batches.length - 1;
-    const out = await inScope(async (db) => {
-      const outcome = await saveBatch(db, groups);
-      if (isLast && args.finalize) {
-        await args.finalize(db, {
-          created: created + outcome.created,
-          skippedDup: skippedDup + outcome.skippedDup,
-          skippedByUser: skippedByUserCount,
-          failed:
-            failed + [...outcome.refused, ...outcome.differing].flat().length,
-          completed: completed + outcome.completed,
-        });
-      }
-      return outcome;
-    });
+    let out: BatchOutcome;
+    try {
+      out = await inScope(async (db) => {
+        const outcome = await saveBatch(db, groups);
+        if (isLast && args.finalize) {
+          await args.finalize(db, {
+            created: created + outcome.created,
+            skippedDup: skippedDup + outcome.skippedDup,
+            skippedByUser: skippedByUserCount,
+            failed:
+              failed + [...outcome.refused, ...outcome.differing].flat().length,
+            completed: completed + outcome.completed,
+          });
+        }
+        return outcome;
+      });
+    } catch (err) {
+      if (created + completed === 0) throw err;
+      log.error("import stopped after saving earlier batches", {
+        orgId,
+        ...counts(),
+        ...describeDbError(err),
+      });
+      await recordInterrupted();
+      throw new ImportInterruptedError(created + completed, { cause: err });
+    }
     take(out);
   }
   if (batches.length === 0 && args.finalize) {
