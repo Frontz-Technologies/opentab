@@ -37,6 +37,7 @@ import { claimAndFill } from "@/lib/documents/claim";
 import { linkDocumentToBill } from "@/lib/documents/link";
 import { applyReconciled, findReplay } from "@/lib/documents/apply";
 import { reconcileDocument } from "@/lib/documents/reconcile";
+import { loadBills } from "@/lib/documents/bill-candidates";
 import { DOCUMENT_READ_KINDS } from "@/lib/documents/read-kinds";
 
 const OPEN = ["bill", "supplier_credit"] as const;
@@ -103,12 +104,23 @@ describe("purchase candidates on document", () => {
     });
   });
 
-  it("does not see another organisation's bill", async () => {
+  it("does not see another organisation's bill, even without row security", async () => {
     const other = await seedOrg(db, "bm-iso-1");
     const mine = await seedOrg(db, "bm-iso-2");
     const id = await bill(other);
     expect(await reconcile(other)).toMatchObject({ target: { id } });
+    // The owner role skips row security: the query's own org scope must hold.
+    const bills = (org: string) => loadBills(db, org, ARRIVING, null, OPEN);
+    expect((await bills(other)).map((b) => b.id)).toEqual([id]);
+    expect(await bills(mine)).toEqual([]);
     expect((await reconcile(mine)).kind).toBe("new");
+  });
+
+  it("loads only the kind the arriving document needs", async () => {
+    const org = await seedOrg(db, "bm-kind");
+    await bill(org, { kind: "supplier_credit" });
+    expect(await loadBills(db, org, ARRIVING, null, OPEN)).toEqual([]);
+    expect(await loadBills(db, org, ARRIVING, null, [])).toEqual([]);
   });
 
   it.each(NOT_A_CANDIDATE)("$name is not an exact match", async (c) => {
@@ -203,9 +215,16 @@ describe("link, claim and apply on a bill", () => {
   it.each([
     ["amount", { amount: "100.01" }],
     ["currency", { currency: "USD" }],
+    ["VAT", { bookedVat: "5.00" }],
   ])("claimAndFill reports a differing %s", async (_n, over) => {
     const id = await bill(orgA);
     const row = await storedRecord(db, orgA, over);
+    expect(await fill(orgA, row, id)).toBe("amount_differs");
+  });
+
+  it("claimAndFill compares the currency when the record has no amount", async () => {
+    const id = await bill(orgA);
+    const row = await storedRecord(db, orgA, { amount: null, currency: "USD" });
     expect(await fill(orgA, row, id)).toBe("amount_differs");
   });
 
@@ -252,7 +271,9 @@ describe("link, claim and apply on a bill", () => {
       ),
     ).toBe(id);
     expect(
-      await asApp(db, org, (tx) => findReplay(tx, org, "k-2", ARRIVING)),
+      await asApp(db, org, (tx) =>
+        findReplay(tx, org, "k-2", ARRIVING, undefined),
+      ),
     ).toBeNull();
     expect(
       await db.select().from(expenses).where(eq(expenses.orgId, org)),
