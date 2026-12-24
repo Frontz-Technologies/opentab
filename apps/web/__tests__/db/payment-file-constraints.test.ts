@@ -97,8 +97,32 @@ describe("AC-1 payment and allocation", () => {
     ["payment_direction_valid", { direction: "sideways" }],
     ["payment_amount_positive", { amount: 0 }],
     ["payment_exchange_rate_positive", { exchange_rate: 0 }],
+    ["payment_amount_positive", { amount: "NaN" }],
+    ["payment_exchange_rate_positive", { exchange_rate: "NaN" }],
+    ["payment_currency_valid", { currency_code: "eur" }],
+    ["payment_currency_valid", { currency_code: "E1R" }],
+    ["payment_reference_not_blank", { reference: "  " }],
   ] as [string, Row][])("rejects a payment: %s", async (name, over) => {
     await expectRejected("payment", paymentRow(over), name);
+  });
+
+  it("accepts both directions", async () => {
+    await insert("payment", paymentRow({ direction: "in" }));
+    await insert("payment", paymentRow({ direction: "out" }));
+  });
+
+  it("rejects an allocation of NaN", async () => {
+    const payment = await insert("payment", paymentRow());
+    await expectRejected(
+      "payment_allocation",
+      {
+        org_id: orgId,
+        payment_id: payment,
+        document_id: documentId,
+        amount: "NaN",
+      },
+      "payment_allocation_amount_positive",
+    );
   });
 
   it("rejects an allocation of zero", async () => {
@@ -221,6 +245,19 @@ describe("AC-3 file and attachment", () => {
     }
   });
 
+  it.each([
+    ["file_sha256_valid", { sha256: "A".repeat(64) }],
+    ["file_sha256_valid", { sha256: "a".repeat(63) }],
+    ["file_text_not_blank", { storage_key: " " }],
+    ["file_text_not_blank", { mime_type: "" }],
+    ["file_text_not_blank", { original_name: "  " }],
+    ["file_size_nonneg", { size: -1 }],
+    ["file_ai_confidence_range", { ai_confidence: 1.5 }],
+    ["file_ai_confidence_range", { ai_confidence: "NaN" }],
+  ] as [string, Row][])("rejects a file: %s", async (name, over) => {
+    await expectRejected("file", fileRow(over), name);
+  });
+
   it("rejects an unknown provenance", async () => {
     const file = await insert("file", fileRow());
     await expectRejected(
@@ -304,6 +341,20 @@ describe("AC-4 contact identifier", () => {
       });
     },
   );
+
+  it("rejects a blank value and a lower-case country", async () => {
+    const base = { org_id: orgId, contact_id: contactId, scheme: "tin" };
+    await expectRejected(
+      "contact_identifier",
+      { ...base, value: "  " },
+      "contact_identifier_value_not_blank",
+    );
+    await expectRejected(
+      "contact_identifier",
+      { ...base, value: "1", country_code: "gr" },
+      "contact_identifier_country_valid",
+    );
+  });
 
   it.each(["VAT", "icd:88", "gr", "gr:x", "vat ", "x:gemi:y"])(
     "rejects scheme %s",

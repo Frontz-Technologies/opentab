@@ -143,7 +143,10 @@ export const countryIntegrationSubmissions = pgTable(
       columns: [table.orgId, table.documentId],
       foreignColumns: [documents.orgId, documents.id],
     }).onDelete("cascade"),
-    index("country_integration_submission_document_idx").on(table.documentId),
+    index("country_integration_submission_document_idx").on(
+      table.orgId,
+      table.documentId,
+    ),
     index("country_integration_submission_invoice_idx").on(table.invoiceId),
     index("country_integration_submission_credit_note_idx").on(
       table.creditNoteId,
@@ -256,7 +259,7 @@ export const inboundDocuments = pgTable(
       columns: [table.orgId, table.documentId],
       foreignColumns: [documents.orgId, documents.id],
     }).onDelete("set null"),
-    index("inbound_document_document_idx").on(table.documentId),
+    index("inbound_document_document_idx").on(table.orgId, table.documentId),
     index("inbound_document_org_status_idx").on(table.orgId, table.status),
     index("inbound_document_matched_expense_idx").on(table.matchedExpenseId),
     index("inbound_document_external_ref_idx").on(table.externalRef),

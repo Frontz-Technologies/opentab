@@ -9,6 +9,7 @@ import {
   pgTable,
   text,
   timestamp,
+  unique,
   uniqueIndex,
   uuid,
   varchar,
@@ -39,10 +40,20 @@ export const files = pgTable(
       .defaultNow(),
   },
   (t) => [
-    uniqueIndex("file_org_id_id_idx").on(t.orgId, t.id),
+    unique("file_org_id_id_unique").on(t.orgId, t.id),
     uniqueIndex("file_storage_key_idx").on(t.storageKey),
     uniqueIndex("file_org_sha256_idx").on(t.orgId, t.sha256),
     index("file_org_idx").on(t.orgId),
+    check("file_sha256_valid", sql`${t.sha256} ~ '^[0-9a-f]{64}$'`),
+    check(
+      "file_text_not_blank",
+      sql`btrim(${t.storageKey}) <> '' AND btrim(${t.mimeType}) <> '' AND btrim(${t.originalName}) <> ''`,
+    ),
+    check("file_size_nonneg", sql`${t.size} >= 0`),
+    check(
+      "file_ai_confidence_range",
+      sql`${t.aiConfidence} IS NULL OR (${t.aiConfidence} >= 0 AND ${t.aiConfidence} <= 1)`,
+    ),
     orgIsolation(t.orgId),
   ],
 );
@@ -78,8 +89,8 @@ export const documentAttachments = pgTable(
       foreignColumns: [files.orgId, files.id],
     }).onDelete("restrict"),
     uniqueIndex("document_attachment_unique_idx").on(t.documentId, t.fileId),
-    index("document_attachment_org_idx").on(t.orgId),
-    index("document_attachment_file_idx").on(t.fileId),
+    index("document_attachment_document_idx").on(t.orgId, t.documentId),
+    index("document_attachment_file_idx").on(t.orgId, t.fileId),
     check(
       "document_attachment_provenance_valid",
       sql`${t.provenance} in ('manual','original','fetched')`,

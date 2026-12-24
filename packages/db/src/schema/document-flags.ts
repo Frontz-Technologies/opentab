@@ -81,7 +81,11 @@ export const documentFlags = pgTable(
       columns: [table.orgId, table.relatedDocumentId],
       foreignColumns: [documents.orgId, documents.id],
     }).onDelete("cascade"),
-    index("document_flag_document_idx").on(table.documentId),
+    index("document_flag_document_idx").on(table.orgId, table.documentId),
+    index("document_flag_related_document_idx").on(
+      table.orgId,
+      table.relatedDocumentId,
+    ),
     index("document_flag_org_status_idx").on(table.orgId, table.status),
     // One open card of a kind per record.
     uniqueIndex("document_flag_open_kind_idx")

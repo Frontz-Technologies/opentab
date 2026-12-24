@@ -1,5 +1,5 @@
 {
-  "id": "e01e845a-d7e6-415b-b818-ecc775ef8a4b",
+  "id": "2e556ded-735f-435c-8893-9251a1b267ae",
   "prevId": "1a6df70d-a236-47b6-b0ad-5c8adb60c134",
   "version": "7",
   "dialect": "postgresql",
@@ -1245,11 +1245,17 @@
           "method": "btree",
           "with": {}
         },
-        "contact_identifier_org_idx": {
-          "name": "contact_identifier_org_idx",
+        "contact_identifier_contact_idx": {
+          "name": "contact_identifier_contact_idx",
           "columns": [
             {
               "expression": "org_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "contact_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -1324,6 +1330,14 @@
         "contact_identifier_scheme_valid": {
           "name": "contact_identifier_scheme_valid",
           "value": "\"contact_identifier\".\"scheme\" ~ '^(vat|tin|icd:[0-9]{4}|[a-z]{2}:[a-z_]{2,20})$'"
+        },
+        "contact_identifier_value_not_blank": {
+          "name": "contact_identifier_value_not_blank",
+          "value": "btrim(\"contact_identifier\".\"value\") <> ''"
+        },
+        "contact_identifier_country_valid": {
+          "name": "contact_identifier_country_valid",
+          "value": "\"contact_identifier\".\"country_code\" IS NULL OR \"contact_identifier\".\"country_code\" ~ '^[A-Z]{2}$'"
         }
       },
       "isRLSEnabled": false
@@ -1898,6 +1912,12 @@
         "country_integration_submission_document_idx": {
           "name": "country_integration_submission_document_idx",
           "columns": [
+            {
+              "expression": "org_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
             {
               "expression": "document_id",
               "isExpression": false,
@@ -2570,11 +2590,17 @@
           "method": "btree",
           "with": {}
         },
-        "document_attachment_org_idx": {
-          "name": "document_attachment_org_idx",
+        "document_attachment_document_idx": {
+          "name": "document_attachment_document_idx",
           "columns": [
             {
               "expression": "org_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "document_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -2588,6 +2614,12 @@
         "document_attachment_file_idx": {
           "name": "document_attachment_file_idx",
           "columns": [
+            {
+              "expression": "org_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
             {
               "expression": "file_id",
               "isExpression": false,
@@ -2748,7 +2780,34 @@
           "name": "document_flag_document_idx",
           "columns": [
             {
+              "expression": "org_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
               "expression": "document_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "document_flag_related_document_idx": {
+          "name": "document_flag_related_document_idx",
+          "columns": [
+            {
+              "expression": "org_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "related_document_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -5187,27 +5246,6 @@
         }
       },
       "indexes": {
-        "file_org_id_id_idx": {
-          "name": "file_org_id_id_idx",
-          "columns": [
-            {
-              "expression": "org_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "file_storage_key_idx": {
           "name": "file_storage_key_idx",
           "columns": [
@@ -5272,7 +5310,13 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
+      "uniqueConstraints": {
+        "file_org_id_id_unique": {
+          "name": "file_org_id_id_unique",
+          "nullsNotDistinct": false,
+          "columns": ["org_id", "id"]
+        }
+      },
       "policies": {
         "org_isolation": {
           "name": "org_isolation",
@@ -5283,7 +5327,24 @@
           "withCheck": "\"file\".\"org_id\" = current_setting('app.org_id')::uuid"
         }
       },
-      "checkConstraints": {},
+      "checkConstraints": {
+        "file_sha256_valid": {
+          "name": "file_sha256_valid",
+          "value": "\"file\".\"sha256\" ~ '^[0-9a-f]{64}$'"
+        },
+        "file_text_not_blank": {
+          "name": "file_text_not_blank",
+          "value": "btrim(\"file\".\"storage_key\") <> '' AND btrim(\"file\".\"mime_type\") <> '' AND btrim(\"file\".\"original_name\") <> ''"
+        },
+        "file_size_nonneg": {
+          "name": "file_size_nonneg",
+          "value": "\"file\".\"size\" >= 0"
+        },
+        "file_ai_confidence_range": {
+          "name": "file_ai_confidence_range",
+          "value": "\"file\".\"ai_confidence\" IS NULL OR (\"file\".\"ai_confidence\" >= 0 AND \"file\".\"ai_confidence\" <= 1)"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.fiscal_period": {
@@ -5852,6 +5913,12 @@
         "inbound_document_document_idx": {
           "name": "inbound_document_document_idx",
           "columns": [
+            {
+              "expression": "org_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
             {
               "expression": "document_id",
               "isExpression": false,
@@ -8498,11 +8565,17 @@
           "method": "btree",
           "with": {}
         },
-        "payment_allocation_org_idx": {
-          "name": "payment_allocation_org_idx",
+        "payment_allocation_payment_idx": {
+          "name": "payment_allocation_payment_idx",
           "columns": [
             {
               "expression": "org_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "payment_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -8516,6 +8589,12 @@
         "payment_allocation_document_idx": {
           "name": "payment_allocation_document_idx",
           "columns": [
+            {
+              "expression": "org_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
             {
               "expression": "document_id",
               "isExpression": false,
@@ -8573,7 +8652,7 @@
       "checkConstraints": {
         "payment_allocation_amount_positive": {
           "name": "payment_allocation_amount_positive",
-          "value": "\"payment_allocation\".\"amount\" > 0"
+          "value": "\"payment_allocation\".\"amount\" > 0 AND \"payment_allocation\".\"amount\" <> 'NaN'"
         }
       },
       "isRLSEnabled": false
@@ -8664,8 +8743,8 @@
         }
       },
       "indexes": {
-        "payment_org_id_id_idx": {
-          "name": "payment_org_id_id_idx",
+        "payment_org_contact_idx": {
+          "name": "payment_org_contact_idx",
           "columns": [
             {
               "expression": "org_id",
@@ -8674,22 +8753,7 @@
               "nulls": "last"
             },
             {
-              "expression": "id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "payment_org_idx": {
-          "name": "payment_org_idx",
-          "columns": [
-            {
-              "expression": "org_id",
+              "expression": "contact_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -8743,7 +8807,13 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
+      "uniqueConstraints": {
+        "payment_org_id_id_unique": {
+          "name": "payment_org_id_id_unique",
+          "nullsNotDistinct": false,
+          "columns": ["org_id", "id"]
+        }
+      },
       "policies": {
         "org_isolation": {
           "name": "org_isolation",
@@ -8761,11 +8831,19 @@
         },
         "payment_amount_positive": {
           "name": "payment_amount_positive",
-          "value": "\"payment\".\"amount\" > 0"
+          "value": "\"payment\".\"amount\" > 0 AND \"payment\".\"amount\" <> 'NaN'"
         },
         "payment_exchange_rate_positive": {
           "name": "payment_exchange_rate_positive",
-          "value": "\"payment\".\"exchange_rate\" > 0"
+          "value": "\"payment\".\"exchange_rate\" > 0 AND \"payment\".\"exchange_rate\" <> 'NaN'"
+        },
+        "payment_currency_valid": {
+          "name": "payment_currency_valid",
+          "value": "\"payment\".\"currency_code\" ~ '^[A-Z]{3}$'"
+        },
+        "payment_reference_not_blank": {
+          "name": "payment_reference_not_blank",
+          "value": "\"payment\".\"reference\" IS NULL OR btrim(\"payment\".\"reference\") <> ''"
         }
       },
       "isRLSEnabled": false

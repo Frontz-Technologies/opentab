@@ -8,6 +8,7 @@ import {
   pgTable,
   text,
   timestamp,
+  unique,
   uniqueIndex,
   uuid,
   varchar,
@@ -44,17 +45,28 @@ export const payments = pgTable(
       .defaultNow(),
   },
   (t) => [
-    uniqueIndex("payment_org_id_id_idx").on(t.orgId, t.id),
+    unique("payment_org_id_id_unique").on(t.orgId, t.id),
     foreignKey({
       name: "payment_contact_fk",
       columns: [t.orgId, t.contactId],
       foreignColumns: [contacts.orgId, contacts.id],
     }).onDelete("set null"),
-    index("payment_org_idx").on(t.orgId),
+    index("payment_org_contact_idx").on(t.orgId, t.contactId),
     index("payment_org_paid_on_idx").on(t.orgId, t.paidOn),
     check("payment_direction_valid", sql`${t.direction} in ('in','out')`),
-    check("payment_amount_positive", sql`${t.amount} > 0`),
-    check("payment_exchange_rate_positive", sql`${t.exchangeRate} > 0`),
+    check(
+      "payment_amount_positive",
+      sql`${t.amount} > 0 AND ${t.amount} <> 'NaN'`,
+    ),
+    check(
+      "payment_exchange_rate_positive",
+      sql`${t.exchangeRate} > 0 AND ${t.exchangeRate} <> 'NaN'`,
+    ),
+    check("payment_currency_valid", sql`${t.currencyCode} ~ '^[A-Z]{3}$'`),
+    check(
+      "payment_reference_not_blank",
+      sql`${t.reference} IS NULL OR btrim(${t.reference}) <> ''`,
+    ),
     orgIsolation(t.orgId),
   ],
 );
@@ -87,9 +99,12 @@ export const paymentAllocations = pgTable(
       foreignColumns: [documents.orgId, documents.id],
     }).onDelete("restrict"),
     uniqueIndex("payment_allocation_unique_idx").on(t.paymentId, t.documentId),
-    index("payment_allocation_org_idx").on(t.orgId),
-    index("payment_allocation_document_idx").on(t.documentId),
-    check("payment_allocation_amount_positive", sql`${t.amount} > 0`),
+    index("payment_allocation_payment_idx").on(t.orgId, t.paymentId),
+    index("payment_allocation_document_idx").on(t.orgId, t.documentId),
+    check(
+      "payment_allocation_amount_positive",
+      sql`${t.amount} > 0 AND ${t.amount} <> 'NaN'`,
+    ),
     orgIsolation(t.orgId),
   ],
 );

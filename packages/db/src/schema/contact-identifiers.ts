@@ -39,11 +39,16 @@ export const contactIdentifiers = pgTable(
       foreignColumns: [contacts.orgId, contacts.id],
     }).onDelete("cascade"),
     uniqueIndex("contact_identifier_unique_idx").on(t.contactId, t.scheme),
-    index("contact_identifier_org_idx").on(t.orgId),
+    index("contact_identifier_contact_idx").on(t.orgId, t.contactId),
     index("contact_identifier_lookup_idx").on(t.orgId, t.scheme, t.value),
     check(
       "contact_identifier_scheme_valid",
       sql`${t.scheme} ~ '^(vat|tin|icd:[0-9]{4}|[a-z]{2}:[a-z_]{2,20})$'`,
+    ),
+    check("contact_identifier_value_not_blank", sql`btrim(${t.value}) <> ''`),
+    check(
+      "contact_identifier_country_valid",
+      sql`${t.countryCode} IS NULL OR ${t.countryCode} ~ '^[A-Z]{2}$'`,
     ),
     orgIsolation(t.orgId),
   ],
