@@ -12,12 +12,8 @@ import { errorView, invalid, loadCard, replyOf } from "./card-data";
 
 const id = z.uuid();
 const revision = z.number().int().min(0);
-const value = z.union([
-  z.string().max(5000),
-  z.number().finite(),
-  z.boolean(),
-  z.null(),
-]);
+// A text is as long as the proposal service allows (32 KB in all); it checks.
+const value = z.union([z.string(), z.number().finite(), z.boolean(), z.null()]);
 const fields = z
   .record(z.string().max(64), value)
   .refine((o) => Object.keys(o).length <= 40);

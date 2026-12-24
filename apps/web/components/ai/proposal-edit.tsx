@@ -24,10 +24,19 @@ import {
 import type { Prim } from "./proposal-model";
 
 const NOTE_FIELD = /notes?$|description|memo|comment/i;
-/** What a number may look like when typed: digits and separators, a sign only in front. */
-const NUMBER_TEXT = /^\s*-?\d[\d.,\s  ']*$/;
-/** The longest text the service takes for one field. */
-const MAX_TEXT = 5000;
+/** A number as typed: one run of digits or groups of three, then at most one decimal part. "1.2.3" is none. */
+const NUMBER_TEXT = /^-?(\d+|\d{1,3}([.,'\s\u00A0\u202F]\d{3})+)([.,]\d+)?$/;
+
+/** The same value: numbers by number ("13" and "13.00"), anything else by text. */
+function sameValue(a: Prim, b: Prim) {
+  const num = (v: Prim) =>
+    typeof v === "number" || (typeof v === "string" && v.trim() !== "")
+      ? Number(v)
+      : NaN;
+  return Number.isNaN(num(a)) || Number.isNaN(num(b))
+    ? String(a ?? "") === String(b ?? "")
+    : num(a) === num(b);
+}
 
 /** Edits the proposed fields only; the record and the action stay fixed. */
 export function ProposalEdit({
@@ -76,7 +85,7 @@ export function ProposalEdit({
     const was = fields[k];
     if (text === shown(k)) return { value: was };
     if (!isNumber(k)) return { value: text };
-    if (!NUMBER_TEXT.test(text)) return null;
+    if (!NUMBER_TEXT.test(text.trim())) return null;
     const plain = readMoneyText(text, nf, RATE_FIELD.test(k) ? 4 : 2).replace(
       SEPARATORS[nf].decimal,
       ".",
@@ -94,8 +103,9 @@ export function ProposalEdit({
       if (!p) return setProblem({ text: "editNotNumber", field: k });
       out[k] = p.value;
     }
-    const same = Object.keys(before).every(
-      (k) => String(out[k] ?? "") === String(before[k] ?? ""),
+    // A field the change does not list is already stored as proposed.
+    const same = keys.every((k) =>
+      sameValue(out[k], Object.hasOwn(before, k) ? before[k] : fields[k]),
     );
     if (same) return setProblem({ text: "editNothing" });
     setProblem(undefined);
@@ -151,9 +161,9 @@ export function ProposalEdit({
                 </SelectContent>
               </Select>
             ) : long ? (
-              <Textarea {...common} dir="auto" maxLength={MAX_TEXT} />
+              <Textarea {...common} dir="auto" />
             ) : (
-              <Input {...common} dir="auto" maxLength={MAX_TEXT} />
+              <Input {...common} dir="auto" />
             )}
           </div>
         );

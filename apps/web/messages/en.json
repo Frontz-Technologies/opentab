@@ -1033,6 +1033,7 @@
     "description": "Apps you let read your organisation's books. Disconnecting ends their access at once.",
     "empty": "No app is connected.",
     "since": "{host} - connected {date}",
+    "sinceUnverified": "{host} (not verified) - connected {date}",
     "disconnect": "Disconnect",
     "disconnecting": "Disconnecting...",
     "error": "Could not disconnect. Try again."

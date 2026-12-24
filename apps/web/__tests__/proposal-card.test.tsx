@@ -410,6 +410,20 @@ describe("a lost answer", () => {
     expect((await screen.findByRole("alert")).textContent).toMatch(/Reload/);
   });
 
+  it("keeps Approve off again when the working message goes away", async () => {
+    let answer: (r: Reply) => void = () => {};
+    const api = makeApi({
+      approve: vi.fn(() => new Promise<Reply>((r) => (answer = r))),
+    });
+    show({ api });
+    arm();
+    fireEvent.click(approveBtn());
+    await act(async () => void vi.advanceTimersByTime(10_000));
+    await act(async () => answer(ok("reload")));
+    await screen.findByRole("group");
+    expect((approveBtn() as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it("says it is still working when an answer takes over ten seconds", async () => {
     show({
       api: makeApi({ approve: vi.fn(() => new Promise<Reply>(() => {})) }),
@@ -998,24 +1012,85 @@ describe("editing amounts, rates, notes and choices", () => {
     );
   });
 
-  it("cuts a note at the limit of the service so the other fields still save", async () => {
+  it("sends a long note whole, so the other fields still save", async () => {
     const api = makeApi();
+    const notes = "x".repeat(6000);
     show({
       initial: base({
-        fields: { id: ID, notes: "x", city: "Patras" },
+        fields: { id: ID, notes, city: "Patras" },
         diff: {
-          notes: { before: null, after: "x" },
+          notes: { before: null, after: notes },
           city: { before: "A", after: "Patras" },
         },
       }),
       api,
     });
     fireEvent.click(editBtn());
-    const notes = screen.getByLabelText("Notes") as HTMLTextAreaElement;
-    expect(notes.maxLength).toBe(5000);
+    const box = screen.getByLabelText("Notes") as HTMLTextAreaElement;
+    expect(box.maxLength).toBe(-1);
     await typeInto("City", "Sparta");
     save();
-    await waitFor(() => expect(api.edit).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(api.edit).toHaveBeenCalledWith(ID, 1, {
+        id: ID,
+        notes,
+        city: "Sparta",
+      }),
+    );
+  });
+
+  it("refuses a price with more than one separator group, never rewriting it", async () => {
+    const { api } = show({
+      initial: base({
+        fields: { id: ID, unitPrice: 5 },
+        diff: { unitPrice: { before: 4, after: 5 } },
+      }),
+    });
+    fireEvent.click(editBtn());
+    await typeInto("Unit price", "1.2.3");
+    save();
+    expect(api.edit).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert").textContent).toContain("Unit price");
+  });
+
+  it("compares values, not text: 13 is 13.00, so it changes nothing", async () => {
+    const { api } = show({
+      initial: base({
+        fields: { id: ID, vatRate: "13.00" },
+        diff: { vatRate: { before: "13", after: "13.00" } },
+      }),
+    });
+    fireEvent.click(editBtn());
+    await typeInto("VAT rate", "13");
+    save();
+    expect(api.edit).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert").textContent).toMatch(
+      /Nothing would change/,
+    );
+  });
+
+  it("a field the proposal left equal to the stored value can still be changed, and set back changes nothing", async () => {
+    const api = makeApi();
+    show({
+      initial: base({
+        fields: { id: ID, displayName: "Acme", city: "Patras" },
+        diff: { city: { before: "A", after: "Patras" } },
+      }),
+      api,
+    });
+    fireEvent.click(editBtn());
+    await typeInto("City", "A");
+    save();
+    expect(api.edit).not.toHaveBeenCalled();
+    await typeInto("Display name", "Acme Ltd");
+    save();
+    await waitFor(() =>
+      expect(api.edit).toHaveBeenCalledWith(ID, 1, {
+        id: ID,
+        displayName: "Acme Ltd",
+        city: "A",
+      }),
+    );
   });
 
   it.each([
@@ -1099,8 +1174,11 @@ describe("editing amounts, rates, notes and choices", () => {
 
   it("shows the note of a rejection only on a rejected card", () => {
     for (const status of ["pending", "done", "withdrawn", "expired"] as const) {
-      const { unmount } = show({ initial: base({ status, note: null }) });
+      const { unmount } = show({
+        initial: base({ status, note: "Secret reason" }),
+      });
       expect(screen.queryByText(/Your note/), status).toBeNull();
+      expect(screen.queryByText(/Secret reason/), status).toBeNull();
       unmount();
     }
     show({ initial: base({ status: "rejected", note: "No" }) });

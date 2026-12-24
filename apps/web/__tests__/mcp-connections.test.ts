@@ -156,6 +156,35 @@ describe("MCP connected apps", () => {
     expect(await listConnections(db, b.userId)).toHaveLength(1);
   });
 
+  it("keeps the host of an address whole and marks an id that is no address as not verified", async () => {
+    const [row] = await db
+      .select()
+      .from(oauthConsent)
+      .where(eq(oauthConsent.userId, b.userId));
+    await db.insert(oauthClient).values({
+      id: "oc-plain",
+      clientId: "plain[x](https://y.test)",
+      name: "Plain",
+      redirectUris: [],
+    });
+    await db.insert(oauthConsent).values({
+      ...row,
+      id: "plain-consent",
+      clientId: "plain[x](https://y.test)",
+    });
+    const apps = await listConnections(db, b.userId);
+    const url = apps.find((a) => a.clientId === CLIENT_ID);
+    const plain = apps.find((a) => a.clientId !== CLIENT_ID);
+    expect(url).toMatchObject({
+      host: "client.example.com",
+      hostVerified: true,
+    });
+    expect(plain?.hostVerified).toBe(false);
+    expect(plain?.host).not.toMatch(/[<>[\]]|https?:/);
+    await db.delete(oauthConsent).where(eq(oauthConsent.id, "plain-consent"));
+    await db.delete(oauthClient).where(eq(oauthClient.id, "oc-plain"));
+  });
+
   it("lists an app once even when two consent rows exist", async () => {
     const [row] = await db
       .select()

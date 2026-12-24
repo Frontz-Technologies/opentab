@@ -138,20 +138,32 @@ describe("approve and reject actions", () => {
     });
   });
 
-  it("edit checks the input shape and size", async () => {
-    for (const input of [
-      { a: { b: 1 } },
-      { a: "x".repeat(5001) },
-      { a: [1] },
-      "x",
-      null,
-    ]) {
+  it("edit checks the input shape", async () => {
+    for (const input of [{ a: { b: 1 } }, { a: [1] }, "x", null]) {
       expect(await editProposalFields(ID, 1, input)).toEqual({
         ok: false,
         error: { code: "invalid_input" },
       });
     }
     expect(m.editProposal).not.toHaveBeenCalled();
+  });
+
+  it("an unedited long note goes through whole next to a changed field", async () => {
+    m.editProposal.mockResolvedValue({
+      status: "edited",
+      revision: 2,
+      diff: {},
+    });
+    const notes = "n".repeat(6000);
+    expect(
+      await editProposalFields(ID, 1, { id: ID, notes, city: "Sparta" }),
+    ).toMatchObject({ ok: true });
+    expect(m.editProposal).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        input: { id: ID, notes, city: "Sparta" },
+      }),
+    );
   });
 
   it("edit takes 40 fields and refuses 41", async () => {
