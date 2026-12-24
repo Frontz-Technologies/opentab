@@ -9,6 +9,7 @@ RUN npm install -g pnpm@10.33.0
 # --- Deps stage ---
 FROM base AS deps
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml turbo.json ./
+COPY patches patches
 COPY apps/web/package.json apps/web/
 COPY packages packages
 RUN pnpm install --frozen-lockfile
@@ -49,6 +50,9 @@ ENV NEXT_TELEMETRY_DISABLED=1
 COPY --from=builder /app/apps/web/.next ./apps/web/.next
 COPY --from=builder /app/apps/web/public ./apps/web/public
 COPY --from=builder /app/apps/web/package.json ./apps/web/package.json
+# `next start` reads the config again at start: body limits and other runtime
+# settings come from it, so the server would run on Next's defaults without it.
+COPY --from=builder /app/apps/web/next.config.ts ./apps/web/next.config.ts
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/apps/web/node_modules ./apps/web/node_modules
 COPY --from=builder /app/packages ./packages

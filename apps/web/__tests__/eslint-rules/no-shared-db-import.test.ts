@@ -25,7 +25,7 @@ ruleTester.run("no-shared-db-import", rule, {
       ],
       [
         "lib/jobs/processors/backup.ts",
-        `import { backupDatabaseUrl } from "@/lib/tenancy/backup";`,
+        `import { backupConnection } from "@/lib/tenancy/backup";`,
       ],
       ["__tests__/x.test.ts", `import { system } from "@/lib/tenancy/system";`],
       ["lib/tenancy/system.ts", `import { systemDb } from "./system-pool";`],

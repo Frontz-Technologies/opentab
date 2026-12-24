@@ -38,7 +38,7 @@ import {
   type AiSuggestion,
 } from "@/lib/import/core/ai-match";
 import { getAiSettings, getAiSettingsSecret } from "@/lib/ai";
-import { AiBudgetExceededError, AiConfigError } from "@/lib/ai-usage";
+import { findAiLimitError } from "@/lib/ai-usage";
 import { computeIdempotencyKey } from "@/lib/import/core/idempotency";
 import { groupRowsByInvoice } from "@/lib/import/importers/invoices";
 import { groupRowsByCreditNote } from "@/lib/import/importers/credit-notes";
@@ -940,10 +940,11 @@ export async function getAiSuggestions(
       samplesByHeader: parsed.data.samplesByHeader,
     });
   } catch (err) {
-    if (err instanceof AiBudgetExceededError) {
+    const limit = findAiLimitError(err);
+    if (limit?.code === "ai_budget_exceeded") {
       return { error: "ai_budget_exceeded" };
     }
-    if (err instanceof AiConfigError) return { error: "ai_config" };
+    if (limit) return { error: "ai_config" };
     throw err;
   }
 }

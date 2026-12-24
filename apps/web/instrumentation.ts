@@ -65,6 +65,30 @@ export async function register() {
         '[demo] DEMO_SAMPLE_DATA_ENABLED=true — "Try the demo" card will ' +
           "appear on /login and auto-provision demo@opentab.dev on first click",
       );
+      try {
+        const { checkDemoAddress } = await import("./lib/demo");
+        const { auth } = await import("./lib/auth-server");
+        if ((await checkDemoAddress(await auth.$context)) === "taken") {
+          console.warn(
+            "[demo] demo@opentab.dev belongs to a real account: the demo " +
+              "cannot be used while that is so",
+          );
+        }
+      } catch (error) {
+        console.error("[demo] could not check the demo address", error);
+      }
+    } else {
+      // A cookie or token of the demo account from an earlier run ends here.
+      try {
+        const { closeDemoAccount } = await import("./lib/demo");
+        const { auth } = await import("./lib/auth-server");
+        await closeDemoAccount(await auth.$context);
+      } catch (error) {
+        console.error(
+          "[demo] could not end the demo account's sessions",
+          error,
+        );
+      }
     }
   }
 

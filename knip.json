@@ -2,7 +2,11 @@
   "$schema": "https://unpkg.com/knip@5/schema.json",
   "workspaces": {
     ".": {
-      "ignore": ["scripts/backup-qa/**", "e2e/eslint.config.mjs"]
+      "ignore": [
+        "scripts/backup-qa/**",
+        "scripts/stack-qa/**",
+        "e2e/eslint.config.mjs"
+      ]
     },
     "apps/web": {
       "entry": [
@@ -30,7 +34,8 @@
       "entry": ["src/index.ts"]
     },
     "packages/db": {
-      "entry": ["src/seed.ts"]
+      "entry": ["src/seed.ts"],
+      "ignore": ["scripts/access.d.mts"]
     }
   }
 }

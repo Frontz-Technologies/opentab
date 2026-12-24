@@ -21,6 +21,11 @@ vi.mock("@/lib/db", () => ({
     return holder.db;
   },
 }));
+vi.mock("@/lib/tenancy/pool", () => ({
+  get appDb() {
+    return holder.db;
+  },
+}));
 vi.mock("nodemailer", () => ({
   default: { createTransport: () => ({ sendMail }) },
 }));

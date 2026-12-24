@@ -5,6 +5,11 @@ scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 
 pnpm --filter @opentab/db db:migrate
+# The workers below have only the backup role's own login: no DATABASE_URL, no owner login.
+backup_login_password=$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n')
+psql "$DATABASE_URL" -X -q -v ON_ERROR_STOP=1 -c "ALTER ROLE opentab_backup LOGIN PASSWORD '$backup_login_password'"
+export BACKUP_DATABASE_URL
+BACKUP_DATABASE_URL=$(printf %s "$DATABASE_URL" | sed "s#//[^@]*@#//opentab_backup:$backup_login_password@#")
 age-keygen -o "$scratch/identity" >/dev/null 2>&1
 age-keygen -o "$scratch/wrong-identity" >/dev/null 2>&1
 export BACKUP_AGE_PUBLIC_KEY
@@ -98,7 +103,7 @@ expect_failure() {
   restic init
   worker_log="$scratch/local-worker.log"
   PATH="$scratch/bin:$PATH" SENTRY_DSN=http://synthetic@127.0.0.1:3911/1 \
-    pnpm worker >"$worker_log" 2>&1 &
+    env -u DATABASE_URL pnpm worker >"$worker_log" 2>&1 &
   worker_pid=$!
   trap stop_worker EXIT
   backup
@@ -151,6 +156,14 @@ expect_failure() {
   done
   grep -F "Backup job failure delivered" "$scratch/alerts.log"
 
+  # One table the backup role cannot read: the backup fails and publishes nothing; db-sync repairs it.
+  before=$(restic snapshots --json --tag opentab-complete-v1)
+  psql "$DATABASE_URL" -X -q -v ON_ERROR_STOP=1 -c "REVOKE SELECT ON contact FROM opentab_backup"
+  expect_failure "Backup failed:" backup
+  test "$before" = "$(restic snapshots --json --tag opentab-complete-v1)"
+  pnpm --filter @opentab/db db:migrate
+  backup
+
   incomplete="$scratch/missing-attachment"
   mkdir -p "$incomplete/uploads"
   restic dump latest /manifest.json --host "$BACKUP_SET" --tag opentab-complete-v1 >"$incomplete/manifest.json"
@@ -167,7 +180,7 @@ expect_failure() {
   export RESTIC_REPOSITORY="s3:$S3_ENDPOINT/repository-bucket"
   restic init
   worker_log="$scratch/s3-worker.log"
-  BACKUP_AGE_IDENTITY_FILE= pnpm worker >"$worker_log" 2>&1 &
+  BACKUP_AGE_IDENTITY_FILE= env -u DATABASE_URL pnpm worker >"$worker_log" 2>&1 &
   worker_pid=$!
   trap stop_worker EXIT
   backup
@@ -190,7 +203,7 @@ expect_failure() {
   export BACKUP_S3_ENDPOINT="$S3_ENDPOINT"
   export BACKUP_S3_ACCESS_KEY="$S3_ACCESS_KEY_ID" BACKUP_S3_SECRET_KEY="$S3_SECRET_ACCESS_KEY"
   worker_log="$scratch/legacy-worker.log"
-  pnpm worker >"$worker_log" 2>&1 &
+  env -u DATABASE_URL pnpm worker >"$worker_log" 2>&1 &
   worker_pid=$!
   trap stop_worker EXIT
   backup

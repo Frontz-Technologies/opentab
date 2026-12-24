@@ -205,10 +205,13 @@ function inTenantScope(
     );
   }
   if (open) {
-    if (open.orgId !== ctx.principal.orgId) {
-      throw new Error("capability called for another organisation");
-    }
-    if (open.userId !== (ctx.principal.userId ?? null)) {
+    const mismatch =
+      open.orgId !== ctx.principal.orgId
+        ? "tenant_org_mismatch"
+        : open.userId !== (ctx.principal.userId ?? null)
+          ? "tenant_user_mismatch"
+          : null;
+    if (mismatch) {
       return Promise.resolve(
         fail(
           {
@@ -216,7 +219,7 @@ function inTenantScope(
             message: `${def.name} could not be completed.`,
           },
           { def, ctx },
-          { reason: "tenant_user_mismatch" },
+          { reason: mismatch },
         ),
       );
     }

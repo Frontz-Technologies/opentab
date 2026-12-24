@@ -95,6 +95,7 @@ async function setRow(values: Record<string, unknown> | null) {
   }
 }
 import { classifyAiConnectionError } from "@/lib/ai/connection-error";
+import { AiBudgetExceededError, AiConfigError } from "@/lib/ai-usage";
 
 const ENVS = [
   "AI_API_KEY",
@@ -326,11 +327,14 @@ describe("classifyAiConnectionError", () => {
       }),
       "auth_failed",
     ],
+    [new AiBudgetExceededError(), "budget_exceeded"],
+    [new AiConfigError(), "ai_config"],
     [
-      Object.assign(new Error("x"), { name: "AiBudgetExceededError" }),
+      Object.assign(new Error("retries"), {
+        lastError: new AiBudgetExceededError(),
+      }),
       "budget_exceeded",
     ],
-    [Object.assign(new Error("x"), { name: "AiConfigError" }), "ai_config"],
     [new Error("something odd"), "failed"],
     ["not an error", "failed"],
   ])("maps %# to %s", (error, code) => {

@@ -113,7 +113,8 @@ describe("update_organisation_settings", () => {
         vatPeriod: "quarterly",
         entityType: "freelancer",
         efkaCategory: "3",
-        firstYear: "yes",
+        businessStartYear: "2024",
+        formedByConversionOrMerger: "yes",
       }),
     );
     await tax(form({ vatPeriod: "monthly" }));
@@ -121,9 +122,87 @@ describe("update_organisation_settings", () => {
       vatPeriod: "monthly",
       entityType: "freelancer",
       efkaCategory: 3,
-      isFirstYear: true,
+      businessStartYear: 2024,
+      formedByConversionOrMerger: true,
     });
     expect((await row(OTHER)).taxSettings).toBeNull();
+  });
+
+  it("replaces the start year and clears it with an empty field", async () => {
+    await tax(form({ businessStartYear: "2025", entityType: "freelancer" }));
+    expect((await row(ORG)).taxSettings).toMatchObject({
+      businessStartYear: 2025,
+      entityType: "freelancer",
+    });
+    await tax(form({ businessStartYear: "" }));
+    expect((await row(ORG)).taxSettings).toEqual({ entityType: "freelancer" });
+    await tax(form({ businessStartYear: "2025" }));
+    await tax(form());
+    expect((await row(ORG)).taxSettings).toEqual({
+      entityType: "freelancer",
+      businessStartYear: 2025,
+    });
+  });
+
+  it("removes the conversion switch when it is sent as no", async () => {
+    await tax(form({ formedByConversionOrMerger: "yes" }));
+    expect((await row(ORG)).taxSettings).toEqual({
+      formedByConversionOrMerger: true,
+    });
+    await tax(form({ formedByConversionOrMerger: "no" }));
+    expect((await row(ORG)).taxSettings).not.toHaveProperty(
+      "formedByConversionOrMerger",
+    );
+  });
+
+  it.each([
+    ["businessStartYear", "0", "number_out_of_range"],
+    ["businessStartYear", "1899", "number_out_of_range"],
+    [
+      "businessStartYear",
+      String(new Date().getUTCFullYear() + 1),
+      "start_year_in_future",
+    ],
+    ["businessStartYear", "2024.5", "number_not_whole"],
+    ["businessStartYear", "abc", "number_invalid"],
+    ["businessStartYear", "false", "number_invalid"],
+    ["formedByConversionOrMerger", "maybe", undefined],
+  ] as const)(
+    "refuses %s=%j and stores nothing",
+    async (field, value, code) => {
+      await tax(form({ entityType: "ike", businessStartYear: "2024" }));
+      const before = await row(ORG);
+      const r = await tax(form({ [field]: value }));
+      expect(r).toMatchObject({ ok: false, error: { code: "invalid_input" } });
+      const messages = r.ok
+        ? []
+        : (r.error.issues?.map((i) => i.message) ?? []);
+      if (code) expect(messages).toContain(code);
+      expect(await row(ORG)).toEqual(before);
+    },
+  );
+
+  it("refuses a boolean and an array start year, and clears it on null", async () => {
+    await tax(form({ businessStartYear: "2025" }));
+    for (const bad of [false, true, []]) {
+      const before = await row(ORG);
+      const r = await execute(
+        "update_organisation_settings",
+        { ...form(), businessStartYear: bad },
+        ctxFor(db),
+      );
+      expect(r).toMatchObject({ ok: false, error: { code: "invalid_input" } });
+      expect(await row(ORG)).toEqual(before);
+    }
+    const r = await execute(
+      "update_organisation_settings",
+      { ...form(), businessStartYear: null },
+      ctxFor(db),
+    );
+    expect(r.ok).toBe(true);
+    expect((await row(ORG)).taxSettings ?? {}).not.toHaveProperty(
+      "businessStartYear",
+    );
   });
 
   it("removes a key sent as unset and keeps the rest", async () => {
@@ -146,7 +225,6 @@ describe("update_organisation_settings", () => {
     { efkaCategory: "7" },
     { efkaCategory: "2.5" },
     { entityType: "sole_trader" },
-    { firstYear: "maybe" },
   ])("rejects %j and stores nothing", async (bad) => {
     await tax(form({ vatStatus: "yes", entityType: "freelancer" }));
     const before = await row(ORG);
@@ -252,6 +330,26 @@ describe("update_company_settings", () => {
       "no_company_fields",
     );
     expect(await row(ORG)).toEqual(before);
+  });
+
+  it("refuses the start year and the conversion switch on every channel", async () => {
+    for (const channel of ["web", "agent", "mcp"] as const) {
+      const r = await execute(
+        "update_company_settings",
+        {
+          name: "Renamed",
+          businessStartYear: "2024",
+          formedByConversionOrMerger: "yes",
+        },
+        ctxFor(db, { channel }),
+      );
+      expect(r).toMatchObject({ ok: false, error: { code: "invalid_input" } });
+      const text = !r.ok ? JSON.stringify(r.error.issues) : "";
+      expect(text).toContain("businessStartYear");
+      expect(text).toContain("formedByConversionOrMerger");
+    }
+    expect((await row(ORG)).taxSettings).toBeNull();
+    expect((await row(ORG)).name).toBe("Acme");
   });
 
   it("is forbidden for a member and changes nothing", async () => {

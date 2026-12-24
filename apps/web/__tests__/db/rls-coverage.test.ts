@@ -1,8 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { readdirSync, readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { sql } from "drizzle-orm";
-import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
+import {
+  createTestDb,
+  grantAccess,
+  type TestDatabase,
+} from "@opentab/db/test-utils";
 
 let db: TestDatabase;
 let teardown: () => Promise<void>;
@@ -41,7 +43,7 @@ const LEGACY_UNSCOPED = [
 ];
 
 // Every column opentab_system may read, as "table.column", one group per sweep
-// (see the roles migration).
+// (see packages/db/scripts/access.mjs).
 const SYSTEM_SELECT = [
   // myDATA schedulers
   "country_integration_credential.org_id",
@@ -83,8 +85,11 @@ const SYSTEM_SELECT = [
   "inbound_document.amount",
   "inbound_document.created_at",
   "inbound_document.updated_at",
+  // purge of old idempotency keys: the age only, never an answer
+  "idempotency_key.created_at",
 ];
 const SYSTEM_WRITE: Record<string, string[]> = {
+  idempotency_key: ["DELETE"],
   job_outbox: ["DELETE", "UPDATE"],
 };
 
@@ -294,17 +299,10 @@ describe("row-level security coverage", () => {
     }
   });
 
-  it("the roles migration resets roles that exist with wrong flags", async () => {
+  it("applyAccess resets roles that exist with wrong flags", async () => {
     await db.execute(sql.raw("alter role opentab_app login bypassrls"));
     await db.execute(sql.raw("alter role opentab_system login nobypassrls"));
-    const dir = resolve(__dirname, "../../../../packages/db/migrations");
-    const rolesFile = readdirSync(dir).find((f) => f.endsWith("_roles.sql"));
-    const file = readFileSync(resolve(dir, rolesFile ?? "missing"), "utf8");
-    const roleStatements = file
-      .split("--> statement-breakpoint")
-      .filter((s) => /\b(CREATE|ALTER) ROLE\b/.test(s));
-    expect(roleStatements.join("")).toContain("ALTER ROLE");
-    for (const stmt of roleStatements) await db.execute(sql.raw(stmt));
+    await grantAccess(db);
     const rows = await q<Record<string, unknown>>(
       "select rolname, rolbypassrls, rolsuper, rolcanlogin from pg_roles where rolname in ('opentab_app','opentab_system') order by 1",
     );
@@ -313,13 +311,13 @@ describe("row-level security coverage", () => {
         rolname: "opentab_app",
         rolbypassrls: false,
         rolsuper: false,
-        rolcanlogin: false,
+        rolcanlogin: true,
       },
       {
         rolname: "opentab_system",
         rolbypassrls: true,
         rolsuper: false,
-        rolcanlogin: false,
+        rolcanlogin: true,
       },
     ]);
   });

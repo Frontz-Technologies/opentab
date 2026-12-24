@@ -26,6 +26,7 @@ const baseState: CurrentFormState = {
   description: "",
   categoryId: "",
   items: [],
+  usesInclusiveTax: false,
 };
 
 const baseExtraction: ExtractedData = {
@@ -37,6 +38,8 @@ const baseExtraction: ExtractedData = {
   description: null,
   categoryId: null,
   totalAmount: null,
+  netAmount: null,
+  vatAmount: null,
   lineItems: [],
 };
 
@@ -45,7 +48,6 @@ describe("acceptExtractionPreview", () => {
     const result = acceptExtractionPreview({
       state: baseState,
       defaultCurrency: "EUR",
-      defaultTaxRate: "24.00",
       usesInclusiveTax: false,
       supplierMatch: null,
       data: baseExtraction,
@@ -62,7 +64,6 @@ describe("acceptExtractionPreview", () => {
     const result = acceptExtractionPreview({
       state: baseState,
       defaultCurrency: "EUR",
-      defaultTaxRate: "24.00",
       usesInclusiveTax: false,
       supplierMatch: null,
       data: { ...baseExtraction, vendorName: "Acme Inc" },
@@ -79,7 +80,6 @@ describe("acceptExtractionPreview", () => {
     const result = acceptExtractionPreview({
       state: baseState,
       defaultCurrency: "EUR",
-      defaultTaxRate: "24.00",
       usesInclusiveTax: false,
       supplierMatch: { contactId: "contact-uuid-1" },
       data: { ...baseExtraction, vendorName: "Acme Inc" },
@@ -96,7 +96,6 @@ describe("acceptExtractionPreview", () => {
     const result = acceptExtractionPreview({
       state: baseState,
       defaultCurrency: "EUR",
-      defaultTaxRate: "24.00",
       usesInclusiveTax: false,
       supplierMatch: null,
       data: { ...baseExtraction, vendorVat: "EL094014233" },
@@ -112,7 +111,6 @@ describe("acceptExtractionPreview", () => {
     const result = acceptExtractionPreview({
       state: { ...baseState, contactId: "user-picked-uuid" },
       defaultCurrency: "EUR",
-      defaultTaxRate: "24.00",
       usesInclusiveTax: false,
       supplierMatch: null,
       data: { ...baseExtraction, vendorVat: "EL094014233" },
@@ -127,7 +125,6 @@ describe("acceptExtractionPreview", () => {
     const result = acceptExtractionPreview({
       state: { ...baseState, supplierVat: "BE0000000000" },
       defaultCurrency: "EUR",
-      defaultTaxRate: "24.00",
       usesInclusiveTax: false,
       supplierMatch: null,
       data: { ...baseExtraction, vendorVat: "EL094014233" },
@@ -142,7 +139,6 @@ describe("acceptExtractionPreview", () => {
     const result = acceptExtractionPreview({
       state: { ...baseState, contactId: "user-picked-uuid" },
       defaultCurrency: "EUR",
-      defaultTaxRate: "24.00",
       usesInclusiveTax: false,
       supplierMatch: null,
       data: { ...baseExtraction, vendorName: "Acme Inc" },
@@ -157,7 +153,6 @@ describe("acceptExtractionPreview", () => {
     const userPickedCurrency = acceptExtractionPreview({
       state: { ...baseState, currencyCode: "USD" },
       defaultCurrency: "EUR",
-      defaultTaxRate: "24.00",
       usesInclusiveTax: false,
       supplierMatch: null,
       data: { ...baseExtraction, currency: "GBP" },
@@ -169,7 +164,6 @@ describe("acceptExtractionPreview", () => {
     const stillDefault = acceptExtractionPreview({
       state: baseState,
       defaultCurrency: "EUR",
-      defaultTaxRate: "24.00",
       usesInclusiveTax: false,
       supplierMatch: null,
       data: { ...baseExtraction, currency: "GBP" },
@@ -191,7 +185,6 @@ describe("acceptExtractionPreview", () => {
     acceptExtractionPreview({
       state: { ...baseState, ...state },
       defaultCurrency: "EUR",
-      defaultTaxRate: "24.00",
       usesInclusiveTax: false,
       supplierMatch: extra.supplierMatch ?? null,
       data: { ...baseExtraction, ...data },
@@ -290,7 +283,6 @@ describe("acceptExtractionPreview", () => {
     const result = acceptExtractionPreview({
       state: baseState,
       defaultCurrency: "EUR",
-      defaultTaxRate: "24.00",
       usesInclusiveTax: false,
       supplierMatch: null,
       data: baseExtraction,
@@ -319,7 +311,6 @@ describe("acceptExtractionPreview", () => {
     const result = acceptExtractionPreview({
       state: { ...baseState, items: [existingItem] },
       defaultCurrency: "EUR",
-      defaultTaxRate: "24.00",
       usesInclusiveTax: false,
       supplierMatch: null,
       data: baseExtraction,
@@ -348,6 +339,7 @@ describe("discardPreview", () => {
       currencyCode: "GBP",
       description: "Coffee receipt",
       categoryId: "cat-coffee",
+      usesInclusiveTax: false,
       items: [
         {
           id: "ai-1",
@@ -379,7 +371,6 @@ describe("discardPreview", () => {
       currencyCode: "EUR",
       description: "",
       categoryId: "",
-      items: [],
     };
 
     const result = discardPreview({
@@ -408,6 +399,7 @@ describe("discardPreview", () => {
       description: "user note",
       categoryId: "",
       items: [],
+      usesInclusiveTax: false,
     };
     const previewFields = new Set<PreviewableFieldName>(["categoryId"]);
     const previewLineItems = new Set<string>();
@@ -496,7 +488,6 @@ describe("supplier name, VAT and contact stay one unit", () => {
   const applied = acceptExtractionPreview({
     state: baseState,
     defaultCurrency: "EUR",
-    defaultTaxRate: "24.00",
     usesInclusiveTax: false,
     supplierMatch: null,
     data: { ...baseExtraction, vendorName: "Receipt Shop", vendorVat: "EL1" },
@@ -522,7 +513,6 @@ describe("removing the attachment", () => {
     const accepted = acceptExtractionPreview({
       state: baseState,
       defaultCurrency: "EUR",
-      defaultTaxRate: "24.00",
       usesInclusiveTax: false,
       supplierMatch,
       data: {
@@ -620,7 +610,6 @@ describe("the number printed on the receipt", () => {
     acceptExtractionPreview({
       state,
       defaultCurrency: "EUR",
-      defaultTaxRate: "24.00",
       usesInclusiveTax: false,
       supplierMatch: null,
       data: { ...baseExtraction, documentNumber },

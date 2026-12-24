@@ -3,6 +3,7 @@
   "globalPassThroughEnv": [
     "DATABASE_URL",
     "SYSTEM_DATABASE_URL",
+    "BACKUP_DATABASE_URL",
     "APP_URL",
     "BETTER_AUTH_SECRET",
     "TRUSTED_PROXIES",
