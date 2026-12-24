@@ -78,11 +78,16 @@ export interface PinnedFetchLimits {
 const STREAM_FLAG_WINDOW_BYTES = 4096;
 const STREAM_FLAG = /"stream"\s*:\s*true/;
 
+// Google asks for a stream in the address, not in the body.
+const STREAM_PATH = /:streamGenerateContent(\?|$)/;
+
 /**
- * Scans the first and last few KB for "stream": true; a miss only applies the
- * smaller caps, so the failure direction is safe.
+ * Scans the first and last few KB for "stream": true, or the address for
+ * Google's stream call; a miss only applies the smaller caps, so the failure
+ * direction is safe.
  */
-function wantsStream(body: string | Buffer | undefined): boolean {
+function wantsStream(url: string, body: string | Buffer | undefined): boolean {
+  if (STREAM_PATH.test(url)) return true;
   if (body === undefined) return false;
   const bytes = typeof body === "string" ? Buffer.from(body) : body;
   const head = bytes.subarray(0, STREAM_FLAG_WINDOW_BYTES).toString("latin1");
@@ -157,7 +162,8 @@ export function createPinnedFetch(
 ): typeof fetch {
   return async (input, init = {}) => {
     const body = requestBody(init.body);
-    const res = await safeFetchStream(requestUrl(input), {
+    const url = requestUrl(input);
+    const res = await safeFetchStream(url, {
       method: requestMethod(init.method),
       headers: requestHeaders(init, body),
       body,
@@ -169,7 +175,7 @@ export function createPinnedFetch(
     });
     const nullBody = NULL_BODY_STATUSES.has(res.status);
     if (nullBody) res.body.resume();
-    const streaming = wantsStream(body);
+    const streaming = wantsStream(url, body);
     const guarded = nullBody
       ? null
       : Readable.from(

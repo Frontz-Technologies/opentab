@@ -131,7 +131,7 @@ Better Auth manages its own session/account/verification tables alongside these.
 
 ### myDATA inbound sync (`lib/country/providers/gr/integrations/mydata/inbound/`)
 
-The `mydata-sync` queue pulls received documents (`RequestDocs`, GET only) for every organisation with an active myDATA credential. Nothing here submits, cancels or issues anything. One BullMQ job scheduler per organisation fires every 4 hours; "Sync now" and the follow-up run after a page cap are plain jobs. Adds for one organisation are deduplicated while one is waiting or running, and `setGlobalConcurrency(1)` keeps one sync active across all worker processes. The worker reconciles the schedulers with the credentials at boot; saving or deleting credentials (both settings paths) schedules or unschedules, and a Redis failure never fails the save.
+The `integration-sync` queue runs the scheduled pull of every integration whose provider declares a `sync` (today only myDATA), for each organisation that has it on. For myDATA it pulls received documents (`RequestDocs`, GET only) and nothing here submits, cancels or issues anything. One BullMQ job scheduler per (integration kind, organisation) fires at the interval the provider declares (4 hours for myDATA); "Sync now" and the follow-up run after a page cap are plain jobs. Adds for one pair are deduplicated while one is waiting or running, and `setGlobalConcurrency(1)` keeps one sync active across all worker processes and kinds. A job checks `enabledIntegrations` first and skips an integration that is off. The `integration-reconcile` job (every 15 minutes and at worker boot) reads the active credentials as ids through the system role and makes the schedulers match; it removes nothing when it sees no credential at all, and logs every removal. Saving or deleting credentials (both settings paths) schedules or unschedules, and a Redis failure never fails the save. The first reconcile after an upgrade replaces the old `mydata-sync-<org>` schedulers and the old `mydata-reconcile` one.
 
 Per page: fetch (no database), process every record, then save the cursor in one write that checks a revision (`cursor_json.rev`), so a stalled worker waking up late cannot overwrite a newer run. Every step of a record is idempotent: the `inbound_document` insert is unique per `(org, source, MARK)`, and the expense carries `import_idempotency_key = src:<source>:<hash of the UID, else the MARK>` (`draftKeyFor`, one expense per UID), inserted with its items and the link to the source row in one transaction. A crash before the cursor save refetches the page and finds every record stored; a crash between the source row and the expense leaves an UNMATCHED row that the repair step (`completeUnfinished`) completes at the start of the next run. A record that fails is counted with a short code, counts against five attempts per MARK (kept in the cursor, cleared by "Sync now"), and never blocks the others. A record that failed before any row was stored holds the baseline back (`partial`) until it gives up, so it is not lost. An invoice or cancellation the parser sets aside as unreadable (with a MARK, not issued before the start date) is counted, and the smallest such MARK is kept in the cursor as `replayFrom`: scheduled runs move past it, "Sync now" reads again from just below it. A cursor saved before `replayFrom` existed gets one read of the whole history from MARK 0.
 
@@ -246,7 +246,7 @@ Zod schemas that will be handed to the AI SDK's `generateObject({ schema })` cal
 
 ## Demo / Sample Data
 
-Opt-in "try it with real numbers" experience gated by `DEMO_SAMPLE_DATA_ENABLED=true` (+ `NEXT_PUBLIC_DEMO_SAMPLE_DATA_ENABLED=true` for the client bundle). When enabled:
+Opt-in "try it with real numbers" experience gated by `DEMO_SAMPLE_DATA_ENABLED=true`, read on the server for each request, so the published image needs no rebuild. When enabled:
 
 - The login page renders a **Try the demo** card that calls a server action which idempotently provisions a canonical demo user (`demo@opentab.dev`) via Better Auth's `signUpEmail`, stamps the resulting org as `isDemo=true`, and runs the seed factory if the org has no business data yet.
 - A persistent amber banner labels every `(app)` route as sample data when `session.org.isDemo === true`.
@@ -408,7 +408,7 @@ User publishes invoice
 
 The core `submitInvoice` service iterates `provider.integrations`; there are no `=== "GR"` branches outside provider code.
 
-A deployment can turn direct submission off with `EINVOICING_DIRECT_SUBMISSION=off` (unset means on). The submit and cancel services then return a failed result with the stable code `DIRECT_SUBMISSION_DISABLED` without calling any integration, and the invoice pages hide the submission controls and status. Credential settings, test connection and inbound reads are not affected.
+Direct submission is off by default. A deployment turns it on with `EINVOICING_DIRECT_SUBMISSION=on` (`true` and `1` also work; unset, empty and any other value mean off). While it is off, the submit and cancel services return a failed result with the stable code `DIRECT_SUBMISSION_DISABLED` without calling any integration, no job or retry sends anything, and the invoice and credit note pages hide the submission controls and status. Sending a document still sets its status and number and the PDF can be downloaded; no e-mail is sent. Waiting, failed and retryable documents are not sent, and a document the tax system already confirmed stays valid there: the cancel dialog says it must be cancelled there. Credential settings, test connection and inbound reads are not affected. Whether an operator may send documents to a tax system this way is for the operator to check. When it is on, the send dialogs and the invoice cancel dialog say that the document or the cancellation goes to the tax authority.
 
 ### UI slot pattern
 
@@ -489,7 +489,7 @@ Report queries can be expensive for organisations with large transaction volumes
 
 ## AI Integration
 
-The AI layer uses OpenRouter (model-agnostic) via the Vercel AI SDK. Each organisation configures their own API key and preferred model through encrypted settings (AES-256-GCM).
+The AI layer uses the Vercel AI SDK. The base URL picks the package: OpenRouter, OpenAI, Anthropic and Google at their own addresses (`lib/ai/presets.ts`), anything else through OpenAI-compatible chat completions. Every call goes through the pinned fetch and the usage meter, and calls to OpenAI and OpenRouter send `store: false` (Anthropic, Google and compatible addresses are sent no such field). Each organisation configures their own API key and preferred model through encrypted settings (AES-256-GCM).
 
 ### Capabilities
 
@@ -514,6 +514,10 @@ The AI assistant (`app/api/ai/chat/route.ts`) uses the Vercel AI SDK's `streamTe
 - **Mock model for e2e** (`lib/ai/mock-model.ts`) — `createAiProvider` returns a scripted `MockLanguageModelV4` only when `OPENTAB_E2E_MOCK_MODEL=1`. Only `playwright.config.ts` and `.github/workflows/e2e.yml` set it. The marker in the last user message picks the script (`[e2e:slow]`, `[e2e:error]`, `[e2e:expense]`, `[e2e:tool:<name>]` to run a catalogue tool, `[e2e:tool-fail]`)
 
 Tools are role-scoped: accountants see different capabilities than owners. Tool calls render inline with the conversation as `tool-<name>` parts (`isToolUIPart`).
+
+### Capability layer
+
+Every server action outside the document kinds, and every assistant and MCP tool, is a capability registered in `lib/capabilities/registry.ts`. `execute(name, input, ctx)` checks the surface and the permission (`lib/permissions`), parses the input, runs a query in a read-only tenant transaction or a command in a normal one (or as a dry run that rolls back), writes the audit row, and returns one `CapabilityResult`. A command on agent or MCP carries an idempotency key and a retry gets the first answer. Server actions are thin `runAction` wrappers; after-commit work (mail, queue) runs in hooks, and a job that must not be lost is saved with the command (`enqueueInTx`). Document kinds (invoices, credit notes, quotes, expenses, documents, import) and tax credentials are listed in `__tests__/capability-coverage.test.ts` until they move. Rules: `lib/capabilities/AGENTS.md`; how to add one: `.claude/skills/adding-capability/SKILL.md`.
 
 ### Assistant Tools (Capability Queries)
 

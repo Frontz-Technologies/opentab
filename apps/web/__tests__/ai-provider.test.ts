@@ -11,14 +11,24 @@ vi.mock("@/lib/logging", () => ({
   }),
 }));
 
+const fakeModel = (modelId: string) => ({
+  specificationVersion: "v4",
+  provider: "fake",
+  modelId,
+  supportedUrls: {},
+});
+
 vi.mock("@ai-sdk/openai", () => ({
   createOpenAI: (options: { baseURL?: string }) =>
-    Object.assign((model: string) => ({ realModelId: model }), {
-      chat: (model: string) => ({
-        chatModelId: model,
-        baseURL: options.baseURL,
-      }),
-    }),
+    Object.assign(
+      (model: string) => ({ ...fakeModel(model), realModelId: model }),
+      {
+        chat: (model: string) => ({
+          chatModelId: model,
+          baseURL: options.baseURL,
+        }),
+      },
+    ),
 }));
 
 const meteredMock = vi.fn((model: unknown) => model);
@@ -48,7 +58,7 @@ describe("createChatModel", () => {
     );
 
     expect(result).toHaveProperty("specificationVersion", "v4");
-    expect(result).not.toHaveProperty("realModelId");
+    expect(result).not.toHaveProperty("modelId", "openai/gpt-4.1-mini");
     expect(warnMock).toHaveBeenCalledTimes(1);
   });
 
@@ -77,7 +87,7 @@ describe("createChatModel", () => {
         { orgId: "o", feature: "chat", keySource: "org" },
       );
 
-      expect(result).toEqual({ realModelId: "openai/gpt-4.1-mini" });
+      expect(result).toHaveProperty("modelId", "openai/gpt-4.1-mini");
       expect(warnMock).not.toHaveBeenCalled();
     },
   );
@@ -121,6 +131,6 @@ describe("createChatModel", () => {
       { orgId: "o", feature: "chat", keySource: "org" },
     );
 
-    expect(result).toEqual({ realModelId: "openai/gpt-4.1-mini" });
+    expect(result).toHaveProperty("modelId", "openai/gpt-4.1-mini");
   });
 });

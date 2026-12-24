@@ -133,11 +133,21 @@ const rejectExec = createExecutor(registry);
 const base = () => pool as unknown as Db;
 const agent = (threadId: string | null = null) => ({
   ...ctxFor(base(), { channel: "agent", actor: { kind: "agent", threadId } }),
-  principal: { orgId: R_ORG, userId: R_USER, role: "owner" as const },
+  principal: {
+    orgId: R_ORG,
+    userId: R_USER,
+    role: "owner" as const,
+    demo: false,
+  },
 });
 const web = () => ({
   ...ctxFor(base()),
-  principal: { orgId: R_ORG, userId: R_USER, role: "owner" as const },
+  principal: {
+    orgId: R_ORG,
+    userId: R_USER,
+    role: "owner" as const,
+    demo: false,
+  },
 });
 
 async function blockedOn(table: string) {
@@ -178,7 +188,8 @@ async function open(contactId: string, threadId: string | null = null) {
     id: contactId,
     email: "new@example.test",
   });
-  if (out.status !== "pending") throw new Error(`not pending: ${out.status}`);
+  if (out.status !== "pending")
+    expect.unreachable(`not pending: ${out.status}`);
   return out;
 }
 
@@ -204,7 +215,7 @@ const approve = (id: string, revision = 1) =>
 const reject = (id: string) => rejectExec("reject_proposal", { id }, web());
 
 it.runIf(!enabled && !!process.env.CI)("runs with TENANCY_PG=1 in CI", () => {
-  throw new Error("TENANCY_PG=1 is required in CI");
+  expect.unreachable("TENANCY_PG=1 is required in CI");
 });
 
 describe.skipIf(!enabled)("races on one proposal, real connections", () => {

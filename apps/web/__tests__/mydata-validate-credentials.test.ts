@@ -50,10 +50,10 @@ describe("mydata validateCredentials", () => {
       orgId: "test-org",
     });
 
-    expect(result.ok).toBe(false);
+    expect(result).toEqual({ ok: false, errors: ["service_error"] });
   });
 
-  it("returns ok:false with 'Invalid credentials' on 401", async () => {
+  it("returns ok:false with invalid_credentials on 401", async () => {
     mockFetchResponse(401);
 
     const result = await mydata.validateCredentials!(encryptedCreds(), {
@@ -61,10 +61,10 @@ describe("mydata validateCredentials", () => {
     });
 
     expect(result.ok).toBe(false);
-    expect(result.errors).toContain("Invalid credentials");
+    expect(result.errors).toEqual(["invalid_credentials"]);
   });
 
-  it("returns ok:false with 'Invalid credentials' on 403", async () => {
+  it("returns ok:false with invalid_credentials on 403", async () => {
     mockFetchResponse(403);
 
     const result = await mydata.validateCredentials!(encryptedCreds(), {
@@ -72,15 +72,15 @@ describe("mydata validateCredentials", () => {
     });
 
     expect(result.ok).toBe(false);
-    expect(result.errors).toContain("Invalid credentials");
+    expect(result.errors).toEqual(["invalid_credentials"]);
   });
 
   it.each([
-    [new Error("getaddrinfo ENOTFOUND fake.test"), "transport:network"],
-    [new SafeFetchError("Response too large"), "transport:too_large"],
-    [new SafeFetchError("Request timed out"), "transport:timeout"],
-    [new SafeFetchError("Too many redirects"), "transport:redirect"],
-    [new AllowlistError("bad list"), "transport:setup"],
+    [new Error("getaddrinfo ENOTFOUND fake.test"), "unreachable"],
+    [new SafeFetchError("Response too large"), "unreachable"],
+    [new SafeFetchError("Request timed out"), "unreachable"],
+    [new SafeFetchError("Too many redirects"), "unreachable"],
+    [new AllowlistError("bad list"), "unreachable"],
   ])("returns a fixed code for %s", async (failure, code) => {
     safeFetch.mockRejectedValue(failure);
 
@@ -89,6 +89,19 @@ describe("mydata validateCredentials", () => {
     });
 
     expect(result).toEqual({ ok: false, errors: [code] });
+  });
+
+  it("returns decrypt_failed for a stored login that cannot be read", async () => {
+    const result = await mydata.validateCredentials!(
+      {
+        subscriptionKey: "bad:text:here",
+        aadeUserId: "u",
+        environment: "sandbox",
+      },
+      { orgId: "test-org" },
+    );
+
+    expect(result).toEqual({ ok: false, errors: ["decrypt_failed"] });
   });
 
   it("returns ok:true on HTTP 200", async () => {

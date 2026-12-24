@@ -17,6 +17,7 @@ import {
   countryIntegrationCredentials,
   countryIntegrationSubmissions as submissions,
   COUNTRY_INTEGRATION_SUBMISSION_STATUS as STATUS,
+  INVOICE_STATUS,
 } from "@opentab/db/schema";
 import { ACTIVITY_TYPE } from "@/lib/entities";
 import type { IntegrationCreditNoteInput } from "@opentab/country-kit";
@@ -73,6 +74,9 @@ import { MydataIntegration } from "../lib/country/providers/gr/integrations/myda
 
 const STOPPED = { kind: "mydata", ok: false, error: "vat:exemption_required" };
 
+// Sending to the tax system is off by default; these tests exercise it.
+vi.stubEnv("EINVOICING_DIRECT_SUBMISSION", "on");
+
 describe("a 0% line without a reason is stopped before sending", () => {
   let teardown: () => Promise<void>;
   let orgId: string;
@@ -121,14 +125,20 @@ describe("a 0% line without a reason is stopped before sending", () => {
   async function createInvoice(
     items: { taxRate: string; lineTotal: string; taxAmount: string }[],
   ) {
+    const total = (pick: "lineTotal" | "taxAmount") =>
+      items.reduce((sum, item) => sum + Number(item[pick]), 0);
     const [inv] = await db()
       .insert(invoices)
       .values({
         orgId,
         contactId,
+        subtotal: (total("lineTotal") - total("taxAmount")).toFixed(2),
+        taxAmount: total("taxAmount").toFixed(2),
+        total: total("lineTotal").toFixed(2),
         invoiceNumber: `INV-${++n}`,
         issueDate: "2026-04-25",
         contactName: "Client",
+        status: INVOICE_STATUS.SENT,
       })
       .returning();
     await db()
@@ -178,7 +188,7 @@ describe("a 0% line without a reason is stopped before sending", () => {
 
   it("stops an invoice with a 24% line and a 0% line", async () => {
     const inv = await createInvoice([
-      { taxRate: "24", lineTotal: "100.00", taxAmount: "24.00" },
+      { taxRate: "24", lineTotal: "124.00", taxAmount: "24.00" },
       { taxRate: "0", lineTotal: "50.00", taxAmount: "0.00" },
     ]);
     await expectStopped(inv.id);
@@ -191,7 +201,7 @@ describe("a 0% line without a reason is stopped before sending", () => {
       responseXml: "<y/>",
     });
     const inv = await createInvoice([
-      { taxRate: "24", lineTotal: "100.00", taxAmount: "24.00" },
+      { taxRate: "24", lineTotal: "124.00", taxAmount: "24.00" },
     ]);
     const results = await submitInvoiceThroughPlugins(inv.id, org());
     expect(results).toMatchObject([{ ok: true }]);

@@ -21,6 +21,18 @@ const WEB_ONLY: Record<string, string> = {
   update_organisation_settings: "never: tax settings",
   disconnect_connected_app: "never: connected apps",
   save_mailbox: "secret: holds a password",
+  save_integration_credentials: "secret: holds a tax credential",
+  delete_integration_credentials: "secret: a tax credential",
+  test_integration_connection: "secret: uses a tax credential",
+  save_mydata_credentials: "secret: holds a tax credential",
+  delete_mydata_credentials: "secret: a tax credential",
+  test_mydata_connection: "secret: uses a tax credential",
+  get_mydata_credentials_status: "screen: the settings page of the login",
+  create_accountant_share_link: "secret: returns a link and its password",
+  email_accountant_share_link: "secret: takes the link's token",
+  revoke_accountant_share_link: "screen: the package page",
+  start_accountant_package_build: "screen: the package page",
+  get_accountant_share_activity: "screen: the package page",
   update_ai_settings: "secret: holds an API key",
   delete_ai_api_key: "secret: an API key",
   test_ai_connection: "secret: uses the API key",
@@ -29,6 +41,12 @@ const WEB_ONLY: Record<string, string> = {
   test_mailbox_connection: "screen: a form helper",
   list_ai_threads: "screen: the chat's own list",
   get_ai_thread: "screen: the chat's own page",
+  resolve_report_period: "screen: a date button of the reports",
+  get_pnl_report: "screen: the report page; the agent has the insights",
+  export_pnl_csv: "screen: a download",
+  get_vat_report: "screen: the report page; the agent has the insights",
+  get_dashboard_data: "screen: the dashboard; the agent has the insights",
+  has_any_data: "screen: the empty dashboard",
   get_contact: "later #820: the contact read of A1a",
   search_products: "later #820: A5a offers the read",
   get_product: "later #820: A5a offers the read",
@@ -71,7 +89,7 @@ describe("agent tool coverage (AC-1)", () => {
     for (const reason of Object.values(WEB_ONLY)) {
       expect(reason).toMatch(/^(never|secret|screen|later #\d+): /);
     }
-    expect(Object.keys(WEB_ONLY).length).toBeLessThanOrEqual(22);
+    expect(Object.keys(WEB_ONLY).length).toBeLessThanOrEqual(40);
   });
 
   it("answering a proposal is never offered to the agent", () => {

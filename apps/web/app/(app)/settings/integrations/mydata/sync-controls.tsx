@@ -56,6 +56,8 @@ export function SyncControls({ startDate, today }: Props) {
       if (result.ok) toast.success(done);
       else if (result.error === "forbidden")
         toast.error(tCommon("noPermission"));
+      else if (result.error === "demo_limit")
+        toast.error(tCommon("demoNotAvailable"));
       else toast.error(t(ERROR_KEY[result.error]));
     });
   }

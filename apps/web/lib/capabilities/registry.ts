@@ -1,5 +1,8 @@
 import { defineRegistry } from "./core/registry";
+import { accountantPackageArea } from "./areas/accountant-package";
 import { accountArea } from "./areas/account";
+import { dashboardArea } from "./areas/dashboard";
+import { reportArea } from "./areas/report";
 import { contactArea } from "./areas/contact";
 import { expenseCategoryArea } from "./areas/expense-category";
 import { aiSettingsArea } from "./areas/ai-settings";
@@ -11,6 +14,7 @@ import { organisationArea } from "./areas/organisation";
 import { productArea } from "./areas/product";
 import { proposalArea } from "./areas/proposal";
 import { recordNameArea } from "./areas/record-name";
+import { taxCredentialsArea } from "./areas/tax-credentials";
 import { userPreferencesArea } from "./areas/user-preferences";
 import { insightCapabilities, insightEntity } from "./areas/insights";
 
@@ -29,6 +33,10 @@ const capabilities = [
   ...aiSettingsArea.capabilities,
   ...aiThreadArea.capabilities,
   ...proposalArea.capabilities,
+  ...accountantPackageArea.capabilities,
+  ...reportArea.capabilities,
+  ...dashboardArea.capabilities,
+  ...taxCredentialsArea.capabilities,
   ...recordNameArea.capabilities,
 ] as const;
 
@@ -47,6 +55,10 @@ export const registry = defineRegistry(
     ...aiSettingsArea.entities,
     ...aiThreadArea.entities,
     ...proposalArea.entities,
+    ...accountantPackageArea.entities,
+    ...reportArea.entities,
+    ...dashboardArea.entities,
+    ...taxCredentialsArea.entities,
   ],
   [...capabilities],
 );

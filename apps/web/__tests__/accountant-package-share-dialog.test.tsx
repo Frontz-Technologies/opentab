@@ -24,13 +24,15 @@ vi.mock("@/app/(app)/accountant/share-actions", () => ({
   createShareLink: createMock,
   revokeShareLink: revokeMock,
   emailShareLink: emailMock,
-  getShareActivity: vi.fn().mockResolvedValue({ success: true, events: [] }),
+  getShareActivity: vi
+    .fn()
+    .mockResolvedValue({ ok: true, data: { events: [] } }),
 }));
 
 import { ShareDialog } from "@/app/(app)/accountant/share-dialog";
 
 const created = {
-  success: true,
+  id: "p-1",
   link: "https://app.example.test/share/package/T",
   token: "T",
   password: "ABCD-EFGH-JKMN-PQRS",
@@ -68,7 +70,7 @@ describe("ShareDialog keeps the one-time password", () => {
     fireEvent.click(button);
     fireEvent.click(button);
     expect(createMock).toHaveBeenCalledTimes(1);
-    await act(async () => resolve(created));
+    await act(async () => resolve({ ok: true, data: created }));
     expect(createMock).toHaveBeenCalledTimes(1);
   });
 
@@ -83,7 +85,7 @@ describe("ShareDialog keeps the one-time password", () => {
     });
     expect(screen.getByTestId("share-create")).toBeTruthy();
 
-    await act(async () => resolve(created));
+    await act(async () => resolve({ ok: true, data: created }));
     const field = (await screen.findByTestId(
       "share-password-value",
     )) as HTMLInputElement;
@@ -96,7 +98,7 @@ describe("ShareDialog keeps the one-time password", () => {
   });
 
   it("closes only with Done, and clears the password", async () => {
-    createMock.mockResolvedValue(created);
+    createMock.mockResolvedValue({ ok: true, data: created });
     renderDialog();
     fireEvent.click(screen.getByTestId("share-create"));
     await screen.findByTestId("share-password-value");
@@ -115,7 +117,7 @@ describe("ShareDialog keeps the one-time password", () => {
     fireEvent.click(screen.getByTestId("share-create"));
     expect(await screen.findByRole("alert")).toBeTruthy();
 
-    createMock.mockResolvedValueOnce(created);
+    createMock.mockResolvedValueOnce({ ok: true, data: created });
     fireEvent.click(screen.getByTestId("share-create"));
     expect(await screen.findByTestId("share-password-value")).toBeTruthy();
     expect(createMock).toHaveBeenCalledTimes(2);
@@ -135,8 +137,11 @@ describe("ShareDialog keeps the one-time password", () => {
   });
 
   it("sends the email only after a second, explicit confirmation", async () => {
-    createMock.mockResolvedValue({ ...created, emailAvailable: true });
-    emailMock.mockResolvedValue({ success: true });
+    createMock.mockResolvedValue({
+      ok: true,
+      data: { ...created, emailAvailable: true },
+    });
+    emailMock.mockResolvedValue({ ok: true, data: { sent: true } });
     renderDialog();
     fireEvent.click(screen.getByTestId("share-create"));
     await screen.findByTestId("share-password-value");
@@ -162,8 +167,18 @@ describe("ShareDialog keeps the one-time password", () => {
   });
 
   it("shows the limit text when the email is refused", async () => {
-    createMock.mockResolvedValue({ ...created, emailAvailable: true });
-    emailMock.mockResolvedValue({ success: false, error: "packageLimit" });
+    createMock.mockResolvedValue({
+      ok: true,
+      data: { ...created, emailAvailable: true },
+    });
+    emailMock.mockResolvedValue({
+      ok: false,
+      error: {
+        code: "unavailable",
+        message: "limit",
+        issues: [{ path: "reason", message: "packageLimit" }],
+      },
+    });
     renderDialog();
     fireEvent.click(screen.getByTestId("share-create"));
     await screen.findByTestId("share-password-value");
