@@ -1,16 +1,14 @@
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import {
   creditNotes,
-  documents,
   expenses,
   inboundDocuments,
   invoices,
   INBOUND_DOCUMENT_SOURCE,
   type Expense,
-  type Document,
   type InboundDocument,
 } from "@opentab/db/schema";
-import { SIGN, type Kind } from "@/lib/books";
+import type { Kind } from "@/lib/books";
 import { db } from "@/lib/db";
 import { isSupportedCurrency } from "@/lib/currency";
 import { cardTarget, matchedTargetOf, type CardTarget } from "./card-target";
@@ -23,6 +21,7 @@ import { bookedVatAgrees } from "./booked-vat";
 import type { AfterLink } from "./missing-vat";
 import { prepareSourceOverwrite, type SourceChange } from "./source-overwrite";
 import { isTransmittedPurchase } from "./purchase";
+import { describeDocuments, loadDocumentRows } from "./describe-documents";
 import { DOCUMENT_READ_KINDS } from "./read-kinds";
 import { readStateOf, type ReadState } from "./read-state";
 import { signedAmount } from "./signed-amount";
@@ -162,17 +161,6 @@ function sourceChecker(
   };
 }
 
-/** What a card says of a `document` row; a credit's amount is negative, as the old rows were. */
-function describeDocument(d: Document): Described {
-  return {
-    number: d.number,
-    counterparty: d.counterpartyName,
-    amount: SIGN[d.kind as Kind] < 0 ? `-${d.payableTotal}` : d.payableTotal,
-    currency: d.currencyCode,
-    day: d.issueDate,
-  };
-}
-
 async function loadByIds(
   orgId: string,
   rows: ExceptionRow[],
@@ -245,26 +233,16 @@ async function loadByIds(
       : [],
   ]);
   // Ids of `document` rows sit in the same slots as old ids; ids never collide.
-  const documentIds = unique([
-    ...expenseIds,
-    ...invoiceIds,
-    ...creditNoteIds,
-    ...docRows.map((d) => d.documentId),
-  ]);
-  const documentRows =
-    documentKinds.length > 0 && documentIds.length > 0
-      ? await db
-          .select()
-          .from(documents)
-          .where(
-            and(
-              eq(documents.orgId, orgId),
-              isNull(documents.deletedAt),
-              inArray(documents.id, documentIds),
-              inArray(documents.kind, [...documentKinds]),
-            ),
-          )
-      : [];
+  const documentRows = await loadDocumentRows(
+    orgId,
+    documentKinds,
+    unique([
+      ...expenseIds,
+      ...invoiceIds,
+      ...creditNoteIds,
+      ...docRows.map((d) => d.documentId),
+    ]),
+  );
   return [
     expenseRows,
     invoiceRows,
@@ -323,15 +301,7 @@ export async function describeExceptions(
       },
     ]),
   );
-  for (const d of documentRows) {
-    const slot =
-      d.kind === "invoice"
-        ? byInvoice
-        : d.kind === "credit_note"
-          ? byCreditNote
-          : byExpense;
-    slot.set(d.id, describeDocument(d));
-  }
+  describeDocuments(documentRows, { byExpense, byInvoice, byCreditNote });
   const kindById = new Map(documentRows.map((d) => [d.id, d.kind]));
   // Loaded on demand: lib/country imports this module back.
   const parkReason: ParkReason = docRows.some(
