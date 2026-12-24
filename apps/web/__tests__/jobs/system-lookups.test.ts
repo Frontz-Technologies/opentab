@@ -114,13 +114,13 @@ describe("system lookups", () => {
     const db = dbHolder.current;
     const { orgId, userId } = await seedTenant(db, "sys-purge-proposals");
     await db.execute(sql`delete from proposal`);
-    await db.execute(sql`insert into proposal (org_id, user_id, channel, actor_kind, capability, input, diff, status, decided_at, expires_at) values
-      (${orgId}, ${userId}, 'mcp', 'mcp_client', 'old-done', '{}', '{}', 'done', now() - interval '30 days 1 minute', now() + interval '1 day'),
-      (${orgId}, ${userId}, 'mcp', 'mcp_client', 'young-done', '{}', '{}', 'done', now() - interval '29 days', now() - interval '29 days'),
-      (${orgId}, ${userId}, 'mcp', 'mcp_client', 'old-rejected', '{}', '{}', 'rejected', now() - interval '40 days', now() - interval '40 days'),
-      (${orgId}, ${userId}, 'mcp', 'mcp_client', 'old-pending', '{}', '{}', 'pending', null, now() - interval '31 days'),
-      (${orgId}, ${userId}, 'mcp', 'mcp_client', 'open-pending', '{}', '{}', 'pending', null, now() + interval '7 days'),
-      (${orgId}, ${userId}, 'mcp', 'mcp_client', 'expired-recently', '{}', '{}', 'pending', null, now() - interval '2 days')`);
+    await db.execute(sql`insert into proposal (org_id, user_id, channel, actor_kind, capability, mcp_client_id, input, diff, status, decided_at, expires_at) values
+      (${orgId}, ${userId}, 'mcp', 'mcp_client', 'old-done', 'client-1', '{}', '{}', 'done', now() - interval '30 days 1 minute', now() + interval '1 day'),
+      (${orgId}, ${userId}, 'mcp', 'mcp_client', 'young-done', 'client-1', '{}', '{}', 'done', now() - interval '29 days', now() - interval '29 days'),
+      (${orgId}, ${userId}, 'mcp', 'mcp_client', 'old-rejected', 'client-1', '{}', '{}', 'rejected', now() - interval '40 days', now() - interval '40 days'),
+      (${orgId}, ${userId}, 'mcp', 'mcp_client', 'old-pending', 'client-1', '{}', '{}', 'pending', null, now() - interval '31 days'),
+      (${orgId}, ${userId}, 'mcp', 'mcp_client', 'open-pending', 'client-1', '{}', '{}', 'pending', null, now() + interval '7 days'),
+      (${orgId}, ${userId}, 'mcp', 'mcp_client', 'expired-recently', 'client-1', '{}', '{}', 'pending', null, now() - interval '2 days')`);
     expect(await system.purgeProposals()).toBe(3);
     const left = await db.execute(
       sql`select capability from proposal order by 1`,

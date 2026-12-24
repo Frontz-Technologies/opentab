@@ -40,4 +40,28 @@ describe("hashInput", () => {
       "hunter2",
     );
   });
+
+  it("is equal for records and loose objects with swapped key order", () => {
+    const record = z.record(z.string(), z.number());
+    expect(hashInput(record.parse({ a: 1, b: 2 }), "k")).toBe(
+      hashInput(record.parse({ b: 2, a: 1 }), "k"),
+    );
+    const loose = z.looseObject({ a: z.string() });
+    expect(
+      hashInput(loose.parse({ a: "x", z: { q: 1, p: 2 }, y: 1 }), "k"),
+    ).toBe(hashInput(loose.parse({ y: 1, z: { p: 2, q: 1 }, a: "x" }), "k"));
+  });
+
+  it("keeps the order of an array", () => {
+    expect(hashInput([1, 2], "k")).not.toBe(hashInput([2, 1], "k"));
+  });
+
+  it.each([
+    ["a Map", { m: new Map([["a", 1]]) }],
+    ["a Set", { s: new Set([1]) }],
+    ["a function", { f: () => 1 }],
+    ["a bigint", { n: BigInt(1) }],
+  ])("refuses %s, which JSON cannot hold", (_n, value) => {
+    expect(() => hashInput(value, "k")).toThrow("JSON");
+  });
 });

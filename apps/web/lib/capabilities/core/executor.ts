@@ -118,7 +118,8 @@ async function runScoped(
   }
   // Same transaction as the write: a failure below rolls the claim back.
   if (pending.approved) {
-    pending.approvedDiff = await claimProposal(ctx.db, def, ctx, input);
+    pending.approvedDiff = (await claimProposal(ctx.db, def, ctx, input))
+      .diff as Diff;
   }
   if (def.isAvailable && !(await def.isAvailable(ctx))) {
     // Thrown, not returned: the command's transaction must roll back.
@@ -395,7 +396,14 @@ export function createExecutor(registry: Registry) {
       pending.key = keyed.key;
       pending.approved = keyed.approved;
     }
-    const prep = await runPrepare(registry, def, input, ctx, pending.key);
+    const prep = await runPrepare(
+      registry,
+      def,
+      input,
+      ctx,
+      pending.key,
+      pending.approved,
+    );
     if ("ended" in prep) return prep.ended;
     pending.prepared = prep.prepared;
     let result: CapabilityResult<unknown>;

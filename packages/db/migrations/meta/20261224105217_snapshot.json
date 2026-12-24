@@ -1,5 +1,5 @@
 {
-  "id": "4f5ef239-ca77-42d7-a0b3-2e7cb4ffb5b7",
+  "id": "26ac95aa-217b-4f05-8bd6-d01034440208",
   "prevId": "63d29ae1-1ae0-4688-b054-215bef18cec7",
   "version": "7",
   "dialect": "postgresql",
@@ -6626,6 +6626,21 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "proposal_user_idx": {
+          "name": "proposal_user_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
@@ -6690,9 +6705,25 @@
           "name": "proposal_note_length_check",
           "value": "char_length(\"proposal\".\"note\") <= 500"
         },
+        "proposal_error_length_check": {
+          "name": "proposal_error_length_check",
+          "value": "char_length(\"proposal\".\"error\") <= 500"
+        },
+        "proposal_revision_check": {
+          "name": "proposal_revision_check",
+          "value": "\"proposal\".\"revision\" >= 0"
+        },
+        "proposal_decided_at_check": {
+          "name": "proposal_decided_at_check",
+          "value": "(\"proposal\".\"status\" = 'pending') = (\"proposal\".\"decided_at\" is null)"
+        },
+        "proposal_actor_pair_check": {
+          "name": "proposal_actor_pair_check",
+          "value": "(\"proposal\".\"channel\" = 'agent' and \"proposal\".\"actor_kind\" = 'agent' and \"proposal\".\"mcp_client_id\" is null) or (\"proposal\".\"channel\" = 'mcp' and \"proposal\".\"actor_kind\" = 'mcp_client' and \"proposal\".\"mcp_client_id\" is not null and \"proposal\".\"thread_id\" is null)"
+        },
         "proposal_size_check": {
           "name": "proposal_size_check",
-          "value": "octet_length(\"proposal\".\"input\"::text) + octet_length(\"proposal\".\"diff\"::text) <= 32768 and coalesce(octet_length(\"proposal\".\"edited_input\"::text), 0) <= 32768"
+          "value": "greatest(octet_length(\"proposal\".\"input\"::text), coalesce(octet_length(\"proposal\".\"edited_input\"::text), 0)) + octet_length(\"proposal\".\"diff\"::text) <= 32768"
         }
       },
       "isRLSEnabled": false

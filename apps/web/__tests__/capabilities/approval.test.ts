@@ -9,6 +9,7 @@ import {
   users,
 } from "@opentab/db/schema";
 import { CapabilityError } from "@/lib/capabilities/core/errors";
+import { claimProposal } from "@/lib/capabilities/core/approval";
 import {
   approved,
   contactCount,
@@ -162,6 +163,14 @@ describe("the proposal is claimed in the command's transaction", () => {
     expect(audit).toMatchObject({ outcome: "ok", approvalId: ctx.approvalId });
   });
 
+  it("gives back the diff the user saw", async () => {
+    const ctx = await approved(db, "create_contact", agent(), input, {
+      diff: { name: [null, "A"] },
+    });
+    const claimed = await claimProposal(db, createContactDef(), ctx, input);
+    expect(claimed).toEqual({ diff: { name: [null, "A"] } });
+  });
+
   it("runs once: the same proposal with a new key is a conflict", async () => {
     const execute = executorFor(createContactDef());
     const ctx = await approved(db, "create_contact", agent("k1"), input);
@@ -202,12 +211,23 @@ describe("the proposal is claimed in the command's transaction", () => {
     ["another user", (id: string) => ({ userId: OTHER, id })],
     ["another revision", (id: string) => ({ revision: 2, id })],
     ["another capability", (id: string) => ({ capability: "other", id })],
-    ["another channel", (id: string) => ({ channel: "mcp", id })],
+    [
+      "another channel",
+      (id: string) => ({
+        channel: "mcp",
+        actorKind: "mcp_client",
+        mcpClientId: "client-1",
+        id,
+      }),
+    ],
     [
       "an expired one",
       (id: string) => ({ expiresAt: new Date(Date.now() - 1000), id }),
     ],
-    ["a decided one", (id: string) => ({ status: "rejected", id })],
+    [
+      "a decided one",
+      (id: string) => ({ status: "rejected", decidedAt: new Date(), id }),
+    ],
   ])("%s: conflict, nothing written", async (_n, change) => {
     await db
       .insert(users)
@@ -235,6 +255,40 @@ describe("the proposal is claimed in the command's transaction", () => {
     expect(codeOf(r as never)).toBe("conflict");
     expect(await contactCount(db)).toBe(0);
     expect((await stateOf(ctx.approvalId!)).status).toBe("pending");
+  });
+});
+
+describe("prepare runs only for a proposal that is open", () => {
+  const prepared = () => {
+    const prepare = vi.fn(async () => ({}));
+    return { prepare, def: createContactDef({ prepare } as never) };
+  };
+
+  it("runs once for a pending one", async () => {
+    const { prepare, def } = prepared();
+    const ctx = await approved(db, "create_contact", agent(), input);
+    const r = await executorFor(def)("create_contact", input, ctx);
+    expect(r.ok).toBe(true);
+    expect(prepare).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["a rejected one", { status: "rejected", decidedAt: new Date() }],
+    ["a done one", { status: "done", decidedAt: new Date() }],
+    ["an expired one", { expiresAt: new Date(Date.now() - 1000) }],
+    ["another revision", { revision: 2 }],
+    ["another capability", { capability: "other" }],
+  ])("%s: conflict, prepare never runs", async (_n, change) => {
+    const { prepare, def } = prepared();
+    const ctx = await approved(db, "create_contact", agent(), input);
+    await db
+      .update(proposals)
+      .set(change)
+      .where(eq(proposals.id, ctx.approvalId!));
+    const r = await executorFor(def)("create_contact", input, ctx);
+    expect(codeOf(r as never)).toBe("conflict");
+    expect(prepare).not.toHaveBeenCalled();
+    expect(await contactCount(db)).toBe(0);
   });
 });
 
@@ -399,20 +453,4 @@ describe("an approval covers who asked", () => {
       expect((await stateOf(ctx.approvalId!)).status).toBe("pending");
     },
   );
-});
-
-describe("an agent proposal of another kind of actor", () => {
-  it("is not approved by the agent", async () => {
-    const ctx = await approved(db, "create_contact", agent(), input, {
-      actorKind: "mcp_client",
-      mcpClientId: "client-1",
-    });
-    const r = await executorFor(createContactDef())(
-      "create_contact",
-      input,
-      ctx,
-    );
-    expect(codeOf(r as never)).toBe("conflict");
-    expect(await contactCount(db)).toBe(0);
-  });
 });
