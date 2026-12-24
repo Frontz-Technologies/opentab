@@ -25,7 +25,6 @@ import type {
 
 vi.mock("@/app/(app)/proposals/actions", () => ({
   approveProposal: vi.fn(),
-  editProposalFields: vi.fn(),
   getProposalCard: vi.fn(),
   rejectProposalCard: vi.fn(),
 }));
@@ -43,7 +42,6 @@ const base = (over: Partial<CardModel> = {}): CardModel => ({
     email: { before: "old@example.test", after: "new@example.test" },
     city: { before: "Athens", after: "Patras" },
   },
-  fields: { id: ID, email: "new@example.test", city: "Patras" },
   note: null,
   failed: false,
   tooLarge: false,
@@ -59,7 +57,6 @@ function makeApi(over: Partial<ProposalApi> = {}) {
   return {
     load: vi.fn(async () => ({ ok: true as const, card: base() })),
     approve: vi.fn(async () => ok("done")),
-    edit: vi.fn(async () => ok("saved")),
     reject: vi.fn(async () => ok("rejected")),
     ...over,
   } satisfies ProposalApi;
@@ -124,15 +121,13 @@ describe("what the card shows", () => {
     expect(screen.getByText("X-1")).toBeTruthy();
   });
 
-  it("names the record from the database, not from the proposed fields", () => {
+  it("names the record from the database", () => {
     show({
       initial: base({
         record: { state: "found", name: "Stored Name" },
-        fields: { id: ID, name: "Name From The Model" },
       }),
     });
     expect(screen.getByText("Stored Name")).toBeTruthy();
-    expect(screen.queryByText("Name From The Model")).toBeNull();
   });
 
   it("makes invisible and right-to-left characters visible", () => {
@@ -194,7 +189,7 @@ describe("what the card shows", () => {
   it("imports nothing from the chat", () => {
     for (const f of [
       "proposal-card",
-      "proposal-edit",
+      "proposal-reject",
       "proposal-fields",
       "use-proposal",
     ]) {
@@ -220,7 +215,7 @@ describe("approving", () => {
     expect(document.activeElement).not.toBe(approveBtn());
     await userEvent.tab();
     expect(document.activeElement).toBe(
-      screen.getByRole("button", { name: "Edit" }),
+      screen.getByRole("button", { name: "Reject" }),
     );
   });
 
@@ -271,17 +266,6 @@ describe("approving", () => {
     expect(
       fireEvent.keyDown(approveBtn(), { key: "Enter", repeat: true }),
     ).toBe(false);
-  });
-
-  it("an Enter in the edit form saves the edit and never approves", async () => {
-    const { api } = show();
-    arm();
-    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
-    const field = screen.getByLabelText("Email");
-    expect(document.activeElement).toBe(field);
-    await userEvent.type(field, "{Enter}");
-    await waitFor(() => expect(api.edit).toHaveBeenCalled());
-    expect(api.approve).not.toHaveBeenCalled();
   });
 
   it("shows what was saved after Approve and stays in place", async () => {
@@ -355,7 +339,6 @@ describe("too large to show", () => {
     expect(screen.getByText(/too large to show/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Approve" })).toBeTruthy();
     expect((approveBtn() as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
     expect(screen.getByRole("button", { name: "Reject" })).toBeTruthy();
   });
 });
@@ -463,36 +446,7 @@ describe("the other states", () => {
   });
 });
 
-describe("edit and reject", () => {
-  it("sends the whole input with the changed value and shows the saved notice", async () => {
-    const api = makeApi({
-      load: vi.fn(async () => ({
-        ok: true as const,
-        card: base({ revision: 2 }),
-      })),
-    });
-    show({ api });
-    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
-    expect(screen.queryByLabelText("id")).toBeNull();
-    const city = screen.getByLabelText("City");
-    await userEvent.clear(city);
-    await userEvent.type(city, "Sparta");
-    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
-    await waitFor(() =>
-      expect(api.edit).toHaveBeenCalledWith(ID, 1, {
-        id: ID,
-        email: "new@example.test",
-        city: "Sparta",
-      }),
-    );
-    expect(await screen.findByText(/Your edit is saved/)).toBeTruthy();
-  });
-
-  it("offers no edit when the input is not flat", () => {
-    show({ initial: base({ fields: null }) });
-    expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
-  });
-
+describe("reject", () => {
   it("rejects with a note, focusing the note first", async () => {
     const { api } = show();
     fireEvent.click(screen.getByRole("button", { name: "Reject" }));

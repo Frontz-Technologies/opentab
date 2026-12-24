@@ -3,20 +3,17 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const m = vi.hoisted(() => ({
   runAction: vi.fn(),
   runProposal: vi.fn(),
-  editProposal: vi.fn(),
 }));
 
 vi.mock("@/lib/capabilities", async (orig) => ({
   ...(await orig<Record<string, unknown>>()),
   runAction: m.runAction,
   runProposal: m.runProposal,
-  editProposal: m.editProposal,
   contextForWeb: async () => ({ ctx: true }),
 }));
 
 import {
   approveProposal,
-  editProposalFields,
   getProposalCard,
   rejectProposalCard,
 } from "@/app/(app)/proposals/actions";
@@ -46,7 +43,7 @@ beforeEach(() => {
   );
 });
 
-describe("approve, edit and reject actions", () => {
+describe("approve and reject actions", () => {
   it.each([
     ["nope", 1],
     [ID, -1],
@@ -130,45 +127,7 @@ describe("approve, edit and reject actions", () => {
     });
   });
 
-  it("edit checks the input shape and size", async () => {
-    for (const input of [
-      { a: { b: 1 } },
-      { a: "x".repeat(5001) },
-      { a: [1] },
-      "x",
-      null,
-    ]) {
-      expect(await editProposalFields(ID, 1, input)).toEqual({
-        ok: false,
-        error: { code: "invalid_input" },
-      });
-    }
-    expect(m.editProposal).not.toHaveBeenCalled();
-  });
-
-  it("a saved edit says saved; a moved record says changed; too large is an error", async () => {
-    m.editProposal.mockResolvedValueOnce({
-      status: "edited",
-      revision: 2,
-      diff: {},
-    });
-    expect(await editProposalFields(ID, 1, { city: "x" })).toEqual({
-      ok: true,
-      result: "saved",
-    });
-    m.editProposal.mockResolvedValueOnce({
-      status: "changed",
-      revision: 1,
-      diff: {},
-    });
-    expect(await editProposalFields(ID, 1, { city: "x" })).toEqual({
-      ok: true,
-      result: "changed",
-    });
-    expect(m.editProposal).toHaveBeenLastCalledWith(
-      { ctx: true },
-      { id: ID, revision: 1, input: { city: "x" } },
-    );
+  it("a change too large to approve is an error", async () => {
     m.runProposal.mockResolvedValueOnce({ status: "too_large" });
     expect(await approveProposal(ID, 1)).toEqual({
       ok: false,
@@ -235,7 +194,6 @@ describe("the card the browser gets", () => {
       "diff",
       "entity",
       "failed",
-      "fields",
       "id",
       "note",
       "operation",
@@ -286,21 +244,6 @@ describe("the card the browser gets", () => {
       card: { record: { state: "failed" } },
     });
     expect(m.runAction).toHaveBeenCalledTimes(1);
-  });
-
-  it("an input that is not flat is not offered for edit", async () => {
-    m.runAction.mockImplementation(async (name: string) =>
-      name === "get_proposal"
-        ? {
-            ok: true,
-            data: view({
-              input: { id: CONTACT, lines: [{ a: 1 }] },
-              capability: "create_contact",
-            }),
-          }
-        : { ok: true, data: { id: CONTACT, name: "N" } },
-    );
-    expect(await getProposalCard(ID)).toMatchObject({ card: { fields: null } });
   });
 
   it("a change too large to show arrives with no diff", async () => {

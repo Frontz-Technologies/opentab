@@ -11,7 +11,6 @@ import type {
   CardModel,
   ErrorView,
   LoadReply,
-  Prim,
   Reply,
 } from "@/components/ai/proposal-model";
 
@@ -34,7 +33,6 @@ export function errorView(e: CapabilityErrorDto): ErrorView {
 export function replyOf(o: Outcome): Reply {
   if (o.status === "done") return { ok: true, result: "done" };
   if (o.status === "closed") return { ok: true, result: "reload" };
-  if (o.status === "edited") return { ok: true, result: "saved" };
   if (o.status === "changed") return { ok: true, result: "changed" };
   const code =
     o.status === "not_found"
@@ -81,9 +79,6 @@ export async function loadCard(id: string): Promise<LoadReply> {
   const def = registry.get(v.capability);
   const entity = def?.entity ?? v.capability;
   const input = (v.input ?? {}) as Record<string, unknown>;
-  const flat = Object.values(input).every(
-    (x) => x === null || ["string", "number", "boolean"].includes(typeof x),
-  );
   return {
     ok: true,
     card: {
@@ -95,7 +90,6 @@ export async function loadCard(id: string): Promise<LoadReply> {
       record: await recordOf(entity, input),
       diff: v.tooLarge ? {} : v.diff,
       tooLarge: v.tooLarge,
-      fields: flat ? (input as Record<string, Prim>) : null,
       note: v.note,
       failed: v.error !== null,
     },

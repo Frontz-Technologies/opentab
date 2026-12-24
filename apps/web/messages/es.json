@@ -334,10 +334,7 @@
       "unlabelled": "Este campo no tiene etiqueta. Se muestra su nombre técnico.",
       "before": "Ahora",
       "after": "Nuevo",
-      "editTitle": "Editar los valores propuestos",
-      "saveEdit": "Guardar cambios",
       "cancel": "Cancelar",
-      "edit": "Editar",
       "reject": "Rechazar",
       "approve": "Aprobar",
       "waiting": "Aprobar se activa en un momento, para que leas antes los valores.",
@@ -360,8 +357,7 @@
       },
       "notice": {
         "changed": "Esto cambió desde que lo viste. Revisa los nuevos valores y aprueba de nuevo.",
-        "saved": "Tu edición está guardada. Revisa los nuevos valores y aprueba.",
-        "lastFailed": "El último intento falló. No se guardó nada. Puedes editar, rechazar o reintentar."
+        "lastFailed": "El último intento falló. Puedes rechazarlo o reintentarlo."
       },
       "errors": {
         "invalid_input": "Estos valores no son válidos. Edítalos o rechaza este cambio.",

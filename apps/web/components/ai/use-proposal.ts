@@ -10,8 +10,8 @@ import type {
   Reply,
 } from "./proposal-model";
 
-export type Mode = "view" | "edit" | "reject";
-type Notice = "changed" | "saved";
+export type Mode = "view" | "reject";
+type Notice = "changed";
 
 export type ProposalView =
   | { phase: "loading" }
@@ -64,12 +64,7 @@ export function useProposal(id: string, api: ProposalApi, initial?: CardModel) {
     const { result } = reply;
     const r = await read();
     if (r?.ok)
-      return setView(
-        viewOf(
-          r,
-          result === "changed" || result === "saved" ? result : undefined,
-        ),
-      );
+      return setView(viewOf(r, result === "changed" ? result : undefined));
     ready((v) =>
       result === "done" || result === "rejected"
         ? { ...v, mode: "view", applied: result, error: undefined }
@@ -98,8 +93,6 @@ export function useProposal(id: string, api: ProposalApi, initial?: CardModel) {
     retry: async () => setView(viewOf(await read())),
     setMode: (mode: Mode) => ready((v) => ({ ...v, mode, error: undefined })),
     approve: () => card && run(() => api.approve(id, card.revision)),
-    saveEdit: (input: Record<string, Prim>) =>
-      card && run(() => api.edit(id, card.revision, input)),
     reject: (note: string) => card && run(() => api.reject(id, note)),
   };
 }

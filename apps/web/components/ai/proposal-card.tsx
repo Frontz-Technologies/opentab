@@ -5,11 +5,10 @@ import { useTranslations } from "next-intl";
 import { useNumberFormat } from "@/components/providers/number-format-provider";
 import {
   approveProposal,
-  editProposalFields,
   getProposalCard,
   rejectProposalCard,
 } from "@/app/(app)/proposals/actions";
-import { Btn, ProposalEdit, RejectForm } from "./proposal-edit";
+import { Btn, RejectForm } from "./proposal-reject";
 import {
   ProposalFields,
   ProposalValue,
@@ -22,7 +21,6 @@ import { useProposal, type ProposalView } from "./use-proposal";
 const serverApi: ProposalApi = {
   load: getProposalCard,
   approve: approveProposal,
-  edit: editProposalFields,
   reject: rejectProposalCard,
 };
 
@@ -101,19 +99,10 @@ function Actions({
 }) {
   const t = useTranslations("ai.proposal");
   const waitId = useId();
-  const { fields, tooLarge, record } = v.card;
-  const canEdit =
-    !tooLarge &&
-    fields !== null &&
-    Object.keys(fields).some(
-      (k) => k !== "id" && typeof fields[k] !== "boolean",
-    );
+  const { tooLarge, record } = v.card;
   const blocked = tooLarge || record.state === "failed";
   return (
     <div className="mt-4 flex flex-wrap gap-3">
-      {canEdit && (
-        <Btn k="edit" disabled={p.busy} onClick={() => p.setMode("edit")} />
-      )}
       <Btn k="reject" disabled={p.busy} onClick={() => p.setMode("reject")} />
       <Btn
         k="approve"
@@ -206,14 +195,7 @@ function Body({
         quiet={mode !== "view" || Boolean(v.error)}
       />
       {v.error && <Alert error={v.error} />}
-      {mode === "edit" && c.fields ? (
-        <ProposalEdit
-          fields={c.fields}
-          busy={p.busy}
-          onSave={(i) => void p.saveEdit(i)}
-          onCancel={() => p.setMode("view")}
-        />
-      ) : c.tooLarge ? (
+      {c.tooLarge ? (
         <p className="mt-3 text-sm text-tertiary">{t("tooLarge")}</p>
       ) : (
         <ProposalFields diff={c.diff} ctx={ctx} />

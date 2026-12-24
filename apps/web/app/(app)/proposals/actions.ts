@@ -1,26 +1,12 @@
 "use server";
 
 import { z } from "zod";
-import {
-  contextForWeb,
-  editProposal,
-  runAction,
-  runProposal,
-} from "@/lib/capabilities";
+import { contextForWeb, runAction, runProposal } from "@/lib/capabilities";
 import type { Reply } from "@/components/ai/proposal-model";
 import { errorView, invalid, loadCard, replyOf } from "./card-data";
 
 const id = z.uuid();
 const revision = z.number().int().min(0);
-const value = z.union([
-  z.string().max(5000),
-  z.number().finite(),
-  z.boolean(),
-  z.null(),
-]);
-const fields = z
-  .record(z.string().max(64), value)
-  .refine((o) => Object.keys(o).length <= 40);
 const bad = { ok: false, error: invalid } as const;
 
 export async function getProposalCard(raw: string) {
@@ -34,18 +20,6 @@ export async function approveProposal(
   const p = z.object({ id, revision }).safeParse({ id: raw, revision: rev });
   if (!p.success) return bad;
   return replyOf(await runProposal(await contextForWeb(), p.data));
-}
-
-export async function editProposalFields(
-  raw: string,
-  rev: number,
-  input: unknown,
-): Promise<Reply> {
-  const p = z
-    .object({ id, revision, input: fields })
-    .safeParse({ id: raw, revision: rev, input });
-  if (!p.success) return bad;
-  return replyOf(await editProposal(await contextForWeb(), p.data));
 }
 
 export async function rejectProposalCard(
