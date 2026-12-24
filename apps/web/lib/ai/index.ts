@@ -13,7 +13,7 @@ export type { AiFeature } from "./features";
 
 /** Provider presets and base URL validation for OpenAI-compatible endpoints. */
 export { AI_PRESETS, findPresetByUrl } from "./presets";
-export type { AiPreset } from "./presets";
+export type { AiKind, AiPreset } from "./presets";
 export { isPrivateBaseUrlAllowed, validateAiBaseUrl } from "./base-url";
 export type { AiBaseUrlRejection, AiBaseUrlResult } from "./base-url";
 
@@ -44,3 +44,4 @@ export type { AiSecret, AiSettingsPublic, ModelCapabilities } from "./settings";
 
 /** Drops saved tool parts whose tool is no longer offered, before the history goes to the model. */
 export { dropUnknownToolParts } from "./drop-unknown-tool-parts";
+export { dropStaleReasoning } from "./drop-stale-reasoning";
