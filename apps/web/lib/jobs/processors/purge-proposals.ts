@@ -1,5 +1,5 @@
 import { createLogger } from "@/lib/logging";
-import type { SystemLookups } from "@/lib/tenancy/system";
+import type { SystemLookups } from "@/lib/tenancy";
 
 const log = createLogger("job:purge-proposals");
 
