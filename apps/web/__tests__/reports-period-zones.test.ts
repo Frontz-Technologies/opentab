@@ -49,7 +49,7 @@ vi.mock("next-intl/server", () => ({
 }));
 
 import { getDashboardData } from "@/app/(app)/dashboard/actions";
-import { resolveReportPeriod } from "@/app/(app)/reports/actions";
+import { resolveReportPeriod } from "@/__tests__/helpers/report-actions";
 
 const ORG = "11111111-1111-4111-8111-111111111111";
 type SeedDb = Awaited<ReturnType<typeof createTestDb>>["db"];

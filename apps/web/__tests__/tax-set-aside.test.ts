@@ -33,7 +33,7 @@ vi.mock("@/lib/session", () => ({
   }),
 }));
 
-import { getPnlReport } from "@/app/(app)/reports/actions";
+import { getPnlReport } from "@/__tests__/helpers/report-actions";
 import type { TaxProjectionResult } from "@opentab/country-kit";
 import { getCountryProvider } from "@/lib/country";
 import en from "../messages/en.json";

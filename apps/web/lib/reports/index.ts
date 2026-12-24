@@ -12,6 +12,8 @@ export {
   getExpenseTotal,
   getExpensesByCategory,
 } from "./queries";
+export { comparisonRange, timeBucket } from "./periods";
+export { pnlToCsv } from "./export/csv";
 export {
   REVENUE_BASIS,
   OUTSTANDING_BASIS,

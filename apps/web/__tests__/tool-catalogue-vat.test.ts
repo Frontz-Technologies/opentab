@@ -37,7 +37,7 @@ vi.mock("@/lib/session", () => ({
   }),
 }));
 
-import { getVatReport } from "@/app/(app)/reports/actions";
+import { getVatReport } from "@/__tests__/helpers/report-actions";
 import { runCatalogueTool } from "./helpers/tool-catalogue-db";
 
 // Today is 2026-07-15. Organisation A (Greece) files quarterly, so the

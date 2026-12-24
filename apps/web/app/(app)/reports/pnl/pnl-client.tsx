@@ -10,6 +10,7 @@ import { LineChart, Plus } from "lucide-react";
 import { type DateRange } from "react-day-picker";
 import type { PnlReportData } from "@/lib/reports/types";
 import { DateRangePicker } from "@/components/ui/date-range-picker";
+import { unwrapResult } from "@/components/forms/unwrap-result";
 import { getPnlReport, exportPnlCsv, resolveReportPeriod } from "../actions";
 import { useCategoryLabel } from "@/components/reports/use-category-label";
 import { ExpenseCategoryDonut } from "@/components/reports/charts/expense-category-donut";
@@ -64,13 +65,13 @@ export function PnlClient({
   useEffect(() => {
     startTransition(async () => {
       const result = await getPnlReport(startDate, endDate);
-      setData(result);
+      setData(unwrapResult(result));
     });
   }, [startDate, endDate]);
 
   const handleExport = () => {
     startTransition(async () => {
-      const csv = await exportPnlCsv(startDate, endDate);
+      const { csv } = unwrapResult(await exportPnlCsv(startDate, endDate));
       const blob = new Blob([csv], { type: "text/csv" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -84,7 +85,7 @@ export function PnlClient({
   // The server works out the dates from today in the user's time zone.
   const setPreset = (preset: Preset) => {
     startTransition(async () => {
-      const { start, end } = await resolveReportPeriod(preset);
+      const { start, end } = unwrapResult(await resolveReportPeriod(preset));
       setActivePreset(preset);
       setStartDate(start);
       setEndDate(end);

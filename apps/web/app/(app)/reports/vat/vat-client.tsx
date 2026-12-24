@@ -8,6 +8,7 @@ import { useNumberFormat } from "@/components/providers/number-format-provider";
 import { type DateRange } from "react-day-picker";
 import type { VatReportData } from "@/lib/reports/types";
 import { DateRangePicker } from "@/components/ui/date-range-picker";
+import { unwrapResult } from "@/components/forms/unwrap-result";
 import { getVatReport, resolveReportPeriod } from "../actions";
 
 type Preset = "month" | "lastMonth" | "quarter" | "year" | "lastYear";
@@ -39,14 +40,14 @@ export function VatClient({
   useEffect(() => {
     startTransition(async () => {
       const result = await getVatReport(startDate, endDate);
-      setData(result);
+      setData(unwrapResult(result));
     });
   }, [startDate, endDate]);
 
   // The server works out the dates from today in the user's time zone.
   const setPreset = (preset: Preset) => {
     startTransition(async () => {
-      const { start, end } = await resolveReportPeriod(preset);
+      const { start, end } = unwrapResult(await resolveReportPeriod(preset));
       setActivePreset(preset);
       setStartDate(start);
       setEndDate(end);

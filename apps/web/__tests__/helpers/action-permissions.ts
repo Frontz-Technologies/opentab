@@ -277,20 +277,16 @@ export const ACTIONS: Record<string, ActionEntry> = {
     kind: "write",
   },
   "app/(app)/reports/actions.ts#resolveReportPeriod": {
-    permission: "books.read",
-    kind: "read",
+    capability: "resolve_report_period",
   },
   "app/(app)/reports/actions.ts#getPnlReport": {
-    permission: "books.read",
-    kind: "read",
+    capability: "get_pnl_report",
   },
   "app/(app)/reports/actions.ts#exportPnlCsv": {
-    permission: "books.read",
-    kind: "read",
+    capability: "export_pnl_csv",
   },
   "app/(app)/reports/actions.ts#getVatReport": {
-    permission: "books.read",
-    kind: "read",
+    capability: "get_vat_report",
   },
   "app/(app)/settings/account/actions.ts#updateProfile": {
     capability: "update_profile",

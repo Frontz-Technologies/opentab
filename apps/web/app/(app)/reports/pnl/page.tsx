@@ -3,6 +3,7 @@ import { getTranslations } from "next-intl/server";
 import { PageHeader } from "@/components/layout/page-header";
 import { getCountryProvider } from "@/lib/country";
 import { ReportsTabs } from "../reports-tabs";
+import { unwrapResult } from "@/components/forms/unwrap-result";
 import { resolveReportPeriod } from "../actions";
 import { PnlClient } from "./pnl-client";
 
@@ -13,7 +14,9 @@ export default async function PnlPage() {
   const provider = getCountryProvider(session.org.countryCode);
 
   // Default to the current month in the user's time zone
-  const { start: startDate, end: endDate } = await resolveReportPeriod("month");
+  const { start: startDate, end: endDate } = unwrapResult(
+    await resolveReportPeriod("month"),
+  );
 
   return (
     <>

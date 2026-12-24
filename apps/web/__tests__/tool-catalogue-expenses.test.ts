@@ -31,7 +31,7 @@ vi.mock("@/lib/session", () => ({
   }),
 }));
 
-import { getPnlReport } from "@/app/(app)/reports/actions";
+import { getPnlReport } from "@/__tests__/helpers/report-actions";
 import {
   getExpenseTotal,
   getExpensesByCategory,

@@ -21,27 +21,30 @@ globalThis.ResizeObserver = class {
 
 vi.mock("../app/(app)/reports/actions", () => ({
   getPnlReport: vi.fn(async () => ({
-    revenue: { total: 0, byClient: [], byPeriod: [] },
-    expenses: {
-      total: 100,
-      byCategory: [
-        {
-          categoryId: "",
-          category: "Uncategorized",
-          total: 100,
-          count: 1,
-          percentage: 100,
-        },
-      ],
-    },
-    netProfit: -100,
-    profitMargin: 0,
-    expensesExcludeVat: true,
-    comparison: {
-      revenueChange: null,
-      expenseChange: null,
-      profitChange: null,
-      periodRunning: false,
+    ok: true,
+    data: {
+      revenue: { total: 0, byClient: [], byPeriod: [] },
+      expenses: {
+        total: 100,
+        byCategory: [
+          {
+            categoryId: "",
+            category: "Uncategorized",
+            total: 100,
+            count: 1,
+            percentage: 100,
+          },
+        ],
+      },
+      netProfit: -100,
+      profitMargin: 0,
+      expensesExcludeVat: true,
+      comparison: {
+        revenueChange: null,
+        expenseChange: null,
+        profitChange: null,
+        periodRunning: false,
+      },
     },
   })),
   exportPnlCsv: vi.fn(),
