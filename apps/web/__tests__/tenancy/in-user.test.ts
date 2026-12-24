@@ -83,11 +83,10 @@ describe("inUser", () => {
     expect(rows.map((r) => r.id)).toEqual([ORG_A]);
   });
 
-  it("sees no organisation-scoped rows", async () => {
-    const rows = await inUser(USER_A, (tx) => tx.select().from(contacts), {
-      base: db,
-    });
-    expect(rows).toHaveLength(0);
+  it("gets an error from an organisation-scoped table", async () => {
+    await expect(
+      inUser(USER_A, (tx) => tx.select().from(contacts), { base: db }),
+    ).rejects.toThrow();
   });
 
   it("cannot join another organisation", async () => {

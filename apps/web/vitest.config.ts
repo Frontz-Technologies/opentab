@@ -4,6 +4,7 @@ import path from "path";
 export default defineConfig({
   test: {
     globals: true,
+    env: { BETTER_AUTH_SECRET: "test-secret-for-capability-input-hash" },
     environment: "node",
     include: ["__tests__/**/*.test.{ts,tsx}"],
     setupFiles: ["__tests__/setup/no-demo-organisations.ts"],

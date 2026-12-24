@@ -6,6 +6,7 @@ import type { Db } from "@opentab/db";
 import { products } from "@opentab/db/schema";
 import { createExecutor, registry } from "@/lib/capabilities";
 import * as entities from "@/lib/entities";
+import { readDecimal } from "@/lib/entities/number-input";
 import { setSharedDb } from "../helpers/shared-db-mock";
 import { ORG, ctxFor, setupDb } from "../helpers/capability-fixtures";
 
@@ -57,6 +58,12 @@ const blank = fc
 const text = fc.string().filter((t) => Number.isNaN(Number(t)));
 const FIXED: unknown[] = [null, "", false, true, [], [5], {}];
 const noValue = fc.oneof(fc.constantFrom(...FIXED), blank, text);
+/** A decimal field also reads "1,5" or "€5": only text it cannot read is no value. */
+const noDecimal = fc.oneof(
+  fc.constantFrom(...FIXED),
+  blank,
+  text.filter((t) => readDecimal(t, 4) === null),
+);
 
 /**
  * Numbers a field must take whatever its extra rules (a refinement the
@@ -66,6 +73,8 @@ const noValue = fc.oneof(fc.constantFrom(...FIXED), blank, text);
  */
 const GOOD: Record<string, number[]> = {
   businessStartYear: [1900, 2000],
+  // A line rate is at most 100.
+  taxRate: [0, 6, 24],
 };
 
 /** The top of the accepted range: bisects when the whole field refuses `hi`. */
@@ -82,7 +91,10 @@ function topAccepted(schema: z.ZodType, lo: number, hi: number): number {
 
 function check(name: string, field: string, schema: z.ZodType) {
   const num = numberArm(schema)!;
-  const lo = Math.max(num.minValue ?? -1e6, -1e6);
+  // A decimal field (price, rate, quantity) gives its number back as text.
+  const dec = ZERO[field] === "decimal";
+  const want = (n: number) => (dec ? String(n) : n);
+  const lo = dec ? 0 : Math.max(num.minValue ?? -1e6, -1e6);
   const limit = Math.min(num.maxValue ?? 1e6, 1e6);
   const hi = topAccepted(schema, lo, limit);
   const good = GOOD[field.replace(/^.*\./, "")] ?? [];
@@ -94,7 +106,7 @@ function check(name: string, field: string, schema: z.ZodType) {
     for (const input of takesText(schema) ? [n, String(n)] : [n]) {
       const r = schema.safeParse(input);
       expect(
-        r.success && r.data === n,
+        r.success && r.data === want(n),
         `${name}.${field} refused or changed the good value ${JSON.stringify(input)}`,
       ).toBe(true);
     }
@@ -108,7 +120,7 @@ function check(name: string, field: string, schema: z.ZodType) {
     )
     .filter((n) => num.safeParse(n).success);
   fc.assert(
-    fc.property(noValue, (v) => {
+    fc.property(dec ? noDecimal : noValue, (v) => {
       const r = schema.safeParse(v);
       expect(
         !r.success || r.data == null,
@@ -127,7 +139,7 @@ function check(name: string, field: string, schema: z.ZodType) {
         if (!text && !schema.safeParse(n).success) return;
         const r = schema.safeParse(input);
         expect(
-          r.success && r.data === n,
+          r.success && r.data === want(n),
           `${name}.${field} changed ${JSON.stringify(input)} to ${JSON.stringify(r.success ? r.data : r.error.issues[0]?.message)}`,
         ).toBe(true);
       }
@@ -343,12 +355,17 @@ describe("a missing number key stays missing", () => {
 });
 
 /**
- * Whether a field takes zero. "ok" keeps 0 and "0"; a number is the declared
+ * Whether a field takes zero. "ok" keeps 0 and "0"; "decimal" keeps them as
+ * the text "0"; a number is the declared
  * minimum that refuses it; "list" refuses it because the value is not on an
  * allow-list. A new number field has to be added here.
  */
-const ZERO: Record<string, "ok" | "list" | number> = {
+const ZERO: Record<string, "ok" | "decimal" | "list" | number> = {
   "items[].sortOrder": "ok",
+  // Read as text, so 0 and "0" are kept as the text "0".
+  "items[].quantity": "decimal",
+  "items[].unitPrice": "decimal",
+  "items[].taxRate": "decimal",
   defaultPaymentTerms: "ok",
   unitPrice: "ok",
   vatRate: "ok",
@@ -385,9 +402,9 @@ describe("zero is a real number", () => {
       const inputs = takesText(r.fieldSchema) ? [0, "0"] : [0];
       for (const input of inputs) {
         const res = r.fieldSchema.safeParse(input);
-        if (want === "ok") {
+        if (want === "ok" || want === "decimal") {
           expect(
-            res.success && res.data === 0,
+            res.success && res.data === (want === "ok" ? 0 : "0"),
             `${r.name}.${r.field} changed ${JSON.stringify(input)} to ${JSON.stringify(res.success ? res.data : res.error.issues[0]?.message)}`,
           ).toBe(true);
         } else {
