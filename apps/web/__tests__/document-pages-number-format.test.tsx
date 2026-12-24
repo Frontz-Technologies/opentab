@@ -1,17 +1,26 @@
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 
-// Rows the next awaited query returns, in call order.
-const h = vi.hoisted(() => ({ rows: [] as unknown[][] }));
+// The document's row and its line, by the table a query reads; any other table is empty.
+const h = vi.hoisted(() => ({ document: {}, line: {} }));
 
-vi.mock("@/lib/db", () => {
-  const chain: Record<string, unknown> = {};
-  for (const step of ["from", "where", "orderBy", "limit"]) {
-    chain[step] = () => chain;
-  }
-  chain.then = (resolve: (rows: unknown[]) => unknown) =>
-    resolve(h.rows.shift() ?? []);
-  return { db: { select: () => chain } };
+vi.mock("@/lib/db", async () => {
+  const { getTableName } = await import("drizzle-orm");
+  const rowsOf = (table: string) => {
+    if (/^(invoice|quote|credit_note)$/.test(table)) return [h.document];
+    if (/^(invoice|quote|credit_note)_item$/.test(table)) return [h.line];
+    return [];
+  };
+  const from = (table: Parameters<typeof getTableName>[0]) => {
+    const chain: Record<string, unknown> = {};
+    for (const step of ["where", "orderBy", "limit"]) {
+      chain[step] = () => chain;
+    }
+    chain.then = (resolve: (rows: unknown[]) => unknown) =>
+      resolve(rowsOf(getTableName(table)));
+    return chain;
+  };
+  return { db: { select: () => ({ from }) } };
 });
 vi.mock("@/lib/session", () => ({
   getSession: async () => ({
@@ -74,7 +83,8 @@ const line = {
 };
 
 async function render(page: (props: never) => Promise<React.ReactNode>) {
-  h.rows = [[document], [line]];
+  h.document = document;
+  h.line = line;
   const params = Promise.resolve({ id: "d1" });
   return renderToStaticMarkup(
     <NumberFormatProvider value="eu">
