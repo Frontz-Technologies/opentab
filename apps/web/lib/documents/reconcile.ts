@@ -260,7 +260,10 @@ async function documentTargets(
   rows: InboundDocumentRow[],
 ): Promise<{ live: Set<string>; void: Set<string> }> {
   const ids = rows.flatMap((r) => (r.documentId ? [r.documentId] : []));
-  if (ids.length === 0) return { live: new Set(), void: new Set() };
+  const kind =
+    type === "expense"
+      ? inArray(documents.kind, [...PURCHASE_KINDS])
+      : eq(documents.kind, type);
   const found = await db
     .select({ id: documents.id, status: documents.status })
     .from(documents)
@@ -268,21 +271,19 @@ async function documentTargets(
       and(
         eq(documents.orgId, orgId),
         inArray(documents.id, ids),
-        type === "expense"
-          ? inArray(documents.kind, [...PURCHASE_KINDS])
-          : eq(documents.kind, type),
+        kind,
         isNull(documents.deletedAt),
       ),
     );
-  const voided = found.filter((d) => d.status === "void");
+  // A void bill is gone, as a deleted expense was; a void sale is cancelled.
+  const sale = type !== "expense";
+  const ofStatus = (voided: boolean) =>
+    new Set(
+      found.filter((d) => (d.status === "void") === voided).map((d) => d.id),
+    );
   return {
-    // A void bill is gone, as a deleted expense was; a void sale is cancelled.
-    live: new Set(
-      found
-        .filter((d) => type !== "expense" || d.status !== "void")
-        .map((d) => d.id),
-    ),
-    void: new Set(type === "expense" ? [] : voided.map((d) => d.id)),
+    live: sale ? new Set(found.map((d) => d.id)) : ofStatus(false),
+    void: sale ? ofStatus(true) : new Set(),
   };
 }
 
