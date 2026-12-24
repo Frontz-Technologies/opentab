@@ -175,10 +175,8 @@ function ReceiptCapabilities({
 
 function DeploymentPill({
   labelKey,
-  helpKey,
 }: {
   labelKey: "setByDeployment" | "apiKeySetByDeployment";
-  helpKey: "setByDeploymentHelp";
 }) {
   const t = useTranslations("settingsAi");
   return (
@@ -187,7 +185,7 @@ function DeploymentPill({
         <Lock className="h-4 w-4" />
         {t(labelKey)}
       </div>
-      <p className="text-xs text-on-surface/50">{t(helpKey)}</p>
+      <p className="text-xs text-on-surface/50">{t("setByDeploymentHelp")}</p>
     </div>
   );
 }
@@ -397,10 +395,7 @@ export function AiSettingsForm({
           {t("chatSection")}
         </h3>
         {initialData.chatModelOverriddenByEnv ? (
-          <DeploymentPill
-            labelKey="setByDeployment"
-            helpKey="setByDeploymentHelp"
-          />
+          <DeploymentPill labelKey="setByDeployment" />
         ) : (
           <div className="space-y-2">
             <Label
@@ -430,10 +425,7 @@ export function AiSettingsForm({
           {t("extractionSection")}
         </h3>
         {initialData.extractionModelOverriddenByEnv ? (
-          <DeploymentPill
-            labelKey="setByDeployment"
-            helpKey="setByDeploymentHelp"
-          />
+          <DeploymentPill labelKey="setByDeployment" />
         ) : (
           <div className="space-y-2">
             <Label
@@ -464,10 +456,7 @@ export function AiSettingsForm({
       </section>
 
       {initialData.apiKeyOverriddenByEnv ? (
-        <DeploymentPill
-          labelKey="apiKeySetByDeployment"
-          helpKey="setByDeploymentHelp"
-        />
+        <DeploymentPill labelKey="apiKeySetByDeployment" />
       ) : (
         <div className="space-y-2">
           <Label
@@ -514,7 +503,6 @@ export function AiSettingsForm({
         </label>
       </div>
 
-      {/* Always mounted: a live region is only announced if it already exists. */}
       <div role="status" aria-live="polite" aria-atomic="true">
         {status && (
           <div
