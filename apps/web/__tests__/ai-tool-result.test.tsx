@@ -7,6 +7,7 @@ import en from "@/messages/en.json";
 import el from "@/messages/el.json";
 import es from "@/messages/es.json";
 import { AiToolResult } from "@/components/ai/ai-tool-result";
+import { AI_INPUT_REFUSED_TEXT } from "@/lib/ai-shared";
 import { UNKNOWN_OUTCOME_TEXT } from "@/lib/ai-unknown-outcome";
 
 function show(errorText: string) {
@@ -42,6 +43,13 @@ describe("AiToolResult", () => {
     show(UNKNOWN_OUTCOME_TEXT);
     expect(screen.getByText("Not confirmed")).toBeTruthy();
     expect(screen.queryByText("Failed")).toBeNull();
+  });
+
+  it("shows nothing for an input the model was told to correct", () => {
+    show(AI_INPUT_REFUSED_TEXT);
+    expect(screen.queryByText("Failed")).toBeNull();
+    expect(screen.queryByText("Tool")).toBeNull();
+    expect(document.body.textContent).toBe("");
   });
 
   it("calls an error failed", () => {

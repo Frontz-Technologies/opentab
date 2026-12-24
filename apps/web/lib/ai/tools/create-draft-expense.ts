@@ -6,7 +6,13 @@ import { createDraftExpense } from "@/lib/expenses/draft-expenses";
 
 const createDraftExpenseParameters = z
   .object({
-    contactId: z.string().uuid().optional(),
+    contactId: z
+      .string()
+      .uuid()
+      .optional()
+      .describe(
+        "Id of an existing supplier from search_contacts. Send it alone: leave out contactName and contactVatNumber then.",
+      ),
     categoryId: z.string().uuid().optional(),
     expenseDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     paymentDate: z
@@ -16,8 +22,18 @@ const createDraftExpenseParameters = z
     currencyCode: z.string().length(3).optional(),
     usesInclusiveTax: z.boolean().optional(),
     supplierInvoiceNumber: z.string().optional(),
-    contactName: z.string().max(255).optional(),
-    contactVatNumber: z.string().max(50).optional(),
+    contactName: z
+      .string()
+      .max(255)
+      .optional()
+      .describe(
+        "Supplier name when no contact was found. Not together with contactId.",
+      ),
+    contactVatNumber: z
+      .string()
+      .max(50)
+      .optional()
+      .describe("Supplier tax number. Not together with contactId."),
     description: z.string().optional(),
     notes: z.string().optional(),
     items: draftExpenseLines,

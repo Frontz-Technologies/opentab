@@ -1,5 +1,6 @@
 "use client";
 
+import { AI_INPUT_REFUSED_TEXT } from "@/lib/ai-shared";
 import { UNKNOWN_OUTCOME_TEXT } from "@/lib/ai-unknown-outcome";
 import { getToolName, type DynamicToolUIPart, type ToolUIPart } from "ai";
 import { useTranslations } from "next-intl";
@@ -33,6 +34,10 @@ export function AiToolResult({ part, disabled, onRespond }: AiToolResultProps) {
       />
     );
   }
+
+  // The model was told why the input was refused and tries again: no failure to show.
+  if (part.state === "output-error" && part.errorText === AI_INPUT_REFUSED_TEXT)
+    return null;
 
   const isWriteTool =
     toolName === "createDraftExpense" || toolName === "createDraftInvoice";

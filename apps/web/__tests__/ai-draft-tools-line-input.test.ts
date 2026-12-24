@@ -262,6 +262,19 @@ describe("an expense linked to a contact", () => {
     expect(createDraftExpenseMock).not.toHaveBeenCalled();
   });
 
+  it("says up front in the field text that contactId excludes the name and tax number", async () => {
+    const t = await tools();
+    const props = (
+      (await t.createDraftExpense.inputSchema.jsonSchema) as {
+        properties: Record<string, { description?: string }>;
+      }
+    ).properties;
+    expect(props.contactId.description).toMatch(
+      /leave out contactName and contactVatNumber/i,
+    );
+    expect(props.contactName.description).toMatch(/not .*contactId/i);
+  });
+
   it("accepts the contactId alone, and a name alone", async () => {
     const t = await tools();
     for (const input of [

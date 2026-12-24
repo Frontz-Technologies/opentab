@@ -14,6 +14,7 @@ import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import { aiChatThreads, organisations, users } from "@opentab/db/schema";
 import { AiBudgetExceededError, AiConfigError } from "@/lib/ai-usage";
+import { AI_INPUT_REFUSED_TEXT } from "@/lib/ai-shared";
 import { parseUiStreamChunks } from "./helpers/ai-stream";
 
 const dbHolder = vi.hoisted(() => ({
@@ -779,6 +780,43 @@ describe("POST /api/ai/chat", () => {
 
     expect(error).toBeDefined();
     expect(JSON.stringify(error)).not.toContain("sk-secret");
+  });
+
+  it("treats a refused tool input as info, with no values, and marks it for the UI", async () => {
+    const spies = (["error", "warn", "log", "info"] as const).map((level) =>
+      vi.spyOn(console, level).mockImplementation(() => undefined),
+    );
+    createChatModelMock.mockReturnValue(
+      scriptedModel(
+        {
+          toolCall: {
+            toolName: "createDraftExpense",
+            input: {
+              ...EXPENSE_INPUT,
+              contactId: "11111111-1111-4111-8111-111111111111",
+              contactName: "Acme Secret Ltd",
+            },
+            id: "call-refused",
+          },
+        },
+        { text: "Sorry, one moment." },
+      ),
+    );
+
+    const chunks = await parseUiStreamChunks(await send(userMessage("add it")));
+    await savedAssistantCount(1);
+    const logged = spies
+      .flatMap((spy) => spy.mock.calls.map((call) => [spy, call] as const))
+      .map(([, call]) => inspect(call, { depth: 8 }))
+      .join("\n");
+    spies.forEach((spy) => spy.mockRestore());
+
+    const refused = chunks.find((c) => c.type === "tool-input-error");
+    expect(JSON.stringify(refused)).toContain(AI_INPUT_REFUSED_TEXT);
+    expect(logged).toContain("AI tool input refused");
+    expect(logged).not.toContain("AI chat stream error");
+    expect(logged).not.toContain("Acme");
+    expect(createDraftExpenseMock).not.toHaveBeenCalled();
   });
 
   it("logs a stream error without the message text", async () => {

@@ -4,6 +4,7 @@ import {
   convertToModelMessages,
   createIdGenerator,
   createUIMessageStreamResponse,
+  InvalidToolInputError,
   isStepCount,
   streamText,
 } from "ai";
@@ -12,6 +13,7 @@ import { dropUnknownToolParts, isFeatureEnabled } from "@/lib/ai";
 import {
   AI_BUDGET_EXCEEDED_TEXT,
   AI_CONFIG_TEXT,
+  AI_INPUT_REFUSED_TEXT,
   AI_STREAM_FAILURE_TEXT,
 } from "@/lib/ai-shared";
 import { findAiLimitError } from "@/lib/ai-usage";
@@ -191,6 +193,12 @@ export async function POST(req: Request): Promise<Response> {
     generateMessageId,
     onEnd: save,
     onError: (error) => {
+      // The model reads why the input was refused and corrects it: not a failure.
+      // The message quotes the input, so it is not logged.
+      if (InvalidToolInputError.isInstance(error)) {
+        log.info("AI tool input refused", { orgId, tool: error.toolName });
+        return AI_INPUT_REFUSED_TEXT;
+      }
       log.error("AI chat stream error", {
         orgId,
         error: describeError(error),
