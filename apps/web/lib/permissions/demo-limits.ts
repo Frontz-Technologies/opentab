@@ -25,6 +25,8 @@ export const DEMO_LIMITS = {
       // The tax-authority login is a stored secret.
       "save_integration_credentials",
       "test_integration_connection",
+      "save_mydata_credentials",
+      "test_mydata_connection",
       // Visitors share one user: nobody lists or opens earlier chats.
       "list_ai_threads",
       "get_ai_thread",
@@ -63,6 +65,8 @@ export const DEMO_LIMITS = {
       "delete_ai_api_key",
       "delete_ai_thread",
       "delete_integration_credentials",
+      "delete_mydata_credentials",
+      "get_mydata_credentials_status",
     ],
   },
   /** Server actions that are not capabilities yet. */
@@ -70,7 +74,6 @@ export const DEMO_LIMITS = {
     refused: [
       "create_share_link",
       "email_share_link",
-      "save_mydata_credentials",
       "sync_mydata_now",
       "rescan_mydata",
     ],

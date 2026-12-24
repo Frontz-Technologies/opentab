@@ -455,7 +455,7 @@ describe("myDATA sync actions", () => {
       m.scheduledStartDates.length = 0;
       expect(
         await credentialActions.saveMyDataCredentials(form("2024-07-01")),
-      ).toMatchObject({ success: true });
+      ).toMatchObject({ ok: true });
       // The save does not wait for the queue, so the schedule call lands later.
       await vi.waitFor(() =>
         expect(m.scheduledStartDates).toEqual(["2024-07-01"]),
@@ -466,11 +466,17 @@ describe("myDATA sync actions", () => {
       const result = await credentialActions.saveMyDataCredentials(
         form("2999-01-01"),
       );
-      expect(result).toEqual({
-        success: false,
-        error: { startDate: ["startDateInvalid"] },
+      expect(result).toMatchObject({
+        ok: false,
+        error: {
+          code: "invalid_input",
+          issues: [{ path: "reason", message: "start_date_invalid" }],
+        },
       });
-      expect(await credentialActions.getMyDataCredentialsStatus()).toBeNull();
+      expect(await credentialActions.getMyDataCredentialsStatus()).toEqual({
+        ok: true,
+        data: null,
+      });
       expect(m.scheduleIntegrationSync).not.toHaveBeenCalled();
     });
 
