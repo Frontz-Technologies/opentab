@@ -389,15 +389,11 @@ export const ACTIONS: Record<string, ActionEntry> = {
     capability: "update_user_preferences",
   },
   "app/(app)/settings/integrations/[slug]/actions.ts#saveIntegrationCredentials":
-    {
-      permission: "settings.manage",
-      kind: "write",
-      demo: { refused: "save_integration_credentials" },
-    },
+    { capability: "save_integration_credentials" },
   "app/(app)/settings/integrations/[slug]/actions.ts#testIntegrationConnection":
-    { permission: "settings.manage", kind: "write", demo: "allowed" },
+    { capability: "test_integration_connection" },
   "app/(app)/settings/integrations/[slug]/actions.ts#deleteIntegrationCredentials":
-    { permission: "settings.manage", kind: "write", demo: "allowed" },
+    { capability: "delete_integration_credentials" },
   "app/(app)/settings/integrations/connected-apps/actions.ts#disconnectApp": {
     capability: "disconnect_connected_app",
   },
@@ -452,12 +448,12 @@ export const ACTIONS: Record<string, ActionEntry> = {
   "app/(app)/settings/integrations/mydata/sync-actions.ts#syncNow": {
     permission: "settings.manage",
     kind: "write",
-    demo: "allowed",
+    demo: { refused: "sync_mydata_now" },
   },
   "app/(app)/settings/integrations/mydata/sync-actions.ts#rescan": {
     permission: "settings.manage",
     kind: "write",
-    demo: "allowed",
+    demo: { refused: "rescan_mydata" },
   },
   "app/(app)/settings/integrations/mydata/sync-actions.ts#saveStartDate": {
     permission: "settings.manage",

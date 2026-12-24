@@ -28,7 +28,6 @@ import {
   classifyTransportError,
   MyDataTransportError,
 } from "@opentab/country-gr/mydata";
-import { TRANSPORT_MESSAGE_PREFIX } from "@opentab/country-kit";
 import { decryptCredentials } from "./inbound/credentials";
 import { findSentInvoice } from "./inbound/find-sent";
 import { resolveDocumentType } from "@opentab/country-gr/mydata";
@@ -49,6 +48,8 @@ import {
   onMydataCredentialsRemoved,
   onMydataCredentialsSaved,
 } from "./inbound/credential-hooks";
+import { runMydataIntegrationSync } from "./inbound/job";
+import { MYDATA_SYNC_EVERY_MS } from "./inbound/sync-interval";
 
 export { onMydataCredentialsRemoved, onMydataCredentialsSaved };
 export { setStartDate } from "./inbound/sync";
@@ -262,10 +263,7 @@ export const MydataIntegration: Integration = {
         orgId: ctx.orgId,
         errorMessage: error instanceof Error ? error.message : String(error),
       });
-      return {
-        ok: false,
-        errors: ["Unable to decrypt credentials — contact support"],
-      };
+      return { ok: false, errors: ["decrypt_failed"] };
     }
 
     if (!config.aadeUserId || !config.subscriptionKey) {
@@ -273,7 +271,7 @@ export const MydataIntegration: Integration = {
         orgId: ctx.orgId,
         environment: config.environment,
       });
-      return { ok: false, errors: ["Missing aadeUserId or subscriptionKey"] };
+      return { ok: false, errors: ["invalid_credentials"] };
     }
 
     try {
@@ -291,16 +289,13 @@ export const MydataIntegration: Integration = {
             orgId: ctx.orgId,
             status: error.statusCode,
           });
-          return { ok: false, errors: ["Invalid credentials"] };
+          return { ok: false, errors: ["invalid_credentials"] };
         }
         log.error("validateCredentials: non-auth HTTP error", {
           orgId: ctx.orgId,
           status: error.statusCode,
         });
-        return {
-          ok: false,
-          errors: [`myDATA returned HTTP ${error.statusCode}`],
-        };
+        return { ok: false, errors: ["service_error"] };
       }
       const code = classifyTransportError(error);
       log.error("validateCredentials: transport error", {
@@ -309,7 +304,7 @@ export const MydataIntegration: Integration = {
       });
       // Only a fixed code goes to the browser (translated there): raw errors
       // can name hosts.
-      return { ok: false, errors: [`${TRANSPORT_MESSAGE_PREFIX}${code}`] };
+      return { ok: false, errors: ["unreachable"] };
     }
   },
 
@@ -645,6 +640,7 @@ export const MydataIntegration: Integration = {
     component: "./settings-form",
   },
 
+  sync: { everyMs: MYDATA_SYNC_EVERY_MS, run: runMydataIntegrationSync },
   onCredentialsSaved: onMydataCredentialsSaved,
   onCredentialsRemoved: onMydataCredentialsRemoved,
 };

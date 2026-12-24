@@ -114,7 +114,9 @@ async function renderWithOneLine(today: string, line?: { quantity: string }) {
 
 describe("new invoice: a blank issue date is named at the date", () => {
   const dateButton = () =>
-    screen.getByRole("button", { name: en.invoices.issueDate });
+    screen.getByRole("button", {
+      name: new RegExp(`^${en.invoices.issueDate}`),
+    });
 
   it("names it alone: marked, worded, focused, nothing sent", async () => {
     await renderWithOneLine("");
