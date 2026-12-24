@@ -193,7 +193,6 @@ CREATE INDEX "document_line_tax_line_idx" ON "document_line_tax" USING btree ("o
 CREATE UNIQUE INDEX "document_line_tax_one_vat_idx" ON "document_line_tax" USING btree ("line_id") WHERE "document_line_tax"."tax_type" = 'vat';--> statement-breakpoint
 CREATE INDEX "document_line_tax_rate_idx" ON "document_line_tax" USING btree ("tax_rate_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "document_line_position_idx" ON "document_line" USING btree ("document_id","position");--> statement-breakpoint
-CREATE INDEX "document_line_org_idx" ON "document_line" USING btree ("org_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "document_link_unique_idx" ON "document_link" USING btree ("from_document_id","to_document_id","type");--> statement-breakpoint
 CREATE INDEX "document_link_org_idx" ON "document_link" USING btree ("org_id");--> statement-breakpoint
 CREATE INDEX "document_link_to_idx" ON "document_link" USING btree ("to_document_id");--> statement-breakpoint
