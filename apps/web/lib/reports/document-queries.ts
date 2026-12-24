@@ -24,6 +24,7 @@ import type {
  * branches in queries.ts, which merges both. Rows of one organisation only.
  */
 
+type Side = "sale" | "purchase";
 const day = (d: Date) => d.toISOString().slice(0, 10);
 const bucketRows = (rows: Record<string, unknown>[]): TimeBucketRow[] =>
   rows.map((r) => ({
@@ -31,18 +32,23 @@ const bucketRows = (rows: Record<string, unknown>[]): TimeBucketRow[] =>
     total: Number(r.total),
   }));
 
-export async function docRevenue(
+/** Sum and count of one side. Revenue counts invoices only; purchases count every row. */
+export async function docTotal(
+  side: Side,
   orgId: string,
   start: Date,
   end: Date,
+  amount: SQL,
   db: DbInstance,
 ) {
+  const counts = side === "sale" ? revenueCounts : purchaseCounts;
+  const counted = side === "sale" ? sql`${signSql} > 0` : sql`true`;
   const r = rowsOf(
     await db.execute(sql`
-      SELECT COALESCE(SUM(${signSql} * ${docNet}), 0) AS total,
-        COUNT(*) FILTER (WHERE ${signSql} > 0)::int AS count
+      SELECT COALESCE(SUM(${signSql} * ${amount}), 0) AS total,
+        COUNT(*) FILTER (WHERE ${counted})::int AS count
       FROM document d
-      WHERE ${docScope("sale", orgId, day(start), day(end))} AND ${revenueCounts}`),
+      WHERE ${docScope(side, orgId, day(start), day(end))} AND ${counts}`),
   )[0];
   return { total: Number(r?.total ?? 0), count: Number(r?.count ?? 0) };
 }
@@ -71,43 +77,30 @@ export async function docRevenueByClient(
   }));
 }
 
-export async function docRevenueByPeriod(
+export async function docPeriod(
+  side: Side,
   orgId: string,
   start: Date,
   end: Date,
   bucket: "day" | "week" | "month",
+  amount: SQL,
   db: DbInstance,
 ) {
+  const counts = side === "sale" ? revenueCounts : purchaseCounts;
   return bucketRows(
     rowsOf(
       await db.execute(sql`
         SELECT date_trunc(${bucket}, d.issue_date::timestamp) AS bucket,
-          SUM(${signSql} * ${docNet}) AS total
+          SUM(${signSql} * ${amount}) AS total
         FROM document d
-        WHERE ${docScope("sale", orgId, day(start), day(end))} AND ${revenueCounts}
+        WHERE ${docScope(side, orgId, day(start), day(end))} AND ${counts}
         GROUP BY 1`),
     ),
   );
 }
 
-const expenseAmount = (reclaimsVat: boolean): SQL =>
+export const expenseAmount = (reclaimsVat: boolean): SQL =>
   reclaimsVat ? docNet : docGross;
-
-export async function docExpenseTotal(
-  orgId: string,
-  start: Date,
-  end: Date,
-  reclaimsVat: boolean,
-  db: DbInstance,
-) {
-  const r = rowsOf(
-    await db.execute(sql`
-      SELECT COALESCE(SUM(${signSql} * ${expenseAmount(reclaimsVat)}), 0) AS total, COUNT(*)::int AS count
-      FROM document d
-      WHERE ${docScope("purchase", orgId, day(start), day(end))} AND ${purchaseCounts}`),
-  )[0];
-  return { total: Number(r?.total ?? 0), count: Number(r?.count ?? 0) };
-}
 
 export async function docExpensesByCategory(
   orgId: string,
@@ -131,26 +124,6 @@ export async function docExpensesByCategory(
     total: Number(r.total),
     count: Number(r.count),
   }));
-}
-
-export async function docExpensesByPeriod(
-  orgId: string,
-  start: Date,
-  end: Date,
-  bucket: "day" | "week" | "month",
-  reclaimsVat: boolean,
-  db: DbInstance,
-) {
-  return bucketRows(
-    rowsOf(
-      await db.execute(sql`
-        SELECT date_trunc(${bucket}, d.issue_date::timestamp) AS bucket,
-          COALESCE(SUM(${signSql} * ${expenseAmount(reclaimsVat)}), 0) AS total
-        FROM document d
-        WHERE ${docScope("purchase", orgId, day(start), day(end))} AND ${purchaseCounts}
-        GROUP BY 1`),
-    ),
-  );
 }
 
 // Owed: issued invoices and debit notes with an open balance (issued credits taken off).

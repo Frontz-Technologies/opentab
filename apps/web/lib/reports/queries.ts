@@ -17,6 +17,7 @@ import {
 import type { DbInstance } from "./sql";
 import { resolveReclaimsVat } from "./vat-status";
 import * as doc from "./document-queries";
+import { docNet } from "./document-sql";
 import {
   mergeBuckets,
   mergeCategories,
@@ -75,7 +76,7 @@ export async function getRevenue(
         AND ${creditNoteCounts("credit_note")}
         AND issue_date BETWEEN ${startDate} AND ${endDate}
     `),
-    doc.docRevenue(orgId, start, end, dbInstance),
+    doc.docTotal("sale", orgId, start, end, docNet, dbInstance),
   ]);
   const invRow = rowsOf(invResult)[0] ?? { total: 0, count: 0 };
   const cnRow = rowsOf(cnResult)[0] ?? { credits: 0 };
@@ -157,11 +158,13 @@ export async function getRevenueByPeriod(
 ): Promise<TimeBucketRow[]> {
   const startDate = start.toISOString().slice(0, 10);
   const endDate = end.toISOString().slice(0, 10);
-  const docRows = await doc.docRevenueByPeriod(
+  const docRows = await doc.docPeriod(
+    "sale",
     orgId,
     start,
     end,
     bucket,
+    docNet,
     dbInstance,
   );
   const result = await dbInstance.execute(sql`
@@ -214,11 +217,12 @@ export async function getExpenseTotal(
 ): Promise<{ total: number; count: number }> {
   const reclaims = await resolveReclaimsVat(orgId, dbInstance);
   const amount = expenseAmount(reclaims);
-  const docs = await doc.docExpenseTotal(
+  const docs = await doc.docTotal(
+    "purchase",
     orgId,
     start,
     end,
-    reclaims,
+    doc.expenseAmount(reclaims),
     dbInstance,
   );
   const result = await dbInstance.execute(sql`
@@ -486,12 +490,13 @@ export async function getExpensesByPeriod(
 ): Promise<TimeBucketRow[]> {
   const reclaims = await resolveReclaimsVat(orgId, dbInstance);
   const amount = expenseAmount(reclaims);
-  const docRows = await doc.docExpensesByPeriod(
+  const docRows = await doc.docPeriod(
+    "purchase",
     orgId,
     start,
     end,
     bucket,
-    reclaims,
+    doc.expenseAmount(reclaims),
     dbInstance,
   );
   const result = await dbInstance.execute(sql`
