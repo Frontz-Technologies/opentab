@@ -154,6 +154,23 @@ describe("approve and reject actions", () => {
     expect(m.editProposal).not.toHaveBeenCalled();
   });
 
+  it("edit takes 40 fields and refuses 41", async () => {
+    const many = (n: number) =>
+      Object.fromEntries(Array.from({ length: n }, (_, i) => [`k${i}`, "v"]));
+    m.editProposal.mockResolvedValue({
+      status: "edited",
+      revision: 2,
+      diff: {},
+    });
+    expect(await editProposalFields(ID, 1, many(40))).toMatchObject({
+      ok: true,
+    });
+    expect(await editProposalFields(ID, 1, many(41))).toEqual({
+      ok: false,
+      error: { code: "invalid_input" },
+    });
+  });
+
   it("a saved edit says saved, a moved record says changed, a refusal names the field", async () => {
     m.editProposal.mockResolvedValueOnce({
       status: "edited",

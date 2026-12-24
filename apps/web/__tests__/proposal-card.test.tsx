@@ -884,6 +884,175 @@ describe("editing", () => {
   });
 });
 
+describe("editing amounts, rates, notes and choices", () => {
+  const typeInto = async (label: string, text: string) => {
+    const box = screen.getByLabelText(label);
+    await userEvent.clear(box);
+    await userEvent.type(box, text);
+  };
+
+  it.each([
+    ["eu", "13,5", "13.5"],
+    ["eu", "0,5", "0.5"],
+    ["eu", "13,125", "13.125"],
+    ["eu", "1.500", "1.5"],
+    ["us", "13.5", "13.5"],
+    ["us", "0.5", "0.5"],
+  ] as const)(
+    "reads a rate typed in the %s format: %s is %s",
+    async (format, typed, sent) => {
+      const api = makeApi();
+      show(
+        {
+          initial: base({
+            fields: { id: ID, vatRate: "24.00" },
+            diff: { vatRate: { before: "13.00", after: "24.00" } },
+          }),
+          api,
+        },
+        { format },
+      );
+      fireEvent.click(editBtn());
+      await typeInto("VAT rate", typed);
+      save();
+      await waitFor(() =>
+        expect(api.edit).toHaveBeenCalledWith(ID, 1, { id: ID, vatRate: sent }),
+      );
+    },
+  );
+
+  it("opens the text area for a note that is empty", () => {
+    show({
+      initial: base({
+        fields: { id: ID, notes: null },
+        diff: { notes: { before: "old", after: null } },
+      }),
+    });
+    fireEvent.click(editBtn());
+    expect(screen.getByLabelText("Notes").tagName).toBe("TEXTAREA");
+  });
+
+  it("does not send an edit that goes back to the stored values", async () => {
+    const { api } = show();
+    fireEvent.click(editBtn());
+    await typeInto("Email", "old@example.test");
+    await typeInto("City", "Athens");
+    save();
+    expect(api.edit).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert").textContent).toMatch(
+      /Nothing would change/,
+    );
+  });
+
+  it("cuts a note at the limit of the service so the other fields still save", async () => {
+    const api = makeApi();
+    show({
+      initial: base({
+        fields: { id: ID, notes: "x", city: "Patras" },
+        diff: {
+          notes: { before: null, after: "x" },
+          city: { before: "A", after: "Patras" },
+        },
+      }),
+      api,
+    });
+    fireEvent.click(editBtn());
+    const notes = screen.getByLabelText("Notes") as HTMLTextAreaElement;
+    expect(notes.maxLength).toBe(5000);
+    await typeInto("City", "Sparta");
+    save();
+    await waitFor(() => expect(api.edit).toHaveBeenCalled());
+  });
+
+  it.each([
+    ["eu", "1.000", 1000],
+    ["us", "1,000", 1000],
+    ["eu", "30", 30],
+  ] as const)(
+    "reads whole days typed in the %s format: %s is %s, never 1",
+    async (format, typed, value) => {
+      const api = makeApi();
+      show(
+        {
+          initial: base({
+            fields: { id: ID, defaultPaymentTerms: 15 },
+            diff: { defaultPaymentTerms: { before: 7, after: 15 } },
+          }),
+          api,
+        },
+        { format },
+      );
+      fireEvent.click(editBtn());
+      await typeInto("Payment terms (days)", typed);
+      save();
+      await waitFor(() =>
+        expect(api.edit).toHaveBeenCalledWith(ID, 1, {
+          id: ID,
+          defaultPaymentTerms: value,
+        }),
+      );
+    },
+  );
+
+  it.each(["10-20", "1e5", "12abc"])(
+    "refuses %s and names the field, never rewriting it",
+    async (typed) => {
+      const { api } = show({
+        initial: base({
+          fields: { id: ID, defaultPaymentTerms: 15 },
+          diff: { defaultPaymentTerms: { before: 7, after: 15 } },
+        }),
+      });
+      fireEvent.click(editBtn());
+      await typeInto("Payment terms (days)", typed);
+      save();
+      expect(api.edit).not.toHaveBeenCalled();
+      expect(screen.getByRole("alert").textContent).toContain(
+        "Payment terms (days)",
+      );
+    },
+  );
+
+  it("shows units and tax categories in words, and sends the stored value", async () => {
+    const api = makeApi();
+    show({
+      initial: base({
+        fields: { id: ID, unit: "hour", taxCategory: "super_reduced" },
+        diff: {
+          unit: { before: "item", after: "hour" },
+          taxCategory: { before: "standard", after: "super_reduced" },
+        },
+      }),
+      api,
+    });
+    expect(screen.getByText("Item")).toBeTruthy();
+    expect(screen.getByText("Hour")).toBeTruthy();
+    expect(screen.getByText("Super-reduced")).toBeTruthy();
+    fireEvent.click(editBtn());
+    fireEvent.change(screen.getByLabelText("Unit"), {
+      target: { value: "day" },
+    });
+    save();
+    await waitFor(() =>
+      expect(api.edit).toHaveBeenCalledWith(ID, 1, {
+        id: ID,
+        unit: "day",
+        taxCategory: "super_reduced",
+      }),
+    );
+  });
+
+  it("shows the note of a rejection only on a rejected card", () => {
+    for (const status of ["pending", "done", "withdrawn", "expired"] as const) {
+      const { unmount } = show({ initial: base({ status, note: null }) });
+      expect(screen.queryByText(/Your note/), status).toBeNull();
+      unmount();
+    }
+    show({ initial: base({ status: "rejected", note: "No" }) });
+    expect(screen.getByText(/Your note/)).toBeTruthy();
+  });
+});
+
 describe("returning to the buttons", () => {
   it("keeps Approve off for a second again after Cancel of the reject form", async () => {
     show();

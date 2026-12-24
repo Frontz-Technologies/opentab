@@ -444,7 +444,9 @@
       "edit": "Editar",
       "editTitle": "Editar los valores propuestos",
       "saveEdit": "Guardar cambios",
-      "editYesNo": "Los campos de sí/no no se pueden cambiar aquí. Rechaza este cambio y pídelo de nuevo para cambiarlos."
+      "editYesNo": "Los campos de sí/no no se pueden cambiar aquí. Rechaza este cambio y pídelo de nuevo para cambiarlos.",
+      "editNothing": "Con estos valores no cambiaría nada. Rechaza el cambio o cambia un valor.",
+      "editNotNumber": "Esto no es un número. Usa solo dígitos"
     }
   },
   "auth": {

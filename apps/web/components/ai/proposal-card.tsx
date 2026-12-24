@@ -285,6 +285,9 @@ function Body({
       {mode === "edit" && c.fields ? (
         <ProposalEdit
           fields={c.fields}
+          before={Object.fromEntries(
+            Object.entries(c.diff).map(([k, d]) => [k, d.before]),
+          )}
           busy={p.busy}
           onSave={(i) => void p.saveEdit(i)}
           onCancel={() => {
