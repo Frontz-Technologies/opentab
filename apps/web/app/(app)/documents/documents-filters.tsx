@@ -67,6 +67,7 @@ export function DocumentsFilters({
           value={toDate(from)}
           onChange={setDate("from")}
           ariaLabel={t("from")}
+          clearable
         />
       </div>
       <div className="flex flex-col gap-1 text-xs text-on-surface/60">
@@ -75,6 +76,7 @@ export function DocumentsFilters({
           value={toDate(to)}
           onChange={setDate("to")}
           ariaLabel={t("to")}
+          clearable
         />
       </div>
       {from || to || direction ? (
