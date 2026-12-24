@@ -3,9 +3,9 @@ import { createReadStream, createWriteStream } from "fs";
 import { mkdir, rename, stat, unlink } from "fs/promises";
 import { dirname } from "path";
 import { pipeline } from "stream/promises";
-import type { Readable } from "stream";
+import { Transform, pipeline as pipelineCb, type Readable } from "stream";
 import { resolveLocalPath } from "./local-path";
-import { withUploadRoom } from "./put";
+import { StorageLimitError, withUploadRoom } from "./put";
 
 // Streaming counterparts of the buffered helpers in
 // lib/expenses/file-storage.ts. Backend is picked per call: S3 when S3_ENDPOINT
@@ -73,9 +73,25 @@ export async function putFileStream(
   key: string,
   stream: Readable,
 ): Promise<void> {
-  // The size is not known up front: a demo organisation that is already full
-  // is refused, one that is not may end up over by this one file.
-  await withUploadRoom(key, 0, () => writeStream(key, stream));
+  // The size is not known up front: for a demo organisation the write stops
+  // with `StorageLimitError` once the room it has left is used up.
+  await withUploadRoom(key, 0, (roomLeft) =>
+    writeStream(key, roomLeft === null ? stream : limited(stream, roomLeft)),
+  );
+}
+
+/** `stream`, failing with `StorageLimitError` after `roomLeft` bytes. */
+function limited(stream: Readable, roomLeft: number): Readable {
+  let seen = 0;
+  const counter = new Transform({
+    transform(chunk: Buffer, _encoding, done) {
+      seen += chunk.length;
+      done(seen > roomLeft ? new StorageLimitError() : null, chunk);
+    },
+  });
+  // pipeline passes an error of either side on and cleans both up.
+  pipelineCb(stream, counter, () => undefined);
+  return counter;
 }
 
 async function writeStream(key: string, stream: Readable): Promise<void> {

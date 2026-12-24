@@ -13,6 +13,8 @@ vi.mock("@/lib/logging", () => ({
   createLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
 }));
 
+import { UnrecoverableError } from "bullmq";
+import { StorageLimitError } from "@/lib/storage";
 import { processBuildAccountantPackage } from "@/lib/jobs/processors/build-accountant-package";
 
 const orgId = "11111111-1111-4111-8111-111111111111";
@@ -41,6 +43,17 @@ describe("processBuildAccountantPackage", () => {
     await expect(
       processBuildAccountantPackage({ orgId, packageId }),
     ).rejects.toThrow("pdf down");
+    expect(failedMock).toHaveBeenCalledWith(orgId, packageId);
+  });
+
+  it("fails the package at once, without retries, when a demo organisation has no room", async () => {
+    buildMock.mockRejectedValue(new StorageLimitError());
+    await expect(
+      processBuildAccountantPackage(
+        { orgId, packageId },
+        { finalAttempt: false },
+      ),
+    ).rejects.toBeInstanceOf(UnrecoverableError);
     expect(failedMock).toHaveBeenCalledWith(orgId, packageId);
   });
 

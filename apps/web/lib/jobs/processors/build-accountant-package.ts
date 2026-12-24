@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { UnrecoverableError } from "bullmq";
+import { StorageLimitError } from "@/lib/storage";
 import { buildPackage, markPackageFailed } from "@/lib/accountant-package";
 import type { BuildResult } from "@/lib/accountant-package";
 import { createLogger } from "@/lib/logging";
@@ -24,6 +26,12 @@ export async function processBuildAccountantPackage(
   try {
     return await buildPackage(orgId, packageId);
   } catch (err) {
+    // A demo organisation with no room left: a retry cannot help, so the
+    // package fails now and the job ends without retries.
+    if (err instanceof StorageLimitError) {
+      await markPackageFailed(orgId, packageId).catch(() => undefined);
+      throw new UnrecoverableError("storage_limit");
+    }
     if (!finalAttempt) throw err;
     await markPackageFailed(orgId, packageId).catch((markErr) =>
       log.error("could not mark package failed", {
