@@ -14,7 +14,7 @@ export type EmailReservation =
 /**
  * Reserves one email slot before sending; the audit row is the count. Per-org
  * lock guards check+insert; two sends can't both take the last slot. Release
- * the slot if the send fails. A command passes its transaction as `conn`.
+ * the slot if the send fails.
  */
 export async function reserveEmailSlot(
   input: {

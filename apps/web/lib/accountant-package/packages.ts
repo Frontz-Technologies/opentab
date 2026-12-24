@@ -37,8 +37,7 @@ async function failStaleBuilds(
 /**
  * Inserts a building row for the month; a duplicate insert hits the unique
  * index and returns the existing row with created: false, so a double click
- * starts no second build. A stale building row is given up first. A command
- * passes its transaction as `conn`.
+ * starts no second build. A stale building row is given up first.
  */
 export async function createBuildingPackage(
   orgId: string,

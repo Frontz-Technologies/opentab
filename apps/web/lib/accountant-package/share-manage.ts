@@ -42,8 +42,8 @@ export interface CreatedShare {
  * Creates or replaces a ready package's share link: new token and password,
  * cleared download count, lock and revoke mark, expiry capped at the package's
  * own. Returns null if not this org's, not ready or expired. The old link stops
- * at once because the token hash changes. `conn` is the caller's transaction
- * or database; a command passes `secrets` made by `newShareSecrets`.
+ * at once because the token hash changes. A command passes `secrets` made
+ * before its transaction.
  */
 export async function createShare(
   input: {
