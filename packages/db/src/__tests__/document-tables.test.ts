@@ -49,3 +49,14 @@ describe("document tables foreign keys", () => {
     expect(targets(taxRates)).toEqual([]);
   });
 });
+
+describe("document line indexes", () => {
+  it("has one on organisation and product, for the product delete and the product's lines", () => {
+    const index = getTableConfig(documentLines).indexes.find(
+      (i) => i.config.name === "document_line_org_product_idx",
+    );
+    expect(
+      index?.config.columns.map((c) => (c as { name: string }).name),
+    ).toEqual(["org_id", "product_id"]);
+  });
+});
