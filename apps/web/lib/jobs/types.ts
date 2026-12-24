@@ -20,7 +20,6 @@ export const QUEUE = {
   MAILBOX_POLL_TICK: "mailbox-poll-tick",
   MAILBOX_POLL: "mailbox-poll",
   OUTBOX_DRAIN: "outbox-drain",
-  // Delivery of a sent document; the processor comes with the delivery PR.
   SEND_DOCUMENT: "send-document",
 } as const;
 

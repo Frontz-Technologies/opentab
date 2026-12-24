@@ -46,7 +46,6 @@ const documentTaxSchema = z
     rate: rate.nullable().default(null),
     exemptionReasonCode: z.string().max(30).nullable().optional(),
     exemptionReasonText: nullableText(MAX.text).optional(),
-    /** Echoed by `get`; the amount is always computed. */
     amount: z.string().optional(),
     baseAmount: z.string().optional(),
   })
@@ -66,7 +65,7 @@ const documentLineSchema = z.strictObject({
   unitPrice: decimal(10, 6),
   /** Required: `[]` says the line carries no tax. */
   taxes: z.array(documentTaxSchema).max(MAX.taxes),
-  /** Echoed by `get`, ignored. */
+  // Echoed by `get`, ignored.
   id: z.uuid().optional(),
   position: z.unknown().optional(),
   netAmount: z.string().optional(),
