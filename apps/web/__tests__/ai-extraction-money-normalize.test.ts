@@ -91,8 +91,9 @@ describe("ai extraction money normalization", () => {
     expect(out.lineItems[0].quantity).toBe("3");
   });
 
-  // Unknown extraction rates receive a default before draft validation.
-  it("produces autofilled lines that satisfy createDraftExpenseInputSchema", () => {
+  // A line the document gave no rate for stays empty in the form; the draft
+  // check refuses it until the user fills it in, and never guesses 0%.
+  it("produces autofilled lines that satisfy createDraftExpenseInputSchema, but a missing rate", () => {
     const out = normalizeExtractedData({
       lineItems: [
         item({ unitPrice: 0.9975, taxRate: "23,456" }),
@@ -118,12 +119,9 @@ describe("ai extraction money normalization", () => {
       }),
     };
     const result = createDraftExpenseInputSchema.safeParse(draft);
-    if (!result.success) {
-      throw new Error(
-        "schema rejected normalized payload: " +
-          JSON.stringify(result.error.issues, null, 2),
-      );
-    }
-    expect(result.success).toBe(true);
+    expect(result.success).toBe(false);
+    expect(result.error?.issues.map((i) => i.path.join("."))).toEqual([
+      "items.2.taxRate",
+    ]);
   });
 });
