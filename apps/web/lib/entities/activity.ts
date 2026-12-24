@@ -4,13 +4,14 @@ import { activities } from "@opentab/db/schema";
 export { activities };
 export type { Activity, NewActivity } from "@opentab/db/schema";
 
-// Polymorphic entity tag. Invoice, credit_note, expense, import and accountant_package are written today.
+// Polymorphic entity tag. Invoice, credit_note, expense, import and accountant_package are written today; document is for #817.
 export const ENTITY_TYPE = {
   INVOICE: "invoice",
   CREDIT_NOTE: "credit_note",
   EXPENSE: "expense",
   IMPORT: "import",
   ACCOUNTANT_PACKAGE: "accountant_package",
+  DOCUMENT: "document",
 } as const;
 
 export type EntityType = (typeof ENTITY_TYPE)[keyof typeof ENTITY_TYPE];

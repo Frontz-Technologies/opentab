@@ -57,7 +57,11 @@ export function LoginForm({
         // An outside app's authorize request continues where the server says.
         const next = oauth.nextUrl(result.data);
         if (next) window.location.href = next;
-        else router.push("/dashboard");
+        else {
+          router.push("/dashboard");
+          // The root layout sets <html lang> from the signed-in user.
+          router.refresh();
+        }
       }
     } catch {
       setError(t("somethingWentWrong"));
@@ -89,6 +93,7 @@ export function LoginForm({
         // router.replace, not push: the getDemoCredentials server action's
         // revalidation of /login can race with, and cancel, a push navigation.
         router.replace("/dashboard");
+        router.refresh();
       }
     } catch {
       setError(t("somethingWentWrong"));
