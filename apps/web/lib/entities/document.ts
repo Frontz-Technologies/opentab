@@ -15,14 +15,12 @@ const DUE_BEFORE_ISSUE_MESSAGE = "due_before_issue";
 const VALID_BEFORE_ISSUE_MESSAGE = "valid_until_before_issue";
 const NOTHING_TO_CHANGE_MESSAGE = "nothing_to_change";
 
-/** Trimmed text; blank becomes null so a form clears a field with "". */
 const text = (max: number) =>
   z
     .string()
     .max(max, { error: DOCUMENT_TEXT_MESSAGE })
     .transform((s) => (s.trim() === "" ? null : s.trim()));
 
-/** A decimal string: digits, a dot, at most `decimals` decimals. No sign, no separators. */
 const decimal = (whole: number, decimals: number) =>
   z.string().regex(new RegExp(`^\\d{1,${whole}}(\\.\\d{1,${decimals}})?$`), {
     error: NUMBER_INVALID_MESSAGE,

@@ -54,7 +54,6 @@ export const registry = defineRegistry(
     ...taxCredentialsArea.entities,
     ...documentArea.entities,
   ],
-  // The document names are generated per kind, so they stay out of the typed names above.
   [...capabilities, ...documentArea.capabilities],
 );
 

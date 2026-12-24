@@ -50,7 +50,6 @@ const compact = <T extends object>(input: T): T =>
 
 const R2 = ["issue", "send", "void", "delete"];
 
-/** What every capability of one kind shares. */
 function kitFor(kind: Kind, surfaces: readonly Surface[]) {
   const reads = {
     entity: kind,
@@ -226,7 +225,6 @@ function actCap(k: Kit, action: string) {
     operation: isDelete ? "delete" : "act",
     ...(!isDelete && { action, target: "record" as const }),
     risk: R2.includes(action) ? "R2" : "R1",
-    // Sending reaches outside OpenTab: the screen and the agent only.
     surfaces:
       action === "send" ? surfaces.filter((s) => s !== "mcp") : surfaces,
     title: `${action.replace(/_/g, " ")} ${noun}`,

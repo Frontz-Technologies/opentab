@@ -20,7 +20,6 @@ const STATE_REASONS =
 export const notFound = () =>
   new CapabilityError("not_found", "Document not found");
 
-/** The capability that does an action on this kind; a hint the map names (void_payment) stays as it is. */
 const nextName = (kind: Kind, action: string) =>
   action === "restore" || ACTIONS[kind].some((e) => e.action === action)
     ? `${action}_${kind}`
@@ -60,7 +59,6 @@ export function translate(e: unknown, kind: Kind): unknown {
   return translateOther(e);
 }
 
-/** Library and database errors that carry text of their own. */
 function translateOther(e: unknown): unknown {
   const decimal = e instanceof Error && e.message.startsWith("[DecimalError]");
   if (

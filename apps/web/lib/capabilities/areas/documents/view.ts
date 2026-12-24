@@ -100,7 +100,6 @@ export async function summaryOf(db: Db, doc: Row, contactName: string | null) {
   };
 }
 
-/** One document with lines, tax rows and allowed actions: the answer of get, create, update and every act. */
 export async function viewOf(db: Db, orgId: string, id: string, kind: Kind) {
   const [found] = await db
     .select({ doc: documents, name: contacts.displayName })
