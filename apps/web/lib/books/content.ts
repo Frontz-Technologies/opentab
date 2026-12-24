@@ -17,7 +17,7 @@ import {
 import { CREDIT_KINDS, isRecordStatus, type Kind } from "./kinds";
 import { Money, minorUnits } from "./money";
 import { assertPeriodOpen } from "./period";
-import { lockDocuments, lockWithLinks, requireAction } from "./state";
+import { lockWithLinks, requireAction } from "./state";
 import {
   computeDocument,
   totalsFromRows,
@@ -214,7 +214,13 @@ async function assertTotalCovers(
           "0.01",
         );
       }
-      const [target] = await lockDocuments(db, orgId, [only.toDocumentId]);
+      // The caller holds this lock already (lockWithLinks on the credit).
+      const [target] = await db
+        .select()
+        .from(documents)
+        .where(
+          and(eq(documents.orgId, orgId), eq(documents.id, only.toDocumentId)),
+        );
       const external = doc.issuer === "external";
       if (target.status === "void") {
         // A credit issued elsewhere keeps its link as it is.

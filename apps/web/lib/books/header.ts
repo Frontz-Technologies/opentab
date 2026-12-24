@@ -8,34 +8,35 @@ import {
 import type { Db } from "@opentab/db";
 import { writeContent, type ContentInput, type TaxContent } from "./content";
 import { InvalidContentError, translateDbError } from "./errors";
+import { assertCurrency, assertKnownFields } from "./input";
 import { Money } from "./money";
 import { isRecordStatus } from "./kinds";
 import { assertPeriodOpen } from "./period";
-import { lockDocument, requireAction } from "./state";
+import { lockWithLinks, requireAction } from "./state";
 import type { DocumentTaxInput } from "./totals";
 
 /** The header columns an edit may change. The sale kinds can only be edited as drafts, so a client snapshot is frozen once issued. */
+const HEADER_FIELDS = [
+  "contactId",
+  "counterpartyName",
+  "counterpartyTaxId",
+  "counterpartyCountry",
+  "counterpartyDetails",
+  "issueDate",
+  "dueDate",
+  "validUntil",
+  "categoryId",
+  "notes",
+  "terms",
+  "internalNotes",
+  "reason",
+  "reasonNote",
+  "currencyCode",
+  "exchangeRate",
+  "pricesIncludeTax",
+] as const;
 export type HeaderChanges = Partial<
-  Pick<
-    typeof documents.$inferInsert,
-    | "contactId"
-    | "counterpartyName"
-    | "counterpartyTaxId"
-    | "counterpartyCountry"
-    | "counterpartyDetails"
-    | "issueDate"
-    | "dueDate"
-    | "validUntil"
-    | "categoryId"
-    | "notes"
-    | "terms"
-    | "internalNotes"
-    | "reason"
-    | "reasonNote"
-    | "currencyCode"
-    | "exchangeRate"
-    | "pricesIncludeTax"
-  >
+  Pick<typeof documents.$inferInsert, (typeof HEADER_FIELDS)[number]>
 >;
 
 /** Lines as the computed mode takes them: fixed-amount rows (no rate, not VAT) go back to document taxes. */
@@ -113,7 +114,10 @@ export async function updateDocumentHeader(
   input: { orgId: string; documentId: string; changes: HeaderChanges },
 ): Promise<void> {
   const { orgId, documentId, changes } = input;
-  const doc = await lockDocument(db, orgId, documentId);
+  assertKnownFields(changes, HEADER_FIELDS);
+  if (changes.currencyCode !== undefined) assertCurrency(changes.currencyCode);
+  // The credit and the documents it links to, in one statement: no other order of locks.
+  const { doc } = await lockWithLinks(db, orgId, documentId);
   await requireAction(db, doc, "update");
   // Drafts are free; booked records stay in open periods.
   if (isRecordStatus(doc.status)) {
