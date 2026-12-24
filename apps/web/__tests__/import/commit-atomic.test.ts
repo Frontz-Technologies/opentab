@@ -396,6 +396,20 @@ describe("commitImport saves a batch whole or not at all", () => {
     expect(lines.join("\n")).not.toContain("Acme Co");
   });
 
+  it("a second import of the same file changes nothing but the run entry", async () => {
+    const rows = [invoiceRow("T-1"), invoiceRow("T-2")];
+    await commit("invoices", rows, INVOICE_MAP);
+    const before = await snapshot();
+    const again = await commit("invoices", rows, INVOICE_MAP);
+    expect(again).toMatchObject({ created: 0, skippedDup: 2, failed: 0 });
+    const after = await snapshot();
+    expect(after.activities).toHaveLength(before.activities.length + 1);
+    expect({ ...after, activities: [] }).toEqual({
+      ...before,
+      activities: [],
+    });
+  });
+
   describe("a second import of the same file", () => {
     const seedLegacy = async (
       number: string,

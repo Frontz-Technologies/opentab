@@ -11,6 +11,7 @@ import { createDb, type Db } from "@opentab/db";
 import {
   activities,
   contacts,
+  expenses,
   invoiceItems,
   invoices,
   organisations,
@@ -95,6 +96,25 @@ describe.skipIf(!enabled)("two imports of one file at the same moment", () => {
         for each row execute function slow_import_item()`),
     );
 
+    // A header named O-* takes a moment to insert, so two files that list the
+    // same documents in opposite order meet in the middle on every run.
+    await owner.execute(
+      sql.raw(`
+        create function slow_import_header() returns trigger as $$
+        begin
+          if to_jsonb(new)::text like '%"O-%' then perform pg_sleep(0.2); end if;
+          return new;
+        end;
+        $$ language plpgsql`),
+    );
+    for (const table of ["invoice", "expense"]) {
+      await owner.execute(
+        sql.raw(`
+          create trigger slow_import_header_trg before insert on ${table}
+          for each row execute function slow_import_header()`),
+      );
+    }
+
     // A repair keeps its transaction open for a moment, so a second import
     // reads the header before the first has committed unless the row is locked.
     await owner.execute(
@@ -127,6 +147,7 @@ describe.skipIf(!enabled)("two imports of one file at the same moment", () => {
   });
 
   afterAll(async () => {
+    await owner.delete(expenses).where(eq(expenses.orgId, orgId));
     await owner.delete(invoices).where(eq(invoices.orgId, orgId));
     await owner.delete(activities).where(eq(activities.orgId, orgId));
     await owner.delete(contacts).where(inArray(contacts.orgId, [orgId]));
@@ -136,6 +157,14 @@ describe.skipIf(!enabled)("two imports of one file at the same moment", () => {
       sql.raw("drop trigger if exists slow_import_item_trg on invoice_item"),
     );
     await owner.execute(sql.raw("drop function if exists slow_import_item()"));
+    for (const table of ["invoice", "expense"]) {
+      await owner.execute(
+        sql.raw(`drop trigger if exists slow_import_header_trg on ${table}`),
+      );
+    }
+    await owner.execute(
+      sql.raw("drop function if exists slow_import_header()"),
+    );
     await owner.execute(
       sql.raw("drop trigger if exists slow_import_repair_trg on invoice"),
     );
@@ -231,6 +260,60 @@ describe.skipIf(!enabled)("two imports of one file at the same moment", () => {
     const { headers, lines } = await stateOf(numbers);
     expect(headers.map((h) => h.invoiceNumber).sort()).toEqual(["R-1", "R-3"]);
     expect(lines).toHaveLength(2);
+  });
+
+  it("files with the same documents in opposite order are saved once, with no deadlock", async () => {
+    const numbers = ["O-1", "O-2", "O-3", "O-4"];
+    const hours = () => "Hours";
+    const [a, b] = await Promise.all([
+      importFile(numbers, hours),
+      importFile([...numbers].reverse(), hours),
+    ]);
+    expect(a.created + b.created).toBe(4);
+    expect(a.skippedDup + b.skippedDup).toBe(4);
+    expect([a.failed, b.failed]).toEqual([0, 0]);
+    const { headers, lines } = await stateOf(numbers);
+    expect(headers).toHaveLength(4);
+    expect(lines).toHaveLength(4);
+    expect(headers.map((h) => h.taxAmount)).toEqual(Array(4).fill("24.00"));
+    expect(await importFile(numbers, hours)).toMatchObject({
+      created: 0,
+      skippedDup: 4,
+    });
+  });
+
+  it("expense files with the same rows in opposite order are saved once, with no deadlock", async () => {
+    const refs = ["O-1", "O-2", "O-3", "O-4"];
+    const importExpenses = (list: string[]) => {
+      const head = "expenseDate,total,supplierInvoiceNumber";
+      fakeFileBuffer.current = Buffer.from(
+        [head, ...list.map((r) => `2026-04-25,100.00,${r}`)].join("\n"),
+      );
+      return commitImport({
+        entityKey: "expenses",
+        importId: "tmp_00000000-0000-4000-8000-000000000000",
+        mapping: {
+          expenseDate: "expenseDate",
+          total: "total",
+          supplierInvoiceNumber: "supplierInvoiceNumber",
+        },
+        skippedByUser: [],
+        autoCreateToggles: {},
+      });
+    };
+    const [a, b] = await Promise.all([
+      importExpenses(refs),
+      importExpenses([...refs].reverse()),
+    ]);
+    expect(a.created + b.created).toBe(4);
+    expect([a.failed, b.failed]).toEqual([0, 0]);
+    const rows = await owner
+      .select()
+      .from(expenses)
+      .where(eq(expenses.orgId, orgId));
+    expect(rows).toHaveLength(4);
+    expect(new Set(rows.map((r) => r.expenseNumber)).size).toBe(4);
+    expect(await importExpenses(refs)).toMatchObject({ created: 0 });
   });
 
   it("a VAT total of 0 is repaired once, with one activity, by two imports at once", async () => {
