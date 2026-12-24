@@ -7,6 +7,7 @@ import { db } from "@/lib/db";
 import { quotes, quoteItems, QUOTE_STATUS } from "@opentab/db/schema";
 import { eq, and, asc } from "drizzle-orm";
 import { Badge } from "@/components/ui/badge";
+import { MoneyDisplay } from "@/components/ui/money-display";
 import { MoneyWithBase } from "@/components/ui/money-with-base";
 import { QuoteActions } from "./quote-actions";
 
@@ -144,13 +145,19 @@ export default async function QuoteDetailPage({
                   {item.quantity} {item.unit}
                 </td>
                 <td className="px-2 py-3 text-right text-sm font-mono text-on-surface/60">
-                  {item.unitPrice}
+                  <MoneyDisplay
+                    amount={item.unitPrice}
+                    currencyCode={quote.currencyCode}
+                  />
                 </td>
                 <td className="px-2 py-3 text-right text-sm font-mono text-on-surface/60">
                   {item.taxRate}%
                 </td>
                 <td className="px-2 py-3 text-right text-sm font-mono text-on-surface font-medium">
-                  {item.lineTotal}
+                  <MoneyDisplay
+                    amount={item.lineTotal}
+                    currencyCode={quote.currencyCode}
+                  />
                 </td>
               </tr>
             ))}
@@ -161,11 +168,21 @@ export default async function QuoteDetailPage({
           <div className="w-64 space-y-1 text-sm">
             <div className="flex justify-between text-on-surface/60">
               <span>Subtotal</span>
-              <span className="font-mono">{quote.subtotal}</span>
+              <span className="font-mono">
+                <MoneyDisplay
+                  amount={quote.subtotal}
+                  currencyCode={quote.currencyCode}
+                />
+              </span>
             </div>
             <div className="flex justify-between text-on-surface/60">
               <span>Tax</span>
-              <span className="font-mono">{quote.taxAmount}</span>
+              <span className="font-mono">
+                <MoneyDisplay
+                  amount={quote.taxAmount}
+                  currencyCode={quote.currencyCode}
+                />
+              </span>
             </div>
             <div className="flex justify-between text-on-surface font-semibold border-t border-on-surface/10 pt-1">
               <span>Total</span>

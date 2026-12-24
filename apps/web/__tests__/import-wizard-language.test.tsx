@@ -1,0 +1,80 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import el from "../messages/el.json";
+import en from "../messages/en.json";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("@/app/(app)/import/[entity]/actions", () => ({
+  cleanupImport: vi.fn(),
+  commitImport: vi.fn(),
+  getSampleCsv: vi.fn(),
+  getAiSuggestions: vi.fn(),
+  uploadImportCsv: vi.fn(),
+}));
+
+import { ImportWizard } from "@/app/(app)/import/[entity]/import-wizard";
+import { DoneSummary } from "@/components/import/done-summary";
+import { WizardStepper } from "@/components/import/wizard-stepper";
+
+afterEach(cleanup);
+
+const messages = { el, en } as const;
+function inLocale(locale: "el" | "en", ui: React.ReactNode) {
+  return render(
+    <NextIntlClientProvider locale={locale} messages={messages[locale]}>
+      {ui}
+    </NextIntlClientProvider>,
+  );
+}
+
+describe("import page language", () => {
+  it.each([
+    ["invoices", "Τιμολόγια"],
+    ["credit-notes", "Πιστωτικά"],
+    ["contacts", "Επαφές"],
+    ["expenses", "Δαπάνες"],
+  ])("names %s in Greek in the title", (entityKey, name) => {
+    inLocale("el", <ImportWizard entityKey={entityKey} fields={[]} />);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
+      `Εισαγωγή ${name}`,
+    );
+  });
+
+  it("names the entity in the user's language on the last button", () => {
+    inLocale(
+      "el",
+      <DoneSummary
+        result={{
+          created: 1,
+          skippedDup: 0,
+          skippedByUser: 0,
+          failed: 0,
+          errorCsv: null,
+        }}
+        entityName="Τιμολόγια"
+        onDownloadErrors={() => {}}
+        onDone={() => {}}
+      />,
+    );
+    expect(
+      screen.getByRole("button", { name: "Μετάβαση σε Τιμολόγια" }),
+    ).toBeTruthy();
+  });
+
+  it("lets the steps wrap on a narrow screen instead of cutting the last one", () => {
+    inLocale(
+      "el",
+      <WizardStepper
+        steps={[
+          { id: "upload", label: el.import.step.upload },
+          { id: "review", label: el.import.step.review },
+          { id: "done", label: el.import.step.done },
+        ]}
+        currentId="upload"
+      />,
+    );
+    expect(screen.getByRole("list").className).toContain("flex-wrap");
+  });
+});
