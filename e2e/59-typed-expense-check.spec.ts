@@ -189,10 +189,11 @@ for (const [answerCase, width] of CHECK_ANSWERS.flatMap((c) =>
       type: "save-y",
       description: `${width}px, ${answerCase.name}: ${before.y} -> ${after?.y}`,
     });
+    // Layout can differ by a hundredth of a pixel; a real shift is 28 px or more.
     expect(
       after?.y,
       `${width}px, ${answerCase.name}: Save y ${before.y} -> ${after?.y}`,
-    ).toBe(before.y);
+    ).toBeCloseTo(before.y, 0);
     await page.mouse.up();
     await page.waitForURL("**/expenses");
     await page.unrouteAll({ behavior: "wait" });
