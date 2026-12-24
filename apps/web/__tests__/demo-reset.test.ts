@@ -3,11 +3,21 @@ import {
   mkdirSync,
   mkdtempSync,
   rmSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
@@ -28,9 +38,20 @@ import {
 import { seedExpense } from "./helpers/documents-fixtures";
 import { DEMO_ORG } from "../lib/demo/data-pool";
 
+const outage = vi.hoisted(() => ({ on: false }));
 vi.mock("@/lib/db", () => ({ db: {} }));
+vi.mock("@/lib/storage", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/storage")>();
+  return {
+    ...real,
+    listOrgObjects: async (orgId: string) => {
+      if (outage.on) throw new Error("storage down");
+      return real.listOrgObjects(orgId);
+    },
+  };
+});
 
-import { resetDemoOrg } from "../lib/demo/reset";
+import { removeFilesBefore, resetDemoOrg } from "../lib/demo/reset";
 
 type TestDb = Awaited<ReturnType<typeof createTestDb>>["db"];
 
@@ -216,31 +237,48 @@ describe("resetting the demo organisation", () => {
     expect(queued.every((r) => r.orgId === orgId)).toBe(true);
   });
 
-  it("removes the temp uploads and import files", async () => {
-    const uploads = mkdtempSync(join(tmpdir(), "reset-uploads-"));
-    vi.stubEnv("UPLOADS_DIR", uploads);
-    try {
-      for (const rel of [
-        "expenses/tmp/a.pdf",
-        "imports/tmp/b.csv",
-        "expenses/keep/c.pdf",
-      ]) {
-        const path = join(uploads, orgId, rel);
-        mkdirSync(dirname(path), { recursive: true });
-        writeFileSync(path, "x");
-      }
-      await resetDemoOrg(db as never, orgId);
-      expect(existsSync(join(uploads, orgId, "expenses/tmp/a.pdf"))).toBe(
-        false,
-      );
-      expect(existsSync(join(uploads, orgId, "imports/tmp/b.csv"))).toBe(false);
-      expect(existsSync(join(uploads, orgId, "expenses/keep/c.pdf"))).toBe(
-        true,
-      );
-    } finally {
+  describe("the stored files, removed after the commit", () => {
+    let uploads: string;
+    const put = (rel: string, age: "old" | "new") => {
+      const path = join(uploads, orgId, rel);
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, "x");
+      const when = new Date(Date.now() + (age === "old" ? -60_000 : 60_000));
+      utimesSync(path, when, when);
+      return path;
+    };
+    beforeEach(() => {
+      uploads = mkdtempSync(join(tmpdir(), "reset-uploads-"));
+      vi.stubEnv("UPLOADS_DIR", uploads);
+    });
+    afterEach(() => {
       vi.unstubAllEnvs();
       rmSync(uploads, { recursive: true, force: true });
-    }
+    });
+
+    it("removes every older object: temp, import and files without a row", async () => {
+      const old = [
+        put("expenses/tmp/a.pdf", "old"),
+        put("imports/tmp/b.csv", "old"),
+        put("expenses/e1/c.pdf", "old"),
+        put("sources/d.pdf", "old"),
+      ];
+      const fresh = put("expenses/tmp/new.pdf", "new");
+      await removeFilesBefore(orgId, new Date());
+      for (const path of old) expect(existsSync(path), path).toBe(false);
+      expect(existsSync(fresh)).toBe(true);
+    });
+
+    it("is not made to fail by a storage outage", async () => {
+      outage.on = true;
+      try {
+        await expect(
+          removeFilesBefore(orgId, new Date()),
+        ).resolves.toBeUndefined();
+      } finally {
+        outage.on = false;
+      }
+    });
   });
 
   it("is not made to fail by a contact that appears while it runs", async () => {

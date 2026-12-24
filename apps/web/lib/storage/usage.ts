@@ -2,7 +2,7 @@ import { readdir, stat } from "fs/promises";
 import { join } from "path";
 import { resolveLocalPath } from "./local-path";
 
-export type StoredObject = { key: string; size: number };
+export type StoredObject = { key: string; size: number; modified: Date };
 
 async function walk(dirKey: string, found: StoredObject[]): Promise<void> {
   let names: string[];
@@ -17,7 +17,7 @@ async function walk(dirKey: string, found: StoredObject[]): Promise<void> {
     try {
       const info = await stat(resolveLocalPath(key));
       if (info.isDirectory()) await walk(key, found);
-      else found.push({ key, size: info.size });
+      else found.push({ key, size: info.size, modified: info.mtime });
     } catch (err) {
       // gone between readdir and stat
       if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
@@ -48,7 +48,12 @@ export async function listOrgObjects(orgId: string): Promise<StoredObject[]> {
       }),
     );
     for (const o of page.Contents ?? []) {
-      if (o.Key) found.push({ key: o.Key, size: o.Size ?? 0 });
+      if (o.Key)
+        found.push({
+          key: o.Key,
+          size: o.Size ?? 0,
+          modified: o.LastModified ?? new Date(0),
+        });
     }
     token = page.IsTruncated ? page.NextContinuationToken : undefined;
   } while (token);

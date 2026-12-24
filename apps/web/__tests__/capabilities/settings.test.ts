@@ -15,6 +15,16 @@ vi.mock("@/lib/db", async () =>
 const { cookieSet } = vi.hoisted(() => ({ cookieSet: vi.fn() }));
 vi.mock("next/headers", () => ({ cookies: async () => ({ set: cookieSet }) }));
 
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { eq } from "drizzle-orm";
 import type { Db } from "@opentab/db";
 import {
@@ -425,6 +435,36 @@ describe("reset_demo_organisation", () => {
       expect(other.map((c) => c.displayName)).toEqual(["Other keeps me"]);
     } finally {
       vi.unstubAllEnvs();
+      await clearOrgData(db, ORG);
+      await db
+        .update(organisations)
+        .set({ isDemo: false })
+        .where(eq(organisations.id, ORG));
+    }
+  });
+
+  it("removes the stored files after the commit", async () => {
+    vi.stubEnv("DEMO_SAMPLE_DATA_ENABLED", "true");
+    const uploads = mkdtempSync(join(tmpdir(), "reset-cap-"));
+    try {
+      await db
+        .update(organisations)
+        .set({ isDemo: true })
+        .where(eq(organisations.id, ORG));
+      const file = join(uploads, ORG, "expenses", "tmp", "a.pdf");
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, "x");
+      const past = new Date("2020-01-01T00:00:00Z"); // before the context clock
+      utimesSync(file, past, past);
+      vi.stubEnv("UPLOADS_DIR", uploads);
+      expect(await execute("reset_demo_organisation", {}, ctxFor(db))).toEqual({
+        ok: true,
+        data: { reset: true },
+      });
+      expect(existsSync(file)).toBe(false);
+    } finally {
+      vi.unstubAllEnvs();
+      rmSync(uploads, { recursive: true, force: true });
       await clearOrgData(db, ORG);
       await db
         .update(organisations)

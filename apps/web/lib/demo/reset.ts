@@ -2,8 +2,11 @@ import { eq, inArray } from "drizzle-orm";
 import * as schema from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { deleteStoredFile, listOrgObjects } from "@/lib/storage";
+import { createLogger } from "@/lib/logging";
 import { DEMO_ORG } from "./data-pool";
 import { populateOrgDemo, clearOrgData } from "./populate";
+
+const log = createLogger("demo-reset");
 
 export function isDemoModeEnabled(): boolean {
   return process.env.DEMO_SAMPLE_DATA_ENABLED === "true";
@@ -60,14 +63,26 @@ export async function resetDemoOrg(tx: Db, orgId: string): Promise<void> {
   await clearOrgData(tx, orgId);
   await restoreDemoSettings(tx, orgId);
   await populateOrgDemo(tx, orgId);
-  await removeUnattachedFiles(orgId);
 }
 
-/** Temp uploads that were never attached and import files go with the reset. */
-async function removeUnattachedFiles(orgId: string): Promise<void> {
-  for (const { key } of await listOrgObjects(orgId)) {
-    if (/^[^/]+\/(expenses|imports)\/tmp\//.test(key)) {
-      await deleteStoredFile(key);
+/**
+ * Deletes every stored object of the organisation that is older than `before`
+ * (the start of the reset): files without a row, temp uploads and import files
+ * go too. Runs after the reset commits; a storage outage is logged, never
+ * raised, and the next reset removes what was missed.
+ */
+export async function removeFilesBefore(
+  orgId: string,
+  before: Date,
+): Promise<void> {
+  try {
+    for (const { key, modified } of await listOrgObjects(orgId)) {
+      if (modified < before) await deleteStoredFile(key);
     }
+  } catch (err) {
+    log.warn("could not remove stored files", {
+      orgId,
+      errorMessage: err instanceof Error ? err.message : String(err),
+    });
   }
 }
