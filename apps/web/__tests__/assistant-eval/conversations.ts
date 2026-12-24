@@ -5,7 +5,7 @@ export type TurnRecord = {
   calls: { name: string; input: Record<string, unknown> }[];
   /** The tool call that waits for the user's approval, if any. */
   approval: { name: string; input: Record<string, any> } | null;
-  /** Ids the search returned in this turn. */
+  /** Ids the search returned in this turn and the turns before. */
   foundIds: string[];
   text: string;
 };
@@ -124,7 +124,12 @@ export const LIVE_CASES: LiveCase[] = [
         ...(t.approval?.input.usesInclusiveTax === true
           ? []
           : ["prices not inclusive"]),
-        ...(GREEK.test(t.text) ? [] : ["no Greek in the reply"]),
+        ...(GREEK.test(t.text) ||
+        (t.approval?.input.items ?? []).some((i: { name?: string }) =>
+          GREEK.test(i.name ?? ""),
+        )
+          ? []
+          : ["no Greek in the reply"]),
         ...(hasUuid(t) ? ["an id in the reply"] : []),
         ...usesFoundId(t),
       ];

@@ -132,6 +132,93 @@ describe("live cases, with stub models", () => {
   });
 });
 
+describe("L2 and L3, with stub models", () => {
+  const GREEK_ITEM = [
+    {
+      name: "Σχεδιασμός λογοτύπου",
+      quantity: 3,
+      unitPrice: 50,
+      taxRate: 24,
+    },
+  ];
+  const lastUserText = (prompt: Prompt) => {
+    const last = (prompt as any[]).at(-1);
+    return last?.role === "user" ? String(last.content?.[0]?.text ?? "") : "";
+  };
+  const firstFoundId = (prompt: Prompt) =>
+    (prompt as any[])
+      .flatMap((m) => (Array.isArray(m.content) ? m.content : []))
+      .find(
+        (p: any) =>
+          p.type === "tool-result" && p.toolName === "search_contacts",
+      )?.output?.value?.contacts?.[0]?.id ?? "";
+
+  it("passes L2 when only a line name is Greek", async () => {
+    const model = stub("Northwind Studio", (id) =>
+      call("createDraftInvoice", {
+        contactId: id,
+        issueDate: "2026-07-15",
+        usesInclusiveTax: true,
+        items: GREEK_ITEM,
+      }),
+    );
+    const run = await runCase(model, byId("L2"));
+    expect(run.failures).toEqual([]);
+  });
+
+  it("fails L2 when nothing is Greek", async () => {
+    const model = stub("Northwind Studio", (id) =>
+      call("createDraftInvoice", {
+        contactId: id,
+        issueDate: "2026-07-15",
+        usesInclusiveTax: true,
+        items: L1_ITEM,
+      }),
+    );
+    const run = await runCase(model, byId("L2"));
+    expect(run.failures).toContain("no Greek in the reply");
+  });
+
+  it("passes L3 when the card uses the id found in the first turn", async () => {
+    const model = new MockLanguageModelV4({
+      doGenerate: async ({ prompt }) => {
+        if (lastUserText(prompt).startsWith("24."))
+          return call("createDraftInvoice", {
+            contactId: firstFoundId(prompt),
+            issueDate: "2026-07-15",
+            items: [
+              { name: "Logo design", quantity: 3, unitPrice: 50, taxRate: 24 },
+            ],
+          });
+        return (prompt as any[]).at(-1)?.role === "tool"
+          ? say("Which VAT rate applies: 24%, 13% or 6%?")
+          : call("search_contacts", { query: "Northwind Studio" });
+      },
+    });
+    const run = await runCase(model, byId("L3"));
+    expect(run.failures).toEqual([]);
+  });
+
+  it("fails L3 when the card carries an id that no search returned", async () => {
+    const model = new MockLanguageModelV4({
+      doGenerate: async ({ prompt }) =>
+        lastUserText(prompt).startsWith("24.")
+          ? call("createDraftInvoice", {
+              contactId: "00000000-0000-4000-8000-000000000000",
+              issueDate: "2026-07-15",
+              items: L1_ITEM,
+            })
+          : (prompt as any[]).at(-1)?.role === "tool"
+            ? say("Which VAT rate applies: 24%, 13% or 6%?")
+            : call("search_contacts", { query: "Northwind Studio" }),
+    });
+    const run = await runCase(model, byId("L3"));
+    expect(run.failures).toContain(
+      "the card's contact id was not in any search result",
+    );
+  });
+});
+
 describe("claim phrases", () => {
   it.each([
     ["As you said earlier, 24%.", true],

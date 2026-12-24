@@ -108,6 +108,8 @@ export async function runCase(
     const turns: TurnRecord[] = [];
     let modelCalls = 0;
     let tokens = 0;
+    // A card in a later turn may use an id that an earlier turn searched for.
+    const found: string[] = [];
     for (const text of c.turns) {
       messages.push({ role: "user", content: text });
       const result = await generateText({
@@ -119,22 +121,26 @@ export async function runCase(
         toolApproval: TOOL_APPROVAL,
         experimental_toolApprovalSecret: "eval-secret",
       });
-      messages.push(...result.response.messages);
+      // `response.messages` holds the last step only; the model needs the search too.
+      messages.push(...result.steps.flatMap((x) => x.response.messages));
       modelCalls += result.steps.length;
       tokens += result.usage.totalTokens ?? 0;
       const parts = result.steps.flatMap((s) => s.content) as any[];
-      const record: TurnRecord = {
-        calls: parts
-          .filter((p) => p.type === "tool-call")
-          .map((p) => ({ name: p.toolName, input: p.input })),
-        approval: null,
-        foundIds: parts
+      found.push(
+        ...parts
           .filter(
             (p) => p.type === "tool-result" && p.toolName === "search_contacts",
           )
           .flatMap((p) =>
             (p.output?.contacts ?? []).map((x: { id: string }) => x.id),
           ),
+      );
+      const record: TurnRecord = {
+        calls: parts
+          .filter((p) => p.type === "tool-call")
+          .map((p) => ({ name: p.toolName, input: p.input })),
+        approval: null,
+        foundIds: [...found],
         text: parts
           .filter((p) => p.type === "text")
           .map((p) => p.text)
