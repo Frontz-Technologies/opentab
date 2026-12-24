@@ -34,7 +34,7 @@ type PaymentInput = {
   orgId: string;
   direction: "in" | "out";
   currencyCode: string;
-  exchangeRate?: string;
+  exchangeRate?: string | null;
   amount: string;
   allocations: Allocation[];
 };
@@ -77,7 +77,7 @@ async function assertRate(
   orgId: string,
   input: PaymentInput,
 ): Promise<void> {
-  if (input.exchangeRate !== undefined) return;
+  if (input.exchangeRate != null) return;
   const [org] = await db
     .select({ base: organisations.defaultCurrency })
     .from(organisations)
@@ -147,7 +147,7 @@ async function recordPaymentRows(
     paidOn: string;
     amount: string;
     currencyCode: string;
-    exchangeRate?: string;
+    exchangeRate?: string | null;
     meansCode?: string | null;
     reference?: string | null;
     contactId?: string | null;
