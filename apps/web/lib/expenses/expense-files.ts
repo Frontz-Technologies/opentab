@@ -8,9 +8,8 @@ import {
   invoices,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
-import { demoUploadFull } from "@/lib/demo";
 import { createLogger } from "@/lib/logging";
-import { isOrgStorageKey } from "@/lib/storage";
+import { isOrgStorageKey, StorageLimitError } from "@/lib/storage";
 import { checkReceiptFile } from "./file-checks";
 import { deleteStoredFile, storeExpenseFile } from "./file-storage";
 import { lockExpense } from "./lock-expense";
@@ -125,9 +124,6 @@ export async function addFileToExpense(
 
   const check = checkReceiptFile(file.bytes);
   if (!check.ok) return refused(check.code);
-  if (await demoUploadFull(db, orgId, file.bytes.length)) {
-    return refused("demoStorage");
-  }
 
   const sha = createHash("sha256").update(file.bytes).digest("hex");
   const attachmentId = randomUUID();
@@ -141,6 +137,7 @@ export async function addFileToExpense(
       check.ext,
     );
   } catch (err) {
+    if (err instanceof StorageLimitError) return refused("demoStorage");
     log.error("expense file store failed", {
       orgId,
       expenseId,

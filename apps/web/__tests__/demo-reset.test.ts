@@ -1,3 +1,12 @@
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
@@ -205,6 +214,33 @@ describe("resetting the demo organisation", () => {
     );
     expect(paths).toContain(`${orgId}/expenses/${expense.id}/a.pdf`);
     expect(queued.every((r) => r.orgId === orgId)).toBe(true);
+  });
+
+  it("removes the temp uploads and import files", async () => {
+    const uploads = mkdtempSync(join(tmpdir(), "reset-uploads-"));
+    vi.stubEnv("UPLOADS_DIR", uploads);
+    try {
+      for (const rel of [
+        "expenses/tmp/a.pdf",
+        "imports/tmp/b.csv",
+        "expenses/keep/c.pdf",
+      ]) {
+        const path = join(uploads, orgId, rel);
+        mkdirSync(dirname(path), { recursive: true });
+        writeFileSync(path, "x");
+      }
+      await resetDemoOrg(db as never, orgId);
+      expect(existsSync(join(uploads, orgId, "expenses/tmp/a.pdf"))).toBe(
+        false,
+      );
+      expect(existsSync(join(uploads, orgId, "imports/tmp/b.csv"))).toBe(false);
+      expect(existsSync(join(uploads, orgId, "expenses/keep/c.pdf"))).toBe(
+        true,
+      );
+    } finally {
+      vi.unstubAllEnvs();
+      rmSync(uploads, { recursive: true, force: true });
+    }
   });
 
   it("is not made to fail by a contact that appears while it runs", async () => {
