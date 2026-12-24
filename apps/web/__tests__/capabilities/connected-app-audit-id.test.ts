@@ -15,6 +15,7 @@ describe("the audit id of disconnect_connected_app", () => {
     ["https://client.example.com/", true],
     ["aB3dE6gH9jK2mN5pQ8sT1vW4yZ7", true],
     ["https://user:pw@client.example.com/c", false],
+    ["https://user@client.example.com/c", false],
     ["https://client.example.com/c?x=1", false],
     ["https://client.example.com/c#frag", false],
     ["https://client.example.com/c?", false],
