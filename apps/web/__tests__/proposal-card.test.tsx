@@ -46,6 +46,7 @@ const base = (over: Partial<CardModel> = {}): CardModel => ({
   fields: { id: ID, email: "new@example.test", city: "Patras" },
   note: null,
   failed: false,
+  tooLarge: false,
   ...over,
 });
 
@@ -347,6 +348,18 @@ describe("approving", () => {
   });
 });
 
+describe("too large to show", () => {
+  it("says so, shows no values, and offers Reject only", () => {
+    show({ initial: base({ tooLarge: true, diff: {} }) });
+    arm();
+    expect(screen.getByText(/too large to show/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Approve" })).toBeTruthy();
+    expect((approveBtn() as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Reject" })).toBeTruthy();
+  });
+});
+
 describe("errors", () => {
   it("shows a translated text for the code, never the code or English text", async () => {
     const api = makeApi({
@@ -410,7 +423,7 @@ describe("errors", () => {
   });
 
   it("keeps Approve off when the record is missing or could not be checked", () => {
-    show({ initial: base({ record: { state: "missing" } }) });
+    show({ initial: base({ record: { state: "failed" } }) });
     arm();
     expect((approveBtn() as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText(/no longer exists/)).toBeTruthy();

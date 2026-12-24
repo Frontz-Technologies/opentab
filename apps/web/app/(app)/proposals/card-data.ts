@@ -31,19 +31,17 @@ export function errorView(e: CapabilityErrorDto): ErrorView {
 }
 
 /** How an answer of the proposals service reads on the card. */
-export function replyOf(
-  o: Outcome,
-  sent: { revision: number; edit?: boolean },
-): Reply {
+export function replyOf(o: Outcome): Reply {
   if (o.status === "done") return { ok: true, result: "done" };
   if (o.status === "closed") return { ok: true, result: "reload" };
-  if (o.status === "changed") {
-    return {
-      ok: true,
-      result: sent.edit && o.revision > sent.revision ? "saved" : "changed",
-    };
-  }
-  const code = o.status === "not_found" ? "not_found" : "internal";
+  if (o.status === "edited") return { ok: true, result: "saved" };
+  if (o.status === "changed") return { ok: true, result: "changed" };
+  const code =
+    o.status === "not_found"
+      ? "not_found"
+      : o.status === "too_large"
+        ? "output_too_large"
+        : "internal";
   return {
     ok: false,
     error: o.status === "failed" ? errorView(o.error) : { code },
@@ -95,7 +93,8 @@ export async function loadCard(id: string): Promise<LoadReply> {
       entity,
       operation: def?.operation ?? "act",
       record: await recordOf(entity, input),
-      diff: v.diff,
+      diff: v.tooLarge ? {} : v.diff,
+      tooLarge: v.tooLarge,
       fields: flat ? (input as Record<string, Prim>) : null,
       note: v.note,
       failed: v.error !== null,

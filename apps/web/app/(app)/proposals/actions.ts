@@ -33,7 +33,7 @@ export async function approveProposal(
 ): Promise<Reply> {
   const p = z.object({ id, revision }).safeParse({ id: raw, revision: rev });
   if (!p.success) return bad;
-  return replyOf(await runProposal(await contextForWeb(), p.data), p.data);
+  return replyOf(await runProposal(await contextForWeb(), p.data));
 }
 
 export async function editProposalFields(
@@ -45,10 +45,7 @@ export async function editProposalFields(
     .object({ id, revision, input: fields })
     .safeParse({ id: raw, revision: rev, input });
   if (!p.success) return bad;
-  return replyOf(await editProposal(await contextForWeb(), p.data), {
-    ...p.data,
-    edit: true,
-  });
+  return replyOf(await editProposal(await contextForWeb(), p.data));
 }
 
 export async function rejectProposalCard(

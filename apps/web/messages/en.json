@@ -413,7 +413,8 @@
         "active": "Active"
       },
       "waiting": "Approve switches on in a moment, so you can read the values first.",
-      "recordFailed": "This record no longer exists or could not be checked, so Approve is off. Reject this and ask again."
+      "recordFailed": "This record no longer exists or could not be checked, so Approve is off. Reject this and ask again.",
+      "tooLarge": "This change is too large to show, so it cannot be approved. You can reject it."
     }
   },
   "auth": {

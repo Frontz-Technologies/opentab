@@ -18,6 +18,8 @@ export type CardModel = {
   diff: Record<string, { before: Prim; after: Prim }>;
   /** The proposed input, flat; edited as a whole. Null when a value is not flat. */
   fields: Record<string, Prim> | null;
+  /** Too large to show: it cannot be approved, only rejected. */
+  tooLarge: boolean;
   note: string | null;
   /** The row holds an error text; the text itself stays on the server. */
   failed: boolean;

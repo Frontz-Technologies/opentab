@@ -413,7 +413,8 @@
         "vatRate": "Tipo de IVA",
         "active": "Activo"
       },
-      "recordFailed": "Este registro ya no existe o no se pudo verificar, así que Aprobar está desactivado. Recházalo y vuelve a pedirlo."
+      "recordFailed": "Este registro ya no existe o no se pudo verificar, así que Aprobar está desactivado. Recházalo y vuelve a pedirlo.",
+      "tooLarge": "Este cambio es demasiado grande para mostrarlo, así que no se puede aprobar. Puedes rechazarlo."
     }
   },
   "auth": {

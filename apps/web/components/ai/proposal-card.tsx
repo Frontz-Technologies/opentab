@@ -203,6 +203,8 @@ export function ProposalCard({
           onSave={(i) => void p.saveEdit(i)}
           onCancel={() => p.setMode("view")}
         />
+      ) : c.tooLarge ? (
+        <p className="mt-3 text-sm text-tertiary">{t("tooLarge")}</p>
       ) : (
         <ProposalFields diff={c.diff} ctx={ctx} />
       )}
@@ -215,7 +217,7 @@ export function ProposalCard({
       )}
       {open && mode === "view" && (
         <div className="mt-4 flex flex-wrap gap-3">
-          {canEdit && (
+          {canEdit && !c.tooLarge && (
             <Btn k="edit" disabled={p.busy} onClick={() => p.setMode("edit")} />
           )}
           <Btn
@@ -226,7 +228,7 @@ export function ProposalCard({
           <Btn
             k="approve"
             variant="default"
-            disabled={p.busy || !armed || rec.state === "failed"}
+            disabled={p.busy || !armed || rec.state === "failed" || c.tooLarge}
             aria-describedby={armed ? undefined : waitId}
             onKeyDown={(e) => e.repeat && e.preventDefault()}
             onClick={() => void p.approve()}

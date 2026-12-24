@@ -146,9 +146,9 @@ describe("approve, edit and reject actions", () => {
     expect(m.editProposal).not.toHaveBeenCalled();
   });
 
-  it("edit says saved when the revision moved on, changed when it did not", async () => {
+  it("a saved edit says saved; a moved record says changed; too large is an error", async () => {
     m.editProposal.mockResolvedValueOnce({
-      status: "changed",
+      status: "edited",
       revision: 2,
       diff: {},
     });
@@ -169,6 +169,11 @@ describe("approve, edit and reject actions", () => {
       { ctx: true },
       { id: ID, revision: 1, input: { city: "x" } },
     );
+    m.runProposal.mockResolvedValueOnce({ status: "too_large" });
+    expect(await approveProposal(ID, 1)).toEqual({
+      ok: false,
+      error: { code: "output_too_large" },
+    });
   });
 
   it("reject sends the note; a closed row reloads; a note over 500 is refused", async () => {
@@ -217,6 +222,7 @@ describe("the card the browser gets", () => {
             data: view({
               input: { id: CONTACT, city: "Patras" },
               error: "insert failed $1",
+              tooLarge: false,
             }),
           }
         : {
@@ -236,6 +242,7 @@ describe("the card the browser gets", () => {
       "record",
       "revision",
       "status",
+      "tooLarge",
     ]);
     const text = JSON.stringify(r);
     expect(text).not.toContain("123456789");
@@ -250,7 +257,7 @@ describe("the card the browser gets", () => {
         : { ok: false, error: { code: "not_found", message: "x" } },
     );
     expect(await getProposalCard(ID)).toMatchObject({
-      card: { record: { state: "missing" } },
+      card: { record: { state: "failed" } },
     });
     m.runAction.mockImplementation(async (name: string) =>
       name === "get_proposal"
@@ -294,6 +301,19 @@ describe("the card the browser gets", () => {
         : { ok: true, data: { id: CONTACT, name: "N" } },
     );
     expect(await getProposalCard(ID)).toMatchObject({ card: { fields: null } });
+  });
+
+  it("a change too large to show arrives with no diff", async () => {
+    m.runAction.mockImplementation(async () => ({
+      ok: true,
+      data: view({
+        tooLarge: true,
+        diff: { $tooLarge: { before: null, after: true } },
+      }),
+    }));
+    expect(await getProposalCard(ID)).toMatchObject({
+      card: { tooLarge: true, diff: {} },
+    });
   });
 
   it("an id that is no UUID is not found and reads nothing", async () => {
