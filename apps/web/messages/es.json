@@ -1608,7 +1608,7 @@
       "tooMany": "Un gasto puede tener hasta 10 archivos.",
       "alreadyAttached": "Este archivo ya está adjunto a este gasto.",
       "usedElsewhere": "Este archivo ya está adjunto a otro gasto o documento.",
-      "demoStorage": "La demo no tiene espacio para más archivos.",
+      "demoStorage": "La versión de demostración no tiene espacio para más archivos.",
       "failed": "No se pudo cambiar el archivo. Inténtelo de nuevo."
     }
   },
