@@ -6,6 +6,8 @@ const WEB_ROOT = path.resolve(__dirname, "..", "..");
 const SCAN_DIRS = ["lib", "app", "components", "hooks"];
 const SCAN_FILES = ["worker.ts"];
 const SCOPE = "lib/tenancy/scope.ts";
+/** `.prepare("name")` or `.prepare(NAME)`: a named statement keeps its plan across scopes. */
+const NAMED_PREPARE = /\.prepare\(\s*(?:["'`]|[A-Z][A-Z0-9_]*\s*\))/;
 
 const rel = (p: string) => p.split(path.sep).join("/");
 
@@ -53,6 +55,32 @@ describe("tenancy source scan", () => {
       )
       .map(([p]) => p);
     expect(offenders).toEqual([]);
+  });
+
+  it("uses no named prepared statement", () => {
+    const offenders = [...texts]
+      .filter(([, t]) => NAMED_PREPARE.test(t))
+      .map(([p]) => p);
+    expect(offenders).toEqual([]);
+  });
+
+  it("catches a statement named by a literal or a constant", () => {
+    for (const code of [
+      'db.select().from(t).prepare("x")',
+      "q.prepare('x')",
+      "q.prepare(`x`)",
+      "q.prepare(STMT_NAME)",
+      "q.prepare( NAME )",
+    ]) {
+      expect(NAMED_PREPARE.test(code), code).toBe(true);
+    }
+    for (const code of [
+      "q.prepare()",
+      "def.prepare(parsed.data)",
+      "o.prepare(row)",
+    ]) {
+      expect(NAMED_PREPARE.test(code), code).toBe(false);
+    }
   });
 
   it("scans the source", () => {

@@ -56,11 +56,8 @@ const PENDING_DOCUMENT_KIND = [
   "app/(app)/settings/integrations/mailbox/import-actions.ts",
 ];
 
-/** Tax credentials (#843 moves them and empties this list). */
-const NOT_YET_MOVED = [
-  "app/(app)/settings/integrations/[slug]/actions.ts",
-  "app/(app)/settings/integrations/mydata/actions.ts",
-];
+/** Files that are not capabilities yet and are not document kinds. Empty. */
+const NOT_YET_MOVED: string[] = [];
 
 /** Never capabilities, with the reason. */
 const EXEMPT: Record<string, string> = {

@@ -3,7 +3,10 @@
 import { useState, useTransition, useCallback } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { capabilityReason } from "@/components/forms/capability-error";
+import {
+  capabilityReason,
+  forbiddenMessage,
+} from "@/components/forms/capability-error";
 import { CheckCircle2, Lock, XCircle } from "lucide-react";
 import {
   updateAiSettings,
@@ -196,7 +199,7 @@ export function AiSettingsForm({
           isError: false,
         });
       } else if (result.error.code === "forbidden") {
-        toast.error(tCommon("noPermission"));
+        toast.error(forbiddenMessage(result.error, tCommon));
       } else {
         const { issues } = result.error;
         setBaseUrlError(
@@ -218,7 +221,7 @@ export function AiSettingsForm({
     startTransition(async () => {
       const result = await testAiConnection();
       if (!result.ok && result.error.code === "forbidden") {
-        toast.error(tCommon("noPermission"));
+        toast.error(forbiddenMessage(result.error, tCommon));
         return;
       }
       setStatus({

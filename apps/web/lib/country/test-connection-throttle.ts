@@ -3,12 +3,21 @@
 
 const TEST_CONNECTION_THROTTLE_MS = 15_000;
 
-export function throttleTestConnection(
+/** Seconds left before another test is allowed, or null when it is allowed. */
+export function testConnectionWaitSeconds(
   lastValidatedAt: Date | null,
-): string | null {
+): number | null {
   if (!lastValidatedAt) return null;
   const elapsed = Date.now() - lastValidatedAt.getTime();
   if (elapsed >= TEST_CONNECTION_THROTTLE_MS) return null;
-  const waitSec = Math.ceil((TEST_CONNECTION_THROTTLE_MS - elapsed) / 1000);
-  return `Please wait ${waitSec}s before testing again`;
+  return Math.ceil((TEST_CONNECTION_THROTTLE_MS - elapsed) / 1000);
+}
+
+export function throttleTestConnection(
+  lastValidatedAt: Date | null,
+): string | null {
+  const waitSec = testConnectionWaitSeconds(lastValidatedAt);
+  return waitSec === null
+    ? null
+    : `Please wait ${waitSec}s before testing again`;
 }
