@@ -134,9 +134,7 @@ export function ExpenseEditForm(props: ExpenseEditFormProps) {
   useFocusFirstInvalid(root, attempts);
   const fieldErrors = validateExpenseEdit(values);
   // Lines are not checked while the saved amounts are kept.
-  const lineErrors = keepAmounts
-    ? null
-    : lineFormErrors(values.items, values.usesInclusiveTax);
+  const lineErrors = keepAmounts ? null : lineFormErrors(values);
   const shown = attempted ? fieldErrors : null;
 
   function messageFor(code: string | null): string {

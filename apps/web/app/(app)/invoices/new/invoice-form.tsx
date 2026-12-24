@@ -86,7 +86,7 @@ export function InvoiceForm({
   const [items, setItems] = useState<LineItem[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [attempts, setAttempts] = useState(0);
-  const lineErrors = lineFormErrors(items, usesInclusiveTax);
+  const lineErrors = lineFormErrors({ items, usesInclusiveTax });
   const root = useRef<HTMLDivElement>(null);
   useFocusFirstInvalid(root, attempts);
 

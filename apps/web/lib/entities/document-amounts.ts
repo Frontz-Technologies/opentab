@@ -112,8 +112,7 @@ export interface LineFormErrors {
  * not fit. Null when the save would take every line.
  */
 export function lineFormErrors(
-  items: unknown[],
-  usesInclusiveTax: boolean,
+  { items, usesInclusiveTax }: { items: unknown[]; usesInclusiveTax: boolean },
   schema?: z.ZodType,
 ): LineFormErrors | null {
   const fields = lineErrorsOf(items, schema) ?? items.map(() => []);

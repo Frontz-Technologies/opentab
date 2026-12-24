@@ -297,7 +297,7 @@ export function ExpenseForm({
   } | null>(null);
   // Wrong lines are named, and focused, once the user has tried to save.
   const [attempts, setAttempts] = useState(0);
-  const lineErrors = lineFormErrors(items, usesInclusiveTax);
+  const lineErrors = lineFormErrors({ items, usesInclusiveTax });
   const root = useRef<HTMLDivElement>(null);
   useFocusFirstInvalid(root, attempts);
   const [isUploading, setIsUploading] = useState(false);
