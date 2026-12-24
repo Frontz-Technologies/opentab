@@ -62,6 +62,7 @@ export { allocateNumber } from "./numbering";
 export { saveDocumentContent } from "./content";
 export { createDocument } from "./create";
 export type { NewDocument } from "./create";
+export { creditedAmount } from "./credits";
 export { lockDocument, lockDocuments } from "./state";
 export type { ContentInput, LineContent, TaxContent } from "./content";
 export {
@@ -69,4 +70,9 @@ export {
   restoreDocument,
   softDeleteDocument,
 } from "./actions";
-export { DocumentConflictError, InvalidContentError } from "./errors";
+export { createDocumentLink } from "./links";
+export {
+  DocumentConflictError,
+  InvalidContentError,
+  InvalidLinkError,
+} from "./errors";
