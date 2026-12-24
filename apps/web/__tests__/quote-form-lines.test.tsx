@@ -167,6 +167,17 @@ describe("new quote form", () => {
     expect(document.activeElement).toBe(date);
   });
 
+  it("names a blank issue date when it is the only thing wrong", async () => {
+    await fillFirstLine("2", "100", "");
+    await save();
+
+    expect(create).not.toHaveBeenCalled();
+    expect(screen.getByText(en.invoices.issueDateRequired)).toBeTruthy();
+    const date = screen.getByRole("button", { name: en.quotes.issueDate });
+    expect(date.getAttribute("aria-invalid")).toBe("true");
+    expect(document.activeElement).toBe(date);
+  });
+
   it("shows the total that is saved", async () => {
     await fillFirstLine("3", "33.33");
     const shown = screen

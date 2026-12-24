@@ -11,6 +11,13 @@ const LINE_FIELD_REASON: Record<string, string> = {
     "is missing or not a plain percentage from 0 to 100 with at most 2 decimals",
 };
 
+/** Said once, after the list: retry a bad format, ask only for what is missing. */
+const WHAT_TO_DO = [
+  "Nothing was created.",
+  "If the user already gave a value, call the tool again with it in the right format: plain numbers (24, not 24%), dates as YYYY-MM-DD, and leave out optional fields that are empty (do not send null).",
+  "Ask the user only for what is missing or unclear, in the user's language, and do not use field names.",
+].join(" ");
+
 /**
  * What the model reads when its input is refused: each wrong line and field,
  * by the number the user sees, and what to do. No value is guessed for it.
@@ -23,13 +30,12 @@ function describeToolInputIssues(issues: z.core.$ZodIssue[]): string {
     lines.add(
       list === "items" && typeof index === "number" && reason
         ? `Line ${index + 1}: ${field} ${reason}.`
-        : `${issue.path.join(".") || "input"}: ${issue.message}.`,
+        : list === "contactId"
+          ? "contactId: needs the id of an existing contact; a name is not an id. A contact has to be chosen by the user, and there is no lookup for it yet."
+          : `${issue.path.join(".") || "input"}: ${issue.message}.`,
     );
   }
-  return [
-    ...lines,
-    "Nothing was created. Ask the user for the missing or wrong values; do not guess them.",
-  ].join("\n");
+  return [...lines, WHAT_TO_DO].join("\n");
 }
 
 /**

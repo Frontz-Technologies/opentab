@@ -98,8 +98,9 @@ describe("quote lines are checked strictly", () => {
     ...over,
   });
 
-  function form(items: unknown[]) {
+  function form(items: unknown[], inclusive = false) {
     const fd = new FormData();
+    fd.set("usesInclusiveTax", String(inclusive));
     fd.set("contactId", contactId);
     fd.set("issueDate", "2026-04-01");
     fd.set("currencyCode", "EUR");
@@ -126,29 +127,38 @@ describe("quote lines are checked strictly", () => {
     },
   );
 
-  it("updateQuote refuses an empty quantity and keeps the old lines", async () => {
-    const [quote] = await dbHolder.current
-      .insert(quotes)
-      .values({
-        orgId,
-        contactId,
-        quoteNumber: "QTE-951-U",
-        issueDate: "2026-04-01",
-        currencyCode: "EUR",
-        contactName: "Client",
-      })
-      .returning();
-    await dbHolder.current
-      .insert(quoteItems)
-      .values({ quoteId: quote.id, sortOrder: 0, name: "Old", unitPrice: "5" });
-    const result = await updateQuote(quote.id, form([line({ quantity: "" })]));
-    expect(result.success).toBe(false);
-    const rows = await dbHolder.current
-      .select()
-      .from(quoteItems)
-      .where(eq(quoteItems.quoteId, quote.id));
-    expect(rows.map((r) => r.name)).toEqual(["Old"]);
-  });
+  it.each(FIELDS.flatMap((f) => BAD.map(([why, v]) => [f, why, v] as const)))(
+    "updateQuote refuses %s %s and keeps the old lines",
+    async (field, _why, value) => {
+      const [quote] = await dbHolder.current
+        .insert(quotes)
+        .values({
+          orgId,
+          contactId,
+          quoteNumber: `QTE-951-U-${crypto.randomUUID().slice(0, 8)}`,
+          issueDate: "2026-04-01",
+          currencyCode: "EUR",
+          contactName: "Client",
+        })
+        .returning();
+      await dbHolder.current.insert(quoteItems).values({
+        quoteId: quote.id,
+        sortOrder: 0,
+        name: "Old",
+        unitPrice: "5",
+      });
+      const result = await updateQuote(
+        quote.id,
+        form([line({ [field]: value })]),
+      );
+      expect(result.success).toBe(false);
+      const rows = await dbHolder.current
+        .select()
+        .from(quoteItems)
+        .where(eq(quoteItems.quoteId, quote.id));
+      expect(rows.map((r) => r.name)).toEqual(["Old"]);
+    },
+  );
 
   it("keeps a typed 0 as 0: a 0% line, a free line", async () => {
     const result = await createQuote(
@@ -164,6 +174,28 @@ describe("quote lines are checked strictly", () => {
     const byOrder = rows.sort((a, b) => a.sortOrder - b.sortOrder);
     expect(byOrder.map((r) => Number(r.taxRate))).toEqual([0, 24]);
     expect(Number(byOrder[1].unitPrice)).toBe(0);
+  });
+
+  it("createQuote keeps the prices inclusive of VAT when asked", async () => {
+    const result = await createQuote(
+      form([line({ quantity: "1", unitPrice: "124" })], true),
+    );
+    expect(result.success).toBe(true);
+    const created = (result as { quote: { id: string } }).quote;
+    const [saved] = await dbHolder.current
+      .select()
+      .from(quotes)
+      .where(eq(quotes.id, created.id));
+    // 124 already holds 24% VAT: 100 net plus 24 VAT.
+    expect(saved.usesInclusiveTax).toBe(true);
+    expect(saved.total).toBe("124.00");
+    expect(saved.subtotal).toBe("100.00");
+    expect(saved.taxAmount).toBe("24.00");
+    const [row] = await dbHolder.current
+      .select()
+      .from(quoteItems)
+      .where(eq(quoteItems.quoteId, created.id));
+    expect(row.lineTotal).toBe("124.00");
   });
 
   it("a saved 0% quote converts to an invoice at 0%", async () => {
