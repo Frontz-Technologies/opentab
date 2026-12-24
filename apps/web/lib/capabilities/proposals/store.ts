@@ -7,6 +7,58 @@ import type { Diff } from "../core/diff";
 /** Input plus diff may not pass this: a cut card would hide a change. */
 export const MAX_PROPOSAL_BYTES = 32 * 1024;
 
+const byteLength = (s: string) => Buffer.byteLength(s);
+
+/** jsonb orders keys by length, then bytes, and prints `": "` and `", "`. */
+const byKey = (a: string, b: string) =>
+  byteLength(a) - byteLength(b) ||
+  Buffer.compare(Buffer.from(a), Buffer.from(b));
+
+/** The text PostgreSQL prints for a jsonb value; undefined when jsonb cannot hold it. */
+function jsonbText(v: unknown): string | undefined {
+  if (v === null) return "null";
+  if (typeof v === "boolean") return String(v);
+  if (typeof v === "number") return Number.isFinite(v) ? String(v) : undefined;
+  if (typeof v === "string") {
+    return v.isWellFormed() && !v.includes("\u0000")
+      ? JSON.stringify(v)
+      : undefined;
+  }
+  if (Array.isArray(v)) {
+    const parts = v.map((x) => jsonbText(x === undefined ? null : x));
+    return parts.includes(undefined) ? undefined : `[${parts.join(", ")}]`;
+  }
+  if (typeof v !== "object") return undefined;
+  const parts: string[] = [];
+  const entries = Object.entries(v).filter(([, x]) => x !== undefined);
+  for (const [key, x] of entries.sort(([a], [b]) => byKey(a, b))) {
+    const k = jsonbText(key);
+    const t = jsonbText(x);
+    if (k === undefined || t === undefined) return undefined;
+    parts.push(`${k}: ${t}`);
+  }
+  return `{${parts.join(", ")}}`;
+}
+
+/**
+ * The table's size check (`proposal_size_check`) for these values: the larger
+ * of input and edited input, plus the diff, as jsonb text. Undefined when
+ * jsonb cannot store a value (a lone surrogate, a NUL character).
+ */
+export function proposalBytes(v: {
+  input: unknown;
+  editedInput?: unknown;
+  diff: unknown;
+}): number | undefined {
+  const input = jsonbText(v.input);
+  const edited = v.editedInput == null ? "" : jsonbText(v.editedInput);
+  const diff = jsonbText(v.diff);
+  if (input === undefined || edited === undefined || diff === undefined) {
+    return undefined;
+  }
+  return Math.max(byteLength(input), byteLength(edited)) + byteLength(diff);
+}
+
 export type ProposalStatus =
   "pending" | "done" | "rejected" | "withdrawn" | "expired";
 

@@ -1,11 +1,14 @@
+import { z } from "zod";
 import type { Db } from "@opentab/db";
 import { actorMatchesChannel } from "../core/approval";
 import type { ExecutionContext } from "../core/context";
 import type { Diff } from "../core/diff";
 import type { CapabilityErrorDto } from "../core/errors";
 import { createExecutor } from "../core/executor";
+import { sqlStateOf } from "../core/failure";
 import type { Registry } from "../core/registry";
 import { scopeFor } from "../core/scope";
+import { createLogger } from "@/lib/logging";
 import { offered } from "../tools/offered";
 import { policy } from "./policy";
 import {
@@ -13,11 +16,14 @@ import {
   insertRow,
   markDoneError,
   markError,
+  proposalBytes,
   readRow,
   replaceContent,
   viewOf,
   type ProposalRow,
 } from "./store";
+
+const log = createLogger("proposals");
 
 export type Outcome =
   | { status: "done"; data?: unknown; error?: string }
@@ -27,6 +33,8 @@ export type Outcome =
   | { status: "failed"; error: CapabilityErrorDto }
   | { status: "closed"; state: "done" | "rejected" | "withdrawn" | "expired" }
   | { status: "not_found" };
+
+const isUuid = (id: string) => z.uuid().safeParse(id).success;
 
 const refused = (code: CapabilityErrorDto["code"], message: string) =>
   ({ status: "failed", error: { code, message } }) as const;
@@ -58,12 +66,34 @@ function contextOf(
   };
 }
 
+/** Why the stored content would not fit the table, or undefined when it fits. */
+function sizeError(held: {
+  input: unknown;
+  editedInput?: unknown;
+  diff: Diff;
+}): CapabilityErrorDto | undefined {
+  const bytes = proposalBytes(held);
+  if (bytes === undefined) {
+    return {
+      code: "invalid_input",
+      message: "This change holds text that cannot be stored.",
+    };
+  }
+  return bytes > MAX_PROPOSAL_BYTES
+    ? {
+        code: "invalid_input",
+        message: "This change is too large to propose. Split it.",
+      }
+    : undefined;
+}
+
 /** A dry run of the input: its diff, or why it cannot be proposed. */
 async function preview(
   execute: ReturnType<typeof createExecutor>,
   ctx: ExecutionContext,
   name: string,
   input: unknown,
+  held: { input: unknown; editedInput?: unknown },
 ) {
   let diff: Diff | undefined;
   const r = await execute(name, input, ctx, {
@@ -71,20 +101,17 @@ async function preview(
     onDiff: (d) => (diff = d),
   });
   if (!r.ok) return { error: r.error };
-  const size =
-    Buffer.byteLength(JSON.stringify(input)) +
-    Buffer.byteLength(JSON.stringify(diff));
-  // jsonb text adds spaces, so the check keeps a margin under the table's.
-  if (size > MAX_PROPOSAL_BYTES - 2048) {
-    return {
-      error: {
-        code: "invalid_input",
-        message: "This change is too large to propose. Split it.",
-      } as CapabilityErrorDto,
-    };
-  }
-  return { diff: diff ?? {} };
+  const error = sizeError({ ...held, diff: diff ?? {} });
+  return error ? { error } : { diff: diff ?? {} };
 }
+
+/** A store failure: logged by its code only, since the database text holds the parameters. */
+class StoreFailed extends Error {}
+
+const storeFailed = refused(
+  "internal",
+  "The proposal could not be saved. Try again.",
+);
 
 const closed = (row: ProposalRow): Outcome => ({
   status: "closed",
@@ -107,7 +134,21 @@ const current = (row: ProposalRow | undefined): Outcome =>
 /** Proposals over one registry: propose, edit, run. The app binds the real one. */
 export function createProposals(registry: Registry) {
   const execute = createExecutor(registry);
-  const inScope = (ctx: ExecutionContext) => scopeFor(ctx).inOrg;
+  /** The store, inside the tenant scope; any failure becomes a `StoreFailed`. */
+  const inScope =
+    (ctx: ExecutionContext) =>
+    async <T>(fn: (db: Db) => Promise<T>): Promise<T> => {
+      try {
+        return await scopeFor(ctx).inOrg(fn);
+      } catch (e) {
+        log.warn("proposal store failed", {
+          errorCode: "capability.proposal_store_failed",
+          sqlState: sqlStateOf(e),
+          errorName: e instanceof Error ? e.constructor.name : "unknown",
+        });
+        throw new StoreFailed();
+      }
+    };
 
   /** Checks a write and stores it for the user, or runs it at once in Auto. */
   async function propose(
@@ -127,7 +168,7 @@ export function createProposals(registry: Registry) {
     if (decision === "refuse") {
       return refused("forbidden", `${name} is not available here.`);
     }
-    const shown = await preview(execute, ctx, name, input);
+    const shown = await preview(execute, ctx, name, input, { input });
     if (shown.error) return { status: "failed", error: shown.error };
     const row = await inScope(ctx)((db) =>
       insertRow(db, ctx, { capability: name, input, diff: shown.diff }),
@@ -144,6 +185,7 @@ export function createProposals(registry: Registry) {
     v: { id: string; revision: number; input: Record<string, unknown> },
   ): Promise<Outcome> {
     if (!decidedByUser(ctx)) return onlyUser;
+    if (!isUuid(v.id)) return { status: "not_found" };
     const row = await inScope(ctx)((db) => readRow(db, ctx, v.id));
     if (!row) return { status: "not_found" };
     if (row.status !== "pending" || row.expired) return closed(row);
@@ -161,7 +203,10 @@ export function createProposals(registry: Registry) {
     if (!def || !offered(rowCtx, def)) {
       return refused("forbidden", "You cannot change this any more.");
     }
-    const shown = await preview(execute, rowCtx, row.capability, v.input);
+    const shown = await preview(execute, rowCtx, row.capability, v.input, {
+      input: row.input,
+      editedInput: v.input,
+    });
     if (shown.error) return { status: "failed", error: shown.error };
     const revision = await inScope(ctx)((db) =>
       replaceContent(db, ctx, row, {
@@ -183,6 +228,7 @@ export function createProposals(registry: Registry) {
     v: { id: string; revision: number },
   ): Promise<Outcome> {
     if (!decidedByUser(ctx)) return onlyUser;
+    if (!isUuid(v.id)) return { status: "not_found" };
     return runRow(ctx, v.id, v.revision, "user");
   }
 
@@ -226,6 +272,13 @@ export function createProposals(registry: Registry) {
     }
     if (newDiff) {
       const diff = newDiff;
+      // The new diff must fit the table too; the card stays as it was.
+      const tooLarge = sizeError({
+        input: row.input,
+        editedInput: row.editedInput,
+        diff,
+      });
+      if (tooLarge) return { status: "failed", error: tooLarge };
       const next = await inScope(ctx)((db) =>
         replaceContent(db, ctx, row, { diff }),
       );
@@ -247,5 +300,21 @@ export function createProposals(registry: Registry) {
     return { status: "failed", error: r.error };
   }
 
-  return { propose, editProposal, runProposal };
+  /** A store failure is a typed answer; nothing of the database text leaves. */
+  const guard =
+    <A extends unknown[]>(fn: (...a: A) => Promise<Outcome>) =>
+    async (...a: A): Promise<Outcome> => {
+      try {
+        return await fn(...a);
+      } catch (e) {
+        if (e instanceof StoreFailed) return storeFailed;
+        throw e;
+      }
+    };
+
+  return {
+    propose: guard(propose),
+    editProposal: guard(editProposal),
+    runProposal: guard(runProposal),
+  };
 }
