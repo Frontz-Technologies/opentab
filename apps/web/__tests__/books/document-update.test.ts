@@ -531,6 +531,24 @@ describe("K-6 issuing freezes the counterparty", () => {
     });
   });
 
+  it("P-6 sending a quote freezes its counterparty like issuing an invoice", async () => {
+    const c = await person(org, "Acme Ltd");
+    const id = await newInvoice({
+      kind: "quote",
+      contactId: c,
+      validUntil: "2026-03-10",
+    });
+    expect(await rowOf(id)).toMatchObject({ counterpartyName: null });
+    await asApp(db, org, (tx) =>
+      applyTransition(tx, { orgId: org, documentId: id, action: "send" }),
+    );
+    await db
+      .update(contacts)
+      .set({ displayName: "Renamed", city: "Patras" })
+      .where(eq(contacts.id, c));
+    expect(await rowOf(id)).toMatchObject(frozen);
+  });
+
   it("an organisation's other contact never reaches the document", async () => {
     const mine = await person(org, "Acme Ltd");
     const theirs = await person(usOrg, "Other Org Client");

@@ -82,6 +82,10 @@ export async function applyTransition(
     }
   }
   if (action === "send") set.sentAt = now;
+  // A quote that goes out is a document the other side holds: its counterparty stays as sent.
+  if (action === "send" && kind === "quote" && doc.status === "draft") {
+    Object.assign(set, await frozenCounterparty(db, orgId, doc));
+  }
   if (to === "void") {
     set.voidedAt = now;
     set.voidReason = input.voidReason ?? null;
