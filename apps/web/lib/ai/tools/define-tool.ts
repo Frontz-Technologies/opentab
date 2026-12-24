@@ -15,7 +15,6 @@ const LINE_FIELD_REASON: Record<string, string> = {
 const WHAT_TO_DO = [
   "Nothing was created.",
   "If the user gave a value in this conversation, call the tool again with it in the right format: plain numbers (24, not 24%), dates as YYYY-MM-DD, and leave out optional fields that are empty (do not send null).",
-  "Never say that the user or an earlier request gave a value unless it is written in this conversation. A rate from the tax context is an option to offer, not the user's choice.",
   "Ask the user only for what is missing or unclear, in the user's language, and do not use field names.",
 ].join(" ");
 

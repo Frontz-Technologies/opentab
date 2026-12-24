@@ -130,6 +130,8 @@ describe.each([
     const message = text(result.error);
     expect(message).toMatch(/Line 1[^\n]*taxRate/);
     expect(message).toMatch(/gave a value in this conversation.*call .*again/i);
+    // The false-claim rule is said once, in the system prompt.
+    expect(message).not.toMatch(/never say that the user/i);
     expect(message).toContain("24, not 24%");
     expect(message).toContain("YYYY-MM-DD");
     expect(message).toMatch(/leave out .*empty/i);
@@ -227,6 +229,7 @@ describe("createDraftInvoice other fields", () => {
     const message = text(result.error);
     expect(message).toContain("contactId");
     expect(message).toContain("search_contacts");
+    expect(message).toMatch(/never invent an id/i);
     expect(message).not.toMatch(/no lookup/i);
     expect(message).toMatch(/name is not/i);
   });
