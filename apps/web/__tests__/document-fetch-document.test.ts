@@ -40,6 +40,7 @@ vi.mock("@/lib/expenses/file-storage", () => ({
 import { fetchDocumentPdf } from "@/lib/document-fetch";
 import { storeAndAttachFile } from "@/lib/documents";
 import { storeSourceFile } from "@/lib/expenses/file-storage";
+import { StorageLimitError } from "@/lib/storage";
 import type { safeFetch } from "@/lib/net-safety";
 
 const LINK = "https://provider.example/inv/1";
@@ -319,6 +320,22 @@ describe("fetchDocumentPdf", () => {
       );
     }
     expect((await reload(doc.id)).pdfState).toBe("failed");
+    expect(await attachments(expense.id)).toHaveLength(0);
+  });
+
+  it("a demo organisation with no room fails the fetch at once, without retries", async () => {
+    const { doc, expense } = await linkedDoc();
+    vi.mocked(storeSourceFile).mockRejectedValue(new StorageLimitError());
+    try {
+      expect(await fetchDocumentPdf(orgId, doc.id, answer(PDF))).toBe("failed");
+    } finally {
+      vi.mocked(storeSourceFile).mockReset();
+      vi.mocked(storeSourceFile).mockImplementation(
+        async (o: string, sha: string, _b: Buffer, name: string) =>
+          `${o}/sources/${sha}.${name.split(".").pop()}`,
+      );
+    }
+    expect((await reload(doc.id)).pdfReason).toBe("storage_limit");
     expect(await attachments(expense.id)).toHaveLength(0);
   });
 

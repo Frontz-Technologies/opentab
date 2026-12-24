@@ -32,6 +32,7 @@ const { dbHolder, s3 } = vi.hoisted(() => ({
   },
 }));
 
+vi.unmock("@/lib/storage/demo-org");
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
@@ -64,7 +65,10 @@ import {
   DEMO_UPLOAD_LIMIT_BYTES,
   StorageLimitError,
   orgStorageBytes,
+  putFileStream,
 } from "@/lib/storage";
+import { forgetDemoFlags } from "@/lib/storage/put";
+import { Readable } from "node:stream";
 import {
   storeExpenseFile,
   storeFile,
@@ -112,8 +116,9 @@ describe("what a demo organisation may store", () => {
   beforeEach(() => {
     uploads = mkdtempSync(join(tmpdir(), "uploads-"));
     vi.stubEnv("UPLOADS_DIR", uploads);
-    vi.stubEnv("DEMO_SAMPLE_DATA_ENABLED", "true");
+    vi.stubEnv("DEMO_SAMPLE_DATA_ENABLED", "");
     vi.stubEnv("S3_ENDPOINT", "");
+    forgetDemoFlags();
     s3.listed = [];
     s3.put = [];
   });
@@ -177,12 +182,52 @@ describe("what a demo organisation may store", () => {
     ).resolves.toBeTruthy();
   });
 
-  it("does not look at the organisation at all without the demo", async () => {
-    vi.stubEnv("DEMO_SAMPLE_DATA_ENABLED", "false");
-    sparse(demoOrg, "expenses/tmp/a.pdf", DEMO_UPLOAD_LIMIT_BYTES * 2);
-    await expect(
-      storeTempFile(demoOrg, "t1", small, "a.pdf"),
-    ).resolves.toBeTruthy();
+  it("decides by the organisation alone, whatever the setting says", async () => {
+    // The worker process has no DEMO_SAMPLE_DATA_ENABLED; the web one may differ.
+    for (const setting of ["", "false", "true"]) {
+      forgetDemoFlags();
+      vi.stubEnv("DEMO_SAMPLE_DATA_ENABLED", setting);
+      sparse(demoOrg, "sources/full.pdf", DEMO_UPLOAD_LIMIT_BYTES);
+      await expect(
+        storeTempFile(demoOrg, "t1", small, "a.pdf"),
+      ).rejects.toBeInstanceOf(StorageLimitError);
+    }
+  });
+
+  it("looks the organisation up once, not once per file", async () => {
+    await storeTempFile(realOrg, "t1", small, "a.pdf");
+    await db
+      .update(organisations)
+      .set({ isDemo: true })
+      .where(eq(organisations.id, realOrg));
+    try {
+      sparse(realOrg, "sources/full.pdf", DEMO_UPLOAD_LIMIT_BYTES);
+      await expect(
+        storeTempFile(realOrg, "t2", small, "a.pdf"),
+      ).resolves.toBeTruthy();
+      forgetDemoFlags();
+      await expect(
+        storeTempFile(realOrg, "t3", small, "a.pdf"),
+      ).rejects.toBeInstanceOf(StorageLimitError);
+    } finally {
+      await db
+        .update(organisations)
+        .set({ isDemo: false })
+        .where(eq(organisations.id, realOrg));
+    }
+  });
+
+  it("stops a stream at the room that is left and keeps no part of it", async () => {
+    sparse(demoOrg, "sources/full.pdf", DEMO_UPLOAD_LIMIT_BYTES - 1000);
+    const key = `${demoOrg}/packages/p1.zip`;
+    const body = Readable.from([Buffer.alloc(600), Buffer.alloc(600)]);
+    await expect(putFileStream(key, body)).rejects.toBeInstanceOf(
+      StorageLimitError,
+    );
+    expect(await orgStorageBytes(demoOrg)).toBe(DEMO_UPLOAD_LIMIT_BYTES - 1000);
+    const fits = Readable.from([Buffer.alloc(500)]);
+    await putFileStream(`${demoOrg}/packages/p2.zip`, fits);
+    expect(await orgStorageBytes(demoOrg)).toBe(DEMO_UPLOAD_LIMIT_BYTES - 500);
   });
 
   it("measures and refuses on S3 as well", async () => {
