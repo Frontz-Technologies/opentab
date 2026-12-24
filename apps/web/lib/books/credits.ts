@@ -1,7 +1,8 @@
-import { and, eq, isNotNull, ne, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, ne, sql } from "drizzle-orm";
 import { documentLinks, documents, type Document } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { InvalidLinkError } from "./errors";
+import { RECORD_STATUSES } from "./kinds";
 import { Money } from "./money";
 
 /** What a credit note issued elsewhere may exceed its caps by (rounding at the source). */
@@ -33,7 +34,7 @@ export async function creditedAmount(
         eq(documentLinks.orgId, orgId),
         eq(documentLinks.type, "credits"),
         eq(documentLinks.toDocumentId, documentId),
-        sql`${documents.status} in ('issued', 'booked')`,
+        inArray(documents.status, [...RECORD_STATUSES]),
         exceptCreditId
           ? ne(documentLinks.fromDocumentId, exceptCreditId)
           : undefined,
