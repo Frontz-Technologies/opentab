@@ -26,9 +26,10 @@ jobs:
             | tar -xz -C /usr/local/bin gitleaks
           gitleaks version
       - name: Scan
-        # On PRs and in the merge queue scan only the new commits; elsewhere
-        # scan full history. A queue entry is scanned from main, not from the
-        # entry ahead of it, so a failed entry's commits are never skipped.
+        # On PRs and in the merge queue scan only the new commits. A queue entry
+        # is scanned from main, not from the entry ahead of it, so a failed
+        # entry's commits are never skipped. A push to main scans the history of
+        # main; the weekly run scans every branch, open pull requests included.
         run: |
           if [ "${{ github.event_name }}" = "pull_request" ]; then
             gitleaks git --redact --verbose \
@@ -36,6 +37,8 @@ jobs:
           elif [ "${{ github.event_name }}" = "merge_group" ]; then
             gitleaks git --redact --verbose \
               --log-opts="origin/main..${{ github.event.merge_group.head_sha }}"
+          elif [ "${{ github.event_name }}" = "push" ]; then
+            gitleaks git --redact --verbose --log-opts="${{ github.sha }}"
           else
             gitleaks git --redact --verbose
           fi
