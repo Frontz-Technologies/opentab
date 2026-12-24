@@ -22,7 +22,6 @@
 
 // money and totals (A2a)
 export { Money, minorUnits, roundAmount, sumAmounts } from "./money";
-export { allocateLargestRemainder } from "./allocate";
 export {
   computeDocument,
   InvalidTotalsInputError,
@@ -66,12 +65,10 @@ export {
   PeriodClosedError,
 } from "./errors";
 export { assertPeriodOpen } from "./period";
-export { allocateNumber } from "./numbering";
 export { saveDocumentContent } from "./content";
 export { createDocument } from "./create";
 export type { NewDocument } from "./create";
-export { creditedAmount } from "./credits";
-export { lockDocument, lockDocuments } from "./state";
+export { allowedActionsFor, lockDocument, lockDocuments } from "./state";
 export type { ContentInput, LineContent, TaxContent } from "./content";
 export {
   applyTransition,
@@ -80,6 +77,18 @@ export {
 } from "./actions";
 export { createDocumentLink, createDocumentLinks } from "./links";
 export type { LinkInput, StoredLink } from "./links";
+
+// payments and balance (A3b)
+export { recordPayment, voidPayment } from "./payments";
+export { PaymentRefusedError } from "./errors";
+export type { ContentErrorCode, LinkErrorCode, PaymentRefusal } from "./errors";
+export {
+  creditedSql,
+  openBalance,
+  openBalanceSql,
+  paymentState,
+} from "./balance";
+export { COUNTED_STATUSES, PURCHASE_KINDS, REVENUE_KINDS } from "./basis";
 export {
   DocumentConflictError,
   InvalidContentError,
