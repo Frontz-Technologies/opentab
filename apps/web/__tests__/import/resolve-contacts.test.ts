@@ -5,6 +5,7 @@ import {
   organisations,
   contacts,
   invoices,
+  invoiceItems,
   expenses,
 } from "@opentab/db/schema";
 
@@ -235,6 +236,165 @@ describe("contact names in imports", () => {
     expect(await named("Foreign Co")).toHaveLength(1);
   });
 
+  it("two tax IDs for one name are refused also when the contact has none", async () => {
+    await saved({ displayName: "NoTax Co" });
+    const rows = [
+      invoice("NoTax Co", { contactVatNumber: "101010101" }),
+      invoice("notax co", { contactVatNumber: "202020202" }),
+    ];
+    const result = await commit("invoices", rows);
+    expect(result).toMatchObject({ created: 0, failed: 2 });
+    expect(
+      tCalls.filter(([k]) => k === "errorContactTaxIdsInFile"),
+    ).toHaveLength(2);
+  });
+
+  it("two tax IDs for one name are refused also for a contact found by its import key", async () => {
+    await commit("invoices", [invoice("Keyed Co")]);
+    const [made] = await named("Keyed Co");
+    await db()
+      .update(contacts)
+      .set({ displayName: "Keyed Renamed" })
+      .where(eq(contacts.id, made.id));
+    const rows = [
+      invoice("Keyed Co", { contactVatNumber: "303030303" }),
+      invoice("Keyed Co", { contactVatNumber: "404040404" }),
+    ];
+    const result = await commit("invoices", rows);
+    expect(result).toMatchObject({ created: 0, failed: 2 });
+  });
+
+  it("a renamed import contact with another tax ID refuses the row", async () => {
+    await commit("invoices", [
+      invoice("Kept Co", { contactVatNumber: "505050505" }),
+    ]);
+    const [made] = await named("Kept Co");
+    await db()
+      .update(contacts)
+      .set({ displayName: "Kept Renamed" })
+      .where(eq(contacts.id, made.id));
+    const row = invoice("Kept Co", { contactVatNumber: "606060606" });
+    const result = await commit("invoices", [row]);
+    expect(result).toMatchObject({ created: 0, failed: 1 });
+    expect(tCalls).toContainEqual([
+      "errorContactTaxIdDiffers",
+      { name: "Kept Co", contact: "Kept Renamed" },
+    ]);
+  });
+
+  it("with the contact switch off no contact is created", async () => {
+    const before = await countOf();
+    const row = invoice("Switch Off Co");
+    const result = await commit("invoices", [row], false);
+    expect(result).toMatchObject({ created: 0, failed: 1 });
+    expect(await countOf()).toBe(before);
+  });
+
+  it("a tax ID given on one row of a document decides for all its rows", async () => {
+    await saved({ displayName: "Doc Co", vatNumber: "111222333" });
+    const second = await saved({
+      displayName: "DOC CO",
+      vatNumber: "444555666",
+    });
+    const number = `DOC-${++seq}`;
+    const rows = [
+      invoice("Doc Co", { invoiceNumber: number, contactVatNumber: "" }),
+      invoice("Doc Co", {
+        invoiceNumber: number,
+        contactVatNumber: "444555666",
+        itemName: "Setup",
+      }),
+    ];
+    const result = await commit("invoices", rows);
+    expect(result).toMatchObject({ created: 1, failed: 0 });
+    expect((await invoiceOf(number)).contactId).toBe(second.id);
+  });
+
+  it("a client or both goes before a supplier of the same name on invoices", async () => {
+    await saved({ displayName: "Mixed Co", type: "supplier" });
+    const client = await saved({ displayName: "MIXED CO", type: "client" });
+    const row = invoice("Mixed Co");
+    await commit("invoices", [row]);
+    expect((await invoiceOf(row.invoiceNumber)).contactId).toBe(client.id);
+  });
+
+  it("a document that is already saved is skipped, not refused, when its contact is now ambiguous", async () => {
+    await saved({ displayName: "Old Co" });
+    const row = invoice("OLD CO");
+    await commit("invoices", [row]);
+    await saved({ displayName: "old co" });
+    const result = await commit("invoices", [row]);
+    expect(result).toMatchObject({ created: 0, failed: 0, skippedDup: 1 });
+  });
+
+  describe("a saved document and the contact the file names", () => {
+    const itemsOf = async (number: string) =>
+      db()
+        .select()
+        .from(invoiceItems)
+        .where(eq(invoiceItems.invoiceId, (await invoiceOf(number)).id));
+    const withoutLines = async (number: string) => {
+      const header = await invoiceOf(number);
+      await db()
+        .delete(invoiceItems)
+        .where(eq(invoiceItems.invoiceId, header.id));
+    };
+
+    it("a complete document is skipped whatever contact the file names", async () => {
+      await saved({ displayName: "Whole Co", vatNumber: "707070707" });
+      const row = invoice("Whole Co");
+      await commit("invoices", [row]);
+      const other = {
+        ...row,
+        contactName: "Someone Else",
+        contactVatNumber: "",
+      };
+      const result = await commit("invoices", [
+        { ...other, contactVatNumber: "808080808" },
+      ]);
+      expect(result).toMatchObject({ created: 0, failed: 0, skippedDup: 1 });
+      expect(await itemsOf(row.invoiceNumber)).toHaveLength(1);
+    });
+
+    it("a header without lines is not completed from a file that names another customer", async () => {
+      await saved({ displayName: "Bare Co", vatNumber: "909090909" });
+      const row = invoice("Bare Co");
+      await commit("invoices", [row]);
+      await withoutLines(row.invoiceNumber);
+      for (const other of [
+        { contactName: "Bare Co", contactVatNumber: "121212121" },
+        { contactName: "Nobody Co", contactVatNumber: "" },
+      ]) {
+        const result = await commit("invoices", [{ ...row, ...other }]);
+        expect(result).toMatchObject({ created: 0 });
+        expect(tCalls).toContainEqual(["errorDocumentDiffers", undefined]);
+        expect(await itemsOf(row.invoiceNumber)).toHaveLength(0);
+      }
+    });
+
+    it("several matches: the saved contact counts only when it is one of them", async () => {
+      const mine = await saved({ displayName: "Amb Co" });
+      const row = invoice("Amb Co");
+      await commit("invoices", [row]);
+      await saved({ displayName: "AMB CO" });
+      await withoutLines(row.invoiceNumber);
+      await commit("invoices", [{ ...row, contactName: "amb co" }]);
+      expect((await invoiceOf(row.invoiceNumber)).contactId).toBe(mine.id);
+      expect(await itemsOf(row.invoiceNumber)).toHaveLength(1);
+
+      const away = await saved({ displayName: "Elsewhere Co" });
+      const header = await invoiceOf(row.invoiceNumber);
+      await db()
+        .update(invoices)
+        .set({ contactId: away.id })
+        .where(eq(invoices.id, header.id));
+      await withoutLines(row.invoiceNumber);
+      await commit("invoices", [{ ...row, contactName: "amb co" }]);
+      expect(tCalls).toContainEqual(["errorDocumentDiffers", undefined]);
+      expect(await itemsOf(row.invoiceNumber)).toHaveLength(0);
+    });
+  });
+
   describe("suppliers of expenses", () => {
     const expenseOf = async (ref: string) =>
       (
@@ -285,6 +445,15 @@ describe("contact names in imports", () => {
       const row = await expenseOf(differs.supplierInvoiceNumber);
       expect(row.contactId).toBeNull();
       expect(row.contactName).toBe("Vat Supplier");
+    });
+
+    it("an expense that is already saved is skipped, not refused, when its supplier is now ambiguous", async () => {
+      await saved({ displayName: "Reimp Ltd", type: "supplier" });
+      const row = expense("REIMP LTD");
+      await commit("expenses", [row]);
+      await saved({ displayName: "reimp ltd", type: "supplier" });
+      const result = await commit("expenses", [row]);
+      expect(result).toMatchObject({ created: 0, failed: 0, skippedDup: 1 });
     });
   });
 });

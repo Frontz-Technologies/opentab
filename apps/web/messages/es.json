@@ -1911,7 +1911,7 @@
     "errorFileUnreadable": "No se pudo leer el archivo como CSV.",
     "errorDocumentTooLong": "{number}: no se importó porque tiene más de {max} filas",
     "errorContactNotCreated": "no se pudo crear este contacto, así que la fila no se importó",
-    "errorContactAmbiguous": "\"{name}\" coincide con varios contactos: {contacts}. Renómbralos o fusiónalos, o indica en la fila el NIF de uno de ellos.",
+    "errorContactAmbiguous": "\"{name}\" coincide con varios contactos: {contacts}. Cambia el nombre de uno de ellos o indica en la fila el NIF de uno de ellos.",
     "errorContactTaxIdDiffers": "\"{name}\" es el contacto \"{contact}\", pero con otro NIF, por lo que la fila no se importó. Si se trata de dos clientes, crea el segundo contacto con su NIF e importa de nuevo.",
     "errorContactTaxIdsInFile": "\"{name}\" tiene más de un NIF en este archivo, por lo que sus filas no se importaron. Crea un contacto por cada cliente con su NIF e importa de nuevo.",
     "downloadErrorCsv": "Descargar CSV de errores",

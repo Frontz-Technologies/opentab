@@ -90,6 +90,12 @@ describe("normalizeTaxId", () => {
     ["DE123456789", "DE", "123456789"],
     ["EL123456789", "DE", "EL123456789"],
     ["EL123456789", null, "EL123456789"],
+    ["ESB12345678", "ES", "B12345678"],
+    ["es b-12345678", "ES", "B12345678"],
+    ["B12345678", "ES", "B12345678"],
+    ["ATU12345678", "AT", "U12345678"],
+    ["U12345678", "AT", "U12345678"],
+    ["ESPOSITO", "ES", "ESPOSITO"],
   ])("%s for org country %s is %s", (raw, country, expected) => {
     expect(normalizeTaxId(raw, country)).toBe(expected);
   });

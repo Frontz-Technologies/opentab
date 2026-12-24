@@ -1911,7 +1911,7 @@
     "errorFileUnreadable": "The file could not be read as CSV.",
     "errorDocumentTooLong": "{number}: not imported because it has more than {max} rows",
     "errorContactNotCreated": "this contact could not be created, so the row was not imported",
-    "errorContactAmbiguous": "\"{name}\" matches several contacts: {contacts}. Rename or merge them, or give the row the tax ID of one of them.",
+    "errorContactAmbiguous": "\"{name}\" matches several contacts: {contacts}. Rename one of them, or give the row the tax ID of one of them.",
     "errorContactTaxIdDiffers": "\"{name}\" is the contact \"{contact}\", but with another tax ID, so the row was not imported. If these are two customers, create the second contact with its tax ID and import again.",
     "errorContactTaxIdsInFile": "\"{name}\" has more than one tax ID in this file, so its rows were not imported. Create a contact for each customer with its tax ID, then import again.",
     "downloadErrorCsv": "Download error CSV",
