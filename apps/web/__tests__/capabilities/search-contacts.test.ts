@@ -445,17 +445,54 @@ describe("search_contacts: access (AC-4)", () => {
     expect([...def.surfaces].sort()).toEqual(["agent", "mcp"]);
   });
 
-  it("gives chat and MCP the same output", async () => {
+  it("gives chat and MCP the same output, except city and the tax number end", async () => {
     const [a, m] = await Promise.all(
-      (["agent", "mcp"] as const).map((channel) =>
-        execute(
+      (["agent", "mcp"] as const).map(async (channel) => {
+        const r = await execute(
           "search_contacts",
           { query: "twin co" },
           ctxFor(ORG_A, { channel }),
-        ),
-      ),
+        );
+        if (!r.ok) throw new Error(r.error.message);
+        return r.data as Found;
+      }),
     );
-    expect(a).toEqual(m);
+    expect(a.contacts.length).toBeGreaterThan(1);
+    expect(a.contacts.some((c) => c.city || c.taxIdEnd)).toBe(true);
+    for (const c of m.contacts) {
+      expect(c).not.toHaveProperty("city");
+      expect(c).not.toHaveProperty("taxIdEnd");
+    }
+    const strip = (r: Found) => ({
+      ...r,
+      contacts: r.contacts.map(({ city, taxIdEnd, ...rest }) => rest),
+    });
+    expect(strip(m)).toEqual(strip(a));
+  });
+
+  it("declares no city and no tax number end for MCP, and says what to do instead", async () => {
+    const { registerCapabilityTools } =
+      await import("@/lib/capabilities/adapters/mcp");
+    const tools: Record<string, any> = {};
+    registerCapabilityTools(
+      {
+        registerTool: (name: string, config: unknown) => (tools[name] = config),
+      } as never,
+      ctxFor(ORG_A, { channel: "mcp" }),
+    );
+    const tool = tools.search_contacts;
+    const shape = (tool.outputSchema as any).shape.contacts.element.shape;
+    expect(Object.keys(shape).sort()).toEqual(
+      ["currency", "exact", "id", "name", "type"].sort(),
+    );
+    expect(tool.description).not.toMatch(/city|taxIdEnd/);
+    expect(tool.description).toMatch(
+      /ask the user for the full tax number, the e-mail or a longer name, and search again/,
+    );
+    const chat = registry.capabilities.find(
+      (c) => c.name === "search_contacts",
+    )!;
+    expect(chat.description).toMatch(/city and taxIdEnd/);
   });
 });
 

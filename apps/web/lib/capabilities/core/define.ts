@@ -20,6 +20,12 @@ type CapabilityShape = {
   target?: "record" | "entity";
   title: string;
   description: string;
+  /**
+   * What an MCP client is told, where it differs from chat: a client has no
+   * system prompt, so the description carries what to do, and the declared
+   * output lists only what the handler returns on that channel.
+   */
+  mcp?: { description?: string; output?: z.ZodType };
   /** R0 read; R1 internal reversible write; R2 asks always; R3 web only. */
   risk: Risk;
   permission: Permission;
