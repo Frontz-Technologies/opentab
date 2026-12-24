@@ -110,11 +110,7 @@ export async function runPrepare(
   input: unknown,
   ctx: ExecutionContext,
   key?: KeyId,
-): Promise<
-  | { prepared?: unknown }
-  | { failed: CapabilityResult<unknown> }
-  | { replay: CapabilityResult<unknown> }
-> {
+): Promise<{ prepared?: unknown } | { ended: CapabilityResult<unknown> }> {
   if (!def.prepare) return {};
   const check = def.isAvailable;
   try {
@@ -137,10 +133,10 @@ export async function runPrepare(
             { base: ctx.db, readOnly: true },
           )
         : null;
-    if (stored) return { replay: replayOf(stored) };
+    if (stored) return { ended: replayOf(stored) };
     return { prepared: await def.prepare(input, ctx.principal.orgId) };
   } catch (e) {
-    return { failed: errorResult(registry, e, def, ctx) };
+    return { ended: errorResult(registry, e, def, ctx) };
   }
 }
 

@@ -364,8 +364,7 @@ export function createExecutor(registry: Registry) {
       pending.key = keyed.key;
     }
     const prep = await runPrepare(registry, def, input, ctx, pending.key);
-    if ("failed" in prep) return prep.failed;
-    if ("replay" in prep) return prep.replay;
+    if ("ended" in prep) return prep.ended;
     pending.prepared = prep.prepared;
     let result: CapabilityResult<unknown>;
     try {
