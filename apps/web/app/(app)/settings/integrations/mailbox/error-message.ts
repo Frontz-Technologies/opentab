@@ -1,6 +1,7 @@
-import { capabilityReason } from "@/components/forms/capability-error";
-// Deep import on purpose: the index pulls server code into this client bundle.
-import { DEMO_REASON } from "@/lib/permissions/demo-limits";
+import {
+  capabilityReason,
+  DEMO_REASON,
+} from "@/components/forms/capability-error";
 import type { CapabilityErrorDto } from "@/lib/capabilities";
 
 /**
