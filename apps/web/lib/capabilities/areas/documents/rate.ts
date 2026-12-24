@@ -28,6 +28,23 @@ const readStored = (orgId: string, documentId?: string) =>
     return { base: org?.base, stored: doc };
   });
 
+/** The currency and date to look a rate up for, or null when nothing changes or none applies. */
+function foreignOnNewTerms(
+  want: { currency?: string; date?: string },
+  base: string | undefined,
+  stored?: { currencyCode: string; issueDate: string },
+) {
+  const currency = want.currency ?? stored?.currencyCode;
+  const date = want.date ?? stored?.issueDate;
+  if (!currency || !date || !base || base === currency) return null;
+  if (stored?.currencyCode === currency && stored.issueDate === date) {
+    return null;
+  }
+  return isCurrencySupported(currency) && isCurrencySupported(base)
+    ? { currency, date }
+    : null;
+}
+
 /**
  * The rate of a foreign currency on the issue date, looked up before the
  * transaction opens. A rate the caller sent is never replaced; an update looks
@@ -48,13 +65,9 @@ export async function lookUpRate(
     return undefined;
   }
   const { base, stored } = await readStored(orgId, want.documentId);
-  const currency = want.currency ?? stored?.currencyCode;
-  const date = want.date ?? stored?.issueDate;
-  const unchanged = stored && { seen: stored };
-  const same = stored?.currencyCode === currency && stored?.issueDate === date;
-  const known = !!currency && isCurrencySupported(currency);
-  if (!date || !base || base === currency || same || !known) return unchanged;
-  if (!isCurrencySupported(base)) return unchanged;
+  const lookup = foreignOnNewTerms(want, base, stored);
+  if (!lookup) return stored && { seen: stored };
+  const { currency, date } = lookup;
   const found = await getFxRate(
     new Date(`${date}T00:00:00Z`),
     currency as SupportedCurrencyCode,
