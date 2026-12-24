@@ -16,11 +16,15 @@ const BODY_KEY = {
 export function AiSetupCard({
   state,
   canManage,
+  demo = false,
 }: {
   state: Exclude<AiSetupState, "ready">;
   canManage: boolean;
+  /** The shared demo account cannot change settings, so it gets no way there. */
+  demo?: boolean;
 }) {
   const t = useTranslations("ai.setup");
+  const tAi = useTranslations("ai");
 
   return (
     <div
@@ -31,7 +35,9 @@ export function AiSetupCard({
         <KeyRound className="h-4 w-4 text-primary" />
         {t("title")}
       </div>
-      {canManage ? (
+      {demo ? (
+        <p className="text-xs text-on-surface/70">{tAi("demoUnavailable")}</p>
+      ) : canManage ? (
         <>
           <p className="text-xs text-on-surface/70">{t(BODY_KEY[state])}</p>
           <Link

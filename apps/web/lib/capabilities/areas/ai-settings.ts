@@ -98,6 +98,7 @@ function keyColumns(
 
 const updateAiSettings = defineCapability({
   name: "update_ai_settings",
+  secretInput: true,
   entity: "ai_settings",
   operation: "update",
   effect: "write",

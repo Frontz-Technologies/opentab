@@ -49,16 +49,19 @@ beforeAll(async () => {
     defaultCurrency: "EUR",
   });
   const now = new Date();
-  await db.insert(users).values(
-    [USER, OTHER_USER].map((id) => ({
-      id,
-      name: id,
-      email: `${id}@example.com`,
-      emailVerified: true,
-      createdAt: now,
-      updatedAt: now,
-    })),
-  );
+  await db
+    .insert(users)
+    .values(
+      [USER, OTHER_USER].map((id) => ({
+        id,
+        name: id,
+        email: `${id}@example.com`,
+        emailVerified: true,
+        createdAt: now,
+        updatedAt: now,
+      })),
+    )
+    .onConflictDoNothing();
 });
 afterAll(() => teardown());
 beforeEach(async () => {

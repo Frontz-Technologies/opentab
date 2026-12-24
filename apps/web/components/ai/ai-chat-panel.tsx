@@ -24,9 +24,11 @@ import { cn } from "@/lib/utils";
 export function AiChatFooter({
   setup,
   canManage,
+  demo = false,
 }: {
   setup: AiSetupState;
   canManage: boolean;
+  demo?: boolean;
 }) {
   const { error, clearError } = useAiChat();
   const refused = error ? notSetUpState(error.message) : null;
@@ -49,7 +51,7 @@ export function AiChatFooter({
 
   const state = setup === "ready" ? refused : setup;
   return state ? (
-    <AiSetupCard state={state} canManage={canManage} />
+    <AiSetupCard state={state} canManage={canManage} demo={demo} />
   ) : (
     <AiChatInput />
   );
@@ -58,9 +60,11 @@ export function AiChatFooter({
 export function AiChatPanel({
   setup,
   canManage,
+  demo = false,
 }: {
   setup: AiSetupState;
   canManage: boolean;
+  demo?: boolean;
 }) {
   const t = useTranslations("ai");
   const isOpen = useAiChatStore((state) => state.isOpen);
@@ -92,7 +96,7 @@ export function AiChatPanel({
           <div className="flex h-full min-h-0 flex-col">
             <AiChatHeader />
             <AiChatMessages />
-            <AiChatFooter setup={setup} canManage={canManage} />
+            <AiChatFooter setup={setup} canManage={canManage} demo={demo} />
           </div>
         </SheetContent>
       </Sheet>

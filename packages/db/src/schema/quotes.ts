@@ -13,7 +13,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { organisations } from "./organisations";
 import { contacts } from "./contacts";
-import { orgIsolation } from "./tenancy";
+import { orgIsolation, parentIsolation } from "./tenancy";
 
 export const QUOTE_STATUS = {
   DRAFT: 1,
@@ -103,7 +103,10 @@ export const quoteItems = pgTable(
       .default("0.00"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
   },
-  (table) => [index("quote_item_quote_id_idx").on(table.quoteId)],
+  (table) => [
+    index("quote_item_quote_id_idx").on(table.quoteId),
+    parentIsolation(quotes, quotes.id, table.quoteId),
+  ],
 );
 
 export type Quote = typeof quotes.$inferSelect;

@@ -8,6 +8,7 @@ import { useAiChat } from "@/components/ai/ai-chat-provider";
 import {
   AI_BUDGET_EXCEEDED_TEXT,
   AI_CONFIG_TEXT,
+  AI_DEMO_UNAVAILABLE_TEXT,
   AI_STREAM_FAILURE_TEXT,
   notSetUpState,
 } from "@/lib/ai-shared";
@@ -18,6 +19,7 @@ const ERROR_KEYS: Record<string, string> = {
   Conflict: "threads.conflict",
   "Not Found": "threads.threadNotFound",
   [AI_BUDGET_EXCEEDED_TEXT]: "budgetExceeded",
+  [AI_DEMO_UNAVAILABLE_TEXT]: "demoUnavailable",
   [AI_CONFIG_TEXT]: "configError",
   [AI_STREAM_FAILURE_TEXT]: "streamError",
 };

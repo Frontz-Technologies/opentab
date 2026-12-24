@@ -156,7 +156,11 @@ function session(org: string) {
   };
 }
 
-async function seedInvoice(status: number, subStatus: number) {
+async function seedInvoice(
+  status: number,
+  subStatus: number,
+  submission: Partial<typeof countryIntegrationSubmissions.$inferInsert> = {},
+) {
   const [contact] = await db()
     .insert(contacts)
     .values({ orgId, displayName: "Client" })
@@ -185,15 +189,18 @@ async function seedInvoice(status: number, subStatus: number) {
     taxAmount: "24.00",
     lineTotal: "124.00",
   });
-  await db().insert(countryIntegrationSubmissions).values({
-    orgId,
-    countryCode: "GR",
-    kind: "mydata",
-    invoiceId: inv.id,
-    status: subStatus,
-    externalId: MARK,
-    attemptCount: 1,
-  });
+  await db()
+    .insert(countryIntegrationSubmissions)
+    .values({
+      orgId,
+      countryCode: "GR",
+      kind: "mydata",
+      invoiceId: inv.id,
+      status: subStatus,
+      externalId: MARK,
+      attemptCount: 1,
+      ...submission,
+    });
   return inv;
 }
 
@@ -317,6 +324,15 @@ describe.each([
     expect(text()).not.toContain(en.invoices.mydataReported);
     fireEvent.click(screen.getByText(en.invoices.cancel));
     expect(confirmMock).toHaveBeenCalledWith(en.invoices.cancelConfirm);
+  });
+
+  it("invoice page: a cancelled invoice with an unclear send keeps its warning", async () => {
+    const inv = await seedInvoice(INVOICE_STATUS.CANCELLED, STATUS.FAILED, {
+      externalId: null,
+      errorCode: "SEND_UNCLEAR",
+    });
+    view(await InvoicePage({ params: Promise.resolve({ id: inv.id }) }));
+    expect(text()).toContain(en.invoices.cancelledMaybeSent);
   });
 
   it("invoice list: no myDATA status", async () => {

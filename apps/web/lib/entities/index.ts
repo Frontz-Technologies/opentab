@@ -1,4 +1,7 @@
 export * from "./invoice";
+export * from "./quote";
+export * from "./document-line";
+export * from "./number-input";
 export * from "./expense";
 export * from "./contact";
 export * from "./product";

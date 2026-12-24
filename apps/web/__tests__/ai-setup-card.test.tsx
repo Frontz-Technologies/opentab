@@ -62,6 +62,17 @@ describe("AiSetupCard", () => {
   );
 
   it.each(["no_key", "no_model", "off"] as const)(
+    "offers no way to the settings in the demo account, even to an owner, in %s",
+    (state) => {
+      render(intl(<AiSetupCard state={state} canManage demo />));
+
+      expect(screen.getByText(/AI is not available in the demo/)).toBeTruthy();
+      expect(screen.queryByRole("link")).toBeNull();
+      expect(screen.queryByText(/Open AI settings/)).toBeNull();
+    },
+  );
+
+  it.each(["no_key", "no_model", "off"] as const)(
     "tells someone who cannot manage settings, in %s, one sentence on who can set it up, with no link",
     (state) => {
       render(intl(<AiSetupCard state={state} canManage={false} />));

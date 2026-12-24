@@ -72,6 +72,7 @@ export default async function AppLayout({
           <AiChatPanel
             setup={aiSetup}
             canManage={can(session.role, "settings.manage")}
+            demo={Boolean(session.org.isDemo)}
           />
           <MobileNav />
           <Toaster richColors position="top-right" />

@@ -6,8 +6,13 @@ import {
   oauthClient,
   oauthConsent,
   oauthRefreshToken,
+  auditEvents,
   orgMemberships,
+  organisations,
 } from "@opentab/db/schema";
+
+// The audit row of a command needs a real organisation.
+const ORG_ID = "11111111-1111-4111-8111-111111111111";
 
 const { dbHolder, getSessionMock } = vi.hoisted(() => ({
   dbHolder: { current: null as unknown },
@@ -52,6 +57,9 @@ describe("MCP connected apps", () => {
     h = await setupMcpAuth();
     db = h.db as unknown as Db;
     dbHolder.current = db;
+    await db
+      .insert(organisations)
+      .values({ id: ORG_ID, name: "Org", slug: "org", defaultCurrency: "EUR" });
     post = createMcpPost({
       auth: h.auth as never,
       config: h.config,
@@ -97,11 +105,21 @@ describe("MCP connected apps", () => {
       getSessionMock.mockResolvedValue({
         user: { id: u.userId },
         role: "owner",
-        org: { id: "o1" },
+        org: { id: ORG_ID },
       });
     sessionOf(a);
 
     expect((await disconnectApp({ clientId: CLIENT_ID })).ok).toBe(true);
+    const audited = async () =>
+      (
+        await db
+          .select()
+          .from(auditEvents)
+          .where(eq(auditEvents.capability, "disconnect_connected_app"))
+          .orderBy(auditEvents.occurredAt)
+      ).map((r) => r.entityId);
+    // The row names the app that was found.
+    expect(await audited()).toEqual([CLIENT_ID]);
 
     // The token already handed out stops at the per-call check.
     expect((await listTools(conn.a.accessToken)).status).toBe(401);
@@ -116,6 +134,11 @@ describe("MCP connected apps", () => {
 
     // Twice is fine, and the same app can connect again.
     expect((await disconnectApp({ clientId: CLIENT_ID })).ok).toBe(true);
+    // Nothing was found, and typed text never stays.
+    expect((await disconnectApp({ clientId: "free typed text" })).ok).toBe(
+      true,
+    );
+    expect(await audited()).toEqual([CLIENT_ID, null, null]);
     const again = await connect(h, a);
     expect((await listTools(again.accessToken)).status).toBe(200);
     expect((await refresh(h, conn.a.refreshToken)).status).toBe(400);
@@ -125,7 +148,7 @@ describe("MCP connected apps", () => {
     getSessionMock.mockResolvedValue({
       user: { id: member.userId },
       role: "owner",
-      org: { id: "o1" },
+      org: { id: ORG_ID },
     });
     await disconnectApp({ clientId: CLIENT_ID, userId: b.userId } as {
       clientId: string;
@@ -150,7 +173,7 @@ describe("MCP connected apps", () => {
     );
     getSessionMock.mockResolvedValue({
       user: { id: b.userId },
-      org: { id: "o1" },
+      org: { id: ORG_ID },
       role: "accountant",
     });
     const bad = await disconnectApp({ clientId: 42 as unknown as string });
@@ -170,7 +193,7 @@ describe("MCP connected apps", () => {
       .where(eq(orgMemberships.userId, d.userId));
     getSessionMock.mockResolvedValue({
       user: { id: d.userId },
-      org: { id: "o1" },
+      org: { id: ORG_ID },
       role: "member",
     });
     expect(await listConnections(db, d.userId)).toHaveLength(1);

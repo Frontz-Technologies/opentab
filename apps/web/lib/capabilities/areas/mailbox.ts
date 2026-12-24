@@ -49,6 +49,7 @@ function mailboxFailure(code: MailboxErrorCode) {
 
 const saveMailbox = defineCapability({
   name: "save_mailbox",
+  secretInput: true,
   entity: "mailbox",
   operation: "update",
   effect: "write",
@@ -77,6 +78,7 @@ const saveMailbox = defineCapability({
 
 const testMailbox = defineCapability({
   name: "test_mailbox_connection",
+  secretInput: true,
   entity: "mailbox",
   operation: "act",
   action: "test_connection",
