@@ -24,6 +24,11 @@ async function send(page: Page, text: string) {
 const assistantBubbles = (page: Page) =>
   page.getByTestId("ai-assistant-message");
 
+// While a reply streams, the Stop button takes the place of Send. So Send is
+// back once the whole reply is in. Call it after the reply has started.
+const replyFinished = (page: Page) =>
+  expect(page.getByRole("button", { name: "Send message" })).toBeVisible();
+
 // Draft expenses the mock tool created, as listed on /expenses.
 async function countMockExpenses(page: Page): Promise<number> {
   await goReady(page, "/expenses");
@@ -186,6 +191,7 @@ test.describe("AI chat threads", () => {
     // A wide code block scrolls on its own and does not widen the messages.
     await send(page, `[e2e:code] show code ${tag}`);
     await expect(page.getByText("wide-code-").first()).toBeVisible();
+    await replyFinished(page);
     const area = page.getByTestId("ai-assistant-message").last().locator("..");
     const widened = await area.evaluate(
       (el) => el.scrollWidth - el.clientWidth,
@@ -199,7 +205,11 @@ test.describe("AI chat threads", () => {
       const table = page.getByRole("table").nth(index);
       await expect(table).toBeVisible();
       await expect(table.getByRole("cell", { name: "Overdue" })).toBeVisible();
-      const metrics = await table.evaluate((el) => {
+      await replyFinished(page);
+      // Measured in one step: the markdown is drawn again whenever the chat
+      // changes, so a table found earlier can be gone by the time it is read.
+      const metrics = await page.evaluate((index) => {
+        const el = document.querySelectorAll("table")[index];
         const box = el.parentElement!;
         const cells = Array.from(el.querySelectorAll("td, th"));
         const word = el.querySelector("td")!;
@@ -212,7 +222,7 @@ test.describe("AI chat threads", () => {
           ),
           wordHeight: word.getBoundingClientRect().height,
         };
-      });
+      }, index);
       expect(metrics.pageOverflow).toBeLessThanOrEqual(0);
       expect(metrics.widest).toBeLessThanOrEqual(260);
       // "Overdue" stays on one line, so its cell is one line tall.
