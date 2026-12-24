@@ -14,9 +14,8 @@ export const DEMO_REASON = "demo";
 export const DEMO_LIMIT = "demo_limit" as const;
 
 /**
- * The document capabilities by kind. Written out because this file reaches the
- * browser and lib/books does not; the demo test fails when the action map and
- * this list differ.
+ * The document capabilities by kind, written out because this file reaches the
+ * browser; the demo test fails when the action map and this list differ.
  */
 const SALE = ["update", "delete", "restore", "issue", "send", "void"];
 const DOCUMENT_ACTS: Record<string, string[]> = {
@@ -69,6 +68,8 @@ export const DEMO_LIMITS = {
       "update_contact",
       "delete_contact",
       "lookup_contact_vat",
+      "search_contacts",
+      "get_contact",
       "create_product",
       "update_product",
       "delete_product",

@@ -45,10 +45,23 @@ export const FOLD_TO = FOLD_PAIRS.map(([, to]) => to).join("");
 
 const FOLD_MAP = new Map(FOLD_PAIRS);
 
+/**
+ * Applied before lower-casing, because lower-casing "İ" depends on the locale
+ * and the table above is one character to one. The sharp s becomes "ss".
+ */
+const PRE_FROM = "İı";
+const PRE_TO = "Ii";
+
+function foldSharpS(text: string): string {
+  return text.replaceAll("ß", "ss").replaceAll("ẞ", "ss");
+}
+
 export function foldSearchText(text: string): string {
   let out = "";
-  for (const ch of text.normalize("NFC").toLowerCase())
-    out += FOLD_MAP.get(ch) ?? ch;
+  const pre = [...foldSharpS(text.normalize("NFC"))]
+    .map((ch) => PRE_TO[PRE_FROM.indexOf(ch)] ?? ch)
+    .join("");
+  for (const ch of pre.toLowerCase()) out += FOLD_MAP.get(ch) ?? ch;
   return out;
 }
 
@@ -57,5 +70,5 @@ export function foldSearchText(text: string): string {
  * accents match. Tables are bound parameters, never raw SQL.
  */
 export function foldSql(column: SQL | SQLWrapper): SQL {
-  return sql`translate(lower(normalize(${column}, NFC)), ${FOLD_FROM}, ${FOLD_TO})`;
+  return sql`translate(lower(translate(replace(replace(normalize(${column}, NFC), 'ß', 'ss'), 'ẞ', 'ss'), ${PRE_FROM}, ${PRE_TO})), ${FOLD_FROM}, ${FOLD_TO})`;
 }

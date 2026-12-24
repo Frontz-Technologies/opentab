@@ -62,7 +62,10 @@ export function translate(e: unknown, kind: Kind): unknown {
     return e.code === "payment_not_found" ? notFound() : refuse(e.code);
   }
   if (e instanceof InvalidContentError) {
-    return refuse(e.code, undefined, { path: "minimum", value: e.minimum });
+    return refuse(e.code, e.code === "stale_rate" ? "conflict" : undefined, {
+      path: "minimum",
+      value: e.minimum,
+    });
   }
   if (e instanceof InvalidLinkError) {
     return refuse(e.code, undefined, { path: "remaining", value: e.remaining });
@@ -91,7 +94,6 @@ function translateOther(e: unknown): unknown {
   ) {
     return refuse("invalid_amount");
   }
-  // Bad format (22xxx) or a missing value (23502): never the database text.
   const db = e as { code?: string; cause?: { code?: string } };
   const sql = db.cause?.code ?? db.code ?? "";
   if (/^22|^23502$/.test(sql)) return refuse("invalid_value");

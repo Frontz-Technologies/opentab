@@ -1,5 +1,5 @@
 import { and, count, eq } from "drizzle-orm";
-import { documentLines, documents } from "@opentab/db/schema";
+import { documentLines, documents, type Document } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { frozenCounterparty } from "./counterparty";
 import { assertCreditCaps } from "./credits";
@@ -14,6 +14,52 @@ const NUMBERED_ON_ISSUE: readonly Kind[] = [
   "debit_note",
   "proforma",
 ];
+
+type Set = Partial<typeof documents.$inferInsert>;
+
+/**
+ * What a draft gains when it leaves the draft status: an issued document gets
+ * its number and its frozen counterparty, a quote that is sent only the
+ * counterparty (the other side holds it, so renaming the contact later changes
+ * nothing). Anything else gains nothing.
+ */
+async function leavingDraft(
+  db: Db,
+  orgId: string,
+  doc: Document,
+  action: string,
+  to: string,
+  now: Date,
+): Promise<Set> {
+  const kind = doc.kind as Kind;
+  if (doc.status !== "draft") return {};
+  if (kind === "quote" && action === "send") {
+    return frozenCounterparty(db, orgId, doc);
+  }
+  if (
+    to !== "issued" ||
+    doc.issuer !== "opentab" ||
+    !NUMBERED_ON_ISSUE.includes(kind)
+  ) {
+    return {};
+  }
+  const set: Set = {
+    issuedAt: now,
+    ...(await frozenCounterparty(db, orgId, doc)),
+  };
+  if (!doc.number) {
+    const next = await allocateNumber(
+      db,
+      orgId,
+      kind,
+      doc.seriesId,
+      doc.issueDate,
+    );
+    set.number = next.number;
+    set.seriesId = next.seriesId;
+  }
+  return set;
+}
 
 /**
  * Moves a document along the action map: issue, send, void, convert, accept,
@@ -61,26 +107,7 @@ export async function applyTransition(
     status: to,
     updatedAt: now,
   };
-  if (
-    to === "issued" &&
-    doc.status === "draft" &&
-    doc.issuer === "opentab" &&
-    NUMBERED_ON_ISSUE.includes(kind)
-  ) {
-    set.issuedAt = now;
-    Object.assign(set, await frozenCounterparty(db, orgId, doc));
-    if (!doc.number) {
-      const next = await allocateNumber(
-        db,
-        orgId,
-        kind,
-        doc.seriesId,
-        doc.issueDate,
-      );
-      set.number = next.number;
-      set.seriesId = next.seriesId;
-    }
-  }
+  Object.assign(set, await leavingDraft(db, orgId, doc, action, to, now));
   if (action === "send") set.sentAt = now;
   if (to === "void") {
     set.voidedAt = now;

@@ -17,7 +17,7 @@ import {
   isSupportedCurrency,
   type SupportedCurrencyCode,
 } from "@/lib/currency";
-import { assertProductsInOrg } from "@/lib/security";
+import { assertProductsInOrg, ContactNotFoundError } from "@/lib/security";
 import { salesLineSchema } from "@/lib/entities";
 
 const createDraftInvoiceInputSchema = z.object({
@@ -68,7 +68,7 @@ export async function createDraftInvoice(
     .limit(1);
 
   if (!contact) {
-    throw new Error("Contact not found");
+    throw new ContactNotFoundError();
   }
 
   // Zod accepts any UUID for productId; this batch check stops a cross-org id

@@ -279,7 +279,7 @@ describeWithOrg("AI chat tool results: desktop width and failure", () => {
     });
   }
 
-  test("a failing tool shows one neutral line and no error text", async ({
+  test("a refused tool input shows no failed card and no error text", async ({
     page,
   }) => {
     await openChat(page);
@@ -287,7 +287,8 @@ describeWithOrg("AI chat tool results: desktop width and failure", () => {
 
     const bubble = page.getByTestId("ai-assistant-message").last();
     await expect(bubble).toContainText("The data could not be loaded.");
-    await expect(bubble).toContainText("This action failed.");
+    // The model was told why the input was refused: no "failed" card for it.
+    await expect(bubble).not.toContainText("This action failed.");
     await expect(bubble).not.toContainText(
       /get_revenue_summary|revenue summary|invalid_input|never|period/i,
     );

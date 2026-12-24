@@ -113,12 +113,6 @@ describe("create invoice input", () => {
       path: "currencyCode",
     },
     {
-      label: "a due date before the issue date",
-      input: { ...base, dueDate: "2026-03-09" },
-      message: "due_before_issue",
-      path: "dueDate",
-    },
-    {
       label: "no contact",
       input: { ...base, contactId: undefined },
       message: "contact_required",
@@ -180,14 +174,6 @@ describe("create input by kind", () => {
 
   it.each<[Kind, Case]>([
     ["quote", { label: "no validity date", input: base }],
-    [
-      "quote",
-      {
-        label: "validity before issue",
-        input: { ...base, validUntil: "2026-03-09" },
-        message: "valid_until_before_issue",
-      },
-    ],
     ["credit_note", { label: "no reason", input: base }],
     [
       "credit_note",
@@ -254,11 +240,6 @@ describe("update input", () => {
     },
     { label: "a number", input: { id: UUID, number: "A1" } },
     { label: "a series", input: { id: UUID, seriesId: UUID } },
-    {
-      label: "due before issue",
-      input: { id: UUID, issueDate: "2026-03-10", dueDate: "2026-03-01" },
-      message: "due_before_issue",
-    },
   ])("refuses $label", (c) => refused(schema, c));
 });
 

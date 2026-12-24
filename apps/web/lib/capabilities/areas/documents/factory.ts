@@ -67,7 +67,6 @@ function kitFor(kind: Kind, surfaces: readonly Surface[]) {
     permission: "books.write" as const,
     output: detail,
   };
-  /** Runs one write on a document of this kind and answers with the stored document. */
   const act = async (
     ctx: { db: Db; channel: string; principal: { orgId: string } },
     id: string,
@@ -163,7 +162,7 @@ function createCap(k: Kit) {
           orgId,
           kind,
           origin: "manual",
-          exchangeRate: input.exchangeRate ?? rate,
+          exchangeRate: input.exchangeRate ?? rate?.rate,
           content: { mode: "computed", lines },
         });
         return await viewOf(ctx.db, orgId, id, kind, pageFor(ctx.channel));
@@ -198,10 +197,9 @@ function updateCap(k: Kit) {
           documentId: id,
           changes: {
             ...compact(header),
-            ...(header.currencyCode && {
-              exchangeRate: header.exchangeRate ?? rate,
-            }),
+            ...(rate && { exchangeRate: rate.rate }),
           } as HeaderChanges,
+          seenRate: rate?.seen,
           content: lines && { mode: "computed", lines },
         }),
       ),
@@ -247,10 +245,9 @@ function actCap(k: Kit, action: string) {
 }
 
 /**
- * The capabilities of one kind, read off its action map; `convert` waits for a
- * lib/books writer that creates the target. The factory adds no rule: it
- * checks the id is a document of THIS kind and calls lib/books. Empty
- * `surfaces` offers nothing to the web, the agent or MCP.
+ * The capabilities of one kind, read off its action map (`convert` waits for a
+ * lib/books writer). The factory adds no rule: it checks the id belongs to THIS
+ * kind and calls lib/books. Empty `surfaces` offers nothing.
  */
 export function documentKindCapabilities(
   kind: Kind,

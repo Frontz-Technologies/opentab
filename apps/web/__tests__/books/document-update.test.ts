@@ -96,7 +96,11 @@ const newInvoice = async (over: Record<string, unknown> = {}, orgId = org) =>
   ).id;
 const update = (
   documentId: string,
-  input: { changes?: HeaderChanges; content?: ContentInput },
+  input: {
+    changes?: HeaderChanges;
+    content?: ContentInput;
+    seenRate?: { currencyCode: string; issueDate: string };
+  },
   orgId = org,
 ) =>
   asApp(db, orgId, (tx) => updateDocument(tx, { orgId, documentId, ...input }));
@@ -133,6 +137,74 @@ describe("K-1 a foreign currency needs a rate", () => {
       currencyCode: "EUR",
       exchangeRate: "1.00000000",
     });
+  });
+});
+
+describe("P-1 the organisation's own currency always has rate 1", () => {
+  it("create refuses another rate and keeps 1.00000000 for rate 1", async () => {
+    const before = await docCount(org);
+    await expect(newInvoice({ exchangeRate: "0.9" })).rejects.toMatchObject({
+      code: "exchange_rate_invalid",
+    });
+    await expect(
+      newInvoice(
+        {
+          currencyCode: "USD",
+          exchangeRate: "2",
+          contactId: await createContact(db, usOrg),
+        },
+        usOrg,
+      ),
+    ).rejects.toMatchObject({ code: "exchange_rate_invalid" });
+    expect(await docCount(org)).toBe(before);
+    const one = await newInvoice({ exchangeRate: "1.00000000" });
+    expect((await rowOf(one)).exchangeRate).toBe("1.00000000");
+  });
+
+  it("update checks the result whenever currency or rate is sent", async () => {
+    const own = await newInvoice();
+    await expect(
+      update(own, { changes: { exchangeRate: "0.9" } }),
+    ).rejects.toMatchObject({ code: "exchange_rate_invalid" });
+    await expect(
+      update(own, { changes: { currencyCode: "EUR", exchangeRate: "0.5" } }),
+    ).rejects.toMatchObject({ code: "exchange_rate_invalid" });
+    expect((await rowOf(own)).exchangeRate).toBe("1.00000000");
+    // Rate 1 is the right one, and a foreign document may change its rate alone.
+    await update(own, { changes: { exchangeRate: "1" } });
+    const foreign = await newInvoice({
+      currencyCode: "USD",
+      exchangeRate: "0.92",
+    });
+    await update(foreign, { changes: { exchangeRate: "0.9" } });
+    expect((await rowOf(foreign)).exchangeRate).toBe("0.90000000");
+    // Back to the own currency with a stated rate other than 1 is refused too.
+    await expect(
+      update(foreign, {
+        changes: { currencyCode: "EUR", exchangeRate: "0.9" },
+      }),
+    ).rejects.toMatchObject({ code: "exchange_rate_invalid" });
+    expect((await rowOf(foreign)).currencyCode).toBe("USD");
+  });
+});
+
+describe("P-3 a rate looked up for another currency or date is not saved", () => {
+  it("refuses when the stored currency or date moved since the lookup", async () => {
+    const id = await newInvoice({ currencyCode: "USD", exchangeRate: "0.92" });
+    for (const seenRate of [
+      { currencyCode: "GBP", issueDate: "2026-02-10" },
+      { currencyCode: "USD", issueDate: "2026-01-01" },
+    ]) {
+      await expect(
+        update(id, { changes: { exchangeRate: "0.8" }, seenRate }),
+      ).rejects.toMatchObject({ code: "stale_rate" });
+    }
+    expect((await rowOf(id)).exchangeRate).toBe("0.92000000");
+    await update(id, {
+      changes: { exchangeRate: "0.8" },
+      seenRate: { currencyCode: "USD", issueDate: "2026-02-10" },
+    });
+    expect((await rowOf(id)).exchangeRate).toBe("0.80000000");
   });
 });
 
@@ -481,6 +553,24 @@ describe("K-6 issuing freezes the counterparty", () => {
       ...frozen,
       counterpartyName: "Stated Name",
     });
+  });
+
+  it("P-6 sending a quote freezes its counterparty like issuing an invoice", async () => {
+    const c = await person(org, "Acme Ltd");
+    const id = await newInvoice({
+      kind: "quote",
+      contactId: c,
+      validUntil: "2026-03-10",
+    });
+    expect(await rowOf(id)).toMatchObject({ counterpartyName: null });
+    await asApp(db, org, (tx) =>
+      applyTransition(tx, { orgId: org, documentId: id, action: "send" }),
+    );
+    await db
+      .update(contacts)
+      .set({ displayName: "Renamed", city: "Patras" })
+      .where(eq(contacts.id, c));
+    expect(await rowOf(id)).toMatchObject(frozen);
   });
 
   it("an organisation's other contact never reaches the document", async () => {

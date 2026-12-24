@@ -6,10 +6,8 @@ import { NUMBER_INVALID_MESSAGE } from "./number-input";
  * Input of the document capabilities, one strict set per kind: a field the
  * kind does not take is refused, amounts are decimal strings, dates are real
  * calendar dates and blank text is null. Document rules live in lib/books.
- * A document holds at most 1,000 lines (the books refuse more, also for an
- * import); a page of search results at most 50 documents. What `get` returns
- * for a line goes back unchanged: its read-only keys are accepted and ignored,
- * and null stands for "none".
+ * At most 1,000 lines a document, 50 documents a page. What `get` returns for
+ * a line goes back unchanged: read-only keys are ignored, null means "none".
  */
 const MAX = { lines: 1000, taxes: 5, text: 4000, page: 50, reason: 500 };
 
@@ -48,7 +46,6 @@ const documentTaxSchema = z
     rate: rate.nullable().default(null),
     exemptionReasonCode: z.string().max(30).nullable().optional(),
     exemptionReasonText: nullableText(MAX.text).optional(),
-    /** Echoed by `get`; the amount is always computed. */
     amount: z.string().optional(),
     baseAmount: z.string().optional(),
   })
@@ -68,7 +65,7 @@ const documentLineSchema = z.strictObject({
   unitPrice: decimal(10, 6),
   /** Required: `[]` says the line carries no tax. */
   taxes: z.array(documentTaxSchema).max(MAX.taxes),
-  /** Echoed by `get`, ignored. */
+  // Echoed by `get`, ignored.
   id: z.uuid().optional(),
   position: z.unknown().optional(),
   netAmount: z.string().optional(),
@@ -129,20 +126,6 @@ function notTaken(kind: Kind): Record<string, true> {
   return Object.fromEntries(keys.map((k) => [k, true]));
 }
 
-/** A due date or a validity date is not before the issue date, when both are sent. */
-function checkDateOrder(input: object, ctx: z.RefinementCtx): void {
-  const d = input as Record<string, string | null | undefined>;
-  const rules = [
-    ["dueDate", "due_before_issue"],
-    ["validUntil", "valid_until_before_issue"],
-  ];
-  for (const [key, message] of rules) {
-    if (d.issueDate && d[key] && d[key] < d.issueDate) {
-      ctx.addIssue({ code: "custom", path: [key], message });
-    }
-  }
-}
-
 const createShape = z.strictObject({
   ...headerFields,
   issueDate: date,
@@ -165,7 +148,6 @@ export function createDocumentSchema(kind: Kind) {
     .omit(notTaken(kind) as never)
     .extend(needs)
     .superRefine((d, ctx) => {
-      checkDateOrder(d, ctx);
       const named = PURCHASE.includes(kind)
         ? d.contactId || d.counterpartyName
         : d.contactId;
@@ -183,7 +165,6 @@ export function updateDocumentSchema(kind: Kind) {
   return updateShape
     .omit({ ...notTaken(kind), seriesId: true, number: true } as never)
     .superRefine((d, ctx) => {
-      checkDateOrder(d, ctx);
       if (Object.keys(d).length <= 1) {
         ctx.addIssue({ code: "custom", message: "nothing_to_change" });
       }

@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { organisations } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { InvalidContentError } from "./errors";
+import { Money } from "./money";
 import { DIRECTION, isRecordStatus, type Kind } from "./kinds";
 
 const CURRENCIES = new Set(Intl.supportedValuesOf("currency"));
@@ -31,8 +32,9 @@ export function assertKnownFields(
 }
 
 /**
- * The rate to store: the one stated, or 1 for the organisation's own currency.
- * A foreign currency never gets a rate by default: the caller looks it up.
+ * The rate to store. The organisation's own currency is always 1 (another
+ * stated rate is refused); a foreign currency never gets a rate by default:
+ * the caller states it or looks it up.
  */
 export async function resolveRate(
   db: Db,
@@ -40,12 +42,21 @@ export async function resolveRate(
   currency: string,
   rate: string | null | undefined,
 ): Promise<string> {
-  if (rate != null && rate !== "") return rate;
+  const stated = rate != null && rate !== "";
   const [org] = await db
     .select({ base: organisations.defaultCurrency })
     .from(organisations)
     .where(eq(organisations.id, orgId));
-  if (org?.base === currency) return "1";
+  if (org?.base === currency) {
+    if (stated && !new Money(rate).eq(1)) {
+      throw new InvalidContentError(
+        "exchange_rate_invalid",
+        "The organisation's own currency has the rate 1",
+      );
+    }
+    return "1";
+  }
+  if (stated) return rate;
   throw new InvalidContentError(
     "exchange_rate_required",
     "A document in a foreign currency needs an exchange rate",
