@@ -20,6 +20,7 @@ import {
   notAvailable,
 } from "./failure";
 import { entityIdOf } from "./audit";
+import { diffOf, sameDiff, type Diff } from "./diff";
 import { finish, lookup, replayOf, type KeyId } from "./idempotency";
 
 const log = createLogger("capabilities");
@@ -34,6 +35,11 @@ export type Pending = {
   committed?: { input: unknown; output: unknown };
   /** An agent or MCP write: its proposal is claimed in the transaction. */
   approved?: true;
+  /** The diff the user approved, from the claimed proposal. */
+  approvedDiff?: Diff;
+  /** The diff this run computed, and whether it differs from the approved one. */
+  diff?: Diff;
+  changed?: true;
   /** The key of a keyed command that is not a dry run. */
   key?: KeyId;
   /** The call got a stored answer: nothing ran, nothing is audited. */
@@ -58,12 +64,32 @@ export async function runCommand(
     inOrg: scopeFor(ctx).inOrg,
   };
   // The scope covers the handler, not the checks around it.
+  const shown = !!def.facts && (dryRun || !!pending.approvedDiff);
+  const before = shown
+    ? await commandScope.run({ capability: def.name }, () =>
+        def.facts!(hctx, input),
+      )
+    : {};
   const checked = def.output.safeParse(
     await commandScope.run({ capability: def.name }, () =>
       def.handler(hctx, input, pending.prepared),
     ),
   );
   if (!checked.success) throw invalidOutput(def);
+  if (shown) {
+    const after = await commandScope.run({ capability: def.name }, () =>
+      def.facts!(hctx, input, checked.data),
+    );
+    pending.diff = diffOf(before, after);
+    // One diff for the card and the run: a difference rolls everything back.
+    if (pending.approvedDiff && !sameDiff(pending.diff, pending.approvedDiff)) {
+      pending.changed = true;
+      throw new CapabilityError(
+        "conflict",
+        "The record or a setting changed since the user saw this proposal. Nothing was changed; the user is asked again.",
+      );
+    }
+  }
   if (dryRun) {
     pending.planned = { value: checked.data };
     throw new TransactionRollbackError();

@@ -6,6 +6,7 @@ import type { Capability } from "./define";
 import type { ExecutionContext } from "./context";
 import { CapabilityError, type CapabilityResult } from "./errors";
 import { fail } from "./failure";
+import type { Diff } from "./diff";
 import { hashInput } from "./input-hash";
 
 /**
@@ -17,6 +18,15 @@ export function approvalRule(
   def: Capability,
   ctx: ExecutionContext,
 ): CapabilityResult<never> | undefined {
+  if (!def.facts) {
+    return fail(
+      {
+        code: "forbidden",
+        message: `${def.name} cannot show what it changes, so it cannot be proposed.`,
+      },
+      { def, ctx },
+    );
+  }
   if (
     ctx.approvalId &&
     ctx.approvalRevision !== null &&
@@ -86,6 +96,7 @@ export async function claimProposal(
         .returning({
           input: proposals.input,
           editedInput: proposals.editedInput,
+          diff: proposals.diff,
         })
     : [];
   if (!claimed) {
@@ -102,6 +113,7 @@ export async function claimProposal(
       "The input differs from the approved proposal. Ask the user again.",
     );
   }
+  return claimed.diff as Diff;
 }
 
 /** Who asked: the agent's thread, or the MCP client. Any other actor has no proposal. */

@@ -1,0 +1,213 @@
+import { and, eq, getTableColumns, sql } from "drizzle-orm";
+import type { Db } from "@opentab/db";
+import { proposals } from "@opentab/db/schema";
+import type { ExecutionContext } from "../core/context";
+import type { Diff } from "../core/diff";
+
+/** Input plus diff may not pass this: a cut card would hide a change. */
+export const MAX_PROPOSAL_BYTES = 32 * 1024;
+
+export type ProposalStatus =
+  "pending" | "done" | "rejected" | "withdrawn" | "expired";
+
+export type ProposalRow = typeof proposals.$inferSelect & { expired: boolean };
+
+export type ProposalView = {
+  id: string;
+  capability: string;
+  status: ProposalStatus;
+  revision: number;
+  diff: Diff;
+  input: unknown;
+  /** Fields the user changed from what was proposed. */
+  edited: string[];
+  note: string | null;
+  error: string | null;
+};
+
+const mine = (ctx: ExecutionContext, id: string) =>
+  and(
+    eq(proposals.id, id),
+    eq(proposals.orgId, ctx.principal.orgId),
+    eq(proposals.userId, ctx.principal.userId),
+  );
+
+/** One proposal of this user and organisation; no other row is ever visible. */
+export async function readRow(
+  db: Db,
+  ctx: ExecutionContext,
+  id: string,
+): Promise<ProposalRow | undefined> {
+  const [row] = await db
+    .select({
+      ...getTableColumns(proposals),
+      expired: sql<boolean>`${proposals.expiresAt} <= now()`,
+    })
+    .from(proposals)
+    .where(mine(ctx, id));
+  return row;
+}
+
+const SQL_NOW_PLUS_7_DAYS = sql`now() + interval '7 days'`;
+
+export async function insertRow(
+  db: Db,
+  ctx: ExecutionContext,
+  v: { capability: string; input: unknown; diff: Diff },
+): Promise<{ id: string; revision: number }> {
+  const actor = ctx.actor;
+  const [row] = await db
+    .insert(proposals)
+    .values({
+      orgId: ctx.principal.orgId,
+      userId: ctx.principal.userId,
+      channel: ctx.channel,
+      actorKind: actor.kind === "mcp_client" ? "mcp_client" : "agent",
+      threadId: actor.kind === "agent" ? actor.threadId : null,
+      mcpClientId: actor.kind === "mcp_client" ? actor.clientId : null,
+      capability: v.capability,
+      recordId: (v.input as { id?: unknown })?.id
+        ? String((v.input as { id: unknown }).id)
+        : null,
+      input: v.input,
+      diff: v.diff,
+      expiresAt: SQL_NOW_PLUS_7_DAYS as unknown as Date,
+    })
+    .returning({ id: proposals.id, revision: proposals.revision });
+  return row;
+}
+
+/** A pending, unexpired row of this user at this revision; its new content. */
+export async function replaceContent(
+  db: Db,
+  ctx: ExecutionContext,
+  row: { id: string; revision: number },
+  v: { editedInput?: unknown; diff: Diff },
+): Promise<number | undefined> {
+  const [done] = await db
+    .update(proposals)
+    .set({
+      ...(v.editedInput === undefined ? {} : { editedInput: v.editedInput }),
+      diff: v.diff,
+      revision: row.revision + 1,
+      error: null,
+    })
+    .where(
+      and(
+        mine(ctx, row.id),
+        eq(proposals.revision, row.revision),
+        eq(proposals.status, "pending"),
+        sql`${proposals.expiresAt} > now()`,
+      ),
+    )
+    .returning({ revision: proposals.revision });
+  return done?.revision;
+}
+
+/** Keeps the card open with the reason a run failed. */
+export async function markError(
+  db: Db,
+  ctx: ExecutionContext,
+  id: string,
+  message: string,
+) {
+  await db
+    .update(proposals)
+    .set({ error: message.slice(0, 500) })
+    .where(mine(ctx, id));
+}
+
+/** A new user message in a thread withdraws what is still open there. */
+export async function withdrawRows(
+  db: Db,
+  ctx: ExecutionContext,
+  threadId: string,
+): Promise<number> {
+  const rows = await db
+    .update(proposals)
+    .set({ status: "withdrawn", decidedAt: sql`now()` })
+    .where(
+      and(
+        eq(proposals.orgId, ctx.principal.orgId),
+        eq(proposals.userId, ctx.principal.userId),
+        eq(proposals.threadId, threadId),
+        eq(proposals.status, "pending"),
+      ),
+    )
+    .returning({ id: proposals.id });
+  return rows.length;
+}
+
+export async function rejectRow(
+  db: Db,
+  ctx: ExecutionContext,
+  id: string,
+  note: string | null,
+) {
+  const [row] = await db
+    .update(proposals)
+    .set({
+      status: "rejected",
+      decidedBy: "user",
+      decidedAt: sql`now()`,
+      note,
+    })
+    .where(
+      and(
+        mine(ctx, id),
+        eq(proposals.status, "pending"),
+        sql`${proposals.expiresAt} > now()`,
+      ),
+    )
+    .returning({ id: proposals.id });
+  return row;
+}
+
+const keysChanged = (a: unknown, b: unknown): string[] => {
+  const x = (a ?? {}) as Record<string, unknown>;
+  const y = (b ?? {}) as Record<string, unknown>;
+  return [...new Set([...Object.keys(x), ...Object.keys(y)])]
+    .filter((k) => JSON.stringify(x[k]) !== JSON.stringify(y[k]))
+    .sort();
+};
+
+export function viewOf(row: ProposalRow): ProposalView {
+  return {
+    id: row.id,
+    capability: row.capability,
+    status:
+      row.status === "pending" && row.expired
+        ? "expired"
+        : (row.status as ProposalStatus),
+    revision: row.revision,
+    diff: row.diff as Diff,
+    input: row.editedInput ?? row.input,
+    edited: row.editedInput ? keysChanged(row.input, row.editedInput) : [],
+    note: row.note,
+    error: row.error,
+  };
+}
+
+/** What the model reads once the user has answered. */
+export function outcomeOf(view: ProposalView) {
+  switch (view.status) {
+    case "rejected":
+      return { status: "rejected", note: view.note };
+    case "withdrawn":
+      return {
+        status: "withdrawn",
+        message: "The user wrote a new message instead. Nothing was changed.",
+      };
+    case "expired":
+      return { status: "expired", message: "Nothing was changed. Ask again." };
+    case "done":
+      return {
+        status: "done",
+        input: view.input,
+        editedByUser: view.edited,
+        ...(view.error ? { error: view.error } : {}),
+      };
+    default:
+      return { status: "pending" };
+  }
+}

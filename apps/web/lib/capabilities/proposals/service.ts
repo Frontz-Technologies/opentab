@@ -1,0 +1,207 @@
+import type { Db } from "@opentab/db";
+import type { ExecutionContext } from "../core/context";
+import type { Diff } from "../core/diff";
+import type { CapabilityErrorDto } from "../core/errors";
+import { createExecutor } from "../core/executor";
+import type { Registry } from "../core/registry";
+import { scopeFor } from "../core/scope";
+import { offered } from "../tools/offered";
+import { policy } from "./policy";
+import {
+  MAX_PROPOSAL_BYTES,
+  insertRow,
+  markError,
+  readRow,
+  replaceContent,
+  viewOf,
+  type ProposalRow,
+} from "./store";
+
+export type Outcome =
+  | { status: "done"; data?: unknown; error?: string }
+  | { status: "pending"; id: string; revision: number; diff: Diff }
+  | { status: "changed"; revision: number; diff: Diff }
+  | { status: "failed"; error: CapabilityErrorDto }
+  | { status: "closed"; state: "done" | "rejected" | "withdrawn" | "expired" }
+  | { status: "not_found" };
+
+const refused = (code: CapabilityErrorDto["code"], message: string) =>
+  ({ status: "failed", error: { code, message } }) as const;
+
+/** A proposal on the same channel and actor as the agent or client that made it. */
+function contextOf(
+  ctx: ExecutionContext,
+  row: ProposalRow,
+  by: "user" | "auto",
+  revision: number,
+): ExecutionContext {
+  return {
+    ...ctx,
+    channel: row.channel as ExecutionContext["channel"],
+    actor:
+      row.actorKind === "mcp_client"
+        ? { kind: "mcp_client", clientId: row.mcpClientId ?? "" }
+        : { kind: "agent", threadId: row.threadId },
+    approvalId: row.id,
+    approvalRevision: revision,
+    approvalBy: by,
+    idempotencyKey: `proposal:${row.id}`,
+  };
+}
+
+/** Proposals over one registry: propose, edit, run. The app binds the real one. */
+export function createProposals(registry: Registry) {
+  const execute = createExecutor(registry);
+  const inScope = (ctx: ExecutionContext) => scopeFor(ctx).inOrg;
+
+  /** A dry run of the input: its diff, or why it cannot be proposed. */
+  async function preview(ctx: ExecutionContext, name: string, input: unknown) {
+    let diff: Diff | undefined;
+    const r = await execute(name, input, ctx, {
+      dryRun: true,
+      onDiff: (d) => (diff = d),
+    });
+    if (!r.ok) return { error: r.error };
+    const size = JSON.stringify(input).length + JSON.stringify(diff).length;
+    if (size > MAX_PROPOSAL_BYTES) {
+      return {
+        error: {
+          code: "invalid_input",
+          message: "This change is too large to propose. Split it.",
+        } as CapabilityErrorDto,
+      };
+    }
+    return { diff: diff ?? {} };
+  }
+
+  /** Checks a write and stores it for the user, or runs it at once in Auto. */
+  async function propose(
+    ctx: ExecutionContext,
+    name: string,
+    input: unknown,
+  ): Promise<Outcome> {
+    const def = registry.get(name);
+    if (!def?.facts || def.effect !== "write" || !offered(ctx, def)) {
+      return refused("unavailable", `${name} is not available here.`);
+    }
+    const decision = policy({
+      risk: def.risk,
+      mode: ctx.approvalMode,
+      channel: ctx.channel,
+    });
+    if (decision === "refuse") {
+      return refused("forbidden", `${name} is not available here.`);
+    }
+    const shown = await preview(ctx, name, input);
+    if (shown.error) return { status: "failed", error: shown.error };
+    const row = await inScope(ctx)((db) =>
+      insertRow(db, ctx, { capability: name, input, diff: shown.diff }),
+    );
+    if (decision === "run") {
+      return runRow(ctx, row.id, row.revision, "auto");
+    }
+    return { status: "pending", ...row, diff: shown.diff };
+  }
+
+  /** The user changes proposed fields; the edit is checked again as a dry run. */
+  async function editProposal(
+    ctx: ExecutionContext,
+    v: { id: string; revision: number; input: Record<string, unknown> },
+  ): Promise<Outcome> {
+    const row = await inScope(ctx)((db) => readRow(db, ctx, v.id));
+    if (!row) return { status: "not_found" };
+    if (row.status !== "pending" || row.expired) return closed(row);
+    if (row.revision !== v.revision) return changed(row);
+    const first = row.input as Record<string, unknown>;
+    const extra = Object.keys(v.input).filter((k) => !(k in first));
+    if (extra.length || (first.id !== undefined && v.input.id !== first.id)) {
+      return refused(
+        "invalid_input",
+        "Only the proposed fields can be edited.",
+      );
+    }
+    const rowCtx = contextOf(ctx, row, "user", v.revision);
+    const def = registry.get(row.capability);
+    if (!def || !offered(rowCtx, def)) {
+      return refused("forbidden", "You cannot change this any more.");
+    }
+    const shown = await preview(rowCtx, row.capability, v.input);
+    if (shown.error) return { status: "failed", error: shown.error };
+    const revision = await inScope(ctx)((db) =>
+      replaceContent(db, ctx, row, {
+        editedInput: v.input,
+        diff: shown.diff,
+      }),
+    );
+    return revision
+      ? { status: "changed", revision, diff: shown.diff }
+      : { status: "changed", revision: row.revision, diff: row.diff as Diff };
+  }
+
+  const closed = (row: ProposalRow): Outcome => ({
+    status: "closed",
+    state: viewOf(row).status as "done" | "rejected" | "withdrawn" | "expired",
+  });
+  const changed = (row: ProposalRow): Outcome => ({
+    status: "changed",
+    revision: row.revision,
+    diff: row.diff as Diff,
+  });
+
+  /**
+   * Approve what the user saw. Not a capability: a command cannot run inside a
+   * command. The claim, the write and the audit row commit together inside
+   * `execute`; a failure leaves the card open with the reason.
+   */
+  async function runProposal(
+    ctx: ExecutionContext,
+    v: { id: string; revision: number },
+  ): Promise<Outcome> {
+    return runRow(ctx, v.id, v.revision, "user");
+  }
+
+  async function runRow(
+    ctx: ExecutionContext,
+    id: string,
+    revision: number,
+    by: "user" | "auto",
+  ): Promise<Outcome> {
+    const row = await inScope(ctx)((db) => readRow(db, ctx, id));
+    if (!row) return { status: "not_found" };
+    if (row.status !== "pending" || row.expired) return closed(row);
+    if (row.revision !== revision) return changed(row);
+    const rowCtx = contextOf(ctx, row, by, revision);
+    const def = registry.get(row.capability);
+    if (!def || !offered(rowCtx, def)) {
+      return refused("forbidden", "You cannot approve this any more.");
+    }
+    let newDiff: Diff | undefined;
+    const r = await execute(
+      row.capability,
+      row.editedInput ?? row.input,
+      rowCtx,
+      {
+        onDiff: (d, c) => {
+          if (c) newDiff = d;
+        },
+      },
+    );
+    if (r.ok) return { status: "done", data: r.data };
+    if (newDiff) {
+      const diff = newDiff;
+      const next = await inScope(ctx)((db) =>
+        replaceContent(db, ctx, row, { diff }),
+      );
+      return { status: "changed", revision: next ?? row.revision, diff };
+    }
+    const after = await inScope(ctx)(async (db: Db) => {
+      await markError(db, ctx, id, r.error.message);
+      return readRow(db, ctx, id);
+    });
+    return after?.status === "done"
+      ? { status: "done", error: r.error.message }
+      : { status: "failed", error: r.error };
+  }
+
+  return { propose, editProposal, runProposal };
+}

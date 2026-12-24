@@ -93,6 +93,7 @@ export function createContactDef(over: Partial<Capability> = {}) {
       risk: "R1",
       permission: "books.write",
       surfaces: ["web", "agent", "mcp"],
+      facts: async () => ({}),
       handler: async (ctx, input) => {
         const [row] = await ctx.db
           .insert(contacts)

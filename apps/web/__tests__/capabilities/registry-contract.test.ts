@@ -7,7 +7,10 @@ import {
   registry,
   type Capability,
 } from "@/lib/capabilities";
-import { contractViolations } from "../helpers/capability-contract";
+import {
+  FACTS_LATER,
+  contractViolations,
+} from "../helpers/capability-contract";
 
 vi.mock("@/lib/db", async () =>
   (await import("../helpers/shared-db-mock")).sharedDbModule(),
@@ -40,6 +43,7 @@ function cap(over: Record<string, unknown> = {}): Capability {
       risk: "R1",
       permission: "books.write",
       surfaces: ["web", "agent"],
+      facts: async () => ({}),
       handler: async () => ({ id: crypto.randomUUID() }),
     }),
     ...over,
@@ -52,6 +56,12 @@ const check = (...caps: Capability[]) =>
 describe("registry contract", () => {
   it("holds for the real registry", () => {
     expect(contractViolations(registry)).toEqual([]);
+  });
+
+  it("the list of writes without facts only shrinks", () => {
+    for (const name of FACTS_LATER) {
+      expect(registry.get(name)?.facts, name).toBeUndefined();
+    }
   });
 
   it("accepts a well formed set", () => {
@@ -128,6 +138,26 @@ describe("registry contract", () => {
     };
     expect(check(cap(update))).toEqual([expect.stringContaining("auditId")]);
     expect(check(cap({ ...update, auditId: () => null }))).toEqual([]);
+  });
+
+  it("flags a write on agent or mcp without facts or with no dry run", () => {
+    expect(check(cap({ facts: undefined }))).toEqual([
+      expect.stringContaining("needs facts"),
+    ]);
+    expect(check(cap({ facts: undefined, surfaces: ["web"] }))).toEqual([]);
+    expect(check(cap({ dryRun: false }))).toEqual([
+      expect.stringContaining("dry run"),
+    ]);
+  });
+
+  it("flags a delete that is R1", () => {
+    const del = cap({
+      name: "delete_contact",
+      operation: "delete",
+      input: z.object({ id: z.uuid() }),
+    });
+    expect(check(del)).toEqual([expect.stringContaining("R2 or R3")]);
+    expect(check({ ...del, risk: "R2" } as Capability)).toEqual([]);
   });
 
   it("flags R3 offered to the agent or mcp", () => {

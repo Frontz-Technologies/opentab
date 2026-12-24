@@ -28,6 +28,7 @@ import {
 import { afterRun, runCommand, runPrepare, type Pending } from "./command";
 import { recordOk, recordRefusal } from "./audit";
 import { approvalRule, claimProposal } from "./approval";
+import type { Diff } from "./diff";
 import { hashInput } from "./input-hash";
 import {
   claim,
@@ -42,7 +43,11 @@ const log = createLogger("capabilities");
 /** Largest serialized output a query may return to an agent or MCP client. */
 const MAX_OUTPUT_BYTES = 32 * 1024;
 
-export type ExecuteOptions = { dryRun?: boolean };
+export type ExecuteOptions = {
+  dryRun?: boolean;
+  /** Gets the diff of the run; `changed` when an approved run found another one. */
+  onDiff?: (diff: Diff, changed: boolean) => void;
+};
 
 async function runQuery(
   registry: Registry,
@@ -112,7 +117,9 @@ async function runScoped(
     }
   }
   // Same transaction as the write: a failure below rolls the claim back.
-  if (pending.approved) await claimProposal(ctx.db, def, ctx, input);
+  if (pending.approved) {
+    pending.approvedDiff = await claimProposal(ctx.db, def, ctx, input);
+  }
   if (def.isAvailable && !(await def.isAvailable(ctx))) {
     // Thrown, not returned: the command's transaction must roll back.
     throw notAvailable(def);
@@ -380,11 +387,13 @@ export function createExecutor(registry: Registry) {
     try {
       result = await inTenantScope(registry, def, input, ctx, dryRun, pending);
     } catch (e) {
+      if (pending.diff) opts?.onDiff?.(pending.diff, pending.changed === true);
       if (pending.planned && e instanceof TransactionRollbackError) {
         return { ok: true, data: pending.planned.value, dryRun: true };
       }
       return errorResult(registry, e, def, ctx);
     }
+    if (pending.diff) opts?.onDiff?.(pending.diff, false);
     if (pending.replayed) return result;
     const after = await afterRun(registry, def, ctx, result, pending);
     seen.output = pending.committed?.output;
