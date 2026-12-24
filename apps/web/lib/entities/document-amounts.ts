@@ -21,6 +21,35 @@ export interface AmountOverflow {
   total: boolean;
 }
 
+interface Saved {
+  taxAmount: string;
+  lineTotal: string;
+}
+interface SavedTotals {
+  subtotal: string;
+  taxAmount: string;
+  total: string;
+}
+
+/**
+ * Which of the amounts a save would store do not fit: the rows whose tax or
+ * total is too large, else the document's subtotal, tax or total. For a caller
+ * that works the amounts out itself (a draft with its own tax amounts).
+ */
+export function overflowOfSaved(
+  lines: Saved[],
+  totals: () => SavedTotals,
+): AmountOverflow | null {
+  const rows = lines.flatMap((l, i) =>
+    tooLarge(l.taxAmount, l.lineTotal) ? [i] : [],
+  );
+  if (rows.length) return { lines: rows, total: false };
+  const sum = totals();
+  return tooLarge(sum.subtotal, sum.taxAmount, sum.total)
+    ? { lines: [], total: true }
+    : null;
+}
+
 /**
  * Which stored amounts would not fit, worked out with the calculation the save
  * uses. Lines `lineSchema` refuses are skipped: they are named by their own
@@ -30,28 +59,23 @@ export function amountOverflowOf(
   items: unknown[],
   usesInclusiveTax: boolean,
 ): AmountOverflow | null {
-  const lines: number[] = [];
-  const valid: Array<z.output<typeof lineSchema>> = [];
-  items.forEach((item, i) => {
+  const valid: Array<z.output<typeof lineSchema> & { row: number }> = [];
+  items.forEach((item, row) => {
     const read = lineSchema.safeParse(item);
-    if (!read.success) return;
-    valid.push(read.data);
-    const out = calculateLineTotal({ ...read.data, usesInclusiveTax });
-    if (tooLarge(out.taxAmount, out.lineTotal)) lines.push(i);
+    if (read.success) valid.push({ ...read.data, row });
   });
-  if (lines.length) return { lines, total: false };
-  const sum = calculateInvoiceTotals(valid, usesInclusiveTax);
-  return tooLarge(sum.subtotal, sum.taxAmount, sum.total)
-    ? { lines, total: true }
-    : null;
+  const over = overflowOfSaved(
+    valid.map((v) => calculateLineTotal({ ...v, usesInclusiveTax })),
+    () => calculateInvoiceTotals(valid, usesInclusiveTax),
+  );
+  return over && { ...over, lines: over.lines.map((i) => valid[i].row) };
 }
 
-/** `schema.superRefine(checkAmounts)`: any document with `items` and a tax mode. */
-export function checkAmounts(
-  data: { items?: unknown[]; usesInclusiveTax?: boolean },
+/** Puts an overflow on a schema: at the line, or at the total. */
+export function addAmountIssues(
+  over: AmountOverflow | null,
   ctx: z.RefinementCtx,
 ) {
-  const over = amountOverflowOf(data.items ?? [], !!data.usesInclusiveTax);
   for (const row of over?.lines ?? [])
     ctx.addIssue({
       code: "custom",
@@ -64,6 +88,17 @@ export function checkAmounts(
       message: AMOUNT_TOO_LARGE_MESSAGE,
       path: ["total"],
     });
+}
+
+/** `schema.superRefine(checkAmounts)`: any document with `items` and a tax mode. */
+export function checkAmounts(
+  data: { items?: unknown[]; usesInclusiveTax?: boolean },
+  ctx: z.RefinementCtx,
+) {
+  addAmountIssues(
+    amountOverflowOf(data.items ?? [], !!data.usesInclusiveTax),
+    ctx,
+  );
 }
 
 export interface LineFormErrors {
