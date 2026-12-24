@@ -112,7 +112,8 @@ const updateAiSettings = defineCapability({
   surfaces: ["web"],
   // The endpoint address check (a DNS lookup) runs before the transaction.
   prepare: (next, orgId) => requestedBaseUrl(next.baseUrl, orgId),
-  revalidate: () => ["/settings/integrations/ai"],
+  // The assistant panel in the app layout shows its setup card from this.
+  revalidate: () => ["/settings/integrations/ai", { path: "/", layout: true }],
   handler: async (ctx, next, url) => {
     const orgId = ctx.principal.orgId;
     // The encryption needs no lock and no row.
@@ -165,7 +166,8 @@ const deleteApiKey = defineCapability({
   risk: "R3",
   permission: "settings.manage",
   surfaces: ["web"],
-  revalidate: () => ["/settings/integrations/ai"],
+  // The assistant panel in the app layout shows its setup card from this.
+  revalidate: () => ["/settings/integrations/ai", { path: "/", layout: true }],
   handler: async (ctx) => {
     const rows = await ctx.db
       .update(aiSettings)

@@ -9,6 +9,7 @@ import {
   AI_BUDGET_EXCEEDED_TEXT,
   AI_CONFIG_TEXT,
   AI_STREAM_FAILURE_TEXT,
+  notSetUpState,
 } from "@/lib/ai-shared";
 
 export function AiChatMessages() {
@@ -44,7 +45,8 @@ export function AiChatMessages() {
     isBusy && (last?.role !== "assistant" || !hasVisibleContent(last));
 
   let errorText: string | null = failed ? t("threads.loadFailed") : null;
-  if (error) {
+  // The setup card in place of the question box says it.
+  if (error && !notSetUpState(error.message)) {
     if (/rate limit/i.test(error.message)) errorText = t("rateLimited");
     else if (error.message === "thread_full")
       errorText = t("threads.threadFull");

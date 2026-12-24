@@ -79,6 +79,14 @@
     "configError": "La IA no está configurada para el modelo que eligió su organización. Pida a su administrador que revise la configuración de IA.",
     "requestFailed": "El asistente no está disponible en este momento. Inténtelo más tarde.",
     "rateLimited": "Demasiadas solicitudes. Espere un momento e inténtelo de nuevo.",
+    "setup": {
+      "title": "Configurar el asistente de IA",
+      "bodyNoKey": "Añada una clave de API de un proveedor de IA en la configuración para utilizar el asistente.",
+      "bodyNoModel": "Seleccione un modelo de chat en la configuración para utilizar el asistente.",
+      "bodyOff": "El asistente está desactivado para su organización.",
+      "openSettings": "Abrir la configuración de IA",
+      "askOwner": "Pida al propietario de su organización que lo configure."
+    },
     "threads": {
       "history": "Historial de chats",
       "newChat": "Nuevo chat",

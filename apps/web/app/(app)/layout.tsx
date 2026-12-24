@@ -13,7 +13,8 @@ import { DemoBanner } from "@/components/demo/demo-banner";
 import { NumberFormatProvider } from "@/components/providers/number-format-provider";
 import { db } from "@/lib/db";
 import { getSession } from "@/lib/session";
-import { isFeatureEnabled } from "@/lib/ai";
+import { getAiSetupState, isFeatureEnabled } from "@/lib/ai";
+import { can } from "@/lib/permissions";
 
 export default async function AppLayout({
   children,
@@ -40,6 +41,7 @@ export default async function AppLayout({
   }
 
   const chatEnabled = isFeatureEnabled("chat");
+  const aiSetup = chatEnabled ? await getAiSetupState(session.org.id) : "off";
 
   return (
     <NumberFormatProvider value={numberFormat}>
@@ -67,7 +69,10 @@ export default async function AppLayout({
             {children}
           </SidebarInset>
           {chatEnabled && <AiChatButton />}
-          <AiChatPanel />
+          <AiChatPanel
+            setup={aiSetup}
+            canManage={can(session.role, "settings.manage")}
+          />
           <MobileNav />
           <Toaster richColors position="top-right" />
         </SidebarProvider>
