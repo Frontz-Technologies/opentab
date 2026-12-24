@@ -1,5 +1,6 @@
 import { and, asc, eq, inArray, notExists } from "drizzle-orm";
 import {
+  documents,
   expenses,
   inboundDocuments,
   INBOUND_DOCUMENT_LINK_METHOD,
@@ -7,13 +8,25 @@ import {
   organisations,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
+import {
+  recordPayment,
+  updateDocumentHeader,
+  type HeaderChanges,
+  type Kind,
+} from "@/lib/books";
 import { lockExpense, nextVersion } from "@/lib/expenses";
 import { assertExpenseCategoryInOrg } from "@/lib/security";
+import {
+  billReplay,
+  identityOfBill,
+  isBill,
+  liveBillIds,
+} from "./bill-candidates";
 import { bookedVatAgrees } from "./booked-vat";
 import { claimRow, expenseHeldBy, inOneTransaction, openFlagOn } from "./claim";
 import { diffIdentities, valueDifferences } from "./differences";
 import { identityOfExpense, identityOfRow } from "./identity";
-import { linkDocumentToExpense, type Tx } from "./link";
+import { linkDocumentToExpense, lockBill, type Tx } from "./link";
 import { withOrgLock } from "./lock";
 import { reconcileDocument, type ReconcileOptions } from "./reconcile";
 import type {
@@ -44,6 +57,8 @@ export interface ApplyOptions {
   idempotencyKey: string;
   fill?: { categoryId?: string; description?: string; paymentDate?: string };
   reconcile?: ReconcileOptions;
+  /** The kinds whose rows live in `document`; defaults to `DOCUMENT_READ_KINDS`. */
+  documentKinds?: readonly Kind[];
 }
 
 export type ApplyResult =
@@ -64,12 +79,54 @@ async function writeInTx(
   return outcome;
 }
 
+/**
+ * The bill's twin of `fillExpense`: only empty fields are set, through the
+ * books' header writer and `recordPayment`, which refuse a closed period.
+ */
+async function fillBill(
+  tx: Tx,
+  orgId: string,
+  billId: string,
+  fill: ApplyOptions["fill"],
+): Promise<string | null> {
+  const bill = await lockBill(tx, orgId, billId);
+  if (!bill) return null;
+  const changes: HeaderChanges = {};
+  if (fill?.categoryId && !bill.categoryId)
+    changes.categoryId = fill.categoryId;
+  if (fill?.description && !bill.notes) changes.notes = fill.description;
+  if (Object.keys(changes).length > 0) {
+    await updateDocumentHeader(tx, { orgId, documentId: billId, changes });
+  }
+  if (
+    fill?.paymentDate &&
+    bill.kind === "bill" &&
+    Number(bill.paidTotal) === 0 &&
+    Number(bill.payableTotal) > 0
+  ) {
+    await recordPayment(tx, {
+      orgId,
+      direction: "out",
+      paidOn: fill.paymentDate,
+      amount: bill.payableTotal,
+      currencyCode: bill.currencyCode,
+      exchangeRate: bill.exchangeRate,
+      allocations: [{ documentId: billId, amount: bill.payableTotal }],
+    });
+  }
+  return billId;
+}
+
 async function fillExpense(
   tx: Tx,
   orgId: string,
   expenseId: string,
   fill: ApplyOptions["fill"],
+  kinds?: readonly Kind[],
 ): Promise<string | null> {
+  if (await isBill(tx, orgId, expenseId, kinds)) {
+    return fillBill(tx, orgId, expenseId, fill);
+  }
   const expense = await lockExpense(tx, orgId, expenseId);
   if (!expense) return null;
   const set: Partial<typeof expenses.$inferInsert> = {};
@@ -98,8 +155,21 @@ async function differencesAgainst(
   orgId: string,
   expenseId: string | undefined,
   identity: DocumentIdentity,
+  kinds?: readonly Kind[],
 ): Promise<Difference[] | null> {
   if (!expenseId) return null;
+  if (await isBill(db, orgId, expenseId, kinds)) {
+    const [bill] = await db
+      .select({ bill: documents, countryCode: organisations.countryCode })
+      .from(documents)
+      .innerJoin(organisations, eq(organisations.id, documents.orgId))
+      .where(and(eq(documents.id, expenseId), eq(documents.orgId, orgId)));
+    return bill
+      ? valueDifferences(
+          diffIdentities(identityOfBill(bill.bill, bill.countryCode), identity),
+        )
+      : null;
+  }
   const [row] = await db
     .select({ expense: expenses, countryCode: organisations.countryCode })
     .from(expenses)
@@ -115,8 +185,12 @@ async function targetExists(
   db: Db,
   orgId: string,
   target: Target,
+  kinds?: readonly Kind[],
 ): Promise<boolean> {
   if (target.type === "expense") {
+    if (await isBill(db, orgId, target.id, kinds)) {
+      return (await liveBillIds(db, orgId, [target.id])).has(target.id);
+    }
     const [e] = await db
       .select({ id: expenses.id })
       .from(expenses)
@@ -216,6 +290,7 @@ export async function findReplay(
   key: string,
   identity: DocumentIdentity,
   resolve: ApplyOptions["resolve"],
+  kinds?: readonly Kind[],
 ): Promise<string | null> {
   // A link to an expense is a person's choice, not a retry.
   if (resolve?.kind === "link" && resolve.target.type === "expense") {
@@ -227,7 +302,7 @@ export async function findReplay(
     .where(
       and(eq(expenses.orgId, orgId), eq(expenses.importIdempotencyKey, key)),
     );
-  if (!found) return null;
+  if (!found) return billReplay(db, orgId, key, identity, kinds);
   if (!identity.rowId) return found.id;
   const [row] = await db
     .select({ matchedExpenseId: inboundDocuments.matchedExpenseId })
@@ -246,6 +321,7 @@ async function targetOffered(
   orgId: string,
   target: Target,
   expect: Decision | undefined,
+  kinds?: readonly Kind[],
 ): Promise<boolean> {
   if (
     expect?.kind === "review" &&
@@ -253,7 +329,7 @@ async function targetOffered(
   ) {
     return false;
   }
-  return targetExists(db, orgId, target);
+  return targetExists(db, orgId, target, kinds);
 }
 
 async function applyLocked(
@@ -263,6 +339,10 @@ async function applyLocked(
   options: ApplyOptions,
 ): Promise<ApplyResult> {
   const { expect, resolve, idempotencyKey } = options;
+  const reconcile = {
+    ...options.reconcile,
+    documentKinds: options.documentKinds,
+  };
 
   const replayed = await findReplay(
     db,
@@ -270,12 +350,13 @@ async function applyLocked(
     idempotencyKey,
     doc.identity,
     resolve,
+    options.documentKinds,
   );
   if (replayed) return { kind: "created", id: replayed, replayed: true };
 
   let now: Decision | undefined;
   if (expect || !resolve) {
-    now = await reconcileDocument(db, orgId, doc.identity, options.reconcile);
+    now = await reconcileDocument(db, orgId, doc.identity, reconcile);
     if (expect && !sameDecision(expect, now)) {
       return { kind: "changed", decision: now };
     }
@@ -287,8 +368,7 @@ async function applyLocked(
   const changed = async (): Promise<ApplyResult> => ({
     kind: "changed",
     decision:
-      now ??
-      (await reconcileDocument(db, orgId, doc.identity, options.reconcile)),
+      now ?? (await reconcileDocument(db, orgId, doc.identity, reconcile)),
   });
   const finish = async (
     written: string | WriteFailure | null,
@@ -300,7 +380,13 @@ async function applyLocked(
     const first = candidates[0];
     const id =
       written.expenseId ?? (first?.type === "expense" ? first.id : undefined);
-    const differences = await differencesAgainst(db, orgId, id, doc.identity);
+    const differences = await differencesAgainst(
+      db,
+      orgId,
+      id,
+      doc.identity,
+      options.documentKinds,
+    );
     return {
       kind: "review",
       decision: {
@@ -324,7 +410,10 @@ async function applyLocked(
   if (target.type !== "expense" && target.type !== "source") {
     throw new Error(`A ${target.type} target is not written here`);
   }
-  if (resolve && !(await targetOffered(db, orgId, target, expect))) {
+  if (
+    resolve &&
+    !(await targetOffered(db, orgId, target, expect, options.documentKinds))
+  ) {
     return changed();
   }
   if (target.type === "source") {
@@ -343,7 +432,13 @@ async function applyLocked(
     await writeInTx(db, (tx) =>
       doc.link
         ? doc.link(tx, target.id)
-        : fillExpense(tx, orgId, target.id, options.fill),
+        : fillExpense(
+            tx,
+            orgId,
+            target.id,
+            options.fill,
+            options.documentKinds,
+          ),
     ),
     "linked",
     [target],

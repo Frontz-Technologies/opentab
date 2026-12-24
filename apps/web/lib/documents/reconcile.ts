@@ -24,7 +24,14 @@ import {
   organisations,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
+import type { Kind } from "@/lib/books";
 import { bookedVatAgrees } from "./booked-vat";
+import {
+  billKinds,
+  identityOfBill,
+  liveBillIds,
+  loadBills,
+} from "./bill-candidates";
 import { openFlagOn } from "./claim";
 import { decide, DUPLICATE_DAYS, WINDOW_DAYS } from "./decide";
 import { identityOfExpense, identityOfRow } from "./identity";
@@ -42,6 +49,8 @@ export interface ReconcileOptions {
   pending?: DocumentIdentity[];
   /** The total and VAT the provider would write on a fill (see `canFillMissingVat`). */
   fillProposal?: { total: string; taxAmount: string };
+  /** The kinds read from `document` too; defaults to `DOCUMENT_READ_KINDS`. */
+  documentKinds?: readonly Kind[];
 }
 
 type ExpenseRow = typeof expenses.$inferSelect;
@@ -88,6 +97,7 @@ async function loadWaiting(
   db: Db,
   orgId: string,
   id: DocumentIdentity,
+  kinds?: readonly Kind[],
 ): Promise<Candidate[]> {
   const range = windowOf(id.issueDate, WINDOW_DAYS);
   if (!range && id.partyTaxId === "") return [];
@@ -102,6 +112,9 @@ async function loadWaiting(
         isNull(inboundDocuments.matchedExpenseId),
         isNull(inboundDocuments.matchedInvoiceId),
         isNull(inboundDocuments.matchedCreditNoteId),
+        billKinds(kinds).length > 0
+          ? isNull(inboundDocuments.documentId)
+          : undefined,
         // A flagged record waits for its card; claimRow refuses it as well.
         notExists(openFlagOn(db, orgId)),
         id.docType === "credit_note"
@@ -169,6 +182,7 @@ async function loadBooked(
   db: Db,
   orgId: string,
   id: DocumentIdentity,
+  kinds?: readonly Kind[],
 ): Promise<Candidate[]> {
   const same = [
     id.sourceUid ? eq(inboundDocuments.sourceUid, id.sourceUid) : undefined,
@@ -186,6 +200,8 @@ async function loadBooked(
     invoice: inboundDocuments.matchedInvoiceId,
     credit_note: inboundDocuments.matchedCreditNoteId,
   }[type];
+  // A purchase row may be linked to a bill in `document` instead of an expense.
+  const onBill = type === "expense" && billKinds(kinds).length > 0;
   const rows = await db
     .select()
     .from(inboundDocuments)
@@ -193,17 +209,28 @@ async function loadBooked(
       and(
         eq(inboundDocuments.orgId, orgId),
         eq(inboundDocuments.direction, id.direction),
-        isNotNull(column),
+        onBill
+          ? or(isNotNull(column), isNotNull(inboundDocuments.documentId))
+          : isNotNull(column),
         id.rowId ? ne(inboundDocuments.id, id.rowId) : undefined,
         or(...same),
       ),
     )
     .orderBy(asc(inboundDocuments.createdAt), asc(inboundDocuments.id));
   const cancelled = await cancelledTargets(db, orgId, type, rows);
+  // A void or deleted bill is gone, as a deleted expense was.
+  const live = onBill
+    ? await liveBillIds(
+        db,
+        orgId,
+        rows.flatMap((r) => (r.documentId ? [r.documentId] : [])),
+      )
+    : new Set<string>();
   return rows.flatMap((r) => {
     const targetId =
       type === "expense"
-        ? r.matchedExpenseId
+        ? (r.matchedExpenseId ??
+          (r.documentId && live.has(r.documentId) ? r.documentId : null))
         : type === "invoice"
           ? r.matchedInvoiceId
           : r.matchedCreditNoteId;
@@ -286,15 +313,21 @@ export async function reconcileDocument(
     ]);
     return decide(identity, { booked, pool: [...sales, ...pending] });
   }
-  const [rows, waiting, booked] = await Promise.all([
+  const kinds = options.documentKinds;
+  const [rows, bills, waiting, booked] = await Promise.all([
     loadExpenses(db, orgId, identity, countryCode),
-    loadWaiting(db, orgId, identity),
-    loadBooked(db, orgId, identity),
+    loadBills(db, orgId, identity, countryCode, kinds),
+    loadWaiting(db, orgId, identity, kinds),
+    loadBooked(db, orgId, identity, kinds),
   ]);
   const pool: Candidate[] = [
     ...rows.map((e) => ({
       target: { type: "expense" as const, id: e.id },
       identity: identityOfExpense(e, countryCode),
+    })),
+    ...bills.map((b) => ({
+      target: { type: "expense" as const, id: b.id },
+      identity: identityOfBill(b, countryCode),
     })),
     ...waiting,
     ...pending,

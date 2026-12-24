@@ -3,6 +3,8 @@ import {
   CREDIT_NOTE_STATUS,
   creditNotes,
   expenseAttachments,
+  files,
+  type Document,
   inboundDocuments,
   invoices,
   INVOICE_STATUS,
@@ -10,6 +12,12 @@ import {
   type InboundDocument,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
+import {
+  attachFile,
+  DocumentNotFoundError,
+  lockDocuments,
+  PURCHASE_KINDS,
+} from "@/lib/books";
 import { lockExpense } from "@/lib/expenses";
 import type { SaleFields } from "./identity-sale";
 
@@ -264,4 +272,108 @@ export async function linkDocumentToCreditNote(
     (await linkedTo(tx, orgId, docId, { creditNoteId }))
     ? "linked"
     : "lost";
+}
+
+/**
+ * Locks a bill or supplier credit of the org through the books' lock (ids in
+ * order). Null when it is not there, not a purchase document, void or deleted.
+ */
+export async function lockBill(
+  tx: Tx,
+  orgId: string,
+  billId: string,
+): Promise<Document | null> {
+  try {
+    const [bill] = await lockDocuments(tx, orgId, [billId]);
+    const live =
+      !bill.deletedAt &&
+      bill.status !== "void" &&
+      PURCHASE_KINDS.includes(bill.kind as (typeof PURCHASE_KINDS)[number]);
+    return live ? bill : null;
+  } catch (err) {
+    if (err instanceof DocumentNotFoundError) return null;
+    throw err;
+  }
+}
+
+/** The `file` row of a stored source file: one per content hash and organisation. */
+async function storedFileId(
+  tx: Tx,
+  orgId: string,
+  doc: Pick<
+    InboundDocument,
+    "filePath" | "fileName" | "mimeType" | "fileSize" | "contentSha256"
+  >,
+): Promise<string> {
+  await tx
+    .insert(files)
+    .values({
+      orgId,
+      storageKey: doc.filePath!,
+      sha256: doc.contentSha256!,
+      mimeType: doc.mimeType!,
+      size: doc.fileSize ?? 0,
+      originalName: doc.fileName!,
+    })
+    .onConflictDoNothing({ target: [files.orgId, files.sha256] });
+  const [file] = await tx
+    .select({ id: files.id })
+    .from(files)
+    .where(and(eq(files.orgId, orgId), eq(files.sha256, doc.contentSha256!)));
+  return file.id;
+}
+
+/**
+ * Links a source row to a bill or supplier credit in the same org and adds the
+ * row's stored file as its `original` attachment (once). The twin of
+ * `linkDocumentToExpense`: the bill is locked first, the row is claimed only
+ * while UNMATCHED, and a repeat link to this bill counts as linked. False when
+ * the bill is out of org, void or deleted, or the row was ignored or taken.
+ */
+export async function linkDocumentToBill(
+  tx: Tx,
+  orgId: string,
+  doc: Pick<
+    InboundDocument,
+    "id" | "filePath" | "fileName" | "mimeType" | "fileSize" | "contentSha256"
+  >,
+  billId: string,
+  method: string,
+): Promise<boolean> {
+  if (!(await lockBill(tx, orgId, billId))) return false;
+  const claimed = await tx
+    .update(inboundDocuments)
+    .set({
+      documentId: billId,
+      status: INBOUND_DOCUMENT_STATUS.MATCHED,
+      linkMethod: method,
+      updatedAt: new Date(),
+    })
+    .where(
+      and(
+        eq(inboundDocuments.id, doc.id),
+        eq(inboundDocuments.orgId, orgId),
+        eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
+      ),
+    )
+    .returning({ id: inboundDocuments.id });
+  if (claimed.length === 0) {
+    const [row] = await tx
+      .select({ documentId: inboundDocuments.documentId })
+      .from(inboundDocuments)
+      .where(
+        and(eq(inboundDocuments.id, doc.id), eq(inboundDocuments.orgId, orgId)),
+      );
+    if (row?.documentId !== billId) return false;
+  }
+  if (doc.filePath && doc.contentSha256 && doc.fileName && doc.mimeType) {
+    const fileId = await storedFileId(tx, orgId, doc);
+    await attachFile(tx, {
+      orgId,
+      documentId: billId,
+      fileId,
+      provenance: "original",
+    });
+  }
+  return true;
 }

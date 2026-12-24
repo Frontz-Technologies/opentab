@@ -16,11 +16,18 @@ import {
   type InboundDocument,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
+import type { Kind } from "@/lib/books";
 import { insertDraftExpense, lockExpense } from "@/lib/expenses";
+import { isBill, signedTotal } from "./bill-candidates";
 import { bookedVatAgrees } from "./booked-vat";
 import { closeFlag } from "./close-flag";
 import { draftOptionsFor, isDraftFor, type DraftPlan } from "./draft-expense";
-import { linkDocumentToExpense, type Tx } from "./link";
+import {
+  linkDocumentToBill,
+  linkDocumentToExpense,
+  lockBill,
+  type Tx,
+} from "./link";
 import type { AfterLink } from "./missing-vat";
 import { isTransmittedPurchase } from "./purchase";
 import type { WriteFailure } from "./reconcile-types";
@@ -47,6 +54,8 @@ export interface ClaimOptions {
    * reading has been saved since: the caller worked from a stale row.
    */
   wasUnread?: boolean;
+  /** The kinds whose rows live in `document`; defaults to `DOCUMENT_READ_KINDS`. */
+  documentKinds?: readonly Kind[];
 }
 
 /**
@@ -157,8 +166,42 @@ async function fillAndLink(
 }
 
 /**
+ * The bill's twin of `fillAndLink`: the bill is locked first, then the row is
+ * claimed, compared and linked. A VAT fill (`afterLink`) is not written on
+ * bills yet, so a record whose VAT differs stays "amount_differs".
+ */
+async function claimAndFillBill(
+  tx: Tx,
+  orgId: string,
+  row: InboundDocument,
+  billId: string,
+  method: string,
+  claim: ClaimOptions,
+  amount: string | null,
+): Promise<LinkAndFillResult> {
+  const bill = await lockBill(tx, orgId, billId);
+  if (!bill) return "lost";
+  if (!(await claimRow(tx, orgId, row.id, claim))) return "lost";
+  const differs =
+    amount !== null
+      ? !isDraftFor(
+          { total: signedTotal(bill), currencyCode: bill.currencyCode },
+          { amount, currency: row.currency },
+        )
+      : !!row.currency && bill.currencyCode !== row.currency.toUpperCase();
+  if (differs) return "amount_differs";
+  if (!(await linkDocumentToBill(tx, orgId, row, billId, method))) {
+    return "lost";
+  }
+  return bookedVatAgrees(row, { taxAmount: bill.vatTotal })
+    ? "linked"
+    : "amount_differs";
+}
+
+/**
  * Claims the row and fills and links the expense, in the caller's `tx`; the
- * caller rolls back unless the result is "linked".
+ * caller rolls back unless the result is "linked". An id that is a bill in
+ * `document` goes the same way through `claimAndFillBill`.
  */
 export async function claimAndFill(
   tx: Tx,
@@ -177,6 +220,9 @@ export async function claimAndFill(
     amount = signedAmount(row.kind, row.amount),
     ...claim
   } = options;
+  if (await isBill(tx, orgId, expenseId, claim.documentKinds)) {
+    return claimAndFillBill(tx, orgId, row, expenseId, method, claim, amount);
+  }
   // The expense first, then the record: the order of every other writer.
   if (!(await lockExpense(tx, orgId, expenseId))) return "lost";
   if (!(await claimRow(tx, orgId, row.id, claim))) return "lost";
