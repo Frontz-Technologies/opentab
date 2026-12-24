@@ -1,10 +1,9 @@
 import { z } from "zod";
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import {
   contacts,
   documentLines,
   documentLineTaxes,
-  documentLinks,
   documents,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
@@ -29,17 +28,9 @@ const summary = z.object({
   allowedActions: z.array(z.string()),
 });
 export const detail = summary.extend({
-  validUntil: nullableText,
   exchangeRate: z.string(),
   pricesIncludeTax: z.boolean(),
-  amountsMode: z.string(),
   notes: nullableText,
-  terms: nullableText,
-  internalNotes: nullableText,
-  reason: nullableText,
-  reasonNote: nullableText,
-  /** Facts to tell the user, as words: credit_amount_unknown (a credit link with no stored amount). */
-  notices: z.array(z.string()),
   lines: z.array(
     z.object({
       id: z.uuid(),
@@ -126,21 +117,8 @@ export async function viewOf(db: Db, orgId: string, id: string, kind: Kind) {
     .select()
     .from(documentLineTaxes)
     .where(of(documentLineTaxes));
-  const [open] = await db
-    .select({ id: documentLinks.id })
-    .from(documentLinks)
-    .where(
-      and(
-        eq(documentLinks.orgId, orgId),
-        eq(documentLinks.fromDocumentId, id),
-        eq(documentLinks.type, "credits"),
-        isNull(documentLinks.amount),
-      ),
-    )
-    .limit(1);
   return {
     ...(await summaryOf(db, found.doc, found.name)),
-    notices: open ? ["credit_amount_unknown"] : [],
     lines: lines.map((l) => ({
       ...l,
       taxes: taxes.filter((t) => t.lineId === l.id),

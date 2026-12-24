@@ -130,7 +130,6 @@ type Doc = {
   totals: Record<string, string>;
   contactName: string | null;
   lines: unknown[];
-  notices: string[];
   paymentId?: string;
   notice?: string | null;
 };
@@ -312,27 +311,6 @@ describe("acts that change the status", () => {
     expect((await ok("get_invoice", { id: made.id }, OTHER)).status).toBe(
       "draft",
     );
-  });
-});
-
-describe("a credit link with no stored amount", () => {
-  it("is named in the answer, and absent when there is none", async () => {
-    const credit = await create("credit_note");
-    const invoice = await create("invoice");
-    expect((await ok("get_credit_note", { id: credit.id })).notices).toEqual(
-      [],
-    );
-    await asOwner(() =>
-      db.insert(documentLinks).values({
-        orgId: ORG,
-        type: "credits",
-        fromDocumentId: credit.id,
-        toDocumentId: invoice.id,
-        amount: null,
-      }),
-    );
-    const after = await ok("get_credit_note", { id: credit.id });
-    expect(after.notices).toEqual(["credit_amount_unknown"]);
   });
 });
 
