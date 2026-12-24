@@ -6,9 +6,9 @@ import {
   organisations,
   type NewContactIdentifier,
 } from "@opentab/db/schema";
-import { detectCountryFromTaxId } from "@/lib/utils";
+import { EU_COUNTRY_CODES, detectCountryFromTaxId } from "@/lib/utils";
 import { GEMI_SCHEME, OFFICE_SCHEME, VAT_SCHEME } from "./tax-fields";
-import { normalizeTaxId } from "./tax-id";
+import { normalizeTaxId, ownTaxIdPrefixes } from "./tax-id";
 
 export interface TaxFields {
   vatNumber?: string | null;
@@ -16,11 +16,28 @@ export interface TaxFields {
   arGemi?: string | null;
 }
 
-/** A field left out is `undefined`; blank text clears it. */
 const TAX_SCHEMES = [VAT_SCHEME, GEMI_SCHEME, OFFICE_SCHEME];
 
+/** A field left out is `undefined`; blank text clears it. */
 const clean = (v: string | null | undefined): string | null | undefined =>
   v === undefined ? undefined : v?.trim() || null;
+
+/**
+ * A number with no prefix of a contact in another EU country gets that
+ * country's prefix, so what is stored is what is shown and what is searched.
+ */
+function storedVat(
+  raw: string,
+  orgCountryCode: string | null | undefined,
+  country: string | undefined,
+): string {
+  const id = normalizeTaxId(raw, orgCountryCode);
+  if (!/^[0-9]/.test(id) || !country || !EU_COUNTRY_CODES.has(country)) {
+    return id;
+  }
+  if (ownTaxIdPrefixes(orgCountryCode).includes(country)) return id;
+  return (country === "GR" ? "EL" : country) + id;
+}
 
 /** The identifier rows for the tax fields of a new contact: VAT number (with the tax office), registry number, or the tax office alone. */
 export function taxIdentifierRows(
@@ -38,7 +55,7 @@ export function taxIdentifierRows(
     (vat && detectCountryFromTaxId(vat))
   )?.toUpperCase();
   const rows: NewContactIdentifier[] = [];
-  const value = vat ? normalizeTaxId(vat, orgCountryCode) : "";
+  const value = vat ? storedVat(vat, orgCountryCode, country) : "";
   if (value) {
     rows.push({
       orgId,
@@ -46,7 +63,7 @@ export function taxIdentifierRows(
       scheme: VAT_SCHEME,
       value,
       countryCode: country && /^[A-Z]{2}$/.test(country) ? country : null,
-      authority: clean(fields.taxOffice) ?? null,
+      authority: office ?? null,
     });
   } else if (office) {
     rows.push({

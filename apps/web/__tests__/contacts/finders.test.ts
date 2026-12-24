@@ -213,4 +213,31 @@ describe("finders read the identifier rows", () => {
       .where(eq(contactIdentifiers.contactId, first.id));
     expect(ids).toHaveLength(1);
   });
+
+  it("a foreign number written without prefix is stored, shown and found with its prefix", async () => {
+    const created = await clientContactFor(
+      orgA,
+      { vatNumber: "811111111", country: "DE" } as never,
+      "Berlin GmbH",
+    );
+    expect(created.vatNumber).toBe("DE811111111");
+    const [stored] = await db
+      .select()
+      .from(contactIdentifiers)
+      .where(eq(contactIdentifiers.contactId, created.id));
+    expect(stored.value).toBe("DE811111111");
+    expect(await matchSupplier(orgA, "DE811111111", null)).toBeNull();
+    const again = await clientContactFor(
+      orgA,
+      { vatNumber: "DE811111111", country: "DE" } as never,
+      "Berlin GmbH",
+    );
+    expect(again.id).toBe(created.id);
+    const greek = await clientContactFor(
+      orgA,
+      { vatNumber: "811111111", country: "GR" } as never,
+      "Athens SA",
+    );
+    expect(greek.id).not.toBe(created.id);
+  });
 });
