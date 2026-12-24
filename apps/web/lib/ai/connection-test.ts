@@ -137,10 +137,11 @@ export async function resolveTestTarget(
   };
 }
 
-const probeTool = tool({
-  description: "Records a greeting.",
-  inputSchema: z.object({ greeting: z.string() }),
-});
+const probeTool = () =>
+  tool({
+    description: "Records a greeting.",
+    inputSchema: z.object({ greeting: z.string() }),
+  });
 
 async function probe(
   orgId: string,
@@ -161,7 +162,7 @@ async function probe(
       abortSignal: AbortSignal.timeout(TEST_TIMEOUT_MS),
       ...(withTool
         ? {
-            tools: { record_greeting: probeTool },
+            tools: { record_greeting: probeTool() },
             toolChoice: "required" as const,
           }
         : {}),
