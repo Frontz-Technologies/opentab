@@ -1,8 +1,9 @@
-import { db } from "@/lib/db";
+import type { Db } from "@opentab/db";
 import { countryIntegrationCredentials } from "@opentab/db/schema";
 import { and, eq } from "drizzle-orm";
 
 export async function loadCredentials(
+  db: Db,
   orgId: string,
   countryCode: string,
   kind: string,

@@ -19,6 +19,7 @@ import type {
 } from "@opentab/country-kit";
 import { createLogger } from "@/lib/logging";
 import { loadCredentials } from "./load-credentials";
+import { cancelOnPlugins } from "./cancel-invoice";
 import {
   loadContactLocation,
   type ContactLocation,
@@ -29,7 +30,6 @@ import { NO_ERROR, openAttempt, refuseIfConfirmed } from "./retry-check";
 import { persistPreflightFailure } from "./preflight-failure";
 
 export { persistPreflightFailure };
-export { cancelInvoiceOnPlugins } from "./cancel-invoice";
 
 const log = createLogger("country-submit");
 
@@ -160,6 +160,7 @@ export async function submitInvoiceThroughPlugins(
     let credId: string | undefined;
     if (integration.requiresCredentials !== false) {
       const cred = await loadCredentials(
+        db,
         orgCtx.id,
         provider.code,
         integration.kind,
@@ -405,4 +406,11 @@ export async function submitInvoiceThroughPlugins(
   }
 
   return results;
+}
+
+export function cancelInvoiceOnPlugins(
+  invoiceId: string,
+  orgCtx: OrgContext,
+): Promise<SubmitInvoiceResult[]> {
+  return cancelOnPlugins(db, invoiceId, orgCtx);
 }

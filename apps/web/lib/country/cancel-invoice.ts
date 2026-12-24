@@ -1,4 +1,4 @@
-import { db } from "@/lib/db";
+import type { Db } from "@opentab/db";
 import {
   countryIntegrationSubmissions,
   COUNTRY_INTEGRATION_SUBMISSION_STATUS,
@@ -25,7 +25,8 @@ interface OrgContext {
   countryCode: string | null;
 }
 
-export async function cancelInvoiceOnPlugins(
+export async function cancelOnPlugins(
+  db: Db,
   invoiceId: string,
   orgCtx: OrgContext,
 ): Promise<SubmitInvoiceResult[]> {
@@ -78,6 +79,7 @@ export async function cancelInvoiceOnPlugins(
     }
 
     const cred = await loadCredentials(
+      db,
       orgCtx.id,
       provider.code,
       integration.kind,
