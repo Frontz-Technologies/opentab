@@ -20,6 +20,7 @@ const proposalOutput = z.object({
   revision: z.number().int(),
   channel: z.enum(["agent", "mcp"]),
   clientName: z.string().nullable(),
+  clientHost: z.string().nullable(),
   diff: z.record(z.string(), z.object({ before: fact, after: fact })),
   tooLarge: z.boolean(),
   input: z.unknown(),

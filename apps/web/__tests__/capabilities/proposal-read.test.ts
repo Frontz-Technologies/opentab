@@ -79,6 +79,7 @@ describe("get_proposal", () => {
       revision: 1,
       channel: "agent",
       clientName: null,
+      clientHost: null,
       tooLarge: false,
       edited: [],
     });
@@ -137,6 +138,38 @@ describe("get_proposal", () => {
     expect(data.channel).toBe("mcp");
     expect(data.clientName).toContain("Acme");
     expect(data.clientName).not.toMatch(/[<>[\]]|https?:/);
+  });
+});
+
+describe("who proposed it, by host", () => {
+  it("names the host of an app by its client id, whatever name it chose", async () => {
+    await db.insert(oauthClient).values({
+      id: "oc-2",
+      clientId: "https://apps.example.test/client.json",
+      name: "OpenTab Assistant",
+      redirectUris: [],
+    });
+    const row = await insertRow({
+      channel: "mcp",
+      actorKind: "mcp_client",
+      mcpClientId: "https://apps.example.test/client.json",
+      threadId: null,
+    });
+    expect((await get(row.id)).data).toMatchObject({
+      clientHost: "apps.example.test",
+      clientName: "OpenTab Assistant",
+    });
+  });
+
+  it("cleans a host that is not a URL", async () => {
+    const row = await insertRow({
+      channel: "mcp",
+      actorKind: "mcp_client",
+      mcpClientId: "bad\u202Eclient[x](https://y.test)",
+      threadId: null,
+    });
+    const data = (await get(row.id)).data as { clientHost: string };
+    expect(data.clientHost).not.toMatch(/[\u202E<>[\]]|https?:/);
   });
 });
 

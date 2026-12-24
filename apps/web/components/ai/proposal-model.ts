@@ -1,5 +1,5 @@
 /** What the browser gets for a proposal card: only what the card shows. */
-export type Prim = string | number | boolean | null;
+type Prim = string | number | boolean | null;
 
 type CardStatus = "pending" | "done" | "rejected" | "withdrawn" | "expired";
 
@@ -24,8 +24,10 @@ export type CardModel = {
   diff: Record<string, { before: Prim; after: Prim }>;
   /** Too large to show: it cannot be approved, only rejected. */
   tooLarge: boolean;
-  /** Who proposed it: the assistant, or a connected app by the name it gave. */
-  source: { kind: "assistant" } | { kind: "app"; name: string | null };
+  /** Who proposed it: the assistant, or a connected app: its host first, then the name it chose. */
+  source:
+    | { kind: "assistant" }
+    | { kind: "app"; host: string | null; name: string | null };
   /** The note of a rejection. */
   note: string | null;
   /** The row holds an error text; the text itself stays on the server. */
@@ -42,9 +44,3 @@ export type Reply =
       result: "done" | "rejected" | "changed" | "reload";
     }
   | { ok: false; error: ErrorView };
-
-export type ProposalApi = {
-  load: typeof import("@/app/(app)/proposals/actions").getProposalCard;
-  approve: typeof import("@/app/(app)/proposals/actions").approveProposal;
-  reject: typeof import("@/app/(app)/proposals/actions").rejectProposalCard;
-};

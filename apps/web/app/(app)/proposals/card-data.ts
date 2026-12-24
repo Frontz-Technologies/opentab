@@ -71,9 +71,10 @@ async function recordOf(
 function sourceOf(v: {
   channel: "agent" | "mcp";
   clientName: string | null;
+  clientHost: string | null;
 }): CardModel["source"] {
   return v.channel === "mcp"
-    ? { kind: "app", name: v.clientName || null }
+    ? { kind: "app", host: v.clientHost, name: v.clientName }
     : { kind: "assistant" };
 }
 
