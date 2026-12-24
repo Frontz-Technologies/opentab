@@ -6,6 +6,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
+import { DateField } from "../components/forms/date-field";
 import { DatePicker } from "../components/ui/date-picker";
 import en from "../messages/en.json";
 import el from "../messages/el.json";
@@ -145,6 +146,25 @@ describe("DatePicker keyboard", () => {
     expect(screen.queryByText(en.common.clearDate)).toBeNull();
   });
 
+  it("U-1: the required date field of invoices and quotes has no Clear button", async () => {
+    const user = userEvent.setup();
+    render(
+      <NextIntlClientProvider locale="en" messages={{ common: MESSAGES.en }}>
+        <DateField
+          value="2026-06-15"
+          onChange={vi.fn()}
+          label="Issue date"
+          errorId="issue-date-error"
+        />
+      </NextIntlClientProvider>,
+    );
+    await openWithKeyboard(
+      user,
+      screen.getByRole("button", { name: /^Issue date/ }),
+    );
+    expect(screen.queryByText(en.common.clearDate)).toBeNull();
+  });
+
   it("U-1: no Clear button while the field is empty", async () => {
     const { user, trigger } = setup(undefined, "en", true);
     await openWithKeyboard(user, trigger);
@@ -200,7 +220,6 @@ describe("DatePicker keyboard", () => {
   it.each([
     ["app/(app)/invoices/new/invoice-form.tsx", "dueDate", true],
     ["app/(app)/quotes/new/quote-form.tsx", "validUntil", true],
-    ["app/(app)/quotes/new/quote-form.tsx", "issueDate", false],
     ["app/(app)/credit-notes/new/credit-note-form.tsx", "issueDate", false],
     ["app/(app)/expenses/new/expense-form.tsx", "paymentDate", true],
     ["app/(app)/expenses/new/expense-form.tsx", "expenseDate", true],
