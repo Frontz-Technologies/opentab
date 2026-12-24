@@ -20,6 +20,7 @@ import {
   contacts,
   documents,
   fiscalPeriods,
+  documentLinks,
   jobOutbox,
   organisations,
 } from "@opentab/db/schema";
@@ -271,6 +272,14 @@ describe("acts that change the status", () => {
     ).toContain("issue");
   });
 
+  it("does not act on a document of another kind", async () => {
+    const made = await create("invoice");
+    for (const name of ["issue_credit_note", "delete_proforma", "void_bill"]) {
+      expect((await refusal(name, { id: made.id })).code).toBe("not_found");
+    }
+    expect((await ok("get_invoice", { id: made.id })).status).toBe("draft");
+  });
+
   it("does not act on another organisation's document", async () => {
     const made = await create("invoice", { contactId: contactB }, OTHER);
     for (const name of ["issue_invoice", "delete_invoice", "send_invoice"]) {
@@ -279,6 +288,27 @@ describe("acts that change the status", () => {
     expect((await ok("get_invoice", { id: made.id }, OTHER)).status).toBe(
       "draft",
     );
+  });
+});
+
+describe("a credit link with no stored amount", () => {
+  it("is named in the answer, and absent when there is none", async () => {
+    const credit = await create("credit_note");
+    const invoice = await create("invoice");
+    expect((await ok("get_credit_note", { id: credit.id })).notices).toEqual(
+      [],
+    );
+    await asOwner(() =>
+      db.insert(documentLinks).values({
+        orgId: ORG,
+        type: "credits",
+        fromDocumentId: credit.id,
+        toDocumentId: invoice.id,
+        amount: null,
+      }),
+    );
+    const after = await ok("get_credit_note", { id: credit.id });
+    expect(after.notices).toEqual(["credit_amount_unknown"]);
   });
 });
 
