@@ -57,6 +57,9 @@ vi.mock("@/app/(app)/quotes/[id]/quote-actions", () => ({
 vi.mock("@/app/(app)/credit-notes/[id]/credit-note-actions", () => ({
   CreditNoteActions: () => null,
 }));
+vi.mock("@/app/(app)/credit-notes/[id]/submission-error", () => ({
+  SubmissionError: () => null,
+}));
 
 import { NumberFormatProvider } from "@/components/providers/number-format-provider";
 import InvoicePage from "@/app/(app)/invoices/[id]/page";
