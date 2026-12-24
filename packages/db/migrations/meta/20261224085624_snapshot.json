@@ -1,6 +1,6 @@
 {
-  "id": "2e556ded-735f-435c-8893-9251a1b267ae",
-  "prevId": "1a6df70d-a236-47b6-b0ad-5c8adb60c134",
+  "id": "76c0e1e1-21e1-4fab-b55e-c690b6bec814",
+  "prevId": "447a8a00-e7a7-4998-972d-976d2e6af84e",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -1533,27 +1533,6 @@
           "method": "btree",
           "with": {}
         },
-        "contact_org_id_id_idx": {
-          "name": "contact_org_id_id_idx",
-          "columns": [
-            {
-              "expression": "org_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "contact_org_type_idx": {
           "name": "contact_org_type_idx",
           "columns": [
@@ -1631,7 +1610,13 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
+      "uniqueConstraints": {
+        "contact_org_id_id_idx": {
+          "name": "contact_org_id_id_idx",
+          "nullsNotDistinct": false,
+          "columns": ["org_id", "id"]
+        }
+      },
       "policies": {
         "org_isolation": {
           "name": "org_isolation",
@@ -3036,26 +3021,23 @@
         }
       },
       "indexes": {
-        "document_line_tax_org_idx": {
-          "name": "document_line_tax_org_idx",
+        "document_line_tax_line_idx": {
+          "name": "document_line_tax_line_idx",
           "columns": [
             {
               "expression": "org_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "document_line_tax_document_idx": {
-          "name": "document_line_tax_document_idx",
-          "columns": [
+            },
             {
               "expression": "document_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "line_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -3081,6 +3063,21 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "document_line_tax_rate_idx": {
+          "name": "document_line_tax_rate_idx",
+          "columns": [
+            {
+              "expression": "tax_rate_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
@@ -3102,21 +3099,12 @@
           "onDelete": "set null",
           "onUpdate": "no action"
         },
-        "document_line_tax_document_fk": {
-          "name": "document_line_tax_document_fk",
-          "tableFrom": "document_line_tax",
-          "tableTo": "document",
-          "columnsFrom": ["org_id", "document_id"],
-          "columnsTo": ["org_id", "id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
         "document_line_tax_line_fk": {
           "name": "document_line_tax_line_fk",
           "tableFrom": "document_line_tax",
           "tableTo": "document_line",
-          "columnsFrom": ["org_id", "line_id"],
-          "columnsTo": ["org_id", "id"],
+          "columnsFrom": ["org_id", "document_id", "line_id"],
+          "columnsTo": ["org_id", "document_id", "id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -3142,29 +3130,33 @@
           "name": "document_line_tax_amount_nonneg",
           "value": "\"document_line_tax\".\"amount\" >= 0"
         },
+        "document_line_tax_finite": {
+          "name": "document_line_tax_finite",
+          "value": "\"document_line_tax\".\"rate\" <> 'NaN' AND \"document_line_tax\".\"base_amount\" <> 'NaN' AND \"document_line_tax\".\"amount\" <> 'NaN'"
+        },
         "document_line_tax_vat_category": {
           "name": "document_line_tax_vat_category",
-          "value": "\"document_line_tax\".\"tax_type\" <> 'vat' or \"document_line_tax\".\"category_code\" is not null"
+          "value": "\"document_line_tax\".\"tax_type\" <> 'vat' or coalesce(\"document_line_tax\".\"category_code\" in ('S','Z','E','AE','K','G','O','L','M'), false)"
         },
         "document_line_tax_vat_s": {
           "name": "document_line_tax_vat_s",
-          "value": "\"document_line_tax\".\"tax_type\" <> 'vat' or \"document_line_tax\".\"category_code\" <> 'S' or (coalesce(\"document_line_tax\".\"rate\" > 0, false) and \"document_line_tax\".\"exemption_reason_code\" is null and \"document_line_tax\".\"exemption_reason_text\" is null)"
+          "value": "\"document_line_tax\".\"tax_type\" <> 'vat' or \"document_line_tax\".\"category_code\" <> 'S' or (coalesce(\"document_line_tax\".\"rate\" > 0, false) and (\"document_line_tax\".\"exemption_reason_code\" is null and \"document_line_tax\".\"exemption_reason_text\" is null))"
         },
         "document_line_tax_vat_z": {
           "name": "document_line_tax_vat_z",
-          "value": "\"document_line_tax\".\"tax_type\" <> 'vat' or \"document_line_tax\".\"category_code\" <> 'Z' or (coalesce(\"document_line_tax\".\"rate\" = 0, false) and \"document_line_tax\".\"exemption_reason_code\" is null and \"document_line_tax\".\"exemption_reason_text\" is null)"
+          "value": "\"document_line_tax\".\"tax_type\" <> 'vat' or \"document_line_tax\".\"category_code\" <> 'Z' or (coalesce(\"document_line_tax\".\"rate\" = 0, false) and \"document_line_tax\".\"amount\" = 0 and (\"document_line_tax\".\"exemption_reason_code\" is null and \"document_line_tax\".\"exemption_reason_text\" is null))"
         },
         "document_line_tax_vat_exempt": {
           "name": "document_line_tax_vat_exempt",
-          "value": "\"document_line_tax\".\"tax_type\" <> 'vat' or \"document_line_tax\".\"category_code\" not in ('E','AE','K','G') or (coalesce(\"document_line_tax\".\"rate\" = 0, false) and (\"document_line_tax\".\"exemption_reason_code\" is not null or \"document_line_tax\".\"exemption_reason_text\" is not null))"
+          "value": "\"document_line_tax\".\"tax_type\" <> 'vat' or \"document_line_tax\".\"category_code\" not in ('E','AE','K','G') or (coalesce(\"document_line_tax\".\"rate\" = 0, false) and \"document_line_tax\".\"amount\" = 0 and (nullif(btrim(\"document_line_tax\".\"exemption_reason_code\"), '') is not null or nullif(btrim(\"document_line_tax\".\"exemption_reason_text\"), '') is not null))"
         },
         "document_line_tax_vat_o": {
           "name": "document_line_tax_vat_o",
-          "value": "\"document_line_tax\".\"tax_type\" <> 'vat' or \"document_line_tax\".\"category_code\" <> 'O' or (\"document_line_tax\".\"rate\" is null and \"document_line_tax\".\"amount\" = 0 and (\"document_line_tax\".\"exemption_reason_code\" is not null or \"document_line_tax\".\"exemption_reason_text\" is not null))"
+          "value": "\"document_line_tax\".\"tax_type\" <> 'vat' or \"document_line_tax\".\"category_code\" <> 'O' or (\"document_line_tax\".\"rate\" is null and \"document_line_tax\".\"amount\" = 0 and (nullif(btrim(\"document_line_tax\".\"exemption_reason_code\"), '') is not null or nullif(btrim(\"document_line_tax\".\"exemption_reason_text\"), '') is not null))"
         },
         "document_line_tax_vat_lm": {
           "name": "document_line_tax_vat_lm",
-          "value": "\"document_line_tax\".\"tax_type\" <> 'vat' or \"document_line_tax\".\"category_code\" not in ('L','M') or coalesce(\"document_line_tax\".\"rate\" >= 0, false)"
+          "value": "\"document_line_tax\".\"tax_type\" <> 'vat' or \"document_line_tax\".\"category_code\" not in ('L','M') or (coalesce(\"document_line_tax\".\"rate\" >= 0, false) and (\"document_line_tax\".\"exemption_reason_code\" is null and \"document_line_tax\".\"exemption_reason_text\" is null))"
         }
       },
       "isRLSEnabled": false
@@ -3242,27 +3234,6 @@
         }
       },
       "indexes": {
-        "document_line_org_id_id_idx": {
-          "name": "document_line_org_id_id_idx",
-          "columns": [
-            {
-              "expression": "org_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "document_line_position_idx": {
           "name": "document_line_position_idx",
           "columns": [
@@ -3330,7 +3301,13 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
+      "uniqueConstraints": {
+        "document_line_org_document_id_key": {
+          "name": "document_line_org_document_id_key",
+          "nullsNotDistinct": false,
+          "columns": ["org_id", "document_id", "id"]
+        }
+      },
       "policies": {
         "org_isolation": {
           "name": "org_isolation",
@@ -3342,6 +3319,10 @@
         }
       },
       "checkConstraints": {
+        "document_line_finite": {
+          "name": "document_line_finite",
+          "value": "\"document_line\".\"quantity\" <> 'NaN' AND \"document_line\".\"unit_price\" <> 'NaN' AND \"document_line\".\"net_amount\" <> 'NaN'"
+        },
         "document_line_quantity_positive": {
           "name": "document_line_quantity_positive",
           "value": "\"document_line\".\"quantity\" > 0"
@@ -3391,6 +3372,12 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
+        },
+        "amount": {
+          "name": "amount",
+          "type": "numeric(15, 2)",
+          "primaryKey": false,
+          "notNull": false
         },
         "created_at": {
           "name": "created_at",
@@ -3505,6 +3492,10 @@
           "name": "document_link_type_valid",
           "value": "\"document_link\".\"type\" in ('credits','debits','converted_from')"
         },
+        "document_link_amount_valid": {
+          "name": "document_link_amount_valid",
+          "value": "\"document_link\".\"amount\" IS NULL OR (\"document_link\".\"type\" = 'credits' AND \"document_link\".\"amount\" > 0 AND \"document_link\".\"amount\" <> 'NaN')"
+        },
         "document_link_not_self": {
           "name": "document_link_not_self",
           "value": "\"document_link\".\"from_document_id\" <> \"document_link\".\"to_document_id\""
@@ -3584,27 +3575,6 @@
         }
       },
       "indexes": {
-        "document_series_org_id_id_idx": {
-          "name": "document_series_org_id_id_idx",
-          "columns": [
-            {
-              "expression": "org_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "document_series_org_kind_prefix_idx": {
           "name": "document_series_org_kind_prefix_idx",
           "columns": [
@@ -3667,7 +3637,13 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
+      "uniqueConstraints": {
+        "document_series_org_id_kind_key": {
+          "name": "document_series_org_id_kind_key",
+          "nullsNotDistinct": false,
+          "columns": ["org_id", "id", "kind"]
+        }
+      },
       "policies": {
         "org_isolation": {
           "name": "org_isolation",
@@ -3679,6 +3655,10 @@
         }
       },
       "checkConstraints": {
+        "document_series_kind_valid": {
+          "name": "document_series_kind_valid",
+          "value": "kind IN ('invoice', 'credit_note', 'debit_note', 'proforma', 'quote')"
+        },
         "document_series_next_number_positive": {
           "name": "document_series_next_number_positive",
           "value": "\"document_series\".\"next_number\" >= 1"
@@ -3972,27 +3952,6 @@
         }
       },
       "indexes": {
-        "document_org_id_id_idx": {
-          "name": "document_org_id_id_idx",
-          "columns": [
-            {
-              "expression": "org_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "document_org_kind_status_idx": {
           "name": "document_org_kind_status_idx",
           "columns": [
@@ -4058,6 +4017,48 @@
             },
             {
               "expression": "contact_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "document_org_series_idx": {
+          "name": "document_org_series_idx",
+          "columns": [
+            {
+              "expression": "org_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "series_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "document_org_category_idx": {
+          "name": "document_org_category_idx",
+          "columns": [
+            {
+              "expression": "org_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "category_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -4154,8 +4155,8 @@
           "name": "document_series_fk",
           "tableFrom": "document",
           "tableTo": "document_series",
-          "columnsFrom": ["org_id", "series_id"],
-          "columnsTo": ["org_id", "id"],
+          "columnsFrom": ["org_id", "series_id", "kind"],
+          "columnsTo": ["org_id", "id", "kind"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -4179,7 +4180,13 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
+      "uniqueConstraints": {
+        "document_org_id_id_idx": {
+          "name": "document_org_id_id_idx",
+          "nullsNotDistinct": false,
+          "columns": ["org_id", "id"]
+        }
+      },
       "policies": {
         "org_isolation": {
           "name": "org_isolation",
@@ -4226,6 +4233,18 @@
         "document_exchange_rate_positive": {
           "name": "document_exchange_rate_positive",
           "value": "\"document\".\"exchange_rate\" > 0"
+        },
+        "document_finite": {
+          "name": "document_finite",
+          "value": "\"document\".\"exchange_rate\" <> 'NaN' AND \"document\".\"line_net_total\" <> 'NaN' AND \"document\".\"tax_exclusive_total\" <> 'NaN' AND \"document\".\"vat_total\" <> 'NaN' AND \"document\".\"tax_inclusive_total\" <> 'NaN' AND \"document\".\"withholding_total\" <> 'NaN' AND \"document\".\"other_tax_total\" <> 'NaN' AND \"document\".\"payable_total\" <> 'NaN' AND \"document\".\"paid_total\" <> 'NaN'"
+        },
+        "document_number_not_blank": {
+          "name": "document_number_not_blank",
+          "value": "\"document\".\"number\" IS NULL OR btrim(\"document\".\"number\") <> ''"
+        },
+        "document_currency_format": {
+          "name": "document_currency_format",
+          "value": "\"document\".\"currency_code\"::text ~ '^[A-Z]{3}$'"
         },
         "document_totals_nonneg": {
           "name": "document_totals_nonneg",
@@ -4547,27 +4566,6 @@
           "method": "btree",
           "with": {}
         },
-        "expense_category_org_id_id_idx": {
-          "name": "expense_category_org_id_id_idx",
-          "columns": [
-            {
-              "expression": "org_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "expense_category_org_group_idx": {
           "name": "expense_category_org_group_idx",
           "columns": [
@@ -4632,7 +4630,13 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
+      "uniqueConstraints": {
+        "expense_category_org_id_id_idx": {
+          "name": "expense_category_org_id_id_idx",
+          "nullsNotDistinct": false,
+          "columns": ["org_id", "id"]
+        }
+      },
       "policies": {
         "org_isolation": {
           "name": "org_isolation",
@@ -8943,27 +8947,6 @@
           "method": "btree",
           "with": {}
         },
-        "product_org_id_id_idx": {
-          "name": "product_org_id_id_idx",
-          "columns": [
-            {
-              "expression": "org_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "product_org_active_idx": {
           "name": "product_org_active_idx",
           "columns": [
@@ -8998,7 +8981,13 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
+      "uniqueConstraints": {
+        "product_org_id_id_idx": {
+          "name": "product_org_id_id_idx",
+          "nullsNotDistinct": false,
+          "columns": ["org_id", "id"]
+        }
+      },
       "policies": {
         "org_isolation": {
           "name": "org_isolation",
@@ -9539,52 +9528,28 @@
           "notNull": true
         }
       },
-      "indexes": {
-        "tax_rate_unique_idx": {
-          "name": "tax_rate_unique_idx",
-          "columns": [
-            {
-              "expression": "country_code",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "tax_type",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "category_code",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "rate",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "valid_from",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
+      "indexes": {},
       "foreignKeys": {},
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
+      "uniqueConstraints": {
+        "tax_rate_unique_idx": {
+          "name": "tax_rate_unique_idx",
+          "nullsNotDistinct": true,
+          "columns": [
+            "country_code",
+            "tax_type",
+            "category_code",
+            "rate",
+            "valid_from"
+          ]
+        }
+      },
       "policies": {},
       "checkConstraints": {
+        "tax_rate_finite": {
+          "name": "tax_rate_finite",
+          "value": "\"tax_rate\".\"rate\" <> 'NaN'"
+        },
         "tax_rate_type_valid": {
           "name": "tax_rate_type_valid",
           "value": "\"tax_rate\".\"tax_type\" in ('vat','withholding','stamp_duty','fee','other')"
