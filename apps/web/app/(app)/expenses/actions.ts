@@ -39,30 +39,30 @@ export async function findContactByVat(vatNumber: string) {
   return row ?? null;
 }
 
-export async function createSupplierContact(input: {
-  supplierName: string;
-  supplierVat: string;
-  address?: string;
-  city?: string;
-  postalCode?: string;
-  taxOffice?: string;
-}) {
+/** The bounded input of a quick create with its tax ID read once, or the reason it is refused. */
+function readSupplierInput(raw: unknown, orgCountry: string | null) {
+  const parsed = quickCreateSupplierSchema.safeParse(raw);
+  if (!parsed.success || !parsed.data.supplierName.trim()) {
+    return { error: parsed.success ? "Name is required" : "invalid_input" };
+  }
+  const input = parsed.data;
+  const stated = input.supplierVat.trim();
+  const canon = stated ? canonicalTaxId(stated, null, orgCountry) : null;
+  // Text that is no tax ID is refused, never saved without it.
+  if (stated && !canon) return { error: UNREADABLE_TAX_ID };
+  return { input, stated, canon };
+}
+
+export async function createSupplierContact(raw: unknown) {
   const session = await getWriterSession();
   if (!session) return { success: false as const, error: FORBIDDEN };
 
-  if (!input.supplierName.trim()) {
-    return { success: false as const, error: "Name is required" };
-  }
-
-  const cleanedVat = input.supplierVat.trim().replace(/\s/g, "").toUpperCase();
   const orgId = session.org.id;
   const orgCountry = session.org.countryCode;
-  // Text that is no tax ID is refused, never saved without it.
-  if (cleanedVat && !canonicalTaxId(cleanedVat, null, orgCountry)) {
-    return { success: false as const, error: UNREADABLE_TAX_ID };
-  }
-  const country =
-    canonicalTaxId(cleanedVat, null, orgCountry)?.country || orgCountry || null;
+  const read = readSupplierInput(raw, orgCountry);
+  if ("error" in read) return { success: false as const, error: read.error };
+  const { input, stated: cleanedVat, canon } = read;
+  const country = canon?.country || orgCountry || null;
 
   const trimmedName = input.supplierName.trim();
   // One transaction per tax ID: the lock makes a second quick create of the
@@ -140,6 +140,7 @@ import {
   selectContactsWithVat,
   withVatNumber,
 } from "@/lib/contacts";
+import { quickCreateSupplierSchema } from "@/lib/entities";
 import { db } from "@/lib/db";
 import { computeFileHash } from "@/lib/expenses/duplicate-detection";
 import { matchSupplier } from "@/lib/expenses/supplier-matching";

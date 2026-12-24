@@ -441,10 +441,14 @@ export async function commitImport(args: CommitArgs) {
     },
   });
 
+  // Counters only: refused rows carry names and tax IDs.
   log.info("import committed", {
     orgId,
     entityKey: args.entityKey,
-    ...result,
+    created: result.created,
+    skippedDup: result.skippedDup,
+    skippedByUser: result.skippedByUser,
+    failed: result.failed,
   });
 
   revalidatePath(`/${args.entityKey}`);
