@@ -55,6 +55,7 @@ import { nextSequenceNumbers } from "@/lib/sequences";
 import { calculateLineTotal } from "@/lib/invoicing/calculations";
 import type { RowResult } from "@/lib/import/core/types";
 import type { PgTable } from "drizzle-orm/pg-core";
+import { StorageLimitError } from "@/lib/storage";
 
 const log = createLogger("import-actions");
 
@@ -100,7 +101,14 @@ export async function uploadImportCsv(
   }
 
   const importId = `tmp_${randomUUID()}`;
-  await storeImportTempFile(principal.orgId, importId, buffer, originalName);
+  try {
+    await storeImportTempFile(principal.orgId, importId, buffer, originalName);
+  } catch (err) {
+    if (err instanceof StorageLimitError) {
+      return { ok: false, error: "demoStorage" };
+    }
+    throw err;
+  }
 
   return {
     ok: true,

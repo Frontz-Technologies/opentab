@@ -1,6 +1,7 @@
 import { eq, inArray } from "drizzle-orm";
 import * as schema from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
+import { deleteStoredFile, listOrgObjects } from "@/lib/storage";
 import { DEMO_ORG } from "./data-pool";
 import { populateOrgDemo, clearOrgData } from "./populate";
 
@@ -59,4 +60,14 @@ export async function resetDemoOrg(tx: Db, orgId: string): Promise<void> {
   await clearOrgData(tx, orgId);
   await restoreDemoSettings(tx, orgId);
   await populateOrgDemo(tx, orgId);
+  await removeUnattachedFiles(orgId);
+}
+
+/** Temp uploads that were never attached and import files go with the reset. */
+async function removeUnattachedFiles(orgId: string): Promise<void> {
+  for (const { key } of await listOrgObjects(orgId)) {
+    if (/^[^/]+\/(expenses|imports)\/tmp\//.test(key)) {
+      await deleteStoredFile(key);
+    }
+  }
 }
