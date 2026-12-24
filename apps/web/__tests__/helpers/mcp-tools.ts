@@ -6,7 +6,7 @@ import {
 } from "@/lib/capabilities";
 import type { Role } from "@/lib/permissions";
 
-export const ORG = "11111111-1111-4111-8111-111111111111";
+const ORG = "11111111-1111-4111-8111-111111111111";
 const stubDb = {
   transaction: (fn: (tx: unknown) => unknown) =>
     fn({ execute: async () => [] }),

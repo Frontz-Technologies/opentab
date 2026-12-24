@@ -47,7 +47,7 @@ export function payloadOf({ id, input }: Args) {
 }
 
 /** What a tool answers: data, or the error the model can correct itself from. */
-export type Outcome = { data: unknown } | ToolError;
+type Outcome = { data: unknown } | ToolError;
 
 /** A tool without its wrapper: the AI SDK and MCP adapters both build from it. */
 export type ToolDefinition = {
