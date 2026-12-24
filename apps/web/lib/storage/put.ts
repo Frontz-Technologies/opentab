@@ -52,7 +52,7 @@ async function inTurn<T>(orgId: string, fn: () => Promise<T>): Promise<T> {
 }
 
 /** The organisation a key belongs to: the key starts with its id. */
-export function orgOfKey(key: string): string {
+function orgOfKey(key: string): string {
   return key.split("/")[0]!;
 }
 
