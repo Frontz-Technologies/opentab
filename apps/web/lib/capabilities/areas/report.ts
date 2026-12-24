@@ -1,5 +1,4 @@
 import { z } from "zod";
-import type { Db } from "@opentab/db";
 import {
   comparisonRange,
   getExpenseTotal,
@@ -59,7 +58,7 @@ async function pnlReport(
   endDate: string,
 ) {
   const orgId = ctx.principal.orgId;
-  const db = ctx.db as Db;
+  const db = ctx.db;
   const today = todayFor(ctx);
 
   const start = new Date(startDate);
@@ -188,7 +187,7 @@ const getVatReport = defineCapability({
       new Date(startDate),
       new Date(endDate),
       new Map(provider.vatRates.map((vr) => [vr.rate, vr.label])),
-      ctx.db as Db,
+      ctx.db,
     );
   },
 });

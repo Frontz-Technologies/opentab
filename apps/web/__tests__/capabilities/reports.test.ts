@@ -76,4 +76,14 @@ describe("report capabilities", () => {
     );
     expect(!r.ok && r.error.code).toBe("invalid_input");
   });
+
+  it("a country without a VAT report refuses it, and the P&L still works", async () => {
+    const ctx = ctxFor(db, ORG_A);
+    const zz = { ...ctx, org: { ...ctx.org, countryCode: "ZZ" } };
+    const vat = await execute("get_vat_report", range, zz);
+    expect(!vat.ok && vat.error.code).toBe("invalid_state");
+    expect((await execute("get_pnl_report", range, zz)).ok).toBe(true);
+    const gr = await execute("get_vat_report", range, ctx);
+    expect(gr.ok).toBe(true);
+  });
 });
