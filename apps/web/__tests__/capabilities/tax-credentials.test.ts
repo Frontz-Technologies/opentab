@@ -455,9 +455,37 @@ describe("the secret", () => {
   });
 });
 
+describe("the shared demo account", () => {
+  const asDemo = () => {
+    const ctx = ctxFor(db);
+    return { ...ctx, principal: { ...ctx.principal, demo: true } };
+  };
+
+  it.each(["save_integration_credentials", "test_integration_connection"])(
+    "is refused %s: no row, no service call, no hook",
+    async (name) => {
+      const r = await execute(
+        name,
+        { slug: "plain", values: { token: SECRET } },
+        asDemo(),
+      );
+      expect(r).toMatchObject({
+        ok: false,
+        error: {
+          code: "forbidden",
+          issues: [{ path: "reason", message: "demo" }],
+        },
+      });
+      expect(await credentials()).toHaveLength(0);
+      expect(m.plain.validateCredentials).not.toHaveBeenCalled();
+      expect(m.plain.onCredentialsSaved).not.toHaveBeenCalled();
+    },
+  );
+});
+
 describe("web only", () => {
   const mcp = buildContext({
-    principal: { orgId: ORG, userId: USER, role: "owner" },
+    principal: { orgId: ORG, userId: USER, role: "owner", demo: false },
     channel: "mcp",
     countryCode: "GR",
     baseCurrency: "EUR",

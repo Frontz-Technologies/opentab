@@ -18,6 +18,7 @@ import { MoneyWithBase } from "@/components/ui/money-with-base";
 import { CreditNoteActions } from "./credit-note-actions";
 import { taxStateOf } from "./credit-note-tax-state";
 import { MydataMark } from "./mydata-mark";
+import { SubmissionError } from "./submission-error";
 
 function Amount({ value, currency }: { value: string; currency: string }) {
   return <MoneyDisplay amount={value} currencyCode={currency} />;
@@ -104,6 +105,7 @@ export default async function CreditNoteDetailPage({
         <CreditNoteActions creditNote={cn} {...taxState} />
       </div>
       <MydataMark mark={mydataMark} />
+      <SubmissionError db={db} orgId={session.org.id} creditNoteId={cn.id} />
 
       <div className="bg-surface-container rounded-xl p-6 space-y-4">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">

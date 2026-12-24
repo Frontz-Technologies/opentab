@@ -263,10 +263,32 @@ describe("the myDATA key", () => {
   });
 });
 
+describe("the shared demo account", () => {
+  it.each(["save_mydata_credentials", "test_mydata_connection"])(
+    "is refused %s: nothing stored, no sync scheduled",
+    async (name) => {
+      const ctx = ctxFor(db);
+      const r = await execute(name, form(), {
+        ...ctx,
+        principal: { ...ctx.principal, demo: true },
+      });
+      expect(r).toMatchObject({
+        ok: false,
+        error: {
+          code: "forbidden",
+          issues: [{ path: "reason", message: "demo" }],
+        },
+      });
+      expect(await credentials()).toEqual([]);
+      expect(m.schedule).not.toHaveBeenCalled();
+    },
+  );
+});
+
 describe("myDATA web only, and the roles", () => {
   it("offers none of them to the assistant or MCP, and refuses them there", async () => {
     const mcp = buildContext({
-      principal: { orgId: ORG, userId: USER, role: "owner" },
+      principal: { orgId: ORG, userId: USER, role: "owner", demo: false },
       channel: "mcp",
       countryCode: "GR",
       baseCurrency: "EUR",
