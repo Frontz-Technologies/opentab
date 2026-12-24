@@ -70,6 +70,47 @@ export function withVatNumber<
   };
 }
 
+/**
+ * Adds `vatNumber` to a page of contacts already read, with one query on their
+ * ids: a page of 50 out of 20,000 contacts joins 50 rows, not 20,000.
+ */
+export async function withVatNumbers<
+  T extends { id: string; countryCode: string | null },
+>(
+  db: Db,
+  orgId: string,
+  rows: T[],
+): Promise<(T & { vatNumber: string | null })[]> {
+  if (rows.length === 0) return [];
+  const found = await db
+    .select({
+      contactId: ci.contactId,
+      value: ci.value,
+      countryCode: ci.countryCode,
+    })
+    .from(ci)
+    .where(
+      and(
+        eq(ci.orgId, orgId),
+        eq(ci.scheme, VAT_SCHEME),
+        inArray(
+          ci.contactId,
+          rows.map((r) => r.id),
+        ),
+      ),
+    );
+  const byContact = new Map(found.map((f) => [f.contactId, f]));
+  return rows.map((row) => {
+    const vat = byContact.get(row.id);
+    return {
+      ...row,
+      vatNumber: vat
+        ? taxIdDisplay(vat.value, vat.countryCode ?? row.countryCode)
+        : null,
+    };
+  });
+}
+
 /** The tax fields of one contact of one organisation. */
 export async function contactTaxFieldsOf(
   db: Db,

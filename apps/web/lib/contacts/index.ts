@@ -11,6 +11,7 @@ export {
   contactTaxFieldsOf,
   selectContactsWithVat,
   withVatNumber,
+  withVatNumbers,
 } from "./tax-fields";
 export type {
   ContactTaxFields,
@@ -25,9 +26,4 @@ export {
   taxIdentifierRows,
 } from "./save";
 export type { TaxFields } from "./save";
-export {
-  canonicalTaxId,
-  normalizeTaxId,
-  taxIdDisplay,
-  taxIdText,
-} from "./tax-id";
+export { canonicalTaxId, taxIdDisplay, taxIdText } from "./tax-id";

@@ -1,6 +1,4 @@
-import { EU_COUNTRY_CODES, VIES_TO_ISO_PREFIX } from "@/lib/country/eu-codes";
-
-export { normalizeTaxId } from "@/lib/documents/normalize-number";
+import { EU_COUNTRY_CODES } from "@/lib/utils";
 
 export interface CanonicalTaxId {
   /** Bare: upper case letters and digits, no country prefix. */
@@ -15,7 +13,8 @@ const isGreek = (code: string | null | undefined) =>
 function isoCountry(code: string | null | undefined): string | null {
   const c = code?.trim().toUpperCase();
   if (!c || !/^[A-Z]{2}$/.test(c)) return null;
-  return VIES_TO_ISO_PREFIX.get(c) ?? c;
+  // VIES writes Greece as EL.
+  return c === "EL" ? "GR" : c;
 }
 
 /**

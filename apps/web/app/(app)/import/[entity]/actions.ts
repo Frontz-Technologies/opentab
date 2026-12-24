@@ -615,7 +615,8 @@ async function insertContactStubs(
   return refused;
 }
 
-// The tax IDs of contacts that landed, saved with them as identifier rows.
+// The organisation's country, read once per import: it decides how a tax ID
+// without a prefix is read.
 async function orgCountryOf(orgId: string): Promise<string | null> {
   const [org] = await db
     .select({ countryCode: organisations.countryCode })
@@ -624,6 +625,8 @@ async function orgCountryOf(orgId: string): Promise<string | null> {
   return org?.countryCode ?? null;
 }
 
+// Saves the tax IDs of the stubs that landed (a stub that lost its key to an
+// earlier one is not in `landed`) as identifier rows, in one statement.
 async function addImportedTaxIds(
   exec: Db,
   orgId: string,

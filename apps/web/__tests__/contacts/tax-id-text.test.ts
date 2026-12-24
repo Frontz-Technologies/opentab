@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { normalizeTaxId, taxIdText } from "@/lib/contacts";
+import { taxIdText } from "@/lib/contacts";
+import { normalizeTaxId } from "@/lib/documents";
 import { toSourceRecord } from "@/lib/country/providers/gr/integrations/mydata/inbound/mapper";
 import { buildCounterpart } from "@/lib/country/providers/gr/integrations/mydata/counterpart";
 import { invoice } from "./../helpers/mydata-sync-fixtures";

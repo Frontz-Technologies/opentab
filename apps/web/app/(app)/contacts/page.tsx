@@ -5,7 +5,7 @@ import { Plus, Upload } from "lucide-react";
 import { getSession } from "@/lib/session";
 import { PageHeader } from "@/components/layout/page-header";
 import { db } from "@/lib/db";
-import { selectContactsWithVat, withVatNumber } from "@/lib/contacts";
+import { withVatNumbers } from "@/lib/contacts";
 import { contacts } from "@opentab/db/schema";
 import { eq, desc, count } from "drizzle-orm";
 import { ContactList } from "./contact-list";
@@ -29,12 +29,14 @@ export default async function ContactsPage({
   const page = parsePage(params);
 
   const [allContacts, [{ total }]] = await Promise.all([
-    selectContactsWithVat(db)
+    db
+      .select()
+      .from(contacts)
       .where(eq(contacts.orgId, session.org.id))
       .orderBy(desc(contacts.createdAt))
       .limit(DEFAULT_PAGE_SIZE)
       .offset(paginationOffset(page))
-      .then((rows) => rows.map(withVatNumber)),
+      .then((rows) => withVatNumbers(db, session.org.id, rows)),
     db
       .select({ total: count() })
       .from(contacts)
