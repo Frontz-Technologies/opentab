@@ -113,7 +113,7 @@ export function InvoiceActions({
     if (!confirm(confirmMessage)) return;
     startTransition(async () => {
       const result = await callAction(() => action(invoice.id));
-      if (!result) return toast.error(tCommon("invoiceSaveFailed"));
+      if (!result) return void toast.error(tCommon("invoiceSaveFailed"));
       if (result.success && redirectTo) {
         router.push(redirectTo);
       }

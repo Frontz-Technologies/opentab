@@ -41,7 +41,7 @@ export function QuoteActions({ quote }: QuoteActionsProps) {
     if (!confirm(confirmMessage)) return;
     startTransition(async () => {
       const result = await callAction(() => action(quote.id));
-      if (!result) return toast.error(tCommon("invoiceSaveFailed"));
+      if (!result) return void toast.error(tCommon("invoiceSaveFailed"));
       if (isForbidden(result)) toast.error(tCommon("noPermission"));
       else if (result.error === INVOICE_SAVE_FAILED_CODE) {
         toast.error(tCommon("invoiceSaveFailed"));
