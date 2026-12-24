@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { metaSchema } from "./meta";
 
-export const inputSchema = z.object({
+export const inputSchema = z.strictObject({
   /** The VAT period that holds today, or the one before it. */
   which: z.enum(["current", "previous"]).default("current"),
 });

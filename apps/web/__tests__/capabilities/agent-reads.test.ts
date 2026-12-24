@@ -208,7 +208,9 @@ describe("search_expense_categories", () => {
 });
 
 describe("get_contact with fields", () => {
-  const get = (input: unknown, c = ctx(ORG_A)) => ok("get_contact", input, c);
+  const web = (over: Parameters<typeof ctx>[1] = {}) =>
+    ctx(ORG_A, { channel: "web", ...over });
+  const get = (input: unknown, c = web()) => ok("get_contact", input, c);
 
   it("keeps the card's shape without fields", async () => {
     expect(await get({ id: ids.full })).toEqual({
@@ -293,11 +295,19 @@ describe("get_contact with fields", () => {
   });
 
   it("refuses an unknown field name and lists the right ones", async () => {
-    const e = await fail("get_contact", { id: ids.full, fields: ["password"] });
+    const e = await fail(
+      "get_contact",
+      { id: ids.full, fields: ["password"] },
+      web(),
+    );
     expect(e.code).toBe("invalid_input");
     expect(e.issues?.[0].path).toBe("fields.0");
     expect(e.issues?.[0].message).toContain("email");
-    const top = await fail("get_contact", { id: ids.full, field: ["email"] });
+    const top = await fail(
+      "get_contact",
+      { id: ids.full, field: ["email"] },
+      web(),
+    );
     expect(top.issues?.[0].message).toMatch(
       /^Unknown field field\. Allowed fields: id, fields\.$/,
     );
@@ -305,19 +315,21 @@ describe("get_contact with fields", () => {
 
   it("does not show another organisation's contact or a deleted one", async () => {
     expect(
-      (await fail("get_contact", { id: ids.otherC, fields: ["notes"] })).code,
+      (await fail("get_contact", { id: ids.otherC, fields: ["notes"] }, web()))
+        .code,
     ).toBe("not_found");
-    expect((await fail("get_contact", { id: ids.gone })).code).toBe(
+    expect((await fail("get_contact", { id: ids.gone }, web())).code).toBe(
       "not_found",
     );
   });
 
-  it("is open to an accountant, closed to no role, and not offered over MCP", async () => {
+  it("is open to an accountant, closed to no role, and hidden from the agent and MCP", async () => {
     const can = async (run: typeof open, c: ReturnType<typeof ctx>) =>
       (await run("get_contact", { id: ids.full }, c)).ok;
-    expect(await can(open, ctx(ORG_A, { role: "accountant" }))).toBe(true);
-    expect(await can(open, ctx(ORG_A, { role: "none" as Role }))).toBe(false);
+    expect(await can(open, web({ role: "accountant" }))).toBe(true);
+    expect(await can(open, web({ role: "none" as Role }))).toBe(false);
     expect(await can(real, ctx(ORG_A, { channel: "mcp" }))).toBe(false);
-    expect(await can(real, ctx(ORG_A, { channel: "agent" }))).toBe(true);
+    expect(await can(real, ctx(ORG_A, { channel: "agent" }))).toBe(false);
+    expect(await can(real, web())).toBe(true);
   });
 });

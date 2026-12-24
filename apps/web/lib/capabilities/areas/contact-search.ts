@@ -329,7 +329,7 @@ export const getContact = defineCapability({
   output: contactOutput,
   risk: "R0",
   permission: "books.read",
-  surfaces: ["web", "agent"],
+  surfaces: ["web"],
   handler: async (ctx, { id, fields }) => {
     const [row] = await ctx.db
       .select()

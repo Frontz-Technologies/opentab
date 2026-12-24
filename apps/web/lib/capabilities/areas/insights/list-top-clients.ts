@@ -25,7 +25,7 @@ const TOP_N = 3;
 /** Most clients read per call. Past it, the smallest clients drop out of the shares. */
 const MAX_CLIENTS_READ = 10_000;
 
-const inputSchema = z.object({
+const inputSchema = z.strictObject({
   ...periodInputShape,
   limit: z.number().int().min(1).max(MAX_LIMIT).default(10),
 });

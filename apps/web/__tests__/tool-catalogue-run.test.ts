@@ -87,7 +87,10 @@ describe("tool catalogue", () => {
   it("does not let input change the organisation", async () => {
     const smuggled = { orgId: ORG_A, userId: "x", role: "owner" };
     for (const t of catalogueTools) {
-      const out = await runCatalogueTool(t.name, ctxFor(db, ORG_B), smuggled);
+      await expect(
+        runCatalogueTool(t.name, ctxFor(db, ORG_B), smuggled),
+      ).rejects.toThrow("invalid_input");
+      const out = await runCatalogueTool(t.name, ctxFor(db, ORG_B), {});
       const text = JSON.stringify(out);
       expect(text).not.toContain("Alpha Secret");
       expect(text).not.toContain(aInvoiceId);
@@ -246,7 +249,7 @@ describe("tool catalogue", () => {
         }
       >;
       expect(Object.keys(sdk).sort()).toEqual(
-        [...mcpTools.map((t) => t.name), "get_contact"].sort(),
+        mcpTools.map((t) => t.name).sort(),
       );
       for (const t of catalogueTools) {
         const shown = JSON.stringify(

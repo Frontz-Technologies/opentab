@@ -5,7 +5,7 @@ import { metaSchema } from "./meta";
 export const STATEMENT =
   "Rough planning estimate, not tax advice. It uses tax rules that have not been reviewed by an accountant, and only what is recorded in OpenTab. Check it with your accountant before you move money.";
 
-export const inputSchema = z.object({});
+export const inputSchema = z.strictObject({});
 
 const scenario = z.object({
   /** The revenue and expenses this scenario taxes. */
