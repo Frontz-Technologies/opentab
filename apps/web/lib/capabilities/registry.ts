@@ -11,6 +11,7 @@ import { organisationArea } from "./areas/organisation";
 import { productArea } from "./areas/product";
 import { userPreferencesArea } from "./areas/user-preferences";
 import { insightCapabilities, insightEntity } from "./areas/insights";
+import { documentArea } from "./areas/documents/factory";
 
 /** Every entity and capability. Add each area here, one line per area. */
 const capabilities = [
@@ -42,8 +43,10 @@ export const registry = defineRegistry(
     ...connectedAppArea.entities,
     ...aiSettingsArea.entities,
     ...aiThreadArea.entities,
+    ...documentArea.entities,
   ],
-  [...capabilities],
+  // The document names are generated per kind, so they stay out of the typed names above.
+  [...capabilities, ...documentArea.capabilities],
 );
 
 type Registered = (typeof capabilities)[number];

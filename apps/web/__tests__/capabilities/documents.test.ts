@@ -1,0 +1,543 @@
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+
+vi.mock("@/lib/db", async () =>
+  (await import("../helpers/shared-db-mock")).sharedDbModule(),
+);
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+
+import { asRole, resetRole, type TestDatabase } from "@opentab/db/test-utils";
+import { eq } from "drizzle-orm";
+import {
+  contacts,
+  documents,
+  fiscalPeriods,
+  jobOutbox,
+  organisations,
+} from "@opentab/db/schema";
+import type { Db } from "@opentab/db";
+import { ACTIONS, KINDS, type Kind } from "@/lib/books";
+import {
+  createExecutor,
+  defineRegistry,
+  registry,
+  type Surface,
+} from "@/lib/capabilities";
+import {
+  documentArea,
+  documentKindCapabilities,
+} from "@/lib/capabilities/areas/documents/factory";
+import { contractViolations } from "../helpers/capability-contract";
+import { setSharedDb } from "../helpers/shared-db-mock";
+import { ORG, ctxFor, setupDb } from "../helpers/capability-fixtures";
+
+const OTHER = "22222222-2222-4222-8222-222222222222";
+const ALL: Surface[] = ["web", "agent", "mcp"];
+const caps = KINDS.flatMap((k) =>
+  documentKindCapabilities(k, { surfaces: ALL }),
+);
+const execute = createExecutor(defineRegistry(documentArea.entities, caps));
+
+let db: Db;
+let teardown: () => Promise<void>;
+let contactA: string;
+let contactB: string;
+
+beforeAll(async () => {
+  ({ db, teardown } = await setupDb());
+  setSharedDb(db);
+  await db.insert(organisations).values({
+    id: OTHER,
+    name: "Other",
+    slug: "other",
+    defaultCurrency: "EUR",
+  });
+  const rows = await db
+    .insert(contacts)
+    .values([
+      { orgId: ORG, displayName: "Client A" },
+      { orgId: OTHER, displayName: "Client B" },
+    ])
+    .returning();
+  [contactA, contactB] = rows.map((r) => r.id);
+});
+afterAll(() => teardown());
+beforeEach(() => asRole(db as unknown as TestDatabase, "opentab_app"));
+afterEach(() => resetRole(db as unknown as TestDatabase));
+
+/** Setup that the runtime role may not do (periods, reading the outbox). */
+async function asOwner<T>(fn: () => Promise<T>): Promise<T> {
+  await resetRole(db as unknown as TestDatabase);
+  try {
+    return await fn();
+  } finally {
+    await asRole(db as unknown as TestDatabase, "opentab_app");
+  }
+}
+
+type Doc = {
+  id: string;
+  status: string;
+  number: string | null;
+  allowedActions: string[];
+  totals: Record<string, string>;
+  contactName: string | null;
+  lines: unknown[];
+  notices: string[];
+  paymentId?: string;
+  notice?: string | null;
+};
+
+const ctx = (org = ORG) => {
+  const c = ctxFor(db);
+  return { ...c, principal: { ...c.principal, orgId: org } };
+};
+const run = (name: string, input: unknown, org = ORG, dryRun = false) =>
+  execute(name, input, ctx(org), { dryRun });
+async function ok(name: string, input: unknown, org = ORG): Promise<Doc> {
+  const r = await run(name, input, org);
+  expect(r.ok, JSON.stringify(r)).toBe(true);
+  return (r as { data: Doc }).data;
+}
+async function refusal(name: string, input: unknown, org = ORG) {
+  const r = await run(name, input, org);
+  expect(r.ok).toBe(false);
+  return (
+    r as {
+      error: {
+        code: string;
+        message: string;
+        issues?: { message: string }[];
+        nextActions?: string[];
+      };
+    }
+  ).error;
+}
+
+const line = {
+  name: "Work",
+  quantity: "1",
+  unitPrice: "100",
+  taxes: [{ taxType: "vat", categoryCode: "S", rate: "24" }],
+};
+const dates = { issueDate: "2026-03-10", currencyCode: "EUR", lines: [line] };
+const sale = () => ({ ...dates, contactId: contactA });
+const purchase = () => ({ ...dates, counterpartyName: "Supplier" });
+
+/** Create input and what a new document of the kind allows. */
+const NEW: Record<Kind, [() => object, string[]]> = {
+  invoice: [sale, ["update", "delete", "issue", "send"]],
+  debit_note: [sale, ["update", "delete", "issue", "send"]],
+  credit_note: [
+    () => ({ ...sale(), reason: "return" }),
+    ["update", "delete", "issue", "send"],
+  ],
+  proforma: [sale, ["update", "delete", "issue"]],
+  quote: [
+    () => ({ ...sale(), validUntil: "2026-04-10" }),
+    ["update", "delete", "send"],
+  ],
+  bill: [purchase, ["update", "record_payment", "void"]],
+  supplier_credit: [purchase, ["update", "void"]],
+};
+const create = (kind: Kind, over: object = {}, org = ORG) =>
+  ok(`create_${kind}`, { ...NEW[kind][0](), ...over }, org);
+
+describe.each(KINDS)("%s capabilities", (kind) => {
+  it("creates, gets and searches in its own organisation only", async () => {
+    const made = await create(kind);
+    expect(made.allowedActions).toEqual(NEW[kind][1]);
+    expect(made.totals.payableTotal).toBe("124.00");
+    expect(
+      made.contactName === "Client A" ||
+        kind.includes("bill") ||
+        kind === "supplier_credit",
+    ).toBe(true);
+    expect(await ok(`get_${kind}`, { id: made.id })).toMatchObject({
+      id: made.id,
+      allowedActions: NEW[kind][1],
+    });
+
+    const found = (await run(`search_${kind}s`, {})) as {
+      data: { items: { id: string }[]; total: number };
+    };
+    expect(found.data.items.map((i) => i.id)).toContain(made.id);
+    const other = (await run(`search_${kind}s`, {}, OTHER)) as {
+      data: { total: number };
+    };
+    expect(other.data.total).toBe(0);
+    expect((await refusal(`get_${kind}`, { id: made.id }, OTHER)).code).toBe(
+      "not_found",
+    );
+    const wrongKind = KINDS.find((k) => k !== kind)!;
+    expect((await refusal(`get_${wrongKind}`, { id: made.id })).code).toBe(
+      "not_found",
+    );
+  });
+
+  it("registers one capability per allowed action, and nothing for convert", () => {
+    const names = documentKindCapabilities(kind, { surfaces: ALL }).map(
+      (c) => c.name,
+    );
+    const acts = ACTIONS[kind]
+      .map((e) => e.action)
+      .filter((a) => a !== "convert");
+    for (const a of acts) expect(names).toContain(`${a}_${kind}`);
+    expect(names.some((n) => n.startsWith("convert_"))).toBe(false);
+    expect(names.includes(`restore_${kind}`)).toBe(acts.includes("delete"));
+  });
+
+  it("refuses an action the status does not allow, naming what is allowed", async () => {
+    const made = await create(kind);
+    // The first status change the new document cannot take; a purchase can only be voided, then voided again.
+    const refused = ACTIONS[kind].find(
+      (e) =>
+        e.to !== null &&
+        e.action !== "convert" &&
+        !NEW[kind][1].includes(e.action),
+    );
+    if (!refused) await ok(`void_${kind}`, { id: made.id });
+    const err = await refusal(`${refused?.action ?? "void"}_${kind}`, {
+      id: made.id,
+    });
+    expect(err.code).toBe("invalid_state");
+    expect(err.message).toContain("allowed:");
+    // A void purchase allows nothing; the others name what to do instead.
+    expect(err.nextActions?.length ?? 0).toBe(
+      refused ? err.nextActions!.length : 0,
+    );
+    if (refused) expect(err.nextActions).not.toHaveLength(0);
+    const now = await ok(`get_${kind}`, { id: made.id });
+    expect(now.status).toBe(refused ? made.status : "void");
+  });
+});
+
+describe("acts that change the status", () => {
+  it.each(["invoice", "debit_note", "proforma"] as const)(
+    "issues a %s with a number, then voids it",
+    async (kind) => {
+      const made = await create(kind);
+      const issued = await ok(`issue_${kind}`, { id: made.id });
+      expect(issued).toMatchObject({
+        status: "issued",
+        number: expect.any(String),
+      });
+      expect(
+        (await ok(`void_${kind}`, { id: made.id, reason: "typo" })).status,
+      ).toBe("void");
+    },
+  );
+
+  it.each(["bill", "supplier_credit"] as const)("voids a %s", async (kind) => {
+    const made = await create(kind);
+    expect((await ok(`void_${kind}`, { id: made.id })).status).toBe("void");
+  });
+
+  it("moves a quote through send, accept and reject", async () => {
+    const a = await create("quote");
+    expect((await ok("send_quote", { id: a.id })).status).toBe("sent");
+    expect((await ok("accept_quote", { id: a.id })).status).toBe("accepted");
+    const b = await create("quote");
+    await ok("send_quote", { id: b.id });
+    expect((await ok("reject_quote", { id: b.id })).status).toBe("rejected");
+    expect((await refusal("accept_quote", { id: b.id })).code).toBe(
+      "invalid_state",
+    );
+  });
+
+  it("deletes a draft softly, restores it, and refuses a second delete", async () => {
+    const made = await create("invoice");
+    const gone = await ok("delete_invoice", { id: made.id });
+    expect(gone.allowedActions).toEqual(["restore"]);
+    const err = await refusal("delete_invoice", { id: made.id });
+    expect(err).toMatchObject({
+      code: "invalid_state",
+      nextActions: ["restore_invoice"],
+    });
+    const items = (await run("search_invoices", { status: "draft" })) as {
+      data: { items: { id: string }[] };
+    };
+    expect(items.data.items.map((i) => i.id)).not.toContain(made.id);
+    expect(
+      (await ok("restore_invoice", { id: made.id })).allowedActions,
+    ).toContain("issue");
+  });
+
+  it("does not act on another organisation's document", async () => {
+    const made = await create("invoice", { contactId: contactB }, OTHER);
+    for (const name of ["issue_invoice", "delete_invoice", "send_invoice"]) {
+      expect((await refusal(name, { id: made.id })).code).toBe("not_found");
+    }
+    expect((await ok("get_invoice", { id: made.id }, OTHER)).status).toBe(
+      "draft",
+    );
+  });
+});
+
+describe("send", () => {
+  const queued = (id: string) =>
+    asOwner(() =>
+      db
+        .select()
+        .from(jobOutbox)
+        .where(eq(jobOutbox.orgId, ORG))
+        .then((rows) =>
+          rows.filter(
+            (r) => (r.payload as { documentId?: string }).documentId === id,
+          ),
+        ),
+    );
+
+  it("queues the delivery in the same transaction", async () => {
+    const made = await create("invoice");
+    const sent = await ok("send_invoice", { id: made.id });
+    expect(sent.status).toBe("issued");
+    const rows = await queued(made.id);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      queue: "send-document",
+      payload: { orgId: ORG, documentId: made.id },
+    });
+  });
+
+  it("changes nothing on a dry run and answers as the real run does", async () => {
+    const made = await create("invoice");
+    const dry = (await run("send_invoice", { id: made.id }, ORG, true)) as {
+      ok: true;
+      dryRun?: true;
+      data: Doc;
+    };
+    expect(dry).toMatchObject({ ok: true, dryRun: true });
+    expect(await queued(made.id)).toHaveLength(0);
+    expect((await ok("get_invoice", { id: made.id })).status).toBe("draft");
+    const real = await ok("send_invoice", { id: made.id });
+    expect({ ...dry.data, allowedActions: 0 }).toMatchObject({
+      status: real.status,
+      number: real.number,
+    });
+  });
+
+  it("is offered to the screen and the agent, not to MCP", () => {
+    const send = caps.find((c) => c.name === "send_invoice")!;
+    expect(send.surfaces).toEqual(["web", "agent"]);
+    expect(send.risk).toBe("R2");
+  });
+});
+
+describe("create", () => {
+  it("on a dry run returns contact, due date, lines and totals and stores nothing", async () => {
+    const before = await asOwner(() => db.select().from(documents));
+    const r = (await run(
+      "create_invoice",
+      { ...sale(), dueDate: "2026-04-09" },
+      ORG,
+      true,
+    )) as { ok: true; dryRun?: true; data: Doc & { dueDate: string } };
+    expect(r).toMatchObject({ ok: true, dryRun: true });
+    expect(r.data).toMatchObject({
+      contactName: "Client A",
+      dueDate: "2026-04-09",
+      totals: { payableTotal: "124.00" },
+    });
+    expect(r.data.lines).toHaveLength(1);
+    expect(await asOwner(() => db.select().from(documents))).toHaveLength(
+      before.length,
+    );
+  });
+
+  it("refuses fields the kind does not take and a contact of another organisation", async () => {
+    expect(
+      (await refusal("create_invoice", { ...sale(), counterpartyName: "x" }))
+        .code,
+    ).toBe("invalid_input");
+    const err = await refusal("create_invoice", {
+      ...sale(),
+      contactId: contactB,
+    });
+    expect(err.code).toBe("invalid_input");
+    expect(err.message).not.toMatch(/insert|violates|constraint/i);
+  });
+
+  it("gives typed codes for an unknown currency and a closed period, never database text", async () => {
+    const cur = await refusal("create_invoice", {
+      ...sale(),
+      currencyCode: "ZZZ",
+    });
+    expect(cur).toMatchObject({
+      code: "invalid_input",
+      issues: [{ message: "unknown_currency" }],
+    });
+    await asOwner(() =>
+      db.insert(fiscalPeriods).values({
+        orgId: ORG,
+        startsOn: "2020-01-01",
+        endsOn: "2020-12-31",
+        closedAt: new Date(),
+      }),
+    );
+    const closed = await refusal("create_bill", {
+      ...purchase(),
+      issueDate: "2020-06-01",
+    });
+    expect(closed).toMatchObject({
+      code: "invalid_state",
+      issues: [{ message: "period_closed" }],
+    });
+    const draft = await create("invoice", { issueDate: "2020-06-01" });
+    const issue = await refusal("issue_invoice", { id: draft.id });
+    expect(issue).toMatchObject({
+      code: "invalid_state",
+      issues: [{ message: "period_closed" }],
+    });
+  });
+
+  it("refuses a bill with no lines (empty_document) as a state, not a crash", async () => {
+    const err = await refusal("create_bill", { ...purchase(), lines: [] });
+    expect(err).toMatchObject({
+      code: "invalid_state",
+      issues: [{ message: "empty_document" }],
+    });
+  });
+});
+
+describe("update", () => {
+  it("replaces the lines and recomputes the totals", async () => {
+    const made = await create("invoice");
+    const two = await ok("update_invoice", {
+      id: made.id,
+      lines: [{ ...line, quantity: "2" }],
+      notes: "  hi ",
+    });
+    expect(two.totals.payableTotal).toBe("248.00");
+    expect(two).toMatchObject({ notes: "hi" });
+  });
+
+  it("refuses a due date before the stored issue date, and an update of an issued invoice", async () => {
+    const made = await create("invoice");
+    const early = await refusal("update_invoice", {
+      id: made.id,
+      dueDate: "2026-03-01",
+    });
+    expect(early).toMatchObject({
+      code: "invalid_input",
+      issues: [{ message: "due_before_issue" }],
+    });
+    await ok("issue_invoice", { id: made.id });
+    const locked = await refusal("update_invoice", { id: made.id, notes: "x" });
+    expect(locked.code).toBe("invalid_state");
+    expect(locked.nextActions).toEqual(
+      expect.arrayContaining(["send_invoice", "void_invoice"]),
+    );
+  });
+});
+
+describe("record payment", () => {
+  const pay = (id: string, over: object = {}) => ({
+    id,
+    paidOn: "2026-03-11",
+    amount: "50.00",
+    ...over,
+  });
+  async function issued(kind: "invoice" | "bill" = "invoice") {
+    const made = await create(kind);
+    return kind === "invoice" ? ok("issue_invoice", { id: made.id }) : made;
+  }
+
+  it("records on the document, and pays a bill out", async () => {
+    const inv = await issued();
+    const r = await ok("record_payment_invoice", pay(inv.id));
+    expect(r.totals.paidTotal).toBe("50.00");
+    expect(r).toMatchObject({ notice: null, paymentId: expect.any(String) });
+    const bill = await issued("bill");
+    expect(
+      (await ok("record_payment_bill", pay(bill.id))).totals.paidTotal,
+    ).toBe("50.00");
+  });
+
+  it("notes a payer other than the document's contact", async () => {
+    const inv = await issued();
+    const [other] = await asOwner(() =>
+      db
+        .insert(contacts)
+        .values({ orgId: ORG, displayName: "Payer" })
+        .returning(),
+    );
+    const r = await ok(
+      "record_payment_invoice",
+      pay(inv.id, { contactId: other.id }),
+    );
+    expect(r.notice).toBe("payer_differs");
+  });
+
+  it("refuses more than is open and a void with a payment, as states", async () => {
+    const inv = await issued();
+    const over = await refusal(
+      "record_payment_invoice",
+      pay(inv.id, { amount: "500.00" }),
+    );
+    expect(over).toMatchObject({
+      code: "invalid_state",
+      issues: [{ message: "exceeds_open_balance" }],
+    });
+    await ok("record_payment_invoice", pay(inv.id));
+    expect((await refusal("void_invoice", { id: inv.id })).code).toBe(
+      "invalid_state",
+    );
+    const rate = await refusal(
+      "record_payment_invoice",
+      pay(inv.id, { amount: "1.00", exchangeRate: "0" }),
+    );
+    expect(rate.code).toBe("invalid_input");
+  });
+});
+
+describe("registry", () => {
+  const docs = registry.capabilities.filter((c) =>
+    (KINDS as readonly string[]).includes(c.entity),
+  );
+
+  it("registers every kind but offers nothing until its screens exist", () => {
+    expect(docs.length).toBe(caps.length);
+    expect(docs.every((c) => c.surfaces.length === 0)).toBe(true);
+    expect(registry.entities.map((e) => e.name)).toEqual(
+      expect.arrayContaining([...KINDS]),
+    );
+  });
+
+  it("is refused on every channel while surfaces are empty", async () => {
+    const r =
+      (await execute.constructor) &&
+      createExecutor(registry)("get_invoice", { id: ORG }, ctx());
+    expect((await r).ok).toBe(false);
+  });
+
+  it("holds the shape rules and risk levels", () => {
+    expect(
+      contractViolations({
+        entities: documentArea.entities,
+        capabilities: caps,
+      }),
+    ).toEqual([]);
+    const risk = Object.fromEntries(caps.map((c) => [c.name, c.risk]));
+    expect(risk).toMatchObject({
+      issue_invoice: "R2",
+      send_invoice: "R2",
+      void_bill: "R2",
+      delete_invoice: "R2",
+      restore_invoice: "R1",
+      create_invoice: "R1",
+      get_invoice: "R0",
+      record_payment_invoice: "R1",
+      accept_quote: "R1",
+    });
+    expect(caps.some((c) => c.risk === "R3")).toBe(false);
+  });
+});

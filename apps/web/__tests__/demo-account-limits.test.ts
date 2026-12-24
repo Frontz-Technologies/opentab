@@ -123,7 +123,12 @@ describe("what the demo account cannot do", () => {
       expect(unnamed([...refused, ...allowed])).toEqual(unnamed(names));
     });
 
-    it.each(refused)(
+    // A hidden capability (no surfaces yet) answers "unavailable" before the demo check.
+    const offered = refused.filter(
+      (n) => (registry.get(n)?.surfaces.length ?? 0) > 0,
+    );
+
+    it.each(offered)(
       "refuses %s for the demo user, with the demo reason",
       async (name) => {
         const result = await createExecutor(registry)(name, {}, asDemo(db));

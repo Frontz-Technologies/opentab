@@ -20,6 +20,8 @@ export const QUEUE = {
   MAILBOX_POLL_TICK: "mailbox-poll-tick",
   MAILBOX_POLL: "mailbox-poll",
   OUTBOX_DRAIN: "outbox-drain",
+  // Delivery of a sent document; the processor comes with the delivery PR.
+  SEND_DOCUMENT: "send-document",
 } as const;
 
 export type QueueName = (typeof QUEUE)[keyof typeof QUEUE];
@@ -50,6 +52,7 @@ interface JobPayloadMap {
   [QUEUE.MAILBOX_POLL]: { orgId: string };
   [QUEUE.MYDATA_RECONCILE]: Record<string, never>;
   [QUEUE.OUTBOX_DRAIN]: Record<string, never>;
+  [QUEUE.SEND_DOCUMENT]: { orgId: string; documentId: string };
 }
 
 export type { IntegrationSyncTrigger };
