@@ -1,6 +1,9 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
-import { organisations } from "@opentab/db/schema";
+import {
+  countryIntegrationCredentials,
+  organisations,
+} from "@opentab/db/schema";
 import { enabledIntegrations } from "@/lib/country";
 import { createLogger } from "@/lib/logging";
 import type { OrgJobContext } from "../define-job";
@@ -20,24 +23,40 @@ const CONTINUE_DELAY_MS = 60_000;
 
 /**
  * Runs the sync of one integration for one organisation, if it is on for that
- * organisation right now. A sync that is off is skipped and logged; the
- * schedule is left to the reconcile, which owns it.
+ * organisation right now. A sync that is off is skipped and logged. When the
+ * organisation has no active credential for the kind, its scheduler is removed
+ * too; any other reason for being off is left to the reconcile.
  */
 export async function processIntegrationSync(
   data: z.output<typeof integrationSyncPayloadSchema>,
   { orgId, inOrg }: Pick<OrgJobContext, "orgId" | "inOrg">,
 ): Promise<{ status: string }> {
   const { kind, trigger } = data;
-  const enabled = await inOrg(async (db) => {
+  const { enabled, hasCredential } = await inOrg(async (db) => {
     const [org] = await db
       .select({ id: organisations.id, countryCode: organisations.countryCode })
       .from(organisations)
       .where(eq(organisations.id, orgId));
-    return org ? enabledIntegrations(db, org) : [];
+    const enabled = org ? await enabledIntegrations(db, org) : [];
+    if (enabled.some((i) => i.kind === kind)) {
+      return { enabled, hasCredential: true };
+    }
+    const credentials = await db
+      .select({ id: countryIntegrationCredentials.id })
+      .from(countryIntegrationCredentials)
+      .where(
+        and(
+          eq(countryIntegrationCredentials.orgId, orgId),
+          eq(countryIntegrationCredentials.kind, kind),
+          eq(countryIntegrationCredentials.isActive, true),
+        ),
+      );
+    return { enabled, hasCredential: credentials.length > 0 };
   });
   const integration = enabled.find((i) => i.kind === kind);
   if (!integration?.sync) {
     log.warn("integration sync skipped: not enabled", { orgId, kind, trigger });
+    if (!hasCredential) await unscheduleIntegrationSync(kind, orgId);
     return { status: "not_enabled" };
   }
 

@@ -22,14 +22,20 @@ function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-/** The pairs that should have a scheduler, with the interval their provider declares. */
+/**
+ * The pairs that should have a scheduler, with the interval their provider
+ * declares, and the keys of every active credential, declared or not.
+ */
 async function wantedPairs(orgId?: string): Promise<{
   rows: number;
+  credentialKeys: Set<string>;
   wanted: Map<string, Pair & { everyMs: number }>;
 }> {
   const rows = await system.activeIntegrationCredentials(orgId);
   const wanted = new Map<string, Pair & { everyMs: number }>();
+  const credentialKeys = new Set<string>();
   for (const { orgId: org, countryCode, kind } of rows) {
+    credentialKeys.add(keyOf({ kind, orgId: org }));
     const integration = syncIntegration(countryCode, kind);
     if (integration) {
       wanted.set(keyOf({ kind, orgId: org }), {
@@ -39,15 +45,16 @@ async function wantedPairs(orgId?: string): Promise<{
       });
     }
   }
-  return { rows: rows.length, wanted };
+  return { rows: rows.length, credentialKeys, wanted };
 }
 
 /**
  * Makes the schedulers match the credentials: one per (kind, organisation)
  * whose provider declares a sync and whose credential is active. One failing
  * pair never stops the others. BullMQ upsert requeues waiting jobs and
- * rewrites delayed ones, so only missing schedulers are created; refresh: true
- * (worker boot) re-upserts all so a changed interval applies.
+ * rewrites delayed ones, so only a missing scheduler, or one whose interval
+ * differs from the declared one, is upserted; refresh: true (worker boot)
+ * upserts all.
  *
  * A lookup that returns no credential at all removes nothing: that is as
  * likely a broken lookup as an empty install. Every removal is logged.
@@ -59,16 +66,23 @@ async function wantedPairs(orgId?: string): Promise<{
 export async function reconcileIntegrationSchedulers(
   opts: { refresh?: boolean } = {},
 ): Promise<{ scheduled: number; removed: number; legacyRemoved: number }> {
-  const { rows, wanted } = await wantedPairs();
+  const { rows, credentialKeys, wanted } = await wantedPairs();
   const existing = await listIntegrationSchedulers();
   const legacy = await listLegacyMydataSchedulerOrgIds();
   const have = new Set(existing.map(keyOf));
+  const currentEvery = new Map(existing.map((s) => [keyOf(s), s.everyMs]));
   let scheduled = 0;
   let removed = 0;
   let legacyRemoved = 0;
 
   for (const pair of wanted.values()) {
-    if (!opts.refresh && have.has(keyOf(pair))) continue;
+    if (
+      !opts.refresh &&
+      have.has(keyOf(pair)) &&
+      currentEvery.get(keyOf(pair)) === pair.everyMs
+    ) {
+      continue;
+    }
     try {
       await scheduleIntegrationSync(pair.kind, pair.orgId, pair.everyMs);
       have.add(keyOf(pair));
@@ -101,7 +115,9 @@ export async function reconcileIntegrationSchedulers(
       await unscheduleIntegrationSync(pair.kind, pair.orgId);
       log.info("integration scheduler removed", {
         ...pair,
-        reason: "no active credential",
+        reason: credentialKeys.has(keyOf(pair))
+          ? "provider declares no sync"
+          : "no active credential",
       });
       removed++;
     } catch (err) {

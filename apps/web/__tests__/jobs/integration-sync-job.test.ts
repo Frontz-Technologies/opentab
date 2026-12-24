@@ -10,6 +10,7 @@ const m = vi.hoisted(() => ({
   unschedule: vi.fn().mockResolvedValue(undefined),
   warn: vi.fn(),
   inOrgCalls: [] as string[],
+  credentialRows: [] as { id: string }[],
 }));
 
 vi.mock("@/lib/logging", () => ({
@@ -21,6 +22,7 @@ vi.mock("../../lib/jobs/queues", () => ({
   unscheduleIntegrationSync: m.unschedule,
 }));
 
+import { countryIntegrationCredentials } from "@opentab/db/schema";
 import { processIntegrationSync } from "../../lib/jobs/processors/integration-sync";
 
 const ctx = {
@@ -29,8 +31,13 @@ const ctx = {
     m.inOrgCalls.push(ORG);
     return fn({
       select: () => ({
-        from: () => ({
-          where: () => Promise.resolve([{ id: ORG, countryCode: "GR" }]),
+        from: (table: unknown) => ({
+          where: () =>
+            Promise.resolve(
+              table === countryIntegrationCredentials
+                ? m.credentialRows
+                : [{ id: ORG, countryCode: "GR" }],
+            ),
         }),
       }),
     });
@@ -42,6 +49,7 @@ const integration = { kind: "mydata", sync: { everyMs: 1, run: m.run } };
 beforeEach(() => {
   vi.clearAllMocks();
   m.inOrgCalls.length = 0;
+  m.credentialRows.length = 0;
   m.enabled.mockResolvedValue([integration]);
   m.run.mockResolvedValue({ status: "completed" });
 });
@@ -66,6 +74,20 @@ describe("processIntegrationSync", () => {
       "integration sync skipped: not enabled",
       expect.objectContaining({ orgId: ORG, kind: "mydata" }),
     );
+  });
+
+  it("stops the schedule of an org that has no active credential for the kind", async () => {
+    m.enabled.mockResolvedValue([]);
+    m.credentialRows.length = 0;
+    await processIntegrationSync(data, ctx);
+    expect(m.unschedule).toHaveBeenCalledWith("mydata", ORG);
+  });
+
+  it("leaves the schedule alone when the credential is active but the integration is off", async () => {
+    m.enabled.mockResolvedValue([]);
+    m.credentialRows.push({ id: "cred" });
+    await processIntegrationSync(data, ctx);
+    expect(m.unschedule).not.toHaveBeenCalled();
   });
 
   it("does not run an integration that declares no sync", async () => {

@@ -12,6 +12,7 @@ const h = vi.hoisted(() => {
       failOn: new Set<string>(),
     },
     rows: [] as { orgId: string; countryCode: string; kind: string }[],
+    scheduled: [] as string[],
     warn: vi.fn(),
     info: vi.fn(),
   };
@@ -38,7 +39,7 @@ vi.mock("../../lib/jobs/queues", () => ({
   listIntegrationSchedulers: async () =>
     [...h.redis.sync.keys()].map((k) => {
       const [kind, orgId] = k.split("|");
-      return { kind: kind!, orgId: orgId! };
+      return { kind: kind!, orgId: orgId!, everyMs: h.redis.sync.get(k) };
     }),
   scheduleIntegrationSync: async (
     kind: string,
@@ -46,6 +47,7 @@ vi.mock("../../lib/jobs/queues", () => ({
     everyMs: number,
   ) => {
     if (h.redis.failOn.has(orgId)) throw new Error("redis");
+    h.scheduled.push(`${kind}|${orgId}`);
     h.redis.sync.set(`${kind}|${orgId}`, everyMs);
   },
   unscheduleIntegrationSync: async (kind: string, orgId: string) => {
@@ -79,6 +81,7 @@ beforeEach(() => {
   h.redis.legacyReconcile.clear();
   h.redis.failOn.clear();
   h.rows.length = 0;
+  h.scheduled.length = 0;
   vi.clearAllMocks();
 });
 
@@ -103,13 +106,21 @@ describe("reconcileIntegrationSchedulers", () => {
     expect(ids()).toEqual([`mydata|${A}`, `zz-sync|${A}`]);
   });
 
-  it("leaves an existing scheduler alone unless refresh is set", async () => {
+  it("leaves a scheduler with the declared interval alone unless refresh is set", async () => {
+    h.rows.push(row(A));
+    h.redis.sync.set(`mydata|${A}`, 4 * 3_600_000);
+    await reconcileIntegrationSchedulers();
+    expect(h.scheduled).toEqual([]);
+    await reconcileIntegrationSchedulers({ refresh: true });
+    expect(h.scheduled).toEqual([`mydata|${A}`]);
+  });
+
+  it("renews a scheduler whose interval differs from the declared one", async () => {
     h.rows.push(row(A));
     h.redis.sync.set(`mydata|${A}`, 1);
-    await reconcileIntegrationSchedulers();
-    expect(h.redis.sync.get(`mydata|${A}`)).toBe(1);
-    await reconcileIntegrationSchedulers({ refresh: true });
+    const result = await reconcileIntegrationSchedulers();
     expect(h.redis.sync.get(`mydata|${A}`)).toBe(4 * 3_600_000);
+    expect(result.scheduled).toBe(1);
   });
 
   it("removes a scheduler whose credential went, and says so", async () => {
@@ -121,7 +132,25 @@ describe("reconcileIntegrationSchedulers", () => {
     expect(result.removed).toBe(1);
     expect(h.info).toHaveBeenCalledWith(
       "integration scheduler removed",
-      expect.objectContaining({ orgId: STRAY, kind: "mydata" }),
+      expect.objectContaining({
+        orgId: STRAY,
+        kind: "mydata",
+        reason: "no active credential",
+      }),
+    );
+  });
+
+  it("names the reason: the provider declares no sync for a credential that is still active", async () => {
+    h.rows.push(row(A), row(B, "other"));
+    h.redis.sync.set(`mydata|${A}`, 4 * 3_600_000);
+    h.redis.sync.set(`other|${B}`, 1);
+    await reconcileIntegrationSchedulers();
+    expect(h.info).toHaveBeenCalledWith(
+      "integration scheduler removed",
+      expect.objectContaining({
+        orgId: B,
+        reason: "provider declares no sync",
+      }),
     );
   });
 

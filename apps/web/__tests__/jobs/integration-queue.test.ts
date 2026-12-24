@@ -73,18 +73,18 @@ describe("integration sync queue helpers", () => {
     );
   });
 
-  it("lists the integration schedulers as kind and org, and nothing else", async () => {
+  it("lists the integration schedulers as kind, org and interval, and nothing else", async () => {
     const { listIntegrationSchedulers, integrationSchedulerId } =
       await import("../../lib/jobs/queues");
     q.getJobSchedulers.mockResolvedValue([
-      { key: integrationSchedulerId("mydata", ORG) },
+      { key: integrationSchedulerId("mydata", ORG), every: 14_400_000 },
       { key: integrationSchedulerId("zz-sync", ORG) },
       { key: "something-else" },
       { key: `sync-mydata-not-an-org` },
     ]);
     await expect(listIntegrationSchedulers()).resolves.toEqual([
-      { kind: "mydata", orgId: ORG },
-      { kind: "zz-sync", orgId: ORG },
+      { kind: "mydata", orgId: ORG, everyMs: 14_400_000 },
+      { kind: "zz-sync", orgId: ORG, everyMs: undefined },
     ]);
   });
 

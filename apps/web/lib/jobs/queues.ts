@@ -226,16 +226,16 @@ export async function unscheduleIntegrationSync(
   );
 }
 
-/** The (kind, org) pairs that have a scheduler right now (read from Redis). */
+/** The (kind, org) pairs that have a scheduler right now, with its interval (read from Redis). */
 export async function listIntegrationSchedulers(): Promise<
-  { kind: string; orgId: string }[]
+  { kind: string; orgId: string; everyMs: number | undefined }[]
 > {
   const schedulers = await withQueue(QUEUE.INTEGRATION_SYNC, (q) =>
     q.getJobSchedulers(),
   );
   return schedulers.flatMap((s) => {
     const m = SYNC_SCHEDULER_ID.exec(s.key);
-    return m ? [{ kind: m[1]!, orgId: m[2]! }] : [];
+    return m ? [{ kind: m[1]!, orgId: m[2]!, everyMs: s.every }] : [];
   });
 }
 
