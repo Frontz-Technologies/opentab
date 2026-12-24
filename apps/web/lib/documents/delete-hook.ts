@@ -14,15 +14,22 @@ const USER_DELETED_REASON = "user_deleted";
 export async function markSourceRecordsDeleted(
   tx: Tx,
   orgId: string,
-  target: { expenseId?: string; invoiceId?: string; creditNoteId?: string },
+  target: {
+    expenseId?: string;
+    invoiceId?: string;
+    creditNoteId?: string;
+    documentId?: string;
+  },
 ): Promise<void> {
-  const link = isUuid(target.expenseId)
-    ? eq(inboundDocuments.matchedExpenseId, target.expenseId)
-    : isUuid(target.invoiceId)
-      ? eq(inboundDocuments.matchedInvoiceId, target.invoiceId)
-      : isUuid(target.creditNoteId)
-        ? eq(inboundDocuments.matchedCreditNoteId, target.creditNoteId)
-        : null;
+  const link = isUuid(target.documentId)
+    ? eq(inboundDocuments.documentId, target.documentId)
+    : isUuid(target.expenseId)
+      ? eq(inboundDocuments.matchedExpenseId, target.expenseId)
+      : isUuid(target.invoiceId)
+        ? eq(inboundDocuments.matchedInvoiceId, target.invoiceId)
+        : isUuid(target.creditNoteId)
+          ? eq(inboundDocuments.matchedCreditNoteId, target.creditNoteId)
+          : null;
   if (!link) return;
 
   await tx
@@ -43,20 +50,20 @@ export async function markSourceRecordsDeleted(
 export async function releaseSourceRecords(
   tx: Tx,
   orgId: string,
-  expenseId: string,
+  target: string | { documentId: string },
 ): Promise<void> {
+  const link =
+    typeof target === "string"
+      ? eq(inboundDocuments.matchedExpenseId, target)
+      : eq(inboundDocuments.documentId, target.documentId);
   await tx
     .update(inboundDocuments)
     .set({
       status: INBOUND_DOCUMENT_STATUS.UNMATCHED,
       matchedExpenseId: null,
+      documentId: null,
       linkMethod: null,
       updatedAt: new Date(),
     })
-    .where(
-      and(
-        eq(inboundDocuments.orgId, orgId),
-        eq(inboundDocuments.matchedExpenseId, expenseId),
-      ),
-    );
+    .where(and(eq(inboundDocuments.orgId, orgId), link));
 }

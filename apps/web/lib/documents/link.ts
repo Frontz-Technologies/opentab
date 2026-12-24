@@ -452,13 +452,9 @@ export async function linkDocumentToBill(
     )
     .returning({ id: inboundDocuments.id });
   if (claimed.length === 0) {
-    const [row] = await tx
-      .select({ documentId: inboundDocuments.documentId })
-      .from(inboundDocuments)
-      .where(
-        and(eq(inboundDocuments.id, doc.id), eq(inboundDocuments.orgId, orgId)),
-      );
-    if (row?.documentId !== billId) return false;
+    if (!(await linkedTo(tx, orgId, doc.id, { documentId: billId }))) {
+      return false;
+    }
   }
   if (doc.filePath && doc.contentSha256 && doc.fileName && doc.mimeType) {
     const fileId = await storedFileId(tx, orgId, doc);
