@@ -26,4 +26,13 @@ export {
   taxIdentifierRows,
 } from "./save";
 export type { TaxFields } from "./save";
-export { canonicalTaxId, taxIdDisplay, taxIdKey, taxIdText } from "./tax-id";
+export {
+  canonicalTaxId,
+  LOOK_ALIKE_GREEK,
+  LOOK_ALIKE_LATIN,
+  readableTaxText,
+  TAX_ID_SEPARATORS,
+  taxIdDisplay,
+  taxIdKey,
+  taxIdText,
+} from "./tax-id";

@@ -18,6 +18,40 @@ function isoCountry(code: string | null | undefined): string | null {
 }
 
 /**
+ * Greek capitals that look like a Latin letter, as people type them on a Greek
+ * keyboard, and the Latin letter each one reads as (position by position).
+ */
+export const LOOK_ALIKE_GREEK = "ΑΒΕΖΗΙΚΜΝΟΡΤΥΧ";
+export const LOOK_ALIKE_LATIN = "ABEZHIKMNOPTYX";
+
+/** What may separate the groups of a tax ID: a regular expression character class. */
+export const TAX_ID_SEPARATORS = "[ \\t\\r\\n\\u00a0.,;:/_()-]";
+
+/** Prefixes outside the EU that name a country, VAT-style, and the country they name. */
+const OTHER_PREFIX_COUNTRY: Record<string, string> = { GB: "GB", XI: "XI" };
+
+/** Countries whose numbers are written with a prefix: the EU and the United Kingdom. */
+const PREFIXED = new Set([...EU_COUNTRY_CODES, "GB", "XI"]);
+
+/**
+ * The text with separators removed and look-alike letters read as Latin, or
+ * null when it is not a tax ID: something else is left (a letter that is not a
+ * look-alike, a symbol) or there is no digit. Such text is never shortened to
+ * what could be read. Everything that matches tax IDs reads through this one
+ * rule: `normalizeTaxId` and its SQL version in `lib/documents` mirror it.
+ */
+export function readableTaxText(raw: string): string | null {
+  const folded = raw
+    .toUpperCase()
+    .replace(new RegExp(TAX_ID_SEPARATORS, "g"), "")
+    .replace(/[Α-Ω]/g, (c) => {
+      const i = LOOK_ALIKE_GREEK.indexOf(c);
+      return i < 0 ? c : LOOK_ALIKE_LATIN[i];
+    });
+  return /^[A-Z0-9]*[0-9][A-Z0-9]*$/.test(folded) ? folded : null;
+}
+
+/**
  * The one reading of a tax ID for saving, finding and myDATA: the bare number
  * and its country. A prefix in the text wins over a given country, which wins
  * over a guess; nine bare digits are Greek only for a Greek organisation.
@@ -27,13 +61,17 @@ export function canonicalTaxId(
   country: string | null | undefined,
   orgCountry: string | null | undefined,
 ): CanonicalTaxId | null {
-  const cleaned = raw.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const cleaned = readableTaxText(raw);
   if (!cleaned) return null;
+  // A Swiss number is written CHE-…, the letters are part of it.
+  if (/^CHE\d/.test(cleaned)) return { number: cleaned, country: "CH" };
   const prefix = /^[A-Z]{2}(?=[A-Z0-9])/.exec(cleaned)?.[0];
   const prefixCountry = prefix ? isoCountry(prefix) : null;
   if (prefixCountry && EU_COUNTRY_CODES.has(prefixCountry)) {
     return { number: cleaned.slice(2), country: prefixCountry };
   }
+  const other = prefix ? OTHER_PREFIX_COUNTRY[prefix] : undefined;
+  if (other) return { number: cleaned.slice(2), country: other };
   let result = isoCountry(country);
   if (
     !result &&
@@ -66,19 +104,24 @@ export function taxIdDisplay(
   country: string | null | undefined,
 ): string {
   const c = isoCountry(country);
-  if (!c || !EU_COUNTRY_CODES.has(c)) return number;
+  if (!c || !PREFIXED.has(c)) return number;
   return (c === "GR" ? "EL" : c) + number;
 }
 
 /**
  * A tax ID with its country as the text snapshots on documents keep: the
  * number with its EU prefix. "811111111" of a German party and "DE811111111"
- * give the same text, so they are the same party.
+ * give the same text, so they are the same party. Text that cannot be read
+ * stays as it is written.
  */
 export function taxIdText(
   raw: string,
   country: string | null | undefined,
 ): string {
   const id = canonicalTaxId(raw, country, null);
-  return id ? taxIdDisplay(id.number, id.country) : "";
+  if (id) return taxIdDisplay(id.number, id.country);
+  // Text that cannot be read stays as the document has it, the country beside it.
+  const text = raw.trim();
+  const c = isoCountry(country);
+  return text && c ? `${text} (${c})` : text;
 }

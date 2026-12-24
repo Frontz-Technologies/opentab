@@ -18,7 +18,11 @@ describe("model creation", () => {
   it("only lib/ai/provider.ts builds provider models, so every model is metered there", () => {
     const offenders = sources(ROOT)
       .filter((f) => !f.replace(/\\/g, "/").endsWith("lib/ai/provider.ts"))
-      .filter((f) => /createOpenAI\(/.test(readFileSync(f, "utf8")))
+      .filter((f) =>
+        /@ai-sdk\/(openai|anthropic|google|mistral)["']/.test(
+          readFileSync(f, "utf8"),
+        ),
+      )
       .map((f) => relative(ROOT, f));
     expect(offenders).toEqual([]);
   });

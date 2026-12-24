@@ -12,8 +12,11 @@ describe("taxIdText", () => {
     ["123456789", "GR", "EL123456789"],
     ["EL123456789", "GR", "EL123456789"],
     ["U12345678", "AT", "ATU12345678"],
-    ["123456", "GB", "123456"],
+    ["123456", "GB", "GB123456"],
     ["", "DE", ""],
+    // Text a document carries stays text when it cannot be read.
+    ["ΕΛ 123456789", "DE", "ΕΛ 123456789 (DE)"],
+    ["ΕΛ 123456789", null, "ΕΛ 123456789"],
   ])("%s in %s reads %s", (raw, country, text) => {
     expect(taxIdText(raw, country)).toBe(text);
   });

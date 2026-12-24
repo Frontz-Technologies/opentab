@@ -315,15 +315,21 @@ function keyRule(
   }
 }
 
-/** The refusals that come before the input is read, or null to go on. */
-function refusalBeforeParsing(
+/** What the audit wrapper learns from a run: the parsed input, once it exists. */
+type Seen = { input?: unknown; output?: unknown };
+
+/** The checks that run before the input is read: surface, risk, role, demo. */
+function refusedBeforeParsing(
   def: Capability,
   ctx: ExecutionContext,
 ): CapabilityResult<unknown> | null {
   const where = { def, ctx };
   if (!def.surfaces.includes(ctx.channel)) {
     return fail(
-      { code: "unavailable", message: `${def.name} is not available here.` },
+      {
+        code: "unavailable",
+        message: `${def.name} is not available here.`,
+      },
       where,
     );
   }
@@ -335,9 +341,6 @@ function refusalBeforeParsing(
   return demo ? fail(demo, where) : null;
 }
 
-/** What the audit wrapper learns from a run: the parsed input, once it exists. */
-type Seen = { input?: unknown; output?: unknown };
-
 /** Builds `execute` over one registry; the app binds it to the real one. */
 export function createExecutor(registry: Registry) {
   async function attempt(
@@ -347,9 +350,9 @@ export function createExecutor(registry: Registry) {
     opts: ExecuteOptions | undefined,
     seen: Seen,
   ): Promise<CapabilityResult<unknown>> {
-    const where = { def, ctx };
-    const refused = refusalBeforeParsing(def, ctx);
+    const refused = refusedBeforeParsing(def, ctx);
     if (refused) return refused;
+    const where = { def, ctx };
 
     let parsed: ReturnType<typeof def.input.safeParse>;
     try {

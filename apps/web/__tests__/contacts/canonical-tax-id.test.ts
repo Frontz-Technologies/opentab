@@ -34,12 +34,41 @@ describe("canonicalTaxId", () => {
   });
 });
 
+describe("canonicalTaxId: prefixes outside the EU and look-alike letters", () => {
+  it.each([
+    ["GB123456789", null, "GR", { number: "123456789", country: "GB" }],
+    ["GB 123 4567 89", null, "GR", { number: "123456789", country: "GB" }],
+    ["XI123456789", null, "GR", { number: "123456789", country: "XI" }],
+    [
+      "CHE-123.456.789 MWST",
+      null,
+      "GR",
+      { number: "CHE123456789MWST", country: "CH" },
+    ],
+    // Greek capitals that look Latin read as the Latin letter.
+    ["ΒΕ0123456789", null, "GR", { number: "0123456789", country: "BE" }],
+    ["ΑΤU12345678", null, "GR", { number: "U12345678", country: "AT" }],
+    ["ΕL123456789", null, "GR", { number: "123456789", country: "GR" }],
+  ])("reads %j", (raw, country, orgCountry, expected) => {
+    expect(canonicalTaxId(raw, country, orgCountry)).toEqual(expected);
+  });
+
+  it.each(["ΕΛ123456789", "123Δ456", "12é3456", "123456789 ✓"])(
+    "does not read %j: a letter that is not a look-alike is never dropped",
+    (raw) => {
+      expect(canonicalTaxId(raw, null, "GR")).toBeNull();
+    },
+  );
+});
+
 describe("taxIdDisplay", () => {
   it.each([
     ["123456789", "GR", "EL123456789"],
     ["811111111", "DE", "DE811111111"],
     ["U12345678", "AT", "ATU12345678"],
-    ["123456", "GB", "123456"],
+    ["123456789", "GB", "GB123456789"],
+    ["123456789", "XI", "XI123456789"],
+    ["CHE123456789MWST", "CH", "CHE123456789MWST"],
     ["123", null, "123"],
   ])("displays %j", (number, country, expected) => {
     expect(taxIdDisplay(number, country)).toBe(expected);

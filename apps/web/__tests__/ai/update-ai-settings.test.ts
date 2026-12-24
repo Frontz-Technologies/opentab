@@ -209,6 +209,36 @@ describe("updateAiSettings base URL", () => {
     expect(row.apiKeyLast4).toBeNull();
   });
 
+  it.each([
+    ["https://api.anthropic.com/v1", "https://api.openai.com/v1"],
+    ["https://api.openai.com/v1", "https://eu.api.openai.com/v1"],
+    [
+      "https://api.openai.com/v1",
+      "https://generativelanguage.googleapis.com/v1beta",
+    ],
+  ])(
+    "clears the key when the provider changes from %s to %s",
+    async (from, to) => {
+      await updateAiSettings(input({ baseUrl: from, apiKey: SECRET_KEY }));
+      const result = await updateAiSettings(input({ baseUrl: to }));
+      expect(result).toMatchObject({ success: true, keyCleared: true });
+      const row = await readRow(orgAId);
+      expect(row.baseUrl).toBe(to);
+      expect(row.apiKeyEncrypted).toBeNull();
+    },
+  );
+
+  it("refuses a maker's own host with another path and keeps the row", async () => {
+    const result = await updateAiSettings(
+      input({ baseUrl: "https://api.anthropic.com" }),
+    );
+    expect(result).toEqual({
+      success: false,
+      error: { baseUrl: ["baseUrlErrorNativePath"] },
+    });
+    expect((await readRow(orgAId)).baseUrl).toBe("https://old.example.com/v1");
+  });
+
   it("clears the key when switching back to the default endpoint", async () => {
     await updateAiSettings(input({ baseUrl: null }));
     const row = await readRow(orgAId);
