@@ -771,9 +771,6 @@ describe("commitImport saves a batch whole or not at all", () => {
       expect((await snapshot()).invoice).toEqual(before.invoice);
     });
 
-    // Rows that share one key are one document whose lines do not add up to
-    // its total: refused whole and written nowhere. Telling the twins apart
-    // is a later change.
     describe("a document that the file lists twice", () => {
       const twice = async (rows: Row[]) => {
         const result = await commit("invoices", rows, INVOICE_MAP);
@@ -787,32 +784,36 @@ describe("commitImport saves a batch whole or not at all", () => {
         return { result, made };
       };
 
-      it("is refused when its rows name the contact in another case", async () => {
+      it("is created once when its rows name the contact in another case", async () => {
         const { result, made } = await twice([
           { ...invoiceRow("ZQ-1"), contactName: "Acme Co" },
           { ...invoiceRow("zq-1"), contactName: "ACME CO" },
         ]);
-        expect(result).toMatchObject({ created: 0, failed: 2 });
-        expect(result.errorCsv).toContain("errorDocumentTotalDiffers");
-        expect(made).toHaveLength(0);
+        expect(result).toMatchObject({ created: 1, skippedDup: 1, failed: 0 });
+        expect(made).toHaveLength(1);
+        const lines = await db()
+          .select()
+          .from(invoiceItems)
+          .where(sql`invoice_id = ${made[0].id}`);
+        expect(lines).toHaveLength(1);
       });
 
-      it("is refused when its numbers differ in case and its second row has another total", async () => {
+      it("is created once when its numbers differ in case and its second row has another total", async () => {
         const { result, made } = await twice([
           invoiceRow("ZQ-2"),
           { ...invoiceRow("zq-2"), total: "62.00", unitPrice: "50.00" },
         ]);
-        expect(result).toMatchObject({ created: 0, failed: 2 });
-        expect(made).toHaveLength(0);
+        expect(result).toMatchObject({ created: 1, skippedDup: 1, failed: 0 });
+        expect(made).toHaveLength(1);
       });
 
-      it("is refused when its rows have no number and name the contact in another case", async () => {
+      it("is created once when its rows have no number and name the contact in another case", async () => {
         const rows = [
           { ...invoiceRow(""), contactName: "Acme Co" },
           { ...invoiceRow(""), contactName: "ACME CO" },
         ];
         const result = await commit("invoices", rows, INVOICE_MAP);
-        expect(result).toMatchObject({ created: 0, failed: 2 });
+        expect(result).toMatchObject({ created: 1, skippedDup: 1, failed: 0 });
       });
     });
 

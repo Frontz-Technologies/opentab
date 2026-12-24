@@ -129,6 +129,10 @@ describe("blockWrongTotals", () => {
     },
   });
   const fileRows = [{ a: "1" }, { a: "2" }, { a: "3" }, { a: "4" }];
+  const written = (rs: Record<string, unknown>[]) => ({
+    header: rs[0],
+    lines: rs as unknown as TotalLine[],
+  });
   const text = (file: string, lines: string) => `${file} vs ${lines}`;
 
   it("blocks every row of a document whose lines differ, naming both amounts", () => {
@@ -136,6 +140,7 @@ describe("blockWrongTotals", () => {
       [row(2, "k1", "100.00", "60"), row(3, "k1", "100.00", "30")],
       fileRows,
       new Set(),
+      written,
       text,
     );
     expect(out.map((r) => r.kind)).toEqual(["blocked", "blocked"]);
@@ -149,7 +154,13 @@ describe("blockWrongTotals", () => {
       row(3, "ok", "90.00", "30"),
       row(4, "saved", "5.00", "1"),
     ];
-    const out = blockWrongTotals(rows, fileRows, new Set(["saved"]), text);
+    const out = blockWrongTotals(
+      rows,
+      fileRows,
+      new Set(["saved"]),
+      written,
+      text,
+    );
     expect(out).toEqual(rows);
   });
 

@@ -10,6 +10,8 @@ import {
   creditNoteItems,
 } from "@opentab/db/schema";
 import { sumAmounts } from "@/lib/books";
+import { completeDocuments } from "@/lib/import";
+import { computeIdempotencyKey } from "@/lib/import/core/idempotency";
 
 // Guards against header-only imports: line items silently dropped by
 // idempotency dedup. Commits a 2-line CSV through the real pipeline.
@@ -422,5 +424,75 @@ describe("commitImport line-item insertion", () => {
       mapping: map,
     });
     expect(bad).toMatchObject({ created: 0, failed: 2 });
+  });
+
+  // Rows with one idempotency key can fall into two groups (the numbers differ
+  // in case). Only the first group is saved, so only it is checked.
+  const twoGroups = (number: string, total: string) => [
+    ...doc(number, total, [["100.00", "24"]]),
+    ...doc(number.toLowerCase(), total, [["100.00", "24"]]),
+  ];
+
+  it("checks the lines that are saved: a key with two groups, the first adds up", async () => {
+    const result = await commitFromRows(twoGroups("ZG-1", "124.00"), {
+      entityKey: "invoices",
+      mapping: MAP,
+    });
+    expect(result).toMatchObject({ created: 1, skippedDup: 1, failed: 0 });
+    const { header, items } = await saved("ZG-1");
+    expect(header).toMatchObject({
+      total: "124.00",
+      taxAmount: "24.00",
+      subtotal: "100.00",
+    });
+    expect(items).toHaveLength(1);
+    expect(sumAmounts(items.map((i) => i.lineTotal))).toBe(header.total);
+  });
+
+  it("checks the lines that are saved: a key with two groups, the total fits both together", async () => {
+    // 248.00 is the sum of both groups, but only one line of 124.00 is saved.
+    const result = await commitFromRows(twoGroups("ZG-2", "248.00"), {
+      entityKey: "invoices",
+      mapping: MAP,
+    });
+    expect(result).toMatchObject({ created: 0, failed: 2 });
+    expect((await saved("ZG-2")).header).toBeUndefined();
+  });
+
+  it("saving lines that do not add up to the header total is refused there too", async () => {
+    const key = computeIdempotencyKey([orgId, "num", "direct-1"]);
+    const [header] = await dbHolder.current
+      .insert(invoices)
+      .values({
+        orgId,
+        contactId,
+        status: 1,
+        issueDate: "2026-04-26",
+        currencyCode: "EUR",
+        exchangeRate: "1.000000",
+        subtotal: "248.00",
+        taxAmount: "0.00",
+        total: "248.00",
+        balance: "248.00",
+        contactName: "Acme Co",
+        importIdempotencyKey: key,
+      })
+      .returning();
+    const rows = doc("DIRECT-1", "248.00", [["100.00", "24"]]);
+    await expect(
+      completeDocuments(
+        dbHolder.current,
+        "invoices",
+        orgId,
+        null,
+        [{ idempotencyKey: key, rows: rows as never[] }],
+        [header.id],
+      ),
+    ).rejects.toMatchObject({ code: "23514" });
+    const items = await dbHolder.current
+      .select()
+      .from(invoiceItems)
+      .where(eq(invoiceItems.invoiceId, header.id));
+    expect(items).toHaveLength(0);
   });
 });

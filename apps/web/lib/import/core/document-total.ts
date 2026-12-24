@@ -58,35 +58,53 @@ export function documentAmounts(
 }
 
 /**
+ * Thrown when the lines about to be saved do not add up to the header's total.
+ * It carries the SQLSTATE of a check violation, so the import runner refuses
+ * that document alone, as it does for any row the database refuses.
+ */
+export class DocumentTotalError extends Error {
+  readonly code = "23514";
+  constructor() {
+    super("document lines do not add up to the total");
+  }
+}
+
+type Data = Record<string, unknown>;
+
+/**
  * Refuses every row of a document whose lines do not add up to the file's
- * total. Documents in `saved` (already in the books, complete) are left alone,
- * so importing an old file again is not an error. Rows share a document when
- * they share an idempotency key; the total is the first row's.
+ * total. `written` gives the header and lines that will be saved for the rows
+ * of one idempotency key: the check reads exactly what the import writes.
+ * Documents in `saved` (already in the books, complete) are left alone, so
+ * importing an old file again is not an error.
  */
 export function blockWrongTotals(
   rows: Row[],
   fileRows: Record<string, string>[],
   saved: ReadonlySet<string>,
+  written: (rows: Data[]) => { header: Data; lines: TotalLine[] } | undefined,
   differsText: (fileTotal: string, linesTotal: string) => string,
 ): Row[] {
-  const docs = new Map<string, Extract<Row, { data: unknown }>[]>();
+  const docs = new Map<string, Data[]>();
   for (const r of rows) {
     if (r.kind === "blocked" || saved.has(r.idempotencyKey)) continue;
-    docs.set(r.idempotencyKey, [...(docs.get(r.idempotencyKey) ?? []), r]);
+    docs.set(r.idempotencyKey, [...(docs.get(r.idempotencyKey) ?? []), r.data]);
   }
   const wrong = new Map<string, string>();
   for (const [key, members] of docs) {
-    const { data } = members[0];
+    const doc = written(members);
+    if (!doc) continue;
+    const { header } = doc;
     const result = documentAmounts(
-      members.map((m) => m.data as TotalLine),
-      String(data.total),
-      String(data.currencyCode),
+      doc.lines,
+      String(header.total),
+      String(header.currencyCode),
     );
     if (!result.matches) {
       wrong.set(
         key,
         differsText(
-          new Money(String(data.total)).toFixed(2),
+          new Money(String(header.total)).toFixed(2),
           result.linesTotal,
         ),
       );

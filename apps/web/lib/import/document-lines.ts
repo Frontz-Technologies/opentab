@@ -11,7 +11,11 @@ import {
 import type { Db } from "@opentab/db";
 import { recordActivityInTx } from "@/lib/activities";
 import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
-import { blockWrongTotals, documentAmounts } from "./core/document-total";
+import {
+  DocumentTotalError,
+  blockWrongTotals,
+  documentAmounts,
+} from "./core/document-total";
 import { computeIdempotencyKey } from "./core/idempotency";
 import type { ImportedDocument } from "./core/runner";
 import type { RowResult } from "./core/types";
@@ -67,6 +71,18 @@ const KINDS = {
 
 export type DocumentKind = keyof typeof KINDS;
 
+/**
+ * The one document the rows of an idempotency key become: its header and the
+ * lines saved under it. The total check and `completeDocuments` both read the
+ * rows through this, so what is checked is what is written.
+ */
+export function documentToWrite(
+  kind: DocumentKind,
+  rows: Record<string, unknown>[],
+): Group | undefined {
+  return KINDS[kind].group(rows as never[])[0];
+}
+
 type Saved = {
   id: string;
   taxAmount: string;
@@ -91,7 +107,9 @@ function lineRowsOf(
   total: string,
   currency: string,
 ) {
-  const amounts = documentAmounts(lines, total, currency).lines;
+  const doc = documentAmounts(lines, total, currency);
+  if (!doc.matches) throw new DocumentTotalError();
+  const amounts = doc.lines;
   return lines.map((line, sortOrder) => ({
     [parentName]: id,
     sortOrder,
@@ -188,7 +206,7 @@ export async function completeDocuments(
 ): Promise<CompleteResult> {
   const none: CompleteResult = { completed: 0, differing: [] };
   if (docs.length === 0) return none;
-  const { header, items, parent, parentName, group, submitted, cancelled } =
+  const { header, items, parent, parentName, submitted, cancelled } =
     KINDS[kind];
   const importer = getImporter(kind);
   const keyOf = (g: Group) =>
@@ -249,7 +267,7 @@ export async function completeDocuments(
   const linesAdded = new Map<string, number>();
   const lineRows: Record<string, unknown>[] = [];
   for (const doc of docs) {
-    const [g] = group(doc.rows as never[]);
+    const g = documentToWrite(kind, doc.rows as Record<string, unknown>[]);
     const saved = g && byKey.get(keyOf(g));
     if (!saved) continue;
     keyById.set(saved.id, doc.idempotencyKey);
@@ -338,6 +356,7 @@ export async function blockWrongDocumentTotals(
     rows,
     fileRows,
     new Set(complete.map((c) => c.key as string)),
+    (members) => documentToWrite(kind, members),
     differsText,
   );
 }
