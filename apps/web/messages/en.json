@@ -825,15 +825,7 @@
     "testChatOk": "Chat model works, including tool calling.",
     "testExtractionOk": "Extraction model works.",
     "testChatFailed": "Chat model: {reason}",
-    "testExtractionFailed": "Extraction model: {reason}",
-    "capTools": "Tools",
-    "capImage": "Image",
-    "capFile": "File",
-    "capYes": "yes",
-    "capNo": "no",
-    "capUnknown": "not known",
-    "capChatNoTools": "This model is listed as not supporting tool calling, so the assistant may not work. Use Test connection to check.",
-    "capChatUnknown": "Tool support for this model is not known. Use Test connection to check."
+    "testExtractionFailed": "Extraction model: {reason}"
   },
   "settingsNav": {
     "organisation": "Organisation",

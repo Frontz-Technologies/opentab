@@ -825,15 +825,7 @@
     "testChatOk": "El modelo de chat funciona, incluida la llamada a herramientas.",
     "testExtractionOk": "El modelo de extracción funciona.",
     "testChatFailed": "Modelo de chat: {reason}",
-    "testExtractionFailed": "Modelo de extracción: {reason}",
-    "capTools": "Herramientas",
-    "capImage": "Imagen",
-    "capFile": "Archivo",
-    "capYes": "sí",
-    "capNo": "no",
-    "capUnknown": "no se sabe",
-    "capChatNoTools": "Este modelo figura como no compatible con la llamada a herramientas, por lo que el asistente puede no funcionar. Use Probar conexión para comprobarlo.",
-    "capChatUnknown": "No se sabe si este modelo admite herramientas. Use Probar conexión para comprobarlo."
+    "testExtractionFailed": "Modelo de extracción: {reason}"
   },
   "settingsNav": {
     "organisation": "Organización",
