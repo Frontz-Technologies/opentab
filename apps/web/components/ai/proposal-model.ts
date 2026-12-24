@@ -12,8 +12,15 @@ export type CardModel = {
   status: CardStatus;
   entity: string;
   operation: string;
-  /** The record's name, read from the database, never from the proposal. */
-  record: { state: "none" | "found" | "failed"; name?: string };
+  /**
+   * The record's name as stored, read from the database, never from the
+   * proposal. "unread": no name reader exists for this kind of record.
+   */
+  record: {
+    state: "none" | "found" | "failed" | "unread";
+    name?: string;
+    href?: string;
+  };
   diff: Record<string, { before: Prim; after: Prim }>;
   /** Too large to show: it cannot be approved, only rejected. */
   tooLarge: boolean;

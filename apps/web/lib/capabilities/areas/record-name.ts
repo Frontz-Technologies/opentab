@@ -9,15 +9,16 @@ export const NAMED_ENTITIES = ["contact", "product"] as const;
 
 /**
  * The stored name of a record, as written: nothing removed, nothing cut. Only
- * the proposal card reads it (`surfaces: []`, so no model or MCP client), and
+ * the proposal card reads it (web only: the assistant is not offered it), and
  * it shows the name in a frame that makes hidden characters visible. The
  * model's reads clean names instead.
  */
 const getRecordName = defineCapability({
   name: "get_record_name",
   entity: "proposal",
-  operation: "get",
+  operation: "act",
   action: "record_name",
+  target: "record",
   effect: "read",
   title: "Get record name",
   description: "The stored name of a contact or product, for the card.",
@@ -28,7 +29,7 @@ const getRecordName = defineCapability({
   output: z.object({ name: z.string() }),
   risk: "R0",
   permission: "books.read",
-  surfaces: [],
+  surfaces: ["web"],
   handler: async (ctx, { entity, id }) => {
     const orgId = ctx.principal.orgId;
     const [row] =

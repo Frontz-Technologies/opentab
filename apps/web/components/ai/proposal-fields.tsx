@@ -5,8 +5,9 @@ import { formatDecimal, formatNumber } from "@/lib/currency";
 import type { NumberFormat } from "@/lib/validation/money";
 import type { Prim } from "./proposal-model";
 
-/** Controls, format and direction marks, and spaces other than " ". */
-const HIDDEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Zs}­](?<! )/gu;
+/** Controls, format marks, spaces other than " ", characters shown as nothing, and the blank braille cell. */
+const HIDDEN =
+  /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Zs}\p{Default_Ignorable_Code_Point}\u2800](?<! )/gu;
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const CHIP = "mx-0.5 rounded bg-warning/20 px-1 font-mono text-xs text-warning";
 
@@ -59,7 +60,7 @@ export function ProposalValue({
   if (typeof value === "boolean") return <>{value ? t("yes") : t("no")}</>;
   const text = formatted(field, value, ctx) ?? value;
   return (
-    <span className="break-words rounded bg-surface-container-highest px-1.5 py-0.5 text-on-surface">
+    <span className="whitespace-pre-wrap break-words rounded bg-surface-container-highest px-1.5 py-0.5 text-on-surface">
       {"“"}
       <bdi>{showInvisible(String(text))}</bdi>
       {"”"}
@@ -84,9 +85,12 @@ export function FieldLabel({ field }: { field: string }) {
 export function ProposalFields({
   diff,
   ctx,
+  decided,
 }: {
   diff: Record<string, { before: Prim; after: Prim }>;
   ctx: Ctx;
+  /** Once decided the sides read Before and After, not Now and New. */
+  decided: boolean;
 }) {
   const t = useTranslations("ai.proposal");
   const keys = Object.keys(diff);
@@ -96,7 +100,9 @@ export function ProposalFields({
     );
   const side = (key: string, k: "before" | "after") => (
     <span className="block">
-      <span className="me-1 text-xs uppercase tracking-wide">{t(k)}</span>
+      <span className="me-1 text-xs uppercase tracking-wide">
+        {t(decided ? (`${k}Decided` as const) : k)}
+      </span>
       <ProposalValue field={key} value={diff[key][k]} ctx={ctx} />
     </span>
   );

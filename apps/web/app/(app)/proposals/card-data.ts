@@ -46,8 +46,8 @@ export function replyOf(o: Outcome): Reply {
   };
 }
 
-/** The read that names a record, by entity. No reader means Approve stays off. */
-const NAME_READS = { contact: "get_contact", product: "get_product" } as const;
+/** Kinds of record whose name is read, and the page of one record. */
+const RECORD_PAGES = { contact: "/contacts", product: "/products" } as const;
 
 async function recordOf(
   entity: string,
@@ -55,18 +55,16 @@ async function recordOf(
 ): Promise<CardModel["record"]> {
   const id = input.id;
   if (id === undefined) return { state: "none" };
-  const read = NAME_READS[entity as keyof typeof NAME_READS];
-  if (!read || !uuid.safeParse(id).success) return { state: "failed" };
-  const r = await runAction(read, {
-    id,
-    ...(entity === "contact" && { fields: ["name"] }),
-  } as never);
-  if (r.ok)
-    return {
-      state: "found",
-      name: (r.data as { name?: string | null }).name ?? "",
-    };
-  return { state: "failed" };
+  if (!(entity in RECORD_PAGES)) return { state: "unread" };
+  if (!uuid.safeParse(id).success) return { state: "failed" };
+  const kind = entity as keyof typeof RECORD_PAGES;
+  const r = await runAction("get_record_name", {
+    entity: kind,
+    id: id as string,
+  });
+  return r.ok
+    ? { state: "found", name: r.data.name, href: `${RECORD_PAGES[kind]}/${id}` }
+    : { state: "failed" };
 }
 
 /** The card of one proposal of this user: the row, and the record's name from the database. */

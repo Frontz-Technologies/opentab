@@ -161,16 +161,45 @@ describe("approve and reject actions", () => {
 });
 
 describe("the card the browser gets", () => {
-  it("reads the record's name from the database, name only", async () => {
+  it("reads the record's name from the database, with a link to it", async () => {
     const r = await getProposalCard(ID);
-    expect(m.runAction).toHaveBeenCalledWith("get_contact", {
+    expect(m.runAction).toHaveBeenCalledWith("get_record_name", {
+      entity: "contact",
       id: CONTACT,
-      fields: ["name"],
     });
     expect(r).toMatchObject({
       ok: true,
-      card: { record: { state: "found", name: "Stored Name" } },
+      card: {
+        record: {
+          state: "found",
+          name: "Stored Name",
+          href: `/contacts/${CONTACT}`,
+        },
+      },
     });
+  });
+
+  it("shows the name as stored: hidden characters and length kept", async () => {
+    const raw = `Ac\u200Bme ${"x".repeat(400)}`;
+    m.runAction.mockImplementation(async (name: string) =>
+      name === "get_proposal"
+        ? { ok: true, data: view() }
+        : { ok: true, data: { name: raw } },
+    );
+    expect(await getProposalCard(ID)).toMatchObject({
+      card: { record: { name: raw } },
+    });
+  });
+
+  it("a kind of record with no name reader says so, not that it failed", async () => {
+    m.runAction.mockImplementation(async () => ({
+      ok: true,
+      data: view({ capability: "update_unknown_thing" }),
+    }));
+    expect(await getProposalCard(ID)).toMatchObject({
+      card: { record: { state: "unread" } },
+    });
+    expect(m.runAction).toHaveBeenCalledTimes(1);
   });
 
   it("holds only what the card shows", async () => {
@@ -186,7 +215,7 @@ describe("the card the browser gets", () => {
           }
         : {
             ok: true,
-            data: { id: CONTACT, name: "N", vatNumber: "123456789" },
+            data: { name: "N", vatNumber: "123456789" },
           },
     );
     const r = await getProposalCard(ID);

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useNumberFormat } from "@/components/providers/number-format-provider";
 import {
@@ -100,7 +101,8 @@ function Actions({
   const t = useTranslations("ai.proposal");
   const waitId = useId();
   const { tooLarge, record } = v.card;
-  const blocked = tooLarge || record.state === "failed";
+  const blocked =
+    tooLarge || record.state === "failed" || record.state === "unread";
   return (
     <div className="mt-4 flex flex-wrap gap-3">
       <Btn k="reject" disabled={p.busy} onClick={() => p.setMode("reject")} />
@@ -149,11 +151,20 @@ function Header({
         <p className="mt-1 text-sm text-on-surface-variant">
           {t("record")}{" "}
           {c.record.name ? (
-            <ProposalValue field="recordName" value={c.record.name} ctx={ctx} />
+            <Link href={c.record.href ?? ""} className="underline">
+              <ProposalValue
+                field="recordName"
+                value={c.record.name}
+                ctx={ctx}
+              />
+            </Link>
           ) : (
             <em>{t("unnamed")}</em>
           )}
         </p>
+      )}
+      {c.record.state === "unread" && (
+        <p className="mt-1 text-sm text-tertiary">{t("recordUnread")}</p>
       )}
       {c.record.state === "failed" && (
         <p className="mt-1 text-sm text-tertiary">{t("recordFailed")}</p>
@@ -200,7 +211,7 @@ function Body({
       {c.tooLarge ? (
         <p className="mt-3 text-sm text-tertiary">{t("tooLarge")}</p>
       ) : (
-        <ProposalFields diff={c.diff} ctx={ctx} />
+        <ProposalFields diff={c.diff} ctx={ctx} decided={!open} />
       )}
       {open && mode === "reject" && (
         <RejectForm
@@ -214,22 +225,12 @@ function Body({
   );
 }
 
-/**
- * One proposed change: what will change, old and new, and the way to edit,
- * reject or approve it. It reads the stored proposal by id and never the
- * chat, so any page can show it.
- */
-export function ProposalCard({
+function Card({
   proposalId,
   initial,
   api = serverApi,
   dateFormat = "DD/MM/YYYY",
-}: {
-  proposalId: string;
-  initial?: CardModel;
-  api?: ProposalApi;
-  dateFormat?: DateFormat;
-}) {
+}: ProposalCardProps) {
   const t = useTranslations("ai.proposal");
   const numberFormat = useNumberFormat();
   const p = useProposal(proposalId, api, initial);
@@ -252,4 +253,21 @@ export function ProposalCard({
     );
   }
   return <Body p={p} v={v} ctx={{ numberFormat, dateFormat }} />;
+}
+
+type ProposalCardProps = {
+  proposalId: string;
+  initial?: CardModel;
+  api?: ProposalApi;
+  dateFormat?: DateFormat;
+};
+
+/**
+ * One proposed change: what will change, old and new, and the way to edit,
+ * reject or approve it. It reads the stored proposal by id and never the
+ * chat, so any page can show it.
+ */
+export function ProposalCard(props: ProposalCardProps) {
+  // Keyed by id: a card shown for another proposal starts with no state of the last.
+  return <Card key={props.proposalId} {...props} />;
 }

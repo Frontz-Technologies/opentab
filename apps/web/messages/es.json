@@ -413,7 +413,10 @@
         "product": "producto",
         "other": "registro"
       },
-      "working": "Sigue en curso…"
+      "working": "Sigue en curso…",
+      "beforeDecided": "Antes",
+      "afterDecided": "Después",
+      "recordUnread": "El nombre de este tipo de registro no se puede mostrar aquí, así que no se puede aprobar aquí."
     }
   },
   "auth": {

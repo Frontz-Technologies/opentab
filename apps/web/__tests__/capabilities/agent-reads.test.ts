@@ -519,3 +519,40 @@ describe("what the reads clean, refuse and say", () => {
     expect(found.name).not.toMatch(/https|\[|\]/);
   });
 });
+
+describe("get_record_name", () => {
+  const web = () => ctx(ORG_A, { channel: "web" });
+  const call = async (input: unknown, c = web()) =>
+    real("get_record_name", input, c);
+
+  it("returns the stored name: hidden characters and length kept", async () => {
+    const raw = `Ac​me ${"x".repeat(200)}`;
+    const [c] = await db
+      .insert(contacts)
+      .values({ orgId: ORG_A, displayName: raw })
+      .returning();
+    const r = await call({ entity: "contact", id: c.id });
+    expect(r.ok && r.data).toEqual({ name: raw });
+    const p = await call({ entity: "product", id: ids.p1 });
+    expect(p.ok && p.data).toEqual({ name: "Web design" });
+  });
+
+  it("does not show a record of another organisation or of the other kind", async () => {
+    for (const input of [
+      { entity: "contact", id: ids.otherC },
+      { entity: "product", id: ids.pOther },
+      { entity: "contact", id: ids.p1 },
+    ]) {
+      const r = await call(input);
+      expect(!r.ok && r.error.code).toBe("not_found");
+    }
+  });
+
+  it("is not offered to the assistant", async () => {
+    const r = await call(
+      { entity: "contact", id: ids.full },
+      ctx(ORG_A, { channel: "agent" }),
+    );
+    expect(r.ok).toBe(false);
+  });
+});
