@@ -47,7 +47,14 @@ export function fillOf(total: string, taxAmount: string) {
     total,
     taxAmount,
     replacement: prepareLineReplacement([
-      { name: "Item", quantity: "1", unitPrice: net, taxRate: "0", taxAmount },
+      {
+        sortOrder: 0,
+        name: "Item",
+        quantity: "1",
+        unitPrice: net,
+        taxRate: "0",
+        taxAmount,
+      },
     ]),
     apply: vi.fn(),
   };

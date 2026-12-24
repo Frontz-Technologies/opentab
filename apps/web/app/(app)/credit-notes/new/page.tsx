@@ -5,8 +5,10 @@ import { eq, and, desc, inArray } from "drizzle-orm";
 import { Plus, UserPlus } from "lucide-react";
 import { getSession } from "@/lib/session";
 import { db } from "@/lib/db";
-import { contacts, invoices } from "@opentab/db/schema";
-import { isExternalInvoice } from "@/lib/invoicing";
+import { contacts, invoiceItems, invoices } from "@opentab/db/schema";
+import { isExternalInvoice, sharedRate } from "@/lib/invoicing";
+import { getCountryProvider } from "@/lib/country";
+import { contextForWeb, todayFor } from "@/lib/capabilities";
 import { CreditNoteForm } from "./credit-note-form";
 
 export default async function NewCreditNotePage({
@@ -36,7 +38,7 @@ export default async function NewCreditNotePage({
     .orderBy(desc(contacts.createdAt));
 
   // If invoiceId is supplied (from the "Issue Credit Note" entry path),
-  // load the invoice + items to pre-fill the form.
+  // load the invoice to pre-fill the form.
   const params = await searchParams;
   let prefilledInvoice = null;
   if (params.invoiceId) {
@@ -52,6 +54,23 @@ export default async function NewCreditNotePage({
     // A credit note on an invoice issued elsewhere is refused: no prefill.
     prefilledInvoice = inv && !isExternalInvoice(inv) ? inv : null;
   }
+
+  // The first line starts with the rate every line of the invoice has, and
+  // with no rate when they differ. Without an invoice it starts with the
+  // country's usual rate, as the invoice and quote forms do.
+  let startRate = "";
+  if (prefilledInvoice) {
+    const lines = await db
+      .select({ taxRate: invoiceItems.taxRate })
+      .from(invoiceItems)
+      .where(eq(invoiceItems.invoiceId, prefilledInvoice.id));
+    startRate = sharedRate(lines) ?? "";
+  } else {
+    startRate = String(
+      getCountryProvider(session.org.countryCode ?? null).getDefaultVatRate(),
+    );
+  }
+  const today = todayFor(await contextForWeb());
 
   // No clients: render an empty state instead of a form. An empty <select>
   // would fail validation on submit.
@@ -87,6 +106,8 @@ export default async function NewCreditNotePage({
         contacts={clientContacts}
         defaultCurrency={session.org.defaultCurrency}
         prefilledInvoice={prefilledInvoice}
+        startRate={startRate}
+        today={today}
       />
     </div>
   );

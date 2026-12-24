@@ -1,6 +1,7 @@
 import { revalidatePath } from "next/cache";
 import { defineTool } from "./define-tool";
 import { z } from "zod";
+import { draftExpenseLines } from "./draft-lines";
 import { createDraftExpense } from "@/lib/expenses/draft-expenses";
 
 const createDraftExpenseParameters = z.object({
@@ -18,15 +19,7 @@ const createDraftExpenseParameters = z.object({
   contactVatNumber: z.string().max(50).optional(),
   description: z.string().optional(),
   notes: z.string().optional(),
-  items: z.array(
-    z.object({
-      name: z.string().min(1).max(255),
-      description: z.string().optional(),
-      quantity: z.number().positive(),
-      unitPrice: z.number().nonnegative(),
-      taxRate: z.number().nonnegative(),
-    }),
-  ),
+  items: draftExpenseLines,
 });
 
 function normalizeArgs(args: z.infer<typeof createDraftExpenseParameters>) {
@@ -46,9 +39,9 @@ function normalizeArgs(args: z.infer<typeof createDraftExpenseParameters>) {
       sortOrder: index,
       name: item.name,
       description: item.description ?? "",
-      quantity: String(item.quantity),
-      unitPrice: String(item.unitPrice),
-      taxRate: String(item.taxRate),
+      quantity: item.quantity,
+      unitPrice: item.unitPrice,
+      taxRate: item.taxRate,
     })),
   };
 }

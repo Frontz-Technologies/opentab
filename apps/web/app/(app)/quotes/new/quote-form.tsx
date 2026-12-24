@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { format, parseISO } from "date-fns";
 import { useRouter } from "next/navigation";
@@ -21,10 +21,13 @@ import {
 } from "@/components/ui/select";
 import {
   LineItemsBuilder,
+  useFocusFirstInvalid,
   type LineItem,
 } from "@/components/invoicing/line-items-builder";
 import { EmptyEntityHint } from "@/components/forms/empty-entity-hint";
+import { DateField } from "@/components/forms/date-field";
 import { RequiredFieldsHint } from "@/components/forms/required-fields-hint";
+import { lineFieldErrors } from "@/lib/entities/document-line";
 import { createQuote } from "../actions";
 
 interface QuoteFormProps {
@@ -46,6 +49,7 @@ export function QuoteForm({
   const t = useTranslations("quotes");
   const tInv = useTranslations("invoices");
   const tCommon = useTranslations("common");
+  const tLine = useTranslations("lineItems");
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
@@ -58,6 +62,9 @@ export function QuoteForm({
   const [terms, setTerms] = useState("");
   const [items, setItems] = useState<LineItem[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [attempts, setAttempts] = useState(0);
+  const root = useRef<HTMLDivElement>(null);
+  useFocusFirstInvalid(root, attempts);
 
   const selectedContact = contacts.find((c) => c.id === contactId);
 
@@ -98,6 +105,10 @@ export function QuoteForm({
     if (items.length === 0) {
       setError("At least one line item is required");
       return;
+    }
+    setAttempts((n) => n + 1);
+    if (!issueDate || lineFieldErrors(items)) {
+      return setError(tLine("fixHighlighted"));
     }
 
     const formData = new FormData();
@@ -144,7 +155,7 @@ export function QuoteForm({
   }
 
   return (
-    <div className="space-y-6 max-w-4xl">
+    <div className="space-y-6 max-w-4xl" ref={root}>
       {error && (
         <div
           role="alert"
@@ -198,11 +209,17 @@ export function QuoteForm({
             <label className="block text-sm font-label text-on-surface/60 mb-1">
               {t("issueDate")} <span className="text-tertiary">*</span>
             </label>
-            <DatePicker
-              value={issueDate ? parseISO(issueDate) : undefined}
-              onChange={(d) => setIssueDate(d ? format(d, "yyyy-MM-dd") : "")}
+            <DateField
+              value={issueDate}
+              onChange={setIssueDate}
+              label={t("issueDate")}
               name="issueDate"
-              ariaLabel={t("issueDate")}
+              error={
+                attempts > 0 && !issueDate
+                  ? tInv("issueDateRequired")
+                  : undefined
+              }
+              errorId="issue-date-error"
             />
           </div>
           <div>
@@ -276,6 +293,7 @@ export function QuoteForm({
           defaultTaxRate={defaultTaxRate}
           usesInclusiveTax={usesInclusiveTax}
           currencyCode={currencyCode}
+          fieldErrors={attempts ? lineFieldErrors(items) : undefined}
         />
       </div>
 

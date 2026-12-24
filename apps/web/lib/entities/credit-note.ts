@@ -1,10 +1,5 @@
 import { z } from "zod";
-import { numberInput } from "./number-input";
-import {
-  moneyString,
-  quantityString,
-  taxRateString,
-} from "@/lib/validation/money";
+import { salesLineSchema } from "./document-line";
 import {
   creditNotes,
   creditNoteItems,
@@ -20,17 +15,7 @@ export type {
   NewCreditNoteItem,
 } from "@opentab/db/schema";
 
-export const creditNoteLineItemSchema = z.object({
-  productId: z.string().uuid().optional().or(z.literal("")),
-  sortOrder: numberInput({ int: true, min: 0 }),
-  name: z.string().min(1).max(255),
-  description: z.string().optional().default(""),
-  quantity: quantityString,
-  unitPrice: moneyString,
-  unit: z.string().max(50).optional().default(""),
-  taxCategory: z.string().max(50).default("standard"),
-  taxRate: taxRateString,
-});
+export const creditNoteLineItemSchema = salesLineSchema;
 
 export const createCreditNoteSchema = z.object({
   contactId: z.string().uuid(),

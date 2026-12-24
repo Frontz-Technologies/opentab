@@ -22,6 +22,9 @@ export interface DatePickerProps {
   disabled?: boolean;
   triggerClassName?: string;
   ariaLabel?: string;
+  /** Marks the field wrong; `ariaDescribedBy` is the id of its error text. */
+  invalid?: boolean;
+  ariaDescribedBy?: string;
   /** Optional `name` for forms that read the date via FormData. */
   name?: string;
 }
@@ -34,6 +37,8 @@ export function DatePicker({
   disabled,
   triggerClassName,
   ariaLabel,
+  invalid,
+  ariaDescribedBy,
   name,
 }: DatePickerProps) {
   const t = useTranslations("common");
@@ -57,6 +62,8 @@ export function DatePicker({
               variant="outline"
               disabled={disabled}
               aria-label={ariaLabel}
+              aria-invalid={invalid ? true : undefined}
+              aria-describedby={invalid ? ariaDescribedBy : undefined}
               className={cn(
                 "w-full justify-start text-left font-normal",
                 !value && "text-muted-foreground",
