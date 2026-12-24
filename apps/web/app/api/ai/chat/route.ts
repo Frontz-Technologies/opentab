@@ -8,7 +8,7 @@ import {
   isStepCount,
   streamText,
 } from "ai";
-import { getAiSettingsSecret, isAiChatEnabled } from "@/lib/ai/settings";
+import { getAiSettingsSecret, getAiSetupState } from "@/lib/ai/settings";
 import {
   dropStaleReasoning,
   dropUnknownToolParts,
@@ -20,6 +20,7 @@ import {
   AI_CONTACT_GONE_TEXT,
   AI_DEMO_UNAVAILABLE_TEXT,
   AI_INPUT_REFUSED_TEXT,
+  AI_NOT_SET_UP_CODE,
   AI_STREAM_FAILURE_TEXT,
 } from "@/lib/ai-shared";
 import { ContactNotFoundError } from "@/lib/security";
@@ -125,11 +126,15 @@ export async function POST(req: Request): Promise<Response> {
 
   const orgId = session.org.id;
 
-  // Master AI chat toggle, mirroring isReceiptExtractionEnabled; an env API key
-  // bypasses it.
-  if (!(await isAiChatEnabled(orgId))) {
-    log.warn("AI chat request while disabled", { orgId });
-    return new Response("AI not configured", { status: 400 });
+  // The same rule as the layout, so the panel shows its setup card and not
+  // an error. The code is for the panel; it is not shown as text.
+  const setup = await getAiSetupState(orgId);
+  if (setup !== "ready") {
+    log.warn("AI chat request before setup", { orgId, state: setup });
+    return Response.json(
+      { code: AI_NOT_SET_UP_CODE, state: setup },
+      { status: 400 },
+    );
   }
 
   const settings = await getAiSettingsSecret(orgId, "chat");
