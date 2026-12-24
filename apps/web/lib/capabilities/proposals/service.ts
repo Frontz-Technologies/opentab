@@ -3,7 +3,7 @@ import type { Db } from "@opentab/db";
 import { actorMatchesChannel } from "../core/approval";
 import type { ExecutionContext } from "../core/context";
 import type { Diff } from "../core/diff";
-import type { CapabilityErrorDto } from "../core/errors";
+import { CapabilityError, type CapabilityErrorDto } from "../core/errors";
 import { createExecutor } from "../core/executor";
 import { sqlStateOf } from "../core/failure";
 import type { Registry } from "../core/registry";
@@ -22,6 +22,7 @@ import {
   replaceContent,
   tooLargeDiff,
   viewOf,
+  withdrawRows,
   type ProposalRow,
 } from "./store";
 
@@ -106,15 +107,20 @@ function sizeError(held: {
     : undefined;
 }
 
-/** A dry run of the input: its diff, or why it cannot be proposed. */
+/**
+ * A dry run of the input: its diff, or why it cannot be proposed. `fromClient`
+ * is true only while an MCP client proposes: its rules (one answer, a marker,
+ * an empty diff stored) must not hold for the person who edits the card.
+ */
 async function preview(
   execute: Execute,
   ctx: ExecutionContext,
   name: string,
   input: unknown,
   held: { input: unknown; editedInput?: unknown },
+  fromClient: boolean,
 ) {
-  const mcp = ctx.channel === "mcp";
+  const mcp = fromClient;
   if (mcp) {
     const own = proposalBytes({ ...held, diff: {} });
     if (own === undefined || own > MCP_INPUT_BYTES) {
@@ -133,7 +139,7 @@ async function preview(
   // Nothing to approve: the in-app chat refuses an empty card. An MCP client
   // gets a stored proposal and the same answer, or it could probe stored values.
   const shown = diff ?? {};
-  if (Object.keys(shown).length === 0 && ctx.channel !== "mcp") {
+  if (Object.keys(shown).length === 0 && !fromClient) {
     return {
       error: {
         code: "invalid_input",
@@ -276,10 +282,31 @@ async function afterFailure(
     return readRow(db, ctx, id);
   });
   // Another call decided or edited the row meanwhile: report that, not this error.
-  if (!after || after.status !== "pending" || after.revision !== row.revision) {
+  if (
+    !after ||
+    after.status !== "pending" ||
+    after.expired ||
+    after.revision !== row.revision
+  ) {
     return current(after);
   }
   return { status: "failed", error: r.error };
+}
+
+/** A new user message in a thread withdraws what is still open there. A store failure is a typed error. */
+export async function withdrawOpen(
+  ctx: ExecutionContext,
+  threadId: string,
+): Promise<number> {
+  try {
+    return await inScope(ctx)((db) => withdrawRows(db, ctx, threadId));
+  } catch (e) {
+    if (!(e instanceof StoreFailed)) throw e;
+    throw new CapabilityError(
+      "internal",
+      "The open proposals could not be withdrawn. Try again.",
+    );
+  }
 }
 
 /** Proposals over one registry: propose, edit, run. The app binds the real one. */
@@ -303,7 +330,14 @@ export function createProposals(registry: Registry) {
     if (decision === "refuse") {
       return refused("forbidden", `${name} is not available here.`);
     }
-    const shown = await preview(execute, ctx, name, input, { input });
+    const shown = await preview(
+      execute,
+      ctx,
+      name,
+      input,
+      { input },
+      ctx.channel === "mcp",
+    );
     if (shown.error) return { status: "failed", error: shown.error };
     const row = await inScope(ctx)((db) =>
       insertRow(db, ctx, { capability: name, input, diff: shown.diff }),
@@ -343,10 +377,14 @@ export function createProposals(registry: Registry) {
     if (!def || !offered(rowCtx, def)) {
       return refused("forbidden", "You cannot change this any more.");
     }
-    const shown = await preview(execute, rowCtx, row.capability, v.input, {
-      input: row.input,
-      editedInput: v.input,
-    });
+    const shown = await preview(
+      execute,
+      rowCtx,
+      row.capability,
+      v.input,
+      { input: row.input, editedInput: v.input },
+      false,
+    );
     if (shown.error) return { status: "failed", error: shown.error };
     const revision = await inScope(ctx)((db) =>
       replaceContent(db, ctx, row, {

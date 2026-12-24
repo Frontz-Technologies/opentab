@@ -6,6 +6,7 @@ import {
   auditEvents,
   contacts,
   idempotencyKeys,
+  oauthClient,
   organisations,
   proposals,
   users,
@@ -24,7 +25,11 @@ import {
 import type { Facts } from "@/lib/capabilities/core/diff";
 import { CapabilityError } from "@/lib/capabilities/core/errors";
 import { proposalArea } from "@/lib/capabilities/areas/proposal";
-import { proposalBytes, readRow } from "@/lib/capabilities/proposals/store";
+import {
+  proposalBytes,
+  readRow,
+  tooLargeDiff,
+} from "@/lib/capabilities/proposals/store";
 import { ORG, USER, ctxFor, setupDb } from "../helpers/capability-fixtures";
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
@@ -372,6 +377,12 @@ describe("approve", () => {
     expect((await p.runProposal(web(), { id: r.id, revision: 1 })).status).toBe(
       "done",
     );
+    // The reason of the failed try is gone: a done row holds no old error.
+    const done = await rowOf(r.id);
+    expect(done).toMatchObject({ status: "done", error: null });
+    expect(outcomeOf(viewOf({ ...done, expired: false }))).not.toHaveProperty(
+      "error",
+    );
   });
 
   it("a failed follow-up step after the commit is done, with the error", async () => {
@@ -447,6 +458,16 @@ describe("closed proposals never run", () => {
       ok: false,
       error: { code: "conflict" },
     });
+  });
+
+  it("a store failure while withdrawing is a typed error without the database text", async () => {
+    const bad = "not-a-uuid-secret@example.test";
+    const err = await withdrawOpen(agent(), bad).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(CapabilityError);
+    expect(err).toMatchObject({ code: "internal" });
+    expect(JSON.stringify([(err as Error).message, logged.calls])).not.toMatch(
+      /example\.test|not-a-uuid|update "|params/i,
+    );
   });
 
   it("withdrawn by a new message, only in that thread and for that user", async () => {
@@ -697,6 +718,44 @@ describe("the size is the table's own formula", () => {
   });
 });
 
+describe("a number with an exponent", () => {
+  // JavaScript prints 1e21 where PostgreSQL's jsonb prints every digit, so the formula cannot match.
+  it.each([1e-300, 1e-7, 1e21])("%s: no size from the formula", (n) => {
+    expect(proposalBytes({ input: { n }, diff: {} })).toBeUndefined();
+    expect(proposalBytes({ input: { a: [n] }, diff: {} })).toBeUndefined();
+  });
+
+  it("over MCP an equal and another guess get the same answer", async () => {
+    const ratio = defineCapability({
+      name: "set_ratio",
+      entity: "contact",
+      operation: "update",
+      effect: "write",
+      title: "Set ratio",
+      description: "Sets a ratio.",
+      input: z.strictObject({ id: z.uuid(), ratio: z.number() }),
+      output: z.object({ id: z.uuid() }),
+      risk: "R1",
+      permission: "books.write",
+      surfaces: ["mcp"],
+      facts: async () => ({ ratio: 1 }),
+      handler: async (_ctx, { id }) => ({ id }),
+    }) as Capability;
+    const q = createProposals(registryOf(ratio));
+    const mcp = ctxFor(db, { channel: "mcp" });
+    const answer = (n: number) =>
+      q.propose(mcp, "set_ratio", { id: CONTACT, ratio: n });
+    const equal = await answer(1e21);
+    expect(equal).toEqual(await answer(1e-7));
+    expect(equal).toMatchObject({
+      status: "failed",
+      error: { code: "unavailable" },
+    });
+    expect(await db.select().from(proposals)).toEqual([]);
+    expect((await answer(5)).status).toBe("pending");
+  });
+});
+
 describe("an empty diff", () => {
   it("an edit that changes nothing is refused and the row stays", async () => {
     const r = await open();
@@ -892,5 +951,137 @@ describe("Auto", () => {
       ).status,
     ).toBe("pending");
     expect(await email()).toBe("auto@example.test");
+  });
+});
+
+describe("the person who edits an MCP proposal is not the MCP client", () => {
+  const mcp = () => ctxFor(db, { channel: "mcp" });
+  const openMcp = async (notes = "n") => {
+    const r = await p.propose(mcp(), "update_contact", {
+      id: CONTACT,
+      email: "mcp@example.test",
+      notes,
+    });
+    if (r.status !== "pending") throw new Error(`not pending: ${r.status}`);
+    return r;
+  };
+
+  it("a too large edit is refused and the good card stays", async () => {
+    await db
+      .update(contacts)
+      .set({ notes: "s".repeat(20_000) })
+      .where(eq(contacts.id, CONTACT));
+    const r = await openMcp();
+    const out = await p.editProposal(web(), {
+      id: r.id,
+      revision: 1,
+      input: {
+        id: CONTACT,
+        email: "mcp@example.test",
+        notes: "d".repeat(10_000),
+      },
+    });
+    expect(out).toMatchObject({
+      status: "failed",
+      error: { code: "invalid_input" },
+    });
+    expect(await rowOf(r.id)).toMatchObject({ revision: 1, editedInput: null });
+  });
+
+  it("an edit to nothing is refused", async () => {
+    await db
+      .update(contacts)
+      .set({ defaultCurrency: "EUR", notes: "n" })
+      .where(eq(contacts.id, CONTACT));
+    const r = await openMcp();
+    const out = await p.editProposal(web(), {
+      id: r.id,
+      revision: 1,
+      input: { id: CONTACT, email: "old@example.test", notes: "n" },
+    });
+    expect(out).toMatchObject({
+      status: "failed",
+      error: { code: "invalid_input" },
+    });
+    expect(await rowOf(r.id)).toMatchObject({ revision: 1, editedInput: null });
+  });
+});
+
+describe("a failed run on a proposal that expired meanwhile", () => {
+  it("reports the expiry, not the failure", async () => {
+    const r = await open();
+    control.fail = true;
+    tap.after = () =>
+      db
+        .update(proposals)
+        .set({ expiresAt: new Date(Date.now() - 1000) })
+        .where(eq(proposals.id, r.id));
+    expect(await p.runProposal(web(), { id: r.id, revision: 1 })).toEqual({
+      status: "closed",
+      state: "expired",
+    });
+  });
+});
+
+describe("what the card reads", () => {
+  it("viewOf: tooLarge only for the marker diff; an unanswered expired row is expired", async () => {
+    const r = await open();
+    const row = await rowOf(r.id);
+    expect(viewOf({ ...row, expired: false })).toMatchObject({
+      status: "pending",
+      tooLarge: false,
+    });
+    expect(
+      viewOf({ ...row, diff: tooLargeDiff(), expired: false }),
+    ).toMatchObject({ tooLarge: true });
+    expect(viewOf({ ...row, expired: true }).status).toBe("expired");
+  });
+
+  it("get_proposal names the channel and a cleaned client name", async () => {
+    await db.insert(oauthClient).values({
+      id: "oc-1",
+      clientId: "client-1",
+      name: "  [Acme](https://x.test) <b>Books</b>\u202e  ",
+      redirectUris: [],
+    });
+    const mine = await open();
+    const viaMcp = await p.propose(
+      ctxFor(db, { channel: "mcp" }),
+      "update_contact",
+      {
+        id: CONTACT,
+        email: "m@example.test",
+      },
+    );
+    if (viaMcp.status !== "pending") throw new Error("not pending");
+    const get = async (id: string) =>
+      (await reject(db)("get_proposal", { id }, web())) as {
+        ok: true;
+        data: { channel: string; clientName: string | null };
+      };
+    expect((await get(mine.id)).data).toMatchObject({
+      channel: "agent",
+      clientName: null,
+    });
+    const named = (await get(viaMcp.id)).data;
+    expect(named.channel).toBe("mcp");
+    expect(named.clientName).toMatch(/Acme/);
+    expect(named.clientName).not.toMatch(/[<>\[\]\u202e]|https?:/);
+  });
+
+  it("an edit clears the error of a failed run", async () => {
+    const r = await open();
+    control.fail = true;
+    await p.runProposal(web(), { id: r.id, revision: 1 });
+    expect((await rowOf(r.id)).error).toBe("conflict");
+    control.fail = false;
+    expect(
+      await p.editProposal(web(), {
+        id: r.id,
+        revision: 1,
+        input: { id: CONTACT, email: "edited@example.test" },
+      }),
+    ).toMatchObject({ status: "edited", revision: 2 });
+    expect(await rowOf(r.id)).toMatchObject({ revision: 2, error: null });
   });
 });

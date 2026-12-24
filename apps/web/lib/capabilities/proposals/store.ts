@@ -1,6 +1,7 @@
 import { and, eq, getTableColumns, sql } from "drizzle-orm";
 import type { Db } from "@opentab/db";
-import { proposals } from "@opentab/db/schema";
+import { oauthClient, proposals } from "@opentab/db/schema";
+import { sanitizeUntrusted } from "@/lib/security";
 import type { ExecutionContext } from "../core/context";
 import type { Diff } from "../core/diff";
 
@@ -18,7 +19,11 @@ const byKey = (a: string, b: string) =>
 function jsonbText(v: unknown): string | undefined {
   if (v === null) return "null";
   if (typeof v === "boolean") return String(v);
-  if (typeof v === "number") return Number.isFinite(v) ? String(v) : undefined;
+  if (typeof v === "number") {
+    // jsonb prints every digit where JavaScript prints an exponent: no match, no size.
+    const text = String(v);
+    return Number.isFinite(v) && !text.includes("e") ? text : undefined;
+  }
   if (typeof v === "string") {
     return v.isWellFormed() && !v.includes("\u0000")
       ? JSON.stringify(v)
@@ -62,7 +67,11 @@ export function proposalBytes(v: {
 export type ProposalStatus =
   "pending" | "done" | "rejected" | "withdrawn" | "expired";
 
-export type ProposalRow = typeof proposals.$inferSelect & { expired: boolean };
+export type ProposalRow = typeof proposals.$inferSelect & {
+  expired: boolean;
+  /** The MCP client's own name, as it registered it; read only by `readRow`. */
+  clientName?: string | null;
+};
 
 /** No fact has this name: a stored diff with it only says "too large to show". */
 const TOO_LARGE_KEY = "$tooLarge";
@@ -82,6 +91,10 @@ export type ProposalView = {
   capability: string;
   status: ProposalStatus;
   revision: number;
+  /** Who asked: the assistant of a chat, or an app connected over MCP. */
+  channel: "agent" | "mcp";
+  /** The connected app's name, cleaned; null for the chat or an app without one. */
+  clientName: string | null;
   diff: Diff;
   /** The change is too large to show, so it cannot be approved. */
   tooLarge: boolean;
@@ -109,8 +122,10 @@ export async function readRow(
     .select({
       ...getTableColumns(proposals),
       expired: sql<boolean>`${proposals.expiresAt} <= now()`,
+      clientName: oauthClient.name,
     })
     .from(proposals)
+    .leftJoin(oauthClient, eq(oauthClient.clientId, proposals.mcpClientId))
     .where(mine(ctx, id));
   return row;
 }
@@ -269,6 +284,12 @@ export function viewOf(row: ProposalRow): ProposalView {
         ? "expired"
         : (row.status as ProposalStatus),
     revision: row.revision,
+    channel: row.channel === "mcp" ? "mcp" : "agent",
+    // The name comes from the app's own registration: untrusted text.
+    clientName:
+      row.channel === "mcp"
+        ? sanitizeUntrusted(row.clientName ?? "", 60) || null
+        : null,
     diff: row.diff as Diff,
     tooLarge: isTooLarge(row.diff),
     input: row.editedInput ?? row.input,
