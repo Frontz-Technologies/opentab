@@ -39,6 +39,8 @@ import { linkDocumentToBill } from "@/lib/documents/link";
 const db = appDb as unknown as TestDatabase;
 const OPEN = ["bill", "supplier_credit"] as never;
 const orgs: string[] = [];
+// The pause proves that nothing happened: the call is still waiting for the lock.
+// eslint-disable-next-line no-restricted-syntax -- a fixed wait that shows the call is blocked
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function newOrg(): Promise<string> {
