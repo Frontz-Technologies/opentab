@@ -35,7 +35,7 @@ export function taxIdentifierRows(
     countryCode
   )?.toUpperCase();
   const rows: NewContactIdentifier[] = [];
-  const value = vat ? normalizeTaxId(vat, orgCountryCode).slice(0, 50) : "";
+  const value = vat ? normalizeTaxId(vat, orgCountryCode) : "";
   if (value) {
     rows.push({
       orgId,
@@ -43,7 +43,7 @@ export function taxIdentifierRows(
       scheme: VAT_SCHEME,
       value,
       countryCode: country && /^[A-Z]{2}$/.test(country) ? country : null,
-      authority: clean(fields.taxOffice)?.slice(0, 255) ?? null,
+      authority: clean(fields.taxOffice) ?? null,
     });
   }
   if (gemi) {
@@ -51,7 +51,7 @@ export function taxIdentifierRows(
       orgId,
       contactId,
       scheme: GEMI_SCHEME,
-      value: gemi.slice(0, 50),
+      value: gemi,
     });
   }
   return rows;

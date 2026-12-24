@@ -19,6 +19,7 @@ import {
   invoices,
   organisations,
 } from "@opentab/db/schema";
+import { contactColumns } from "@/lib/contacts";
 import { seedOrg } from "./helpers/documents-fixtures";
 import { invoice, type InvoiceSpec } from "./helpers/mydata-sync-fixtures";
 
@@ -377,7 +378,7 @@ describe("a number clash", () => {
 
 describe("client contact", () => {
   const clientRows = (org = orgId) =>
-    db().select().from(contacts).where(eq(contacts.orgId, org));
+    db().select(contactColumns).from(contacts).where(eq(contacts.orgId, org));
 
   it("reuses the contact with the same VAT number, whatever the prefix, and changes nothing in it", async () => {
     const [mine] = await db()
@@ -411,7 +412,7 @@ describe("client contact", () => {
     expect(all[0]).toMatchObject({
       type: "client",
       displayName: "New Client SA",
-      vatNumber: "987654321",
+      vatNumber: "EL987654321",
       countryCode: "GR",
     });
     expect(new Set((await invoiceRows()).map((i) => i.contactId)).size).toBe(1);
