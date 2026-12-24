@@ -9,6 +9,7 @@ import {
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { db } from "@/lib/db";
+import { contactColumns } from "@/lib/contacts";
 import {
   nextSequenceNumbers,
   numberLandedRows,
@@ -141,7 +142,7 @@ export async function prepareDraftExpense(
   const contactId = data.contactId || "";
   const [contact] = contactId
     ? await db
-        .select()
+        .select(contactColumns)
         .from(contacts)
         .where(and(eq(contacts.id, contactId), eq(contacts.orgId, orgId)))
         .limit(1)

@@ -2,10 +2,11 @@
 // missing contact is created once under a key so repeats share the row.
 
 import { createHash } from "node:crypto";
-import { and, asc, eq, isNull, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, or } from "drizzle-orm";
 import { contacts, organisations } from "@opentab/db/schema";
 import { db } from "@/lib/db";
-import { normalizeTaxId, taxIdSql } from "@/lib/documents";
+import { contactIdsByTaxId, contactTaxFields } from "@/lib/contacts";
+import { normalizeTaxId } from "@/lib/documents";
 import type { ParsedParty } from "@opentab/country-gr/mydata";
 
 export interface ClientContact {
@@ -27,7 +28,7 @@ async function byKey(
     .select({
       id: contacts.id,
       displayName: contacts.displayName,
-      vatNumber: contacts.vatNumber,
+      vatNumber: contactTaxFields.vatNumber,
     })
     .from(contacts)
     .where(
@@ -49,7 +50,7 @@ async function createOnce(
     .returning({
       id: contacts.id,
       displayName: contacts.displayName,
-      vatNumber: contacts.vatNumber,
+      vatNumber: contactTaxFields.vatNumber,
     });
   const row = created ?? (await byKey(orgId, key));
   if (!row) throw new Error("Contact insert returned no row");
@@ -71,17 +72,24 @@ async function findByVat(
     .where(eq(organisations.id, orgId));
   const taxId = normalizeTaxId(party.vatNumber, org?.countryCode);
   if (!taxId) return undefined;
+  const ids = await contactIdsByTaxId(
+    db,
+    orgId,
+    party.vatNumber,
+    org?.countryCode,
+  );
+  if (ids.length === 0) return undefined;
   const [row] = await db
     .select({
       id: contacts.id,
       displayName: contacts.displayName,
-      vatNumber: contacts.vatNumber,
+      vatNumber: contactTaxFields.vatNumber,
     })
     .from(contacts)
     .where(
       and(
         eq(contacts.orgId, orgId),
-        sql`${taxIdSql(contacts.vatNumber, org?.countryCode)} = ${taxId}`,
+        inArray(contacts.id, ids),
         or(
           isNull(contacts.countryCode),
           eq(contacts.countryCode, party.country),

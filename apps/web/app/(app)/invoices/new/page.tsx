@@ -2,6 +2,7 @@ import { getTranslations } from "next-intl/server";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/session";
 import { db } from "@/lib/db";
+import { contactColumns } from "@/lib/contacts";
 import { contacts, products } from "@opentab/db/schema";
 import { eq, and, desc, inArray } from "drizzle-orm";
 import { getCountryProvider } from "@/lib/country";
@@ -15,7 +16,7 @@ export default async function NewInvoicePage() {
   const t = await getTranslations("invoices");
 
   const clientContacts = await db
-    .select()
+    .select(contactColumns)
     .from(contacts)
     .where(
       and(

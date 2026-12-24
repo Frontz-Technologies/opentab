@@ -3,6 +3,7 @@ import { getTranslations } from "next-intl/server";
 import { getSession } from "@/lib/session";
 import { getCountryProvider } from "@/lib/country";
 import { db } from "@/lib/db";
+import { contactColumns } from "@/lib/contacts";
 import { contacts } from "@opentab/db/schema";
 import { eq, and } from "drizzle-orm";
 import { ContactForm } from "../new/contact-form";
@@ -20,7 +21,7 @@ export default async function EditContactPage({
   const { id } = await params;
 
   const [contact] = await db
-    .select()
+    .select(contactColumns)
     .from(contacts)
     .where(and(eq(contacts.id, id), eq(contacts.orgId, session.org.id)))
     .limit(1);

@@ -7,6 +7,7 @@ import {
   organisations,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
+import { contactColumns } from "@/lib/contacts";
 import { addDaysIso } from "@/lib/iso-date";
 import {
   calculateInvoiceTotals,
@@ -78,7 +79,7 @@ export async function createDraftInvoice(
 ) {
   const data = createDraftInvoiceInputSchema.parse(input);
   const [contact] = await db
-    .select()
+    .select(contactColumns)
     .from(contacts)
     .where(and(eq(contacts.id, data.contactId), eq(contacts.orgId, orgId)))
     .limit(1);

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { and, eq } from "drizzle-orm";
 import { contacts } from "@opentab/db/schema";
 import { db } from "@/lib/db";
+import { contactTaxFields } from "@/lib/contacts";
 import { draftTotalsOf } from "@/lib/expenses";
 import { isExisting, reconcileDocument } from "@/lib/documents";
 import { matchView, type MatchView } from "./match-view";
@@ -70,7 +71,7 @@ export async function runCheckReceiptMatch(
     ? await db
         .select({
           displayName: contacts.displayName,
-          vatNumber: contacts.vatNumber,
+          vatNumber: contactTaxFields.vatNumber,
         })
         .from(contacts)
         .where(and(eq(contacts.id, f.contactId), eq(contacts.orgId, org.id)))

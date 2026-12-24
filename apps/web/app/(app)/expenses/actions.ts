@@ -16,6 +16,10 @@ export async function findContactByVat(vatNumber: string) {
   const session = await getSession();
   if (!session) throw new Error("Unauthorized");
 
+  const orgCountry = session.org.countryCode;
+  const ids = await contactIdsByTaxId(db, session.org.id, cleaned, orgCountry);
+  if (ids.length === 0) return null;
+
   // Narrow projection for the form consumer; defaultCurrency drives the
   // currency-sync side-effect on auto-promote.
   const rows = await db
@@ -23,14 +27,12 @@ export async function findContactByVat(vatNumber: string) {
       id: contacts.id,
       displayName: contacts.displayName,
       company: contacts.company,
-      vatNumber: contacts.vatNumber,
+      vatNumber: contactTaxFields.vatNumber,
       type: contacts.type,
       defaultCurrency: contacts.defaultCurrency,
     })
     .from(contacts)
-    .where(
-      and(eq(contacts.orgId, session.org.id), eq(contacts.vatNumber, cleaned)),
-    )
+    .where(and(eq(contacts.orgId, session.org.id), inArray(contacts.id, ids)))
     .limit(1);
 
   return rows[0] ?? null;
@@ -56,22 +58,27 @@ export async function createSupplierContact(input: {
   // Pre-insert dedupe closes the race where two users submit the same VAT;
   // (orgId, vatNumber) is not unique, so a 23505 catch cannot help.
   if (cleanedVat) {
-    const existing = await db
-      .select({
-        id: contacts.id,
-        displayName: contacts.displayName,
-        company: contacts.company,
-        vatNumber: contacts.vatNumber,
-        type: contacts.type,
-      })
-      .from(contacts)
-      .where(
-        and(
-          eq(contacts.orgId, session.org.id),
-          eq(contacts.vatNumber, cleanedVat),
-        ),
-      )
-      .limit(1);
+    const ids = await contactIdsByTaxId(
+      db,
+      session.org.id,
+      cleanedVat,
+      session.org.countryCode,
+    );
+    const existing = ids.length
+      ? await db
+          .select({
+            id: contacts.id,
+            displayName: contacts.displayName,
+            company: contacts.company,
+            vatNumber: contactTaxFields.vatNumber,
+            type: contacts.type,
+          })
+          .from(contacts)
+          .where(
+            and(eq(contacts.orgId, session.org.id), inArray(contacts.id, ids)),
+          )
+          .limit(1)
+      : [];
     if (existing[0]) {
       return { success: true as const, contact: existing[0] };
     }
@@ -128,7 +135,8 @@ import {
   expenseAttachmentInputSchema,
   type ExpenseAttachmentInput,
 } from "@/lib/entities";
-import { eq, and } from "drizzle-orm";
+import { eq, and, inArray } from "drizzle-orm";
+import { contactIdsByTaxId, contactTaxFields } from "@/lib/contacts";
 import { db } from "@/lib/db";
 import { computeFileHash } from "@/lib/expenses/duplicate-detection";
 import { matchSupplier } from "@/lib/expenses/supplier-matching";

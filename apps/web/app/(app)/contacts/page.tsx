@@ -5,6 +5,7 @@ import { Plus, Upload } from "lucide-react";
 import { getSession } from "@/lib/session";
 import { PageHeader } from "@/components/layout/page-header";
 import { db } from "@/lib/db";
+import { contactColumns } from "@/lib/contacts";
 import { contacts } from "@opentab/db/schema";
 import { eq, desc, count } from "drizzle-orm";
 import { ContactList } from "./contact-list";
@@ -29,7 +30,7 @@ export default async function ContactsPage({
 
   const [allContacts, [{ total }]] = await Promise.all([
     db
-      .select()
+      .select(contactColumns)
       .from(contacts)
       .where(eq(contacts.orgId, session.org.id))
       .orderBy(desc(contacts.createdAt))

@@ -5,6 +5,7 @@ import { eq, and, desc, inArray } from "drizzle-orm";
 import { Plus, UserPlus } from "lucide-react";
 import { getSession } from "@/lib/session";
 import { db } from "@/lib/db";
+import { contactTaxFields } from "@/lib/contacts";
 import { contacts, invoices } from "@opentab/db/schema";
 import { isExternalInvoice } from "@/lib/invoicing";
 import { CreditNoteForm } from "./credit-note-form";
@@ -24,7 +25,7 @@ export default async function NewCreditNotePage({
       id: contacts.id,
       displayName: contacts.displayName,
       email: contacts.email,
-      vatNumber: contacts.vatNumber,
+      vatNumber: contactTaxFields.vatNumber,
     })
     .from(contacts)
     .where(
