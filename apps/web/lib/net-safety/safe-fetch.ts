@@ -138,7 +138,7 @@ function untilAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
 /** A lookup that waited too long reads as a timeout, like any other. */
 async function lookupTargets(
   hostname: string,
-  opts: { allowPrivate: boolean; lookupKey: string },
+  opts: { allowPrivate: boolean; lookupKey: string; signal: AbortSignal },
 ): Promise<PublicAddress[]> {
   try {
     return await assertPublicAddresses(hostname, opts);
@@ -394,6 +394,7 @@ async function openResponse(
       lookupTargets(hostname, {
         allowPrivate: allowPrivate || listed,
         lookupKey: opts.lookupKey,
+        signal,
       }),
       signal,
     );

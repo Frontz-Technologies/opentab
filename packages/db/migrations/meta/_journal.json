@@ -40,29 +40,36 @@
     {
       "idx": 5,
       "version": "7",
-      "when": 1798063565663,
-      "tag": "20261223220605_policies_raise",
+      "when": 1798059430341,
+      "tag": "20261223205710_user_is_demo",
       "breakpoints": true
     },
     {
       "idx": 6,
       "version": "7",
-      "when": 1798072608000,
-      "tag": "20261224003647_line_policies",
+      "when": 1798101055727,
+      "tag": "20261224083055_policies_raise",
       "breakpoints": true
     },
     {
       "idx": 7,
       "version": "7",
-      "when": 1798102688982,
-      "tag": "20261224085808_document_tables",
+      "when": 1798101572091,
+      "tag": "20261224083932_line_policies",
       "breakpoints": true
     },
     {
       "idx": 8,
       "version": "7",
-      "when": 1798102691906,
-      "tag": "20261224085811_seed_tax_rates",
+      "when": 1798104558180,
+      "tag": "20261224092918_document_tables",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798104565304,
+      "tag": "20261224092925_seed_tax_rates",
       "breakpoints": true
     },
     {
