@@ -33,9 +33,32 @@ export class InvalidTransitionError extends Error {
   }
 }
 
+export type LinkErrorCode =
+  | "pair"
+  | "amount"
+  | "currency"
+  | "void_document"
+  | "target_state"
+  | "over_credit";
+
+/** The link is not allowed; `remaining` is what may still be credited (over_credit). */
+export class InvalidLinkError extends Error {
+  constructor(
+    readonly code: LinkErrorCode,
+    message: string,
+    readonly remaining?: string,
+  ) {
+    super(message);
+    this.name = "InvalidLinkError";
+  }
+}
+
 export type ContentErrorCode =
   | "total_below_committed"
   | "too_many_decimals"
+  | "unknown_currency"
+  | "unknown_series"
+  | "unknown_field"
   | "invalid_status"
   | "empty_document";
 

@@ -150,6 +150,75 @@ describe("createDocument", () => {
     expect((await rowOf(manualBill.id)).amountsMode).toBe("computed");
   });
 
+  describe("R-4: input rules with typed errors", () => {
+    const line = (over: Record<string, unknown>) => ({
+      name: "L",
+      quantity: "1",
+      unitPrice: "10.00",
+      taxes: [],
+      ...over,
+    });
+    const withLine = (over: Record<string, unknown>) =>
+      base({ content: { mode: "computed", lines: [line(over)] } });
+
+    it("refuses an unknown currency", async () => {
+      await expect(make(base({ currencyCode: "QQQ" }))).rejects.toMatchObject({
+        code: "unknown_currency",
+      });
+    });
+
+    it("refuses more than 4 decimals of quantity and 6 of unit price, takes exactly those", async () => {
+      await expect(
+        make(withLine({ quantity: "1.00001" })),
+      ).rejects.toMatchObject({ code: "too_many_decimals" });
+      await expect(
+        make(withLine({ unitPrice: "1.0000001" })),
+      ).rejects.toMatchObject({ code: "too_many_decimals" });
+      await make(withLine({ quantity: "1.0001", unitPrice: "1.000001" }));
+    });
+
+    it("refuses a fixed document tax with more decimals than the currency", async () => {
+      await expect(
+        make(
+          base({
+            currencyCode: "JPY",
+            content: {
+              mode: "computed",
+              lines: [line({})],
+              documentTaxes: [
+                { taxType: "stamp_duty", categoryCode: null, amount: "1.50" },
+              ],
+            },
+          }),
+        ),
+      ).rejects.toMatchObject({ code: "too_many_decimals" });
+    });
+
+    it("refuses a series that does not exist or belongs to another organisation", async () => {
+      await expect(
+        make(
+          base({
+            origin: "import",
+            status: "issued",
+            seriesId: "00000000-0000-4000-8000-000000000009",
+          }),
+        ),
+      ).rejects.toMatchObject({ code: "unknown_series" });
+    });
+
+    it("refuses a field that is not a header field", async () => {
+      await expect(
+        make({ ...base(), paidTotal: "5.00" } as NewDocument),
+      ).rejects.toMatchObject({ code: "unknown_field" });
+      await expect(
+        make({
+          ...base(),
+          id: "00000000-0000-4000-8000-000000000009",
+        } as NewDocument),
+      ).rejects.toMatchObject({ code: "unknown_field" });
+    });
+  });
+
   it("stores an issued import with its number", async () => {
     const { id } = await make(
       base({ origin: "import", status: "issued", number: "OLD-7" }),
