@@ -35,3 +35,8 @@ export function invoiceFormData(fields: InvoiceFormFields) {
   if (fields.publish) formData.set("publish", "true");
   return formData;
 }
+
+/** The `_` codes of a refused save. */
+export function errorCodes(result: { error?: unknown }): string[] {
+  return (result.error as { _?: string[] } | undefined)?._ ?? [];
+}
