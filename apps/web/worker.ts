@@ -33,6 +33,7 @@ import { processMydataSync } from "./lib/country/providers/gr/integrations/mydat
 import { processCleanupTempFiles } from "./lib/jobs/processors/cleanup-temp-files";
 import { processExpirePackages } from "./lib/jobs/processors/expire-packages";
 import { processPurgeIdempotencyKeys } from "./lib/jobs/processors/purge-idempotency-keys";
+import { processPurgeProposals } from "./lib/jobs/processors/purge-proposals";
 import { runAllSteps } from "./lib/jobs/run-steps";
 import { processDeleteExpenseFiles } from "./lib/jobs/processors/delete-expense-files";
 import { processDocumentFetch } from "./lib/jobs/processors/document-fetch";
@@ -197,6 +198,7 @@ async function main() {
               () => processCleanupTempFiles(job.data),
               () => processExpirePackages(),
               () => processPurgeIdempotencyKeys(system),
+              () => processPurgeProposals(system),
             ]),
           ),
           { connection: getRedisConnection() },

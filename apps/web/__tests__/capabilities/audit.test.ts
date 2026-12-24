@@ -26,6 +26,7 @@ import { setSharedDb } from "../helpers/shared-db-mock";
 import {
   contactCount,
   createContactDef,
+  approved,
   ctxFor,
   executorFor,
   ORG,
@@ -348,6 +349,7 @@ describe("every column of the row", () => {
         actorKind: "mcp_client",
         mcpClientId: "client-1",
         idempotencyKey: "mcp:c1:call_1",
+        approvalId: expect.any(String),
       },
     ],
   ];
@@ -355,7 +357,9 @@ describe("every column of the row", () => {
     const ctx = { ...ctxFor(db, over as never), ...over } as ReturnType<
       typeof ctxFor
     >;
-    await executorFor(base(def))("create_contact", input, ctx);
+    const run =
+      ctx.channel === "web" ? ctx : await approved(db, "create_contact", ctx);
+    await executorFor(base(def))("create_contact", input, run);
     const [row, ...rest] = await rows();
     expect(rest).toEqual([]);
     expect(row).toMatchObject({

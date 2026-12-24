@@ -77,6 +77,9 @@ export async function seedOrg(
     sql`insert into idempotency_key (org_id, user_id, key, capability, input_hash) values (${orgId}, ${userId}, ${`key-${label}`}, 'test', 'h')`,
   );
   await db.execute(
+    sql`insert into proposal (org_id, user_id, channel, actor_kind, capability, input, diff, expires_at) values (${orgId}, ${userId}, 'mcp', 'mcp_client', 'update_contact', '{}', '{}', now() + interval '7 days')`,
+  );
+  await db.execute(
     sql`insert into connector_sync_state (org_id, connector) values (${orgId}, 'test')`,
   );
   await db.execute(

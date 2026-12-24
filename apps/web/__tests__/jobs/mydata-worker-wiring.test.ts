@@ -33,6 +33,7 @@ const h = vi.hoisted(() => ({
   exits: [] as string[],
   flush: vi.fn(),
   purgeKeys: vi.fn(),
+  purgeProposals: vi.fn(),
   expirePackages: vi.fn(),
 }));
 
@@ -90,6 +91,9 @@ vi.mock("../../lib/jobs/processors/expire-packages", () => ({
 }));
 vi.mock("../../lib/jobs/processors/purge-idempotency-keys", () => ({
   processPurgeIdempotencyKeys: h.purgeKeys,
+}));
+vi.mock("../../lib/jobs/processors/purge-proposals", () => ({
+  processPurgeProposals: h.purgeProposals,
 }));
 vi.mock("../../lib/jobs/processors/delete-expense-files", () => ({
   processDeleteExpenseFiles: vi.fn(),
@@ -158,6 +162,7 @@ beforeEach(() => {
   h.tickJob.mockReset().mockResolvedValue({ due: 0, queued: 0 });
   h.read.mockReset().mockResolvedValue({ status: "done" });
   h.purgeKeys.mockReset().mockResolvedValue({ deleted: 0 });
+  h.purgeProposals.mockReset().mockResolvedValue({ deleted: 0 });
   h.expirePackages.mockReset().mockResolvedValue(undefined);
   delete process.env.BACKUP_MODE;
   delete process.env.BACKUP_AGE_PUBLIC_KEY;
@@ -287,6 +292,7 @@ describe("worker wiring for the daily clean-up", () => {
     expect(w).toBeDefined();
     await w!.handler({ data: {} });
     expect(h.purgeKeys).toHaveBeenCalledTimes(1);
+    expect(h.purgeProposals).toHaveBeenCalledTimes(1);
   });
 
   it("still purges when an earlier step fails, and the job fails", async () => {
@@ -295,6 +301,7 @@ describe("worker wiring for the daily clean-up", () => {
     const w = h.workers.find((x) => x.name === "cleanup-temp-files")!;
     await expect(w.handler({ data: {} })).rejects.toThrow("boom");
     expect(h.purgeKeys).toHaveBeenCalledTimes(1);
+    expect(h.purgeProposals).toHaveBeenCalledTimes(1);
   });
 });
 

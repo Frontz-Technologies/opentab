@@ -24,6 +24,9 @@ export type ExecutionContext = {
   channel: Surface;
   approvalMode: "manual" | "auto" | null;
   approvalId: string | null;
+  /** The revision of the proposal the user saw; with `approvalId` and `approvalBy`. */
+  approvalRevision: number | null;
+  approvalBy: "user" | "auto" | null;
   idempotencyKey: string | null;
   org: {
     countryCode: string | null;
@@ -70,6 +73,8 @@ export type BuildContextInput = {
   channel?: Surface;
   approvalMode?: ExecutionContext["approvalMode"];
   approvalId?: string | null;
+  approvalRevision?: number | null;
+  approvalBy?: "user" | "auto" | null;
   idempotencyKey?: string | null;
   countryCode: string | null;
   baseCurrency: string;
@@ -90,6 +95,8 @@ export function buildContext(input: BuildContextInput): ExecutionContext {
     channel: input.channel ?? "web",
     approvalMode: input.approvalMode ?? null,
     approvalId: input.approvalId ?? null,
+    approvalRevision: input.approvalRevision ?? null,
+    approvalBy: input.approvalBy ?? null,
     idempotencyKey: input.idempotencyKey ?? null,
     org: {
       countryCode: input.countryCode,

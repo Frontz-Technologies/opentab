@@ -58,6 +58,7 @@ describe("system lookups", () => {
       "enabledMailboxes",
       "markOutboxRowFailed",
       "purgeIdempotencyKeys",
+      "purgeProposals",
     ]);
   });
 
@@ -108,5 +109,27 @@ describe("system lookups", () => {
     const left = await db.execute(sql`select key from idempotency_key`);
     expect(left.rows.map((r) => r.key)).toEqual(["young"]);
     expect(await system.purgeIdempotencyKeys()).toBe(0);
+  });
+  it("purgeProposals deletes 30 days after the decision, or after expiry when none came", async () => {
+    const db = dbHolder.current;
+    const { orgId, userId } = await seedTenant(db, "sys-purge-proposals");
+    await db.execute(sql`delete from proposal`);
+    await db.execute(sql`insert into proposal (org_id, user_id, channel, actor_kind, capability, input, diff, status, decided_at, expires_at) values
+      (${orgId}, ${userId}, 'mcp', 'mcp_client', 'old-done', '{}', '{}', 'done', now() - interval '30 days 1 minute', now() + interval '1 day'),
+      (${orgId}, ${userId}, 'mcp', 'mcp_client', 'young-done', '{}', '{}', 'done', now() - interval '29 days', now() - interval '29 days'),
+      (${orgId}, ${userId}, 'mcp', 'mcp_client', 'old-rejected', '{}', '{}', 'rejected', now() - interval '40 days', now() - interval '40 days'),
+      (${orgId}, ${userId}, 'mcp', 'mcp_client', 'old-pending', '{}', '{}', 'pending', null, now() - interval '31 days'),
+      (${orgId}, ${userId}, 'mcp', 'mcp_client', 'open-pending', '{}', '{}', 'pending', null, now() + interval '7 days'),
+      (${orgId}, ${userId}, 'mcp', 'mcp_client', 'expired-recently', '{}', '{}', 'pending', null, now() - interval '2 days')`);
+    expect(await system.purgeProposals()).toBe(3);
+    const left = await db.execute(
+      sql`select capability from proposal order by 1`,
+    );
+    expect(left.rows.map((r) => r.capability)).toEqual([
+      "expired-recently",
+      "open-pending",
+      "young-done",
+    ]);
+    expect(await system.purgeProposals()).toBe(0);
   });
 });

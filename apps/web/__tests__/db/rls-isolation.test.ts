@@ -28,6 +28,7 @@ const FIXTURE_TABLES = [
   "mailbox_account",
   "org_membership",
   "product",
+  "proposal",
   "quote",
 ];
 

@@ -17,6 +17,7 @@ import {
 } from "@opentab/db/schema";
 import { CapabilityError } from "@/lib/capabilities/core/errors";
 import {
+  approved,
   createContactDef,
   ctxFor,
   executorFor,
@@ -97,11 +98,15 @@ const execute = executorFor(
   }),
 );
 
-const call = (key: string, name = "A") =>
+const call = async (key: string, name = "A") =>
   execute(
     "create_contact",
     { name },
-    ctxFor(pool as unknown as Db, { channel: "agent", idempotencyKey: key }),
+    await approved(
+      owner as unknown as Db,
+      "create_contact",
+      ctxFor(pool as unknown as Db, { channel: "agent", idempotencyKey: key }),
+    ),
   );
 
 /** Resolves once a statement on the key table waits behind another transaction. */

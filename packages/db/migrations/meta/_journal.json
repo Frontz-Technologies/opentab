@@ -50,6 +50,13 @@
       "when": 1798072608000,
       "tag": "20261224003647_line_policies",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798097456380,
+      "tag": "20261224073056_proposals",
+      "breakpoints": true
     }
   ]
 }

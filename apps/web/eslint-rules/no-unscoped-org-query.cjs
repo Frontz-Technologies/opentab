@@ -27,6 +27,7 @@ const ORG_OWNED_TABLES = new Set([
   "jobOutbox",
   "mailboxAccounts",
   "products",
+  "proposals",
   "quotes",
 ]);
 

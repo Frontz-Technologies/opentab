@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { randomUUID } from "node:crypto";
 import { createTestDb } from "@opentab/db/test-utils";
-import { contacts, organisations, users } from "@opentab/db/schema";
+import { contacts, organisations, proposals, users } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { eq } from "drizzle-orm";
 import {
@@ -101,4 +101,34 @@ export function createContactDef(over: Partial<Capability> = {}) {
 
 export function executorFor(...capabilities: Capability[]) {
   return createExecutor(defineRegistry([contactEntity], capabilities));
+}
+
+/**
+ * The context of an approved proposal: one pending row for this capability, as a
+ * user would approve it. An agent or MCP write needs it, and a run claims it.
+ */
+export async function approved(
+  db: Db,
+  capability: string,
+  ctx: ExecutionContext,
+): Promise<ExecutionContext> {
+  const [row] = await db
+    .insert(proposals)
+    .values({
+      orgId: ctx.principal.orgId,
+      userId: ctx.principal.userId,
+      channel: ctx.channel === "mcp" ? "mcp" : "agent",
+      actorKind: ctx.channel === "mcp" ? "mcp_client" : "agent",
+      capability,
+      input: {},
+      diff: {},
+      expiresAt: new Date(Date.now() + 7 * 24 * 3600 * 1000),
+    })
+    .returning({ id: proposals.id });
+  return {
+    ...ctx,
+    approvalId: row.id,
+    approvalRevision: 1,
+    approvalBy: "user",
+  };
 }

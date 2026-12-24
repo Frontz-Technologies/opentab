@@ -10,7 +10,7 @@ import type { Db } from "@opentab/db";
 import { auditEvents } from "@opentab/db/schema";
 import { createExecutor, registry } from "@/lib/capabilities";
 import { setSharedDb } from "../helpers/shared-db-mock";
-import { ctxFor, setupDb } from "../helpers/capability-fixtures";
+import { approved, ctxFor, setupDb } from "../helpers/capability-fixtures";
 
 const execute = createExecutor(registry);
 let db: Db;
@@ -34,11 +34,15 @@ describe("create_contact from the web and from an agent", () => {
     const agent = await execute(
       "create_contact",
       input,
-      ctxFor(db, {
-        channel: "agent",
-        actor: { kind: "agent", threadId: null },
-        idempotencyKey: "agent:t1:call_1",
-      }),
+      await approved(
+        db,
+        "create_contact",
+        ctxFor(db, {
+          channel: "agent",
+          actor: { kind: "agent", threadId: null },
+          idempotencyKey: "agent:t1:call_1",
+        }),
+      ),
     );
     expect(web.ok && agent.ok).toBe(true);
     const [a, b] = await db
@@ -53,11 +57,16 @@ describe("create_contact from the web and from an agent", () => {
       actorKind: null,
       channel: null,
       idempotencyKey: null,
+      approvalId: null,
       occurredAt: null,
       traceId: null,
     });
     expect(same(b)).toEqual(same(a));
     expect(a).toMatchObject({ channel: "web", actorKind: "user" });
-    expect(b).toMatchObject({ channel: "agent", actorKind: "agent" });
+    expect(b).toMatchObject({
+      channel: "agent",
+      actorKind: "agent",
+      approvalId: expect.any(String),
+    });
   });
 });

@@ -27,6 +27,7 @@ import {
 } from "./failure";
 import { afterRun, runCommand, runPrepare, type Pending } from "./command";
 import { recordOk, recordRefusal } from "./audit";
+import { approvalRule, claimProposal } from "./approval";
 import { hashInput } from "./input-hash";
 import {
   claim,
@@ -110,6 +111,8 @@ async function runScoped(
       return replayOf(stored);
     }
   }
+  // Same transaction as the write: a failure below rolls the claim back.
+  if (pending.approved) await claimProposal(ctx.db, def, ctx);
   if (def.isAvailable && !(await def.isAvailable(ctx))) {
     // Thrown, not returned: the command's transaction must roll back.
     throw notAvailable(def);
@@ -359,6 +362,11 @@ export function createExecutor(registry: Registry) {
     }
     const pending: Pending = { hooks: [] };
     if (def.effect === "write" && !dryRun) {
+      if (isOutside(ctx.channel)) {
+        const refused = approvalRule(def, ctx);
+        if (refused) return refused;
+        pending.approved = true;
+      }
       const keyed = keyRule(registry, def, ctx, input);
       if ("refused" in keyed) return keyed.refused;
       pending.key = keyed.key;

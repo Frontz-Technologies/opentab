@@ -3,6 +3,7 @@ import {
   idempotencyKeys,
   jobOutbox,
   mailboxAccounts,
+  proposals,
 } from "@opentab/db/schema";
 import { systemDb } from "./system-pool";
 
@@ -95,6 +96,21 @@ export const system = {
       .delete(idempotencyKeys)
       .where(sql`${idempotencyKeys.createdAt} < now() - interval '24 hours'`)
       .returning({ createdAt: idempotencyKeys.createdAt });
+    return gone.length;
+  },
+
+  /**
+   * Deletes proposals 30 days after the decision, or after expiry when none came, by the
+   * database clock, and returns how many went. Reads dates and status only.
+   */
+  async purgeProposals(): Promise<number> {
+    const gone = await systemDb()
+      .delete(proposals)
+      .where(
+        sql`(${proposals.status} = 'pending' and ${proposals.expiresAt} < now() - interval '30 days')
+          or (${proposals.status} <> 'pending' and ${proposals.decidedAt} < now() - interval '30 days')`,
+      )
+      .returning({ status: proposals.status });
     return gone.length;
   },
 };

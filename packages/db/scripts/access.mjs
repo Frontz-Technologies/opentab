@@ -54,6 +54,9 @@ const SYSTEM_RIGHTS = [
   // Sweep: daily purge of used idempotency keys. created_at only: never an answer.
   { table: "idempotency_key", privs: "DELETE" },
   { table: "idempotency_key", columns: ["created_at"] },
+  // Sweep: daily purge of decided or expired proposals. Dates and status only: never a payload.
+  { table: "proposal", privs: "DELETE" },
+  { table: "proposal", columns: ["status", "decided_at", "expires_at"] },
   // Sweep: outbox drain (claims due rows of every org, then deletes or retries them).
   { table: "job_outbox", privs: "SELECT, UPDATE, DELETE" },
   // Sweep: expire packages (which ready packages are past their end date).

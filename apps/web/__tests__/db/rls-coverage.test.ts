@@ -76,9 +76,14 @@ const SYSTEM_SELECT = [
   "inbound_document.updated_at",
   // purge of old idempotency keys: the age only, never an answer
   "idempotency_key.created_at",
+  // purge of old proposals: dates and status, never a payload
+  "proposal.status",
+  "proposal.decided_at",
+  "proposal.expires_at",
 ];
 const SYSTEM_WRITE: Record<string, string[]> = {
   idempotency_key: ["DELETE"],
+  proposal: ["DELETE"],
   job_outbox: ["DELETE", "UPDATE"],
 };
 

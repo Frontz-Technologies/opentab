@@ -848,6 +848,8 @@ export async function clearOrgData(
   // and AI settings so the demo org stays alive, empty of business records.
   const counts: Record<string, number> = {};
 
+  // proposals name records below (an MCP one has no thread), so they go first
+  await db.delete(schema.proposals).where(eq(schema.proposals.orgId, orgId));
   // assistant chat threads quote the records below, so they go with them
   await db
     .delete(schema.aiChatThreads)

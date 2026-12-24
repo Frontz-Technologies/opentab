@@ -1,4 +1,11 @@
-import { index, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import {
+  index,
+  pgTable,
+  text,
+  timestamp,
+  unique,
+  uuid,
+} from "drizzle-orm/pg-core";
 import { organisations } from "./organisations";
 import { users } from "./users";
 import { orgIsolation } from "./tenancy";
@@ -28,6 +35,8 @@ export const aiChatThreads = pgTable(
       table.userId,
       table.updatedAt,
     ),
+    // Target of the composite foreign key of `proposal`.
+    unique("ai_chat_thread_org_id_id_unique").on(table.orgId, table.id),
     orgIsolation(table.orgId),
   ],
 );

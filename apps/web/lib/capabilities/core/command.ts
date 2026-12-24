@@ -32,6 +32,8 @@ export type Pending = {
   planned?: { value: unknown };
   /** Input and output of a committed command, for `def.revalidate`. */
   committed?: { input: unknown; output: unknown };
+  /** An agent or MCP write: its proposal is claimed in the transaction. */
+  approved?: true;
   /** The key of a keyed command that is not a dry run. */
   key?: KeyId;
   /** The call got a stored answer: nothing ran, nothing is audited. */

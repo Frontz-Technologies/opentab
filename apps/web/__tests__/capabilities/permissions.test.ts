@@ -19,6 +19,7 @@ import { setSharedDb } from "../helpers/shared-db-mock";
 import {
   contactCount,
   createContactDef,
+  approved,
   ctxFor,
   executorFor,
   setupDb,
@@ -180,7 +181,7 @@ describe("R3 on agent and mcp", () => {
     const result = await execute(
       "void_thing",
       {},
-      ctxFor(db, { channel: "agent" }),
+      await approved(db, "void_thing", ctxFor(db, { channel: "agent" })),
     );
     expect(result).toMatchObject({
       ok: false,
