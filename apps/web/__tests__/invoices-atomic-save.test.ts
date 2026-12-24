@@ -270,7 +270,7 @@ describe("invoice saves are atomic", () => {
     expect(logged).not.toContain("Secret Customer Ltd");
   });
 
-  it("create with a line total past the column keeps the form and writes nothing", async () => {
+  it("create with a line total past the column is refused up front and writes nothing", async () => {
     const before = await snapshot();
     const huge = {
       sortOrder: 0,
@@ -281,7 +281,8 @@ describe("invoice saves are atomic", () => {
     };
     const result = await createInvoice(invoiceForm([huge]));
     expect(await snapshot()).toEqual(before);
-    expect(result).toMatchObject({ success: false, error: saveFailed });
+    expect(result).toMatchObject({ success: false });
+    expect(result).not.toMatchObject({ error: saveFailed });
   });
 
   it("create: no exchange rate gives a code, not a thrown error", async () => {
