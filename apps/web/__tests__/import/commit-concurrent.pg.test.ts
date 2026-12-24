@@ -467,19 +467,26 @@ describe.skipIf(!enabled)("two imports of one file at the same moment", () => {
       taxAmount: "24.00",
       lineTotal: "124.00",
     });
-    // The user cancels the invoice; the edit stays open until the import is
-    // seen waiting on the row.
+    // The user opens the invoice for an edit: it takes the row lock a plain
+    // UPDATE takes, without changing the row yet (an UPDATE would already make
+    // the import wait at its header insert). Once the import is seen waiting on
+    // the row, the edit cancels the invoice and commits.
     let release!: () => void;
     const held = new Promise<void>((resolve) => (release = resolve));
     let editing!: () => void;
     const started = new Promise<void>((resolve) => (editing = resolve));
     const edit = owner.transaction(async (tx) => {
       await tx
+        .select({ id: invoices.id })
+        .from(invoices)
+        .where(eq(invoices.id, h.id))
+        .for("no key update");
+      editing();
+      await held;
+      await tx
         .update(invoices)
         .set({ status: INVOICE_STATUS.CANCELLED })
         .where(eq(invoices.id, h.id));
-      editing();
-      await held;
     });
     await started;
     const running = importFile(["E-1"], () => "Hours");
