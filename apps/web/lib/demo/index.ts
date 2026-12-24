@@ -1,4 +1,4 @@
-export { isDemoModeEnabled, resetDemoOrg } from "./reset";
+export { isDemoModeEnabled, removeFilesBefore, resetDemoOrg } from "./reset";
 export { demoLimitsPlugin } from "./auth-plugin";
 export {
   checkDemoAddress,
