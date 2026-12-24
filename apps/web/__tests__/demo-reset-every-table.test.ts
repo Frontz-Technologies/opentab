@@ -18,7 +18,6 @@ const KEPT: Record<string, string> = {
   org_membership: "the people of the demo organisation stay",
   job_outbox: "the queued file deletions of the reset itself",
   audit_event: "the record of what happened is not wiped",
-  activities: "the record of what happened is not wiped",
   ai_usage: "the usage record is not wiped",
   idempotency_key: "a retry guard, expires by itself",
 };

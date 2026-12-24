@@ -869,6 +869,8 @@ export async function clearOrgData(
   await db
     .delete(schema.accountantPackages)
     .where(eq(schema.accountantPackages.orgId, orgId));
+  // what visitors did: the next visitor sees only the sample's own history
+  await db.delete(schema.activities).where(eq(schema.activities.orgId, orgId));
 
   // source records and their dependents (flags and invoice attachments
   // reference invoices, expenses and inbound documents, so they go first)
