@@ -24,6 +24,9 @@ const WEB_ONLY: Record<string, string> = {
   update_organisation_settings: "never: tax settings",
   disconnect_connected_app: "never: connected apps",
   save_mailbox: "secret: holds a password",
+  save_integration_credentials: "secret: holds a tax credential",
+  delete_integration_credentials: "secret: a tax credential",
+  test_integration_connection: "secret: uses a tax credential",
   update_ai_settings: "secret: holds an API key",
   delete_ai_api_key: "secret: an API key",
   test_ai_connection: "secret: uses the API key",
@@ -73,7 +76,7 @@ describe("agent tool coverage (AC-1)", () => {
     for (const reason of Object.values(WEB_ONLY)) {
       expect(reason).toMatch(/^(never|secret|screen|later #\d+): /);
     }
-    expect(Object.keys(WEB_ONLY).length).toBeLessThanOrEqual(22);
+    expect(Object.keys(WEB_ONLY).length).toBeLessThanOrEqual(25);
   });
 
   it("describes an entity with the full schema of each call", async () => {

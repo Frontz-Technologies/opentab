@@ -146,6 +146,45 @@ describe("POST /api/mcp", () => {
       }
     });
 
+    it("refuses an argument beside input and names where it belongs", async () => {
+      const call = async (args: { name: string; arguments: object }) =>
+        (
+          await readRpc(
+            await post(
+              mcpRequest(
+                h,
+                rpc("tools/call", {
+                  name: args.name,
+                  arguments: args.arguments,
+                }),
+                {
+                  token: conn.a.accessToken,
+                },
+              ),
+            ),
+          )
+        ).result;
+      const calls = [
+        {
+          name: "report",
+          arguments: {
+            entity: "insight",
+            action: "get_revenue_summary",
+            period: "last_year",
+          },
+        },
+        { name: "search", arguments: { entity: "product", query: "Alpha" } },
+      ];
+      for (const c of calls) {
+        const result = await call(c);
+        expect(result.isError, c.name).toBe(true);
+        const text = JSON.stringify(result);
+        expect(text).toMatch(/period|query/);
+        expect(text).toContain("input");
+        expect(result.structuredContent).toBeUndefined();
+      }
+    });
+
     it("serves a client name with a link and an instruction only in cleaned form", async () => {
       const ctxB = (await contextForMcp(
         b.userId,

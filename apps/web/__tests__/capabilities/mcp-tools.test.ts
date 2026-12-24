@@ -1,4 +1,15 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
+
+const warn = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/logging", async (orig) => ({
+  ...(await orig<typeof import("@/lib/logging")>()),
+  createLogger: () => ({
+    debug: vi.fn(),
+    info: vi.fn(),
+    warn,
+    error: vi.fn(),
+  }),
+}));
 import { z } from "zod";
 import {
   defineCapability,
@@ -107,9 +118,33 @@ const caps: Capability[] = [
     handler: async () => ({ id: ID }),
   }),
 ];
+const tag = z.object({ t: z.string() });
+const thing = z.object({ id: z.string(), tags: z.array(tag) });
+const nested = defineCapability({
+  ...base,
+  name: "search_things",
+  entity: "thing",
+  operation: "search",
+  effect: "read",
+  input: z.object({ extra: z.boolean().optional() }),
+  output: z.object({
+    things: z.array(
+      thing.extend({ tags: z.array(tag.extend({ u: z.string().optional() })) }),
+    ),
+  }),
+  mcp: { output: z.object({ things: z.array(thing) }) },
+  handler: async (_ctx, { extra }) => ({
+    things: [{ id: "a", tags: [{ t: "x", ...(extra ? { u: "s" } : {}) }] }],
+  }),
+});
 const from = defineRegistry(
-  [entity("insight", true), entity("gadget"), entity("widget")],
-  caps,
+  [
+    entity("insight", true),
+    entity("gadget"),
+    entity("widget"),
+    entity("thing"),
+  ],
+  [...caps, nested],
 );
 
 describe("generic tools over MCP", () => {
@@ -243,6 +278,66 @@ describe("generic tools over MCP", () => {
     expect(fine.res.structuredContent).toEqual({ id: ID, name: "w" });
   });
 
+  it("AC-1.8 finds an extra field inside an array of objects, and passes one without", async () => {
+    const { call } = serveTools(ctxOn("mcp"), from);
+    const leaky = await call("search", {
+      entity: "thing",
+      input: { extra: true },
+    });
+    expect(leaky.res.isError).toBe(true);
+    expect(JSON.stringify(leaky.body)).not.toContain('"s"');
+    const fine = await call("search", { entity: "thing", input: {} });
+    expect(fine.body.things[0].tags).toEqual([{ t: "x" }]);
+  });
+
+  it("AC-1.8 logs the capability name when an answer does not match, and no data", async () => {
+    warn.mockClear();
+    await serveTools(ctxOn("mcp"), from).call("get", {
+      entity: "gadget",
+      id: ID,
+    });
+    expect(warn).toHaveBeenCalledTimes(1);
+    const logged = JSON.stringify(warn.mock.calls[0]);
+    expect(logged).toContain("get_gadget");
+    expect(logged).not.toContain("secret name");
+  });
+
+  it("a failed call does not break the next one", async () => {
+    const { call } = serveTools(ctxOn("mcp"), from);
+    expect((await call("get", { entity: "gadget", id: ID })).res.isError).toBe(
+      true,
+    );
+    const next = await call("get", { entity: "widget", id: ID });
+    expect(next.res.isError).toBeUndefined();
+    expect(next.body.id).toBe(ID);
+  });
+
+  it("names no organisation id in an error", async () => {
+    const { call } = serveTools(ctxOn("mcp"), from);
+    const bad = await call("get", { entity: "widget", id: "not-a-uuid" });
+    expect(bad.res.isError).toBe(true);
+    expect(JSON.stringify(bad.body)).not.toContain("11111111");
+  });
+
+  it("tells the model to call describe first and not to pick between equal records", () => {
+    const { registered } = serveTools(ctxOn("mcp"), from);
+    for (const name of ["search", "report"]) {
+      expect(registered.get(name)!.config.description, name).toMatch(
+        /describe/i,
+      );
+    }
+    expect(registered.get("search")!.config.description).toMatch(
+      /do not pick/i,
+    );
+  });
+
+  it("refuses an argument beside input and names the key and where it belongs", async () => {
+    const strict = registerSchema(ctxOn("mcp"));
+    const r = strict.safeParse({ entity: "gadget", q: "x" });
+    expect(r.success).toBe(false);
+    expect(JSON.stringify(r.error!.issues)).toMatch(/q.*input|input.*q/);
+  });
+
   it("AC-1.8 does not check the answer on the chat channel", async () => {
     const { call } = serveTools(ctxOn("agent"), from);
     const { body } = await call("get", { entity: "gadget", id: ID });
@@ -264,3 +359,7 @@ describe("generic tools over MCP", () => {
     expect(await text("agent")).toContain("chat text");
   });
 });
+
+function registerSchema(ctx: ReturnType<typeof ctxOn>) {
+  return serveTools(ctx, from).registered.get("search")!.config.inputSchema;
+}

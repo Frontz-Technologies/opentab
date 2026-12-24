@@ -20,7 +20,7 @@ export const toolError = (
 ): ToolError => ({ error: { code, message } });
 
 /**
- * A capability failure for the model: next actions are calls of the seven
+ * A capability failure for the model: next actions are calls of the generic
  * tools, never capability names, and a refused input comes with the schema.
  */
 export function failureFor(

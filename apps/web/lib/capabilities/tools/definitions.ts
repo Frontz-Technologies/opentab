@@ -1,4 +1,5 @@
 import { tool, zodSchema } from "ai";
+import { createLogger } from "@/lib/logging";
 import { z } from "zod";
 import type { Capability } from "../core/define";
 import type { ExecutionContext } from "../core/context";
@@ -30,10 +31,11 @@ const NOT_YET =
 const HELP: Record<ToolName, string> = {
   describe:
     "Shows the calls for one entity with their input schemas. For an entity with many actions, name one in action to see its schema.",
-  search: "Finds records of an entity. input: the filters.",
+  search:
+    "Finds records of an entity. Call describe first to see the filters. input: the filters. When several records match equally, do not pick one for the user: ask for more to go on.",
   get: "Reads one record, or the entity's only record. id: the record id.",
   report:
-    "Runs a report: a read-only question about the books. action: its name. input: its fields.",
+    "Runs a report: a read-only question about the books. Call describe first to see its fields. action: its name. input: its fields.",
   create: "Creates a record. input: its fields.",
   update:
     "Changes a record. id: the record id. input: only the fields to change.",
@@ -45,6 +47,8 @@ const HELP: Record<ToolName, string> = {
 export function payloadOf({ id, input }: Args) {
   return { ...input, ...(id === undefined ? {} : { id }) };
 }
+
+const log = createLogger("capabilities");
 
 /** What a tool answers: data, or the error the model can correct itself from. */
 type Outcome = { data: unknown } | ToolError;
@@ -80,9 +84,13 @@ function hasExtra(raw: unknown, kept: unknown): boolean {
  */
 function declared(cap: Capability, data: unknown): Outcome {
   const parsed = (cap.mcp?.output ?? cap.output).safeParse(data);
-  return parsed.success && !hasExtra(data, parsed.data)
-    ? { data: parsed.data }
-    : toolError("internal", "The answer could not be shown.");
+  if (parsed.success && !hasExtra(data, parsed.data)) {
+    return { data: parsed.data };
+  }
+  log.warn("mcp answer does not match its declared output", {
+    capability: cap.name,
+  });
+  return toolError("internal", "The answer could not be shown.");
 }
 
 /**
@@ -133,12 +141,20 @@ export function genericDefinitions(
       name,
       description: `${HELP[name]}\n${lines}`,
       caps: name === "describe" ? [] : own,
-      input: z.object({
-        entity: z.enum(entities as [string, ...string[]], {
-          error: (issue) => refusal(ctx, name, issue.input, undefined, from),
-        }),
-        ...shape,
-      }),
+      input: z.strictObject(
+        {
+          entity: z.enum(entities as [string, ...string[]], {
+            error: (issue) => refusal(ctx, name, issue.input, undefined, from),
+          }),
+          ...shape,
+        },
+        {
+          error: (issue) =>
+            issue.code === "unrecognized_keys"
+              ? `Unknown argument ${issue.keys.map((k) => `"${echo(k)}"`).join(", ")}. Put fields of the call in "input".`
+              : undefined,
+        },
+      ),
       run: call,
     });
   };
