@@ -207,7 +207,7 @@ export async function getAiSettingsSecretResult(
   if (!model) return NOT_CONFIGURED;
 
   const endpoint = await resolveBaseUrl(orgId, dbRow?.baseUrl);
-  if (!endpoint.ok) return endpoint;
+  if (!endpoint.ok) return { ok: false, reason: endpoint.reason };
 
   return {
     ok: true,
