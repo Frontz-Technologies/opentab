@@ -131,6 +131,23 @@ function CapabilityBadge({
   );
 }
 
+/** Tool support of the chat model; a warning, never a block. */
+function ChatToolsNote({ flag }: { flag: CapabilityFlag }) {
+  const t = useTranslations("settingsAi");
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-2">
+        <CapabilityBadge label={t("capTools")} flag={flag} />
+      </div>
+      {flag !== "yes" && (
+        <p className="text-xs text-on-surface/60">
+          {t(flag === "no" ? "capChatNoTools" : "capChatUnknown")}
+        </p>
+      )}
+    </>
+  );
+}
+
 function DeploymentPill({
   labelKey,
   helpKey,
@@ -172,11 +189,9 @@ export function AiSettingsForm({
     initialData.extractionModel ?? "",
   );
   const [apiKey, setApiKey] = useState("");
-  const [chatCaps, setChatCaps] = useState<ModelCapabilities | null>(
-    initialCapabilities?.chat ?? null,
-  );
-  const [capabilities, setCapabilities] = useState<ModelCapabilities | null>(
-    initialCapabilities?.extraction ?? null,
+  const [chatCaps, setChatCaps] = useState(initialCapabilities?.chat);
+  const [capabilities, setCapabilities] = useState(
+    initialCapabilities?.extraction,
   );
   const [isLoadingCaps, setIsLoadingCaps] = useState(false);
   const [enabled, setEnabled] = useState<boolean>(initialData.enabled);
@@ -369,18 +384,7 @@ export function AiSettingsForm({
             <p className="text-xs text-on-surface/50">
               {t(preset.modelHintKey)}
             </p>
-            {chatCaps && (
-              <div className="flex flex-wrap items-center gap-2">
-                <CapabilityBadge label={t("capTools")} flag={chatCaps.tools} />
-              </div>
-            )}
-            {chatCaps && chatCaps.tools !== "yes" && (
-              <p className="text-xs text-on-surface/60">
-                {t(
-                  chatCaps.tools === "no" ? "capChatNoTools" : "capChatUnknown",
-                )}
-              </p>
-            )}
+            {chatCaps && <ChatToolsNote flag={chatCaps.tools} />}
           </div>
         )}
       </section>
