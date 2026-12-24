@@ -89,7 +89,7 @@ async function readDataGaps(db: Db, orgId: string, from: string, to: string) {
  * The VAT position of the current or previous filing period. `reclaimsVat`
  * is a result the caller already has, so the dashboard asks it once.
  */
-async function readVatPosition(
+export async function readVatPosition(
   ctx: ExecutionContext,
   which: "current" | "previous",
   reclaimsVat?: boolean,
