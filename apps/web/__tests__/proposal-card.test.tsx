@@ -506,6 +506,40 @@ describe("the record and the values as stored", () => {
   });
 });
 
+describe("what each side says", () => {
+  it("puts the old value under Now and the new one under New", () => {
+    show();
+    const row = screen.getByText("Email").closest("div")!;
+    const sides = within(row)
+      .getAllByText(/^(Now|New)$/)
+      .map((l) => l.parentElement!);
+    expect(sides[0].textContent).toContain("old@example.test");
+    expect(sides[0].textContent).not.toContain("new@example.test");
+    expect(sides[1].textContent).toContain("new@example.test");
+  });
+
+  it("names a create and an update differently", () => {
+    const { unmount } = show({ initial: base({ operation: "create" }) });
+    expect(screen.getByText("Create contact")).toBeTruthy();
+    unmount();
+    show();
+    expect(screen.getByText("Change contact")).toBeTruthy();
+  });
+
+  it("never cuts a value or a name with the stylesheet", () => {
+    const { container } = show({
+      initial: base({
+        diff: { notes: { before: null, after: "long ".repeat(200) } },
+      }),
+    });
+    expect(
+      container.querySelector(
+        "[class*=truncate],[class*=line-clamp],[class*=text-ellipsis],[class*=overflow-hidden]",
+      ),
+    ).toBeNull();
+  });
+});
+
 describe("too large to show", () => {
   it("says so, shows no values, and offers Reject only", () => {
     show({ initial: base({ tooLarge: true, diff: {} }) });

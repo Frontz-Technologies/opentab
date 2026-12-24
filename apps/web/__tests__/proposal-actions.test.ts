@@ -135,6 +135,14 @@ describe("approve and reject actions", () => {
     });
   });
 
+  it("reject refuses an id that is no UUID without running anything", async () => {
+    expect(await rejectProposalCard("../x", "")).toEqual({
+      ok: false,
+      error: { code: "invalid_input" },
+    });
+    expect(m.runAction).not.toHaveBeenCalled();
+  });
+
   it("reject sends the note; a closed row reloads; a note over 500 is refused", async () => {
     m.runAction.mockResolvedValueOnce({ ok: true, data: { id: ID } });
     expect(await rejectProposalCard(ID, "no")).toEqual({
