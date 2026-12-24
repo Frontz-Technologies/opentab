@@ -168,23 +168,23 @@ export async function linkDocumentToExpense(
 }
 
 /**
- * Links a source row to a sale in `document`: locks it first (it then is the
- * invoice or credit note as of now, not as of the decision), lets `agrees`
- * re-check it, and claims the row only while UNMATCHED. Null when the id is
- * no live document of the kind: the caller then looks in the old table.
+ * Links a source row to a sale in `document`. Locks the document first so
+ * `agrees` checks its current values, then claims the row only while UNMATCHED.
+ * Null when the id is no live document of `kind`; the caller then tries the
+ * old table.
  */
 async function linkRowToSaleDocument(
   tx: Tx,
   orgId: string,
   args: {
     kind: Extract<Kind, "invoice" | "credit_note">;
-    docId: string;
-    id: string;
+    rowId: string;
+    documentId: string;
     method: string;
     agrees?: (sale: SaleFields) => boolean;
   },
 ): Promise<"linked" | "lost" | "differs" | null> {
-  const { kind, docId, id, method, agrees } = args;
+  const { kind, rowId, documentId: id, method, agrees } = args;
   let sale;
   try {
     sale = await lockDocument(tx, orgId, id);
@@ -218,14 +218,14 @@ async function linkRowToSaleDocument(
     })
     .where(
       and(
-        eq(inboundDocuments.id, docId),
+        eq(inboundDocuments.id, rowId),
         eq(inboundDocuments.orgId, orgId),
         eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
       ),
     )
     .returning({ id: inboundDocuments.id });
   return claimed.length > 0 ||
-    (await linkedTo(tx, orgId, docId, { documentId: id }))
+    (await linkedTo(tx, orgId, rowId, { documentId: id }))
     ? "linked"
     : "lost";
 }
@@ -247,8 +247,8 @@ export async function linkDocumentToInvoice(
   if (documentKinds.includes("invoice")) {
     const done = await linkRowToSaleDocument(tx, orgId, {
       kind: "invoice",
-      docId,
-      id: invoiceId,
+      rowId: docId,
+      documentId: invoiceId,
       method,
       agrees,
     });
@@ -311,8 +311,8 @@ export async function linkDocumentToCreditNote(
   if (documentKinds.includes("credit_note")) {
     const done = await linkRowToSaleDocument(tx, orgId, {
       kind: "credit_note",
-      docId,
-      id: creditNoteId,
+      rowId: docId,
+      documentId: creditNoteId,
       method,
       agrees,
     });

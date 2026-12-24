@@ -11,10 +11,10 @@ type Slots = {
 };
 
 /**
- * Where the open flags that point at a `document` put its id on a card row:
- * the same slots the old ids use (a purchase kind as the expense, a related
- * document as the related expense). Flags with no document id are not listed;
- * a kind not in `kinds` gets no slot. Reads are scoped to `orgId`.
+ * Card slots for flags that name a `document`: its id goes where the old id of
+ * its kind would (a purchase kind as the expense, a related document as the
+ * related expense). Flags without a document id are left out; nothing is read
+ * while `kinds` is empty. Scoped to `orgId`.
  */
 export async function flagDocumentSlots(
   db: Db,

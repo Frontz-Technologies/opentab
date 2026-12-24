@@ -132,7 +132,7 @@ async function loadDocumentCandidates(
 /**
  * Invoices or credit notes of the org the arriving sale may be. A cancelled
  * external credit note gave up its number, so it is no candidate. Every query is scoped to orgId; there is no row
- * limit.
+ * limit. For kinds in `documentKinds`, rows of `document` follow the old ones.
  */
 export async function loadSaleCandidates(
   db: Db,
@@ -155,6 +155,7 @@ export async function loadSaleCandidates(
   ];
 }
 
+/** Candidates from the `invoice` and `credit_note` tables. */
 async function loadOldSaleCandidates(
   db: Db,
   orgId: string,

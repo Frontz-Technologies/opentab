@@ -78,7 +78,7 @@ export async function isAmountLocked(
   return Boolean(link);
 }
 
-/** A source row, not ignored and not typed by hand, is linked to the document. */
+/** True when a source row that is not ignored and not typed by hand is linked to the document. */
 async function hasLinkedSource(
   orgId: string,
   documentId: string,

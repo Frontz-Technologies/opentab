@@ -12,7 +12,7 @@ type Described = Partial<Omit<ExceptionView, "kind">> & {
   day?: string | null;
 };
 
-/** The live documents of the enabled kinds among `ids`, scoped to `orgId`; ids of other kinds or organisations are left out. */
+/** Live documents of `kinds` among `ids` in `orgId`; other kinds and organisations are left out. */
 export async function loadDocumentRows(
   db: Db,
   orgId: string,
@@ -34,9 +34,9 @@ export async function loadDocumentRows(
 }
 
 /**
- * Adds what a card says of each document to the maps of the old ids: an
- * invoice and a credit note in their own, a purchase kind as the expense. A
- * credit's amount is negative, as the old rows were.
+ * Puts each document's card fields into the map of its old type: invoice,
+ * credit note, or expense for a purchase kind. A sale shows its gross total
+ * (before withholding); a purchase its payable total, negative for a credit.
  */
 export function describeDocuments(
   rows: Document[],
@@ -56,17 +56,19 @@ export function describeDocuments(
     slot.set(d.id, {
       number: d.number,
       counterparty: d.counterpartyName,
-      amount: SIGN[d.kind as Kind] < 0 ? `-${d.payableTotal}` : d.payableTotal,
+      amount:
+        d.direction === "sale"
+          ? d.taxInclusiveTotal
+          : SIGN[d.kind as Kind] < 0
+            ? `-${d.payableTotal}`
+            : d.payableTotal,
       currency: d.currencyCode,
       day: d.issueDate,
     });
   }
 }
 
-/**
- * Source rows linked to a `document` as the old matched ids the card code
- * reads: the id lands in the slot of the document's kind.
- */
+/** Copies each row's `document_id` into the matched-id column of the document's kind, so the card code reads it like an old link. */
 export function linkedToDocuments(
   rows: InboundDocument[],
   linked: Document[],

@@ -2,6 +2,7 @@ import { bookedVatAgrees } from "./booked-vat";
 import { signedAmount } from "./signed-amount";
 import type { FlagDetail } from "./types";
 
+/** The flag detail with the expense's current total and VAT, so the card shows today's amounts, not those at flag time. */
 export function withCurrentExpense(
   detail: FlagDetail | null,
   current: { total: string; taxAmount: string } | undefined,

@@ -50,6 +50,7 @@ export async function findSubmittedInvoice(
           ),
         ),
       )
+      // Nulls sort last: a submission of a document wins over one of an old invoice.
       .orderBy(submissions.documentId)
       .limit(1);
     return found?.documentId ?? found?.invoiceId ?? null;
