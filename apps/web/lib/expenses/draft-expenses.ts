@@ -23,7 +23,10 @@ import {
   isSupportedCurrency,
   type SupportedCurrencyCode,
 } from "@/lib/currency";
-import { assertExpenseCategoryInOrg } from "@/lib/security";
+import {
+  assertExpenseCategoryInOrg,
+  ContactNotFoundError,
+} from "@/lib/security";
 import { createExpenseSchema, decimalInput, lineSchema } from "@/lib/entities";
 import { negateAmount } from "./negate-draft";
 
@@ -273,7 +276,7 @@ export async function createDraftExpense(
   // The assistant's card showed this contact: a draft saved without it would
   // differ from what the user approved.
   if (input.contactId && !prepared.contactId) {
-    throw new Error("Contact not found");
+    throw new ContactNotFoundError();
   }
   return db.transaction(async (tx) => {
     const { expense } = await insertDraftExpense(tx, orgId, prepared, options);
