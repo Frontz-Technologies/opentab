@@ -111,7 +111,7 @@ export const getSession = cache(async (): Promise<SessionContext | null> => {
       name: session.user.name,
       email: session.user.email,
       isDemo: session.user.isDemo === true,
-      localeSaved: row.locale != null,
+      localeSaved: row.locale != null && session.user.isDemo !== true,
       locale: row.locale && LOCALES.includes(row.locale) ? row.locale : "en",
     },
     org: {

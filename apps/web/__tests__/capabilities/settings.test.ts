@@ -12,8 +12,13 @@ vi.mock("@/lib/db", async () =>
   (await import("../helpers/shared-db-mock")).sharedDbModule(),
 );
 
-const { cookieSet } = vi.hoisted(() => ({ cookieSet: vi.fn() }));
-vi.mock("next/headers", () => ({ cookies: async () => ({ set: cookieSet }) }));
+const { cookieSet, cookieGet } = vi.hoisted(() => ({
+  cookieSet: vi.fn(),
+  cookieGet: vi.fn(),
+}));
+vi.mock("next/headers", () => ({
+  cookies: async () => ({ set: cookieSet, get: cookieGet }),
+}));
 
 import { eq } from "drizzle-orm";
 import type { Db } from "@opentab/db";
@@ -63,6 +68,7 @@ beforeAll(async () => {
 afterAll(() => teardown());
 beforeEach(async () => {
   cookieSet.mockReset();
+  cookieGet.mockReset();
   await db.delete(expenseCategories);
   await db.delete(invoiceSequences);
   await db.delete(userPreferences);
@@ -268,6 +274,38 @@ describe("update_user_preferences", () => {
     expect(await prefRow()).toMatchObject({ theme: "light", locale: "en" });
     await execute("update_user_preferences", { locale: "el" }, ctxFor(db));
     expect(await prefRow()).toMatchObject({ theme: "light", locale: "el" });
+  });
+
+  it("a first save of another field keeps the language the page shows", async () => {
+    cookieGet.mockReturnValue({ value: "el" });
+    await execute("update_user_preferences", { theme: "light" }, ctxFor(db));
+    expect(await prefRow()).toMatchObject({ theme: "light", locale: "el" });
+  });
+
+  it("a later save of another field leaves the saved language alone", async () => {
+    await execute("update_user_preferences", { locale: "es" }, ctxFor(db));
+    cookieGet.mockReturnValue({ value: "el" });
+    await execute("update_user_preferences", { theme: "light" }, ctxFor(db));
+    expect(await prefRow()).toMatchObject({ theme: "light", locale: "es" });
+  });
+
+  it("a first save without a cookie, or from an agent, uses the context language", async () => {
+    await execute("update_user_preferences", { theme: "light" }, ctxFor(db));
+    expect((await prefRow()).locale).toBe("en");
+    await db.delete(userPreferences).where(eq(userPreferences.userId, USER));
+    cookieGet.mockReturnValue({ value: "el" });
+    await execute(
+      "update_user_preferences",
+      { theme: "light" },
+      ctxFor(db, { channel: "agent" }),
+    );
+    expect((await prefRow()).locale).toBe("en");
+  });
+
+  it("an unknown cookie value is not stored", async () => {
+    cookieGet.mockReturnValue({ value: "fr" });
+    await execute("update_user_preferences", { theme: "light" }, ctxFor(db));
+    expect((await prefRow()).locale).toBe("en");
   });
 
   it("reads the checkbox values", async () => {

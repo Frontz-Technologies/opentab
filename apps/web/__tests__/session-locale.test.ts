@@ -9,7 +9,9 @@ import {
 
 const { dbHolder, authUser } = vi.hoisted(() => ({
   dbHolder: { current: null as unknown },
-  authUser: { current: { id: "", name: "", email: "" } },
+  authUser: {
+    current: { id: "", name: "", email: "", isDemo: false },
+  },
 }));
 vi.mock("@/lib/db", () => ({
   get db() {
@@ -42,7 +44,7 @@ describe("session user locale", () => {
     await db
       .insert(organisations)
       .values({ id: ORG, name: "Org", slug: "org", defaultCurrency: "EUR" });
-    for (const id of ["u-el", "u-none", "u-bad"]) {
+    for (const id of ["u-el", "u-none", "u-bad", "u-demo"]) {
       await db
         .insert(users)
         .values({ id, email: `${id}@example.test`, name: id });
@@ -52,11 +54,17 @@ describe("session user locale", () => {
     }
     await db.insert(userPreferences).values({ userId: "u-el", locale: "el" });
     await db.insert(userPreferences).values({ userId: "u-bad", locale: "xx" });
+    await db.insert(userPreferences).values({ userId: "u-demo", locale: "en" });
   });
   afterAll(async () => teardown());
 
   const as = (id: string) => {
-    authUser.current = { id, name: id, email: `${id}@example.test` };
+    authUser.current = {
+      id,
+      name: id,
+      email: `${id}@example.test`,
+      isDemo: id === "u-demo",
+    };
     return getSession();
   };
 
@@ -72,5 +80,16 @@ describe("session user locale", () => {
   it("falls back to en without a preference or with an unknown one", async () => {
     expect((await as("u-none"))?.user.locale).toBe("en");
     expect((await as("u-bad"))?.user.locale).toBe("en");
+  });
+
+  it("counts a language as saved only for a user with a row, never the shared demo user", async () => {
+    expect((await as("u-el"))?.user.localeSaved).toBe(true);
+    expect((await as("u-none"))?.user.localeSaved).toBe(false);
+    vi.stubEnv("DEMO_SAMPLE_DATA_ENABLED", "true");
+    try {
+      expect((await as("u-demo"))?.user.localeSaved).toBe(false);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });
