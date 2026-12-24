@@ -82,7 +82,7 @@ function cleanText(value: string, max: number): string {
 function partyTaxIdText(party: ParsedInvoice["issuer"]): string {
   const sent = party?.vatNumber ? cleanText(party.vatNumber, 50) : "";
   if (!sent || !party || party.country === "GR") return sent;
-  return cleanText(taxIdText(sent, party.country), 50);
+  return cleanText(taxIdText(sent, party.country, "GR"), 50);
 }
 
 /**

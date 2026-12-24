@@ -6,8 +6,13 @@ import {
   organisations,
   type NewContactIdentifier,
 } from "@opentab/db/schema";
-import { GEMI_SCHEME, OFFICE_SCHEME, VAT_SCHEME } from "./tax-fields";
-import { canonicalTaxId } from "./tax-id";
+import {
+  GEMI_SCHEME,
+  OFFICE_SCHEME,
+  organisationCountry,
+  VAT_SCHEME,
+} from "./tax-fields";
+import { canonicalTaxId, isoCountry } from "./tax-id";
 
 export interface TaxFields {
   vatNumber?: string | null;
@@ -64,14 +69,6 @@ export function taxIdentifierRows(
   return rows;
 }
 
-async function orgCountry(db: Db, orgId: string) {
-  const [org] = await db
-    .select({ countryCode: organisations.countryCode })
-    .from(organisations)
-    .where(eq(organisations.id, orgId));
-  return org?.countryCode;
-}
-
 /** Stores the tax fields of a contact just inserted. */
 export async function addContactTaxFields(
   db: Db,
@@ -86,7 +83,7 @@ export async function addContactTaxFields(
       orgId,
       contactId,
       fields,
-      await orgCountry(db, orgId),
+      await organisationCountry(db, orgId),
       countryCode,
     ),
   );
@@ -112,7 +109,7 @@ export async function saveTaxFields(
   contactId: string,
   patch: TaxFields,
 ): Promise<void> {
-  const orgCountryCode = await orgCountry(db, orgId);
+  const orgCountryCode = await organisationCountry(db, orgId);
   const [contact] = await db
     .select({ country: contacts.countryCode })
     .from(contacts)
@@ -159,7 +156,7 @@ export async function saveTaxFields(
           countryCode:
             patch.countryCode === undefined
               ? vatRow.countryCode
-              : (contact.country?.toUpperCase() ?? null),
+              : isoCountry(contact.country),
         }
       : row,
   );

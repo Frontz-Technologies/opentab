@@ -713,6 +713,47 @@ describe("a tax ID with the organisation's country", () => {
     expect(u).toMatchObject({ ok: false, error: { code: "invalid_input" } });
   });
 
+  it.each(["1", "D", " ", "DEU"])(
+    "refuses the country code %j as invalid input, not an internal error",
+    async (countryCode) => {
+      const created = await execute(
+        "create_contact",
+        fields({ company: "Bad country", countryCode }),
+        ctxFor(db),
+      );
+      expect(created).toMatchObject({
+        ok: false,
+        error: { code: "invalid_input" },
+      });
+      const id = await seed(ORG, "Has a country");
+      const updated = await execute(
+        "update_contact",
+        { id, countryCode },
+        ctxFor(db),
+      );
+      expect(updated).toMatchObject({
+        ok: false,
+        error: { code: "invalid_input" },
+      });
+    },
+  );
+
+  it("a country written EL is stored as GR on the tax ID row", async () => {
+    const id = idOf(
+      await execute(
+        "create_contact",
+        fields({ company: "Athens", vatNumber: "123456789" }),
+        ctxFor(db),
+      ),
+    );
+    await execute("update_contact", { id, countryCode: "EL" }, ctxFor(db));
+    const [vat] = await db
+      .select()
+      .from(contactIdentifiers)
+      .where(eq(contactIdentifiers.contactId, id));
+    expect(vat).toMatchObject({ value: "123456789", countryCode: "GR" });
+  });
+
   it("reads look-alike Greek capitals as the Latin letters", async () => {
     const r = await execute(
       "create_contact",

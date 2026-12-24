@@ -10,7 +10,7 @@ const isGreek = (code: string | null | undefined) =>
   code === "GR" || code === "EL";
 
 /** An ISO country code, with EL read as GR; null for anything else. */
-function isoCountry(code: string | null | undefined): string | null {
+export function isoCountry(code: string | null | undefined): string | null {
   const c = code?.trim().toUpperCase();
   if (!c || !/^[A-Z]{2}$/.test(c)) return null;
   // VIES writes Greece as EL.
@@ -98,28 +98,35 @@ export function taxIdKey(
     : `raw\n${(country ?? "").trim().toUpperCase()}\n${raw.trim().toUpperCase()}`;
 }
 
-/** The number as people write it: the EU prefix of its country (EL for GR) in front. */
+/**
+ * The number as people write it: the prefix of its country (EL for GR) in
+ * front, only when that country is not the organisation's own. A Greek
+ * organisation's Greek client shows the bare number; a German one shows DE.
+ */
 export function taxIdDisplay(
   number: string,
   country: string | null | undefined,
+  orgCountry?: string | null,
 ): string {
   const c = isoCountry(country);
-  if (!c || !PREFIXED.has(c)) return number;
+  if (!c || !PREFIXED.has(c) || c === isoCountry(orgCountry)) return number;
   return (c === "GR" ? "EL" : c) + number;
 }
 
 /**
  * A tax ID with its country as the text snapshots on documents keep: the
- * number with its EU prefix. "811111111" of a German party and "DE811111111"
- * give the same text, so they are the same party. Text that cannot be read
+ * number with its country's prefix, unless that is the organisation's own
+ * country. "811111111" of a German party and "DE811111111" give the same
+ * text, so they are the same party. Text that cannot be read
  * stays as it is written.
  */
 export function taxIdText(
   raw: string,
   country: string | null | undefined,
+  orgCountry?: string | null,
 ): string {
-  const id = canonicalTaxId(raw, country, null);
-  if (id) return taxIdDisplay(id.number, id.country);
+  const id = canonicalTaxId(raw, country, orgCountry);
+  if (id) return taxIdDisplay(id.number, id.country, orgCountry);
   // Text that cannot be read stays as the document has it, the country beside it.
   const text = raw.trim();
   const c = isoCountry(country);

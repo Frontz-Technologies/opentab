@@ -1,7 +1,7 @@
 import { and, asc, eq, sql } from "drizzle-orm";
 import type { Db } from "@opentab/db";
 import { contactIdentifiers, contacts } from "@opentab/db/schema";
-import { canonicalTaxId } from "./tax-id";
+import { canonicalTaxId, isoCountry } from "./tax-id";
 import { VAT_SCHEME } from "./tax-fields";
 
 const ci = contactIdentifiers;
@@ -44,7 +44,8 @@ export async function contactIdsByTaxId(
   return rows
     .filter((r) =>
       taxId.country
-        ? r.country === taxId.country || (r.country === null && only)
+        ? isoCountry(r.country) === taxId.country ||
+          (isoCountry(r.country) === null && only)
         : only,
     )
     .map((r) => r.id);

@@ -138,6 +138,36 @@ describe("prepareReceived through the documents engine", () => {
     ]);
   });
 
+  it("an issuer abroad is the saved supplier of that country, not a new contact", async () => {
+    const { insertContact } = await import("./helpers/contact-tax");
+    const saved = await insertContact(
+      dbHolder.current,
+      {
+        orgId,
+        displayName: "Saved Munich GmbH",
+        type: "supplier",
+        countryCode: "DE",
+      },
+      { vatNumber: "822222222" },
+    );
+    const before = await dbHolder.current.select().from(contacts);
+    const plan = await prepare(
+      await park(
+        "500000000000096",
+        {
+          issuerVat: "822222222",
+          issuerCountry: "DE",
+          issuerName: "Munich GmbH",
+        },
+        "UID-DE-SAVED",
+      ),
+    );
+    expect(plan?.prepared.contactId).toBe(saved.id);
+    expect(await dbHolder.current.select().from(contacts)).toHaveLength(
+      before.length,
+    );
+  });
+
   it("issuers with different unreadable tax IDs stay two contacts, the same one twice is one", async () => {
     const issuer = (vat: string, name: string) => ({
       issuerVat: vat,

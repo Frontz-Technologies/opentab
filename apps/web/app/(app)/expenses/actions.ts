@@ -66,7 +66,13 @@ export async function createSupplierContact(input: {
   const contact = await db.transaction(async (tx) => {
     if (cleanedVat) {
       await lockTaxId(tx, orgId, cleanedVat, orgCountry);
-      const [id] = await contactIdsByTaxId(tx, orgId, cleanedVat, orgCountry);
+      const [id] = await contactIdsByTaxId(
+        tx,
+        orgId,
+        cleanedVat,
+        orgCountry,
+        country,
+      );
       if (id) return { existing: true as const, id };
     }
     const [created] = await tx

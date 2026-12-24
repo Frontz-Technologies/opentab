@@ -28,6 +28,7 @@ export {
 export type { TaxFields } from "./save";
 export {
   canonicalTaxId,
+  isoCountry,
   LOOK_ALIKE_GREEK,
   LOOK_ALIKE_LATIN,
   readableTaxText,

@@ -1,7 +1,12 @@
 import { and, eq, getTableColumns, inArray } from "drizzle-orm";
 import type { SelectedFields } from "drizzle-orm/pg-core";
 import type { Db } from "@opentab/db";
-import { contactIdentifiers, contacts, type Contact } from "@opentab/db/schema";
+import {
+  contactIdentifiers,
+  contacts,
+  organisations,
+  type Contact,
+} from "@opentab/db/schema";
 import { taxIdDisplay } from "./tax-id";
 
 export const VAT_SCHEME = "vat";
@@ -37,8 +42,10 @@ export function selectContactsWithVat<
       vatValue: ci.value,
       vatCountry: ci.countryCode,
       contactCountry: contacts.countryCode,
+      orgCountry: organisations.countryCode,
     })
     .from(contacts)
+    .innerJoin(organisations, eq(organisations.id, contacts.orgId))
     .leftJoin(
       ci,
       and(
@@ -51,25 +58,38 @@ export function selectContactsWithVat<
     );
 }
 
-/** The row of `selectContactsWithVat` with `vatNumber` (EU prefix included) in place of the joined parts. */
+/** The row of `selectContactsWithVat` with `vatNumber` in place of the joined parts: the prefix of its country, unless that is the organisation's own. */
 export function withVatNumber<
   T extends {
     vatValue: string | null;
     vatCountry: string | null;
     contactCountry: string | null;
+    orgCountry: string | null;
   },
 >(
   row: T,
-): Omit<T, "vatValue" | "vatCountry" | "contactCountry"> & {
+): Omit<T, "vatValue" | "vatCountry" | "contactCountry" | "orgCountry"> & {
   vatNumber: string | null;
 } {
-  const { vatValue, vatCountry, contactCountry, ...rest } = row;
+  const { vatValue, vatCountry, contactCountry, orgCountry, ...rest } = row;
   return {
     ...rest,
     vatNumber: vatValue
-      ? taxIdDisplay(vatValue, vatCountry ?? contactCountry)
+      ? taxIdDisplay(vatValue, vatCountry ?? contactCountry, orgCountry)
       : null,
   };
+}
+
+/** The country of an organisation, null when it has none. */
+export async function organisationCountry(
+  db: Db,
+  orgId: string,
+): Promise<string | null> {
+  const [org] = await db
+    .select({ countryCode: organisations.countryCode })
+    .from(organisations)
+    .where(eq(organisations.id, orgId));
+  return org?.countryCode ?? null;
 }
 
 /**
@@ -102,12 +122,17 @@ export async function withVatNumbers<
       ),
     );
   const byContact = new Map(found.map((f) => [f.contactId, f]));
+  const orgCountry = await organisationCountry(db, orgId);
   return rows.map((row) => {
     const vat = byContact.get(row.id);
     return {
       ...row,
       vatNumber: vat
-        ? taxIdDisplay(vat.value, vat.countryCode ?? row.countryCode)
+        ? taxIdDisplay(
+            vat.value,
+            vat.countryCode ?? row.countryCode,
+            orgCountry,
+          )
         : null,
     };
   });
@@ -131,9 +156,10 @@ export async function contactTaxFieldsOf(
       ),
     );
   const vat = rows.find((r) => r.scheme === VAT_SCHEME);
+  const orgCountry = await organisationCountry(db, orgId);
   return {
     vatNumber: vat
-      ? taxIdDisplay(vat.value, vat.countryCode ?? contactCountry)
+      ? taxIdDisplay(vat.value, vat.countryCode ?? contactCountry, orgCountry)
       : null,
     taxOffice:
       vat?.authority ??

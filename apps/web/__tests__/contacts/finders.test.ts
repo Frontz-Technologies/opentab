@@ -32,6 +32,7 @@ import {
   createSupplierContact,
   findContactByVat,
 } from "@/app/(app)/expenses/actions";
+import { contactIdsByTaxId } from "@/lib/contacts";
 import { matchSupplier } from "@/lib/expenses/supplier-matching";
 import { clientContactFor } from "@/lib/country/providers/gr/integrations/mydata/inbound/contacts";
 
@@ -175,6 +176,54 @@ describe("finders read the identifier rows", () => {
       .from(contacts)
       .where(eq(contacts.orgId, orgA));
     expect(n).toBe(1);
+  });
+
+  it("createSupplierContact with several matches returns the oldest and makes no contact", async () => {
+    // A German organisation: a bare number has no country of its own, the
+    // contact is stored in the organisation's country and found there.
+    const [orgDe] = await db
+      .insert(organisations)
+      .values({ name: "DE org", slug: "finders-de", countryCode: "DE" })
+      .returning();
+    sessionMock.mockResolvedValue({
+      user: { id: "u1" },
+      role: "owner",
+      org: { id: orgDe.id, countryCode: "DE" },
+    });
+    const older = await contact(
+      orgDe.id,
+      { countryCode: "DE", createdAt: new Date("2026-01-01") },
+      { value: "811111111" },
+    );
+    await contact(
+      orgDe.id,
+      { countryCode: "DE", createdAt: new Date("2026-02-01") },
+      { value: "811111111" },
+    );
+    const [{ before }] = await db.select({ before: count() }).from(contacts);
+    const out = await createSupplierContact({
+      supplierName: "Anyone",
+      supplierVat: "811111111",
+    });
+    expect(out).toMatchObject({ success: true, contact: { id: older.id } });
+    const [{ after }] = await db.select({ after: count() }).from(contacts);
+    expect(after).toBe(before);
+  });
+
+  it("a contact whose country is written EL is a contact in Greece", async () => {
+    const greek = await contact(
+      orgA,
+      { countryCode: "EL", createdAt: new Date("2026-03-01") },
+      { value: "123456789" },
+    );
+    await contact(
+      orgA,
+      { countryCode: "DE", createdAt: new Date("2026-01-01") },
+      { value: "123456789" },
+    );
+    expect(await contactIdsByTaxId(db, orgA, "EL123456789", "GR")).toEqual([
+      greek.id,
+    ]);
   });
 
   it("createSupplierContact refuses an empty name", async () => {
