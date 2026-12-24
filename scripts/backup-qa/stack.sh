@@ -55,6 +55,7 @@ OPENTAB_PORT=$2
 APP_URL=http://127.0.0.1:$2
 POSTGRES_PASSWORD=$3
 BETTER_AUTH_SECRET=$BETTER_AUTH_SECRET
+PUBLIC_REGISTRATION=on
 ENCRYPTION_KEY=$ENCRYPTION_KEY
 AI_ENCRYPTION_KEY=$AI_ENCRYPTION_KEY
 S3_ENDPOINT=http://objects:5000
@@ -211,6 +212,13 @@ rights stkb >"$work/b.rights"
 diff "$work/a.rights" "$work/b.rights" || fail "rights differ"
 check_rights "$work/b.rights"
 app_reads stkb
+
+# A browser upload of 10 MiB: the image must run with the settings of next.config.ts.
+# After the row counts are compared, because it signs up a user.
+if [ -n "${UPLOAD_CHECK:-}" ]; then
+  say "upload a receipt of 10 MiB in a browser"
+  node "$root/scripts/stack-qa/upload-check.mjs" http://127.0.0.1:3001
+fi
 
 # backup_fails <project>: true when a backup job fails, as it must; its output stays in $work/job.out.
 backup_fails() { ! dc "$1" exec -T worker timeout 120 pnpm exec tsx scripts/backup-now.ts >"$work/job.out" 2>&1; }

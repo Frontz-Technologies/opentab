@@ -38,6 +38,7 @@ import {
 } from "@/lib/currency";
 import { recordActivity } from "@/lib/activities/record";
 import { submitCreditNoteThroughPlugins } from "@/lib/country/submit-credit-note";
+import { creditNoteCancelResult } from "@/lib/country/remote-copy";
 import { createLogger } from "@/lib/logging";
 import {
   assertContactInOrg,
@@ -525,7 +526,7 @@ export async function cancelCreditNote(id: string) {
 
   revalidatePath("/credit-notes");
   revalidatePath(`/credit-notes/${id}`);
-  return { success: true };
+  return creditNoteCancelResult(db, orgId, id);
 }
 
 export async function deleteCreditNote(id: string) {

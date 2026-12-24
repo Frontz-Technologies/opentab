@@ -22,10 +22,13 @@ import {
   COUNTRY_INTEGRATION_SUBMISSION_STATUS,
 } from "@opentab/db/schema";
 import { Button } from "@/components/ui/button";
+import type { RemoteCopy } from "@/lib/country/remote-copy";
 import {
+  CANCEL_UNSUPPORTED_CODE,
   DIRECT_SUBMISSION_DISABLED_CODE,
   EXTERNAL_INVOICE_CODE,
   DOCUMENT_NOT_SENDABLE_CODE,
+  NO_CREDENTIALS_CODE,
   SEND_ALREADY_CONFIRMED_CODE,
   SEND_CHECK_FAILED_CODE,
   SEND_IN_PROGRESS_CODE,
@@ -41,6 +44,19 @@ import {
   retryIntegrationSubmission,
   cancelIntegrationSubmission,
 } from "../integration-actions";
+
+const CANCEL_ERROR_KEYS = {
+  [DIRECT_SUBMISSION_DISABLED_CODE]: "directSubmissionOff",
+  [NO_CREDENTIALS_CODE]: "mydataCancelNoCredentials",
+  [CANCEL_UNSUPPORTED_CODE]: "mydataCancelNoCancel",
+} as const;
+
+/** Message key for a failed cancel at the tax system that has its own translated text. */
+function cancelErrorKey(code: string | undefined) {
+  return code && Object.hasOwn(CANCEL_ERROR_KEYS, code)
+    ? CANCEL_ERROR_KEYS[code as keyof typeof CANCEL_ERROR_KEYS]
+    : null;
+}
 
 const RETRY_ERROR_KEYS = {
   [DIRECT_SUBMISSION_DISABLED_CODE]: "directSubmissionOff",
@@ -91,7 +107,7 @@ function IssueCreditNoteButton({
 type ActionResult = {
   success: boolean;
   error?: string;
-  staysAtMydata?: boolean;
+  remoteCopies?: RemoteCopy[];
 };
 
 // Cancelling a confirmed invoice goes to the tax authority only when sending is
@@ -99,8 +115,8 @@ type ActionResult = {
 type Translate = ReturnType<typeof useTranslations>;
 
 function reportResult(result: ActionResult, t: Translate, tCommon: Translate) {
-  if (result.success && result.staysAtMydata) {
-    toast.warning(t("cancelStaysAtMydata"));
+  for (const copy of result.success ? (result.remoteCopies ?? []) : []) {
+    if (!copy.cancelled) toast.warning(t(`cancelRemote.${copy.reason}`));
   }
   if (isForbidden(result)) toast.error(tCommon("noPermission"));
   else if (!result.success && result.error === EXTERNAL_INVOICE_CODE) {
@@ -308,12 +324,13 @@ export function InvoiceActions({
             if (!confirm(t("mydataCancelConfirm"))) return;
             startTransition(async () => {
               const result = await cancelIntegrationSubmission(invoice.id);
+              const cancelKey = cancelErrorKey(result.errorCode);
               if (result.success) {
                 toast.success(t("mydataCancelSuccess"));
               } else if (isForbidden(result)) {
                 toast.error(tCommon("noPermission"));
-              } else if (result.errorCode === DIRECT_SUBMISSION_DISABLED_CODE) {
-                toast.error(t("directSubmissionOff"));
+              } else if (cancelKey) {
+                toast.error(t(cancelKey));
               } else if (result.error) {
                 toast.error(storedErrorsText(result.error, t));
               }

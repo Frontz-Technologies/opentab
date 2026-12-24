@@ -723,6 +723,7 @@
     "baseUrlErrorScheme": "The URL must use https.",
     "baseUrlErrorCredentials": "The URL must not contain a username or password.",
     "baseUrlErrorPrivate": "The URL points to a private or internal address, which is not allowed.",
+    "baseUrlErrorTimeout": "The server name could not be looked up in time. Try again in a minute.",
     "baseUrlRejectedNotice": "The saved endpoint address is no longer allowed on this server. Enter a new address and save.",
     "keyClearedNotice": "Settings saved. The endpoint changed, so the stored API key was removed. Enter a key for the new endpoint.",
     "modelHintOpenrouter": "Use OpenRouter model IDs, for example openai/gpt-4o-mini.",
@@ -977,6 +978,7 @@
     "taxReverseCharge": "Reverse charge",
     "vatRate": "VAT rate override",
     "vatRateHelp": "Leave empty to use the country default for this tax category",
+    "vatRateNone": "Use default rate",
     "active": "Active",
     "inactive": "Inactive",
     "showInactive": "Show inactive",
@@ -1054,7 +1056,14 @@
     "cancelConfirm": "Are you sure you want to cancel this invoice?",
     "cancelConfirmStaysAtMydata": "Cancel this invoice here? It stays valid at myDATA, where it was already confirmed. Cancel it there too.",
     "cancelConfirmTax": "Are you sure you want to cancel this invoice? The cancellation will also be sent to the tax authority (myDATA).",
-    "cancelStaysAtMydata": "Invoice cancelled here. It stays valid at myDATA and must be cancelled there.",
+    "cancelRemote": {
+      "switched_off": "Invoice cancelled here. Sending to the tax authority is switched off, so it stays valid at myDATA and must be cancelled there.",
+      "no_credentials": "Invoice cancelled here. The myDATA credentials are missing or switched off, so it stays valid at myDATA and must be cancelled there.",
+      "no_cancel": "Invoice cancelled here. This connection cannot cancel at the tax authority, so it stays valid at myDATA and must be cancelled there.",
+      "failed": "Invoice cancelled here. The tax authority did not accept the cancellation, so it stays valid at myDATA and must be cancelled there."
+    },
+    "mydataCancelNoCredentials": "The myDATA credentials are missing or switched off. Nothing was cancelled at myDATA.",
+    "mydataCancelNoCancel": "This connection cannot cancel at the tax authority. Nothing was cancelled at myDATA.",
     "saved": "Invoice saved successfully",
     "sent": "Invoice sent",
     "markedPaid": "Invoice marked as paid",
@@ -1118,7 +1127,20 @@
     "creditCredited": "Credited",
     "creditNet": "Net amount",
     "creditOpenBalance": "Open balance",
-    "creditOverWarning": "The credit notes on this invoice add up to {excess} more than the invoice total. The open balance is shown as 0 and nothing was changed."
+    "creditOverWarning": "The credit notes on this invoice add up to {excess} more than the invoice total. The open balance is shown as 0 and nothing was changed.",
+    "issueDateRequired": "Enter the issue date."
+  },
+  "lineItems": {
+    "name": "Enter a name for this line.",
+    "quantity": "Enter a quantity: a number up to 99,999,999 with up to 4 decimals.",
+    "unitPrice": "Enter a price: a number up to 9,999,999,999 with up to 2 decimals.",
+    "taxRate": "Enter a VAT rate from 0 to 100, with up to 2 decimals (0 for none).",
+    "amount": "This line is too large to save: its amounts can be at most 9,999,999,999.99.",
+    "total": "The lines add up to too much to save: the total can be at most 9,999,999,999.99.",
+    "fixHighlighted": "Fill in the fields marked below.",
+    "moveUp": "Move line {number} up",
+    "moveDown": "Move line {number} down",
+    "remove": "Remove line {number}"
   },
   "creditNotes": {
     "title": "Credit Notes",
@@ -1185,6 +1207,9 @@
     "sendConfirmTax": "Mark this credit note as sent? It will also be sent to the tax authority (myDATA).",
     "cancelConfirm": "Cancel this credit note?",
     "cancelConfirmStaysAtMydata": "Cancel this credit note here? It stays valid at myDATA, where it was already confirmed. Cancel it there too.",
+    "cancelRemote": {
+      "credit_note": "Credit note cancelled here. OpenTab does not cancel credit notes at the tax authority, so it stays valid at myDATA and must be cancelled there."
+    },
     "mydataReported": "Reported to myDATA, MARK:",
     "deleteConfirm": "Delete this draft credit note?",
     "downloadPdf": "Download PDF",
@@ -1472,7 +1497,6 @@
     "rateMissing": "VAT rate not on the document",
     "rateUseDefault": "Use {rate}%",
     "rateNone": "No VAT",
-    "rateRequired": "Choose a VAT rate for every line.",
     "duplicateReceiptTitle": "This receipt was already uploaded.",
     "fileNotAttached": "The expense was saved, but the file could not be attached. Open the expense to add it again.",
     "duplicateReceiptOpen": "Open existing expense",
@@ -1553,11 +1577,6 @@
     "lockedBannerLink": "To fix the amount, open the Inbox",
     "lockedBannerDelete": "To change the amount, delete this expense and add it again.",
     "dateRequired": "Enter the expense date.",
-    "lineNameRequired": "Enter a name for this line.",
-    "linePriceRequired": "Enter a price for this line.",
-    "lineQuantityRequired": "Enter a quantity for this line.",
-    "lineTaxRateRequired": "Enter a VAT rate for this line (0 for none).",
-    "fixHighlighted": "Fill in the fields marked below.",
     "totalMustStay": "Total now {now}, must stay {saved}.",
     "savedAmounts": "Saved amounts",
     "savedAmountsHint": "This expense has no line items, so its amounts stay as saved. To change them, enter line items.",

@@ -49,3 +49,87 @@ export function numberInput<E extends Empty | undefined = undefined>({
     error: NUMBER_INVALID_MESSAGE,
   }) as never;
 }
+
+const GROUPED = /^\d{1,3}(?:([.,\s\u00a0\u202f'’])\d{3})+(?:(?!\1)[.,]\d+)?$/u;
+
+/**
+ * Written amount text as digits with a dot: one currency sign at
+ * either end; separators only as groups of three ("1 234", "1.234,50") or as
+ * one decimal sign. Anything else is null, so "12€5" and "1 2" are not read.
+ */
+function toDotText(raw: string): string | null {
+  const body = raw
+    .trim()
+    .replace(/^[€$£¥]\s*|\s*[€$£¥]$/u, "")
+    .trim();
+  if (/^(?:\d+(?:[.,]\d+)?|[.,]\d+)$/.test(body)) return body.replace(",", ".");
+  const grouped = GROUPED.exec(body);
+  if (!grouped) return null;
+  const group = grouped[1];
+  const decimal = group === "," ? "." : ",";
+  return body.split(group).join("").replace(decimal, ".").replace(",", ".");
+}
+
+/**
+ * A written amount as a plain decimal string ("1.234,50" is "1234.5", "€10" is
+ * "10"), or null. Nothing is guessed and nothing is rounded: empty, negative,
+ * unreadable text and more than `max` decimals are null. A quantity written
+ * "1,234" is null too: it can mean 1.234 or 1234. Zero is a value.
+ */
+export function readDecimal(v: unknown, max: 2 | 4): string | null {
+  let text: string;
+  if (typeof v === "number") {
+    if (!Number.isFinite(v)) return null;
+    text = String(v);
+  } else if (typeof v === "string" && v.length <= 32) {
+    const dotted = toDotText(v);
+    if (dotted === null) return null;
+    text = dotted;
+    // "1,234" in a quantity is 1.234 or 1234. A price has too many decimals
+    // for it to be one, so only the quantity needs this check.
+    if (max === 4 && /^[1-9]\d{0,2},\d{3}$/.test(v.replace(/[€$£¥\s]/g, "")))
+      return null;
+  } else return null;
+
+  const m = /^(\d*)(?:\.(\d+))?$/.exec(text);
+  if (!m || (m[1] === "" && m[2] === undefined)) return null;
+  const whole = m[1];
+  const fraction = m[2] ?? "";
+  if (fraction.length > max) return null;
+  const int = whole.replace(/^0+(?=\d)/, "") || "0";
+  const frac = fraction.replace(/0+$/, "");
+  return frac ? `${int}.${frac}` : int;
+}
+
+/**
+ * A price, rate or quantity as a decimal string, read by `readDecimal`. Same
+ * refusal code as `numberInput`; its JSON schema (input side) is number or
+ * string. A number above `top` is refused with `number_out_of_range`.
+ */
+export function decimalInput(max: 2 | 4, top?: number): z.ZodType<string> {
+  return z
+    .union(
+      [z.number(), z.string().max(32, { error: NUMBER_INVALID_MESSAGE })],
+      { error: NUMBER_INVALID_MESSAGE },
+    )
+    .transform((v, ctx) => {
+      const read = readDecimal(v, max);
+      if (read === null) {
+        ctx.issues.push({
+          code: "custom",
+          message: NUMBER_INVALID_MESSAGE,
+          input: v,
+        });
+        return z.NEVER;
+      }
+      if (top !== undefined && Number(read) > top) {
+        ctx.issues.push({
+          code: "custom",
+          message: NUMBER_OUT_OF_RANGE_MESSAGE,
+          input: v,
+        });
+        return z.NEVER;
+      }
+      return read;
+    }) as never;
+}

@@ -14,3 +14,8 @@ export {
   SEND_CHECK_FAILED_CODE,
   SEND_IN_PROGRESS_CODE,
 } from "./send-codes";
+export {
+  CANCEL_FAILED_CODE,
+  CANCEL_UNSUPPORTED_CODE,
+  NO_CREDENTIALS_CODE,
+} from "./cancel-codes";

@@ -52,21 +52,30 @@ describe("safeFetch hostAllowed", () => {
   it("refuses a redirect from an allowed host to another host", async () => {
     answerWith(response(302, { location: "https://evil.test/x" }));
     await expect(
-      safeFetch("https://a.test/start", { hostAllowed: onlyA }),
+      safeFetch("https://a.test/start", {
+        lookupKey: "org-1",
+        hostAllowed: onlyA,
+      }),
     ).rejects.toThrow(SafeFetchError);
     expect(m.https).toHaveBeenCalledTimes(1);
   });
 
   it("follows a redirect between allowed hosts", async () => {
     answerWith(response(302, { location: "https://b.test/y" }), response(200));
-    const res = await safeFetch("https://a.test/start", { hostAllowed: onlyA });
+    const res = await safeFetch("https://a.test/start", {
+      lookupKey: "org-1",
+      hostAllowed: onlyA,
+    });
     expect(res.status).toBe(200);
     expect(res.url).toBe("https://b.test/y");
   });
 
   it("refuses a first URL the gate rejects without connecting", async () => {
     await expect(
-      safeFetch("https://evil.test/", { hostAllowed: onlyA }),
+      safeFetch("https://evil.test/", {
+        lookupKey: "org-1",
+        hostAllowed: onlyA,
+      }),
     ).rejects.toThrow("URL host is not allowed");
     expect(m.https).not.toHaveBeenCalled();
   });

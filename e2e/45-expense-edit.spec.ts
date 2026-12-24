@@ -106,8 +106,8 @@ test("an imported expense without line items saves without retyping the money", 
   await page.waitForURL(/\/expenses\/[0-9a-f-]{36}$/);
   await expect(page.getByText("Imported, checked")).toBeVisible();
   // The detail page shows the stored amounts although there are no lines.
-  await expect(page.getByText("80.65", { exact: true })).toBeVisible();
-  await expect(page.getByText("19.35", { exact: true })).toBeVisible();
+  await expect(page.getByText(/80[.,]65/).first()).toBeVisible();
+  await expect(page.getByText(/19[.,]35/).first()).toBeVisible();
   await expect(page.getByText(/100[.,]00/).first()).toBeVisible();
 
   // The amounts are still the stored ones when the form opens again.
@@ -229,7 +229,11 @@ test("a blank line name and price are named next to the field", async ({
   await page.getByLabel("Unit price", { exact: true }).first().fill("");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Enter a name for this line.")).toBeVisible();
-  await expect(page.getByText("Enter a price for this line.")).toBeVisible();
+  await expect(
+    page.getByText(
+      "Enter a price: a number up to 9,999,999,999 with up to 2 decimals.",
+    ),
+  ).toBeVisible();
 });
 
 test("an unknown or malformed id gives not found", async ({ page }) => {

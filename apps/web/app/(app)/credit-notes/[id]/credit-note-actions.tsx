@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import type { CreditNote } from "@opentab/db/schema";
 import { CREDIT_NOTE_STATUS } from "@opentab/db/schema";
 import { toast } from "sonner";
+import type { RemoteCopy } from "@/lib/country/remote-copy";
 import { Button } from "@/components/ui/button";
 import { isForbidden } from "@/components/forms/is-forbidden";
 import {
@@ -39,9 +40,12 @@ export function CreditNoteActions({
     : "cancelConfirm";
 
   function handleAction(
-    action: (
-      id: string,
-    ) => Promise<{ success: boolean; error?: string; remaining?: string }>,
+    action: (id: string) => Promise<{
+      success: boolean;
+      error?: string;
+      remaining?: string;
+      remoteCopies?: RemoteCopy[];
+    }>,
     confirmMessage: string,
     redirectTo?: string,
   ) {
@@ -53,6 +57,9 @@ export function CreditNoteActions({
         return;
       }
       if (result.success && redirectTo) router.push(redirectTo);
+      for (const copy of result.success ? (result.remoteCopies ?? []) : []) {
+        if (!copy.cancelled) toast.warning(t(`cancelRemote.${copy.reason}`));
+      }
       const refusal = result.success
         ? null
         : creditRefusalMessage(

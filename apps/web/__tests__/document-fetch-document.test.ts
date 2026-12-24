@@ -112,6 +112,10 @@ describe("fetchDocumentPdf", () => {
     const { doc, expense } = await linkedDoc();
     const f = answer(PDF, 200, "text/plain");
     expect(await fetchDocumentPdf(orgId, doc.id, f)).toBe("fetched");
+    // The link comes from provider data: its lookups count for the organisation.
+    expect((f.mock.calls[0] as unknown[])[1]).toMatchObject({
+      lookupKey: orgId,
+    });
 
     const [att] = await attachments(expense.id);
     expect(att).toMatchObject({

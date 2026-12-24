@@ -103,6 +103,47 @@ describe("migrations", () => {
     }
   }, 60_000);
 
+  it("the demo mark goes only to the user of a demo organisation", async () => {
+    const behindFolder = mkdtempSync(join(tmpdir(), "migrations-demo-"));
+    const client = new PGlite();
+    try {
+      cpSync(migrationsFolder, behindFolder, { recursive: true });
+      writeFileSync(
+        join(behindFolder, "meta", "_journal.json"),
+        JSON.stringify({ ...journal, entries: journal.entries.slice(0, -1) }),
+      );
+      await migrate(drizzle(client), { migrationsFolder: behindFolder });
+      // A populated database: the demo user, and a real person at that
+      // address spelled differently, and another user.
+      await client.exec(`
+        INSERT INTO "user" (id, email, name) VALUES
+          ('u-demo', 'demo@opentab.dev', 'Demo'),
+          ('u-real', 'Demo@OpenTab.dev', 'Real'),
+          ('u-other', 'other@example.com', 'Other');
+        INSERT INTO "organisation" (id, name, slug, is_demo) VALUES
+          ('00000000-0000-0000-0000-000000000001', 'Demo Co', 'demo-co', true),
+          ('00000000-0000-0000-0000-000000000002', 'Real Co', 'real-co', false),
+          ('00000000-0000-0000-0000-000000000003', 'Other Co', 'other-co', false);
+        INSERT INTO org_membership (user_id, org_id) VALUES
+          ('u-demo', '00000000-0000-0000-0000-000000000001'),
+          ('u-real', '00000000-0000-0000-0000-000000000002'),
+          ('u-other', '00000000-0000-0000-0000-000000000003');
+      `);
+      await migrate(drizzle(client), { migrationsFolder });
+      const { rows } = await client.query<{ id: string; is_demo: boolean }>(
+        'select id, is_demo from "user" order by id',
+      );
+      expect(rows).toEqual([
+        { id: "u-demo", is_demo: true },
+        { id: "u-other", is_demo: false },
+        { id: "u-real", is_demo: false },
+      ]);
+    } finally {
+      await client.close();
+      rmSync(behindFolder, { recursive: true, force: true });
+    }
+  }, 60_000);
+
   it("a database that was not reset is refused and keeps its old schema", async () => {
     // What an install made before the squash looks like: its tables exist and its
     // history holds an older migration. The baseline must fail loudly and roll back.

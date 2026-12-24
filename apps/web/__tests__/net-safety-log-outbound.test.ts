@@ -42,6 +42,7 @@ afterEach(async () => {
 describe("http.out event", () => {
   it("logs host, method, status and duration, never path or query", async () => {
     await safeFetch(`http://127.0.0.1:${port}/secret/path?token=abc`, {
+      lookupKey: "org-1",
       allowPrivate: true,
       method: "POST",
       body: "payload-body",
@@ -65,6 +66,7 @@ describe("http.out event", () => {
 
   it("logs the stream variant once the response head arrives", async () => {
     const res = await safeFetchStream(`http://127.0.0.1:${port}/x`, {
+      lookupKey: "org-1",
       allowPrivate: true,
     });
     res.body.destroy();
@@ -77,7 +79,7 @@ describe("http.out event", () => {
 
   it("warns with the error name on failure, without the message", async () => {
     await expect(
-      safeFetch("http://example.com/private/path?k=v"),
+      safeFetch("http://example.com/private/path?k=v", { lookupKey: "org-1" }),
     ).rejects.toThrow(SafeFetchError);
 
     expect(infoMock).not.toHaveBeenCalled();

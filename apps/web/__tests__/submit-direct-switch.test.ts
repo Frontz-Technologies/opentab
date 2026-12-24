@@ -54,6 +54,7 @@ import {
   submitInvoiceThroughPlugins,
   cancelInvoiceOnPlugins,
 } from "../lib/country/submit-invoice";
+import { remoteCopiesOf } from "../lib/country/remote-copy";
 
 describe("invoice submit and cancel: direct submission switch", () => {
   let teardown: () => Promise<void>;
@@ -183,5 +184,32 @@ describe("invoice submit and cancel: direct submission switch", () => {
       .from(countryIntegrationSubmissions)
       .where(eq(countryIntegrationSubmissions.orgId, orgId));
     expect(rows).toHaveLength(1);
+  });
+
+  it("an integration without a cancel reports the confirmed copy as not cancellable", async () => {
+    vi.stubEnv("EINVOICING_DIRECT_SUBMISSION", "on");
+    getProviderMock.mockReturnValue({
+      code: "GR",
+      integrations: [{ kind: "mydata", label: "Stub", submit: submitMock }],
+    });
+
+    const results = await cancelInvoiceOnPlugins(invoiceId, orgCtx);
+
+    expect(results).toHaveLength(1);
+    expect(results[0]).toMatchObject({
+      kind: "mydata",
+      ok: false,
+      errorCode: "CANCEL_UNSUPPORTED",
+    });
+    expect(remoteCopiesOf(["mydata"], results)).toEqual([
+      { kind: "mydata", cancelled: false, reason: "no_cancel" },
+    ]);
+  });
+
+  it("a confirmed copy that no integration answers for is reported, not dropped", () => {
+    expect(remoteCopiesOf(["mydata", "other"], [])).toEqual([
+      { kind: "mydata", cancelled: false, reason: "no_cancel" },
+      { kind: "other", cancelled: false, reason: "no_cancel" },
+    ]);
   });
 });
