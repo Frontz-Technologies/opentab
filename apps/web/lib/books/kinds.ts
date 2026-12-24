@@ -63,3 +63,9 @@ export const LINK_PAIRS: Record<LinkType, readonly (readonly [Kind, Kind])[]> =
 export function canLink(type: LinkType, from: Kind, to: Kind): boolean {
   return LINK_PAIRS[type].some(([f, t]) => f === from && t === to);
 }
+
+/** Issued (sales) and booked (purchases): the one source of "issued or booked". */
+const RECORD_STATUSES: readonly string[] = ["issued", "booked"];
+
+export const isRecordStatus = (status: string): boolean =>
+  RECORD_STATUSES.includes(status);

@@ -7,6 +7,7 @@ export interface NumberFormatOptions {
   digitCount: number;
   includeYear: boolean;
   year?: number;
+  month?: number;
   pattern?: string | null;
 }
 
@@ -46,6 +47,7 @@ export function formatInvoiceNumber(opts: NumberFormatOptions): string {
       prefix: opts.prefix,
       nextNumber: opts.nextNumber,
       year: opts.year,
+      month: opts.month,
     });
   }
 
