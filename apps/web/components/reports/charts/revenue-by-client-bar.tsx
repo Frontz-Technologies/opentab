@@ -8,6 +8,7 @@ import {
   YAxis,
   Tooltip,
 } from "recharts";
+import { useTranslations } from "next-intl";
 import { useChartTheme } from "@/hooks/use-chart-theme";
 import { formatPercent } from "@/lib/currency";
 import { useNumberFormat } from "@/components/providers/number-format-provider";
@@ -46,12 +47,17 @@ function CustomTooltip({
 }
 
 export function RevenueByClientBar({
-  data,
+  data: rawData,
   currency,
 }: {
   data: ClientData[];
   currency: string;
 }) {
+  const t = useTranslations("reports");
+  const data = rawData.map((d) => ({
+    ...d,
+    displayName: d.displayName || t("unnamedClient"),
+  }));
   const theme = useChartTheme();
   const { full: formatCurrency, axis: formatAxis } = useChartMoney(currency);
   const numberFormat = useNumberFormat();

@@ -307,7 +307,7 @@ describe("reports read document: hand-calculated figures", () => {
       ]);
     });
 
-    it("without a contact: name and tax id make the client; a name is never empty", async () => {
+    it("without a contact: name and tax id make the client; no name at all is empty", async () => {
       const a = await org();
       await put(db, a.orgId, {
         kind: "invoice",
@@ -346,9 +346,16 @@ describe("reports read document: hand-calculated figures", () => {
           [rows[3].displayName, 10, 1],
         ],
       );
-      expect(rows[3].displayName.trim().length).toBeGreaterThan(0);
+      // No name and no tax id: the reader gives "" and the page says "unnamed client".
+      expect(rows[3].displayName).toBe("");
       const list = (await owed(a.orgId)).list.rows;
-      expect(list.every((r) => r.contactName.trim().length > 0)).toBe(true);
+      expect(list.map((r) => r.contactName).sort()).toEqual([
+        "",
+        "Alpha",
+        "Alpha",
+        "Alpha",
+        "Beta",
+      ]);
       expect(
         (await as(b, (tx) => getRevenueByClient(b, S, E, tx))).map(
           (r) => r.total,

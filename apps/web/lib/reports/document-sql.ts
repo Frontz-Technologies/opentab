@@ -66,7 +66,7 @@ export const noContact = (column: string): SQL =>
 
 /** SQL: the name of the client of `d` (needs `contact c`): the contact's current name, else the name or tax id on the document. */
 export const clientName: SQL = sql`COALESCE(c.display_name,
-  NULLIF(${noContact("d.counterparty_name")}, ''), NULLIF(${noContact("d.counterparty_tax_id")}, ''), 'Unknown')`;
+  NULLIF(${noContact("d.counterparty_name")}, ''), NULLIF(${noContact("d.counterparty_tax_id")}, ''), '')`;
 
 /**
  * Common filter of a side: organisation, direction, kinds, not deleted, and the

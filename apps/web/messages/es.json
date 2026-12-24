@@ -1677,6 +1677,7 @@
   },
   "reports": {
     "title": "Informes",
+    "unnamedClient": "Cliente sin nombre",
     "pnl": "Ganancias y pérdidas",
     "pnlDescription": "Desglose de ingresos, gastos y ganancias",
     "vat": "IVA",
