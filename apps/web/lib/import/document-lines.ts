@@ -76,7 +76,7 @@ export type DocumentKind = keyof typeof KINDS;
  * lines saved under it. The total check and `completeDocuments` both read the
  * rows through this, so what is checked is what is written.
  */
-export function documentToWrite(
+function documentToWrite(
   kind: DocumentKind,
   rows: Record<string, unknown>[],
 ): Group | undefined {
