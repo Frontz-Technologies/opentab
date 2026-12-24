@@ -1,14 +1,23 @@
 /**
- * Contact tax identifiers (VAT number, tax office, registry number).
+ * Contact tax identifiers (VAT number, tax office, registry number), stored in
+ * `contact_identifier` rows: the bare number plus its country.
  *
  * @example
- *   const rows = await db
- *     .select({ ...contactColumns })
- *     .from(contacts);
- *   const ids = await contactIdsByTaxId(db, orgId, raw, cc);
+ *   const rows = await selectContactsWithVat(db).where(eq(contacts.orgId, orgId));
+ *   const contacts = rows.map(withVatNumber);
+ *   const ids = await contactIdsByTaxId(db, orgId, raw, orgCountry, country);
  */
-export { contactColumns, contactTaxFields } from "./tax-fields";
-export { contactIdsByTaxId } from "./find";
+export {
+  contactTaxFieldsOf,
+  selectContactsWithVat,
+  withVatNumber,
+} from "./tax-fields";
+export type {
+  ContactTaxFields,
+  ContactWithTaxFields,
+  ContactWithVat,
+} from "./tax-fields";
+export { contactIdsByTaxId, lockTaxId } from "./find";
 export {
   addContactTaxFields,
   addTaxFields,
@@ -16,3 +25,9 @@ export {
   taxIdentifierRows,
 } from "./save";
 export type { TaxFields } from "./save";
+export {
+  canonicalTaxId,
+  normalizeTaxId,
+  taxIdDisplay,
+  taxIdText,
+} from "./tax-id";

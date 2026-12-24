@@ -43,19 +43,26 @@ let orgB: string;
 async function contact(
   orgId: string,
   values: Partial<typeof contacts.$inferInsert>,
-  id?: { value: string; authority?: string },
+  id?: { value: string; countryCode?: string; authority?: string },
 ) {
   const [row] = await db
     .insert(contacts)
     .values({ orgId, displayName: "Acme", type: "supplier", ...values })
     .returning();
   if (id) {
-    await db
-      .insert(contactIdentifiers)
-      .values({ orgId, contactId: row.id, scheme: "vat", ...id });
+    await db.insert(contactIdentifiers).values({
+      orgId,
+      contactId: row.id,
+      scheme: "vat",
+      countryCode: values.countryCode ?? undefined,
+      ...id,
+    });
   }
   return row;
 }
+
+const party = (vatNumber: string, country: string) =>
+  ({ vatNumber, country }) as never;
 
 describe("finders read the identifier rows", () => {
   beforeAll(async () => {
@@ -84,38 +91,52 @@ describe("finders read the identifier rows", () => {
     });
   });
 
-  it("matchSupplier finds a supplier that has only an identifier", async () => {
-    const c = await contact(orgA, {}, { value: "123456789" });
+  it("matchSupplier finds a supplier by its identifier", async () => {
+    const c = await contact(
+      orgA,
+      { countryCode: "GR" },
+      { value: "123456789" },
+    );
     expect(await matchSupplier(orgA, "EL123456789", null)).toMatchObject({
       contactId: c.id,
       confidence: "exact_vat",
     });
   });
 
-  it("matchSupplier still finds a supplier made before identifiers", async () => {
-    const c = await contact(orgA, { vatNumber: "EL123456789" });
-    expect(await matchSupplier(orgA, "EL123456789", null)).toMatchObject({
-      contactId: c.id,
-    });
-  });
-
   it("matchSupplier never returns another organisation's supplier", async () => {
-    await contact(orgB, {}, { value: "123456789" });
+    await contact(orgB, { countryCode: "GR" }, { value: "123456789" });
     expect(await matchSupplier(orgA, "123456789", null)).toBeNull();
   });
 
-  it("a contact abroad saved without prefix is not the issuer's contact", async () => {
+  it("a contact abroad with the same digits is not the issuer's contact", async () => {
     await contact(orgA, { countryCode: "DE" }, { value: "222333444" });
     expect(await matchSupplier(orgA, "222333444", null, "GR")).toBeNull();
     const found = await clientContactFor(
       orgA,
-      { vatNumber: "222333444", country: "GR" } as never,
+      party("222333444", "GR"),
       "Greek client",
     );
     expect(found.displayName).toBe("Greek client");
   });
 
-  it("findContactByVat finds a contact that has only an identifier", async () => {
+  it("a saved DE contact and myDATA's number with a country are one contact", async () => {
+    const saved = await contact(
+      orgA,
+      { countryCode: "DE" },
+      { value: "811111111" },
+    );
+    expect(
+      (await matchSupplier(orgA, "811111111", null, "DE"))?.contactId,
+    ).toBe(saved.id);
+    expect(
+      (await clientContactFor(orgA, party("811111111", "DE"), "Berlin")).id,
+    ).toBe(saved.id);
+    expect(
+      (await clientContactFor(orgA, party("DE811111111", "DE"), "Berlin")).id,
+    ).toBe(saved.id);
+  });
+
+  it("findContactByVat finds a contact by its identifier", async () => {
     const c = await contact(
       orgA,
       { countryCode: "GR" },
@@ -128,7 +149,7 @@ describe("finders read the identifier rows", () => {
   });
 
   it("findContactByVat gives null for an empty value or another organisation's contact", async () => {
-    await contact(orgB, {}, { value: "123456789" });
+    await contact(orgB, { countryCode: "GR" }, { value: "123456789" });
     expect(await findContactByVat("   ")).toBeNull();
     expect(await findContactByVat("123456789")).toBeNull();
   });
@@ -139,7 +160,11 @@ describe("finders read the identifier rows", () => {
   });
 
   it("createSupplierContact returns the contact an identifier already names", async () => {
-    const c = await contact(orgA, {}, { value: "123456789" });
+    const c = await contact(
+      orgA,
+      { countryCode: "GR" },
+      { value: "123456789" },
+    );
     const out = await createSupplierContact({
       supplierName: "Other name",
       supplierVat: "el 123456789",
@@ -160,7 +185,7 @@ describe("finders read the identifier rows", () => {
     expect(out.success).toBe(false);
   });
 
-  it("clientContactFor finds a client that has only an identifier", async () => {
+  it("clientContactFor finds a client by its identifier", async () => {
     const c = await contact(
       orgA,
       { type: "client", countryCode: "GR" },
@@ -168,13 +193,13 @@ describe("finders read the identifier rows", () => {
     );
     const found = await clientContactFor(
       orgA,
-      { vatNumber: "094014201", country: "GR" } as never,
+      party("094014201", "GR"),
       "Someone",
     );
     expect(found).toMatchObject({ id: c.id, vatNumber: "EL094014201" });
   });
 
-  it("createSupplierContact stores the tax ID and office as an identifier, not in the old columns", async () => {
+  it("createSupplierContact stores the bare tax ID, its country and the office", async () => {
     const out = await createSupplierContact({
       supplierName: "New Vendor",
       supplierVat: "el 987654321",
@@ -185,11 +210,6 @@ describe("finders read the identifier rows", () => {
       contact: { vatNumber: "EL987654321" },
     });
     if (!out.success) return;
-    const [old] = await db
-      .select()
-      .from(contacts)
-      .where(eq(contacts.id, out.contact.id));
-    expect(old).toMatchObject({ vatNumber: null, taxOffice: null });
     const [id] = await db
       .select()
       .from(contactIdentifiers)
@@ -197,14 +217,15 @@ describe("finders read the identifier rows", () => {
     expect(id).toMatchObject({
       scheme: "vat",
       value: "987654321",
+      countryCode: "GR",
       authority: "Office C",
     });
   });
 
-  it("clientContactFor creates a missing client with its tax ID as an identifier, once", async () => {
-    const party = { vatNumber: "094014201", country: "GR" } as never;
-    const first = await clientContactFor(orgA, party, "Fresh client");
-    const second = await clientContactFor(orgA, party, "Fresh client");
+  it("clientContactFor creates a missing client with its tax ID, once", async () => {
+    const p = party("094014201", "GR");
+    const first = await clientContactFor(orgA, p, "Fresh client");
+    const second = await clientContactFor(orgA, p, "Fresh client");
     expect(second.id).toBe(first.id);
     expect(first.vatNumber).toBe("EL094014201");
     const ids = await db
@@ -214,10 +235,10 @@ describe("finders read the identifier rows", () => {
     expect(ids).toHaveLength(1);
   });
 
-  it("a foreign number written without prefix is stored, shown and found with its prefix", async () => {
+  it("a foreign number is stored bare with its country, shown with its prefix, and found", async () => {
     const created = await clientContactFor(
       orgA,
-      { vatNumber: "811111111", country: "DE" } as never,
+      party("811111111", "DE"),
       "Berlin GmbH",
     );
     expect(created.vatNumber).toBe("DE811111111");
@@ -225,17 +246,11 @@ describe("finders read the identifier rows", () => {
       .select()
       .from(contactIdentifiers)
       .where(eq(contactIdentifiers.contactId, created.id));
-    expect(stored.value).toBe("DE811111111");
-    expect(await matchSupplier(orgA, "DE811111111", null)).toBeNull();
-    const again = await clientContactFor(
-      orgA,
-      { vatNumber: "DE811111111", country: "DE" } as never,
-      "Berlin GmbH",
-    );
-    expect(again.id).toBe(created.id);
+    expect(stored).toMatchObject({ value: "811111111", countryCode: "DE" });
+    expect((await findContactByVat("DE811111111"))?.id).toBe(created.id);
     const greek = await clientContactFor(
       orgA,
-      { vatNumber: "811111111", country: "GR" } as never,
+      party("811111111", "GR"),
       "Athens SA",
     );
     expect(greek.id).not.toBe(created.id);

@@ -1,48 +1,101 @@
-import { getTableColumns, sql, type SQL } from "drizzle-orm";
-import { contactIdentifiers, contacts } from "@opentab/db/schema";
-import { EU_COUNTRY_CODES } from "@/lib/utils";
+import { and, eq, getTableColumns, inArray } from "drizzle-orm";
+import type { SelectedFields } from "drizzle-orm/pg-core";
+import type { Db } from "@opentab/db";
+import { contactIdentifiers, contacts, type Contact } from "@opentab/db/schema";
+import { taxIdDisplay } from "./tax-id";
 
 export const VAT_SCHEME = "vat";
 export const GEMI_SCHEME = "gr:gemi";
-/** The tax office of a contact with no tax ID; with one, it is the authority of that row. */
+/** The tax office of a contact with no tax ID; with one, it is the authority of the VAT row. */
 export const OFFICE_SCHEME = "gr:tax_office";
 
 const ci = contactIdentifiers;
-const ofContact = sql`${ci.orgId} = ${contacts.orgId} and ${ci.contactId} = ${contacts.id}`;
+const ALL_COLUMNS = getTableColumns(contacts);
 
-/**
- * The stored VAT value has no own-country prefix; an EU contact shows its
- * country's (EL for GR). A value that starts with a letter (a foreign prefix)
- * is shown as stored.
- */
-function vatDisplay(): SQL {
-  const eu = sql.join(
-    [...EU_COUNTRY_CODES].map((code) => sql`${code}`),
-    sql`, `,
-  );
-  const country = sql`upper(coalesce(${ci.countryCode}, ${contacts.countryCode}))`;
-  return sql`(select case when ${ci.value} ~ '^[0-9]' and ${country} in (${eu}) then (case when ${country} = 'GR' then 'EL' else ${country} end) || ${ci.value} else ${ci.value} end from ${ci} where ${ofContact} and ${ci.scheme} = ${VAT_SCHEME})`;
+/** A contact as lists and forms get it: its row with the tax ID as people write it. */
+export type ContactWithVat = Contact & { vatNumber: string | null };
+
+/** The contact edit form's contact: its row with all its tax fields. */
+export type ContactWithTaxFields = Contact & ContactTaxFields;
+
+export interface ContactTaxFields {
+  vatNumber: string | null;
+  taxOffice: string | null;
+  arGemi: string | null;
 }
 
 /**
- * The tax ID, tax office and registry number of a contact, read from its
- * identifier rows (one subquery each). A contact made before them still shows
- * the old columns. Spread into a select on `contacts`.
+ * Selects contacts (all their columns, or the ones given) with the VAT row
+ * joined once: add `.where(...)`, then pass each row through `withVatNumber`.
  */
-export const contactTaxFields = {
-  vatNumber: sql<
-    string | null
-  >`coalesce(${vatDisplay()}, ${contacts.vatNumber})`,
-  taxOffice: sql<
-    string | null
-  >`coalesce((select ${ci.authority} from ${ci} where ${ofContact} and ${ci.scheme} in (${VAT_SCHEME}, ${OFFICE_SCHEME}) order by (${ci.scheme} = ${VAT_SCHEME}) desc, ${ci.authority} is null limit 1), ${contacts.taxOffice})`,
-  arGemi: sql<
-    string | null
-  >`coalesce((select ${ci.value} from ${ci} where ${ofContact} and ${ci.scheme} = ${GEMI_SCHEME}), ${contacts.arGemi})`,
-};
+export function selectContactsWithVat<
+  C extends SelectedFields = typeof ALL_COLUMNS,
+>(db: Db, columns: C = ALL_COLUMNS as unknown as C) {
+  return db
+    .select({
+      ...columns,
+      vatValue: ci.value,
+      vatCountry: ci.countryCode,
+      contactCountry: contacts.countryCode,
+    })
+    .from(contacts)
+    .leftJoin(
+      ci,
+      and(
+        eq(ci.orgId, contacts.orgId),
+        eq(ci.contactId, contacts.id),
+        eq(ci.scheme, VAT_SCHEME),
+      ),
+    );
+}
 
-/** Every contact column, with the tax fields above in place of the old ones. */
-export const contactColumns = {
-  ...getTableColumns(contacts),
-  ...contactTaxFields,
-};
+/** The row of `selectContactsWithVat` with `vatNumber` (EU prefix included) in place of the joined parts. */
+export function withVatNumber<
+  T extends {
+    vatValue: string | null;
+    vatCountry: string | null;
+    contactCountry: string | null;
+  },
+>(
+  row: T,
+): Omit<T, "vatValue" | "vatCountry" | "contactCountry"> & {
+  vatNumber: string | null;
+} {
+  const { vatValue, vatCountry, contactCountry, ...rest } = row;
+  return {
+    ...rest,
+    vatNumber: vatValue
+      ? taxIdDisplay(vatValue, vatCountry ?? contactCountry)
+      : null,
+  };
+}
+
+/** The tax fields of one contact of one organisation. */
+export async function contactTaxFieldsOf(
+  db: Db,
+  orgId: string,
+  contactId: string,
+  contactCountry: string | null,
+): Promise<ContactTaxFields> {
+  const rows = await db
+    .select()
+    .from(ci)
+    .where(
+      and(
+        eq(ci.orgId, orgId),
+        eq(ci.contactId, contactId),
+        inArray(ci.scheme, [VAT_SCHEME, GEMI_SCHEME, OFFICE_SCHEME]),
+      ),
+    );
+  const vat = rows.find((r) => r.scheme === VAT_SCHEME);
+  return {
+    vatNumber: vat
+      ? taxIdDisplay(vat.value, vat.countryCode ?? contactCountry)
+      : null,
+    taxOffice:
+      vat?.authority ??
+      rows.find((r) => r.scheme === OFFICE_SCHEME)?.authority ??
+      null,
+    arGemi: rows.find((r) => r.scheme === GEMI_SCHEME)?.value ?? null,
+  };
+}

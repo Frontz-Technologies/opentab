@@ -4,11 +4,8 @@ import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import type {
-  Contact,
-  ExpenseCategory,
-  ExpenseGroup,
-} from "@opentab/db/schema";
+import type { ExpenseCategory, ExpenseGroup } from "@opentab/db/schema";
+import type { ContactWithVat as Contact } from "@/lib/contacts";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { UnsavedChangesGuard } from "@/components/forms/unsaved-changes-guard";

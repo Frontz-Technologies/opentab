@@ -6,9 +6,8 @@ import {
   organisations,
   type NewContactIdentifier,
 } from "@opentab/db/schema";
-import { EU_COUNTRY_CODES, detectCountryFromTaxId } from "@/lib/utils";
 import { GEMI_SCHEME, OFFICE_SCHEME, VAT_SCHEME } from "./tax-fields";
-import { normalizeTaxId, ownTaxIdPrefixes } from "./tax-id";
+import { canonicalTaxId } from "./tax-id";
 
 export interface TaxFields {
   vatNumber?: string | null;
@@ -23,23 +22,10 @@ const clean = (v: string | null | undefined): string | null | undefined =>
   v === undefined ? undefined : v?.trim() || null;
 
 /**
- * A number with no prefix of a contact in another EU country gets that
- * country's prefix, so what is stored is what is shown and what is searched.
+ * The identifier rows for the tax fields of a contact: the VAT number (bare,
+ * with its country and the tax office), the registry number, or the tax office
+ * alone.
  */
-function storedVat(
-  raw: string,
-  orgCountryCode: string | null | undefined,
-  country: string | undefined,
-): string {
-  const id = normalizeTaxId(raw, orgCountryCode);
-  if (!/^[0-9]/.test(id) || !country || !EU_COUNTRY_CODES.has(country)) {
-    return id;
-  }
-  if (ownTaxIdPrefixes(orgCountryCode).includes(country)) return id;
-  return (country === "GR" ? "EL" : country) + id;
-}
-
-/** The identifier rows for the tax fields of a new contact: VAT number (with the tax office), registry number, or the tax office alone. */
 export function taxIdentifierRows(
   orgId: string,
   contactId: string,
@@ -50,19 +36,15 @@ export function taxIdentifierRows(
   const vat = clean(fields.vatNumber);
   const gemi = clean(fields.arGemi);
   const office = clean(fields.taxOffice);
-  const country = (
-    countryCode ||
-    (vat && detectCountryFromTaxId(vat))
-  )?.toUpperCase();
+  const taxId = vat ? canonicalTaxId(vat, countryCode, orgCountryCode) : null;
   const rows: NewContactIdentifier[] = [];
-  const value = vat ? storedVat(vat, orgCountryCode, country) : "";
-  if (value) {
+  if (taxId) {
     rows.push({
       orgId,
       contactId,
       scheme: VAT_SCHEME,
-      value,
-      countryCode: country && /^[A-Z]{2}$/.test(country) ? country : null,
+      value: taxId.number.slice(0, 50),
+      countryCode: taxId.country,
       authority: office ?? null,
     });
   } else if (office) {
@@ -75,12 +57,7 @@ export function taxIdentifierRows(
     });
   }
   if (gemi) {
-    rows.push({
-      orgId,
-      contactId,
-      scheme: GEMI_SCHEME,
-      value: gemi,
-    });
+    rows.push({ orgId, contactId, scheme: GEMI_SCHEME, value: gemi });
   }
   return rows;
 }
@@ -124,27 +101,21 @@ export async function addTaxFields(
 
 /**
  * Changes the tax fields of one contact: a field left out keeps its value,
- * blank clears it. A contact made before identifiers is moved over first and
- * its old columns are emptied, so nothing reads the old value again.
+ * blank clears it. The country of the number is the contact's own country
+ * (saved before this call), so changing the country alone moves it too.
  */
 export async function saveTaxFields(
   db: Db,
   orgId: string,
   contactId: string,
   patch: TaxFields,
-  countryCode?: string | null,
 ): Promise<void> {
   const orgCountryCode = await orgCountry(db, orgId);
-  const [old] = await db
-    .select({
-      vatNumber: contacts.vatNumber,
-      taxOffice: contacts.taxOffice,
-      arGemi: contacts.arGemi,
-      country: contacts.countryCode,
-    })
+  const [contact] = await db
+    .select({ country: contacts.countryCode })
     .from(contacts)
     .where(and(eq(contacts.id, contactId), eq(contacts.orgId, orgId)));
-  if (!old) return;
+  if (!contact) return;
   const current = await db
     .select()
     .from(contactIdentifiers)
@@ -158,6 +129,7 @@ export async function saveTaxFields(
   const vatRow = current.find((r) => r.scheme === VAT_SCHEME);
   const gemiRow = current.find((r) => r.scheme === GEMI_SCHEME);
   const officeRow = current.find((r) => r.scheme === OFFICE_SCHEME);
+  const vatSent = clean(patch.vatNumber);
   /** The sent value wins; a field left out keeps the stored one. */
   const pick = (
     sent: string | null | undefined,
@@ -167,15 +139,24 @@ export async function saveTaxFields(
     orgId,
     contactId,
     {
-      vatNumber: pick(clean(patch.vatNumber), vatRow?.value ?? old.vatNumber),
+      vatNumber: pick(vatSent, vatRow?.value),
       taxOffice: pick(
         clean(patch.taxOffice),
-        vatRow?.authority ?? officeRow?.authority ?? old.taxOffice,
+        vatRow?.authority ?? officeRow?.authority,
       ),
-      arGemi: pick(clean(patch.arGemi), gemiRow?.value ?? old.arGemi),
+      arGemi: pick(clean(patch.arGemi), gemiRow?.value),
     },
     orgCountryCode,
-    countryCode ?? old.country,
+    contact.country,
+  ).map((row) =>
+    // A stored number is already bare: only its country follows the contact.
+    row.scheme === VAT_SCHEME && vatSent === undefined && vatRow
+      ? {
+          ...row,
+          value: vatRow.value,
+          countryCode: contact.country?.toUpperCase() ?? null,
+        }
+      : row,
   );
   await db
     .delete(contactIdentifiers)
@@ -187,10 +168,4 @@ export async function saveTaxFields(
       ),
     );
   await addTaxFields(db, next);
-  if (old.vatNumber || old.taxOffice || old.arGemi) {
-    await db
-      .update(contacts)
-      .set({ vatNumber: null, taxOffice: null, arGemi: null })
-      .where(and(eq(contacts.id, contactId), eq(contacts.orgId, orgId)));
-  }
 }

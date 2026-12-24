@@ -2,6 +2,8 @@ import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
+  contactIdentifiers,
+  contacts,
   DOCUMENT_FLAG_KIND,
   documentFlags,
   expenses,
@@ -105,6 +107,35 @@ describe("prepareReceived through the documents engine", () => {
     expect(await dbHolder.current.select().from(expenses)).toHaveLength(
       before.length,
     );
+  });
+
+  it("a new supplier is saved with its bare tax ID and the country of the issuer, once", async () => {
+    const spec = {
+      issuerVat: "811111111",
+      issuerCountry: "DE",
+      issuerName: "Berlin GmbH",
+    };
+    const first = await park("500000000000091", spec, "UID-DE-1");
+    const second = await park("500000000000092", spec, "UID-DE-2");
+    const a = await prepare(first);
+    const b = await prepare(second);
+    expect(b?.prepared.contactId).toBe(a?.prepared.contactId);
+    const ids = await dbHolder.current
+      .select({
+        value: contactIdentifiers.value,
+        country: contactIdentifiers.countryCode,
+        contactId: contactIdentifiers.contactId,
+      })
+      .from(contactIdentifiers)
+      .innerJoin(contacts, eq(contacts.id, contactIdentifiers.contactId))
+      .where(eq(contacts.displayName, "Berlin GmbH"));
+    expect(ids).toEqual([
+      {
+        value: "811111111",
+        country: "DE",
+        contactId: a?.prepared.contactId,
+      },
+    ]);
   });
 
   it("returns no plan for a record that needs a person", async () => {

@@ -25,7 +25,8 @@ import {
   contacts,
   organisations,
 } from "@opentab/db/schema";
-import { contactColumns } from "@/lib/contacts";
+import { contactTaxFieldsOf } from "@/lib/contacts";
+import { insertContact } from "../helpers/contact-tax";
 import { createExecutor, registry } from "@/lib/capabilities";
 import { createContactSchema } from "@/lib/entities/contact";
 import { currentTenant } from "@/lib/tenancy";
@@ -86,6 +87,14 @@ async function seed(orgId: string, name: string) {
 
 const idOf = (r: { ok: boolean; data?: unknown }) =>
   (r.data as { id: string }).id;
+
+async function taxOf(id: string) {
+  const [c] = await db
+    .select({ country: contacts.countryCode })
+    .from(contacts)
+    .where(eq(contacts.id, id));
+  return contactTaxFieldsOf(db, ORG, id, c?.country ?? null);
+}
 
 describe("create_contact", () => {
   it("stores the contact in the caller's org, empty text as null", async () => {
@@ -181,9 +190,9 @@ describe("update_contact", () => {
   });
 
   it("an agent patch with only an email keeps names, address and VAT", async () => {
-    const [r] = await db
-      .insert(contacts)
-      .values({
+    const r = await insertContact(
+      db,
+      {
         orgId: ORG,
         displayName: "Acme",
         company: "Acme",
@@ -191,10 +200,10 @@ describe("update_contact", () => {
         lastName: "Lee",
         addressLine1: "1 Main St",
         city: "Athens",
-        vatNumber: "EL123456789",
         phone: "123",
-      })
-      .returning({ id: contacts.id });
+      },
+      { vatNumber: "EL123456789" },
+    );
     const res = await execute(
       "update_contact",
       { id: r.id, email: "ann@example.com" },
@@ -208,10 +217,10 @@ describe("update_contact", () => {
       displayName: "Acme",
       addressLine1: "1 Main St",
       city: "Athens",
-      vatNumber: "EL123456789",
       phone: "123",
       email: "ann@example.com",
     });
+    expect((await taxOf(r.id)).vatNumber).toBe("EL123456789");
   });
 
   it("an empty text clears that field only", async () => {
@@ -329,7 +338,7 @@ describe("lookup_contact_vat", () => {
       { vatNumber: " EL 123 456 789 " },
       ctxFor(db),
     );
-    expect(lookup).toHaveBeenCalledWith("EL123456789", ORG);
+    expect(lookup).toHaveBeenCalledWith("EL123456789", ORG, "GR");
     expect(r).toEqual({
       ok: true,
       data: {
@@ -479,15 +488,9 @@ describe("contact tax fields live in identifier rows", () => {
       .select()
       .from(contactIdentifiers)
       .where(eq(contactIdentifiers.contactId, id));
-  const shown = async (id: string) => {
-    const [r] = await db
-      .select(contactColumns)
-      .from(contacts)
-      .where(eq(contacts.id, id));
-    return r;
-  };
+  const idOf = (r: unknown) => (r as { data: { id: string } }).data.id;
 
-  it("create stores the tax ID, office and registry number as identifiers, not in the old columns", async () => {
+  it("create stores the bare tax ID with its country, the office and the registry number", async () => {
     const r = await execute(
       "create_contact",
       fields({
@@ -501,16 +504,13 @@ describe("contact tax fields live in identifier rows", () => {
     );
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    const id = (r.data as { id: string }).id;
-    expect(await row(id)).toMatchObject({
-      vatNumber: null,
-      taxOffice: null,
-      arGemi: null,
-    });
+    const id = idOf(r);
     const ids = await identifiers(id);
-    expect(ids.map((i) => [i.scheme, i.value, i.authority]).sort()).toEqual([
-      ["gr:gemi", "000111", null],
-      ["vat", "123456789", "Athens A"],
+    expect(
+      ids.map((i) => [i.scheme, i.value, i.countryCode, i.authority]).sort(),
+    ).toEqual([
+      ["gr:gemi", "000111", null, null],
+      ["vat", "123456789", "GR", "Athens A"],
     ]);
     expect(r.data).toMatchObject({
       vatNumber: "EL123456789",
@@ -519,55 +519,64 @@ describe("contact tax fields live in identifier rows", () => {
     });
   });
 
-  it("update changes the tax ID and clears it with an empty text", async () => {
-    const created = await execute(
+  it("create with a foreign prefix sets the contact's country from it", async () => {
+    const r = await execute(
       "create_contact",
-      fields({ company: "Acme", vatNumber: "123456789" }),
+      fields({ company: "Berlin", vatNumber: "DE811111111" }),
       ctxFor(db),
     );
-    const id = (created as { data: { id: string } }).data.id;
+    const id = idOf(r);
+    expect(await row(id)).toMatchObject({ countryCode: "DE" });
+    expect(await identifiers(id)).toMatchObject([
+      { value: "811111111", countryCode: "DE" },
+    ]);
+  });
+
+  it("update changes the tax ID and clears it with an empty text", async () => {
+    const id = idOf(
+      await execute(
+        "create_contact",
+        fields({ company: "Acme", vatNumber: "123456789" }),
+        ctxFor(db),
+      ),
+    );
     await execute(
       "update_contact",
       { id, vatNumber: "987654321", taxOffice: "Office B" },
       ctxFor(db),
     );
-    expect(await shown(id)).toMatchObject({
+    expect(await taxOf(id)).toMatchObject({
       vatNumber: "EL987654321",
       taxOffice: "Office B",
     });
     await execute("update_contact", { id, vatNumber: "" }, ctxFor(db));
-    expect((await shown(id)).vatNumber).toBeNull();
+    expect((await taxOf(id)).vatNumber).toBeNull();
     expect((await identifiers(id)).map((i) => i.scheme)).toEqual([
       "gr:tax_office",
     ]);
   });
 
-  it("a contact made before keeps its tax ID when another field changes, and when the tax ID is cleared", async () => {
-    const [old] = await db
-      .insert(contacts)
-      .values({
-        orgId: ORG,
-        displayName: "Old",
-        company: "Old",
-        vatNumber: "EL111222333",
-        taxOffice: "Old office",
-      })
-      .returning({ id: contacts.id });
-    await execute(
-      "update_contact",
-      { id: old.id, taxOffice: "New office" },
-      ctxFor(db),
+  it("a patch of another field keeps the tax ID and the registry number", async () => {
+    const id = idOf(
+      await execute(
+        "create_contact",
+        fields({
+          company: "Keeps",
+          vatNumber: "111222333",
+          taxOffice: "Office",
+          arGemi: "777",
+        }),
+        ctxFor(db),
+      ),
     );
-    expect(await shown(old.id)).toMatchObject({
+    await execute("update_contact", { id, phone: "5" }, ctxFor(db));
+    expect(await taxOf(id)).toEqual({
       vatNumber: "EL111222333",
-      taxOffice: "New office",
+      taxOffice: "Office",
+      arGemi: "777",
     });
-    expect(await row(old.id)).toMatchObject({
-      vatNumber: null,
-      taxOffice: null,
-    });
-    await execute("update_contact", { id: old.id, vatNumber: "" }, ctxFor(db));
-    expect((await shown(old.id)).vatNumber).toBeNull();
+    await execute("update_contact", { id, vatNumber: "" }, ctxFor(db));
+    expect((await taxOf(id)).arGemi).toBe("777");
   });
 
   it("update uses only the identifiers of that contact", async () => {
@@ -576,12 +585,9 @@ describe("contact tax fields live in identifier rows", () => {
       fields({ company: "A", vatNumber: "111111111" }),
       ctxFor(db),
     );
-    const b = await execute(
-      "create_contact",
-      fields({ company: "B" }),
-      ctxFor(db),
+    const idB = idOf(
+      await execute("create_contact", fields({ company: "B" }), ctxFor(db)),
     );
-    const idB = (b as { data: { id: string } }).data.id;
     await execute(
       "update_contact",
       { id: idB, taxOffice: "Office" },
@@ -590,50 +596,49 @@ describe("contact tax fields live in identifier rows", () => {
     expect((await identifiers(idB)).map((i) => i.scheme)).toEqual([
       "gr:tax_office",
     ]);
-    expect(
-      await identifiers((a as { data: { id: string } }).data.id),
-    ).toHaveLength(1);
+    expect(await identifiers(idOf(a))).toHaveLength(1);
   });
 
   it("a tax office without a tax ID is kept, on create and on update", async () => {
-    const c = await execute(
-      "create_contact",
-      fields({ company: "Office only", taxOffice: "Athens A" }),
-      ctxFor(db),
+    const id = idOf(
+      await execute(
+        "create_contact",
+        fields({ company: "Office only", taxOffice: "Athens A" }),
+        ctxFor(db),
+      ),
     );
-    const id = (c as { data: { id: string } }).data.id;
-    expect(await shown(id)).toMatchObject({
+    expect(await taxOf(id)).toMatchObject({
       taxOffice: "Athens A",
       vatNumber: null,
     });
-    const [old] = await db
-      .insert(contacts)
-      .values({
-        orgId: ORG,
-        displayName: "Old office",
-        company: "Old office",
-        taxOffice: "Old A",
-      })
-      .returning({ id: contacts.id });
-    await execute("update_contact", { id: old.id, city: "X" }, ctxFor(db));
-    expect((await shown(old.id)).taxOffice).toBe("Old A");
+    await execute("update_contact", { id, city: "X" }, ctxFor(db));
+    expect((await taxOf(id)).taxOffice).toBe("Athens A");
     await execute(
       "update_contact",
-      { id: old.id, phone: "1", taxOffice: "Old B" },
+      { id, phone: "1", taxOffice: "Old B" },
       ctxFor(db),
     );
-    expect((await shown(old.id)).taxOffice).toBe("Old B");
+    expect((await taxOf(id)).taxOffice).toBe("Old B");
   });
 
-  it("changing only the country updates the prefix shown", async () => {
-    const c = await execute(
-      "create_contact",
-      fields({ company: "Moves", vatNumber: "EL123456789" }),
-      ctxFor(db),
+  it("changing the country, and back, keeps the number and its country in step", async () => {
+    const id = idOf(
+      await execute(
+        "create_contact",
+        fields({ company: "Moves", countryCode: "GR", vatNumber: "123456789" }),
+        ctxFor(db),
+      ),
     );
-    const id = (c as { data: { id: string } }).data.id;
-    await execute("update_contact", { id, countryCode: "CY" }, ctxFor(db));
-    expect((await shown(id)).vatNumber).toBe("CY123456789");
+    for (const [country, shown] of [
+      ["CY", "CY123456789"],
+      ["GR", "EL123456789"],
+    ] as const) {
+      await execute("update_contact", { id, countryCode: country }, ctxFor(db));
+      expect(await identifiers(id)).toMatchObject([
+        { value: "123456789", countryCode: country },
+      ]);
+      expect((await taxOf(id)).vatNumber).toBe(shown);
+    }
   });
 
   it("update never touches another organisation's contact", async () => {

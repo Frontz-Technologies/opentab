@@ -3,8 +3,10 @@ import { and, eq } from "drizzle-orm";
 import { contacts } from "@opentab/db/schema";
 import {
   addContactTaxFields,
-  contactColumns,
+  canonicalTaxId,
+  contactTaxFieldsOf,
   saveTaxFields,
+  type ContactTaxFields,
 } from "@/lib/contacts";
 import {
   CONTACT_NAME_MESSAGE,
@@ -12,7 +14,6 @@ import {
   hasContactName,
   updateContactSchema,
 } from "@/lib/entities";
-import { detectCountryFromTaxId } from "@/lib/utils";
 import { lookupCompany } from "@/lib/business-lookup";
 import { createLogger } from "@/lib/logging";
 import { defineCapability } from "../core/define";
@@ -59,7 +60,7 @@ const contactOutput = z.object({
   updatedAt: isoDate,
 });
 
-type ContactRow = typeof contacts.$inferSelect;
+type ContactRow = typeof contacts.$inferSelect & ContactTaxFields;
 
 function toOutput(row: ContactRow): z.input<typeof contactOutput> {
   return {
@@ -84,9 +85,10 @@ type ContactFields = z.output<typeof createContactSchema>;
 const orNull = (v: string | undefined) => v || null;
 
 /** The columns a form edits, from the checked fields. */
-function columnsFor(data: ContactFields) {
+function columnsFor(data: ContactFields, orgCountry: string | null) {
   const detectedCountry = data.vatNumber
-    ? detectCountryFromTaxId(data.vatNumber)
+    ? canonicalTaxId(data.vatNumber, data.countryCode || null, orgCountry)
+        ?.country
     : null;
   return {
     type: data.type,
@@ -121,9 +123,14 @@ const patchText = (v: string | undefined) =>
   v === undefined ? undefined : v || null;
 
 /** Only the columns the caller sent. `displayName` comes from the merged contact. */
-function patchFor(data: ContactPatch, displayName: string) {
+function patchFor(
+  data: ContactPatch,
+  displayName: string,
+  orgCountry: string | null,
+) {
   const detectedCountry = data.vatNumber
-    ? detectCountryFromTaxId(data.vatNumber)
+    ? canonicalTaxId(data.vatNumber, data.countryCode || null, orgCountry)
+        ?.country
     : null;
   return {
     type: data.type,
@@ -161,7 +168,7 @@ const createContact = defineCapability({
   surfaces: ["web", "agent", "mcp"],
   revalidate: () => ["/contacts"],
   handler: async (ctx, data) => {
-    const columns = columnsFor(data);
+    const columns = columnsFor(data, ctx.org.countryCode);
     const [created] = await ctx.db
       .insert(contacts)
       .values({ orgId: ctx.principal.orgId, ...columns })
@@ -173,8 +180,8 @@ const createContact = defineCapability({
       data,
       columns.countryCode,
     );
-    const [contact] = await ctx.db
-      .select(contactColumns)
+    const [row] = await ctx.db
+      .select()
       .from(contacts)
       .where(
         and(
@@ -182,6 +189,15 @@ const createContact = defineCapability({
           eq(contacts.orgId, ctx.principal.orgId),
         ),
       );
+    const contact = {
+      ...row,
+      ...(await contactTaxFieldsOf(
+        ctx.db,
+        ctx.principal.orgId,
+        row.id,
+        row.countryCode,
+      )),
+    };
     log.info("contact created", {
       orgId: ctx.principal.orgId,
       contactId: contact.id,
@@ -232,6 +248,7 @@ const updateContact = defineCapability({
     const columns = patchFor(
       data,
       computeDisplayName(merged.company, merged.firstName, merged.lastName),
+      ctx.org.countryCode,
     );
     const [row] = await ctx.db
       .update(contacts)
@@ -245,13 +262,7 @@ const updateContact = defineCapability({
       data.arGemi !== undefined ||
       data.countryCode !== undefined
     ) {
-      await saveTaxFields(
-        ctx.db,
-        ctx.principal.orgId,
-        id,
-        data,
-        columns.countryCode,
-      );
+      await saveTaxFields(ctx.db, ctx.principal.orgId, id, data);
     }
     log.info("contact updated", { orgId: ctx.principal.orgId, contactId: id });
     return row;
@@ -314,6 +325,7 @@ const lookupContactVat = defineCapability({
     const { result, sourceUsed } = await lookupCompany(
       cleaned,
       ctx.principal.orgId,
+      ctx.org.countryCode,
     );
     if (!result) {
       throw new CapabilityError(

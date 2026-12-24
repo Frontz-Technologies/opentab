@@ -2,15 +2,16 @@
 // missing contact is created once under a key so repeats share the row.
 
 import { createHash } from "node:crypto";
-import { and, asc, eq, inArray, isNull, or } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { contacts, organisations } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import {
   addContactTaxFields,
+  canonicalTaxId,
   contactIdsByTaxId,
-  contactTaxFields,
+  selectContactsWithVat,
+  withVatNumber,
 } from "@/lib/contacts";
-import { normalizeTaxId } from "@/lib/documents";
 import type { ParsedParty } from "@opentab/country-gr/mydata";
 
 export interface ClientContact {
@@ -28,16 +29,14 @@ async function byKey(
   orgId: string,
   key: string,
 ): Promise<ClientContact | undefined> {
-  const [row] = await db
-    .select({
-      id: contacts.id,
-      displayName: contacts.displayName,
-      vatNumber: contactTaxFields.vatNumber,
-    })
-    .from(contacts)
+  const [row] = await selectContactsWithVat(db, {
+    id: contacts.id,
+    displayName: contacts.displayName,
+  })
     .where(
       and(eq(contacts.orgId, orgId), eq(contacts.importIdempotencyKey, key)),
-    );
+    )
+    .then((rows) => rows.map(withVatNumber));
   return row;
 }
 
@@ -70,9 +69,8 @@ async function createOnce(
 }
 
 /**
- * Oldest contact of the organisation with the same normalised VAT number.
- * Countries must match when both sides state one: same digits in two countries
- * are two different taxpayers.
+ * Oldest contact of the organisation with the same number and country: the
+ * same digits in two countries are two different taxpayers.
  */
 async function findByVat(
   orgId: string,
@@ -82,34 +80,20 @@ async function findByVat(
     .select({ countryCode: organisations.countryCode })
     .from(organisations)
     .where(eq(organisations.id, orgId));
-  const taxId = normalizeTaxId(party.vatNumber, org?.countryCode);
-  if (!taxId) return undefined;
-  const ids = await contactIdsByTaxId(
+  const [id] = await contactIdsByTaxId(
     db,
     orgId,
     party.vatNumber,
     org?.countryCode,
+    party.country,
   );
-  if (ids.length === 0) return undefined;
-  const [row] = await db
-    .select({
-      id: contacts.id,
-      displayName: contacts.displayName,
-      vatNumber: contactTaxFields.vatNumber,
-    })
-    .from(contacts)
-    .where(
-      and(
-        eq(contacts.orgId, orgId),
-        inArray(contacts.id, ids),
-        or(
-          isNull(contacts.countryCode),
-          eq(contacts.countryCode, party.country),
-        ),
-      ),
-    )
-    .orderBy(asc(contacts.createdAt))
-    .limit(1);
+  if (!id) return undefined;
+  const [row] = await selectContactsWithVat(db, {
+    id: contacts.id,
+    displayName: contacts.displayName,
+  })
+    .where(and(eq(contacts.orgId, orgId), eq(contacts.id, id)))
+    .then((rows) => rows.map(withVatNumber));
   return row;
 }
 
@@ -131,8 +115,9 @@ export async function clientContactFor(
   }
   const existing = await findByVat(orgId, party);
   if (existing) return existing;
+  const taxId = canonicalTaxId(party.vatNumber, party.country, null);
   const key = sha256(
-    `${orgId}\nmydata-contact\n${party.country}\n${party.vatNumber}`,
+    `${orgId}\nmydata-contact\n${taxId?.country}\n${taxId?.number}`,
   );
   return (
     (await byKey(orgId, key)) ??

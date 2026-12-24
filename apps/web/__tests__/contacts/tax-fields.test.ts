@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { eq, getTableColumns, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
 import {
   contactIdentifiers,
@@ -7,9 +7,11 @@ import {
   organisations,
 } from "@opentab/db/schema";
 import {
-  contactColumns,
   contactIdsByTaxId,
+  selectContactsWithVat,
   taxIdentifierRows,
+  withVatNumber,
+  contactTaxFieldsOf,
 } from "@/lib/contacts";
 
 let db: TestDatabase;
@@ -54,10 +56,9 @@ async function identifier(
 
 const read = (orgId: string, id: string) =>
   asApp(orgId, async (tx) => {
-    const [row] = await tx
-      .select({ ...getTableColumns(contacts), ...contactColumns })
-      .from(contacts)
-      .where(eq(contacts.id, id));
+    const [row] = await selectContactsWithVat(tx)
+      .where(eq(contacts.id, id))
+      .then((rows) => rows.map(withVatNumber));
     return row;
   });
 
@@ -81,62 +82,48 @@ describe("contact tax fields", () => {
 
   it("shows the identifier rows of a contact", async () => {
     const c = await contact(orgA, { countryCode: "DE" });
-    await identifier(orgA, c.id, { value: "123456789", authority: "Office" });
-    await identifier(orgA, c.id, { scheme: "gr:gemi", value: "000123" });
-    const row = await read(orgA, c.id);
-    expect(row.vatNumber).toBe("DE123456789");
-    expect(row.taxOffice).toBe("Office");
-    expect(row.arGemi).toBe("000123");
-  });
-
-  it("still shows the old columns of a contact made before", async () => {
-    const c = await contact(orgA, {
-      vatNumber: "EL099999999",
-      taxOffice: "Old office",
-      arGemi: "777",
+    await identifier(orgA, c.id, {
+      value: "811111111",
+      countryCode: "DE",
+      authority: "Office",
     });
-    const row = await read(orgA, c.id);
-    expect(row.vatNumber).toBe("EL099999999");
-    expect(row.taxOffice).toBe("Old office");
-    expect(row.arGemi).toBe("777");
+    await identifier(orgA, c.id, { scheme: "gr:gemi", value: "000123" });
+    expect((await read(orgA, c.id)).vatNumber).toBe("DE811111111");
+    expect(
+      await asApp(orgA, (tx) => contactTaxFieldsOf(tx, orgA, c.id, "DE")),
+    ).toEqual({
+      vatNumber: "DE811111111",
+      taxOffice: "Office",
+      arGemi: "000123",
+    });
   });
 
-  it("prefers the identifier when both exist", async () => {
-    const c = await contact(orgA, { vatNumber: "OLD1", countryCode: "GR" });
-    await identifier(orgA, c.id, { value: "123456789" });
-    expect((await read(orgA, c.id)).vatNumber).toBe("EL123456789");
+  it("shows no tax ID for a contact without identifiers", async () => {
+    const c = await contact(orgA, { countryCode: "GR" });
+    expect((await read(orgA, c.id)).vatNumber).toBeNull();
   });
 
   it.each([
     ["GR", "123456789", "EL123456789"],
     ["FR", "12345678901", "FR12345678901"],
+    ["AT", "U12345678", "ATU12345678"],
     ["US", "123456789", "123456789"],
     [null, "123456789", "123456789"],
-    ["DE", "DE123456789", "DE123456789"],
   ])("display of %s value %s is %s", async (country, value, shown) => {
     const c = await contact(orgA, { countryCode: country });
-    await identifier(orgA, c.id, { value });
+    await identifier(orgA, c.id, { value, countryCode: country });
     expect((await read(orgA, c.id)).vatNumber).toBe(shown);
   });
 
-  it("finds contacts by tax ID through both sources, in one organisation", async () => {
-    const viaId = await contact(orgA, { displayName: "New" });
-    await identifier(orgA, viaId.id, { value: "555000111" });
-    const viaOld = await contact(orgA, {
-      displayName: "Old",
-      vatNumber: "EL 555000111",
-    });
-    const other = await contact(orgB, { displayName: "Other org" });
-    await identifier(orgB, other.id, { value: "555000111" });
-    const ids = await asApp(orgA, (tx) =>
-      contactIdsByTaxId(tx, orgA, "555000111", "GR"),
-    );
-    expect(ids.sort()).toEqual([viaId.id, viaOld.id].sort());
+  it("shows the country of the contact when the identifier has none", async () => {
+    const c = await contact(orgA, { countryCode: "CY" });
+    await identifier(orgA, c.id, { value: "10259033P" });
+    expect((await read(orgA, c.id)).vatNumber).toBe("CY10259033P");
   });
 
   it("does not see another organisation's identifiers", async () => {
     const other = await contact(orgB, { displayName: "Only B" });
-    await identifier(orgB, other.id, { value: "777000222" });
+    await identifier(orgB, other.id, { value: "777000222", countryCode: "GR" });
     const ids = await asApp(orgA, (tx) =>
       contactIdsByTaxId(tx, orgA, "777000222", "GR"),
     );
@@ -145,50 +132,81 @@ describe("contact tax fields", () => {
 
   it("filters by organisation itself, not only through row-level security", async () => {
     const other = await contact(orgB, { displayName: "B owner view" });
-    await identifier(orgB, other.id, { value: "888000333" });
-    await db
-      .update(contacts)
-      .set({ vatNumber: "888000333" })
-      .where(eq(contacts.id, other.id));
+    await identifier(orgB, other.id, { value: "888000333", countryCode: "GR" });
     expect(await contactIdsByTaxId(db, orgA, "888000333", "GR")).toEqual([]);
   });
 
-  describe("country prefixes", () => {
+  describe("number and country", () => {
     it.each(["444555666", "EL444555666", "GR444555666", "el 444 555 666"])(
-      "own country, written as %s, finds the contact stored without prefix",
+      "own country, written as %s, finds the contact stored bare",
       async (raw) => {
         const c = await contact(orgA, { displayName: "Own " + raw });
-        await identifier(orgA, c.id, { value: "444555666" });
-        const ids = await contactIdsByTaxId(db, orgA, raw, "GR");
-        expect(ids).toContain(c.id);
+        await identifier(orgA, c.id, { value: "444555666", countryCode: "GR" });
+        expect(await contactIdsByTaxId(db, orgA, raw, "GR")).toContain(c.id);
       },
     );
 
-    it("the same digits with a foreign prefix are another contact", async () => {
+    it("the same digits in another country are another contact", async () => {
       const own = await contact(orgA, { displayName: "Own digits" });
-      await identifier(orgA, own.id, { value: "222333444" });
-      const foreign = await contact(orgA, {
-        displayName: "German",
+      await identifier(orgA, own.id, { value: "222333444", countryCode: "GR" });
+      const foreign = await contact(orgA, { displayName: "German" });
+      await identifier(orgA, foreign.id, {
+        value: "222333444",
         countryCode: "DE",
       });
-      await identifier(orgA, foreign.id, { value: "DE222333444" });
       expect(await contactIdsByTaxId(db, orgA, "DE222333444", "GR")).toEqual([
         foreign.id,
       ]);
       expect(await contactIdsByTaxId(db, orgA, "EL222333444", "GR")).toEqual([
         own.id,
       ]);
+      expect(
+        await contactIdsByTaxId(db, orgA, "222333444", "GR", "DE"),
+      ).toEqual([foreign.id]);
     });
 
-    it("a foreign prefix is kept when stored", async () => {
-      const rows = taxIdentifierRows(
-        orgA,
-        "c",
-        { vatNumber: "de 123456789" },
-        "GR",
-        "DE",
-      );
-      expect(rows[0].value).toBe("DE123456789");
+    it("a missing country matches only when exactly one contact has the number", async () => {
+      const one = await contact(orgA, { displayName: "Only one" });
+      await identifier(orgA, one.id, { value: "333444555", countryCode: "DE" });
+      expect(await contactIdsByTaxId(db, orgA, "333444555", "FR")).toEqual([
+        one.id,
+      ]);
+      const two = await contact(orgA, { displayName: "Second" });
+      await identifier(orgA, two.id, { value: "333444555", countryCode: "AT" });
+      expect(await contactIdsByTaxId(db, orgA, "333444555", "FR")).toEqual([]);
+    });
+
+    it("two matches come oldest first", async () => {
+      const first = await contact(orgA, {
+        displayName: "First",
+        createdAt: new Date("2026-01-01"),
+      });
+      const second = await contact(orgA, {
+        displayName: "Second",
+        createdAt: new Date("2026-02-01"),
+      });
+      // Written newest first: the order comes from the contacts, not the rows.
+      await identifier(orgA, second.id, {
+        value: "666777888",
+        countryCode: "GR",
+      });
+      await identifier(orgA, first.id, {
+        value: "666777888",
+        countryCode: "GR",
+      });
+      expect(await contactIdsByTaxId(db, orgA, "666777888", "GR")).toEqual([
+        first.id,
+        second.id,
+      ]);
+    });
+
+    it("stores the bare number and its country", () => {
+      expect(
+        taxIdentifierRows(orgA, "c", { vatNumber: "de 811111111" }, "GR"),
+      ).toMatchObject([{ value: "811111111", countryCode: "DE" }]);
+      expect(
+        taxIdentifierRows(orgA, "c", { vatNumber: "ATU12345678" }, "GR"),
+      ).toMatchObject([{ value: "U12345678", countryCode: "AT" }]);
     });
   });
 

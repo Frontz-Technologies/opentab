@@ -3,7 +3,6 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { lookupVat as lookupVatAction } from "../contacts/actions";
-import { detectCountryFromTaxId } from "@/lib/utils";
 
 export async function lookupVat(vatNumber: string) {
   return lookupVatAction(vatNumber);
@@ -16,26 +15,28 @@ export async function findContactByVat(vatNumber: string) {
   const session = await getSession();
   if (!session) throw new Error("Unauthorized");
 
-  const orgCountry = session.org.countryCode;
-  const ids = await contactIdsByTaxId(db, session.org.id, cleaned, orgCountry);
-  if (ids.length === 0) return null;
+  const [id] = await contactIdsByTaxId(
+    db,
+    session.org.id,
+    cleaned,
+    session.org.countryCode,
+  );
+  if (!id) return null;
 
   // Narrow projection for the form consumer; defaultCurrency drives the
   // currency-sync side-effect on auto-promote.
-  const rows = await db
-    .select({
-      id: contacts.id,
-      displayName: contacts.displayName,
-      company: contacts.company,
-      vatNumber: contactTaxFields.vatNumber,
-      type: contacts.type,
-      defaultCurrency: contacts.defaultCurrency,
-    })
-    .from(contacts)
-    .where(and(eq(contacts.orgId, session.org.id), inArray(contacts.id, ids)))
-    .limit(1);
+  const [row] = await selectContactsWithVat(db, {
+    id: contacts.id,
+    displayName: contacts.displayName,
+    company: contacts.company,
+    type: contacts.type,
+    defaultCurrency: contacts.defaultCurrency,
+  })
+    .where(and(eq(contacts.orgId, session.org.id), eq(contacts.id, id)))
+    .limit(1)
+    .then((rows) => rows.map(withVatNumber));
 
-  return rows[0] ?? null;
+  return row ?? null;
 }
 
 export async function createSupplierContact(input: {
@@ -54,51 +55,29 @@ export async function createSupplierContact(input: {
   }
 
   const cleanedVat = input.supplierVat.trim().replace(/\s/g, "").toUpperCase();
-
-  // Pre-insert dedupe closes the race where two users submit the same VAT;
-  // (orgId, vatNumber) is not unique, so a 23505 catch cannot help.
-  if (cleanedVat) {
-    const ids = await contactIdsByTaxId(
-      db,
-      session.org.id,
-      cleanedVat,
-      session.org.countryCode,
-    );
-    const existing = ids.length
-      ? await db
-          .select({
-            id: contacts.id,
-            displayName: contacts.displayName,
-            company: contacts.company,
-            vatNumber: contactTaxFields.vatNumber,
-            type: contacts.type,
-          })
-          .from(contacts)
-          .where(
-            and(eq(contacts.orgId, session.org.id), inArray(contacts.id, ids)),
-          )
-          .limit(1)
-      : [];
-    if (existing[0]) {
-      return { success: true as const, contact: existing[0] };
-    }
-  }
-
-  const detectedCountry = cleanedVat
-    ? detectCountryFromTaxId(cleanedVat)
-    : null;
+  const orgId = session.org.id;
+  const orgCountry = session.org.countryCode;
+  const country =
+    canonicalTaxId(cleanedVat, null, orgCountry)?.country || orgCountry || null;
 
   const trimmedName = input.supplierName.trim();
+  // One transaction per tax ID: the lock makes a second quick create of the
+  // same number wait, then find the contact the first one made.
   const contact = await db.transaction(async (tx) => {
+    if (cleanedVat) {
+      await lockTaxId(tx, orgId, cleanedVat, orgCountry);
+      const [id] = await contactIdsByTaxId(tx, orgId, cleanedVat, orgCountry);
+      if (id) return { existing: true as const, id };
+    }
     const [created] = await tx
       .insert(contacts)
       .values({
-        orgId: session.org.id,
+        orgId,
         type: "supplier",
         classification: "business",
         displayName: trimmedName,
         company: trimmedName,
-        countryCode: detectedCountry || session.org.countryCode || null,
+        countryCode: country,
         addressLine1: input.address?.trim() || null,
         city: input.city?.trim() || null,
         postalCode: input.postalCode?.trim() || null,
@@ -106,32 +85,26 @@ export async function createSupplierContact(input: {
       .returning({ id: contacts.id });
     await addContactTaxFields(
       tx,
-      session.org.id,
+      orgId,
       created.id,
       { vatNumber: cleanedVat, taxOffice: input.taxOffice },
-      detectedCountry || session.org.countryCode,
+      country,
     );
-    const [row] = await tx
-      .select(contactColumns)
-      .from(contacts)
-      .where(
-        and(eq(contacts.id, created.id), eq(contacts.orgId, session.org.id)),
-      );
-    return row;
+    return { existing: false as const, id: created.id };
   });
+  const [row] = await selectContactsWithVat(db, {
+    id: contacts.id,
+    displayName: contacts.displayName,
+    company: contacts.company,
+    type: contacts.type,
+  })
+    .where(and(eq(contacts.id, contact.id), eq(contacts.orgId, orgId)))
+    .then((rows) => rows.map(withVatNumber));
+  if (contact.existing) return { success: true as const, contact: row };
 
   revalidatePath("/contacts");
 
-  return {
-    success: true as const,
-    contact: {
-      id: contact.id,
-      displayName: contact.displayName,
-      company: contact.company,
-      vatNumber: contact.vatNumber,
-      type: contact.type,
-    },
-  };
+  return { success: true as const, contact: row };
 }
 import { getSession } from "@/lib/session";
 import { authorize, FORBIDDEN, authorizeSession } from "@/lib/permissions";
@@ -152,9 +125,11 @@ import {
 import { eq, and, inArray } from "drizzle-orm";
 import {
   addContactTaxFields,
-  contactColumns,
+  canonicalTaxId,
   contactIdsByTaxId,
-  contactTaxFields,
+  lockTaxId,
+  selectContactsWithVat,
+  withVatNumber,
 } from "@/lib/contacts";
 import { db } from "@/lib/db";
 import { computeFileHash } from "@/lib/expenses/duplicate-detection";

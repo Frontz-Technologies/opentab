@@ -1,3 +1,4 @@
+import { taxIdText } from "@/lib/contacts";
 import type { SourceReviewReason } from "@/lib/documents";
 import { isPurchase, readAmounts, type MydataDirection } from "./interpret";
 import type { ParsedInvoice } from "@opentab/country-gr/mydata";
@@ -97,7 +98,13 @@ export function toSourceRecord(
   const bareNumber = cleanText(header.aa, 100);
   const sourceUid = cleanText(invoice.uid ?? "", 100);
   const name = party?.name === undefined ? "" : cleanText(party.name, 255);
-  const taxId = party?.vatNumber ? cleanText(party.vatNumber, 50) : "";
+  // A foreign party carries its country's prefix, the way older documents
+  // wrote it; a Greek party keeps the number as sent.
+  const sent = party?.vatNumber ? cleanText(party.vatNumber, 50) : "";
+  const taxId =
+    sent && party && party.country !== "GR"
+      ? cleanText(taxIdText(sent, party.country), 50)
+      : sent;
 
   return {
     source: direction === "received" ? "mydata_received" : "mydata_transmitted",

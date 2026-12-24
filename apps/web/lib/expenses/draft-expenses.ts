@@ -9,7 +9,7 @@ import {
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { db } from "@/lib/db";
-import { contactColumns } from "@/lib/contacts";
+import { selectContactsWithVat, withVatNumber } from "@/lib/contacts";
 import {
   nextSequenceNumbers,
   numberLandedRows,
@@ -150,11 +150,10 @@ export async function prepareDraftExpense(
   const data = createDraftExpenseInputSchema.parse(input);
   const contactId = data.contactId || "";
   const [contact] = contactId
-    ? await db
-        .select(contactColumns)
-        .from(contacts)
+    ? await selectContactsWithVat(db)
         .where(and(eq(contacts.id, contactId), eq(contacts.orgId, orgId)))
         .limit(1)
+        .then((rows) => rows.map(withVatNumber))
     : [];
 
   // Schema accepts any UUID; check org membership before insert so a cross-org

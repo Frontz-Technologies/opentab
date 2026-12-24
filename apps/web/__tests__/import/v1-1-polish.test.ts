@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { createTestDb } from "@opentab/db/test-utils";
-import { eq, and } from "drizzle-orm";
+import { eq, and, ilike } from "drizzle-orm";
 import {
   organisations,
   contacts,
@@ -104,6 +104,54 @@ describe("import v1.1 polish — auto-create + empty-number", () => {
 
   afterAll(async () => teardown());
 
+  it("two new names with one key and two tax IDs: the first one's tax ID stays with the contact, the second row is refused", async () => {
+    const line = (n: string, name: string, vat: string) => ({
+      invoiceNumber: n,
+      issueDate: "2026-04-26",
+      contactName: name,
+      contactVatNumber: vat,
+      total: "100.00",
+      itemName: "Hours",
+      quantity: "1",
+      unitPrice: "100.00",
+      taxRate: "0",
+    });
+    const result = await commitFromRows(
+      [
+        line("INV-KEY-1", "Keyed Co", "EL111111111"),
+        line("INV-KEY-2", "KEYED CO", "EL222222222"),
+      ],
+      {
+        entityKey: "invoices",
+        mapping: {
+          invoiceNumber: "invoiceNumber",
+          issueDate: "issueDate",
+          contactName: "contactName",
+          contactVatNumber: "contactVatNumber",
+          total: "total",
+          itemName: "itemName",
+          quantity: "quantity",
+          unitPrice: "unitPrice",
+          taxRate: "taxRate",
+        },
+        skippedByUser: [],
+        autoCreateToggles: { contact: true },
+      },
+    );
+    expect(result.created).toBe(1);
+    const made = await dbHolder.current
+      .select({ name: contacts.displayName, value: contactIdentifiers.value })
+      .from(contacts)
+      .leftJoin(
+        contactIdentifiers,
+        eq(contactIdentifiers.contactId, contacts.id),
+      )
+      .where(
+        and(eq(contacts.orgId, orgId), ilike(contacts.displayName, "keyed co")),
+      );
+    expect(made).toEqual([{ name: "Keyed Co", value: "111111111" }]);
+  });
+
   it("invoice import with unknown contact + autoCreate ON: creates contact + invoice", async () => {
     const result = await commitFromRows(
       [
@@ -151,7 +199,6 @@ describe("import v1.1 polish — auto-create + empty-number", () => {
       );
     expect(contact).toBeDefined();
     expect(contact.type).toBe("client");
-    expect(contact.vatNumber).toBeNull();
     const [taxId] = await dbHolder.current
       .select()
       .from(contactIdentifiers)

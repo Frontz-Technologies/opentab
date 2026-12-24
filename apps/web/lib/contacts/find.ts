@@ -1,42 +1,68 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import type { Db } from "@opentab/db";
 import { contactIdentifiers, contacts } from "@opentab/db/schema";
-import { normalizeTaxId, taxIdSql } from "./tax-id";
+import { canonicalTaxId } from "./tax-id";
 import { VAT_SCHEME } from "./tax-fields";
 
+const ci = contactIdentifiers;
+
 /**
- * Ids of the contacts of one organisation with this tax ID, written the way
- * the organisation's country writes it (prefix or not). A contact made before
- * identifiers is matched by its old column, the way it always was.
+ * Ids of the contacts of one organisation with this tax ID, oldest first.
+ * Number and country must both match. A missing country, on either side,
+ * matches only when exactly one contact has the number.
  */
 export async function contactIdsByTaxId(
   db: Db,
   orgId: string,
   rawTaxId: string,
-  orgCountryCode: string | null | undefined,
+  orgCountry: string | null | undefined,
+  country?: string | null,
 ): Promise<string[]> {
-  const taxId = normalizeTaxId(rawTaxId, orgCountryCode);
+  const taxId = canonicalTaxId(rawTaxId, country, orgCountry);
   if (!taxId) return [];
-  const [byIdentifier, byColumn] = await Promise.all([
-    db
-      .select({ id: contactIdentifiers.contactId })
-      .from(contactIdentifiers)
-      .where(
-        and(
-          eq(contactIdentifiers.orgId, orgId),
-          eq(contactIdentifiers.scheme, VAT_SCHEME),
-          eq(contactIdentifiers.value, taxId),
-        ),
+  const rows = await db
+    .select({
+      id: contacts.id,
+      country: sql<
+        string | null
+      >`upper(coalesce(${ci.countryCode}, ${contacts.countryCode}))`,
+    })
+    .from(ci)
+    .innerJoin(
+      contacts,
+      and(eq(contacts.orgId, ci.orgId), eq(contacts.id, ci.contactId)),
+    )
+    .where(
+      and(
+        eq(ci.orgId, orgId),
+        eq(ci.scheme, VAT_SCHEME),
+        eq(ci.value, taxId.number),
       ),
-    db
-      .select({ id: contacts.id })
-      .from(contacts)
-      .where(
-        and(
-          eq(contacts.orgId, orgId),
-          sql`${taxIdSql(contacts.vatNumber, orgCountryCode)} = ${taxId}`,
-        ),
-      ),
-  ]);
-  return [...new Set([...byIdentifier, ...byColumn].map((r) => r.id))];
+    )
+    .orderBy(asc(contacts.createdAt), asc(contacts.id));
+  const only = rows.length === 1;
+  return rows
+    .filter((r) =>
+      taxId.country
+        ? r.country === taxId.country || (r.country === null && only)
+        : only,
+    )
+    .map((r) => r.id);
+}
+
+/**
+ * Makes the rest of this transaction the only one working on this tax ID in
+ * this organisation: a second caller waits here, then finds what the first made.
+ */
+export async function lockTaxId(
+  db: Db,
+  orgId: string,
+  rawTaxId: string,
+  orgCountry: string | null | undefined,
+): Promise<void> {
+  const taxId = canonicalTaxId(rawTaxId, null, orgCountry);
+  if (!taxId) return;
+  await db.execute(
+    sql`select pg_advisory_xact_lock(hashtextextended(${`${orgId}:vat:${taxId.number}`}, 0))`,
+  );
 }

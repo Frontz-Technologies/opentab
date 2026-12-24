@@ -8,12 +8,13 @@ const log = createLogger("business-lookup");
 export async function lookupCompany(
   taxId: string,
   orgId: string,
+  orgCountryCode: string | null | undefined,
 ): Promise<{
   result: CompanyLookupResult | null;
   sourceUsed: string | null;
 }> {
   const start = Date.now();
-  const country = detectCountryFromTaxId(taxId);
+  const country = detectCountryFromTaxId(taxId, orgCountryCode);
 
   if (!country) {
     log.info("lookup completed", {

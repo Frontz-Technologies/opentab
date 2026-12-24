@@ -1,6 +1,6 @@
 import { db } from "@/lib/db";
 import { contacts, organisations } from "@opentab/db/schema";
-import { eq, and, or, ilike, inArray, isNull } from "drizzle-orm";
+import { eq, and, or, ilike, inArray, asc } from "drizzle-orm";
 import { contactIdsByTaxId } from "@/lib/contacts";
 
 interface SupplierMatch {
@@ -24,7 +24,13 @@ export async function matchSupplier(
         .where(eq(organisations.id, orgId))
     : [];
   const ids = vatNumber
-    ? await contactIdsByTaxId(db, orgId, vatNumber, org?.countryCode)
+    ? await contactIdsByTaxId(
+        db,
+        orgId,
+        vatNumber,
+        org?.countryCode,
+        issuerCountry,
+      )
     : [];
   if (ids.length > 0) {
     const [match] = await db
@@ -34,15 +40,10 @@ export async function matchSupplier(
         and(
           eq(contacts.orgId, orgId),
           inArray(contacts.id, ids),
-          issuerCountry
-            ? or(
-                isNull(contacts.countryCode),
-                eq(contacts.countryCode, issuerCountry),
-              )
-            : undefined,
           or(eq(contacts.type, "supplier"), eq(contacts.type, "both")),
         ),
       )
+      .orderBy(asc(contacts.createdAt), asc(contacts.id))
       .limit(1);
 
     if (match) {

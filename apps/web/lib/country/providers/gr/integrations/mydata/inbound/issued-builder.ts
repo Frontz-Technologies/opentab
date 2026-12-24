@@ -1,3 +1,4 @@
+import { taxIdText } from "@/lib/contacts";
 // Builds an external invoice from a stored issued myDATA document. Keeps AADE's
 // series and number, never the app's own sequence. Nothing here submits,
 // numbers, sends or cancels.
@@ -156,8 +157,12 @@ export async function buildExternalInvoice(
         usesInclusiveTax: false,
         contactName:
           (row.counterpartyName ?? "").slice(0, 255) || contact.displayName,
-        contactVatNumber:
-          invoice.counterpart?.vatNumber.slice(0, 50) ?? contact.vatNumber,
+        contactVatNumber: invoice.counterpart
+          ? taxIdText(
+              invoice.counterpart.vatNumber,
+              invoice.counterpart.country,
+            ).slice(0, 50)
+          : contact.vatNumber,
         contactAddress: addressOf(invoice.counterpart),
         internalNotes: notesOf(invoice, totals),
         sentAt: issued,

@@ -10,11 +10,8 @@ import { RequiredFieldsHint } from "@/components/forms/required-fields-hint";
 import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { Hourglass, Upload, Paperclip, X, Info, Sparkles } from "lucide-react";
-import type {
-  Contact,
-  ExpenseCategory,
-  ExpenseGroup,
-} from "@opentab/db/schema";
+import type { ExpenseCategory, ExpenseGroup } from "@opentab/db/schema";
+import type { ContactWithVat as Contact } from "@/lib/contacts";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -191,6 +188,7 @@ interface ExpenseFormProps {
   defaultTaxRate: string;
   aiExtractionAvailable?: boolean;
   seed?: ExpenseSeed | null;
+  orgCountryCode?: string | null;
 }
 
 export function ExpenseForm({
@@ -201,6 +199,7 @@ export function ExpenseForm({
   defaultTaxRate,
   aiExtractionAvailable = false,
   seed = null,
+  orgCountryCode,
 }: ExpenseFormProps) {
   const t = useTranslations("expenses");
   const tContacts = useTranslations("contacts");
@@ -1289,7 +1288,7 @@ export function ExpenseForm({
                   />
                 </div>
                 {isCountrySupportedByAnySource(
-                  detectCountryFromTaxId(supplierVat.trim()),
+                  detectCountryFromTaxId(supplierVat.trim(), orgCountryCode),
                 ) && (
                   <button
                     type="button"

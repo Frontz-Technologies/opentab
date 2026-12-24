@@ -631,7 +631,13 @@ async function addImportedTaxIds(
   landed: { id: string; key: string | null }[],
   values: Record<string, unknown>[],
 ): Promise<void> {
-  const byKey = new Map(values.map((v) => [v.importIdempotencyKey, v]));
+  // Two stubs with one key insert once: the first one lands, so its tax ID is
+  // the one that belongs to the contact.
+  const byKey = new Map<unknown, Record<string, unknown>>();
+  for (const v of values) {
+    if (!byKey.has(v.importIdempotencyKey))
+      byKey.set(v.importIdempotencyKey, v);
+  }
   await addTaxFields(
     exec,
     landed.flatMap((l) => {
