@@ -97,6 +97,36 @@ describe("extractReceiptData — NoObjectGeneratedError observability", () => {
     expect(meta.errorName).toBe("AI_NoObjectGeneratedError");
   });
 
+  it("leaves room for a reasoning model's thinking in the output limit of both calls", async () => {
+    generateObjectMock.mockRejectedValueOnce(
+      new FakeNoObjectGeneratedError("no object", "not json"),
+    );
+    generateTextMock.mockResolvedValueOnce({
+      text: JSON.stringify({ vendorName: "Acme", totalAmount: 10 }),
+    });
+    process.env.AI_MODEL_EXTRACTION = "m";
+    const { extractReceiptData } =
+      await import("../lib/expenses/ai-extraction");
+
+    await extractReceiptData(
+      Buffer.from("fake-pdf"),
+      "application/pdf",
+      "apiKey",
+      "m",
+      [{ code: "gr_other", name: "Other" }],
+      undefined,
+      undefined,
+      { orgId: "o", feature: "extraction", keySource: "org" },
+    );
+
+    expect(
+      generateObjectMock.mock.calls[0][0].maxOutputTokens,
+    ).toBeGreaterThanOrEqual(8000);
+    expect(
+      generateTextMock.mock.calls[0][0].maxOutputTokens,
+    ).toBeGreaterThanOrEqual(8000);
+  });
+
   it("logs the generated JSON Schema at most once per category-code set per process", async () => {
     generateObjectMock.mockResolvedValue({ object: { vendorName: "A" } });
 

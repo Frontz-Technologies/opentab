@@ -82,6 +82,14 @@
     "configError": "AI is not set up for the model your organisation chose. Ask your administrator to check the AI settings.",
     "requestFailed": "The assistant is not available right now. Try again later.",
     "rateLimited": "Too many requests. Wait a moment and try again.",
+    "setup": {
+      "title": "Set up the AI assistant",
+      "bodyNoKey": "Add an API key from an AI provider in the settings to use the assistant.",
+      "bodyNoModel": "Choose a chat model in the settings to use the assistant.",
+      "bodyOff": "The assistant is switched off for your organisation.",
+      "openSettings": "Open AI settings",
+      "askOwner": "The assistant is not set up yet. Ask an owner or admin of your organisation to set it up."
+    },
     "threads": {
       "history": "Chat history",
       "newChat": "New chat",
@@ -740,6 +748,10 @@
     "presetLabel": "Provider",
     "presetOpenrouter": "OpenRouter (default)",
     "presetMistral": "Mistral",
+    "presetAnthropic": "Anthropic",
+    "presetOpenai": "OpenAI",
+    "presetOpenaiEu": "OpenAI EU",
+    "presetGoogle": "Google Gemini",
     "presetRequestyEu": "Requesty EU",
     "presetCustom": "Custom (OpenAI-compatible)",
     "baseUrlLabel": "Base URL",
@@ -751,10 +763,14 @@
     "baseUrlErrorCredentials": "The URL must not contain a username or password.",
     "baseUrlErrorPrivate": "The URL points to a private or internal address, which is not allowed.",
     "baseUrlErrorTimeout": "The server name could not be looked up in time. Try again in a minute.",
+    "baseUrlErrorNativePath": "This is the provider's own host, but the path is wrong. Use {address}.",
     "baseUrlRejectedNotice": "The saved endpoint address is no longer allowed on this server. Enter a new address and save.",
     "keyClearedNotice": "Settings saved. The endpoint changed, so the stored API key was removed. Enter a key for the new endpoint.",
     "modelHintOpenrouter": "Use OpenRouter model IDs, for example openai/gpt-4o-mini.",
     "modelHintMistral": "Use Mistral model IDs, for example mistral-small-latest.",
+    "modelHintAnthropic": "Use Anthropic model IDs, for example claude-haiku-5-5.",
+    "modelHintOpenai": "Use OpenAI model IDs, for example gpt-5-mini.",
+    "modelHintGoogle": "Use Google model IDs, for example gemini-2.5-flash.",
     "modelHintRequestyEu": "Use model IDs ending in @eu to keep processing in the EU.",
     "modelHintCustom": "Use the model ID your endpoint expects.",
     "privacy": {
@@ -1664,6 +1680,7 @@
       "tooMany": "An expense can hold up to 10 files.",
       "alreadyAttached": "This file is already attached to this expense.",
       "usedElsewhere": "This file is already attached to another expense or document.",
+      "demoStorage": "The demo has no room for more files.",
       "failed": "Could not change the file. Try again."
     }
   },

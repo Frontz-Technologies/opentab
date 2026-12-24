@@ -39,5 +39,5 @@ export function isFeatureEnabled(feature: AiFeature): boolean {
 // Returns null when unset; callers fall back to the per-org DB model. If
 // neither is set, the feature stays off.
 export function getFeatureModel(feature: AiFeature): string | null {
-  return process.env[ENV_MODEL[feature]] ?? null;
+  return process.env[ENV_MODEL[feature]] || null;
 }
