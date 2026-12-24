@@ -47,6 +47,12 @@ function ctx(
       role: over.role ?? "owner",
     },
     channel: over.channel ?? "agent",
+    actor:
+      (over.channel ?? "agent") === "agent"
+        ? { kind: "agent", threadId: null }
+        : (over.channel ?? "agent") === "mcp"
+          ? { kind: "mcp_client", clientId: "client-1" }
+          : undefined,
     countryCode: "GR",
     baseCurrency: "EUR",
     locale: "en",
