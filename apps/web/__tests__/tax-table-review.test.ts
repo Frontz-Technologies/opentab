@@ -1,7 +1,9 @@
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-  reviewTaxTables,
   formatReport,
+  loadTables,
+  reviewTaxTables,
 } from "../../../scripts/tax-tables/check.mjs";
 
 const TODAY = "2026-12-24";
@@ -90,6 +92,29 @@ describe("reviewTaxTables", () => {
     },
   ])("$name", ({ tables, expected }) => {
     expect(reviewTaxTables(tables, TODAY)).toEqual(expected);
+  });
+});
+
+it("names an open-ended table only from October on", () => {
+  const tables = [{ id: "nl.vat", entries: [entry(2026, null, "2026-06-01")] }];
+  expect(reviewTaxTables(tables, "2026-09-30")).toEqual([]);
+  expect(reviewTaxTables(tables, "2026-10-01")).toEqual([
+    { table: "nl.vat", kind: "open-ended", year: 2027 },
+  ]);
+});
+
+describe("loadTables", () => {
+  const packages = join(__dirname, "../../../packages");
+
+  it("reads the tables of the country packages", () => {
+    const ids = loadTables(packages).map((t: { id: string }) => t.id);
+    expect(ids).toContain("gr.vat");
+  });
+
+  it("fails when it finds no table, instead of reporting that all is fine", () => {
+    expect(() => loadTables(join(__dirname, "helpers"))).toThrow(
+      "No tax tables found",
+    );
   });
 });
 

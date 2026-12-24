@@ -1,6 +1,6 @@
 // Tax table review: reads the tax table JSON files of every country package
 // and reports tables that have no entry for this or next year, end this year,
-// carry over to next year through an open-ended entry, or were not reviewed
+// carry over to next year through an open-ended entry (from October on), or were not reviewed
 // for longer than the limit. Read-only: it changes nothing and calls no
 // website. Usage: node scripts/tax-tables/check.mjs [YYYY-MM-DD]
 import { readdirSync, readFileSync } from "node:fs";
@@ -29,7 +29,9 @@ export function reviewTaxTables(tables, today, maxAgeMonths = 12) {
       findings.push({ table, kind: ends ? "ends" : "missing", year });
     }
     const next = entries.find((e) => covers(e, nextYear));
-    if (next && next.toYear === null && next.fromYear < nextYear) {
+    // From October on: before that nobody can know the next year's law, and the issue would never close.
+    const autumn = today.slice(5, 7) >= "10";
+    if (autumn && next?.toYear === null && next.fromYear < nextYear) {
       findings.push({ table, kind: "open-ended", year: nextYear });
     }
     if (
@@ -61,7 +63,7 @@ export function formatReport(findings, today) {
   return `Tax tables to review (checked ${today}):\n\n${lines.join("\n")}\n`;
 }
 
-function loadTables(packagesDir) {
+export function loadTables(packagesDir) {
   const tables = [];
   for (const pkg of readdirSync(packagesDir)) {
     if (!pkg.startsWith("country-")) continue;
@@ -76,6 +78,9 @@ function loadTables(packagesDir) {
       tables.push(JSON.parse(readFileSync(join(dir, f), "utf8")));
     }
   }
+  // A moved folder must not read as "all is fine".
+  if (tables.length === 0)
+    throw new Error(`No tax tables found in ${packagesDir}`);
   return tables;
 }
 
