@@ -161,6 +161,38 @@ type BatchOutcome = {
   refused: Insertable[][];
 };
 
+type RowError = {
+  rowNumber: number;
+  messages: string[];
+  raw: Record<string, string>;
+};
+
+// ok+warning rows go into the insert batches; blocked rows go to the error
+// CSV; skippedByUser is taken out of "ok" by row number.
+function partitionRows<T>(rows: RowResult<T>[], skippedByUser: Set<number>) {
+  const insertable: Insertable[] = [];
+  const errors: RowError[] = [];
+  let skippedByUserCount = 0;
+  for (const r of rows) {
+    if (r.kind === "blocked") {
+      errors.push({
+        rowNumber: r.rowNumber,
+        messages: r.messages,
+        raw: r.raw,
+      });
+    } else if (skippedByUser.has(r.rowNumber)) {
+      skippedByUserCount++;
+    } else {
+      insertable.push({
+        row: r.data,
+        idempotencyKey: r.idempotencyKey,
+        rowNumber: r.rowNumber,
+      });
+    }
+  }
+  return { insertable, errors, skippedByUserCount };
+}
+
 export async function runImport<T extends Record<string, unknown>>(
   args: RunImportArgs<T>,
 ): Promise<ImportRunResult> {
@@ -170,37 +202,12 @@ export async function runImport<T extends Record<string, unknown>>(
 
   let created = 0;
   let skippedDup = 0;
-  let skippedByUserCount = 0;
   let failed = 0;
-  const errors: {
-    rowNumber: number;
-    messages: string[];
-    raw: Record<string, string>;
-  }[] = [];
-
-  // Partition: ok+warning go into the insert batch; blocked → error
-  // CSV; skippedByUser is taken out of "ok" by row number.
-  const insertable: Insertable[] = [];
-  for (const r of rows) {
-    if (r.kind === "blocked") {
-      errors.push({
-        rowNumber: r.rowNumber,
-        messages: r.messages,
-        raw: r.raw,
-      });
-      failed++;
-      continue;
-    }
-    if (skippedByUser.has(r.rowNumber)) {
-      skippedByUserCount++;
-      continue;
-    }
-    insertable.push({
-      row: r.data,
-      idempotencyKey: r.idempotencyKey,
-      rowNumber: r.rowNumber,
-    });
-  }
+  const { insertable, errors, skippedByUserCount } = partitionRows(
+    rows,
+    skippedByUser,
+  );
+  failed += errors.length;
 
   const valuesOf = (items: Insertable[]) =>
     items.map((b) => ({
