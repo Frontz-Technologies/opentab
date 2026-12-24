@@ -48,6 +48,17 @@ export async function docTotal(side: Side, w: W, amount: SQL) {
   return { total: Number(r?.total ?? 0), count: Number(r?.count ?? 0) };
 }
 
+/** The old sum and count plus the document ones of one side. */
+export async function addTotal(
+  side: Side,
+  w: W,
+  amount: SQL,
+  old: { total: number; count: number },
+) {
+  const docs = await docTotal(side, w, amount);
+  return { total: old.total + docs.total, count: old.count + docs.count };
+}
+
 export async function docRevenueByClient(w: W): Promise<RevenueByCientRow[]> {
   const { orgId, start, end, db } = w;
   const rows = rowsOf(
@@ -142,18 +153,36 @@ export async function docOutstandingAgeing(
   }));
 }
 
-/** Owed total and count, and the part past its due date, from the ageing buckets. */
-export function owedTotals(buckets: AgeingBucketRow[]) {
-  const late = buckets.filter((b) => b.bucket.startsWith("overdue"));
+type Owed = {
+  total: number;
+  count: number;
+  overdueTotal: number;
+  overdueCount: number;
+};
+
+/** The old owed totals plus the document ones, from the ageing buckets. */
+export function addOwed(buckets: AgeingBucketRow[], old: Owed): Owed {
   const sum = (rows: AgeingBucketRow[], k: "total" | "count") =>
     rows.reduce((n, r) => n + r[k], 0);
+  const late = buckets.filter((b) => b.bucket.startsWith("overdue"));
   return {
-    total: sum(buckets, "total"),
-    count: sum(buckets, "count"),
-    overdueTotal: sum(late, "total"),
-    overdueCount: sum(late, "count"),
+    total: old.total + sum(buckets, "total"),
+    count: old.count + sum(buckets, "count"),
+    overdueTotal: old.overdueTotal + sum(late, "total"),
+    overdueCount: old.overdueCount + sum(late, "count"),
   };
 }
+
+/** The old ageing rows plus the document buckets, per bucket. */
+export const addAgeing = (old: AgeingBucketRow[], docs: AgeingBucketRow[]) =>
+  old.map((r) => {
+    const x = docs.find((d) => d.bucket === r.bucket);
+    return {
+      ...r,
+      total: r.total + (x?.total ?? 0),
+      count: r.count + (x?.count ?? 0),
+    };
+  });
 
 /** The oldest-due owed documents first; `total` is the count before limit and offset. */
 export async function docOutstandingList(
