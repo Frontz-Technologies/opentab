@@ -29,11 +29,7 @@ export function capabilityErrorMessage(
   error: CapabilityErrorDto,
   t: (key: string) => string,
 ): string {
-  if (error.code === "forbidden") {
-    return capabilityReason(error) === DEMO_REASON
-      ? t("demoNotAvailable")
-      : t("noPermission");
-  }
+  if (error.code === "forbidden") return forbiddenMessage(error, t);
   if (error.code === "invalid_input" && error.issues?.length) {
     return error.issues
       .map((i) =>
@@ -42,6 +38,19 @@ export function capabilityErrorMessage(
       .join(", ");
   }
   return t(KEYS[error.code] ?? "capabilityErrors.generic");
+}
+
+/**
+ * The text for a refused capability: the demo text when the shared demo account
+ * was refused, the permission text for a role without the right.
+ */
+export function forbiddenMessage(
+  error: CapabilityErrorDto,
+  t: (key: string) => string,
+): string {
+  return capabilityReason(error) === DEMO_REASON
+    ? t("demoNotAvailable")
+    : t("noPermission");
 }
 
 /**

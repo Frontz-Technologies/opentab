@@ -1,4 +1,5 @@
 import { capabilityReason } from "@/components/forms/capability-error";
+import { DEMO_REASON } from "@/lib/permissions";
 import type { CapabilityErrorDto } from "@/lib/capabilities";
 
 /**
@@ -24,9 +25,12 @@ export const MAILBOX_ERROR_CODES = [
   "unknown",
 ] as const;
 
-/** A refused role is shown with `common.noPermission`, so it has no message key. */
+/**
+ * A refused role or the demo account is shown with `common.noPermission` or
+ * `common.demoNotAvailable`, so neither has a message key.
+ */
 export type MailboxActionCode =
-  (typeof MAILBOX_ERROR_CODES)[number] | "forbidden";
+  (typeof MAILBOX_ERROR_CODES)[number] | "forbidden" | "demo";
 
 const KNOWN = new Set<string>(MAILBOX_ERROR_CODES);
 
@@ -50,7 +54,9 @@ export function isMicrosoftHost(host: string): boolean {
 
 /** The code a failed capability result stands for, for `mailboxErrorKey`. */
 export function mailboxCodeOf(error: CapabilityErrorDto): MailboxActionCode {
-  if (error.code === "forbidden") return "forbidden";
+  if (error.code === "forbidden") {
+    return capabilityReason(error) === DEMO_REASON ? "demo" : "forbidden";
+  }
   if (error.code === "invalid_input" && !capabilityReason(error)) {
     return "invalid_input";
   }
