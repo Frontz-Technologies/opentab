@@ -1,6 +1,6 @@
 {
-  "id": "8242ac80-5500-420d-8096-69ed106425a2",
-  "prevId": "a2281d55-29e4-451e-9988-b2cb6e4db329",
+  "id": "8549ea72-c921-4bca-8267-300c2173cc1d",
+  "prevId": "51e752d4-2ff1-4203-acf9-0c95db282900",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -1153,6 +1153,201 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.contact_identifier": {
+      "name": "contact_identifier",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "org_id": {
+          "name": "org_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "contact_id": {
+          "name": "contact_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "scheme": {
+          "name": "scheme",
+          "type": "varchar(40)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "value": {
+          "name": "value",
+          "type": "varchar(50)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "country_code": {
+          "name": "country_code",
+          "type": "char(2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "authority": {
+          "name": "authority",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "contact_identifier_org_id_id_idx": {
+          "name": "contact_identifier_org_id_id_idx",
+          "columns": [
+            {
+              "expression": "org_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "contact_identifier_unique_idx": {
+          "name": "contact_identifier_unique_idx",
+          "columns": [
+            {
+              "expression": "contact_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "scheme",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "contact_identifier_contact_idx": {
+          "name": "contact_identifier_contact_idx",
+          "columns": [
+            {
+              "expression": "org_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "contact_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "contact_identifier_lookup_idx": {
+          "name": "contact_identifier_lookup_idx",
+          "columns": [
+            {
+              "expression": "org_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "scheme",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "value",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "contact_identifier_org_id_organisation_id_fk": {
+          "name": "contact_identifier_org_id_organisation_id_fk",
+          "tableFrom": "contact_identifier",
+          "tableTo": "organisation",
+          "columnsFrom": ["org_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "contact_identifier_contact_fk": {
+          "name": "contact_identifier_contact_fk",
+          "tableFrom": "contact_identifier",
+          "tableTo": "contact",
+          "columnsFrom": ["org_id", "contact_id"],
+          "columnsTo": ["org_id", "id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "org_isolation": {
+          "name": "org_isolation",
+          "as": "PERMISSIVE",
+          "for": "ALL",
+          "to": ["public"],
+          "using": "\"contact_identifier\".\"org_id\" = current_setting('app.org_id')::uuid",
+          "withCheck": "\"contact_identifier\".\"org_id\" = current_setting('app.org_id')::uuid"
+        }
+      },
+      "checkConstraints": {
+        "contact_identifier_scheme_valid": {
+          "name": "contact_identifier_scheme_valid",
+          "value": "\"contact_identifier\".\"scheme\" ~ '^(vat|tin|icd:[0-9]{4}|[a-z]{2}:[a-z_]{2,20})$'"
+        },
+        "contact_identifier_value_not_blank": {
+          "name": "contact_identifier_value_not_blank",
+          "value": "btrim(\"contact_identifier\".\"value\") <> ''"
+        },
+        "contact_identifier_country_valid": {
+          "name": "contact_identifier_country_valid",
+          "value": "\"contact_identifier\".\"country_code\" IS NULL OR \"contact_identifier\".\"country_code\" ~ '^[A-Z]{2}$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.contact": {
       "name": "contact",
       "schema": "",
@@ -1600,6 +1795,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "document_id": {
+          "name": "document_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "status": {
           "name": "status",
           "type": "integer",
@@ -1689,6 +1890,27 @@
             },
             {
               "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "country_integration_submission_document_idx": {
+          "name": "country_integration_submission_document_idx",
+          "columns": [
+            {
+              "expression": "org_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "document_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -1791,6 +2013,15 @@
           "tableTo": "credit_note",
           "columnsFrom": ["credit_note_id"],
           "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "country_integration_submission_document_fk": {
+          "name": "country_integration_submission_document_fk",
+          "tableFrom": "country_integration_submission",
+          "tableTo": "document",
+          "columnsFrom": ["org_id", "document_id"],
+          "columnsTo": ["org_id", "id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -2264,6 +2495,184 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.document_attachment": {
+      "name": "document_attachment",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "org_id": {
+          "name": "org_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "document_id": {
+          "name": "document_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "file_id": {
+          "name": "file_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "provenance": {
+          "name": "provenance",
+          "type": "varchar(20)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "document_attachment_org_id_id_idx": {
+          "name": "document_attachment_org_id_id_idx",
+          "columns": [
+            {
+              "expression": "org_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "document_attachment_unique_idx": {
+          "name": "document_attachment_unique_idx",
+          "columns": [
+            {
+              "expression": "document_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "file_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "document_attachment_document_idx": {
+          "name": "document_attachment_document_idx",
+          "columns": [
+            {
+              "expression": "org_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "document_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "document_attachment_file_idx": {
+          "name": "document_attachment_file_idx",
+          "columns": [
+            {
+              "expression": "org_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "file_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "document_attachment_org_id_organisation_id_fk": {
+          "name": "document_attachment_org_id_organisation_id_fk",
+          "tableFrom": "document_attachment",
+          "tableTo": "organisation",
+          "columnsFrom": ["org_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "document_attachment_document_fk": {
+          "name": "document_attachment_document_fk",
+          "tableFrom": "document_attachment",
+          "tableTo": "document",
+          "columnsFrom": ["org_id", "document_id"],
+          "columnsTo": ["org_id", "id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "document_attachment_file_fk": {
+          "name": "document_attachment_file_fk",
+          "tableFrom": "document_attachment",
+          "tableTo": "file",
+          "columnsFrom": ["org_id", "file_id"],
+          "columnsTo": ["org_id", "id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "org_isolation": {
+          "name": "org_isolation",
+          "as": "PERMISSIVE",
+          "for": "ALL",
+          "to": ["public"],
+          "using": "\"document_attachment\".\"org_id\" = current_setting('app.org_id')::uuid",
+          "withCheck": "\"document_attachment\".\"org_id\" = current_setting('app.org_id')::uuid"
+        }
+      },
+      "checkConstraints": {
+        "document_attachment_provenance_valid": {
+          "name": "document_attachment_provenance_valid",
+          "value": "\"document_attachment\".\"provenance\" in ('manual','original','fetched')"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.document_flag": {
       "name": "document_flag",
       "schema": "",
@@ -2317,6 +2726,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "document_id": {
+          "name": "document_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "related_document_id": {
+          "name": "related_document_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "detail_json": {
           "name": "detail_json",
           "type": "jsonb",
@@ -2346,6 +2767,48 @@
         }
       },
       "indexes": {
+        "document_flag_document_idx": {
+          "name": "document_flag_document_idx",
+          "columns": [
+            {
+              "expression": "org_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "document_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "document_flag_related_document_idx": {
+          "name": "document_flag_related_document_idx",
+          "columns": [
+            {
+              "expression": "org_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "related_document_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "document_flag_org_status_idx": {
           "name": "document_flag_org_status_idx",
           "columns": [
@@ -2448,6 +2911,24 @@
           "tableTo": "inbound_document",
           "columnsFrom": ["inbound_document_id"],
           "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "document_flag_document_fk": {
+          "name": "document_flag_document_fk",
+          "tableFrom": "document_flag",
+          "tableTo": "document",
+          "columnsFrom": ["org_id", "document_id"],
+          "columnsTo": ["org_id", "id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "document_flag_related_document_fk": {
+          "name": "document_flag_related_document_fk",
+          "tableFrom": "document_flag",
+          "tableTo": "document",
+          "columnsFrom": ["org_id", "related_document_id"],
+          "columnsTo": ["org_id", "id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -3345,6 +3826,12 @@
           "notNull": true,
           "default": false
         },
+        "amounts_mode": {
+          "name": "amounts_mode",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
         "line_net_total": {
           "name": "line_net_total",
           "type": "numeric(15, 2)",
@@ -3748,6 +4235,10 @@
         "document_origin_integration": {
           "name": "document_origin_integration",
           "value": "(\"document\".\"origin\" = 'integration') = (\"document\".\"integration\" IS NOT NULL)"
+        },
+        "document_amounts_mode_valid": {
+          "name": "document_amounts_mode_valid",
+          "value": "\"document\".\"amounts_mode\" IN ('computed', 'recorded')"
         },
         "document_issuer_valid": {
           "name": "document_issuer_valid",
@@ -4707,6 +5198,278 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.file": {
+      "name": "file",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "org_id": {
+          "name": "org_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "storage_key": {
+          "name": "storage_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sha256": {
+          "name": "sha256",
+          "type": "char(64)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "mime_type": {
+          "name": "mime_type",
+          "type": "varchar(100)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "size": {
+          "name": "size",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "original_name": {
+          "name": "original_name",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "extraction_state": {
+          "name": "extraction_state",
+          "type": "varchar(20)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "extracted_data": {
+          "name": "extracted_data",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ai_confidence": {
+          "name": "ai_confidence",
+          "type": "numeric(3, 2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "file_storage_key_idx": {
+          "name": "file_storage_key_idx",
+          "columns": [
+            {
+              "expression": "storage_key",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "file_org_sha256_idx": {
+          "name": "file_org_sha256_idx",
+          "columns": [
+            {
+              "expression": "org_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "sha256",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "file_org_id_organisation_id_fk": {
+          "name": "file_org_id_organisation_id_fk",
+          "tableFrom": "file",
+          "tableTo": "organisation",
+          "columnsFrom": ["org_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "file_org_id_id_unique": {
+          "name": "file_org_id_id_unique",
+          "nullsNotDistinct": false,
+          "columns": ["org_id", "id"]
+        }
+      },
+      "policies": {
+        "org_isolation": {
+          "name": "org_isolation",
+          "as": "PERMISSIVE",
+          "for": "ALL",
+          "to": ["public"],
+          "using": "\"file\".\"org_id\" = current_setting('app.org_id')::uuid",
+          "withCheck": "\"file\".\"org_id\" = current_setting('app.org_id')::uuid"
+        }
+      },
+      "checkConstraints": {
+        "file_sha256_valid": {
+          "name": "file_sha256_valid",
+          "value": "\"file\".\"sha256\" ~ '^[0-9a-f]{64}$'"
+        },
+        "file_text_not_blank": {
+          "name": "file_text_not_blank",
+          "value": "btrim(\"file\".\"storage_key\") <> '' AND btrim(\"file\".\"mime_type\") <> '' AND btrim(\"file\".\"original_name\") <> ''"
+        },
+        "file_size_nonneg": {
+          "name": "file_size_nonneg",
+          "value": "\"file\".\"size\" >= 0"
+        },
+        "file_ai_confidence_range": {
+          "name": "file_ai_confidence_range",
+          "value": "\"file\".\"ai_confidence\" IS NULL OR (\"file\".\"ai_confidence\" >= 0 AND \"file\".\"ai_confidence\" <= 1)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.fiscal_period": {
+      "name": "fiscal_period",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "org_id": {
+          "name": "org_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "starts_on": {
+          "name": "starts_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ends_on": {
+          "name": "ends_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "closed_at": {
+          "name": "closed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "closed_by_user_id": {
+          "name": "closed_by_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "fiscal_period_org_starts_on_idx": {
+          "name": "fiscal_period_org_starts_on_idx",
+          "columns": [
+            {
+              "expression": "org_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "starts_on",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "fiscal_period_org_id_organisation_id_fk": {
+          "name": "fiscal_period_org_id_organisation_id_fk",
+          "tableFrom": "fiscal_period",
+          "tableTo": "organisation",
+          "columnsFrom": ["org_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "fiscal_period_closed_by_user_id_user_id_fk": {
+          "name": "fiscal_period_closed_by_user_id_user_id_fk",
+          "tableFrom": "fiscal_period",
+          "tableTo": "user",
+          "columnsFrom": ["closed_by_user_id"],
+          "columnsTo": ["id"],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "org_isolation": {
+          "name": "org_isolation",
+          "as": "PERMISSIVE",
+          "for": "ALL",
+          "to": ["public"],
+          "using": "\"fiscal_period\".\"org_id\" = current_setting('app.org_id')::uuid",
+          "withCheck": "\"fiscal_period\".\"org_id\" = current_setting('app.org_id')::uuid"
+        }
+      },
+      "checkConstraints": {
+        "fiscal_period_range_valid": {
+          "name": "fiscal_period_range_valid",
+          "value": "\"fiscal_period\".\"ends_on\" >= \"fiscal_period\".\"starts_on\""
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.fx_rate_cache": {
       "name": "fx_rate_cache",
       "schema": "",
@@ -5121,6 +5884,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "document_id": {
+          "name": "document_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp",
@@ -5137,6 +5906,27 @@
         }
       },
       "indexes": {
+        "inbound_document_document_idx": {
+          "name": "inbound_document_document_idx",
+          "columns": [
+            {
+              "expression": "org_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "document_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "inbound_document_org_status_idx": {
           "name": "inbound_document_org_status_idx",
           "columns": [
@@ -5292,6 +6082,15 @@
           "tableTo": "credit_note",
           "columnsFrom": ["matched_credit_note_id"],
           "columnsTo": ["id"],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "inbound_document_document_fk": {
+          "name": "inbound_document_document_fk",
+          "tableFrom": "inbound_document",
+          "tableTo": "document",
+          "columnsFrom": ["org_id", "document_id"],
+          "columnsTo": ["org_id", "id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -7681,6 +8480,372 @@
         }
       },
       "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.payment_allocation": {
+      "name": "payment_allocation",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "org_id": {
+          "name": "org_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "payment_id": {
+          "name": "payment_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "document_id": {
+          "name": "document_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "amount": {
+          "name": "amount",
+          "type": "numeric(15, 2)",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "payment_allocation_org_id_id_idx": {
+          "name": "payment_allocation_org_id_id_idx",
+          "columns": [
+            {
+              "expression": "org_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "payment_allocation_unique_idx": {
+          "name": "payment_allocation_unique_idx",
+          "columns": [
+            {
+              "expression": "payment_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "document_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "payment_allocation_payment_idx": {
+          "name": "payment_allocation_payment_idx",
+          "columns": [
+            {
+              "expression": "org_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "payment_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "payment_allocation_document_idx": {
+          "name": "payment_allocation_document_idx",
+          "columns": [
+            {
+              "expression": "org_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "document_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "payment_allocation_org_id_organisation_id_fk": {
+          "name": "payment_allocation_org_id_organisation_id_fk",
+          "tableFrom": "payment_allocation",
+          "tableTo": "organisation",
+          "columnsFrom": ["org_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "payment_allocation_payment_fk": {
+          "name": "payment_allocation_payment_fk",
+          "tableFrom": "payment_allocation",
+          "tableTo": "payment",
+          "columnsFrom": ["org_id", "payment_id"],
+          "columnsTo": ["org_id", "id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "payment_allocation_document_fk": {
+          "name": "payment_allocation_document_fk",
+          "tableFrom": "payment_allocation",
+          "tableTo": "document",
+          "columnsFrom": ["org_id", "document_id"],
+          "columnsTo": ["org_id", "id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "org_isolation": {
+          "name": "org_isolation",
+          "as": "PERMISSIVE",
+          "for": "ALL",
+          "to": ["public"],
+          "using": "\"payment_allocation\".\"org_id\" = current_setting('app.org_id')::uuid",
+          "withCheck": "\"payment_allocation\".\"org_id\" = current_setting('app.org_id')::uuid"
+        }
+      },
+      "checkConstraints": {
+        "payment_allocation_amount_positive": {
+          "name": "payment_allocation_amount_positive",
+          "value": "\"payment_allocation\".\"amount\" > 0 AND \"payment_allocation\".\"amount\" <> 'NaN'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.payment": {
+      "name": "payment",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "org_id": {
+          "name": "org_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "direction": {
+          "name": "direction",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "paid_on": {
+          "name": "paid_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "amount": {
+          "name": "amount",
+          "type": "numeric(15, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "currency_code": {
+          "name": "currency_code",
+          "type": "char(3)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "exchange_rate": {
+          "name": "exchange_rate",
+          "type": "numeric(18, 8)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "means_code": {
+          "name": "means_code",
+          "type": "varchar(3)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reference": {
+          "name": "reference",
+          "type": "varchar(140)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "contact_id": {
+          "name": "contact_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "notes": {
+          "name": "notes",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "voided_at": {
+          "name": "voided_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "payment_org_contact_idx": {
+          "name": "payment_org_contact_idx",
+          "columns": [
+            {
+              "expression": "org_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "contact_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "payment_org_paid_on_idx": {
+          "name": "payment_org_paid_on_idx",
+          "columns": [
+            {
+              "expression": "org_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "paid_on",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "payment_org_id_organisation_id_fk": {
+          "name": "payment_org_id_organisation_id_fk",
+          "tableFrom": "payment",
+          "tableTo": "organisation",
+          "columnsFrom": ["org_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "payment_contact_fk": {
+          "name": "payment_contact_fk",
+          "tableFrom": "payment",
+          "tableTo": "contact",
+          "columnsFrom": ["org_id", "contact_id"],
+          "columnsTo": ["org_id", "id"],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "payment_org_id_id_unique": {
+          "name": "payment_org_id_id_unique",
+          "nullsNotDistinct": false,
+          "columns": ["org_id", "id"]
+        }
+      },
+      "policies": {
+        "org_isolation": {
+          "name": "org_isolation",
+          "as": "PERMISSIVE",
+          "for": "ALL",
+          "to": ["public"],
+          "using": "\"payment\".\"org_id\" = current_setting('app.org_id')::uuid",
+          "withCheck": "\"payment\".\"org_id\" = current_setting('app.org_id')::uuid"
+        }
+      },
+      "checkConstraints": {
+        "payment_direction_valid": {
+          "name": "payment_direction_valid",
+          "value": "\"payment\".\"direction\" in ('in','out')"
+        },
+        "payment_amount_positive": {
+          "name": "payment_amount_positive",
+          "value": "\"payment\".\"amount\" > 0 AND \"payment\".\"amount\" <> 'NaN'"
+        },
+        "payment_exchange_rate_positive": {
+          "name": "payment_exchange_rate_positive",
+          "value": "\"payment\".\"exchange_rate\" > 0 AND \"payment\".\"exchange_rate\" <> 'NaN'"
+        },
+        "payment_currency_valid": {
+          "name": "payment_currency_valid",
+          "value": "\"payment\".\"currency_code\" ~ '^[A-Z]{3}$'"
+        },
+        "payment_means_code_not_blank": {
+          "name": "payment_means_code_not_blank",
+          "value": "\"payment\".\"means_code\" IS NULL OR btrim(\"payment\".\"means_code\") <> ''"
+        },
+        "payment_reference_not_blank": {
+          "name": "payment_reference_not_blank",
+          "value": "\"payment\".\"reference\" IS NULL OR btrim(\"payment\".\"reference\") <> ''"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.product": {
