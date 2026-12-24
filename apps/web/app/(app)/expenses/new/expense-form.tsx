@@ -34,6 +34,7 @@ import {
 } from "@/components/ui/dialog";
 import {
   LineItemsBuilder,
+  useFocusFirstInvalid,
   type LineItem,
 } from "@/components/invoicing/line-items-builder";
 import { decidePriceBasis } from "@/lib/expenses/price-basis";
@@ -42,6 +43,7 @@ import { ReceiptNoticeBox } from "@/components/expenses/receipt-notice";
 import { buildAutofilledLineItems } from "@/lib/expenses/autofill-line-items";
 import type { ExpenseSeed } from "@/lib/expenses/seed-from-source";
 import { GROUP_TYPE_MARKER } from "@/lib/expenses/group-type";
+import { lineFormErrors } from "@/lib/entities/document-amounts";
 import {
   acceptExtractionPreview,
   discardPreview,
@@ -201,6 +203,7 @@ export function ExpenseForm({
 }: ExpenseFormProps) {
   const t = useTranslations("expenses");
   const tContacts = useTranslations("contacts");
+  const tLine = useTranslations("lineItems");
   const locale = useLocale();
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -292,8 +295,11 @@ export function ExpenseForm({
     /** The user closed the "not taken over" text. */
     refusedDismissed: boolean;
   } | null>(null);
-  // Set by a refused Save: the rows without a rate say so.
-  const [showRateErrors, setShowRateErrors] = useState(false);
+  // Wrong lines are named, and focused, once the user has tried to save.
+  const [attempts, setAttempts] = useState(0);
+  const lineErrors = lineFormErrors({ items, usesInclusiveTax });
+  const root = useRef<HTMLDivElement>(null);
+  useFocusFirstInvalid(root, attempts);
   const [isUploading, setIsUploading] = useState(false);
   const [clearDialogOpen, setClearDialogOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -895,7 +901,7 @@ export function ExpenseForm({
     setPreExtractionSnapshot({});
     setReceiptOrigin(emptyReceiptOrigin());
     setReceiptPrinted(null);
-    setShowRateErrors(false);
+    setAttempts(0);
     setError(null);
     setUploadMatch(null);
     setAddError(null);
@@ -919,10 +925,9 @@ export function ExpenseForm({
       setError(t("itemRequired"));
       return;
     }
-    const unrated = items.some((i) => i.taxRate.trim() === "");
-    setShowRateErrors(unrated);
-    if (unrated) {
-      setError(t("rateRequired"));
+    setAttempts((n) => n + 1);
+    if (!expenseDate || lineErrors) {
+      setError(tLine("fixHighlighted"));
       return;
     }
 
@@ -1057,7 +1062,7 @@ export function ExpenseForm({
   }
 
   return (
-    <div className="space-y-6 max-w-4xl">
+    <div className="space-y-6 max-w-4xl" ref={root}>
       <UnsavedChangesGuard isDirty={isDirty} />
       <div className="bg-surface-container rounded-xl p-6">
         {!uploadedFile ? (
@@ -1399,8 +1404,19 @@ export function ExpenseForm({
                   setExpenseDate(d ? format(d, "yyyy-MM-dd") : "");
                 }}
                 ariaLabel={t("expenseDate")}
+                invalid={attempts > 0 && !expenseDate}
+                ariaDescribedBy="expense-date-error"
               />
             </div>
+            {attempts > 0 && !expenseDate && (
+              <p
+                id="expense-date-error"
+                role="alert"
+                className="mt-1 text-xs text-error"
+              >
+                {t("dateRequired")}
+              </p>
+            )}
           </div>
           <div>
             <label className="block text-sm font-label text-on-surface/60 mb-1">
@@ -1495,15 +1511,7 @@ export function ExpenseForm({
           previewIds={previewLineItems}
           onItemEdit={handleExitItemPreview}
           showDescription={false}
-          rowErrors={
-            showRateErrors
-              ? items.map((i) =>
-                  i.taxRate.trim() === ""
-                    ? { taxRate: t("rateRequired") }
-                    : undefined,
-                )
-              : undefined
-          }
+          lineErrors={attempts ? lineErrors : null}
           emptyRateHint={{
             message: (id) =>
               receiptPrinted?.unratedIds.has(id)

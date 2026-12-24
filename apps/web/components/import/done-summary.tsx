@@ -12,7 +12,7 @@ interface DoneSummaryProps {
     failed: number;
     errorCsv: string | null;
   };
-  entityKey: string;
+  entityName: string;
   onDownloadErrors: () => void;
   onDone: () => void;
 }
@@ -32,7 +32,7 @@ function StatCard({ label, value }: { label: string; value: number }) {
 
 export function DoneSummary({
   result,
-  entityKey,
+  entityName,
   onDownloadErrors,
   onDone,
 }: DoneSummaryProps) {
@@ -58,7 +58,7 @@ export function DoneSummary({
           </Button>
         )}
         <Button onClick={onDone}>
-          {t("goToEntity", { entity: entityKey })}
+          {t("goToEntity", { entity: entityName })}
         </Button>
       </div>
     </div>

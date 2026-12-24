@@ -67,6 +67,7 @@ function outcomeForError(err: unknown): FetchOutcome {
 async function fetchOnce(
   link: string,
   fetchImpl: typeof safeFetch,
+  lookupKey: string,
 ): Promise<FetchOutcome> {
   const checked = checkPdfUrl(link);
   if (!checked.ok) return { kind: "blocked", reason: checked.reason };
@@ -80,6 +81,7 @@ async function fetchOnce(
       allowedPorts: [443],
       maxBytes: MAX_PDF_BYTES,
       timeoutMs: TIMEOUT_MS,
+      lookupKey,
     });
   } catch (err) {
     return outcomeForError(err);
@@ -120,9 +122,11 @@ export interface PageHint {
 export async function fetchPdf(
   link: string,
   fetchImpl: typeof safeFetch = safeFetch,
+  /** The organisation the link belongs to: the key for its name lookups. */
+  lookupKey: string,
   hint: PageHint = { mark: null, number: null },
 ): Promise<FetchOutcome> {
-  const first = await fetchOnce(link, fetchImpl);
+  const first = await fetchOnce(link, fetchImpl, lookupKey);
   if (first.kind !== "html") return first;
 
   const found = findPdfLink(first.body, first.url, hint);
@@ -130,6 +134,6 @@ export async function fetchPdf(
   if (found.kind === "ambiguous") return { kind: "ambiguous_links" };
   if (found.kind === "none") return first;
 
-  const second = await fetchOnce(found.url, fetchImpl);
+  const second = await fetchOnce(found.url, fetchImpl, lookupKey);
   return second.kind === "html" ? { kind: "not_a_pdf" } : second;
 }

@@ -21,6 +21,7 @@ import {
   INVOICE_SAVE_FAILED_CODE,
   RATE_UNAVAILABLE_CODE,
 } from "@/lib/config";
+import { confirmedKinds, remoteCopiesOf } from "@/lib/country/remote-copy";
 import { eq, and } from "drizzle-orm";
 import { db } from "@/lib/db";
 import type { Db } from "@opentab/db";
@@ -81,10 +82,7 @@ async function referencesInOrg(
 
 /** Logs the failed save and returns the code the UI shows as a message. */
 function saveFailed(err: unknown, ids: { orgId: string; invoiceId?: string }) {
-  log.error("invoice save failed", {
-    ...ids,
-    error: describeError(err),
-  });
+  log.error("invoice save failed", { ...ids, error: describeError(err) });
   return INVOICE_SAVE_FAILED_CODE;
 }
 
@@ -177,10 +175,7 @@ export async function createInvoice(formData: FormData) {
   } catch (err) {
     if (err instanceof Error && err.message === CROSS_ORG_ACCESS_ERROR)
       return { success: false, error: { _: [NOT_FOUND_MESSAGE] } };
-    return {
-      success: false,
-      error: { _: [saveFailed(err, { orgId })] },
-    };
+    return { success: false, error: { _: [saveFailed(err, { orgId })] } };
   }
   const { invoice, assignedNumber } = result;
 
@@ -613,14 +608,15 @@ export async function cancelInvoice(id: string) {
     })
     .where(and(eq(invoices.id, id), eq(invoices.orgId, orgId)));
 
+  // Read first: a cancel that works turns the confirmed copy into a cancelled one.
+  const confirmed = await confirmedKinds(db, orgId, { invoiceId: id });
   const cancellations = await cancelInvoiceOnPlugins(id, {
     id: session.org.id,
     taxId: session.org.taxId,
     countryCode: session.org.countryCode,
   });
   for (const r of cancellations) {
-    if (r.errorCode === DIRECT_SUBMISSION_DISABLED_CODE) continue;
-    if (!r.ok) {
+    if (!r.ok && r.errorCode !== DIRECT_SUBMISSION_DISABLED_CODE) {
       log.error("integration cancellation failed", {
         orgId,
         invoiceId: id,
@@ -629,6 +625,7 @@ export async function cancelInvoice(id: string) {
       });
     }
   }
+  const remoteCopies = remoteCopiesOf(confirmed, cancellations);
 
   log.info("invoice cancelled", { orgId, invoiceId: id });
 
@@ -643,7 +640,9 @@ export async function cancelInvoice(id: string) {
 
   revalidatePath("/invoices");
   revalidatePath(`/invoices/${id}`);
-  return { success: true };
+  return remoteCopies.length > 0
+    ? { success: true, remoteCopies }
+    : { success: true };
 }
 
 export async function deleteInvoice(id: string) {

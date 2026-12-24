@@ -10,7 +10,6 @@ import {
   hasFieldErrors,
   validateExpenseEdit,
 } from "@/app/(app)/expenses/[id]/edit/validate-expense-edit";
-import type { LineItem } from "@/components/invoicing/line-items-builder";
 
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: {
@@ -27,57 +26,14 @@ vi.mock("@/lib/db", () => ({
 
 import { hasOpenAmountMismatch } from "@/lib/documents";
 
-const item = (over: Partial<LineItem> = {}): LineItem => ({
-  id: "i",
-  productId: "",
-  sortOrder: 0,
-  name: "Paper",
-  description: "",
-  quantity: "1",
-  unitPrice: "10.00",
-  unit: "",
-  taxCategory: "",
-  taxRate: "24.00",
-  taxAmount: "2.40",
-  lineTotal: "12.40",
-  ...over,
-});
-
 describe("validateExpenseEdit", () => {
-  it("names a blank date, line name and price", () => {
-    const errors = validateExpenseEdit(
-      {
-        expenseDate: "",
-        items: [item(), item({ name: " ", unitPrice: "" })],
-      },
-      true,
-    );
-    expect(errors.expenseDate).toBe(true);
-    expect(errors.lines).toEqual([
-      {},
-      { name: "lineNameRequired", unitPrice: "linePriceRequired" },
-    ]);
-    expect(hasFieldErrors(errors)).toBe(true);
-  });
-
-  it("names a blank quantity and VAT rate", () => {
-    const errors = validateExpenseEdit(
-      {
-        expenseDate: "2026-03-10",
-        items: [item({ quantity: "", taxRate: "" })],
-      },
-      true,
-    );
-    expect(errors.lines).toEqual([
-      { quantity: "lineQuantityRequired", taxRate: "lineTaxRateRequired" },
-    ]);
-  });
-
-  it("accepts a filled form and ignores lines when amounts are kept", () => {
-    const filled = { expenseDate: "2026-03-10", items: [item()] };
-    expect(hasFieldErrors(validateExpenseEdit(filled, true))).toBe(false);
-    const blank = { expenseDate: "2026-03-10", items: [item({ name: "" })] };
-    expect(hasFieldErrors(validateExpenseEdit(blank, false))).toBe(false);
+  it("names a blank date, and accepts a filled one", () => {
+    const blank = validateExpenseEdit({ expenseDate: " " });
+    expect(blank.expenseDate).toBe(true);
+    expect(hasFieldErrors(blank)).toBe(true);
+    expect(
+      hasFieldErrors(validateExpenseEdit({ expenseDate: "2026-03-10" })),
+    ).toBe(false);
   });
 });
 

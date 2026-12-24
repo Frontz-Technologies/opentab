@@ -2,7 +2,7 @@
 
 Every action goes through `execute` (or `runAction` for a server action). It checks the surface, the permission and the input, runs each call in one tenant transaction (`lib/tenancy`: a command is a normal one, a query is read-only; a dry run rolls back) and returns one `CapabilityResult`. Import from other modules only through `index.ts`. Domain modules never import capabilities; an area file may import domain modules through their index.
 
-- Layout: `core/` (define, entities, context, errors, executor, input hash, registry builder), `areas/<entity>.ts` (definitions), `registry.ts` (one line per area).
+- Layout: `core/` (define, entities, context, errors, executor, command, failure, input hash, registry builder), `areas/<entity>.ts` (definitions), `registry.ts` (one line per area).
 - A definition has `entity`, `operation`, `effect`, `risk` and a `permission` from `@/lib/permissions`. Do not add a second permission list. The contract test (`__tests__/capabilities/registry-contract.test.ts`) checks the shape rules.
 - Org ids never come from input. Filter every query by `ctx.principal.orgId`.
 - Commands write only through `ctx.db`, the transaction. Helpers a command calls take `db: Db` as their first argument. In test and dev the shared `@/lib/db` throws inside a command or a tenant scope (`lib/tenancy/db-guard.ts`); tests mock it with `__tests__/helpers/shared-db-mock.ts`.
