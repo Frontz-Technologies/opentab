@@ -36,7 +36,7 @@ import {
 import { EmptyEntityHint } from "@/components/forms/empty-entity-hint";
 import { DateField } from "@/components/forms/date-field";
 import { RequiredFieldsHint } from "@/components/forms/required-fields-hint";
-import { contactSnapshot } from "./contact-snapshot";
+import { invoiceFormData } from "./invoice-form-data";
 import { addDaysIso } from "@/lib/iso-date";
 import { INVOICE_SAVE_FAILED_CODE, RATE_UNAVAILABLE_CODE } from "@/lib/config";
 import { lineFormErrors } from "@/lib/entities/document-amounts";
@@ -169,22 +169,19 @@ export function InvoiceForm({
       return setError(tLine("fixHighlighted"));
     }
 
-    const formData = new FormData();
-    formData.set("contactId", contactId);
-    formData.set("issueDate", issueDate);
-    formData.set("dueDate", dueDate);
-    formData.set("currencyCode", currencyCode);
-    formData.set("usesInclusiveTax", String(usesInclusiveTax));
-    for (const [key, value] of Object.entries(
-      contactSnapshot(selectedContact),
-    )) {
-      formData.set(key, value);
-    }
-    formData.set("notes", notes);
-    formData.set("terms", terms);
-    formData.set("internalNotes", internalNotes);
-    formData.set("items", JSON.stringify(items));
-    if (publish) formData.set("publish", "true");
+    const formData = invoiceFormData({
+      contactId,
+      issueDate,
+      dueDate,
+      currencyCode,
+      usesInclusiveTax,
+      contact: selectedContact,
+      notes,
+      terms,
+      internalNotes,
+      items,
+      publish,
+    });
 
     startTransition(async () => {
       try {
