@@ -1,10 +1,12 @@
 import { sql, type SQL } from "drizzle-orm";
-import { openBalanceSql } from "@/lib/books";
+import { fullyCreditedSql, openBalanceSql } from "@/lib/books";
 import {
   OWED_KINDS,
+  clientName,
   docGross,
   docNet,
   docScope,
+  noContact,
   purchaseCounts,
   revenueCounts,
   signSql,
@@ -49,13 +51,13 @@ export async function docRevenueByClient(w: W): Promise<RevenueByCientRow[]> {
   const { orgId, start, end, db } = w;
   const rows = rowsOf(
     await db.execute(sql`
-      SELECT d.contact_id,
-        (array_agg(COALESCE(d.counterparty_name, '') ORDER BY (${signSql} > 0) DESC, d.issue_date DESC, d.id))[1] AS display_name,
+      SELECT d.contact_id, ${clientName} AS display_name,
         SUM(${signSql} * ${docNet}) AS total,
         COUNT(*) FILTER (WHERE ${signSql} > 0)::int AS invoice_count
       FROM document d
+      LEFT JOIN contact c ON c.org_id = d.org_id AND c.id = d.contact_id
       WHERE ${docScope("sale", orgId, day(start), day(end))} AND ${revenueCounts}
-      GROUP BY d.contact_id`),
+      GROUP BY d.contact_id, c.display_name, ${noContact("d.counterparty_name")}, ${noContact("d.counterparty_tax_id")}`),
   );
   return rows.map((r) => ({
     contactId: String(r.contact_id ?? ""),
@@ -112,7 +114,7 @@ export async function docExpensesByCategory(
 
 const OPEN = openBalanceSql("d");
 const owed = (orgId: string): SQL =>
-  sql`${docScope("sale", orgId, null, null, OWED_KINDS)} AND d.status = 'issued' AND ${OPEN} > 0`;
+  sql`${docScope("sale", orgId, null, null, OWED_KINDS)} AND d.status = 'issued' AND ${OPEN} > 0 AND NOT ${fullyCreditedSql("d")}`;
 
 export async function docOutstandingAgeing(
   orgId: string,
@@ -169,10 +171,12 @@ export async function docOutstandingList(
       : sql``;
   const [page, count] = await Promise.all([
     db.execute(sql`
-      SELECT d.id, d.number, d.contact_id, d.counterparty_name, d.issue_date, d.due_date, d.currency_code,
+      SELECT d.id, d.number, d.contact_id, ${clientName} AS client_name, d.issue_date, d.due_date, d.currency_code,
         ${OPEN} AS balance_original, ${OPEN} * d.exchange_rate AS balance,
         CASE WHEN d.due_date IS NULL THEN 0 ELSE GREATEST(${opts.today}::date - d.due_date, 0) END AS days_overdue
-      FROM document d WHERE ${owed(orgId)} ${late}
+      FROM document d
+      LEFT JOIN contact c ON c.org_id = d.org_id AND c.id = d.contact_id
+      WHERE ${owed(orgId)} ${late}
       ORDER BY d.due_date ASC NULLS LAST, d.id ASC
       LIMIT ${Math.trunc(opts.limit)} OFFSET ${Math.trunc(opts.offset)}`),
     db.execute(
@@ -184,8 +188,7 @@ export async function docOutstandingList(
       id: String(r.id),
       invoiceNumber: r.number == null ? null : String(r.number),
       contactId: r.contact_id == null ? null : String(r.contact_id),
-      contactName:
-        r.counterparty_name == null ? "" : String(r.counterparty_name),
+      contactName: String(r.client_name),
       issueDate: String(r.issue_date).slice(0, 10),
       dueDate: r.due_date == null ? null : String(r.due_date).slice(0, 10),
       currencyCode: String(r.currency_code),

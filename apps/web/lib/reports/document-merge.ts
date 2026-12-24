@@ -44,7 +44,7 @@ export const mergeVat = (a: VatLineRow[], b: VatLineRow[]) =>
     }),
   ).sort((x, y) => y.rate - x.rate);
 
-/** The cut to `limit` comes after the sum, so the old rows must come unlimited when `b` has rows. */
+/** The cut to `limit` comes after the sum, so the old rows must come unlimited when `b` has rows. A row without a contact is its own client (name and tax id were its key) and is never summed. */
 export const mergeClients = (
   a: RevenueByCientRow[],
   b: RevenueByCientRow[],
@@ -52,17 +52,26 @@ export const mergeClients = (
 ) =>
   b.length === 0
     ? a
-    : sumBy(
-        a,
-        b,
-        (r) => r.contactId,
-        (x, y) => ({
-          ...x,
-          total: x.total + y.total,
-          invoiceCount: x.invoiceCount + y.invoiceCount,
-        }),
-      )
-        .sort((x, y) => y.total - x.total || byText(x.contactId, y.contactId))
+    : [
+        ...sumBy(
+          a,
+          b.filter((r) => r.contactId),
+          (r) => r.contactId,
+          (x, y) => ({
+            ...x,
+            displayName: y.displayName,
+            total: x.total + y.total,
+            invoiceCount: x.invoiceCount + y.invoiceCount,
+          }),
+        ),
+        ...b.filter((r) => !r.contactId),
+      ]
+        .sort(
+          (x, y) =>
+            y.total - x.total ||
+            byText(x.contactId, y.contactId) ||
+            byText(x.displayName, y.displayName),
+        )
         .slice(0, Math.trunc(limit));
 
 type RawCategory = Omit<ExpenseByCategoryRow, "percentage">;

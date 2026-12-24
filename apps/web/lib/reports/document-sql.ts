@@ -4,10 +4,9 @@ import {
   PURCHASE_KINDS,
   REVENUE_KINDS,
   SIGN,
-  creditedSql,
+  fullyCreditedSql,
   type Kind,
 } from "@/lib/books";
-import { FULL_CREDIT_TOLERANCE } from "./sql";
 
 /**
  * Counting rules over the `document` table, written over the kind lists and
@@ -22,29 +21,52 @@ const statusesOf = (kinds: readonly Kind[]): string[] => [
   ...new Set(kinds.flatMap((k) => COUNTED_STATUSES[k])),
 ];
 
-/** SQL: 1 or -1 by the kind of `d`. */
-export const signSql: SQL = sql.raw(
-  `(CASE d.kind ${[...REVENUE_KINDS, ...PURCHASE_KINDS]
-    .map((k) => `WHEN '${k}' THEN ${SIGN[k]}`)
-    .join(" ")} ELSE 0 END)`,
-);
+/**
+ * The part (0 to 1) of a credit note `d` that belongs to documents that still count:
+ * its link amounts to a void document not credited in full drop out. Links without
+ * amounts count whole when any target counts; a credit without links counts whole.
+ */
+const creditShare: SQL = (() => {
+  const counted = sql`NOT (t.status = 'void' AND NOT ${fullyCreditedSql("t")})`;
+  return sql`COALESCE((SELECT CASE WHEN SUM(l.amount) > 0
+      THEN COALESCE(SUM(l.amount) FILTER (WHERE ${counted}), 0) / SUM(l.amount)
+      ELSE (BOOL_OR(${counted}))::int END
+    FROM document_link l
+    JOIN document t ON t.org_id = l.org_id AND t.id = l.to_document_id
+    WHERE l.org_id = d.org_id AND l.from_document_id = d.id AND l.type = 'credits'), 1)`;
+})();
 
-/** Net base-currency amount: lines without VAT, plus stamp, fees and other taxes (a cost, not VAT). Withholding is not deducted. */
+/** SQL: 1 or -1 by the kind of `d`; a credit note carries its share, so a sum of `sign * amount` is right. */
+export const signSql: SQL = sql`(CASE d.kind ${sql.join(
+  [...REVENUE_KINDS, ...PURCHASE_KINDS].map((k) =>
+    k === "credit_note"
+      ? sql`WHEN 'credit_note' THEN ${sql.raw(String(SIGN[k]))} * ${creditShare}`
+      : sql.raw(`WHEN '${k}' THEN ${SIGN[k]}`),
+  ),
+  sql` `,
+)} ELSE 0 END)`;
+
+/**
+ * Net base-currency amount: the lines without VAT. A purchase adds its other taxes
+ * and fees (a cost); a sale does not (stamp duty and fees are no revenue).
+ * Withholding is never deducted.
+ */
 export const docNet: SQL = sql.raw(
-  "(d.tax_exclusive_total + d.other_tax_total) * d.exchange_rate",
+  "(d.tax_exclusive_total + CASE WHEN d.direction = 'purchase' THEN d.other_tax_total ELSE 0 END) * d.exchange_rate",
 );
 
-/** The same with VAT. */
+/** The same with VAT, for purchases. */
 export const docGross: SQL = sql.raw(
   "(d.tax_inclusive_total + d.other_tax_total) * d.exchange_rate",
 );
 
-/** A void document credited in full by issued credits: the credits reach payable less the tolerance. */
-const fullyCredited = (alias: string): SQL => {
-  const credited = creditedSql(alias);
-  const a = sql.raw(alias);
-  return sql`(${a}.payable_total > 0 AND ${credited} > 0 AND ${credited} >= ${a}.payable_total - ${sql.raw(FULL_CREDIT_TOLERANCE)})`;
-};
+/** SQL: the document column, only when `d` has no contact (such documents are grouped by name and tax id). */
+export const noContact = (column: string): SQL =>
+  sql.raw(`CASE WHEN d.contact_id IS NULL THEN ${column} END`);
+
+/** SQL: the name of the client of `d` (needs `contact c`): the contact's current name, else the name or tax id on the document. */
+export const clientName: SQL = sql`COALESCE(c.display_name,
+  NULLIF(${noContact("d.counterparty_name")}, ''), NULLIF(${noContact("d.counterparty_tax_id")}, ''), 'Unknown')`;
 
 /**
  * Common filter of a side: organisation, direction, kinds, not deleted, and the
@@ -64,19 +86,13 @@ export function docScope(
 }
 
 /**
- * Revenue rule: an issued document counts; a void invoice counts only when
- * issued credits cover it; a credit counts unless every document it credits is
- * void and not covered (a credit without a link counts).
+ * Revenue rule: an issued document counts; a void invoice counts only when issued
+ * credits cover it; a credit counts by its share (zero when every document it
+ * credits is void and not covered).
  */
 export const revenueCounts: SQL = sql`(
-  (d.status IN (${quoted(statusesOf(REVENUE_KINDS))}) AND (${signSql} > 0 OR
-    NOT EXISTS (SELECT 1 FROM document_link l
-      WHERE l.org_id = d.org_id AND l.from_document_id = d.id AND l.type = 'credits')
-    OR EXISTS (SELECT 1 FROM document_link l
-      JOIN document t ON t.org_id = l.org_id AND t.id = l.to_document_id
-      WHERE l.org_id = d.org_id AND l.from_document_id = d.id AND l.type = 'credits'
-        AND NOT (t.status = 'void' AND NOT ${fullyCredited("t")}))))
-  OR (${signSql} > 0 AND d.status = 'void' AND ${fullyCredited("d")}))`;
+  (d.status IN (${quoted(statusesOf(REVENUE_KINDS))}) AND ${signSql} <> 0)
+  OR (${signSql} > 0 AND d.status = 'void' AND ${fullyCreditedSql("d")}))`;
 
 /** Kinds that add to a total and can be owed: invoices and debit notes. */
 export const OWED_KINDS: readonly Kind[] = REVENUE_KINDS.filter(
