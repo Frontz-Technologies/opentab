@@ -55,7 +55,7 @@ export default async function QuoteDetailPage({
 
   return (
     <div className="p-6 space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <Link
             href="/quotes"
@@ -74,7 +74,7 @@ export default async function QuoteDetailPage({
       </div>
 
       <div className="bg-surface-container rounded-xl p-6 space-y-4">
-        <div className="grid grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
           <div>
             <h3 className="font-label text-sm text-on-surface/60 mb-1">
               {t("client")}
