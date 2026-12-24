@@ -1,5 +1,5 @@
 /** What the browser gets for a proposal card: only what the card shows. */
-type Prim = string | number | boolean | null;
+export type Prim = string | number | boolean | null;
 
 type CardStatus = "pending" | "done" | "rejected" | "withdrawn" | "expired";
 

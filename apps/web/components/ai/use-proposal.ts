@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type {
-  CardModel,
-  ErrorView,
-  LoadReply,
-  ProposalApi,
-  Reply,
-} from "./proposal-model";
+import type { CardModel, ErrorView, LoadReply, Reply } from "./proposal-model";
+
+/** The calls a card makes; the server actions by default, a stand-in in tests. */
+export type ProposalApi = {
+  load: typeof import("@/app/(app)/proposals/actions").getProposalCard;
+  approve: typeof import("@/app/(app)/proposals/actions").approveProposal;
+  reject: typeof import("@/app/(app)/proposals/actions").rejectProposalCard;
+};
 
 export type Mode = "view" | "reject";
 type Notice = "changed" | "stillOpen";

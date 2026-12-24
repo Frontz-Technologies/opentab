@@ -16,8 +16,12 @@ import {
   type Ctx,
   type DateFormat,
 } from "./proposal-fields";
-import type { CardModel, ErrorView, ProposalApi } from "./proposal-model";
-import { useProposal, type ProposalView } from "./use-proposal";
+import type { CardModel, ErrorView } from "./proposal-model";
+import {
+  useProposal,
+  type ProposalApi,
+  type ProposalView,
+} from "./use-proposal";
 
 const serverApi: ProposalApi = {
   load: getProposalCard,
@@ -156,13 +160,27 @@ function Header({
         {t("label")}
       </p>
       <p className="mt-1 text-xs text-on-surface-variant">
-        {c.source.kind === "app" && c.source.name ? (
+        {c.source.kind === "assistant" ? (
+          t("source.assistant")
+        ) : c.source.host || c.source.name ? (
           <>
             {t("source.app")}{" "}
-            <ProposalValue field="appName" value={c.source.name} ctx={ctx} />
+            {c.source.host && (
+              <ProposalValue field="appHost" value={c.source.host} ctx={ctx} />
+            )}
+            {c.source.name && (
+              <>
+                {c.source.host && ` ${t("source.calls")} `}
+                <ProposalValue
+                  field="appName"
+                  value={c.source.name}
+                  ctx={ctx}
+                />
+              </>
+            )}
           </>
         ) : (
-          t(`source.${c.source.kind === "app" ? "unnamed" : "assistant"}`)
+          t("source.unnamed")
         )}
       </p>
       <p id={titleId} className="mt-2 text-sm font-medium text-on-surface">
