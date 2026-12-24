@@ -5,8 +5,7 @@ import { sanitizeUntrusted } from "@/lib/security";
 import type { ExecutionContext } from "../core/context";
 import type { Diff } from "../core/diff";
 
-export type ProposalStatus =
-  "pending" | "done" | "rejected" | "withdrawn" | "expired";
+type ProposalStatus = "pending" | "done" | "rejected" | "withdrawn" | "expired";
 
 export type ProposalRow = typeof proposals.$inferSelect & {
   expired: boolean;
