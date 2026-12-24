@@ -165,6 +165,24 @@ describe("myDATA sync actions", () => {
       expect(m.enqueueIntegrationSync).not.toHaveBeenCalled();
     });
 
+    it("the shared demo account holds no credentials, so no control queues a run", async () => {
+      m.getSession.mockResolvedValue({
+        user: { id: "u1", isDemo: true },
+        role: "owner",
+        org: { id: orgId, countryCode: "GR" },
+      });
+      expect(await syncActions.syncNow()).toEqual({
+        ok: false,
+        error: "noCredentials",
+      });
+      expect(await syncActions.rescan()).toEqual({
+        ok: false,
+        error: "noCredentials",
+      });
+      expect(m.enqueueIntegrationSync).not.toHaveBeenCalled();
+      expect(m.scheduleIntegrationSync).not.toHaveBeenCalled();
+    });
+
     it("a credential stored for another country does not count", async () => {
       await connect();
       await db()
