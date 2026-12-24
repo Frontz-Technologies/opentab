@@ -25,10 +25,13 @@ export interface McpRouteDeps {
   db?: Db;
   /** Call limit. Tests only. */
   rateLimit?: RateLimit;
+  /** Scopes the server offers. Tests only; defaults to the real list. */
+  offeredScopes?: readonly string[];
 }
 
 /** The data scopes the sign-in names when it asks a client to connect again. */
-const CHALLENGE_SCOPES = OFFERED_SCOPES.filter((s) => s.startsWith("mcp:"));
+const dataScopes = (offered: readonly string[]) =>
+  offered.filter((s) => s.startsWith("mcp:"));
 
 function jsonError(
   status: number,
@@ -50,7 +53,14 @@ function jsonError(
  * Context comes from the verified user, never from caller-supplied data.
  */
 export function createMcpPost(deps: McpRouteDeps) {
-  const { auth, config, db, rateLimit = mcpRateLimit } = deps;
+  const {
+    auth,
+    config,
+    db,
+    rateLimit = mcpRateLimit,
+    offeredScopes = OFFERED_SCOPES,
+  } = deps;
+  const challengeScopes = dataScopes(offeredScopes);
   const contexts = new WeakMap<Request, ExecutionContext>();
 
   const mcpHandler = createMcpHandler(
@@ -88,7 +98,7 @@ export function createMcpPost(deps: McpRouteDeps) {
             : "This account cannot use this connection.",
           access.status === 401
             ? {
-                "www-authenticate": `Bearer error="invalid_token", resource_metadata="${config.origin}/.well-known/oauth-protected-resource/api/mcp", scope="${CHALLENGE_SCOPES.join(" ")}"`,
+                "www-authenticate": `Bearer error="invalid_token", resource_metadata="${config.origin}/.well-known/oauth-protected-resource/api/mcp", scope="${challengeScopes.join(" ")}"`,
               }
             : {},
         );
@@ -104,7 +114,7 @@ export function createMcpPost(deps: McpRouteDeps) {
     {
       resource: config.resource,
       requiredScopes: [MCP_SCOPE],
-      challengeScopes: CHALLENGE_SCOPES,
+      challengeScopes,
     },
   );
 

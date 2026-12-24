@@ -119,6 +119,20 @@ describe("MCP connected apps", () => {
       .values({ ...rows, id: "second-row", scopes: ["mcp:read"] });
     expect(mine0(await listConnections(db, a.userId))).toBe(false);
     await db.delete(oauthConsent).where(eq(oauthConsent.id, "second-row"));
+    // The role is read now: an owner who became an accountant is read only.
+    await db
+      .update(oauthConsent)
+      .set({ scopes: ["mcp:read", "mcp:write"] })
+      .where(eq(oauthConsent.userId, a.userId));
+    await db
+      .update(orgMemberships)
+      .set({ role: "accountant" })
+      .where(eq(orgMemberships.userId, a.userId));
+    expect(mine0(await listConnections(db, a.userId))).toBe(false);
+    await db
+      .update(orgMemberships)
+      .set({ role: "owner" })
+      .where(eq(orgMemberships.userId, a.userId));
     await db
       .update(oauthConsent)
       .set({ scopes: ["mcp:read", "offline_access"] })

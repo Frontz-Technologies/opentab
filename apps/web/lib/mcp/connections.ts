@@ -4,10 +4,12 @@ import {
   oauthClient,
   oauthConsent,
   oauthRefreshToken,
+  orgMemberships,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { sanitizeUntrusted } from "@/lib/security";
 import { MCP_WRITE_SCOPE } from "./scopes";
+import { canGrantWrite } from "./write-consent";
 
 export interface ConnectedApp {
   clientId: string;
@@ -15,7 +17,7 @@ export interface ConnectedApp {
   name: string;
   host: string;
   grantedAt: Date;
-  /** True only when every consent row of the app holds the write scope. */
+  /** Every consent row holds write, and the person's role may still write. */
   canSuggest: boolean;
 }
 
@@ -47,6 +49,13 @@ export async function listConnections(
     .where(eq(oauthConsent.userId, userId))
     .orderBy(desc(oauthConsent.createdAt));
   // The table has no unique key on (user, client): show an app once.
+  // The role is read now: an owner who became an accountant is read only.
+  const [member] = await db
+    .select({ role: orgMemberships.role })
+    .from(orgMemberships)
+    .where(eq(orgMemberships.userId, userId))
+    .limit(1);
+  const mayWrite = canGrantWrite(member?.role ?? null, false);
   const writing = new Map<string, boolean>();
   for (const r of rows) {
     const has = r.scopes.includes(MCP_WRITE_SCOPE);
@@ -63,7 +72,7 @@ export async function listConnections(
       name: sanitizeUntrusted(r.name ?? "", 60) || host,
       host,
       grantedAt: r.grantedAt,
-      canSuggest: writing.get(r.clientId) === true,
+      canSuggest: mayWrite && writing.get(r.clientId) === true,
     });
   }
   return apps;

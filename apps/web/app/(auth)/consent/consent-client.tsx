@@ -2,12 +2,13 @@
 
 import { authClient } from "@/lib/auth-client";
 import { isSafeRedirect } from "@/lib/safe-redirect";
-import { MCP_WRITE_SCOPE } from "@/lib/mcp/scopes";
 import { ConsentCard } from "./consent-card";
 
 type Props = Omit<React.ComponentProps<typeof ConsentCard>, "onAnswer"> & {
-  /** Everything the app asked for. Write is dropped unless the box is ticked. */
+  /** The scopes to grant whatever the box says: read, refresh tokens. */
   scopes: string[];
+  /** The write scope when the app asked for it; sent only if the box is ticked. */
+  writeScope?: string;
 };
 
 /**
@@ -15,13 +16,13 @@ type Props = Omit<React.ComponentProps<typeof ConsentCard>, "onAnswer"> & {
  * signed oauth_query from this page's address, so the server knows which
  * request is answered; nothing from the page is trusted.
  */
-export function ConsentClient({ scopes, ...props }: Props) {
+export function ConsentClient({ scopes, writeScope, ...props }: Props) {
   async function onAnswer(
     accept: boolean,
     suggest: boolean,
   ): Promise<string | null> {
     // Always the full list: a missing field would grant all that was asked.
-    const granted = scopes.filter((s) => s !== MCP_WRITE_SCOPE || suggest);
+    const granted = suggest && writeScope ? [...scopes, writeScope] : scopes;
     const result = await authClient.oauth2.consent({
       accept,
       scope: granted.join(" "),

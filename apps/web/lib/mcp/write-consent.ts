@@ -3,9 +3,7 @@ import { can, type Role } from "@/lib/permissions";
 
 type HookContext = Parameters<Parameters<typeof createAuthMiddleware>[0]>[0];
 
-import { MCP_WRITE_SCOPE } from "./scopes";
-
-const READ_SCOPE = "mcp:read";
+import { MCP_SCOPE, MCP_WRITE_SCOPE } from "./scopes";
 
 /** Whether a person may give an app the write scope. */
 export function canGrantWrite(role: string | null, isDemo: boolean): boolean {
@@ -43,7 +41,7 @@ export function refuseUnseenWrite(
   }
   const granted = body.scope.split(" ");
   if (!granted.includes(MCP_WRITE_SCOPE)) return;
-  if (!granted.includes(READ_SCOPE) || !canGrantWrite(role, isDemo)) {
+  if (!granted.includes(MCP_SCOPE) || !canGrantWrite(role, isDemo)) {
     throw refuse("this write scope cannot be granted");
   }
 }

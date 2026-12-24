@@ -12,13 +12,11 @@ import { getMcpConfig, isMcpEnabled, type McpConfig } from "./config";
 import { createClientSweeper } from "./client-cleanup";
 import { canUseMcp } from "./consent";
 import { hashToken, refuseRefreshWithoutConsent } from "./consent-tokens";
-import { MCP_WRITE_SCOPE } from "./scopes";
+import { MCP_SCOPE, MCP_WRITE_SCOPE } from "./scopes";
 import { refuseUnseenWrite } from "./write-consent";
 import { loadMembershipRole, type RoleLoader } from "./role-lookup";
 
-/** The data scope every client asks for: read access to the books. */
-export const MCP_SCOPE = "mcp:read";
-export { MCP_WRITE_SCOPE };
+export { MCP_SCOPE, MCP_WRITE_SCOPE };
 
 /**
  * What the server offers. `mcp:write` joins this list when an app can really

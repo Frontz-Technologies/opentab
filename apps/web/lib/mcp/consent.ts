@@ -1,6 +1,6 @@
 import { can, type Role } from "@/lib/permissions";
 import { sanitizeUntrusted } from "@/lib/security";
-import { MCP_WRITE_SCOPE } from "./scopes";
+import { MCP_SCOPE, MCP_WRITE_SCOPE } from "./scopes";
 import { canGrantWrite } from "./write-consent";
 
 /** Roles that may connect an outside app. Members are refused. */
@@ -9,7 +9,7 @@ export function canUseMcp(role: string): boolean {
 }
 
 /** Scopes a request may carry: read, suggesting changes, refresh tokens. */
-const ALLOWED_SCOPES = new Set(["mcp:read", MCP_WRITE_SCOPE, "offline_access"]);
+const ALLOWED_SCOPES = new Set([MCP_SCOPE, MCP_WRITE_SCOPE, "offline_access"]);
 
 export interface ConsentParams {
   clientId?: string;
@@ -104,7 +104,7 @@ export function describeConsent(
   }
   const scopes = (params.scope ?? "").split(" ").filter(Boolean);
   if (
-    !scopes.includes("mcp:read") ||
+    !scopes.includes(MCP_SCOPE) ||
     !scopes.every((s) => ALLOWED_SCOPES.has(s))
   ) {
     return { kind: "invalid" };

@@ -92,7 +92,9 @@ export function ConsentCard({
 
       <div className="flex items-start gap-3 mb-4">
         <ShieldCheck className="h-5 w-5 text-primary shrink-0 mt-0.5" />
-        <p className="text-sm text-on-surface">{t("permission")}</p>
+        <p className="text-sm text-on-surface">
+          {t(suggest ? "permissionSuggest" : "permission")}
+        </p>
       </div>
       {canSuggest && (
         <label
