@@ -179,12 +179,12 @@ describe("contact names in imports", () => {
   });
 
   it("AC-2: the tax ID decides before the spelling", async () => {
-    await saved({ displayName: "Tax Co", vatNumber: "111111111" });
+    await saved({ displayName: "Tax Co", vatNumber: "121314151" });
     const second = await saved({
       displayName: "TAX CO",
-      vatNumber: "222222222",
+      vatNumber: "222324252",
     });
-    const row = invoice("Tax Co", { contactVatNumber: "EL222222222" });
+    const row = invoice("Tax Co", { contactVatNumber: "EL222324252" });
     await commit("invoices", [row]);
     expect((await invoiceOf(row.invoiceNumber)).contactId).toBe(second.id);
   });
@@ -201,14 +201,55 @@ describe("contact names in imports", () => {
     ]);
   });
 
-  it("two new customers of one name with two tax IDs: both rows refused, no contact", async () => {
+  it("N-10: the tax ID finds the contact whatever its name", async () => {
+    const acme = await saved({
+      displayName: "Acme Ltd",
+      vatNumber: "010101010",
+    });
+    const before = await countOf();
+    const row = invoice("Acme Limited", { contactVatNumber: "EL010101010" });
+    await commit("invoices", [row]);
+    expect((await invoiceOf(row.invoiceNumber)).contactId).toBe(acme.id);
+    expect(await countOf()).toBe(before);
+  });
+
+  it("N-10: with no contact of that tax ID the name decides", async () => {
+    const plain = await saved({ displayName: "Plain Name" });
+    const row = invoice("PLAIN NAME", { contactVatNumber: "020202020" });
+    await commit("invoices", [row]);
+    expect((await invoiceOf(row.invoiceNumber)).contactId).toBe(plain.id);
+  });
+
+  it("N-10: several contacts with one tax ID: the one with the same name key, else the row is refused", async () => {
+    await saved({ displayName: "Shared One", vatNumber: "030303030" });
+    const two = await saved({
+      displayName: "Shared Two",
+      vatNumber: "030303030",
+    });
+    const hit = invoice("SHARED TWO", { contactVatNumber: "030303030" });
+    const miss = invoice("Shared Other", { contactVatNumber: "030303030" });
+    const result = await commit("invoices", [hit, miss]);
+    expect((await invoiceOf(hit.invoiceNumber)).contactId).toBe(two.id);
+    expect(result).toMatchObject({ created: 1, failed: 1 });
+  });
+
+  it("N-10: new contacts in a file: one per tax ID, the first spelling wins", async () => {
     const rows = [
-      invoice("Twin Co", { contactVatNumber: "333333333" }),
-      invoice("TWIN CO", { contactVatNumber: "444444444" }),
+      invoice("Fresh Ltd", { contactVatNumber: "040404040" }),
+      invoice("Fresh Limited", { contactVatNumber: "EL040404040" }),
+      invoice("FRESH LTD", { contactVatNumber: "" }),
+      invoice("Twin Co", { contactVatNumber: "323334353" }),
+      invoice("TWIN CO", { contactVatNumber: "424344454" }),
     ];
+    const before = await countOf();
     const result = await commit("invoices", rows);
-    expect(result).toMatchObject({ created: 0, failed: 2 });
-    expect(await named("Twin Co")).toHaveLength(0);
+    expect(result).toMatchObject({ created: 5, failed: 0 });
+    expect(await countOf()).toBe(before + 3);
+    expect(await named("Fresh Ltd")).toHaveLength(1);
+    expect(await named("Fresh Limited")).toHaveLength(0);
+    const again = await commit("invoices", rows);
+    expect(again).toMatchObject({ created: 0, failed: 0 });
+    expect(await countOf()).toBe(before + 3);
   });
 
   it("a contact an earlier import made is found after it was renamed", async () => {
@@ -400,6 +441,56 @@ describe("contact names in imports", () => {
     });
   });
 
+  it("N-10: a header without lines is completed when the tax ID finds its contact", async () => {
+    const acme = await saved({
+      displayName: "Whole Ltd",
+      vatNumber: "050505050",
+    });
+    const row = invoice("Whole Ltd", { contactVatNumber: "050505050" });
+    await commit("invoices", [row]);
+    const header = await invoiceOf(row.invoiceNumber);
+    await db()
+      .delete(invoiceItems)
+      .where(eq(invoiceItems.invoiceId, header.id));
+    await commit("invoices", [
+      { ...row, contactName: "Whole Limited", contactVatNumber: "EL050505050" },
+    ]);
+    expect(header.contactId).toBe(acme.id);
+    expect(
+      await db()
+        .select()
+        .from(invoiceItems)
+        .where(eq(invoiceItems.invoiceId, header.id)),
+    ).toHaveLength(1);
+  });
+
+  it("a filler tax ID is no tax ID: customers sharing one stay two", async () => {
+    const before = await countOf();
+    const rows = [
+      "000000000",
+      "000000000",
+      "N/A",
+      "n/a",
+      "99999",
+      "99999",
+      "-",
+      "12",
+      "12",
+      "ABCDEFGH",
+      "ABCDEFGH",
+    ].map((vat, i) =>
+      invoice(`Filler Customer ${i}`, { contactVatNumber: vat }),
+    );
+    const result = await commit("invoices", rows);
+    expect(result).toMatchObject({ created: 11, failed: 0 });
+    expect(await countOf()).toBe(before + 11);
+    await saved({ displayName: "Filler Saved", vatNumber: "000000000" });
+    const other = invoice("Filler Other", { contactVatNumber: "000000000" });
+    await commit("invoices", [other]);
+    const [made] = await named("Filler Other");
+    expect((await invoiceOf(other.invoiceNumber)).contactId).toBe(made.id);
+  });
+
   describe("suppliers of expenses", () => {
     const expenseOf = async (ref: string) =>
       (
@@ -440,10 +531,10 @@ describe("contact names in imports", () => {
       await saved({
         displayName: "Vat Supplier",
         type: "supplier",
-        vatNumber: "555555555",
+        vatNumber: "525354555",
       });
       const many = expense("many ltd");
-      const differs = expense("Vat Supplier", { supplierVat: "666666666" });
+      const differs = expense("Vat Supplier", { supplierVat: "626364656" });
       const result = await commit("expenses", [many, differs]);
       expect(result).toMatchObject({ created: 1, failed: 1 });
       expect(await expenseOf(many.supplierInvoiceNumber)).toBeUndefined();
@@ -459,6 +550,41 @@ describe("contact names in imports", () => {
       await saved({ displayName: "reimp ltd", type: "supplier" });
       const result = await commit("expenses", [row]);
       expect(result).toMatchObject({ created: 0, failed: 0, skippedDup: 1 });
+    });
+
+    it("N-10: a supplier is found by tax ID whatever its name; a client with that tax ID is not", async () => {
+      const supplier = await saved({
+        displayName: "Sup Ltd",
+        type: "supplier",
+        vatNumber: "060606060",
+      });
+      await saved({
+        displayName: "Cli Ltd",
+        type: "client",
+        vatNumber: "070707070",
+      });
+      const rows = [
+        expense("Supplier Limited", { supplierVat: "060606060" }),
+        expense("Cli Ltd", { supplierVat: "070707070" }),
+      ];
+      await commit("expenses", rows);
+      const links = await Promise.all(
+        rows.map(
+          async (r) => (await expenseOf(r.supplierInvoiceNumber)).contactId,
+        ),
+      );
+      expect(links).toEqual([supplier.id, null]);
+    });
+
+    it("a filler tax ID does not link an expense to a supplier", async () => {
+      await saved({
+        displayName: "Filler Sup",
+        type: "supplier",
+        vatNumber: "000000000",
+      });
+      const row = expense("Another Sup", { supplierVat: "000000000" });
+      await commit("expenses", [row]);
+      expect((await expenseOf(row.supplierInvoiceNumber)).contactId).toBeNull();
     });
   });
 });

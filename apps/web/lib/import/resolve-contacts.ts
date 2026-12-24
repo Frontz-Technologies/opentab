@@ -42,29 +42,56 @@ type Match =
 const autoKey = (orgId: string, name: string) =>
   computeIdempotencyKey([orgId, "auto-contact", name.toLowerCase()]);
 
+// The only contact, else the one with the same spelling, else ambiguous.
+function pick(list: SavedContact[], name: string): Match {
+  const spelled = list.filter((c) => c.displayName === name);
+  const contact =
+    spelled.length === 1 ? spelled[0] : list.length === 1 ? list[0] : null;
+  return contact
+    ? { kind: "found", contact }
+    : { kind: "ambiguous", contacts: list };
+}
+
 /**
- * Finds the contact among those with the row's name key. One with the row's
- * tax ID comes first, then the one with the same spelling, then the only one;
- * several left is ambiguous. A contact whose tax ID differs from the row's is
+ * Finds the contact for a row. The tax ID comes first, whatever the name:
+ * among several contacts with it, the ones with the row's name key. With no
+ * contact of that tax ID the name decides: a contact with another tax ID is
  * no match.
  */
 function matchContact(
+  withTaxId: SavedContact[],
   sameKey: SavedContact[],
   name: string,
   taxId: string,
   tax: (c: SavedContact) => string,
 ): Match {
+  if (withTaxId.length > 0) {
+    const key = contactNameKey(name);
+    const named = withTaxId.filter(
+      (c) => contactNameKey(c.displayName) === key,
+    );
+    return pick(named.length > 0 ? named : withTaxId, name);
+  }
   if (sameKey.length === 0) return { kind: "none" };
-  const withTaxId = taxId ? sameKey.filter((c) => tax(c) === taxId) : [];
-  const pool = withTaxId.length > 0 ? withTaxId : sameKey;
-  const spelled = pool.filter((c) => c.displayName === name);
-  const contact =
-    spelled.length === 1 ? spelled[0] : pool.length === 1 ? pool[0] : null;
-  if (!contact) return { kind: "ambiguous", contacts: pool };
-  const own = tax(contact);
+  const match = pick(sameKey, name);
+  if (match.kind !== "found") return match;
+  const own = tax(match.contact);
   return taxId && own && own !== taxId
-    ? { kind: "taxIdDiffers", contact }
-    : { kind: "found", contact };
+    ? { kind: "taxIdDiffers", contact: match.contact }
+    : match;
+}
+
+/**
+ * A normalised tax ID, or "" for a filler such as 000000000 or N/A: under five
+ * characters, no digit, or one digit repeated. No country checksum: a real
+ * number with a typo must not fall back to the name.
+ */
+function usableTaxId(normalised: string): string {
+  const usable =
+    normalised.length >= 5 &&
+    /\d/.test(normalised) &&
+    !/^(\d)\1*$/.test(normalised);
+  return usable ? normalised : "";
 }
 
 /** The organisation's contacts, indexed once so a row costs a map lookup. */
@@ -85,21 +112,28 @@ async function loadIndex(tx: Db, orgId: string) {
     .where(eq(contacts.orgId, orgId));
   const taxOf = new Map<SavedContact, string>();
   const byKey = new Map<string, SavedContact[]>();
+  const byTax = new Map<string, SavedContact[]>();
   const byImportKey = new Map<string, SavedContact>();
   for (const c of saved) {
     taxOf.set(
       c,
-      c.vatNumber ? normalizeTaxId(c.vatNumber, org?.countryCode) : "",
+      c.vatNumber
+        ? usableTaxId(normalizeTaxId(c.vatNumber, org?.countryCode))
+        : "",
     );
     const key = contactNameKey(c.displayName);
     byKey.set(key, [...(byKey.get(key) ?? []), c]);
+    const taxId = taxOf.get(c);
+    if (taxId) byTax.set(taxId, [...(byTax.get(taxId) ?? []), c]);
     if (c.importIdempotencyKey) byImportKey.set(c.importIdempotencyKey, c);
   }
   return {
     byKey,
+    byTax,
     byImportKey,
     tax: (c: SavedContact) => taxOf.get(c) ?? "",
-    taxOfText: (raw: string) => normalizeTaxId(raw, org?.countryCode),
+    taxOfText: (raw: string) =>
+      usableTaxId(normalizeTaxId(raw, org?.countryCode)),
   };
 }
 
@@ -177,7 +211,7 @@ const ownVat = (r: Live) =>
   ((r.data.contactVatNumber as string | undefined) ?? "").trim();
 
 // The tax ID of a row: its own, else the first one a row of its document gives.
-function documentTaxIds(rows: Row[]) {
+function documentTaxIds(rows: Row[], taxOf: (raw: string) => string) {
   const numberOf = (r: Live) =>
     String(r.data.invoiceNumber ?? r.data.creditNoteNumber ?? "")
       .trim()
@@ -185,9 +219,12 @@ function documentTaxIds(rows: Row[]) {
   const first = new Map<string, string>();
   for (const r of rows) {
     if (r.kind === "blocked" || !numberOf(r)) continue;
-    if (!first.get(numberOf(r))) first.set(numberOf(r), ownVat(r));
+    if (!first.get(numberOf(r)) && taxOf(ownVat(r))) {
+      first.set(numberOf(r), ownVat(r));
+    }
   }
-  return (r: Live) => ownVat(r) || first.get(numberOf(r)) || "";
+  return (r: Live) =>
+    taxOf(ownVat(r)) ? ownVat(r) : (first.get(numberOf(r)) ?? "");
 }
 
 // The saved contact for a name and tax ID: by name key, else the contact an
@@ -203,8 +240,13 @@ function matcherOf(
     const kept = known.get(id);
     if (kept) return kept;
     const taxId = vat ? index.taxOfText(vat) : "";
-    const sameKey = customersFirst(index.byKey.get(keyOf(name)) ?? []);
-    let match = matchContact(sameKey, name, taxId, index.tax);
+    let match = matchContact(
+      customersFirst(index.byTax.get(taxId) ?? []),
+      customersFirst(index.byKey.get(keyOf(name)) ?? []),
+      name,
+      taxId,
+      index.tax,
+    );
     const earlier = index.byImportKey.get(autoKey(orgId, name));
     if (match.kind === "none" && earlier) {
       const own = index.tax(earlier);
@@ -239,6 +281,65 @@ function refusalOf(
   return null;
 }
 
+// The contacts to create for rows no saved contact matches: one per tax ID, the
+// first spelling wins. A row without one joins the only tax ID its name has in
+// the file, else its own name group; a name with several tax IDs is refused.
+function planNewContacts(
+  index: Index,
+  orgId: string,
+  unmatched: Live[],
+  vatOf: (r: Live) => string,
+  keyOf: (name: string) => string,
+) {
+  const groups = new Map<string, Live[]>();
+  const groupOf = new Map<Live, string>();
+  const conflicts = new Set<Live>();
+  const add = (id: string, r: Live) => {
+    groups.set(id, [...(groups.get(id) ?? []), r]);
+    groupOf.set(r, id);
+  };
+  const taxesOfName = new Map<string, Set<string>>();
+  const bare: Live[] = [];
+  for (const r of unmatched) {
+    const taxId = vatOf(r) ? index.taxOfText(vatOf(r)) : "";
+    if (!taxId) bare.push(r);
+    else {
+      add(`t:${taxId}`, r);
+      const set = taxesOfName.get(keyOf(nameOf(r))) ?? new Set<string>();
+      taxesOfName.set(keyOf(nameOf(r)), set.add(taxId));
+    }
+  }
+  for (const r of bare) {
+    const taxes = taxesOfName.get(keyOf(nameOf(r)));
+    if (!taxes) add(`n:${keyOf(nameOf(r))}`, r);
+    else if (taxes.size === 1) add(`t:${[...taxes][0]}`, r);
+    else conflicts.add(r);
+  }
+  const used = new Set<string>();
+  const stubs: Stub[] = [];
+  for (const [key, group] of groups) {
+    const first = nameOf(group[0]);
+    const plain = autoKey(orgId, first);
+    const importKey =
+      used.has(plain) || index.byImportKey.has(plain)
+        ? computeIdempotencyKey([plain, key])
+        : plain;
+    used.add(importKey);
+    stubs.push({
+      key,
+      stub: {
+        orgId,
+        type: "client",
+        classification: "business",
+        displayName: first,
+        vatNumber: group.map(vatOf).find(index.taxOfText) ?? null,
+        importIdempotencyKey: importKey,
+      },
+    });
+  }
+  return { stubs, groupOf, conflicts };
+}
+
 /**
  * Sets `__contactId` on the rows of invoices and credit notes. Names are one
  * name by `contactNameKey`. A missing contact is created with the first
@@ -259,53 +360,29 @@ export async function resolveInvoiceContacts(
   if (!rows.some((r) => r.kind !== "blocked" && nameOf(r))) return rows;
   await lockOrgWork(tx, "import:contact", orgId);
   const index = await loadIndex(tx, orgId);
-  const vatOf = documentTaxIds(rows);
+  const vatOf = documentTaxIds(rows, index.taxOfText);
   const keyOf = memoised(contactNameKey);
   const matchRow = matcherOf(index, orgId, keyOf);
 
   const matches = new Map<Live, Match>();
-  const groups = new Map<string, Live[]>();
   const taxIdsOf = new Map<string, Set<string>>();
+  const unmatched: Live[] = [];
   for (const r of rows) {
     if (r.kind === "blocked" || !nameOf(r)) continue;
     const vat = vatOf(r);
     const match = matchRow(nameOf(r), vat);
     matches.set(r, match);
     if (alreadySaved.has(r.idempotencyKey)) continue;
-    if (match.kind === "found" && vat && !index.tax(match.contact)) {
+    const taxId = vat ? index.taxOfText(vat) : "";
+    if (match.kind === "found" && taxId && !index.tax(match.contact)) {
       const id = match.contact.id;
-      taxIdsOf.set(
-        id,
-        (taxIdsOf.get(id) ?? new Set()).add(index.taxOfText(vat)),
-      );
+      taxIdsOf.set(id, (taxIdsOf.get(id) ?? new Set()).add(taxId));
     }
-    if (match.kind !== "none") continue;
-    const group = groups.get(keyOf(nameOf(r)));
-    if (group) group.push(r);
-    else groups.set(keyOf(nameOf(r)), [r]);
+    if (match.kind === "none") unmatched.push(r);
   }
 
-  const conflicts = new Set<string>();
-  const stubs: Stub[] = [];
-  for (const [key, group] of groups) {
-    const taxIds = group.map(vatOf).filter(Boolean).map(index.taxOfText);
-    if (new Set(taxIds).size > 1) conflicts.add(key);
-    else if (autoCreate) {
-      const first = nameOf(group[0]);
-      stubs.push({
-        key,
-        stub: {
-          orgId,
-          type: "client",
-          classification: "business",
-          displayName: first,
-          vatNumber: group.map(vatOf).find(Boolean) ?? null,
-          importIdempotencyKey: autoKey(orgId, first),
-        },
-      });
-    }
-  }
-  const created = await insertStubs(tx, stubs);
+  const plan = planNewContacts(index, orgId, unmatched, vatOf, keyOf);
+  const created = await insertStubs(tx, autoCreate ? plan.stubs : []);
 
   const withContact = (r: Live, id: string): Row => ({
     ...r,
@@ -335,10 +412,10 @@ export async function resolveInvoiceContacts(
     }
     const refused = refusalOf(match, r, fileRows, texts);
     if (refused) return refused;
-    const id = created.get(keyOf(name));
-    if (conflicts.has(keyOf(name))) {
+    if (plan.conflicts.has(r)) {
       return blocked(r, fileRows, texts.taxIdsInFile(name));
     }
+    const id = created.get(plan.groupOf.get(r) ?? "");
     if (id === null) return blocked(r, fileRows, texts.notCreated);
     if (id) return withContact(r, id);
     return {
@@ -423,13 +500,14 @@ export async function linkExpenseSuppliers(
     const name = (r.data.supplierName as string | undefined) ?? "";
     if (!name) return r;
     const vat = ((r.data.supplierVat as string | undefined) ?? "").trim();
-    const sameKey = (index.byKey.get(keyOf(name)) ?? []).filter(
-      (c) => c.type !== "client",
-    );
+    const taxId = vat ? index.taxOfText(vat) : "";
+    const suppliers = (list: SavedContact[] = []) =>
+      list.filter((c) => c.type !== "client");
     const match = matchContact(
-      sameKey,
+      suppliers(index.byTax.get(taxId)),
+      suppliers(index.byKey.get(keyOf(name))),
       name,
-      vat ? index.taxOfText(vat) : "",
+      taxId,
       index.tax,
     );
     if (match.kind === "ambiguous" && !alreadySaved.has(r.idempotencyKey)) {

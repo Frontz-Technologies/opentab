@@ -6,7 +6,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { and, eq, inArray, like, sql } from "drizzle-orm";
+import { and, eq, ilike, inArray, sql } from "drizzle-orm";
 import { createDb, type Db } from "@opentab/db";
 import {
   INVOICE_STATUS,
@@ -141,7 +141,7 @@ describe.skipIf(!enabled)("two imports of one file at the same moment", () => {
       sql.raw(`
         create function slow_import_contact() returns trigger as $$
         begin
-          if new.display_name like 'Slow%' then perform pg_sleep(0.5); end if;
+          if new.display_name ilike 'slow%' then perform pg_sleep(0.5); end if;
           return new;
         end;
         $$ language plpgsql`),
@@ -283,7 +283,7 @@ describe.skipIf(!enabled)("two imports of one file at the same moment", () => {
       .select()
       .from(contacts)
       .where(
-        and(eq(contacts.orgId, orgId), like(contacts.displayName, "Slow%")),
+        and(eq(contacts.orgId, orgId), ilike(contacts.displayName, "slow%")),
       );
     expect(made).toHaveLength(1);
     const { headers } = await stateOf(["C-1", "C-2"]);
