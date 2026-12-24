@@ -1,6 +1,6 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
-import ts from "typescript";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { registry } from "@/lib/capabilities";
 import {
@@ -8,7 +8,14 @@ import {
   WRITE_ROUTES,
   resolveEntry,
 } from "./helpers/action-permissions";
-import { WEB_ROOT, actionFiles } from "./helpers/server-actions";
+import { actionFiles } from "./helpers/server-actions";
+import {
+  coverageProblems,
+  factsOf,
+  readTree,
+  writeMethodsOf,
+  type CoverageLists,
+} from "./helpers/capability-scan";
 
 const state = vi.hoisted(() => ({
   touched: [] as string[],
@@ -58,6 +65,16 @@ const NOT_YET_MOVED = [
 /** Never capabilities, with the reason. */
 const EXEMPT: Record<string, string> = {
   "app/(auth)/login/actions.ts": "public demo login, no principal",
+  "app/api/ai/chat/route.ts":
+    "streams the assistant; its tool calls run capabilities",
+  "app/api/mcp/route.ts": "the MCP transport; its tools run capabilities",
+  "app/api/auth/[...all]/route.ts": "Better Auth, before any principal exists",
+  "app/share/package/[token]/unlock/route.ts":
+    "the accountant's link and password, no principal",
+  "app/.well-known/oauth-authorization-server/api/auth/route.ts":
+    "OAuth discovery, answers the same on every method",
+  "app/.well-known/oauth-protected-resource/[[...path]]/route.ts":
+    "OAuth discovery, answers the same on every method",
 };
 
 const LISTED = new Set([
@@ -69,41 +86,29 @@ const LISTED = new Set([
 const entriesOf = (file: string) =>
   Object.entries(ACTIONS).filter(([k]) => k.startsWith(`${file}#`));
 
-const files = [...actionFiles(), ...WRITE_ROUTES.map((r) => r.file)];
+const ALLOWED_IMPORTS = ["@/lib/capabilities", "next/navigation"];
+
+const tree = readTree();
+const writeRoutes = Object.entries(tree)
+  .filter(([f]) => /(^|\/)route\.tsx?$/.test(f))
+  .filter(([f, src]) => writeMethodsOf(factsOf(f, src)).length > 0)
+  .map(([f]) => f);
+const files = [...new Set([...actionFiles(), ...writeRoutes])].sort();
 const moved = files.filter((f) => !LISTED.has(f));
 
-/** Value imports of a source file; type-only imports are free. */
-function valueImports(file: string): string[] {
-  const source = ts.createSourceFile(
-    file,
-    fs.readFileSync(path.join(WEB_ROOT, file), "utf8"),
-    ts.ScriptTarget.Latest,
-  );
-  const out: string[] = [];
-  for (const node of source.statements) {
-    // A re-export is never allowed, also from an allowed module: it could
-    // hide code behind the thin action.
-    if (ts.isExportDeclaration(node) && node.moduleSpecifier) {
-      if (!node.isTypeOnly) {
-        out.push(
-          `export from ${(node.moduleSpecifier as ts.StringLiteral).text}`,
-        );
-      }
-      continue;
-    }
-    if (!ts.isImportDeclaration(node)) continue;
-    const clause = node.importClause;
-    if (clause?.isTypeOnly) continue;
-    const named = clause?.namedBindings;
-    const onlyTypes =
-      !clause?.name &&
-      named &&
-      ts.isNamedImports(named) &&
-      named.elements.every((e) => e.isTypeOnly);
-    if (!onlyTypes) out.push((node.moduleSpecifier as ts.StringLiteral).text);
-  }
-  return out;
-}
+/** Every export that is not a capability yet, as "path#export". */
+const PENDING_EXPORTS = [
+  ...Object.entries(ACTIONS)
+    .filter(([, e]) => !("capability" in e))
+    .map(([k]) => k),
+  ...WRITE_ROUTES.map((r) => `${r.file}#${r.method}`),
+];
+const LISTS: CoverageLists = {
+  pending: [...PENDING_DOCUMENT_KIND, ...NOT_YET_MOVED],
+  exempt: EXEMPT,
+  pendingExports: PENDING_EXPORTS,
+  allowedImports: ALLOWED_IMPORTS,
+};
 
 beforeEach(() => {
   state.touched.length = 0;
@@ -160,13 +165,97 @@ describe("capability coverage", () => {
     },
   );
 
-  it.each(moved)(
-    "%s: imports values only from the capability layer",
-    (file) => {
-      const allowed = ["@/lib/capabilities", "next/navigation"];
-      expect(valueImports(file).filter((m) => !allowed.includes(m))).toEqual(
-        [],
-      );
-    },
-  );
+  it("finds nothing wrong in the tree", () => {
+    expect(coverageProblems(tree, LISTS)).toEqual([]);
+  });
+});
+
+/**
+ * The check itself: each way past it, tried on a small tree, turns it red.
+ */
+describe("the coverage check turns red for", () => {
+  const THIN = `"use server";
+import { runAction } from "@/lib/capabilities";
+export async function a() { return runAction("x", {}); }
+`;
+  const lists: CoverageLists = {
+    pending: ["app/(app)/old/actions.ts", "app/api/old/route.ts"],
+    exempt: {},
+    pendingExports: [
+      "app/(app)/old/actions.ts#oldOne",
+      "app/api/old/route.ts#POST",
+    ],
+    allowedImports: ALLOWED_IMPORTS,
+  };
+  const base = {
+    "app/(app)/new/actions.ts": THIN,
+    "app/(app)/old/actions.ts": `"use server";\nexport async function oldOne() {}\n`,
+    "app/api/old/route.ts": "export async function POST() {}\n",
+  };
+  const problems = (extra: Record<string, string>) =>
+    coverageProblems({ ...base, ...extra }, lists);
+
+  it("a clean tree", () => {
+    expect(problems({})).toEqual([]);
+  });
+
+  it("1. a use-server file outside app and lib", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cov-"));
+    try {
+      fs.mkdirSync(path.join(dir, "components"));
+      const src = `"use server";\nimport { db } from "@/lib/db";\nexport async function z() { return db; }\n`;
+      fs.writeFileSync(path.join(dir, "components", "z.ts"), src);
+      expect(actionFiles(dir)).toEqual(["components/z.ts"]);
+      expect(problems({ "components/z.ts": src })).toEqual([
+        "components/z.ts: value import of @/lib/db",
+      ]);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("2. a function with its own use-server directive", () => {
+    const src = `export function Form() {\n  async function save() {\n    "use server";\n  }\n  return save;\n}\n`;
+    expect(problems({ "components/form.tsx": src })).toEqual([
+      'components/form.tsx: inline "use server" (move it into a capability)',
+    ]);
+  });
+
+  it("3. a dynamic import inside a thin action", () => {
+    const src = THIN.replace(
+      "return runAction",
+      'const { enqueue } = await import("@/lib/jobs");\n  void enqueue;\n  return runAction',
+    );
+    expect(problems({ "app/(app)/new/actions.ts": src })).toEqual([
+      "app/(app)/new/actions.ts: dynamic import of @/lib/jobs",
+    ]);
+  });
+
+  it("4. a write route nobody listed", () => {
+    const src = `import { db } from "@/lib/db";\nexport async function DELETE() { return db; }\n`;
+    expect(problems({ "app/api/fresh/route.ts": src })).toEqual([
+      "app/api/fresh/route.ts: value import of @/lib/db",
+    ]);
+    // A write method added to a pending route is not on its list either.
+    expect(
+      problems({
+        "app/api/old/route.ts":
+          "export async function POST() {}\nexport async function PUT() {}\n",
+      }),
+    ).toEqual(["app/api/old/route.ts#PUT: not on the pending list"]);
+  });
+
+  it("5. a new export in a pending file", () => {
+    const src = `"use server";\nexport async function oldOne() {}\nexport async function sneaky() {}\n`;
+    expect(problems({ "app/(app)/old/actions.ts": src })).toEqual([
+      "app/(app)/old/actions.ts#sneaky: not on the pending list",
+    ]);
+  });
+
+  it("a listed file that is gone", () => {
+    const { "app/api/old/route.ts": _gone, ...rest } = base;
+    expect(coverageProblems(rest, lists)).toEqual([
+      "app/api/old/route.ts: listed but missing",
+    ]);
+  });
 });

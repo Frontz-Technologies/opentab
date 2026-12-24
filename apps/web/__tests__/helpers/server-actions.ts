@@ -3,12 +3,20 @@ import path from "node:path";
 
 export const WEB_ROOT = path.resolve(__dirname, "..", "..");
 
+const SKIP = new Set([
+  "node_modules",
+  ".next",
+  ".turbo",
+  "coverage",
+  "__tests__",
+]);
+
 function walk(dir: string): string[] {
   const out: string[] = [];
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) {
-      if (entry.name === "node_modules" || entry.name === ".next") continue;
+      if (SKIP.has(entry.name)) continue;
       out.push(...walk(full));
     } else if (/\.tsx?$/.test(entry.name)) {
       out.push(full);
@@ -39,13 +47,10 @@ function startsWithUseServer(source: string): boolean {
   );
 }
 
-/** Every "use server" file under app/ and lib/, relative to apps/web. */
-export function actionFiles(): string[] {
-  return [
-    ...walk(path.join(WEB_ROOT, "app")),
-    ...walk(path.join(WEB_ROOT, "lib")),
-  ]
+/** Every "use server" file of the web app, relative to apps/web. */
+export function actionFiles(root = WEB_ROOT): string[] {
+  return walk(root)
     .filter((f) => startsWithUseServer(fs.readFileSync(f, "utf8")))
-    .map((f) => path.relative(WEB_ROOT, f).split(path.sep).join("/"))
+    .map((f) => path.relative(root, f).split(path.sep).join("/"))
     .sort();
 }
