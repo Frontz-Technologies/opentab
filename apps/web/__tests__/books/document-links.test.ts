@@ -63,11 +63,11 @@ describe("createDocumentLink", () => {
   it("replaces the amount when the same pair is linked again", async () => {
     const credit = await createDocument(db, orgA, "credit_note");
     const invoice = await createDocument(db, orgA, "invoice");
-    await link(orgA, credit, invoice, "credits", "40.00");
-    await link(orgA, credit, invoice, "credits", "60.00");
+    await link(orgA, credit, invoice, "credits", "70.00");
+    await link(orgA, credit, invoice, "credits", "90.00");
     const rows = await rowsFor(credit);
     expect(rows).toHaveLength(1);
-    expect(rows[0].amount).toBe("60.00");
+    expect(rows[0].amount).toBe("90.00");
   });
 
   it.each([
