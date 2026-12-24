@@ -15,7 +15,7 @@ import { sql } from "drizzle-orm";
 import { organisations } from "./organisations";
 import { contacts } from "./contacts";
 import { expenseCategories } from "./expense-categories";
-import { orgIsolation } from "./tenancy";
+import { orgIsolation, parentIsolation } from "./tenancy";
 
 export const EXPENSE_SOURCE = {
   MANUAL: "manual",
@@ -105,7 +105,10 @@ export const expenseItems = pgTable(
       .default("0.00"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
   },
-  (table) => [index("expense_item_expense_id_idx").on(table.expenseId)],
+  (table) => [
+    index("expense_item_expense_id_idx").on(table.expenseId),
+    parentIsolation(expenses, expenses.id, table.expenseId),
+  ],
 );
 
 export type Expense = typeof expenses.$inferSelect;
