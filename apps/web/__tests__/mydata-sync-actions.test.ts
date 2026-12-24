@@ -183,6 +183,25 @@ describe("myDATA sync actions", () => {
       expect(m.scheduleIntegrationSync).not.toHaveBeenCalled();
     });
 
+    it("the shared demo account cannot queue a run, even with a credential", async () => {
+      await connect();
+      m.getSession.mockResolvedValue({
+        user: { id: "u1", isDemo: true },
+        role: "owner",
+        org: { id: orgId, countryCode: "GR" },
+      });
+      expect(await syncActions.syncNow()).toEqual({
+        ok: false,
+        error: "demo_limit",
+      });
+      expect(await syncActions.rescan()).toEqual({
+        ok: false,
+        error: "demo_limit",
+      });
+      expect(m.enqueueIntegrationSync).not.toHaveBeenCalled();
+      expect((await cursorOf(orgId)).startDate).toBe("2025-03-01");
+    });
+
     it("a credential stored for another country does not count", async () => {
       await connect();
       await db()

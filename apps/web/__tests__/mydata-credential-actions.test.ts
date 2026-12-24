@@ -170,8 +170,8 @@ describe("myDATA credential actions", () => {
         error: "demo_limit",
       });
       expect(await stored()).toHaveLength(0);
-      expect(m.scheduleMydataSync).not.toHaveBeenCalled();
-      expect(m.enqueueMydataSync).not.toHaveBeenCalled();
+      expect(m.scheduleIntegrationSync).not.toHaveBeenCalled();
+      expect(m.enqueueIntegrationSync).not.toHaveBeenCalled();
     });
 
     it("an owner of another organisation gets past", async () => {
@@ -179,7 +179,11 @@ describe("myDATA credential actions", () => {
         success: true,
       });
       expect(await stored()).toHaveLength(1);
-      expect(m.scheduleMydataSync).toHaveBeenCalledWith(orgId);
+      expect(m.scheduleIntegrationSync).toHaveBeenCalledWith(
+        "mydata",
+        orgId,
+        expect.any(Number),
+      );
     });
   });
 
