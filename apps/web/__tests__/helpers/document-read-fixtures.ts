@@ -40,7 +40,7 @@ export type Biz = {
 };
 
 /** What hangs off a row: lines and their VAT, files, source records, a no-VAT confirmation. */
-export type Extra = {
+type Extra = {
   category: boolean;
   lines: "none" | "zero" | "vat";
   file: "none" | "manual" | "source";
