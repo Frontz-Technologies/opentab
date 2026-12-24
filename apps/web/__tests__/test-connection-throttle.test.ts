@@ -1,5 +1,8 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
-import { throttleTestConnection } from "../lib/country/test-connection-throttle";
+import {
+  testConnectionWaitSeconds,
+  throttleTestConnection,
+} from "../lib/country/test-connection-throttle";
 
 describe("throttleTestConnection", () => {
   beforeAll(() => {
@@ -28,5 +31,11 @@ describe("throttleTestConnection", () => {
   it("allows calls exactly at the boundary", () => {
     const exactly15SecAgo = new Date(Date.now() - 15_000);
     expect(throttleTestConnection(exactly15SecAgo)).toBeNull();
+  });
+
+  it("gives the seconds left", () => {
+    expect(testConnectionWaitSeconds(new Date(Date.now() - 5_000))).toBe(10);
+    expect(testConnectionWaitSeconds(null)).toBeNull();
+    expect(testConnectionWaitSeconds(new Date(Date.now() - 15_000))).toBeNull();
   });
 });

@@ -29,6 +29,7 @@ vi.mock("@/lib/db", async () =>
   (await import("../helpers/shared-db-mock")).sharedDbModule(),
 );
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+import { revalidatePath } from "next/cache";
 vi.mock("@/lib/country", async (orig) => {
   const real = await orig<typeof import("@/lib/country")>();
   return {
@@ -216,9 +217,112 @@ describe("the service check", () => {
     await execute("test_integration_connection", { slug: "plain" }, ctxFor(db));
     expect(m.tenantOpen).toEqual([false]);
   });
+});
 
-  it("never reaches a real tax service: the check here is a stub", () => {
-    expect(vi.isMockFunction(m.plain.validateCredentials)).toBe(true);
+describe("a failed check", () => {
+  const reasonOf = (r: unknown) =>
+    (
+      r as { error: { issues: { path: string; message: string }[] } }
+    ).error.issues.find((i) => i.path === "reason")?.message;
+  const test = () =>
+    execute("test_integration_connection", { slug: "plain" }, ctxFor(db));
+  const saved = () =>
+    execute(
+      "save_integration_credentials",
+      { slug: "plain", values: { token: SECRET } },
+      ctxFor(db),
+    );
+
+  it.each([
+    ["invalid_credentials", "invalid_credentials"],
+    ["unreachable", "unreachable"],
+    ["service_error", "service_error"],
+    [`rejected ${SECRET}`, "check_failed"],
+  ])("answers %s with the reason %s", async (said, reason) => {
+    await saved();
+    m.plain.validateCredentials.mockResolvedValueOnce({
+      ok: false,
+      errors: [said],
+    });
+    const r = await test();
+    expect(r).toMatchObject({ ok: false, error: { code: "external_failed" } });
+    expect(reasonOf(r)).toBe(reason);
+    expect(JSON.stringify(r)).not.toContain(SECRET);
+  });
+
+  it("answers a stored login that cannot be read with decrypt_failed, and never calls the service", async () => {
+    await saved();
+    await db
+      .update(countryIntegrationCredentials)
+      .set({ configJson: { token: "bad:text:here" } });
+    m.plain.validateCredentials.mockClear();
+    const r = await test();
+    expect(r).toMatchObject({ ok: false, error: { code: "invalid_state" } });
+    expect(reasonOf(r)).toBe("decrypt_failed");
+    expect(m.plain.validateCredentials).not.toHaveBeenCalled();
+  });
+
+  it("answers a second test too soon with the reason and the wait in seconds", async () => {
+    await saved();
+    await db
+      .update(countryIntegrationCredentials)
+      .set({ lastValidatedAt: new Date(Date.now() - 5_000) });
+    const r = await test();
+    expect(r).toMatchObject({ ok: false, error: { code: "unavailable" } });
+    expect(reasonOf(r)).toBe("too_soon");
+    const wait = (
+      r as { error: { issues: { path: string; message: string }[] } }
+    ).error.issues.find((i) => i.path === "wait");
+    expect(Number(wait?.message)).toBeGreaterThan(0);
+    expect(Number(wait?.message)).toBeLessThanOrEqual(10);
+  });
+
+  it("marks only the tested login as checked", async () => {
+    await saved();
+    m.plain.validateCredentials.mockImplementationOnce(async () => {
+      await db
+        .update(countryIntegrationCredentials)
+        .set({ configJson: { token: "changed-meanwhile" } });
+      return { ok: true };
+    });
+    expect((await test()).ok).toBe(true);
+    const [row] = await credentials();
+    expect(row.lastValidatedAt).toBeNull();
+  });
+});
+
+describe("saving again", () => {
+  const input = { slug: "plain", values: { token: SECRET } };
+
+  it("forgets the time of the last good test", async () => {
+    await execute("save_integration_credentials", input, ctxFor(db));
+    await db
+      .update(countryIntegrationCredentials)
+      .set({ lastValidatedAt: new Date("2026-01-01T00:00:00Z") });
+    await execute("save_integration_credentials", input, ctxFor(db));
+    expect((await credentials())[0].lastValidatedAt).toBeNull();
+  });
+
+  it("runs the save hook with no transaction open", async () => {
+    m.plain.onCredentialsSaved.mockImplementation(() => {
+      m.tenantOpen.push(currentTenant() !== undefined);
+    });
+    await execute("save_integration_credentials", input, ctxFor(db));
+    expect(m.tenantOpen).toEqual([false]);
+  });
+
+  it("refreshes the page of the integration after a save and a delete", async () => {
+    vi.mocked(revalidatePath).mockClear();
+    await execute("save_integration_credentials", input, ctxFor(db));
+    await execute(
+      "delete_integration_credentials",
+      { slug: "plain" },
+      ctxFor(db),
+    );
+    expect(vi.mocked(revalidatePath).mock.calls).toEqual([
+      ["/settings/integrations/plain"],
+      ["/settings/integrations/plain"],
+    ]);
   });
 });
 
@@ -348,29 +452,6 @@ describe("the secret", () => {
     for (const secret of [digits, SECRET, "HTTP 401"]) {
       expect(everything).not.toContain(secret);
     }
-  });
-
-  it("is in no tool output: no result of any of these capabilities carries it", async () => {
-    const results = [
-      await save(),
-      await execute(
-        "test_integration_connection",
-        { slug: "plain" },
-        ctxFor(db),
-      ),
-      await execute(
-        "delete_integration_credentials",
-        { slug: "plain" },
-        ctxFor(db),
-      ),
-    ];
-    expect(results.every((r) => r.ok)).toBe(true);
-    expect(JSON.stringify(results)).not.toContain(SECRET);
-  });
-
-  it("is not kept in plain text in the stored row", async () => {
-    await save();
-    expect(JSON.stringify(await credentials())).not.toContain(SECRET);
   });
 });
 

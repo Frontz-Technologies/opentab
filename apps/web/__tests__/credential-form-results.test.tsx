@@ -61,18 +61,66 @@ describe("generic credential form results", () => {
     );
   });
 
-  it("shows our own text after a failed test, never the service's", async () => {
+  it.each([
+    "invalid_credentials",
+    "unreachable",
+    "service_error",
+    "check_failed",
+    "something the service said",
+  ])(
+    "shows our own text for the reason %s, never the service's",
+    async (reason) => {
+      m.test.mockResolvedValue(
+        error("external_failed", "service words", [
+          { path: "reason", message: reason },
+        ]),
+      );
+      renderForm();
+      fireEvent.click(testButton());
+      await waitFor(() => expect(m.error).toHaveBeenCalled());
+      const shown = JSON.stringify(m.error.mock.calls);
+      const known = reason in en.integrations.common.testErrors;
+      const own =
+        en.integrations.common.testErrors[
+          (known ? reason : "check_failed") as "check_failed"
+        ];
+      expect(shown).toContain(own);
+      expect(shown).not.toContain("service words");
+      expect(shown).not.toContain("the service said");
+      expect(await screen.findByText(new RegExp(own))).toBeTruthy();
+    },
+  );
+
+  it("says the stored login cannot be read", async () => {
     m.test.mockResolvedValue(
-      error("external_failed", "service words", [
-        { path: "reason", message: "check_failed" },
+      error("invalid_state", "x", [
+        { path: "reason", message: "decrypt_failed" },
       ]),
     );
     renderForm();
     fireEvent.click(testButton());
-    await waitFor(() => expect(m.error).toHaveBeenCalled());
-    const shown = JSON.stringify(m.error.mock.calls);
-    expect(shown).toContain(en.common.capabilityErrors.externalFailed);
-    expect(shown).not.toContain("service words");
+    await waitFor(() =>
+      expect(JSON.stringify(m.error.mock.calls)).toContain(
+        en.integrations.common.testErrors.decrypt_failed,
+      ),
+    );
+  });
+
+  it("tells how long to wait after a test that came too soon", async () => {
+    m.test.mockResolvedValue(
+      error("unavailable", "x", [
+        { path: "reason", message: "too_soon" },
+        { path: "wait", message: "12" },
+      ]),
+    );
+    renderForm();
+    fireEvent.click(testButton());
+    await waitFor(() =>
+      expect(JSON.stringify(m.error.mock.calls)).toContain("12"),
+    );
+    expect(JSON.stringify(m.error.mock.calls)).toContain(
+      en.integrations.common.testErrors.too_soon.split("{")[0],
+    );
   });
 
   it("shows the permission text when a test is refused", async () => {

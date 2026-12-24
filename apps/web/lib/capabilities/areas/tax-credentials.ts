@@ -1,8 +1,8 @@
 import { z } from "zod";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import type { Db } from "@opentab/db";
 import { countryIntegrationCredentials } from "@opentab/db/schema";
-import type { Integration } from "@opentab/country-kit";
+import { credentialCheckCode, type Integration } from "@opentab/country-kit";
 import {
   MydataIntegration,
   decryptConfig,
@@ -14,7 +14,7 @@ import {
   onMydataCredentialsRemoved,
   onMydataCredentialsSaved,
   setStartDate,
-  throttleTestConnection,
+  testConnectionWaitSeconds,
 } from "@/lib/country";
 import {
   integrationSlugSchema,
@@ -149,8 +149,15 @@ async function testStoredCredential(
   );
   if (!cred) throw new CapabilityError("not_found", "No credentials found");
 
-  const throttled = throttleTestConnection(cred.lastValidatedAt);
-  if (throttled) throw new CapabilityError("unavailable", throttled);
+  const wait = testConnectionWaitSeconds(cred.lastValidatedAt);
+  if (wait !== null) {
+    throw new CapabilityError("unavailable", "Tested a moment ago.", {
+      issues: [
+        { path: "reason", message: "too_soon" },
+        { path: "wait", message: String(wait) },
+      ],
+    });
+  }
 
   let config: Record<string, unknown>;
   try {
@@ -162,9 +169,10 @@ async function testStoredCredential(
       kind,
       errorName: error instanceof Error ? error.name : typeof error,
     });
-    throw new CapabilityError(
+    throw reasonError(
       "invalid_state",
-      "Unable to decrypt credentials. Contact support.",
+      "The stored login cannot be read.",
+      "decrypt_failed",
     );
   }
 
@@ -182,7 +190,7 @@ async function testStoredCredential(
     throw reasonError(
       "external_failed",
       "The service did not accept the login.",
-      "check_failed",
+      credentialCheckCode(result.errors) ?? "check_failed",
     );
   }
 
@@ -195,6 +203,7 @@ async function testStoredCredential(
         and(
           eq(countryIntegrationCredentials.id, cred.id),
           eq(countryIntegrationCredentials.orgId, orgId),
+          sql`${countryIntegrationCredentials.configJson} = ${JSON.stringify(cred.configJson)}::jsonb`,
         ),
       ),
   );
