@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { getContactForCard } from "@/app/(app)/contacts/actions";
@@ -15,7 +15,7 @@ type AiConfirmationProps = {
   loadContact?: LoadContact;
 };
 
-const loadFromServer = getContactForCard as unknown as LoadContact;
+const loadFromServer: LoadContact = getContactForCard;
 
 function asRecord(value: unknown): Record<string, unknown> {
   return typeof value === "object" && value !== null
@@ -36,6 +36,7 @@ export function AiConfirmation({
   loadContact = loadFromServer,
 }: AiConfirmationProps) {
   const t = useTranslations("ai.approval");
+  const titleId = useId();
   const data = asRecord(input);
   const itemCount = Array.isArray(data.items) ? data.items.length : 0;
   const isInvoice = toolName === "createDraftInvoice";
@@ -46,15 +47,23 @@ export function AiConfirmation({
   // The name comes from the stored contact, never from what the model wrote.
   const needsContact = isInvoice || linkedId !== "";
   const contact = useCardContact(linkedId, loadContact);
-  const contactReady = !needsContact || contact.status === "found";
+  const hasIdentity =
+    contact.status !== "found" ||
+    Boolean(
+      contact.contact.name || contact.contact.city || contact.contact.taxIdEnd,
+    );
+  const contactReady =
+    !needsContact || (contact.status === "found" && hasIdentity);
   const blocked =
-    contact.status === "loading"
-      ? "contactLoading"
-      : contact.status === "missing"
-        ? "contactMissing"
-        : contact.status === "failed"
-          ? "contactFailed"
-          : null;
+    contact.status === "found" && !hasIdentity
+      ? "contactEmpty"
+      : contact.status === "loading"
+        ? "contactLoading"
+        : contact.status === "missing"
+          ? "contactMissing"
+          : contact.status === "failed"
+            ? "contactFailed"
+            : null;
   // Names come from the stored contact and may hold right-to-left text, so
   // each sits in its own <bdi>.
   const contactLines = (key: "contact" | "supplierLinked"): ReactNode[] => {
@@ -88,7 +97,12 @@ export function AiConfirmation({
     if (linkedId) {
       details.push(...contactLines("supplierLinked"));
     } else if (asText(data.contactName)) {
-      details.push(t("supplier", { name: asText(data.contactName) }));
+      details.push(
+        t.rich("supplierNotLinked", {
+          name: asText(data.contactName),
+          n: (chunks) => <bdi>{chunks}</bdi>,
+        }),
+      );
     } else {
       details.push(t("noSupplier"));
     }
@@ -106,11 +120,17 @@ export function AiConfirmation({
         : t("runTool", { tool: toolName });
 
   return (
-    <div className="rounded-2xl border border-warning/30 bg-warning/10 px-4 py-3">
+    <div
+      role="group"
+      aria-labelledby={titleId}
+      className="rounded-2xl border border-warning/30 bg-warning/10 px-4 py-3"
+    >
       <p className="text-xs font-medium uppercase tracking-[0.18em] text-warning">
         {t("title")}
       </p>
-      <p className="mt-2 text-sm font-medium text-on-surface">{title}</p>
+      <p id={titleId} className="mt-2 text-sm font-medium text-on-surface">
+        {title}
+      </p>
       <ul className="mt-3 space-y-1 text-sm text-on-surface/70">
         {details.map((detail, index) => (
           <li key={index}>{detail}</li>
@@ -120,6 +140,16 @@ export function AiConfirmation({
         <p role="status" className="mt-3 text-sm text-warning">
           {t(blocked)}
         </p>
+      ) : null}
+      {needsContact && contact.status === "failed" ? (
+        <Button
+          type="button"
+          variant="outline"
+          className="mt-3"
+          onClick={contact.retry}
+        >
+          {t("retry")}
+        </Button>
       ) : null}
       <div className="mt-4 flex gap-3">
         <Button

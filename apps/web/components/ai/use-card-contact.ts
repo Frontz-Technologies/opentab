@@ -10,10 +10,11 @@ type CardContact = {
 
 export type LoadContact = (
   id: string,
-) => Promise<{ ok: true; data: CardContact } | { ok: false }>;
+) => Promise<
+  { ok: true; data: CardContact } | { ok: false; error: { code: string } }
+>;
 
 type CardContactState =
-  | { status: "none" }
   | { status: "loading" }
   | { status: "found"; contact: CardContact }
   | { status: "missing" }
@@ -22,16 +23,19 @@ type CardContactState =
 /**
  * The stored contact behind a card, read from the server by the id in the
  * stored input. A "not found" answer (also another organisation's id) and a
- * failed request stay apart, so the card can say which.
+ * failed request stay apart, so the card can say which; `retry` asks again
+ * after a failed request.
  */
 export function useCardContact(
   id: string,
   load: LoadContact,
-): CardContactState {
+): CardContactState & { retry: () => void } {
+  const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<{
-    id: string;
+    key: string;
     state: CardContactState;
   } | null>(null);
+  const key = `${id}:${attempt}`;
 
   useEffect(() => {
     if (!id) return;
@@ -40,24 +44,24 @@ export function useCardContact(
       .then((r) => {
         if (!live) return;
         setResult({
-          id,
+          key,
           state: r.ok
             ? { status: "found", contact: r.data }
             : {
-                status:
-                  (r as { error?: { code?: string } }).error?.code ===
-                  "not_found"
-                    ? "missing"
-                    : "failed",
+                status: r.error.code === "not_found" ? "missing" : "failed",
               },
         });
       })
-      .catch(() => live && setResult({ id, state: { status: "failed" } }));
+      .catch(() => live && setResult({ key, state: { status: "failed" } }));
     return () => {
       live = false;
     };
-  }, [id, load]);
+  }, [id, key, load]);
 
-  if (!id) return { status: "missing" };
-  return result?.id === id ? result.state : { status: "loading" };
+  const retry = () => setAttempt((n) => n + 1);
+  if (!id) return { status: "missing", retry };
+  return {
+    ...(result?.key === key ? result.state : { status: "loading" }),
+    retry,
+  };
 }

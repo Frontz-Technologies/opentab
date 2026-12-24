@@ -44,7 +44,18 @@ describe("AiConfirmation", () => {
     expect(screen.getByText("Create draft expense")).toBeTruthy();
     expect(screen.getByText("Expense date: 2026-04-13")).toBeTruthy();
     expect(screen.getByText("Line items: 1")).toBeTruthy();
-    expect(screen.getByText("Supplier: Acme Co")).toBeTruthy();
+    const line = screen.getByText(/^Supplier:/);
+    expect(line.textContent).toBe(
+      "Supplier: Acme Co (not linked to a contact)",
+    );
+    expect(line.querySelector("bdi")?.textContent).toBe("Acme Co");
+  });
+
+  it("is a group named by its title", () => {
+    renderCard();
+    expect(
+      screen.getByRole("group", { name: "Create draft expense" }),
+    ).toBeTruthy();
   });
 
   it("calls onRespond(true) on Approve", () => {
@@ -86,7 +97,6 @@ const stored = (over = {}) =>
       name: "Stored Ltd",
       city: "Athens",
       taxIdEnd: "2333",
-      nameCount: 1,
       ...over,
     },
   })) as unknown as LoadContact;
@@ -176,6 +186,48 @@ describe("AiConfirmation: the contact behind the card", () => {
       /could not be checked/,
     );
     expect(approve().disabled).toBe(true);
+  });
+
+  it("offers Retry when loading fails, and loads again", async () => {
+    const load = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce({
+        ok: true,
+        data: { name: "Stored Ltd", city: null, taxIdEnd: null },
+      }) as unknown as LoadContact;
+    invoice(load);
+    fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
+    await screen.findByText("Stored Ltd");
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+    await waitFor(() => expect(approve().disabled).toBe(false));
+  });
+
+  it("offers no Retry when the contact is not found", async () => {
+    invoice(
+      vi.fn(async () => ({
+        ok: false,
+        error: { code: "not_found" },
+      })) as unknown as LoadContact,
+    );
+    await screen.findByRole("status");
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+  });
+
+  it("keeps Approve off when name, city and tax number are all empty", async () => {
+    invoice(stored({ name: null, city: null, taxIdEnd: null }));
+    expect((await screen.findByRole("status")).textContent).toMatch(
+      /no name, city or tax number/,
+    );
+    expect(approve().disabled).toBe(true);
+    expect(reject().disabled).toBe(false);
+  });
+
+  it("keeps Approve on when only the city is left", async () => {
+    invoice(stored({ name: null, taxIdEnd: null }));
+    await screen.findByText("Athens");
+    expect(approve().disabled).toBe(false);
   });
 
   it("keeps Approve off for an invoice with no contact id, without a request", () => {
