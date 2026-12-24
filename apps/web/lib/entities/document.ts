@@ -14,10 +14,6 @@ import { NUMBER_INVALID_MESSAGE } from "./number-input";
 const MAX = { lines: 1000, taxes: 5, text: 4000, page: 50 };
 
 const DOCUMENT_TEXT_MESSAGE = "text_invalid";
-const DOCUMENT_NUMBER_MESSAGE = "number_format_invalid";
-const DUE_BEFORE_ISSUE_MESSAGE = "due_before_issue";
-const VALID_BEFORE_ISSUE_MESSAGE = "valid_until_before_issue";
-const NOTHING_TO_CHANGE_MESSAGE = "nothing_to_change";
 
 const text = (max: number) =>
   z
@@ -84,7 +80,7 @@ const documentNumber = z
   .string()
   .max(100)
   .regex(/^[\p{L}\p{N}][\p{L}\p{N} ./_#-]*$/u, {
-    error: DOCUMENT_NUMBER_MESSAGE,
+    error: "number_format_invalid",
   });
 
 const headerFields = {
@@ -137,8 +133,8 @@ function notTaken(kind: Kind): Record<string, true> {
 function checkDateOrder(input: object, ctx: z.RefinementCtx): void {
   const d = input as Record<string, string | null | undefined>;
   const rules = [
-    ["dueDate", DUE_BEFORE_ISSUE_MESSAGE],
-    ["validUntil", VALID_BEFORE_ISSUE_MESSAGE],
+    ["dueDate", "due_before_issue"],
+    ["validUntil", "valid_until_before_issue"],
   ];
   for (const [key, message] of rules) {
     if (d.issueDate && d[key] && d[key] < d.issueDate) {
@@ -189,7 +185,7 @@ export function updateDocumentSchema(kind: Kind) {
     .superRefine((d, ctx) => {
       checkDateOrder(d, ctx);
       if (Object.keys(d).length <= 1) {
-        ctx.addIssue({ code: "custom", message: NOTHING_TO_CHANGE_MESSAGE });
+        ctx.addIssue({ code: "custom", message: "nothing_to_change" });
       }
     }) as unknown as typeof updateShape;
 }
