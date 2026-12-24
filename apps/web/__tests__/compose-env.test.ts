@@ -99,6 +99,14 @@ describe("worker environment", () => {
     }
   });
 
+  it("passes the demo setting to web and worker", () => {
+    for (const name of ["web", "worker"]) {
+      expect(service("docker-compose.yml", name), name).toMatch(
+        /^\s+DEMO_SAMPLE_DATA_ENABLED: \$\{DEMO_SAMPLE_DATA_ENABLED:-false\}$/m,
+      );
+    }
+  });
+
   it("does not give the worker the end-to-end mock model switch", () => {
     expect(service("docker-compose.yml", "worker")).not.toContain(
       "OPENTAB_E2E_MOCK_MODEL",
