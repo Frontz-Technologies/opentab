@@ -18,10 +18,11 @@ import {
   users,
 } from "@opentab/db/schema";
 
-const { holder, getSessionMock, fakeFileBuffer } = vi.hoisted(() => ({
+const { holder, getSessionMock, fakeFiles } = vi.hoisted(() => ({
   holder: { owner: null as unknown, app: null as unknown },
   getSessionMock: vi.fn(),
-  fakeFileBuffer: { current: Buffer.from("") },
+  // One file per import id, so imports at the same moment read their own.
+  fakeFiles: new Map<string, Buffer>(),
 }));
 
 vi.mock("next-intl/server", () => ({
@@ -40,7 +41,8 @@ vi.mock("@/lib/tenancy/pool", () => ({
 vi.mock("@/lib/session", () => ({ getSession: getSessionMock }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/expenses/file-storage", () => ({
-  getImportTempFile: async () => fakeFileBuffer.current,
+  getImportTempFile: async (key: string) =>
+    fakeFiles.get(key.split("/").pop()!.replace(".csv", ""))!,
   deleteTempFile: async () => undefined,
   storeImportTempFile: async () => "test-key",
 }));
@@ -203,10 +205,11 @@ describe.skipIf(!enabled)("two imports of one file at the same moment", () => {
         ].join(","),
       ),
     ];
-    fakeFileBuffer.current = Buffer.from(lines.join("\n"));
+    const importId = `tmp_${randomUUID()}`;
+    fakeFiles.set(importId, Buffer.from(lines.join("\n")));
     return commitImport({
       entityKey: "invoices",
-      importId: "tmp_00000000-0000-4000-8000-000000000000",
+      importId,
       mapping,
       skippedByUser: [],
       autoCreateToggles: {},
@@ -286,12 +289,16 @@ describe.skipIf(!enabled)("two imports of one file at the same moment", () => {
     const refs = ["O-1", "O-2", "O-3", "O-4"];
     const importExpenses = (list: string[]) => {
       const head = "expenseDate,total,supplierInvoiceNumber";
-      fakeFileBuffer.current = Buffer.from(
-        [head, ...list.map((r) => `2026-04-25,100.00,${r}`)].join("\n"),
+      const importId = `tmp_${randomUUID()}`;
+      fakeFiles.set(
+        importId,
+        Buffer.from(
+          [head, ...list.map((r) => `2026-04-25,100.00,${r}`)].join("\n"),
+        ),
       );
       return commitImport({
         entityKey: "expenses",
-        importId: "tmp_00000000-0000-4000-8000-000000000000",
+        importId,
         mapping: {
           expenseDate: "expenseDate",
           total: "total",
