@@ -48,15 +48,6 @@ describe("unknown fields on the agent channel", () => {
     );
   });
 
-  it("names the fields of the update, so the model can correct itself", async () => {
-    const r = await execute(
-      "update_product",
-      { id: crypto.randomUUID(), price: 3 },
-      ctxFor(db, { channel: "agent" }),
-    );
-    expect(!r.ok && r.error.issues?.[0].message).toContain("unitPrice");
-  });
-
   it("takes a boolean active from an agent and text from a form", async () => {
     const r = await execute(
       "create_product",

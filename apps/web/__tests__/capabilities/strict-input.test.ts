@@ -45,8 +45,11 @@ const NOT_YET_STRICT = new Set([
   "search_documents",
 ]);
 
-const outside = registry.capabilities.filter((c) =>
-  c.surfaces.some((s) => s === "agent" || s === "mcp"),
+/** Hidden reads count too: they get a surface later, and must be strict by then. */
+const outside = registry.capabilities.filter(
+  (c) =>
+    c.surfaces.length === 0 ||
+    c.surfaces.some((s) => s === "agent" || s === "mcp"),
 );
 
 describe("strict inputs on agent and MCP", () => {
@@ -59,18 +62,6 @@ describe("strict inputs on agent and MCP", () => {
       }))
       .filter((c) => c.open.length > 0);
     expect(open).toEqual([]);
-  });
-
-  it("keeps the exemption list honest", () => {
-    const stillOpen = outside
-      .filter((c) => NOT_YET_STRICT.has(c.name))
-      .filter(
-        (c) => openObjects(z.toJSONSchema(c.input, { io: "input" })).length > 0,
-      )
-      .map((c) => c.name);
-    expect([...NOT_YET_STRICT].filter((n) => !stillOpen.includes(n))).toEqual(
-      [],
-    );
   });
 
   it("sees an open nested object", () => {

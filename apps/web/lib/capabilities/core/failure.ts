@@ -138,12 +138,9 @@ type JsonNode = {
 
 /** The field names the input accepts at `path`, or null when the schema does not say. */
 function fieldsAt(def: Capability, path: PropertyKey[]): string[] | null {
-  let node: JsonNode | undefined;
-  try {
-    node = z.toJSONSchema(def.input, { io: "input" }) as JsonNode;
-  } catch {
-    return null;
-  }
+  let node: JsonNode | undefined = z.toJSONSchema(def.input, {
+    io: "input",
+  }) as JsonNode;
   for (const step of path) {
     node =
       typeof step === "number" ? node?.items : node?.properties?.[String(step)];
