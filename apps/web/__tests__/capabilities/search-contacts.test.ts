@@ -249,8 +249,13 @@ describe("search_contacts: what is found (AC-1)", () => {
   });
 
   it("orders equals by name, then by id", async () => {
-    await add("zyxBeta", "Zyx Beta");
-    await add("zyxAlpha", "Zyx Alpha");
+    // Ids run against the names, so only the name order puts Alpha first.
+    await add("zyxBeta", "Zyx Beta", {
+      id: "00000000-0000-4000-8000-000000000001",
+    });
+    await add("zyxAlpha", "Zyx Alpha", {
+      id: "ffffffff-ffff-4fff-8fff-ffffffffffff",
+    });
     await add("zyxSameOne", "Zyx Same");
     await add("zyxSameTwo", "Zyx Same");
     const { contacts: rows } = await search("zyx");
