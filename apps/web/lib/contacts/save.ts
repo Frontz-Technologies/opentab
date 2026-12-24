@@ -13,6 +13,8 @@ export interface TaxFields {
   vatNumber?: string | null;
   taxOffice?: string | null;
   arGemi?: string | null;
+  /** Set when the patch changes the contact's country; the stored number's country follows it. */
+  countryCode?: string | null;
 }
 
 const TAX_SCHEMES = [VAT_SCHEME, GEMI_SCHEME, OFFICE_SCHEME];
@@ -149,12 +151,15 @@ export async function saveTaxFields(
     orgCountryCode,
     contact.country,
   ).map((row) =>
-    // A stored number is already bare: only its country follows the contact.
+    // A stored number is already bare; its country changes only when the patch changes the contact's country.
     row.scheme === VAT_SCHEME && vatSent === undefined && vatRow
       ? {
           ...row,
           value: vatRow.value,
-          countryCode: contact.country?.toUpperCase() ?? null,
+          countryCode:
+            patch.countryCode === undefined
+              ? vatRow.countryCode
+              : (contact.country?.toUpperCase() ?? null),
         }
       : row,
   );

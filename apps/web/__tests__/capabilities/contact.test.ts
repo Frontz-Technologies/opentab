@@ -641,6 +641,25 @@ describe("contact tax fields live in identifier rows", () => {
     }
   });
 
+  it("a patch of the tax office keeps the country of a number the contact does not share", async () => {
+    const id = idOf(
+      await execute(
+        "create_contact",
+        fields({ company: "Abroad", vatNumber: "DE811111111" }),
+        ctxFor(db),
+      ),
+    );
+    await db
+      .update(contacts)
+      .set({ countryCode: null })
+      .where(eq(contacts.id, id));
+    await execute("update_contact", { id, taxOffice: "X" }, ctxFor(db));
+    expect(await identifiers(id)).toMatchObject([
+      { value: "811111111", countryCode: "DE" },
+    ]);
+    expect((await taxOf(id)).vatNumber).toBe("DE811111111");
+  });
+
   it("update never touches another organisation's contact", async () => {
     const [other] = await db
       .insert(contacts)
