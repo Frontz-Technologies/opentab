@@ -69,6 +69,15 @@ function rateLimitRefusal(
   return new Response("AI rate limit exceeded", { status: 429, headers });
 }
 
+/** The fixed text the panel shows for a failed stream; the error itself never leaves. */
+function streamErrorText(error: unknown): string {
+  const limit = findAiLimitError(error);
+  if (limit?.code === "ai_budget_exceeded") return AI_BUDGET_EXCEEDED_TEXT;
+  if (limit?.code === "ai_demo_unavailable") return AI_DEMO_UNAVAILABLE_TEXT;
+  if (limit) return AI_CONFIG_TEXT;
+  return AI_STREAM_FAILURE_TEXT;
+}
+
 export async function POST(req: Request): Promise<Response> {
   if (!isFeatureEnabled("chat")) {
     return new Response("Not Found", { status: 404 });
@@ -203,15 +212,7 @@ export async function POST(req: Request): Promise<Response> {
         orgId,
         error: describeError(error),
       });
-      const limit = findAiLimitError(error);
-      if (limit?.code === "ai_budget_exceeded") {
-        return AI_BUDGET_EXCEEDED_TEXT;
-      }
-      if (limit?.code === "ai_demo_unavailable") {
-        return AI_DEMO_UNAVAILABLE_TEXT;
-      }
-      if (limit) return AI_CONFIG_TEXT;
-      return AI_STREAM_FAILURE_TEXT;
+      return streamErrorText(error);
     },
   });
   // Server reads its own copy to the end, so the saved thread keeps the reply
