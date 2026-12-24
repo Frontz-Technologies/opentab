@@ -25,6 +25,19 @@ interface AiProviderFieldsProps {
   onBaseUrlChange: (baseUrl: string) => void;
 }
 
+/** The address a maker's host needs, for the "wrong path" message. */
+function suggestedAddress(presets: readonly AiPreset[], url: string): string {
+  try {
+    const host = new URL(url).hostname;
+    const native = presets.find(
+      (p) => p.kind !== "compatible" && new URL(p.baseUrl).hostname === host,
+    );
+    return native?.baseUrl ?? `https://${host}/v1`;
+  } catch {
+    return "";
+  }
+}
+
 export function AiProviderFields({
   presets,
   presetId,
@@ -98,7 +111,11 @@ export function AiProviderFields({
           onChange={(e) => onBaseUrlChange(e.target.value)}
         />
         <p className="text-xs text-on-surface/50">{t("baseUrlHelp")}</p>
-        {errorKey && <p className="text-xs text-destructive">{t(errorKey)}</p>}
+        {errorKey && (
+          <p className="text-xs text-destructive">
+            {t(errorKey, { address: suggestedAddress(presets, baseUrl) })}
+          </p>
+        )}
       </div>
     </section>
   );
