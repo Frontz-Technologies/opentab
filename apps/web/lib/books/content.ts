@@ -148,7 +148,12 @@ export async function writeContent(
   );
   await db
     .update(documents)
-    .set({ ...totals, ...extra, updatedAt: new Date() })
+    .set({
+      ...totals,
+      ...extra,
+      amountsMode: content.mode,
+      updatedAt: new Date(),
+    })
     .where(and(eq(documents.orgId, orgId), eq(documents.id, doc.id)));
   return totals;
 }
