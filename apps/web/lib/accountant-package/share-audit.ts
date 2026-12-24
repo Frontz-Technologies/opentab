@@ -22,9 +22,7 @@ export type ShareEvent = (typeof SHARE_EVENT)[keyof typeof SHARE_EVENT];
 /**
  * Best effort: a failed audit write never undoes the action it describes.
  * userId is null for the link opener (system event). Never store addresses,
- * user agents, tokens, or passwords. A command passes its transaction as
- * `conn`: the write then runs in a savepoint of it, so a failed write rolls
- * back alone.
+ * user agents, tokens, or passwords. With `conn` it runs in a savepoint of it.
  */
 export async function recordShareEvent(
   input: {
