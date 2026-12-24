@@ -1,5 +1,5 @@
 import { and, asc, eq, inArray } from "drizzle-orm";
-import { documents, type Document } from "@opentab/db/schema";
+import { documentLinks, documents, type Document } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { creditedAmount } from "./credits";
 import {
@@ -40,6 +40,52 @@ export async function lockDocuments(
   if (rows.length !== unique.length) throw new DocumentNotFoundError();
   const byId = new Map(rows.map((r) => [r.id, r]));
   return ids.map((id) => byId.get(id)!);
+}
+
+async function linkTargets(
+  db: Db,
+  orgId: string,
+  documentId: string,
+): Promise<string[]> {
+  const rows = await db
+    .select({ to: documentLinks.toDocumentId })
+    .from(documentLinks)
+    .where(
+      and(
+        eq(documentLinks.orgId, orgId),
+        eq(documentLinks.fromDocumentId, documentId),
+      ),
+    );
+  return rows.map((r) => r.to);
+}
+
+/**
+ * Locks a document together with every document it links to (credits, debits,
+ * conversions) and the `more` the caller is about to link, in ONE statement
+ * ordered by id: two writers over the same documents take them in the same
+ * order, whatever order their links were written in. Returns the document and
+ * the locked targets. The links are read again once the lock is held (a writer
+ * of this document's links holds its lock, so they cannot change after that).
+ */
+export async function lockWithLinks(
+  db: Db,
+  orgId: string,
+  documentId: string,
+  more: string[] = [],
+): Promise<{ doc: Document; targets: Document[] }> {
+  const known = await linkTargets(db, orgId, documentId);
+  const wanted = [...new Set([...more, ...known])].filter(
+    (id) => id !== documentId,
+  );
+  const rows = await lockDocuments(db, orgId, [documentId, ...wanted]);
+  // A link added between the read and the lock (its writer held the lock first).
+  const held = new Set(rows.map((r) => r.id));
+  const late = (await linkTargets(db, orgId, documentId)).filter(
+    (id) => !held.has(id),
+  );
+  const lateRows = late.length ? await lockDocuments(db, orgId, late) : [];
+  const targets = [...rows.slice(1), ...lateRows];
+  return { doc: rows[0], targets };
 }
 
 /** The action map's view of a row, with what credits took off the balance. */

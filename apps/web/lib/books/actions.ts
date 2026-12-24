@@ -2,10 +2,9 @@ import { and, count, eq } from "drizzle-orm";
 import { documentLines, documents } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { assertCreditCaps } from "./credits";
-import { lockLinkedTargets } from "./links";
 import { allocateNumber } from "./numbering";
 import { assertPeriodOpen } from "./period";
-import { assertHasLines, lockDocument, requireAction } from "./state";
+import { assertHasLines, lockWithLinks, requireAction } from "./state";
 import { CREDIT_KINDS, type Kind } from "./kinds";
 
 const NUMBERED_ON_ISSUE: readonly Kind[] = [
@@ -33,7 +32,7 @@ export async function applyTransition(
 ): Promise<{ status: string; number: string | null }> {
   const { orgId, documentId, action } = input;
   const now = input.now ?? new Date();
-  const doc = await lockDocument(db, orgId, documentId);
+  const { doc } = await lockWithLinks(db, orgId, documentId);
   const to = await requireAction(db, doc, action);
   if (to === null) throw new Error(`${action} is not a status change`);
   await assertPeriodOpen(db, orgId, [doc.issueDate]);
@@ -50,7 +49,6 @@ export async function applyTransition(
       );
     assertHasLines(lines.n);
     if (CREDIT_KINDS.includes(kind)) {
-      await lockLinkedTargets(db, orgId, documentId);
       await assertCreditCaps(db, orgId, doc);
     }
   }
@@ -97,11 +95,10 @@ async function setDeleted(
   action: "delete" | "restore",
   deletedAt: Date | null,
 ): Promise<void> {
-  const doc = await lockDocument(db, orgId, documentId);
+  const { doc } = await lockWithLinks(db, orgId, documentId);
   await requireAction(db, doc, action);
   await assertPeriodOpen(db, orgId, [doc.issueDate]);
   if (action === "restore" && CREDIT_KINDS.includes(doc.kind as Kind)) {
-    await lockLinkedTargets(db, orgId, documentId);
     await assertCreditCaps(db, orgId, doc);
   }
   await db
