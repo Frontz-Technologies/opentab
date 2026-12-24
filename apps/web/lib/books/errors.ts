@@ -59,6 +59,7 @@ export type ContentErrorCode =
   | "invalid_status"
   | "currency_locked"
   | "recorded_amounts"
+  | "exchange_rate_required"
   | "source_file_locked"
   | "empty_document";
 

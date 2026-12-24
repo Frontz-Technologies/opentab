@@ -2,7 +2,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { documentAttachments } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { InvalidContentError, translateDbError } from "./errors";
-import { assertPeriodOpen } from "./period";
+import { assertPeriodOpen, isRecordStatus } from "./period";
 import { lockDocument } from "./state";
 
 /**
@@ -43,7 +43,9 @@ export async function detachFile(
   input: { orgId: string; documentId: string; fileId: string },
 ): Promise<void> {
   const doc = await lockDocument(db, input.orgId, input.documentId);
-  await assertPeriodOpen(db, input.orgId, [doc.issueDate]);
+  if (isRecordStatus(doc.status)) {
+    await assertPeriodOpen(db, input.orgId, [doc.issueDate]);
+  }
   const where = and(
     eq(documentAttachments.orgId, input.orgId),
     eq(documentAttachments.documentId, input.documentId),

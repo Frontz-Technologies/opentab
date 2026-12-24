@@ -4,8 +4,11 @@ import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
 import {
   documentAttachments,
   documentLines,
+  documentLineTaxes,
   documents,
   files,
+  products,
+  taxRates,
 } from "@opentab/db/schema";
 import {
   attachFile,
@@ -137,8 +140,102 @@ describe("updateDocumentHeader", () => {
       code: "currency_locked",
     });
     const free = await draft();
-    await edit(org, free, { currencyCode: "USD" });
+    await edit(org, free, { currencyCode: "USD", exchangeRate: "0.92" });
     expect((await rowOf(free)).currencyCode).toBe("USD");
+  });
+
+  it("R-13: a new currency needs a new rate", async () => {
+    const id = await draft();
+    await expect(edit(org, id, { currencyCode: "USD" })).rejects.toMatchObject({
+      code: "exchange_rate_required",
+    });
+    expect((await rowOf(id)).currencyCode).toBe("EUR");
+    await edit(org, id, { currencyCode: "USD", exchangeRate: "0.92" });
+    expect(await rowOf(id)).toMatchObject({
+      currencyCode: "USD",
+      exchangeRate: "0.92000000",
+    });
+  });
+
+  it("R-13: the credit note's side is locked too once it is linked", async () => {
+    const invoice = await fixture(db, org, "invoice");
+    const credit = await fixture(db, org, "credit_note", {
+      status: "draft",
+      number: null,
+    });
+    await asApp(db, org, (tx) =>
+      createDocumentLink(tx, {
+        orgId: org,
+        fromDocumentId: credit,
+        toDocumentId: invoice,
+        type: "credits",
+        amount: "10.00",
+      }),
+    );
+    await expect(
+      edit(org, credit, { currencyCode: "USD", exchangeRate: "0.92" }),
+    ).rejects.toMatchObject({ code: "currency_locked" });
+  });
+
+  it("R-13: exemption, tax rate, product and unit survive a recompute", async () => {
+    const [product] = await db
+      .insert(products)
+      .values({ orgId: org, name: "P" })
+      .returning();
+    const [rate] = await db.select().from(taxRates).limit(1);
+    const { id } = await asApp(db, org, (tx) =>
+      createDocument(tx, {
+        orgId: org,
+        kind: "invoice",
+        origin: "manual",
+        contactId: contact,
+        issueDate: "2026-02-10",
+        currencyCode: "EUR",
+        exchangeRate: "1",
+        content: {
+          mode: "computed",
+          lines: [
+            {
+              name: "Exempt",
+              productId: product.id,
+              unitCode: "HUR",
+              quantity: "2",
+              unitPrice: "50.00",
+              taxes: [
+                {
+                  taxType: "vat",
+                  categoryCode: "E",
+                  rate: "0",
+                  exemptionReasonCode: "VATEX-EU-132",
+                  exemptionReasonText: "Exempt supply",
+                  taxRateId: rate.id,
+                },
+              ],
+            },
+          ],
+        },
+      }),
+    );
+    await edit(org, id, { pricesIncludeTax: true });
+    const [line] = await db
+      .select()
+      .from(documentLines)
+      .where(eq(documentLines.documentId, id));
+    const [tax] = await db
+      .select()
+      .from(documentLineTaxes)
+      .where(eq(documentLineTaxes.documentId, id));
+    expect(line).toMatchObject({
+      productId: product.id,
+      unitCode: "HUR",
+      quantity: "2.0000",
+    });
+    expect(tax).toMatchObject({
+      categoryCode: "E",
+      exemptionReasonCode: "VATEX-EU-132",
+      exemptionReasonText: "Exempt supply",
+      taxRateId: rate.id,
+    });
   });
 
   it("never recomputes recorded amounts", async () => {
@@ -229,20 +326,19 @@ describe("updateDocumentHeader", () => {
   it("refuses moving into or out of a closed period", async () => {
     const o = await createOrg(db);
     await closePeriod(db, o, "2026-01-01", "2026-03-31");
-    const out = await fixture(db, o, "invoice", {
-      status: "draft",
-      number: null,
-      issueDate: "2026-04-01",
-    });
+    const out = await fixture(db, o, "bill", { issueDate: "2026-04-01" });
     await expect(
       edit(o, out, { issueDate: "2026-03-31" }),
     ).rejects.toBeInstanceOf(PeriodClosedError);
-    const inside = await fixture(db, o, "invoice", {
+    // R-5: only a booked or issued record is guarded; a draft is free.
+    const draftInside = await fixture(db, o, "invoice", {
       status: "draft",
       number: null,
       issueDate: "2026-02-01",
     });
-    await expect(edit(o, inside, { notes: "x" })).rejects.toBeInstanceOf(
+    await edit(o, draftInside, { notes: "x", issueDate: "2026-02-02" });
+    const booked = await fixture(db, o, "bill", { issueDate: "2026-02-01" });
+    await expect(edit(o, booked, { notes: "x" })).rejects.toBeInstanceOf(
       PeriodClosedError,
     );
   });

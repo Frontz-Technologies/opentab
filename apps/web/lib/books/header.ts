@@ -9,7 +9,7 @@ import type { Db } from "@opentab/db";
 import { writeContent, type ContentInput, type TaxContent } from "./content";
 import { InvalidContentError, translateDbError } from "./errors";
 import { Money } from "./money";
-import { assertPeriodOpen } from "./period";
+import { assertPeriodOpen, isRecordStatus } from "./period";
 import { lockDocument, requireAction } from "./state";
 import type { DocumentTaxInput } from "./totals";
 
@@ -114,7 +114,10 @@ export async function updateDocumentHeader(
   const { orgId, documentId, changes } = input;
   const doc = await lockDocument(db, orgId, documentId);
   await requireAction(db, doc, "update");
-  await assertPeriodOpen(db, orgId, [doc.issueDate, changes.issueDate]);
+  // Drafts are free; booked records stay in open periods.
+  if (isRecordStatus(doc.status)) {
+    await assertPeriodOpen(db, orgId, [doc.issueDate, changes.issueDate]);
+  }
   const recompute =
     (changes.currencyCode !== undefined &&
       changes.currencyCode !== doc.currencyCode) ||
@@ -151,6 +154,16 @@ export async function updateDocumentHeader(
         "The currency cannot change once the document is paid or credited",
       );
     }
+  }
+  if (
+    changes.currencyCode !== undefined &&
+    changes.currencyCode !== doc.currencyCode &&
+    changes.exchangeRate === undefined
+  ) {
+    throw new InvalidContentError(
+      "exchange_rate_required",
+      "A new currency needs a new exchange rate",
+    );
   }
   await translateDbError(async () => {
     if (recompute) {
