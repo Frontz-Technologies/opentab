@@ -1,5 +1,10 @@
 /** Public surface of the CSV import module. */
 export { resolveExpenseRows } from "./resolve-expense-rows";
+export {
+  linkExpenseSuppliers,
+  resolveInvoiceContacts,
+  type ContactTexts,
+} from "./resolve-contacts";
 export { resolveRates } from "./resolve-rates";
 export { completeDocuments, type DocumentKind } from "./document-lines";
 export { documentSettler } from "./core/documents";

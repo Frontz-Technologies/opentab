@@ -93,3 +93,21 @@ export function normalizeSupplierName(raw: string): string {
       .trim()
   );
 }
+
+/**
+ * The key by which two contact names are one name: accents, capitals and runs
+ * of spaces do not count; punctuation and legal suffixes do. Only the Latin
+ * and Greek combining marks go, so vowel signs of other scripts stay. Upper
+ * case after lower case settles the final sigma, ß and dotless i. Not the
+ * assistant's search (`foldSearchText`), which finds words inside a name.
+ */
+export function contactNameKey(name: string): string {
+  return name
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .toUpperCase()
+    .normalize("NFC")
+    .trim()
+    .replace(/\s+/g, " ");
+}

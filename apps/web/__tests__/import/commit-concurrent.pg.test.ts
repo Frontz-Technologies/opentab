@@ -6,7 +6,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, like, sql } from "drizzle-orm";
 import { createDb, type Db } from "@opentab/db";
 import {
   INVOICE_STATUS,
@@ -135,6 +135,23 @@ describe.skipIf(!enabled)("two imports of one file at the same moment", () => {
         for each row execute function slow_import_repair()`),
     );
 
+    // A new contact named Slow* takes a moment to insert, so two files that
+    // both lack it meet in the middle unless contact lookups take turns.
+    await owner.execute(
+      sql.raw(`
+        create function slow_import_contact() returns trigger as $$
+        begin
+          if new.display_name like 'Slow%' then perform pg_sleep(0.5); end if;
+          return new;
+        end;
+        $$ language plpgsql`),
+    );
+    await owner.execute(
+      sql.raw(`
+        create trigger slow_import_contact_trg before insert on contact
+        for each row execute function slow_import_contact()`),
+    );
+
     await owner
       .insert(users)
       .values({ id: userId, email: `${userId}@e.test`, name: "User" });
@@ -154,6 +171,12 @@ describe.skipIf(!enabled)("two imports of one file at the same moment", () => {
     await owner.delete(invoices).where(eq(invoices.orgId, orgId));
     await owner.delete(activities).where(eq(activities.orgId, orgId));
     await owner.delete(contacts).where(inArray(contacts.orgId, [orgId]));
+    await owner.execute(
+      sql.raw("drop trigger if exists slow_import_contact_trg on contact"),
+    );
+    await owner.execute(
+      sql.raw("drop function if exists slow_import_contact()"),
+    );
     await owner.delete(organisations).where(eq(organisations.id, orgId));
     await owner.delete(users).where(eq(users.id, userId));
     await owner.execute(
@@ -190,20 +213,17 @@ describe.skipIf(!enabled)("two imports of one file at the same moment", () => {
     taxRate: "taxRate",
   };
 
-  function importFile(numbers: string[], item = (n: string) => `SLOW-${n}`) {
+  function importFile(
+    numbers: string[],
+    item = (n: string) => `SLOW-${n}`,
+    contact = "Acme Co",
+  ) {
     const lines = [
       Object.keys(mapping).join(","),
       ...numbers.map((n) =>
-        [
-          n,
-          "2026-04-25",
-          "Acme Co",
-          "124.00",
-          item(n),
-          "1",
-          "100.00",
-          "24",
-        ].join(","),
+        [n, "2026-04-25", contact, "124.00", item(n), "1", "100.00", "24"].join(
+          ",",
+        ),
       ),
     ];
     const importId = `tmp_${randomUUID()}`;
@@ -251,6 +271,25 @@ describe.skipIf(!enabled)("two imports of one file at the same moment", () => {
       "24.00",
       "24.00",
     ]);
+  });
+
+  it("two files that name a new customer in two spellings make one contact", async () => {
+    const [a, b] = await Promise.all([
+      importFile(["C-1"], () => "Hours", "Slow Co"),
+      importFile(["C-2"], () => "Hours", "SLOW CO"),
+    ]);
+    expect([a.created, a.failed, b.created, b.failed]).toEqual([1, 0, 1, 0]);
+    const made = await owner
+      .select()
+      .from(contacts)
+      .where(
+        and(eq(contacts.orgId, orgId), like(contacts.displayName, "Slow%")),
+      );
+    expect(made).toHaveLength(1);
+    const { headers } = await stateOf(["C-1", "C-2"]);
+    expect(new Set(headers.map((h) => h.contactId))).toEqual(
+      new Set([made[0].id]),
+    );
   });
 
   it("a refused document in the middle of a file leaves the others saved, with no error", async () => {

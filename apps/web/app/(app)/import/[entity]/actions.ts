@@ -19,8 +19,8 @@ import { recordActivityInTx } from "@/lib/activities/record";
 import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
 import { createLogger } from "@/lib/logging";
 import { getImporter } from "@/lib/import/importers";
+import { inOrg } from "@/lib/tenancy";
 import {
-  isRowError,
   oversizedDocumentBlocker,
   runImport,
   ImportInterruptedError,
@@ -35,7 +35,6 @@ import {
 } from "@/lib/import/core/ai-match";
 import { getAiSettings, getAiSettingsSecret } from "@/lib/ai";
 import { findAiLimitError } from "@/lib/ai-usage";
-import { computeIdempotencyKey } from "@/lib/import/core/idempotency";
 import {
   aiSuggestionsInputSchema,
   type AiSuggestionsInput,
@@ -44,6 +43,9 @@ import {
   completeDocuments,
   type DocumentKind,
   resolveExpenseRows,
+  resolveInvoiceContacts,
+  linkExpenseSuppliers,
+  type ContactTexts,
   resolveRates,
 } from "@/lib/import";
 
@@ -166,6 +168,7 @@ function buildInsertForEntity(entityKey: string, orgId: string) {
         subtotal: row.subtotal ?? row.total,
         taxAmount: row.taxAmount ?? "0.00",
         total: row.total,
+        contactId: row.__contactId ?? null,
         contactName: row.supplierName ?? null,
         contactVatNumber: row.supplierVat ?? null,
         // The expense number comes from the organisation's sequence, set
@@ -248,13 +251,14 @@ function buildSettle(
 // The steps that can block a row, in order. `settle` runs after each one.
 async function resolveCommitRows(
   args: CommitArgs,
-  orgId: string,
+  scope: { orgId: string; userId: string },
   fileRows: Record<string, string>[],
   settled: CommitRows,
   settle: (rows: CommitRows) => CommitRows,
   noRateText: (currency: string, base: string, date: string) => string,
-  contactRefusedText: string,
+  contactTexts: ContactTexts,
 ): Promise<CommitRows> {
+  const { orgId } = scope;
   let resolved = settled;
   // contactId is notNull, so resolve names in one batch lookup; unresolved rows
   // become "blocked" to avoid an FK failure. Credit notes link a parent invoice
@@ -267,12 +271,15 @@ async function resolveCommitRows(
     // Defaults to true; the wizard sets false for strict mode.
     const autoCreateContact = args.autoCreateToggles.contact !== false;
     resolved = settle(
-      await resolveInvoiceContactIds(
-        orgId,
-        resolved,
-        autoCreateContact,
-        fileRows,
-        contactRefusedText,
+      await inOrg(scope, (tx) =>
+        resolveInvoiceContacts(
+          tx,
+          orgId,
+          resolved,
+          autoCreateContact,
+          fileRows,
+          contactTexts,
+        ),
       ),
     );
   }
@@ -281,6 +288,9 @@ async function resolveCommitRows(
   }
   if (args.entityKey === "expenses") {
     resolved = await resolveExpenseRows(orgId, resolved, fileRows, noRateText);
+    resolved = await inOrg(scope, (tx) =>
+      linkExpenseSuppliers(tx, orgId, resolved, fileRows, contactTexts),
+    );
   }
   return resolved;
 }
@@ -380,12 +390,19 @@ export async function commitImport(args: CommitArgs) {
 
   const resolved = await resolveCommitRows(
     args,
-    orgId,
+    { orgId, userId: principal.userId },
     parsed.rows,
     settled,
     settle,
     (currency, base, date) => t("errorNoRate", { currency, base, date }),
-    t("errorContactNotCreated"),
+    {
+      notCreated: t("errorContactNotCreated"),
+      ambiguous: (name, contacts) =>
+        t("errorContactAmbiguous", { name, contacts }),
+      taxIdDiffers: (name, contact) =>
+        t("errorContactTaxIdDiffers", { name, contact }),
+      taxIdsInFile: (name) => t("errorContactTaxIdsInFile", { name }),
+    },
   );
 
   const isDocument =
@@ -459,138 +476,6 @@ export async function cleanupImport(args: { importId: string }) {
   const key = `${principal.orgId}/imports/tmp/${args.importId}.csv`;
   await deleteTempFile(key);
   return { ok: true };
-}
-
-// Batch contact-name → id lookup for invoice/credit-note imports. Unresolved
-// names get a stub contact, or the row is blocked.
-async function resolveInvoiceContactIds(
-  orgId: string,
-  rows: RowResult<Record<string, unknown>>[],
-  autoCreate: boolean,
-  fileRows: Record<string, string>[],
-  contactRefusedText: string,
-): Promise<RowResult<Record<string, unknown>>[]> {
-  const distinctNames = new Set<string>();
-  for (const r of rows) {
-    if (r.kind === "blocked") continue;
-    const name = r.data.contactName as string | undefined;
-    if (name) distinctNames.add(name);
-  }
-  if (distinctNames.size === 0) return rows;
-
-  const found = await db
-    .select({ id: contacts.id, displayName: contacts.displayName })
-    .from(contacts)
-    .where(
-      and(
-        eq(contacts.orgId, orgId),
-        inArray(contacts.displayName, Array.from(distinctNames)),
-      ),
-    );
-  const nameToId = new Map(found.map((c) => [c.displayName, c.id]));
-  // Names whose stub contact the database refused (a value too long for a
-  // column): their documents are refused, the rest of the file still imports.
-  let refusedNames = new Set<string>();
-
-  // ON CONFLICT DO NOTHING on the import_idempotency_key partial-unique index
-  // keeps re-imports from creating duplicate stubs.
-  if (autoCreate) {
-    const missingNames = Array.from(distinctNames).filter(
-      (n) => !nameToId.has(n),
-    );
-    if (missingNames.length > 0) {
-      // Per-name idempotency key. Stable across imports of the same
-      // displayName so the same stub is reused on re-import.
-      const stubsToInsert = missingNames.map((name) => {
-        // Find the first row carrying this contactName to grab vat
-        // (if any) — best-effort enrichment, no-op if no vat in CSV.
-        let vat: string | undefined;
-        for (const r of rows) {
-          if (r.kind === "blocked") continue;
-          if (r.data.contactName === name) {
-            vat = r.data.contactVatNumber as string | undefined;
-            break;
-          }
-        }
-        return {
-          orgId,
-          type: "client" as const,
-          classification: "business" as const,
-          displayName: name,
-          vatNumber: vat ?? null,
-          importIdempotencyKey: computeIdempotencyKey([
-            orgId,
-            "auto-contact",
-            name.toLowerCase(),
-          ]),
-        };
-      });
-      refusedNames = await insertContactStubs(stubsToInsert);
-      // Re-query to pick up the auto-created ids (and any that lost
-      // a race against another import — ON CONFLICT swallows them).
-      const refound = await db
-        .select({ id: contacts.id, displayName: contacts.displayName })
-        .from(contacts)
-        .where(
-          and(
-            eq(contacts.orgId, orgId),
-            inArray(contacts.displayName, missingNames),
-          ),
-        );
-      for (const c of refound) nameToId.set(c.displayName, c.id);
-    }
-  }
-
-  return rows.map((r) => {
-    if (r.kind === "blocked") return r;
-    const name = r.data.contactName as string | undefined;
-    const id = name ? nameToId.get(name) : undefined;
-    if (name && !id && refusedNames.has(name)) {
-      return {
-        kind: "blocked",
-        rowNumber: r.rowNumber,
-        raw: fileRows[r.rowNumber - 2] ?? {},
-        messages: [contactRefusedText],
-      };
-    }
-    if (!id) {
-      return {
-        kind: "blocked",
-        rowNumber: r.rowNumber,
-        raw: { contactName: name ?? "" },
-        messages: [
-          `contactName: contact "${name ?? ""}" not found in this org. Toggle "Create missing contacts automatically" in the Map step, or create it via /import/contacts first.`,
-        ],
-      };
-    }
-    return {
-      ...r,
-      data: { ...r.data, __contactId: id },
-    };
-  });
-}
-
-// Inserts stubs in one statement; on rejection retries one by one and returns
-// refused names so one bad contact doesn't fail the file.
-async function insertContactStubs(
-  stubs: (typeof contacts.$inferInsert)[],
-): Promise<Set<string>> {
-  const refused = new Set<string>();
-  try {
-    await db.insert(contacts).values(stubs).onConflictDoNothing();
-    return refused;
-  } catch (err) {
-    if (!isRowError(err)) throw err;
-  }
-  for (const stub of stubs) {
-    try {
-      await db.insert(contacts).values(stub).onConflictDoNothing();
-    } catch (err) {
-      if (!isRowError(err)) throw err;
-      refused.add(stub.displayName);
-    }
-  }
-  return refused;
 }
 
 // Links a parent invoice by number only; never auto-creates it. Unresolved

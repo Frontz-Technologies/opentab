@@ -1,0 +1,290 @@
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+import { createTestDb } from "@opentab/db/test-utils";
+import { and, eq } from "drizzle-orm";
+import {
+  organisations,
+  contacts,
+  invoices,
+  expenses,
+} from "@opentab/db/schema";
+
+// One name rule for the contacts of invoice, credit note and expense imports.
+
+const { dbHolder, getSessionMock, fakeFileBuffer, tCalls } = vi.hoisted(() => ({
+  dbHolder: {
+    current: null as unknown as Awaited<
+      ReturnType<typeof import("@opentab/db/test-utils").createTestDb>
+    >["db"],
+  },
+  getSessionMock: vi.fn(),
+  fakeFileBuffer: { current: Buffer.from("") },
+  tCalls: [] as [string, Record<string, string> | undefined][],
+}));
+
+vi.mock("next-intl/server", () => ({
+  getTranslations: async () => (key: string, values?: never) => {
+    tCalls.push([key, values]);
+    return key;
+  },
+}));
+vi.mock("@/lib/db", () => ({
+  get db() {
+    return dbHolder.current;
+  },
+}));
+vi.mock("@/lib/session", () => ({ getSession: getSessionMock }));
+vi.mock("@/lib/activities/record", () => ({
+  recordActivityInTx: vi.fn().mockResolvedValue(undefined),
+}));
+vi.mock("@/lib/tenancy/pool", () => ({
+  get appDb() {
+    return dbHolder.current;
+  },
+}));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("@/lib/expenses/file-storage", () => ({
+  getImportTempFile: async () => fakeFileBuffer.current,
+  deleteTempFile: async () => undefined,
+  storeImportTempFile: async () => "test-key",
+}));
+
+import { commitImport } from "../../app/(app)/import/[entity]/actions";
+
+type Row = Record<string, string>;
+
+async function commit(entityKey: string, rows: Row[], auto = true) {
+  const headers = Object.keys(rows[0]);
+  fakeFileBuffer.current = Buffer.from(
+    [
+      headers.join(","),
+      ...rows.map((r) => headers.map((h) => r[h]).join(",")),
+    ].join("\n"),
+  );
+  tCalls.length = 0;
+  return commitImport({
+    entityKey,
+    importId: "tmp_00000000-0000-4000-8000-000000000000",
+    mapping: Object.fromEntries(headers.map((h) => [h, h])),
+    skippedByUser: [],
+    autoCreateToggles: { contact: auto },
+  });
+}
+
+let seq = 0;
+const invoice = (contactName: string, extra: Row = {}): Row => ({
+  invoiceNumber: `RC-${++seq}`,
+  issueDate: "2026-04-25",
+  contactName,
+  total: "124.00",
+  itemName: "Hours",
+  quantity: "1",
+  unitPrice: "100.00",
+  taxRate: "24",
+  ...extra,
+});
+const expense = (supplierName: string, extra: Row = {}): Row => ({
+  expenseDate: "2026-04-25",
+  total: "10.00",
+  supplierName,
+  supplierVat: "",
+  supplierInvoiceNumber: `EX-${++seq}`,
+  ...extra,
+});
+
+describe("contact names in imports", () => {
+  let teardown: () => Promise<void>;
+  let orgId: string;
+  let otherOrgId: string;
+  const db = () => dbHolder.current;
+  const named = (name: string) =>
+    db()
+      .select()
+      .from(contacts)
+      .where(and(eq(contacts.orgId, orgId), eq(contacts.displayName, name)));
+  const countOf = async () =>
+    (await db().select().from(contacts).where(eq(contacts.orgId, orgId)))
+      .length;
+  const saved = async (values: Partial<typeof contacts.$inferInsert>) => {
+    const [row] = await db()
+      .insert(contacts)
+      .values({ orgId, displayName: "x", ...values })
+      .returning();
+    return row;
+  };
+  const invoiceOf = async (number: string) =>
+    (
+      await db()
+        .select()
+        .from(invoices)
+        .where(eq(invoices.invoiceNumber, number))
+    )[0];
+
+  beforeAll(async () => {
+    const ctx = await createTestDb();
+    dbHolder.current = ctx.db;
+    teardown = ctx.teardown;
+    const [org, other] = await ctx.db
+      .insert(organisations)
+      .values([
+        { name: "Test", slug: "t-contact-names", countryCode: "GR" },
+        { name: "Other", slug: "t-contact-names-2", countryCode: "GR" },
+      ])
+      .returning();
+    orgId = org.id;
+    otherOrgId = other.id;
+    getSessionMock.mockResolvedValue({
+      org: { id: orgId },
+      user: { id: "user-1" },
+      role: "owner",
+    });
+  });
+  afterAll(async () => teardown());
+
+  it("AC-1: two spellings in one file are one new contact", async () => {
+    const rows = [invoice("Fresh Co"), invoice(" FRESH   co")];
+    const result = await commit("invoices", rows);
+    expect(result).toMatchObject({ created: 2, failed: 0 });
+    expect(await countOf()).toBe(1);
+    const [a, b] = await Promise.all(
+      rows.map((r) => invoiceOf(r.invoiceNumber)),
+    );
+    expect(a.contactId).toBe(b.contactId);
+    expect((await named("Fresh Co")).length).toBe(1);
+  });
+
+  it("AC-1: a spelling of a saved contact uses it; Acme and Acme Ltd stay two", async () => {
+    const acme = await saved({ displayName: "Acme" });
+    const before = await countOf();
+    const rows = [invoice("ACME"), invoice("Acme Ltd")];
+    await commit("invoices", rows);
+    expect((await invoiceOf(rows[0].invoiceNumber)).contactId).toBe(acme.id);
+    expect(await countOf()).toBe(before + 1);
+    expect((await named("Acme Ltd")).length).toBe(1);
+  });
+
+  it("AC-2: several matches: the same spelling wins, else the row is refused with their names", async () => {
+    const first = await saved({ displayName: "Dup Co" });
+    await saved({ displayName: "DUP CO" });
+    const same = invoice("Dup Co");
+    const other = invoice("dup co");
+    const result = await commit("invoices", [same, other]);
+    expect((await invoiceOf(same.invoiceNumber)).contactId).toBe(first.id);
+    expect(await invoiceOf(other.invoiceNumber)).toBeUndefined();
+    expect(result).toMatchObject({ created: 1, failed: 1 });
+    expect(tCalls).toContainEqual([
+      "errorContactAmbiguous",
+      { name: "dup co", contacts: '"Dup Co", "DUP CO"' },
+    ]);
+  });
+
+  it("AC-2: the tax ID decides before the spelling", async () => {
+    await saved({ displayName: "Tax Co", vatNumber: "111111111" });
+    const second = await saved({
+      displayName: "TAX CO",
+      vatNumber: "222222222",
+    });
+    const row = invoice("Tax Co", { contactVatNumber: "EL222222222" });
+    await commit("invoices", [row]);
+    expect((await invoiceOf(row.invoiceNumber)).contactId).toBe(second.id);
+  });
+
+  it("a saved contact with another tax ID refuses the row", async () => {
+    await saved({ displayName: "Vat Co", vatNumber: "123456789" });
+    const row = invoice("Vat Co", { contactVatNumber: "987654321" });
+    const result = await commit("invoices", [row]);
+    expect(result).toMatchObject({ created: 0, failed: 1 });
+    expect(await invoiceOf(row.invoiceNumber)).toBeUndefined();
+    expect(tCalls).toContainEqual([
+      "errorContactTaxIdDiffers",
+      { name: "Vat Co", contact: "Vat Co" },
+    ]);
+  });
+
+  it("two new customers of one name with two tax IDs: both rows refused, no contact", async () => {
+    const rows = [
+      invoice("Twin Co", { contactVatNumber: "333333333" }),
+      invoice("TWIN CO", { contactVatNumber: "444444444" }),
+    ];
+    const result = await commit("invoices", rows);
+    expect(result).toMatchObject({ created: 0, failed: 2 });
+    expect(await named("Twin Co")).toHaveLength(0);
+  });
+
+  it("a contact an earlier import made is found after it was renamed", async () => {
+    await commit("invoices", [invoice("Moved Co")]);
+    const [made] = await named("Moved Co");
+    await db()
+      .update(contacts)
+      .set({ displayName: "Moved Renamed" })
+      .where(eq(contacts.id, made.id));
+    const row = invoice("Moved Co");
+    await commit("invoices", [row]);
+    expect((await invoiceOf(row.invoiceNumber)).contactId).toBe(made.id);
+    expect(await named("Moved Co")).toHaveLength(0);
+  });
+
+  it("never matches a contact of another organisation", async () => {
+    const [foreign] = await db()
+      .insert(contacts)
+      .values({ orgId: otherOrgId, displayName: "Foreign Co" })
+      .returning();
+    const row = invoice("Foreign Co");
+    await commit("invoices", [row]);
+    const header = await invoiceOf(row.invoiceNumber);
+    expect(header.contactId).not.toBe(foreign.id);
+    expect(await named("Foreign Co")).toHaveLength(1);
+  });
+
+  describe("suppliers of expenses", () => {
+    const expenseOf = async (ref: string) =>
+      (
+        await db()
+          .select()
+          .from(expenses)
+          .where(eq(expenses.supplierInvoiceNumber, ref))
+      )[0];
+
+    it("AC-4: a saved supplier or both is linked by the same rule; a client is not; none is created", async () => {
+      const supplier = await saved({
+        displayName: "Paper Ltd",
+        type: "supplier",
+      });
+      const both = await saved({ displayName: "Ink Ltd", type: "both" });
+      await saved({ displayName: "Client Only", type: "client" });
+      const before = await countOf();
+      const rows = [
+        expense("PAPER  LTD"),
+        expense("ink ltd"),
+        expense("Client Only"),
+        expense("Unknown Ltd"),
+      ];
+      const result = await commit("expenses", rows);
+      expect(result).toMatchObject({ created: 4, failed: 0 });
+      const links = await Promise.all(
+        rows.map(
+          async (r) => (await expenseOf(r.supplierInvoiceNumber)).contactId,
+        ),
+      );
+      expect(links).toEqual([supplier.id, both.id, null, null]);
+      expect(await countOf()).toBe(before);
+    });
+
+    it("AC-4: several matching suppliers refuse the row; another tax ID saves it unlinked", async () => {
+      await saved({ displayName: "Many Ltd", type: "supplier" });
+      await saved({ displayName: "MANY LTD", type: "supplier" });
+      await saved({
+        displayName: "Vat Supplier",
+        type: "supplier",
+        vatNumber: "555555555",
+      });
+      const many = expense("many ltd");
+      const differs = expense("Vat Supplier", { supplierVat: "666666666" });
+      const result = await commit("expenses", [many, differs]);
+      expect(result).toMatchObject({ created: 1, failed: 1 });
+      expect(await expenseOf(many.supplierInvoiceNumber)).toBeUndefined();
+      const row = await expenseOf(differs.supplierInvoiceNumber);
+      expect(row.contactId).toBeNull();
+      expect(row.contactName).toBe("Vat Supplier");
+    });
+  });
+});
