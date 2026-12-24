@@ -17,7 +17,7 @@ import {
 } from "@opentab/db/schema";
 import { createMcpPost } from "@/lib/capabilities";
 import { downRateLimit, fakeRateLimit } from "./helpers/fake-rate-limit";
-import { catalogueTools, runCatalogueTool } from "./helpers/tool-catalogue-db";
+import { mcpTools, runCatalogueTool } from "./helpers/tool-catalogue-db";
 import { contextForMcp } from "@/lib/capabilities";
 import {
   setupMcpAuth,
@@ -133,9 +133,7 @@ describe("POST /api/mcp", () => {
       expect(res.status).toBe(200);
       const { result } = await readRpc(res);
       const names = result.tools.map((t: { name: string }) => t.name);
-      expect([...names].sort()).toEqual(
-        catalogueTools.map((t) => t.name).sort(),
-      );
+      expect([...names].sort()).toEqual(mcpTools.map((t) => t.name).sort());
       expect(names).toContain("search_contacts");
       expect(names.length).toBeGreaterThan(1);
       for (const t of result.tools) {

@@ -82,9 +82,12 @@ export async function runCatalogueTool(
 }
 
 /** Every query the assistant and MCP serve. */
-export const catalogueTools = registry.capabilities.filter(
+export const mcpTools = registry.capabilities.filter(
   (c) => c.effect === "read" && c.surfaces.includes("mcp"),
 );
+
+/** The insight tools: figures plus `meta`, on every surface. */
+export const catalogueTools = mcpTools.filter((c) => c.entity === "insight");
 
 export function ctxFor(
   db: TestDb,

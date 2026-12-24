@@ -9,7 +9,11 @@ import {
   activities,
   connectorSyncStates,
 } from "@opentab/db/schema";
-import { catalogueTools, runCatalogueTool } from "./helpers/tool-catalogue-db";
+import {
+  catalogueTools,
+  mcpTools,
+  runCatalogueTool,
+} from "./helpers/tool-catalogue-db";
 import { setSharedDb } from "./helpers/shared-db-mock";
 import { untrustedText } from "@/lib/security";
 import {
@@ -242,7 +246,7 @@ describe("tool catalogue", () => {
         }
       >;
       expect(Object.keys(sdk).sort()).toEqual(
-        catalogueTools.map((t) => t.name).sort(),
+        mcpTools.map((t) => t.name).sort(),
       );
       for (const t of catalogueTools) {
         const shown = JSON.stringify(

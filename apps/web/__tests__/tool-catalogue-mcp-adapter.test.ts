@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { z } from "zod";
-import { catalogueTools } from "./helpers/tool-catalogue-db";
+import { mcpTools } from "./helpers/tool-catalogue-db";
 import {
   buildContext,
   defineCapability,
@@ -98,7 +98,7 @@ describe("registerCapabilityTools", () => {
   it("serves every registry query for mcp", () => {
     const { server } = fakeServer();
     registerCapabilityTools(server as never, ctx);
-    expect(server.registerTool).toHaveBeenCalledTimes(catalogueTools.length);
+    expect(server.registerTool).toHaveBeenCalledTimes(mcpTools.length);
   });
 
   it("returns the output as structured content and as the same JSON text", async () => {
