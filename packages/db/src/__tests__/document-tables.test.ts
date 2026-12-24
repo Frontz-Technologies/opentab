@@ -37,9 +37,9 @@ describe("document tables foreign keys", () => {
     ]);
     expect(targets(documentLineTaxes)).toEqual([
       ["org_id", "organisation"],
+      ["tax_rate_id", "tax_rate"],
       ["org_id+document_id", "document"],
       ["org_id+line_id", "document_line"],
-      ["tax_rate_id", "tax_rate"],
     ]);
     expect(targets(documentLinks)).toEqual([
       ["org_id", "organisation"],
