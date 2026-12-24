@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
-import { contacts } from "@opentab/db/schema";
+import { contacts, expenses } from "@opentab/db/schema";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   getExpenseTotal,
@@ -121,6 +121,39 @@ describe("reports read document: hand-calculated figures", () => {
       ]);
       expect(await vat(b.orgId)).toEqual([
         { rate: 0, label: "0%", taxableBase: 40, vatAmount: 0 },
+      ]);
+    });
+  });
+
+  describe("M-6 known rates", () => {
+    it("a rate on a document line decides the rate of an expense without lines", async () => {
+      // A bill line at 7.5% (20.00 + 1.50) and an old expense without lines: total 0.51, tax 0.04,
+      // base 0.47. 7.5% of 0.47 is 0.035, within one cent of 0.04, so the header takes 7.5%;
+      // without the known rate it would be 0.04 / 0.47 = 8.5%. Sum: base 20.47, VAT 1.54.
+      const a = await org();
+      await put(db, a.orgId, { kind: "bill", net: 2000, vat: 150, rate: 7.5 });
+      const header = (orgId: string) =>
+        db.insert(expenses).values({
+          orgId,
+          expenseNumber: "E-1",
+          expenseDate: "2026-02-10",
+          currencyCode: "EUR",
+          exchangeRate: "1",
+          subtotal: "0.47",
+          taxAmount: "0.04",
+          total: "0.51",
+          contactName: "S",
+        });
+      await header(a.orgId);
+      const b = await org();
+      await header(b.orgId);
+      const rows = (id: string) => as(id, (tx) => getInputVat(id, S, E, tx));
+      expect(await rows(a.orgId)).toEqual([
+        { rate: 7.5, label: "7.5%", taxableBase: 20.47, vatAmount: 1.54 },
+      ]);
+      // The other organisation knows no 7.5%: its header takes the plain ratio.
+      expect(await rows(b.orgId)).toEqual([
+        { rate: 8.5, label: "8.5%", taxableBase: 0.47, vatAmount: 0.04 },
       ]);
     });
   });

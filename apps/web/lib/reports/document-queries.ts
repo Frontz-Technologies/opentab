@@ -7,6 +7,7 @@ import {
   docNet,
   docScope,
   noContact,
+  owedStatus,
   purchaseCounts,
   revenueCounts,
   signSql,
@@ -114,7 +115,7 @@ export async function docExpensesByCategory(
 
 const OPEN = openBalanceSql("d");
 const owed = (orgId: string): SQL =>
-  sql`${docScope("sale", orgId, null, null, OWED_KINDS)} AND d.status = 'issued' AND ${OPEN} > 0 AND NOT ${fullyCreditedSql("d")}`;
+  sql`${docScope("sale", orgId, null, null, OWED_KINDS)} AND ${owedStatus} AND ${OPEN} > 0 AND NOT ${fullyCreditedSql("d")}`;
 
 export async function docOutstandingAgeing(
   orgId: string,

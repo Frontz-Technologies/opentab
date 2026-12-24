@@ -99,5 +99,8 @@ export const OWED_KINDS: readonly Kind[] = REVENUE_KINDS.filter(
   (k) => SIGN[k] > 0,
 );
 
+/** SQL: the document `d` is in a status in which an invoice or debit note is owed. */
+export const owedStatus: SQL = sql`d.status IN (${quoted(statusesOf(OWED_KINDS))})`;
+
 /** Purchase rule: a booked document counts. */
 export const purchaseCounts: SQL = sql`d.status IN (${quoted(statusesOf(PURCHASE_KINDS))})`;

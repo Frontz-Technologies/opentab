@@ -12,14 +12,16 @@ const ALIAS = /^[a-z_][a-z0-9_]*$/;
 /**
  * SQL: the sum of the link amounts of counted credits that credit the document
  * `alias` (a link without an amount adds nothing). Same rule as creditedAmount (credits.ts): issued or booked.
+ * The links of the document come first (index on to_document_id) and each credit is looked up by key:
+ * a join the planner may start from `document` scans every document per row when a table has no statistics.
  */
 export function creditedSql(alias = "document"): SQL {
   if (!ALIAS.test(alias)) throw new Error("Invalid alias");
   const a = sql.raw(alias);
   return sql`coalesce((select sum(cl.amount) from document_link cl
-    join document cr on cr.org_id = cl.org_id and cr.id = cl.from_document_id
-    where cl.org_id = ${a}.org_id and cl.to_document_id = ${a}.id
-      and cl.type = 'credits' and cr.status in (${recordStatuses})), 0)`;
+    where cl.org_id = ${a}.org_id and cl.to_document_id = ${a}.id and cl.type = 'credits'
+      and (select cr.status from document cr
+        where cr.org_id = cl.org_id and cr.id = cl.from_document_id) in (${recordStatuses})), 0)`;
 }
 
 /** Reports treat a document as settled by credits that reach its payable total less this amount (rounding in the source). */
