@@ -75,6 +75,18 @@ function computeDisplayName(
 
 type ContactFields = z.output<typeof createContactSchema>;
 
+const TAX_ID_MESSAGE =
+  "The tax ID has a character that is not part of a tax ID. Use digits and Latin letters.";
+
+/** A tax ID that cannot be read is refused, not shortened to what could be read. */
+function assertReadableTaxId(vatNumber: string | undefined) {
+  if (vatNumber && !canonicalTaxId(vatNumber, null, null)) {
+    throw new CapabilityError("invalid_input", TAX_ID_MESSAGE, {
+      issues: [{ path: "vatNumber", message: TAX_ID_MESSAGE }],
+    });
+  }
+}
+
 /** Empty form text is stored as null. */
 const orNull = (v: string | undefined) => v || null;
 
@@ -124,10 +136,13 @@ function patchFor(
   data: ContactPatch,
   displayName: string,
   orgCountry: string | null,
+  storedCountry: string | null,
 ) {
+  // A patch without a country keeps the stored one: a German contact stays German.
+  const country =
+    data.countryCode === undefined ? storedCountry : data.countryCode || null;
   const detectedCountry = data.vatNumber
-    ? canonicalTaxId(data.vatNumber, data.countryCode || null, orgCountry)
-        ?.country
+    ? canonicalTaxId(data.vatNumber, country, orgCountry)?.country
     : null;
   return {
     type: data.type,
@@ -168,6 +183,7 @@ const createContact = defineCapability({
   surfaces: ["web", "agent", "mcp"],
   revalidate: () => ["/contacts"],
   handler: async (ctx, data) => {
+    assertReadableTaxId(data.vatNumber);
     const [contact] = await ctx.db
       .insert(contacts)
       .values({
@@ -212,6 +228,7 @@ const updateContact = defineCapability({
       .where(where)
       .for("update");
     if (!current) throw new CapabilityError("not_found", "Contact not found");
+    assertReadableTaxId(data.vatNumber);
     const merged = {
       company: data.company ?? current.company ?? "",
       firstName: data.firstName ?? current.firstName ?? "",
@@ -229,6 +246,7 @@ const updateContact = defineCapability({
           data,
           computeDisplayName(merged.company, merged.firstName, merged.lastName),
           ctx.org.countryCode,
+          current.countryCode,
         ),
         updatedAt: ctx.now(),
       })
