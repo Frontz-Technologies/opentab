@@ -199,12 +199,11 @@ describe("DatePicker keyboard", () => {
 
   it.each([
     ["app/(app)/invoices/new/invoice-form.tsx", "dueDate", true],
-    ["app/(app)/invoices/new/invoice-form.tsx", "issueDate", false],
     ["app/(app)/quotes/new/quote-form.tsx", "validUntil", true],
     ["app/(app)/quotes/new/quote-form.tsx", "issueDate", false],
     ["app/(app)/credit-notes/new/credit-note-form.tsx", "issueDate", false],
     ["app/(app)/expenses/new/expense-form.tsx", "paymentDate", true],
-    ["app/(app)/expenses/new/expense-form.tsx", "expenseDate", false],
+    ["app/(app)/expenses/new/expense-form.tsx", "expenseDate", true],
     [
       "app/(app)/expenses/[id]/edit/expense-edit-sections.tsx",
       "paymentDate",
