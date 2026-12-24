@@ -20,4 +20,3 @@ export { lockOrgWork } from "./lock";
 export { commandScope, guardSharedDb } from "./db-guard";
 export { resolveSharePackage } from "./share";
 export type { SharedPackage } from "./share";
-export type { SystemLookups } from "./system";
