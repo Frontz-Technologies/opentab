@@ -45,10 +45,11 @@ export type CapabilityDef<
   /**
    * An outside lookup (DNS, a network call) the handler needs, done before
    * any transaction opens: it runs after the permission and input checks, has
-   * no db, and its result is the handler's third argument. Not for a
+   * no db, and its result is the handler's third argument. It gets the id of
+   * the organisation, as the key for its share of outside lookups. Not for a
    * `db: "none"` capability, which has no transaction already.
    */
-  prepare?: (input: z.output<I>) => Promise<P>;
+  prepare?: (input: z.output<I>, orgId: string) => Promise<P>;
   revalidate?: (input: z.output<I>, output: z.output<O>) => string[];
   handler: (
     ctx: HandlerContext,
@@ -62,7 +63,7 @@ export type Capability = CapabilityShape & {
   input: z.ZodObject;
   output: z.ZodType;
   revalidate?: (input: unknown, output: unknown) => string[];
-  prepare?: (input: unknown) => Promise<unknown>;
+  prepare?: (input: unknown, orgId: string) => Promise<unknown>;
   /** Receives input already parsed with `input`, and what `prepare` returned. */
   handler: (
     ctx: HandlerContext,
@@ -94,7 +95,7 @@ export function defineCapability<
           def.revalidate!(input as z.output<I>, output as z.output<O>)
       : undefined,
     prepare: def.prepare
-      ? (input) => def.prepare!(input as z.output<I>)
+      ? (input, orgId) => def.prepare!(input as z.output<I>, orgId)
       : undefined,
     handler: (ctx, input, prepared) =>
       def.handler(ctx, input as z.output<I>, prepared as P),

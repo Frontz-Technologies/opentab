@@ -5,6 +5,7 @@ import {
   isListed,
   OutboundConfigError,
   outboundAllowlist,
+  OPERATOR_LOOKUPS,
   safeFetch,
   SafeFetchError,
 } from "@/lib/net-safety";
@@ -30,7 +31,10 @@ function fetchFailure(err: unknown): HostError | undefined {
 export const defaultHostDeps: HostDeps = {
   async fetch(url, init) {
     try {
-      const res = await safeFetch(url, init);
+      const res = await safeFetch(url, {
+        ...init,
+        lookupKey: OPERATOR_LOOKUPS,
+      });
       return {
         status: res.status,
         headers: res.headers as Record<string, string | string[] | undefined>,

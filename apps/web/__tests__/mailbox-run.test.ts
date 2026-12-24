@@ -100,8 +100,13 @@ vi.mock("@/lib/ai", async (importOriginal) => ({
   },
 }));
 
-import { processMailboxPoll, resetMailboxCursor } from "@/lib/mailbox";
+import {
+  processMailboxPoll,
+  resetMailboxCursor,
+  saveMailboxAccount,
+} from "@/lib/mailbox";
 import { saveMailbox } from "./helpers/mailbox-save";
+import { forgetLookupKeys, recordLookupKeys } from "./helpers/lookup-keys";
 import { listExceptions, stageSourceFile } from "@/lib/documents";
 
 const HOST = "imap.acme-books.test";
@@ -204,6 +209,61 @@ describe("mailbox poll job", () => {
     orgId = org.id;
     const saved = await saveMailbox(dbHolder.current, orgId, base);
     if (saved.kind !== "ok") throw new Error("setup failed");
+  });
+
+  it("looks the mail host up with the organisation's key", async () => {
+    setMessages([msg(1, "one")]);
+    const keys = recordLookupKeys();
+    await processMailboxPoll({ orgId });
+    forgetLookupKeys();
+    expect(keys).toEqual([orgId]);
+  });
+
+  it("goes on for other organisations while one organisation's host name lookup never answers", async () => {
+    const prev = process.env.UV_THREADPOOL_SIZE;
+    let endStuck: () => void = () => {};
+    let stuckRun: Promise<unknown> = Promise.resolve();
+    try {
+      // The limiter reads the thread count when it is first used.
+      process.env.UV_THREADPOOL_SIZE = "16";
+      forgetLookupKeys();
+
+      const [other] = await db()
+        .insert(organisations)
+        .values({ name: `Org ${n} other`, slug: `run-org-other-${n}` })
+        .returning();
+      const saved = await saveMailbox(dbHolder.current, other.id, {
+        ...base,
+        host: "other.acme-books.test",
+      });
+      if (saved.kind !== "ok") throw new Error("setup failed");
+
+      const answer = [{ address: "93.184.216.34", family: 4 }];
+      lookupMock.mockImplementation((host: string) =>
+        host === HOST
+          ? new Promise((resolve) => {
+              endStuck = () => resolve(answer);
+            })
+          : Promise.resolve(answer),
+      );
+
+      setMessages([msg(1, "one")]);
+      stuckRun = processMailboxPoll({ orgId });
+      expect(await processMailboxPoll({ orgId: other.id })).toEqual({
+        status: "ok",
+      });
+      const otherRows = await db()
+        .select()
+        .from(inboundDocuments)
+        .where(eq(inboundDocuments.orgId, other.id));
+      expect(otherRows).toHaveLength(1);
+    } finally {
+      endStuck();
+      await stuckRun;
+      if (prev === undefined) delete process.env.UV_THREADPOOL_SIZE;
+      else process.env.UV_THREADPOOL_SIZE = prev;
+      forgetLookupKeys();
+    }
   });
 
   it("stores one unread file per new PDF, queues one read, and finds nothing the second time", async () => {
@@ -417,11 +477,18 @@ describe("mailbox poll job", () => {
   it("writes no error about the old login when a run fails after the login was changed", async () => {
     setMessages([msg(1, "a")]);
     lookupMock.mockImplementationOnce(async () => {
-      await saveMailbox(dbHolder.current, orgId, {
-        ...base,
-        username: "other@acme-books.test",
-        password: "other-test-password",
-      });
+      // No host check here: this runs inside the poll's own name lookup, which
+      // holds the organisation's share of lookups.
+      await saveMailboxAccount(
+        orgId,
+        {
+          ...base,
+          username: "other@acme-books.test",
+          password: "other-test-password",
+        } as Parameters<typeof saveMailboxAccount>[1],
+        dbHolder.current,
+        "public",
+      );
       throw new Error("dns down");
     });
     expect((await processMailboxPoll({ orgId })).status).not.toBe("ok");

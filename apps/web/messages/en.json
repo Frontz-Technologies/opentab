@@ -723,6 +723,7 @@
     "baseUrlErrorScheme": "The URL must use https.",
     "baseUrlErrorCredentials": "The URL must not contain a username or password.",
     "baseUrlErrorPrivate": "The URL points to a private or internal address, which is not allowed.",
+    "baseUrlErrorTimeout": "The server name could not be looked up in time. Try again in a minute.",
     "baseUrlRejectedNotice": "The saved endpoint address is no longer allowed on this server. Enter a new address and save.",
     "keyClearedNotice": "Settings saved. The endpoint changed, so the stored API key was removed. Enter a key for the new endpoint.",
     "modelHintOpenrouter": "Use OpenRouter model IDs, for example openai/gpt-4o-mini.",
