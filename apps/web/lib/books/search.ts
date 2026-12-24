@@ -128,7 +128,6 @@ export async function searchDocuments(
         doc: r.doc,
         contactName: r.name,
         balance,
-        // The row's credits are in hand: no query per row for the actions.
         allowedActions: allowedActions({
           kind: r.doc.kind as Kind,
           status: r.doc.status,

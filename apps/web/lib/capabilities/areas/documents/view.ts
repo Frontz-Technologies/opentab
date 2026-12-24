@@ -128,7 +128,6 @@ const joinContact = and(
 const clean = (s: string | null) => (s && sanitizeUntrusted(s, 255)) || null;
 const iso = (d: Date | null) => d?.toISOString() ?? null;
 
-/** The header of a stored row as `summary` and `detail` show it. */
 export function summaryOf(
   doc: Row,
   contactName: string | null,
@@ -147,7 +146,6 @@ export function summaryOf(
   };
 }
 
-/** Which lines to return; no limit returns all of them. */
 export type LinePage = { offset?: number; limit?: number };
 
 export async function viewOf(

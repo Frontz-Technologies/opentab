@@ -62,7 +62,6 @@ export const extras = z.object({
   ),
 });
 
-/** Tax base and amount per type, category and rate, summed over the lines. */
 async function taxBreakdownOf(db: Db, orgId: string, id: string) {
   const t = documentLineTaxes;
   return await db
@@ -79,7 +78,6 @@ async function taxBreakdownOf(db: Db, orgId: string, id: string) {
     .orderBy(asc(t.taxType), asc(t.categoryCode), asc(t.rate));
 }
 
-/** The documents this one links to or is linked from, with the other side's kind and number. */
 async function linksOf(db: Db, orgId: string, id: string) {
   const other = (side: "from" | "to") =>
     side === "from" ? documentLinks.toDocumentId : documentLinks.fromDocumentId;
@@ -117,7 +115,6 @@ async function linksOf(db: Db, orgId: string, id: string) {
   return links;
 }
 
-/** The payments allocated to the document. */
 async function paymentsOf(db: Db, orgId: string, id: string) {
   const rows = await db
     .select({
@@ -150,7 +147,6 @@ async function paymentsOf(db: Db, orgId: string, id: string) {
   }));
 }
 
-/** The files attached to the document; the name is untrusted text. */
 async function filesOf(db: Db, orgId: string, id: string) {
   const rows = await db
     .select({

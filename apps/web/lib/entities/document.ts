@@ -187,7 +187,6 @@ export const searchDocumentsSchema = z.strictObject({
 
 export const documentIdSchema = z.strictObject({ id: z.uuid() });
 
-/** `void`: why the document is void, kept on it. */
 export const voidDocumentSchema = documentIdSchema.extend({
   reason: nullableText(MAX.reason).optional(),
 });
