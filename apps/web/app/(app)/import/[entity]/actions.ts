@@ -45,6 +45,7 @@ import {
   resolveExpenseRows,
   resolveInvoiceContacts,
   linkExpenseSuppliers,
+  savedRowKeys,
   type ContactTexts,
   resolveRates,
 } from "@/lib/import";
@@ -271,7 +272,7 @@ async function resolveCommitRows(
     // Defaults to true; the wizard sets false for strict mode.
     const autoCreateContact = args.autoCreateToggles.contact !== false;
     resolved = settle(
-      await inOrg(scope, (tx) =>
+      await inOrg(scope, async (tx) =>
         resolveInvoiceContacts(
           tx,
           orgId,
@@ -279,6 +280,7 @@ async function resolveCommitRows(
           autoCreateContact,
           fileRows,
           contactTexts,
+          await savedRowKeys(tx, args.entityKey, orgId, resolved),
         ),
       ),
     );
@@ -288,8 +290,15 @@ async function resolveCommitRows(
   }
   if (args.entityKey === "expenses") {
     resolved = await resolveExpenseRows(orgId, resolved, fileRows, noRateText);
-    resolved = await inOrg(scope, (tx) =>
-      linkExpenseSuppliers(tx, orgId, resolved, fileRows, contactTexts),
+    resolved = await inOrg(scope, async (tx) =>
+      linkExpenseSuppliers(
+        tx,
+        orgId,
+        resolved,
+        fileRows,
+        contactTexts,
+        await savedRowKeys(tx, args.entityKey, orgId, resolved),
+      ),
     );
   }
   return resolved;

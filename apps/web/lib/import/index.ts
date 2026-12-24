@@ -3,6 +3,7 @@ export { resolveExpenseRows } from "./resolve-expense-rows";
 export {
   linkExpenseSuppliers,
   resolveInvoiceContacts,
+  savedRowKeys,
   type ContactTexts,
 } from "./resolve-contacts";
 export { resolveRates } from "./resolve-rates";
