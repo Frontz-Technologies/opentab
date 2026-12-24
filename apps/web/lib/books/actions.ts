@@ -1,12 +1,10 @@
 import { and, count, eq } from "drizzle-orm";
 import { documentLines, documents } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { assertCreditCaps } from "./credits";
-import { lockLinkedTargets } from "./links";
 import { allocateNumber } from "./numbering";
 import { assertPeriodOpen } from "./period";
 import { assertHasLines, lockDocument, requireAction } from "./state";
-import { CREDIT_KINDS, type Kind } from "./kinds";
+import type { Kind } from "./kinds";
 
 const NUMBERED_ON_ISSUE: readonly Kind[] = [
   "invoice",
@@ -34,7 +32,7 @@ export async function applyTransition(
   const { orgId, documentId, action } = input;
   const now = input.now ?? new Date();
   const doc = await lockDocument(db, orgId, documentId);
-  const to = await requireAction(db, doc, action);
+  const to = requireAction(doc, action);
   if (to === null) throw new Error(`${action} is not a status change`);
   await assertPeriodOpen(db, orgId, [doc.issueDate]);
   const kind = doc.kind as Kind;
@@ -49,10 +47,6 @@ export async function applyTransition(
         ),
       );
     assertHasLines(lines.n);
-    if (CREDIT_KINDS.includes(kind)) {
-      await lockLinkedTargets(db, orgId, documentId);
-      await assertCreditCaps(db, orgId, doc);
-    }
   }
 
   const set: Partial<typeof documents.$inferInsert> = {
@@ -98,12 +92,8 @@ async function setDeleted(
   deletedAt: Date | null,
 ): Promise<void> {
   const doc = await lockDocument(db, orgId, documentId);
-  await requireAction(db, doc, action);
+  requireAction(doc, action);
   await assertPeriodOpen(db, orgId, [doc.issueDate]);
-  if (action === "restore" && CREDIT_KINDS.includes(doc.kind as Kind)) {
-    await lockLinkedTargets(db, orgId, documentId);
-    await assertCreditCaps(db, orgId, doc);
-  }
   await db
     .update(documents)
     .set({ deletedAt, updatedAt: new Date() })

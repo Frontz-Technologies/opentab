@@ -3,21 +3,13 @@ import { and, eq } from "drizzle-orm";
 import {
   documentLines,
   documentLineTaxes,
-  documentLinks,
   documents,
-  type Document,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { committedAmount, creditedAmount, room } from "./credits";
-import {
-  InvalidContentError,
-  InvalidLinkError,
-  translateDbError,
-} from "./errors";
-import { CREDIT_KINDS, type Kind } from "./kinds";
+import { InvalidContentError, translateDbError } from "./errors";
 import { Money, minorUnits } from "./money";
 import { assertPeriodOpen } from "./period";
-import { lockDocument, lockDocuments, requireAction } from "./state";
+import { lockDocument, requireAction } from "./state";
 import {
   computeDocument,
   totalsFromRows,
@@ -162,85 +154,6 @@ export async function writeContent(
 }
 
 /**
- * The new payable total must still cover what is paid and credited on the
- * document; a credit note's total must still cover its link amounts, and a
- * credit with one link keeps that link equal to its total.
- */
-async function assertTotalCovers(
-  db: Db,
-  doc: Document,
-  payable: string,
-): Promise<void> {
-  const { orgId } = doc;
-  if (CREDIT_KINDS.includes(doc.kind as Kind)) {
-    const links = await db
-      .select()
-      .from(documentLinks)
-      .where(
-        and(
-          eq(documentLinks.orgId, orgId),
-          eq(documentLinks.type, "credits"),
-          eq(documentLinks.fromDocumentId, doc.id),
-        ),
-      );
-    if (links.length === 1 && links[0].amount !== null) {
-      const [target] = await lockDocuments(db, orgId, [links[0].toDocumentId]);
-      const external = doc.issuer === "external";
-      if (target.status === "void") {
-        // A credit issued elsewhere keeps its link as it is.
-        if (external) return;
-        throw new InvalidLinkError(
-          "void_document",
-          "A void document takes no credit",
-        );
-      }
-      const taken = await creditedAmount(db, orgId, target.id, doc.id);
-      const left = room(target.payableTotal, taken, doc.issuer === "external");
-      if (new Money(payable).gt(left)) {
-        throw new InvalidLinkError(
-          "over_credit",
-          "The credits exceed the document's total",
-          left.toFixed(2),
-        );
-      }
-      await db
-        .update(documentLinks)
-        .set({ amount: payable })
-        .where(
-          and(
-            eq(documentLinks.orgId, orgId),
-            eq(documentLinks.id, links[0].id),
-          ),
-        );
-      return;
-    }
-    await lockDocuments(
-      db,
-      orgId,
-      links.map((l) => l.toDocumentId),
-    );
-    const committed = await committedAmount(db, orgId, doc.id);
-    if (new Money(payable).lt(committed)) {
-      throw new InvalidContentError(
-        "total_below_committed",
-        "The total is below the amounts linked to other documents",
-        committed,
-      );
-    }
-    return;
-  }
-  const credited = await creditedAmount(db, orgId, doc.id);
-  const minimum = Money.max(doc.paidTotal, credited).toFixed(2);
-  if (new Money(payable).lt(minimum)) {
-    throw new InvalidContentError(
-      "total_below_committed",
-      "The total is below what is paid or credited",
-      minimum,
-    );
-  }
-}
-
-/**
  * Replaces the lines of an existing document, under its row lock, and
  * optionally moves the issue date. Both the old and the new date must be in an
  * open period.
@@ -256,7 +169,7 @@ export async function saveDocumentContent(
 ): Promise<Totals> {
   const { orgId, documentId, content } = input;
   const doc = await lockDocument(db, orgId, documentId);
-  await requireAction(db, doc, "update");
+  requireAction(doc, "update");
   await assertPeriodOpen(db, orgId, [doc.issueDate, input.issueDate]);
   return translateDbError(async () => {
     return writeContent(
@@ -265,7 +178,6 @@ export async function saveDocumentContent(
       doc,
       content,
       input.issueDate ? { issueDate: input.issueDate } : {},
-      (totals) => assertTotalCovers(db, doc, totals.payableTotal),
     );
   });
 }

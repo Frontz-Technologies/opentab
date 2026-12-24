@@ -1,7 +1,6 @@
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { documents, type Document } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { creditedAmount } from "./credits";
 import {
   DocumentNotFoundError,
   InvalidContentError,
@@ -42,33 +41,21 @@ export async function lockDocuments(
   return ids.map((id) => byId.get(id)!);
 }
 
-/** The action map's view of a row, with what credits took off the balance. */
-async function stateOf(db: Db, row: Document): Promise<DocState> {
-  const credited = await creditedAmount(db, row.orgId, row.id);
+/** The action map's view of a row (credits are not counted in the open balance here). */
+function stateOf(row: Document): DocState {
   return {
     kind: row.kind as Kind,
     status: row.status,
     issuer: row.issuer as DocState["issuer"],
     paidTotal: row.paidTotal,
-    openBalance: new Money(credited).gte(
-      new Money(row.payableTotal).minus("0.05"),
-    )
-      ? "0.00"
-      : Money.max(
-          new Money(row.payableTotal).minus(row.paidTotal).minus(credited),
-          0,
-        ).toFixed(2),
+    openBalance: new Money(row.payableTotal).minus(row.paidTotal).toFixed(2),
     deletedAt: row.deletedAt,
   };
 }
 
 /** The status the action leads to (null: unchanged), or InvalidTransitionError. */
-export async function requireAction(
-  db: Db,
-  row: Document,
-  action: string,
-): Promise<string | null> {
-  const result = resolveAction(await stateOf(db, row), action);
+export function requireAction(row: Document, action: string): string | null {
+  const result = resolveAction(stateOf(row), action);
   if (!result.ok) {
     throw new InvalidTransitionError(
       action,
