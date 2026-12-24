@@ -194,7 +194,7 @@ describe("expenses — contactName snapshot semantics", () => {
   });
 
   it("createDraftExpense called without contactName falls back to the linked contact's displayName", async () => {
-    const { expense } = await createDraftExpense(orgId, {
+    const { expense } = await createDraftExpense(dbHolder.current, orgId, {
       contactId,
       categoryId,
       expenseDate: "2026-04-03",
@@ -220,7 +220,7 @@ describe("expenses — contactName snapshot semantics", () => {
   });
 
   it("createDraftExpense with no contactId and no contactName writes NULL (no fabricated value)", async () => {
-    const { expense } = await createDraftExpense(orgId, {
+    const { expense } = await createDraftExpense(dbHolder.current, orgId, {
       contactId: "",
       categoryId,
       expenseDate: "2026-04-04",
@@ -284,7 +284,7 @@ describe("expenses — contactName snapshot semantics", () => {
       const before = await expenseCount();
 
       await expect(
-        createDraftExpense(orgId, input(gone.id)),
+        createDraftExpense(dbHolder.current, orgId, input(gone.id)),
       ).rejects.toBeInstanceOf(ContactNotFoundError);
       await expect(
         createDraftInvoice(orgId, {
@@ -321,7 +321,7 @@ describe("expenses — contactName snapshot semantics", () => {
       const before = await expenseCount();
 
       await expect(
-        createDraftExpense(orgId, input(foreign.id)),
+        createDraftExpense(dbHolder.current, orgId, input(foreign.id)),
       ).rejects.toThrow("Contact not found");
       expect(await expenseCount()).toBe(before);
     });

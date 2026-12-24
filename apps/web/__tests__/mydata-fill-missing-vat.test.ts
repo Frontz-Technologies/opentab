@@ -366,6 +366,7 @@ describe("filling in the VAT of an expense that a mail made", () => {
     const row = await taxOfficeRow(orgId);
 
     const result = await claimAndFillInOwnTx(
+      dbHolder.current,
       orgId,
       row,
       mine.id,

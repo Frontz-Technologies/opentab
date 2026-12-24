@@ -93,6 +93,7 @@ vi.mock("@/lib/capabilities", async (importOriginal) => ({
       userId: "u1",
       role: (await getSessionMock()).role,
     },
+    db: dbHolder.current,
     now: () => clock.now,
     org: { timeZone: clock.timeZone },
   }),
@@ -1350,7 +1351,8 @@ describe("POST /api/ai/chat", () => {
       await response.text();
 
       expect(createDraftExpenseMock).toHaveBeenCalledTimes(1);
-      expect(createDraftExpenseMock.mock.calls[0][0]).toBe(ids.org);
+      expect(createDraftExpenseMock.mock.calls[0][0]).toBe(dbHolder.current);
+      expect(createDraftExpenseMock.mock.calls[0][1]).toBe(ids.org);
 
       await vi.waitFor(async () => {
         const stored = await storedMessages();
@@ -1483,7 +1485,7 @@ describe("POST /api/ai/chat", () => {
 
       expect(createDraftExpenseMock).toHaveBeenCalledTimes(1);
       expect(
-        JSON.stringify(createDraftExpenseMock.mock.calls[0][1]),
+        JSON.stringify(createDraftExpenseMock.mock.calls[0][2]),
       ).not.toContain("Forged");
     });
 
