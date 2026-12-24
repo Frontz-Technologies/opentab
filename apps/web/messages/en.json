@@ -324,7 +324,6 @@
     },
     "proposal": {
       "label": "Proposed change",
-      "pageTitle": "Proposed change",
       "loading": "Loading the proposal...",
       "retry": "Try again",
       "empty": "(empty)",
@@ -339,7 +338,6 @@
       "approve": "Approve",
       "confirmReject": "Reject change",
       "noteField": "Note for the assistant (optional)",
-      "noteHint": "The assistant reads this note. Up to 500 characters.",
       "record": "Record:",
       "unnamed": "Unnamed",
       "title": {
@@ -352,7 +350,8 @@
         "rejected": "You rejected this change. Nothing was saved.",
         "withdrawn": "This change was withdrawn because you wrote a new message. Nothing was saved.",
         "expired": "This change expired. Nothing was saved. Ask again.",
-        "followUp": "A follow-up step failed."
+        "followUp": "A follow-up step failed.",
+        "withdrawnApp": "This change was withdrawn. Nothing was saved."
       },
       "notice": {
         "changed": "This changed since you looked. Check the new values and approve again.",
@@ -416,7 +415,14 @@
       "working": "Still working…",
       "beforeDecided": "Before",
       "afterDecided": "After",
-      "recordUnread": "The name of this kind of record cannot be shown here, so it cannot be approved here."
+      "recordUnread": "The name of this kind of record cannot be shown here, so it cannot be approved here.",
+      "noteFieldApp": "Note for the app (optional)",
+      "yourNote": "Your note:",
+      "source": {
+        "assistant": "Proposed by the assistant",
+        "app": "Proposed by",
+        "unnamed": "Proposed by a connected app"
+      }
     }
   },
   "auth": {

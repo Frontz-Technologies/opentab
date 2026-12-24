@@ -324,7 +324,6 @@
     },
     "proposal": {
       "label": "Cambio propuesto",
-      "pageTitle": "Cambio propuesto",
       "loading": "Cargando la propuesta...",
       "retry": "Reintentar",
       "empty": "(vacío)",
@@ -340,7 +339,6 @@
       "waiting": "Aprobar se activa en un momento, para que leas antes los valores.",
       "confirmReject": "Rechazar el cambio",
       "noteField": "Nota para el asistente (opcional)",
-      "noteHint": "El asistente lee esta nota. Máximo 500 caracteres.",
       "record": "Registro:",
       "unnamed": "Sin nombre",
       "title": {
@@ -353,7 +351,8 @@
         "rejected": "Rechazaste este cambio. No se guardó nada.",
         "withdrawn": "Este cambio se retiró porque escribiste un mensaje nuevo. No se guardó nada.",
         "expired": "Este cambio caducó. No se guardó nada. Vuelve a pedirlo.",
-        "followUp": "Falló un paso de seguimiento."
+        "followUp": "Falló un paso de seguimiento.",
+        "withdrawnApp": "Este cambio se retiró. No se guardó nada."
       },
       "notice": {
         "changed": "Esto cambió desde que lo viste. Revisa los nuevos valores y aprueba de nuevo.",
@@ -416,7 +415,14 @@
       "working": "Sigue en curso…",
       "beforeDecided": "Antes",
       "afterDecided": "Después",
-      "recordUnread": "El nombre de este tipo de registro no se puede mostrar aquí, así que no se puede aprobar aquí."
+      "recordUnread": "El nombre de este tipo de registro no se puede mostrar aquí, así que no se puede aprobar aquí.",
+      "noteFieldApp": "Nota para la aplicación (opcional)",
+      "yourNote": "Tu nota:",
+      "source": {
+        "assistant": "Propuesto por el asistente",
+        "app": "Propuesto por",
+        "unnamed": "Propuesto por una aplicación conectada"
+      }
     }
   },
   "auth": {

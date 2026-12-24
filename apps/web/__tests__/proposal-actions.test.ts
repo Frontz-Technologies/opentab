@@ -199,6 +199,25 @@ describe("the card the browser gets", () => {
     });
   });
 
+  it("says who proposed it: the assistant, or the app by name", async () => {
+    expect(await getProposalCard(ID)).toMatchObject({
+      card: { source: { kind: "assistant" } },
+    });
+    for (const [clientName, name] of [
+      ["Acme", "Acme"],
+      [undefined, null],
+    ]) {
+      m.runAction.mockImplementation(async (n: string) =>
+        n === "get_proposal"
+          ? { ok: true, data: view({ channel: "mcp", clientName }) }
+          : { ok: true, data: { name: "N" } },
+      );
+      expect(await getProposalCard(ID)).toMatchObject({
+        card: { source: { kind: "app", name } },
+      });
+    }
+  });
+
   it("a kind of record with no name reader says so, not that it failed", async () => {
     m.runAction.mockImplementation(async () => ({
       ok: true,
@@ -236,6 +255,7 @@ describe("the card the browser gets", () => {
       "operation",
       "record",
       "revision",
+      "source",
       "status",
       "tooLarge",
     ]);

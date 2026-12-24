@@ -24,6 +24,9 @@ export type CardModel = {
   diff: Record<string, { before: Prim; after: Prim }>;
   /** Too large to show: it cannot be approved, only rejected. */
   tooLarge: boolean;
+  /** Who proposed it: the assistant, or a connected app by the name it gave. */
+  source: { kind: "assistant" } | { kind: "app"; name: string | null };
+  /** The note of a rejection. */
   note: string | null;
   /** The row holds an error text; the text itself stays on the server. */
   failed: boolean;

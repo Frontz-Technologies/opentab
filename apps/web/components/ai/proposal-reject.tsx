@@ -18,12 +18,15 @@ export function Btn({
   );
 }
 
-/** The optional note a rejection sends back to the assistant. */
+/** The optional note a rejection sends back to whoever proposed the change. */
 export function RejectForm({
+  app,
   busy,
   onReject,
   onCancel,
 }: {
+  /** The proposal came from a connected app, not the assistant. */
+  app: boolean;
   busy: boolean;
   onReject: (note: string) => void;
   onCancel: () => void;
@@ -36,7 +39,7 @@ export function RejectForm({
   return (
     <div className="mt-3 space-y-2">
       <label htmlFor={id} className="text-sm font-medium text-on-surface">
-        {t("noteField")}
+        {t(app ? "noteFieldApp" : "noteField")}
       </label>
       <Textarea
         id={id}

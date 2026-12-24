@@ -67,6 +67,20 @@ async function recordOf(
     : { state: "failed" };
 }
 
+/**
+ * Who proposed it. The view carries `channel` and `clientName` once the
+ * service adds them; until then every proposal reads as the assistant's.
+ */
+function sourceOf(v: object): CardModel["source"] {
+  const { channel, clientName } = v as {
+    channel?: string;
+    clientName?: string | null;
+  };
+  return channel === "mcp"
+    ? { kind: "app", name: clientName || null }
+    : { kind: "assistant" };
+}
+
 /** The card of one proposal of this user: the row, and the record's name from the database. */
 export async function loadCard(id: string): Promise<LoadReply> {
   if (!uuid.safeParse(id).success)
@@ -88,6 +102,7 @@ export async function loadCard(id: string): Promise<LoadReply> {
       record: await recordOf(entity, input),
       diff: v.tooLarge ? {} : v.diff,
       tooLarge: v.tooLarge,
+      source: sourceOf(v),
       note: v.note,
       failed: v.error !== null,
     },

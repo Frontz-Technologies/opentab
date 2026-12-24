@@ -100,9 +100,13 @@ function Actions({
 }) {
   const t = useTranslations("ai.proposal");
   const waitId = useId();
-  const { tooLarge, record } = v.card;
+  const { tooLarge, record, diff } = v.card;
+  const noChange = Object.keys(diff).length === 0;
   const blocked =
-    tooLarge || record.state === "failed" || record.state === "unread";
+    tooLarge ||
+    noChange ||
+    record.state === "failed" ||
+    record.state === "unread";
   return (
     <div className="mt-4 flex flex-wrap gap-3">
       <Btn k="reject" disabled={p.busy} onClick={() => p.setMode("reject")} />
@@ -120,6 +124,22 @@ function Actions({
         </span>
       )}
     </div>
+  );
+}
+
+/** Who proposed the change; an app's name is frame-quoted, as it is text of another party. */
+function Source({ source, ctx }: { source: CardModel["source"]; ctx: Ctx }) {
+  const t = useTranslations("ai.proposal.source");
+  if (source.kind === "assistant" || !source.name)
+    return (
+      <p className="mt-1 text-xs text-on-surface-variant">
+        {t(source.kind === "assistant" ? "assistant" : "unnamed")}
+      </p>
+    );
+  return (
+    <p className="mt-1 text-xs text-on-surface-variant">
+      {t("app")} <ProposalValue field="appName" value={source.name} ctx={ctx} />
+    </p>
   );
 }
 
@@ -144,6 +164,7 @@ function Header({
       <p className="text-xs font-medium uppercase tracking-[0.18em] text-warning">
         {t("label")}
       </p>
+      <Source source={c.source} ctx={ctx} />
       <p id={titleId} className="mt-2 text-sm font-medium text-on-surface">
         {t(`title.${op}`, { entity })}
       </p>
@@ -173,6 +194,24 @@ function Header({
   );
 }
 
+type T = ReturnType<typeof useTranslations<"ai.proposal">>;
+
+/** The one line of the live region: what was decided, or what to know about an open change. */
+function messageOf(t: T, v: Ready, state: string) {
+  const { card: c } = v;
+  if (state === "pending")
+    return (
+      (v.notice && t(`notice.${v.notice}`)) ||
+      (c.failed ? t("notice.lastFailed") : "")
+    );
+  const app = c.source.kind === "app";
+  const key = state === "withdrawn" && app ? "withdrawnApp" : state;
+  return (
+    t(`state.${key as "done"}`) +
+    (state === "done" && c.failed ? ` ${t("state.followUp")}` : "")
+  );
+}
+
 function Body({
   p,
   v,
@@ -188,13 +227,7 @@ function Body({
   const { card: c, mode } = v;
   const state = v.applied ?? c.status;
   const open = state === "pending";
-  const message = p.slow
-    ? t("working")
-    : open
-      ? (v.notice && t(`notice.${v.notice}`)) ||
-        (c.failed ? t("notice.lastFailed") : "")
-      : t(`state.${state as "done"}`) +
-        (state === "done" && c.failed ? ` ${t("state.followUp")}` : "");
+  const message = p.slow ? t("working") : messageOf(t, v, state);
   return (
     <div
       role="group"
@@ -213,8 +246,15 @@ function Body({
       ) : (
         <ProposalFields diff={c.diff} ctx={ctx} decided={!open} />
       )}
+      {state === "rejected" && c.note && (
+        <p className="mt-3 text-sm text-on-surface-variant">
+          {t("yourNote")}{" "}
+          <ProposalValue field="note" value={c.note} ctx={ctx} />
+        </p>
+      )}
       {open && mode === "reject" && (
         <RejectForm
+          app={c.source.kind === "app"}
           busy={p.busy}
           onReject={(n) => void p.reject(n)}
           onCancel={() => p.setMode("view")}

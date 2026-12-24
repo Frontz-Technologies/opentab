@@ -73,6 +73,15 @@ describe("middleware publicPaths", () => {
     expect(other.headers.get("content-security-policy")).toBeNull();
   });
 
+  it("forbids framing of a proposal page", () => {
+    const id = "11111111-1111-4111-8111-111111111111";
+    const page = middleware(makeRequest(`/proposals/${id}`, true));
+    expect(page.headers.get("content-security-policy")).toBe(
+      "frame-ancestors 'none'",
+    );
+    expect(page.headers.get("x-frame-options")).toBe("DENY");
+  });
+
   it("answers a real 404 on connected apps when the flag is off, and serves it when on", () => {
     const path = "/settings/integrations/connected-apps";
     vi.stubEnv("FEATURE_MCP", "");

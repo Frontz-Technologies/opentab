@@ -28,13 +28,20 @@ function showInvisible(text: string) {
   ));
 }
 
-/** The user's own format for money, numbers and dates. */
+const DATE_FIELD = /(^|[a-z])Date$|^date$/;
+const MONEY_FIELD = /(price|amount|total|balance|fee|cost)$/i;
+const RATE_FIELD = /rate$/i;
+
+/** The user's own format for money, rates and numbers, and for date fields only. */
 function formatted(field: string, v: string | number, ctx: Ctx) {
-  const n = Number(v);
   if (typeof v === "number") return formatDecimal(v, ctx.numberFormat);
-  if (field === "unitPrice" && v.trim() && Number.isFinite(n))
+  const n = Number(v);
+  const numeric = v.trim() !== "" && Number.isFinite(n);
+  if (numeric && MONEY_FIELD.test(field))
     return formatNumber(n, ctx.numberFormat);
-  const m = DATE.exec(v);
+  if (numeric && RATE_FIELD.test(field))
+    return formatDecimal(n, ctx.numberFormat);
+  const m = DATE_FIELD.test(field) ? DATE.exec(v) : null;
   if (!m) return null;
   const [, y, mo, d] = m;
   return ctx.dateFormat === "YYYY-MM-DD"

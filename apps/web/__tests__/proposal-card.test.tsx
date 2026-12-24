@@ -42,6 +42,7 @@ const base = (over: Partial<CardModel> = {}): CardModel => ({
     email: { before: "old@example.test", after: "new@example.test" },
     city: { before: "Athens", after: "Patras" },
   },
+  source: { kind: "assistant" },
   note: null,
   failed: false,
   tooLarge: false,
@@ -168,7 +169,7 @@ describe("what the card shows", () => {
     const initial = base({
       diff: {
         unitPrice: { before: "1234.5", after: "99" },
-        notes: { before: "2026-03-04", after: null },
+        dueDate: { before: "2026-03-04", after: null },
       },
     });
     const { unmount } = show({ initial });
@@ -537,6 +538,79 @@ describe("what each side says", () => {
         "[class*=truncate],[class*=line-clamp],[class*=text-ellipsis],[class*=overflow-hidden]",
       ),
     ).toBeNull();
+  });
+});
+
+describe("who proposed it, notes and formats", () => {
+  it("says the assistant proposed it", () => {
+    show();
+    expect(screen.getByText("Proposed by the assistant")).toBeTruthy();
+  });
+
+  it("names the app that proposed it, in the frame of a value", () => {
+    show({
+      initial: base({ source: { kind: "app", name: "Acme\u200BSync" } }),
+    });
+    expect(screen.getByText(/Proposed by/).textContent).toContain("Acme");
+    expect(screen.queryByText("Proposed by the assistant")).toBeNull();
+    expect(screen.getByText("U+200B")).toBeTruthy();
+  });
+
+  it("says a connected app when the app has no name", () => {
+    show({ initial: base({ source: { kind: "app", name: null } }) });
+    expect(screen.getByText("Proposed by a connected app")).toBeTruthy();
+  });
+
+  it("speaks of the app, not the assistant, in the note field and a withdrawal", () => {
+    const { unmount } = show({
+      initial: base({ source: { kind: "app", name: "Acme" } }),
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Reject" }));
+    expect(screen.getByLabelText("Note for the app (optional)")).toBeTruthy();
+    unmount();
+    show({
+      initial: base({
+        status: "withdrawn",
+        source: { kind: "app", name: "Acme" },
+      }),
+    });
+    expect(screen.getByRole("status").textContent).toBe(
+      "This change was withdrawn. Nothing was saved.",
+    );
+  });
+
+  it("shows the note of a rejection in the frame of a value", () => {
+    show({
+      initial: base({ status: "rejected", note: "Wrong\u200B contact" }),
+    });
+    expect(screen.getByText(/Your note/)).toBeTruthy();
+    expect(screen.getByText("U+200B")).toBeTruthy();
+  });
+
+  it("keeps Approve off when nothing would change", () => {
+    show({ initial: base({ diff: {} }) });
+    arm();
+    expect((approveBtn() as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText(/Nothing would change/)).toBeTruthy();
+  });
+
+  it("shows amounts and rates in the user format and only date fields as dates", () => {
+    show({
+      initial: base({
+        diff: {
+          unitPrice: { before: "1250.5", after: "1300" },
+          vatRate: { before: "24.00", after: "13.5" },
+          dueDate: { before: null, after: "2026-01-02" },
+          reference: { before: null, after: "2026-01-02" },
+        },
+      }),
+    });
+    expect(screen.getByText("1.250,50")).toBeTruthy();
+    expect(screen.getByText("1.300,00")).toBeTruthy();
+    expect(screen.getByText("24")).toBeTruthy();
+    expect(screen.getByText("13,5")).toBeTruthy();
+    expect(screen.getByText("02/01/2026")).toBeTruthy();
+    expect(screen.getByText("2026-01-02")).toBeTruthy();
   });
 });
 
