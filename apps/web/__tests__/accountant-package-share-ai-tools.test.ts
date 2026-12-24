@@ -18,6 +18,7 @@ describe("AI tools and the accountant share link", () => {
             countryCode: "GR",
             baseCurrency: "EUR",
             role,
+            channel: "agent",
           }),
           { role },
         ),
