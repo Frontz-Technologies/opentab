@@ -139,6 +139,7 @@ describe("AI tools", () => {
     );
 
     expect(createDraftExpenseMock).toHaveBeenCalledWith(
+      ctx.db,
       "org-1",
       expect.objectContaining({
         expenseDate: "2026-04-13",
