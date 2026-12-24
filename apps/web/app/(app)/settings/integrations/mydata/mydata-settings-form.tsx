@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { isForbidden } from "@/components/forms/is-forbidden";
+import { isDemoLimit, isForbidden } from "@/components/forms/is-forbidden";
 import { storedErrorsText } from "@opentab/country-kit";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -45,12 +45,15 @@ interface MyDataSettingsFormProps {
   enabled?: boolean;
   /** Start date already saved for the organisation, offered again when reconnecting. */
   savedStartDate?: string;
+  /** Direct submission is on: sending also sends documents to AADE. */
+  sendingOn?: boolean;
 }
 
 export function MyDataSettingsForm({
   credentials,
   enabled = credentials !== null,
   savedStartDate,
+  sendingOn = false,
 }: MyDataSettingsFormProps) {
   const t = useTranslations("integrations.mydata");
   const tCommon = useTranslations("integrations.common");
@@ -86,6 +89,8 @@ export function MyDataSettingsForm({
         toast.success(t("saveSuccess"));
       } else if (isForbidden(result)) {
         toast.error(tPermission("noPermission"));
+      } else if (isDemoLimit(result)) {
+        toast.error(tPermission("demoNotAvailable"));
       } else if (typeof result.error === "object") {
         setFieldErrors(result.error);
         const summary = Object.values(result.error).flat().join(". ");
@@ -317,7 +322,10 @@ export function MyDataSettingsForm({
         <h3 className="font-headline text-lg font-semibold text-on-surface mb-2">
           {t("aboutTitle")}
         </h3>
-        <p className="text-on-surface/60 text-sm">{t("aboutDescription")}</p>
+        <p className="text-on-surface/60 text-sm">
+          {t("aboutDescription")}
+          {sendingOn && ` ${t("aboutSendsOn")}`}
+        </p>
         <a
           href="https://www.aade.gr/mydatapi"
           target="_blank"

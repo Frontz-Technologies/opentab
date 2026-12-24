@@ -28,9 +28,9 @@ export function registerCapabilityTools(
       c.name,
       {
         title: c.title,
-        description: c.description,
+        description: c.mcp?.description ?? c.description,
         inputSchema: c.input,
-        outputSchema: c.output as typeof c.input,
+        outputSchema: (c.mcp?.output ?? c.output) as typeof c.input,
         annotations: READ_ONLY,
       },
       async (args: unknown) => {

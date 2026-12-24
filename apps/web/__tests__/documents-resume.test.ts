@@ -115,7 +115,9 @@ describe("resumeSourceRecord", () => {
     const out = await resumeSourceRecord(orgId, id, {
       prepare: async () => {
         held = lock.held;
-        return planFor(orgId, "124.00", "24.00", { number: "RESUME-LOCK" });
+        return planFor(dbHolder.current, orgId, "124.00", "24.00", {
+          number: "RESUME-LOCK",
+        });
       },
     });
     expect(out?.kind).toBe("created");

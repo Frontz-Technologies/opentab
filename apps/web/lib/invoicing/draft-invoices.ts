@@ -17,24 +17,8 @@ import {
   isSupportedCurrency,
   type SupportedCurrencyCode,
 } from "@/lib/currency";
-import { assertProductsInOrg } from "@/lib/security";
-import {
-  moneyString,
-  quantityString,
-  taxRateString,
-} from "@/lib/validation/money";
-
-const draftInvoiceItemSchema = z.object({
-  productId: z.string().uuid().optional().or(z.literal("")),
-  sortOrder: z.coerce.number().int().min(0).default(0),
-  name: z.string().min(1).max(255),
-  description: z.string().optional().default(""),
-  quantity: quantityString,
-  unitPrice: moneyString,
-  unit: z.string().max(50).optional().default(""),
-  taxCategory: z.string().max(50).default("standard"),
-  taxRate: taxRateString,
-});
+import { assertProductsInOrg, ContactNotFoundError } from "@/lib/security";
+import { salesLineSchema } from "@/lib/entities";
 
 const createDraftInvoiceInputSchema = z.object({
   contactId: z.string().uuid(),
@@ -49,7 +33,7 @@ const createDraftInvoiceInputSchema = z.object({
   notes: z.string().optional().default(""),
   terms: z.string().optional().default(""),
   internalNotes: z.string().optional().default(""),
-  items: z.array(draftInvoiceItemSchema).min(1),
+  items: z.array(salesLineSchema).min(1),
 });
 
 export type CreateDraftInvoiceInput = z.infer<
@@ -84,7 +68,7 @@ export async function createDraftInvoice(
     .limit(1);
 
   if (!contact) {
-    throw new Error("Contact not found");
+    throw new ContactNotFoundError();
   }
 
   // Zod accepts any UUID for productId; this batch check stops a cross-org id

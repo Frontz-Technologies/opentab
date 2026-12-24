@@ -8,7 +8,6 @@ import {
   organisations,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { db } from "@/lib/db";
 import {
   nextSequenceNumbers,
   numberLandedRows,
@@ -19,37 +18,50 @@ import {
   calculateLineTotal,
 } from "@/lib/invoicing/calculations";
 import { getFxRateWithFallback } from "@/lib/fx";
+import { assertOutsideTenantScope } from "@/lib/tenancy";
 import {
   isSupportedCurrency,
   type SupportedCurrencyCode,
 } from "@/lib/currency";
-import { assertExpenseCategoryInOrg } from "@/lib/security";
-import { createExpenseSchema } from "@/lib/entities";
-import { negateAmount } from "./negate-draft";
 import {
-  moneyString,
-  quantityString,
-  taxRateString,
-} from "@/lib/validation/money";
+  assertExpenseCategoryInOrg,
+  ContactNotFoundError,
+} from "@/lib/security";
+import {
+  decimalInput,
+  expenseFieldsSchema,
+  lineSchema,
+  overflowOfSaved,
+  addAmountIssues,
+} from "@/lib/entities";
+import { negateAmount } from "./negate-draft";
 
-const draftExpenseItemSchema = z.object({
+const draftExpenseItemSchema = lineSchema.extend({
   sortOrder: z.coerce.number().int().min(0).default(0),
-  name: z.string().min(1).max(255),
-  description: z.string().optional().default(""),
-  quantity: quantityString,
-  unitPrice: moneyString,
-  taxRate: taxRateString,
   // The tax authority's own VAT for the line, kept as sent so that cents match
   // the source. Only used on exclusive-tax drafts; otherwise it is derived.
-  taxAmount: moneyString.optional(),
+  // Left out means "work it out"; empty or null is refused.
+  taxAmount: decimalInput(2).optional(),
 });
 
 // Extends createExpenseSchema so new fields aren't stripped by .parse().
 // categoryId optional for non-form callers; items default sortOrder to 0.
-export const createDraftExpenseInputSchema = createExpenseSchema.extend({
+const draftFieldsSchema = expenseFieldsSchema.extend({
   categoryId: z.string().uuid().optional().or(z.literal("")),
   items: z.array(draftExpenseItemSchema).min(1),
 });
+
+// The amounts that are saved, with a line's own tax amount, must fit the columns.
+export const createDraftExpenseInputSchema = draftFieldsSchema.superRefine(
+  (data, ctx) =>
+    addAmountIssues(
+      overflowOfSaved(
+        data.items.map((i) => draftLine(i, data.usesInclusiveTax)),
+        () => draftTotals(data),
+      ),
+      ctx,
+    ),
+);
 
 export type CreateDraftExpenseInput = z.infer<
   typeof createDraftExpenseInputSchema
@@ -64,7 +76,7 @@ export interface DraftExpenseOptions {
   importIdempotencyKey?: string;
 }
 
-type DraftData = z.output<typeof createDraftExpenseInputSchema>;
+type DraftData = z.output<typeof draftFieldsSchema>;
 
 /** Exact sum of 2-decimal amounts in whole cents, as the invoice totals add. */
 function sumMoney(amounts: string[]): string {
@@ -129,14 +141,23 @@ export interface PreparedDraftExpense {
   exchangeRate: string;
 }
 
+/** What the reads of a draft found: the input, its contact and the organisation currency. */
+export interface DraftReads {
+  data: DraftData;
+  contact: typeof contacts.$inferSelect | undefined;
+  orgDefaultCurrency: string;
+}
+
 /**
- * The reads and lookups of a draft: contact, category check, totals and FX
- * rate. These use their own connections, so call before `insertDraftExpense`.
+ * The reads of a draft: contact, category check and the currency of the
+ * organisation. Only database reads, so it may run in a scope; the rate comes
+ * after it closed (`priceDraft`).
  */
-export async function prepareDraftExpense(
+export async function readDraftInputs(
+  db: Db,
   orgId: string,
   input: CreateDraftExpenseInput,
-): Promise<PreparedDraftExpense> {
+): Promise<DraftReads> {
   const data = createDraftExpenseInputSchema.parse(input);
   const contactId = data.contactId || "";
   const [contact] = contactId
@@ -153,6 +174,28 @@ export async function prepareDraftExpense(
     await assertExpenseCategoryInOrg(db, data.categoryId, orgId);
   }
 
+  const [org] = await db
+    .select({ defaultCurrency: organisations.defaultCurrency })
+    .from(organisations)
+    .where(eq(organisations.id, orgId))
+    .limit(1);
+  return {
+    data,
+    contact,
+    orgDefaultCurrency: org?.defaultCurrency ?? "EUR",
+  };
+}
+
+/**
+ * Totals and the FX rate of a draft. The rate is a network call: never inside
+ * a scope.
+ */
+export async function priceDraft({
+  data,
+  contact,
+  orgDefaultCurrency,
+}: DraftReads): Promise<PreparedDraftExpense> {
+  assertOutsideTenantScope("The exchange rate");
   const totals = draftTotals(data);
 
   const resolvedCurrency =
@@ -160,13 +203,6 @@ export async function prepareDraftExpense(
 
   // Snapshot the FX rate at save time so historical reports stay stable if ECB
   // revises a published rate.
-  const [org] = await db
-    .select({ defaultCurrency: organisations.defaultCurrency })
-    .from(organisations)
-    .where(eq(organisations.id, orgId))
-    .limit(1);
-  const orgDefaultCurrency = org?.defaultCurrency ?? "EUR";
-
   let exchangeRate = "1.000000";
   if (
     isSupportedCurrency(resolvedCurrency) &&
@@ -191,7 +227,21 @@ export async function prepareDraftExpense(
   };
 }
 
-type Executor = Parameters<Parameters<Db["transaction"]>[0]>[0];
+/**
+ * The reads and lookups of a draft, then its rate. Pass a `db` that is not an
+ * open scope (the rate is a network call); inside a scope call
+ * `readDraftInputs`, close it, then `priceDraft`. Call before
+ * `insertDraftExpense`.
+ */
+export async function prepareDraftExpense(
+  db: Db,
+  orgId: string,
+  input: CreateDraftExpenseInput,
+): Promise<PreparedDraftExpense> {
+  return priceDraft(await readDraftInputs(db, orgId, input));
+}
+
+type Executor = Db;
 
 /**
  * Inserts the expense and items in one transaction, with a placeholder number.
@@ -275,11 +325,17 @@ export async function insertDraftExpense(
 }
 
 export async function createDraftExpense(
+  db: Db,
   orgId: string,
   input: CreateDraftExpenseInput,
   options: DraftExpenseOptions = {},
 ) {
-  const prepared = await prepareDraftExpense(orgId, input);
+  const prepared = await prepareDraftExpense(db, orgId, input);
+  // The assistant's card showed this contact: a draft saved without it would
+  // differ from what the user approved.
+  if (input.contactId && !prepared.contactId) {
+    throw new ContactNotFoundError();
+  }
   return db.transaction(async (tx) => {
     const { expense } = await insertDraftExpense(tx, orgId, prepared, options);
     return { expense };
@@ -313,14 +369,14 @@ export function prepareLineReplacement(
  * holds the expense lock.
  */
 export async function replaceExpenseLines(
-  tx: Pick<typeof db, "select" | "insert" | "update" | "delete">,
+  db: Db,
   orgId: string,
   expenseId: string,
   items: z.input<typeof draftExpenseItemSchema>[],
   expectedTotal: string,
 ): Promise<boolean> {
   return writePreparedLineReplacement(
-    tx,
+    db,
     orgId,
     expenseId,
     prepareLineReplacement(items),
@@ -336,7 +392,7 @@ export async function replaceExpenseLines(
  * lock.
  */
 export async function writePreparedLineReplacement(
-  tx: Pick<typeof db, "select" | "insert" | "update" | "delete">,
+  db: Db,
   orgId: string,
   expenseId: string,
   prepared: PreparedLineReplacement,
@@ -347,7 +403,7 @@ export async function writePreparedLineReplacement(
     options.credit ? negateAmount(amount) : amount;
   if (sign(prepared.total) !== sumMoney([expectedTotal])) return false;
 
-  const updated = await tx
+  const updated = await db
     .update(expenses)
     .set({
       subtotal: sign(prepared.subtotal),
@@ -360,9 +416,9 @@ export async function writePreparedLineReplacement(
     .returning({ id: expenses.id });
   if (updated.length === 0) return false;
 
-  await tx.delete(expenseItems).where(eq(expenseItems.expenseId, expenseId));
+  await db.delete(expenseItems).where(eq(expenseItems.expenseId, expenseId));
   for (const [index, item] of prepared.items.entries()) {
-    await tx.insert(expenseItems).values({
+    await db.insert(expenseItems).values({
       expenseId,
       sortOrder: item.sortOrder,
       name: item.name,

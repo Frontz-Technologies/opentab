@@ -23,7 +23,7 @@ import {
   INBOUND_DOCUMENT_STATUS,
   organisations,
 } from "@opentab/db/schema";
-import { db } from "@/lib/db";
+import type { Db } from "@opentab/db";
 import { bookedVatAgrees } from "./booked-vat";
 import { openFlagOn } from "./claim";
 import { decide, DUPLICATE_DAYS, WINDOW_DAYS } from "./decide";
@@ -52,6 +52,7 @@ type InboundDocumentRow = typeof inboundDocuments.$inferSelect;
  * expense dated within a week (widest window for tax-ID-free rules).
  */
 export async function loadExpenses(
+  db: Db,
   orgId: string,
   id: DocumentIdentity,
   countryCode: string | null,
@@ -84,6 +85,7 @@ export async function loadExpenses(
 
 /** Stored records that nobody has booked yet: not ignored, no target. */
 async function loadWaiting(
+  db: Db,
   orgId: string,
   id: DocumentIdentity,
 ): Promise<Candidate[]> {
@@ -101,7 +103,7 @@ async function loadWaiting(
         isNull(inboundDocuments.matchedInvoiceId),
         isNull(inboundDocuments.matchedCreditNoteId),
         // A flagged record waits for its card; claimRow refuses it as well.
-        notExists(openFlagOn(orgId)),
+        notExists(openFlagOn(db, orgId)),
         id.docType === "credit_note"
           ? eq(inboundDocuments.kind, SOURCE_RECORD_KIND.CREDIT_NOTE)
           : ne(inboundDocuments.kind, SOURCE_RECORD_KIND.CREDIT_NOTE),
@@ -122,6 +124,7 @@ async function loadWaiting(
 
 /** Ids among the rows' sale targets that are cancelled (an expense never is). */
 async function cancelledTargets(
+  db: Db,
   orgId: string,
   type: "expense" | "invoice" | "credit_note",
   rows: InboundDocumentRow[],
@@ -163,6 +166,7 @@ async function cancelledTargets(
  * invoice nor a sale an expense.
  */
 async function loadBooked(
+  db: Db,
   orgId: string,
   id: DocumentIdentity,
 ): Promise<Candidate[]> {
@@ -195,7 +199,7 @@ async function loadBooked(
       ),
     )
     .orderBy(asc(inboundDocuments.createdAt), asc(inboundDocuments.id));
-  const cancelled = await cancelledTargets(orgId, type, rows);
+  const cancelled = await cancelledTargets(db, orgId, type, rows);
   return rows.flatMap((r) => {
     const targetId =
       type === "expense"
@@ -226,6 +230,7 @@ const kindOf = (docType: DocumentIdentity["docType"]) =>
  * receive it: the fill the provider is about to write makes them agree.
  */
 async function loadFillable(
+  db: Db,
   orgId: string,
   id: DocumentIdentity,
   rows: ExpenseRow[],
@@ -255,6 +260,7 @@ async function loadFillable(
  * notes, never expenses. Every query is scoped to orgId.
  */
 export async function reconcileDocument(
+  db: Db,
   orgId: string,
   identity: DocumentIdentity,
   options: ReconcileOptions = {},
@@ -275,15 +281,15 @@ export async function reconcileDocument(
   }));
   if (identity.direction !== INBOUND_DOCUMENT_DIRECTION.PURCHASE) {
     const [sales, booked] = await Promise.all([
-      loadSaleCandidates(orgId, identity, countryCode),
-      loadBooked(orgId, identity),
+      loadSaleCandidates(db, orgId, identity, countryCode),
+      loadBooked(db, orgId, identity),
     ]);
     return decide(identity, { booked, pool: [...sales, ...pending] });
   }
   const [rows, waiting, booked] = await Promise.all([
-    loadExpenses(orgId, identity, countryCode),
-    loadWaiting(orgId, identity),
-    loadBooked(orgId, identity),
+    loadExpenses(db, orgId, identity, countryCode),
+    loadWaiting(db, orgId, identity),
+    loadBooked(db, orgId, identity),
   ]);
   const pool: Candidate[] = [
     ...rows.map((e) => ({
@@ -294,6 +300,7 @@ export async function reconcileDocument(
     ...pending,
   ];
   const fillable = await loadFillable(
+    db,
     orgId,
     identity,
     rows,

@@ -84,4 +84,30 @@ describe("AI system prompt", () => {
     expect(prompt).toContain("no forecast beyond what a tool returns");
     expect(prompt).toContain("could not be loaded");
   });
+
+  it("gives writers the contact and missing-rate rules, and read-only roles none", async () => {
+    const owner = await getSystemPrompt(makeSession(), "2026-12-01");
+    expect(owner).toContain("find the contact with the contact search");
+    expect(owner).toContain("exactly one marked exact");
+    expect(owner).toContain("not the user's choice");
+    expect(owner).toContain("only when it is written in this conversation");
+    expect(owner).toContain("use the name the user gave as the supplier name");
+    // The card is the confirmation: no rule may ask for one in text as well.
+    expect(owner).toContain("the card is the confirmation");
+    expect(owner).toContain("do not ask in text whether to create it");
+    expect(owner).toContain("quantity, price and VAT rate");
+    expect(owner).toContain("the due date");
+    expect(owner).toContain("the notes if any");
+    expect(owner).not.toMatch(/ask for and respect explicit confirmation/i);
+    expect(owner).not.toMatch(/only after the user explicitly approves/i);
+    // The id rule is said once, in the refusal of a wrong contactId.
+    expect(owner).not.toMatch(/invent an id/i);
+    const accountant = await getSystemPrompt(
+      { ...makeSession(), role: "accountant" },
+      "2026-12-01",
+    );
+    expect(accountant).not.toContain("contact search");
+    expect(accountant).not.toContain("the card is the confirmation");
+    expect(accountant).toContain("read-only");
+  });
 });
