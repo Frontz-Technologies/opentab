@@ -40,9 +40,10 @@ vi.mock("next/navigation", () => ({
   notFound: vi.fn(),
 }));
 vi.mock("@/lib/invoicing", () => ({ loadInvoiceCredit: async () => null }));
-vi.mock("@/lib/country", () => ({
+vi.mock("@/lib/country", async () => ({
   getCountryProvider: () => ({ code: "GR", integrations: [] }),
   enabledIntegrations: async () => [],
+  sendOutcome: (await import("@/lib/country/send-outcome")).sendOutcome,
 }));
 vi.mock("@/lib/config", () => ({ isDirectSubmissionEnabled: () => false }));
 vi.mock("@/app/(app)/documents/user-number-format", () => ({

@@ -26,7 +26,7 @@ import { MYDATA_DOCUMENT_TYPES } from "@opentab/country-gr/mydata";
 import { enabledIntegrations, getCountryProvider } from "@/lib/country";
 import { isDirectSubmissionEnabled } from "@/lib/config";
 import { storedErrorsText } from "@opentab/country-kit";
-import { sendOutcome } from "@/lib/country/send-outcome";
+import { sendOutcome } from "@/lib/country";
 
 // Status chips must match ../invoice-list.tsx: same states, same semantic
 // tokens.

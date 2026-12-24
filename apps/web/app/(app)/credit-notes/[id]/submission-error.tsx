@@ -10,7 +10,7 @@ import {
   COUNTRY_INTEGRATION_SUBMISSION_STATUS as STATUS,
 } from "@opentab/db/schema";
 import { isDirectSubmissionEnabled } from "@/lib/config";
-import { sendOutcome } from "@/lib/country/send-outcome";
+import { sendOutcome } from "@/lib/country";
 
 /**
  * Why the tax authority does not have this credit note, when the last send
