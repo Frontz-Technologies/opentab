@@ -110,7 +110,6 @@ async function storedContent(
   };
 }
 
-/** The rate was looked up for the currency and date the document has now (or no lookup was made). */
 const isFresh = (
   doc: { currencyCode: string; issueDate: string },
   seen?: { currencyCode: string; issueDate: string },
@@ -136,13 +135,12 @@ export async function updateDocument(
     documentId: string;
     changes?: HeaderChanges;
     content?: ContentInput;
-    /** The currency and issue date a looked-up rate was fetched for; moved since = refused. */
     seenRate?: { currencyCode: string; issueDate: string };
   },
 ): Promise<Totals | undefined> {
   const { orgId, documentId, content } = input;
   assertKnownFields(input.changes ?? {}, HEADER_FIELDS);
-  // A key set to undefined means "not changed", not "cleared".
+  // undefined means "not changed".
   const changes = Object.fromEntries(
     Object.entries(input.changes ?? {}).filter(([, v]) => v !== undefined),
   ) as HeaderChanges;
@@ -206,7 +204,6 @@ export async function updateDocument(
     }
   }
   if (currencyChanged || changes.exchangeRate !== undefined) {
-    // The result decides: a rate alone is checked against the stored currency too.
     set.exchangeRate = await resolveRate(
       db,
       orgId,
