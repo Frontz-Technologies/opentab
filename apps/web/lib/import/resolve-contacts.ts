@@ -167,6 +167,9 @@ function memoised<K, V>(fn: (k: K) => V): (k: K) => V {
   };
 }
 
+// An id no contact has: a saved document never matches it.
+const NO_CONTACT = "00000000-0000-0000-0000-000000000000";
+
 type Index = Awaited<ReturnType<typeof loadIndex>>;
 
 const nameOf = (r: Live) => (r.data.contactName as string | undefined) ?? "";
@@ -320,9 +323,15 @@ export async function resolveInvoiceContacts(
         : withContact(r, match.contact.id);
     }
     if (saved) {
-      // Skipped as saved, but its header insert needs a contact.
-      const id = alreadySaved.get(r.idempotencyKey);
-      return id ? withContact(r, id) : r;
+      // Skipped as saved, but its header insert needs a contact, and the
+      // repair compares it with the saved one: only a contact the file really
+      // names may equal it.
+      const own = alreadySaved.get(r.idempotencyKey);
+      const named =
+        match.kind === "ambiguous" && match.contacts.some((c) => c.id === own)
+          ? own
+          : NO_CONTACT;
+      return withContact(r, named ?? NO_CONTACT);
     }
     const refused = refusalOf(match, r, fileRows, texts);
     if (refused) return refused;
