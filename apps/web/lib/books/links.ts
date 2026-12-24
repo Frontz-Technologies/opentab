@@ -3,7 +3,7 @@ import { documentLinks, type Document } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { committedAmount, creditedAmount, room } from "./credits";
 import { InvalidLinkError, translateDbError } from "./errors";
-import { canLink, type Kind, type LinkType } from "./kinds";
+import { canLink, isRecordStatus, type Kind, type LinkType } from "./kinds";
 import { Money, minorUnits } from "./money";
 import { assertPeriodOpen } from "./period";
 import { lockWithLinks } from "./state";
@@ -99,7 +99,7 @@ async function storeLink(
   }
   if (
     type === "credits" &&
-    (to.deletedAt !== null || !["issued", "booked"].includes(to.status))
+    (to.deletedAt !== null || !isRecordStatus(to.status))
   ) {
     throw new InvalidLinkError(
       to.status === "void" ? "void_document" : "target_state",

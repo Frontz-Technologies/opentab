@@ -1,5 +1,11 @@
 import { sql, type SQL } from "drizzle-orm";
+import { RECORD_STATUSES } from "./kinds";
 import { Money } from "./money";
+
+const recordStatuses = sql.join(
+  RECORD_STATUSES.map((s) => sql`${s}`),
+  sql`, `,
+);
 
 const ALIAS = /^[a-z_][a-z0-9_]*$/;
 
@@ -13,7 +19,7 @@ export function creditedSql(alias = "document"): SQL {
   return sql`coalesce((select sum(cl.amount) from document_link cl
     join document cr on cr.org_id = cl.org_id and cr.id = cl.from_document_id
     where cl.org_id = ${a}.org_id and cl.to_document_id = ${a}.id
-      and cl.type = 'credits' and cr.status in ('issued', 'booked')), 0)`;
+      and cl.type = 'credits' and cr.status in (${recordStatuses})), 0)`;
 }
 
 /** SQL: greatest(payable - paid - credited, 0) of the document `alias`, two decimals. */

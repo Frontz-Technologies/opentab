@@ -9,7 +9,7 @@ import {
   InvalidTransitionError,
 } from "./errors";
 import type { Kind } from "./kinds";
-import { resolveAction, type DocState } from "./transitions";
+import { allowedActions, resolveAction, type DocState } from "./transitions";
 
 /** Locks the document row until the transaction ends; every writer starts here. */
 export async function lockDocument(
@@ -103,6 +103,14 @@ async function stateOf(db: Db, row: Document): Promise<DocState> {
     }),
     deletedAt: row.deletedAt,
   };
+}
+
+/** The actions a stored row allows now: the action map with its open balance from the credits. */
+export async function allowedActionsFor(
+  db: Db,
+  row: Document,
+): Promise<string[]> {
+  return allowedActions(await stateOf(db, row));
 }
 
 /** The status the action leads to (null: unchanged), or InvalidTransitionError. */

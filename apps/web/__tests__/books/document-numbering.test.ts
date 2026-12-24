@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
 import { documentSeries } from "@opentab/db/schema";
-import { allocateNumber } from "@/lib/books";
+import { allocateNumber } from "@/lib/books/numbering";
 import { asApp, createDocument, createOrg } from "./writer-fixtures";
 
 let db: TestDatabase;
