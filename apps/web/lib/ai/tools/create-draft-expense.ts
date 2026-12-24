@@ -1,7 +1,7 @@
 import { revalidatePath } from "next/cache";
 import { defineTool } from "./define-tool";
 import { z } from "zod";
-import { draftExpenseLines } from "./draft-lines";
+import { draftExpenseLines, checkDraftAmounts } from "./draft-lines";
 import { createDraftExpense } from "@/lib/expenses/draft-expenses";
 
 const createDraftExpenseParameters = z
@@ -51,7 +51,8 @@ const createDraftExpenseParameters = z
         });
       }
     }
-  });
+  })
+  .superRefine(checkDraftAmounts);
 
 function normalizeArgs(args: z.infer<typeof createDraftExpenseParameters>) {
   return {

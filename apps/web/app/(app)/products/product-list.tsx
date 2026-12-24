@@ -8,6 +8,8 @@ import type { Product } from "@opentab/db/schema";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import { useNumberFormat } from "@/components/providers/number-format-provider";
+import { formatNumber } from "@/lib/currency";
 
 interface ProductListProps {
   products: Product[];
@@ -24,6 +26,7 @@ const taxCategoryLabels: Record<string, string> = {
 
 export function ProductList({ products }: ProductListProps) {
   const t = useTranslations("products");
+  const numberFormat = useNumberFormat();
   const [search, setSearch] = useState("");
   const [showInactive, setShowInactive] = useState(false);
 
@@ -122,7 +125,7 @@ export function ProductList({ products }: ProductListProps) {
                     )}
                   </td>
                   <td className="px-4 py-3 text-on-surface font-label text-sm">
-                    {product.unitPrice}
+                    {formatNumber(Number(product.unitPrice), numberFormat)}
                   </td>
                   <td className="px-4 py-3 text-on-surface/60 text-sm">
                     {product.unit}

@@ -1,6 +1,6 @@
 import { and, eq, gte, sql } from "drizzle-orm";
 import type { Db } from "@opentab/db";
-import { aiUsage, type NewAiUsageRow } from "@opentab/db/schema";
+import { aiUsage, organisations, type NewAiUsageRow } from "@opentab/db/schema";
 import { inOrg } from "@/lib/tenancy";
 
 /** Start of the current UTC month. */
@@ -45,5 +45,24 @@ export async function insertUsage(
       await db.insert(aiUsage).values(row);
     },
     { base },
+  );
+}
+
+/** Whether the organisation is a demo organisation (it holds sample data). */
+export async function isDemoOrganisation(
+  orgId: string,
+  base?: Db,
+): Promise<boolean> {
+  return inOrg(
+    { orgId },
+    async (db) => {
+      const [row] = await db
+        .select({ isDemo: organisations.isDemo })
+        .from(organisations)
+        .where(eq(organisations.id, orgId))
+        .limit(1);
+      return row?.isDemo === true;
+    },
+    { base, readOnly: true },
   );
 }

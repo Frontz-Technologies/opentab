@@ -239,4 +239,45 @@ describe("new credit note form", () => {
     expect(saved.total).toBe("123.99");
     expect(shown.join(" ")).toContain("123.99");
   });
+
+  it("names a line whose total does not fit, and focuses it", async () => {
+    renderForm("0");
+    name("Refund");
+    type("Qty", "2");
+    type("Unit price", "5000000000.00");
+    await save();
+
+    expect(create).not.toHaveBeenCalled();
+    const qty = screen.getByLabelText("Qty");
+    const message = document.getElementById(
+      qty.getAttribute("aria-describedby") as string,
+    );
+    expect(message?.textContent).toBe(en.lineItems.amount);
+    expect(qty.getAttribute("aria-invalid")).toBe("true");
+    expect(document.activeElement).toBe(qty);
+  });
+
+  it("names the line when the VAT added to it makes it too large", async () => {
+    renderForm("100");
+    name("Refund");
+    type("Qty", "1");
+    type("Unit price", "6000000000.00");
+    await save();
+
+    expect(create).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Qty").getAttribute("aria-invalid")).toBe(
+      "true",
+    );
+    expect(screen.getByText(en.lineItems.amount)).toBeTruthy();
+  });
+
+  it("saves a line that just fits", async () => {
+    renderForm("0");
+    name("Refund");
+    type("Qty", "1");
+    type("Unit price", "9999999999.99");
+    await save();
+
+    expect(create).toHaveBeenCalledTimes(1);
+  });
 });

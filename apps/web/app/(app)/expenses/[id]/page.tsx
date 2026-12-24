@@ -13,6 +13,8 @@ import {
   expenseCategories,
 } from "@opentab/db/schema";
 import { eq, and, asc } from "drizzle-orm";
+import { MoneyDisplay } from "@/components/ui/money-display";
+import { NumberDisplay } from "@/components/ui/number-display";
 import { MoneyWithBase } from "@/components/ui/money-with-base";
 import { ExpenseActions } from "./expense-actions";
 import { ExpenseAttachments } from "./expense-attachments";
@@ -211,16 +213,22 @@ export default async function ExpenseDetailPage({
                       )}
                     </td>
                     <td className="px-2 py-3 text-right text-sm font-mono text-on-surface/60">
-                      {item.quantity}
+                      <NumberDisplay value={item.quantity} />
                     </td>
                     <td className="px-2 py-3 text-right text-sm font-mono text-on-surface/60">
-                      {item.unitPrice}
+                      <MoneyDisplay
+                        amount={item.unitPrice}
+                        currencyCode={expense.currencyCode}
+                      />
                     </td>
                     <td className="px-2 py-3 text-right text-sm font-mono text-on-surface/60">
-                      {item.taxRate}%
+                      <NumberDisplay value={item.taxRate} />%
                     </td>
                     <td className="px-2 py-3 text-right text-sm font-mono text-on-surface font-medium">
-                      {item.lineTotal}
+                      <MoneyDisplay
+                        amount={item.lineTotal}
+                        currencyCode={expense.currencyCode}
+                      />
                     </td>
                   </tr>
                 ))}
@@ -233,11 +241,21 @@ export default async function ExpenseDetailPage({
           <div className="w-64 space-y-1 text-sm">
             <div className="flex justify-between text-on-surface/60">
               <span>{t("subtotal")}</span>
-              <span className="font-mono">{expense.subtotal}</span>
+              <span className="font-mono">
+                <MoneyDisplay
+                  amount={expense.subtotal}
+                  currencyCode={expense.currencyCode}
+                />
+              </span>
             </div>
             <div className="flex justify-between text-on-surface/60">
               <span>{t("taxAmount")}</span>
-              <span className="font-mono">{expense.taxAmount}</span>
+              <span className="font-mono">
+                <MoneyDisplay
+                  amount={expense.taxAmount}
+                  currencyCode={expense.currencyCode}
+                />
+              </span>
             </div>
             <div className="flex justify-between text-on-surface font-semibold border-t border-on-surface/10 pt-1">
               <span>{t("total")}</span>

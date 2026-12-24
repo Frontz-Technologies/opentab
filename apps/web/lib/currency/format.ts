@@ -77,3 +77,16 @@ export function formatPercent(
 ): string {
   return localizeSeparators(value.toFixed(1), numberFormat);
 }
+
+const decimalFormatter = new Intl.NumberFormat("en", {
+  minimumFractionDigits: 0,
+  maximumFractionDigits: 4,
+});
+
+/** A quantity or rate without needless zeros ("1.5", "24"), up to four decimals; separators from `numberFormat`. */
+export function formatDecimal(
+  value: number,
+  numberFormat: NumberFormat = "eu",
+): string {
+  return localizeSeparators(decimalFormatter.format(value), numberFormat);
+}

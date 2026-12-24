@@ -8,7 +8,7 @@ import { buildContext } from "@/lib/capabilities";
 import type { Db } from "@opentab/db";
 
 const base = {
-  principal: { orgId: "o", userId: "u", role: "owner" as const },
+  principal: { orgId: "o", userId: "u", role: "owner" as const, demo: false },
   countryCode: "GR",
   baseCurrency: "EUR",
   locale: "en",
