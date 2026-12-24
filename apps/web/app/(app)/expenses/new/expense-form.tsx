@@ -1413,6 +1413,7 @@ export function ExpenseForm({
                   setExpenseDate(d ? format(d, "yyyy-MM-dd") : "");
                 }}
                 ariaLabel={t("expenseDate")}
+                clearable
                 invalid={attempts > 0 && !expenseDate}
                 ariaDescribedBy="expense-date-error"
               />
@@ -1435,6 +1436,7 @@ export function ExpenseForm({
               value={paymentDate ? parseISO(paymentDate) : undefined}
               onChange={(d) => setPaymentDate(d ? format(d, "yyyy-MM-dd") : "")}
               ariaLabel={t("paymentDate")}
+              clearable
             />
           </div>
           <div>

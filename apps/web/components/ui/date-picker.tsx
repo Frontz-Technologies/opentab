@@ -22,6 +22,7 @@ export interface DatePickerProps {
   disabled?: boolean;
   triggerClassName?: string;
   ariaLabel?: string;
+  clearable?: boolean;
   /** Marks the field wrong; `ariaDescribedBy` is the id of its error text. */
   invalid?: boolean;
   ariaDescribedBy?: string;
@@ -37,6 +38,7 @@ export function DatePicker({
   disabled,
   triggerClassName,
   ariaLabel,
+  clearable,
   invalid,
   ariaDescribedBy,
   name,
@@ -61,7 +63,11 @@ export function DatePicker({
               type="button"
               variant="outline"
               disabled={disabled}
-              aria-label={ariaLabel}
+              aria-label={
+                ariaLabel && value
+                  ? `${ariaLabel}, ${format(value, displayFormat)}`
+                  : ariaLabel
+              }
               aria-invalid={invalid ? true : undefined}
               aria-describedby={invalid ? ariaDescribedBy : undefined}
               className={cn(
@@ -82,13 +88,31 @@ export function DatePicker({
         <PopoverContent className="w-auto p-0" align="start">
           <Calendar
             mode="single"
+            required
             selected={value}
+            defaultMonth={value}
             onSelect={(d) => {
               onChange(d);
               if (d) setOpen(false);
             }}
             autoFocus
           />
+          {clearable && value ? (
+            <div className="border-t p-2">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="w-full"
+                onClick={() => {
+                  onChange(undefined);
+                  setOpen(false);
+                }}
+              >
+                {t("clearDate")}
+              </Button>
+            </div>
+          ) : null}
         </PopoverContent>
       </Popover>
     </>
