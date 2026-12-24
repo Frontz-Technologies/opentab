@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { createTestDb } from "@opentab/db/test-utils";
 import { INBOUND_DOCUMENT_LINK_METHOD } from "@opentab/db/schema";
+import { db as probedDb } from "@/lib/db";
 import {
   planFor,
   seedExpense,
@@ -92,7 +93,7 @@ describe("claim step lock order", () => {
     const expense = await seedExpense(dbHolder.current, orgId);
     const row = await storedRow(dbHolder.current, orgId);
     calls.length = 0;
-    await inOneTransaction((tx) =>
+    await inOneTransaction(probedDb, (tx) =>
       claimAndFill(tx, orgId, row, expense.id, METHOD),
     );
     expect(calls.indexOf(`lock:${expense.id}`)).toBeGreaterThanOrEqual(0);
@@ -104,9 +105,11 @@ describe("claim step lock order", () => {
   it("insertKeyedDraft locks the older expense of a card before the claim", async () => {
     const older = await seedExpense(dbHolder.current, orgId);
     const row = await storedRow(dbHolder.current, orgId);
-    const plan = await planFor(orgId, "124.00", "24.00", { trusted: true });
+    const plan = await planFor(dbHolder.current, orgId, "124.00", "24.00", {
+      trusted: true,
+    });
     calls.length = 0;
-    await inOneTransaction(async (tx) => {
+    await inOneTransaction(probedDb, async (tx) => {
       const made = await insertKeyedDraft(
         tx,
         orgId,
@@ -129,14 +132,16 @@ describe("claim step lock order", () => {
   it("insertKeyedDraft locks the expense a key already holds before the claim", async () => {
     const first = await storedRow(dbHolder.current, orgId);
     const second = await storedRow(dbHolder.current, orgId);
-    const plan = await planFor(orgId, "124.00", "24.00", { trusted: true });
+    const plan = await planFor(dbHolder.current, orgId, "124.00", "24.00", {
+      trusted: true,
+    });
     const key = "key-held";
-    const held = await inOneTransaction(async (tx) => {
+    const held = await inOneTransaction(probedDb, async (tx) => {
       const made = await insertKeyedDraft(tx, orgId, first, plan, key, METHOD);
       return typeof made === "string" ? made : null;
     });
     calls.length = 0;
-    await inOneTransaction(async (tx) => {
+    await inOneTransaction(probedDb, async (tx) => {
       const made = await insertKeyedDraft(tx, orgId, second, plan, key, METHOD);
       return typeof made === "string" ? made : null;
     });

@@ -1,9 +1,10 @@
 import { and, eq, ne } from "drizzle-orm";
 import { inboundDocuments, INBOUND_DOCUMENT_STATUS } from "@opentab/db/schema";
-import { db } from "@/lib/db";
+import type { Db } from "@opentab/db";
 
 /** Stores a row as IGNORED with a reason, only while it is still UNMATCHED. */
 export async function ignoreStillUnmatched(
+  db: Db,
   orgId: string,
   rowId: string,
   reason: string,
@@ -33,6 +34,7 @@ export const SAME_UID_AS_IGNORED = "same_uid_as_ignored";
  * its replacement is new.
  */
 export async function hasIgnoredSibling(
+  db: Db,
   orgId: string,
   row: { id: string; sourceUid: string | null },
 ): Promise<boolean> {
