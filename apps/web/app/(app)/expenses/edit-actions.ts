@@ -24,7 +24,6 @@ export type ExpenseFileError =
   | "tooMany"
   | "alreadyAttached"
   | "usedElsewhere"
-  | "demoStorage"
   | "failed";
 
 export type ExpenseFileResult =

@@ -1,7 +1,6 @@
 import { createHash, randomUUID } from "crypto";
 import { createLogger } from "@/lib/logging";
 import {
-  putObject,
   isOrgStorageKey,
   isOrgTempKey,
   resolveLocalPath,
@@ -14,13 +13,18 @@ const useS3 = !!process.env.S3_ENDPOINT;
 
 async function s3() {
   const { s3Client, BUCKET } = await import("@/lib/storage/s3-client");
-  const { GetObjectCommand, CopyObjectCommand, DeleteObjectCommand } =
-    await import("@aws-sdk/client-s3");
+  const {
+    PutObjectCommand,
+    GetObjectCommand,
+    CopyObjectCommand,
+    DeleteObjectCommand,
+  } = await import("@aws-sdk/client-s3");
   const { getSignedUrl } = await import("@aws-sdk/s3-request-presigner");
 
   return {
     s3Client,
     BUCKET,
+    PutObjectCommand,
     GetObjectCommand,
     CopyObjectCommand,
     DeleteObjectCommand,
@@ -31,9 +35,10 @@ async function s3() {
 // Every local path comes from `resolveLocalPath`, which throws for a key that
 // leaves the uploads folder.
 async function fs() {
-  const { mkdir, readFile, rename, unlink } = await import("fs/promises");
+  const { mkdir, writeFile, readFile, rename, unlink } =
+    await import("fs/promises");
   const { dirname } = await import("path");
-  return { mkdir, readFile, rename, unlink, dirname };
+  return { mkdir, writeFile, readFile, rename, unlink, dirname };
 }
 
 export async function storeFile(
@@ -54,7 +59,17 @@ export async function storeFile(
     backend,
   });
 
-  await putObject(key, buffer);
+  if (useS3) {
+    const { s3Client, BUCKET, PutObjectCommand } = await s3();
+    await s3Client.send(
+      new PutObjectCommand({ Bucket: BUCKET, Key: key, Body: buffer }),
+    );
+  } else {
+    const { mkdir, writeFile, dirname } = await fs();
+    const target = resolveLocalPath(key);
+    await mkdir(dirname(target), { recursive: true });
+    await writeFile(target, buffer);
+  }
 
   log.debug("file stored", { orgId, expenseId, key, backend });
   return key;
@@ -91,7 +106,17 @@ export async function storeSourceFile(
     backend,
   });
 
-  await putObject(key, buffer);
+  if (useS3) {
+    const { s3Client, BUCKET, PutObjectCommand } = await s3();
+    await s3Client.send(
+      new PutObjectCommand({ Bucket: BUCKET, Key: key, Body: buffer }),
+    );
+  } else {
+    const { mkdir, writeFile, dirname } = await fs();
+    const target = resolveLocalPath(key);
+    await mkdir(dirname(target), { recursive: true });
+    await writeFile(target, buffer);
+  }
 
   return key;
 }
@@ -153,7 +178,17 @@ export async function storeTempFile(
     backend,
   });
 
-  await putObject(key, buffer);
+  if (useS3) {
+    const { s3Client, BUCKET, PutObjectCommand } = await s3();
+    await s3Client.send(
+      new PutObjectCommand({ Bucket: BUCKET, Key: key, Body: buffer }),
+    );
+  } else {
+    const { mkdir, writeFile, dirname } = await fs();
+    const target = resolveLocalPath(key);
+    await mkdir(dirname(target), { recursive: true });
+    await writeFile(target, buffer);
+  }
 
   return key;
 }
@@ -176,7 +211,17 @@ export async function storeImportTempFile(
     backend,
   });
 
-  await putObject(key, buffer);
+  if (useS3) {
+    const { s3Client, BUCKET, PutObjectCommand } = await s3();
+    await s3Client.send(
+      new PutObjectCommand({ Bucket: BUCKET, Key: key, Body: buffer }),
+    );
+  } else {
+    const { mkdir, writeFile, dirname } = await fs();
+    const target = resolveLocalPath(key);
+    await mkdir(dirname(target), { recursive: true });
+    await writeFile(target, buffer);
+  }
 
   return key;
 }
@@ -257,7 +302,17 @@ export async function storeExpenseFile(
   const key = `${orgId}/expenses/${expenseId}/${attachmentId}.${ext}`;
   if (!isOrgStorageKey(orgId, key)) throw new Error("Invalid file key");
 
-  await putObject(key, buffer);
+  if (useS3) {
+    const { s3Client, BUCKET, PutObjectCommand } = await s3();
+    await s3Client.send(
+      new PutObjectCommand({ Bucket: BUCKET, Key: key, Body: buffer }),
+    );
+  } else {
+    const { mkdir, writeFile, dirname } = await fs();
+    const target = resolveLocalPath(key);
+    await mkdir(dirname(target), { recursive: true });
+    await writeFile(target, buffer);
+  }
   return key;
 }
 

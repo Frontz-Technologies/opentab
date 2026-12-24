@@ -44,7 +44,7 @@ export const ACTIONS: Record<string, ActionEntry> = {
   "app/(app)/accountant/share-actions.ts#createShareLink": {
     permission: "settings.manage",
     kind: "write",
-    demo: { refused: "create_share_link" },
+    demo: "allowed",
   },
   "app/(app)/accountant/share-actions.ts#revokeShareLink": {
     permission: "settings.manage",

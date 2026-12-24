@@ -5,7 +5,6 @@ import { dirname } from "path";
 import { pipeline } from "stream/promises";
 import type { Readable } from "stream";
 import { resolveLocalPath } from "./local-path";
-import { withUploadRoom } from "./put";
 
 // Streaming counterparts of the buffered helpers in
 // lib/expenses/file-storage.ts. Backend is picked per call: S3 when S3_ENDPOINT
@@ -73,12 +72,6 @@ export async function putFileStream(
   key: string,
   stream: Readable,
 ): Promise<void> {
-  // The size is not known up front: a demo organisation that is already full
-  // is refused, one that is not may end up over by this one file.
-  await withUploadRoom(key, 0, () => writeStream(key, stream));
-}
-
-async function writeStream(key: string, stream: Readable): Promise<void> {
   if (isS3Enabled()) {
     const { s3Client, BUCKET } = await import("./s3-client");
     const { Upload } = await import("@aws-sdk/lib-storage");

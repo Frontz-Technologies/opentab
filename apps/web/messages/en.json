@@ -1606,7 +1606,6 @@
       "tooMany": "An expense can hold up to 10 files.",
       "alreadyAttached": "This file is already attached to this expense.",
       "usedElsewhere": "This file is already attached to another expense or document.",
-      "demoStorage": "The demo has no room for more files.",
       "failed": "Could not change the file. Try again."
     }
   },

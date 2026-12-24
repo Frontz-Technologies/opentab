@@ -96,7 +96,6 @@ const FILE_ERROR_CODES = [
   "tooLarge",
   "type",
   "usedElsewhere",
-  "demoStorage",
 ] as const;
 type FileErrorCode = (typeof FILE_ERROR_CODES)[number];
 const isFileError = (code: unknown): code is FileErrorCode =>
