@@ -242,7 +242,8 @@ const updateContact = defineCapability({
     if (
       data.vatNumber !== undefined ||
       data.taxOffice !== undefined ||
-      data.arGemi !== undefined
+      data.arGemi !== undefined ||
+      data.countryCode !== undefined
     ) {
       await saveTaxFields(
         ctx.db,

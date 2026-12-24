@@ -4,6 +4,8 @@ import { EU_COUNTRY_CODES } from "@/lib/utils";
 
 export const VAT_SCHEME = "vat";
 export const GEMI_SCHEME = "gr:gemi";
+/** The tax office of a contact with no tax ID; with one, it is the authority of that row. */
+export const OFFICE_SCHEME = "gr:tax_office";
 
 /** One column of the contact's identifier row for a scheme (null when none). */
 function identifierColumn(
@@ -16,7 +18,10 @@ function identifierColumn(
   return sql`(select ${column} from ${contactIdentifiers} where ${contactIdentifiers.orgId} = ${contacts.orgId} and ${contactIdentifiers.contactId} = ${contacts.id} and ${contactIdentifiers.scheme} = ${scheme})`;
 }
 
-/** The stored VAT value has no country prefix; EU contacts show it again (EL for GR). */
+/**
+ * The stored VAT value has no own-country prefix; EU contacts show it again
+ * (EL for GR). A value that starts with a letter (a foreign prefix) is shown as stored.
+ */
 function withVatPrefix(value: SQL): SQL {
   const eu = sql.join(
     [...EU_COUNTRY_CODES].map((code) => sql`${code}`),
@@ -37,7 +42,7 @@ export const contactTaxFields = {
   >`coalesce(${withVatPrefix(identifierColumn(contactIdentifiers.value, VAT_SCHEME))}, ${contacts.vatNumber})`,
   taxOffice: sql<
     string | null
-  >`coalesce(${identifierColumn(contactIdentifiers.authority, VAT_SCHEME)}, ${contacts.taxOffice})`,
+  >`coalesce(${identifierColumn(contactIdentifiers.authority, VAT_SCHEME)}, ${identifierColumn(contactIdentifiers.authority, OFFICE_SCHEME)}, ${contacts.taxOffice})`,
   arGemi: sql<
     string | null
   >`coalesce(${identifierColumn(contactIdentifiers.value, GEMI_SCHEME)}, ${contacts.arGemi})`,

@@ -7,7 +7,7 @@ import {
   type NewContactIdentifier,
 } from "@opentab/db/schema";
 import { detectCountryFromTaxId } from "@/lib/utils";
-import { GEMI_SCHEME, VAT_SCHEME } from "./tax-fields";
+import { GEMI_SCHEME, OFFICE_SCHEME, VAT_SCHEME } from "./tax-fields";
 import { normalizeTaxId } from "./tax-id";
 
 export interface TaxFields {
@@ -17,10 +17,12 @@ export interface TaxFields {
 }
 
 /** A field left out is `undefined`; blank text clears it. */
+const TAX_SCHEMES = [VAT_SCHEME, GEMI_SCHEME, OFFICE_SCHEME];
+
 const clean = (v: string | null | undefined): string | null | undefined =>
   v === undefined ? undefined : v?.trim() || null;
 
-/** The identifier rows for the tax fields of a new contact. */
+/** The identifier rows for the tax fields of a new contact: VAT number (with the tax office), registry number, or the tax office alone. */
 export function taxIdentifierRows(
   orgId: string,
   contactId: string,
@@ -30,9 +32,10 @@ export function taxIdentifierRows(
 ): NewContactIdentifier[] {
   const vat = clean(fields.vatNumber);
   const gemi = clean(fields.arGemi);
+  const office = clean(fields.taxOffice);
   const country = (
-    (vat && detectCountryFromTaxId(vat)) ||
-    countryCode
+    countryCode ||
+    (vat && detectCountryFromTaxId(vat))
   )?.toUpperCase();
   const rows: NewContactIdentifier[] = [];
   const value = vat ? normalizeTaxId(vat, orgCountryCode) : "";
@@ -44,6 +47,14 @@ export function taxIdentifierRows(
       value,
       countryCode: country && /^[A-Z]{2}$/.test(country) ? country : null,
       authority: clean(fields.taxOffice) ?? null,
+    });
+  } else if (office) {
+    rows.push({
+      orgId,
+      contactId,
+      scheme: OFFICE_SCHEME,
+      value: office.slice(0, 50),
+      authority: office,
     });
   }
   if (gemi) {
@@ -124,11 +135,13 @@ export async function saveTaxFields(
       and(
         eq(contactIdentifiers.orgId, orgId),
         eq(contactIdentifiers.contactId, contactId),
-        inArray(contactIdentifiers.scheme, [VAT_SCHEME, GEMI_SCHEME]),
+        inArray(contactIdentifiers.scheme, TAX_SCHEMES),
       ),
     );
   const vatRow = current.find((r) => r.scheme === VAT_SCHEME);
   const gemiRow = current.find((r) => r.scheme === GEMI_SCHEME);
+  const officeRow = current.find((r) => r.scheme === OFFICE_SCHEME);
+  /** The sent value wins; a field left out keeps the stored one. */
   const pick = (
     sent: string | null | undefined,
     stored: string | null | undefined,
@@ -140,7 +153,7 @@ export async function saveTaxFields(
       vatNumber: pick(clean(patch.vatNumber), vatRow?.value ?? old.vatNumber),
       taxOffice: pick(
         clean(patch.taxOffice),
-        vatRow?.authority ?? old.taxOffice,
+        vatRow?.authority ?? officeRow?.authority ?? old.taxOffice,
       ),
       arGemi: pick(clean(patch.arGemi), gemiRow?.value ?? old.arGemi),
     },
@@ -153,7 +166,7 @@ export async function saveTaxFields(
       and(
         eq(contactIdentifiers.orgId, orgId),
         eq(contactIdentifiers.contactId, contactId),
-        inArray(contactIdentifiers.scheme, [VAT_SCHEME, GEMI_SCHEME]),
+        inArray(contactIdentifiers.scheme, TAX_SCHEMES),
       ),
     );
   await addTaxFields(db, next);

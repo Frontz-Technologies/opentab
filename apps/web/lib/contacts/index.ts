@@ -5,7 +5,7 @@
  *   const rows = await db
  *     .select({ ...contactColumns })
  *     .from(contacts);
- *   const ids = await contactIdsByTaxId(db, orgId, normalizeTaxId(raw, cc), cc);
+ *   const ids = await contactIdsByTaxId(db, orgId, raw, cc);
  */
 export { contactColumns, contactTaxFields } from "./tax-fields";
 export { contactIdsByTaxId } from "./find";
