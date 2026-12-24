@@ -50,7 +50,6 @@ const PENDING_DOCUMENT_KIND = [
 /** Other areas, each PR of the capability layer takes some out. */
 const NOT_YET_MOVED = [
   "app/(app)/dashboard/actions.ts",
-  "app/(app)/reports/actions.ts",
   // A write route reaches the database like an action does.
   ...WRITE_ROUTES.map((r) => r.file),
 ];
