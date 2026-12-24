@@ -1,6 +1,6 @@
-import { getTableColumns, getTableName, sql } from "drizzle-orm";
+import { getTableColumns, getTableName } from "drizzle-orm";
 import { createLogger } from "@/lib/logging";
-import { inOrg } from "@/lib/tenancy";
+import { inOrg, lockOrgWork } from "@/lib/tenancy";
 import { numberLandedRows, pendingNumber } from "@/lib/sequences";
 import type { Db } from "@opentab/db";
 import type { PgTable } from "drizzle-orm/pg-core";
@@ -259,9 +259,7 @@ const saveBatch = async (
   // Batches of one table in one organisation take turns: files that share
   // documents in opposite order would wait on each other's headers, and the
   // database would end one of them with a deadlock.
-  await db.execute(
-    sql`select pg_advisory_xact_lock(hashtextextended(${`import:${args.orgId}:${getTableName(args.table)}`}, 0))`,
-  );
+  await lockOrgWork(db, `import:${getTableName(args.table)}`, args.orgId);
   try {
     const saved = await saveDocuments(args, db, groups);
     return {
