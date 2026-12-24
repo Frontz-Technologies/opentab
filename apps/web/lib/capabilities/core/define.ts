@@ -60,7 +60,7 @@ export type CapabilityDef<
 
 /** A definition with its types erased, as the registry holds it. */
 /** A path to refresh, or a path whose layouts are refreshed too. */
-export type RevalidateTarget = string | { path: string; layout: true };
+type RevalidateTarget = string | { path: string; layout: true };
 
 export type Capability = CapabilityShape & {
   input: z.ZodObject;
