@@ -13,7 +13,6 @@ test.describe("Document and import pages on a small screen", () => {
     gotoReady,
   }) => {
     void account;
-    await page.setViewportSize({ width: 375, height: 700 });
     await createContact(page, { company: "Small Screen Client" });
     await gotoReady("/invoices/new");
     await pickClient(page, "Small Screen Client");
@@ -24,6 +23,7 @@ test.describe("Document and import pages on a small screen", () => {
     await page.waitForURL("**/invoices", { timeout: 15000 });
     await page.getByText("Small Screen Client").first().click();
     await page.waitForURL("**/invoices/**");
+    await page.setViewportSize({ width: 375, height: 700 });
 
     // AC-1: the line follows the default (European) format like the totals.
     const row = page.getByRole("row").filter({ hasText: "Large job" });
