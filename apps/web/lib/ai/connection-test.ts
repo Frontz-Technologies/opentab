@@ -52,6 +52,30 @@ export type AiTestRun = {
 const normalise = (url: string | null | undefined) =>
   !url || url === AI_PRESETS[0].baseUrl ? null : url;
 
+/** The typed address, or the saved one; the deployment's address wins. */
+async function pickEndpoint(
+  orgId: string,
+  row: AiSettingsRow | null,
+  typed: AiTestInput,
+): Promise<
+  | { ok: true; baseUrl?: string; moved: boolean }
+  | { ok: false; reason: AiTestSetupFailure }
+> {
+  const fixed = isBaseUrlDeploymentControlled();
+  const typedUrl = fixed ? undefined : typed.baseUrl;
+  const endpoint = await resolveBaseUrl(
+    orgId,
+    typedUrl !== undefined ? typedUrl : row?.baseUrl,
+  );
+  if (!endpoint.ok) {
+    const timedOut = endpoint.reason === "base_url_timeout";
+    return { ok: false, reason: timedOut ? "timeout" : "base_url_rejected" };
+  }
+  const moved =
+    !fixed && normalise(endpoint.baseUrl) !== normalise(row?.baseUrl);
+  return { ok: true, baseUrl: endpoint.baseUrl, moved };
+}
+
 /** Typed models first, then the saved ones; the deployment's model wins. */
 function pickModels(row: AiSettingsRow | null, typed: AiTestInput) {
   const pick = (
@@ -88,17 +112,11 @@ export async function resolveTestTarget(
   const saved = row?.apiKeyEncrypted && row.apiKeyIv ? row : null;
   if (!envKey && !ownKey && !saved) return { ok: false, reason: "no_api_key" };
 
-  const fixed = isBaseUrlDeploymentControlled();
-  const wanted =
-    typed.baseUrl !== undefined && !fixed ? typed.baseUrl : row?.baseUrl;
-  const endpoint = await resolveBaseUrl(orgId, wanted);
-  if (!endpoint.ok) {
-    const timedOut = endpoint.reason === "base_url_timeout";
-    return { ok: false, reason: timedOut ? "timeout" : "base_url_rejected" };
+  const endpoint = await pickEndpoint(orgId, row, typed);
+  if (!endpoint.ok) return endpoint;
+  if (!envKey && !ownKey && endpoint.moved) {
+    return { ok: false, reason: "key_needed" };
   }
-  const moved =
-    !fixed && normalise(endpoint.baseUrl) !== normalise(row?.baseUrl);
-  if (!envKey && !ownKey && moved) return { ok: false, reason: "key_needed" };
 
   const models = pickModels(row, typed);
   if (!models.chatModel && !models.extractionModel) {
