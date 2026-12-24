@@ -52,6 +52,25 @@ export type AiTestRun = {
 const normalise = (url: string | null | undefined) =>
   !url || url === AI_PRESETS[0].baseUrl ? null : url;
 
+/** Typed models first, then the saved ones; the deployment's model wins. */
+function pickModels(row: AiSettingsRow | null, typed: AiTestInput) {
+  const pick = (
+    env: string | null,
+    typedValue: string | null | undefined,
+    saved: string | null | undefined,
+  ) => env ?? (typedValue !== undefined ? typedValue : saved) ?? null;
+  return {
+    chatModel:
+      pick(getFeatureModel("chat"), typed.chatModel, row?.chatModel) || null,
+    extractionModel:
+      pick(
+        getFeatureModel("extraction"),
+        typed.extractionModel,
+        row?.extractionModel,
+      ) || null,
+  };
+}
+
 /**
  * What to test: typed values first, then the saved ones, with the deployment's
  * key, models and address winning as in use. Nothing is written. A saved key
@@ -65,55 +84,37 @@ export async function resolveTestTarget(
   { ok: true; target: AiTestTarget } | { ok: false; reason: AiTestSetupFailure }
 > {
   const envKey = getEnvAiApiKey();
-  const typedKey = envKey ? undefined : typed.apiKey || undefined;
-  const savedKey = row?.apiKeyEncrypted && row.apiKeyIv ? row : null;
-  if (!envKey && !typedKey && !savedKey) {
-    return { ok: false, reason: "no_api_key" };
-  }
+  const ownKey = envKey ? undefined : typed.apiKey || undefined;
+  const saved = row?.apiKeyEncrypted && row.apiKeyIv ? row : null;
+  if (!envKey && !ownKey && !saved) return { ok: false, reason: "no_api_key" };
 
+  const fixed = isBaseUrlDeploymentControlled();
   const wanted =
-    typed.baseUrl !== undefined && !isBaseUrlDeploymentControlled()
-      ? typed.baseUrl
-      : row?.baseUrl;
+    typed.baseUrl !== undefined && !fixed ? typed.baseUrl : row?.baseUrl;
   const endpoint = await resolveBaseUrl(orgId, wanted);
   if (!endpoint.ok) {
-    return {
-      ok: false,
-      reason:
-        endpoint.reason === "base_url_timeout"
-          ? "timeout"
-          : "base_url_rejected",
-    };
+    const timedOut = endpoint.reason === "base_url_timeout";
+    return { ok: false, reason: timedOut ? "timeout" : "base_url_rejected" };
   }
   const moved =
-    normalise(endpoint.baseUrl) !== normalise(row?.baseUrl) &&
-    !isBaseUrlDeploymentControlled();
-  if (!envKey && !typedKey && moved) return { ok: false, reason: "key_needed" };
+    !fixed && normalise(endpoint.baseUrl) !== normalise(row?.baseUrl);
+  if (!envKey && !ownKey && moved) return { ok: false, reason: "key_needed" };
 
+  const models = pickModels(row, typed);
+  if (!models.chatModel && !models.extractionModel) {
+    return { ok: false, reason: "no_model" };
+  }
   const apiKey =
     envKey ??
-    typedKey ??
-    decryptApiKey(savedKey!.apiKeyEncrypted!, savedKey!.apiKeyIv!);
-  const chatModel =
-    (getFeatureModel("chat") ??
-      (typed.chatModel !== undefined ? typed.chatModel : row?.chatModel)) ||
-    null;
-  const extractionModel =
-    (getFeatureModel("extraction") ??
-      (typed.extractionModel !== undefined
-        ? typed.extractionModel
-        : row?.extractionModel)) ||
-    null;
-  if (!chatModel && !extractionModel) return { ok: false, reason: "no_model" };
-
+    ownKey ??
+    decryptApiKey(saved!.apiKeyEncrypted!, saved!.apiKeyIv!);
   return {
     ok: true,
     target: {
       apiKey,
       keySource: envKey ? "deployment" : "org",
       ...(endpoint.baseUrl ? { baseUrl: endpoint.baseUrl } : {}),
-      chatModel,
-      extractionModel,
+      ...models,
     },
   };
 }

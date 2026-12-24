@@ -63,6 +63,37 @@ function testErrorKey(error: CapabilityErrorDto): string {
   return `testError.${capabilityReason(error) ?? "failed"}`;
 }
 
+type TestOutcome = { ok: true } | { ok: false; code: string } | null;
+type Translate = ReturnType<typeof useTranslations<"settingsAi">>;
+
+/** The test answer for both models, one line each; codes are a fixed set. */
+function testSummary(
+  data: { chat: TestOutcome; extraction: TestOutcome },
+  t: Translate,
+) {
+  const line = (outcome: TestOutcome, kind: "Chat" | "Extraction") => {
+    if (!outcome) return null;
+    if (outcome.ok) {
+      return { text: t(kind === "Chat" ? "testChatOk" : "testExtractionOk") };
+    }
+    const key = `testError.${outcome.code}`;
+    const reason = t(t.has(key) ? key : "testError.failed");
+    const text = t(
+      kind === "Chat" ? "testChatFailed" : "testExtractionFailed",
+      {
+        reason,
+      },
+    );
+    return { text, failed: true };
+  };
+  const lines = [line(data.chat, "Chat"), line(data.extraction, "Extraction")];
+  const shown = lines.filter((l) => l !== null);
+  return {
+    text: shown.map((l) => l.text).join("\n"),
+    isError: shown.some((l) => "failed" in l),
+  };
+}
+
 /** Only message keys from the server are shown; anything else is "invalid". */
 function baseUrlErrorKey(code: string | undefined): string | null {
   if (!code) return null;
@@ -180,28 +211,6 @@ export function AiSettingsForm({
     [capabilityBaseUrl],
   );
 
-  /** One line of the test answer; the code is one of a fixed set the server sends. */
-  function testLine(
-    outcome: { ok: true } | { ok: false; code: string } | null,
-    model: "Chat" | "Extraction",
-  ) {
-    if (!outcome) return null;
-    if (outcome.ok) {
-      return {
-        text: t(model === "Chat" ? "testChatOk" : "testExtractionOk"),
-        failed: false,
-      };
-    }
-    const key = `testError.${outcome.code}`;
-    const reason = t(t.has(key) ? key : "testError.failed");
-    return {
-      text: t(model === "Chat" ? "testChatFailed" : "testExtractionFailed", {
-        reason,
-      }),
-      failed: true,
-    };
-  }
-
   function handlePresetChange(id: string) {
     setPresetId(id);
     setBaseUrl(presetUrl(presets, id));
@@ -270,14 +279,7 @@ export function AiSettingsForm({
         setStatus({ text: t(testErrorKey(result.error)), isError: true });
         return;
       }
-      const lines = [
-        testLine(result.data.chat, "Chat"),
-        testLine(result.data.extraction, "Extraction"),
-      ].filter((l): l is { text: string; failed: boolean } => l !== null);
-      setStatus({
-        text: lines.map((l) => l.text).join("\n"),
-        isError: lines.some((l) => l.failed),
-      });
+      setStatus(testSummary(result.data, t));
     });
   }
 

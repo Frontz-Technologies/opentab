@@ -57,6 +57,20 @@ function isKeyRefusal(err: ErrorLike): boolean {
   );
 }
 
+// Providers say it in their own words: a body about tools, or about the model.
+function classifyStatus(err: ErrorLike): AiConnectionErrorCode {
+  if (isKeyRefusal(err)) return "auth_failed";
+  const body = err.responseBody ?? "";
+  const status = err.statusCode;
+  if ((status === 400 || status === 422) && /tool|function.?call/i.test(body)) {
+    return "no_tools";
+  }
+  if ((status === 404 || status === 400) && /model/i.test(body)) {
+    return "model_unknown";
+  }
+  return "bad_response";
+}
+
 function classifyOne(err: ErrorLike): AiConnectionErrorCode | null {
   if (err.name === "UnsafeAddressError") return "blocked_address";
   if (err.name === "SafeFetchError") {
@@ -70,14 +84,7 @@ function classifyOne(err: ErrorLike): AiConnectionErrorCode | null {
     return "timeout";
   }
   if (typeof err.statusCode === "number") {
-    if (isKeyRefusal(err)) return "auth_failed";
-    // Providers say it in their own words: a body about tools, or about the model.
-    const body = err.responseBody ?? "";
-    const rejected = err.statusCode === 400 || err.statusCode === 422;
-    if (rejected && /tool|function.?call/i.test(body)) return "no_tools";
-    const notFound = err.statusCode === 404 || err.statusCode === 400;
-    if (notFound && /model/i.test(body)) return "model_unknown";
-    return "bad_response";
+    return classifyStatus(err);
   }
   if (err.code && TIMEOUT_CODES.has(err.code)) return "timeout";
   if (err.code && UNREACHABLE_CODES.has(err.code)) return "unreachable";
