@@ -25,27 +25,20 @@ import {
 } from "@/lib/currency";
 import { assertExpenseCategoryInOrg } from "@/lib/security";
 import {
+  decimalInput,
   expenseFieldsSchema,
+  lineSchema,
   overflowOfSaved,
   addAmountIssues,
 } from "@/lib/entities";
 import { negateAmount } from "./negate-draft";
-import {
-  moneyString,
-  quantityString,
-  taxRateString,
-} from "@/lib/validation/money";
 
-const draftExpenseItemSchema = z.object({
+const draftExpenseItemSchema = lineSchema.extend({
   sortOrder: z.coerce.number().int().min(0).default(0),
-  name: z.string().min(1).max(255),
-  description: z.string().optional().default(""),
-  quantity: quantityString,
-  unitPrice: moneyString,
-  taxRate: taxRateString,
   // The tax authority's own VAT for the line, kept as sent so that cents match
   // the source. Only used on exclusive-tax drafts; otherwise it is derived.
-  taxAmount: moneyString.optional(),
+  // Left out means "work it out"; empty or null is refused.
+  taxAmount: decimalInput(2).optional(),
 });
 
 // Extends createExpenseSchema so new fields aren't stripped by .parse().
