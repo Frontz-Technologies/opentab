@@ -125,6 +125,7 @@ const AI_ERROR_KEY = {
 export function ImportWizard({ entityKey, entityLabel, fields }: WizardProps) {
   const t = useTranslations("import");
   const tCommon = useTranslations("common");
+  const tExpenses = useTranslations("expenses");
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [state, dispatch] = useReducer(reducer, {
@@ -169,7 +170,11 @@ export function ImportWizard({ entityKey, entityLabel, fields }: WizardProps) {
       const result = await uploadImportCsv(formData);
       if (!result.ok) {
         toast.error(
-          isForbidden(result) ? tCommon("noPermission") : result.error,
+          isForbidden(result)
+            ? tCommon("noPermission")
+            : result.error === "demoStorage"
+              ? tExpenses("fileError.demoStorage")
+              : result.error,
         );
         dispatch({ type: "PARSE_ERROR" });
         return;

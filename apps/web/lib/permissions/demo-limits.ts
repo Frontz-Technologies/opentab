@@ -64,6 +64,7 @@ export const DEMO_LIMITS = {
   /** Server actions that are not capabilities yet. */
   actions: {
     refused: [
+      "create_share_link",
       "email_share_link",
       "save_integration_credentials",
       "save_mydata_credentials",

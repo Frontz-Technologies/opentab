@@ -171,7 +171,7 @@ import { enqueueInTx } from "@/lib/jobs";
 import { createLogger } from "@/lib/logging";
 import { runUpdateExpense } from "./update-expense";
 import { runCheckReceiptMatch, type ReceiptForm } from "./check-receipt-match";
-import { isOrgTempKey } from "@/lib/storage";
+import { isOrgTempKey, StorageLimitError } from "@/lib/storage";
 
 const log = createLogger("expenses");
 
@@ -648,12 +648,20 @@ export async function uploadAndExtractReceipt(
   // Store file immediately
   const storeTimer = log.time("file-store");
   const tempId = generateTempId();
-  const filePath = await storeTempFile(
-    session.org.id,
-    tempId,
-    buffer,
-    `receipt.${check.ext}`,
-  );
+  let filePath: string;
+  try {
+    filePath = await storeTempFile(
+      session.org.id,
+      tempId,
+      buffer,
+      `receipt.${check.ext}`,
+    );
+  } catch (err) {
+    if (err instanceof StorageLimitError) {
+      return { success: false, error: "demoStorage" };
+    }
+    throw err;
+  }
   storeTimer("file stored", { tempId, filePath });
 
   const fileInfo: UploadedFileInfo = {
