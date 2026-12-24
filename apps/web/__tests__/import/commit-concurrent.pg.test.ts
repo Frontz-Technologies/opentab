@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { eq, inArray, sql } from "drizzle-orm";
 import { createDb, type Db } from "@opentab/db";
 import {
+  INVOICE_STATUS,
   activities,
   contacts,
   expenses,
@@ -423,5 +424,72 @@ describe.skipIf(!enabled)("two imports of one file at the same moment", () => {
     expect(headers).toHaveLength(2);
     expect(lines).toHaveLength(2);
     expect(headers.map((h) => h.taxAmount)).toEqual(["24.00", "24.00"]);
+  });
+
+  it("an edit made while the import runs is not overwritten by the repair", async () => {
+    const [contact] = await owner
+      .select()
+      .from(contacts)
+      .where(eq(contacts.orgId, orgId));
+    const { getImporter } = await import("@/lib/import/importers");
+    const { computeIdempotencyKey } =
+      await import("@/lib/import/core/idempotency");
+    const [h] = await owner
+      .insert(invoices)
+      .values({
+        orgId,
+        contactId: contact.id,
+        status: 2,
+        invoiceNumber: "E-1",
+        issueDate: "2026-04-25",
+        currencyCode: "EUR",
+        exchangeRate: "1.000000",
+        subtotal: "124.00",
+        taxAmount: "0.00",
+        total: "124.00",
+        balance: "124.00",
+        contactName: "Acme Co",
+        importIdempotencyKey: computeIdempotencyKey(
+          getImporter("invoices").idempotencyKeyParts(
+            { invoiceNumber: "E-1" } as never,
+            orgId,
+          ),
+        ),
+      })
+      .returning();
+    await owner.insert(invoiceItems).values({
+      invoiceId: h.id,
+      sortOrder: 0,
+      name: "Hours",
+      quantity: "1",
+      unitPrice: "100.00",
+      taxRate: "24.00",
+      taxAmount: "24.00",
+      lineTotal: "124.00",
+    });
+    // The user cancels the invoice and the transaction stays open a moment.
+    const edit = owner.transaction(async (tx) => {
+      await tx
+        .update(invoices)
+        .set({ status: INVOICE_STATUS.CANCELLED })
+        .where(eq(invoices.id, h.id));
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+    });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const result = await importFile(["E-1"], () => "Hours");
+    await edit;
+
+    expect(result).toMatchObject({ completed: 0, failed: 1 });
+    const [after] = await owner
+      .select()
+      .from(invoices)
+      .where(eq(invoices.id, h.id));
+    expect(after.status).toBe(INVOICE_STATUS.CANCELLED);
+    expect(after.taxAmount).toBe("0.00");
+    const entries = await owner
+      .select()
+      .from(activities)
+      .where(eq(activities.entityId, h.id));
+    expect(entries).toEqual([]);
   });
 });
