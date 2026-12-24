@@ -45,17 +45,18 @@ type Resolved =
 
 /** The posted password, or the stored one when the destination is unchanged. */
 function resolveConnection(
-  data: Omit<MailboxConnection, "password"> & { password: string },
+  orgId: string,
+  data: Omit<MailboxConnection, "orgId" | "password"> & { password: string },
   row: Awaited<ReturnType<typeof getAccountRow>>,
 ): Resolved {
-  if (data.password !== "") return { ok: true, conn: data };
+  if (data.password !== "") return { ok: true, conn: { ...data, orgId } };
   if (!row || !sameDestination(row, data)) {
     return { ok: false, code: "password_required" };
   }
   try {
     return {
       ok: true,
-      conn: { ...data, password: decryptField(row.passwordEncrypted) },
+      conn: { ...data, orgId, password: decryptField(row.passwordEncrypted) },
     };
   } catch {
     // Wrong key or damaged value: the user has to enter the password again.
@@ -82,7 +83,7 @@ export async function testMailboxConnection(
   if (throttled(orgId, row?.lastTestedAt ?? null)) {
     return { kind: "error", code: "throttled" };
   }
-  const resolved = resolveConnection(parsed.data, row);
+  const resolved = resolveConnection(orgId, parsed.data, row);
   if (!resolved.ok) return { kind: "error", code: resolved.code };
 
   const now = new Date();

@@ -125,8 +125,8 @@ test("use-source writes the record's lines: 100, tax 0, and the dialog shows bot
   await row.click();
   const amount = (label: RegExp) =>
     page.getByText(label).last().locator("xpath=..");
-  await expect(amount(/^Tax( Amount)?$/)).toContainText(/(?<!\d)0\.00/);
-  await expect(amount(/^Subtotal$/)).toContainText("100.00");
+  await expect(amount(/^Tax( Amount)?$/)).toContainText(/(?<!\d)0[.,]00/);
+  await expect(amount(/^Subtotal$/)).toContainText(/100[.,]00/);
 });
 
 test("use-source is hidden where the record's lines differ from its amount", async () => {

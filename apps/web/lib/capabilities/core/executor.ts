@@ -484,7 +484,7 @@ async function runPrepare(
     if (!parsed.success) {
       return { failed: invalidInput(def, ctx, parsed.error) };
     }
-    return { prepared: await def.prepare(parsed.data) };
+    return { prepared: await def.prepare(parsed.data, ctx.principal.orgId) };
   } catch (e) {
     return { failed: errorResult(registry, e, def, ctx) };
   }
