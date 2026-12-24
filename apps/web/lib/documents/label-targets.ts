@@ -1,6 +1,7 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { documents, expenses, inboundDocuments } from "@opentab/db/schema";
-import { PURCHASE_KINDS, SIGN, type Kind } from "@/lib/books";
+import { PURCHASE_KINDS, type Kind } from "@/lib/books";
+import { signedBillTotal } from "./bill-total";
 import { db } from "@/lib/db";
 import { DOCUMENT_READ_KINDS } from "./read-kinds";
 import type { Target } from "./reconcile-types";
@@ -84,7 +85,7 @@ export async function labelTargets(
       id: d.id,
       number: d.number,
       day: d.issueDate,
-      amount: SIGN[d.kind as Kind] < 0 ? `-${d.payableTotal}` : d.payableTotal,
+      amount: signedBillTotal(d),
       currency: d.currencyCode,
       party: d.counterpartyName,
     });

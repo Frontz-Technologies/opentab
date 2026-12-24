@@ -764,3 +764,33 @@ describe("N-2: the client's tax ID carries its country", () => {
     expect(await ids("DE987654321")).toEqual([german]);
   });
 });
+
+describe("N-8: a card shows a bill's gross, signed", () => {
+  it("the labels and the descriptions use the one signed total", async () => {
+    const { a, b } = await twoOrgs();
+    const gross = {
+      payable: "104.00",
+      lineNetTotal: "124.00",
+      taxExclusiveTotal: "124.00",
+      taxInclusiveTotal: "124.00",
+      withholdingTotal: "20.00",
+    };
+    const bill = await createDocument(db, a, "bill", gross);
+    const credit = await createDocument(db, a, "supplier_credit", gross);
+    await createDocument(db, b, "bill", gross);
+    const labels = await inOrg(a, (tx) =>
+      labelTargets(
+        a,
+        [
+          { type: "expense", id: bill },
+          { type: "expense", id: credit },
+        ],
+        ALL,
+        tx,
+      ),
+    );
+    const amount = (id: string) => labels.find((l) => l.id === id)?.amount;
+    expect(amount(bill)).toBe("124.00");
+    expect(amount(credit)).toBe("-124.00");
+  });
+});

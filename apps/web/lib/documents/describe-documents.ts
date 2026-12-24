@@ -5,7 +5,8 @@ import {
   type Document,
   type InboundDocument,
 } from "@opentab/db/schema";
-import { SIGN, type Kind } from "@/lib/books";
+import type { Kind } from "@/lib/books";
+import { signedBillTotal } from "./bill-total";
 import type { ExceptionView } from "./describe-exceptions";
 
 type Described = Partial<Omit<ExceptionView, "kind">> & {
@@ -56,12 +57,7 @@ export function describeDocuments(
     slot.set(d.id, {
       number: d.number,
       counterparty: d.counterpartyName,
-      amount:
-        d.direction === "sale"
-          ? d.taxInclusiveTotal
-          : SIGN[d.kind as Kind] < 0
-            ? `-${d.payableTotal}`
-            : d.payableTotal,
+      amount: d.direction === "sale" ? d.taxInclusiveTotal : signedBillTotal(d),
       currency: d.currencyCode,
       day: d.issueDate,
     });
