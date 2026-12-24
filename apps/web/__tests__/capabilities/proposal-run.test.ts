@@ -334,6 +334,20 @@ describe("approve", () => {
     expect(await email()).toBe("new@example.test");
   });
 
+  it("a write the role may not offer is refused even with the permission", async () => {
+    const own = { ...updateContact, permission: "self.manage" } as Capability;
+    const q = createProposals(registryOf(own));
+    const r = await q.propose(agent(), "update_contact", { id: CONTACT });
+    if (r.status !== "pending") throw new Error("not pending");
+    const acc = web();
+    acc.principal = { ...acc.principal, role: "accountant" };
+    expect(await q.runProposal(acc, { id: r.id, revision: 1 })).toMatchObject({
+      status: "failed",
+      error: { code: "forbidden" },
+    });
+    expect(await email()).toBe("old@example.test");
+  });
+
   it("the role changed to accountant meanwhile: refused", async () => {
     const r = await open();
     const acc = web();

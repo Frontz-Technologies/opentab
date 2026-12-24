@@ -54,6 +54,14 @@ describe("an agent or MCP write needs an approval", () => {
     },
   );
 
+  it("a write that cannot show its diff is refused", async () => {
+    const ctx = await approved(db, "create_contact", agent(), input);
+    const execute = executorFor(createContactDef({ facts: undefined }));
+    const r = await execute("create_contact", input, ctx);
+    expect(codeOf(r as never)).toBe("forbidden");
+    expect(await contactCount(db)).toBe(0);
+  });
+
   it("an approval id without its revision is no approval", async () => {
     const execute = executorFor(createContactDef());
     const ctx = await approved(db, "create_contact", agent(), input);
