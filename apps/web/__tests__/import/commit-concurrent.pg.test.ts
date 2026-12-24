@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { eq, inArray, sql } from "drizzle-orm";
 import { createDb, type Db } from "@opentab/db";
 import {
+  INVOICE_STATUS,
   activities,
   contacts,
   expenses,
@@ -117,6 +118,23 @@ describe.skipIf(!enabled)("two imports of one file at the same moment", () => {
       );
     }
 
+    // A repair keeps its transaction open for a moment, so a second import
+    // reads the header before the first has committed unless the row is locked.
+    await owner.execute(
+      sql.raw(`
+        create function slow_import_repair() returns trigger as $$
+        begin
+          if new.tax_amount <> old.tax_amount then perform pg_sleep(0.5); end if;
+          return new;
+        end;
+        $$ language plpgsql`),
+    );
+    await owner.execute(
+      sql.raw(`
+        create trigger slow_import_repair_trg before update on invoice
+        for each row execute function slow_import_repair()`),
+    );
+
     await owner
       .insert(users)
       .values({ id: userId, email: `${userId}@e.test`, name: "User" });
@@ -149,6 +167,12 @@ describe.skipIf(!enabled)("two imports of one file at the same moment", () => {
     }
     await owner.execute(
       sql.raw("drop function if exists slow_import_header()"),
+    );
+    await owner.execute(
+      sql.raw("drop trigger if exists slow_import_repair_trg on invoice"),
+    );
+    await owner.execute(
+      sql.raw("drop function if exists slow_import_repair()"),
     );
     await appPool.$client.end({ timeout: 5 });
     await owner.execute(sql.raw(`drop role if exists ${ROLE}`));
@@ -298,5 +322,199 @@ describe.skipIf(!enabled)("two imports of one file at the same moment", () => {
     expect(rows).toHaveLength(4);
     expect(new Set(rows.map((r) => r.expenseNumber)).size).toBe(4);
     expect(await importExpenses(refs)).toMatchObject({ created: 0 });
+  });
+
+  it("a VAT total of 0 is repaired once, with one activity, by two imports at once", async () => {
+    const [contact] = await owner
+      .select()
+      .from(contacts)
+      .where(eq(contacts.orgId, orgId));
+    const { getImporter } = await import("@/lib/import/importers");
+    const { computeIdempotencyKey } =
+      await import("@/lib/import/core/idempotency");
+    const [h] = await owner
+      .insert(invoices)
+      .values({
+        orgId,
+        contactId: contact.id,
+        status: 2,
+        invoiceNumber: "V-1",
+        issueDate: "2026-04-25",
+        currencyCode: "EUR",
+        exchangeRate: "1.000000",
+        subtotal: "124.00",
+        taxAmount: "0.00",
+        total: "124.00",
+        balance: "124.00",
+        contactName: "Acme Co",
+        importIdempotencyKey: computeIdempotencyKey(
+          getImporter("invoices").idempotencyKeyParts(
+            { invoiceNumber: "V-1" } as never,
+            orgId,
+          ),
+        ),
+      })
+      .returning();
+    await owner.insert(invoiceItems).values({
+      invoiceId: h.id,
+      sortOrder: 0,
+      name: "Hours",
+      quantity: "1",
+      unitPrice: "100.00",
+      taxRate: "24.00",
+      taxAmount: "24.00",
+      lineTotal: "124.00",
+    });
+    const results = await Promise.all([
+      importFile(["V-1"], () => "Hours"),
+      importFile(["V-1"], () => "Hours"),
+    ]);
+    expect(
+      results.reduce(
+        (n, r) => n + ((r as { completed?: number }).completed ?? 0),
+        0,
+      ),
+    ).toBe(1);
+    const entries = await owner
+      .select()
+      .from(activities)
+      .where(eq(activities.entityId, h.id));
+    expect(entries.map((a) => a.type)).toEqual(["invoice.updated"]);
+    const [after] = await owner
+      .select()
+      .from(invoices)
+      .where(eq(invoices.id, h.id));
+    expect(after.taxAmount).toBe("24.00");
+  });
+
+  it("a header left without lines by the old import gets its lines once", async () => {
+    const [contact] = await owner
+      .select()
+      .from(contacts)
+      .where(eq(contacts.orgId, orgId));
+    const { getImporter } = await import("@/lib/import/importers");
+    const { computeIdempotencyKey } =
+      await import("@/lib/import/core/idempotency");
+    const numbers = ["Q-1", "Q-2"];
+    for (const n of numbers) {
+      await owner.insert(invoices).values({
+        orgId,
+        contactId: contact.id,
+        status: 2,
+        invoiceNumber: n,
+        issueDate: "2026-04-25",
+        currencyCode: "EUR",
+        exchangeRate: "1.000000",
+        subtotal: "124.00",
+        taxAmount: "0.00",
+        total: "124.00",
+        balance: "124.00",
+        contactName: "Acme Co",
+        importIdempotencyKey: computeIdempotencyKey(
+          getImporter("invoices").idempotencyKeyParts(
+            { invoiceNumber: n } as never,
+            orgId,
+          ),
+        ),
+      });
+    }
+    await Promise.all([importFile(numbers), importFile(numbers)]);
+
+    const { headers, lines } = await stateOf(numbers);
+    expect(headers).toHaveLength(2);
+    expect(lines).toHaveLength(2);
+    expect(headers.map((h) => h.taxAmount)).toEqual(["24.00", "24.00"]);
+  });
+
+  it("an edit made while the import runs is not overwritten by the repair", async () => {
+    const [contact] = await owner
+      .select()
+      .from(contacts)
+      .where(eq(contacts.orgId, orgId));
+    const { getImporter } = await import("@/lib/import/importers");
+    const { computeIdempotencyKey } =
+      await import("@/lib/import/core/idempotency");
+    const [h] = await owner
+      .insert(invoices)
+      .values({
+        orgId,
+        contactId: contact.id,
+        status: 2,
+        invoiceNumber: "E-1",
+        issueDate: "2026-04-25",
+        currencyCode: "EUR",
+        exchangeRate: "1.000000",
+        subtotal: "124.00",
+        taxAmount: "0.00",
+        total: "124.00",
+        balance: "124.00",
+        contactName: "Acme Co",
+        importIdempotencyKey: computeIdempotencyKey(
+          getImporter("invoices").idempotencyKeyParts(
+            { invoiceNumber: "E-1" } as never,
+            orgId,
+          ),
+        ),
+      })
+      .returning();
+    await owner.insert(invoiceItems).values({
+      invoiceId: h.id,
+      sortOrder: 0,
+      name: "Hours",
+      quantity: "1",
+      unitPrice: "100.00",
+      taxRate: "24.00",
+      taxAmount: "24.00",
+      lineTotal: "124.00",
+    });
+    // The user opens the invoice for an edit: it takes the row lock a plain
+    // UPDATE takes, without changing the row yet (an UPDATE would already make
+    // the import wait at its header insert). Once the import is seen waiting on
+    // the row, the edit cancels the invoice and commits.
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let editing!: () => void;
+    const started = new Promise<void>((resolve) => (editing = resolve));
+    const edit = owner.transaction(async (tx) => {
+      await tx
+        .select({ id: invoices.id })
+        .from(invoices)
+        .where(eq(invoices.id, h.id))
+        .for("no key update");
+      editing();
+      await held;
+      await tx
+        .update(invoices)
+        .set({ status: INVOICE_STATUS.CANCELLED })
+        .where(eq(invoices.id, h.id));
+    });
+    await started;
+    const running = importFile(["E-1"], () => "Hours");
+    await vi.waitFor(
+      async () => {
+        const waiting = await owner.execute<{ n: number }>(
+          sql`select count(*)::int as n from pg_stat_activity
+              where wait_event_type = 'Lock' and datname = current_database()`,
+        );
+        expect((waiting as unknown as { n: number }[])[0].n).toBeGreaterThan(0);
+      },
+      { timeout: 5_000 },
+    );
+    release();
+    const result = await running;
+    await edit;
+
+    expect(result).toMatchObject({ completed: 0, failed: 1 });
+    const [after] = await owner
+      .select()
+      .from(invoices)
+      .where(eq(invoices.id, h.id));
+    expect(after.status).toBe(INVOICE_STATUS.CANCELLED);
+    expect(after.taxAmount).toBe("0.00");
+    const entries = await owner
+      .select()
+      .from(activities)
+      .where(eq(activities.entityId, h.id));
+    expect(entries).toEqual([]);
   });
 });

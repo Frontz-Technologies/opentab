@@ -53,6 +53,7 @@ interface State {
     skippedDup: number;
     skippedByUser: number;
     failed: number;
+    completed?: number;
     errorCsv: string | null;
   } | null;
 }
@@ -245,6 +246,7 @@ export function ImportWizard({ entityKey, entityLabel, fields }: WizardProps) {
         toast.error(tCommon("noPermission"));
         return;
       }
+      if (!("success" in result)) return void toast.error(result.error);
       dispatch({ type: "RESULT", result });
     });
   }

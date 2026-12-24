@@ -13,6 +13,20 @@ const log = createLogger("import:runner");
 const BATCH_SIZE = 100;
 type DbInstance = Db;
 
+export type FinalCounts = Omit<ImportRunResult, "errorCsv"> & {
+  interrupted?: boolean;
+};
+
+// A batch failed after earlier batches were saved: `saved` records are in.
+export class ImportInterruptedError extends Error {
+  constructor(
+    readonly saved: number,
+    options: { cause: unknown },
+  ) {
+    super("import interrupted", options);
+  }
+}
+
 // The rows of one document (rows sharing an idempotency key), whether its
 // header landed now, was there already, or is a duplicate.
 export interface ImportedDocument<T> {
@@ -44,21 +58,26 @@ export interface RunImportArgs<T extends Record<string, unknown>> {
     column: string;
     next(exec: DbInstance, count: number): Promise<string[]>;
   };
+  // Text for an existing document that is cancelled, external, reported to a
+  // tax authority, or differs from the file in contact, issue date, currency
+  // or total (see addChildren); defaults to rowRefusedMessage.
+  rowDiffersMessage?: string;
   // Runs on the batch's transaction right after its headers, for the
   // documents of the batch: lines and totals. A refused row there refuses the
-  // document, so a document is saved whole or not at all.
+  // document, so a document is saved whole or not at all. It returns how many
+  // existing documents it completed and the keys of those it left unchanged
+  // because they differ from the file; those rows go to the error file.
   addChildren?(
     db: DbInstance,
     docs: ImportedDocument<T>[],
     landedIds: string[],
-  ): Promise<void>;
+  ): Promise<{ completed: number; differing: string[] } | void>;
   // Runs once on the transaction of the last batch (or alone when nothing was
   // saved), with the counts so far: the activity entry. If it fails, that
-  // batch is not saved.
-  finalize?(
-    db: DbInstance,
-    counts: Omit<ImportRunResult, "errorCsv">,
-  ): Promise<void>;
+  // batch is not saved. After a crash in a later batch it runs once more, on
+  // its own transaction, for the batches already saved (`interrupted`), and
+  // only as far as the database still answers.
+  finalize?(db: DbInstance, counts: FinalCounts): Promise<void>;
   // The pool the batches open their transactions on; defaults to the app pool.
   dbInstance?: DbInstance;
 }
@@ -162,7 +181,9 @@ async function insertHeaders(
 type BatchOutcome = {
   created: number;
   skippedDup: number;
+  completed: number;
   refused: Insertable[][];
+  differing: Insertable[][];
 };
 
 type RowError = {
@@ -197,121 +218,184 @@ function partitionRows<T>(rows: RowResult<T>[], skippedByUser: Set<number>) {
   return { insertable, errors, skippedByUserCount };
 }
 
+const valuesOf = (args: RunImportArgs<any>, items: Insertable[]) =>
+  items.map((b) => ({
+    ...args.buildInsert(b.row),
+    importIdempotencyKey: b.idempotencyKey,
+  }));
+
+// Headers and the children of the given documents on one savepoint: a
+// refused row anywhere in them undoes all of them.
+const saveDocuments = (
+  args: RunImportArgs<any>,
+  db: DbInstance,
+  groups: Insertable[][],
+) =>
+  db.transaction(async (tx) => {
+    const landed = await insertHeaders(args, tx, valuesOf(args, groups.flat()));
+    const children = await args.addChildren?.(
+      tx,
+      groups.map((g) => ({
+        idempotencyKey: g[0].idempotencyKey,
+        rows: g.map((i) => i.row),
+      })),
+      landed.map((row) => row.id),
+    );
+    const differing = new Set(children?.differing);
+    return {
+      landed: landed.length,
+      completed: children?.completed ?? 0,
+      differing: groups.filter((g) => differing.has(g[0].idempotencyKey)),
+    };
+  });
+
+// One batch on one tenant transaction. A refused batch is retried by
+// document: a refused one goes to the error CSV, the rest land.
+const saveBatch = async (
+  args: RunImportArgs<any>,
+  db: DbInstance,
+  groups: Insertable[][],
+): Promise<BatchOutcome> => {
+  const size = groups.flat().length;
+  // Batches of one table in one organisation take turns: files that share
+  // documents in opposite order would wait on each other's headers, and the
+  // database would end one of them with a deadlock.
+  await lockOrgWork(db, `import:${getTableName(args.table)}`, args.orgId);
+  try {
+    const saved = await saveDocuments(args, db, groups);
+    return {
+      created: saved.landed,
+      skippedDup: size - saved.landed - saved.differing.flat().length,
+      completed: saved.completed,
+      refused: [],
+      differing: saved.differing,
+    };
+  } catch (err) {
+    if (!isRowError(err)) throw err;
+    log.warn("import batch refused, retrying by document", {
+      orgId: args.orgId,
+      rows: size,
+      ...describeDbError(err),
+    });
+  }
+  const out: BatchOutcome = {
+    created: 0,
+    skippedDup: 0,
+    completed: 0,
+    refused: [],
+    differing: [],
+  };
+  for (const group of groups) {
+    try {
+      const saved = await saveDocuments(args, db, [group]);
+      out.created += saved.landed;
+      out.completed += saved.completed;
+      out.differing.push(...saved.differing);
+      out.skippedDup +=
+        group.length - saved.landed - saved.differing.flat().length;
+    } catch (err) {
+      if (!isRowError(err)) throw err;
+      log.warn("import document refused", {
+        orgId: args.orgId,
+        ...describeDbError(err),
+      });
+      out.refused.push(group);
+    }
+  }
+  return out;
+};
+
 export async function runImport<T extends Record<string, unknown>>(
   args: RunImportArgs<T>,
 ): Promise<ImportRunResult> {
-  const { orgId, rows, skippedByUser, buildInsert } = args;
+  const { orgId, rows, skippedByUser } = args;
   const inScope = <R>(fn: (db: DbInstance) => Promise<R>) =>
     inOrg({ orgId, userId: args.userId }, fn, { base: args.dbInstance });
 
   let created = 0;
   let skippedDup = 0;
   let failed = 0;
+  let completed = 0;
   const { insertable, errors, skippedByUserCount } = partitionRows(
     rows,
     skippedByUser,
   );
   failed += errors.length;
 
-  const valuesOf = (items: Insertable[]) =>
-    items.map((b) => ({
-      ...buildInsert(b.row as T),
-      importIdempotencyKey: b.idempotencyKey,
-    }));
-  // Headers and the children of the given documents on one savepoint: a
-  // refused row anywhere in them undoes all of them.
-  const saveDocuments = (db: DbInstance, groups: Insertable[][]) =>
-    db.transaction(async (tx) => {
-      const landed = await insertHeaders(args, tx, valuesOf(groups.flat()));
-      await args.addChildren?.(
-        tx,
-        groups.map((g) => ({
-          idempotencyKey: g[0].idempotencyKey,
-          rows: g.map((i) => i.row as T),
-        })),
-        landed.map((row) => row.id),
-      );
-      return landed.length;
-    });
-
-  // One batch on one tenant transaction. A refused batch is retried by
-  // document: a refused one goes to the error CSV, the rest land.
-  const saveBatch = async (
-    db: DbInstance,
-    groups: Insertable[][],
-  ): Promise<BatchOutcome> => {
-    const size = groups.flat().length;
-    // Batches of one table in one organisation take turns: files that share
-    // documents in opposite order would wait on each other's headers, and the
-    // database would end one of them with a deadlock.
-    await lockOrgWork(db, `import:${getTableName(args.table)}`, orgId);
-    try {
-      const landed = await saveDocuments(db, groups);
-      return { created: landed, skippedDup: size - landed, refused: [] };
-    } catch (err) {
-      if (!isRowError(err)) throw err;
-      log.warn("import batch refused, retrying by document", {
-        orgId,
-        rows: size,
-        ...describeDbError(err),
-      });
-    }
-    const out: BatchOutcome = { created: 0, skippedDup: 0, refused: [] };
-    for (const group of groups) {
-      try {
-        const landed = await saveDocuments(db, [group]);
-        out.created += landed;
-        out.skippedDup += group.length - landed;
-      } catch (err) {
-        if (!isRowError(err)) throw err;
-        log.warn("import document refused", {
-          orgId,
-          ...describeDbError(err),
-        });
-        out.refused.push(group);
-      }
-    }
-    return out;
-  };
-
   const counts = () => ({
     created,
     skippedDup,
     skippedByUser: skippedByUserCount,
     failed,
+    completed,
   });
   // The counts and error rows of a batch are taken over only once its
   // transaction has committed, so they never describe rows that were rolled back.
   const take = (out: BatchOutcome) => {
     created += out.created;
     skippedDup += out.skippedDup;
-    for (const group of out.refused) {
+    completed += out.completed;
+    const bad = [
+      ...out.refused.map((group) => ({ group, text: args.rowRefusedMessage })),
+      ...out.differing.map((group) => ({
+        group,
+        text: args.rowDiffersMessage ?? args.rowRefusedMessage,
+      })),
+    ];
+    for (const { group, text } of bad) {
       for (const g of group) {
         errors.push({
           rowNumber: g.rowNumber,
-          messages: [args.rowRefusedMessage],
+          messages: [text],
           raw: args.fileRows?.[g.rowNumber - 2] ?? {},
         });
         failed++;
       }
     }
   };
+  // After a crash the run entry covers the batches already saved.
+  const recordInterrupted = async () => {
+    if (!args.finalize) return;
+    try {
+      await inScope((db) =>
+        args.finalize!(db, { ...counts(), interrupted: true }),
+      );
+    } catch (err) {
+      log.error("import run entry not written", {
+        orgId,
+        ...describeDbError(err),
+      });
+    }
+  };
   const batches = toBatches(groupByKey(insertable));
   for (const [i, groups] of batches.entries()) {
     const isLast = i === batches.length - 1;
-    const out = await inScope(async (db) => {
-      const outcome = await saveBatch(db, groups);
-      if (isLast && args.finalize) {
-        const refused = outcome.refused.flat().length;
-        await args.finalize(db, {
-          created: created + outcome.created,
-          skippedDup: skippedDup + outcome.skippedDup,
-          skippedByUser: skippedByUserCount,
-          failed: failed + refused,
-        });
-      }
-      return outcome;
-    });
+    let out: BatchOutcome;
+    try {
+      out = await inScope(async (db) => {
+        const outcome = await saveBatch(args, db, groups);
+        if (isLast && args.finalize) {
+          await args.finalize(db, {
+            created: created + outcome.created,
+            skippedDup: skippedDup + outcome.skippedDup,
+            skippedByUser: skippedByUserCount,
+            failed:
+              failed + [...outcome.refused, ...outcome.differing].flat().length,
+            completed: completed + outcome.completed,
+          });
+        }
+        return outcome;
+      });
+    } catch (err) {
+      if (created + completed === 0) throw err;
+      log.error("import stopped after saving earlier batches", {
+        orgId,
+        ...counts(),
+        ...describeDbError(err),
+      });
+      await recordInterrupted();
+      throw new ImportInterruptedError(created + completed, { cause: err });
+    }
     take(out);
   }
   if (batches.length === 0 && args.finalize) {

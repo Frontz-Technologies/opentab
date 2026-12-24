@@ -14,6 +14,7 @@ import {
 import { parseCsv } from "@/lib/import/core/parser";
 import { isValidImportId } from "@/lib/import/import-id";
 import { contacts, expenses, invoices, creditNotes } from "@opentab/db/schema";
+import type { Db } from "@opentab/db";
 import { recordActivityInTx } from "@/lib/activities/record";
 import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
 import { createLogger } from "@/lib/logging";
@@ -22,6 +23,8 @@ import {
   isRowError,
   oversizedDocumentBlocker,
   runImport,
+  ImportInterruptedError,
+  type FinalCounts,
 } from "@/lib/import/core/runner";
 import { getTranslations } from "next-intl/server";
 import { validateRows } from "@/lib/import/core/validator";
@@ -282,43 +285,60 @@ async function resolveCommitRows(
   return resolved;
 }
 
-function refusedCommit() {
-  return {
-    created: 0,
-    skippedDup: 0,
-    skippedByUser: 0,
-    failed: 0,
-    errorCsv: null,
-    ok: false as const,
-    error: FORBIDDEN,
-  };
-}
-
 // The counts of a run. The error file holds the values of the rows: never log it.
 const countsOf = (r: ImportRunResult) => ({
   created: r.created,
   skippedDup: r.skippedDup,
   skippedByUser: r.skippedByUser,
   failed: r.failed,
+  completed: r.completed,
+});
+
+// The run entry of an import: the counts, and `interrupted` after a crash.
+function recordRun(
+  tx: Db,
+  orgId: string,
+  userId: string,
+  entity: string,
+  unticked: number,
+  counts: FinalCounts,
+) {
+  const { interrupted, ...rest } = counts;
+  return recordActivityInTx(tx, {
+    orgId,
+    entityType: ENTITY_TYPE.IMPORT,
+    entityId: orgId,
+    userId,
+    type: ACTIVITY_TYPE.IMPORT_RUN_COMPLETED,
+    payload: {
+      entity,
+      ...rest,
+      skippedByUser: rest.skippedByUser + unticked,
+      ...(interrupted && { interrupted }),
+    },
+  });
+}
+
+const failedCommit = (error: string) => ({
+  created: 0,
+  skippedDup: 0,
+  skippedByUser: 0,
+  failed: 0,
+  errorCsv: null,
+  ok: false as const,
+  error,
 });
 
 export async function commitImport(args: CommitArgs) {
   const principal = await authorize("settings.manage");
-  if (!principal) return refusedCommit();
+  if (!principal) return failedCommit(FORBIDDEN);
 
   const orgId = principal.orgId;
   const importer = getImporter(args.entityKey);
+  const t = await getTranslations("import");
 
   if (!isValidImportId(args.importId)) {
-    return {
-      created: 0,
-      skippedDup: 0,
-      skippedByUser: 0,
-      failed: 0,
-      errorCsv: null,
-      ok: false as const,
-      error: "Invalid import session — please re-upload the file.",
-    };
+    return failedCommit(t("errorInvalidSession"));
   }
 
   const storageKey = `${orgId}/imports/tmp/${args.importId}.csv`;
@@ -330,34 +350,17 @@ export async function commitImport(args: CommitArgs) {
     // Only a genuinely missing file counts as expired; S3 5xx, IAM, network and
     // malformed-key errors propagate as 500.
     if (!isMissingFileError(err)) throw err;
-    return {
-      created: 0,
-      skippedDup: 0,
-      skippedByUser: 0,
-      failed: 0,
-      errorCsv: null,
-      ok: false as const,
-      error: "Import session expired — please re-upload the file.",
-    };
+    return failedCommit(t("errorSessionExpired"));
   }
 
   let parsed;
   try {
     parsed = await parseCsv(buffer);
-  } catch (err) {
-    return {
-      created: 0,
-      skippedDup: 0,
-      skippedByUser: 0,
-      failed: 0,
-      errorCsv: null,
-      ok: false as const,
-      error: err instanceof Error ? err.message : "Failed to parse CSV",
-    };
+  } catch {
+    return failedCommit(t("errorFileUnreadable"));
   }
 
   // Amounts are read the way this user writes numbers, as in the money input.
-  const t = await getTranslations("import");
   const numberFormat = (await getUserNumberFormat(principal.userId)) ?? "eu";
   const validated = validateRows(
     parsed.rows,
@@ -407,27 +410,30 @@ export async function commitImport(args: CommitArgs) {
     // runner saves headers only: the dedup on a shared key swallows later rows
     // of a document, so its lines are added here.
     addChildren: isDocument
-      ? completeDocuments(args.entityKey as DocumentKind, orgId)
+      ? (tx, docs, landedIds) =>
+          completeDocuments(
+            tx,
+            args.entityKey as DocumentKind,
+            orgId,
+            principal.userId,
+            docs,
+            landedIds,
+          )
       : undefined,
     // The last batch records the run, so an untraceable import is not saved.
     finalize: (tx, counts) =>
-      recordActivityInTx(tx, {
-        orgId,
-        entityType: ENTITY_TYPE.IMPORT,
-        entityId: orgId,
-        userId: principal.userId,
-        type: ACTIVITY_TYPE.IMPORT_RUN_COMPLETED,
-        payload: {
-          entity: args.entityKey,
-          created: counts.created,
-          skippedDup: counts.skippedDup,
-          skippedByUser: counts.skippedByUser + unticked,
-          failed: counts.failed,
-        },
-      }),
+      recordRun(tx, orgId, principal.userId, args.entityKey, unticked, counts),
     rowRefusedMessage: t("errorRowRefused"),
+    rowDiffersMessage: t("errorDocumentDiffers"),
     fileRows: parsed.rows,
+  }).catch((err) => {
+    if (!(err instanceof ImportInterruptedError)) throw err;
+    return err;
   });
+  if (result instanceof ImportInterruptedError) {
+    revalidatePath(`/${args.entityKey}`);
+    return failedCommit(t("errorInterrupted", { count: result.saved }));
+  }
   result.skippedByUser += unticked;
 
   log.info("import committed", {

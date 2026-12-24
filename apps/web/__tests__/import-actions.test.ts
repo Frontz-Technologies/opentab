@@ -22,6 +22,9 @@ vi.mock("@/lib/db", () => ({
   ),
 }));
 
+vi.mock("next-intl/server", () => ({
+  getTranslations: async () => (key: string) => key,
+}));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/activities/record", () => ({ recordActivity: vi.fn() }));
 
@@ -123,7 +126,7 @@ describe("uploadImportCsv", () => {
 // This file covers only the storage read and the missing-file branch.
 
 describe("commitImport — missing storage object", () => {
-  it("returns ok=false 'Import session expired' when the file isn't in storage", async () => {
+  it("returns the expired-session message key when the file isn't in storage", async () => {
     // No upload happened; the id still matches the importId regex so the
     // storage check runs instead of the input validator.
     const result = await commitImport({
@@ -135,7 +138,18 @@ describe("commitImport — missing storage object", () => {
     });
     expect("ok" in result && result.ok).toBe(false);
     if ("error" in result) {
-      expect(result.error).toMatch(/expired|re-upload/i);
+      expect(result.error).toBe("errorSessionExpired");
     }
+  });
+
+  it("returns the invalid-session message key for a malformed import id", async () => {
+    const result = await commitImport({
+      entityKey: "contacts",
+      importId: "not-an-import-id",
+      mapping: {},
+      skippedByUser: [],
+      autoCreateToggles: {},
+    });
+    expect(result).toMatchObject({ ok: false, error: "errorInvalidSession" });
   });
 });

@@ -26,6 +26,7 @@ export const ACTIVITY_TYPE = {
   INVOICE_CANCELLED: "invoice.cancelled",
   INVOICE_DELETED: "invoice.deleted",
   CREDIT_NOTE_CREATED: "credit_note.created",
+  CREDIT_NOTE_UPDATED: "credit_note.updated",
   CREDIT_NOTE_PUBLISHED: "credit_note.published",
   CREDIT_NOTE_SENT: "credit_note.sent",
   CREDIT_NOTE_CANCELLED: "credit_note.cancelled",
