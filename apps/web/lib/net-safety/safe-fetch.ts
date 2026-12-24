@@ -54,6 +54,12 @@ export interface SafeFetchOptions {
    * list. Unset: no extra gate.
    */
   hostAllowed?: (url: URL) => boolean;
+  /**
+   * Whose lookups these are (the organisation id): each key gets its own share
+   * of the parallel name lookups, on every hop. A host the operator chose passes
+   * `OPERATOR_LOOKUPS`.
+   */
+  lookupKey: string;
 }
 
 export interface SafeFetchResponse {
@@ -127,6 +133,21 @@ function untilAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
       .then(resolve, reject)
       .finally(() => signal.removeEventListener("abort", onAbort));
   });
+}
+
+/** A lookup that waited too long reads as a timeout, like any other. */
+async function lookupTargets(
+  hostname: string,
+  opts: { allowPrivate: boolean; lookupKey: string; signal: AbortSignal },
+): Promise<PublicAddress[]> {
+  try {
+    return await assertPublicAddresses(hostname, opts);
+  } catch (err) {
+    if ((err as { code?: unknown } | null)?.code === "ETIMEDOUT") {
+      throw new SafeFetchError("Request timed out");
+    }
+    throw err;
+  }
 }
 
 /** Sends one request to an already validated address and returns the response head. */
@@ -370,7 +391,11 @@ async function openResponse(
   for (let hop = 0; hop <= maxRedirects; hop++) {
     const hostname = stripBrackets(parsed.hostname);
     const targets = await untilAborted(
-      assertPublicAddresses(hostname, { allowPrivate: allowPrivate || listed }),
+      lookupTargets(hostname, {
+        allowPrivate: allowPrivate || listed,
+        lookupKey: opts.lookupKey,
+        signal,
+      }),
       signal,
     );
     const res = await requestFirstReachable(
@@ -432,7 +457,7 @@ function clampRedirects(requested: number | undefined): number {
  */
 export async function safeFetch(
   url: string,
-  opts: SafeFetchOptions = {},
+  opts: SafeFetchOptions,
 ): Promise<SafeFetchResponse> {
   const maxBytes = opts.maxBytes ?? SAFE_FETCH_DEFAULTS.maxBytes;
   const deadline = startDeadline(
@@ -476,7 +501,7 @@ export async function safeFetch(
  */
 export async function safeFetchStream(
   url: string,
-  opts: SafeFetchOptions = {},
+  opts: SafeFetchOptions,
 ): Promise<SafeFetchStreamResponse> {
   const deadline = startDeadline(
     opts.timeoutMs ?? SAFE_FETCH_DEFAULTS.timeoutMs,

@@ -28,9 +28,19 @@ import { DoneSummary } from "@/components/import/done-summary";
 
 interface WizardProps {
   entityKey: string;
-  entityLabel: string;
   fields: Array<{ name: string; required: boolean }>;
 }
+
+// The `nav` message that names each importable entity in the user's language.
+const ENTITY_NAV_KEY: Record<
+  string,
+  "contacts" | "expenses" | "invoices" | "creditNotes"
+> = {
+  contacts: "contacts",
+  expenses: "expenses",
+  invoices: "invoices",
+  "credit-notes": "creditNotes",
+};
 
 type Step = "upload" | "review" | "done";
 
@@ -135,8 +145,9 @@ function uploadErrorText(
     : result.error;
 }
 
-export function ImportWizard({ entityKey, entityLabel, fields }: WizardProps) {
+export function ImportWizard({ entityKey, fields }: WizardProps) {
   const t = useTranslations("import");
+  const entityName = useTranslations("nav")(ENTITY_NAV_KEY[entityKey]);
   const tCommon = useTranslations("common");
   const tExpenses = useTranslations("expenses");
   const router = useRouter();
@@ -278,7 +289,7 @@ export function ImportWizard({ entityKey, entityLabel, fields }: WizardProps) {
     <div className="space-y-6">
       <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
         <h1 className="font-headline text-2xl font-bold text-on-surface">
-          {t("heading", { entity: entityLabel })}
+          {t("heading", { entity: entityName })}
         </h1>
         <WizardStepper
           steps={[
@@ -345,7 +356,7 @@ export function ImportWizard({ entityKey, entityLabel, fields }: WizardProps) {
       {state.step === "done" && state.result && (
         <DoneSummary
           result={state.result}
-          entityKey={entityKey}
+          entityName={entityName}
           onDownloadErrors={downloadErrorCsv}
           onDone={() => router.push(`/${entityKey}`)}
         />

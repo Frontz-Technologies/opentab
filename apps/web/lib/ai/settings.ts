@@ -91,7 +91,10 @@ export function isBaseUrlDeploymentControlled(): boolean {
 async function resolveBaseUrl(
   orgId: string,
   storedBaseUrl: string | null | undefined,
-): Promise<{ ok: true; baseUrl?: string } | { ok: false }> {
+): Promise<
+  | { ok: true; baseUrl?: string }
+  | { ok: false; reason: "base_url_rejected" | "base_url_timeout" }
+> {
   const raw =
     getEnvAiBaseUrl() ??
     (isBaseUrlDeploymentControlled() ? undefined : storedBaseUrl);
@@ -99,13 +102,18 @@ async function resolveBaseUrl(
 
   const result = await validateAiBaseUrl(raw, {
     allowPrivate: isPrivateBaseUrlAllowed(),
+    orgId,
   });
   if (!result.ok) {
     log.warn("AI base URL rejected at use time", {
       orgId,
       reason: result.reason,
     });
-    return { ok: false };
+    return {
+      ok: false,
+      reason:
+        result.reason === "timeout" ? "base_url_timeout" : "base_url_rejected",
+    };
   }
   return { ok: true, baseUrl: result.url };
 }
@@ -115,15 +123,19 @@ async function resolveBaseUrl(
  * opt-in turned off after saving. Deployment-controlled endpoints ignore it.
  */
 export async function isStoredBaseUrlRejected(
+  orgId: string,
   storedBaseUrl: string | null | undefined,
 ): Promise<boolean> {
   if (!storedBaseUrl || isBaseUrlDeploymentControlled()) return false;
   const result = await validateAiBaseUrl(storedBaseUrl, {
     allowPrivate: isPrivateBaseUrlAllowed(),
+    orgId,
   });
-  // "invalid" also covers a failed DNS lookup, which says nothing about the
-  // address being refused, so it does not raise the notice.
-  return !result.ok && result.reason !== "invalid";
+  // "invalid" also covers a failed DNS lookup and "timeout" a slow one: neither
+  // says the address is refused, so neither raises the notice.
+  return (
+    !result.ok && result.reason !== "invalid" && result.reason !== "timeout"
+  );
 }
 
 const NOT_CONFIGURED = { ok: false, reason: "not_configured" } as const;
@@ -138,7 +150,10 @@ export type AiSecret = {
 
 export type AiSecretResult =
   | { ok: true; secret: AiSecret }
-  | { ok: false; reason: "not_configured" | "base_url_rejected" };
+  | {
+      ok: false;
+      reason: "not_configured" | "base_url_rejected" | "base_url_timeout";
+    };
 
 export async function getAiSettingsSecret(
   orgId: string,
@@ -181,7 +196,7 @@ export async function getAiSettingsSecretResult(
   if (!model) return NOT_CONFIGURED;
 
   const endpoint = await resolveBaseUrl(orgId, dbRow?.baseUrl);
-  if (!endpoint.ok) return { ok: false, reason: "base_url_rejected" };
+  if (!endpoint.ok) return endpoint;
 
   return {
     ok: true,

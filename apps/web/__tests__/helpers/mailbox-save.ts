@@ -11,6 +11,6 @@ export async function saveMailbox(
 ) {
   const host = (input as { host?: unknown }).host;
   const hostCheck =
-    typeof host === "string" ? await checkMailboxHost(host) : "public";
+    typeof host === "string" ? await checkMailboxHost(host, orgId) : "public";
   return saveMailboxAccount(orgId, input as SaveInput, db, hostCheck);
 }
