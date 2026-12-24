@@ -10,6 +10,7 @@ import { lockOrgWork } from "@/lib/tenancy/lock";
 import { createDb, type Db } from "@opentab/db";
 import {
   allocateNumber,
+  createDocumentLinks,
   applyTransition,
   saveDocumentContent,
 } from "@/lib/books";
@@ -165,6 +166,53 @@ describe.skipIf(!enabled)("lib/books writers race (PostgreSQL)", () => {
     else expect([doc.n, doc.net]).toEqual([1, "0.00"]);
   });
 
+  async function sale(kind: "invoice" | "credit_note", total: string) {
+    const id = randomUUID();
+    const contact = randomUUID();
+    await owner.$client.unsafe(
+      `insert into contact (id, org_id, display_name) values ('${contact}', '${org}', 'C')`,
+    );
+    await owner.$client.unsafe(
+      `insert into document (amounts_mode, id, org_id, kind, direction, origin, issuer, status, type_code, number, contact_id, reason, issue_date, currency_code, exchange_rate, line_net_total, tax_exclusive_total, tax_inclusive_total, payable_total)
+       values ('computed', '${id}', '${org}', '${kind}', 'sale', 'manual', 'opentab', 'issued', '${kind === "invoice" ? "380" : "381"}', 'R-${id.slice(0, 8)}', '${contact}', ${kind === "invoice" ? "null" : "'return'"}, '2026-02-10', 'EUR', 1, ${total}, ${total}, ${total}, ${total})`,
+    );
+    return id;
+  }
+
+  it("two credit notes over the same two invoices in opposite order do not deadlock or over-credit", async () => {
+    const i1 = await sale("invoice", "100");
+    const i2 = await sale("invoice", "100");
+    const c1 = await sale("credit_note", "200");
+    const c2 = await sale("credit_note", "200");
+    // Several links in ONE transaction each, listed in opposite order.
+    const linkAll = (from: string, targets: string[]) =>
+      asApp((tx) =>
+        createDocumentLinks(tx, {
+          orgId: org,
+          fromDocumentId: from,
+          links: targets.map((toDocumentId) => ({
+            toDocumentId,
+            type: "credits" as const,
+            amount: "100.00",
+          })),
+        }),
+      );
+    const results = await Promise.allSettled([
+      linkAll(c1, [i1, i2]),
+      linkAll(c2, [i2, i1]),
+    ]);
+    expect(
+      results.some(
+        (r) => r.status === "rejected" && String(r.reason).includes("deadlock"),
+      ),
+    ).toBe(false);
+    const rows = await owner.$client.unsafe(
+      `select to_document_id, sum(amount)::text as s from document_link where to_document_id in ('${i1}', '${i2}') group by 1`,
+    );
+    expect(rows.map((r) => r.s).sort()).toEqual(["100.00", "100.00"]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+  });
+
   it("closing a period waits for a write in flight and refuses the next one", async () => {
     // Only a record (booked) document is guarded by the period; drafts are free.
     const id = await draftInvoice();
@@ -212,6 +260,55 @@ describe.skipIf(!enabled)("lib/books writers race (PostgreSQL)", () => {
         }),
       ),
     ).rejects.toMatchObject({ name: "PeriodClosedError" });
+    await owner.$client.unsafe(
+      `delete from fiscal_period where org_id = '${org}'`,
+    );
+  });
+  it("issuing a draft while the period closes: issued before the close, or refused", async () => {
+    const id = await draftInvoice();
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    let done!: () => void;
+    const issuedInTx = new Promise<void>((r) => (done = r));
+    const issuer = asApp(async (tx) => {
+      await applyTransition(tx, {
+        orgId: org,
+        documentId: id,
+        action: "issue",
+      });
+      done();
+      await gate;
+    });
+    await issuedInTx;
+    let closed = false;
+    const closer = owner.transaction(async (tx) => {
+      await lockOrgWork(tx as unknown as Db, "fiscal_period", org);
+      closed = true;
+      await tx.execute(
+        sql`insert into fiscal_period (org_id, starts_on, ends_on, closed_at) values (${org}, '2026-01-01', '2026-12-31', now())`,
+      );
+    });
+    // eslint-disable-next-line no-restricted-syntax -- proves the closer did not run while the issue was open
+    await new Promise((r) => setTimeout(r, 500));
+    expect(closed).toBe(false);
+    release();
+    await issuer;
+    await closer;
+    const [first] = await owner.$client.unsafe(
+      `select status from document where id = '${id}'`,
+    );
+    expect(first.status).toBe("issued");
+    // Once the period is closed, the next issue is refused and nothing is issued into it.
+    const late = await draftInvoice();
+    await expect(
+      asApp((tx) =>
+        applyTransition(tx, { orgId: org, documentId: late, action: "issue" }),
+      ),
+    ).rejects.toMatchObject({ name: "PeriodClosedError" });
+    const [second] = await owner.$client.unsafe(
+      `select status from document where id = '${late}'`,
+    );
+    expect(second.status).toBe("draft");
     await owner.$client.unsafe(
       `delete from fiscal_period where org_id = '${org}'`,
     );
