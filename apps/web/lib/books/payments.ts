@@ -30,31 +30,18 @@ const isMoney = (value: string, currency: string): boolean =>
   new Money(value).gt(0) &&
   new Money(value).decimalPlaces() <= minorUnits(currency);
 
-/**
- * Records a payment and applies it to documents. The payment row is inserted
- * first, then every allocated document is locked in id order (one statement),
- * which is the order voidPayment takes too. Allocations may add up to less
- * than the amount: the rest stays unallocated. Only the payment's own date is
- * checked against closed periods. A refusal throws; the caller's transaction
- * rolls back what was written before it.
- */
-async function recordPaymentRows(
-  db: Db,
-  input: {
-    orgId: string;
-    direction: "in" | "out";
-    paidOn: string;
-    amount: string;
-    currencyCode: string;
-    exchangeRate?: string;
-    meansCode?: string | null;
-    reference?: string | null;
-    contactId?: string | null;
-    notes?: string | null;
-    allocations: Allocation[];
-  },
-): Promise<{ paymentId: string }> {
-  const { orgId, allocations } = input;
+type PaymentInput = {
+  orgId: string;
+  direction: "in" | "out";
+  currencyCode: string;
+  exchangeRate?: string;
+  amount: string;
+  allocations: Allocation[];
+};
+
+/** Amounts are positive with the currency's decimals, one allocation per document, and they fit the payment. */
+function assertAmounts(input: PaymentInput): void {
+  const { allocations } = input;
   const currency = input.currencyCode;
   if (
     !isMoney(input.amount, currency) ||
@@ -82,18 +69,96 @@ async function recordPaymentRows(
       "The allocations are more than the payment",
     );
   }
-  await assertPeriodOpen(db, orgId, [input.paidOn]);
+}
+
+/** 1 is the rate of the base currency only; a foreign payment states its rate. */
+async function assertRate(
+  db: Db,
+  orgId: string,
+  input: PaymentInput,
+): Promise<void> {
+  if (input.exchangeRate !== undefined) return;
   const [org] = await db
     .select({ base: organisations.defaultCurrency })
     .from(organisations)
     .where(eq(organisations.id, orgId));
-  // 1 is the rate of the base currency only; a foreign payment states its rate.
-  if (input.exchangeRate === undefined && org?.base !== currency) {
+  if (org?.base !== input.currencyCode) {
     throw new PaymentRefusedError(
       "exchange_rate_required",
       "A payment in a foreign currency needs an exchange rate",
     );
   }
+}
+
+/** The document takes this payment: payable, right direction and currency, within its open balance. */
+async function assertAllocatable(
+  db: Db,
+  doc: Document,
+  amount: string,
+  input: PaymentInput,
+): Promise<void> {
+  const kind = doc.kind as Kind;
+  if (!isPayable(doc)) {
+    throw new PaymentRefusedError(
+      "not_payable",
+      `A ${doc.kind} that is ${doc.status} takes no payment`,
+    );
+  }
+  const wanted = DIRECTION[kind] === "sale" ? "in" : "out";
+  if (input.direction !== wanted) {
+    throw new PaymentRefusedError(
+      "direction_mismatch",
+      `A ${doc.kind} takes payments ${wanted}`,
+    );
+  }
+  if (doc.currencyCode !== input.currencyCode) {
+    throw new PaymentRefusedError(
+      "currency_mismatch",
+      "The payment is in another currency than the document",
+    );
+  }
+  const open = openBalance({
+    payableTotal: doc.payableTotal,
+    paidTotal: doc.paidTotal,
+    credits: [await creditedAmount(db, input.orgId, doc.id)],
+  });
+  if (new Money(amount).gt(open)) {
+    throw new PaymentRefusedError(
+      "exceeds_open_balance",
+      `The allocation is more than the open balance of ${open}`,
+    );
+  }
+}
+
+/**
+ * Records a payment and applies it to documents. The payment row is inserted
+ * first, then every allocated document is locked in id order (one statement),
+ * which is the order voidPayment takes too. Allocations may add up to less
+ * than the amount: the rest stays unallocated. Only the payment's own date is
+ * checked against closed periods. A refusal throws; the caller's transaction
+ * rolls back what was written before it.
+ */
+async function recordPaymentRows(
+  db: Db,
+  input: {
+    orgId: string;
+    direction: "in" | "out";
+    paidOn: string;
+    amount: string;
+    currencyCode: string;
+    exchangeRate?: string;
+    meansCode?: string | null;
+    reference?: string | null;
+    contactId?: string | null;
+    notes?: string | null;
+    allocations: Allocation[];
+  },
+): Promise<{ paymentId: string }> {
+  const { orgId, allocations } = input;
+  assertAmounts(input);
+  await assertPeriodOpen(db, orgId, [input.paidOn]);
+  await assertRate(db, orgId, input);
+  const ids = allocations.map((a) => a.documentId);
 
   const [payment] = await db
     .insert(payments)
@@ -114,39 +179,7 @@ async function recordPaymentRows(
   const rows = ids.length ? await lockDocuments(db, orgId, ids) : [];
   for (const doc of rows) {
     const amount = allocations.find((a) => a.documentId === doc.id)!.amount;
-    if (!isPayable(doc)) {
-      throw new PaymentRefusedError(
-        "not_payable",
-        `A ${doc.kind} that is ${doc.status} takes no payment`,
-      );
-    }
-    if (
-      DIRECTION[doc.kind as Kind] === "sale"
-        ? input.direction !== "in"
-        : input.direction !== "out"
-    ) {
-      throw new PaymentRefusedError(
-        "direction_mismatch",
-        `A ${doc.kind} takes payments ${DIRECTION[doc.kind as Kind] === "sale" ? "in" : "out"}`,
-      );
-    }
-    if (doc.currencyCode !== input.currencyCode) {
-      throw new PaymentRefusedError(
-        "currency_mismatch",
-        "The payment is in another currency than the document",
-      );
-    }
-    const open = openBalance({
-      payableTotal: doc.payableTotal,
-      paidTotal: doc.paidTotal,
-      credits: [await creditedAmount(db, orgId, doc.id)],
-    });
-    if (new Money(amount).gt(open)) {
-      throw new PaymentRefusedError(
-        "exceeds_open_balance",
-        `The allocation is more than the open balance of ${open}`,
-      );
-    }
+    await assertAllocatable(db, doc, amount, input);
   }
 
   for (const doc of rows) {
