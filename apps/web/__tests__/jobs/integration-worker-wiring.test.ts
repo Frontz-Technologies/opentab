@@ -62,26 +62,28 @@ vi.mock("bullmq", () => ({
 vi.mock("../../lib/jobs/queues", () => ({
   getRedisConnection: vi.fn(() => ({})),
   getRegisteredQueues: vi.fn(() => []),
-  limitMydataSyncConcurrency: h.limit,
+  limitIntegrationSyncConcurrency: h.limit,
   scheduleMailboxTick: h.tick,
   limitDocumentFetchConcurrency: h.limitFetch,
   runAsWorker: h.runAsWorker,
-  scheduleMydataReconcile: h.scheduleReconcile,
+  scheduleIntegrationReconcile: h.scheduleReconcile,
   scheduleOutboxDrain: h.scheduleDrain,
 }));
 vi.mock("../../lib/jobs/processors/outbox-drain", () => ({
   processOutboxDrain: h.drainJob,
 }));
-vi.mock("../../lib/jobs/processors/mydata-reconcile", () => ({
-  processMydataReconcile: h.reconcileJob,
+vi.mock("../../lib/jobs/processors/integration-reconcile", () => ({
+  processIntegrationReconcile: h.reconcileJob,
 }));
-vi.mock("../../lib/jobs/mydata-schedulers", () => ({
-  reconcileMydataSchedulers: h.reconcile,
+vi.mock("../../lib/jobs/integration-schedulers", () => ({
+  reconcileIntegrationSchedulers: h.reconcile,
 }));
-vi.mock(
-  "../../lib/country/providers/gr/integrations/mydata/inbound/job",
-  () => ({ processMydataSync: h.process }),
-);
+vi.mock("../../lib/jobs/processors/integration-sync", async (original) => ({
+  ...(await original<
+    typeof import("../../lib/jobs/processors/integration-sync")
+  >()),
+  processIntegrationSync: h.process,
+}));
 vi.mock("../../lib/jobs/processors/cleanup-temp-files", () => ({
   processCleanupTempFiles: vi.fn(),
 }));
@@ -163,27 +165,49 @@ beforeEach(() => {
   delete process.env.BACKUP_AGE_PUBLIC_KEY;
 });
 
-describe("worker wiring for the myDATA sync", () => {
-  it("starts a mydata-sync worker with a long lock that passes the job data to the processor", async () => {
+describe("worker wiring for the integration sync", () => {
+  it("starts an integration-sync worker with a long lock that passes the job data to the processor", async () => {
     await boot();
-    const w = h.workers.find((x) => x.name === "mydata-sync");
+    const w = h.workers.find((x) => x.name === "integration-sync");
     expect(w).toBeDefined();
     expect(w!.opts).toMatchObject({ lockDuration: 60_000 });
-    await w!.handler({ data: { orgId: ORG, trigger: "schedule" } });
-    expect(h.process).toHaveBeenCalledWith({ orgId: ORG, trigger: "schedule" });
+    const data = { orgId: ORG, kind: "mydata", trigger: "schedule" };
+    await w!.handler({ data });
+    expect(h.process).toHaveBeenCalledWith(data, expect.anything());
+  });
+
+  it("starts no old mydata-sync or mydata-reconcile worker", async () => {
+    await boot();
+    const names = h.workers.map((x) => x.name);
+    expect(names).not.toContain("mydata-sync");
+    expect(names).not.toContain("mydata-reconcile");
+  });
+
+  it("rejects a job without a kind or with an unknown trigger before the processor runs", async () => {
+    await boot();
+    const w = h.workers.find((x) => x.name === "integration-sync")!;
+    for (const data of [
+      { orgId: ORG, trigger: "schedule" },
+      { orgId: ORG, kind: "mydata", trigger: "now" },
+      { orgId: "x", kind: "mydata", trigger: "schedule" },
+    ]) {
+      await expect(w.handler({ data })).rejects.toThrow();
+    }
+    expect(h.process).not.toHaveBeenCalled();
   });
 
   it("limits the queue to one active job and reconciles schedulers at boot", async () => {
     await boot();
     expect(h.limit).toHaveBeenCalledTimes(1);
     expect(h.reconcile).toHaveBeenCalledTimes(1);
+    expect(h.reconcile).toHaveBeenCalledWith({ refresh: true });
   });
 
   it("a failing reconcile is logged and does not keep the workers from starting", async () => {
     h.reconcile.mockRejectedValue(new Error("redis down"));
     await boot();
-    expect(h.errors).toContain("mydata scheduler setup failed");
-    expect(h.workers.map((x) => x.name)).toContain("mydata-sync");
+    expect(h.errors).toContain("integration scheduler setup failed");
+    expect(h.workers.map((x) => x.name)).toContain("integration-sync");
   });
 });
 
@@ -194,10 +218,10 @@ describe("worker wiring for waiting on Redis", () => {
     expect(h.order[0]).toBe("runAsWorker");
   });
 
-  it("registers the 15 minute myDATA reconcile and runs it in a worker", async () => {
+  it("registers the 15 minute integration reconcile and runs it in a worker", async () => {
     await boot();
     expect(h.scheduleReconcile).toHaveBeenCalledTimes(1);
-    const w = h.workers.find((x) => x.name === "mydata-reconcile");
+    const w = h.workers.find((x) => x.name === "integration-reconcile");
     expect(w).toBeDefined();
     await w!.handler({ data: {} });
     expect(h.reconcileJob).toHaveBeenCalledTimes(1);
@@ -217,7 +241,7 @@ describe("worker wiring for waiting on Redis", () => {
     process.env.BACKUP_AGE_PUBLIC_KEY = "age1xxxxxxxx";
     await boot();
     expect(h.scheduleReconcile).not.toHaveBeenCalled();
-    expect(h.workers.map((x) => x.name)).not.toContain("mydata-reconcile");
+    expect(h.workers.map((x) => x.name)).not.toContain("integration-reconcile");
   });
 });
 

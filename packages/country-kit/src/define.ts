@@ -38,8 +38,19 @@ export const countryProviderSchema = z.looseObject({
   integrations: z
     .array(
       z.looseObject({
-        kind: z.string().trim().min(1, "must not be empty"),
+        kind: z
+          .string()
+          .regex(
+            /^[a-z0-9]+(-[a-z0-9]+)*$/,
+            "kind must be lower-case words joined by hyphens",
+          ),
         label: z.string().trim().min(1, "must not be empty"),
+        sync: z
+          .object({
+            everyMs: z.number().int().min(60_000),
+            run: fn,
+          })
+          .optional(),
         outboundHosts: z
           .array(
             z

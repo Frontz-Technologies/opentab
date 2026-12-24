@@ -213,6 +213,7 @@ export function DetailsSection({
               set("paymentDate", d ? format(d, "yyyy-MM-dd") : "")
             }
             ariaLabel={t("paymentDate")}
+            clearable
           />
         </div>
         <div>
