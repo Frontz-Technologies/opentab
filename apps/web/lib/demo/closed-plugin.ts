@@ -32,9 +32,22 @@ export function demoClosedPlugin(): BetterAuthPlugin {
             ctx.path !== "/get-session",
           handler: createAuthMiddleware(async (ctx) => {
             const found = await getSessionFromCtx(ctx);
-            if (found && (await isDemoAccountClosed(found.user))) {
-              throw closedAnswer();
+            if (!found) {
+              // A cookie with no session behind it is a failed lookup or a
+              // stale cookie: look once more, let an error through.
+              const token = await ctx.getSignedCookie(
+                ctx.context.authCookies.sessionToken.name,
+                ctx.context.secret,
+              );
+              const again = token
+                ? await ctx.context.internalAdapter.findSession(token)
+                : null;
+              if (again && (await isDemoAccountClosed(again.user))) {
+                throw closedAnswer();
+              }
+              return;
             }
+            if (await isDemoAccountClosed(found.user)) throw closedAnswer();
           }),
         },
       ],

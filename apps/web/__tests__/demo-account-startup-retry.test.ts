@@ -370,6 +370,28 @@ describe("the auth endpoints that carry a session, after a failed check at start
     expect(await sessionsOf("leftover")).toHaveLength(0);
   });
 
+  it("does not let a request through when the session lookup fails", async () => {
+    const proc = await startProcess();
+    const signedIn = await leftoverWithSession(proc);
+    const before = await hashOf("leftover");
+    // The first lookup fails, then they work.
+    const lookup = vi
+      .spyOn((await proc.auth.$context).internalAdapter, "findSession")
+      .mockRejectedValueOnce(new Error("db down"));
+
+    await expect(
+      proc.auth.api.changePassword({
+        body: {
+          currentPassword: DEMO_USER.password,
+          newPassword: "taken-over-password-1",
+        },
+        headers: withCookie(signedIn),
+      }),
+    ).rejects.toThrow();
+    lookup.mockRestore();
+    expect(await hashOf("leftover")).toBe(before);
+  });
+
   it("answers get-session with nothing for the leftover", async () => {
     const proc = await startProcess();
     const signedIn = await leftoverWithSession(proc);
