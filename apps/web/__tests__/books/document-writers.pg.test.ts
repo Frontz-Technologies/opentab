@@ -264,4 +264,53 @@ describe.skipIf(!enabled)("lib/books writers race (PostgreSQL)", () => {
       `delete from fiscal_period where org_id = '${org}'`,
     );
   });
+  it("issuing a draft while the period closes: issued before the close, or refused", async () => {
+    const id = await draftInvoice();
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    let done!: () => void;
+    const issuedInTx = new Promise<void>((r) => (done = r));
+    const issuer = asApp(async (tx) => {
+      await applyTransition(tx, {
+        orgId: org,
+        documentId: id,
+        action: "issue",
+      });
+      done();
+      await gate;
+    });
+    await issuedInTx;
+    let closed = false;
+    const closer = owner.transaction(async (tx) => {
+      await lockOrgWork(tx as unknown as Db, "fiscal_period", org);
+      closed = true;
+      await tx.execute(
+        sql`insert into fiscal_period (org_id, starts_on, ends_on, closed_at) values (${org}, '2026-01-01', '2026-12-31', now())`,
+      );
+    });
+    // eslint-disable-next-line no-restricted-syntax -- proves the closer did not run while the issue was open
+    await new Promise((r) => setTimeout(r, 500));
+    expect(closed).toBe(false);
+    release();
+    await issuer;
+    await closer;
+    const [first] = await owner.$client.unsafe(
+      `select status from document where id = '${id}'`,
+    );
+    expect(first.status).toBe("issued");
+    // Once the period is closed, the next issue is refused and nothing is issued into it.
+    const late = await draftInvoice();
+    await expect(
+      asApp((tx) =>
+        applyTransition(tx, { orgId: org, documentId: late, action: "issue" }),
+      ),
+    ).rejects.toMatchObject({ name: "PeriodClosedError" });
+    const [second] = await owner.$client.unsafe(
+      `select status from document where id = '${late}'`,
+    );
+    expect(second.status).toBe("draft");
+    await owner.$client.unsafe(
+      `delete from fiscal_period where org_id = '${org}'`,
+    );
+  });
 });
