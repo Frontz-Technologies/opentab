@@ -75,6 +75,12 @@ export const DEMO_LIMITS = {
       "start_accountant_package_build",
       "revoke_accountant_share_link",
       "get_accountant_share_activity",
+      "resolve_report_period",
+      "get_pnl_report",
+      "export_pnl_csv",
+      "get_vat_report",
+      "get_dashboard_data",
+      "has_any_data",
     ],
   },
   /** Server actions that are not capabilities yet. */

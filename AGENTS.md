@@ -139,6 +139,7 @@ Folders may carry their own `AGENTS.md` with local rules, read when you work the
 - `writing-unit-tests` — Vitest unit and integration tests, PGlite, cross-org isolation, mocks, coverage. `.claude/skills/writing-unit-tests/SKILL.md`
 - `changing-db-schema` — tables/columns, PGlite test DDL, migrations. `.claude/skills/changing-db-schema/SKILL.md`
 - `adding-feature-page` — new page, server actions, reports. `.claude/skills/adding-feature-page/SKILL.md`
+- `adding-capability` — new server action, write or query through the capability layer. `.claude/skills/adding-capability/SKILL.md`
 - `adding-lib-module` — new `apps/web/lib/<module>/` deep module. `.claude/skills/adding-lib-module/SKILL.md`
 
 Review agent: `.claude/agents/reviewing-changes.md` reviews a branch against main (bugs, conventions, tests, readability) and reports findings without editing. Run it after implementing, before QA or a pull request.

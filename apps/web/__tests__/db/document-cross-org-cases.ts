@@ -15,13 +15,14 @@ const ids = (org: string) => ({
   category: randomUUID(),
   series: randomUUID(),
   document: randomUUID(),
+  secondDocument: randomUUID(),
   line: randomUUID(),
+  payment: randomUUID(),
+  file: randomUUID(),
   org,
 });
 const a = ids(orgs.A);
 const b = ids(orgs.B);
-/** A second document of organisation A, for a link inside it. */
-const secondDocument = randomUUID();
 
 const documentSql = (
   org: string,
@@ -36,8 +37,8 @@ const documentSql = (
   const kind = over.kind ?? "invoice";
   const sale = kind === "invoice";
   const col = (v: string | null | undefined) => (v ? `'${v}'` : "null");
-  return `insert into document (id, org_id, kind, direction, origin, issuer, status, type_code, number, contact_id, series_id, category_id, issue_date, currency_code, exchange_rate)
-    values (${col(over.id ?? randomUUID())}, '${org}', '${kind}', '${sale ? "sale" : "purchase"}', 'manual', '${sale ? "opentab" : "external"}', '${sale ? "issued" : "booked"}', '380', 'N-${randomUUID().slice(0, 8)}', ${col(over.contact)}, ${col(over.series)}, ${col(over.category)}, '2026-01-01', 'EUR', 1)`;
+  return `insert into document (amounts_mode, id, org_id, kind, direction, origin, issuer, status, type_code, number, contact_id, series_id, category_id, issue_date, currency_code, exchange_rate)
+    values ('computed', ${col(over.id ?? randomUUID())}, '${org}', '${kind}', '${sale ? "sale" : "purchase"}', 'manual', '${sale ? "opentab" : "external"}', '${sale ? "issued" : "booked"}', '380', 'N-${randomUUID().slice(0, 8)}', ${col(over.contact)}, ${col(over.series)}, ${col(over.category)}, '2026-01-01', 'EUR', 1)`;
 };
 let position = 100;
 const lineSql = (
@@ -52,6 +53,22 @@ const taxSql = (org: string, document: string, line: string, type = "fee") =>
    values ('${org}', '${document}', '${line}', '${type}', ${type === "vat" ? "'S'" : "null"}, 24, 10, 2.4)`;
 const linkSql = (org: string, from: string, to: string, type = "credits") =>
   `insert into document_link (org_id, from_document_id, to_document_id, type) values ('${org}', '${from}', '${to}', '${type}')`;
+
+const paymentSql = (org: string, contact: string | null = null) =>
+  `insert into payment (org_id, direction, paid_on, amount, currency_code, exchange_rate, contact_id)
+   values ('${org}', 'in', '2026-01-02', 10, 'EUR', 1, ${contact ? `'${contact}'` : "null"})`;
+const allocationSql = (org: string, payment: string, document: string) =>
+  `insert into payment_allocation (org_id, payment_id, document_id, amount) values ('${org}', '${payment}', '${document}', 1)`;
+const attachmentSql = (org: string, document: string, file: string) =>
+  `insert into document_attachment (org_id, document_id, file_id, provenance) values ('${org}', '${document}', '${file}', 'manual')`;
+const identifierSql = (org: string, contact: string, scheme = "vat") =>
+  `insert into contact_identifier (org_id, contact_id, scheme, value) values ('${org}', '${contact}', '${scheme}', '${randomUUID().slice(0, 8)}')`;
+const inboundSql = (org: string, document: string) =>
+  `insert into inbound_document (org_id, country_code, kind, direction, document_id) values ('${org}', 'GR', 'invoice', 'sale', '${document}')`;
+const flagSql = (org: string, document: string, related: string) =>
+  `insert into document_flag (org_id, kind, document_id, related_document_id) values ('${org}', 'test', '${document}', '${related}')`;
+const submissionSql = (org: string, document: string) =>
+  `insert into country_integration_submission (org_id, country_code, kind, document_id) values ('${org}', 'GR', 'mydata', '${document}')`;
 
 const REFERENCES: [string, string, () => string][] = [
   [
@@ -85,6 +102,56 @@ const REFERENCES: [string, string, () => string][] = [
     () => linkSql(orgs.A, a.document, b.document),
   ],
   [
+    "payment_contact_fk",
+    "payment to a contact",
+    () => paymentSql(orgs.A, b.contact),
+  ],
+  [
+    "payment_allocation_payment_fk",
+    "allocation to a payment",
+    () => allocationSql(orgs.A, b.payment, a.document),
+  ],
+  [
+    "payment_allocation_document_fk",
+    "allocation to a document",
+    () => allocationSql(orgs.A, a.payment, b.document),
+  ],
+  [
+    "document_attachment_document_fk",
+    "attachment to a document",
+    () => attachmentSql(orgs.A, b.document, a.file),
+  ],
+  [
+    "document_attachment_file_fk",
+    "attachment to a file",
+    () => attachmentSql(orgs.A, a.document, b.file),
+  ],
+  [
+    "contact_identifier_contact_fk",
+    "identifier to a contact",
+    () => identifierSql(orgs.A, b.contact),
+  ],
+  [
+    "inbound_document_document_fk",
+    "inbound document to a document",
+    () => inboundSql(orgs.A, b.document),
+  ],
+  [
+    "document_flag_document_fk",
+    "flag to a document",
+    () => flagSql(orgs.A, b.document, a.document),
+  ],
+  [
+    "document_flag_related_document_fk",
+    "flag to a related document",
+    () => flagSql(orgs.A, a.document, b.document),
+  ],
+  [
+    "country_integration_submission_document_fk",
+    "submission to a document",
+    () => submissionSql(orgs.A, b.document),
+  ],
+  [
     "document_series_fk",
     "document to a series",
     () => documentSql(orgs.A, { contact: a.contact, series: b.series }),
@@ -101,6 +168,10 @@ const REFERENCES: [string, string, () => string][] = [
   ],
 ];
 
+// A second document of organisation A, so each run (owner, app) inserts a row of its own.
+const otherDocument = (as: string) =>
+  as === "owner" ? a.document : a.secondDocument;
+
 const SAME_ORG: [string, (as: string) => string][] = [
   ["line", () => lineSql(orgs.A, a.document, a.product)],
   ["line tax", (as) => taxSql(orgs.A, a.document, a.line, "fee")],
@@ -110,7 +181,7 @@ const SAME_ORG: [string, (as: string) => string][] = [
       linkSql(
         orgs.A,
         a.document,
-        secondDocument,
+        a.secondDocument,
         as === "owner" ? "credits" : "debits",
       ),
   ],
@@ -119,6 +190,16 @@ const SAME_ORG: [string, (as: string) => string][] = [
     () => documentSql(orgs.A, { contact: a.contact, series: a.series }),
   ],
   ["bill", () => documentSql(orgs.A, { kind: "bill", category: a.category })],
+  ["payment", () => paymentSql(orgs.A, a.contact)],
+  ["allocation", (as) => allocationSql(orgs.A, a.payment, otherDocument(as))],
+  ["attachment", (as) => attachmentSql(orgs.A, otherDocument(as), a.file)],
+  [
+    "contact identifier",
+    (as) => identifierSql(orgs.A, a.contact, as === "owner" ? "vat" : "tin"),
+  ],
+  ["inbound document", () => inboundSql(orgs.A, a.document)],
+  ["flag", () => flagSql(orgs.A, a.document, a.document)],
+  ["submission", () => submissionSql(orgs.A, a.document)],
 ];
 
 async function seed(
@@ -162,6 +243,18 @@ async function seed(
     org,
     `insert into document_line (id, org_id, document_id, position, product_id, name, quantity, unit_price, net_amount) values ('${x.line}', '${org}', '${x.document}', 1, '${x.product}', 'x', 1, 10, 10)`,
   );
+  await db.run(
+    "owner",
+    org,
+    paymentSql(org)
+      .replace("(org_id,", "(id, org_id,")
+      .replace("values ('", `values ('${x.payment}', '`),
+  );
+  await db.run(
+    "owner",
+    org,
+    `insert into file (id, org_id, storage_key, sha256, mime_type, size, original_name) values ('${x.file}', '${org}', 'k/${org}', '${"a".repeat(64)}', 'application/pdf', 1, 'a.pdf')`,
+  );
 }
 
 /** A child of one organisation that points at a parent of another is refused by the database. */
@@ -173,7 +266,7 @@ export function crossOrgCases(db: CrossOrgDb): void {
       "owner",
       orgs.A,
       documentSql(orgs.A, {
-        id: secondDocument,
+        id: a.secondDocument,
         contact: a.contact,
       }),
     );
