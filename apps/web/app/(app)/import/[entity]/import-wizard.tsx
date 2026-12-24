@@ -134,8 +134,7 @@ const AI_ERROR_KEY = {
 
 export function ImportWizard({ entityKey, fields }: WizardProps) {
   const t = useTranslations("import");
-  const tNav = useTranslations("nav");
-  const entityName = tNav(ENTITY_NAV_KEY[entityKey]);
+  const entityName = useTranslations("nav")(ENTITY_NAV_KEY[entityKey]);
   const tCommon = useTranslations("common");
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
