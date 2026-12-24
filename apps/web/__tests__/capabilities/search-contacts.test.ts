@@ -141,6 +141,7 @@ beforeAll(async () => {
     },
     ORG_B,
   );
+  await add("twinOther", "Twin Co", {}, ORG_B);
   await add("otherName", "Secret Org B Only", {}, ORG_B);
 });
 afterAll(() => teardown());
@@ -446,5 +447,57 @@ describe("search_contacts: text from the books (AC-6)", () => {
     const { contacts: rows } = await search("***");
     expect(rows).toHaveLength(1);
     expect(rows[0].name).toBeNull();
+  });
+});
+
+describe("get_contact: the name the approval card shows", () => {
+  const get = (id: string, orgId = ORG_A, over = {}) =>
+    execute("get_contact", { id }, ctxFor(orgId, { channel: "web", ...over }));
+
+  it("returns the stored name, city and tax number end", async () => {
+    const r = await get(ids.twinA);
+    expect(r.ok && r.data).toEqual({
+      id: ids.twinA,
+      name: "Twin Co",
+      city: "Chania",
+      taxIdEnd: "5666",
+      nameCount: 2,
+    });
+  });
+
+  it("counts a name once when it is not repeated, folding case and accents", async () => {
+    const r = await get(ids.papa);
+    expect(r.ok && r.data).toMatchObject({ nameCount: 1, taxIdEnd: null });
+  });
+
+  it("does not find a contact of another organisation, or a deleted one", async () => {
+    for (const [id, org] of [
+      [ids.other, ORG_A],
+      [ids.exOne, ORG_B],
+      [ids.gone, ORG_A],
+    ] as const) {
+      const r = await get(id, org);
+      expect(r.ok).toBe(false);
+      if (!r.ok) expect(r.error.code).toBe("not_found");
+    }
+  });
+
+  it("is for the web only and needs the right to read", async () => {
+    const model = await get(ids.twinA, ORG_A, { channel: "agent" });
+    expect(model.ok).toBe(false);
+    const none = await get(ids.twinA, ORG_A, { role: "none" as Role });
+    expect(none.ok).toBe(false);
+    const def = registry.capabilities.find((c) => c.name === "get_contact")!;
+    expect(def.surfaces).toEqual(["web"]);
+  });
+
+  describe("as the app role", () => {
+    beforeEach(() => asRole(db as never, "opentab_app"));
+    afterEach(() => resetRole(db as never));
+
+    it("sees its own organisation only", async () => {
+      expect((await get(ids.twinA)).ok).toBe(true);
+      expect((await get(ids.other)).ok).toBe(false);
+    });
   });
 });

@@ -183,3 +183,57 @@ export const searchContacts = defineCapability({
     };
   },
 });
+
+/**
+ * One contact as the approval card shows it: the stored name, and what tells
+ * it apart when the organisation holds the name more than once. Web only, so
+ * no model reads or writes it.
+ */
+export const getContact = defineCapability({
+  name: "get_contact",
+  entity: "contact",
+  operation: "get",
+  effect: "read",
+  title: "Get contact",
+  description: "The stored name of a contact, for the approval card.",
+  input: z.object({ id: z.uuid() }),
+  output: z.object({
+    id: z.uuid(),
+    name: z.string(),
+    city: z.string().nullable(),
+    taxIdEnd: z.string().nullable(),
+    /** How many contacts of the organisation have this name. */
+    nameCount: z.number().int(),
+  }),
+  risk: "R0",
+  permission: "books.read",
+  surfaces: ["web"],
+  handler: async (ctx, { id }) => {
+    const [row] = await ctx.db
+      .select({
+        id: contacts.id,
+        displayName: contacts.displayName,
+        city: contacts.city,
+        vatNumber: contacts.vatNumber,
+      })
+      .from(contacts)
+      .where(and(eq(contacts.id, id), eq(contacts.orgId, ctx.principal.orgId)));
+    if (!row) throw new CapabilityError("not_found", "Contact not found");
+    const [{ n }] = await ctx.db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(contacts)
+      .where(
+        and(
+          eq(contacts.orgId, ctx.principal.orgId),
+          sql`${foldSql(contacts.displayName)} = ${foldSearchText(row.displayName)}`,
+        ),
+      );
+    return {
+      id: row.id,
+      name: row.displayName,
+      city: row.city || null,
+      taxIdEnd: taxIdEnd(row.vatNumber, ctx.org.countryCode),
+      nameCount: n,
+    };
+  },
+});

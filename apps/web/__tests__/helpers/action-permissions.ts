@@ -54,6 +54,9 @@ export const ACTIONS: Record<string, ActionEntry> = {
   "app/(app)/contacts/actions.ts#lookupVat": {
     capability: "lookup_contact_vat",
   },
+  "app/(app)/contacts/actions.ts#getContactForCard": {
+    capability: "get_contact",
+  },
   "app/(app)/credit-notes/actions.ts#createCreditNote": {
     permission: "books.write",
     kind: "write",

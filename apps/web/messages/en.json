@@ -108,9 +108,14 @@
       "expenseDate": "Expense date: {date}",
       "lineItems": "Line items: {count}",
       "supplier": "Supplier: {name}",
-      "supplierId": "Supplier ID: {id}",
       "noSupplier": "No supplier linked",
-      "contactId": "Contact ID: {id}",
+      "contact": "Contact: {name}",
+      "contactUnknown": "Contact: not loaded",
+      "supplierUnknown": "Supplier: not loaded",
+      "taxIdEnd": "tax number ending {end}",
+      "contactLoading": "Checking the contact...",
+      "contactMissing": "This contact no longer exists or is not in your organisation. Reject this and ask again.",
+      "contactFailed": "The contact could not be checked. Reject this and ask again.",
       "issueDate": "Issue date: {date}"
     },
     "tool": {

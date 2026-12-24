@@ -14,7 +14,7 @@ import { defineCapability } from "../core/define";
 import { defineEntity } from "../core/entities";
 import { CapabilityError } from "../core/errors";
 import { isoDate, nullableText } from "./output";
-import { searchContacts } from "./contact-search";
+import { getContact, searchContacts } from "./contact-search";
 
 const log = createLogger("contacts");
 
@@ -306,5 +306,6 @@ export const contactArea = {
     deleteContact,
     lookupContactVat,
     searchContacts,
+    getContact,
   ],
 };

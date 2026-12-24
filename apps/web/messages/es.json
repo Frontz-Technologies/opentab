@@ -108,9 +108,14 @@
       "expenseDate": "Fecha del gasto: {date}",
       "lineItems": "Líneas: {count}",
       "supplier": "Proveedor: {name}",
-      "supplierId": "ID de proveedor: {id}",
       "noSupplier": "Sin proveedor vinculado",
-      "contactId": "ID de contacto: {id}",
+      "contact": "Contacto: {name}",
+      "contactUnknown": "Contacto: no cargado",
+      "supplierUnknown": "Proveedor: no cargado",
+      "taxIdEnd": "número fiscal que termina en {end}",
+      "contactLoading": "Comprobando el contacto...",
+      "contactMissing": "Este contacto ya no existe o no pertenece a tu organización. Recházalo y vuelve a pedirlo.",
+      "contactFailed": "No se pudo comprobar el contacto. Recházalo y vuelve a pedirlo.",
       "issueDate": "Fecha de emisión: {date}"
     },
     "tool": {
