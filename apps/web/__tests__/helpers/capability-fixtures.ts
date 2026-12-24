@@ -110,6 +110,22 @@ export function executorFor(...capabilities: Capability[]) {
   return createExecutor(defineRegistry([contactEntity], capabilities));
 }
 
+/** An approved proposal whose diff is the one a dry run of the input gives. */
+export async function approvedAfterDryRun(
+  execute: ReturnType<typeof executorFor>,
+  db: Db,
+  capability: string,
+  ctx: ExecutionContext,
+  input: unknown,
+): Promise<ExecutionContext> {
+  let diff = {};
+  await execute(capability, input, ctx, {
+    dryRun: true,
+    onDiff: (d) => (diff = d),
+  });
+  return approved(db, capability, ctx, input, { diff });
+}
+
 /**
  * The context of an approved proposal: one pending row for this capability, as a
  * user would approve it. An agent or MCP write needs it, and a run claims it.

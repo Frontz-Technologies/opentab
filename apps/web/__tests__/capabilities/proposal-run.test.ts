@@ -427,6 +427,29 @@ describe("closed proposals never run", () => {
   });
 });
 
+describe("an agent or MCP client never decides", () => {
+  it.each([["agent"], ["mcp"]] as const)(
+    "%s cannot approve or edit",
+    async (channel) => {
+      const r = await open();
+      const ctx = { ...ctxFor(db, { channel }) };
+      expect((await p.runProposal(ctx, { id: r.id, revision: 1 })).status).toBe(
+        "failed",
+      );
+      expect(
+        (
+          await p.editProposal(ctx, {
+            id: r.id,
+            revision: 1,
+            input: { id: CONTACT },
+          })
+        ).status,
+      ).toBe("failed");
+      expect(await email()).toBe("old@example.test");
+    },
+  );
+});
+
 describe("another user or organisation", () => {
   it("gets not_found for run, edit, reject and get", async () => {
     const r = await open();

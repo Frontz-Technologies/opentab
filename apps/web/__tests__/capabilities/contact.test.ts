@@ -26,7 +26,13 @@ import { createContactSchema } from "@/lib/entities/contact";
 import { currentTenant } from "@/lib/tenancy";
 import { lookupCompany } from "@/lib/business-lookup/orchestrator";
 import { setSharedDb } from "../helpers/shared-db-mock";
-import { ORG, approved, ctxFor, setupDb } from "../helpers/capability-fixtures";
+import {
+  ORG,
+  approved,
+  approvedAfterDryRun,
+  ctxFor,
+  setupDb,
+} from "../helpers/capability-fixtures";
 
 const OTHER = "22222222-2222-4222-8222-222222222222";
 const UNKNOWN = "44444444-4444-4444-8444-444444444444";
@@ -193,10 +199,16 @@ describe("update_contact", () => {
     const res = await execute(
       "update_contact",
       { id: r.id, email: "ann@example.com" },
-      await approved(db, "update_contact", ctxFor(db, { channel: "agent" }), {
-        id: r.id,
-        email: "ann@example.com",
-      }),
+      await approvedAfterDryRun(
+        execute,
+        db,
+        "update_contact",
+        ctxFor(db, { channel: "agent" }),
+        {
+          id: r.id,
+          email: "ann@example.com",
+        },
+      ),
     );
     expect(res.ok).toBe(true);
     expect(await row(r.id)).toMatchObject({
@@ -226,10 +238,16 @@ describe("update_contact", () => {
     const res = await execute(
       "update_contact",
       { id: r.id, phone: "" },
-      await approved(db, "update_contact", ctxFor(db, { channel: "agent" }), {
-        id: r.id,
-        phone: "",
-      }),
+      await approvedAfterDryRun(
+        execute,
+        db,
+        "update_contact",
+        ctxFor(db, { channel: "agent" }),
+        {
+          id: r.id,
+          phone: "",
+        },
+      ),
     );
     expect(res.ok).toBe(true);
     expect(await row(r.id)).toMatchObject({ phone: null, city: "Athens" });
@@ -240,10 +258,16 @@ describe("update_contact", () => {
     const res = await execute(
       "update_contact",
       { id, company: "" },
-      await approved(db, "update_contact", ctxFor(db, { channel: "agent" }), {
-        id,
-        company: "",
-      }),
+      await approvedAfterDryRun(
+        execute,
+        db,
+        "update_contact",
+        ctxFor(db, { channel: "agent" }),
+        {
+          id,
+          company: "",
+        },
+      ),
     );
     expect(res).toMatchObject({
       ok: false,
@@ -262,10 +286,16 @@ describe("update_contact", () => {
       const res = await execute(
         "update_contact",
         { id, email: "a@example.com" },
-        await approved(db, "update_contact", ctxFor(db, { channel: "agent" }), {
-          id,
-          email: "a@example.com",
-        }),
+        await approvedAfterDryRun(
+          execute,
+          db,
+          "update_contact",
+          ctxFor(db, { channel: "agent" }),
+          {
+            id,
+            email: "a@example.com",
+          },
+        ),
       );
       expect(res.ok).toBe(true);
       expect(lock).toHaveBeenCalledWith("update");
@@ -287,10 +317,16 @@ describe("update_contact", () => {
     const res = await execute(
       "update_contact",
       { id: r.id, lastName: "Kim" },
-      await approved(db, "update_contact", ctxFor(db, { channel: "agent" }), {
-        id: r.id,
-        lastName: "Kim",
-      }),
+      await approvedAfterDryRun(
+        execute,
+        db,
+        "update_contact",
+        ctxFor(db, { channel: "agent" }),
+        {
+          id: r.id,
+          lastName: "Kim",
+        },
+      ),
     );
     expect(res.ok).toBe(true);
     expect(await row(r.id)).toMatchObject({ displayName: "Ann Kim" });

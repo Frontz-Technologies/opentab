@@ -62,7 +62,7 @@ describe("agent tool coverage (AC-1)", () => {
 
   it("lists every other capability as web only, with a reason", () => {
     const rest = registry.capabilities
-      .filter((c) => !offered(ctx, c))
+      .filter((c) => c.entity !== "proposal" && !offered(ctx, c))
       .map((c) => c.name)
       .sort();
     expect(rest).toEqual(Object.keys(WEB_ONLY).sort());
@@ -70,6 +70,18 @@ describe("agent tool coverage (AC-1)", () => {
       expect(reason).toMatch(/^(never|secret|screen|later #\d+): /);
     }
     expect(Object.keys(WEB_ONLY).length).toBeLessThanOrEqual(22);
+  });
+
+  it("answering a proposal is never offered to the agent", () => {
+    const own = registry.capabilities.filter((c) => c.entity === "proposal");
+    expect(own.map((c) => c.name).sort()).toEqual([
+      "get_proposal",
+      "reject_proposal",
+    ]);
+    for (const c of own) {
+      expect(c.surfaces).toEqual(["web"]);
+      expect(offered(ctx, c)).toBe(false);
+    }
   });
 
   it("describes an entity with the full schema of each call", async () => {

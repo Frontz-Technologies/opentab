@@ -28,6 +28,8 @@ export type Outcome =
 const refused = (code: CapabilityErrorDto["code"], message: string) =>
   ({ status: "failed", error: { code, message } }) as const;
 
+const onlyUser = refused("forbidden", "Only the user decides on a proposal.");
+
 /** A proposal on the same channel and actor as the agent or client that made it. */
 function contextOf(
   ctx: ExecutionContext,
@@ -108,6 +110,7 @@ export function createProposals(registry: Registry) {
     ctx: ExecutionContext,
     v: { id: string; revision: number; input: Record<string, unknown> },
   ): Promise<Outcome> {
+    if (ctx.channel !== "web") return onlyUser;
     const row = await inScope(ctx)((db) => readRow(db, ctx, v.id));
     if (!row) return { status: "not_found" };
     if (row.status !== "pending" || row.expired) return closed(row);
@@ -157,6 +160,7 @@ export function createProposals(registry: Registry) {
     ctx: ExecutionContext,
     v: { id: string; revision: number },
   ): Promise<Outcome> {
+    if (ctx.channel !== "web") return onlyUser;
     return runRow(ctx, v.id, v.revision, "user");
   }
 
