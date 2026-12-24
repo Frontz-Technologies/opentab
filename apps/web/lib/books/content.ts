@@ -17,7 +17,7 @@ import {
 import { CREDIT_KINDS, isRecordStatus, type Kind } from "./kinds";
 import { Money, minorUnits } from "./money";
 import { assertPeriodOpen } from "./period";
-import { lockDocuments, lockWithLinks, requireAction } from "./state";
+import { lockWithLinks, requireAction } from "./state";
 import {
   computeDocument,
   totalsFromRows,
@@ -68,17 +68,28 @@ async function insertChunks<T>(
   }
 }
 
+const tooMany = (value: string, decimals: number): boolean =>
+  new Money(value).decimalPlaces() > decimals;
+
+/** Quantity has at most 4 decimals, unit price 6, and stated amounts the currency's own. */
 function assertDecimals(content: ContentInput, currency: string): void {
-  if (content.mode !== "recorded") return;
   const max = minorUnits(currency);
-  const amounts = content.lines.flatMap((l) => [
-    l.netAmount,
-    ...l.taxes.flatMap((t) => [t.baseAmount, t.amount]),
-  ]);
-  if (amounts.some((a) => new Money(a).decimalPlaces() > max)) {
+  const stated =
+    content.mode === "recorded"
+      ? content.lines.flatMap((l) => [
+          l.netAmount,
+          ...l.taxes.flatMap((t) => [t.baseAmount, t.amount]),
+        ])
+      : (content.documentTaxes ?? []).map((t) => t.amount);
+  if (
+    content.lines.some(
+      (l) => tooMany(l.quantity, 4) || tooMany(l.unitPrice, 6),
+    ) ||
+    stated.some((a) => tooMany(a, max))
+  ) {
     throw new InvalidContentError(
       "too_many_decimals",
-      `Amounts have more decimals than ${currency} allows`,
+      `Quantity allows 4 decimals, unit price 6, amounts as many as ${currency}`,
     );
   }
 }
@@ -94,7 +105,7 @@ export async function writeContent(
   doc: { id: string; currencyCode: string; pricesIncludeTax: boolean },
   content: ContentInput,
   extra: Partial<typeof documents.$inferInsert> = {},
-  before?: (totals: Totals) => Promise<void>,
+  existing?: Document,
 ): Promise<Totals> {
   assertDecimals(content, doc.currencyCode);
   const lines: ComputedLine[] =
@@ -111,7 +122,8 @@ export async function writeContent(
           taxes: l.taxes,
         }));
   const totals = totalsFromRows(lines);
-  await before?.(totals);
+  // A document that exists keeps covering what is paid and credited, whoever calls.
+  if (existing) await assertTotalCovers(db, existing, totals.payableTotal);
 
   await db
     .delete(documentLines)
@@ -202,7 +214,13 @@ async function assertTotalCovers(
           "0.01",
         );
       }
-      const [target] = await lockDocuments(db, orgId, [only.toDocumentId]);
+      // The caller holds this lock already (lockWithLinks on the credit).
+      const [target] = await db
+        .select()
+        .from(documents)
+        .where(
+          and(eq(documents.orgId, orgId), eq(documents.id, only.toDocumentId)),
+        );
       const external = doc.issuer === "external";
       if (target.status === "void") {
         // A credit issued elsewhere keeps its link as it is.
@@ -285,7 +303,7 @@ export async function saveDocumentContent(
       doc,
       content,
       input.issueDate ? { issueDate: input.issueDate } : {},
-      (totals) => assertTotalCovers(db, doc, totals.payableTotal),
+      doc,
     );
   });
 }

@@ -116,6 +116,13 @@ describe("registry contract", () => {
     ).toEqual([expect.stringContaining("web only")]);
   });
 
+  it("accepts secretOutput on web only", () => {
+    expect(check(cap({ secretOutput: true, surfaces: ["web"] }))).toEqual([]);
+    expect(
+      check(cap({ secretOutput: true, surfaces: ["web", "agent"] })),
+    ).toEqual([expect.stringContaining("secretOutput is web only")]);
+  });
+
   it("flags a record id that is not a uuid unless auditId says how it looks", () => {
     const output = z.object({ id: z.string() });
     expect(check(cap({ output }))).toEqual([

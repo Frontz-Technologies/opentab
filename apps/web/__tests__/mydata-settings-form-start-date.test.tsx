@@ -7,6 +7,7 @@ import en from "../messages/en.json";
 // Reconnect after credential deletion must prefill the saved start date, not 1
 // January: saving writes it and would re-read excluded history.
 
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 vi.mock("@/app/(app)/settings/integrations/mydata/actions", () => ({
   saveMyDataCredentials: vi.fn(),

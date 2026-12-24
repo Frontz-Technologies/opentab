@@ -60,7 +60,7 @@ vi.mock("@/lib/capabilities", async (importOriginal) => {
 });
 
 import { getDashboardData } from "@/app/(app)/dashboard/actions";
-import { getVatReport } from "@/app/(app)/reports/actions";
+import { getVatReport } from "@/__tests__/helpers/report-actions";
 import { execute } from "@/lib/capabilities";
 import { loadVatCardData } from "@/app/(app)/dashboard/vat-card-data";
 
