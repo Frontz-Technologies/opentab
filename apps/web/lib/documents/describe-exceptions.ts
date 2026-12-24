@@ -17,7 +17,7 @@ import type { Difference } from "./reconcile-types";
 import type { NotDraftableReason } from "./draft-source-record";
 import { canBecomeExpense } from "./expense-source";
 import type { ExceptionGroup } from "./group-exceptions";
-import { bookedVatAgrees } from "./booked-vat";
+import { withCurrentExpense, withSourceSign } from "./card-amounts";
 import type { AfterLink } from "./missing-vat";
 import { prepareSourceOverwrite, type SourceChange } from "./source-overwrite";
 import { isTransmittedPurchase } from "./purchase";
@@ -399,41 +399,6 @@ function reasonOf(
   if (issued && !owned) return "no_amount";
   if (owned) return "amounts";
   return row.flagDetail?.documentVat ? "no_expense_vat" : "no_expense_amount";
-}
-
-function withCurrentExpense(
-  detail: FlagDetail | null,
-  current: { total: string; taxAmount: string } | undefined,
-) {
-  if (!detail || current === undefined) return detail;
-  if (detail.documentVat === null) {
-    return { ...detail, canonicalAmount: current.total };
-  }
-  return {
-    ...detail,
-    canonicalAmount: current.total,
-    canonicalVat: current.taxAmount,
-    vatDiffers: !bookedVatAgrees(
-      { bookedVat: detail.documentVat },
-      { taxAmount: current.taxAmount },
-    ),
-  };
-}
-
-/**
- * A source record's amounts carry its kind's sign (a credit note shows a
- * minus); the expense side is stored signed already.
- */
-function withSourceSign(
-  detail: FlagDetail | null,
-  recordKind: string | null | undefined,
-) {
-  if (!detail) return detail;
-  return {
-    ...detail,
-    documentAmount: signedAmount(recordKind ?? null, detail.documentAmount),
-    documentVat: signedAmount(recordKind ?? null, detail.documentVat),
-  };
 }
 
 function labelCandidates(
