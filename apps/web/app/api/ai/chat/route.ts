@@ -11,6 +11,7 @@ import { dropUnknownToolParts, isFeatureEnabled } from "@/lib/ai";
 import {
   AI_BUDGET_EXCEEDED_TEXT,
   AI_CONFIG_TEXT,
+  AI_DEMO_UNAVAILABLE_TEXT,
   AI_STREAM_FAILURE_TEXT,
 } from "@/lib/ai-shared";
 import { findAiLimitError } from "@/lib/ai-usage";
@@ -200,6 +201,9 @@ export async function POST(req: Request): Promise<Response> {
       const limit = findAiLimitError(error);
       if (limit?.code === "ai_budget_exceeded") {
         return AI_BUDGET_EXCEEDED_TEXT;
+      }
+      if (limit?.code === "ai_demo_unavailable") {
+        return AI_DEMO_UNAVAILABLE_TEXT;
       }
       if (limit) return AI_CONFIG_TEXT;
       return AI_STREAM_FAILURE_TEXT;
