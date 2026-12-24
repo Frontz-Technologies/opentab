@@ -57,11 +57,17 @@ export function AiConfirmation({
           : null;
   // Names come from the stored contact and may hold right-to-left text, so
   // each sits in its own <bdi>.
-  const contactLines = (key: "contact" | "supplier"): ReactNode[] => {
-    if (contact.status !== "found") return [t(`${key}Unknown`)];
+  const contactLines = (key: "contact" | "supplierLinked"): ReactNode[] => {
+    if (contact.status !== "found")
+      return [t(key === "contact" ? "contactUnknown" : "supplierUnknown")];
     const { name, city, taxIdEnd } = contact.contact;
     const lines: ReactNode[] = [
-      name ? t.rich(key, { name: <bdi>{name}</bdi> }) : t("contactUnnamed"),
+      name
+        ? t.rich(key, {
+            name,
+            n: (chunks) => <bdi>{chunks}</bdi>,
+          })
+        : t("contactUnnamed"),
     ];
     if (city || taxIdEnd) {
       lines.push(
@@ -80,7 +86,7 @@ export function AiConfirmation({
     details.push(t("expenseDate", { date: asText(data.expenseDate) }));
     details.push(t("lineItems", { count: itemCount }));
     if (linkedId) {
-      details.push(...contactLines("supplier"));
+      details.push(...contactLines("supplierLinked"));
     } else if (asText(data.contactName)) {
       details.push(t("supplier", { name: asText(data.contactName) }));
     } else {
