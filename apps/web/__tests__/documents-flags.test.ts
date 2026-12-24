@@ -397,13 +397,25 @@ describe("document flags", () => {
     const target = { type: "expense" as const, id: expense.id };
 
     expect(
-      await createFlag(orgId, DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH, target, doc),
+      await createFlag(
+        dbHolder.current,
+        orgId,
+        DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
+        target,
+        doc,
+      ),
     ).toBe(flagId);
 
     await resolveFlag(orgId, flagId, "dismiss");
 
     expect(
-      await createFlag(orgId, DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH, target, doc),
+      await createFlag(
+        dbHolder.current,
+        orgId,
+        DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
+        target,
+        doc,
+      ),
     ).toBe(flagId);
 
     const flags = await dbHolder.current

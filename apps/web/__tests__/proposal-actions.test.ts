@@ -290,21 +290,28 @@ describe("the card the browser gets", () => {
     });
   });
 
-  it("says who proposed it: the assistant, or the app by name", async () => {
+  it("says who proposed it: the assistant, or the app by host and name", async () => {
     expect(await getProposalCard(ID)).toMatchObject({
       card: { source: { kind: "assistant" } },
     });
-    for (const [clientName, name] of [
-      ["Acme", "Acme"],
-      [undefined, null],
+    for (const [clientName, host] of [
+      ["Acme", "apps.example.test"],
+      [null, null],
     ]) {
       m.runAction.mockImplementation(async (n: string) =>
         n === "get_proposal"
-          ? { ok: true, data: view({ channel: "mcp", clientName }) }
+          ? {
+              ok: true,
+              data: view({
+                channel: "mcp",
+                clientName,
+                clientHost: host,
+              }),
+            }
           : { ok: true, data: { name: "N" } },
       );
       expect(await getProposalCard(ID)).toMatchObject({
-        card: { source: { kind: "app", name } },
+        card: { source: { kind: "app", name: clientName, host } },
       });
     }
   });

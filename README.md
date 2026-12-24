@@ -22,7 +22,7 @@ See how your business is doing at a glance — revenue trends, expense breakdown
 
 ### Greek E-Invoicing (myDATA)
 
-Submit invoices directly to ΑΑΔΕ with automatic document type resolution, retry logic, and MARK number tracking. QR codes are embedded in your PDFs. Credentials are encrypted with AES-256-GCM.
+Import invoices and expenses from ΑΑΔΕ. Sending invoices to ΑΑΔΕ with automatic document type resolution, retry logic and MARK number tracking is off by default and needs `EINVOICING_DIRECT_SUBMISSION=on`; check that you may send documents this way first. QR codes are embedded in your PDFs. Credentials are encrypted with AES-256-GCM.
 
 ### AI Assistant
 
@@ -115,14 +115,14 @@ opentab/
 
    Edit `apps/web/.env` with your values:
 
-   | Variable                              | Description                                                                             | Example                                                       |
-   | ------------------------------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-   | `DATABASE_URL`                        | PostgreSQL connection string                                                            | `postgresql://opentab:opentab_dev@localhost:5432/opentab_dev` |
-   | `REDIS_URL`                           | Redis connection for the worker                                                         | `redis://localhost:6379`                                      |
-   | `BETTER_AUTH_SECRET`                  | Random string for session signing                                                       | Generate with `openssl rand -base64 48`                       |
-   | `APP_URL`                             | Browser origin of the app                                                               | `http://localhost:3000`                                       |
-   | `ENCRYPTION_KEY`, `AI_ENCRYPTION_KEY` | Two independent credential keys                                                         | Generate each with `openssl rand -hex 32`                     |
-   | `EINVOICING_DIRECT_SUBMISSION`        | Optional. `off` turns off direct submission to country e-invoicing systems (default on) | `off`                                                         |
+   | Variable                              | Description                                                                                                       | Example                                                       |
+   | ------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+   | `DATABASE_URL`                        | PostgreSQL connection string                                                                                      | `postgresql://opentab:opentab_dev@localhost:5432/opentab_dev` |
+   | `REDIS_URL`                           | Redis connection for the worker                                                                                   | `redis://localhost:6379`                                      |
+   | `BETTER_AUTH_SECRET`                  | Random string for session signing                                                                                 | Generate with `openssl rand -base64 48`                       |
+   | `APP_URL`                             | Browser origin of the app                                                                                         | `http://localhost:3000`                                       |
+   | `ENCRYPTION_KEY`, `AI_ENCRYPTION_KEY` | Two independent credential keys                                                                                   | Generate each with `openssl rand -hex 32`                     |
+   | `EINVOICING_DIRECT_SUBMISSION`        | Optional. Off by default. `on` sends invoices and credit notes to country e-invoicing systems; check that you may | `on`                                                          |
 
    Export the same `DATABASE_URL` in the shell before running the schema command below. Start a local Redis instance before running the app.
 
@@ -147,15 +147,14 @@ If you'd rather explore the app before adding your own data, turn on demo mode:
 ```bash
 # macOS / Linux (bash/zsh)
 export DEMO_SAMPLE_DATA_ENABLED=true
-export NEXT_PUBLIC_DEMO_SAMPLE_DATA_ENABLED=true
 pnpm dev
 ```
 
-On Windows PowerShell, use `$env:DEMO_SAMPLE_DATA_ENABLED = "true"` (same for the `NEXT_PUBLIC_` one).
+On Windows PowerShell, use `$env:DEMO_SAMPLE_DATA_ENABLED = "true"`.
 
 The login page will show a **"Try the demo"** card. One click provisions a demo user (`demo@opentab.dev`) with a realistic fictional business — contacts, products, ~48 invoices across 8 months, ~50 expenses — and signs you in. A persistent banner labels the org as sample data; Settings → Account exposes a **Reset demo** button to wipe + re-populate.
 
-Leave these flags unset for any real-customer production deployment.
+Leave this flag unset for any real-customer production deployment.
 
 ### Docker
 

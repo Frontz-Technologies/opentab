@@ -18,7 +18,7 @@ import {
   useFocusFirstInvalid,
   type LineItem,
 } from "@/components/invoicing/line-items-builder";
-import { lineFieldErrors } from "@/lib/entities/document-line";
+import { lineFormErrors } from "@/lib/entities/document-amounts";
 import { updateExpense } from "../../actions";
 import { savedLineTotal } from "../../stored-line-match";
 import { SavedAmounts } from "./saved-amounts";
@@ -134,7 +134,7 @@ export function ExpenseEditForm(props: ExpenseEditFormProps) {
   useFocusFirstInvalid(root, attempts);
   const fieldErrors = validateExpenseEdit(values);
   // Lines are not checked while the saved amounts are kept.
-  const lineErrors = keepAmounts ? undefined : lineFieldErrors(values.items);
+  const lineErrors = keepAmounts ? null : lineFormErrors(values);
   const shown = attempted ? fieldErrors : null;
 
   function messageFor(code: string | null): string {
@@ -264,7 +264,7 @@ export function ExpenseEditForm(props: ExpenseEditFormProps) {
               tax: taxCents / 100,
               total: totalCents / 100,
             }}
-            fieldErrors={attempted ? lineErrors : undefined}
+            lineErrors={attempted ? lineErrors : null}
           />
           {totalMoved && (
             <p role="alert" className="mt-3 text-sm text-error">

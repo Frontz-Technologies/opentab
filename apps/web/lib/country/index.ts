@@ -11,12 +11,26 @@ export type {
   TaxCodeMapping,
 } from "@opentab/country-kit";
 
-export { enabledIntegrations } from "./enablement";
-export { encryptField, decryptField } from "./crypto";
-export { throttleTestConnection } from "./test-connection-throttle";
+export { enabledIntegrations, syncIntegration } from "./enablement";
 export {
+  encryptField,
+  decryptField,
+  encryptConfig,
+  decryptConfig,
+} from "./crypto";
+export {
+  testConnectionWaitSeconds,
+  throttleTestConnection,
+} from "./test-connection-throttle";
+export {
+  MydataIntegration,
+  encrypt as encryptMydataKey,
   fillMissingVat,
+  isValidStartDate,
+  onMydataCredentialsRemoved,
+  onMydataCredentialsSaved,
   prepareReceivedFromRow,
+  setStartDate,
 } from "./providers/gr/integrations/mydata";
 export { generateMyDataQR } from "./providers/gr/integrations/mydata/qr";
 export {
@@ -24,6 +38,7 @@ export {
   purchaseSupplierOf,
 } from "./providers/gr/integrations/mydata/inbound/purchase-record";
 export { creditParkReason } from "./providers/gr/integrations/mydata/inbound/park-reason";
+export { sendOutcome } from "./send-outcome";
 
 // Built on first use: a provider module can import this index while
 // countries.ts is still loading, so no provider is read at import time.

@@ -7,7 +7,7 @@ import type { Prim } from "./proposal-model";
 
 /** Controls, format marks, spaces other than " ", characters shown as nothing, and the blank braille cell. */
 const HIDDEN =
-  /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Zs}\p{Default_Ignorable_Code_Point}\u2800](?<! )/gu;
+  /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Zs}\p{Default_Ignorable_Code_Point}\u2800](?<![ \n])/gu;
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const CHIP = "mx-0.5 rounded bg-warning/20 px-1 font-mono text-xs text-warning";
 
@@ -18,8 +18,9 @@ export type Ctx = { numberFormat: NumberFormat; dateFormat: DateFormat };
 function showInvisible(text: string) {
   const code = (c: string) =>
     (c.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0");
-  const parts = text.split(HIDDEN);
-  const marks = text.match(HIDDEN) ?? [];
+  const clean = text.replace(/\r\n?/g, "\n");
+  const parts = clean.split(HIDDEN);
+  const marks = clean.match(HIDDEN) ?? [];
   return parts.map((part, i) => (
     <span key={i}>
       {part}
@@ -103,7 +104,9 @@ export function ProposalFields({
   const keys = Object.keys(diff);
   if (!keys.length)
     return (
-      <p className="mt-3 text-sm text-on-surface-variant">{t("noChanges")}</p>
+      <p className="mt-3 text-sm text-on-surface-variant">
+        {t(decided ? "noChanges" : "noChangesOpen")}
+      </p>
     );
   const side = (key: string, k: "before" | "after") => (
     <span className="block">

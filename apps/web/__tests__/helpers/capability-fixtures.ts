@@ -51,10 +51,16 @@ export function ctxFor(
     channel?: Surface;
     actor?: Actor;
     idempotencyKey?: string | null;
+    locale?: string;
   } = {},
 ): ExecutionContext {
   return buildContext({
-    principal: { orgId: ORG, userId: USER, role: over.role ?? "owner" },
+    principal: {
+      orgId: ORG,
+      userId: USER,
+      role: over.role ?? "owner",
+      demo: false,
+    },
     channel: over.channel,
     actor:
       over.actor ??
@@ -73,7 +79,7 @@ export function ctxFor(
         : over.idempotencyKey,
     countryCode: "GR",
     baseCurrency: "EUR",
-    locale: "en",
+    locale: over.locale ?? "en",
     timeZone: "UTC",
     now: () => new Date("2026-07-15T12:00:00Z"),
     db,

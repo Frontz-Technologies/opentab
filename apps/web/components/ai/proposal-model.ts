@@ -31,8 +31,10 @@ export type CardModel = {
   tooLarge: boolean;
   /** The proposed input, flat, edited as a whole. Null when a value is not flat or the change is too large. */
   fields: Record<string, Prim> | null;
-  /** Who proposed it: the assistant, or a connected app by the name it gave. */
-  source: { kind: "assistant" } | { kind: "app"; name: string | null };
+  /** Who proposed it: the assistant, or a connected app: its host first, then the name it chose. */
+  source:
+    | { kind: "assistant" }
+    | { kind: "app"; host: string | null; name: string | null };
   /** The note of a rejection. */
   note: string | null;
   /** The row holds an error text; the text itself stays on the server. */
@@ -49,10 +51,3 @@ export type Reply =
       result: "done" | "rejected" | "changed" | "saved" | "reload";
     }
   | { ok: false; error: ErrorView };
-
-export type ProposalApi = {
-  load: typeof import("@/app/(app)/proposals/actions").getProposalCard;
-  approve: typeof import("@/app/(app)/proposals/actions").approveProposal;
-  edit: typeof import("@/app/(app)/proposals/actions").editProposalFields;
-  reject: typeof import("@/app/(app)/proposals/actions").rejectProposalCard;
-};

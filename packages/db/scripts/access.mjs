@@ -28,6 +28,7 @@ const APP_RIGHTS = "SELECT, INSERT, UPDATE, DELETE";
 const APP_TABLE_RIGHTS = {
   // Reference tables are written by migrations only.
   expense_group: "SELECT",
+  tax_rate: "SELECT",
   // Append-only: the app adds and reads audit rows, never changes or removes one.
   audit_event: "SELECT, INSERT",
   // A key is never released; only the daily purge (opentab_system) removes one.
@@ -37,10 +38,10 @@ const APP_TABLE_RIGHTS = {
 // opentab_system: one entry per sweep. Columns are the routing keys the sweep reads;
 // the per-org work then runs as opentab_app inside that org. No INSERT anywhere.
 const SYSTEM_RIGHTS = [
-  // Sweep: myDATA schedulers (which orgs have an active credential).
+  // Sweep: integration schedulers (which orgs have an active credential, for which country).
   {
     table: "country_integration_credential",
-    columns: ["org_id", "kind", "is_active"],
+    columns: ["org_id", "country_code", "kind", "is_active"],
   },
   // Sweep: mailbox tick (which mailboxes are due).
   {

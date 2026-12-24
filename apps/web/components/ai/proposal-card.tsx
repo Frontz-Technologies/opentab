@@ -19,8 +19,12 @@ import {
   type Ctx,
   type DateFormat,
 } from "./proposal-fields";
-import type { CardModel, ErrorView, ProposalApi } from "./proposal-model";
-import { useProposal, type ProposalView } from "./use-proposal";
+import type { CardModel, ErrorView } from "./proposal-model";
+import {
+  useProposal,
+  type ProposalApi,
+  type ProposalView,
+} from "./use-proposal";
 
 const serverApi: ProposalApi = {
   load: getProposalCard,
@@ -34,12 +38,18 @@ const FRAME = "rounded-2xl bg-surface-container-high px-4 py-3";
 
 /** Approve stays off for a moment after new content shows, so a double click cannot approve unseen values. */
 function useArmed(key: string) {
-  const [armedFor, setArmedFor] = useState("");
+  // A count of changes, not the key itself: going back to an earlier key must wait again too.
+  const [s, setS] = useState({ key, gen: 0, armed: -1 });
+  const gen = s.key === key ? s.gen : s.gen + 1;
+  if (s.key !== key) setS({ ...s, key, gen });
   useEffect(() => {
-    const timer = setTimeout(() => setArmedFor(key), APPROVE_DELAY_MS);
+    const timer = setTimeout(
+      () => setS((x) => ({ ...x, armed: gen })),
+      APPROVE_DELAY_MS,
+    );
     return () => clearTimeout(timer);
-  }, [key]);
-  return armedFor === key;
+  }, [gen]);
+  return s.key === key && s.armed === gen;
 }
 
 /** The text of an error; the English message never reaches the screen. */
@@ -150,35 +160,50 @@ function Header({
   c,
   titleId,
   ctx,
+  open,
 }: {
   c: CardModel;
   titleId: string;
   ctx: Ctx;
+  open: boolean;
 }) {
   const t = useTranslations("ai.proposal");
-  const known = /^\w+$/.test(c.entity) && t.has(`entities.${c.entity}`);
-  const entity = t(`entities.${known ? (c.entity as "contact") : "other"}`);
-  const op =
-    c.operation === "create" || c.operation === "update"
-      ? c.operation
-      : "other";
+  const titleKey = `title.${c.operation}.${c.entity}`;
+  const title =
+    /^\w+$/.test(c.entity) && /^\w+$/.test(c.operation) && t.has(titleKey)
+      ? titleKey
+      : "title.other";
   return (
     <>
       <p className="text-xs font-medium uppercase tracking-[0.18em] text-warning">
         {t("label")}
       </p>
       <p className="mt-1 text-xs text-on-surface-variant">
-        {c.source.kind === "app" && c.source.name ? (
+        {c.source.kind === "assistant" ? (
+          t("source.assistant")
+        ) : c.source.host || c.source.name ? (
           <>
             {t("source.app")}{" "}
-            <ProposalValue field="appName" value={c.source.name} ctx={ctx} />
+            {c.source.host && (
+              <ProposalValue field="appHost" value={c.source.host} ctx={ctx} />
+            )}
+            {c.source.name && (
+              <>
+                {c.source.host && ` ${t("source.calls")} `}
+                <ProposalValue
+                  field="appName"
+                  value={c.source.name}
+                  ctx={ctx}
+                />
+              </>
+            )}
           </>
         ) : (
-          t(`source.${c.source.kind === "app" ? "unnamed" : "assistant"}`)
+          t("source.unnamed")
         )}
       </p>
       <p id={titleId} className="mt-2 text-sm font-medium text-on-surface">
-        {t(`title.${op}`, { entity })}
+        {t(title as "title.other")}
       </p>
       {c.record.state === "found" && (
         <p className="mt-1 text-sm text-on-surface-variant">
@@ -198,7 +223,9 @@ function Header({
       )}
       {(c.record.state === "unread" || c.record.state === "failed") && (
         <p className="mt-1 text-sm text-tertiary">
-          {t(c.record.state === "unread" ? "recordUnread" : "recordFailed")}
+          {t(
+            `${c.record.state === "unread" ? "recordUnread" : "recordFailed"}${open ? "Open" : ""}`,
+          )}
         </p>
       )}
     </>
@@ -234,20 +261,21 @@ function Body({
 }) {
   const t = useTranslations("ai.proposal");
   const titleId = useId();
-  // Cancelling an edit starts the pause again: the card is read anew.
-  const [pause, setPause] = useState(0);
-  const armed = useArmed(`${v.card.id}:${v.card.revision}:${pause}`);
   const { card: c, mode } = v;
   const state = v.applied ?? c.status;
   const open = state === "pending";
   const message = p.slow ? t("working") : messageOf(t, v, state);
+  // Anything that can move Approve (the form closing, an error, a new line above) starts the pause again.
+  const armed = useArmed(
+    `${v.card.id}:${v.card.revision}:${mode}:${v.error?.code ?? ""}:${message}`,
+  );
   return (
     <div
       role="group"
       aria-labelledby={titleId}
       className={`${FRAME} ${open ? "border border-warning/30" : ""}`}
     >
-      <Header c={c} titleId={titleId} ctx={ctx} />
+      <Header c={c} titleId={titleId} ctx={ctx} open={open} />
       <Status
         text={message}
         focusKey={v}
@@ -261,11 +289,12 @@ function Body({
           onSave={(i) => void p.saveEdit(i)}
           onCancel={() => {
             p.setMode("view");
-            setPause((n) => n + 1);
           }}
         />
       ) : c.tooLarge ? (
-        <p className="mt-3 text-sm text-tertiary">{t("tooLarge")}</p>
+        <p className="mt-3 text-sm text-tertiary">
+          {t(open ? "tooLargeOpen" : "tooLarge")}
+        </p>
       ) : (
         <ProposalFields diff={c.diff} ctx={ctx} decided={!open} />
       )}
@@ -326,7 +355,7 @@ type ProposalCardProps = {
 };
 
 /**
- * One proposed change: what will change, old and new, and the way to edit,
+ * One proposed change: what will change, old and new, and the way to
  * reject or approve it. It reads the stored proposal by id and never the
  * chat, so any page can show it.
  */

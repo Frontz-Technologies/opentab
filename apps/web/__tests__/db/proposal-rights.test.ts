@@ -80,12 +80,14 @@ describe("proposal rights of opentab_app", () => {
 describe("proposal rights of opentab_system", () => {
   it("reads the dates and the status, and deletes", async () => {
     await asSystem(async (tx) => {
-      await tx.execute(
+      const read = await tx.execute(
         sql`select status, decided_at, expires_at from proposal`,
       );
-      await tx.execute(
+      expect(read.rows.length).toBeGreaterThan(0);
+      const del = await tx.execute(
         sql`delete from proposal where expires_at < now() - interval '1 year'`,
       );
+      expect(del.affectedRows).toBe(0);
     });
   });
 

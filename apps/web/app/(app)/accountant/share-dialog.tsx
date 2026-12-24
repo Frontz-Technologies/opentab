@@ -11,17 +11,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import {
-  createShareLink,
-  revokeShareLink,
-  type CreateShareResult,
-} from "./share-actions";
+import { createShareLink, revokeShareLink } from "./share-actions";
 import { formatUserDate, type UserFormatPrefs } from "@/lib/user-format";
 import { ShareActivity } from "./share-activity";
 import { ShareCreated } from "./share-created";
 import { ShareOptions } from "./share-options";
-
-type Created = Extract<CreateShareResult, { success: true }>;
+import { shareErrorKey, type CreatedShare as Created } from "./share-error";
 
 /**
  * Share link controls for one ready package. Password shows once, so the dialog
@@ -93,8 +88,8 @@ export function ShareDialog({
         expiryDays,
         maxDownloads,
       });
-      if (!result.success) return result.error;
-      setCreated(result);
+      if (!result.ok) return shareErrorKey(result.error);
+      setCreated(result.data);
       setActivityKey((k) => k + 1);
       return null;
     });
@@ -103,7 +98,7 @@ export function ShareDialog({
     run(async () => {
       const result = await revokeShareLink(packageId);
       setConfirmRevoke(false);
-      if (!result.success) return result.error;
+      if (!result.ok) return shareErrorKey(result.error);
       setActivityKey((k) => k + 1);
       router.refresh();
       return null;

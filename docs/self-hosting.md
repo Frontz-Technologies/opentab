@@ -226,6 +226,21 @@ Secure session cookies. From another device, verify that the HTTPS site opens
 and signing in works, and that the raw app port on the host's network address
 cannot be reached.
 
+## Optional: sending documents to a tax system
+
+Sending invoices and credit notes to a tax system (for example myDATA in
+Greece) is off by default. Sending a document in OpenTab then sets its status
+and number, you can download its PDF, and nothing goes to the tax system.
+OpenTab sends no e-mail when you send a document. Documents that are waiting,
+failed or due for a retry are not sent. A document myDATA already confirmed can
+only be cancelled at myDATA while sending is off. Importing from myDATA and the
+myDATA settings work as usual.
+
+To turn sending on, set `EINVOICING_DIRECT_SUBMISSION=on` in `.env` (`true` and
+`1` also work) and restart the stack. Unset, empty and any other value mean off.
+Whether you may send documents to a tax system this way is for you to check
+before you turn it on.
+
 ## Optional error monitoring
 
 To send events to an existing Sentry-compatible project, set `SENTRY_DSN` and
@@ -324,6 +339,11 @@ Proposals from the assistant or an MCP client are deleted 30 days after the user
    backup into a **fresh** instance using the earlier image and original keys,
    verify it, and switch the proxy when ready. Changes after the backup will
    be absent from that instance. Keep the upgraded volumes for diagnosis.
+
+**Demo login.** `DEMO_SAMPLE_DATA_ENABLED` is now read from `.env` at runtime
+(`docker/.env.sample` lists it as `false`). A `NEXT_PUBLIC_` copy of it from an
+earlier release is ignored. If you set it to `true`, the login page opens a public demo that anyone can enter without a
+password. Keep it `false` on a real deployment.
 
 `docker compose down` stops and removes the containers but leaves named volumes
 in place. Do not use `down -v` to upgrade or roll back; the one exception is step 2 of

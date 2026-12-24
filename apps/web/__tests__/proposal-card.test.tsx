@@ -17,11 +17,8 @@ import en from "../messages/en.json";
 import el from "../messages/el.json";
 import { NumberFormatProvider } from "../components/providers/number-format-provider";
 import { ProposalCard } from "../components/ai/proposal-card";
-import type {
-  CardModel,
-  ProposalApi,
-  Reply,
-} from "../components/ai/proposal-model";
+import type { ProposalApi } from "../components/ai/use-proposal";
+import type { CardModel, Reply } from "../components/ai/proposal-model";
 
 vi.mock("@/app/(app)/proposals/actions", () => ({
   approveProposal: vi.fn(),
@@ -144,10 +141,10 @@ describe("what the card shows", () => {
   it("makes invisible and right-to-left characters visible", () => {
     show({
       initial: base({
-        diff: { city: { before: "a​b", after: "x‮y\n" } },
+        diff: { city: { before: "a​b", after: "x‮y\u0007" } },
       }),
     });
-    for (const code of ["U+200B", "U+202E", "U+000A"]) {
+    for (const code of ["U+200B", "U+202E", "U+0007"]) {
       expect(screen.getByText(code)).toBeTruthy();
     }
   });
@@ -559,9 +556,45 @@ describe("who proposed it, notes and formats", () => {
     expect(screen.getByText("Proposed by the assistant")).toBeTruthy();
   });
 
+  it("shows the host first and the name the app chose second, so it cannot pass as the assistant", () => {
+    show({
+      initial: base({
+        source: {
+          kind: "app",
+          host: "apps.example.test",
+          name: "OpenTab Assistant",
+        },
+      }),
+    });
+    const line = screen.getByText(/Proposed by/).textContent!;
+    expect(line.indexOf("apps.example.test")).toBeGreaterThan(-1);
+    expect(line.indexOf("apps.example.test")).toBeLessThan(
+      line.indexOf("OpenTab Assistant"),
+    );
+    expect(line).toContain("calls itself");
+    expect(screen.queryByText("Proposed by the assistant")).toBeNull();
+  });
+
+  it("shows a host with no name by the host alone", () => {
+    show({
+      initial: base({
+        source: { kind: "app", host: "apps.example.test", name: null },
+      }),
+    });
+    const line = screen.getByText(/Proposed by/).textContent!;
+    expect(line).toContain("apps.example.test");
+    expect(line).not.toContain("calls itself");
+  });
+
   it("names the app that proposed it, in the frame of a value", () => {
     show({
-      initial: base({ source: { kind: "app", name: "Acme\u200BSync" } }),
+      initial: base({
+        source: {
+          kind: "app",
+          host: "apps.example.test",
+          name: "Acme\u200BSync",
+        },
+      }),
     });
     expect(screen.getByText(/Proposed by/).textContent).toContain("Acme");
     expect(screen.queryByText("Proposed by the assistant")).toBeNull();
@@ -569,13 +602,17 @@ describe("who proposed it, notes and formats", () => {
   });
 
   it("says a connected app when the app has no name", () => {
-    show({ initial: base({ source: { kind: "app", name: null } }) });
+    show({
+      initial: base({ source: { kind: "app", host: null, name: null } }),
+    });
     expect(screen.getByText("Proposed by a connected app")).toBeTruthy();
   });
 
   it("speaks of the app, not the assistant, in the note field and a withdrawal", () => {
     const { unmount } = show({
-      initial: base({ source: { kind: "app", name: "Acme" } }),
+      initial: base({
+        source: { kind: "app", host: "apps.example.test", name: "Acme" },
+      }),
     });
     fireEvent.click(screen.getByRole("button", { name: "Reject" }));
     expect(screen.getByLabelText("Note for the app (optional)")).toBeTruthy();
@@ -583,7 +620,7 @@ describe("who proposed it, notes and formats", () => {
     show({
       initial: base({
         status: "withdrawn",
-        source: { kind: "app", name: "Acme" },
+        source: { kind: "app", host: "apps.example.test", name: "Acme" },
       }),
     });
     expect(screen.getByRole("status").textContent).toBe(
@@ -844,6 +881,71 @@ describe("editing", () => {
     await waitFor(() =>
       expect((approveBtn() as HTMLButtonElement).disabled).toBe(false),
     );
+  });
+});
+
+describe("returning to the buttons", () => {
+  it("keeps Approve off for a second again after Cancel of the reject form", async () => {
+    show();
+    await act(async () => {});
+    arm();
+    expect((approveBtn() as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Reject" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect((approveBtn() as HTMLButtonElement).disabled).toBe(true);
+    await act(async () => {});
+    arm();
+    await waitFor(() =>
+      expect((approveBtn() as HTMLButtonElement).disabled).toBe(false),
+    );
+  });
+
+  it("keeps Approve off for a second again when an error appears above it", async () => {
+    const api = makeApi({
+      approve: vi.fn(async () => ({
+        ok: false as const,
+        error: { code: "conflict" },
+      })),
+    });
+    show({ api });
+    arm();
+    fireEvent.click(approveBtn());
+    await screen.findByRole("alert");
+    expect((approveBtn() as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+describe("a decided card says nothing about what can still be done", () => {
+  const sentence = /approv|reject|you can/i;
+
+  it("says plainly that no values are listed", () => {
+    show({ initial: base({ status: "expired", diff: {} }) });
+    expect(
+      screen.getByText("No values are listed for this change."),
+    ).toBeTruthy();
+  });
+
+  it.each([
+    ["too large", { tooLarge: true, diff: {} }],
+    ["no values", { diff: {} }],
+    ["a record that failed", { record: { state: "failed" as const } }],
+    ["a record kind with no reader", { record: { state: "unread" as const } }],
+  ])("%s", (_name, over) => {
+    show({ initial: base({ status: "expired", ...over }) });
+    expect(screen.getByRole("group").textContent).not.toMatch(sentence);
+  });
+});
+
+describe("a note keeps its line breaks", () => {
+  it("shows a line break as one, never as a code", () => {
+    show({
+      initial: base({
+        diff: { notes: { before: null, after: "one\r\ntwo\n\nthree" } },
+      }),
+    });
+    const value = screen.getByText(/one/).closest("span.rounded")!;
+    expect(value.textContent).toBe("\u201Cone\ntwo\n\nthree\u201D");
+    expect(value.textContent).not.toContain("U+000");
   });
 });
 

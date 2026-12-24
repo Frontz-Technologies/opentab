@@ -215,6 +215,7 @@ const BASES: Record<string, unknown> = {
   createProductSchema: PRODUCT,
   create_product: PRODUCT,
   createAccountantShareSchema: { packageId: UUID, expiryDays: 7 },
+  create_accountant_share_link: { packageId: UUID, expiryDays: 7 },
 };
 
 /**
@@ -225,6 +226,7 @@ const BASES: Record<string, unknown> = {
 const DEFAULTS: Record<string, number> = {
   "save_mailbox.maxAgeDays": 60,
   "createAccountantShareSchema.maxDownloads": 5,
+  "create_accountant_share_link.maxDownloads": 5,
   "list_top_clients.limit": 10,
   "get_expense_breakdown.limit": 10,
   "list_unpaid_invoices.limit": 20,
@@ -327,14 +329,14 @@ describe("a missing number key stays missing", () => {
     for (const asUndefined of [false, true]) {
       const { res, values } = parseWithout(r, asUndefined);
       const last = r.field.split(".").pop()!.replace("[]", "");
-      if (!res.success) {
-        // A required field is refused, and for this field, not another.
-        expect(
-          res.error.issues.some((i) => i.path.includes(last)),
-          `${r.name}.${r.field} refused for another reason: ${JSON.stringify(res.error.issues[0])}`,
-        ).toBe(true);
-        continue;
-      }
+      // A required field is refused, and for this field, not another.
+      const refusedHere =
+        res.success || res.error.issues.some((i) => i.path.includes(last));
+      expect(
+        refusedHere,
+        `${r.name}.${r.field} refused for another reason: ${res.success ? "" : JSON.stringify(res.error.issues[0])}`,
+      ).toBe(true);
+      if (!res.success) continue;
       const want = r.update ? undefined : DEFAULTS[`${r.name}.${r.field}`];
       for (const v of values)
         expect(

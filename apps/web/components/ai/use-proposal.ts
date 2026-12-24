@@ -5,10 +5,17 @@ import type {
   CardModel,
   ErrorView,
   LoadReply,
-  ProposalApi,
   Prim,
   Reply,
 } from "./proposal-model";
+
+/** The calls a card makes; the server actions by default, a stand-in in tests. */
+export type ProposalApi = {
+  load: typeof import("@/app/(app)/proposals/actions").getProposalCard;
+  approve: typeof import("@/app/(app)/proposals/actions").approveProposal;
+  edit: typeof import("@/app/(app)/proposals/actions").editProposalFields;
+  reject: typeof import("@/app/(app)/proposals/actions").rejectProposalCard;
+};
 
 export type Mode = "view" | "edit" | "reject";
 type Notice = "changed" | "saved" | "stillOpen";

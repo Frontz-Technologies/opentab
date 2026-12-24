@@ -893,7 +893,12 @@ describe("another user or organisation", () => {
       .insert(users)
       .values({ id: OTHER_USER, email: "b@example.test", name: "B" });
     const b = web();
-    b.principal = { orgId: OTHER_ORG, userId: OTHER_USER, role: "owner" };
+    b.principal = {
+      orgId: OTHER_ORG,
+      userId: OTHER_USER,
+      role: "owner",
+      demo: false,
+    };
     const sameOrg = web();
     sameOrg.principal = { ...sameOrg.principal, userId: OTHER_USER };
     for (const who of [b, sameOrg]) {

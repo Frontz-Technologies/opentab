@@ -61,8 +61,22 @@
     {
       "idx": 8,
       "version": "7",
-      "when": 1798109537868,
-      "tag": "20261224105217_proposals",
+      "when": 1798106137053,
+      "tag": "20261224095537_document_tables",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798106146893,
+      "tag": "20261224095546_seed_tax_rates",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798124821695,
+      "tag": "20261224150701_proposals",
       "breakpoints": true
     }
   ]
