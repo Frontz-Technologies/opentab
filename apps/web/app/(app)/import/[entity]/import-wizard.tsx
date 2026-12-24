@@ -134,22 +134,22 @@ const AI_ERROR_KEY = {
 } as const;
 
 /** The server's reason for a refused upload, in the user's language where there is a text. */
-function uploadErrorText(
-  result: { error: string },
-  noPermission: string,
-  tExpenses: (key: "fileError.demoStorage") => string,
-): string {
-  if (isForbidden(result)) return noPermission;
-  return result.error === "demoStorage"
-    ? tExpenses("fileError.demoStorage")
-    : result.error;
+function useUploadErrorText() {
+  const noPermission = useTranslations("common")("noPermission");
+  const tExpenses = useTranslations("expenses");
+  return (result: { error: string }): string => {
+    if (isForbidden(result)) return noPermission;
+    return result.error === "demoStorage"
+      ? tExpenses("fileError.demoStorage")
+      : result.error;
+  };
 }
 
 export function ImportWizard({ entityKey, fields }: WizardProps) {
   const t = useTranslations("import");
   const entityName = useTranslations("nav")(ENTITY_NAV_KEY[entityKey]);
   const tCommon = useTranslations("common");
-  const tExpenses = useTranslations("expenses");
+  const uploadErrorText = useUploadErrorText();
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [state, dispatch] = useReducer(reducer, {
@@ -193,9 +193,7 @@ export function ImportWizard({ entityKey, fields }: WizardProps) {
       formData.set("file", file);
       const result = await uploadImportCsv(formData);
       if (!result.ok) {
-        toast.error(
-          uploadErrorText(result, tCommon("noPermission"), tExpenses),
-        );
+        toast.error(uploadErrorText(result));
         dispatch({ type: "PARSE_ERROR" });
         return;
       }
