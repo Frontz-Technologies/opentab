@@ -70,7 +70,7 @@ describe("suggestion card on a typed expense (no record)", () => {
 
   /** What a person types: 124.00, number TPY12 (or none), tax ID 123456789. */
   const typed = (org: string, number = "TPY12") =>
-    prepareDraftExpense(org, {
+    prepareDraftExpense(dbHolder.current, org, {
       categoryId: "",
       expenseDate: "2026-03-10",
       currencyCode: "EUR",
@@ -111,6 +111,7 @@ describe("suggestion card on a typed expense (no record)", () => {
       supplierInvoiceNumber: olderNumber,
     });
     const saved = await applyChecked(
+      dbHolder.current,
       org,
       typedDoc(org, await typed(org, olderNumber ? "" : "TPY12"), "GR"),
       { idempotencyKey: `form:${randomUUID()}`, separate: false },

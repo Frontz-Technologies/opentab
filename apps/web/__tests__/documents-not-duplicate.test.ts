@@ -101,9 +101,15 @@ describe("not a duplicate, create expense (engine)", () => {
   async function book(org: string, r: InboundDocument, total = "124.00") {
     const out = await settlePurchase(org, r, {
       prepare: async () =>
-        planFor(org, total, total === "124.00" ? "24.00" : "0.00", {
-          trusted: true,
-        }),
+        planFor(
+          dbHolder.current,
+          org,
+          total,
+          total === "124.00" ? "24.00" : "0.00",
+          {
+            trusted: true,
+          },
+        ),
     });
     if (out.kind !== "created") throw new Error(`not booked: ${out.kind}`);
     return out.expenseId;
@@ -112,6 +118,7 @@ describe("not a duplicate, create expense (engine)", () => {
   /** An open possible_duplicate card of `r` against `expenseId`. */
   async function flagged(org: string, r: InboundDocument, expenseId: string) {
     return createFlag(
+      dbHolder.current,
       org,
       DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
       { type: "expense", id: expenseId },
@@ -480,7 +487,8 @@ describe("not a duplicate, create expense (engine)", () => {
       "not_duplicate",
       undefined,
       undefined,
-      async () => planFor(org, "-50.00", "0.00", { trusted: true }),
+      async () =>
+        planFor(dbHolder.current, org, "-50.00", "0.00", { trusted: true }),
     );
 
     expect(result).toEqual({ kind: "unsupported", reason: "amount_mismatch" });

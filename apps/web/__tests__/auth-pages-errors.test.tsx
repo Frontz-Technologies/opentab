@@ -114,7 +114,7 @@ function fillForgot(locale: string) {
 
 const pages = {
   login: {
-    show: () => <LoginForm publicRegistration />,
+    show: () => <LoginForm demoEnabled={false} publicRegistration />,
     fill: fillLogin,
   },
   register: {
@@ -169,7 +169,7 @@ describe("login errors", () => {
           message: "Invalid email or password",
         },
       };
-      renderIn(locale, <LoginForm publicRegistration />);
+      renderIn(locale, <LoginForm demoEnabled={false} publicRegistration />);
       fillLogin(locale);
 
       expect(await alertText()).toBe(
@@ -182,7 +182,7 @@ describe("login errors", () => {
     reply.current = {
       error: { status: 400, code: "SOMETHING_NEW", message: "Raw server text" },
     };
-    renderIn("es", <LoginForm publicRegistration />);
+    renderIn("es", <LoginForm demoEnabled={false} publicRegistration />);
     fillLogin("es");
 
     expect(await alertText()).toBe(es.auth.somethingWentWrong);

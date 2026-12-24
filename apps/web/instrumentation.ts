@@ -37,6 +37,9 @@ export async function register() {
     const { assertAiUsageConfig } = await import("./lib/ai-usage");
     const { getDeploymentAiModels } = await import("./lib/ai/features");
     assertAiUsageConfig(getDeploymentAiModels());
+    const { checkDeploymentBaseUrl } =
+      await import("./lib/ai/deployment-check");
+    checkDeploymentBaseUrl();
 
     const appUrl = process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL;
     if (isInsecureAppUrl(appUrl)) {

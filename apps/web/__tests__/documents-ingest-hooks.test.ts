@@ -115,7 +115,9 @@ describe("ingest hooks used by the myDATA sync", () => {
 
   it("prepare replaces the default draft", async () => {
     const prepare = vi.fn(async () =>
-      planFor(orgId, "124.00", "24.00", { number: "PREPARED" }),
+      planFor(dbHolder.current, orgId, "124.00", "24.00", {
+        number: "PREPARED",
+      }),
     );
     const out = await ingestSourceRecord(orgId, sourceRecord(), { prepare });
     expect(out.kind).toBe("created");
@@ -230,7 +232,11 @@ describe("createDraftExpense options", () => {
   });
 
   it("uses the given item VAT instead of recomputing it", async () => {
-    const { expense } = await createDraftExpense(orgId, input("8.01"));
+    const { expense } = await createDraftExpense(
+      dbHolder.current,
+      orgId,
+      input("8.01"),
+    );
     expect(expense.taxAmount).toBe("8.01");
     expect(expense.total).toBe("41.34");
     const [item] = await dbHolder.current
@@ -242,16 +248,20 @@ describe("createDraftExpense options", () => {
   });
 
   it("without it, VAT is computed as before", async () => {
-    const { expense } = await createDraftExpense(orgId, input());
+    const { expense } = await createDraftExpense(
+      dbHolder.current,
+      orgId,
+      input(),
+    );
     expect(expense.taxAmount).toBe("8.00");
   });
 
   it("an idempotency key makes a second insert return the first expense with no extra items", async () => {
     const key = "k".repeat(64);
-    const a = await createDraftExpense(orgId, input(), {
+    const a = await createDraftExpense(dbHolder.current, orgId, input(), {
       importIdempotencyKey: key,
     });
-    const b = await createDraftExpense(orgId, input(), {
+    const b = await createDraftExpense(dbHolder.current, orgId, input(), {
       importIdempotencyKey: key,
     });
     expect(b.expense.id).toBe(a.expense.id);
