@@ -13,7 +13,9 @@ import {
 import {
   createDocumentSchema,
   documentIdSchema,
+  getDocumentSchema,
   updateDocumentSchema,
+  voidDocumentSchema,
 } from "@/lib/entities";
 import { enqueueInTx, QUEUE } from "@/lib/jobs";
 import {
@@ -25,8 +27,13 @@ import { defineEntity } from "../../core/entities";
 import { reasonError } from "../../core/errors";
 import { lookUpRate } from "./rate";
 import { translate } from "./errors";
-import { detail, rowOf, viewOf, type Row } from "./view";
+import { detail, rowOf, viewOf, type LinePage, type Row } from "./view";
 import type { Db } from "@opentab/db";
+
+/** Agent and MCP callers get the first 100 lines of a long document; the screen gets all of them. */
+const AGENT_LINES = 100;
+const pageFor = (channel: string): LinePage =>
+  channel === "web" ? {} : { limit: AGENT_LINES };
 
 /** The fields a caller sent: blank text is already null, an absent key stays absent. */
 const compact = <T extends object>(input: T): T =>
@@ -52,14 +59,14 @@ function kitFor(kind: Kind, surfaces: readonly Surface[]) {
   };
   /** Runs one write on a document of this kind and answers with the stored document. */
   const act = async (
-    ctx: { db: Db; principal: { orgId: string } },
+    ctx: { db: Db; channel: string; principal: { orgId: string } },
     id: string,
     run: (orgId: string, row: Row) => Promise<unknown>,
   ) => {
     const { orgId } = ctx.principal;
     try {
       await run(orgId, await rowOf(ctx.db, orgId, id, kind));
-      return await viewOf(ctx.db, orgId, id, kind);
+      return await viewOf(ctx.db, orgId, id, kind, pageFor(ctx.channel));
     } catch (e) {
       throw translate(e, kind);
     }
@@ -75,10 +82,14 @@ function getCap(k: Kit) {
     name: `get_${kind}`,
     operation: "get",
     title: `Get ${noun}`,
-    description: `Returns one ${noun} with its lines, totals and the actions it allows now.`,
-    input: documentIdSchema,
+    description: `Returns one ${noun} with its counterparty, lines, tax base per rate, links, payments, files, open balance and the actions it allows now. A long document comes in pages of lines (lineOffset, lineLimit; ${AGENT_LINES} by default for an agent, compare lineCount): never send back a partial page as the lines of an update.`,
+    input: getDocumentSchema,
     output: detail,
-    handler: (ctx, { id }) => viewOf(ctx.db, ctx.principal.orgId, id, kind),
+    handler: (ctx, { id, lineOffset, lineLimit }) =>
+      viewOf(ctx.db, ctx.principal.orgId, id, kind, {
+        offset: lineOffset,
+        limit: lineLimit ?? pageFor(ctx.channel).limit,
+      }),
   });
 }
 
@@ -110,7 +121,7 @@ function createCap(k: Kit) {
           exchangeRate: input.exchangeRate ?? rate,
           content: { mode: "computed", lines },
         });
-        return await viewOf(ctx.db, orgId, id, kind);
+        return await viewOf(ctx.db, orgId, id, kind, pageFor(ctx.channel));
       } catch (e) {
         throw translate(e, kind);
       }
@@ -168,8 +179,8 @@ function actCap(k: Kit, action: string) {
       action === "send"
         ? `Sends a ${noun} outside OpenTab: the status changes and the delivery is queued in the same transaction.`
         : `Does "${action}" on a ${noun} when its status allows it.`,
-    input: documentIdSchema,
-    handler: (ctx, input) =>
+    input: action === "void" ? voidDocumentSchema : documentIdSchema,
+    handler: (ctx, input: { id: string; reason?: string | null }) =>
       act(ctx, input.id, async (orgId) => {
         const target = { orgId, documentId: input.id };
         if (isDelete) return softDeleteDocument(ctx.db, target);
@@ -177,6 +188,7 @@ function actCap(k: Kit, action: string) {
         await applyTransition(ctx.db, {
           ...target,
           action,
+          voidReason: input.reason ?? undefined,
           now: ctx.now(),
         });
         if (action === "send") {

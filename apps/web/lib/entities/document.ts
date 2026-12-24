@@ -11,7 +11,7 @@ import { NUMBER_INVALID_MESSAGE } from "./number-input";
  * for a line goes back unchanged: its read-only keys are accepted and ignored,
  * and null stands for "none".
  */
-const MAX = { lines: 1000, taxes: 5, text: 4000, page: 50 };
+const MAX = { lines: 1000, taxes: 5, text: 4000, page: 50, reason: 500 };
 
 const DOCUMENT_TEXT_MESSAGE = "text_invalid";
 
@@ -102,7 +102,7 @@ const headerFields = {
   notes: nullableText(MAX.text).optional(),
   terms: nullableText(MAX.text).optional(),
   internalNotes: nullableText(MAX.text).optional(),
-  reason: text(100).optional(),
+  reason: nullableText(100).optional(),
   reasonNote: nullableText(MAX.text).optional(),
 };
 
@@ -191,3 +191,14 @@ export function updateDocumentSchema(kind: Kind) {
 }
 
 export const documentIdSchema = z.strictObject({ id: z.uuid() });
+
+/** `void`: why the document is void, kept on it. */
+export const voidDocumentSchema = documentIdSchema.extend({
+  reason: nullableText(MAX.reason).optional(),
+});
+
+/** `get`: a page of the lines. The web gets all of them by default, an agent or MCP the first 100. */
+export const getDocumentSchema = documentIdSchema.extend({
+  lineOffset: z.number().int().min(0).optional(),
+  lineLimit: z.number().int().min(1).max(MAX.lines).optional(),
+});

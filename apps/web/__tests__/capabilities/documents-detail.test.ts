@@ -1,0 +1,484 @@
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+
+vi.mock("@/lib/db", async () =>
+  (await import("../helpers/shared-db-mock")).sharedDbModule(),
+);
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+// The rate lookup is an outside call: here USD is worth 0.92 EUR, GBP has no rate.
+const { getFxRate, held } = vi.hoisted(() => ({
+  getFxRate: vi.fn(),
+  held: { db: undefined as unknown },
+}));
+vi.mock("@/lib/fx", () => ({
+  getFxRate,
+  isCurrencySupported: (c: string) => ["EUR", "USD", "GBP"].includes(c),
+}));
+// `prepare` reads in its own short scope; the test database stands in for the pool.
+vi.mock("@/lib/tenancy", async (original) => {
+  const { sql } = await import("drizzle-orm");
+  return {
+    ...(await original<typeof import("@/lib/tenancy")>()),
+    inOrg: (id: { orgId: string }, fn: (tx: unknown) => Promise<unknown>) =>
+      (
+        held.db as {
+          transaction: (f: (t: never) => Promise<unknown>) => Promise<unknown>;
+        }
+      ).transaction(async (tx: never) => {
+        await (tx as { execute: (q: unknown) => Promise<unknown> }).execute(
+          sql`select set_config('app.org_id', ${id.orgId}, true)`,
+        );
+        return fn(tx);
+      }),
+  };
+});
+
+import { asRole, resetRole, type TestDatabase } from "@opentab/db/test-utils";
+import {
+  contacts,
+  documents,
+  documentAttachments,
+  documentLinks,
+  files,
+  organisations,
+} from "@opentab/db/schema";
+import type { Db } from "@opentab/db";
+import { KINDS, recordPayment, type Kind } from "@/lib/books";
+import { updateDocumentSchema } from "@/lib/entities";
+import { viewOf } from "@/lib/capabilities/areas/documents/view";
+import {
+  createExecutor,
+  defineRegistry,
+  registry,
+  type Surface,
+} from "@/lib/capabilities";
+import {
+  documentArea,
+  documentKindCapabilities,
+} from "@/lib/capabilities/areas/documents/factory";
+import { contractViolations } from "../helpers/capability-contract";
+import { setSharedDb } from "../helpers/shared-db-mock";
+import { ORG, ctxFor, setupDb } from "../helpers/capability-fixtures";
+
+const OTHER = "22222222-2222-4222-8222-222222222222";
+const ALL: Surface[] = ["web", "agent", "mcp"];
+const caps = KINDS.flatMap((k) =>
+  documentKindCapabilities(k, { surfaces: ALL }),
+);
+const execute = createExecutor(defineRegistry(documentArea.entities, caps));
+
+let db: Db;
+let teardown: () => Promise<void>;
+let contactA: string;
+let contactB: string;
+
+beforeAll(async () => {
+  ({ db, teardown } = await setupDb());
+  setSharedDb(db);
+  held.db = db;
+  await db.insert(organisations).values({
+    id: OTHER,
+    name: "Other",
+    slug: "other",
+    defaultCurrency: "EUR",
+  });
+  const rows = await db
+    .insert(contacts)
+    .values([
+      { orgId: ORG, displayName: "Client A" },
+      { orgId: OTHER, displayName: "Client B" },
+    ])
+    .returning();
+  [contactA, contactB] = rows.map((r) => r.id);
+});
+afterAll(() => teardown());
+beforeEach(() => {
+  getFxRate.mockImplementation(async (_d: Date, from: string) =>
+    from === "USD"
+      ? {
+          kind: "Hit",
+          value: { rate: 0.92, effectiveDate: new Date(), source: "test" },
+        }
+      : { kind: "NoRateAvailable" },
+  );
+  return asRole(db as unknown as TestDatabase, "opentab_app");
+});
+afterEach(() => resetRole(db as unknown as TestDatabase));
+
+/** Setup that the runtime role may not do (periods, reading the outbox). */
+async function asOwner<T>(fn: () => Promise<T>): Promise<T> {
+  await resetRole(db as unknown as TestDatabase);
+  try {
+    return await fn();
+  } finally {
+    await asRole(db as unknown as TestDatabase, "opentab_app");
+  }
+}
+
+type Doc = {
+  id: string;
+  status: string;
+  number: string | null;
+  allowedActions: string[];
+  totals: Record<string, string>;
+  contactName: string | null;
+  lines: unknown[];
+  paymentId?: string;
+  notice?: string | null;
+};
+
+const ctx = (org = ORG) => {
+  const c = ctxFor(db);
+  return { ...c, principal: { ...c.principal, orgId: org } };
+};
+const run = (name: string, input: unknown, org = ORG, dryRun = false) =>
+  execute(name, input, ctx(org), { dryRun });
+async function ok(name: string, input: unknown, org = ORG): Promise<Doc> {
+  const r = await run(name, input, org);
+  expect(r.ok, JSON.stringify(r)).toBe(true);
+  return (r as { data: Doc }).data;
+}
+async function refusal(name: string, input: unknown, org = ORG) {
+  const r = await run(name, input, org);
+  expect(r.ok).toBe(false);
+  return (
+    r as {
+      error: {
+        code: string;
+        message: string;
+        issues?: { message: string }[];
+        nextActions?: string[];
+      };
+    }
+  ).error;
+}
+
+const line = {
+  name: "Work",
+  quantity: "1",
+  unitPrice: "100",
+  taxes: [{ taxType: "vat", categoryCode: "S", rate: "24" }],
+};
+const dates = { issueDate: "2026-03-10", currencyCode: "EUR", lines: [line] };
+const sale = () => ({ ...dates, contactId: contactA });
+const purchase = () => ({ ...dates, counterpartyName: "Supplier" });
+
+/** Create input and what a new document of the kind allows. */
+const NEW: Record<Kind, [() => object, string[]]> = {
+  invoice: [sale, ["update", "delete", "issue", "send"]],
+  debit_note: [sale, ["update", "delete", "issue", "send"]],
+  credit_note: [
+    () => ({ ...sale(), reason: "return" }),
+    ["update", "delete", "issue", "send"],
+  ],
+  proforma: [sale, ["update", "delete", "issue"]],
+  quote: [
+    () => ({ ...sale(), validUntil: "2026-04-10" }),
+    ["update", "delete", "send"],
+  ],
+  bill: [purchase, ["update", "record_payment", "void"]],
+  supplier_credit: [purchase, ["update", "void"]],
+};
+const create = (kind: Kind, over: object = {}, org = ORG) =>
+  ok(`create_${kind}`, { ...NEW[kind][0](), ...over }, org);
+
+const exempt = {
+  name: "Exempt service",
+  quantity: "1",
+  unitPrice: "50",
+  taxes: [
+    {
+      taxType: "vat",
+      categoryCode: "E",
+      rate: "0",
+      exemptionReasonCode: "VATEX-EU-132",
+      exemptionReasonText: "Exempt under article 132",
+    },
+  ],
+};
+type Detail = Omit<Doc, "lines"> & Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+const get = async (kind: Kind, id: string, org = ORG, input: object = {}) =>
+  (await ok(`get_${kind}`, { id, ...input }, org)) as Detail;
+const EXTRA: Partial<Record<Kind, object>> = {
+  credit_note: { reason: "return" },
+  quote: { validUntil: "2026-04-10" },
+};
+const make = (kind: Kind, over: object = {}, org = ORG) =>
+  ok(
+    `create_${kind}`,
+    {
+      ...(kind === "bill" || kind === "supplier_credit" ? purchase() : sale()),
+      ...EXTRA[kind],
+      ...over,
+    },
+    org,
+  );
+
+describe("K-9 get is enough for the detail page, the PDF, the tax mapping and the assistant", () => {
+  it("returns the header, the tax base per rate, links, payments and files", async () => {
+    // 100.00 at 24% = 24.00 VAT, plus 50.00 exempt: payable 174.00.
+    const made = await make("invoice", { lines: [line, exempt] });
+    const draft = await get("invoice", made.id);
+    expect(draft).toMatchObject({
+      typeCode: "380",
+      issuer: "opentab",
+      origin: "manual",
+      contactId: contactA,
+      issuedAt: null,
+      voidedAt: null,
+      sentAt: null,
+      openBalance: null,
+      paymentState: null,
+      payments: [],
+      files: [],
+      links: [],
+      notices: [],
+    });
+    await ok("issue_invoice", { id: made.id });
+    const [file] = await asOwner(() =>
+      db
+        .insert(files)
+        .values({
+          orgId: ORG,
+          storageKey: `k-${made.id}`,
+          sha256: "a".repeat(64),
+          mimeType: "application/pdf",
+          size: 1234,
+          originalName: "scan.pdf",
+        })
+        .returning(),
+    );
+    const payment = await asOwner(async () => {
+      await db.insert(documentAttachments).values({
+        orgId: ORG,
+        documentId: made.id,
+        fileId: file.id,
+        provenance: "manual",
+      });
+      return recordPayment(db, {
+        orgId: ORG,
+        direction: "in",
+        paidOn: "2026-03-11",
+        amount: "74.00",
+        currencyCode: "EUR",
+        allocations: [{ documentId: made.id, amount: "74.00" }],
+      });
+    });
+    const note = await make("credit_note");
+    const inv = await get("invoice", made.id);
+    expect(inv.issuedAt).toEqual(expect.any(String));
+    expect(inv.seriesId).toEqual(expect.any(String));
+    // Net per rate: 100.00 taxed at 24 gives 24.00; the exempt 50.00 gives 0.00.
+    expect(inv.taxBreakdown).toEqual([
+      {
+        taxType: "vat",
+        categoryCode: "E",
+        rate: "0.0000",
+        baseAmount: "50.00",
+        amount: "0.00",
+      },
+      {
+        taxType: "vat",
+        categoryCode: "S",
+        rate: "24.0000",
+        baseAmount: "100.00",
+        amount: "24.00",
+      },
+    ]);
+    // 174.00 payable, 74.00 paid.
+    expect(inv).toMatchObject({
+      openBalance: "100.00",
+      paymentState: "partly_paid",
+    });
+    expect(inv.payments).toEqual([
+      {
+        paymentId: payment.paymentId,
+        paidOn: "2026-03-11",
+        amount: "74.00",
+        currencyCode: "EUR",
+        meansCode: null,
+        reference: null,
+        voidedAt: null,
+      },
+    ]);
+    expect(inv.files).toEqual([
+      {
+        fileId: file.id,
+        name: "scan.pdf",
+        mimeType: "application/pdf",
+        size: 1234,
+        provenance: "manual",
+      },
+    ]);
+    // A credit of 100.00 (issued) settles the rest; the draft one above does not count.
+    await asOwner(() =>
+      db.insert(documentLinks).values({
+        orgId: ORG,
+        type: "credits",
+        fromDocumentId: note.id,
+        toDocumentId: made.id,
+        amount: "100.00",
+      }),
+    );
+    expect((await get("invoice", made.id)).openBalance).toBe("100.00");
+    await ok("update_credit_note", { id: note.id, notes: "x" });
+    await ok("issue_credit_note", { id: note.id });
+    const after = await get("invoice", made.id);
+    expect(after).toMatchObject({ openBalance: "0.00", paymentState: "paid" });
+    const link = {
+      type: "credits",
+      documentId: note.id,
+      kind: "credit_note",
+      amount: "100.00",
+    };
+    expect(after.links).toEqual([
+      expect.objectContaining({ ...link, direction: "to" }),
+    ]);
+    expect((await get("credit_note", note.id)).links).toEqual([
+      expect.objectContaining({
+        type: "credits",
+        direction: "from",
+        documentId: made.id,
+        kind: "invoice",
+      }),
+    ]);
+    // A credit note shows no balance at all.
+    expect(await get("credit_note", note.id)).toMatchObject({
+      openBalance: null,
+      paymentState: null,
+    });
+  });
+
+  it("reads credited for an invoice a credit settled alone, and names a link with no amount", async () => {
+    const inv = await make("invoice");
+    await ok("issue_invoice", { id: inv.id });
+    const note = await make("credit_note");
+    await asOwner(() =>
+      db.insert(documentLinks).values({
+        orgId: ORG,
+        type: "credits",
+        fromDocumentId: note.id,
+        toDocumentId: inv.id,
+        amount: "124.00",
+      }),
+    );
+    await ok("issue_credit_note", { id: note.id });
+    expect(await get("invoice", inv.id)).toMatchObject({
+      openBalance: "0.00",
+      paymentState: "credited",
+    });
+    const blank = await make("credit_note");
+    await asOwner(() =>
+      db.insert(documentLinks).values({
+        orgId: ORG,
+        type: "credits",
+        fromDocumentId: blank.id,
+        toDocumentId: inv.id,
+        amount: null,
+      }),
+    );
+    expect((await get("credit_note", blank.id)).notices).toEqual([
+      "credit_amount_unknown",
+    ]);
+    expect((await get("credit_note", note.id)).notices).toEqual([]);
+  });
+
+  it("carries the counterparty a bill states, the dates and the reason of a void", async () => {
+    const bill = await make("bill", {
+      counterpartyTaxId: "DE123456789",
+      counterpartyCountry: "DE",
+    });
+    expect(await get("bill", bill.id)).toMatchObject({
+      counterpartyTaxId: "DE123456789",
+      counterpartyCountry: "DE",
+      typeCode: "380",
+      issuer: "external",
+      voidedAt: null,
+      voidReason: null,
+      amountsMode: "computed",
+      categoryId: null,
+      openBalance: "124.00",
+      paymentState: "unpaid",
+    });
+    await ok("void_bill", { id: bill.id, reason: "entered twice" });
+    expect(await get("bill", bill.id)).toMatchObject({
+      status: "void",
+      voidReason: "entered twice",
+      voidedAt: expect.any(String),
+      openBalance: null,
+    });
+  });
+
+  it("shows each organisation its own payments and nothing of the other's", async () => {
+    const mine = await make("bill");
+    const theirs = await make("bill", {}, OTHER);
+    await asOwner(async () => {
+      for (const [org, id, amount] of [
+        [ORG, mine.id, "24.00"],
+        [OTHER, theirs.id, "99.00"],
+      ] as const) {
+        await recordPayment(db, {
+          orgId: org,
+          direction: "out",
+          paidOn: "2026-03-11",
+          amount,
+          currencyCode: "EUR",
+          allocations: [{ documentId: id, amount }],
+        });
+      }
+    });
+    expect(
+      (await get("bill", mine.id)).payments.map(
+        (p: { amount: string }) => p.amount,
+      ),
+    ).toEqual(["24.00"]);
+    expect(
+      (await get("bill", theirs.id, OTHER)).payments.map(
+        (p: { amount: string }) => p.amount,
+      ),
+    ).toEqual(["99.00"]);
+    expect((await refusal("get_bill", { id: theirs.id })).code).toBe(
+      "not_found",
+    );
+    await asOwner(async () => {
+      await expect(viewOf(db, OTHER, mine.id, "bill")).rejects.toMatchObject({
+        code: "not_found",
+      });
+    });
+  });
+
+  it.each(KINDS)(
+    "%s: sends back what get returns for the header fields, unchanged",
+    async (kind) => {
+      const made = await make(kind, {
+        notes: "n",
+        terms: "t",
+        internalNotes: "i",
+      });
+      const got = await get(kind, made.id);
+      const keys = Object.keys(updateDocumentSchema(kind).shape);
+      const back = Object.fromEntries(
+        keys.filter((k) => k in got).map((k) => [k, got[k]]),
+      );
+      const again = await ok(`update_${kind}`, { ...back, id: made.id });
+      const bare = ({ updatedAt: _u, lines, ...r }: Detail) => ({
+        ...r,
+        lines: lines.map(({ id: _id, ...l }: Detail) => l),
+      });
+      expect(bare(again as Detail)).toEqual(bare(await get(kind, made.id)));
+      expect(bare(again as Detail)).toMatchObject({
+        notes: "n",
+        terms: "t",
+        internalNotes: "i",
+      });
+    },
+  );
+});
