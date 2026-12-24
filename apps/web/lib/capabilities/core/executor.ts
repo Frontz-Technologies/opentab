@@ -293,6 +293,28 @@ function keyOf(
   };
 }
 
+/** A command's key rule: a refusal, or the row to claim (none for the web). */
+function keyRule(
+  registry: Registry,
+  def: Capability,
+  ctx: ExecutionContext,
+  input: unknown,
+): { refused: CapabilityResult<unknown> } | { key?: KeyId } {
+  const key = ctx.idempotencyKey;
+  if (key ? !isValidKey(key) : isOutside(ctx.channel)) {
+    const message = key
+      ? "The idempotency key is not valid."
+      : `${def.name} needs an idempotency key.`;
+    return { refused: fail({ code: "invalid_input", message }, { def, ctx }) };
+  }
+  if (!key) return {};
+  try {
+    return { key: keyOf(def, ctx, input, key) };
+  } catch (e) {
+    return { refused: errorResult(registry, e, def, ctx) };
+  }
+}
+
 /** What the audit wrapper learns from a run: the parsed input, once it exists. */
 type Seen = { input?: unknown; output?: unknown };
 
@@ -337,20 +359,9 @@ export function createExecutor(registry: Registry) {
     }
     const pending: Pending = { hooks: [] };
     if (def.effect === "write" && !dryRun) {
-      const key = ctx.idempotencyKey;
-      if (key ? !isValidKey(key) : isOutside(ctx.channel)) {
-        const message = key
-          ? "The idempotency key is not valid."
-          : `${def.name} needs an idempotency key.`;
-        return fail({ code: "invalid_input", message }, where);
-      }
-      if (key) {
-        try {
-          pending.key = keyOf(def, ctx, input, key);
-        } catch (e) {
-          return errorResult(registry, e, def, ctx);
-        }
-      }
+      const keyed = keyRule(registry, def, ctx, input);
+      if ("refused" in keyed) return keyed.refused;
+      pending.key = keyed.key;
     }
     const prep = await runPrepare(registry, def, input, ctx, pending.key);
     if ("failed" in prep) return prep.failed;
