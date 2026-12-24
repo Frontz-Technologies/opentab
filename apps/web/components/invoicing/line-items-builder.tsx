@@ -54,6 +54,8 @@ interface LineItemsBuilderProps {
   showDescription?: boolean;
   /** The wrong fields of each row, by row index. The builder words them. */
   fieldErrors?: Array<LineField[] | undefined>;
+  /** The sum of the rows is too large to save, though each row fits. */
+  totalInvalid?: boolean;
   /** Moves the focus to the first wrong field each time the number changes. */
   focusSignal?: number;
   /** When false, rows keep their saved amounts until the toggle flips or a
@@ -87,7 +89,7 @@ export function useFocusFirstInvalid(
   useEffect(() => {
     if (signal > 0)
       root.current
-        ?.querySelector<HTMLElement>('[aria-invalid="true"]')
+        ?.querySelector<HTMLElement>('[aria-invalid="true"], [data-invalid]')
         ?.focus();
   }, [root, signal]);
 }
@@ -174,6 +176,7 @@ export function LineItemsBuilder({
   onItemEdit,
   showDescription = true,
   fieldErrors,
+  totalInvalid = false,
   focusSignal = 0,
   recalcOnMount = true,
   footerTotals,
@@ -367,6 +370,11 @@ export function LineItemsBuilder({
             const wrong = (f: LineField) =>
               fieldErrors?.[index]?.includes(f) ?? false;
             const errId = (f: LineField) => `${item.id}-${f}-error`;
+            // A field with its own message points at it, else at the line's.
+            const mark = (f: LineField) =>
+              wrong(f)
+                ? errorProps(true, errId(f))
+                : errorProps(wrong("amount"), errId("amount"));
             return (
               <div
                 key={item.id}
@@ -406,7 +414,7 @@ export function LineItemsBuilder({
                     onChange={(v) => updateItem(index, "quantity", v)}
                     decimalScale={4}
                     aria-label={t("quantity")}
-                    {...errorProps(wrong("quantity"), errId("quantity"))}
+                    {...mark("quantity")}
                   />
                   <FieldError
                     message={wrong("quantity") ? tLine("quantity") : undefined}
@@ -420,7 +428,7 @@ export function LineItemsBuilder({
                     onChange={(v) => updateItem(index, "unitPrice", v)}
                     decimalScale={2}
                     aria-label={t("unitPrice")}
-                    {...errorProps(wrong("unitPrice"), errId("unitPrice"))}
+                    {...mark("unitPrice")}
                   />
                   <FieldError
                     message={
@@ -442,7 +450,7 @@ export function LineItemsBuilder({
                     onChange={(v) => updateItem(index, "taxRate", v)}
                     decimalScale={2}
                     aria-label={t("taxRate")}
-                    {...errorProps(wrong("taxRate"), errId("taxRate"))}
+                    {...mark("taxRate")}
                   />
                   <FieldError
                     message={wrong("taxRate") ? tLine("taxRate") : undefined}
@@ -495,6 +503,14 @@ export function LineItemsBuilder({
                     <ArrowDown className="h-3.5 w-3.5" />
                   </button>
                 </div>
+                {wrong("amount") && (
+                  <div className="col-span-2 md:col-span-full">
+                    <FieldError
+                      message={tLine("amount")}
+                      id={errId("amount")}
+                    />
+                  </div>
+                )}
                 {emptyRateHint && item.taxRate.trim() === "" && (
                   <EmptyRateHint
                     hint={emptyRateHint}
@@ -539,6 +555,17 @@ export function LineItemsBuilder({
                 className="font-mono"
               />
             </div>
+            {totalInvalid && (
+              <p
+                id="line-items-total-error"
+                role="alert"
+                tabIndex={-1}
+                data-invalid
+                className="mt-1 text-xs text-error"
+              >
+                {tLine("total")}
+              </p>
+            )}
           </div>
         </div>
       )}

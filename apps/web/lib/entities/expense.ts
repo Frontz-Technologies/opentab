@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { lineSchema } from "./document-line";
+import { checkAmounts } from "./document-amounts";
 import { expenses, expenseItems } from "@opentab/db/schema";
 
 export { expenses, expenseItems };
@@ -10,30 +11,32 @@ export const expenseLineItemSchema = lineSchema.extend({
   id: z.string().max(64).optional(),
 });
 
-export const createExpenseSchema = z.object({
-  contactId: z.string().uuid().optional().or(z.literal("")),
-  categoryId: z.string().min(1, "categoryRequired"),
-  expenseDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  paymentDate: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/)
-    .optional()
-    .or(z.literal("")),
-  currencyCode: z.string().length(3).default("EUR"),
-  usesInclusiveTax: z.coerce.boolean().default(false),
-  supplierInvoiceNumber: z.string().max(100).optional().default(""),
-  contactName: z.string().max(255).optional().default(""),
-  contactVatNumber: z.string().max(50).optional().default(""),
-  description: z.string().optional().default(""),
-  notes: z.string().optional().default(""),
-  items: z
-    .array(expenseLineItemSchema)
-    .min(1, "At least one line item is required"),
-});
+export const createExpenseSchema = z
+  .object({
+    contactId: z.string().uuid().optional().or(z.literal("")),
+    categoryId: z.string().min(1, "categoryRequired"),
+    expenseDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    paymentDate: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .optional()
+      .or(z.literal("")),
+    currencyCode: z.string().length(3).default("EUR"),
+    usesInclusiveTax: z.coerce.boolean().default(false),
+    supplierInvoiceNumber: z.string().max(100).optional().default(""),
+    contactName: z.string().max(255).optional().default(""),
+    contactVatNumber: z.string().max(50).optional().default(""),
+    description: z.string().optional().default(""),
+    notes: z.string().optional().default(""),
+    items: z
+      .array(expenseLineItemSchema)
+      .min(1, "At least one line item is required"),
+  })
+  .superRefine(checkAmounts);
 
 // The new expense form adds one id per form attempt: a repeated submit of the
 // same attempt is one expense. `separate` is the user's "save it apart" answer.
-export const createExpenseFormSchema = createExpenseSchema.extend({
+export const createExpenseFormSchema = createExpenseSchema.safeExtend({
   attemptId: z.string().uuid(),
   separate: z.boolean().default(false),
 });
@@ -50,7 +53,7 @@ export const expenseAttachmentInputSchema = z.object({
 
 // A save without lines is valid when the stored expense has none either
 // (an imported one). The action checks that against the stored row.
-export const updateExpenseSchema = createExpenseSchema.extend({
+export const updateExpenseSchema = createExpenseSchema.safeExtend({
   items: z.array(expenseLineItemSchema),
 });
 

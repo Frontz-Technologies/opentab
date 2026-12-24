@@ -1115,6 +1115,8 @@
     "quantity": "Introduzca una cantidad: un número de hasta 99.999.999 con hasta 4 decimales.",
     "unitPrice": "Introduzca un precio: un número de hasta 9.999.999.999 con hasta 2 decimales.",
     "taxRate": "Introduzca un tipo de IVA de 0 a 100, con hasta 2 decimales (0 si no hay).",
+    "amount": "Esta línea es demasiado grande para guardarla: sus importes pueden llegar como máximo a 9.999.999.999,99.",
+    "total": "Las líneas suman demasiado para guardarlas: el total puede llegar como máximo a 9.999.999.999,99.",
     "fixHighlighted": "Rellene los campos marcados a continuación.",
     "moveUp": "Mover la línea {number} hacia arriba",
     "moveDown": "Mover la línea {number} hacia abajo",

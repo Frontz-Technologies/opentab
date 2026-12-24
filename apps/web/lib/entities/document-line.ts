@@ -36,12 +36,15 @@ export const salesLineSchema = lineSchema.extend({
   taxCategory: z.string().max(50).default("standard"),
 });
 
-export type LineField = "name" | "quantity" | "unitPrice" | "taxRate";
+/** `amount` is the whole line: its stored total does not fit (`document-amounts`). */
+export type LineField =
+  "name" | "quantity" | "unitPrice" | "taxRate" | "amount";
 const LINE_FIELDS: readonly LineField[] = [
   "name",
   "quantity",
   "unitPrice",
   "taxRate",
+  "amount",
 ];
 
 /**
