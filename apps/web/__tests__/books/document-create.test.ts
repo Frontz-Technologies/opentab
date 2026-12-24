@@ -338,6 +338,30 @@ describe("createDocument", () => {
     await make(recorded("EUR", "10.00", "2.40"));
   });
 
+  it("U-6: refuses a recorded tax base with more decimals than the currency", async () => {
+    await expect(
+      make(
+        base({
+          kind: "bill",
+          contactId: null,
+          number: "S-BASE-1",
+          content: {
+            mode: "recorded",
+            lines: [
+              {
+                name: "S",
+                quantity: "1",
+                unitPrice: "10.00",
+                netAmount: "10.00",
+                taxes: [{ ...vat24, baseAmount: "10.005", amount: "2.40" }],
+              },
+            ],
+          },
+        }),
+      ),
+    ).rejects.toMatchObject({ code: "too_many_decimals" });
+  });
+
   it("rolls back the header when a line is refused", async () => {
     const before = await db.select().from(documents);
     await expect(
