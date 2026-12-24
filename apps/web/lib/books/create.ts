@@ -110,6 +110,7 @@ export async function createDocument(
       typeCode: TYPE_CODE[kind],
       issuer,
       status,
+      amountsMode: content.mode,
       number: number ?? null,
       seriesId: seriesId ?? null,
       issuedAt:

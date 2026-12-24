@@ -57,6 +57,7 @@ export async function createDraftInvoice(
       issueDate: "2026-02-10",
       currencyCode: "EUR",
       exchangeRate: "1",
+      amountsMode: "computed",
       ...over,
     })
     .returning();
@@ -123,6 +124,7 @@ export async function createDocument(
       issueDate: "2026-02-10",
       currencyCode: "EUR",
       exchangeRate: "1",
+      amountsMode: "computed",
       lineNetTotal: payable,
       taxExclusiveTotal: payable,
       taxInclusiveTotal: payable,

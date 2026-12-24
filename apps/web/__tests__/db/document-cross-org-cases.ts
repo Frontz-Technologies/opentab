@@ -37,8 +37,8 @@ const documentSql = (
   const kind = over.kind ?? "invoice";
   const sale = kind === "invoice";
   const col = (v: string | null | undefined) => (v ? `'${v}'` : "null");
-  return `insert into document (id, org_id, kind, direction, origin, issuer, status, type_code, number, contact_id, series_id, category_id, issue_date, currency_code, exchange_rate)
-    values (${col(over.id ?? randomUUID())}, '${org}', '${kind}', '${sale ? "sale" : "purchase"}', 'manual', '${sale ? "opentab" : "external"}', '${sale ? "issued" : "booked"}', '380', 'N-${randomUUID().slice(0, 8)}', ${col(over.contact)}, ${col(over.series)}, ${col(over.category)}, '2026-01-01', 'EUR', 1)`;
+  return `insert into document (amounts_mode, id, org_id, kind, direction, origin, issuer, status, type_code, number, contact_id, series_id, category_id, issue_date, currency_code, exchange_rate)
+    values ('computed', ${col(over.id ?? randomUUID())}, '${org}', '${kind}', '${sale ? "sale" : "purchase"}', 'manual', '${sale ? "opentab" : "external"}', '${sale ? "issued" : "booked"}', '380', 'N-${randomUUID().slice(0, 8)}', ${col(over.contact)}, ${col(over.series)}, ${col(over.category)}, '2026-01-01', 'EUR', 1)`;
 };
 let position = 100;
 const lineSql = (
