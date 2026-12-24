@@ -44,7 +44,7 @@ import {
 import { clearOrgData } from "@/lib/demo/populate";
 import { createExecutor, registry } from "@/lib/capabilities";
 import { setSharedDb } from "../helpers/shared-db-mock";
-import { ORG, ctxFor, setupDb } from "../helpers/capability-fixtures";
+import { ORG, approved, ctxFor, setupDb } from "../helpers/capability-fixtures";
 
 const OTHER = "22222222-2222-4222-8222-222222222222";
 const USER = "33333333-3333-4333-8333-333333333333";
@@ -310,7 +310,12 @@ describe("update_user_preferences", () => {
     await execute(
       "update_user_preferences",
       { theme: "light" },
-      ctxFor(db, { channel: "agent" }),
+      await approved(
+        db,
+        "update_user_preferences",
+        ctxFor(db, { channel: "agent" }),
+        { theme: "light" },
+      ),
     );
     expect((await prefRow()).locale).toBe("en");
   });

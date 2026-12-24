@@ -1,0 +1,194 @@
+import { and, asc, eq, or } from "drizzle-orm";
+import {
+  documentLines,
+  documentLineTaxes,
+  documentLinks,
+  documents,
+} from "@opentab/db/schema";
+import type { Db } from "@opentab/db";
+import { writeContent, type ContentInput, type TaxContent } from "./content";
+import { InvalidContentError, translateDbError } from "./errors";
+import { assertCurrency, assertKnownFields } from "./input";
+import { Money } from "./money";
+import { isRecordStatus } from "./kinds";
+import { assertPeriodOpen } from "./period";
+import { lockWithLinks, requireAction } from "./state";
+import type { DocumentTaxInput } from "./totals";
+
+/** The header columns an edit may change. The sale kinds can only be edited as drafts, so a client snapshot is frozen once issued. */
+const HEADER_FIELDS = [
+  "contactId",
+  "counterpartyName",
+  "counterpartyTaxId",
+  "counterpartyCountry",
+  "counterpartyDetails",
+  "issueDate",
+  "dueDate",
+  "validUntil",
+  "categoryId",
+  "notes",
+  "terms",
+  "internalNotes",
+  "reason",
+  "reasonNote",
+  "currencyCode",
+  "exchangeRate",
+  "pricesIncludeTax",
+] as const;
+export type HeaderChanges = Partial<
+  Pick<typeof documents.$inferInsert, (typeof HEADER_FIELDS)[number]>
+>;
+
+/** Lines as the computed mode takes them: fixed-amount rows (no rate, not VAT) go back to document taxes. */
+async function storedContent(
+  db: Db,
+  orgId: string,
+  documentId: string,
+): Promise<ContentInput> {
+  const lines = await db
+    .select()
+    .from(documentLines)
+    .where(
+      and(
+        eq(documentLines.orgId, orgId),
+        eq(documentLines.documentId, documentId),
+      ),
+    )
+    .orderBy(asc(documentLines.position));
+  const taxes = await db
+    .select()
+    .from(documentLineTaxes)
+    .where(
+      and(
+        eq(documentLineTaxes.orgId, orgId),
+        eq(documentLineTaxes.documentId, documentId),
+      ),
+    );
+  const fixed = new Map<string, DocumentTaxInput>();
+  const content = lines.map((l) => ({
+    name: l.name,
+    description: l.description,
+    productId: l.productId,
+    unitCode: l.unitCode,
+    quantity: l.quantity,
+    unitPrice: l.unitPrice,
+    taxes: taxes
+      .filter((t) => t.lineId === l.id)
+      .flatMap((t): TaxContent[] => {
+        if (t.rate === null && t.taxType !== "vat") {
+          const key = `${t.taxType}|${t.categoryCode}`;
+          const sum = fixed.get(key);
+          fixed.set(key, {
+            taxType: t.taxType as DocumentTaxInput["taxType"],
+            categoryCode: t.categoryCode,
+            amount: new Money(sum?.amount ?? 0).plus(t.amount).toFixed(2),
+          });
+          return [];
+        }
+        return [
+          {
+            taxType: t.taxType as TaxContent["taxType"],
+            categoryCode: t.categoryCode,
+            rate: t.rate,
+            exemptionReasonCode: t.exemptionReasonCode,
+            exemptionReasonText: t.exemptionReasonText,
+            taxRateId: t.taxRateId,
+          },
+        ];
+      }),
+  }));
+  return {
+    mode: "computed",
+    lines: content,
+    documentTaxes: [...fixed.values()],
+  };
+}
+
+/**
+ * Edits the header of a document that may be edited: the action map's `update`,
+ * and the old and new issue date in open periods. Changing the currency or
+ * whether prices include tax recomputes lines and totals in the same transaction.
+ */
+export async function updateDocumentHeader(
+  db: Db,
+  input: { orgId: string; documentId: string; changes: HeaderChanges },
+): Promise<void> {
+  const { orgId, documentId, changes } = input;
+  assertKnownFields(changes, HEADER_FIELDS);
+  if (changes.currencyCode !== undefined) assertCurrency(changes.currencyCode);
+  // The credit and the documents it links to, in one statement: no other order of locks.
+  const { doc } = await lockWithLinks(db, orgId, documentId);
+  await requireAction(db, doc, "update");
+  // Drafts are free; booked records stay in open periods.
+  if (isRecordStatus(doc.status)) {
+    await assertPeriodOpen(db, orgId, [doc.issueDate, changes.issueDate]);
+  }
+  const recompute =
+    (changes.currencyCode !== undefined &&
+      changes.currencyCode !== doc.currencyCode) ||
+    (changes.pricesIncludeTax !== undefined &&
+      changes.pricesIncludeTax !== doc.pricesIncludeTax);
+  if (recompute && doc.amountsMode === "recorded") {
+    // Amounts stated by the source must not be recomputed; new amounts go through saveDocumentContent.
+    throw new InvalidContentError(
+      "recorded_amounts",
+      "Amounts recorded from a source cannot be recomputed",
+    );
+  }
+  if (
+    changes.currencyCode !== undefined &&
+    changes.currencyCode !== doc.currencyCode
+  ) {
+    const [linked] = await db
+      .select({ id: documentLinks.id })
+      .from(documentLinks)
+      .where(
+        and(
+          eq(documentLinks.orgId, orgId),
+          eq(documentLinks.type, "credits"),
+          or(
+            eq(documentLinks.fromDocumentId, documentId),
+            eq(documentLinks.toDocumentId, documentId),
+          ),
+        ),
+      )
+      .limit(1);
+    if (linked || !new Money(doc.paidTotal).isZero()) {
+      throw new InvalidContentError(
+        "currency_locked",
+        "The currency cannot change once the document is paid or credited",
+      );
+    }
+  }
+  if (
+    changes.currencyCode !== undefined &&
+    changes.currencyCode !== doc.currencyCode &&
+    changes.exchangeRate === undefined
+  ) {
+    throw new InvalidContentError(
+      "exchange_rate_required",
+      "A new currency needs a new exchange rate",
+    );
+  }
+  await translateDbError(async () => {
+    if (recompute) {
+      await writeContent(
+        db,
+        orgId,
+        {
+          id: documentId,
+          currencyCode: changes.currencyCode ?? doc.currencyCode,
+          pricesIncludeTax: changes.pricesIncludeTax ?? doc.pricesIncludeTax,
+        },
+        await storedContent(db, orgId, documentId),
+        changes,
+        doc,
+      );
+      return;
+    }
+    await db
+      .update(documents)
+      .set({ ...changes, updatedAt: new Date() })
+      .where(and(eq(documents.orgId, orgId), eq(documents.id, documentId)));
+  });
+}
