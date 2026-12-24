@@ -187,6 +187,9 @@ function Header({
             {c.source.host && (
               <ProposalValue field="appHost" value={c.source.host} ctx={ctx} />
             )}
+            {c.source.host &&
+              !c.source.verified &&
+              ` (${t("source.unverified")})`}
             {c.source.name && (
               <>
                 {c.source.host && ` ${t("source.calls")} `}

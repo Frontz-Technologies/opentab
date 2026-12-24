@@ -562,6 +562,7 @@ describe("who proposed it, notes and formats", () => {
         source: {
           kind: "app",
           host: "apps.example.test",
+          verified: true,
           name: "OpenTab Assistant",
         },
       }),
@@ -575,10 +576,45 @@ describe("who proposed it, notes and formats", () => {
     expect(screen.queryByText("Proposed by the assistant")).toBeNull();
   });
 
+  it.each([
+    "www.evil.com",
+    "xn--80ak6aa92e.com",
+    `trusted.com.${"a".repeat(70)}.evil.com`,
+  ])("shows the host %s whole, never cut", (host) => {
+    show({
+      initial: base({
+        source: { kind: "app", host, verified: true, name: "Acme" },
+      }),
+    });
+    expect(screen.getByText(/Proposed by/).textContent).toContain(`“${host}”`);
+    expect(screen.queryByText(/not verified/i)).toBeNull();
+  });
+
+  it("says an app is not verified when its id is no address", () => {
+    show({
+      initial: base({
+        source: {
+          kind: "app",
+          host: "client-1",
+          verified: false,
+          name: "Acme",
+        },
+      }),
+    });
+    expect(screen.getByText(/Proposed by/).textContent).toMatch(
+      /not verified/i,
+    );
+  });
+
   it("shows a host with no name by the host alone", () => {
     show({
       initial: base({
-        source: { kind: "app", host: "apps.example.test", name: null },
+        source: {
+          kind: "app",
+          host: "apps.example.test",
+          verified: true,
+          name: null,
+        },
       }),
     });
     const line = screen.getByText(/Proposed by/).textContent!;
@@ -591,6 +627,7 @@ describe("who proposed it, notes and formats", () => {
       initial: base({
         source: {
           kind: "app",
+          verified: true,
           host: "apps.example.test",
           name: "Acme\u200BSync",
         },
@@ -603,7 +640,9 @@ describe("who proposed it, notes and formats", () => {
 
   it("says a connected app when the app has no name", () => {
     show({
-      initial: base({ source: { kind: "app", host: null, name: null } }),
+      initial: base({
+        source: { kind: "app", host: null, verified: false, name: null },
+      }),
     });
     expect(screen.getByText("Proposed by a connected app")).toBeTruthy();
   });
@@ -611,7 +650,12 @@ describe("who proposed it, notes and formats", () => {
   it("speaks of the app, not the assistant, in the note field and a withdrawal", () => {
     const { unmount } = show({
       initial: base({
-        source: { kind: "app", host: "apps.example.test", name: "Acme" },
+        source: {
+          kind: "app",
+          host: "apps.example.test",
+          verified: true,
+          name: "Acme",
+        },
       }),
     });
     fireEvent.click(screen.getByRole("button", { name: "Reject" }));
@@ -620,7 +664,12 @@ describe("who proposed it, notes and formats", () => {
     show({
       initial: base({
         status: "withdrawn",
-        source: { kind: "app", host: "apps.example.test", name: "Acme" },
+        source: {
+          kind: "app",
+          host: "apps.example.test",
+          verified: true,
+          name: "Acme",
+        },
       }),
     });
     expect(screen.getByRole("status").textContent).toBe(

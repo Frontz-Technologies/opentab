@@ -76,9 +76,15 @@ function sourceOf(v: {
   channel: "agent" | "mcp";
   clientName: string | null;
   clientHost: string | null;
+  clientHostVerified: boolean;
 }): CardModel["source"] {
   return v.channel === "mcp"
-    ? { kind: "app", host: v.clientHost, name: v.clientName }
+    ? {
+        kind: "app",
+        host: v.clientHost,
+        verified: v.clientHostVerified,
+        name: v.clientName,
+      }
     : { kind: "assistant" };
 }
 

@@ -311,10 +311,11 @@ describe("the card the browser gets", () => {
     expect(await getProposalCard(ID)).toMatchObject({
       card: { source: { kind: "assistant" } },
     });
-    for (const [clientName, host] of [
-      ["Acme", "apps.example.test"],
-      [null, null],
-    ]) {
+    for (const [clientName, host, verified] of [
+      ["Acme", "apps.example.test", true],
+      ["Acme", "client-1", false],
+      [null, null, false],
+    ] as const) {
       m.runAction.mockImplementation(async (n: string) =>
         n === "get_proposal"
           ? {
@@ -323,12 +324,13 @@ describe("the card the browser gets", () => {
                 channel: "mcp",
                 clientName,
                 clientHost: host,
+                clientHostVerified: verified,
               }),
             }
           : { ok: true, data: { name: "N" } },
       );
       expect(await getProposalCard(ID)).toMatchObject({
-        card: { source: { kind: "app", name: clientName, host } },
+        card: { source: { kind: "app", name: clientName, host, verified } },
       });
     }
   });

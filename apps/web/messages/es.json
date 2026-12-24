@@ -435,7 +435,8 @@
         "assistant": "Propuesto por el asistente",
         "app": "Propuesto por",
         "unnamed": "Propuesto por una aplicación conectada",
-        "calls": "que se hace llamar"
+        "calls": "que se hace llamar",
+        "unverified": "esta aplicación no está verificada"
       },
       "recordFailedOpen": "Este registro ya no existe o no se pudo verificar, así que Aprobar está desactivado. Recházalo y vuelve a pedirlo.",
       "recordUnreadOpen": "El nombre de este tipo de registro no se puede mostrar aquí, así que no se puede aprobar aquí.",
