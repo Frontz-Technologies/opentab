@@ -356,7 +356,8 @@
       "notice": {
         "changed": "This changed since you looked. Check the new values and approve again.",
         "lastFailed": "The last attempt failed. You can reject it or try again.",
-        "stillOpen": "We did not get an answer, but this change is still waiting for your decision."
+        "stillOpen": "We did not get an answer, but this change is still waiting for your decision.",
+        "saved": "Your edit is saved. Check the new values and approve."
       },
       "errors": {
         "invalid_input": "These values are not valid. Edit them or reject this change.",
@@ -422,7 +423,11 @@
         "assistant": "Proposed by the assistant",
         "app": "Proposed by",
         "unnamed": "Proposed by a connected app"
-      }
+      },
+      "edit": "Edit",
+      "editTitle": "Edit the proposed values",
+      "saveEdit": "Save changes",
+      "editYesNo": "Yes/no fields cannot be changed here. Reject this change and ask again to change them."
     }
   },
   "auth": {

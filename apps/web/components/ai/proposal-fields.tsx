@@ -29,8 +29,8 @@ function showInvisible(text: string) {
 }
 
 const DATE_FIELD = /(^|[a-z])Date$|^date$/;
-const MONEY_FIELD = /(price|amount|total|balance|fee|cost)$/i;
-const RATE_FIELD = /rate$/i;
+export const MONEY_FIELD = /(price|amount|total|balance|fee|cost)$/i;
+export const RATE_FIELD = /rate$/i;
 
 /** The user's own format for money, rates and numbers, and for date fields only. */
 function formatted(field: string, v: string | number, ctx: Ctx) {
@@ -76,7 +76,7 @@ export function ProposalValue({
 }
 
 /** The label of a field; an unknown key shows its own name, never nothing. */
-function FieldLabel({ field }: { field: string }) {
+export function FieldLabel({ field }: { field: string }) {
   const t = useTranslations("ai.proposal");
   // Only plain words are looked up: a key with dots would walk the messages.
   if (/^[A-Za-z]+$/.test(field) && t.has(`fields.${field}`))

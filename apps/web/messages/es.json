@@ -357,7 +357,8 @@
       "notice": {
         "changed": "Esto cambió desde que lo viste. Revisa los nuevos valores y aprueba de nuevo.",
         "lastFailed": "El último intento falló. Puedes rechazarlo o reintentarlo.",
-        "stillOpen": "No recibimos respuesta, pero este cambio sigue esperando tu decisión."
+        "stillOpen": "No recibimos respuesta, pero este cambio sigue esperando tu decisión.",
+        "saved": "Tu edición está guardada. Revisa los valores nuevos y aprueba."
       },
       "errors": {
         "invalid_input": "Estos valores no son válidos. Edítalos o rechaza este cambio.",
@@ -422,7 +423,11 @@
         "assistant": "Propuesto por el asistente",
         "app": "Propuesto por",
         "unnamed": "Propuesto por una aplicación conectada"
-      }
+      },
+      "edit": "Editar",
+      "editTitle": "Editar los valores propuestos",
+      "saveEdit": "Guardar cambios",
+      "editYesNo": "Los campos de sí/no no se pueden cambiar aquí. Rechaza este cambio y pídelo de nuevo para cambiarlos."
     }
   },
   "auth": {
