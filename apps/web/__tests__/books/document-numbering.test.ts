@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { eq } from "drizzle-orm";
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
 import { documentSeries } from "@opentab/db/schema";
 import { allocateNumber } from "@/lib/books";
-import { asApp, createOrg } from "./writer-fixtures";
+import { asApp, createDocument, createOrg } from "./writer-fixtures";
 
 let db: TestDatabase;
 let teardown: () => Promise<void>;
@@ -85,5 +86,53 @@ describe("allocateNumber", () => {
 
   it("has no series for a purchase kind", async () => {
     await expect(next(orgA, "bill")).rejects.toThrow("no number series");
+  });
+});
+
+describe("R-3: numbers beside existing documents", () => {
+  it("skips a number a document already holds and returns that series id", async () => {
+    const org = await createOrg(db);
+    await createDocument(db, org, "invoice", { number: "INV-0001" });
+    const got = await asApp(db, org, (tx) =>
+      allocateNumber(tx, org, "invoice"),
+    );
+    expect(got.number).toBe("INV-0002");
+    const [series] = await db
+      .select()
+      .from(documentSeries)
+      .where(eq(documentSeries.orgId, org));
+    expect(got.seriesId).toBe(series.id);
+    expect(series.nextNumber).toBe(3);
+  });
+
+  it("takes the only series of a kind as the default, even when it is not marked", async () => {
+    const org = await createOrg(db);
+    const [only] = await db
+      .insert(documentSeries)
+      .values({
+        orgId: org,
+        kind: "invoice",
+        prefix: "ONLY-",
+        isDefault: false,
+      })
+      .returning();
+    const got = await asApp(db, org, (tx) =>
+      allocateNumber(tx, org, "invoice"),
+    );
+    expect(got).toEqual({ seriesId: only.id, number: "ONLY-0001" });
+  });
+
+  it("does not skip the number of a voided sale issued elsewhere", async () => {
+    const org = await createOrg(db);
+    await createDocument(db, org, "invoice", {
+      number: "INV-0001",
+      issuer: "external",
+      origin: "import",
+      status: "void",
+    });
+    const got = await asApp(db, org, (tx) =>
+      allocateNumber(tx, org, "invoice"),
+    );
+    expect(got.number).toBe("INV-0001");
   });
 });

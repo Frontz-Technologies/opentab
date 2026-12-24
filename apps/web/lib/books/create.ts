@@ -89,18 +89,15 @@ export async function createDocument(
       `${kind} has no status ${status}`,
     );
   }
-  if (issuer === "opentab") {
-    // OpenTab's own documents start as drafts; an import may carry its later state.
-    if (status !== initial) {
-      if (input.origin === "manual") {
-        throw new InvalidContentError(
-          "invalid_status",
-          `A new ${kind} starts as ${initial}`,
-        );
-      }
-      assertHasLines(content.lines.length);
-    }
+  // OpenTab's own documents start as drafts; an import may carry its later state.
+  if (issuer === "opentab" && status !== initial && input.origin === "manual") {
+    throw new InvalidContentError(
+      "invalid_status",
+      `A new ${kind} starts as ${initial}`,
+    );
   }
+  // A booked or issued document has something on it (an expense import without lines brings one recorded line).
+  if (isRecordStatus(status)) assertHasLines(content.lines.length);
   if (isRecordStatus(status)) {
     await assertPeriodOpen(db, orgId, [input.issueDate]);
   }
