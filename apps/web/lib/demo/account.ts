@@ -9,17 +9,50 @@ import {
 import type { Db } from "@opentab/db";
 import { inUser } from "@/lib/tenancy";
 import { DEMO_USER } from "./data-pool";
+import { createLogger } from "@/lib/logging";
 import { isDemoModeEnabled } from "./reset";
 
+const log = createLogger("demo");
+
+/** Set once a check in this process found a real person at the demo address. */
+let addressVerifiedReal = false;
+let addressRecheck: Promise<boolean> | null = null;
+
 /**
- * The demo account works only while the demo is on. It is the one user the
- * server marked `isDemo`: an organisation holding sample data (`isDemo`) says
- * nothing about its users, and a changed address does not unmark the user.
+ * Whether the demo address is known to hold a real person. A failed check at
+ * start leaves that open: the check runs again here, one at a time, and a
+ * success that finds a leftover demo account marks it and ends its sessions.
  */
-export function isDemoAccountClosed(
-  user: { isDemo?: boolean | null } | null | undefined,
-): boolean {
-  return !isDemoModeEnabled() && user?.isDemo === true;
+async function demoAddressIsRealPerson(): Promise<boolean> {
+  if (addressVerifiedReal) return true;
+  addressRecheck ??= (async () => {
+    try {
+      const { auth } = await import("@/lib/auth-server");
+      await closeDemoAccount(await auth.$context);
+    } catch (error) {
+      log.error("could not check the demo address", { error });
+    } finally {
+      addressRecheck = null;
+    }
+    return addressVerifiedReal;
+  })();
+  return addressRecheck;
+}
+
+/**
+ * The demo account works only while the demo is on. It is the user the server
+ * marked `isDemo`: an organisation holding sample data (`isDemo`) says nothing
+ * about its users, and a changed address does not unmark the user. An unmarked
+ * user at the demo address is trusted only after a check found a real person,
+ * and is refused until then. Nobody else costs a query.
+ */
+export async function isDemoAccountClosed(
+  user: { isDemo?: boolean | null; email?: string | null } | null | undefined,
+): Promise<boolean> {
+  if (isDemoModeEnabled() || !user) return false;
+  if (user.isDemo === true) return true;
+  if (!isDemoAddress(user.email)) return false;
+  return !(await demoAddressIsRealPerson());
 }
 
 /** `isDemoAccountClosed` for a user id; reads the row only while the demo is off. */
@@ -29,7 +62,7 @@ export async function isDemoUserClosed(
 ): Promise<boolean> {
   if (isDemoModeEnabled()) return false;
   const [row] = await db
-    .select({ isDemo: users.isDemo })
+    .select({ isDemo: users.isDemo, email: users.email })
     .from(users)
     .where(eq(users.id, userId))
     .limit(1);
@@ -102,7 +135,7 @@ type AuthContextLike = AddressContext & {
  */
 export async function closeDemoAccount(ctx: AuthContextLike): Promise<void> {
   if (isDemoModeEnabled()) return;
-  await checkDemoAddress(ctx);
+  if ((await checkDemoAddress(ctx)) === "taken") addressVerifiedReal = true;
   const demoUsers = await ctx.adapter.findMany<{ id: string }>({
     model: "user",
     where: [{ field: "isDemo", value: true }],
