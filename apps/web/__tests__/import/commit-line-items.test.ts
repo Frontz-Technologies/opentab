@@ -9,6 +9,7 @@ import {
   creditNotes,
   creditNoteItems,
 } from "@opentab/db/schema";
+import { sumAmounts } from "@/lib/books";
 
 // Guards against header-only imports: line items silently dropped by
 // idempotency dedup. Commits a 2-line CSV through the real pipeline.
@@ -127,7 +128,7 @@ describe("commitImport line-item insertion", () => {
           invoiceNumber: "INV-2001",
           issueDate: "2026-04-25",
           contactName: "Acme Co",
-          total: "100.00",
+          total: "150.00",
           itemName: "Hours",
           quantity: "10",
           unitPrice: "10.00",
@@ -137,7 +138,7 @@ describe("commitImport line-item insertion", () => {
           invoiceNumber: "INV-2001",
           issueDate: "2026-04-25",
           contactName: "Acme Co",
-          total: "100.00",
+          total: "150.00",
           itemName: "Setup fee",
           quantity: "1",
           unitPrice: "50.00",
@@ -235,5 +236,191 @@ describe("commitImport line-item insertion", () => {
       "Refund line A",
       "Refund line B",
     ]);
+  });
+
+  const MAP = {
+    invoiceNumber: "invoiceNumber",
+    issueDate: "issueDate",
+    contactName: "contactName",
+    total: "total",
+    itemName: "itemName",
+    quantity: "quantity",
+    unitPrice: "unitPrice",
+    taxRate: "taxRate",
+  };
+  const doc = (
+    number: string,
+    total: string,
+    lines: [string, string][],
+    contactName = "Acme Co",
+  ) =>
+    lines.map(([unitPrice, taxRate], i) => ({
+      invoiceNumber: number,
+      issueDate: "2026-04-26",
+      contactName,
+      total,
+      itemName: `Line ${i + 1}`,
+      quantity: "1",
+      unitPrice,
+      taxRate,
+    }));
+  const saved = async (number: string) => {
+    const [header] = await dbHolder.current
+      .select()
+      .from(invoices)
+      .where(eq(invoices.invoiceNumber, number));
+    const items = header
+      ? await dbHolder.current
+          .select()
+          .from(invoiceItems)
+          .where(eq(invoiceItems.invoiceId, header.id))
+      : [];
+    return { header, items };
+  };
+
+  it("VAT rounded once per document is accepted; the lines add up to the total", async () => {
+    // Per line 0.024 rounds to 0.02 twice (0.24); per document 0.048 is 0.05.
+    const result = await commitFromRows(
+      doc("INV-3001", "0.25", [
+        ["0.10", "24"],
+        ["0.10", "24"],
+      ]),
+      { entityKey: "invoices", mapping: MAP },
+    );
+    expect(result).toMatchObject({ created: 1, failed: 0 });
+    const { header, items } = await saved("INV-3001");
+    expect(header).toMatchObject({
+      total: "0.25",
+      taxAmount: "0.05",
+      subtotal: "0.20",
+    });
+    expect(sumAmounts(items.map((i) => i.lineTotal))).toBe("0.25");
+    expect(sumAmounts(items.map((i) => i.taxAmount))).toBe("0.05");
+  });
+
+  it("a total that differs from the lines writes nothing and names the reason", async () => {
+    const result = await commitFromRows(
+      doc(
+        "INV-3002",
+        "99.00",
+        [
+          ["60.00", "0"],
+          ["40.00", "0"],
+        ],
+        "Brand New Ltd",
+      ),
+      { entityKey: "invoices", mapping: MAP },
+    );
+    expect(result).toMatchObject({ created: 0, failed: 2 });
+    expect(result.errorCsv).toContain("errorDocumentTotalDiffers");
+    expect((await saved("INV-3002")).header).toBeUndefined();
+    const found = await dbHolder.current
+      .select()
+      .from(contacts)
+      .where(eq(contacts.displayName, "Brand New Ltd"));
+    expect(found).toHaveLength(0);
+  });
+
+  it("a document already saved and complete is not checked again", async () => {
+    const lines: [string, string][] = [
+      ["60.00", "0"],
+      ["40.00", "0"],
+    ];
+    await commitFromRows(doc("INV-3003", "100.00", lines), {
+      entityKey: "invoices",
+      mapping: MAP,
+    });
+    // The same invoice again with a total after a discount.
+    const again = await commitFromRows(doc("INV-3003", "90.00", lines), {
+      entityKey: "invoices",
+      mapping: MAP,
+    });
+    expect(again).toMatchObject({ created: 0, failed: 0 });
+    expect(again.skippedDup).toBeGreaterThan(0);
+    expect((await saved("INV-3003")).header.total).toBe("100.00");
+  });
+
+  it("whole yen: VAT rounded per document, lines add up in the organisation currency", async () => {
+    const [yenOrg] = await dbHolder.current
+      .insert(organisations)
+      .values({
+        name: "Yen",
+        slug: "t-import-yen",
+        countryCode: "GR",
+        defaultCurrency: "JPY",
+      })
+      .returning();
+    getSessionMock.mockResolvedValue({
+      org: { id: yenOrg.id },
+      user: { id: "user-1" },
+      role: "owner",
+    });
+    try {
+      // Per line 16.50 + 15.40 = 31.90; per document 29 + 2.90 rounds to 32.
+      const result = await commitFromRows(
+        doc("INV-3004", "32", [
+          ["15", "10"],
+          ["14", "10"],
+        ]),
+        { entityKey: "invoices", mapping: MAP },
+      );
+      expect(result).toMatchObject({ created: 1, failed: 0 });
+      const { header, items } = await saved("INV-3004");
+      expect(header).toMatchObject({ total: "32.00", taxAmount: "3.00" });
+      expect(sumAmounts(items.map((i) => i.lineTotal))).toBe("32.00");
+    } finally {
+      getSessionMock.mockResolvedValue({
+        org: { id: orgId },
+        user: { id: "user-1" },
+        role: "owner",
+      });
+    }
+  });
+
+  it("credit notes follow the same rule: rounded per document is accepted, a wrong total refused", async () => {
+    const cn = (number: string, total: string) =>
+      [0, 1].map((i) => ({
+        creditNoteNumber: number,
+        issueDate: "2026-04-26",
+        contactName: "Acme Co",
+        total,
+        reason: "return",
+        itemName: `Line ${i + 1}`,
+        quantity: "1",
+        unitPrice: "0.10",
+        taxRate: "24",
+      }));
+    const map = {
+      creditNoteNumber: "creditNoteNumber",
+      issueDate: "issueDate",
+      contactName: "contactName",
+      total: "total",
+      reason: "reason",
+      itemName: "itemName",
+      quantity: "quantity",
+      unitPrice: "unitPrice",
+      taxRate: "taxRate",
+    };
+    const ok = await commitFromRows(cn("CN-3001", "0.25"), {
+      entityKey: "credit-notes",
+      mapping: map,
+    });
+    expect(ok).toMatchObject({ created: 1, failed: 0 });
+    const [header] = await dbHolder.current
+      .select()
+      .from(creditNotes)
+      .where(eq(creditNotes.creditNoteNumber, "CN-3001"));
+    const items = await dbHolder.current
+      .select()
+      .from(creditNoteItems)
+      .where(eq(creditNoteItems.creditNoteId, header.id));
+    expect(header).toMatchObject({ total: "0.25", taxAmount: "0.05" });
+    expect(sumAmounts(items.map((i) => i.lineTotal))).toBe("0.25");
+
+    const bad = await commitFromRows(cn("CN-3002", "0.30"), {
+      entityKey: "credit-notes",
+      mapping: map,
+    });
+    expect(bad).toMatchObject({ created: 0, failed: 2 });
   });
 });

@@ -6,7 +6,11 @@ export {
   type ContactTexts,
 } from "./resolve-contacts";
 export { resolveRates } from "./resolve-rates";
-export { completeDocuments, type DocumentKind } from "./document-lines";
+export {
+  blockWrongDocumentTotals,
+  completeDocuments,
+  type DocumentKind,
+} from "./document-lines";
 export { documentSettler } from "./core/documents";
 export type { AmountMessages } from "./core/amount";
 export {

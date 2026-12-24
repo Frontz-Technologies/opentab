@@ -1903,6 +1903,7 @@
     "errorNoRate": "no exchange rate from {currency} to {base} for {date}",
     "errorRowRefused": "this row was refused by the database and was not imported",
     "errorDocumentDiffers": "this document already exists and cannot be completed from this file, so it was not changed",
+    "errorDocumentTotalDiffers": "not imported because the total in the file ({file}) is not the sum of its lines ({lines}). Common reasons: the total is after withholding tax or a discount, or the prices include VAT. Fix the file and import again.",
     "errorInterrupted": "The import stopped. {count, plural, one {# record was saved} other {# records were saved}}. Import the same file again to complete it.",
     "completedNote": "{count, plural, one {# existing document was completed from the file (lines or VAT added). See its activity.} other {# existing documents were completed from the file (lines or VAT added). See their activity.}}",
     "errorInvalidSession": "Invalid import session. Upload the file again.",
