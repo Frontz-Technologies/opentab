@@ -429,26 +429,6 @@ describe("POST /api/ai/chat", () => {
     ).toEqual(["Hi"]);
   });
 
-  it("sends earlier replies in full: store is off for the default provider only", async () => {
-    const model = scriptedModel({ text: "Hi" });
-    createChatModelMock.mockReturnValue(model);
-    await (await send(userMessage("hi"))).text();
-    expect(model.doStreamCalls[0].providerOptions).toEqual({
-      openai: { store: false },
-    });
-
-    getAiSettingsSecretMock.mockResolvedValue({
-      enabled: true,
-      apiKey: "sk-test",
-      model: "m",
-      baseUrl: "https://llm.example.com/v1",
-    });
-    const custom = scriptedModel({ text: "Hi" });
-    createChatModelMock.mockReturnValue(custom);
-    await (await send(userMessage("hi"))).text();
-    expect(custom.doStreamCalls[0].providerOptions).toBeUndefined();
-  });
-
   it("passes the configured base URL to the chat model", async () => {
     getAiSettingsSecretMock.mockResolvedValue({
       enabled: true,

@@ -289,6 +289,21 @@ describe("classifyAiConnectionError", () => {
   it.each([
     [Object.assign(new Error("x"), { statusCode: 401 }), "auth_failed"],
     [Object.assign(new Error("x"), { statusCode: 403 }), "auth_failed"],
+    [
+      Object.assign(new Error("x"), {
+        statusCode: 400,
+        responseBody:
+          '{"error":{"code":400,"message":"API key not valid. Please pass a valid API key.","details":[{"reason":"API_KEY_INVALID"}]}}',
+      }),
+      "auth_failed",
+    ],
+    [
+      Object.assign(new Error("x"), {
+        statusCode: 400,
+        responseBody: '{"error":{"message":"Unknown field"}}',
+      }),
+      "bad_response",
+    ],
     [Object.assign(new Error("x"), { statusCode: 500 }), "bad_response"],
     [Object.assign(new Error("x"), { statusCode: 404 }), "bad_response"],
     [net("ECONNREFUSED"), "unreachable"],

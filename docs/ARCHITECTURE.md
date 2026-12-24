@@ -489,7 +489,7 @@ Report queries can be expensive for organisations with large transaction volumes
 
 ## AI Integration
 
-The AI layer uses OpenRouter (model-agnostic) via the Vercel AI SDK. Each organisation configures their own API key and preferred model through encrypted settings (AES-256-GCM).
+The AI layer uses the Vercel AI SDK. The base URL picks the package: OpenRouter, OpenAI, Anthropic and Google at their own addresses (`lib/ai/presets.ts`), anything else through OpenAI-compatible chat completions. Every call goes through the pinned fetch and the usage meter, and OpenAI-format calls send `store: false`. Each organisation configures their own API key and preferred model through encrypted settings (AES-256-GCM).
 
 ### Capabilities
 

@@ -14,7 +14,7 @@ import {
   AI_STREAM_FAILURE_TEXT,
 } from "@/lib/ai-shared";
 import { findAiLimitError } from "@/lib/ai-usage";
-import { chatProviderOptions, createChatModel } from "@/lib/ai/provider";
+import { createChatModel } from "@/lib/ai/provider";
 import { chatRateLimit, type RateLimitResult } from "@/lib/rate-limit";
 import { getSystemPrompt } from "@/lib/ai/system-prompt";
 import { createTools } from "@/lib/ai/tools";
@@ -163,7 +163,6 @@ export async function POST(req: Request): Promise<Response> {
     messages,
     tools,
     stopWhen: isStepCount(5),
-    providerOptions: chatProviderOptions(settings.baseUrl),
     // Client disconnect cancels the upstream call, except when answering an
     // approval: the tool must finish and save its result.
     abortSignal: runsApprovedTool ? undefined : req.signal,

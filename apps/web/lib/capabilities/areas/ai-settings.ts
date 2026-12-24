@@ -40,6 +40,7 @@ const BASE_URL_CODES: Record<AiBaseUrlRejection, string> = {
   credentials: "baseUrlErrorCredentials",
   private: "baseUrlErrorPrivate",
   timeout: "baseUrlErrorTimeout",
+  native_path: "baseUrlErrorNativePath",
 };
 
 /**

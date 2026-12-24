@@ -14,6 +14,8 @@
     "check": "pnpm lint && pnpm typecheck && pnpm test"
   },
   "dependencies": {
+    "@ai-sdk/anthropic": "4.0.122",
+    "@ai-sdk/google": "4.0.142",
     "@ai-sdk/openai": "4.0.137",
     "@ai-sdk/react": "4.0.205",
     "@aws-sdk/client-s3": "^3.1192.0",
@@ -72,6 +74,7 @@
     "zustand": "^5.1.0"
   },
   "devDependencies": {
+    "@opentab/country-fixture": "workspace:*",
     "@tailwindcss/postcss": "^4.3.5",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.15",
@@ -82,7 +85,6 @@
     "@types/qrcode": "^1.5.6",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "@opentab/country-fixture": "workspace:*",
     "@vitest/coverage-v8": "5.1.2",
     "eslint": "^9.39.4",
     "eslint-config-next": "^16.5.2",

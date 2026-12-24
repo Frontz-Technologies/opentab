@@ -13,6 +13,7 @@ import {
   type AiFeature,
 } from "./features";
 import { isPrivateBaseUrlAllowed, validateAiBaseUrl } from "./base-url";
+import { nativeAddressFor } from "./presets";
 
 // Server-only AI settings readers, kept out of the "use server" actions file so
 // the decrypted API key reader is never exposed as a server action.
@@ -29,6 +30,16 @@ if (
   log.warn(
     "OPENROUTER_MODEL is no longer read; use AI_MODEL_CHAT or AI_MODEL_EXTRACTION (or set per-org models in /settings/integrations/ai)",
   );
+}
+
+// A maker's own host with another path would be used as OpenAI-compatible and
+// fail on every call, and the address is refused at use time.
+const envBaseUrl = process.env.AI_BASE_URL;
+const envNativeAddress = envBaseUrl ? nativeAddressFor(envBaseUrl) : null;
+if (envNativeAddress) {
+  log.error("AI_BASE_URL has the wrong path for this provider", {
+    expected: envNativeAddress,
+  });
 }
 
 export type AiSettingsPublic = {
