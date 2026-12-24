@@ -74,7 +74,10 @@ export default async function AiIntegrationPage() {
           presets={AI_PRESETS}
           initialPresetId={findPresetByUrl(effectiveBaseUrl).id}
           deploymentBaseUrl={deploymentBaseUrl}
-          baseUrlRejected={await isStoredBaseUrlRejected(settings?.baseUrl)}
+          baseUrlRejected={await isStoredBaseUrlRejected(
+            session.org.id,
+            settings?.baseUrl,
+          )}
         />
         <AiPrivacyNotice keyFromEnv={keyFromEnv} showEuHint={!baseUrlFromEnv} />
       </main>

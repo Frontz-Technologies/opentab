@@ -723,6 +723,7 @@
     "baseUrlErrorScheme": "La URL debe usar https.",
     "baseUrlErrorCredentials": "La URL no debe contener nombre de usuario ni contraseña.",
     "baseUrlErrorPrivate": "La URL apunta a una dirección privada o interna, lo cual no está permitido.",
+    "baseUrlErrorTimeout": "No se pudo buscar el nombre del servidor a tiempo. Vuelva a intentarlo en un minuto.",
     "baseUrlRejectedNotice": "La dirección guardada del endpoint ya no está permitida en este servidor. Introduce una nueva dirección y guarda.",
     "keyClearedNotice": "Ajustes guardados. El punto de acceso cambió, por lo que se eliminó la clave API almacenada. Introduzca una clave para el nuevo punto de acceso.",
     "modelHintOpenrouter": "Use identificadores de modelo de OpenRouter, por ejemplo openai/gpt-4o-mini.",
