@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { lineSchema } from "./document-line";
+import { checkAmounts } from "./document-amounts";
 import { expenses, expenseItems } from "@opentab/db/schema";
 
 export { expenses, expenseItems };
@@ -10,7 +11,8 @@ export const expenseLineItemSchema = lineSchema.extend({
   id: z.string().max(64).optional(),
 });
 
-export const createExpenseSchema = z.object({
+/** The fields of an expense, without the amount check: extend this, then add `checkAmounts`. */
+export const expenseFieldsSchema = z.object({
   contactId: z.string().uuid().optional().or(z.literal("")),
   categoryId: z.string().min(1, "categoryRequired"),
   expenseDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -31,12 +33,17 @@ export const createExpenseSchema = z.object({
     .min(1, "At least one line item is required"),
 });
 
+export const createExpenseSchema =
+  expenseFieldsSchema.superRefine(checkAmounts);
+
 // The new expense form adds one id per form attempt: a repeated submit of the
 // same attempt is one expense. `separate` is the user's "save it apart" answer.
-export const createExpenseFormSchema = createExpenseSchema.extend({
-  attemptId: z.string().uuid(),
-  separate: z.boolean().default(false),
-});
+export const createExpenseFormSchema = expenseFieldsSchema
+  .extend({
+    attemptId: z.string().uuid(),
+    separate: z.boolean().default(false),
+  })
+  .superRefine(checkAmounts);
 
 // The attachment sent back by the form after a receipt upload. Client input:
 // the storage key is checked separately against the caller's org.
@@ -50,9 +57,9 @@ export const expenseAttachmentInputSchema = z.object({
 
 // A save without lines is valid when the stored expense has none either
 // (an imported one). The action checks that against the stored row.
-export const updateExpenseSchema = createExpenseSchema.extend({
-  items: z.array(expenseLineItemSchema),
-});
+export const updateExpenseSchema = expenseFieldsSchema
+  .extend({ items: z.array(expenseLineItemSchema) })
+  .superRefine(checkAmounts);
 
 export type ExpenseAttachmentInput = z.infer<
   typeof expenseAttachmentInputSchema

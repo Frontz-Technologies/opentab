@@ -1,23 +1,25 @@
 import { revalidatePath } from "next/cache";
 import { defineTool } from "./define-tool";
 import { z } from "zod";
-import { draftInvoiceLines } from "./draft-lines";
+import { draftInvoiceLines, checkDraftAmounts } from "./draft-lines";
 import { createDraftInvoice } from "@/lib/invoicing/draft-invoices";
 
-const createDraftInvoiceParameters = z.object({
-  contactId: z.string().uuid(),
-  issueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  dueDate: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/)
-    .optional(),
-  currencyCode: z.string().length(3).optional(),
-  usesInclusiveTax: z.boolean().optional(),
-  notes: z.string().optional(),
-  terms: z.string().optional(),
-  internalNotes: z.string().optional(),
-  items: draftInvoiceLines,
-});
+const createDraftInvoiceParameters = z
+  .object({
+    contactId: z.string().uuid(),
+    issueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    dueDate: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .optional(),
+    currencyCode: z.string().length(3).optional(),
+    usesInclusiveTax: z.boolean().optional(),
+    notes: z.string().optional(),
+    terms: z.string().optional(),
+    internalNotes: z.string().optional(),
+    items: draftInvoiceLines,
+  })
+  .superRefine(checkDraftAmounts);
 
 function normalizeArgs(args: z.infer<typeof createDraftInvoiceParameters>) {
   return {

@@ -22,9 +22,12 @@ import {
   COUNTRY_INTEGRATION_SUBMISSION_STATUS,
 } from "@opentab/db/schema";
 import { Button } from "@/components/ui/button";
+import type { RemoteCopy } from "@/lib/country/remote-copy";
 import {
+  CANCEL_UNSUPPORTED_CODE,
   DIRECT_SUBMISSION_DISABLED_CODE,
   EXTERNAL_INVOICE_CODE,
+  NO_CREDENTIALS_CODE,
   SEND_ALREADY_CONFIRMED_CODE,
   SEND_CHECK_FAILED_CODE,
   SEND_IN_PROGRESS_CODE,
@@ -40,6 +43,19 @@ import {
   retryIntegrationSubmission,
   cancelIntegrationSubmission,
 } from "../integration-actions";
+
+const CANCEL_ERROR_KEYS = {
+  [DIRECT_SUBMISSION_DISABLED_CODE]: "directSubmissionOff",
+  [NO_CREDENTIALS_CODE]: "mydataCancelNoCredentials",
+  [CANCEL_UNSUPPORTED_CODE]: "mydataCancelNoCancel",
+} as const;
+
+/** Message key for a failed cancel at the tax system that has its own translated text. */
+function cancelErrorKey(code: string | undefined) {
+  return code && Object.hasOwn(CANCEL_ERROR_KEYS, code)
+    ? CANCEL_ERROR_KEYS[code as keyof typeof CANCEL_ERROR_KEYS]
+    : null;
+}
 
 const RETRY_ERROR_KEYS = {
   [DIRECT_SUBMISSION_DISABLED_CODE]: "directSubmissionOff",
@@ -86,9 +102,38 @@ function IssueCreditNoteButton({
   );
 }
 
+type ActionResult = {
+  success: boolean;
+  error?: string;
+  remoteCopies?: RemoteCopy[];
+};
+
+// Cancelling a confirmed invoice goes to the tax authority only when sending is
+// on; when it is off the invoice stays valid there.
+type Translate = ReturnType<typeof useTranslations>;
+
+function reportResult(result: ActionResult, t: Translate, tCommon: Translate) {
+  for (const copy of result.success ? (result.remoteCopies ?? []) : []) {
+    if (!copy.cancelled) toast.warning(t(`cancelRemote.${copy.reason}`));
+  }
+  if (isForbidden(result)) toast.error(tCommon("noPermission"));
+  else if (!result.success && result.error === EXTERNAL_INVOICE_CODE) {
+    toast.error(tCommon("externalInvoiceRefused"));
+  }
+}
+
+function cancelConfirmKey(confirmed: boolean, sending: boolean) {
+  if (!confirmed) return "cancelConfirm";
+  return sending ? "cancelConfirmTax" : "cancelConfirmStaysAtMydata";
+}
+
 interface InvoiceActionsProps {
   invoice: Invoice;
   mydataStatus?: number | null;
+  /** Sending also sends the invoice to the tax authority. */
+  sendsToTaxAuthority?: boolean;
+  /** The tax system holds a confirmed copy, so cancelling here does not cancel it there. */
+  confirmedAtMydata?: boolean;
   /** The credit notes already cover the whole invoice: nothing left to credit. */
   fullyCredited?: boolean;
 }
@@ -96,6 +141,8 @@ interface InvoiceActionsProps {
 export function InvoiceActions({
   invoice,
   mydataStatus,
+  sendsToTaxAuthority = false,
+  confirmedAtMydata = false,
   fullyCredited = false,
 }: InvoiceActionsProps) {
   const t = useTranslations("invoices");
@@ -104,7 +151,7 @@ export function InvoiceActions({
   const [isPending, startTransition] = useTransition();
 
   function handleAction(
-    action: (id: string) => Promise<{ success: boolean; error?: string }>,
+    action: (id: string) => Promise<ActionResult>,
     confirmMessage: string,
     redirectTo?: string,
   ) {
@@ -114,10 +161,7 @@ export function InvoiceActions({
       if (result.success && redirectTo) {
         router.push(redirectTo);
       }
-      if (isForbidden(result)) toast.error(tCommon("noPermission"));
-      else if (!result.success && result.error === EXTERNAL_INVOICE_CODE) {
-        toast.error(tCommon("externalInvoiceRefused"));
-      }
+      reportResult(result, t, tCommon);
     });
   }
 
@@ -182,7 +226,12 @@ export function InvoiceActions({
         <>
           <Button
             size="sm"
-            onClick={() => handleAction(sendInvoice, t("sendConfirm"))}
+            onClick={() =>
+              handleAction(
+                sendInvoice,
+                t(sendsToTaxAuthority ? "sendConfirmTax" : "sendConfirm"),
+              )
+            }
             disabled={isPending}
           >
             <Send className="h-4 w-4 mr-1" />
@@ -204,7 +253,12 @@ export function InvoiceActions({
           <Button
             variant="outline"
             size="sm"
-            onClick={() => handleAction(cancelInvoice, t("cancelConfirm"))}
+            onClick={() =>
+              handleAction(
+                cancelInvoice,
+                t(cancelConfirmKey(confirmedAtMydata, sendsToTaxAuthority)),
+              )
+            }
             disabled={isPending}
           >
             {t("cancel")}
@@ -267,12 +321,13 @@ export function InvoiceActions({
             if (!confirm(t("mydataCancelConfirm"))) return;
             startTransition(async () => {
               const result = await cancelIntegrationSubmission(invoice.id);
+              const cancelKey = cancelErrorKey(result.errorCode);
               if (result.success) {
                 toast.success(t("mydataCancelSuccess"));
               } else if (isForbidden(result)) {
                 toast.error(tCommon("noPermission"));
-              } else if (result.errorCode === DIRECT_SUBMISSION_DISABLED_CODE) {
-                toast.error(t("directSubmissionOff"));
+              } else if (cancelKey) {
+                toast.error(t(cancelKey));
               } else if (result.error) {
                 toast.error(storedErrorText(result.error, t));
               }

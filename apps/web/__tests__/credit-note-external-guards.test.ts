@@ -132,6 +132,9 @@ const submissions = () =>
     .from(countryIntegrationSubmissions)
     .where(eq(countryIntegrationSubmissions.orgId, orgId));
 
+// Sending to the tax system is off by default; these tests exercise it.
+vi.stubEnv("EINVOICING_DIRECT_SUBMISSION", "on");
+
 beforeAll(async () => {
   const ctx = await createTestDb();
   dbHolder.current = ctx.db;

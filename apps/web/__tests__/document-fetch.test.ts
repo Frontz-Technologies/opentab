@@ -71,6 +71,7 @@ describe("fetchPdf", () => {
     const out = await fetchPdf(
       LINK,
       reply(pdfBytes(), { headers: { "content-type": "text/plain" } }),
+      "org-1",
     );
     expect(out.kind).toBe("pdf");
   });
@@ -83,7 +84,9 @@ describe("fetchPdf", () => {
       "https://10.0.0.1/a",
       "https://intranet/a",
     ]) {
-      expect(await fetchPdf(bad, f)).toMatchObject({ kind: "blocked" });
+      expect(await fetchPdf(bad, f, "org-1")).toMatchObject({
+        kind: "blocked",
+      });
     }
     expect(f).not.toHaveBeenCalled();
   });
@@ -93,16 +96,18 @@ describe("fetchPdf", () => {
       "https://provider.example:8443/x.pdf",
       "https://intranet/x.pdf",
     ]) {
-      expect(await fetchPdf(LINK, reply(pdfBytes(), { url }))).toEqual({
-        kind: "blocked",
-        reason: "unsafe_redirect",
-      });
+      expect(await fetchPdf(LINK, reply(pdfBytes(), { url }), "org-1")).toEqual(
+        {
+          kind: "blocked",
+          reason: "unsafe_redirect",
+        },
+      );
     }
   });
 
   it("sends only the allowed headers, no private option, 3 redirects at most", async () => {
     const f = reply(pdfBytes());
-    await fetchPdf(LINK, f);
+    await fetchPdf(LINK, f, "org-1");
     const opts = (f as unknown as ReturnType<typeof vi.fn>).mock
       .calls[0][1] as Record<string, unknown>;
     expect(opts.headers).toEqual({ ...PROVIDER_REQUEST_HEADERS });
@@ -124,18 +129,21 @@ describe("fetchPdf", () => {
         reply("<html><input type=password></html>", {
           headers: { "content-type": "application/pdf" },
         }),
+        "org-1",
       ),
     ).toMatchObject({ kind: "login_required" });
-    expect(await fetchPdf(LINK, reply("hello".repeat(100)))).toEqual({
+    expect(await fetchPdf(LINK, reply("hello".repeat(100)), "org-1")).toEqual({
       kind: "not_a_pdf",
     });
-    expect(await fetchPdf(LINK, reply("%PDF-1.4 " + "x".repeat(400)))).toEqual({
+    expect(
+      await fetchPdf(LINK, reply("%PDF-1.4 " + "x".repeat(400)), "org-1"),
+    ).toEqual({
       kind: "not_a_pdf",
     });
   });
 
   it("reports HTTP errors with a capped Retry-After", async () => {
-    expect(await fetchPdf(LINK, reply("", { status: 403 }))).toEqual({
+    expect(await fetchPdf(LINK, reply("", { status: 403 }), "org-1")).toEqual({
       kind: "http",
       status: 403,
       retryAfterSec: undefined,
@@ -144,24 +152,39 @@ describe("fetchPdf", () => {
       await fetchPdf(
         LINK,
         reply("", { status: 429, headers: { "retry-after": "999999999" } }),
+        "org-1",
       ),
     ).toEqual({ kind: "http", status: 429, retryAfterSec: 86_400 });
   });
 
   it("maps client errors", async () => {
     expect(
-      await fetchPdf(LINK, failing(new UnsafeAddressError("private"))),
+      await fetchPdf(LINK, failing(new UnsafeAddressError("private")), "org-1"),
     ).toEqual({ kind: "blocked", reason: "unsafe_address" });
     expect(
-      await fetchPdf(LINK, failing(new SafeFetchError("Too many redirects"))),
+      await fetchPdf(
+        LINK,
+        failing(new SafeFetchError("Too many redirects")),
+        "org-1",
+      ),
     ).toMatchObject({ kind: "blocked" });
     expect(
-      await fetchPdf(LINK, failing(new SafeFetchError("Response too large"))),
+      await fetchPdf(
+        LINK,
+        failing(new SafeFetchError("Response too large")),
+        "org-1",
+      ),
     ).toEqual({ kind: "too_large" });
     expect(
-      await fetchPdf(LINK, failing(new SafeFetchError("Request timed out"))),
+      await fetchPdf(
+        LINK,
+        failing(new SafeFetchError("Request timed out")),
+        "org-1",
+      ),
     ).toEqual({ kind: "transient", reason: "timeout" });
-    expect(await fetchPdf(LINK, failing(new Error("ECONNRESET")))).toEqual({
+    expect(
+      await fetchPdf(LINK, failing(new Error("ECONNRESET")), "org-1"),
+    ).toEqual({
       kind: "transient",
       reason: "network",
     });

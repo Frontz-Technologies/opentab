@@ -24,10 +24,17 @@ import {
   type SupportedCurrencyCode,
 } from "@/lib/currency";
 import { assertExpenseCategoryInOrg } from "@/lib/security";
-import { createExpenseSchema, decimalInput, lineSchema } from "@/lib/entities";
+import {
+  decimalInput,
+  expenseFieldsSchema,
+  lineSchema,
+  overflowOfSaved,
+  addAmountIssues,
+} from "@/lib/entities";
 import { negateAmount } from "./negate-draft";
 
 const draftExpenseItemSchema = lineSchema.extend({
+  sortOrder: z.coerce.number().int().min(0).default(0),
   // The tax authority's own VAT for the line, kept as sent so that cents match
   // the source. Only used on exclusive-tax drafts; otherwise it is derived.
   // Left out means "work it out"; empty or null is refused.
@@ -36,10 +43,22 @@ const draftExpenseItemSchema = lineSchema.extend({
 
 // Extends createExpenseSchema so new fields aren't stripped by .parse().
 // categoryId optional for non-form callers; items default sortOrder to 0.
-export const createDraftExpenseInputSchema = createExpenseSchema.extend({
+const draftFieldsSchema = expenseFieldsSchema.extend({
   categoryId: z.string().uuid().optional().or(z.literal("")),
   items: z.array(draftExpenseItemSchema).min(1),
 });
+
+// The amounts that are saved, with a line's own tax amount, must fit the columns.
+export const createDraftExpenseInputSchema = draftFieldsSchema.superRefine(
+  (data, ctx) =>
+    addAmountIssues(
+      overflowOfSaved(
+        data.items.map((i) => draftLine(i, data.usesInclusiveTax)),
+        () => draftTotals(data),
+      ),
+      ctx,
+    ),
+);
 
 export type CreateDraftExpenseInput = z.infer<
   typeof createDraftExpenseInputSchema
@@ -54,7 +73,7 @@ export interface DraftExpenseOptions {
   importIdempotencyKey?: string;
 }
 
-type DraftData = z.output<typeof createDraftExpenseInputSchema>;
+type DraftData = z.output<typeof draftFieldsSchema>;
 
 /** Exact sum of 2-decimal amounts in whole cents, as the invoice totals add. */
 function sumMoney(amounts: string[]): string {

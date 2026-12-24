@@ -108,8 +108,22 @@ describe("fetchPdf through a provider page", () => {
       [PAGE]: { body: page('<a href="/f/a.pdf">x</a>'), type: "text/html" },
       "https://provider.example/f/a.pdf": { body: PDF },
     });
-    expect(await fetchPdf(PAGE, f, NONE)).toEqual({ kind: "pdf", bytes: PDF });
+    expect(await fetchPdf(PAGE, f, "org-1", NONE)).toEqual({
+      kind: "pdf",
+      bytes: PDF,
+    });
     expect(f).toHaveBeenCalledTimes(2);
+  });
+
+  it("looks both requests up under the organisation's key", async () => {
+    const f = site({
+      [PAGE]: { body: page('<a href="/f/a.pdf">x</a>'), type: "text/html" },
+      "https://provider.example/f/a.pdf": { body: PDF },
+    });
+    await fetchPdf(PAGE, f, "org-1", NONE);
+    expect(
+      f.mock.calls.map((c) => (c[1] as { lookupKey: string }).lookupKey),
+    ).toEqual(["org-1", "org-1"]);
   });
 
   it("does not follow a second page, and never stores it", async () => {
@@ -120,7 +134,9 @@ describe("fetchPdf through a provider page", () => {
         type: "application/pdf",
       },
     });
-    expect(await fetchPdf(PAGE, f, NONE)).toEqual({ kind: "not_a_pdf" });
+    expect(await fetchPdf(PAGE, f, "org-1", NONE)).toEqual({
+      kind: "not_a_pdf",
+    });
     expect(f).toHaveBeenCalledTimes(2);
   });
 
@@ -128,7 +144,7 @@ describe("fetchPdf through a provider page", () => {
     const login = site({
       [PAGE]: { body: page('<input type="password">'), type: "text/html" },
     });
-    expect(await fetchPdf(PAGE, login, NONE)).toEqual({
+    expect(await fetchPdf(PAGE, login, "org-1", NONE)).toEqual({
       kind: "login_required",
     });
     expect(login).toHaveBeenCalledTimes(1);
@@ -139,7 +155,7 @@ describe("fetchPdf through a provider page", () => {
         type: "text/html",
       },
     });
-    expect(await fetchPdf(PAGE, two, NONE)).toEqual({
+    expect(await fetchPdf(PAGE, two, "org-1", NONE)).toEqual({
       kind: "ambiguous_links",
     });
     expect(two).toHaveBeenCalledTimes(1);
@@ -147,6 +163,8 @@ describe("fetchPdf through a provider page", () => {
 
   it("returns the page itself when it has no PDF link", async () => {
     const f = site({ [PAGE]: { body: page("<p>hi</p>"), type: "text/html" } });
-    expect(await fetchPdf(PAGE, f, NONE)).toMatchObject({ kind: "html" });
+    expect(await fetchPdf(PAGE, f, "org-1", NONE)).toMatchObject({
+      kind: "html",
+    });
   });
 });

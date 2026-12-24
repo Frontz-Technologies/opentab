@@ -77,7 +77,10 @@ afterEach(() => vi.unstubAllEnvs());
 describe("safeFetch with an allowlist", () => {
   it("reaches a listed host:port over http on a loopback address and pins it", async () => {
     answerWith(response(200));
-    const res = await safeFetch("http://fake.test:8081/x", OPTS);
+    const res = await safeFetch("http://fake.test:8081/x", {
+      ...OPTS,
+      lookupKey: "org-1",
+    });
     expect(res.status).toBe(200);
     expect(m.http).toHaveBeenCalledTimes(1);
     expect(pinnedAddress(calls()[0])).toBe("127.0.0.1");
@@ -85,42 +88,49 @@ describe("safeFetch with an allowlist", () => {
 
   it("refuses a listed host when the caller did not ask for the allowlist", async () => {
     answerWith(response(200));
-    await expect(safeFetch("http://fake.test:8081/x")).rejects.toThrow(
-      "Only https URLs are allowed",
-    );
+    await expect(
+      safeFetch("http://fake.test:8081/x", { lookupKey: "org-1" }),
+    ).rejects.toThrow("Only https URLs are allowed");
     expect(calls()).toHaveLength(0);
   });
 
   it("refuses the same host on another port", async () => {
-    await expect(safeFetch("http://fake.test:8082/x", OPTS)).rejects.toThrow(
-      SafeFetchError,
-    );
+    await expect(
+      safeFetch("http://fake.test:8082/x", { ...OPTS, lookupKey: "org-1" }),
+    ).rejects.toThrow(SafeFetchError);
     expect(calls()).toHaveLength(0);
   });
 
   it("refuses another host name that resolves to the same address", async () => {
-    await expect(safeFetch("http://other.test:8081/x", OPTS)).rejects.toThrow(
-      SafeFetchError,
-    );
+    await expect(
+      safeFetch("http://other.test:8081/x", { ...OPTS, lookupKey: "org-1" }),
+    ).rejects.toThrow(SafeFetchError);
     expect(calls()).toHaveLength(0);
   });
 
   it("refuses an https URL on an unlisted private address", async () => {
-    await expect(safeFetch("https://private.test/x", OPTS)).rejects.toThrow(
-      UnsafeAddressError,
-    );
+    await expect(
+      safeFetch("https://private.test/x", { ...OPTS, lookupKey: "org-1" }),
+    ).rejects.toThrow(UnsafeAddressError);
     expect(calls()).toHaveLength(0);
   });
 
   it("still enforces allowedPorts for a listed host", async () => {
     await expect(
-      safeFetch("http://fake.test:8081/x", { ...OPTS, allowedPorts: [443] }),
+      safeFetch("http://fake.test:8081/x", {
+        lookupKey: "org-1",
+        ...OPTS,
+        allowedPorts: [443],
+      }),
     ).rejects.toThrow("URL port is not allowed");
   });
 
   it("refuses URL credentials on a listed host", async () => {
     await expect(
-      safeFetch("http://user:pw@fake.test:8081/x", OPTS),
+      safeFetch("http://user:pw@fake.test:8081/x", {
+        ...OPTS,
+        lookupKey: "org-1",
+      }),
     ).rejects.toThrow("URL credentials are not allowed");
   });
 
@@ -144,24 +154,27 @@ describe("safeFetch with an allowlist", () => {
     "0.0.0.0",
   ])("refuses a listed name that resolves to %s", async (address) => {
     m.dns.set("fake.test", [address]);
-    await expect(safeFetch("http://fake.test:8081/x", OPTS)).rejects.toThrow(
-      UnsafeAddressError,
-    );
+    await expect(
+      safeFetch("http://fake.test:8081/x", { ...OPTS, lookupKey: "org-1" }),
+    ).rejects.toThrow(UnsafeAddressError);
     expect(calls()).toHaveLength(0);
   });
 
   it("refuses a listed name when one of several answers is metadata", async () => {
     m.dns.set("fake.test", ["127.0.0.1", "169.254.169.254"]);
-    await expect(safeFetch("http://fake.test:8081/x", OPTS)).rejects.toThrow(
-      UnsafeAddressError,
-    );
+    await expect(
+      safeFetch("http://fake.test:8081/x", { ...OPTS, lookupKey: "org-1" }),
+    ).rejects.toThrow(UnsafeAddressError);
     expect(calls()).toHaveLength(0);
   });
 
   it("reaches a listed host on a private address and pins it", async () => {
     vi.stubEnv("OUTBOUND_ALLOWED_HOSTS", "private.test:443");
     answerWith(response(200));
-    const res = await safeFetch("https://private.test/x", OPTS);
+    const res = await safeFetch("https://private.test/x", {
+      ...OPTS,
+      lookupKey: "org-1",
+    });
     expect(res.status).toBe(200);
     expect(pinnedAddress(calls()[0])).toBe("10.0.0.5");
   });
@@ -170,7 +183,11 @@ describe("safeFetch with an allowlist", () => {
     vi.stubEnv("OUTBOUND_ALLOWED_HOSTS", "private.test:443,private.test:80");
     answerWith(response(302, { location: "http://private.test/y" }));
     await expect(
-      safeFetch("https://private.test/x", { ...OPTS, maxRedirects: 2 }),
+      safeFetch("https://private.test/x", {
+        lookupKey: "org-1",
+        ...OPTS,
+        maxRedirects: 2,
+      }),
     ).rejects.toThrow("https to http");
     expect(m.http).not.toHaveBeenCalled();
   });
@@ -178,7 +195,11 @@ describe("safeFetch with an allowlist", () => {
   it("counts a URL with no port as 80 for http in the allowedPorts check", async () => {
     vi.stubEnv("OUTBOUND_ALLOWED_HOSTS", "fake.test:80");
     await expect(
-      safeFetch("http://fake.test/", { ...OPTS, allowedPorts: [443] }),
+      safeFetch("http://fake.test/", {
+        lookupKey: "org-1",
+        ...OPTS,
+        allowedPorts: [443],
+      }),
     ).rejects.toThrow("URL port is not allowed");
   });
 
@@ -187,7 +208,10 @@ describe("safeFetch with an allowlist", () => {
       response(302, { location: "http://fake2.test:8082/y" }),
       response(200),
     );
-    const res = await safeFetch("http://fake.test:8081/x", OPTS);
+    const res = await safeFetch("http://fake.test:8081/x", {
+      ...OPTS,
+      lookupKey: "org-1",
+    });
     expect(res.url).toBe("http://fake2.test:8082/y");
     expect(m.http).toHaveBeenCalledTimes(2);
   });
@@ -197,9 +221,9 @@ describe("safeFetch with an allowlist", () => {
       response(302, { location: "http://fake.test:8081/x" }),
       response(200),
     );
-    await expect(safeFetch("https://public.test/x", OPTS)).rejects.toThrow(
-      "Only https URLs are allowed",
-    );
+    await expect(
+      safeFetch("https://public.test/x", { ...OPTS, lookupKey: "org-1" }),
+    ).rejects.toThrow("Only https URLs are allowed");
     expect(m.http).not.toHaveBeenCalled();
     expect(m.https).toHaveBeenCalledTimes(1);
   });
@@ -209,9 +233,9 @@ describe("safeFetch with an allowlist", () => {
       response(302, { location: "https://private.test/x" }),
       response(200),
     );
-    await expect(safeFetch("http://fake.test:8081/x", OPTS)).rejects.toThrow(
-      UnsafeAddressError,
-    );
+    await expect(
+      safeFetch("http://fake.test:8081/x", { ...OPTS, lookupKey: "org-1" }),
+    ).rejects.toThrow(UnsafeAddressError);
     expect(m.https).not.toHaveBeenCalled();
   });
 
@@ -220,9 +244,9 @@ describe("safeFetch with an allowlist", () => {
       response(302, { location: "http://other.test:8081/x" }),
       response(200),
     );
-    await expect(safeFetch("http://fake.test:8081/x", OPTS)).rejects.toThrow(
-      "Only https URLs are allowed",
-    );
+    await expect(
+      safeFetch("http://fake.test:8081/x", { ...OPTS, lookupKey: "org-1" }),
+    ).rejects.toThrow("Only https URLs are allowed");
   });
 
   it("refuses a redirect from a listed host to a listed name that now resolves to metadata", async () => {
@@ -231,9 +255,9 @@ describe("safeFetch with an allowlist", () => {
       response(200),
     );
     m.dns.set("fake2.test", ["169.254.169.254"]);
-    await expect(safeFetch("http://fake.test:8081/x", OPTS)).rejects.toThrow(
-      UnsafeAddressError,
-    );
+    await expect(
+      safeFetch("http://fake.test:8081/x", { ...OPTS, lookupKey: "org-1" }),
+    ).rejects.toThrow(UnsafeAddressError);
     expect(m.http).toHaveBeenCalledTimes(1);
   });
 
@@ -241,9 +265,9 @@ describe("safeFetch with an allowlist", () => {
     "refuses %s for an ordinary call too",
     async (address) => {
       m.dns.set("public.test", [address]);
-      await expect(safeFetch("https://public.test/x")).rejects.toThrow(
-        UnsafeAddressError,
-      );
+      await expect(
+        safeFetch("https://public.test/x", { lookupKey: "org-1" }),
+      ).rejects.toThrow(UnsafeAddressError);
       expect(calls()).toHaveLength(0);
     },
   );
@@ -254,6 +278,7 @@ describe("safeFetch with an allowlist", () => {
       response(200),
     );
     await safeFetch("https://other-public.test/x", {
+      lookupKey: "org-1",
       headers: {
         Accept: "application/json",
         "User-Agent": "t",
@@ -288,6 +313,7 @@ describe("safeFetch with an allowlist", () => {
       response(200),
     );
     await safeFetch("https://public.test/x", {
+      lookupKey: "org-1",
       headers: { "X-Api-Key": "secret" },
     });
     expect(m.https.mock.calls[1][0].headers["X-Api-Key"]).toBe("secret");
@@ -295,15 +321,17 @@ describe("safeFetch with an allowlist", () => {
 
   it("fails on a malformed allowlist instead of ignoring it", async () => {
     vi.stubEnv("OUTBOUND_ALLOWED_HOSTS", "fake.test");
-    await expect(safeFetch("http://fake.test:8081/x", OPTS)).rejects.toThrow(
-      "OUTBOUND_ALLOWED_HOSTS",
-    );
+    await expect(
+      safeFetch("http://fake.test:8081/x", { ...OPTS, lookupKey: "org-1" }),
+    ).rejects.toThrow("OUTBOUND_ALLOWED_HOSTS");
   });
 
   it("leaves calls without the flag unchanged when the list is malformed", async () => {
     vi.stubEnv("OUTBOUND_ALLOWED_HOSTS", "fake.test");
     answerWith(response(200));
-    const res = await safeFetch("https://public.test/x");
+    const res = await safeFetch("https://public.test/x", {
+      lookupKey: "org-1",
+    });
     expect(res.status).toBe(200);
   });
 });

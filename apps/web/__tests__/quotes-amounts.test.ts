@@ -1,0 +1,85 @@
+import { describe, it, expect } from "vitest";
+import { createQuoteSchema, updateQuoteSchema } from "@/lib/entities/quote";
+import { AMOUNT_TOO_LARGE_MESSAGE } from "@/lib/entities/document-amounts";
+
+// A quote whose operands are each allowed can still store an amount that does
+// not fit numeric(12,2). The schema refuses it, as the invoice schema does.
+
+const MAX = "9999999999.99";
+const line = (quantity: string, unitPrice: string, taxRate = "0") => ({
+  sortOrder: 0,
+  name: "Work",
+  quantity,
+  unitPrice,
+  taxRate,
+});
+const quote = (items: unknown[], usesInclusiveTax = false) => ({
+  contactId: "11111111-1111-4111-8111-111111111111",
+  issueDate: "2026-04-01",
+  contactName: "Client",
+  usesInclusiveTax,
+  items,
+});
+
+function tooLarge(
+  schema: typeof createQuoteSchema,
+  input: ReturnType<typeof quote>,
+) {
+  const r = schema.safeParse(input);
+  if (r.success) return null;
+  return r.error.issues
+    .filter((i) => i.message === AMOUNT_TOO_LARGE_MESSAGE)
+    .map((i) => i.path.join("."));
+}
+
+describe.each([
+  ["createQuoteSchema", createQuoteSchema],
+  ["updateQuoteSchema", updateQuoteSchema],
+])("%s: stored amounts", (_name, schema) => {
+  it("takes a line that just fits, and refuses one cent more", () => {
+    expect(schema.safeParse(quote([line("1", MAX)])).success).toBe(true);
+    expect(schema.safeParse(quote([line("3", "3333333333.33")])).success).toBe(
+      true,
+    );
+    expect(tooLarge(schema, quote([line("3", "3333333333.34")]))).toEqual([
+      "items.0.lineTotal",
+    ]);
+  });
+
+  it("refuses a line whose operands are each allowed", () => {
+    expect(
+      tooLarge(schema, quote([line("1", "1.00"), line("2", "5000000000.00")])),
+    ).toEqual(["items.1.lineTotal"]);
+  });
+
+  it("names the total when only the sum is too large", () => {
+    expect(
+      tooLarge(
+        schema,
+        quote([line("1", "6000000000.00"), line("1", "6000000000.00")]),
+      ),
+    ).toEqual(["total"]);
+  });
+
+  it("counts the VAT added to a price without VAT", () => {
+    expect(schema.safeParse(quote([line("1", MAX, "0")])).success).toBe(true);
+    expect(tooLarge(schema, quote([line("1", MAX, "1")]))).toEqual([
+      "items.0.lineTotal",
+    ]);
+  });
+
+  it("reads a price with VAT included as the line total", () => {
+    expect(schema.safeParse(quote([line("1", MAX, "24")], true)).success).toBe(
+      true,
+    );
+    expect(
+      tooLarge(schema, quote([line("2", "5000000000.00", "24")], true)),
+    ).toEqual(["items.0.lineTotal"]);
+  });
+
+  it("leaves a wrong line to its own check", () => {
+    const r = schema.safeParse(quote([line("", "10")]));
+    expect(r.success).toBe(false);
+    expect(tooLarge(schema, quote([line("", "10")]))).toEqual([]);
+  });
+});
