@@ -128,7 +128,6 @@ const createShareLink = defineCapability({
   permission: "settings.manage",
   surfaces: ["web"],
   revalidate: () => PAGE,
-  // The slow password hash runs before the transaction opens.
   prepare: () => newShareSecrets(),
   handler: async (ctx, input, secrets) => {
     const share = await createShare(
@@ -249,7 +248,6 @@ const emailShareLink = defineCapability({
           packageId: id,
           errorMessage: message(err),
         });
-        // The slot goes back; a failure here must not hide the send failure.
         await inOrg((db) => releaseEmailSlot(orgId, slot.id, db)).catch(
           (releaseErr) =>
             log.error("share email slot not released", {
