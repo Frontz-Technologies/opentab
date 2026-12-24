@@ -174,6 +174,14 @@ describe("ai settings capabilities", () => {
     expect(calls).toContain("lock");
   });
 
+  it.each(["update_ai_settings", "delete_ai_api_key"])(
+    "%s refreshes the app layout, where the assistant panel reads its setup",
+    (name) => {
+      const targets = registry.get(name)!.revalidate!({}, {});
+      expect(targets).toContainEqual({ path: "/", layout: true });
+    },
+  );
+
   it("puts the key delete at tier R3, web only", () => {
     const c = registry.get("delete_ai_api_key")!;
     expect([c.risk, [...c.surfaces]]).toEqual(["R3", ["web"]]);

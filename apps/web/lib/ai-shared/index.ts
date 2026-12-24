@@ -12,3 +12,26 @@ export const AI_DEMO_UNAVAILABLE_TEXT = "ai_demo_unavailable";
 
 /** Error text the chat route sends when the chosen model has no price. */
 export const AI_CONFIG_TEXT = "ai_config";
+
+/** Code of the chat route's 400 body while the assistant is not set up. */
+export const AI_NOT_SET_UP_CODE = "ai_not_set_up";
+
+/** Why the assistant cannot answer yet; `ready` means it can. */
+export type AiSetupState = "ready" | "off" | "no_key" | "no_model";
+
+/** The setup state in the chat route's 400 body, or null for any other error text. */
+export function notSetUpState(
+  message: string,
+): Exclude<AiSetupState, "ready"> | null {
+  try {
+    const body = JSON.parse(message) as { code?: unknown; state?: unknown };
+    if (body.code !== AI_NOT_SET_UP_CODE) return null;
+    return body.state === "off" ||
+      body.state === "no_key" ||
+      body.state === "no_model"
+      ? body.state
+      : null;
+  } catch {
+    return null;
+  }
+}
