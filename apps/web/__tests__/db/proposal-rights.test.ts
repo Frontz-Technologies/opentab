@@ -1,7 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
-import { seedOrg, type SeededOrg } from "../helpers/tenant-fixture";
+import {
+  seedOrg,
+  seedProposal,
+  type SeededOrg,
+} from "../helpers/tenant-fixture";
 
 // Rights of proposal as the roles that run on a real login (the test login is the owner, so
 // each probe switches role). The same rights on a real server: access.pg.test.ts.
@@ -40,6 +44,8 @@ beforeAll(async () => {
   ({ db, teardown } = await createTestDb());
   a = await seedOrg(db, "pr-a");
   b = await seedOrg(db, "pr-b");
+  await seedProposal(db, a);
+  await seedProposal(db, b);
 });
 afterAll(async () => {
   await teardown();

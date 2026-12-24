@@ -1,7 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
-import { seedOrg, type SeededOrg } from "../helpers/tenant-fixture";
+import {
+  seedOrg,
+  seedProposal,
+  type SeededOrg,
+} from "../helpers/tenant-fixture";
 
 type Executor = Pick<TestDatabase, "execute">;
 
@@ -81,6 +85,8 @@ beforeAll(async () => {
   ({ db, teardown } = await createTestDb());
   a = await seedOrg(db, "a");
   b = await seedOrg(db, "b");
+  await seedProposal(db, a);
+  await seedProposal(db, b);
   const res = await db.execute(
     sql`select table_name from information_schema.columns where table_schema = 'public' and column_name = 'org_id' order by 1`,
   );
