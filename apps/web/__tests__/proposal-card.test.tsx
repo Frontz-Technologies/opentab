@@ -44,7 +44,6 @@ const base = (over: Partial<CardModel> = {}): CardModel => ({
     city: { before: "Athens", after: "Patras" },
   },
   fields: { id: ID, email: "new@example.test", city: "Patras" },
-  edited: [],
   note: null,
   failed: false,
   ...over,
@@ -151,7 +150,7 @@ describe("what the card shows", () => {
     show({ initial: base({ diff: { city: { before: fake, after: "x" } } }) });
     expect(within(screen.getByRole("status")).queryByText(fake)).toBeNull();
     const value = screen.getByText(fake);
-    expect(value.parentElement?.textContent).toBe(`“${fake}”`);
+    expect(value.closest("bdi")?.parentElement?.textContent).toBe(`“${fake}”`);
   });
 
   it("shows a long value in full", () => {
@@ -462,7 +461,7 @@ describe("edit and reject", () => {
     const api = makeApi({
       load: vi.fn(async () => ({
         ok: true as const,
-        card: base({ revision: 2, edited: ["city"] }),
+        card: base({ revision: 2 }),
       })),
     });
     show({ api });
@@ -480,7 +479,6 @@ describe("edit and reject", () => {
       }),
     );
     expect(await screen.findByText(/Your edit is saved/)).toBeTruthy();
-    expect(screen.getByText("edited by you")).toBeTruthy();
   });
 
   it("offers no edit when the input is not flat", () => {

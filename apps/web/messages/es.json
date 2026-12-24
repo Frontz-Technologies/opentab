@@ -330,12 +330,10 @@
       "empty": "(vacío)",
       "yes": "Sí",
       "no": "No",
-      "percent": "{value}%",
       "noChanges": "Estos valores ya están guardados. No cambiaría nada.",
       "unlabelled": "Este campo no tiene etiqueta. Se muestra su nombre técnico.",
       "before": "Ahora",
       "after": "Nuevo",
-      "editedMark": "editado por ti",
       "editTitle": "Editar los valores propuestos",
       "saveEdit": "Guardar cambios",
       "cancel": "Cancelar",
@@ -373,14 +371,6 @@
         "changed": "Esto cambió desde que lo viste. Revisa los nuevos valores y aprueba de nuevo.",
         "saved": "Tu edición está guardada. Revisa los nuevos valores y aprueba.",
         "lastFailed": "El último intento falló. No se guardó nada. Puedes editar, rechazar o reintentar."
-      },
-      "values": {
-        "client": "Cliente",
-        "supplier": "Proveedor",
-        "both": "Cliente y proveedor",
-        "individual": "Particular",
-        "business": "Empresa",
-        "government": "Administración pública"
       },
       "errors": {
         "invalid_input": "Estos valores no son válidos. Edítalos o rechaza este cambio.",

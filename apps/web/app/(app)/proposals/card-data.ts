@@ -15,7 +15,7 @@ import type {
   Reply,
 } from "@/components/ai/proposal-model";
 
-const idSchema = z.uuid();
+const uuid = z.uuid();
 
 export const invalid: ErrorView = { code: "invalid_input" };
 
@@ -35,42 +35,23 @@ export function replyOf(
   o: Outcome,
   sent: { revision: number; edit?: boolean },
 ): Reply {
-  switch (o.status) {
-    case "done":
-      return { ok: true, result: "done" };
-    case "changed":
-      return {
-        ok: true,
-        result: sent.edit && o.revision > sent.revision ? "saved" : "changed",
-      };
-    case "closed":
-      return { ok: true, result: "reload" };
-    case "failed":
-      return { ok: false, error: errorView(o.error) };
-    case "not_found":
-      return { ok: false, error: { code: "not_found" } };
-    default:
-      return { ok: false, error: { code: "internal" } };
+  if (o.status === "done") return { ok: true, result: "done" };
+  if (o.status === "closed") return { ok: true, result: "reload" };
+  if (o.status === "changed") {
+    return {
+      ok: true,
+      result: sent.edit && o.revision > sent.revision ? "saved" : "changed",
+    };
   }
+  const code = o.status === "not_found" ? "not_found" : "internal";
+  return {
+    ok: false,
+    error: o.status === "failed" ? errorView(o.error) : { code },
+  };
 }
 
-const isPrim = (v: unknown): v is Prim =>
-  v === null || ["string", "number", "boolean"].includes(typeof v);
-
-/** The read that names a record, by entity; none means Approve stays off. */
-const NAME_READS: Record<string, (id: string) => Promise<string | undefined>> =
-  {
-    contact: async (id) => {
-      const r = await runAction("get_contact", { id, fields: ["name"] });
-      if (!r.ok) throw r.error;
-      return r.data.name ?? undefined;
-    },
-    product: async (id) => {
-      const r = await runAction("get_product", { id });
-      if (!r.ok) throw r.error;
-      return r.data.name ?? undefined;
-    },
-  };
+/** The read that names a record, by entity. No reader means Approve stays off. */
+const NAME_READS = { contact: "get_contact", product: "get_product" } as const;
 
 async function recordOf(
   entity: string,
@@ -78,35 +59,33 @@ async function recordOf(
 ): Promise<CardModel["record"]> {
   const id = input.id;
   if (id === undefined) return { state: "none" };
-  const read = NAME_READS[entity];
-  if (typeof id !== "string" || !idSchema.safeParse(id).success || !read) {
-    return { state: "failed" };
-  }
-  try {
-    return { state: "found", name: (await read(id)) ?? "" };
-  } catch (e) {
+  const read = NAME_READS[entity as keyof typeof NAME_READS];
+  if (!read || !uuid.safeParse(id).success) return { state: "failed" };
+  const r = await runAction(read, {
+    id,
+    ...(entity === "contact" && { fields: ["name"] }),
+  } as never);
+  if (r.ok)
     return {
-      state:
-        (e as CapabilityErrorDto).code === "not_found" ? "missing" : "failed",
+      state: "found",
+      name: (r.data as { name?: string | null }).name ?? "",
     };
-  }
+  return { state: r.error.code === "not_found" ? "missing" : "failed" };
 }
 
 /** The card of one proposal of this user: the row, and the record's name from the database. */
 export async function loadCard(id: string): Promise<LoadReply> {
-  if (!idSchema.safeParse(id).success) {
+  if (!uuid.safeParse(id).success)
     return { ok: false, error: { code: "not_found" } };
-  }
   const r = await runAction("get_proposal", { id });
   if (!r.ok) return { ok: false, error: errorView(r.error) };
   const v = r.data;
   const def = registry.get(v.capability);
   const entity = def?.entity ?? v.capability;
-  const input =
-    v.input && typeof v.input === "object"
-      ? (v.input as Record<string, unknown>)
-      : {};
-  const flat = Object.values(input).every(isPrim);
+  const input = (v.input ?? {}) as Record<string, unknown>;
+  const flat = Object.values(input).every(
+    (x) => x === null || ["string", "number", "boolean"].includes(typeof x),
+  );
   return {
     ok: true,
     card: {
@@ -118,7 +97,6 @@ export async function loadCard(id: string): Promise<LoadReply> {
       record: await recordOf(entity, input),
       diff: v.diff,
       fields: flat ? (input as Record<string, Prim>) : null,
-      edited: v.edited,
       note: v.note,
       failed: v.error !== null,
     },

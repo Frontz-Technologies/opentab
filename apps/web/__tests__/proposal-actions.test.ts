@@ -227,7 +227,6 @@ describe("the card the browser gets", () => {
     const r = await getProposalCard(ID);
     expect(Object.keys((r as { card: object }).card).sort()).toEqual([
       "diff",
-      "edited",
       "entity",
       "failed",
       "fields",

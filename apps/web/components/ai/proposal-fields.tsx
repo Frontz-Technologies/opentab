@@ -1,64 +1,49 @@
 "use client";
 
-import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { formatDecimal, formatNumber } from "@/lib/currency";
 import type { NumberFormat } from "@/lib/validation/money";
 import type { Prim } from "./proposal-model";
 
-const ENUM_VALUES = [
-  "client",
-  "supplier",
-  "both",
-  "individual",
-  "business",
-  "government",
-];
-const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
-/** Characters that do not show: controls, format and direction marks, odd spaces. */
+/** Controls, format and direction marks, and spaces other than " ". */
 const HIDDEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Zs}­](?<! )/gu;
+const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+const CHIP = "mx-0.5 rounded bg-warning/20 px-1 font-mono text-xs text-warning";
 
 export type DateFormat = "DD/MM/YYYY" | "MM/DD/YYYY" | "YYYY-MM-DD";
+export type Ctx = { numberFormat: NumberFormat; dateFormat: DateFormat };
 
 /** Text with every invisible or right-to-left character shown as its code point. */
-export function showInvisible(text: string): ReactNode {
-  const out: ReactNode[] = [];
-  let last = 0;
-  for (const m of text.matchAll(HIDDEN)) {
-    const at = m.index ?? 0;
-    const code = (m[0].codePointAt(0) ?? 0)
-      .toString(16)
-      .toUpperCase()
-      .padStart(4, "0");
-    out.push(text.slice(last, at));
-    out.push(
-      <span
-        key={at}
-        className="mx-0.5 rounded bg-warning/20 px-1 font-mono text-xs text-warning"
-      >
-        {`U+${code}`}
-      </span>,
-    );
-    last = at + m[0].length;
-  }
-  out.push(text.slice(last));
-  return out;
+export function showInvisible(text: string) {
+  const code = (c: string) =>
+    (c.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0");
+  const parts = text.split(HIDDEN);
+  const marks = text.match(HIDDEN) ?? [];
+  return parts.map((part, i) => (
+    <span key={i}>
+      {part}
+      {marks[i] ? <span className={CHIP}>{`U+${code(marks[i])}`}</span> : null}
+    </span>
+  ));
 }
 
-function dateText(v: string, format: DateFormat) {
-  const m = ISO_DATE.exec(v);
+/** The user's own format for money, numbers and dates. */
+function formatted(field: string, v: string | number, ctx: Ctx) {
+  const n = Number(v);
+  if (typeof v === "number") return formatDecimal(v, ctx.numberFormat);
+  if (field === "unitPrice" && v.trim() && Number.isFinite(n))
+    return formatNumber(n, ctx.numberFormat);
+  const m = DATE.exec(v);
   if (!m) return null;
   const [, y, mo, d] = m;
-  return format === "YYYY-MM-DD"
+  return ctx.dateFormat === "YYYY-MM-DD"
     ? v
-    : format === "MM/DD/YYYY"
+    : ctx.dateFormat === "MM/DD/YYYY"
       ? `${mo}/${d}/${y}`
       : `${d}/${mo}/${y}`;
 }
 
-type Ctx = { numberFormat: NumberFormat; dateFormat: DateFormat };
-
-/** A value in the user's own format; text sits in quotes, so it cannot pass for the card's words. */
+/** A value; text sits in quotes, so it cannot pass for the card's own words. */
 export function ProposalValue({
   field,
   value,
@@ -69,31 +54,14 @@ export function ProposalValue({
   ctx: Ctx;
 }) {
   const t = useTranslations("ai.proposal");
-  if (value === null || value === "") {
+  if (value === null || value === "")
     return <em className="text-on-surface-variant">{t("empty")}</em>;
-  }
   if (typeof value === "boolean") return <>{value ? t("yes") : t("no")}</>;
-  if (typeof value === "number") {
-    return <>{formatDecimal(value, ctx.numberFormat)}</>;
-  }
-  const n = Number(value);
-  if (field === "unitPrice" && value.trim() !== "" && Number.isFinite(n)) {
-    return <>{formatNumber(n, ctx.numberFormat)}</>;
-  }
-  if (field === "vatRate" && value.trim() !== "" && Number.isFinite(n)) {
-    return <>{t("percent", { value: formatDecimal(n, ctx.numberFormat) })}</>;
-  }
-  if (
-    ENUM_VALUES.includes(value) &&
-    (field === "type" || field === "classification")
-  ) {
-    return <>{t(`values.${value as "client"}`)}</>;
-  }
-  const date = dateText(value, ctx.dateFormat);
+  const text = formatted(field, value, ctx) ?? value;
   return (
     <span className="break-words rounded bg-surface-container-highest px-1.5 py-0.5 text-on-surface">
       {"“"}
-      <bdi>{showInvisible(date ?? value)}</bdi>
+      <bdi>{showInvisible(String(text))}</bdi>
       {"”"}
     </span>
   );
@@ -103,9 +71,8 @@ export function ProposalValue({
 export function FieldLabel({ field }: { field: string }) {
   const t = useTranslations("ai.proposal");
   // Only plain words are looked up: a key with dots would walk the messages.
-  if (/^[A-Za-z]+$/.test(field) && t.has(`fields.${field}`)) {
+  if (/^[A-Za-z]+$/.test(field) && t.has(`fields.${field}`))
     return <>{t(`fields.${field as "city"}`)}</>;
-  }
   return (
     <code className="font-mono text-xs" title={t("unlabelled")}>
       <bdi>{showInvisible(field)}</bdi>
@@ -116,45 +83,33 @@ export function FieldLabel({ field }: { field: string }) {
 /** Every field of the diff, old and new. */
 export function ProposalFields({
   diff,
-  edited,
   ctx,
 }: {
   diff: Record<string, { before: Prim; after: Prim }>;
-  edited: string[];
   ctx: Ctx;
 }) {
   const t = useTranslations("ai.proposal");
   const keys = Object.keys(diff);
-  if (keys.length === 0) {
+  if (!keys.length)
     return (
       <p className="mt-3 text-sm text-on-surface-variant">{t("noChanges")}</p>
     );
-  }
+  const side = (key: string, k: "before" | "after") => (
+    <span className="block">
+      <span className="me-1 text-xs uppercase tracking-wide">{t(k)}</span>
+      <ProposalValue field={key} value={diff[key][k]} ctx={ctx} />
+    </span>
+  );
   return (
     <dl className="mt-3 space-y-3 text-sm">
       {keys.map((key) => (
         <div key={key} className="rounded-lg bg-surface-container-low p-3">
           <dt className="font-medium text-on-surface">
             <FieldLabel field={key} />
-            {edited.includes(key) ? (
-              <span className="ms-2 text-xs text-primary">
-                {t("editedMark")}
-              </span>
-            ) : null}
           </dt>
-          <dd className="mt-1 text-on-surface-variant">
-            <span className="block">
-              <span className="me-1 text-xs uppercase tracking-wide">
-                {t("before")}
-              </span>
-              <ProposalValue field={key} value={diff[key].before} ctx={ctx} />
-            </span>
-            <span className="mt-1 block">
-              <span className="me-1 text-xs uppercase tracking-wide text-primary">
-                {t("after")}
-              </span>
-              <ProposalValue field={key} value={diff[key].after} ctx={ctx} />
-            </span>
+          <dd className="mt-1 space-y-1 text-on-surface-variant">
+            {side(key, "before")}
+            {side(key, "after")}
           </dd>
         </div>
       ))}

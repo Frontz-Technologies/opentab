@@ -12,13 +12,15 @@ import { errorView, invalid, loadCard, replyOf } from "./card-data";
 
 const id = z.uuid();
 const revision = z.number().int().min(0);
+const value = z.union([
+  z.string().max(5000),
+  z.number().finite(),
+  z.boolean(),
+  z.null(),
+]);
 const fields = z
-  .record(
-    z.string().max(64),
-    z.union([z.string().max(5000), z.number().finite(), z.boolean(), z.null()]),
-  )
+  .record(z.string().max(64), value)
   .refine((o) => Object.keys(o).length <= 40);
-
 const bad = { ok: false, error: invalid } as const;
 
 export async function getProposalCard(raw: string) {

@@ -330,12 +330,10 @@
       "empty": "(empty)",
       "yes": "Yes",
       "no": "No",
-      "percent": "{value}%",
       "noChanges": "These values are already saved. Nothing would change.",
       "unlabelled": "No label for this field. Its technical name is shown.",
       "before": "Now",
       "after": "New",
-      "editedMark": "edited by you",
       "editTitle": "Edit the proposed values",
       "saveEdit": "Save changes",
       "cancel": "Cancel",
@@ -372,14 +370,6 @@
         "changed": "This changed since you looked. Check the new values and approve again.",
         "saved": "Your edit is saved. Check the new values and approve.",
         "lastFailed": "The last attempt failed. Nothing was saved. You can edit, reject or try again."
-      },
-      "values": {
-        "client": "Client",
-        "supplier": "Supplier",
-        "both": "Client and supplier",
-        "individual": "Individual",
-        "business": "Business",
-        "government": "Government"
       },
       "errors": {
         "invalid_input": "These values are not valid. Edit them or reject this change.",

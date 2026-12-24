@@ -2,12 +2,12 @@ import { notFound, redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { PageHeader } from "@/components/layout/page-header";
 import { ProposalCard } from "@/components/ai/proposal-card";
-import { toUserDateFormat } from "@/lib/user-format";
 import { runAction } from "@/lib/capabilities";
 import { getSession } from "@/lib/session";
+import { toUserDateFormat } from "@/lib/user-format";
 import { loadCard } from "../card-data";
 
-/** One proposal of the signed-in user, as the card. Also the place to open a link to it. */
+/** One proposal of the signed-in user, as the card. Also the place a link to it opens. */
 export default async function ProposalPage({
   params,
 }: {
