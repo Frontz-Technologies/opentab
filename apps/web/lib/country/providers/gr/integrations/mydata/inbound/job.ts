@@ -1,18 +1,14 @@
 import { UnrecoverableError } from "bullmq";
-import { z } from "zod";
 import { createLogger } from "@/lib/logging";
-import { enqueueMydataSync, unscheduleMydataSync } from "@/lib/jobs";
+import type {
+  IntegrationSyncResult,
+  IntegrationSyncTrigger,
+} from "@opentab/country-kit";
 import { MydataInboundError } from "@opentab/country-gr/mydata";
 import { runMydataSync } from "./sync";
 import { recordSyncError } from "./sync-state";
 
 const log = createLogger("job:mydata-sync");
-
-// Boundary validation: a poisoned Redis value must not reach the sync.
-const payloadSchema = z.object({
-  orgId: z.string().uuid(),
-  trigger: z.enum(["schedule", "manual", "continue"]),
-});
 
 // A retry cannot fix these: a bad key, a wrong path, a document that does not
 // match the schema, a paging loop, a redirect, or an operational error from AADE.
@@ -25,9 +21,6 @@ const UNRECOVERABLE = new Set([
   "redirect",
 ]);
 
-/** Delay before the follow-up run of a sync that stopped at its page cap. */
-const CONTINUE_DELAY_MS = 60_000;
-
 /** Short code stored as `last_error`: the code and AADE error numbers only. */
 function errorCode(err: MydataInboundError): string {
   return err.aadeCodes?.length
@@ -35,34 +28,21 @@ function errorCode(err: MydataInboundError): string {
     : err.code;
 }
 
-export async function processMydataSync(
-  rawPayload: unknown,
-): Promise<{ status: string }> {
-  const parsed = payloadSchema.safeParse(rawPayload);
-  // A bad payload never gets better on retry.
-  if (!parsed.success) throw new UnrecoverableError("invalid_payload");
-  const { orgId, trigger } = parsed.data;
+/**
+ * One myDATA sync for an organisation, as the integration's `sync.run`. The
+ * job around it checks the integration is on, stops the schedule when the
+ * credentials are gone and queues the follow-up when `more` is set.
+ */
+export async function runMydataIntegrationSync(
+  orgId: string,
+  trigger: IntegrationSyncTrigger,
+): Promise<IntegrationSyncResult> {
   try {
     const result = await runMydataSync(orgId, { trigger });
-    if (result.status === "credentials_removed") {
-      // The org has no active credentials any more: stop the schedule.
-      await unscheduleMydataSync(orgId);
-    } else if (result.more) {
-      await enqueueMydataSync(orgId, "continue", { delay: CONTINUE_DELAY_MS });
-    }
-    log.info("mydata-sync finished", {
-      orgId,
-      trigger,
-      status: result.status,
-      more: result.more,
-    });
-    return { status: result.status };
+    return { status: result.status, more: result.more };
   } catch (err) {
     if (!(err instanceof MydataInboundError)) throw err;
-    if (err.code === "no_credentials") {
-      await unscheduleMydataSync(orgId);
-      return { status: "credentials_removed" };
-    }
+    if (err.code === "no_credentials") return { status: "credentials_removed" };
     const code = errorCode(err);
     await recordSyncError(orgId, code);
     log.warn("mydata-sync failed", { orgId, trigger, code });

@@ -80,6 +80,7 @@ describe("createDocument", () => {
     expect(quote.number).toBe("QTE-0001");
     const invoice = await make(base({ origin: "import", status: "issued" }));
     expect(invoice.number).toBe("INV-0001");
+    expect((await rowOf(invoice.id)).seriesId).not.toBeNull();
     expect((await rowOf(invoice.id)).issuedAt).not.toBeNull();
   });
 
@@ -185,6 +186,9 @@ describe("createDocument", () => {
           orgId: org,
           contactId: await createContact(db, org),
           issueDate: "2026-03-31",
+          origin: "import",
+          status: "issued",
+          number: "OLD-CP",
         }),
       ),
     ).rejects.toBeInstanceOf(PeriodClosedError);
@@ -220,16 +224,49 @@ describe("createDocument", () => {
     ).rejects.toMatchObject({ code: "empty_document" });
   });
 
-  it("still saves an empty document issued elsewhere", async () => {
-    const { id } = await make(
+  it("refuses an empty bill, as any booked or issued document with no lines", async () => {
+    await expect(
+      make(
+        base({
+          kind: "bill",
+          contactId: null,
+          number: "S-EMPTY",
+          content: { mode: "recorded", lines: [] },
+        }),
+      ),
+    ).rejects.toMatchObject({ code: "empty_document" });
+  });
+
+  it("refuses recorded net and tax amounts with more decimals than the currency", async () => {
+    const recorded = (currency: string, net: string, tax: string) =>
       base({
         kind: "bill",
         contactId: null,
-        number: "S-EMPTY",
-        content: { mode: "recorded", lines: [] },
-      }),
-    );
-    expect((await rowOf(id)).status).toBe("booked");
+        number: `S-DEC-${net}-${tax}`,
+        currencyCode: currency,
+        content: {
+          mode: "recorded",
+          lines: [
+            {
+              name: "S",
+              quantity: "1",
+              unitPrice: "10.00",
+              netAmount: net,
+              taxes: [{ ...vat24, baseAmount: "10.00", amount: tax }],
+            },
+          ],
+        },
+      });
+    for (const input of [
+      recorded("EUR", "10.005", "2.40"),
+      recorded("EUR", "10.00", "2.401"),
+      recorded("JPY", "10.50", "2"),
+    ]) {
+      await expect(make(input)).rejects.toMatchObject({
+        code: "too_many_decimals",
+      });
+    }
+    await make(recorded("EUR", "10.00", "2.40"));
   });
 
   it("rolls back the header when a line is refused", async () => {

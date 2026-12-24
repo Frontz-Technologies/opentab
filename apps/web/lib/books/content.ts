@@ -16,7 +16,7 @@ import {
 } from "./errors";
 import { CREDIT_KINDS, type Kind } from "./kinds";
 import { Money, minorUnits } from "./money";
-import { assertPeriodOpen } from "./period";
+import { assertPeriodOpen, isRecordStatus } from "./period";
 import { lockDocuments, lockWithLinks, requireAction } from "./state";
 import {
   computeDocument,
@@ -268,7 +268,9 @@ export async function saveDocumentContent(
   const { orgId, documentId, content } = input;
   const { doc } = await lockWithLinks(db, orgId, documentId);
   await requireAction(db, doc, "update");
-  await assertPeriodOpen(db, orgId, [doc.issueDate, input.issueDate]);
+  if (isRecordStatus(doc.status)) {
+    await assertPeriodOpen(db, orgId, [doc.issueDate, input.issueDate]);
+  }
   return translateDbError(async () => {
     return writeContent(
       db,

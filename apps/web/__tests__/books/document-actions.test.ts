@@ -203,7 +203,7 @@ describe("softDeleteDocument and restoreDocument", () => {
     ).rejects.toBeInstanceOf(InvalidTransitionError);
   });
 
-  it("refuses delete and restore in a closed period", async () => {
+  it("lets a draft in a closed period be deleted and restored", async () => {
     const org = await createOrg(db);
     await closePeriod(db, org, "2026-01-01", "2026-03-31");
     const id = await draft("invoice", org);
@@ -211,15 +211,9 @@ describe("softDeleteDocument and restoreDocument", () => {
       .update(documents)
       .set({ issueDate: "2026-02-01" })
       .where(eq(documents.id, id));
-    await expect(
-      asApp(db, org, (tx) => softDeleteDocument(tx, input(org, id))),
-    ).rejects.toBeInstanceOf(PeriodClosedError);
-    await db
-      .update(documents)
-      .set({ deletedAt: new Date() })
-      .where(eq(documents.id, id));
-    await expect(
-      asApp(db, org, (tx) => restoreDocument(tx, input(org, id))),
-    ).rejects.toBeInstanceOf(PeriodClosedError);
+    await asApp(db, org, (tx) => softDeleteDocument(tx, input(org, id)));
+    expect((await rowOf(id)).deletedAt).not.toBeNull();
+    await asApp(db, org, (tx) => restoreDocument(tx, input(org, id)));
+    expect((await rowOf(id)).deletedAt).toBeNull();
   });
 });
