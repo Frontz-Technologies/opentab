@@ -1,7 +1,11 @@
 import { wrapLanguageModel, type LanguageModelMiddleware } from "ai";
 import type { Db } from "@opentab/db";
 import { getBudgetMicros, getModelPrices } from "./config";
-import { AiBudgetExceededError, AiConfigError } from "./errors";
+import {
+  AiBudgetExceededError,
+  AiConfigError,
+  AiDemoUnavailableError,
+} from "./errors";
 import {
   answerBytes,
   answerCounter,
@@ -48,7 +52,7 @@ export function meteredModel(
     if (budget === null) {
       // The operator's key is never open to a demo organisation without a limit.
       if (await isDemoOrganisation(meta.orgId, deps.base)) {
-        throw new AiBudgetExceededError();
+        throw new AiDemoUnavailableError();
       }
       return;
     }

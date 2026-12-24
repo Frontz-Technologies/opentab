@@ -119,6 +119,7 @@ function reducer(state: State, action: Action): State {
 
 const AI_ERROR_KEY = {
   ai_budget_exceeded: "aiBudgetExceeded",
+  ai_demo_unavailable: "aiDemoUnavailable",
   ai_config: "aiConfig",
 } as const;
 
