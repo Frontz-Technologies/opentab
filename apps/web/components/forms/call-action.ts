@@ -1,10 +1,6 @@
 import * as Sentry from "@sentry/nextjs";
 
-/**
- * Runs a server action call. A rejected call (database down, network error) is
- * reported and returns null, so the screen and the filled form stay. Next.js
- * redirects pass through.
- */
+/** A rejected call is reported and gives null, so the screen stays. */
 export async function callAction<T>(call: () => Promise<T>): Promise<T | null> {
   try {
     return await call();

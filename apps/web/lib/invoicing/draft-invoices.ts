@@ -100,7 +100,6 @@ export async function draftExchangeRate(
   }
 }
 
-/** Assistant entry point: the rate lookup first, then one scope. */
 export async function createDraftInvoice(
   orgId: string,
   input: CreateDraftInvoiceInput,
