@@ -9,7 +9,7 @@ import {
   invoices,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { recordActivityInTx } from "@/lib/activities/record";
+import { recordActivityInTx } from "@/lib/activities";
 import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
 import { calculateLineTotal } from "@/lib/invoicing/calculations";
 import { computeIdempotencyKey } from "./core/idempotency";
@@ -65,6 +65,96 @@ const KINDS = {
 } as const;
 
 export type DocumentKind = keyof typeof KINDS;
+
+type Saved = {
+  id: string;
+  taxAmount: string;
+  subtotal: string;
+  total: string;
+  contactId: string;
+  issueDate: string;
+  currencyCode: string;
+};
+
+// Whether a saved header is the document the file describes.
+const matchesFile = (saved: Saved, file: Record<string, unknown>) =>
+  cents(saved.total) === cents(file.total) &&
+  saved.contactId === file.__contactId &&
+  saved.issueDate === file.issueDate &&
+  saved.currencyCode === (file.currencyCode ?? saved.currencyCode);
+
+function lineRowsOf(parentName: string, id: string, lines: Line[]) {
+  return lines.map((line, sortOrder) => {
+    const totals = calculateLineTotal({
+      quantity: line.quantity,
+      unitPrice: line.unitPrice,
+      taxRate: line.taxRate,
+      usesInclusiveTax: false,
+    });
+    return {
+      [parentName]: id,
+      sortOrder,
+      name: line.itemName,
+      quantity: line.quantity,
+      unitPrice: line.unitPrice,
+      unit: line.unit ?? null,
+      taxCategory: "standard",
+      taxRate: line.taxRate,
+      taxAmount: totals.taxAmount,
+      lineTotal: totals.lineTotal,
+    };
+  });
+}
+
+type Repairs = {
+  linesAdded: Map<string, number>;
+  newTax: Map<string, string>;
+  landed: Set<string>;
+};
+
+// Stamps each completed header, sets its VAT, and records one activity per
+// repair. A document the batch has just created gets no activity.
+async function saveRepairs(
+  db: Db,
+  kind: DocumentKind,
+  orgId: string,
+  userId: string | null | undefined,
+  touched: Saved[],
+  { linesAdded, newTax, landed }: Repairs,
+): Promise<void> {
+  const { header, entityType, activityType } = KINDS[kind];
+  for (const h of touched) {
+    const tax = newTax.get(h.id);
+    const fresh = landed.has(h.id);
+    const [now] = await db
+      .update(header)
+      .set({
+        updatedAt: sql`now()`,
+        ...(tax && {
+          taxAmount: tax,
+          subtotal: sql`${header.total}::numeric - ${tax}::numeric`,
+        }),
+      })
+      .where(and(eq(header.id, h.id), eq(header.orgId, orgId)))
+      .returning({ taxAmount: header.taxAmount, subtotal: header.subtotal });
+    if (fresh) continue;
+    await recordActivityInTx(db, {
+      orgId,
+      entityType,
+      entityId: h.id,
+      userId: userId ?? null,
+      type: activityType,
+      payload: {
+        source: "import",
+        linesAdded: linesAdded.get(h.id) ?? 0,
+        oldTaxAmount: h.taxAmount,
+        newTaxAmount: now.taxAmount,
+        oldSubtotal: h.subtotal,
+        newSubtotal: now.subtotal,
+      },
+    });
+  }
+}
 
 /**
  * Completes the invoices or credit notes of one import batch on the batch's
@@ -169,37 +259,12 @@ export async function completeDocuments(
       keyById.set(saved.id, doc.idempotencyKey);
       if (withLines.has(saved.id)) continue;
       const file = g.header;
-      if (
-        locked(saved) ||
-        cents(saved.total) !== cents(file.total) ||
-        saved.contactId !== file.__contactId ||
-        saved.issueDate !== file.issueDate ||
-        saved.currencyCode !== (file.currencyCode ?? saved.currencyCode)
-      ) {
+      if (locked(saved) || !matchesFile(saved, file)) {
         differing.push(doc.idempotencyKey);
         continue;
       }
       linesAdded.set(saved.id, g.lines.length);
-      g.lines.forEach((line, sortOrder) => {
-        const totals = calculateLineTotal({
-          quantity: line.quantity,
-          unitPrice: line.unitPrice,
-          taxRate: line.taxRate,
-          usesInclusiveTax: false,
-        });
-        lineRows.push({
-          [parentName]: saved.id,
-          sortOrder,
-          name: line.itemName,
-          quantity: line.quantity,
-          unitPrice: line.unitPrice,
-          unit: line.unit ?? null,
-          taxCategory: "standard",
-          taxRate: line.taxRate,
-          taxAmount: totals.taxAmount,
-          lineTotal: totals.lineTotal,
-        });
-      });
+      lineRows.push(...lineRowsOf(parentName, saved.id, g.lines));
     }
   }
   if (lineRows.length > 0) await db.insert(items).values(lineRows as never);
@@ -224,37 +289,11 @@ export async function completeDocuments(
 
   const landed = new Set(landedIds);
   const touched = found.filter((h) => linesAdded.has(h.id) || newTax.has(h.id));
-  for (const h of touched) {
-    const tax = newTax.get(h.id);
-    const fresh = landed.has(h.id);
-    const [now] = await db
-      .update(header)
-      .set({
-        updatedAt: sql`now()`,
-        ...(tax && {
-          taxAmount: tax,
-          subtotal: sql`${header.total}::numeric - ${tax}::numeric`,
-        }),
-      })
-      .where(and(eq(header.id, h.id), eq(header.orgId, orgId)))
-      .returning({ taxAmount: header.taxAmount, subtotal: header.subtotal });
-    if (fresh) continue;
-    await recordActivityInTx(db, {
-      orgId,
-      entityType,
-      entityId: h.id,
-      userId: userId ?? null,
-      type: activityType,
-      payload: {
-        source: "import",
-        linesAdded: linesAdded.get(h.id) ?? 0,
-        oldTaxAmount: h.taxAmount,
-        newTaxAmount: now.taxAmount,
-        oldSubtotal: h.subtotal,
-        newSubtotal: now.subtotal,
-      },
-    });
-  }
+  await saveRepairs(db, kind, orgId, userId, touched, {
+    linesAdded,
+    newTax,
+    landed,
+  });
   return {
     completed: touched.filter((h) => !landed.has(h.id)).length,
     differing,
