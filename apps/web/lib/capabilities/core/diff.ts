@@ -1,4 +1,4 @@
-export type Fact = string | number | boolean | null;
+type Fact = string | number | boolean | null;
 export type Facts = Record<string, Fact>;
 /** What a write changes: one entry per field that differs. */
 export type Diff = Record<string, { before: Fact; after: Fact }>;
