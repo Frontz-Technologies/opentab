@@ -18,6 +18,8 @@ const proposalOutput = z.object({
   capability: z.string(),
   status: z.enum(["pending", "done", "rejected", "withdrawn", "expired"]),
   revision: z.number().int(),
+  channel: z.enum(["agent", "mcp"]),
+  clientName: z.string().nullable(),
   diff: z.record(z.string(), z.object({ before: fact, after: fact })),
   tooLarge: z.boolean(),
   input: z.unknown(),
