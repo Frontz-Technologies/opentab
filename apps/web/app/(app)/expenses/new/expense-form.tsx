@@ -1219,7 +1219,7 @@ export function ExpenseForm({
             contact button, the contact swap, its notice. The height of the
             fullest state is kept, so no answer pushes down a Save under the
             pointer. */}
-        <div className="min-h-[9.5rem] space-y-4">
+        <div className="min-h-[12.5rem] space-y-4 sm:min-h-[9.5rem]">
           {contactId && selectedContact ? (
             <div className="flex items-center justify-between gap-3 rounded-lg bg-surface-container-low px-3.5 py-3 border border-outline/15">
               <div className="flex flex-col min-w-0">

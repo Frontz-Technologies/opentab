@@ -126,14 +126,17 @@ const CHECK_ANSWERS = [
   { name: "the tax ID is short", taxId: "12", contact: false, fails: false },
 ];
 
-for (const answerCase of CHECK_ANSWERS) {
-  test(`Save does not move when ${answerCase.name}, and a press across the answer saves`, async ({
+// Desktop, and a phone, where the tax ID field and the Lookup button stack.
+for (const [answerCase, width] of CHECK_ANSWERS.flatMap((c) =>
+  [1280, 375].map((w) => [c, w] as const),
+)) {
+  test(`Save does not move at ${width}px when ${answerCase.name}, and a press across the answer saves`, async ({
     page,
     account: _account,
     gotoReady,
   }) => {
     // Tall enough that Save is fully on screen, so the pointer stays on it.
-    await page.setViewportSize({ width: 1280, height: 1600 });
+    await page.setViewportSize({ width, height: 1600 });
     if (answerCase.contact) {
       await createContact(page, {
         company: TYPED.supplier,
@@ -183,7 +186,7 @@ for (const answerCase of CHECK_ANSWERS) {
     const after = await save.boundingBox();
     expect(
       after?.y,
-      `${answerCase.name}: Save y ${before.y} -> ${after?.y}`,
+      `${width}px, ${answerCase.name}: Save y ${before.y} -> ${after?.y}`,
     ).toBe(before.y);
     await page.mouse.up();
     await page.waitForURL("**/expenses");
