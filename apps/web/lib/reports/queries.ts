@@ -17,6 +17,7 @@ import {
 import type { DbInstance } from "./sql";
 import { getCountryProvider } from "@/lib/country";
 import { resolveReclaimsVat } from "./vat-status";
+import * as doc from "./document-queries";
 import type {
   RevenueByCientRow,
   TimeBucketRow,
@@ -51,7 +52,7 @@ export async function getRevenue(
 ): Promise<{ total: number; count: number }> {
   const startDate = start.toISOString().slice(0, 10);
   const endDate = end.toISOString().slice(0, 10);
-  const [invResult, cnResult] = await Promise.all([
+  const [invResult, cnResult, docs] = await Promise.all([
     dbInstance.execute(sql`
       SELECT COALESCE(SUM(${netBaseAmount()}), 0) AS total, COUNT(*)::int AS count
       FROM invoice
@@ -67,12 +68,13 @@ export async function getRevenue(
         AND ${creditNoteCounts("credit_note")}
         AND issue_date BETWEEN ${startDate} AND ${endDate}
     `),
+    doc.docRevenue(orgId, start, end, dbInstance),
   ]);
   const invRow = rowsOf(invResult)[0] ?? { total: 0, count: 0 };
   const cnRow = rowsOf(cnResult)[0] ?? { credits: 0 };
   return {
-    total: Number(invRow.total) - Number(cnRow.credits),
-    count: Number(invRow.count),
+    total: Number(invRow.total) - Number(cnRow.credits) + docs.total,
+    count: Number(invRow.count) + docs.count,
   };
 }
 
@@ -82,6 +84,43 @@ export async function getRevenueByClient(
   end: Date,
   dbInstance: DbInstance = db,
   { limit = 10 }: { limit?: number } = {},
+): Promise<RevenueByCientRow[]> {
+  const [old, docRows] = await Promise.all([
+    oldRevenueByClient(orgId, start, end, dbInstance, limit),
+    doc.docRevenueByClient(orgId, start, end, dbInstance),
+  ]);
+  if (docRows.length === 0) return old;
+  // A client's rows are summed across both stores, so the old ones come unlimited.
+  const all = new Map(
+    (await oldRevenueByClient(orgId, start, end, dbInstance, 1e9)).map((r) => [
+      r.contactId,
+      r,
+    ]),
+  );
+  for (const r of docRows) {
+    const o = all.get(r.contactId);
+    all.set(
+      r.contactId,
+      o
+        ? {
+            ...o,
+            total: o.total + r.total,
+            invoiceCount: o.invoiceCount + r.invoiceCount,
+          }
+        : r,
+    );
+  }
+  return [...all.values()]
+    .sort((a, b) => b.total - a.total || (a.contactId < b.contactId ? -1 : 1))
+    .slice(0, Math.trunc(limit));
+}
+
+async function oldRevenueByClient(
+  orgId: string,
+  start: Date,
+  end: Date,
+  dbInstance: DbInstance,
+  limit: number,
 ): Promise<RevenueByCientRow[]> {
   const startDate = start.toISOString().slice(0, 10);
   const endDate = end.toISOString().slice(0, 10);
@@ -139,6 +178,30 @@ export async function getRevenueByPeriod(
   bucket: "day" | "week" | "month",
   dbInstance: DbInstance = db,
 ): Promise<TimeBucketRow[]> {
+  const [old, docRows] = await Promise.all([
+    oldRevenueByPeriod(orgId, start, end, bucket, dbInstance),
+    doc.docRevenueByPeriod(orgId, start, end, bucket, dbInstance),
+  ]);
+  return mergeBuckets(old, docRows);
+}
+
+function mergeBuckets(a: TimeBucketRow[], b: TimeBucketRow[]): TimeBucketRow[] {
+  if (b.length === 0) return a;
+  const sums = new Map<string, number>();
+  for (const r of [...a, ...b])
+    sums.set(r.bucket, (sums.get(r.bucket) ?? 0) + r.total);
+  return [...sums]
+    .sort(([x], [y]) => x.localeCompare(y))
+    .map(([bucket, total]) => ({ bucket, total }));
+}
+
+async function oldRevenueByPeriod(
+  orgId: string,
+  start: Date,
+  end: Date,
+  bucket: "day" | "week" | "month",
+  dbInstance: DbInstance,
+): Promise<TimeBucketRow[]> {
   const startDate = start.toISOString().slice(0, 10);
   const endDate = end.toISOString().slice(0, 10);
   const result = await dbInstance.execute(sql`
@@ -186,15 +249,22 @@ export async function getExpenseTotal(
   end: Date,
   dbInstance: DbInstance = db,
 ): Promise<{ total: number; count: number }> {
-  const amount = expenseAmount(await resolveReclaimsVat(orgId, dbInstance));
-  const result = await dbInstance.execute(sql`
+  const reclaims = await resolveReclaimsVat(orgId, dbInstance);
+  const amount = expenseAmount(reclaims);
+  const [result, docs] = await Promise.all([
+    dbInstance.execute(sql`
     SELECT COALESCE(SUM(${amount}), 0) AS total, COUNT(*)::int AS count
     FROM expense
     WHERE org_id = ${orgId}
       AND expense_date BETWEEN ${start.toISOString().slice(0, 10)} AND ${end.toISOString().slice(0, 10)}
-  `);
+  `),
+    doc.docExpenseTotal(orgId, start, end, reclaims, dbInstance),
+  ]);
   const row = rowsOf(result)[0] ?? { total: 0, count: 0 };
-  return { total: Number(row.total), count: Number(row.count) };
+  return {
+    total: Number(row.total) + docs.total,
+    count: Number(row.count) + docs.count,
+  };
 }
 
 export async function getExpensesByCategory(
@@ -205,9 +275,14 @@ export async function getExpensesByCategory(
 ): Promise<ExpenseByCategoryRow[]> {
   const startDate = start.toISOString().slice(0, 10);
   const endDate = end.toISOString().slice(0, 10);
-  const amount = expenseAmount(
-    await resolveReclaimsVat(orgId, dbInstance),
-    "e",
+  const reclaims = await resolveReclaimsVat(orgId, dbInstance);
+  const amount = expenseAmount(reclaims, "e");
+  const docRows = await doc.docExpensesByCategory(
+    orgId,
+    start,
+    end,
+    reclaims,
+    dbInstance,
   );
   const result = await dbInstance.execute(sql`
     SELECT e.category_id, COALESCE(ec.name, 'Uncategorized') AS category,
@@ -220,18 +295,31 @@ export async function getExpensesByCategory(
     GROUP BY e.category_id, ec.name
     ORDER BY SUM(${amount}) DESC
   `);
-  const rows = rowsOf(result);
-  const totalExpenses = rows.reduce((sum, r) => sum + Number(r.total), 0);
+  const byId = new Map<string, Omit<ExpenseByCategoryRow, "percentage">>();
+  for (const r of [
+    ...rowsOf(result).map((r) => ({
+      categoryId: (r.category_id as string) ?? "",
+      category: r.category as string,
+      total: Number(r.total),
+      count: Number(r.count),
+    })),
+    ...docRows,
+  ]) {
+    const o = byId.get(r.categoryId);
+    byId.set(
+      r.categoryId,
+      o ? { ...o, total: o.total + r.total, count: o.count + r.count } : r,
+    );
+  }
+  const rows = [...byId.values()].sort((a, b) => b.total - a.total);
+  const totalExpenses = rows.reduce((sum, r) => sum + r.total, 0);
   return rows.map(
     (r) =>
       ({
-        categoryId: (r.category_id as string) ?? "",
-        category: r.category as string,
-        total: Number(r.total),
-        count: Number(r.count),
+        ...r,
         percentage:
           totalExpenses > 0
-            ? Math.round((Number(r.total) / totalExpenses) * 1000) / 10
+            ? Math.round((r.total / totalExpenses) * 1000) / 10
             : 0,
       }) satisfies ExpenseByCategoryRow,
   );
@@ -250,6 +338,7 @@ export async function getOutstanding(
   overdueCount: number;
 }> {
   const todaySql = today ? sql`${today}::date` : sql`CURRENT_DATE`;
+  const docs = await doc.docOutstanding(orgId, today, dbInstance);
   const result = await dbInstance.execute(sql`
     SELECT
       COALESCE(SUM(${OPEN_BALANCE} * exchange_rate::numeric), 0) AS total,
@@ -266,10 +355,10 @@ export async function getOutstanding(
     overdue_count: 0,
   };
   return {
-    total: Number(row.total),
-    overdueTotal: Number(row.overdue_total),
-    count: Number(row.count),
-    overdueCount: Number(row.overdue_count),
+    total: Number(row.total) + docs.total,
+    overdueTotal: Number(row.overdue_total) + docs.overdueTotal,
+    count: Number(row.count) + docs.count,
+    overdueCount: Number(row.overdue_count) + docs.overdueCount,
   };
 }
 
@@ -306,12 +395,19 @@ export async function getOutstandingAgeing(
     GROUP BY 1
   `);
   const byName = new Map(rowsOf(result).map((r) => [String(r.bucket), r]));
+  const docByName = new Map(
+    (await doc.docOutstandingAgeing(orgId, today, dbInstance)).map((r) => [
+      r.bucket,
+      r,
+    ]),
+  );
   return AGEING_ORDER.map((bucket) => {
     const r = byName.get(bucket);
+    const d = docByName.get(bucket);
     return {
       bucket,
-      total: r ? Number(r.total) : 0,
-      count: r ? Number(r.count) : 0,
+      total: (r ? Number(r.total) : 0) + (d?.total ?? 0),
+      count: (r ? Number(r.count) : 0) + (d?.count ?? 0),
     };
   });
 }
@@ -327,6 +423,42 @@ export async function listOutstandingInvoices(
     offset: number;
   },
   dbInstance: DbInstance = db,
+): Promise<{ rows: OutstandingInvoiceRow[]; total: number }> {
+  const upTo = opts.offset + opts.limit;
+  const [old, docs] = await Promise.all([
+    oldOutstandingInvoices(orgId, opts, dbInstance),
+    doc.docOutstandingList(
+      orgId,
+      { ...opts, offset: 0, limit: upTo },
+      dbInstance,
+    ),
+  ]);
+  if (docs.total === 0) return old;
+  // Both lists are sorted alike, so the page is cut from the merge of their first rows.
+  const first = await oldOutstandingInvoices(
+    orgId,
+    { ...opts, offset: 0, limit: upTo },
+    dbInstance,
+  );
+  const rows = [...first.rows, ...docs.rows]
+    .sort(
+      (a, b) =>
+        (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999") ||
+        (a.id < b.id ? -1 : 1),
+    )
+    .slice(opts.offset, upTo);
+  return { rows, total: old.total + docs.total };
+}
+
+async function oldOutstandingInvoices(
+  orgId: string,
+  opts: {
+    today: string;
+    filter: "all" | "overdue";
+    limit: number;
+    offset: number;
+  },
+  dbInstance: DbInstance,
 ): Promise<{ rows: OutstandingInvoiceRow[]; total: number }> {
   const overdueOnly =
     opts.filter === "overdue" ? sql`AND due_date < ${opts.today}::date` : sql``;
@@ -378,6 +510,38 @@ export async function getOutputVat(
   end: Date,
   dbInstance: DbInstance = db,
 ): Promise<VatLineRow[]> {
+  const [old, docRows] = await Promise.all([
+    oldOutputVat(orgId, start, end, dbInstance),
+    doc.docVat("sale", orgId, start, end, dbInstance),
+  ]);
+  return mergeVat(old, docRows);
+}
+
+function mergeVat(a: VatLineRow[], b: VatLineRow[]): VatLineRow[] {
+  if (b.length === 0) return a;
+  const byRate = new Map<number, VatLineRow>();
+  for (const r of [...a, ...b]) {
+    const o = byRate.get(r.rate);
+    byRate.set(
+      r.rate,
+      o
+        ? {
+            ...o,
+            taxableBase: o.taxableBase + r.taxableBase,
+            vatAmount: o.vatAmount + r.vatAmount,
+          }
+        : r,
+    );
+  }
+  return [...byRate.values()].sort((x, y) => y.rate - x.rate);
+}
+
+async function oldOutputVat(
+  orgId: string,
+  start: Date,
+  end: Date,
+  dbInstance: DbInstance,
+): Promise<VatLineRow[]> {
   const startDate = start.toISOString().slice(0, 10);
   const endDate = end.toISOString().slice(0, 10);
   const result = await dbInstance.execute(sql`
@@ -421,6 +585,19 @@ export async function getInputVat(
   start: Date,
   end: Date,
   dbInstance: DbInstance = db,
+): Promise<VatLineRow[]> {
+  const [old, docRows] = await Promise.all([
+    oldInputVat(orgId, start, end, dbInstance),
+    doc.docVat("purchase", orgId, start, end, dbInstance),
+  ]);
+  return mergeVat(old, docRows);
+}
+
+async function oldInputVat(
+  orgId: string,
+  start: Date,
+  end: Date,
+  dbInstance: DbInstance,
 ): Promise<VatLineRow[]> {
   const startDate = start.toISOString().slice(0, 10);
   const endDate = end.toISOString().slice(0, 10);
@@ -500,7 +677,16 @@ export async function getExpensesByPeriod(
   bucket: "day" | "week" | "month",
   dbInstance: DbInstance = db,
 ): Promise<TimeBucketRow[]> {
-  const amount = expenseAmount(await resolveReclaimsVat(orgId, dbInstance));
+  const reclaims = await resolveReclaimsVat(orgId, dbInstance);
+  const amount = expenseAmount(reclaims);
+  const docRows = await doc.docExpensesByPeriod(
+    orgId,
+    start,
+    end,
+    bucket,
+    reclaims,
+    dbInstance,
+  );
   const result = await dbInstance.execute(sql`
     SELECT date_trunc(${bucket}, expense_date::timestamp) AS bucket,
       COALESCE(SUM(${amount}), 0) AS total
@@ -511,10 +697,13 @@ export async function getExpensesByPeriod(
     ORDER BY bucket
   `);
   const rows = rowsOf(result);
-  return rows.map((r) => ({
-    bucket: String(r.bucket).slice(0, 10),
-    total: Number(r.total),
-  }));
+  return mergeBuckets(
+    rows.map((r) => ({
+      bucket: String(r.bucket).slice(0, 10),
+      total: Number(r.total),
+    })),
+    docRows,
+  );
 }
 
 export async function getCashFlowData(
