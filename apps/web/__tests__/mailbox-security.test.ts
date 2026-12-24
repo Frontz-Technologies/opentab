@@ -19,7 +19,14 @@ const conn = (
   host: string,
   port = 993,
   security: "tls" | "starttls" = "tls",
-) => ({ host, port, security, username: "u", password: "pw" });
+) => ({
+  orgId: "org-1",
+  host,
+  port,
+  security,
+  username: "u",
+  password: "pw",
+});
 
 async function connect(
   host: string,

@@ -26,8 +26,8 @@ afterAll(async () => {
 
 describe("safeFetch connections", () => {
   it("opens a new connection for every request", async () => {
-    await safeFetch(url, { allowPrivate: true });
-    await safeFetch(url, { allowPrivate: true });
+    await safeFetch(url, { lookupKey: "org-1", allowPrivate: true });
+    await safeFetch(url, { lookupKey: "org-1", allowPrivate: true });
     expect(connections).toBe(2);
   });
 });

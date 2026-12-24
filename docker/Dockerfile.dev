@@ -1,5 +1,8 @@
 FROM node:26-alpine
 
+# Eight threads for name lookups (libuv uses half of them), as in production.
+ENV UV_THREADPOOL_SIZE=16
+
 RUN apk add --no-cache postgresql-client
 RUN npm install -g pnpm@10.33.0
 

@@ -34,6 +34,7 @@ async function openClient(
   conn: MailboxConnection,
   timeouts: ConnectTimeouts,
   expired: () => boolean,
+  signal: AbortSignal,
   onClient: (client: ImapFlow) => void,
 ): Promise<
   { ok: true; client: ImapFlow } | { ok: false; code: MailboxErrorCode }
@@ -48,7 +49,13 @@ async function openClient(
       : conn.host;
   let address: string;
   try {
-    address = (await assertPublicAddress(hostName, { allowPrivate })).address;
+    address = (
+      await assertPublicAddress(hostName, {
+        allowPrivate,
+        lookupKey: conn.orgId,
+        signal,
+      })
+    ).address;
   } catch (err) {
     return { ok: false, code: mapImapError(err) };
   }
@@ -98,6 +105,7 @@ export async function withMailboxClient<T>(
   let client: ImapFlow | undefined;
   let connected = false;
   let expired = false;
+  const stopLookup = new AbortController();
   // The socket timeout only catches silence; imapflow restarts it per byte.
   // This deadline starts first and closes the socket, stopping a server that
   // trickles bytes, never ends login, or a handler that never returns.
@@ -105,6 +113,7 @@ export async function withMailboxClient<T>(
   const deadline = new Promise<WithClientOutcome<T>>((resolve) => {
     timer = setTimeout(() => {
       expired = true;
+      stopLookup.abort();
       client?.close();
       resolve({ kind: "error", code: "timeout" });
     }, timeouts.totalTimeoutMs ?? DEFAULT_TOTAL_TIMEOUT_MS);
@@ -117,6 +126,7 @@ export async function withMailboxClient<T>(
         conn,
         timeouts,
         () => expired,
+        stopLookup.signal,
         (c) => {
           client = c;
         },

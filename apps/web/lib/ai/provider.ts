@@ -16,13 +16,14 @@ export function createAiProvider(
   baseUrl: string | undefined,
   usage: AiUsageContext,
 ) {
-  return meteredModel(buildModel(apiKey, model, baseUrl), usage);
+  return meteredModel(buildModel(apiKey, model, baseUrl, usage.orgId), usage);
 }
 
 function buildModel(
   apiKey: string,
   model: string,
   baseUrl: string | undefined,
+  orgId: string,
 ) {
   if (baseUrl) {
     // Custom OpenAI-compatible endpoints mostly implement only
@@ -30,7 +31,7 @@ function buildModel(
     const custom = createOpenAI({
       apiKey,
       baseURL: baseUrl,
-      fetch: createPinnedFetch(),
+      fetch: createPinnedFetch(orgId),
     });
     return custom.chat(model);
   }

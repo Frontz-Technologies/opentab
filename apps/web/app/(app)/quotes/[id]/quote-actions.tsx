@@ -43,9 +43,8 @@ export function QuoteActions({ quote }: QuoteActionsProps) {
       const result = await callAction(() => action(quote.id));
       if (!result) return void toast.error(tCommon("invoiceSaveFailed"));
       if (isForbidden(result)) toast.error(tCommon("noPermission"));
-      else if (result.error === INVOICE_SAVE_FAILED_CODE) {
+      else if (result.error === INVOICE_SAVE_FAILED_CODE)
         toast.error(tCommon("invoiceSaveFailed"));
-      }
       if (result.success) {
         if (redirectTo) {
           router.push(redirectTo);

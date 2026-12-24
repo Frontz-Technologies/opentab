@@ -254,6 +254,29 @@ describe("updateAiSettings base URL", () => {
     });
   });
 
+  it("answers baseUrlErrorTimeout when the host name is not looked up in time", async () => {
+    assertPublicAddressMock.mockRejectedValue(
+      Object.assign(new Error("slow"), { code: "ETIMEDOUT" }),
+    );
+    const result = await updateAiSettings(
+      input({ baseUrl: "https://slow.example.com/v1" }),
+    );
+    expect(result).toEqual({
+      success: false,
+      error: { baseUrl: ["baseUrlErrorTimeout"] },
+    });
+    expect((await readRow(orgAId)).baseUrl).toBe("https://old.example.com/v1");
+  });
+
+  it("passes the organisation as the lookup key", async () => {
+    assertPublicAddressMock.mockResolvedValue(undefined);
+    await updateAiSettings(input({ baseUrl: "https://new.example.com/v1" }));
+    expect(assertPublicAddressMock).toHaveBeenCalledWith(
+      "new.example.com",
+      expect.objectContaining({ lookupKey: orgAId }),
+    );
+  });
+
   it("accepts a private http URL only with the deployment opt-in", async () => {
     const url = "http://127.0.0.1:11434/v1";
     expect((await updateAiSettings(input({ baseUrl: url }))).success).toBe(

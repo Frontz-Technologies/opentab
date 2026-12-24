@@ -54,7 +54,9 @@ describe("safeFetch", () => {
     const final = fakeResponse(200, {}, "ok");
     answerWith(redirect, final);
 
-    const res = await safeFetch("https://example.test/start");
+    const res = await safeFetch("https://example.test/start", {
+      lookupKey: "org-1",
+    });
 
     expect(res.status).toBe(200);
     expect(res.body.toString()).toBe("ok");
@@ -70,8 +72,8 @@ describe("safeFetch", () => {
       .mockResolvedValueOnce([{ address: "93.184.216.34", family: 4 }])
       .mockResolvedValueOnce([{ address: "93.184.216.99", family: 4 }]);
 
-    await safeFetch("https://example.test/a");
-    await safeFetch("https://example.test/b");
+    await safeFetch("https://example.test/a", { lookupKey: "org-1" });
+    await safeFetch("https://example.test/b", { lookupKey: "org-1" });
 
     expect(m.request).toHaveBeenCalledTimes(2);
     const connectedTo = m.request.mock.calls.map(([opts]) => {

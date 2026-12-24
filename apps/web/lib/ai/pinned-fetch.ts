@@ -151,6 +151,8 @@ async function* guardBody(
  * Private addresses and http: need AI_ALLOW_PRIVATE_BASE_URL.
  */
 export function createPinnedFetch(
+  /** The organisation the calls are for: the key for its name lookups. */
+  lookupKey: string,
   limits: PinnedFetchLimits = {},
 ): typeof fetch {
   return async (input, init = {}) => {
@@ -163,6 +165,7 @@ export function createPinnedFetch(
       maxRedirects: 0,
       allowPrivate: isPrivateBaseUrlAllowed(),
       timeoutMs: RESPONSE_HEAD_TIMEOUT_MS,
+      lookupKey,
     });
     const nullBody = NULL_BODY_STATUSES.has(res.status);
     if (nullBody) res.body.resume();
