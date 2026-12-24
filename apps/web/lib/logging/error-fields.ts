@@ -1,3 +1,5 @@
+import { constraintOf as readConstraint } from "./describe-error";
+
 /** What Drizzle puts at the start of the message of a failed query. */
 const FAILED_QUERY = "Failed query:";
 // Five characters with a digit; `E...` names (EPERM, EBUSY) are system errors.
@@ -41,7 +43,9 @@ function sqlstate(err: Error): string | undefined {
 }
 
 function constraintOf(err: Error): string | undefined {
-  return firstString(chain(err), ["constraint", "constraint_name"]);
+  return chain(err)
+    .map(readConstraint)
+    .find((c): c is string => typeof c === "string");
 }
 
 function isDatabaseError(err: Error): boolean {
