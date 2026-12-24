@@ -82,6 +82,14 @@
     "configError": "AI is not set up for the model your organisation chose. Ask your administrator to check the AI settings.",
     "requestFailed": "The assistant is not available right now. Try again later.",
     "rateLimited": "Too many requests. Wait a moment and try again.",
+    "setup": {
+      "title": "Set up the AI assistant",
+      "bodyNoKey": "Add an API key from an AI provider in the settings to use the assistant.",
+      "bodyNoModel": "Choose a chat model in the settings to use the assistant.",
+      "bodyOff": "The assistant is switched off for your organisation.",
+      "openSettings": "Open AI settings",
+      "askOwner": "The assistant is not set up yet. Ask an owner or admin of your organisation to set it up."
+    },
     "threads": {
       "history": "Chat history",
       "newChat": "New chat",

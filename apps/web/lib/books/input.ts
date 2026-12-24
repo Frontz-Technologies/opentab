@@ -1,4 +1,8 @@
+import { eq } from "drizzle-orm";
+import { organisations } from "@opentab/db/schema";
+import type { Db } from "@opentab/db";
 import { InvalidContentError } from "./errors";
+import { DIRECTION, isRecordStatus, type Kind } from "./kinds";
 
 const CURRENCIES = new Set(Intl.supportedValuesOf("currency"));
 
@@ -22,6 +26,68 @@ export function assertKnownFields(
     throw new InvalidContentError(
       "unknown_field",
       `Not a field of a document: ${extra.join(", ")}`,
+    );
+  }
+}
+
+/**
+ * The rate to store: the one stated, or 1 for the organisation's own currency.
+ * A foreign currency never gets a rate by default: the caller looks it up.
+ */
+export async function resolveRate(
+  db: Db,
+  orgId: string,
+  currency: string,
+  rate: string | null | undefined,
+): Promise<string> {
+  if (rate != null && rate !== "") return rate;
+  const [org] = await db
+    .select({ base: organisations.defaultCurrency })
+    .from(organisations)
+    .where(eq(organisations.id, orgId));
+  if (org?.base === currency) return "1";
+  throw new InvalidContentError(
+    "exchange_rate_required",
+    "A document in a foreign currency needs an exchange rate",
+  );
+}
+
+/** What a document must be, whether it is new or edited: the due date and the validity do not precede the issue date. */
+export function assertDateOrder(d: {
+  issueDate: string;
+  dueDate?: string | null;
+  validUntil?: string | null;
+}): void {
+  if (d.dueDate && d.dueDate < d.issueDate) {
+    throw new InvalidContentError(
+      "due_before_issue",
+      "The due date is before the issue date",
+    );
+  }
+  if (d.validUntil && d.validUntil < d.issueDate) {
+    throw new InvalidContentError(
+      "valid_until_before_issue",
+      "The validity ends before the issue date",
+    );
+  }
+}
+
+/** A booked purchase document names its supplier: a contact or a name. */
+export function assertSupplier(d: {
+  kind: Kind;
+  status: string;
+  contactId?: string | null;
+  counterpartyName?: string | null;
+}): void {
+  if (
+    DIRECTION[d.kind] === "purchase" &&
+    isRecordStatus(d.status) &&
+    !d.contactId &&
+    !d.counterpartyName?.trim()
+  ) {
+    throw new InvalidContentError(
+      "supplier_required",
+      "A booked purchase document needs a supplier: a contact or a name",
     );
   }
 }

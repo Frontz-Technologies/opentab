@@ -98,6 +98,8 @@ export const DEMO_LIMITS = {
       "export_pnl_csv",
       "get_vat_report",
       ...documentCapabilities.filter((n) => !n.startsWith("send_")),
+      "get_dashboard_data",
+      "has_any_data",
     ],
   },
   /** Server actions that are not capabilities yet. */

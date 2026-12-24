@@ -87,7 +87,10 @@ export type ContentErrorCode =
   | "recorded_amounts"
   | "exchange_rate_required"
   | "source_file_locked"
-  | "empty_document";
+  | "empty_document"
+  | "supplier_required"
+  | "due_before_issue"
+  | "valid_until_before_issue";
 
 /** The content cannot be stored; `minimum` is the lowest payable total that fits (total_below_committed). */
 export class InvalidContentError extends Error {
