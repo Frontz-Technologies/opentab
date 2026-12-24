@@ -926,6 +926,22 @@ export async function clearOrgData(
     .where(eq(schema.invoices.orgId, orgId));
   counts.invoices = (deletedInv as { rowCount?: number }).rowCount ?? 0;
 
+  // Documents name a contact, a category and a series, so they go before
+  // those; links, line taxes and lines go before the documents.
+  await db
+    .delete(schema.documentLinks)
+    .where(eq(schema.documentLinks.orgId, orgId));
+  await db
+    .delete(schema.documentLineTaxes)
+    .where(eq(schema.documentLineTaxes.orgId, orgId));
+  await db
+    .delete(schema.documentLines)
+    .where(eq(schema.documentLines.orgId, orgId));
+  await db.delete(schema.documents).where(eq(schema.documents.orgId, orgId));
+  await db
+    .delete(schema.documentSeries)
+    .where(eq(schema.documentSeries.orgId, orgId));
+
   // Quotes name a contact, so they go before the contacts.
   await db.execute(sql`
     DELETE FROM ${schema.quoteItems}

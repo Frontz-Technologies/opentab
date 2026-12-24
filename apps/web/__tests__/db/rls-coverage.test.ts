@@ -28,6 +28,7 @@ const GLOBAL_TABLES: Record<string, string> = {
   oauth_resource: "oauth",
   user_preferences: "scoped by user, not org",
   expense_group: "system reference rows",
+  tax_rate: "system reference rows",
   fx_rate_cache: "public exchange rates",
 };
 
