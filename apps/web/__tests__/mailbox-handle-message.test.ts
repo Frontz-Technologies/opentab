@@ -10,6 +10,7 @@ import {
   type HandlerDeps,
 } from "@/lib/mailbox/handle-message";
 import { ZodError } from "zod";
+import { QueryError } from "@opentab/db/query-error";
 import { OwnSideFault, refusedFileName } from "@/lib/mailbox/errors";
 import { MAX_FILE_BYTES } from "@/lib/mailbox/limits";
 import { emptyCounts, type RunCounts } from "@/lib/mailbox/tally";
@@ -273,10 +274,14 @@ describe("createMessageHandler", () => {
     ["22021", "bad data, as the driver raises it"],
     ["23505", "a broken constraint, as the driver raises it"],
   ])(
-    "counts a database refusal %s (%s) against the mail, also when Drizzle wraps it",
+    "counts a database refusal %s (%s) against the mail, also as a QueryError or when Drizzle wraps it",
     async (state) => {
       const raw = Object.assign(new Error("db refused"), { code: state });
-      for (const thrown of [raw, new Error("Failed query", { cause: raw })]) {
+      for (const thrown of [
+        raw,
+        new Error("Failed query", { cause: raw }),
+        new QueryError({ code: state }),
+      ]) {
         const { handler, deps, tally } = setup();
         vi.mocked(deps.stage).mockRejectedValueOnce(thrown);
         const { message } = mail([node("2", "application/pdf", "a.pdf")], {
@@ -295,10 +300,14 @@ describe("createMessageHandler", () => {
     ["53300", "too many connections"],
     ["ECONNREFUSED", "a refused socket"],
   ])(
-    "counts nothing against the mail for %s (%s), also when Drizzle wraps it",
+    "counts nothing against the mail for %s (%s), also as a QueryError or when Drizzle wraps it",
     async (code) => {
       const raw = Object.assign(new Error("down"), { code });
-      for (const thrown of [raw, new Error("Failed query", { cause: raw })]) {
+      for (const thrown of [
+        raw,
+        new Error("Failed query", { cause: raw }),
+        new QueryError({ code }),
+      ]) {
         const { handler, deps } = setup();
         vi.mocked(deps.stage).mockRejectedValueOnce(thrown);
         const { message } = mail([node("2", "application/pdf", "a.pdf")], {

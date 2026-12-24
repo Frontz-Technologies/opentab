@@ -1,5 +1,8 @@
 import { beforeAll, afterAll, describe, expect, it, vi } from "vitest";
 import * as Sentry from "@sentry/nextjs";
+import { sql } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/pglite";
+import { createTestDb } from "@opentab/db/test-utils";
 import { sentryInitOptions } from "@/lib/sentry/init-options";
 import { createLogger } from "@/lib/logging";
 import { sentryReady } from "@/lib/logging/sentry-ready";
@@ -102,5 +105,40 @@ describe("remote logging canary leak test", () => {
     CANARY_SHARE,
   ])("carries no canary: %s", (canary) => {
     expect(JSON.stringify(collected)).not.toContain(canary);
+  });
+
+  describe("an error report of a failed query", () => {
+    // A value from a row, as a user typed it; the database refuses it as a date.
+    const ROW_VALUE = "Zephyrine Quokka Holdings";
+    const refuse = (db: { execute: (q: ReturnType<typeof sql>) => unknown }) =>
+      Promise.resolve(db.execute(sql`select ${ROW_VALUE}::date`)).catch(
+        (err: unknown) => err,
+      );
+    let fromCreateDb: string;
+    let fromDriver: string;
+
+    beforeAll(async () => {
+      const { db, teardown } = await createTestDb();
+      const before = collected.length;
+      Sentry.captureException(await refuse(db));
+      expect(await Sentry.flush(2000)).toBe(true);
+      fromCreateDb = JSON.stringify(collected.slice(before));
+
+      // The error Drizzle and the driver make, without `createDb`.
+      const mid = collected.length;
+      Sentry.captureException(await refuse(drizzle(db.$client)));
+      expect(await Sentry.flush(2000)).toBe(true);
+      fromDriver = JSON.stringify(collected.slice(mid));
+      await teardown();
+    });
+
+    it("the driver's own error carries the value, so the check below can see a leak", () => {
+      expect(fromDriver).toContain(ROW_VALUE);
+    });
+
+    it("the error of createDb carries the SQLSTATE and no value", () => {
+      expect(fromCreateDb).toContain("22007");
+      expect(fromCreateDb).not.toContain(ROW_VALUE);
+    });
   });
 });

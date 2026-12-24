@@ -33,10 +33,10 @@ export function backupConnection(): { url: string; role?: string } {
 
 let pool: Db | undefined;
 
-// drizzle's own message is only "Failed query: ..."; the server's reason is in the cause.
+// A `QueryError` carries the server's text in `reason` for "permission denied" and
+// "does not exist" errors; for any other it holds only the SQLSTATE.
 const reasonOf = (err: unknown) =>
-  ((err as Error).cause as Error | undefined)?.message ??
-  (err as Error).message;
+  (err as { reason?: string }).reason ?? (err as Error).message;
 
 /**
  * Opens a repeatable-read snapshot as the backup role, with row-level security off so that a

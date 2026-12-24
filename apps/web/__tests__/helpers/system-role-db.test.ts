@@ -25,9 +25,9 @@ describe("systemRoleDb runs every statement as opentab_system", () => {
   ])("refuses a %s without a grant", async (_kind, run) => {
     const err = await Promise.resolve(run(systemRoleDb(db))).then(
       () => null,
-      (e: Error & { cause?: Error }) => e,
+      (e: Error & { reason?: string }) => e,
     );
-    expect(err?.cause?.message).toMatch(/permission denied/i);
+    expect(err?.reason).toMatch(/permission denied/i);
   });
 
   it("leaves the owner connection as it was after a statement", async () => {
