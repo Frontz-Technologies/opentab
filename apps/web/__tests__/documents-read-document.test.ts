@@ -1,0 +1,310 @@
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import fc from "fast-check";
+import { sql } from "drizzle-orm";
+import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
+import { documents } from "@opentab/db/schema";
+import type { Db } from "@opentab/db";
+import { KINDS } from "@/lib/books/kinds";
+import { asApp, createOrg } from "./books/writer-fixtures";
+import {
+  bizArb,
+  seedNew,
+  seedOld,
+  type Biz,
+} from "./helpers/document-read-fixtures";
+
+const { dbHolder } = vi.hoisted(() => ({
+  dbHolder: { current: null as unknown as TestDatabase },
+}));
+vi.mock("@/lib/db", () => ({
+  get db() {
+    return dbHolder.current;
+  },
+}));
+
+import {
+  countDocuments,
+  listDocuments,
+  searchDocuments,
+  listExceptions,
+  countExpenseIssues,
+  getScorecard,
+} from "@/lib/documents";
+import { branchFilters, documentKeys } from "@/lib/documents/list";
+import { DOCUMENT_READ_KINDS } from "@/lib/documents/read-kinds";
+
+let db: TestDatabase;
+let teardown: () => Promise<void>;
+let orgOld: string;
+let orgNew: string;
+let orgEmpty: string;
+let biz: Biz[];
+const ALL = KINDS;
+
+const withIndex = (bs: Biz[]) => bs.map((b, i) => ({ ...b, number: `N-${i}` }));
+
+beforeAll(async () => {
+  ({ db, teardown } = await createTestDb());
+  dbHolder.current = db;
+  orgOld = await createOrg(db);
+  orgNew = await createOrg(db);
+  orgEmpty = await createOrg(db);
+  biz = withIndex(fc.sample(bizArb, { numRuns: 160, seed: 817 }));
+  await seedOld(db, orgOld, biz);
+  await seedNew(db, orgNew, biz);
+});
+afterAll(async () => {
+  await teardown();
+});
+
+async function pages<T extends { id: string }>(
+  next: (offset: number) => Promise<T[]>,
+  size: number,
+): Promise<T[][]> {
+  const out: T[][] = [];
+  for (let offset = 0; ; offset += size) {
+    const page = await next(offset);
+    if (page.length === 0) return out;
+    out.push(page);
+  }
+}
+
+describe("the document branch of the list", () => {
+  it("is off by default, so nothing from document shows", async () => {
+    expect(DOCUMENT_READ_KINDS).toEqual([]);
+    const rows = await asApp(db, orgNew, (tx) =>
+      listDocuments(orgNew, { limit: 200 }, tx),
+    );
+    expect(rows).toEqual([]);
+    expect(
+      await asApp(db, orgNew, (tx) => countDocuments(orgNew, {}, tx)),
+    ).toBe(0);
+  });
+
+  it("with no document rows gives the same list and count as before", async () => {
+    const before = await asApp(db, orgOld, (tx) =>
+      listDocuments(orgOld, { limit: 200 }, tx),
+    );
+    const after = await asApp(db, orgOld, (tx) =>
+      listDocuments(orgOld, { limit: 200, documentKinds: ALL }, tx),
+    );
+    expect(before.length).toBeGreaterThan(0);
+    expect(after).toEqual(before);
+    expect(
+      await asApp(db, orgOld, (tx) =>
+        countDocuments(orgOld, { documentKinds: ALL }, tx),
+      ),
+    ).toBe(await asApp(db, orgOld, (tx) => countDocuments(orgOld, {}, tx)));
+  });
+
+  it("gives the same entries from document as from the old tables, page by page", async () => {
+    const run = (org: string, kinds: typeof ALL | undefined, size: number) =>
+      pages(
+        (offset) =>
+          asApp(db, org, (tx) =>
+            listDocuments(
+              org,
+              { limit: size, offset, documentKinds: kinds },
+              tx,
+            ),
+          ),
+        size,
+      );
+    for (const size of [1, 7, 200]) {
+      const oldPages = await run(orgOld, undefined, size);
+      const newPages = await run(orgNew, ALL, size);
+      expect(newPages).toEqual(oldPages);
+      const ids = newPages.flat().map((r) => r.id);
+      expect(new Set(ids).size).toBe(ids.length);
+    }
+    // Not a credit note, a void bill, a deleted draft: never listed.
+    const listed = new Set(
+      (await run(orgNew, ALL, 200)).flat().map((r) => r.id),
+    );
+    for (const b of biz) {
+      if (b.type === "credit_note") expect(listed.has(b.id)).toBe(false);
+      if (b.state === "deleted") expect(listed.has(b.id)).toBe(false);
+      if (b.type.startsWith("bill") && b.state === "void")
+        expect(listed.has(b.id)).toBe(false);
+    }
+    expect(listed.size).toBeGreaterThan(5);
+  });
+
+  it("filters by direction and period like the old tables", async () => {
+    for (const filters of [
+      { direction: "issued" as const },
+      { direction: "received" as const },
+      { period: { from: "2026-03-05", to: "2026-03-12" } },
+      { direction: "received" as const, period: { from: "2026-03-12" } },
+    ]) {
+      const a = await asApp(db, orgOld, (tx) =>
+        listDocuments(orgOld, { limit: 200, ...filters }, tx),
+      );
+      const b = await asApp(db, orgNew, (tx) =>
+        listDocuments(
+          orgNew,
+          { limit: 200, ...filters, documentKinds: ALL },
+          tx,
+        ),
+      );
+      expect(b).toEqual(a);
+      expect(
+        await asApp(db, orgNew, (tx) =>
+          countDocuments(orgNew, { ...filters, documentKinds: ALL }, tx),
+        ),
+      ).toBe(a.length);
+    }
+  });
+
+  it("never shows another organisation's document rows", async () => {
+    const rows = await asApp(db, orgEmpty, (tx) =>
+      listDocuments(orgEmpty, { limit: 200, documentKinds: ALL }, tx),
+    );
+    expect(rows).toEqual([]);
+    const fromOld = await asApp(db, orgOld, (tx) =>
+      listDocuments(orgOld, { limit: 200, documentKinds: ALL }, tx),
+    );
+    const newIds = new Set(biz.map((b) => b.id));
+    expect(fromOld.every((r) => newIds.has(r.id))).toBe(true);
+    expect(
+      await asApp(db, orgEmpty, (tx) =>
+        countDocuments(orgEmpty, { documentKinds: ALL }, tx),
+      ),
+    ).toBe(0);
+  });
+});
+
+describe("search over document", () => {
+  const searchAll = async (org: string, query: string, kinds?: typeof ALL) => {
+    const out: string[][] = [];
+    let cursor: string | undefined;
+    for (;;) {
+      const r = await asApp(db, org, (tx) =>
+        searchDocuments(
+          org,
+          { query, limit: 3, cursor, documentKinds: kinds },
+          tx,
+        ),
+      );
+      if (!r.ok) throw new Error("cursor");
+      out.push(r.documents.map((d) => d.id));
+      if (!r.nextCursor) return out;
+      cursor = r.nextCursor;
+    }
+  };
+
+  it("matches folded names, numbers and tax ids as the old tables do", async () => {
+    const queries = [
+      "ελληνικα",
+      "ΕΛΛΗΝΙΚΆ",
+      "αλφα ε.π.ε",
+      "smith",
+      "ΜΗΚΟΣ",
+      "N-1",
+      biz[0].taxId.slice(2, 6),
+      "zzz-none",
+    ];
+    let matched = 0;
+    for (const q of queries) {
+      const a = await searchAll(orgOld, q);
+      const b = await searchAll(orgNew, q, ALL);
+      expect(b).toEqual(a);
+      matched += a.flat().length;
+    }
+    expect(matched).toBeGreaterThan(5);
+  });
+
+  it("shows nothing from document while gated", async () => {
+    expect(await searchAll(orgNew, "smith")).toEqual([[]]);
+  });
+});
+
+describe("exceptions, issues and scorecard over document", () => {
+  it("list the same exceptions", async () => {
+    const a = await asApp(db, orgOld, (tx) => listExceptions(orgOld, {}, tx));
+    const b = await asApp(db, orgNew, (tx) =>
+      listExceptions(orgNew, { documentKinds: ALL }, tx),
+    );
+    const key = (r: (typeof a)[number]) => [
+      r.kind,
+      r.date,
+      r.expenseId ?? r.invoiceId,
+    ];
+    expect(b.map(key)).toEqual(a.map(key));
+    expect(a.length).toBeGreaterThan(3);
+    expect(
+      (await asApp(db, orgNew, (tx) => listExceptions(orgNew, {}, tx))).length,
+    ).toBe(0);
+  });
+
+  it("only reads kinds and states that count, never a credit note, draft or void row", async () => {
+    const b = await asApp(db, orgNew, (tx) =>
+      listExceptions(orgNew, { documentKinds: ALL }, tx),
+    );
+    const byId = new Map(biz.map((x) => [x.id, x]));
+    expect(b.length).toBeGreaterThan(3);
+    for (const r of b) {
+      const x = byId.get((r.expenseId ?? r.invoiceId) as string)!;
+      expect(x.type).not.toBe("credit_note");
+      if (x.type !== "invoice") expect(x.state).not.toBe("void");
+      expect(x.state).not.toBe("deleted");
+    }
+  });
+
+  it("counts the same issues", async () => {
+    const a = await asApp(db, orgOld, (tx) => countExpenseIssues(orgOld, tx));
+    const b = await asApp(db, orgNew, (tx) =>
+      countExpenseIssues(orgNew, tx, ALL),
+    );
+    expect(b).toEqual(a);
+    expect(a.any).toBeGreaterThan(0);
+  });
+
+  it("gives the same scorecard", async () => {
+    const a = await asApp(db, orgOld, (tx) =>
+      getScorecard(orgOld, "2026-03-30", tx),
+    );
+    const b = await asApp(db, orgNew, (tx) =>
+      getScorecard(orgNew, "2026-03-30", tx, ALL),
+    );
+    expect(b).toEqual(a);
+    expect(a.months.some((m) => m.total > 0)).toBe(true);
+  });
+});
+
+describe("the query plan", () => {
+  it("stays on an index with 20,000 documents, and the gate adds no table", async () => {
+    const org = await createOrg(db);
+    await db.execute(sql`
+      insert into document (org_id, kind, direction, type_code, origin, issuer, status,
+        number, issue_date, currency_code, exchange_rate, amounts_mode, counterparty_name,
+        line_net_total, tax_exclusive_total, tax_inclusive_total, payable_total)
+      select ${org}::uuid, 'bill', 'purchase', '380', 'manual', 'external', 'booked',
+        'B-' || g, date '2025-01-01' + (g % 700), 'EUR', 1, 'computed', 'Supplier ' || (g % 50),
+        10, 10, 10, 10
+      from generate_series(1, 20000) g`);
+    await db.execute(sql`analyze document`);
+    const q = documentKeys(
+      org,
+      branchFilters(org, { documentKinds: ["bill"] }),
+      db as unknown as Db,
+    )
+      .orderBy(sql`sort_date desc nulls last`, sql`"type"`, sql`"id"`)
+      .limit(50);
+    const plan = await db.execute(sql`explain ${q}`);
+    const text = JSON.stringify(plan);
+    expect(text).toMatch(/document_org_/);
+    expect(text).not.toMatch(/Seq Scan on document[^_]/);
+
+    const gated = documentKeys(
+      org,
+      branchFilters(org, {}),
+      db as unknown as Db,
+    ).toSQL().sql;
+    expect(gated).not.toContain('"document"');
+    const [{ n }] = (await db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(documents)) as { n: number }[];
+    expect(n).toBeGreaterThanOrEqual(20000);
+  }, 120000);
+});
