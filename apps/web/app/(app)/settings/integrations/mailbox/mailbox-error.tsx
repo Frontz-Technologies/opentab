@@ -29,7 +29,9 @@ export function MailboxError({
       <p>
         {code === "forbidden"
           ? tCommon("noPermission")
-          : t(mailboxErrorKey(code))}
+          : code === "demo"
+            ? tCommon("demoNotAvailable")
+            : t(mailboxErrorKey(code))}
       </p>
       {microsoft && (
         <p>
