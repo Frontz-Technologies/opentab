@@ -922,3 +922,38 @@ describe("P-8 more of what update and get do", () => {
     });
   });
 });
+
+describe("K-17 a second send while one waits", () => {
+  it("queues one delivery", async () => {
+    const made = await create("invoice");
+    await ok("send_invoice", { id: made.id });
+    await ok("send_invoice", { id: made.id });
+    const rows = await asOwner(() =>
+      db.select().from(jobOutbox).where(eq(jobOutbox.orgId, ORG)),
+    );
+    expect(
+      rows.filter(
+        (r) => (r.payload as { documentId?: string }).documentId === made.id,
+      ),
+    ).toHaveLength(1);
+  });
+
+  it("queues a new one when the earlier one failed", async () => {
+    const made = await create("invoice");
+    await ok("send_invoice", { id: made.id });
+    await asOwner(() =>
+      db
+        .update(jobOutbox)
+        .set({ failedAt: new Date() })
+        .where(eq(jobOutbox.orgId, ORG)),
+    );
+    await ok("send_invoice", { id: made.id });
+    const rows = await asOwner(() =>
+      db.select().from(jobOutbox).where(eq(jobOutbox.orgId, ORG)),
+    );
+    const mine = rows.filter(
+      (r) => (r.payload as { documentId?: string }).documentId === made.id,
+    );
+    expect(mine.map((r) => r.failedAt !== null).sort()).toEqual([false, true]);
+  });
+});
