@@ -11,6 +11,7 @@ import type {
 } from "./proposal-model";
 
 export type Mode = "view" | "edit" | "reject";
+type Notice = "changed" | "saved";
 
 export type ProposalView =
   | { phase: "loading" }
@@ -21,24 +22,21 @@ export type ProposalView =
       mode: Mode;
       /** The answer was taken but the card could not be read again. */
       applied?: "done" | "rejected";
-      notice?: "changed" | "saved";
+      notice?: Notice;
       error?: ErrorView;
     };
 
 const internal: ErrorView = { code: "internal" };
 
-const viewOf = (
-  r: LoadReply | null,
-  notice?: "changed" | "saved",
-): ProposalView =>
+const viewOf = (r: LoadReply | null, notice?: Notice): ProposalView =>
   r?.ok
     ? { phase: "ready", card: r.card, mode: "view", notice }
     : { phase: "error", error: r ? r.error : internal };
 
 /**
- * The state of one proposal card. The row is the one source: after every
- * answer the card is read again, so it shows what is stored. A second call
- * while one runs is ignored (a ref, so two clicks in one tick count once).
+ * The state of one card. The row is the one source: after each answer the
+ * card is read again. A second call while one runs is ignored (a ref, so two
+ * clicks in one tick count once).
  */
 export function useProposal(id: string, api: ProposalApi, initial?: CardModel) {
   const [view, setView] = useState<ProposalView>(
@@ -51,37 +49,31 @@ export function useProposal(id: string, api: ProposalApi, initial?: CardModel) {
   useEffect(() => {
     if (initial) return;
     let live = true;
-    void api
-      .load(id)
-      .catch(() => null)
-      .then((r) => live && setView(viewOf(r)));
+    void read().then((r) => live && setView(viewOf(r)));
     return () => {
       live = false;
     };
-  }, [api, id, initial]);
+  }, [api, id, initial]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const ready = (
+    fn: (v: Extract<ProposalView, { phase: "ready" }>) => ProposalView,
+  ) => setView((v) => (v.phase === "ready" ? fn(v) : v));
 
   const settle = async (reply: Reply) => {
-    if (!reply.ok) {
-      return setView((v) =>
-        v.phase === "ready" ? { ...v, error: reply.error } : v,
-      );
-    }
+    if (!reply.ok) return ready((v) => ({ ...v, error: reply.error }));
     const { result } = reply;
     const r = await read();
-    if (r?.ok) {
+    if (r?.ok)
       return setView(
         viewOf(
           r,
           result === "changed" || result === "saved" ? result : undefined,
         ),
       );
-    }
-    setView((v) =>
-      v.phase !== "ready"
-        ? v
-        : result === "done" || result === "rejected"
-          ? { ...v, mode: "view", applied: result, error: undefined }
-          : { ...v, error: internal },
+    ready((v) =>
+      result === "done" || result === "rejected"
+        ? { ...v, mode: "view", applied: result, error: undefined }
+        : { ...v, error: internal },
     );
   };
 
@@ -104,10 +96,7 @@ export function useProposal(id: string, api: ProposalApi, initial?: CardModel) {
     view,
     busy,
     retry: async () => setView(viewOf(await read())),
-    setMode: (mode: Mode) =>
-      setView((v) =>
-        v.phase === "ready" ? { ...v, mode, error: undefined } : v,
-      ),
+    setMode: (mode: Mode) => ready((v) => ({ ...v, mode, error: undefined })),
     approve: () => card && run(() => api.approve(id, card.revision)),
     saveEdit: (input: Record<string, Prim>) =>
       card && run(() => api.edit(id, card.revision, input)),

@@ -132,7 +132,6 @@ export function RejectForm({
         value={note}
         onChange={(e) => setNote(e.target.value)}
       />
-      <p className="text-xs text-on-surface-variant">{t("noteHint")}</p>
       <div className="flex flex-wrap gap-3">
         <Button
           type="button"
