@@ -11,6 +11,7 @@ import { createDb, type Db } from "@opentab/db";
 import {
   activities,
   contacts,
+  expenses,
   invoiceItems,
   invoices,
   organisations,
@@ -95,6 +96,25 @@ describe.skipIf(!enabled)("two imports of one file at the same moment", () => {
         for each row execute function slow_import_item()`),
     );
 
+    // A header named O-* takes a moment to insert, so two files that list the
+    // same documents in opposite order meet in the middle on every run.
+    await owner.execute(
+      sql.raw(`
+        create function slow_import_header() returns trigger as $
+        begin
+          if to_jsonb(new)::text like '%"O-%' then perform pg_sleep(0.2); end if;
+          return new;
+        end;
+        $ language plpgsql`),
+    );
+    for (const table of ["invoice", "expense"]) {
+      await owner.execute(
+        sql.raw(`
+          create trigger slow_import_header_trg before insert on ${table}
+          for each row execute function slow_import_header()`),
+      );
+    }
+
     await owner
       .insert(users)
       .values({ id: userId, email: `${userId}@e.test`, name: "User" });
@@ -110,6 +130,7 @@ describe.skipIf(!enabled)("two imports of one file at the same moment", () => {
   });
 
   afterAll(async () => {
+    await owner.delete(expenses).where(eq(expenses.orgId, orgId));
     await owner.delete(invoices).where(eq(invoices.orgId, orgId));
     await owner.delete(activities).where(eq(activities.orgId, orgId));
     await owner.delete(contacts).where(inArray(contacts.orgId, [orgId]));
@@ -119,6 +140,14 @@ describe.skipIf(!enabled)("two imports of one file at the same moment", () => {
       sql.raw("drop trigger if exists slow_import_item_trg on invoice_item"),
     );
     await owner.execute(sql.raw("drop function if exists slow_import_item()"));
+    for (const table of ["invoice", "expense"]) {
+      await owner.execute(
+        sql.raw(`drop trigger if exists slow_import_header_trg on ${table}`),
+      );
+    }
+    await owner.execute(
+      sql.raw("drop function if exists slow_import_header()"),
+    );
     await appPool.$client.end({ timeout: 5 });
     await owner.execute(sql.raw(`drop role if exists ${ROLE}`));
     await owner.$client.end({ timeout: 5 });
@@ -210,42 +239,57 @@ describe.skipIf(!enabled)("two imports of one file at the same moment", () => {
     expect(lines).toHaveLength(2);
   });
 
-  it("a header left without lines by the old import gets its lines once", async () => {
-    const [contact] = await owner
-      .select()
-      .from(contacts)
-      .where(eq(contacts.orgId, orgId));
-    const { getImporter } = await import("@/lib/import/importers");
-    const { computeIdempotencyKey } =
-      await import("@/lib/import/core/idempotency");
-    const numbers = ["Q-1", "Q-2"];
-    for (const n of numbers) {
-      await owner.insert(invoices).values({
-        orgId,
-        contactId: contact.id,
-        status: 2,
-        invoiceNumber: n,
-        issueDate: "2026-04-25",
-        currencyCode: "EUR",
-        exchangeRate: "1.000000",
-        subtotal: "124.00",
-        taxAmount: "0.00",
-        total: "124.00",
-        balance: "124.00",
-        contactName: "Acme Co",
-        importIdempotencyKey: computeIdempotencyKey(
-          getImporter("invoices").idempotencyKeyParts(
-            { invoiceNumber: n } as never,
-            orgId,
-          ),
-        ),
-      });
-    }
-    await Promise.all([importFile(numbers), importFile(numbers)]);
-
+  it("files with the same documents in opposite order are saved once, with no deadlock", async () => {
+    const numbers = ["O-1", "O-2", "O-3", "O-4"];
+    const hours = () => "Hours";
+    const [a, b] = await Promise.all([
+      importFile(numbers, hours),
+      importFile([...numbers].reverse(), hours),
+    ]);
+    expect(a.created + b.created).toBe(4);
+    expect(a.skippedDup + b.skippedDup).toBe(4);
+    expect([a.failed, b.failed]).toEqual([0, 0]);
     const { headers, lines } = await stateOf(numbers);
-    expect(headers).toHaveLength(2);
-    expect(lines).toHaveLength(2);
-    expect(headers.map((h) => h.taxAmount)).toEqual(["24.00", "24.00"]);
+    expect(headers).toHaveLength(4);
+    expect(lines).toHaveLength(4);
+    expect(headers.map((h) => h.taxAmount)).toEqual(Array(4).fill("24.00"));
+    expect(await importFile(numbers, hours)).toMatchObject({
+      created: 0,
+      skippedDup: 4,
+    });
+  });
+
+  it("expense files with the same rows in opposite order are saved once, with no deadlock", async () => {
+    const refs = ["O-1", "O-2", "O-3", "O-4"];
+    const importExpenses = (list: string[]) => {
+      const head = "expenseDate,total,supplierInvoiceNumber";
+      fakeFileBuffer.current = Buffer.from(
+        [head, ...list.map((r) => `2026-04-25,100.00,${r}`)].join("\n"),
+      );
+      return commitImport({
+        entityKey: "expenses",
+        importId: "tmp_00000000-0000-4000-8000-000000000000",
+        mapping: {
+          expenseDate: "expenseDate",
+          total: "total",
+          supplierInvoiceNumber: "supplierInvoiceNumber",
+        },
+        skippedByUser: [],
+        autoCreateToggles: {},
+      });
+    };
+    const [a, b] = await Promise.all([
+      importExpenses(refs),
+      importExpenses([...refs].reverse()),
+    ]);
+    expect(a.created + b.created).toBe(4);
+    expect([a.failed, b.failed]).toEqual([0, 0]);
+    const rows = await owner
+      .select()
+      .from(expenses)
+      .where(eq(expenses.orgId, orgId));
+    expect(rows).toHaveLength(4);
+    expect(new Set(rows.map((r) => r.expenseNumber)).size).toBe(4);
+    expect(await importExpenses(refs)).toMatchObject({ created: 0 });
   });
 });

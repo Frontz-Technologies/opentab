@@ -44,62 +44,39 @@ const KINDS = {
 export type DocumentKind = keyof typeof KINDS;
 
 /**
- * Completes the invoices or credit notes of one import batch on the batch's
- * transaction: lines for a header that has none, and the VAT total for a header
- * that has lines with VAT but a total of 0. A header that is complete is not
- * touched, so importing the same file again changes nothing else.
+ * Adds the lines and the VAT total of the invoices or credit notes this batch
+ * has just created (`landedIds`), on the batch's transaction. The runner saves
+ * headers only: the dedup on a shared key swallows later rows of a document,
+ * so its lines come from the whole group. A document that was saved before is
+ * not touched.
  *
- * The header rows are locked first: two imports of the same file at the same
- * moment wait for each other, and the second finds the lines the first wrote.
- * Header `tax_amount` is derived from the lines everywhere in the app, so a
- * header at 0 with VAT on its lines is always a leftover of an import that
- * stopped, never a real 0.
+ * Header `tax_amount` is the sum of the line taxes, and the file carries only a
+ * total, so the net is that total less the VAT.
  */
 export async function completeDocuments(
   db: Db,
   kind: DocumentKind,
   orgId: string,
   docs: ImportedDocument<Record<string, unknown>>[],
+  landedIds: string[],
 ): Promise<void> {
-  if (docs.length === 0) return;
+  if (landedIds.length === 0) return;
   const { header, items, parent, parentName, group } = KINDS[kind];
   const importer = getImporter(kind);
   const keyOf = (g: Group) =>
     computeIdempotencyKey(importer.idempotencyKeyParts(g.header, orgId));
 
-  const found = await db
-    .select({
-      id: header.id,
-      key: header.importIdempotencyKey,
-      taxAmount: header.taxAmount,
-    })
+  const landed = await db
+    .select({ id: header.id, key: header.importIdempotencyKey })
     .from(header)
-    .where(
-      and(
-        eq(header.orgId, orgId),
-        inArray(
-          header.importIdempotencyKey,
-          docs.map((d) => d.idempotencyKey),
-        ),
-      ),
-    )
-    .orderBy(header.importIdempotencyKey)
-    .for("update");
-  if (found.length === 0) return;
-
-  const ids = found.map((h) => h.id);
-  const withLines = new Set(
-    (
-      await db.select({ id: parent }).from(items).where(inArray(parent, ids))
-    ).map((r) => r.id),
-  );
-  const idByKey = new Map(found.map((h) => [h.key, h.id]));
+    .where(and(eq(header.orgId, orgId), inArray(header.id, landedIds)));
+  const idByKey = new Map(landed.map((h) => [h.key, h.id]));
 
   const lineRows: Record<string, unknown>[] = [];
   for (const doc of docs) {
     for (const g of group(doc.rows as never[])) {
       const id = idByKey.get(keyOf(g));
-      if (!id || withLines.has(id)) continue;
+      if (!id) continue;
       g.lines.forEach((line, sortOrder) => {
         const totals = calculateLineTotal({
           quantity: line.quantity,
@@ -122,16 +99,13 @@ export async function completeDocuments(
       });
     }
   }
-  if (lineRows.length > 0) await db.insert(items).values(lineRows as never);
+  if (lineRows.length === 0) return;
+  await db.insert(items).values(lineRows as never);
 
-  // Headers at 0 take the VAT of their lines; the file carries only a total,
-  // so the net is that total less the VAT.
-  const unset = found.filter((h) => Number(h.taxAmount) === 0).map((h) => h.id);
-  if (unset.length === 0) return;
   const taxes = await db
     .select({ id: parent, tax: sql<string>`sum(${items.taxAmount})` })
     .from(items)
-    .where(inArray(parent, unset))
+    .where(inArray(parent, landedIds))
     .groupBy(parent);
   for (const { id, tax } of taxes) {
     if (Number(tax) === 0) continue;

@@ -1,4 +1,4 @@
-import { getTableColumns } from "drizzle-orm";
+import { getTableColumns, getTableName, sql } from "drizzle-orm";
 import { createLogger } from "@/lib/logging";
 import { inOrg } from "@/lib/tenancy";
 import { numberLandedRows, pendingNumber } from "@/lib/sequences";
@@ -47,7 +47,11 @@ export interface RunImportArgs<T extends Record<string, unknown>> {
   // Runs on the batch's transaction right after its headers, for the
   // documents of the batch: lines and totals. A refused row there refuses the
   // document, so a document is saved whole or not at all.
-  addChildren?(db: DbInstance, docs: ImportedDocument<T>[]): Promise<void>;
+  addChildren?(
+    db: DbInstance,
+    docs: ImportedDocument<T>[],
+    landedIds: string[],
+  ): Promise<void>;
   // Runs once on the transaction of the last batch (or alone when nothing was
   // saved), with the counts so far: the activity entry. If it fails, that
   // batch is not saved.
@@ -225,6 +229,7 @@ export async function runImport<T extends Record<string, unknown>>(
           idempotencyKey: g[0].idempotencyKey,
           rows: g.map((i) => i.row as T),
         })),
+        landed.map((row) => row.id),
       );
       return landed.length;
     });
@@ -236,6 +241,12 @@ export async function runImport<T extends Record<string, unknown>>(
     groups: Insertable[][],
   ): Promise<BatchOutcome> => {
     const size = groups.flat().length;
+    // Batches of one table in one organisation take turns: files that share
+    // documents in opposite order would wait on each other's headers, and the
+    // database would end one of them with a deadlock.
+    await db.execute(
+      sql`select pg_advisory_xact_lock(hashtextextended(${`import:${orgId}:${getTableName(args.table)}`}, 0))`,
+    );
     try {
       const landed = await saveDocuments(db, groups);
       return { created: landed, skippedDup: size - landed, refused: [] };

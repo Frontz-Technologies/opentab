@@ -15,8 +15,6 @@ import {
   contacts,
   invoices,
   invoiceItems,
-  creditNotes,
-  creditNoteItems,
 } from "@opentab/db/schema";
 
 // A document, its lines, its VAT and the expense numbers are saved together or
@@ -370,166 +368,17 @@ describe("commitImport saves a batch whole or not at all", () => {
     expect(lines.join("\n")).not.toContain("Acme Co");
   });
 
-  describe("a second import of the same file", () => {
-    const seedLegacy = async (
-      number: string,
-      opts: { lines: boolean; tax: string },
-    ) => {
-      const [contact] = await db().select().from(contacts);
-      const key = await legacyKey("invoices", number);
-      const [h] = await db()
-        .insert(invoices)
-        .values({
-          orgId,
-          contactId: contact.id,
-          status: 2,
-          invoiceNumber: number,
-          issueDate: "2026-04-25",
-          currencyCode: "EUR",
-          exchangeRate: "1.000000",
-          subtotal: "124.00",
-          taxAmount: opts.tax,
-          total: "124.00",
-          balance: "124.00",
-          contactName: "Acme Co",
-          importIdempotencyKey: key,
-        })
-        .returning();
-      if (opts.lines) {
-        await db().insert(invoiceItems).values({
-          invoiceId: h.id,
-          sortOrder: 0,
-          name: "Hours",
-          quantity: "1",
-          unitPrice: "100.00",
-          taxRate: "24.00",
-          taxAmount: "24.00",
-          lineTotal: "124.00",
-        });
-      }
-      return h.id;
-    };
-    async function legacyKey(entity: "invoices", number: string) {
-      const { getImporter } = await import("@/lib/import/importers");
-      const { computeIdempotencyKey } =
-        await import("@/lib/import/core/idempotency");
-      return computeIdempotencyKey(
-        getImporter(entity).idempotencyKeyParts(
-          { invoiceNumber: number } as never,
-          orgId,
-        ),
-      );
-    }
-
-    it("adds the lines and the VAT to a header the old import left alone", async () => {
-      const id = await seedLegacy("L-1", { lines: false, tax: "0.00" });
-      const result = await commit("invoices", [invoiceRow("L-1")], INVOICE_MAP);
-      expect(result).toMatchObject({ created: 0, skippedDup: 1, failed: 0 });
-      const [h] = await db()
-        .select()
-        .from(invoices)
-        .where(sql`id = ${id}`);
-      const lines = await db()
-        .select()
-        .from(invoiceItems)
-        .where(sql`invoice_id = ${id}`);
-      expect(lines).toHaveLength(1);
-      expect([h.taxAmount, h.subtotal]).toEqual(["24.00", "100.00"]);
-    });
-
-    it("repairs a VAT total of 0 that has lines with VAT, and nothing else", async () => {
-      const id = await seedLegacy("L-2", { lines: true, tax: "0.00" });
-      // A cent off the sum of its lines: only a header at 0 is repaired.
-      const sound = await seedLegacy("L-3", { lines: true, tax: "24.01" });
-      const before = await snapshot();
-      await commit(
-        "invoices",
-        [invoiceRow("L-2"), invoiceRow("L-3")],
-        INVOICE_MAP,
-      );
-      const [fixed] = await db()
-        .select()
-        .from(invoices)
-        .where(sql`id = ${id}`);
-      expect(fixed.taxAmount).toBe("24.00");
-      const after = await snapshot();
-      expect(after.invoice_item).toEqual(before.invoice_item);
-      const untouched = (await db().select().from(invoices)).find(
-        (h) => h.id === sound,
-      );
-      expect(untouched?.taxAmount).toBe("24.01");
-      // A third run changes nothing at all but the run entry.
-      const settled = await snapshot();
-      await commit(
-        "invoices",
-        [invoiceRow("L-2"), invoiceRow("L-3")],
-        INVOICE_MAP,
-      );
-      const last = await snapshot();
-      expect(last.activities).toHaveLength(settled.activities.length + 1);
-      expect({ ...last, activities: [] }).toEqual({
-        ...settled,
-        activities: [],
-      });
-    });
-
-    it("leaves a real zero VAT alone", async () => {
-      const zero = { ...invoiceRow("L-4"), total: "100.00", taxRate: "0" };
-      await commit("invoices", [zero], INVOICE_MAP);
-      const [h] = await db()
-        .select()
-        .from(invoices)
-        .where(sql`invoice_number = 'L-4'`);
-      const before = JSON.stringify(h);
-      await commit("invoices", [zero], INVOICE_MAP);
-      const [again] = await db()
-        .select()
-        .from(invoices)
-        .where(sql`invoice_number = 'L-4'`);
-      expect(JSON.stringify(again)).toBe(before);
-      expect(h.taxAmount).toBe("0.00");
-    });
-
-    it("completes credit notes the same way", async () => {
-      const [contact] = await db().select().from(contacts);
-      const { getImporter } = await import("@/lib/import/importers");
-      const { computeIdempotencyKey } =
-        await import("@/lib/import/core/idempotency");
-      const key = computeIdempotencyKey(
-        getImporter("credit-notes").idempotencyKeyParts(
-          { creditNoteNumber: "C-9" } as never,
-          orgId,
-        ),
-      );
-      const [h] = await db()
-        .insert(creditNotes)
-        .values({
-          orgId,
-          contactId: contact.id,
-          status: 3,
-          creditNoteNumber: "C-9",
-          issueDate: "2026-04-25",
-          currencyCode: "EUR",
-          exchangeRate: "1.000000",
-          subtotal: "124.00",
-          taxAmount: "0.00",
-          total: "124.00",
-          contactName: "Acme Co",
-          reason: "return",
-          importIdempotencyKey: key,
-        })
-        .returning();
-      await commit("credit-notes", [creditRow("C-9")], CREDIT_MAP);
-      const lines = await db()
-        .select()
-        .from(creditNoteItems)
-        .where(sql`credit_note_id = ${h.id}`);
-      const [fixed] = await db()
-        .select()
-        .from(creditNotes)
-        .where(sql`id = ${h.id}`);
-      expect(lines).toHaveLength(1);
-      expect(fixed.taxAmount).toBe("24.00");
+  it("a second import of the same file changes nothing but the run entry", async () => {
+    const rows = [invoiceRow("T-1"), invoiceRow("T-2")];
+    await commit("invoices", rows, INVOICE_MAP);
+    const before = await snapshot();
+    const again = await commit("invoices", rows, INVOICE_MAP);
+    expect(again).toMatchObject({ created: 0, skippedDup: 2, failed: 0 });
+    const after = await snapshot();
+    expect(after.activities).toHaveLength(before.activities.length + 1);
+    expect({ ...after, activities: [] }).toEqual({
+      ...before,
+      activities: [],
     });
   });
 });
