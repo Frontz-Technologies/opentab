@@ -13,6 +13,7 @@ import { mcpAuthOptions } from "./mcp";
 import { createAuthRateLimitStorage } from "./rate-limit";
 import { inOrg } from "./tenancy";
 import {
+  demoClosedPlugin,
   demoLimitsPlugin,
   isDemoAddress,
   isDemoModeEnabled,
@@ -67,7 +68,7 @@ export const auth = betterAuth({
   baseURL: process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || undefined,
   // Last, so that with MCP on its pinned base URL wins.
   ...mcpOptions,
-  plugins: [...mcpPlugins, demoLimitsPlugin()],
+  plugins: [...mcpPlugins, demoClosedPlugin(), demoLimitsPlugin()],
   trustedOrigins: deriveTrustedOrigins,
   // Disables the HTTP endpoint while keeping auth.api.signUpEmail for the
   // in-process owner provisioning command. Extends the paths MCP turns off
@@ -101,7 +102,13 @@ export const auth = betterAuth({
     revokeSessionsOnPasswordReset: true,
     sendResetPassword: async ({ user, url }) => {
       // No mail for the shared demo account, on or off: nobody owns its inbox.
-      if (await isDemoUser(user.id, db)) return;
+      // A closed one is refused too, marked or not.
+      if (
+        (await isDemoUser(user.id, db)) ||
+        (await isDemoUserClosed(user.id, db))
+      ) {
+        return;
+      }
       // Self-hosters without SMTP configured: log the reset URL so they
       // can copy it into the user's chat. Never block the reset flow.
       if (!process.env.EMAIL_SMTP_HOST) {

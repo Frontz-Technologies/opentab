@@ -187,7 +187,7 @@ async function processClaimed(
       and(eq(inboundDocuments.id, docId), eq(inboundDocuments.orgId, orgId)),
     );
 
-  const out = await fetchPdf(link, fetchImpl, {
+  const out = await fetchPdf(link, fetchImpl, orgId, {
     mark: claimed.mark,
     number: claimed.number,
   });
