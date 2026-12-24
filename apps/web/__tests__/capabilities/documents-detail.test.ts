@@ -51,7 +51,7 @@ import {
   organisations,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { KINDS, recordPayment, type Kind } from "@/lib/books";
+import { KINDS, recordPayment, voidPayment, type Kind } from "@/lib/books";
 import { updateDocumentSchema } from "@/lib/entities";
 import { viewOf } from "@/lib/capabilities/areas/documents/view";
 import {
@@ -252,7 +252,7 @@ describe("K-9 get is enough for the detail page, the PDF, the tax mapping and th
           sha256: "a".repeat(64),
           mimeType: "application/pdf",
           size: 1234,
-          originalName: "scan.pdf",
+          originalName: "scan [x](http://x.test).pdf",
         })
         .returning(),
     );
@@ -312,7 +312,7 @@ describe("K-9 get is enough for the detail page, the PDF, the tax mapping and th
     expect(inv.files).toEqual([
       {
         fileId: file.id,
-        name: "scan.pdf",
+        name: expect.not.stringMatching(/[\[\]]|http/),
         mimeType: "application/pdf",
         size: 1234,
         provenance: "manual",
@@ -357,6 +357,22 @@ describe("K-9 get is enough for the detail page, the PDF, the tax mapping and th
     });
   });
 
+  it("adds up the tax base of lines at one rate", async () => {
+    // 100.00 and 50.00 at 24%: base 150.00, VAT 36.00.
+    const made = await make("invoice", {
+      lines: [line, { ...line, unitPrice: "50" }],
+    });
+    expect((await get("invoice", made.id)).taxBreakdown).toEqual([
+      {
+        taxType: "vat",
+        categoryCode: "S",
+        rate: "24.0000",
+        baseAmount: "150.00",
+        amount: "36.00",
+      },
+    ]);
+  });
+
   it("reads credited for an invoice a credit settled alone, and names a link with no amount", async () => {
     const inv = await make("invoice");
     await ok("issue_invoice", { id: inv.id });
@@ -389,6 +405,8 @@ describe("K-9 get is enough for the detail page, the PDF, the tax mapping and th
       "credit_amount_unknown",
     ]);
     expect((await get("credit_note", note.id)).notices).toEqual([]);
+    // The invoice a blank credit points at has nothing to tell: the notice belongs to the credit note.
+    expect((await get("invoice", inv.id)).notices).toEqual([]);
   });
 
   it("carries the counterparty a bill states, the dates and the reason of a void", async () => {
@@ -445,6 +463,17 @@ describe("K-9 get is enough for the detail page, the PDF, the tax mapping and th
         (p: { amount: string }) => p.amount,
       ),
     ).toEqual(["99.00"]);
+    // A voided payment stays listed with its time, and no longer counts.
+    const [row] = (await get("bill", mine.id)).payments;
+    await asOwner(() =>
+      voidPayment(db, { orgId: ORG, paymentId: row.paymentId }),
+    );
+    const voided = await get("bill", mine.id);
+    expect(voided.payments[0].voidedAt).toEqual(expect.any(String));
+    expect(voided).toMatchObject({
+      openBalance: "124.00",
+      paymentState: "unpaid",
+    });
     expect((await refusal("get_bill", { id: theirs.id })).code).toBe(
       "not_found",
     );
