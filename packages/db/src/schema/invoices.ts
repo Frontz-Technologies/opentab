@@ -14,7 +14,7 @@ import {
 import { sql } from "drizzle-orm";
 import { organisations } from "./organisations";
 import { contacts } from "./contacts";
-import { orgIsolation } from "./tenancy";
+import { orgIsolation, parentIsolation } from "./tenancy";
 
 export const INVOICE_STATUS = {
   DRAFT: 1,
@@ -150,7 +150,10 @@ export const invoiceItems = pgTable(
       .default("0.00"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
   },
-  (table) => [index("invoice_item_invoice_id_idx").on(table.invoiceId)],
+  (table) => [
+    index("invoice_item_invoice_id_idx").on(table.invoiceId),
+    parentIsolation(invoices, invoices.id, table.invoiceId),
+  ],
 );
 
 export type Invoice = typeof invoices.$inferSelect;

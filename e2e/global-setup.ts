@@ -79,6 +79,8 @@ const WARMUP_ROUTES: Array<{
   { method: "GET", path: "/products" },
   { method: "GET", path: "/contacts" },
   { method: "GET", path: "/invoices" },
+  { method: "GET", path: "/quotes" },
+  { method: "GET", path: "/quotes/new" },
   { method: "GET", path: "/expenses" },
   { method: "GET", path: "/settings/integrations/ai" },
   {

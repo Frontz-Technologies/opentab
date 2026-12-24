@@ -1,3 +1,11 @@
+import {
+  cpSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { sql } from "drizzle-orm";
@@ -55,6 +63,48 @@ export async function createTestDb(): Promise<{
   const db = drizzle(pglite, { schema });
   return {
     db,
+    teardown: async () => {
+      await pglite.close();
+    },
+  };
+}
+
+/**
+ * A database as a deploy left it before a later migration: migrated up to and
+ * including the entry whose tag ends with `lastTag`. Put data in, then call
+ * `upgrade()` to run the rest, as the next deploy does.
+ */
+export async function createTestDbAt(lastTag: string): Promise<{
+  db: TestDatabase;
+  upgrade: () => Promise<void>;
+  teardown: () => Promise<void>;
+}> {
+  const journalPath = join(migrationsFolder, "meta", "_journal.json");
+  const journal = JSON.parse(readFileSync(journalPath, "utf8")) as {
+    entries: { tag: string }[];
+  };
+  const last = journal.entries.findIndex((e) => e.tag.endsWith(lastTag));
+  if (last < 0) throw new Error(`no migration ends with ${lastTag}`);
+  const partial = mkdtempSync(join(tmpdir(), "migrations-at-"));
+  cpSync(migrationsFolder, partial, { recursive: true });
+  writeFileSync(
+    join(partial, "meta", "_journal.json"),
+    JSON.stringify({ ...journal, entries: journal.entries.slice(0, last + 1) }),
+  );
+  const pglite = new PGlite();
+  const db = drizzle(pglite, { schema });
+  try {
+    await migrate(db, { migrationsFolder: partial });
+    await grantAccess(db);
+  } finally {
+    rmSync(partial, { recursive: true, force: true });
+  }
+  return {
+    db,
+    upgrade: async () => {
+      await migrate(db, { migrationsFolder });
+      await grantAccess(db);
+    },
     teardown: async () => {
       await pglite.close();
     },
