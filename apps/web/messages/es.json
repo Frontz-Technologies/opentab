@@ -978,6 +978,7 @@
     "taxReverseCharge": "Inversión del sujeto pasivo",
     "vatRate": "Tasa de IVA personalizada",
     "vatRateHelp": "Deje vacío para usar la tasa predeterminada del país para esta categoría",
+    "vatRateNone": "Usar la tasa predeterminada",
     "active": "Activo",
     "inactive": "Inactivo",
     "showInactive": "Mostrar inactivos",

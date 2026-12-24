@@ -24,6 +24,20 @@ import {
 } from "@/components/forms/form-field";
 import { createProduct, updateProduct } from "../actions";
 
+/** A select item cannot be empty, so "no rate" is this value in the list and "" in the form. */
+const NO_RATE = "none";
+
+/** A rate the country no longer lists must stay visible, or saving would drop it. */
+function withStoredRate(vatRates: VatRate[], stored: string): VatRate[] {
+  if (stored === "" || vatRates.some((vr) => String(vr.rate) === stored)) {
+    return vatRates;
+  }
+  return [
+    { rate: Number(stored), label: `${stored}%`, isDefault: false },
+    ...vatRates,
+  ];
+}
+
 interface ProductFormProps {
   product?: Product;
   vatRates: VatRate[];
@@ -43,8 +57,12 @@ export function ProductForm({ product, vatRates }: ProductFormProps) {
   const [taxCategory, setTaxCategory] = useState<string>(
     product?.taxCategory ?? "standard",
   );
-  const [vatRate, setVatRate] = useState<string>(product?.vatRate ?? "");
+  // The database returns "24.00", the options are keyed "24".
+  const storedRate =
+    product?.vatRate == null ? "" : String(Number(product.vatRate));
+  const [vatRate, setVatRate] = useState<string>(storedRate);
   const [active, setActive] = useState<boolean>(product?.active ?? true);
+  const rateOptions = withStoredRate(vatRates, storedRate);
 
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -183,14 +201,15 @@ export function ProductForm({ product, vatRates }: ProductFormProps) {
             </Field>
             <Field label={t("vatRate")} hint={t("vatRateHelp")}>
               <Select
-                value={vatRate || undefined}
-                onValueChange={(v) => setVatRate(v)}
+                value={vatRate}
+                onValueChange={(v) => setVatRate(v === NO_RATE ? "" : v)}
               >
                 <SelectTrigger className="w-full">
                   <SelectValue placeholder="---" />
                 </SelectTrigger>
                 <SelectContent>
-                  {vatRates.map((vr) => (
+                  <SelectItem value={NO_RATE}>{t("vatRateNone")}</SelectItem>
+                  {rateOptions.map((vr) => (
                     <SelectItem key={vr.rate} value={String(vr.rate)}>
                       {vr.label}
                     </SelectItem>
