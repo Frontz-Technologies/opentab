@@ -7,7 +7,6 @@ import { documentTaxIdKey } from "./tax-id-key";
 export interface SaleFields {
   number: string | null;
   contactVatNumber: string | null;
-  /** The country a document of `document` states beside the number; absent on the old tables. */
   contactCountry?: string | null;
   contactName: string | null;
   issueDate: string;

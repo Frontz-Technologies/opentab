@@ -34,7 +34,6 @@ const digitKeySql = (column: AnyColumn): SQL<string> =>
 interface SaleColumns {
   number: AnyColumn;
   taxId: AnyColumn;
-  /** Rows of `document` state the client's country apart from the number. */
   country?: AnyColumn;
   date: AnyColumn;
 }

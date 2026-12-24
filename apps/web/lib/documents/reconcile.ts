@@ -247,11 +247,7 @@ async function loadBooked(
   });
 }
 
-/**
- * The documents the rows are booked to that still count (a bill neither void
- * nor deleted, a sale not deleted) of the arriving kind, each with whether it
- * is void.
- */
+/** The live documents of the arriving kind the rows are booked to, each with whether it is void. */
 async function documentTargets(
   db: Db,
   orgId: string,
