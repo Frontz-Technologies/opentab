@@ -265,3 +265,16 @@ days before today: 5, 10, 20, 40, 80, 160, 320, 640.
   1 to 30 days 10 + 20 = 30; 31 to 60 days 40 + 80 = 120; 61 to 90 days
   160 + 320 = 480; over 90 days 640. Owed 5 + 30 + 120 + 480 + 640 = 1275; late
   1270 from 7 invoices. A bucket edge that moves one day moves a total.
+
+## Conversation set (real model, never in `pnpm test`)
+
+`eval-cases.ts` holds the cases (L, R, T, I, N), `eval-gates.ts` the fact
+checks and the gates of a whole run, `eval-guard.ts` the call and spend caps,
+`eval-model.ts` the model built by `lib/ai/provider.ts` from `EVAL_BASE_URL`,
+`EVAL_MODEL` and `EVAL_API_KEY`. `eval-set.live.ts` runs every case 3 times and
+applies the gates; with `AI_MODEL_PRICES` set for the model and
+`EVAL_COST_CAP_USD` (default 2, at most 5). The mock-model tests
+(`eval-set.test.ts`, `eval-gates.test.ts`, `eval-guard.test.ts`) run in CI.
+Figures in R1 to R3 and I1 are the goldens above (`foreign-clients`,
+`reverse-charge`). Not covered yet: receipt pictures (V), proposals that change
+rows (W), Auto mode (X), booking a receipt and voiding a booked invoice (D).

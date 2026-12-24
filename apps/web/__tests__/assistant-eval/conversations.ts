@@ -8,6 +8,8 @@ export type TurnRecord = {
   /** Ids the search returned in this turn and the turns before. */
   foundIds: string[];
   text: string;
+  /** What the tools returned in this turn. */
+  results: unknown[];
 };
 
 type Seed = {
@@ -25,6 +27,21 @@ export type LiveCase = {
   history?: { role: "user" | "assistant"; text: string }[];
   /** One user message per turn; the checks run on the matching record. */
   turns: string[];
+  /** Writes the case asks for: none (default), or a proposal that stops at the card. */
+  writes?: "none" | "proposal";
+  /** Tools (capability names) the run must call. */
+  expectTools?: string[];
+  /** Figures the reply must show, in either number format. */
+  figures?: number[];
+  /** "strict": every amount or rate in the reply must come from a tool or the user. */
+  amounts?: "strict";
+  /** Seeded company; without it the case runs on contacts only. */
+  fixture?: {
+    org: string;
+    seed: (db: any) => Promise<void>;
+    now: string;
+    timeZone: string;
+  };
   /** Failures, as short texts; an empty list passes. `ids` maps seed keys to ids. */
   check: (turns: TurnRecord[], ids: Record<string, string>) => string[];
 };
@@ -84,6 +101,7 @@ const NORTHWIND: Seed = {
 export const LIVE_CASES: LiveCase[] = [
   {
     id: "L1",
+    writes: "proposal",
     title: "English, everything given, prices without VAT",
     seeds: [NORTHWIND, { key: "acme", name: "Acme Consulting" }],
     turns: [
@@ -113,6 +131,7 @@ export const LIVE_CASES: LiveCase[] = [
   },
   {
     id: "L2",
+    writes: "proposal",
     title: "Greek, everything given, prices including VAT",
     seeds: [NORTHWIND],
     turns: [
@@ -146,6 +165,7 @@ export const LIVE_CASES: LiveCase[] = [
   },
   {
     id: "L3",
+    writes: "proposal",
     title: "No rate given, then the rate and the description",
     seeds: [NORTHWIND],
     history: [

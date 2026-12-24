@@ -15,3 +15,4 @@ export {
 } from "./errors";
 export type { AiLimitCode, AiLimitError } from "./errors";
 export { assertAiUsageConfig, computeCostMicros } from "./config";
+export { withEstimate } from "./estimate";
