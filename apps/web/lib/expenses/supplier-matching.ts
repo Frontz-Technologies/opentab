@@ -1,11 +1,12 @@
 import type { Db } from "@opentab/db";
-import {
-  contactIdentifiers as ci,
-  contacts,
-  organisations,
-} from "@opentab/db/schema";
+import { contactIdentifiers as ci, contacts } from "@opentab/db/schema";
 import { eq, and, or, ilike, inArray, asc, isNull } from "drizzle-orm";
-import { canonicalTaxId, contactIdsByTaxId, VAT_SCHEME } from "@/lib/contacts";
+import {
+  canonicalTaxId,
+  contactIdsByTaxId,
+  organisationCountry,
+  VAT_SCHEME,
+} from "@/lib/contacts";
 
 interface SupplierMatch {
   contactId: string;
@@ -22,20 +23,9 @@ export async function matchSupplier(
   issuerCountry?: string | null,
 ): Promise<SupplierMatch | null> {
   // Exact VAT match first
-  const [org] = vatNumber
-    ? await db
-        .select({ countryCode: organisations.countryCode })
-        .from(organisations)
-        .where(eq(organisations.id, orgId))
-    : [];
+  const orgCountry = vatNumber ? await organisationCountry(db, orgId) : null;
   const ids = vatNumber
-    ? await contactIdsByTaxId(
-        db,
-        orgId,
-        vatNumber,
-        org?.countryCode,
-        issuerCountry,
-      )
+    ? await contactIdsByTaxId(db, orgId, vatNumber, orgCountry, issuerCountry)
     : [];
   if (ids.length > 0) {
     const [match] = await db
@@ -64,7 +54,7 @@ export async function matchSupplier(
   // a contact with another tax ID is another taxpayer, and a stated text that
   // cannot be read suggests nothing.
   const stated = vatNumber?.trim()
-    ? canonicalTaxId(vatNumber, issuerCountry, org?.countryCode)
+    ? canonicalTaxId(vatNumber, issuerCountry, orgCountry)
     : null;
   if (vatNumber?.trim() && !stated) return null;
 
