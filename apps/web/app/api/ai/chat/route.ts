@@ -6,7 +6,7 @@ import {
   isStepCount,
   streamText,
 } from "ai";
-import { getAiSettingsSecret, isAiChatEnabled } from "@/lib/ai/settings";
+import { getAiSettingsSecret, getAiSetupState } from "@/lib/ai/settings";
 import {
   dropStaleReasoning,
   dropUnknownToolParts,
@@ -16,6 +16,7 @@ import {
   AI_BUDGET_EXCEEDED_TEXT,
   AI_CONFIG_TEXT,
   AI_DEMO_UNAVAILABLE_TEXT,
+  AI_NOT_SET_UP_CODE,
   AI_STREAM_FAILURE_TEXT,
 } from "@/lib/ai-shared";
 import { findAiLimitError } from "@/lib/ai-usage";
@@ -72,6 +73,15 @@ function rateLimitRefusal(
   return new Response("AI rate limit exceeded", { status: 429, headers });
 }
 
+/** The fixed text the panel shows for a failed stream; the error itself never leaves. */
+function streamErrorText(error: unknown): string {
+  const limit = findAiLimitError(error);
+  if (limit?.code === "ai_budget_exceeded") return AI_BUDGET_EXCEEDED_TEXT;
+  if (limit?.code === "ai_demo_unavailable") return AI_DEMO_UNAVAILABLE_TEXT;
+  if (limit) return AI_CONFIG_TEXT;
+  return AI_STREAM_FAILURE_TEXT;
+}
+
 export async function POST(req: Request): Promise<Response> {
   if (!isFeatureEnabled("chat")) {
     return new Response("Not Found", { status: 404 });
@@ -84,11 +94,15 @@ export async function POST(req: Request): Promise<Response> {
 
   const orgId = session.org.id;
 
-  // Master AI chat toggle, mirroring isReceiptExtractionEnabled; an env API key
-  // bypasses it.
-  if (!(await isAiChatEnabled(orgId))) {
-    log.warn("AI chat request while disabled", { orgId });
-    return new Response("AI not configured", { status: 400 });
+  // The same rule as the layout, so the panel shows its setup card and not
+  // an error. The code is for the panel; it is not shown as text.
+  const setup = await getAiSetupState(orgId);
+  if (setup !== "ready") {
+    log.warn("AI chat request before setup", { orgId, state: setup });
+    return Response.json(
+      { code: AI_NOT_SET_UP_CODE, state: setup },
+      { status: 400 },
+    );
   }
 
   const settings = await getAiSettingsSecret(orgId, "chat");
@@ -201,15 +215,7 @@ export async function POST(req: Request): Promise<Response> {
         orgId,
         error: describeError(error),
       });
-      const limit = findAiLimitError(error);
-      if (limit?.code === "ai_budget_exceeded") {
-        return AI_BUDGET_EXCEEDED_TEXT;
-      }
-      if (limit?.code === "ai_demo_unavailable") {
-        return AI_DEMO_UNAVAILABLE_TEXT;
-      }
-      if (limit) return AI_CONFIG_TEXT;
-      return AI_STREAM_FAILURE_TEXT;
+      return streamErrorText(error);
     },
   });
   // Server reads its own copy to the end, so the saved thread keeps the reply
