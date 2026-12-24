@@ -50,7 +50,8 @@ export function approvalRule(
  * the revision the user saw, for this user, capability and channel. No row
  * means nothing runs. The claim commits with the write and its audit row, or
  * rolls back with them, so a proposal runs at most once. An Auto claim asks
- * the policy again and refuses what only a user may decide.
+ * the policy again and refuses what only a user may decide. Returns the diff
+ * the user saw.
  */
 export async function claimProposal(
   db: Db,
@@ -70,36 +71,22 @@ export async function claimProposal(
       `${def.name} cannot run without the user's decision.`,
     );
   }
-  const userId = ctx.principal.userId;
-  const who = actorMatch(ctx);
-  if (!who) {
+  const where = openWhere(def, ctx);
+  if (!where) {
     throw new CapabilityError(
       "forbidden",
       `${def.name} cannot be approved for this actor.`,
     );
   }
-  const [claimed] = userId
-    ? await db
-        .update(proposals)
-        .set({ status: "done", decidedBy: by, decidedAt: sql`now()` })
-        .where(
-          and(
-            eq(proposals.id, ctx.approvalId ?? ""),
-            eq(proposals.orgId, ctx.principal.orgId),
-            eq(proposals.userId, userId),
-            eq(proposals.capability, def.name),
-            eq(proposals.channel, ctx.channel),
-            who,
-            eq(proposals.revision, ctx.approvalRevision ?? -1),
-            eq(proposals.status, "pending"),
-            gt(proposals.expiresAt, sql`now()`),
-          ),
-        )
-        .returning({
-          input: proposals.input,
-          editedInput: proposals.editedInput,
-        })
-    : [];
+  const [claimed] = await db
+    .update(proposals)
+    .set({ status: "done", decidedBy: by, decidedAt: sql`now()` })
+    .where(where)
+    .returning({
+      input: proposals.input,
+      editedInput: proposals.editedInput,
+      diff: proposals.diff,
+    });
   if (!claimed) {
     throw new CapabilityError(
       "conflict",
@@ -114,6 +101,41 @@ export async function claimProposal(
       "The input differs from the approved proposal. Ask the user again.",
     );
   }
+  return { diff: claimed.diff };
+}
+
+/** The open proposal this context names, or undefined for an actor that has none. */
+function openWhere(def: Capability, ctx: ExecutionContext) {
+  const userId = ctx.principal.userId;
+  const who = actorMatch(ctx);
+  if (!who || !userId) return undefined;
+  return and(
+    eq(proposals.id, ctx.approvalId ?? ""),
+    eq(proposals.orgId, ctx.principal.orgId),
+    eq(proposals.userId, userId),
+    eq(proposals.capability, def.name),
+    eq(proposals.channel, ctx.channel),
+    who,
+    eq(proposals.revision, ctx.approvalRevision ?? -1),
+    eq(proposals.status, "pending"),
+    gt(proposals.expiresAt, sql`now()`),
+  );
+}
+
+/** Read-only: whether the claim would find its row now. A look before an outside call. */
+export async function proposalIsOpen(
+  db: Db,
+  def: Capability,
+  ctx: ExecutionContext,
+): Promise<boolean> {
+  const where = openWhere(def, ctx);
+  if (!where) return false;
+  const rows = await db
+    .select({ id: proposals.id })
+    .from(proposals)
+    .where(where)
+    .limit(1);
+  return rows.length > 0;
 }
 
 /** Who asked: the agent's thread, or the MCP client. Any other actor has no proposal. */

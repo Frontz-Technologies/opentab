@@ -292,6 +292,8 @@ root `docker-compose.yml`:
 Stop `web` and `worker` for the upgrade, or expect a short pause: the policy migrations take locks on about 29
 tables, and a save that runs during them may be refused.
 
+Proposals from the assistant or an MCP client are deleted 30 days after the user decides or they expire (daily clean-up). A contact deleted in between can stay in a proposal for up to 30 days.
+
 1. Read the release notes and keep the current Compose files, image digest and
    configuration. Arrange a maintenance window, stop `web` and `worker`, and
    take a fresh database backup before the new schema is applied. Save the

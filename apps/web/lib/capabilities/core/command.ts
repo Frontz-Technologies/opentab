@@ -21,6 +21,7 @@ import {
 } from "./failure";
 import { entityIdOf } from "./audit";
 import { finish, lookup, replayOf, type KeyId } from "./idempotency";
+import { proposalIsOpen } from "./approval";
 
 const log = createLogger("capabilities");
 
@@ -112,6 +113,7 @@ export async function runPrepare(
   input: unknown,
   ctx: ExecutionContext,
   key?: KeyId,
+  approved?: boolean,
 ): Promise<{ prepared?: unknown } | { ended: CapabilityResult<unknown> }> {
   if (!def.prepare) return {};
   const check = def.isAvailable;
@@ -122,13 +124,24 @@ export async function runPrepare(
       userId: ctx.principal.userId,
     };
     const stored =
-      check || key
+      check || key || approved
         ? await inOrg(
             orgScope,
             async (db) => {
               const answer = key ? await lookup(db, key) : null;
               if (!answer && check && !(await check({ ...ctx, db }))) {
                 throw notAvailable(def);
+              }
+              // An outside call waits for a proposal that is still open.
+              if (
+                !answer &&
+                approved &&
+                !(await proposalIsOpen(db, def, ctx))
+              ) {
+                throw new CapabilityError(
+                  "conflict",
+                  "This proposal is not open any more, or it changed. Ask the user again.",
+                );
               }
               return answer;
             },

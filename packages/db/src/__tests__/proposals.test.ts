@@ -117,8 +117,59 @@ describe("proposal table", () => {
       { input: { t: "x".repeat(20000) }, diff: { t: "x".repeat(13000) } },
     ],
     ["an edited input over 32 KB", { editedInput: { t: "x".repeat(33000) } }],
+    [
+      "an edited input and diff over 32 KB",
+      { editedInput: { t: "x".repeat(20000) }, diff: { t: "x".repeat(13000) } },
+    ],
+    ["a decided row without a time", { status: "done" }],
+    ["a pending row with a decision time", { decidedAt: new Date() }],
+    ["an error over 500 characters", { error: "x".repeat(501) }],
+    ["a negative revision", { revision: -1 }],
+    ["the agent channel with an MCP actor", { actorKind: "mcp_client" }],
+    ["the agent channel with a client id", { mcpClientId: "c1" }],
+    [
+      "the MCP channel with an agent actor",
+      { channel: "mcp", mcpClientId: "c1" },
+    ],
+    [
+      "the MCP channel without a client id",
+      { channel: "mcp", actorKind: "mcp_client" },
+    ],
+    [
+      "the MCP channel with a thread",
+      {
+        channel: "mcp",
+        actorKind: "mcp_client",
+        mcpClientId: "c1",
+        threadId: THREAD_A,
+      },
+    ],
   ])("refuses %s", async (_n, over) => {
     expect(await code(db.insert(proposals).values(row(over)))).toBe("23514");
+  });
+
+  it("keeps a decided row with its time, an MCP row with its client and revision 0", async () => {
+    await db.insert(proposals).values(
+      row({
+        status: "rejected",
+        decidedAt: new Date(),
+        error: "x".repeat(500),
+      }),
+    );
+    await db
+      .insert(proposals)
+      .values(
+        row({ channel: "mcp", actorKind: "mcp_client", mcpClientId: "c1" }),
+      );
+    await db.insert(proposals).values(row({ revision: 0 }));
+  });
+
+  it("has an index that starts with user_id", () => {
+    const first = getTableConfig(proposals).indexes.map(
+      (i) =>
+        i.config.columns[0] && (i.config.columns[0] as { name: string }).name,
+    );
+    expect(first).toContain("user_id");
   });
 
   it("keeps a note of 500 characters and input plus diff just under 32 KB", async () => {

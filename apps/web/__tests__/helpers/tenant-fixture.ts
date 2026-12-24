@@ -11,7 +11,7 @@ export interface SeededOrg {
 /** A proposal for the seeded org: kept apart, a database at an older state has no such table. */
 export async function seedProposal(db: TestDatabase, org: SeededOrg) {
   await db.execute(
-    sql`insert into proposal (org_id, user_id, channel, actor_kind, capability, input, diff, expires_at) values (${org.orgId}, ${org.userId}, 'mcp', 'mcp_client', 'update_contact', '{}', '{}', now() + interval '7 days')`,
+    sql`insert into proposal (org_id, user_id, channel, actor_kind, capability, mcp_client_id, input, diff, expires_at) values (${org.orgId}, ${org.userId}, 'mcp', 'mcp_client', 'update_contact', 'client-1', '{}', '{}', now() + interval '7 days')`,
   );
 }
 
