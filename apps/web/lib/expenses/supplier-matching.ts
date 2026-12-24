@@ -1,4 +1,4 @@
-import { db } from "@/lib/db";
+import type { Db } from "@opentab/db";
 import { contacts, organisations } from "@opentab/db/schema";
 import { eq, and, or, ilike, inArray, asc } from "drizzle-orm";
 import { contactIdsByTaxId } from "@/lib/contacts";
@@ -10,6 +10,7 @@ interface SupplierMatch {
 }
 
 export async function matchSupplier(
+  db: Db,
   orgId: string,
   vatNumber: string | null,
   name: string | null,

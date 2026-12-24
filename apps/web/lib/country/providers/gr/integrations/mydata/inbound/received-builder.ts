@@ -66,6 +66,7 @@ async function supplierContactId(
 ): Promise<string | null> {
   if (!issuer?.vatNumber) return null;
   const match = await matchSupplier(
+    db,
     orgId,
     issuer.vatNumber,
     null,
@@ -190,7 +191,7 @@ export async function prepareReceived(
     invoice.issuer,
     row.counterpartyName,
   );
-  const positive = await prepareDraftExpense(orgId, {
+  const positive = await prepareDraftExpense(db, orgId, {
     contactId: contactId ?? "",
     expenseDate: row.issueDate ?? invoice.invoiceHeader.issueDate,
     currencyCode: row.currency ?? "EUR",

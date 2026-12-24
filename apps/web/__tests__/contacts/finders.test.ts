@@ -97,7 +97,7 @@ describe("finders read the identifier rows", () => {
       { countryCode: "GR" },
       { value: "123456789" },
     );
-    expect(await matchSupplier(orgA, "EL123456789", null)).toMatchObject({
+    expect(await matchSupplier(db, orgA, "EL123456789", null)).toMatchObject({
       contactId: c.id,
       confidence: "exact_vat",
     });
@@ -105,12 +105,12 @@ describe("finders read the identifier rows", () => {
 
   it("matchSupplier never returns another organisation's supplier", async () => {
     await contact(orgB, { countryCode: "GR" }, { value: "123456789" });
-    expect(await matchSupplier(orgA, "123456789", null)).toBeNull();
+    expect(await matchSupplier(db, orgA, "123456789", null)).toBeNull();
   });
 
   it("a contact abroad with the same digits is not the issuer's contact", async () => {
     await contact(orgA, { countryCode: "DE" }, { value: "222333444" });
-    expect(await matchSupplier(orgA, "222333444", null, "GR")).toBeNull();
+    expect(await matchSupplier(db, orgA, "222333444", null, "GR")).toBeNull();
     const found = await clientContactFor(
       orgA,
       party("222333444", "GR"),
@@ -126,7 +126,7 @@ describe("finders read the identifier rows", () => {
       { value: "811111111" },
     );
     expect(
-      (await matchSupplier(orgA, "811111111", null, "DE"))?.contactId,
+      (await matchSupplier(db, orgA, "811111111", null, "DE"))?.contactId,
     ).toBe(saved.id);
     expect(
       (await clientContactFor(orgA, party("811111111", "DE"), "Berlin")).id,

@@ -83,6 +83,7 @@ export async function runCheckReceiptMatch(
         .then((rows) => rows.map(withVatNumber))
     : [];
   const decision = await reconcileDocument(
+    db,
     org.id,
     identityOfTyped(
       {

@@ -92,7 +92,7 @@ describe("readers show the tax ID of the identifier row", () => {
   });
 
   it("a draft expense keeps the tax ID text of its contact", async () => {
-    const prepared = await prepareDraftExpense(orgId, {
+    const prepared = await prepareDraftExpense(db, orgId, {
       contactId,
       expenseDate: "2026-03-10",
       currencyCode: "EUR",

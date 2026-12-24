@@ -1,9 +1,10 @@
-import { eq, sql } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import * as schema from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { addContactTaxFields } from "@/lib/contacts";
 import { calculateLineTotal } from "@/lib/invoicing/calculations";
 import { ensureCategoriesSeeded } from "@/lib/expenses/category-seed";
+import { enqueueInTx } from "@/lib/jobs";
 import { createRng, type Rng } from "./rng";
 import {
   DEMO_ORG,
@@ -164,7 +165,10 @@ export async function populateOrgDemo(
     expenseCount: EXPENSE_COUNT,
   };
 
-  await assertPopulateResult(db, orgId, result);
+  await assertPopulateResult(db, orgId, result, [
+    ...insertedContacts.clients,
+    ...insertedContacts.suppliers,
+  ]);
 
   return result;
 }
@@ -802,11 +806,18 @@ async function assertPopulateResult(
   db: Db,
   orgId: string,
   expected: PopulateResult,
+  seededContacts: { id: string }[],
 ): Promise<void> {
+  // Only the contacts this run made: another session may add one meanwhile.
   const [contactRow] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(contacts)
-    .where(eq(contacts.orgId, orgId));
+    .where(
+      inArray(
+        contacts.id,
+        seededContacts.map((c) => c.id),
+      ),
+    );
   const [productRow] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(products)
@@ -861,6 +872,9 @@ export async function clearOrgData(
   // and AI settings so the demo org stays alive, empty of business records.
   const counts: Record<string, number> = {};
 
+  // The files of the attachments below go to the worker, in this transaction.
+  await queueAttachmentFiles(db, orgId);
+
   // assistant chat threads quote the records below, so they go with them
   await db
     .delete(schema.aiChatThreads)
@@ -868,6 +882,8 @@ export async function clearOrgData(
   await db
     .delete(schema.accountantPackages)
     .where(eq(schema.accountantPackages.orgId, orgId));
+  // what visitors did: the next visitor sees only the sample's own history
+  await db.delete(schema.activities).where(eq(schema.activities.orgId, orgId));
 
   // source records and their dependents (flags and invoice attachments
   // reference invoices, expenses and inbound documents, so they go first)
@@ -923,6 +939,46 @@ export async function clearOrgData(
     .where(eq(schema.invoices.orgId, orgId));
   counts.invoices = (deletedInv as { rowCount?: number }).rowCount ?? 0;
 
+  // Payments and their allocations, and attachments, name documents and files:
+  // they go first. Fiscal periods and contact identifiers name nothing that stays.
+  await db
+    .delete(schema.paymentAllocations)
+    .where(eq(schema.paymentAllocations.orgId, orgId));
+  await db.delete(schema.payments).where(eq(schema.payments.orgId, orgId));
+  await db
+    .delete(schema.documentAttachments)
+    .where(eq(schema.documentAttachments.orgId, orgId));
+  await db.delete(schema.files).where(eq(schema.files.orgId, orgId));
+  await db
+    .delete(schema.fiscalPeriods)
+    .where(eq(schema.fiscalPeriods.orgId, orgId));
+  await db
+    .delete(schema.contactIdentifiers)
+    .where(eq(schema.contactIdentifiers.orgId, orgId));
+
+  // Documents name a contact, a category and a series, so they go before
+  // those; links, line taxes and lines go before the documents.
+  await db
+    .delete(schema.documentLinks)
+    .where(eq(schema.documentLinks.orgId, orgId));
+  await db
+    .delete(schema.documentLineTaxes)
+    .where(eq(schema.documentLineTaxes.orgId, orgId));
+  await db
+    .delete(schema.documentLines)
+    .where(eq(schema.documentLines.orgId, orgId));
+  await db.delete(schema.documents).where(eq(schema.documents.orgId, orgId));
+  await db
+    .delete(schema.documentSeries)
+    .where(eq(schema.documentSeries.orgId, orgId));
+
+  // Quotes name a contact, so they go before the contacts.
+  await db.execute(sql`
+    DELETE FROM ${schema.quoteItems}
+    WHERE quote_id IN (SELECT id FROM ${schema.quotes} WHERE org_id = ${orgId})
+  `);
+  await db.delete(schema.quotes).where(eq(schema.quotes.orgId, orgId));
+
   // Products and contacts (leaf rows now that invoices/expenses are gone).
   const deletedProducts = await db
     .delete(schema.products)
@@ -933,10 +989,77 @@ export async function clearOrgData(
     .where(eq(schema.contacts.orgId, orgId));
   counts.contacts = (deletedContacts as { rowCount?: number }).rowCount ?? 0;
 
+  // The demo is what it was: the categories come back from the seed, and no
+  // AI key or integration credential of a visitor stays.
+  await db
+    .delete(schema.expenseCategories)
+    .where(eq(schema.expenseCategories.orgId, orgId));
+  await db.delete(schema.aiSettings).where(eq(schema.aiSettings.orgId, orgId));
+  await db
+    .delete(schema.countryIntegrationCredentials)
+    .where(eq(schema.countryIntegrationCredentials.orgId, orgId));
+
   // Reset invoice numbering so the next invoice starts at 1.
   await db
     .delete(schema.invoiceSequences)
     .where(eq(schema.invoiceSequences.orgId, orgId));
 
   return { deleted: counts };
+}
+
+/** Queues the stored files of every attachment and package that the clearing deletes. */
+async function queueAttachmentFiles(db: Db, orgId: string): Promise<void> {
+  const byOwner = new Map<string, string[]>();
+  const add = (owner: string, path: string | null) => {
+    if (!path) return;
+    byOwner.set(owner, [...(byOwner.get(owner) ?? []), path]);
+  };
+  const expenseFiles = await db
+    .select({
+      owner: schema.expenseAttachments.expenseId,
+      path: schema.expenseAttachments.filePath,
+    })
+    .from(schema.expenseAttachments)
+    .innerJoin(
+      schema.expenses,
+      eq(schema.expenses.id, schema.expenseAttachments.expenseId),
+    )
+    .where(eq(schema.expenses.orgId, orgId));
+  const invoiceFiles = await db
+    .select({
+      owner: schema.invoiceAttachments.invoiceId,
+      path: schema.invoiceAttachments.filePath,
+    })
+    .from(schema.invoiceAttachments)
+    .innerJoin(
+      schema.invoices,
+      eq(schema.invoices.id, schema.invoiceAttachments.invoiceId),
+    )
+    .where(eq(schema.invoices.orgId, orgId));
+  const packageFiles = await db
+    .select({
+      owner: schema.accountantPackages.id,
+      path: schema.accountantPackages.filePath,
+    })
+    .from(schema.accountantPackages)
+    .where(eq(schema.accountantPackages.orgId, orgId));
+  const storedFiles = await db
+    .select({ owner: schema.files.id, path: schema.files.storageKey })
+    .from(schema.files)
+    .where(eq(schema.files.orgId, orgId));
+  for (const row of [
+    ...expenseFiles,
+    ...invoiceFiles,
+    ...packageFiles,
+    ...storedFiles,
+  ]) {
+    add(row.owner, row.path);
+  }
+  for (const [owner, filePaths] of byOwner) {
+    await enqueueInTx(db, orgId, "delete-expense-files", {
+      orgId,
+      expenseId: owner,
+      filePaths,
+    });
+  }
 }
