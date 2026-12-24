@@ -99,6 +99,7 @@ const FILE_ERROR_CODES = [
   "tooLarge",
   "type",
   "usedElsewhere",
+  "demoStorage",
 ] as const;
 type FileErrorCode = (typeof FILE_ERROR_CODES)[number];
 const isFileError = (code: unknown): code is FileErrorCode =>
@@ -1413,6 +1414,7 @@ export function ExpenseForm({
                   setExpenseDate(d ? format(d, "yyyy-MM-dd") : "");
                 }}
                 ariaLabel={t("expenseDate")}
+                clearable
                 invalid={attempts > 0 && !expenseDate}
                 ariaDescribedBy="expense-date-error"
               />
@@ -1435,6 +1437,7 @@ export function ExpenseForm({
               value={paymentDate ? parseISO(paymentDate) : undefined}
               onChange={(d) => setPaymentDate(d ? format(d, "yyyy-MM-dd") : "")}
               ariaLabel={t("paymentDate")}
+              clearable
             />
           </div>
           <div>

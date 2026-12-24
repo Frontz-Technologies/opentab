@@ -228,6 +228,7 @@ describe("prepareReceived through the documents engine", () => {
     const a = await book(first);
     if (!("expenseId" in a)) throw new Error("no link");
     const flagId = await createFlag(
+      dbHolder.current,
       orgId,
       DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
       { type: "expense", id: a.expenseId },

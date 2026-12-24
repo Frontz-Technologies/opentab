@@ -215,6 +215,31 @@ interface IntegrationSettingsPage {
   component: string;
 }
 
+/** "continue" is the follow-up of a run that stopped at its page cap. */
+export type IntegrationSyncTrigger = "schedule" | "manual" | "continue";
+
+export interface IntegrationSyncResult {
+  status: string;
+  /** The run stopped early: core queues a follow-up. */
+  more?: boolean;
+}
+
+/** A pull the worker runs for an organisation that has this integration on. */
+export interface IntegrationSync {
+  /** Time between scheduled runs, at least one minute. */
+  everyMs: number;
+  /**
+   * One run. A failure that a retry cannot fix throws BullMQ's
+   * UnrecoverableError; any other throw is retried. Returns
+   * `credentials_removed` when the credential is gone, so core stops the
+   * schedule.
+   */
+  run(
+    orgId: string,
+    trigger: IntegrationSyncTrigger,
+  ): Promise<IntegrationSyncResult>;
+}
+
 export interface Integration {
   kind: string;
   label: string;
@@ -268,6 +293,9 @@ export interface Integration {
   }): string | Promise<string>;
 
   settingsPage?: IntegrationSettingsPage;
+
+  /** Scheduled pull from the provider; core runs it per organisation. */
+  sync?: IntegrationSync;
 
   /**
    * Called after credentials were saved or removed, from the generic

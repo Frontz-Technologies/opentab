@@ -53,7 +53,7 @@ let orgId: string;
 let slug = 0;
 
 const decideRow = (row: Awaited<ReturnType<typeof saleRow>>) =>
-  reconcileDocument(row.orgId, identityOfRow(row));
+  reconcileDocument(dbHolder.current, row.orgId, identityOfRow(row));
 
 const typed = (o: Partial<Parameters<typeof identityFromFields>[0]> = {}) =>
   identityFromFields(
@@ -138,9 +138,14 @@ describe("reconcileDocument, sales: finding the invoice", () => {
     expect(
       await decideRow(await saleRow(db(), orgId, { kind: "credit_note" })),
     ).toEqual({ kind: "new" });
-    expect(await loadSaleCandidates(orgId, identityOfRow(row), "GR")).toEqual(
-      [],
-    );
+    expect(
+      await loadSaleCandidates(
+        dbHolder.current,
+        orgId,
+        identityOfRow(row),
+        "GR",
+      ),
+    ).toEqual([]);
     expect(
       await db().select().from(invoices).where(eq(invoices.orgId, other)),
     ).toHaveLength(1);
@@ -274,7 +279,9 @@ describe("reconcileDocument, sales: siblings and pending", () => {
   it("SL-10 links to a pending sale of the same batch", async () => {
     const pending = typed();
     expect(
-      await reconcileDocument(orgId, typed(), { pending: [pending] }),
+      await reconcileDocument(dbHolder.current, orgId, typed(), {
+        pending: [pending],
+      }),
     ).toEqual({
       kind: "link",
       target: { type: "pending", index: 0 },
@@ -288,27 +295,39 @@ describe("reconcileDocument, sales: a typed arrival (order B)", () => {
     const i = await seedInvoice(db(), orgId, { origin: "external" });
     const c = await seedCreditNote(db(), orgId, { origin: "external" });
     await saleRow(db(), orgId, { matchedInvoiceId: i.id });
-    expect(await reconcileDocument(orgId, typed())).toEqual({
+    expect(await reconcileDocument(dbHolder.current, orgId, typed())).toEqual({
       kind: "link",
       target: { type: "invoice", id: i.id },
       via: "number_amount",
     });
     expect(
-      await reconcileDocument(orgId, typed({ docType: "credit_note" })),
+      await reconcileDocument(
+        dbHolder.current,
+        orgId,
+        typed({ docType: "credit_note" }),
+      ),
     ).toEqual({
       kind: "link",
       target: { type: "credit_note", id: c.id },
       via: "number_amount",
     });
     expect(
-      await reconcileDocument(orgId, typed({ amount: "130.00" })),
+      await reconcileDocument(
+        dbHolder.current,
+        orgId,
+        typed({ amount: "130.00" }),
+      ),
     ).toMatchObject({ kind: "review", reason: "values_differ" });
   });
 
   it("SL-12 links a typed arrival with no date", async () => {
     const i = await seedInvoice(db(), orgId);
     expect(
-      await reconcileDocument(orgId, typed({ issueDate: null })),
+      await reconcileDocument(
+        dbHolder.current,
+        orgId,
+        typed({ issueDate: null }),
+      ),
     ).toMatchObject({ kind: "link", target: { type: "invoice", id: i.id } });
   });
 
@@ -317,7 +336,11 @@ describe("reconcileDocument, sales: a typed arrival (order B)", () => {
       contactVatNumber: "EL987654321",
     });
     expect(
-      await reconcileDocument(orgId, typed({ partyTaxId: "987654321" })),
+      await reconcileDocument(
+        dbHolder.current,
+        orgId,
+        typed({ partyTaxId: "987654321" }),
+      ),
     ).toMatchObject({ kind: "link", target: { type: "invoice", id: i.id } });
   });
 

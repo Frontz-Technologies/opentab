@@ -16,6 +16,7 @@
     "soonBadge": "Pronto",
     "pickRange": "Selecciona rango",
     "pickDate": "Selecciona fecha",
+    "clearDate": "Borrar fecha",
     "currencyPlaceholder": "Seleccionar moneda",
     "currencySearchPlaceholder": "Buscar monedas…",
     "currencyEmpty": "Ninguna moneda coincide",
@@ -1202,8 +1203,6 @@
     "itemName": "Concepto",
     "quantity": "Cantidad",
     "unitPrice": "Precio unitario",
-    "taxRate": "IVA %",
-    "removeItem": "Quitar línea",
     "noContactsTitle": "Agregue primero un contacto",
     "noContactsBody": "Los abonos se emiten a un cliente. Cree uno para continuar.",
     "addFirstContact": "Agregar contacto",
@@ -1211,7 +1210,6 @@
     "subtotal": "Subtotal",
     "tax": "Impuesto",
     "creditTotal": "Total del crédito",
-    "addItem": "Añadir línea",
     "save": "Guardar nota de crédito",
     "saved": "Nota de crédito guardada.",
     "created": "Nota de crédito creada.",
@@ -1658,6 +1656,7 @@
       "tooMany": "Un gasto puede tener hasta 10 archivos.",
       "alreadyAttached": "Este archivo ya está adjunto a este gasto.",
       "usedElsewhere": "Este archivo ya está adjunto a otro gasto o documento.",
+      "demoStorage": "La versión de demostración no tiene espacio para más archivos.",
       "failed": "No se pudo cambiar el archivo. Inténtelo de nuevo."
     }
   },

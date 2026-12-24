@@ -23,6 +23,7 @@
     "soonBadge": "Soon",
     "pickRange": "Pick a range",
     "pickDate": "Pick a date",
+    "clearDate": "Clear date",
     "requiredFieldHint": "Required field",
     "showPassword": "Show password",
     "hidePassword": "Hide password",
@@ -1202,8 +1203,6 @@
     "itemName": "Item name",
     "quantity": "Quantity",
     "unitPrice": "Unit price",
-    "taxRate": "Tax %",
-    "removeItem": "Remove line item",
     "noContactsTitle": "Add a contact first",
     "noContactsBody": "Credit notes are issued to a client. Create one to continue.",
     "addFirstContact": "Add a contact",
@@ -1211,7 +1210,6 @@
     "subtotal": "Subtotal",
     "tax": "Tax",
     "creditTotal": "Credit total",
-    "addItem": "Add item",
     "save": "Save credit note",
     "saved": "Credit note saved.",
     "created": "Credit note created.",
@@ -1658,6 +1656,7 @@
       "tooMany": "An expense can hold up to 10 files.",
       "alreadyAttached": "This file is already attached to this expense.",
       "usedElsewhere": "This file is already attached to another expense or document.",
+      "demoStorage": "The demo has no room for more files.",
       "failed": "Could not change the file. Try again."
     }
   },
