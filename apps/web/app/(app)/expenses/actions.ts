@@ -3,7 +3,6 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { lookupVat as lookupVatAction } from "../contacts/actions";
-import { detectCountryFromTaxId } from "@/lib/utils";
 
 export async function lookupVat(vatNumber: string) {
   return lookupVatAction(vatNumber);
@@ -37,29 +36,28 @@ export async function findContactByVat(vatNumber: string) {
   return rows[0] ?? null;
 }
 
-export async function createSupplierContact(input: {
-  supplierName: string;
-  supplierVat: string;
-  address?: string;
-  city?: string;
-  postalCode?: string;
-  taxOffice?: string;
-}) {
+export async function createSupplierContact(raw: unknown) {
   const session = await getWriterSession();
   if (!session) return { success: false as const, error: FORBIDDEN };
 
+  const parsed = quickCreateSupplierSchema.safeParse(raw);
+  if (!parsed.success) {
+    return { success: false as const, error: "invalid_input" };
+  }
+  const input = parsed.data;
   if (!input.supplierName.trim()) {
     return { success: false as const, error: "Name is required" };
   }
 
-  const cleanedVat = input.supplierVat.trim().replace(/\s/g, "").toUpperCase();
+  // One reading for the check, the lookup and the saved text.
+  const orgCountry = session.org.countryCode;
+  const stated = input.supplierVat.trim();
+  const canon = stated ? canonicalTaxId(stated, null, orgCountry) : null;
   // Text that is no tax ID is refused, never saved without it.
-  if (
-    cleanedVat &&
-    !canonicalTaxId(cleanedVat, null, session.org.countryCode)
-  ) {
+  if (stated && !canon) {
     return { success: false as const, error: UNREADABLE_TAX_ID };
   }
+  const cleanedVat = stated ? (readableTaxText(stated) ?? "") : "";
 
   // Pre-insert dedupe closes the race where two users submit the same VAT;
   // (orgId, vatNumber) is not unique, so a 23505 catch cannot help.
@@ -76,7 +74,10 @@ export async function createSupplierContact(input: {
       .where(
         and(
           eq(contacts.orgId, session.org.id),
-          eq(contacts.vatNumber, cleanedVat),
+          eq(
+            taxIdSql(contacts.vatNumber, orgCountry),
+            normalizeTaxId(stated, orgCountry),
+          ),
         ),
       )
       .orderBy(asc(contacts.createdAt), asc(contacts.id))
@@ -86,9 +87,7 @@ export async function createSupplierContact(input: {
     }
   }
 
-  const detectedCountry = cleanedVat
-    ? detectCountryFromTaxId(cleanedVat, session.org.countryCode)
-    : null;
+  const detectedCountry = canon?.country ?? null;
 
   const trimmedName = input.supplierName.trim();
   const [contact] = await db
@@ -138,7 +137,9 @@ import {
   type ExpenseAttachmentInput,
 } from "@/lib/entities";
 import { eq, and, asc } from "drizzle-orm";
-import { canonicalTaxId } from "@/lib/contacts";
+import { canonicalTaxId, readableTaxText } from "@/lib/contacts";
+import { normalizeTaxId, taxIdSql } from "@/lib/documents";
+import { quickCreateSupplierSchema } from "@/lib/entities";
 import { db } from "@/lib/db";
 import { computeFileHash } from "@/lib/expenses/duplicate-detection";
 import { matchSupplier } from "@/lib/expenses/supplier-matching";
