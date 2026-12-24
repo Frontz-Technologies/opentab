@@ -96,7 +96,11 @@ const newInvoice = async (over: Record<string, unknown> = {}, orgId = org) =>
   ).id;
 const update = (
   documentId: string,
-  input: { changes?: HeaderChanges; content?: ContentInput },
+  input: {
+    changes?: HeaderChanges;
+    content?: ContentInput;
+    seenRate?: { currencyCode: string; issueDate: string };
+  },
   orgId = org,
 ) =>
   asApp(db, orgId, (tx) => updateDocument(tx, { orgId, documentId, ...input }));
@@ -181,6 +185,26 @@ describe("P-1 the organisation's own currency always has rate 1", () => {
       }),
     ).rejects.toMatchObject({ code: "exchange_rate_invalid" });
     expect((await rowOf(foreign)).currencyCode).toBe("USD");
+  });
+});
+
+describe("P-3 a rate looked up for another currency or date is not saved", () => {
+  it("refuses when the stored currency or date moved since the lookup", async () => {
+    const id = await newInvoice({ currencyCode: "USD", exchangeRate: "0.92" });
+    for (const seenRate of [
+      { currencyCode: "GBP", issueDate: "2026-02-10" },
+      { currencyCode: "USD", issueDate: "2026-01-01" },
+    ]) {
+      await expect(
+        update(id, { changes: { exchangeRate: "0.8" }, seenRate }),
+      ).rejects.toMatchObject({ code: "stale_rate" });
+    }
+    expect((await rowOf(id)).exchangeRate).toBe("0.92000000");
+    await update(id, {
+      changes: { exchangeRate: "0.8" },
+      seenRate: { currencyCode: "USD", issueDate: "2026-02-10" },
+    });
+    expect((await rowOf(id)).exchangeRate).toBe("0.80000000");
   });
 });
 

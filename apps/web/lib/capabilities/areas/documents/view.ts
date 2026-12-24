@@ -12,6 +12,19 @@ import { sanitizeUntrusted } from "@/lib/security";
 import { isoDate, nullableText } from "../output";
 import { notFound } from "./errors";
 
+/** The amounts of a document, by name: a misspelt one fails in tsc. */
+const TOTAL_KEYS = [
+  "lineNetTotal",
+  "taxExclusiveTotal",
+  "vatTotal",
+  "taxInclusiveTotal",
+  "withholdingTotal",
+  "otherTaxTotal",
+  "payableTotal",
+  "paidTotal",
+] as const;
+type Totals = Record<(typeof TOTAL_KEYS)[number], string>;
+
 const summary = z.object({
   id: z.uuid(),
   kind: z.string(),
@@ -23,7 +36,11 @@ const summary = z.object({
   issueDate: z.string(),
   dueDate: nullableText,
   currencyCode: z.string(),
-  totals: z.record(z.string(), z.string()),
+  totals: z.object(
+    Object.fromEntries(TOTAL_KEYS.map((k) => [k, z.string()])) as {
+      [K in keyof Totals]: z.ZodString;
+    },
+  ),
   deletedAt: isoDate.nullable(),
   allowedActions: z.array(z.string()),
 });
@@ -85,9 +102,7 @@ async function summaryOf(db: Db, doc: Row, contactName: string | null) {
     ...doc,
     contactName: clean(contactName),
     counterpartyName: clean(doc.counterpartyName),
-    totals: Object.fromEntries(
-      Object.entries(doc).filter(([k]) => k.endsWith("Total")),
-    ) as Record<string, string>,
+    totals: Object.fromEntries(TOTAL_KEYS.map((k) => [k, doc[k]])) as Totals,
     deletedAt: doc.deletedAt?.toISOString() ?? null,
     allowedActions: await allowedActionsFor(db, doc),
   };

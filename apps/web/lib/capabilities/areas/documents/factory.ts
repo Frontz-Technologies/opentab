@@ -107,7 +107,7 @@ function createCap(k: Kit) {
           orgId,
           kind,
           origin: "manual",
-          exchangeRate: input.exchangeRate ?? rate,
+          exchangeRate: input.exchangeRate ?? rate?.rate,
           content: { mode: "computed", lines },
         });
         return await viewOf(ctx.db, orgId, id, kind);
@@ -142,10 +142,9 @@ function updateCap(k: Kit) {
           documentId: id,
           changes: {
             ...compact(header),
-            ...(header.currencyCode && {
-              exchangeRate: header.exchangeRate ?? rate,
-            }),
+            ...(rate && { exchangeRate: rate.rate }),
           } as HeaderChanges,
+          seenRate: rate?.seen,
           content: lines && { mode: "computed", lines },
         }),
       ),

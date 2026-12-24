@@ -737,3 +737,161 @@ describe("K-16 refusals carry the amount that fits", () => {
     );
   });
 });
+
+describe("P-3, P-8 a rate that was given is never replaced", () => {
+  const foreign = (over: object = {}) => ({
+    ...sale(),
+    currencyCode: "USD",
+    ...over,
+  });
+  const rateOf = async (id: string) =>
+    (
+      await asOwner(() =>
+        db.select().from(documents).where(eq(documents.id, id)),
+      )
+    )[0].exchangeRate;
+  // March is worth 0.92, June 0.80 (the lookup follows the date).
+  const byDate = () =>
+    getFxRate.mockImplementation(async (d: Date) => ({
+      kind: "Hit",
+      value: {
+        rate: d.getUTCMonth() === 5 ? 0.8 : 0.92,
+        effectiveDate: d,
+        source: "test",
+      },
+    }));
+
+  it("an update of something else keeps the rate, also with the lookup down", async () => {
+    const made = await ok("create_invoice", foreign({ exchangeRate: "0.5" }));
+    getFxRate.mockImplementation(async () => {
+      throw new Error("lookup down");
+    });
+    getFxRate.mockClear();
+    // The same currency sent back with a note changes no rate.
+    await ok("update_invoice", {
+      id: made.id,
+      notes: "x",
+      currencyCode: "USD",
+    });
+    expect(await rateOf(made.id)).toBe("0.50000000");
+    expect(getFxRate).not.toHaveBeenCalled();
+  });
+
+  it("a booked, paid bill keeps its rate when it is updated", async () => {
+    const bill = await ok("create_bill", {
+      ...purchase(),
+      currencyCode: "USD",
+      exchangeRate: "0.5",
+    });
+    await asOwner(() =>
+      recordPayment(db, {
+        orgId: ORG,
+        direction: "out",
+        paidOn: "2026-03-11",
+        amount: "10.00",
+        currencyCode: "USD",
+        exchangeRate: "0.5",
+        allocations: [{ documentId: bill.id, amount: "10.00" }],
+      }),
+    );
+    getFxRate.mockClear();
+    await ok("update_bill", { id: bill.id, notes: "x", currencyCode: "USD" });
+    expect(await rateOf(bill.id)).toBe("0.50000000");
+    expect(getFxRate).not.toHaveBeenCalled();
+  });
+
+  it("a new issue date without a rate refreshes it for that date, a sent rate wins", async () => {
+    byDate();
+    const made = await ok("create_invoice", foreign());
+    expect(await rateOf(made.id)).toBe("0.92000000");
+    await ok("update_invoice", { id: made.id, issueDate: "2026-06-10" });
+    expect(getFxRate).toHaveBeenLastCalledWith(
+      new Date("2026-06-10T00:00:00Z"),
+      "USD",
+      "EUR",
+    );
+    expect(await rateOf(made.id)).toBe("0.80000000");
+    await ok("update_invoice", {
+      id: made.id,
+      issueDate: "2026-03-10",
+      exchangeRate: "0.7",
+    });
+    expect(await rateOf(made.id)).toBe("0.70000000");
+  });
+
+  it("uses a cached fallback rate and stores eight decimals", async () => {
+    getFxRate.mockImplementation(async () => ({
+      kind: "StaleFallbackUsed",
+      value: { rate: 0.123456789, effectiveDate: new Date(), source: "cache" },
+    }));
+    const made = await ok("create_invoice", foreign());
+    expect(await rateOf(made.id)).toBe("0.12345679");
+  });
+
+  it("a document that moved while the rate was looked up is refused, not saved with a stale rate", async () => {
+    byDate();
+    const made = await ok("create_invoice", foreign());
+    getFxRate.mockImplementation(async () => {
+      // Another request moves the issue date after this lookup read the document.
+      await asOwner(() =>
+        db
+          .update(documents)
+          .set({ issueDate: "2026-04-01" })
+          .where(eq(documents.id, made.id)),
+      );
+      return {
+        kind: "Hit",
+        value: { rate: 0.8, effectiveDate: new Date(), source: "test" },
+      };
+    });
+    const err = await refusal("update_invoice", {
+      id: made.id,
+      issueDate: "2026-06-10",
+    });
+    expect(err).toMatchObject({
+      code: "conflict",
+      issues: [{ message: "stale_rate" }],
+    });
+    expect(await rateOf(made.id)).toBe("0.92000000");
+  });
+});
+
+describe("P-8 more of what update and get do", () => {
+  it("a new currency rounds the lines in that currency (JPY has no decimals)", async () => {
+    const made = await create("invoice");
+    // 3 x 33.33 = 99.99, which is 100 yen with no tax.
+    const back = await ok("update_invoice", {
+      id: made.id,
+      currencyCode: "JPY",
+      exchangeRate: "160",
+      lines: [{ name: "W", quantity: "3", unitPrice: "33.33", taxes: [] }],
+    });
+    expect(back.totals.payableTotal).toBe("100.00");
+  });
+
+  it("lines: [] on a bill is a state refusal, and the lines come back in order", async () => {
+    const bill = await create("bill");
+    const err = await refusal("update_bill", { id: bill.id, lines: [] });
+    expect(err).toMatchObject({
+      code: "invalid_state",
+      issues: [{ message: "empty_document" }],
+    });
+    const names = ["C", "A", "B"];
+    const three = await create("bill", {
+      lines: names.map((name) => ({ ...line, name })),
+    });
+    const got = await ok("get_bill", { id: three.id });
+    expect((got.lines as { name: string }[]).map((l) => l.name)).toEqual(names);
+  });
+
+  it("a supplier of blanks only is no supplier", async () => {
+    const bill = await create("bill");
+    const err = await refusal("update_bill", {
+      id: bill.id,
+      counterpartyName: "   ",
+    });
+    expect(err).toMatchObject({
+      issues: [{ message: "supplier_required" }],
+    });
+  });
+});

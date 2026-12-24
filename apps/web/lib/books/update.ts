@@ -128,6 +128,8 @@ export async function updateDocument(
     documentId: string;
     changes?: HeaderChanges;
     content?: ContentInput;
+    /** The currency and issue date a looked-up rate was fetched for; moved since = refused. */
+    seenRate?: { currencyCode: string; issueDate: string };
   },
 ): Promise<Totals | undefined> {
   const { orgId, documentId, content } = input;
@@ -140,6 +142,16 @@ export async function updateDocument(
   // The credit and the documents it links to, in one statement: no other order of locks.
   const { doc } = await lockWithLinks(db, orgId, documentId);
   await requireAction(db, doc, "update");
+  const seen = input.seenRate;
+  if (
+    seen &&
+    (seen.currencyCode !== doc.currencyCode || seen.issueDate !== doc.issueDate)
+  ) {
+    throw new InvalidContentError(
+      "stale_rate",
+      "The document changed while its rate was looked up",
+    );
+  }
   const next = { ...doc, ...changes };
   const kind = doc.kind as Kind;
   // Drafts are free; booked records stay in open periods.

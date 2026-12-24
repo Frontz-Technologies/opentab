@@ -5,11 +5,18 @@ import type { SupportedCurrencyCode } from "@/lib/currency";
 import { inOrg } from "@/lib/tenancy";
 import { reasonError } from "../../core/errors";
 
+export type LookedUp = {
+  rate: string;
+  /** The stored currency and date the lookup started from; lib/books checks them again under the lock. */
+  seen?: { currencyCode: string; issueDate: string };
+};
+
 /**
  * The rate of a foreign currency on the issue date, looked up before the
  * transaction opens (never a network call inside one). A rate the caller sent
- * wins; a document in the organisation's own currency needs none; no rate
- * found is a refusal, never 1.
+ * is never replaced; an update looks up only when the currency or the date
+ * really changes. The organisation's own currency needs none; no rate found
+ * is a refusal, never 1.
  */
 export async function lookUpRate(
   orgId: string,
@@ -19,8 +26,8 @@ export async function lookUpRate(
     date?: string;
     documentId?: string;
   },
-): Promise<string | undefined> {
-  if (!want.currency || want.rate) return undefined;
+): Promise<LookedUp | undefined> {
+  if (want.rate) return undefined;
   const { base, stored } = await inOrg({ orgId }, async (db) => {
     const [org] = await db
       .select({ base: organisations.defaultCurrency })
@@ -28,28 +35,34 @@ export async function lookUpRate(
       .where(eq(organisations.id, orgId));
     const [doc] = want.documentId
       ? await db
-          .select({ date: documents.issueDate })
+          .select({
+            currencyCode: documents.currencyCode,
+            issueDate: documents.issueDate,
+          })
           .from(documents)
           .where(
             and(eq(documents.orgId, orgId), eq(documents.id, want.documentId)),
           )
       : [];
-    return { base: org?.base, stored: doc?.date };
+    return { base: org?.base, stored: doc };
   });
-  // No lookup for an own currency, or one the provider does not know: lib/books answers.
-  if (!base || base === want.currency) return undefined;
-  if (!isCurrencySupported(want.currency)) return undefined;
-  const date = want.date ?? stored;
-  const found =
-    date && isCurrencySupported(base)
-      ? await getFxRate(
-          new Date(`${date}T00:00:00Z`),
-          want.currency as SupportedCurrencyCode,
-          base as SupportedCurrencyCode,
-        )
-      : null;
-  if (found && (found.kind === "Hit" || found.kind === "StaleFallbackUsed")) {
-    return found.value.rate.toFixed(8);
+  const currency = want.currency ?? stored?.currencyCode;
+  const date = want.date ?? stored?.issueDate;
+  if (!currency || !date || !base || base === currency) return undefined;
+  if (stored?.currencyCode === currency && stored.issueDate === date) {
+    return undefined;
+  }
+  // One the provider does not know: lib/books answers.
+  if (!isCurrencySupported(currency) || !isCurrencySupported(base)) {
+    return undefined;
+  }
+  const found = await getFxRate(
+    new Date(`${date}T00:00:00Z`),
+    currency as SupportedCurrencyCode,
+    base as SupportedCurrencyCode,
+  );
+  if (found.kind === "Hit" || found.kind === "StaleFallbackUsed") {
+    return { rate: found.value.rate.toFixed(8), seen: stored };
   }
   throw reasonError(
     "invalid_input",

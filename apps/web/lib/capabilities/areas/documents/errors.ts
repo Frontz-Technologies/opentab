@@ -61,7 +61,10 @@ export function translate(e: unknown, kind: Kind): unknown {
     return e.code === "payment_not_found" ? notFound() : refuse(e.code);
   }
   if (e instanceof InvalidContentError) {
-    return refuse(e.code, undefined, { path: "minimum", value: e.minimum });
+    return refuse(e.code, e.code === "stale_rate" ? "conflict" : undefined, {
+      path: "minimum",
+      value: e.minimum,
+    });
   }
   if (e instanceof InvalidLinkError) {
     return refuse(e.code, undefined, { path: "remaining", value: e.remaining });

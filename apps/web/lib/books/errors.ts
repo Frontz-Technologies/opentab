@@ -87,6 +87,7 @@ export type ContentErrorCode =
   | "recorded_amounts"
   | "exchange_rate_required"
   | "exchange_rate_invalid"
+  | "stale_rate"
   | "source_file_locked"
   | "empty_document"
   | "supplier_required"
