@@ -259,9 +259,7 @@ const saveBatch = async (
   // Batches of one table in one organisation take turns: files that share
   // documents in opposite order would wait on each other's headers, and the
   // database would end one of them with a deadlock.
-  await db.execute(
-    sql`select pg_advisory_xact_lock(hashtextextended(${`import:${args.orgId}:${getTableName(args.table)}`}, 0))`,
-  );
+  // mutation: no advisory lock
   try {
     const saved = await saveDocuments(args, db, groups);
     return {
