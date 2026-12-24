@@ -1,43 +1,51 @@
-import { and, eq } from "drizzle-orm";
-import { documentLinks } from "@opentab/db/schema";
+import { documentLinks, type Document } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { committedAmount, creditedAmount, room } from "./credits";
 import { InvalidLinkError, translateDbError } from "./errors";
 import { canLink, type Kind, type LinkType } from "./kinds";
 import { Money, minorUnits } from "./money";
 import { assertPeriodOpen } from "./period";
-import { lockDocument, lockDocuments } from "./state";
+import { lockWithLinks } from "./state";
 
-/** Locks the documents a credit note is linked to, in one statement (the credit is locked already). */
-export async function lockLinkedTargets(
-  db: Db,
-  orgId: string,
-  creditId: string,
-  more: string[] = [],
-): Promise<void> {
-  const links = await db
-    .select({ to: documentLinks.toDocumentId })
-    .from(documentLinks)
-    .where(
-      and(
-        eq(documentLinks.orgId, orgId),
-        eq(documentLinks.fromDocumentId, creditId),
-      ),
-    );
-  await lockDocuments(db, orgId, [...links.map((l) => l.to), ...more]);
-}
+export type LinkInput = {
+  toDocumentId: string;
+  type: LinkType;
+  amount?: string | null;
+};
 
 /**
- * Links two documents. `amount` (credits only) is the part of the credit note
- * that belongs to the target; null names no split and reduces no balance.
- * Locks the credit first, then everything it is linked to in one statement, so
- * two credit notes over the same invoices take turns. Only the date of the
- * linking document is checked against closed periods. Linking the same pair
- * again replaces the amount, or keeps it when no amount is given. A credit note
- * issued elsewhere that goes over a cap is stored with no amount (beyond a
- * 0.05 tolerance).
+ * Links a document to others in one call. `amount` (credits only) is the part
+ * of the credit note that belongs to the target; null names no split and
+ * reduces no balance. The document and every document it is linked to or about
+ * to link to are locked in ONE statement ordered by id (`lockWithLinks`), so
+ * two credit notes over the same invoices take turns, whatever order they list
+ * them in. A caller with several links makes one call, never one call per link.
+ * The links are stored in the order given, each checked against the ones before
+ * it. Only the date of the linking document is checked against closed periods.
+ * Linking the same pair again replaces the amount, or keeps it when no amount
+ * is given. A credit note issued elsewhere that goes over a cap is stored with
+ * no amount (beyond a 0.05 tolerance).
  */
-export async function createDocumentLink(
+export async function createDocumentLinks(
+  db: Db,
+  input: { orgId: string; fromDocumentId: string; links: LinkInput[] },
+): Promise<void> {
+  const { orgId, fromDocumentId } = input;
+  const { doc: from, targets } = await lockWithLinks(
+    db,
+    orgId,
+    fromDocumentId,
+    input.links.map((l) => l.toDocumentId),
+  );
+  const byId = new Map(targets.map((t) => [t.id, t]));
+  await assertPeriodOpen(db, orgId, [from.issueDate]);
+  for (const link of input.links) {
+    await storeLink(db, orgId, from, byId.get(link.toDocumentId)!, link);
+  }
+}
+
+/** One link; see createDocumentLinks. */
+export const createDocumentLink = (
   db: Db,
   input: {
     orgId: string;
@@ -46,20 +54,48 @@ export async function createDocumentLink(
     type: LinkType;
     amount?: string | null;
   },
+) =>
+  createDocumentLinks(db, {
+    orgId: input.orgId,
+    fromDocumentId: input.fromDocumentId,
+    links: [
+      {
+        toDocumentId: input.toDocumentId,
+        type: input.type,
+        amount: input.amount,
+      },
+    ],
+  });
+
+async function storeLink(
+  db: Db,
+  orgId: string,
+  from: Document,
+  to: Document,
+  link: LinkInput,
 ): Promise<void> {
-  const { orgId, fromDocumentId, toDocumentId, type } = input;
-  const keepSplit = input.amount == null;
-  let amount = input.amount ?? null;
-  const from = await lockDocument(db, orgId, fromDocumentId);
-  await lockLinkedTargets(db, orgId, fromDocumentId, [toDocumentId]);
-  const [to] = await lockDocuments(db, orgId, [toDocumentId]);
+  const { type } = link;
+  const fromDocumentId = from.id;
+  const toDocumentId = to.id;
+  const keepSplit = link.amount == null;
+  let amount = link.amount ?? null;
   if (!canLink(type, from.kind as Kind, to.kind as Kind)) {
     throw new InvalidLinkError(
       "pair",
       `A ${from.kind} cannot ${type} a ${to.kind}`,
     );
   }
-  await assertPeriodOpen(db, orgId, [from.issueDate]);
+  if (
+    type === "credits" &&
+    (to.deletedAt !== null || !["issued", "booked"].includes(to.status))
+  ) {
+    throw new InvalidLinkError(
+      to.status === "void" ? "void_document" : "target_state",
+      to.status === "void"
+        ? "A void document takes no credit"
+        : "A credit note links to an issued or booked document",
+    );
+  }
 
   if (amount !== null) {
     if (type !== "credits" || !new Money(amount).gt(0)) {

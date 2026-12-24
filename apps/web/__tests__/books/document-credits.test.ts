@@ -135,7 +135,7 @@ describe("a void target takes no credit", () => {
   it("refuses to save a draft credit with a single link to a void invoice", async () => {
     const invoice = await createDocument(db, org, "invoice");
     const a = await draftCredit();
-    await link(a, invoice, "40.00");
+    await link(a, invoice, "100.00");
     await voidDoc(invoice);
     await expect(save(a, "30.00")).rejects.toMatchObject({
       code: "void_document",
@@ -153,7 +153,7 @@ describe("a void target takes no credit", () => {
         fromDocumentId: credit,
         toDocumentId: bill,
         type: "credits",
-        amount: "40.00",
+        amount: "100.00",
       }),
     );
     await voidDoc(bill);
@@ -199,20 +199,16 @@ describe("an external credit note above the cap", () => {
 });
 
 describe("a saved total keeps covering what is committed", () => {
-  it("refuses an invoice total below what issued credits took", async () => {
-    const invoice = await createDocument(db, org, "invoice", {
-      status: "draft",
-      number: null,
-    });
-    const a = await draftCredit();
-    await link(a, invoice, "60.00");
-    await issue(a);
-    await expect(save(invoice, "50.00")).rejects.toMatchObject({
+  it("refuses a bill total below what booked credits took", async () => {
+    const bill = await createDocument(db, org, "bill");
+    const credit = await createDocument(db, org, "supplier_credit");
+    await link(credit, bill, "60.00");
+    await expect(save(bill, "50.00")).rejects.toMatchObject({
       constructor: InvalidContentError,
       code: "total_below_committed",
       minimum: "60.00",
     });
-    await expect(save(invoice, "60.00")).resolves.toBeDefined();
+    await expect(save(bill, "60.00")).resolves.toBeDefined();
   });
 
   it("refuses an invoice total below what is paid", async () => {
@@ -250,6 +246,60 @@ describe("a saved total keeps covering what is committed", () => {
     await expect(save(credit, "90.00")).rejects.toMatchObject({
       code: "total_below_committed",
       minimum: "100.00",
+    });
+  });
+});
+
+describe("R-7: a credit's only link follows its total only when it was the whole total", () => {
+  it("keeps 60 of 100 when the credit is saved unchanged: the bill stays open for 40", async () => {
+    const bill = await createDocument(db, org, "bill");
+    const credit = await createDocument(db, org, "supplier_credit");
+    await link(credit, bill, "60.00");
+    await save(credit, "100.00");
+    const [row] = await db
+      .select()
+      .from(documentLinks)
+      .where(eq(documentLinks.fromDocumentId, credit));
+    expect(row.amount).toBe("60.00");
+    const credited = await run((tx) => creditedAmount(tx, org, bill));
+    expect(credited).toBe("60.00");
+    expect(100 - Number(credited)).toBe(40);
+  });
+
+  it("keeps the part when the total grows, and refuses a total below the part", async () => {
+    const bill = await createDocument(db, org, "bill");
+    const credit = await createDocument(db, org, "supplier_credit");
+    await link(credit, bill, "60.00");
+    await save(credit, "150.00");
+    expect(
+      (
+        await db
+          .select()
+          .from(documentLinks)
+          .where(eq(documentLinks.fromDocumentId, credit))
+      )[0].amount,
+    ).toBe("60.00");
+    await expect(save(credit, "50.00")).rejects.toMatchObject({
+      code: "total_below_committed",
+      minimum: "60.00",
+    });
+  });
+
+  it("refuses to empty a linked draft credit", async () => {
+    const invoice = await createDocument(db, org, "invoice");
+    const credit = await draftCredit();
+    await link(credit, invoice, "100.00");
+    await expect(
+      run((tx) =>
+        saveDocumentContent(tx, {
+          orgId: org,
+          documentId: credit,
+          content: { mode: "computed", lines: [] },
+        }),
+      ),
+    ).rejects.toMatchObject({
+      constructor: InvalidContentError,
+      code: "total_below_committed",
     });
   });
 });

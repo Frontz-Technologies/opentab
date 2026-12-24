@@ -85,11 +85,11 @@ beforeAll(async () => {
   );
   const contactId = contact.rows[0].id as string;
   const doc = await db.execute(
-    sql`insert into document (org_id, kind, direction, origin, issuer, status, contact_id, issue_date, currency_code, exchange_rate, type_code, number) values (${orgId}, 'invoice', 'sale', 'manual', 'opentab', 'issued', ${contactId}, '2026-01-01', 'EUR', 1, '380', 'INV-1') returning id`,
+    sql`insert into document (amounts_mode, org_id, kind, direction, origin, issuer, status, contact_id, issue_date, currency_code, exchange_rate, type_code, number) values ('computed', ${orgId}, 'invoice', 'sale', 'manual', 'opentab', 'issued', ${contactId}, '2026-01-01', 'EUR', 1, '380', 'INV-1') returning id`,
   );
   documentId = doc.rows[0].id as string;
   const credit = await db.execute(
-    sql`insert into document (org_id, kind, direction, origin, issuer, status, contact_id, issue_date, currency_code, exchange_rate, type_code, reason) values (${orgId}, 'credit_note', 'sale', 'manual', 'opentab', 'draft', ${contactId}, '2026-01-01', 'EUR', 1, '381', 'return') returning id`,
+    sql`insert into document (amounts_mode, org_id, kind, direction, origin, issuer, status, contact_id, issue_date, currency_code, exchange_rate, type_code, reason) values ('computed', ${orgId}, 'credit_note', 'sale', 'manual', 'opentab', 'draft', ${contactId}, '2026-01-01', 'EUR', 1, '381', 'return') returning id`,
   );
   creditNoteId = credit.rows[0].id as string;
 });
@@ -319,7 +319,7 @@ describe("document_line_tax constraints", () => {
 
   it("T-2: deleting the lines of a 5,000-line document stays under 2 s", async () => {
     const doc = await db.execute(
-      sql`insert into document (org_id, kind, direction, origin, issuer, status, issue_date, currency_code, exchange_rate, type_code, number) values (${orgId}, 'bill', 'purchase', 'manual', 'external', 'booked', '2026-01-01', 'EUR', 1, '380', 'B-5000') returning id`,
+      sql`insert into document (amounts_mode, org_id, kind, direction, origin, issuer, status, issue_date, currency_code, exchange_rate, type_code, number) values ('computed', ${orgId}, 'bill', 'purchase', 'manual', 'external', 'booked', '2026-01-01', 'EUR', 1, '380', 'B-5000') returning id`,
     );
     const id = doc.rows[0].id as string;
     await db.execute(
@@ -414,7 +414,7 @@ describe("document_line, document_link, tax_rate", () => {
 
   it("T-4: an amount is only for a credits link and is positive", async () => {
     const other = await db.execute(
-      sql`insert into document (org_id, kind, direction, origin, issuer, status, issue_date, currency_code, exchange_rate, type_code, number) values (${orgId}, 'invoice', 'sale', 'import', 'external', 'issued', '2026-01-01', 'EUR', 1, '380', 'INV-T4') returning id`,
+      sql`insert into document (amounts_mode, org_id, kind, direction, origin, issuer, status, issue_date, currency_code, exchange_rate, type_code, number) values ('computed', ${orgId}, 'invoice', 'sale', 'import', 'external', 'issued', '2026-01-01', 'EUR', 1, '380', 'INV-T4') returning id`,
     );
     const to = other.rows[0].id as string;
     const link = (over: Row): Row => ({

@@ -34,7 +34,12 @@ export class InvalidTransitionError extends Error {
 }
 
 export type LinkErrorCode =
-  "pair" | "amount" | "currency" | "void_document" | "over_credit";
+  | "pair"
+  | "amount"
+  | "currency"
+  | "void_document"
+  | "target_state"
+  | "over_credit";
 
 /** The link is not allowed; `remaining` is what may still be credited (over_credit). */
 export class InvalidLinkError extends Error {

@@ -17,7 +17,7 @@ import {
 import { CREDIT_KINDS, type Kind } from "./kinds";
 import { Money, minorUnits } from "./money";
 import { assertPeriodOpen } from "./period";
-import { lockDocument, lockDocuments, requireAction } from "./state";
+import { lockDocuments, lockWithLinks, requireAction } from "./state";
 import {
   computeDocument,
   totalsFromRows,
@@ -156,7 +156,12 @@ export async function writeContent(
   );
   await db
     .update(documents)
-    .set({ ...totals, ...extra, updatedAt: new Date() })
+    .set({
+      ...totals,
+      ...extra,
+      amountsMode: content.mode,
+      updatedAt: new Date(),
+    })
     .where(and(eq(documents.orgId, orgId), eq(documents.id, doc.id)));
   return totals;
 }
@@ -183,8 +188,21 @@ async function assertTotalCovers(
           eq(documentLinks.fromDocumentId, doc.id),
         ),
       );
-    if (links.length === 1 && links[0].amount !== null) {
-      const [target] = await lockDocuments(db, orgId, [links[0].toDocumentId]);
+    const [only] = links;
+    // The link is the whole credit (not a part of it): it follows the total.
+    if (
+      links.length === 1 &&
+      only.amount !== null &&
+      new Money(only.amount).eq(doc.payableTotal)
+    ) {
+      if (new Money(payable).lte(0)) {
+        throw new InvalidContentError(
+          "total_below_committed",
+          "A credit note linked to a document needs a total above zero",
+          "0.01",
+        );
+      }
+      const [target] = await lockDocuments(db, orgId, [only.toDocumentId]);
       const external = doc.issuer === "external";
       if (target.status === "void") {
         // A credit issued elsewhere keeps its link as it is.
@@ -195,7 +213,7 @@ async function assertTotalCovers(
         );
       }
       const taken = await creditedAmount(db, orgId, target.id, doc.id);
-      const left = room(target.payableTotal, taken, doc.issuer === "external");
+      const left = room(target.payableTotal, taken, external);
       if (new Money(payable).gt(left)) {
         throw new InvalidLinkError(
           "over_credit",
@@ -207,18 +225,11 @@ async function assertTotalCovers(
         .update(documentLinks)
         .set({ amount: payable })
         .where(
-          and(
-            eq(documentLinks.orgId, orgId),
-            eq(documentLinks.id, links[0].id),
-          ),
+          and(eq(documentLinks.orgId, orgId), eq(documentLinks.id, only.id)),
         );
       return;
     }
-    await lockDocuments(
-      db,
-      orgId,
-      links.map((l) => l.toDocumentId),
-    );
+    // Otherwise the amounts stay as they are, and the total must still cover them.
     const committed = await committedAmount(db, orgId, doc.id);
     if (new Money(payable).lt(committed)) {
       throw new InvalidContentError(
@@ -255,7 +266,7 @@ export async function saveDocumentContent(
   },
 ): Promise<Totals> {
   const { orgId, documentId, content } = input;
-  const doc = await lockDocument(db, orgId, documentId);
+  const { doc } = await lockWithLinks(db, orgId, documentId);
   await requireAction(db, doc, "update");
   await assertPeriodOpen(db, orgId, [doc.issueDate, input.issueDate]);
   return translateDbError(async () => {
