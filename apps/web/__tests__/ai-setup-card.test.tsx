@@ -57,16 +57,24 @@ describe("AiSetupCard", () => {
           .getByRole("link", { name: "Open AI settings" })
           .getAttribute("href"),
       ).toBe("/settings/integrations/ai");
-      expect(screen.queryByText(/Ask the owner/)).toBeNull();
+      expect(screen.queryByText(/Ask an owner or admin/)).toBeNull();
     },
   );
 
-  it("tells someone who cannot manage settings to ask the owner, with no link", () => {
-    render(intl(<AiSetupCard state="no_key" canManage={false} />));
+  it.each(["no_key", "no_model", "off"] as const)(
+    "tells someone who cannot manage settings, in %s, one sentence on who can set it up, with no link",
+    (state) => {
+      render(intl(<AiSetupCard state={state} canManage={false} />));
 
-    expect(screen.getByText(/Ask the owner of your organisation/)).toBeTruthy();
-    expect(screen.queryByRole("link")).toBeNull();
-  });
+      expect(
+        screen.getByText(/Ask an owner or admin of your organisation/),
+      ).toBeTruthy();
+      expect(
+        screen.queryByText(/Add an API key|Choose a chat model|switched off/),
+      ).toBeNull();
+      expect(screen.queryByRole("link")).toBeNull();
+    },
+  );
 });
 
 describe("the chat footer", () => {

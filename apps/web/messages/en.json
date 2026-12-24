@@ -85,7 +85,7 @@
       "bodyNoModel": "Choose a chat model in the settings to use the assistant.",
       "bodyOff": "The assistant is switched off for your organisation.",
       "openSettings": "Open AI settings",
-      "askOwner": "Ask the owner of your organisation to set it up."
+      "askOwner": "The assistant is not set up yet. Ask an owner or admin of your organisation to set it up."
     },
     "threads": {
       "history": "Chat history",

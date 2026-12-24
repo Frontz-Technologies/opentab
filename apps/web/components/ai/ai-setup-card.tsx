@@ -31,14 +31,16 @@ export function AiSetupCard({
         <KeyRound className="h-4 w-4 text-primary" />
         {t("title")}
       </div>
-      <p className="text-xs text-on-surface/70">{t(BODY_KEY[state])}</p>
       {canManage ? (
-        <Link
-          href="/settings/integrations/ai"
-          className={buttonVariants({ size: "sm" })}
-        >
-          {t("openSettings")}
-        </Link>
+        <>
+          <p className="text-xs text-on-surface/70">{t(BODY_KEY[state])}</p>
+          <Link
+            href="/settings/integrations/ai"
+            className={buttonVariants({ size: "sm" })}
+          >
+            {t("openSettings")}
+          </Link>
+        </>
       ) : (
         <p className="text-xs text-on-surface/70">{t("askOwner")}</p>
       )}

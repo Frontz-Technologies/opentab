@@ -85,7 +85,7 @@
       "bodyNoModel": "Seleccione un modelo de chat en la configuración para utilizar el asistente.",
       "bodyOff": "El asistente está desactivado para su organización.",
       "openSettings": "Abrir la configuración de IA",
-      "askOwner": "Pida al propietario de su organización que lo configure."
+      "askOwner": "El asistente aún no está configurado. Pida a un propietario o administrador de su organización que lo configure."
     },
     "threads": {
       "history": "Historial de chats",

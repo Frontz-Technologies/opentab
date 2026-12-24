@@ -58,10 +58,10 @@ export type CapabilityDef<
   ) => Promise<z.output<O>>;
 };
 
-/** A definition with its types erased, as the registry holds it. */
 /** A path to refresh, or a path whose layouts are refreshed too. */
 type RevalidateTarget = string | { path: string; layout: true };
 
+/** A definition with its types erased, as the registry holds it. */
 export type Capability = CapabilityShape & {
   input: z.ZodObject;
   output: z.ZodType;
