@@ -111,3 +111,50 @@ test("a lost answer keeps the form, and Save again opens the saved expense once"
     1,
   );
 });
+
+test("the tax ID check answering does not move Save, so a press across the answer still saves", async ({
+  page,
+  account: _account,
+  gotoReady,
+}) => {
+  // Tall enough that Save is fully on screen, so the pointer stays on it.
+  await page.setViewportSize({ width: 1280, height: 1600 });
+  await gotoReady("/expenses/new");
+  // Hold the answer of the tax ID check until the pointer is down on Save.
+  let asked!: () => void;
+  const checkSent = new Promise<void>((resolve) => (asked = resolve));
+  let answer!: () => void;
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  await page.route("**/expenses/new", async (route) => {
+    const request = route.request();
+    const check =
+      request.method() === "POST" &&
+      !!request.headers()["next-action"] &&
+      !request.postData()?.includes("attemptId") &&
+      !!request.postData()?.includes(TYPED.taxId);
+    if (!check) return route.continue();
+    const response = await route.fetch();
+    asked();
+    await held;
+    return route.fulfill({ response });
+  });
+  await typeExpense(page, "TYP-743-HELD");
+  await checkSent;
+
+  const save = page.getByTestId("expense-save");
+  const before = await save.boundingBox();
+  if (!before) throw new Error("Save has no box");
+  await page.mouse.move(
+    before.x + before.width / 2,
+    before.y + before.height / 2,
+  );
+  await page.mouse.down();
+  answer();
+  await expect(
+    page.getByRole("button", { name: /to your contacts/ }),
+  ).toBeVisible();
+  expect((await save.boundingBox())?.y).toBe(before.y);
+  await page.mouse.up();
+  await page.waitForURL("**/expenses");
+  await page.unrouteAll({ behavior: "wait" });
+});
