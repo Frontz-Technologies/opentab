@@ -8,7 +8,7 @@ export interface CrossOrgDb {
   query(text: string): Promise<Record<string, unknown>[]>;
 }
 
-const orgs = { A: randomUUID(), B: randomUUID() };
+export const orgs = { A: randomUUID(), B: randomUUID() };
 const ids = (org: string) => ({
   contact: randomUUID(),
   product: randomUUID(),

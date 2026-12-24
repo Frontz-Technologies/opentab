@@ -7,7 +7,11 @@ import {
   streamText,
 } from "ai";
 import { getAiSettingsSecret, isAiChatEnabled } from "@/lib/ai/settings";
-import { dropUnknownToolParts, isFeatureEnabled } from "@/lib/ai";
+import {
+  dropStaleReasoning,
+  dropUnknownToolParts,
+  isFeatureEnabled,
+} from "@/lib/ai";
 import {
   AI_BUDGET_EXCEEDED_TEXT,
   AI_CONFIG_TEXT,
@@ -15,7 +19,7 @@ import {
   AI_STREAM_FAILURE_TEXT,
 } from "@/lib/ai-shared";
 import { findAiLimitError } from "@/lib/ai-usage";
-import { chatProviderOptions, createChatModel } from "@/lib/ai/provider";
+import { createChatModel } from "@/lib/ai/provider";
 import { chatRateLimit, type RateLimitResult } from "@/lib/rate-limit";
 import { getSystemPrompt } from "@/lib/ai/system-prompt";
 import { createTools } from "@/lib/ai/tools";
@@ -139,9 +143,9 @@ export async function POST(req: Request): Promise<Response> {
     role: session.role,
   });
   // Saved threads can hold results of tools this version no longer offers.
-  const history = dropUnknownToolParts(
-    turn.messages,
-    new Set(Object.keys(tools)),
+  // Reasoning from before the last question may come from another provider.
+  const history = dropStaleReasoning(
+    dropUnknownToolParts(turn.messages, new Set(Object.keys(tools))),
   );
   const messages = await convertToModelMessages(history, {
     tools,
@@ -164,7 +168,6 @@ export async function POST(req: Request): Promise<Response> {
     messages,
     tools,
     stopWhen: isStepCount(5),
-    providerOptions: chatProviderOptions(settings.baseUrl),
     // Client disconnect cancels the upstream call, except when answering an
     // approval: the tool must finish and save its result.
     abortSignal: runsApprovedTool ? undefined : req.signal,
