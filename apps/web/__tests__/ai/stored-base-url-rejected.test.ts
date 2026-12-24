@@ -21,20 +21,26 @@ describe("isStoredBaseUrlRejected", () => {
   });
 
   it("is false when nothing is stored", async () => {
-    expect(await isStoredBaseUrlRejected(null)).toBe(false);
+    expect(await isStoredBaseUrlRejected("org-1", null)).toBe(false);
   });
 
   it("is true for a saved private URL once the opt-in is off", async () => {
-    expect(await isStoredBaseUrlRejected("http://192.168.1.5/v1")).toBe(true);
+    expect(
+      await isStoredBaseUrlRejected("org-1", "http://192.168.1.5/v1"),
+    ).toBe(true);
   });
 
   it("is false for the same URL while the opt-in is on", async () => {
     process.env.AI_ALLOW_PRIVATE_BASE_URL = "true";
-    expect(await isStoredBaseUrlRejected("http://192.168.1.5/v1")).toBe(false);
+    expect(
+      await isStoredBaseUrlRejected("org-1", "http://192.168.1.5/v1"),
+    ).toBe(false);
   });
 
   it("is false when the deployment controls the endpoint", async () => {
     process.env.AI_API_KEY = "deployment-key";
-    expect(await isStoredBaseUrlRejected("http://192.168.1.5/v1")).toBe(false);
+    expect(
+      await isStoredBaseUrlRejected("org-1", "http://192.168.1.5/v1"),
+    ).toBe(false);
   });
 });

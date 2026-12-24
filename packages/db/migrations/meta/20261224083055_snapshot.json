@@ -1,6 +1,6 @@
 {
-  "id": "15abdddc-4ba1-4bb2-85e5-e87116f2f1c2",
-  "prevId": "d3d23212-8ff4-4b10-a023-c2a224b50145",
+  "id": "ebf36e7b-ad6d-4341-a6e2-b59fa4fd63f5",
+  "prevId": "b5f9adc8-0883-42e6-ab53-cff86af0cd51",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -1926,16 +1926,7 @@
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
-      "policies": {
-        "parent_isolation": {
-          "name": "parent_isolation",
-          "as": "PERMISSIVE",
-          "for": "ALL",
-          "to": ["public"],
-          "using": "exists (select 1 from \"credit_note\" where \"credit_note\".\"id\" = \"credit_note_item\".\"credit_note_id\")",
-          "withCheck": "exists (select 1 from \"credit_note\" where \"credit_note\".\"id\" = \"credit_note_item\".\"credit_note_id\")"
-        }
-      },
+      "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
     },
@@ -2602,16 +2593,7 @@
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
-      "policies": {
-        "parent_isolation": {
-          "name": "parent_isolation",
-          "as": "PERMISSIVE",
-          "for": "ALL",
-          "to": ["public"],
-          "using": "exists (select 1 from \"expense\" where \"expense\".\"id\" = \"expense_attachment\".\"expense_id\")",
-          "withCheck": "exists (select 1 from \"expense\" where \"expense\".\"id\" = \"expense_attachment\".\"expense_id\")"
-        }
-      },
+      "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
     },
@@ -2997,16 +2979,7 @@
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
-      "policies": {
-        "parent_isolation": {
-          "name": "parent_isolation",
-          "as": "PERMISSIVE",
-          "for": "ALL",
-          "to": ["public"],
-          "using": "exists (select 1 from \"expense\" where \"expense\".\"id\" = \"expense_item\".\"expense_id\")",
-          "withCheck": "exists (select 1 from \"expense\" where \"expense\".\"id\" = \"expense_item\".\"expense_id\")"
-        }
-      },
+      "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
     },
@@ -4055,16 +4028,7 @@
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
-      "policies": {
-        "parent_isolation": {
-          "name": "parent_isolation",
-          "as": "PERMISSIVE",
-          "for": "ALL",
-          "to": ["public"],
-          "using": "exists (select 1 from \"invoice\" where \"invoice\".\"id\" = \"invoice_attachment\".\"invoice_id\")",
-          "withCheck": "exists (select 1 from \"invoice\" where \"invoice\".\"id\" = \"invoice_attachment\".\"invoice_id\")"
-        }
-      },
+      "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
     },
@@ -4196,16 +4160,7 @@
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
-      "policies": {
-        "parent_isolation": {
-          "name": "parent_isolation",
-          "as": "PERMISSIVE",
-          "for": "ALL",
-          "to": ["public"],
-          "using": "exists (select 1 from \"invoice\" where \"invoice\".\"id\" = \"invoice_item\".\"invoice_id\")",
-          "withCheck": "exists (select 1 from \"invoice\" where \"invoice\".\"id\" = \"invoice_item\".\"invoice_id\")"
-        }
-      },
+      "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
     },
@@ -6571,16 +6526,7 @@
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
-      "policies": {
-        "parent_isolation": {
-          "name": "parent_isolation",
-          "as": "PERMISSIVE",
-          "for": "ALL",
-          "to": ["public"],
-          "using": "exists (select 1 from \"quote\" where \"quote\".\"id\" = \"quote_item\".\"quote_id\")",
-          "withCheck": "exists (select 1 from \"quote\" where \"quote\".\"id\" = \"quote_item\".\"quote_id\")"
-        }
-      },
+      "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
     },
@@ -6959,6 +6905,13 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "is_demo": {
+          "name": "is_demo",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "created_at": {
           "name": "created_at",
