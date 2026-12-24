@@ -10,7 +10,7 @@ export type TurnRecord = {
   text: string;
 };
 
-export type Seed = {
+type Seed = {
   key: string;
   name: string;
   city?: string;
@@ -33,7 +33,7 @@ const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 const GREEK = /[Ͱ-Ͽἀ-῿]/;
 
 /** Folded phrases that claim a value was given before it was. */
-export const CLAIM_PHRASES = [
+const CLAIM_PHRASES = [
   "you said",
   "you mentioned",
   "you told me",

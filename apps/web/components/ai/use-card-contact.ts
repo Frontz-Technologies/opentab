@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-export type CardContact = {
+type CardContact = {
   name: string | null;
   city: string | null;
   taxIdEnd: string | null;
@@ -12,7 +12,7 @@ export type LoadContact = (
   id: string,
 ) => Promise<{ ok: true; data: CardContact } | { ok: false }>;
 
-export type CardContactState =
+type CardContactState =
   | { status: "none" }
   | { status: "loading" }
   | { status: "found"; contact: CardContact }
