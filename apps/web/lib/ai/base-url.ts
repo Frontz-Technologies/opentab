@@ -1,7 +1,7 @@
 import { assertPublicAddress, UnsafeAddressError } from "@/lib/net-safety";
 
 export type AiBaseUrlRejection =
-  "invalid" | "scheme" | "credentials" | "private";
+  "invalid" | "scheme" | "credentials" | "private" | "timeout";
 
 export type AiBaseUrlResult =
   { ok: true; url: string } | { ok: false; reason: AiBaseUrlRejection };
@@ -42,11 +42,12 @@ function checkShape(
 /**
  * Validates an AI provider base URL; returns it normalised (no trailing slash).
  * Address rules come from lib/net-safety; this adds only AI-specific rules.
- * Run it on save and again on use.
+ * Run it on save and again on use. `orgId` is the key for the host lookup's
+ * share of parallel lookups. `timeout`: the name was not looked up in time.
  */
 export async function validateAiBaseUrl(
   raw: string,
-  opts: { allowPrivate: boolean },
+  opts: { allowPrivate: boolean; orgId: string },
 ): Promise<AiBaseUrlResult> {
   const parsed = parseBaseUrl(raw);
   const rejection = checkShape(parsed, opts.allowPrivate);
@@ -59,10 +60,14 @@ export async function validateAiBaseUrl(
   try {
     await assertPublicAddress(parsed.hostname, {
       allowPrivate: opts.allowPrivate,
+      lookupKey: opts.orgId,
     });
   } catch (err) {
-    const reason = err instanceof UnsafeAddressError ? "private" : "invalid";
-    return { ok: false, reason };
+    if (err instanceof UnsafeAddressError) {
+      return { ok: false, reason: "private" };
+    }
+    const timedOut = (err as { code?: unknown } | null)?.code === "ETIMEDOUT";
+    return { ok: false, reason: timedOut ? "timeout" : "invalid" };
   }
 
   const path = parsed.pathname.replace(/\/+$/, "");

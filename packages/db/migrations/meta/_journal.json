@@ -40,8 +40,15 @@
     {
       "idx": 5,
       "version": "7",
-      "when": 1798063565663,
-      "tag": "20261223220605_policies_raise",
+      "when": 1798059430341,
+      "tag": "20261223205710_user_is_demo",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798101055727,
+      "tag": "20261224083055_policies_raise",
       "breakpoints": true
     }
   ]

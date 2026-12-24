@@ -52,7 +52,10 @@ describe("assertPublicAddresses", () => {
   it("returns every answer in order after checking all of them", async () => {
     answers("::1", "127.0.0.1");
     await expect(
-      assertPublicAddresses("localhost", { allowPrivate: true }),
+      assertPublicAddresses("localhost", {
+        lookupKey: "org-1",
+        allowPrivate: true,
+      }),
     ).resolves.toEqual([
       { address: "::1", family: 6 },
       { address: "127.0.0.1", family: 4 },
@@ -61,9 +64,9 @@ describe("assertPublicAddresses", () => {
 
   it("refuses all when one answer is not allowed", async () => {
     answers("93.184.216.34", "10.0.0.5");
-    await expect(assertPublicAddresses("mixed.example.com")).rejects.toThrow(
-      UnsafeAddressError,
-    );
+    await expect(
+      assertPublicAddresses("mixed.example.com", { lookupKey: "org-1" }),
+    ).rejects.toThrow(UnsafeAddressError);
   });
 });
 
@@ -72,6 +75,7 @@ describe("safeFetch with several resolved addresses", () => {
     answers("::1", "127.0.0.1");
 
     const res = await safeFetch(`http://localhost:${port}/v1`, {
+      lookupKey: "org-1",
       allowPrivate: true,
       timeoutMs: 5_000,
     });
@@ -86,6 +90,7 @@ describe("safeFetch with several resolved addresses", () => {
     answers("::1", "127.0.0.1");
 
     const res = await safeFetchStream(`http://localhost:${port}/v1`, {
+      lookupKey: "org-1",
       allowPrivate: true,
       timeoutMs: 5_000,
     });
@@ -99,7 +104,7 @@ describe("safeFetch with several resolved addresses", () => {
     answers("93.184.216.34", "127.0.0.1");
 
     await expect(
-      safeFetch(`https://mixed.example.com:${port}/v1`),
+      safeFetch(`https://mixed.example.com:${port}/v1`, { lookupKey: "org-1" }),
     ).rejects.toThrow(UnsafeAddressError);
     expect(hits).toBe(0);
   });
@@ -108,7 +113,10 @@ describe("safeFetch with several resolved addresses", () => {
     answers("127.0.0.1", "169.254.169.254");
 
     await expect(
-      safeFetch(`http://localhost:${port}/v1`, { allowPrivate: true }),
+      safeFetch(`http://localhost:${port}/v1`, {
+        lookupKey: "org-1",
+        allowPrivate: true,
+      }),
     ).rejects.toThrow(UnsafeAddressError);
     expect(hits).toBe(0);
   });
@@ -118,6 +126,7 @@ describe("safeFetch with several resolved addresses", () => {
     status = 500;
 
     const res = await safeFetch(`http://localhost:${port}/v1`, {
+      lookupKey: "org-1",
       allowPrivate: true,
       timeoutMs: 5_000,
     });
@@ -133,6 +142,7 @@ describe("safeFetch with several resolved addresses", () => {
 
     await expect(
       safeFetch(`http://localhost:${port}/v1`, {
+        lookupKey: "org-1",
         allowPrivate: true,
         timeoutMs: 5_000,
       }),
