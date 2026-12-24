@@ -81,8 +81,7 @@ const startBuild = defineCapability({
     );
     if (!pkg.created) return { id: pkg.id, created: false };
 
-    // The job row is saved with the package; the same id is tried at once
-    // after the commit so the worker starts now.
+    // Job row saved with the package; tried at once after commit.
     const payload = { orgId, packageId: pkg.id };
     const jobId = await enqueueInTx(
       ctx.db,
