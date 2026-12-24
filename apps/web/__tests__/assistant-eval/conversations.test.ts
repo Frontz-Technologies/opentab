@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { MockLanguageModelV4 } from "ai/test";
 import { LIVE_CASES, claimsGivenValue } from "./conversations";
-import { runCase } from "./conversations-runner";
+import { APICallError, generateText } from "ai";
+import { limitModelCalls, runCase } from "./conversations-runner";
 
 vi.mock("@/lib/db", async () =>
   (await import("../helpers/shared-db-mock")).sharedDbModule(),
@@ -229,5 +230,40 @@ describe("claim phrases", () => {
     ["Ποιο ΦΠΑ να εφαρμόσω;", false],
   ])("%j", (text, flagged) => {
     expect(claimsGivenValue(text)).toBe(flagged);
+  });
+});
+
+describe("model call limit", () => {
+  const ok = () => say("ok");
+
+  it("counts every call, retries and throwing calls included", async () => {
+    const failing = new MockLanguageModelV4({
+      doGenerate: async () => {
+        throw new APICallError({
+          message: "busy",
+          url: "x",
+          requestBodyValues: {},
+          statusCode: 503,
+          isRetryable: true,
+        });
+      },
+    });
+    const limited = limitModelCalls(failing, 80);
+    await expect(
+      generateText({ model: limited.model, prompt: "hi", maxRetries: 1 }),
+    ).rejects.toThrow();
+    expect(limited.calls()).toBe(2);
+  }, 15_000);
+
+  it("refuses the call after the limit, without calling the model", async () => {
+    const inner = new MockLanguageModelV4({ doGenerate: async () => ok() });
+    const limited = limitModelCalls(inner, 2);
+    await generateText({ model: limited.model, prompt: "a" });
+    await generateText({ model: limited.model, prompt: "b" });
+    await expect(
+      generateText({ model: limited.model, prompt: "c", maxRetries: 0 }),
+    ).rejects.toThrow("model call limit");
+    expect(inner.doGenerateCalls).toHaveLength(2);
+    expect(limited.calls()).toBe(2);
   });
 });

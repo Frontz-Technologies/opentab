@@ -1,3 +1,4 @@
+import { TOOL_APPROVAL } from "@/lib/ai/tool-approval";
 import { createHmac } from "node:crypto";
 import {
   convertToModelMessages,
@@ -167,10 +168,7 @@ export async function POST(req: Request): Promise<Response> {
     // Client disconnect cancels the upstream call, except when answering an
     // approval: the tool must finish and save its result.
     abortSignal: runsApprovedTool ? undefined : req.signal,
-    toolApproval: {
-      createDraftExpense: "user-approval",
-      createDraftInvoice: "user-approval",
-    },
+    toolApproval: TOOL_APPROVAL,
     experimental_toolApprovalSecret: getToolApprovalSecret(),
     // The stream's own `onError` below logs; the SDK default would print the
     // full error, whose message can quote the conversation.

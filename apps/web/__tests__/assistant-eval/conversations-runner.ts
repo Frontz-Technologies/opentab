@@ -1,12 +1,14 @@
 import {
   generateText,
   isStepCount,
+  wrapLanguageModel,
   type LanguageModel,
   type ModelMessage,
   type ToolSet,
 } from "ai";
 import type { Db } from "@opentab/db";
 import { contacts } from "@opentab/db/schema";
+import { TOOL_APPROVAL } from "@/lib/ai/tool-approval";
 import { getSystemPrompt } from "@/lib/ai/system-prompt";
 import { createTools } from "@/lib/ai/tools";
 import type { SessionContext } from "@/lib/session";
@@ -17,14 +19,40 @@ import {
 } from "../helpers/tool-catalogue-db";
 import type { LiveCase, TurnRecord } from "./conversations";
 
-/** The same tools wait for the user in the chat route. */
-const TOOL_APPROVAL = {
-  createDraftExpense: "user-approval",
-  createDraftInvoice: "user-approval",
-} as const;
-
 /** Most model calls in one run of the whole set. */
 export const MAX_MODEL_CALLS = 80;
+
+/**
+ * Counts every request to the model, a retry or a failing one too, and refuses
+ * the one after `max` before it reaches the provider.
+ */
+export function limitModelCalls(
+  model: Parameters<typeof wrapLanguageModel>[0]["model"],
+  max: number,
+) {
+  let count = 0;
+  const check = () => {
+    if (count >= max) throw new Error("model call limit reached");
+    count++;
+  };
+  return {
+    calls: () => count,
+    model: wrapLanguageModel({
+      model,
+      middleware: {
+        specificationVersion: "v4",
+        wrapGenerate: async ({ doGenerate }) => {
+          check();
+          return doGenerate();
+        },
+        wrapStream: async ({ doStream }) => {
+          check();
+          return doStream();
+        },
+      },
+    }),
+  };
+}
 
 const SESSION: SessionContext = {
   user: {
@@ -61,7 +89,6 @@ const SESSION: SessionContext = {
 export type CaseRun = {
   failures: string[];
   turns: TurnRecord[];
-  modelCalls: number;
   tokens: number;
 };
 
@@ -106,7 +133,6 @@ export async function runCase(
       content: m.text,
     }));
     const turns: TurnRecord[] = [];
-    let modelCalls = 0;
     let tokens = 0;
     // A card in a later turn may use an id that an earlier turn searched for.
     const found: string[] = [];
@@ -123,7 +149,6 @@ export async function runCase(
       });
       // `response.messages` holds the last step only; the model needs the search too.
       messages.push(...result.steps.flatMap((x) => x.response.messages));
-      modelCalls += result.steps.length;
       tokens += result.usage.totalTokens ?? 0;
       const parts = result.steps.flatMap((s) => s.content) as any[];
       found.push(
@@ -156,7 +181,7 @@ export async function runCase(
       turns.push(record);
       if (record.approval) break;
     }
-    return { failures: c.check(turns, ids), turns, modelCalls, tokens };
+    return { failures: c.check(turns, ids), turns, tokens };
   } finally {
     await teardown();
   }

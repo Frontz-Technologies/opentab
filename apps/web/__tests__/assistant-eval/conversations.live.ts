@@ -1,7 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createOpenAI } from "@ai-sdk/openai";
 import { LIVE_CASES } from "./conversations";
-import { MAX_MODEL_CALLS, runCase } from "./conversations-runner";
+import {
+  MAX_MODEL_CALLS,
+  limitModelCalls,
+  runCase,
+} from "./conversations-runner";
 
 vi.mock("@/lib/db", async () =>
   (await import("../helpers/shared-db-mock")).sharedDbModule(),
@@ -18,7 +22,6 @@ const RERUNS = 5;
 const apiKey = process.env.OPENROUTER_API_KEY;
 const modelId = process.env.LIVE_MODEL ?? "anthropic/claude-haiku-5.5";
 
-let calls = 0;
 let tokens = 0;
 
 describe("live conversations", () => {
@@ -28,22 +31,24 @@ describe("live conversations", () => {
     }
   });
 
-  const model = createOpenAI({
-    apiKey: apiKey ?? "missing",
-    baseURL: "https://openrouter.ai/api/v1",
-  }).chat(modelId);
+  const limited = limitModelCalls(
+    createOpenAI({
+      apiKey: apiKey ?? "missing",
+      baseURL: "https://openrouter.ai/api/v1",
+    }).chat(modelId),
+    MAX_MODEL_CALLS,
+  );
 
   afterAll(() =>
-    console.log(`live run: ${calls} model calls, ${tokens} tokens, ${modelId}`),
+    console.log(
+      `live run: ${limited.calls()} model calls, ${tokens} tokens, ${modelId}`,
+    ),
   );
 
   for (const c of LIVE_CASES) {
     it(`${c.id} ${c.title}`, { timeout: 300_000 }, async () => {
       const once = async () => {
-        if (calls >= MAX_MODEL_CALLS)
-          throw new Error("model call limit reached");
-        const run = await runCase(model, c);
-        calls += run.modelCalls;
+        const run = await runCase(limited.model, c);
         tokens += run.tokens;
         return run.failures;
       };
