@@ -17,7 +17,7 @@ const idOf = (value: unknown): string | null => {
   return typeof id === "string" && UUID.test(id) ? id : null;
 };
 
-function entityIdOf(def: Capability, input: unknown, output: unknown) {
+export function entityIdOf(def: Capability, input: unknown, output: unknown) {
   if (def.auditId)
     return output === undefined ? null : def.auditId(input, output);
   return idOf(input) ?? (def.operation === "create" ? idOf(output) : null);

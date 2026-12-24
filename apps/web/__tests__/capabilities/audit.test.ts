@@ -350,17 +350,6 @@ describe("every column of the row", () => {
         idempotencyKey: "mcp:c1:call_1",
       },
     ],
-    [
-      "a key of 256 characters is not stored",
-      {},
-      {
-        channel: "agent",
-        actor: { kind: "agent", threadId: null },
-        idempotencyKey: "k".repeat(256),
-      },
-      { name: "A" },
-      { channel: "agent", actorKind: "agent", idempotencyKey: null },
-    ],
   ];
   it.each(cases)("%s", async (_n, def, over, input, expected) => {
     const ctx = { ...ctxFor(db, over as never), ...over } as ReturnType<

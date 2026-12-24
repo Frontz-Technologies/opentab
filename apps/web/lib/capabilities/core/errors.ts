@@ -69,4 +69,4 @@ export function issuesFromZod(error: z.ZodError): CapabilityIssue[] {
 /** What the executor returns. It never throws for a business error. */
 export type CapabilityResult<O> =
   | { ok: true; data: O; replayed?: true; dryRun?: true }
-  | { ok: false; error: CapabilityErrorDto };
+  | { ok: false; error: CapabilityErrorDto; replayed?: true };

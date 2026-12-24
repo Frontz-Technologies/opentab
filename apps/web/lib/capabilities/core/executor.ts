@@ -27,6 +27,14 @@ import {
 } from "./failure";
 import { afterRun, runCommand, runPrepare, type Pending } from "./command";
 import { recordOk, recordRefusal } from "./audit";
+import { hashInput } from "./input-hash";
+import {
+  claim,
+  isValidKey,
+  replayOf,
+  storeAnswer,
+  type KeyId,
+} from "./idempotency";
 
 const log = createLogger("capabilities");
 
@@ -94,6 +102,14 @@ async function runScoped(
   dryRun: boolean,
   pending: Pending,
 ): Promise<CapabilityResult<unknown>> {
+  if (pending.key) {
+    // First statement of the transaction: two calls with one key meet here.
+    const stored = await claim(ctx.db, pending.key);
+    if (stored) {
+      pending.replayed = true;
+      return replayOf(stored);
+    }
+  }
   if (def.isAvailable && !(await def.isAvailable(ctx))) {
     // Thrown, not returned: the command's transaction must roll back.
     throw notAvailable(def);
@@ -103,6 +119,10 @@ async function runScoped(
   }
   const result = await runCommand(def, input, ctx, dryRun, pending);
   if (result.ok) {
+    if (pending.key) {
+      const done = pending.hooks.length === 0;
+      await storeAnswer(ctx.db, pending.key, result.data, done);
+    }
     await recordOk(ctx.db, def, ctx, input, result.data);
     pending.committed = { input, output: result.data };
   }
@@ -257,6 +277,22 @@ function refuseNested(
   );
 }
 
+/** The row a keyed call claims. The hash is always computed, secrets included. */
+function keyOf(
+  def: Capability,
+  ctx: ExecutionContext,
+  input: unknown,
+  key: string,
+): KeyId {
+  return {
+    orgId: ctx.principal.orgId,
+    userId: ctx.principal.userId,
+    key,
+    capability: def.name,
+    inputHash: hashInput(input),
+  };
+}
+
 /** What the audit wrapper learns from a run: the parsed input, once it exists. */
 type Seen = { input?: unknown; output?: unknown };
 
@@ -300,8 +336,25 @@ export function createExecutor(registry: Registry) {
       return fail({ code: "dry_run_unsupported", message }, where);
     }
     const pending: Pending = { hooks: [] };
-    const prep = await runPrepare(registry, def, input, ctx);
+    if (def.effect === "write" && !dryRun) {
+      const key = ctx.idempotencyKey;
+      if (key ? !isValidKey(key) : isOutside(ctx.channel)) {
+        const message = key
+          ? "The idempotency key is not valid."
+          : `${def.name} needs an idempotency key.`;
+        return fail({ code: "invalid_input", message }, where);
+      }
+      if (key) {
+        try {
+          pending.key = keyOf(def, ctx, input, key);
+        } catch (e) {
+          return errorResult(registry, e, def, ctx);
+        }
+      }
+    }
+    const prep = await runPrepare(registry, def, input, ctx, pending.key);
     if ("failed" in prep) return prep.failed;
+    if ("replay" in prep) return prep.replay;
     pending.prepared = prep.prepared;
     let result: CapabilityResult<unknown>;
     try {
@@ -312,6 +365,7 @@ export function createExecutor(registry: Registry) {
       }
       return errorResult(registry, e, def, ctx);
     }
+    if (pending.replayed) return result;
     const after = await afterRun(registry, def, ctx, result, pending);
     seen.output = pending.committed?.output;
     return after;
@@ -339,7 +393,12 @@ export function createExecutor(registry: Registry) {
     const result = await attempt(def, rawInput, ctx, opts, seen);
     // The one place a refusal is recorded. A query and a dry run write
     // nothing; a committed command wrote its own ok row in its transaction.
-    if (!result.ok && def.effect === "write" && opts?.dryRun !== true) {
+    if (
+      !result.ok &&
+      !result.replayed &&
+      def.effect === "write" &&
+      opts?.dryRun !== true
+    ) {
       await recordRefusal(def, ctx, result.error.code, seen);
     }
     return result;

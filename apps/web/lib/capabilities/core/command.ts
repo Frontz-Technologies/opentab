@@ -19,6 +19,8 @@ import {
   invalidOutput,
   notAvailable,
 } from "./failure";
+import { entityIdOf } from "./audit";
+import { finish, lookup, replayOf, type KeyId } from "./idempotency";
 
 const log = createLogger("capabilities");
 
@@ -30,6 +32,10 @@ export type Pending = {
   planned?: { value: unknown };
   /** Input and output of a committed command, for `def.revalidate`. */
   committed?: { input: unknown; output: unknown };
+  /** The key of a keyed command that is not a dry run. */
+  key?: KeyId;
+  /** The call got a stored answer: nothing ran, nothing is audited. */
+  replayed?: true;
 };
 
 /**
@@ -94,15 +100,21 @@ async function runHooks(
 
 /**
  * `def.prepare`, before any transaction; a failure is the call's result. A
- * switched-off capability never reaches the outside call; the availability
- * check runs again inside the scope, which is the real one.
+ * keyed call looks its key up first: a retry gets the stored answer and never
+ * reaches `prepare`. A switched-off capability never reaches the outside call;
+ * the availability check runs again inside the scope, which is the real one.
  */
 export async function runPrepare(
   registry: Registry,
   def: Capability,
   input: unknown,
   ctx: ExecutionContext,
-): Promise<{ prepared?: unknown } | { failed: CapabilityResult<unknown> }> {
+  key?: KeyId,
+): Promise<
+  | { prepared?: unknown }
+  | { failed: CapabilityResult<unknown> }
+  | { replay: CapabilityResult<unknown> }
+> {
   if (!def.prepare) return {};
   const check = def.isAvailable;
   try {
@@ -111,15 +123,21 @@ export async function runPrepare(
       orgId: ctx.principal.orgId,
       userId: ctx.principal.userId,
     };
-    if (
-      check &&
-      !(await inOrg(orgScope, async (db) => check({ ...ctx, db }), {
-        base: ctx.db,
-        readOnly: true,
-      }))
-    ) {
-      throw notAvailable(def);
-    }
+    const stored =
+      check || key
+        ? await inOrg(
+            orgScope,
+            async (db) => {
+              const answer = key ? await lookup(db, key) : null;
+              if (!answer && check && !(await check({ ...ctx, db }))) {
+                throw notAvailable(def);
+              }
+              return answer;
+            },
+            { base: ctx.db, readOnly: true },
+          )
+        : null;
+    if (stored) return { replay: replayOf(stored) };
     return { prepared: await def.prepare(input, ctx.principal.orgId) };
   } catch (e) {
     return { failed: errorResult(registry, e, def, ctx) };
@@ -150,10 +168,48 @@ export async function afterRun(
   pending: Pending,
 ): Promise<CapabilityResult<unknown>> {
   if (!result.ok || def.effect === "read") return result;
-  const hookError = await runHooks(registry, def, ctx, pending.hooks);
+  const ran = await runHooks(registry, def, ctx, pending.hooks);
+  // A keyed failure says the change was saved: a retry replays it as it is.
+  const hookError = ran && pending.key ? savedNote(def, ran, pending) : ran;
+  if (pending.key && pending.hooks.length) {
+    await finishKey(def, ctx, pending.key, hookError);
+  }
   // The command committed, so screens refresh even when a hook failed.
   if (ctx.channel !== "job") refreshScreens(def, pending);
   return hookError
     ? fail(hookError, { def, ctx })
     : { ok: true, data: result.data };
+}
+
+/** A hook's failure, with what a caller must know before it tries again. */
+function savedNote(
+  def: Capability,
+  error: CapabilityErrorDto,
+  pending: Pending,
+): CapabilityErrorDto {
+  const { input, output } = pending.committed ?? {};
+  const id = entityIdOf(def, input, output);
+  const record = id ? `${def.entity} ${id}` : `the ${def.entity}`;
+  return {
+    ...error,
+    message: `The change itself was saved (${record}), but a follow-up step failed: ${error.message} Check the record before you repeat it, and use a new key for a new change.`,
+  };
+}
+
+/** Completes the key in a scope of its own; a failure leaves later retries on `conflict`. */
+async function finishKey(
+  def: Capability,
+  ctx: ExecutionContext,
+  key: KeyId,
+  failure?: CapabilityErrorDto,
+) {
+  try {
+    await scopeFor(ctx).inOrg((db) => finish(db, key, failure));
+  } catch {
+    log.error("idempotency key not completed", {
+      errorCode: "capability.idempotency_finish_failed",
+      capability: def.name,
+      orgId: ctx.principal.orgId,
+    });
+  }
 }
