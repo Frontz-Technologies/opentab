@@ -283,6 +283,14 @@ export async function listDocuments(
   return documentsForKeys(orgId, keys, db, options.documentKinds);
 }
 
+async function loadDocuments(db: Db, orgId: string, ids: string[]) {
+  if (ids.length === 0) return [];
+  return db
+    .select()
+    .from(documents)
+    .where(and(eq(documents.orgId, orgId), inArray(documents.id, ids)));
+}
+
 /** A `document` row as the list shows it: an invoice, or an expense for a bill or supplier credit. */
 function documentRow(
   d: typeof documents.$inferSelect,
@@ -364,17 +372,7 @@ export async function documentsForKeys(
               ),
             )
         : [],
-      documentIds.length
-        ? db
-            .select()
-            .from(documents)
-            .where(
-              and(
-                eq(documents.orgId, orgId),
-                inArray(documents.id, documentIds),
-              ),
-            )
-        : [],
+      loadDocuments(db, orgId, documentIds),
     ]);
 
   const [sourcesFor, uploaded] = await Promise.all([
