@@ -44,6 +44,19 @@ import {
   cancelIntegrationSubmission,
 } from "../integration-actions";
 
+const CANCEL_ERROR_KEYS = {
+  [DIRECT_SUBMISSION_DISABLED_CODE]: "directSubmissionOff",
+  [NO_CREDENTIALS_CODE]: "mydataCancelNoCredentials",
+  [CANCEL_UNSUPPORTED_CODE]: "mydataCancelNoCancel",
+} as const;
+
+/** Message key for a failed cancel at the tax system that has its own translated text. */
+function cancelErrorKey(code: string | undefined) {
+  return code && Object.hasOwn(CANCEL_ERROR_KEYS, code)
+    ? CANCEL_ERROR_KEYS[code as keyof typeof CANCEL_ERROR_KEYS]
+    : null;
+}
+
 const RETRY_ERROR_KEYS = {
   [DIRECT_SUBMISSION_DISABLED_CODE]: "directSubmissionOff",
   [SEND_CHECK_FAILED_CODE]: "sendCheckFailed",
@@ -308,16 +321,13 @@ export function InvoiceActions({
             if (!confirm(t("mydataCancelConfirm"))) return;
             startTransition(async () => {
               const result = await cancelIntegrationSubmission(invoice.id);
+              const cancelKey = cancelErrorKey(result.errorCode);
               if (result.success) {
                 toast.success(t("mydataCancelSuccess"));
               } else if (isForbidden(result)) {
                 toast.error(tCommon("noPermission"));
-              } else if (result.errorCode === DIRECT_SUBMISSION_DISABLED_CODE) {
-                toast.error(t("directSubmissionOff"));
-              } else if (result.errorCode === NO_CREDENTIALS_CODE) {
-                toast.error(t("mydataCancelNoCredentials"));
-              } else if (result.errorCode === CANCEL_UNSUPPORTED_CODE) {
-                toast.error(t("mydataCancelNoCancel"));
+              } else if (cancelKey) {
+                toast.error(t(cancelKey));
               } else if (result.error) {
                 toast.error(storedErrorText(result.error, t));
               }

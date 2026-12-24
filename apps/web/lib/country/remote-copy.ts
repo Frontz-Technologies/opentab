@@ -80,11 +80,19 @@ export function remoteCopiesOf(
   });
 }
 
-/** OpenTab cancels a credit note only here: every confirmed copy stays valid at the tax system. */
-export function creditNoteRemoteCopies(kinds: string[]): RemoteCopy[] {
-  return kinds.map((kind) => ({
+/** The result of cancelling a credit note: OpenTab cancels it only here, so every confirmed copy stays valid at the tax system. */
+export async function creditNoteCancelResult(
+  db: Db,
+  orgId: string,
+  creditNoteId: string,
+) {
+  const kinds = await confirmedKinds(db, orgId, { creditNoteId });
+  const remoteCopies: RemoteCopy[] = kinds.map((kind) => ({
     kind,
     cancelled: false,
     reason: "credit_note",
   }));
+  return remoteCopies.length > 0
+    ? { success: true as const, remoteCopies }
+    : { success: true as const };
 }
