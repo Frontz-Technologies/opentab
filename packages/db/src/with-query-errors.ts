@@ -29,7 +29,7 @@ function isServerError(err: unknown): err is Error & DriverError {
   return (
     err instanceof Error &&
     typeof severity === "string" &&
-    SQLSTATE.test(text(code) ?? "")
+    SQLSTATE.test(String(code))
   );
 }
 
