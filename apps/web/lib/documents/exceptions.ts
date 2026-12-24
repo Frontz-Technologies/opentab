@@ -35,6 +35,29 @@ import { isSourceRecordExpense } from "./expense-source";
 import { sourceDateSql, undatedSourceSql } from "./source-date";
 import type { ExceptionKind, ExceptionRow, FlagDetail } from "./types";
 import { missingVatCondition } from "./missing-vat-condition";
+import {
+  documentIssueRows,
+  type DocumentIssues,
+  type IssueRow,
+} from "./document-issues";
+import { DOCUMENT_READ_KINDS } from "./read-kinds";
+import type { Kind } from "@/lib/books";
+
+/** Merges two lists that are each newest first (then id) into one, as one query would. */
+function mergeNewest<T extends { id: string; date: string | null }>(
+  a: T[],
+  b: T[],
+): T[] {
+  if (b.length === 0) return a;
+  return [...a, ...b].sort((x, y) => {
+    if (x.date !== y.date) {
+      if (x.date === null) return 1;
+      if (y.date === null) return -1;
+      return x.date < y.date ? 1 : -1;
+    }
+    return x.id < y.id ? -1 : x.id > y.id ? 1 : 0;
+  });
+}
 
 export type ExceptionPeriod = { from?: string; to?: string };
 
@@ -119,6 +142,7 @@ async function expenseExceptions(
   db: Db,
   orgId: string,
   period?: ExceptionPeriod,
+  fromDocument?: Pick<DocumentIssues, "receipt" | "category">,
 ): Promise<ExceptionRow[]> {
   const rows: ExceptionRow[] = [];
   const hasAttachment = db
@@ -135,14 +159,20 @@ async function expenseExceptions(
     .from(expenses)
     .where(and(expenseRange(orgId, period), notExists(hasAttachment)))
     .orderBy(...newestFirst(expenses.expenseDate, expenses.id));
-  for (const e of missingReceipt) {
+  const receipts = mergeNewest(
+    missingReceipt.map((e) => ({
+      id: e.id,
+      date: e.date,
+      received: isSourceRecordExpense(e.source),
+    })),
+    fromDocument?.receipt ?? [],
+  );
+  for (const e of receipts) {
     rows.push(
-      row(
-        isSourceRecordExpense(e.source)
-          ? "received_missing_pdf"
-          : "expense_missing_receipt",
-        { expenseId: e.id, date: e.date },
-      ),
+      row(e.received ? "received_missing_pdf" : "expense_missing_receipt", {
+        expenseId: e.id,
+        date: e.date,
+      }),
     );
   }
 
@@ -151,7 +181,7 @@ async function expenseExceptions(
     .from(expenses)
     .where(and(expenseRange(orgId, period), isNull(expenses.categoryId)))
     .orderBy(...newestFirst(expenses.expenseDate, expenses.id));
-  for (const e of missingCategory) {
+  for (const e of mergeNewest(missingCategory, fromDocument?.category ?? [])) {
     rows.push(
       row("expense_missing_category", { expenseId: e.id, date: e.date }),
     );
@@ -164,13 +194,14 @@ async function missingVatExceptions(
   db: Db,
   orgId: string,
   period?: ExceptionPeriod,
+  fromDocument: IssueRow[] = [],
 ): Promise<ExceptionRow[]> {
   const missing = await db
     .select({ id: expenses.id, date: expenses.expenseDate })
     .from(expenses)
     .where(and(expenseRange(orgId, period), missingVatCondition(orgId)))
     .orderBy(...newestFirst(expenses.expenseDate, expenses.id));
-  return missing.map((c) =>
+  return mergeNewest(missing, fromDocument).map((c) =>
     row("expense_missing_vat", { expenseId: c.id, date: c.date }),
   );
 }
@@ -179,6 +210,7 @@ async function invoiceExceptions(
   db: Db,
   orgId: string,
   period?: ExceptionPeriod,
+  fromDocument: IssueRow[] = [],
 ): Promise<ExceptionRow[]> {
   const conditions = [
     eq(invoices.orgId, orgId),
@@ -195,7 +227,7 @@ async function invoiceExceptions(
     .from(invoices)
     .where(and(...conditions, notExists(hasAttachment)))
     .orderBy(...newestFirst(invoices.issueDate, invoices.id));
-  return missing.map((i) =>
+  return mergeNewest(missing, fromDocument).map((i) =>
     row("issued_missing_pdf", { invoiceId: i.id, date: i.date }),
   );
 }
@@ -287,14 +319,20 @@ async function sourceExceptions(
  */
 export async function listExceptions(
   orgId: string,
-  options: { period?: ExceptionPeriod } = {},
+  options: { period?: ExceptionPeriod; documentKinds?: readonly Kind[] } = {},
   db: Db = sharedDb,
 ): Promise<ExceptionRow[]> {
   const { period } = options;
+  const fromDocument = await documentIssueRows(
+    db,
+    orgId,
+    period,
+    options.documentKinds ?? DOCUMENT_READ_KINDS,
+  );
   const [expenseRows, vatRows, invoiceRows, sourceRows] = await Promise.all([
-    expenseExceptions(db, orgId, period),
-    missingVatExceptions(db, orgId, period),
-    invoiceExceptions(db, orgId, period),
+    expenseExceptions(db, orgId, period, fromDocument),
+    missingVatExceptions(db, orgId, period, fromDocument.vat),
+    invoiceExceptions(db, orgId, period, fromDocument.externalPdf),
     sourceExceptions(db, orgId, period),
   ]);
   return [...expenseRows, ...vatRows, ...invoiceRows, ...sourceRows];

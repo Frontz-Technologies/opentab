@@ -7,7 +7,13 @@ import { checkAmounts, lineSchema, salesLineSchema } from "@/lib/entities";
  * The tool numbers the lines itself.
  */
 export const draftInvoiceLines = z
-  .array(salesLineSchema.omit({ sortOrder: true, productId: true }))
+  .array(
+    salesLineSchema.omit({
+      sortOrder: true,
+      productId: true,
+      taxCategory: true,
+    }),
+  )
   .min(1);
 
 export const draftExpenseLines = z
