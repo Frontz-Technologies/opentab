@@ -1,7 +1,7 @@
 import { sql, TransactionRollbackError } from "drizzle-orm";
 import type { Db } from "@opentab/db";
 import { createLogger } from "@/lib/logging";
-import { can } from "@/lib/permissions";
+import { can, demoRefusal } from "@/lib/permissions";
 import {
   commandScope,
   currentTenant,
@@ -315,6 +315,29 @@ function keyRule(
   }
 }
 
+/** Refusals that come before the input is parsed: surface, risk, role, demo. */
+function refuseBeforeParsing(
+  def: Capability,
+  ctx: ExecutionContext,
+): CapabilityResult<unknown> | null {
+  const where = { def, ctx };
+  if (!def.surfaces.includes(ctx.channel)) {
+    return fail(
+      {
+        code: "unavailable",
+        message: `${def.name} is not available here.`,
+      },
+      where,
+    );
+  }
+  // A wrong definition must not expose R3 to an agent or MCP client.
+  if (def.risk === "R3" && isOutside(ctx.channel)) return forbidden(where);
+  // Permission before parsing, so a refused role learns nothing about input.
+  if (!can(ctx.principal.role, def.permission)) return forbidden(where);
+  const demo = demoRefusal(ctx.principal, def.name);
+  return demo ? fail(demo, where) : null;
+}
+
 /** What the audit wrapper learns from a run: the parsed input, once it exists. */
 type Seen = { input?: unknown; output?: unknown };
 
@@ -328,19 +351,8 @@ export function createExecutor(registry: Registry) {
     seen: Seen,
   ): Promise<CapabilityResult<unknown>> {
     const where = { def, ctx };
-    if (!def.surfaces.includes(ctx.channel)) {
-      return fail(
-        {
-          code: "unavailable",
-          message: `${def.name} is not available here.`,
-        },
-        where,
-      );
-    }
-    // A wrong definition must not expose R3 to an agent or MCP client.
-    if (def.risk === "R3" && isOutside(ctx.channel)) return forbidden(where);
-    // Permission before parsing, so a refused role learns nothing about input.
-    if (!can(ctx.principal.role, def.permission)) return forbidden(where);
+    const refused = refuseBeforeParsing(def, ctx);
+    if (refused) return refused;
 
     let parsed: ReturnType<typeof def.input.safeParse>;
     try {

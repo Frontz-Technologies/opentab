@@ -10,7 +10,7 @@ interface WizardStepperProps {
 export function WizardStepper({ steps, currentId }: WizardStepperProps) {
   const currentIndex = steps.findIndex((s) => s.id === currentId);
   return (
-    <ol className="flex items-center gap-2 text-sm">
+    <ol className="flex flex-wrap items-center gap-x-2 gap-y-2 text-sm">
       {steps.map((s, i) => {
         const active = i === currentIndex;
         const done = i < currentIndex;

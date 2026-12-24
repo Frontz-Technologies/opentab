@@ -15,6 +15,7 @@ import {
   invoices,
   countryIntegrationSubmissions as submissions,
   COUNTRY_INTEGRATION_SUBMISSION_STATUS as STATUS,
+  INVOICE_STATUS,
 } from "@opentab/db/schema";
 
 // Retry after an unclear send asks the authority first. The integration is a
@@ -40,6 +41,9 @@ vi.mock("@/lib/activities/record", () => ({
 }));
 
 import { submitInvoiceThroughPlugins } from "../lib/country/submit-invoice";
+
+// Sending to the tax system is off by default; these tests exercise it.
+vi.stubEnv("EINVOICING_DIRECT_SUBMISSION", "on");
 
 describe("Retry after an unclear send", () => {
   let teardown: () => Promise<void>;
@@ -112,6 +116,7 @@ describe("Retry after an unclear send", () => {
         invoiceNumber: `INV-${++n}`,
         issueDate: "2026-04-25",
         contactName: "Client",
+        status: INVOICE_STATUS.SENT,
       })
       .returning();
     if (row) {
