@@ -1,4 +1,4 @@
-import { getTableColumns } from "drizzle-orm";
+import { getTableColumns, sql } from "drizzle-orm";
 import { createLogger } from "@/lib/logging";
 import { inOrg } from "@/lib/tenancy";
 import { numberLandedRows, pendingNumber } from "@/lib/sequences";
@@ -230,7 +230,10 @@ const saveDocuments = (
   db: DbInstance,
   groups: Insertable[][],
 ) =>
-  db.transaction(async (tx) => {
+  (async () => {
+    const tx = db;
+    await tx.execute(sql`savepoint mutation_sp`);
+    try {
     const landed = await insertHeaders(args, tx, valuesOf(args, groups.flat()));
     const children = await args.addChildren?.(
       tx,
@@ -246,7 +249,11 @@ const saveDocuments = (
       completed: children?.completed ?? 0,
       differing: groups.filter((g) => differing.has(g[0].idempotencyKey)),
     };
-  });
+    } catch (e) {
+      await tx.execute(sql`rollback to savepoint mutation_sp`);
+      throw e;
+    }
+  })();
 
 // One batch on one tenant transaction. A refused batch is retried by
 // document: a refused one goes to the error CSV, the rest land.
