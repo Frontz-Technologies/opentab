@@ -55,7 +55,7 @@ import {
 
 import { nextSequenceNumbers } from "@/lib/sequences";
 import { calculateLineTotal } from "@/lib/invoicing/calculations";
-import type { RowResult } from "@/lib/import/core/types";
+import type { ImportRunResult, RowResult } from "@/lib/import/core/types";
 import type { PgTable } from "drizzle-orm/pg-core";
 
 const log = createLogger("import-actions");
@@ -304,6 +304,14 @@ function refusedCommit() {
   };
 }
 
+// The counts of a run. The error file holds the values of the rows: never log it.
+const countsOf = (r: ImportRunResult) => ({
+  created: r.created,
+  skippedDup: r.skippedDup,
+  skippedByUser: r.skippedByUser,
+  failed: r.failed,
+});
+
 export async function commitImport(args: CommitArgs) {
   const principal = await authorize("settings.manage");
   if (!principal) return refusedCommit();
@@ -436,7 +444,7 @@ export async function commitImport(args: CommitArgs) {
   log.info("import committed", {
     orgId,
     entityKey: args.entityKey,
-    ...result,
+    ...countsOf(result),
   });
 
   revalidatePath(`/${args.entityKey}`);

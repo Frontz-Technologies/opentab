@@ -349,6 +349,27 @@ describe("commitImport saves a batch whole or not at all", () => {
     expect(await snapshot()).toEqual(before);
   });
 
+  it("logs the counts of an import and no row of the file", async () => {
+    const lines: string[] = [];
+    const spies = (["log", "warn", "error"] as const).map((level) =>
+      vi.spyOn(console, level).mockImplementation((m) => void lines.push(m)),
+    );
+    try {
+      const result = await commit(
+        "invoices",
+        [invoiceRow("G-1", "BAD"), invoiceRow("G-2")],
+        INVOICE_MAP,
+      );
+      expect(result.failed).toBe(1);
+      expect(result.errorCsv).toContain("Acme Co");
+    } finally {
+      spies.forEach((s) => s.mockRestore());
+    }
+    const entry = lines.find((l) => l.includes('"import committed"'));
+    expect(JSON.parse(entry!)).toMatchObject({ created: 1, failed: 1 });
+    expect(lines.join("\n")).not.toContain("Acme Co");
+  });
+
   describe("a second import of the same file", () => {
     const seedLegacy = async (
       number: string,
@@ -418,7 +439,8 @@ describe("commitImport saves a batch whole or not at all", () => {
 
     it("repairs a VAT total of 0 that has lines with VAT, and nothing else", async () => {
       const id = await seedLegacy("L-2", { lines: true, tax: "0.00" });
-      const sound = await seedLegacy("L-3", { lines: true, tax: "24.00" });
+      // A cent off the sum of its lines: only a header at 0 is repaired.
+      const sound = await seedLegacy("L-3", { lines: true, tax: "24.01" });
       const before = await snapshot();
       await commit(
         "invoices",
@@ -435,7 +457,7 @@ describe("commitImport saves a batch whole or not at all", () => {
       const untouched = (await db().select().from(invoices)).find(
         (h) => h.id === sound,
       );
-      expect(untouched?.taxAmount).toBe("24.00");
+      expect(untouched?.taxAmount).toBe("24.01");
       // A third run changes nothing at all but the run entry.
       const settled = await snapshot();
       await commit(
