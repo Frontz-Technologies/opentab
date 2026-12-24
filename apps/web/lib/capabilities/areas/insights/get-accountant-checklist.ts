@@ -28,7 +28,7 @@ const EXCEPTION_KINDS = [
   "open_flag",
 ] as const;
 
-const inputSchema = z.object({
+const inputSchema = z.strictObject({
   /** YYYY-MM. Default: last month in the user's time zone. */
   month: z
     .string()

@@ -107,10 +107,19 @@
       "runTool": "Ejecutar {tool}",
       "expenseDate": "Fecha del gasto: {date}",
       "lineItems": "Líneas: {count}",
-      "supplier": "Proveedor: {name}",
-      "supplierId": "ID de proveedor: {id}",
       "noSupplier": "Sin proveedor vinculado",
-      "contactId": "ID de contacto: {id}",
+      "supplierNotLinked": "Proveedor: <n>{name}</n> (no vinculado a un contacto)",
+      "contactEmpty": "Este contacto no tiene nombre, ciudad ni número fiscal que comprobar. Recházalo y vuelve a pedirlo.",
+      "retry": "Reintentar",
+      "contact": "Contacto: <n>{name}</n>",
+      "supplierLinked": "Proveedor: <n>{name}</n>",
+      "contactUnknown": "Contacto: no cargado",
+      "contactUnnamed": "Contacto sin nombre",
+      "supplierUnknown": "Proveedor: no cargado",
+      "taxIdEnd": "número fiscal que termina en {end}",
+      "contactLoading": "Comprobando el contacto...",
+      "contactMissing": "Este contacto ya no existe o no pertenece a tu organización. Recházalo y vuelve a pedirlo.",
+      "contactFailed": "No se pudo comprobar el contacto. Recházalo y vuelve a pedirlo.",
       "issueDate": "Fecha de emisión: {date}"
     },
     "tool": {
@@ -118,6 +127,7 @@
       "created": "Borrador creado. Puede encontrarlo en la lista.",
       "denied": "Ha rechazado esta acción. No se ha creado nada.",
       "failed": "Esta acción ha fallado.",
+      "contactGone": "Este contacto ya no existe o no está en tu organización, así que no se creó nada. Pídelo de nuevo con otro contacto.",
       "resultLoaded": "Datos cargados de sus libros para esta respuesta.",
       "unknownOutcome": "No pudimos confirmar si se creó. Revise sus borradores antes de pedirlo de nuevo.",
       "names": {
@@ -131,6 +141,8 @@
         "get_vat_position": "Posición de IVA",
         "get_sync_status": "Estado de sincronización de conexiones",
         "search_documents": "Buscar documentos",
+        "get_contact": "Leer un contacto",
+        "search_contacts": "Buscar contactos",
         "get_tax_set_aside": "Estimación de impuestos a reservar",
         "get_accountant_checklist": "Lista de control del contable"
       },
@@ -306,6 +318,7 @@
         "output-available": "Completado",
         "output-error": "Fallido",
         "output-denied": "Rechazado",
+        "refused": "No creado",
         "unknown-outcome": "Sin confirmar"
       }
     }
@@ -1108,7 +1121,18 @@
     "creditCredited": "Acreditado",
     "creditNet": "Importe neto",
     "creditOpenBalance": "Saldo pendiente",
-    "creditOverWarning": "Las notas de crédito de esta factura superan el total de la factura en {excess}. El saldo pendiente se muestra como 0 y no se cambió nada."
+    "creditOverWarning": "Las notas de crédito de esta factura superan el total de la factura en {excess}. El saldo pendiente se muestra como 0 y no se cambió nada.",
+    "issueDateRequired": "Introduzca la fecha de emisión."
+  },
+  "lineItems": {
+    "name": "Introduzca un nombre para esta línea.",
+    "quantity": "Introduzca una cantidad: un número de hasta 99.999.999 con hasta 4 decimales.",
+    "unitPrice": "Introduzca un precio: un número de hasta 9.999.999.999 con hasta 2 decimales.",
+    "taxRate": "Introduzca un tipo de IVA de 0 a 100, con hasta 2 decimales (0 si no hay).",
+    "fixHighlighted": "Rellene los campos marcados a continuación.",
+    "moveUp": "Mover la línea {number} hacia arriba",
+    "moveDown": "Mover la línea {number} hacia abajo",
+    "remove": "Eliminar la línea {number}"
   },
   "creditNotes": {
     "title": "Notas de crédito",
@@ -1151,8 +1175,6 @@
     "itemName": "Concepto",
     "quantity": "Cantidad",
     "unitPrice": "Precio unitario",
-    "taxRate": "IVA %",
-    "removeItem": "Quitar línea",
     "noContactsTitle": "Agregue primero un contacto",
     "noContactsBody": "Los abonos se emiten a un cliente. Cree uno para continuar.",
     "addFirstContact": "Agregar contacto",
@@ -1160,7 +1182,6 @@
     "subtotal": "Subtotal",
     "tax": "Impuesto",
     "creditTotal": "Total del crédito",
-    "addItem": "Añadir línea",
     "save": "Guardar nota de crédito",
     "saved": "Nota de crédito guardada.",
     "created": "Nota de crédito creada.",
@@ -1458,7 +1479,6 @@
     "rateMissing": "El tipo de IVA no aparece en el documento",
     "rateUseDefault": "Usar {rate}%",
     "rateNone": "Sin IVA",
-    "rateRequired": "Elija un tipo de IVA para cada línea.",
     "duplicateReceiptTitle": "Este recibo ya fue subido.",
     "fileNotAttached": "El gasto se guardó, pero no se pudo adjuntar el archivo. Abra el gasto para añadirlo de nuevo.",
     "duplicateReceiptOpen": "Abrir gasto existente",
@@ -1539,11 +1559,6 @@
     "lockedBannerLink": "Para corregir el importe, abra la bandeja de entrada",
     "lockedBannerDelete": "Para cambiar el importe, elimine este gasto y añádalo de nuevo.",
     "dateRequired": "Introduzca la fecha del gasto.",
-    "lineNameRequired": "Introduzca un nombre para esta línea.",
-    "linePriceRequired": "Introduzca un precio para esta línea.",
-    "lineQuantityRequired": "Introduzca una cantidad para esta línea.",
-    "lineTaxRateRequired": "Introduzca un tipo de IVA para esta línea (0 si no hay).",
-    "fixHighlighted": "Rellene los campos marcados abajo.",
     "totalMustStay": "Total ahora {now}, debe seguir en {saved}.",
     "savedAmounts": "Importes guardados",
     "savedAmountsHint": "Este gasto no tiene líneas, así que sus importes se quedan como están guardados. Para cambiarlos, introduzca líneas.",
@@ -2055,7 +2070,7 @@
     "appLabel": "Aplicación",
     "hostLabel": "Obtenida de",
     "redirectLabel": "Te devuelve a",
-    "permission": "Acceso de solo lectura a los libros de tu organización: facturas, clientes, gastos, IVA, estimación de impuestos, estado de sincronización y documentos. La aplicación no puede crear, cambiar ni borrar nada.",
+    "permission": "Acceso de solo lectura a los libros de tu organización: facturas, contactos, gastos, IVA, estimación de impuestos, estado de sincronización y documentos. La aplicación no puede crear, cambiar ni borrar nada.",
     "disconnectHint": "Puedes desconectarla en cualquier momento en Ajustes > Integraciones > Aplicaciones conectadas.",
     "caution": "Cualquiera puede publicar una aplicación con cualquier nombre. Continúa solo si iniciaste esta conexión y reconoces la dirección de arriba.",
     "allow": "Permitir acceso de solo lectura",

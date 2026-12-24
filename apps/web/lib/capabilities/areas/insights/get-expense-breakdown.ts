@@ -21,7 +21,7 @@ import {
 
 const MAX_LIMIT = 25;
 
-const inputSchema = z.object({
+const inputSchema = z.strictObject({
   ...periodInputShape,
   limit: z.number().int().min(1).max(MAX_LIMIT).default(10),
 });

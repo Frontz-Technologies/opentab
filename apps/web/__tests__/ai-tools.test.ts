@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { catalogueTools, buildToolContext } from "./helpers/tool-catalogue-db";
+import { mcpTools, buildToolContext } from "./helpers/tool-catalogue-db";
 
 const { createDraftInvoiceMock, createDraftExpenseMock } = vi.hoisted(() => ({
   createDraftInvoiceMock: vi.fn(),
@@ -23,6 +23,7 @@ const ctx = buildToolContext({
   countryCode: "GR",
   baseCurrency: "EUR",
   role: "owner",
+  channel: "agent",
 });
 
 describe("AI tools", () => {
@@ -35,11 +36,18 @@ describe("AI tools", () => {
     const names = Object.keys(createTools(ctx, { role: "owner" }));
     const read = names.filter((n) => !n.startsWith("createDraft"));
 
-    expect(
-      read.filter((n) => catalogueTools.some((t) => t.name === n)),
-    ).toEqual(catalogueTools.map((t) => t.name));
+    expect(read.filter((n) => mcpTools.some((t) => t.name === n))).toEqual(
+      mcpTools.map((t) => t.name),
+    );
     expect(names).not.toContain("getRevenueSummary");
     expect(names).not.toContain("getOutstandingInvoices");
+  });
+
+  it("offers the contact search to every role, accountant included", async () => {
+    const { createTools } = await import("@/lib/ai/tools");
+    for (const role of ["owner", "member", "accountant"] as const) {
+      expect(createTools(ctx, { role })).toHaveProperty("search_contacts");
+    }
   });
 
   it("exposes write tools only for non-accountant roles", async () => {

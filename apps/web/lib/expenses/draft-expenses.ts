@@ -23,25 +23,18 @@ import {
   isSupportedCurrency,
   type SupportedCurrencyCode,
 } from "@/lib/currency";
-import { assertExpenseCategoryInOrg } from "@/lib/security";
-import { createExpenseSchema } from "@/lib/entities";
-import { negateAmount } from "./negate-draft";
 import {
-  moneyString,
-  quantityString,
-  taxRateString,
-} from "@/lib/validation/money";
+  assertExpenseCategoryInOrg,
+  ContactNotFoundError,
+} from "@/lib/security";
+import { createExpenseSchema, decimalInput, lineSchema } from "@/lib/entities";
+import { negateAmount } from "./negate-draft";
 
-const draftExpenseItemSchema = z.object({
-  sortOrder: z.coerce.number().int().min(0).default(0),
-  name: z.string().min(1).max(255),
-  description: z.string().optional().default(""),
-  quantity: quantityString,
-  unitPrice: moneyString,
-  taxRate: taxRateString,
+const draftExpenseItemSchema = lineSchema.extend({
   // The tax authority's own VAT for the line, kept as sent so that cents match
   // the source. Only used on exclusive-tax drafts; otherwise it is derived.
-  taxAmount: moneyString.optional(),
+  // Left out means "work it out"; empty or null is refused.
+  taxAmount: decimalInput(2).optional(),
 });
 
 // Extends createExpenseSchema so new fields aren't stripped by .parse().
@@ -280,6 +273,11 @@ export async function createDraftExpense(
   options: DraftExpenseOptions = {},
 ) {
   const prepared = await prepareDraftExpense(orgId, input);
+  // The assistant's card showed this contact: a draft saved without it would
+  // differ from what the user approved.
+  if (input.contactId && !prepared.contactId) {
+    throw new ContactNotFoundError();
+  }
   return db.transaction(async (tx) => {
     const { expense } = await insertDraftExpense(tx, orgId, prepared, options);
     return { expense };

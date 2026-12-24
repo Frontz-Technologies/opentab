@@ -49,7 +49,7 @@ export function hasContactName(d: {
 }
 
 export const createContactSchema = z
-  .object({
+  .strictObject({
     type: contactFields.type,
     classification: contactFields.classification,
     company: orEmpty(contactFields.company),
@@ -79,7 +79,7 @@ export const createContactSchema = z
  * capability runs `hasContactName` on the merged contact.
  */
 export const updateContactSchema = z
-  .object({
+  .strictObject({
     ...contactFields,
     defaultPaymentTerms: paymentTerms("null").optional(),
   })

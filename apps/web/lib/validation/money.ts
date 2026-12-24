@@ -1,5 +1,3 @@
-import { z } from "zod";
-
 // Last separator is the decimal point; a repeated one is a thousands mark. A
 // lone separator is decimal, so "1,234" reads as 1.234.
 function toDotDecimal(s: string): string {
@@ -53,27 +51,8 @@ export function toAmount(v: string | null): string {
 }
 
 // Max values numeric(12,2) and numeric(12,4) hold; CSV importers refuse more.
-// Not from MONEY_REGEX: the regex checks format, these check value.
 export const MONEY_MAX = 9_999_999_999.99;
 export const QUANTITY_MAX = 99_999_999.9999;
-
-const MONEY_REGEX = /^\d+(\.\d{1,2})?$/;
-const QUANTITY_REGEX = /^\d+(\.\d{1,4})?$/;
-
-export const moneyString = z.preprocess(
-  (v) => normalizeMoneyString(v, "0", 2),
-  z.string().regex(MONEY_REGEX),
-);
-
-export const taxRateString = z.preprocess(
-  (v) => normalizeMoneyString(v, "0", 2),
-  z.string().regex(MONEY_REGEX),
-);
-
-export const quantityString = z.preprocess(
-  (v) => normalizeMoneyString(v, "1", 4),
-  z.string().regex(QUANTITY_REGEX),
-);
 
 export type NumberFormat = "us" | "eu" | "fr";
 

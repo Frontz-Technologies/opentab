@@ -114,15 +114,9 @@ export async function fillLineItem(
   page: Page,
   item: { name: string; qty: string; price: string },
 ): Promise<void> {
-  // Invoice/expense forms say "Item" and "Qty"; the credit-note form says "Item name" and "Quantity".
-  await page
-    .getByPlaceholder(/^Item( name)?$/)
-    .last()
-    .fill(item.name);
-  await page
-    .getByLabel(/^(Qty|Quantity)$/)
-    .last()
-    .fill(item.qty);
+  // Invoice, quote, expense and credit-note forms share one line editor.
+  await page.getByPlaceholder("Item", { exact: true }).last().fill(item.name);
+  await page.getByLabel("Qty", { exact: true }).last().fill(item.qty);
   await page.getByLabel("Unit price", { exact: true }).last().fill(item.price);
 }
 

@@ -25,7 +25,6 @@ const input = {
   type: "client",
   classification: "business",
   company: "Parity Ltd",
-  name: "Parity Ltd",
 };
 
 describe("create_contact from the web and from an agent", () => {

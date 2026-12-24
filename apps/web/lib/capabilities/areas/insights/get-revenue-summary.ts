@@ -17,7 +17,7 @@ import {
   utcDate,
 } from "./shared";
 
-const inputSchema = z.object(periodInputShape);
+const inputSchema = z.strictObject(periodInputShape);
 
 const outputSchema = z.object({
   period: periodOutputSchema,

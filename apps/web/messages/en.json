@@ -107,10 +107,19 @@
       "runTool": "Run {tool}",
       "expenseDate": "Expense date: {date}",
       "lineItems": "Line items: {count}",
-      "supplier": "Supplier: {name}",
-      "supplierId": "Supplier ID: {id}",
       "noSupplier": "No supplier linked",
-      "contactId": "Contact ID: {id}",
+      "supplierNotLinked": "Supplier: <n>{name}</n> (not linked to a contact)",
+      "contactEmpty": "This contact has no name, city or tax number to check. Reject this and ask again.",
+      "retry": "Retry",
+      "contact": "Contact: <n>{name}</n>",
+      "supplierLinked": "Supplier: <n>{name}</n>",
+      "contactUnknown": "Contact: not loaded",
+      "contactUnnamed": "Unnamed contact",
+      "supplierUnknown": "Supplier: not loaded",
+      "taxIdEnd": "tax number ending {end}",
+      "contactLoading": "Checking the contact...",
+      "contactMissing": "This contact no longer exists or is not in your organisation. Reject this and ask again.",
+      "contactFailed": "The contact could not be checked. Reject this and ask again.",
       "issueDate": "Issue date: {date}"
     },
     "tool": {
@@ -118,6 +127,7 @@
       "created": "Draft created. You can find it in the list.",
       "denied": "You rejected this action. Nothing was created.",
       "failed": "This action failed.",
+      "contactGone": "This contact no longer exists or is not in your organisation, so nothing was created. Ask again with another contact.",
       "resultLoaded": "Data loaded from your books for this answer.",
       "unknownOutcome": "We could not confirm whether this was made. Check your drafts before asking again.",
       "names": {
@@ -131,6 +141,8 @@
         "get_vat_position": "VAT position",
         "get_sync_status": "Connector sync status",
         "search_documents": "Search documents",
+        "get_contact": "Read a contact",
+        "search_contacts": "Search contacts",
         "get_tax_set_aside": "Tax set-aside estimate",
         "get_accountant_checklist": "Accountant checklist"
       },
@@ -306,6 +318,7 @@
         "output-available": "Done",
         "output-error": "Failed",
         "output-denied": "Rejected",
+        "refused": "Not created",
         "unknown-outcome": "Not confirmed"
       }
     }
@@ -1108,7 +1121,18 @@
     "creditCredited": "Credited",
     "creditNet": "Net amount",
     "creditOpenBalance": "Open balance",
-    "creditOverWarning": "The credit notes on this invoice add up to {excess} more than the invoice total. The open balance is shown as 0 and nothing was changed."
+    "creditOverWarning": "The credit notes on this invoice add up to {excess} more than the invoice total. The open balance is shown as 0 and nothing was changed.",
+    "issueDateRequired": "Enter the issue date."
+  },
+  "lineItems": {
+    "name": "Enter a name for this line.",
+    "quantity": "Enter a quantity: a number up to 99,999,999 with up to 4 decimals.",
+    "unitPrice": "Enter a price: a number up to 9,999,999,999 with up to 2 decimals.",
+    "taxRate": "Enter a VAT rate from 0 to 100, with up to 2 decimals (0 for none).",
+    "fixHighlighted": "Fill in the fields marked below.",
+    "moveUp": "Move line {number} up",
+    "moveDown": "Move line {number} down",
+    "remove": "Remove line {number}"
   },
   "creditNotes": {
     "title": "Credit Notes",
@@ -1151,8 +1175,6 @@
     "itemName": "Item name",
     "quantity": "Quantity",
     "unitPrice": "Unit price",
-    "taxRate": "Tax %",
-    "removeItem": "Remove line item",
     "noContactsTitle": "Add a contact first",
     "noContactsBody": "Credit notes are issued to a client. Create one to continue.",
     "addFirstContact": "Add a contact",
@@ -1160,7 +1182,6 @@
     "subtotal": "Subtotal",
     "tax": "Tax",
     "creditTotal": "Credit total",
-    "addItem": "Add item",
     "save": "Save credit note",
     "saved": "Credit note saved.",
     "created": "Credit note created.",
@@ -1458,7 +1479,6 @@
     "rateMissing": "VAT rate not on the document",
     "rateUseDefault": "Use {rate}%",
     "rateNone": "No VAT",
-    "rateRequired": "Choose a VAT rate for every line.",
     "duplicateReceiptTitle": "This receipt was already uploaded.",
     "fileNotAttached": "The expense was saved, but the file could not be attached. Open the expense to add it again.",
     "duplicateReceiptOpen": "Open existing expense",
@@ -1539,11 +1559,6 @@
     "lockedBannerLink": "To fix the amount, open the Inbox",
     "lockedBannerDelete": "To change the amount, delete this expense and add it again.",
     "dateRequired": "Enter the expense date.",
-    "lineNameRequired": "Enter a name for this line.",
-    "linePriceRequired": "Enter a price for this line.",
-    "lineQuantityRequired": "Enter a quantity for this line.",
-    "lineTaxRateRequired": "Enter a VAT rate for this line (0 for none).",
-    "fixHighlighted": "Fill in the fields marked below.",
     "totalMustStay": "Total now {now}, must stay {saved}.",
     "savedAmounts": "Saved amounts",
     "savedAmountsHint": "This expense has no line items, so its amounts stay as saved. To change them, enter line items.",
@@ -2055,7 +2070,7 @@
     "appLabel": "App",
     "hostLabel": "Fetched from",
     "redirectLabel": "Sends you back to",
-    "permission": "Read-only access to your organisation's books: invoices, clients, expenses, VAT, tax estimate, sync status and documents. The app cannot create, change or delete anything.",
+    "permission": "Read-only access to your organisation's books: invoices, contacts, expenses, VAT, tax estimate, sync status and documents. The app cannot create, change or delete anything.",
     "disconnectHint": "You can disconnect any time in Settings > Integrations > Connected apps.",
     "caution": "Anyone can publish an app under any name. Continue only if you started this connection and recognise the address above.",
     "allow": "Allow read-only access",

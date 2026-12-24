@@ -33,7 +33,7 @@ const BUCKET_DAYS: Record<
   no_due_date: [null, null],
 };
 
-const inputSchema = z.object({
+const inputSchema = z.strictObject({
   filter: z.enum(["all", "overdue"]).default("all"),
   limit: z.number().int().min(1).max(50).default(20),
   offset: z.number().int().min(0).max(5000).default(0),

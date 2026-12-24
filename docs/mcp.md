@@ -34,7 +34,7 @@ Owners, admins and accountants can connect an app. Members cannot.
 
 ## What the app can read
 
-Every read-only tool in the tool catalogue: revenue, top clients, unpaid invoices, expenses, expense exceptions, VAT position, tax set-aside, sync status and document search. A tool added later is available to connected apps without a new connection. Each call is checked again against your account: the feature flag, the token, your membership and your role. An app only ever sees the organisation you belong to.
+Every read-only tool in the tool catalogue: revenue, top clients, unpaid invoices, expenses, expense exceptions, VAT position, tax set-aside, sync status, document search and contact search (name, type and currency only: never city, tax number, email, phone or address; when several contacts match, the app asks you for more to go on). A tool added later is available to connected apps without a new connection. Each call is checked again against your account: the feature flag, the token, your membership and your role. An app only ever sees the organisation you belong to.
 
 ## How long it stays connected
 
