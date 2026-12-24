@@ -334,7 +334,7 @@ function keyRule(
 /** What the audit wrapper learns from a run: the parsed input, once it exists. */
 type Seen = { input?: unknown; output?: unknown };
 
-/** The checks that run before the input is read: surface, risk, role, demo. */
+/** The checks that run before the input is read: actor, surface, risk, role, demo. */
 function refusedBeforeParsing(
   def: Capability,
   ctx: ExecutionContext,
