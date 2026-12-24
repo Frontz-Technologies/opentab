@@ -103,8 +103,10 @@ async function preview(
     onDiff: (d) => (diff = d),
   });
   if (!r.ok) return { error: r.error };
-  // Nothing to approve: the person would see a card that changes nothing.
-  if (!diff || Object.keys(diff).length === 0) {
+  // Nothing to approve: the in-app chat refuses an empty card. An MCP client
+  // gets a stored proposal and the same answer, or it could probe stored values.
+  const shown = diff ?? {};
+  if (Object.keys(shown).length === 0 && ctx.channel !== "mcp") {
     return {
       error: {
         code: "invalid_input",
@@ -112,8 +114,8 @@ async function preview(
       } as CapabilityErrorDto,
     };
   }
-  const error = sizeError({ ...held, diff });
-  return error ? { error } : { diff };
+  const error = sizeError({ ...held, diff: shown });
+  return error ? { error } : { diff: shown };
 }
 
 /** A store failure: logged by its code only, since the database text holds the parameters. */
@@ -275,7 +277,12 @@ export function createProposals(registry: Registry) {
     if (decision === "run") {
       return runRow(registry, execute, ctx, row.id, row.revision, "auto");
     }
-    return { status: "pending", ...row, diff: shown.diff };
+    // An MCP client never reads the diff back: it holds stored values.
+    return {
+      status: "pending",
+      ...row,
+      diff: ctx.channel === "mcp" ? {} : shown.diff,
+    };
   }
 
   /** The user changes proposed fields; the edit is checked again as a dry run. */

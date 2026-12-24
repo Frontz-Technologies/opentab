@@ -6,7 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import type { Db } from "@opentab/db";
-import { contacts, products } from "@opentab/db/schema";
+import { contacts, products, proposals } from "@opentab/db/schema";
 import { createProposals } from "@/lib/capabilities";
 import { registry } from "@/lib/capabilities/registry";
 import { ctxFor, ORG, setupDb } from "../helpers/capability-fixtures";
@@ -187,7 +187,7 @@ describe("facts show every input field", () => {
     },
   );
 
-  it("an empty diff is refused: nothing to approve", async () => {
+  it("an empty diff is refused in the in-app chat", async () => {
     const out = await createProposals(registry).propose(
       agent(),
       "update_contact",
@@ -197,5 +197,31 @@ describe("facts show every input field", () => {
       status: "failed",
       error: { code: "invalid_input" },
     });
+  });
+
+  it("on MCP an empty diff is stored like any other and the answer shows no diff", async () => {
+    const mcp = ctxFor(db, { channel: "mcp" });
+    const same = await createProposals(registry).propose(
+      mcp,
+      "update_contact",
+      {
+        id: CONTACT,
+        company: "Old Co",
+      },
+    );
+    const other = await createProposals(registry).propose(
+      mcp,
+      "update_contact",
+      {
+        id: CONTACT,
+        company: "Other Co",
+      },
+    );
+    for (const out of [same, other]) {
+      expect(out.status).toBe("pending");
+      expect((out as { diff: unknown }).diff).toEqual({});
+    }
+    expect(Object.keys(same).sort()).toEqual(Object.keys(other).sort());
+    expect(await db.select().from(proposals)).toHaveLength(2);
   });
 });
