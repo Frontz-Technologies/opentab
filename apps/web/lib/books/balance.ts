@@ -37,11 +37,10 @@ export function fullyCreditedSql(alias = "document"): SQL {
 /** SQL: 0 when credits settle the document `alias`, else greatest(payable - paid - credited, 0); two decimals. */
 export function openBalanceSql(alias = "document"): SQL {
   const a = sql.raw(alias);
-  return sql`(CASE WHEN ${fullyCreditedSql(alias)} THEN 0
-    ELSE greatest(${a}.payable_total - ${a}.paid_total - ${creditedSql(alias)}, 0) END)::numeric(15,2)`;
+  return sql`(CASE WHEN ${fullyCreditedSql(alias)} THEN 0 ELSE greatest(${a}.payable_total - ${a}.paid_total - ${creditedSql(alias)}, 0) END)::numeric(15,2)`;
 }
 
-/** The same rule in TypeScript; `credits` are the amounts of the counted links (null reduces nothing). The tolerance is for credits only. */
+/** The same rule in TypeScript; `credits` are the amounts of the counted links (null reduces nothing). */
 export function openBalance(input: {
   payableTotal: string;
   paidTotal: string;
@@ -52,14 +51,11 @@ export function openBalance(input: {
     new Money(0),
   );
   const payable = new Money(input.payableTotal);
-  if (
-    payable.gt(0) &&
-    credited.gt(0) &&
-    credited.gte(payable.minus(FULL_CREDIT_TOLERANCE))
-  ) {
-    return "0.00";
-  }
-  const open = payable.minus(input.paidTotal).minus(credited);
+  const settled =
+    credited.gt(0) && credited.gte(payable.minus(FULL_CREDIT_TOLERANCE));
+  const open = settled
+    ? new Money(0)
+    : payable.minus(input.paidTotal).minus(credited);
   return (open.isNegative() ? new Money(0) : open).toFixed(2);
 }
 
