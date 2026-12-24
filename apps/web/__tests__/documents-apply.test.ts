@@ -86,7 +86,7 @@ describe("applyReconciled", () => {
     over: Partial<ReconciledDoc> = {},
     unitPrice = "100.00",
   ): Promise<ReconciledDoc & { calls: { insert: number; link: number } }> {
-    const prepared = await prepareDraftExpense(orgId, {
+    const prepared = await prepareDraftExpense(dbHolder.current, orgId, {
       contactId: "",
       expenseDate: "2026-03-10",
       currencyCode: "EUR",
@@ -134,7 +134,7 @@ describe("applyReconciled", () => {
     doc: ReconciledDoc,
     o: Partial<ApplyOptions>,
   ) =>
-    (await applyReconciled(orgId, doc, {
+    (await applyReconciled(dbHolder.current, orgId, doc, {
       idempotencyKey: key(),
       ...o,
     })) as Loose;
