@@ -1,9 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
   normalizeMoneyString,
-  moneyString,
-  taxRateString,
-  quantityString,
   localizeSeparators,
 } from "../lib/validation/money";
 
@@ -66,32 +63,6 @@ describe("normalizeMoneyString: thousands and decimal separators", () => {
     ["-1.234,56", "0"],
   ])("reads %s as %s", (input, expected) => {
     expect(normalizeMoneyString(input, "0", 2)).toBe(expected);
-  });
-});
-
-describe("moneyString / taxRateString / quantityString Zod helpers", () => {
-  it("moneyString accepts a clean 2dp string (trailing zero dropped to satisfy the regex)", () => {
-    expect(moneyString.parse("12.50")).toBe("12.5");
-  });
-  it("moneyString normalizes a comma-decimal string before validation", () => {
-    expect(moneyString.parse("12,50")).toBe("12.5");
-  });
-  it("moneyString rounds >2dp before validation", () => {
-    expect(moneyString.parse("0.9975")).toBe("1");
-  });
-  it("moneyString falls back to 0 for negative/garbage", () => {
-    expect(moneyString.parse("-5")).toBe("0");
-    expect(moneyString.parse("garbage")).toBe("0");
-  });
-  it("quantityString allows up to 4 decimals and falls back to 1", () => {
-    expect(quantityString.parse("2.5")).toBe("2.5");
-    expect(quantityString.parse("1.12345")).toBe("1.1235");
-    expect(quantityString.parse("garbage")).toBe("1");
-  });
-  it("taxRateString allows 2dp and falls back to 0", () => {
-    expect(taxRateString.parse("24")).toBe("24");
-    expect(taxRateString.parse("13.5")).toBe("13.5");
-    expect(taxRateString.parse("garbage")).toBe("0");
   });
 });
 

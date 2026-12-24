@@ -1,10 +1,14 @@
 import { sql, type SQL } from "drizzle-orm";
-import { pgPolicy, type AnyPgColumn } from "drizzle-orm/pg-core";
+import { pgPolicy, type AnyPgColumn, type PgTable } from "drizzle-orm/pg-core";
 
 // The only home of the row-level security expressions. The app sets the org and
-// user per transaction (`set_config(..., true)`); outside a scope the setting is
-// unset or '', and nullif turns both into NULL, so no row matches.
-const currentOrg = sql`nullif(current_setting('app.org_id', true), '')::uuid`;
+// user per transaction (`set_config(..., true)`). Outside a scope the setting is
+// unset or '': a table with an `org_id` column then raises an error (42704 or
+// 22P02) instead of answering with no rows. `organisation` and `org_membership`
+// also serve `inUser`, where only the user is set, so they raise only when
+// neither is set.
+const strictOrg = sql`current_setting('app.org_id')::uuid`;
+const currentOrg = sql`coalesce(nullif(current_setting('app.org_id', true), ''), case when coalesce(current_setting('app.user_id', true), '') = '' then 'no tenant scope' end)::uuid`;
 const currentUser = sql`nullif(current_setting('app.user_id', true), '')`;
 
 /** Policy for a table with an `org_id` column: rows of the current org only. */
@@ -13,9 +17,30 @@ export const orgIsolation = (orgId: AnyPgColumn) =>
     as: "permissive",
     for: "all",
     to: "public",
-    using: sql`${orgId} = ${currentOrg}`,
-    withCheck: sql`${orgId} = ${currentOrg}`,
+    using: sql`${orgId} = ${strictOrg}`,
+    withCheck: sql`${orgId} = ${strictOrg}`,
   });
+
+/**
+ * Policy for a line or attachment: a row is read, added, changed and removed only while its
+ * parent document is visible in the scope. The parent has its own policy, so this one raises
+ * outside a scope like the others; the same check on `WITH CHECK` keeps a row from moving to
+ * a parent of another organisation (inside one organisation it can move).
+ */
+export const parentIsolation = (
+  parent: PgTable,
+  parentId: AnyPgColumn,
+  parentRef: AnyPgColumn,
+) => {
+  const visible = sql`exists (select 1 from ${parent} where ${parentId} = ${parentRef})`;
+  return pgPolicy("parent_isolation", {
+    as: "permissive",
+    for: "all",
+    to: "public",
+    using: visible,
+    withCheck: visible,
+  });
+};
 
 const rowOfOrg = (id: AnyPgColumn): SQL => sql`${id} = ${currentOrg}`;
 

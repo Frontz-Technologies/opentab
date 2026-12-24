@@ -9,7 +9,13 @@ export {
 export { CREDIT_CHECK_CODE, isCreditCheckCode } from "./credit-check-codes";
 export type { CreditCheckCode } from "./credit-check-codes";
 export {
+  DOCUMENT_NOT_SENDABLE_CODE,
   SEND_ALREADY_CONFIRMED_CODE,
   SEND_CHECK_FAILED_CODE,
   SEND_IN_PROGRESS_CODE,
 } from "./send-codes";
+export {
+  CANCEL_FAILED_CODE,
+  CANCEL_UNSUPPORTED_CODE,
+  NO_CREDENTIALS_CODE,
+} from "./cancel-codes";

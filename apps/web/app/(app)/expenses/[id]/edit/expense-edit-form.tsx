@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
@@ -15,8 +15,10 @@ import { UnsavedChangesGuard } from "@/components/forms/unsaved-changes-guard";
 import { RequiredFieldsHint } from "@/components/forms/required-fields-hint";
 import {
   LineItemsBuilder,
+  useFocusFirstInvalid,
   type LineItem,
 } from "@/components/invoicing/line-items-builder";
+import { lineFormErrors } from "@/lib/entities/document-amounts";
 import { updateExpense } from "../../actions";
 import { savedLineTotal } from "../../stored-line-match";
 import { SavedAmounts } from "./saved-amounts";
@@ -89,6 +91,7 @@ export function ExpenseEditForm(props: ExpenseEditFormProps) {
   const { expenseId, savedTotal, locked, initial } = props;
   const t = useTranslations("expenses");
   const tCommon = useTranslations("common");
+  const tLine = useTranslations("lineItems");
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
@@ -125,8 +128,13 @@ export function ExpenseEditForm(props: ExpenseEditFormProps) {
     totalCents !== Math.round(Number(savedTotal) * 100);
 
   // Blank fields are named once the user has tried to save.
-  const [attempted, setAttempted] = useState(false);
-  const fieldErrors = validateExpenseEdit(values, !keepAmounts);
+  const [attempts, setAttempts] = useState(0);
+  const attempted = attempts > 0;
+  const root = useRef<HTMLDivElement>(null);
+  useFocusFirstInvalid(root, attempts);
+  const fieldErrors = validateExpenseEdit(values);
+  // Lines are not checked while the saved amounts are kept.
+  const lineErrors = keepAmounts ? null : lineFormErrors(values);
   const shown = attempted ? fieldErrors : null;
 
   function messageFor(code: string | null): string {
@@ -142,8 +150,10 @@ export function ExpenseEditForm(props: ExpenseEditFormProps) {
     if (!keepAmounts && values.items.length === 0) {
       return setError(t("itemRequired"));
     }
-    setAttempted(true);
-    if (hasFieldErrors(fieldErrors)) return setError(t("fixHighlighted"));
+    setAttempts((n) => n + 1);
+    if (hasFieldErrors(fieldErrors) || lineErrors) {
+      return setError(tLine("fixHighlighted"));
+    }
 
     const formData = new FormData();
     formData.set("version", version);
@@ -187,7 +197,7 @@ export function ExpenseEditForm(props: ExpenseEditFormProps) {
   }
 
   return (
-    <div className="space-y-6 max-w-4xl">
+    <div className="space-y-6 max-w-4xl" ref={root}>
       <UnsavedChangesGuard isDirty={isDirty} />
 
       {locked && <LockedBanner hasFlag={props.hasAmountMismatchFlag} />}
@@ -254,12 +264,7 @@ export function ExpenseEditForm(props: ExpenseEditFormProps) {
               tax: taxCents / 100,
               total: totalCents / 100,
             }}
-            rowErrors={shown?.lines.map((line) => ({
-              name: line.name && t(line.name),
-              quantity: line.quantity && t(line.quantity),
-              unitPrice: line.unitPrice && t(line.unitPrice),
-              taxRate: line.taxRate && t(line.taxRate),
-            }))}
+            lineErrors={attempted ? lineErrors : null}
           />
           {totalMoved && (
             <p role="alert" className="mt-3 text-sm text-error">
