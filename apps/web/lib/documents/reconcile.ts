@@ -227,17 +227,21 @@ async function loadBooked(
       )
     : new Set<string>();
   return rows.flatMap((r) => {
+    const onBill =
+      !r.matchedExpenseId && !!r.documentId && live.has(r.documentId);
     const targetId =
       type === "expense"
-        ? (r.matchedExpenseId ??
-          (r.documentId && live.has(r.documentId) ? r.documentId : null))
+        ? (r.matchedExpenseId ?? (onBill ? r.documentId : null))
         : type === "invoice"
           ? r.matchedInvoiceId
           : r.matchedCreditNoteId;
     return targetId
       ? [
           {
-            target: { type, id: targetId },
+            target:
+              type === "expense" && onBill
+                ? { type, id: targetId, document: true as const }
+                : { type, id: targetId },
             identity: {
               ...identityOfRow(r),
               cancelled: cancelled.has(targetId),

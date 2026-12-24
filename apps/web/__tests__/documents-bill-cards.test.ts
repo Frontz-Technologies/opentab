@@ -10,6 +10,7 @@ import {
   inboundDocuments,
   payments,
   DOCUMENT_FLAG_KIND,
+  INBOUND_DOCUMENT_STATUS,
   type InboundDocument,
 } from "@opentab/db/schema";
 import { PeriodClosedError, recordPayment } from "@/lib/books";
@@ -107,6 +108,25 @@ describe("N-1: a card on a bill names the document", () => {
     });
     expect(flag.detailJson).toMatchObject({ canonicalAmount: "100.01" });
     // The record is not booked a second time.
+    expect(await expensesOf(org)).toHaveLength(0);
+    expect(await flagsOf(orgB)).toHaveLength(0);
+  });
+
+  it("a sibling of a record booked to a bill raises its card on the bill", async () => {
+    const org = await seedOrg(db, "bc-sibling");
+    const id = await bill(org);
+    const first = await storedRecord(db, org, { sourceUid: "UID-SIB" });
+    await db
+      .update(inboundDocuments)
+      .set({ documentId: id, status: INBOUND_DOCUMENT_STATUS.MATCHED })
+      .where(eq(inboundDocuments.id, first.id));
+    const second = await storedRecord(db, org, {
+      sourceUid: "UID-SIB",
+      amount: "100.01",
+    });
+    expect((await settle(org, second)).kind).toBe("flagged");
+    const [flag] = await flagsOf(org);
+    expect(flag).toMatchObject({ documentId: id, expenseId: null });
     expect(await expensesOf(org)).toHaveLength(0);
     expect(await flagsOf(orgB)).toHaveLength(0);
   });
