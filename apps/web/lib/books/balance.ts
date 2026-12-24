@@ -5,8 +5,7 @@ const ALIAS = /^[a-z_][a-z0-9_]*$/;
 
 /**
  * SQL: the sum of the link amounts of counted credits that credit the document
- * `alias` (a link without an amount adds nothing). The kind and status lists
- * are the constants of basis.ts, never input.
+ * `alias` (a link without an amount adds nothing). Same rule as creditedAmount (credits.ts): issued or booked.
  */
 export function creditedSql(alias = "document"): SQL {
   if (!ALIAS.test(alias)) throw new Error("Invalid alias");
@@ -14,7 +13,7 @@ export function creditedSql(alias = "document"): SQL {
   return sql`coalesce((select sum(cl.amount) from document_link cl
     join document cr on cr.org_id = cl.org_id and cr.id = cl.from_document_id
     where cl.org_id = ${a}.org_id and cl.to_document_id = ${a}.id
-      and cl.type = 'credits' and cr.deleted_at is null and cr.status in ('issued', 'booked')), 0)`;
+      and cl.type = 'credits' and cr.status in ('issued', 'booked')), 0)`;
 }
 
 /** SQL: greatest(payable - paid - credited, 0) of the document `alias`, two decimals. */

@@ -172,6 +172,23 @@ describe("recordPayment", () => {
     );
   });
 
+  it("keeps one rule: a credit of 99.97 on 100.00 leaves 0.03 to pay", async () => {
+    const org = await createOrg(db);
+    const invoice = await createDocument(db, org, "invoice");
+    const credit = await createDocument(db, org, "credit_note");
+    await asApp(db, org, (tx) =>
+      createDocumentLink(tx, {
+        orgId: org,
+        fromDocumentId: credit,
+        toDocumentId: invoice,
+        type: "credits",
+        amount: "99.97",
+      }),
+    );
+    await pay(org, { amount: "0.03", allocations: [alloc(invoice, "0.03")] });
+    expect(await paidOf(invoice)).toBe("0.03");
+  });
+
   it("a draft credit note and a link without an amount reduce nothing", async () => {
     const org = await createOrg(db);
     const invoice = await createDocument(db, org, "invoice");
