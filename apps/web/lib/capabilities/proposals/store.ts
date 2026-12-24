@@ -65,7 +65,7 @@ export type ProposalStatus =
 export type ProposalRow = typeof proposals.$inferSelect & { expired: boolean };
 
 /** No fact has this name: a stored diff with it only says "too large to show". */
-export const TOO_LARGE_KEY = "$tooLarge";
+const TOO_LARGE_KEY = "$tooLarge";
 
 /** What an MCP proposal stores when its real diff does not fit the table. */
 export const tooLargeDiff = (): Diff => ({
