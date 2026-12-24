@@ -16,6 +16,8 @@ import { MoneyDisplay } from "@/components/ui/money-display";
 import { NumberDisplay } from "@/components/ui/number-display";
 import { MoneyWithBase } from "@/components/ui/money-with-base";
 import { CreditNoteActions } from "./credit-note-actions";
+import { taxStateOf } from "./credit-note-tax-state";
+import { MydataMark } from "./mydata-mark";
 
 function Amount({ value, currency }: { value: string; currency: string }) {
   return <MoneyDisplay amount={value} currencyCode={currency} />;
@@ -73,6 +75,8 @@ export default async function CreditNoteDetailPage({
     session.org.id,
   );
 
+  const { mydataMark, ...taxState } = await taxStateOf(db, session.org, cn.id);
+
   const statusLabels: Record<number, string> = {
     [CREDIT_NOTE_STATUS.DRAFT]: t("statusDraft"),
     [CREDIT_NOTE_STATUS.PUBLISHED]: t("statusPublished"),
@@ -97,8 +101,9 @@ export default async function CreditNoteDetailPage({
             {statusLabels[cn.status]}
           </Badge>
         </div>
-        <CreditNoteActions creditNote={cn} />
+        <CreditNoteActions creditNote={cn} {...taxState} />
       </div>
+      <MydataMark mark={mydataMark} />
 
       <div className="bg-surface-container rounded-xl p-6 space-y-4">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
