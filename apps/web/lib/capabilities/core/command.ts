@@ -144,8 +144,9 @@ export async function runPrepare(
 function refreshScreens(def: Capability, pending: Pending) {
   try {
     const { input, output } = pending.committed ?? {};
-    for (const path of def.revalidate?.(input, output) ?? []) {
-      revalidatePath(path);
+    for (const target of def.revalidate?.(input, output) ?? []) {
+      if (typeof target === "string") revalidatePath(target);
+      else revalidatePath(target.path, "layout");
     }
   } catch {
     log.warn("revalidate failed", {

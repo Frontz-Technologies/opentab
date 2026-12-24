@@ -74,6 +74,18 @@ describe("dry run", () => {
     expect(revalidatePath).toHaveBeenCalledWith("/contacts");
   });
 
+  it("refreshes the layouts of a path that asks for it", async () => {
+    const execute = executorFor(
+      createContactDef({
+        revalidate: () => ["/contacts", { path: "/", layout: true }],
+        handler: async () => ({ id: "x" }),
+      }),
+    );
+    await execute("create_contact", { name: "A" }, ctxFor(db));
+    expect(revalidatePath).toHaveBeenCalledWith("/contacts");
+    expect(revalidatePath).toHaveBeenCalledWith("/", "layout");
+  });
+
   it("keeps the command committed when revalidate throws", async () => {
     const spy = vi.spyOn(console, "warn").mockImplementation(() => {});
     const execute = executorFor(

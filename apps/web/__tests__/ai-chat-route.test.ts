@@ -27,7 +27,7 @@ const dbHolder = vi.hoisted(() => ({
 }));
 const getSessionMock = vi.fn();
 const getAiSettingsSecretMock = vi.fn();
-const isAiChatEnabledMock = vi.fn();
+const getAiSetupStateMock = vi.fn();
 const createChatModelMock = vi.fn();
 const getSystemPromptMock = vi.fn();
 const chatRateLimitConsumeMock = vi.fn();
@@ -46,7 +46,7 @@ vi.mock("@/lib/db", () => ({
 
 vi.mock("@/lib/ai/settings", () => ({
   getAiSettingsSecret: getAiSettingsSecretMock,
-  isAiChatEnabled: isAiChatEnabledMock,
+  getAiSetupState: getAiSetupStateMock,
 }));
 
 vi.mock("@/lib/ai/provider", async (importOriginal) => ({
@@ -334,7 +334,7 @@ describe("POST /api/ai/chat", () => {
     vi.resetAllMocks();
     chatRateLimitConsumeMock.mockResolvedValue({ ok: true, remaining: 19 });
     getSystemPromptMock.mockResolvedValue("system prompt");
-    isAiChatEnabledMock.mockResolvedValue(true);
+    getAiSetupStateMock.mockResolvedValue("ready");
     getAiSettingsSecretMock.mockResolvedValue({
       enabled: true,
       apiKey: "sk-test",
@@ -369,18 +369,24 @@ describe("POST /api/ai/chat", () => {
     expect(response.status).toBe(401);
   });
 
-  it("returns 400 when the master AI toggle is off", async () => {
-    isAiChatEnabledMock.mockResolvedValue(false);
-    const response = await send(userMessage("hi"));
+  it.each(["off", "no_key", "no_model"])(
+    "answers 400 with the setup code when the state is %s",
+    async (state) => {
+      getAiSetupStateMock.mockResolvedValue(state);
+      const response = await send(userMessage("hi"));
 
-    expect(response.status).toBe(400);
-    expect(getAiSettingsSecretMock).not.toHaveBeenCalled();
-  });
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({ code: "ai_not_set_up", state });
+      expect(getAiSettingsSecretMock).not.toHaveBeenCalled();
+      expectModelNotRun();
+    },
+  );
 
-  it("returns 400 when AI is not configured", async () => {
+  it("stays a plain 400 when a ready state has no usable settings", async () => {
     getAiSettingsSecretMock.mockResolvedValue(null);
     const response = await send(userMessage("hi"));
     expect(response.status).toBe(400);
+    expect(await response.text()).toBe("AI not configured");
   });
 
   it("returns 429 when the org exceeds the AI rate limit", async () => {
