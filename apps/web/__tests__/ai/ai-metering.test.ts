@@ -36,6 +36,7 @@ import type { Db } from "@opentab/db";
 import { createOpenAI } from "@ai-sdk/openai";
 import {
   AiBudgetExceededError,
+  AiDemoUnavailableError,
   AiConfigError,
   findAiLimitError,
   meteredModel,
@@ -294,7 +295,7 @@ describe("meteredModel", () => {
         base: db,
       });
       const err = await generateText({ model, prompt: "x" }).catch((e) => e);
-      expect(findAiLimitError(err)).toBeInstanceOf(AiBudgetExceededError);
+      expect(findAiLimitError(err)).toBeInstanceOf(AiDemoUnavailableError);
       expect(doGenerate).not.toHaveBeenCalled();
     });
 
@@ -309,7 +310,7 @@ describe("meteredModel", () => {
         },
       });
       await result.consumeStream();
-      expect(findAiLimitError(failure)).toBeInstanceOf(AiBudgetExceededError);
+      expect(findAiLimitError(failure)).toBeInstanceOf(AiDemoUnavailableError);
     });
 
     it("is allowed with a budget set", async () => {

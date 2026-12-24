@@ -38,7 +38,7 @@ import {
   type AiSuggestion,
 } from "@/lib/import/core/ai-match";
 import { getAiSettings, getAiSettingsSecret } from "@/lib/ai";
-import { findAiLimitError } from "@/lib/ai-usage";
+import { findAiLimitError, type AiLimitCode } from "@/lib/ai-usage";
 import { computeIdempotencyKey } from "@/lib/import/core/idempotency";
 import { groupRowsByInvoice } from "@/lib/import/importers/invoices";
 import { groupRowsByCreditNote } from "@/lib/import/importers/credit-notes";
@@ -907,7 +907,7 @@ export async function getSampleCsv(
 export async function getAiSuggestions(
   entityKey: string,
   input: AiSuggestionsInput,
-): Promise<AiSuggestion[] | { error: "ai_budget_exceeded" | "ai_config" }> {
+): Promise<AiSuggestion[] | { error: AiLimitCode }> {
   const principal = await authorize("settings.manage");
   if (!principal) return [];
 
@@ -949,10 +949,7 @@ export async function getAiSuggestions(
     });
   } catch (err) {
     const limit = findAiLimitError(err);
-    if (limit?.code === "ai_budget_exceeded") {
-      return { error: "ai_budget_exceeded" };
-    }
-    if (limit) return { error: "ai_config" };
+    if (limit) return { error: limit.code };
     throw err;
   }
 }
