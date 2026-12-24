@@ -2,12 +2,10 @@ import { z } from "zod";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { jobOutbox } from "@opentab/db/schema";
 import {
-  DIRECTION,
   KINDS,
   applyTransition,
   createDocument,
   entriesOf,
-  recordPayment,
   restoreDocument,
   softDeleteDocument,
   updateDocument,
@@ -17,7 +15,6 @@ import {
 import {
   createDocumentSchema,
   documentIdSchema,
-  recordPaymentSchema,
   updateDocumentSchema,
 } from "@/lib/entities";
 import { enqueueInTx, QUEUE } from "@/lib/jobs";
@@ -211,44 +208,6 @@ function actCap(k: Kit, action: string) {
   });
 }
 
-function paymentCap(k: Kit) {
-  const { kind, noun, surfaces, reads, writes, act } = k;
-  return defineCapability({
-    ...writes,
-    name: `record_payment_${kind}`,
-    operation: "act",
-    action: "record_payment",
-    target: "record",
-    risk: "R1",
-    title: `Record payment on ${noun}`,
-    description: `Records a payment on a ${noun}. A payer other than the document's contact is allowed and noted.`,
-    input: recordPaymentSchema,
-    output: detail.extend({
-      paymentId: z.uuid(),
-      notice: z.enum(["payer_differs"]).nullable(),
-    }),
-    handler: async (ctx, { id, ...input }) => {
-      let paymentId = "";
-      let payerDiffers = false;
-      const view = await act(ctx, id, async (orgId, doc) => {
-        ({ paymentId } = await recordPayment(ctx.db, {
-          ...compact(input),
-          orgId,
-          direction: DIRECTION[kind] === "sale" ? "in" : "out",
-          currencyCode: doc.currencyCode,
-          allocations: [{ documentId: id, amount: input.amount }],
-        }));
-        payerDiffers = !!input.contactId && input.contactId !== doc.contactId;
-      });
-      return {
-        ...view,
-        paymentId,
-        notice: payerDiffers ? ("payer_differs" as const) : null,
-      };
-    },
-  });
-}
-
 /**
  * The capabilities of one kind, read off its action map; `convert` waits for a
  * lib/books writer that creates the target. The factory adds no rule: it
@@ -268,8 +227,6 @@ export function documentKindCapabilities(
   const caps: Capability[] = [getCap(k), createCap(k)] as Capability[];
   if (actions.includes("update")) caps.push(updateCap(k) as Capability);
   for (const action of idActs) caps.push(actCap(k, action) as Capability);
-  if (actions.includes("record_payment"))
-    caps.push(paymentCap(k) as Capability);
   return caps;
 }
 

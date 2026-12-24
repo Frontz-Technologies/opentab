@@ -19,7 +19,7 @@ export const DEMO_LIMIT = "demo_limit" as const;
 const documentCapabilities = KINDS.flatMap((kind) => {
   const acts: string[] = entriesOf(kind)
     .map((e) => e.action)
-    .filter((a) => a !== "convert");
+    .filter((a) => a !== "convert" && a !== "record_payment");
   if (acts.includes("delete")) acts.push("restore");
   return ["get", "create", ...acts].map((a) => `${a}_${kind}`);
 });

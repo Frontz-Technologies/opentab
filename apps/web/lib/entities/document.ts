@@ -195,12 +195,3 @@ export function updateDocumentSchema(kind: Kind) {
 }
 
 export const documentIdSchema = z.strictObject({ id: z.uuid() });
-
-/** A payment on a document; the currency is the document's, the direction follows its kind. */
-export const recordPaymentSchema = documentIdSchema.extend({
-  paidOn: date,
-  amount: decimal(12, 2),
-  exchangeRate: exchangeRate.optional(),
-  contactId: z.uuid().nullable().optional(),
-  notes: text(MAX.text).optional(),
-});

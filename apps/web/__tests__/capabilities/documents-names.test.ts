@@ -10,12 +10,11 @@ describe("K-8 the names and outputs of the document capabilities are typed", () 
       "void_bill",
       "restore_quote",
       "accept_quote",
-      "record_payment_bill",
     ];
     // @ts-expect-error a bill is never issued
     const bad: CapabilityName = "issue_bill";
-    // @ts-expect-error a supplier credit takes no payment
-    const noPay: CapabilityName = "record_payment_supplier_credit";
+    // @ts-expect-error a supplier credit has no issue
+    const noPay: CapabilityName = "issue_supplier_credit";
     // @ts-expect-error convert has no capability yet
     const convert: CapabilityName = "convert_quote";
     expect([names.length, bad, noPay, convert].length).toBe(4);
@@ -23,12 +22,7 @@ describe("K-8 the names and outputs of the document capabilities are typed", () 
 
   it("types the output by the prefix of the name", () => {
     expectTypeOf<CapabilityOutput<"get_bill">>().toHaveProperty("lines");
-    expectTypeOf<CapabilityOutput<"record_payment_invoice">>().toHaveProperty(
-      "paymentId",
-    );
-    expectTypeOf<CapabilityOutput<"issue_invoice">>().not.toHaveProperty(
-      "paymentId",
-    );
+    expectTypeOf<CapabilityOutput<"issue_invoice">>().toHaveProperty("status");
   });
 
   it("registers exactly the names the action map implies", () => {
@@ -38,10 +32,8 @@ describe("K-8 the names and outputs of the document capabilities are typed", () 
         `get_${kind}`,
         `create_${kind}`,
         ...acts
-          .filter((a) => a !== "convert")
-          .map(
-            (a) => `${a === "record_payment" ? "record_payment" : a}_${kind}`,
-          ),
+          .filter((a) => a !== "convert" && a !== "record_payment")
+          .map((a) => `${a}_${kind}`),
         ...(acts.includes("delete") ? [`restore_${kind}`] : []),
       ];
     });

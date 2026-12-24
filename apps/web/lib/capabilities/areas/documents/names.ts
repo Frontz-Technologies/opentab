@@ -10,17 +10,11 @@ type NamesOf<K extends Kind> =
   | `get_${K}`
   | `create_${K}`
   | ("update" extends ActionName<K> ? `update_${K}` : never)
-  | `${IdActs<K>}_${K}`
-  | ("record_payment" extends ActionName<K> ? `record_payment_${K}` : never);
+  | `${IdActs<K>}_${K}`;
 
 /** Every document capability name, built from the action map: a new action adds its name here. */
 export type DocumentCapabilityName = { [K in Kind]: NamesOf<K> }[Kind];
 
-/** What a document capability answers, by the prefix of its name. */
-export type DocumentCapabilityOutput<N extends DocumentCapabilityName> =
-  N extends `record_payment_${string}`
-    ? z.infer<typeof detail> & {
-        paymentId: string;
-        notice: "payer_differs" | null;
-      }
-    : z.infer<typeof detail>;
+/** What a document capability answers: the stored document (the PR with payments adds its prefixes). */
+export type DocumentCapabilityOutput<_N extends DocumentCapabilityName> =
+  z.infer<typeof detail>;

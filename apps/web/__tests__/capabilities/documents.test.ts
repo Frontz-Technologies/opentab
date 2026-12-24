@@ -50,10 +50,9 @@ import {
   documentLinks,
   jobOutbox,
   organisations,
-  payments,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { ACTIONS, KINDS, type Kind } from "@/lib/books";
+import { ACTIONS, KINDS, recordPayment, type Kind } from "@/lib/books";
 import {
   createExecutor,
   defineRegistry,
@@ -215,13 +214,13 @@ describe.each(KINDS)("%s capabilities", (kind) => {
     );
   });
 
-  it("registers one capability per allowed action, and nothing for convert", () => {
+  it("registers one capability per allowed action, and nothing for convert or payments", () => {
     const names = documentKindCapabilities(kind, { surfaces: ALL }).map(
       (c) => c.name,
     );
     const acts = ACTIONS[kind]
       .map((e) => e.action)
-      .filter((a) => a !== "convert");
+      .filter((a) => a !== "convert" && a !== "record_payment");
     for (const a of acts) expect(names).toContain(`${a}_${kind}`);
     expect(names.some((n) => n.startsWith("convert_"))).toBe(false);
     expect(names.includes(`restore_${kind}`)).toBe(acts.includes("delete"));
@@ -494,66 +493,6 @@ describe("update", () => {
   });
 });
 
-describe("record payment", () => {
-  const pay = (id: string, over: object = {}) => ({
-    id,
-    paidOn: "2026-03-11",
-    amount: "50.00",
-    ...over,
-  });
-  async function issued(kind: "invoice" | "bill" = "invoice") {
-    const made = await create(kind);
-    return kind === "invoice" ? ok("issue_invoice", { id: made.id }) : made;
-  }
-
-  it("records on the document, and pays a bill out", async () => {
-    const inv = await issued();
-    const r = await ok("record_payment_invoice", pay(inv.id));
-    expect(r.totals.paidTotal).toBe("50.00");
-    expect(r).toMatchObject({ notice: null, paymentId: expect.any(String) });
-    const bill = await issued("bill");
-    expect(
-      (await ok("record_payment_bill", pay(bill.id))).totals.paidTotal,
-    ).toBe("50.00");
-  });
-
-  it("notes a payer other than the document's contact", async () => {
-    const inv = await issued();
-    const [other] = await asOwner(() =>
-      db
-        .insert(contacts)
-        .values({ orgId: ORG, displayName: "Payer" })
-        .returning(),
-    );
-    const r = await ok(
-      "record_payment_invoice",
-      pay(inv.id, { contactId: other.id }),
-    );
-    expect(r.notice).toBe("payer_differs");
-  });
-
-  it("refuses more than is open and a void with a payment, as states", async () => {
-    const inv = await issued();
-    const over = await refusal(
-      "record_payment_invoice",
-      pay(inv.id, { amount: "500.00" }),
-    );
-    expect(over).toMatchObject({
-      code: "invalid_state",
-      issues: [{ message: "exceeds_open_balance" }],
-    });
-    await ok("record_payment_invoice", pay(inv.id));
-    expect((await refusal("void_invoice", { id: inv.id })).code).toBe(
-      "invalid_state",
-    );
-    const rate = await refusal(
-      "record_payment_invoice",
-      pay(inv.id, { amount: "1.00", exchangeRate: "0" }),
-    );
-    expect(rate.code).toBe("invalid_input");
-  });
-});
-
 describe("registry", () => {
   const docs = registry.capabilities.filter((c) =>
     (KINDS as readonly string[]).includes(c.entity),
@@ -590,7 +529,6 @@ describe("registry", () => {
       restore_invoice: "R1",
       create_invoice: "R1",
       get_invoice: "R0",
-      record_payment_invoice: "R1",
       accept_quote: "R1",
     });
     expect(caps.some((c) => c.risk === "R3")).toBe(false);
@@ -668,24 +606,6 @@ describe("K-1 a foreign currency is looked up, never rate 1", () => {
     });
     expect((await stored(made.id))[0].currencyCode).toBe("USD");
   });
-
-  it("a payment keeps its own rate and the document's currency", async () => {
-    const usd = await ok("create_invoice", foreign());
-    await ok("issue_invoice", { id: usd.id });
-    await ok("record_payment_invoice", {
-      id: usd.id,
-      paidOn: "2026-03-11",
-      amount: "51.00",
-      exchangeRate: "0.9",
-    });
-    const rows = await asOwner(() =>
-      db.select().from(payments).where(eq(payments.orgId, ORG)),
-    );
-    expect(rows.find((r) => r.amount === "51.00")).toMatchObject({
-      currencyCode: "USD",
-      exchangeRate: "0.90000000",
-    });
-  });
 });
 
 describe("K-2, K-7 what get returns can be sent back unchanged", () => {
@@ -744,7 +664,7 @@ describe("K-2, K-7 what get returns can be sent back unchanged", () => {
 
 describe("K-14 the accountant reads and never writes", () => {
   it("is refused on every write and let through on every read, over all names", async () => {
-    expect(caps).toHaveLength(50);
+    expect(caps).toHaveLength(47);
     for (const c of caps) {
       const r = await execute(c.name, {}, {
         ...ctxFor(db, { role: "accountant" }),
@@ -792,10 +712,6 @@ describe("K-15 what the survivors guard", () => {
     const bill = await create("bill", {}, OTHER);
     for (const [name, input] of [
       ["update_invoice", { id: theirs.id, notes: "x" }],
-      [
-        "record_payment_invoice",
-        { id: theirs.id, paidOn: "2026-03-11", amount: "1.00" },
-      ],
       ["void_bill", { id: bill.id }],
     ] as const) {
       expect((await refusal(name, input)).code, name).toBe("not_found");
@@ -819,11 +735,17 @@ describe("K-15 what the survivors guard", () => {
 describe("K-16 refusals carry the amount that fits", () => {
   it("a total below what is paid names the minimum", async () => {
     const bill = await create("bill");
-    await ok("record_payment_bill", {
-      id: bill.id,
-      paidOn: "2026-03-11",
-      amount: "124.00",
-    });
+    // Set up through lib/books: the payment capability comes with the payments PR.
+    await asOwner(() =>
+      recordPayment(db, {
+        orgId: ORG,
+        direction: "out",
+        paidOn: "2026-03-11",
+        amount: "124.00",
+        currencyCode: "EUR",
+        allocations: [{ documentId: bill.id, amount: "124.00" }],
+      }),
+    );
     const err = await refusal("update_bill", {
       id: bill.id,
       lines: [{ ...line, unitPrice: "50" }],

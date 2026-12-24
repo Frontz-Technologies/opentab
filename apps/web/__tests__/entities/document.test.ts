@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import type { Kind } from "@/lib/books";
 import {
   createDocumentSchema,
-  recordPaymentSchema,
   updateDocumentSchema,
 } from "@/lib/entities/document";
 
@@ -263,29 +262,13 @@ describe("update input", () => {
   ])("refuses $label", (c) => refused(schema, c));
 });
 
-describe("payment input", () => {
-  const pay = { id: UUID, paidOn: "2026-03-10", amount: "12.50" };
+describe("update currency", () => {
   it("accepts a new currency with or without a rate (the capability looks it up)", () => {
     accept(updateDocumentSchema("invoice"), { id: UUID, currencyCode: "USD" });
-  });
-  it("accepts a payment, and a new currency with its rate", () => {
-    accept(recordPaymentSchema, pay);
     accept(updateDocumentSchema("invoice"), {
       id: UUID,
       currencyCode: "USD",
       exchangeRate: "1.08",
     });
   });
-  it.each([
-    [{ ...pay, amount: "12.505" }],
-    [{ ...pay, amount: "0,5" }],
-    [{ ...pay, amount: "-1" }],
-    [{ ...pay, paidOn: "2026-02-30" }],
-    [{ ...pay, exchangeRate: "" }],
-    [{ ...pay, exchangeRate: null }],
-    [{ ...pay, currencyCode: "QQQ" }],
-    [{ id: UUID, paidOn: "2026-03-10" }],
-  ])("payment refuses %j", (input) =>
-    refused(recordPaymentSchema, { label: "", input }),
-  );
 });
