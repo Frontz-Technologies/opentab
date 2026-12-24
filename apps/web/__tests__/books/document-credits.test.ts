@@ -343,6 +343,32 @@ describe("R-10: the total covers paid plus credited", () => {
   });
 });
 
+describe("U-4: the 0.05 tolerance does not block an unchanged total", () => {
+  it("saves a 100.00 bill credited 100.04, and refuses a lower total", async () => {
+    const bill = await createDocument(db, org, "bill");
+    const credit = await createDocument(db, org, "supplier_credit", {
+      payable: "500.00",
+    });
+    await link(credit, bill, "100.04");
+    await expect(save(bill, "100.00")).resolves.toBeDefined();
+    await expect(save(bill, "99.00")).rejects.toMatchObject({
+      code: "total_below_committed",
+    });
+  });
+
+  it("saves a 100.00 supplier credit linked 100.04 over two bills, and refuses a lower total", async () => {
+    const a = await createDocument(db, org, "bill");
+    const b = await createDocument(db, org, "bill");
+    const credit = await createDocument(db, org, "supplier_credit");
+    await link(credit, a, "60.00");
+    await link(credit, b, "40.04");
+    await expect(save(credit, "100.00")).resolves.toBeDefined();
+    await expect(save(credit, "99.00")).rejects.toMatchObject({
+      code: "total_below_committed",
+    });
+  });
+});
+
 describe("R-11: link and cap rules", () => {
   it("refuses a link amount with more decimals than the currency", async () => {
     const invoice = await createDocument(db, org, "invoice");
