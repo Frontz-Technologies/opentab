@@ -9,7 +9,8 @@ import type { Db } from "@opentab/db";
 import { writeContent, type ContentInput, type TaxContent } from "./content";
 import { InvalidContentError, translateDbError } from "./errors";
 import { Money } from "./money";
-import { assertPeriodOpen, isRecordStatus } from "./period";
+import { isRecordStatus } from "./kinds";
+import { assertPeriodOpen } from "./period";
 import { lockDocument, requireAction } from "./state";
 import type { DocumentTaxInput } from "./totals";
 

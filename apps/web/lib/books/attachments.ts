@@ -2,7 +2,8 @@ import { and, eq, sql } from "drizzle-orm";
 import { documentAttachments } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { InvalidContentError, translateDbError } from "./errors";
-import { assertPeriodOpen, isRecordStatus } from "./period";
+import { isRecordStatus } from "./kinds";
+import { assertPeriodOpen } from "./period";
 import { lockDocument } from "./state";
 
 /**
