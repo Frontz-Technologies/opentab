@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { documentFlags, DOCUMENT_FLAG_STATUS } from "@opentab/db/schema";
-import type { db } from "@/lib/db";
+import type { Db } from "@opentab/db";
 
 /**
  * The open card of a kind on a record. A unique index allows one open card per
@@ -8,12 +8,12 @@ import type { db } from "@/lib/db";
  * winner.
  */
 export async function openFlagId(
-  executor: Pick<typeof db, "select">,
+  db: Db,
   orgId: string,
   inboundDocumentId: string,
   kind: string,
 ): Promise<string> {
-  const [open] = await executor
+  const [open] = await db
     .select({ id: documentFlags.id })
     .from(documentFlags)
     .where(
