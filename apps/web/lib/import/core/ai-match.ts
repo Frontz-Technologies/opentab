@@ -45,12 +45,23 @@ const matchSchema = z.object({
       ourField: z.string(),
       theirHeader: z.string(),
       confidence: z.number().min(0).max(1),
-      reason: z.string().max(80).optional(),
+      // Strict structured output (the default for OpenAI) needs every field
+      // listed as required, so "no reason" is null, not a missing key.
+      reason: z.string().max(80).nullable(),
     }),
   ),
 });
 
 export { buildSamplesByHeader } from "./samples";
+
+function describeFailure(err: unknown) {
+  const e = err as { name?: unknown; statusCode?: unknown; code?: unknown };
+  return {
+    errorName: err instanceof Error ? err.name : "unknown",
+    status: typeof e?.statusCode === "number" ? e.statusCode : undefined,
+    code: typeof e?.code === "string" ? e.code : undefined,
+  };
+}
 
 // Caller resolves apiKey and model via getAiSettingsSecret(orgId, "extraction")
 // so env override and per-org DB fallback share one path.
@@ -114,7 +125,7 @@ export async function getAiColumnMatches(
         ourField: m.ourField,
         theirHeader: m.theirHeader,
         confidence: m.confidence,
-        reason: m.reason,
+        reason: m.reason ?? undefined,
         autoApply:
           m.confidence >= AUTO_APPLY_THRESHOLD && !confirmOnly.has(m.ourField),
       }));
@@ -122,26 +133,22 @@ export async function getAiColumnMatches(
     if (findAiLimitError(err)) throw err;
     // Separates LLM schema-shape mismatch from transport failures (timeout,
     // rate limit, network).
-    if (NoObjectGeneratedError.isInstance(err)) {
-      const rawText =
-        typeof (err as { text?: unknown }).text === "string"
-          ? (err as { text: string }).text
-          : undefined;
-      log.error("ai column-match: schema validation failed", {
+    // Only the error's name, status and code are logged: its message and body
+    // can hold the provider's text, the key or the customer's rows.
+    const { errorName, status, code } = describeFailure(err);
+    log.error(
+      NoObjectGeneratedError.isInstance(err)
+        ? "ai column-match: schema validation failed"
+        : "ai column-match failed",
+      {
         entity: input.entityKey,
         unmappedCount: truncated.length,
         truncatedFromTotal: input.unmappedHeaders.length,
-        rawResponse: rawText ? rawText.slice(0, 1024) : undefined,
-      });
-    } else {
-      log.error("ai column-match failed", {
-        entity: input.entityKey,
-        unmappedCount: truncated.length,
-        truncatedFromTotal: input.unmappedHeaders.length,
-        error: err instanceof Error ? err.message : String(err),
-        stack: err instanceof Error ? err.stack?.slice(0, 1024) : undefined,
-      });
-    }
+        errorName,
+        status,
+        code,
+      },
+    );
     return [];
   }
 }

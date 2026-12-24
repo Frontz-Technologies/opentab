@@ -12,12 +12,7 @@ export {
 export type { AiFeature } from "./features";
 
 /** Provider presets and base URL validation for OpenAI-compatible endpoints. */
-export {
-  AI_PRESETS,
-  aiKindForUrl,
-  findPresetByUrl,
-  nativeAddressFor,
-} from "./presets";
+export { AI_PRESETS, findPresetByUrl } from "./presets";
 export type { AiKind, AiPreset } from "./presets";
 export { isPrivateBaseUrlAllowed, validateAiBaseUrl } from "./base-url";
 export type { AiBaseUrlRejection, AiBaseUrlResult } from "./base-url";

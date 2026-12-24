@@ -23,6 +23,18 @@ vi.mock("ai", () => ({
   NoObjectGeneratedError: NoObjectGeneratedErrorStub,
 }));
 
+const { logCalls } = vi.hoisted(() => ({ logCalls: [] as unknown[][] }));
+vi.mock("@/lib/logging", () => ({
+  currentTraceId: () => undefined,
+  createLogger: () => ({
+    info: (...args: unknown[]) => logCalls.push(["info", ...args]),
+    warn: (...args: unknown[]) => logCalls.push(["warn", ...args]),
+    error: (...args: unknown[]) => logCalls.push(["error", ...args]),
+    debug: (...args: unknown[]) => logCalls.push(["debug", ...args]),
+    time: () => () => {},
+  }),
+}));
+
 vi.mock("@/lib/ai/features", () => ({
   isFeatureEnabled: isFeatureEnabledMock,
 }));
@@ -61,6 +73,7 @@ const FIXED_INPUT = {
 };
 
 beforeEach(() => {
+  logCalls.length = 0;
   generateObjectMock.mockReset();
   isFeatureEnabledMock.mockReturnValue(true);
 });
@@ -223,6 +236,59 @@ describe("getAiColumnMatches", () => {
     generateObjectMock.mockRejectedValue(err);
     const out = await getAiColumnMatches(FIXED_INPUT);
     expect(out).toEqual([]);
+  });
+
+  it("logs the error name, status and code of a failed match, never the provider's text", async () => {
+    const secret = "provider said: sk-test and the customer's CSV row";
+    const failure = Object.assign(new Error(secret), {
+      name: "APICallError",
+      statusCode: 429,
+      code: "rate_limited",
+      responseBody: secret,
+    });
+    generateObjectMock.mockRejectedValueOnce(failure);
+    const noObject = new NoObjectGeneratedErrorStub(secret);
+    noObject.text = secret;
+    generateObjectMock.mockRejectedValueOnce(noObject);
+
+    await getAiColumnMatches(FIXED_INPUT);
+    await getAiColumnMatches(FIXED_INPUT);
+
+    const logged = JSON.stringify(logCalls);
+    expect(logged).not.toContain("provider said");
+    expect(logged).not.toContain("sk-test");
+    expect(logged).not.toContain("customer");
+    expect(logCalls[0][2]).toMatchObject({
+      errorName: "APICallError",
+      status: 429,
+      code: "rate_limited",
+    });
+    expect(logCalls).toHaveLength(2);
+  });
+
+  it("asks for a reason that is required but may be null, as strict structured output needs, and drops a null one", async () => {
+    generateObjectMock.mockResolvedValue({
+      object: {
+        matches: [
+          {
+            ourField: "invoiceNumber",
+            theirHeader: "#",
+            confidence: 0.9,
+            reason: null,
+          },
+        ],
+      },
+    });
+
+    const out = await getAiColumnMatches(FIXED_INPUT);
+
+    const { schema } = generateObjectMock.mock.calls[0][0];
+    const match = { ourField: "a", theirHeader: "b", confidence: 0.9 };
+    expect(schema.safeParse({ matches: [match] }).success).toBe(false);
+    expect(
+      schema.safeParse({ matches: [{ ...match, reason: null }] }).success,
+    ).toBe(true);
+    expect(out[0].reason).toBeUndefined();
   });
 
   it("caps unmappedHeaders at 25 when more are submitted (large CSV resilience)", async () => {
