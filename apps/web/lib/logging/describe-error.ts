@@ -1,7 +1,4 @@
-/**
- * What to log about an error from the database or the model. Never its
- * message: a failed query quotes its parameters, which hold the conversation.
- */
+/** What to log about an error: never its message, a failed query quotes its parameters. */
 export function describeError(error: unknown): string {
   if (error instanceof Error) {
     // Drizzle wraps the driver error and keeps its code on `cause`.

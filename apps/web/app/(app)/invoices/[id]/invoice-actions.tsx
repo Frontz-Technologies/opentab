@@ -121,9 +121,8 @@ function reportResult(result: ActionResult, t: Translate, tCommon: Translate) {
   if (isForbidden(result)) toast.error(tCommon("noPermission"));
   else if (!result.success && result.error === EXTERNAL_INVOICE_CODE) {
     toast.error(tCommon("externalInvoiceRefused"));
-  } else if (!result.success && result.error === INVOICE_SAVE_FAILED_CODE) {
+  } else if (!result.success && result.error === INVOICE_SAVE_FAILED_CODE)
     toast.error(tCommon("invoiceSaveFailed"));
-  }
 }
 
 function cancelConfirmKey(confirmed: boolean, sending: boolean) {

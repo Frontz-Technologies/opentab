@@ -195,9 +195,9 @@ export function InvoiceForm({
         if (isForbidden(result)) toast.error(tCommon("noPermission"));
         else if (codes.includes(RATE_UNAVAILABLE_CODE)) {
           toast.error(tCommon("rateUnavailable", { currency: currencyCode }));
-        } else if (codes.includes(INVOICE_SAVE_FAILED_CODE)) {
+        } else if (codes.includes(INVOICE_SAVE_FAILED_CODE))
           setError(tCommon("invoiceSaveFailed"));
-        } else setError(JSON.stringify(result.error));
+        else setError(JSON.stringify(result.error));
       }
     });
   }
