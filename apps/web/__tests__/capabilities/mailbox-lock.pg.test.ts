@@ -76,7 +76,7 @@ async function waitingForLock(): Promise<boolean> {
 }
 
 it.runIf(!enabled && !!process.env.CI)("runs with TENANCY_PG=1 in CI", () => {
-  throw new Error("TENANCY_PG=1 is required in CI");
+  expect.unreachable("TENANCY_PG=1 is required in CI");
 });
 
 describe.skipIf(!enabled)("mailbox save lock on two connections", () => {

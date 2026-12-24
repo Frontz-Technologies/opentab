@@ -1110,9 +1110,8 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
       );
     const existingTargets = async (orgId: string) => {
       const ids = new Set((await expensesOf(orgId)).map((e) => e.id));
-      for (const row of await rowsOf(orgId)) {
-        if (row.matchedExpenseId) expect(ids).toContain(row.matchedExpenseId);
-      }
+      const matched = (await rowsOf(orgId)).filter((r) => r.matchedExpenseId);
+      for (const row of matched) expect(ids).toContain(row.matchedExpenseId);
     };
     /** "Use myDATA values" as the dialog sends it, for the amounts the expense has now. */
     async function overwriteFromSource(
