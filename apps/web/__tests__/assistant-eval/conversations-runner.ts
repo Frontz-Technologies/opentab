@@ -1,0 +1,157 @@
+import {
+  generateText,
+  isStepCount,
+  type LanguageModel,
+  type ModelMessage,
+  type ToolSet,
+} from "ai";
+import type { Db } from "@opentab/db";
+import { contacts } from "@opentab/db/schema";
+import { getSystemPrompt } from "@/lib/ai/system-prompt";
+import { createTools } from "@/lib/ai/tools";
+import type { SessionContext } from "@/lib/session";
+import {
+  ORG_A,
+  buildToolContext,
+  setupToolDb,
+} from "../helpers/tool-catalogue-db";
+import type { LiveCase, TurnRecord } from "./conversations";
+
+/** The same tools wait for the user in the chat route. */
+const TOOL_APPROVAL = {
+  createDraftExpense: "user-approval",
+  createDraftInvoice: "user-approval",
+} as const;
+
+/** Most model calls in one run of the whole set. */
+export const MAX_MODEL_CALLS = 80;
+
+const SESSION: SessionContext = {
+  user: {
+    id: "33333333-3333-4333-8333-333333333333",
+    name: "Alex",
+    email: "a@example.test",
+    locale: "en",
+  },
+  org: {
+    id: ORG_A,
+    name: "Eval Org",
+    slug: "eval",
+    countryCode: "GR",
+    defaultCurrency: "EUR",
+    fiscalYearStart: 1,
+    taxId: null,
+    taxAuthority: null,
+    addressLine1: null,
+    addressLine2: null,
+    city: null,
+    postalCode: null,
+    region: null,
+    phone: null,
+    email: null,
+    isDemo: false,
+    vatRegistered: null,
+    vatPeriod: null,
+    taxProfile: {},
+    setupCompletedSteps: [],
+  },
+  role: "owner",
+} as unknown as SessionContext;
+
+export type CaseRun = {
+  failures: string[];
+  turns: TurnRecord[];
+  modelCalls: number;
+  tokens: number;
+};
+
+/**
+ * One conversation: the real prompt, the real tools and a PGlite database
+ * with the case's contacts. It stops at the approval request, so no draft is
+ * created.
+ */
+export async function runCase(
+  model: LanguageModel,
+  c: LiveCase,
+): Promise<CaseRun> {
+  const { db, teardown } = await setupToolDb();
+  try {
+    const ids: Record<string, string> = {};
+    for (const s of c.seeds) {
+      const [row] = await db
+        .insert(contacts)
+        .values({
+          orgId: ORG_A,
+          displayName: s.name,
+          city: s.city,
+          vatNumber: s.vatNumber,
+        })
+        .returning({ id: contacts.id });
+      ids[s.key] = row.id;
+    }
+    const ctx = buildToolContext({
+      userId: SESSION.user.id,
+      locale: "en",
+      orgId: ORG_A,
+      countryCode: "GR",
+      baseCurrency: "EUR",
+      role: "owner",
+      channel: "agent",
+      db: db as unknown as Db,
+    });
+    const tools = createTools(ctx, { role: "owner" });
+    const system = await getSystemPrompt(SESSION, "2026-07-15");
+    const messages: ModelMessage[] = (c.history ?? []).map((m) => ({
+      role: m.role,
+      content: m.text,
+    }));
+    const turns: TurnRecord[] = [];
+    let modelCalls = 0;
+    let tokens = 0;
+    for (const text of c.turns) {
+      messages.push({ role: "user", content: text });
+      const result = await generateText({
+        model,
+        system,
+        messages,
+        tools: tools as unknown as ToolSet,
+        stopWhen: isStepCount(5),
+        toolApproval: TOOL_APPROVAL,
+        experimental_toolApprovalSecret: "eval-secret",
+      });
+      messages.push(...result.response.messages);
+      modelCalls += result.steps.length;
+      tokens += result.usage.totalTokens ?? 0;
+      const parts = result.steps.flatMap((s) => s.content) as any[];
+      const record: TurnRecord = {
+        calls: parts
+          .filter((p) => p.type === "tool-call")
+          .map((p) => ({ name: p.toolName, input: p.input })),
+        approval: null,
+        foundIds: parts
+          .filter(
+            (p) => p.type === "tool-result" && p.toolName === "search_contacts",
+          )
+          .flatMap((p) =>
+            (p.output?.contacts ?? []).map((x: { id: string }) => x.id),
+          ),
+        text: parts
+          .filter((p) => p.type === "text")
+          .map((p) => p.text)
+          .join("\n"),
+      };
+      const request = parts.find((p) => p.type === "tool-approval-request");
+      if (request) {
+        record.approval = {
+          name: request.toolCall.toolName,
+          input: request.toolCall.input,
+        };
+      }
+      turns.push(record);
+      if (record.approval) break;
+    }
+    return { failures: c.check(turns, ids), turns, modelCalls, tokens };
+  } finally {
+    await teardown();
+  }
+}

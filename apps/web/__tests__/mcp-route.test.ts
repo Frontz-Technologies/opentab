@@ -136,6 +136,7 @@ describe("POST /api/mcp", () => {
       expect([...names].sort()).toEqual(
         catalogueTools.map((t) => t.name).sort(),
       );
+      expect(names).toContain("search_contacts");
       expect(names.length).toBeGreaterThan(1);
       for (const t of result.tools) {
         expect(t.annotations.readOnlyHint, t.name).toBe(true);

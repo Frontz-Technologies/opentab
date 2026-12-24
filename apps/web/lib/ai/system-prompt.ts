@@ -2,6 +2,14 @@ import type { SessionContext } from "@/lib/session";
 import { getCountryProvider } from "@/lib/country";
 import { can } from "@/lib/permissions";
 
+/** Rules for drafts and the contact search; MCP clients get the tool description only. */
+const DRAFT_RULES = [
+  "- Before a draft invoice, find the contact with the contact search and use the id from its result. Never guess or invent an id, and never show an id or ask for one.",
+  "- If the search finds one contact, or exactly one marked exact, use it. If it finds several, list name, city and last digits and ask which one. If they look the same, ask for the email or tax number and search again. If it finds nothing, you may try once more with the most distinctive word; the user must confirm a contact found that way. Otherwise say there is no such contact and point to the Contacts page. Never make a contact up.",
+  "- For a draft expense with no contact found, use the name the user gave as the supplier name and do not send the user to Contacts. For an invoice, do not use a contact of type supplier without asking.",
+  "- Ask for everything that is missing in one question. The VAT rates in the tax context are the country's options, not the user's choice. A price \"plus VAT\" with no rate means the rate is missing: ask for it. Say that the user or an earlier request gave a value only when it is written in this conversation.",
+];
+
 export async function getSystemPrompt(
   session: SessionContext,
   today: string,
@@ -32,6 +40,7 @@ export async function getSystemPrompt(
     can(session.role, "books.write")
       ? "- You may use mutation tools only after the user explicitly approves the proposed action."
       : "- This user is read-only for AI actions. Do not attempt mutation tools.",
+    ...(can(session.role, "books.write") ? DRAFT_RULES : []),
     "## Safety",
     "- Never fabricate financial data.",
     "- Report only the calculations the tools return; add no legal or tax advice.",

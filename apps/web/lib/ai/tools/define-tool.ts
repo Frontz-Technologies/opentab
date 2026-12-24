@@ -14,7 +14,8 @@ const LINE_FIELD_REASON: Record<string, string> = {
 /** Said once, after the list: retry a bad format, ask only for what is missing. */
 const WHAT_TO_DO = [
   "Nothing was created.",
-  "If the user already gave a value, call the tool again with it in the right format: plain numbers (24, not 24%), dates as YYYY-MM-DD, and leave out optional fields that are empty (do not send null).",
+  "If the user gave a value in this conversation, call the tool again with it in the right format: plain numbers (24, not 24%), dates as YYYY-MM-DD, and leave out optional fields that are empty (do not send null).",
+  "Never say that the user or an earlier request gave a value unless it is written in this conversation. A rate from the tax context is an option to offer, not the user's choice.",
   "Ask the user only for what is missing or unclear, in the user's language, and do not use field names.",
 ].join(" ");
 
@@ -31,7 +32,7 @@ function describeToolInputIssues(issues: z.core.$ZodIssue[]): string {
       list === "items" && typeof index === "number" && reason
         ? `Line ${index + 1}: ${field} ${reason}.`
         : list === "contactId"
-          ? "contactId: needs the id of an existing contact; a name is not an id. A contact has to be chosen by the user, and there is no lookup for it yet."
+          ? "contactId: needs the id of an existing contact; a name is not an id. Find the contact with search_contacts and use the id from its result. Never invent an id. If several contacts match, the user chooses."
           : `${issue.path.join(".") || "input"}: ${issue.message}.`,
     );
   }

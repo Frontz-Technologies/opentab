@@ -84,4 +84,18 @@ describe("AI system prompt", () => {
     expect(prompt).toContain("no forecast beyond what a tool returns");
     expect(prompt).toContain("could not be loaded");
   });
+
+  it("gives writers the contact and missing-rate rules, and read-only roles none", async () => {
+    const owner = await getSystemPrompt(makeSession(), "2026-12-01");
+    expect(owner).toContain("find the contact with the contact search");
+    expect(owner).toContain("exactly one marked exact");
+    expect(owner).toContain("not the user's choice");
+    expect(owner).toContain("only when it is written in this conversation");
+    expect(owner).toContain("use the name the user gave as the supplier name");
+    const accountant = await getSystemPrompt(
+      { ...makeSession(), role: "accountant" },
+      "2026-12-01",
+    );
+    expect(accountant).not.toContain("contact search");
+  });
 });

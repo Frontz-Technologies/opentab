@@ -131,6 +131,7 @@
         "get_vat_position": "Posición de IVA",
         "get_sync_status": "Estado de sincronización de conexiones",
         "search_documents": "Buscar documentos",
+        "search_contacts": "Buscar contactos",
         "get_tax_set_aside": "Estimación de impuestos a reservar",
         "get_accountant_checklist": "Lista de control del contable"
       },
@@ -2057,7 +2058,7 @@
     "appLabel": "Aplicación",
     "hostLabel": "Obtenida de",
     "redirectLabel": "Te devuelve a",
-    "permission": "Acceso de solo lectura a los libros de tu organización: facturas, clientes, gastos, IVA, estimación de impuestos, estado de sincronización y documentos. La aplicación no puede crear, cambiar ni borrar nada.",
+    "permission": "Acceso de solo lectura a los libros de tu organización: facturas, contactos, gastos, IVA, estimación de impuestos, estado de sincronización y documentos. La aplicación no puede crear, cambiar ni borrar nada.",
     "disconnectHint": "Puedes desconectarla en cualquier momento en Ajustes > Integraciones > Aplicaciones conectadas.",
     "caution": "Cualquiera puede publicar una aplicación con cualquier nombre. Continúa solo si iniciaste esta conexión y reconoces la dirección de arriba.",
     "allow": "Permitir acceso de solo lectura",

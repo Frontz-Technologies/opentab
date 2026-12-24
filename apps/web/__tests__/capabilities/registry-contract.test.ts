@@ -224,10 +224,11 @@ describe("tools offered to the agent and to MCP", () => {
     "list_expense_exceptions",
     "list_top_clients",
     "list_unpaid_invoices",
+    "search_contacts",
     "search_documents",
   ];
 
-  it("are the ten insight tools, and nothing else", () => {
+  it("are the ten insight tools and the contact search, and nothing else", () => {
     expect(offered("agent")).toEqual(TOOLS);
     expect(offered("mcp")).toEqual(TOOLS);
   });

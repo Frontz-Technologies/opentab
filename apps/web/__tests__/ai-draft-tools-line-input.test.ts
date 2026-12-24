@@ -129,7 +129,7 @@ describe.each([
     );
     const message = text(result.error);
     expect(message).toMatch(/Line 1[^\n]*taxRate/);
-    expect(message).toMatch(/already gave .*call .*again/i);
+    expect(message).toMatch(/gave a value in this conversation.*call .*again/i);
     expect(message).toContain("24, not 24%");
     expect(message).toContain("YYYY-MM-DD");
     expect(message).toMatch(/leave out .*empty/i);
@@ -218,7 +218,7 @@ describe("createDraftInvoice other fields", () => {
     },
   );
 
-  it("says a contact has to be chosen when a name is given for the id", async () => {
+  it("points to the contact search when a name is given for the id", async () => {
     const t = await tools();
     const result = await t.createDraftInvoice.inputSchema.validate({
       ...invoice([good]),
@@ -226,7 +226,8 @@ describe("createDraftInvoice other fields", () => {
     });
     const message = text(result.error);
     expect(message).toContain("contactId");
-    expect(message).toMatch(/contact has to be chosen/i);
+    expect(message).toContain("search_contacts");
+    expect(message).not.toMatch(/no lookup/i);
     expect(message).toMatch(/name is not/i);
   });
 });
