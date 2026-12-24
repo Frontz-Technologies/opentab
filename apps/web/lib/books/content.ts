@@ -71,6 +71,9 @@ async function insertChunks<T>(
 const tooMany = (value: string, decimals: number): boolean =>
   new Money(value).decimalPlaces() > decimals;
 
+/** More lines than this is refused whoever writes them (a screen, an agent, an import). */
+export const MAX_LINES = 1000;
+
 /** Quantity has at most 4 decimals, unit price 6, and stated amounts the currency's own. */
 function assertDecimals(content: ContentInput, currency: string): void {
   const max = minorUnits(currency);
@@ -107,6 +110,12 @@ export async function writeContent(
   extra: Partial<typeof documents.$inferInsert> = {},
   existing?: Document,
 ): Promise<Totals> {
+  if (content.lines.length > MAX_LINES) {
+    throw new InvalidContentError(
+      "too_many_lines",
+      `A document holds at most ${MAX_LINES} lines`,
+    );
+  }
   assertDecimals(content, doc.currencyCode);
   const lines: ComputedLine[] =
     content.mode === "computed"

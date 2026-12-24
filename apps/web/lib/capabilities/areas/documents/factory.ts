@@ -1,17 +1,17 @@
 import { z } from "zod";
-import { and, asc, count, desc, eq, ilike, isNull, or } from "drizzle-orm";
-import { contacts, documents } from "@opentab/db/schema";
+import { and, asc, count, desc, eq, ilike, isNull, or, sql } from "drizzle-orm";
+import { contacts, documents, jobOutbox } from "@opentab/db/schema";
 import {
-  ACTIONS,
   DIRECTION,
   KINDS,
+  KIND_STATUSES,
   applyTransition,
   createDocument,
+  entriesOf,
   recordPayment,
   restoreDocument,
-  saveDocumentContent,
   softDeleteDocument,
-  updateDocumentHeader,
+  updateDocument,
   type HeaderChanges,
   type Kind,
 } from "@/lib/books";
@@ -30,6 +30,7 @@ import {
 } from "../../core/define";
 import { defineEntity } from "../../core/entities";
 import { reasonError } from "../../core/errors";
+import { lookUpRate } from "./rate";
 import { translate } from "./errors";
 import {
   detail,
@@ -93,6 +94,13 @@ function searchCap(k: Kit) {
     input: searchDocumentsSchema,
     output: z.object({ items: z.array(summary), total: z.number().int() }),
     handler: async (ctx, input) => {
+      if (input.status && !KIND_STATUSES[kind].includes(input.status)) {
+        throw reasonError(
+          "invalid_input",
+          `${noun} statuses: ${KIND_STATUSES[kind].join(", ")}`,
+          "unknown_status",
+        );
+      }
       const q = input.query?.trim().replace(/[\\%_]/g, "\\$&");
       const like = q ? `%${q}%` : null;
       const filter = and(
@@ -156,7 +164,13 @@ function createCap(k: Kit) {
     title: `Create ${noun}`,
     description: `Creates a ${noun}. A dry run returns the contact, due date, lines and totals the save would give, and changes nothing.`,
     input: createDocumentSchema(kind),
-    handler: async (ctx, input) => {
+    prepare: (input, orgId) =>
+      lookUpRate(orgId, {
+        currency: input.currencyCode,
+        rate: input.exchangeRate,
+        date: input.issueDate,
+      }),
+    handler: async (ctx, input, rate) => {
       const { orgId } = ctx.principal;
       const { lines, ...header } = input;
       try {
@@ -165,7 +179,7 @@ function createCap(k: Kit) {
           orgId,
           kind,
           origin: "manual",
-          exchangeRate: input.exchangeRate ?? "1",
+          exchangeRate: input.exchangeRate ?? rate,
           content: { mode: "computed", lines },
         });
         return await viewOf(ctx.db, orgId, id, kind);
@@ -186,34 +200,44 @@ function updateCap(k: Kit) {
     title: `Update ${noun}`,
     description: `Changes a ${noun}. Send only the fields to change; \`lines\` replaces all lines.`,
     input: updateDocumentSchema(kind),
-    handler: (ctx, { id, lines, ...header }) =>
-      act(ctx, id, async (orgId, row) => {
-        const changes: HeaderChanges = compact(header);
-        const issued = changes.issueDate ?? row.issueDate;
-        const due = changes.dueDate ?? row.dueDate;
-        if (due && due < issued) {
-          throw reasonError(
-            "invalid_input",
-            "The due date is before the issue date",
-            "due_before_issue",
-          );
-        }
-        if (Object.keys(changes).length > 0) {
-          await updateDocumentHeader(ctx.db, {
-            orgId,
-            documentId: id,
-            changes,
-          });
-        }
-        if (lines) {
-          await saveDocumentContent(ctx.db, {
-            orgId,
-            documentId: id,
-            content: { mode: "computed", lines },
-          });
-        }
+    prepare: (input, orgId) =>
+      lookUpRate(orgId, {
+        currency: input.currencyCode,
+        rate: input.exchangeRate,
+        date: input.issueDate,
+        documentId: input.id,
       }),
+    handler: (ctx, { id, lines, ...header }, rate) =>
+      act(ctx, id, (orgId) =>
+        updateDocument(ctx.db, {
+          orgId,
+          documentId: id,
+          changes: {
+            ...compact(header),
+            ...(header.currencyCode && {
+              exchangeRate: header.exchangeRate ?? rate,
+            }),
+          } as HeaderChanges,
+          content: lines && { mode: "computed", lines },
+        }),
+      ),
   });
+}
+
+/** A delivery of this document is already waiting in the outbox. */
+async function waiting(db: Db, documentId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ id: jobOutbox.id })
+    .from(jobOutbox)
+    .where(
+      and(
+        eq(jobOutbox.queue, QUEUE.SEND_DOCUMENT),
+        isNull(jobOutbox.failedAt),
+        sql`${jobOutbox.payload}->>'documentId' = ${documentId}`,
+      ),
+    )
+    .limit(1);
+  return !!row;
 }
 
 function actCap(k: Kit, action: string) {
@@ -243,7 +267,8 @@ function actCap(k: Kit, action: string) {
           action,
           now: ctx.now(),
         });
-        if (action === "send") {
+        // A second send while a delivery waits queues none.
+        if (action === "send" && !(await waiting(ctx.db, input.id))) {
           await enqueueInTx(ctx.db, orgId, QUEUE.SEND_DOCUMENT, {
             orgId,
             documentId: input.id,
@@ -302,7 +327,7 @@ export function documentKindCapabilities(
   spec: { surfaces: readonly Surface[] },
 ): Capability[] {
   const k = kitFor(kind, spec.surfaces);
-  const actions = ACTIONS[kind].map((e) => e.action);
+  const actions: string[] = entriesOf(kind).map((e) => e.action);
   const idActs = actions.filter(
     (a) => !["update", "convert", "record_payment"].includes(a),
   );

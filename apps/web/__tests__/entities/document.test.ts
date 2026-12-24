@@ -8,7 +8,7 @@ import {
 } from "@/lib/entities/document";
 
 const UUID = "11111111-1111-4111-8111-111111111111";
-const line = { name: "Work", quantity: "2", unitPrice: "10.50" };
+const line = { name: "Work", quantity: "2", unitPrice: "10.50", taxes: [] };
 const base = {
   contactId: UUID,
   issueDate: "2026-03-10",
@@ -60,6 +60,31 @@ describe("create invoice input", () => {
       withLine({ taxes: [{ taxType: "vat", categoryCode: "S", rate: "24" }] }),
     ],
     ["no lines (an empty draft)", { ...base, lines: [] }],
+    [
+      "1000 lines",
+      { ...base, lines: Array.from({ length: 1000 }, () => line) },
+    ],
+    [
+      "what get returns for an exempt line, null text included",
+      withLine({
+        id: UUID,
+        position: 1,
+        netAmount: "21.00",
+        description: null,
+        productId: null,
+        unitCode: null,
+        taxes: [
+          {
+            taxType: "vat",
+            categoryCode: "E",
+            rate: "0",
+            exemptionReasonCode: "VATEX-EU-132",
+            exemptionReasonText: null,
+            amount: "0.00",
+          },
+        ],
+      }),
+    ],
   ])("accepts %s", (_label, input) => accept(schema, input));
 
   it("turns blank text into null", () => {
@@ -128,8 +153,12 @@ describe("create invoice input", () => {
       input: { ...base, notes: "n".repeat(4001) },
     },
     {
-      label: "201 lines",
-      input: { ...base, lines: Array.from({ length: 201 }, () => line) },
+      label: "1001 lines",
+      input: { ...base, lines: Array.from({ length: 1001 }, () => line) },
+    },
+    {
+      label: "a line without its taxes (an empty list says none)",
+      input: { ...base, lines: [{ name: "W", quantity: "1", unitPrice: "1" }] },
     },
     { label: "a zero exchange rate", input: { ...base, exchangeRate: "0" } },
     {
@@ -216,12 +245,6 @@ describe("update input", () => {
 
   it.each<Case>([
     {
-      label: "a new currency without a rate",
-      input: { id: UUID, currencyCode: "USD" },
-      message: "exchange_rate_required",
-      path: "exchangeRate",
-    },
-    {
       label: "a new currency with a null rate",
       input: { id: UUID, currencyCode: "USD", exchangeRate: null },
       path: "exchangeRate",
@@ -256,6 +279,9 @@ describe("search and payment input", () => {
   );
 
   const pay = { id: UUID, paidOn: "2026-03-10", amount: "12.50" };
+  it("accepts a new currency with or without a rate (the capability looks it up)", () => {
+    accept(updateDocumentSchema("invoice"), { id: UUID, currencyCode: "USD" });
+  });
   it("accepts a payment, and a new currency with its rate", () => {
     accept(recordPaymentSchema, pay);
     accept(updateDocumentSchema("invoice"), {

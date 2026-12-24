@@ -10,7 +10,7 @@ import {
   PeriodClosedError,
   type Kind,
 } from "@/lib/books";
-import { CapabilityError, reasonError } from "../../core/errors";
+import { CapabilityError } from "../../core/errors";
 
 const STATE_REASONS =
   "total_below_committed currency_locked recorded_amounts source_file_locked invalid_status empty_document over_credit void_document target_state not_payable exceeds_open_balance payment_voided period_closed not_a_transition".split(
@@ -25,14 +25,25 @@ const nextName = (kind: Kind, action: string) =>
     ? `${action}_${kind}`
     : action;
 
-/** A refusal with a fixed text: the reason word is the only detail that leaves. */
-const refuse = (reason: string, other?: "conflict") =>
-  reasonError(
+/** A refusal with a fixed text: the reason word, and the amount that would fit, are all that leave. */
+const refuse = (
+  reason: string,
+  other?: "conflict",
+  amount?: { path: "remaining" | "minimum"; value?: string },
+) =>
+  new CapabilityError(
     STATE_REASONS.includes(reason)
       ? "invalid_state"
       : (other ?? "invalid_input"),
     `Refused: ${reason.replace(/_/g, " ")}`,
-    reason,
+    {
+      issues: [
+        { path: "reason", message: reason },
+        ...(amount?.value
+          ? [{ path: amount.path, message: amount.value }]
+          : []),
+      ],
+    },
   );
 
 /** What lib/books throws, as a typed CapabilityError: fixed text, a reason word, no raw text. */
@@ -46,12 +57,14 @@ export function translate(e: unknown, kind: Kind): unknown {
       { nextActions: e.allowed.map((a) => nextName(kind, a)) },
     );
   }
-  if (
-    e instanceof InvalidContentError ||
-    e instanceof InvalidLinkError ||
-    e instanceof PaymentRefusedError
-  ) {
+  if (e instanceof PaymentRefusedError) {
     return e.code === "payment_not_found" ? notFound() : refuse(e.code);
+  }
+  if (e instanceof InvalidContentError) {
+    return refuse(e.code, undefined, { path: "minimum", value: e.minimum });
+  }
+  if (e instanceof InvalidLinkError) {
+    return refuse(e.code, undefined, { path: "remaining", value: e.remaining });
   }
   if (e instanceof DocumentConflictError) {
     return refuse(e.code, e.code === "duplicate" ? "conflict" : undefined);

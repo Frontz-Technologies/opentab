@@ -6,8 +6,12 @@ import { NUMBER_INVALID_MESSAGE } from "./number-input";
  * Input of the document capabilities, one strict set per kind: a field the
  * kind does not take is refused, amounts are decimal strings, dates are real
  * calendar dates and blank text is null. Document rules live in lib/books.
+ * A document holds at most 1,000 lines (the books refuse more, also for an
+ * import); a page of search results at most 50 documents. What `get` returns
+ * for a line goes back unchanged: its read-only keys are accepted and ignored,
+ * and null stands for "none".
  */
-const MAX = { lines: 200, taxes: 5, text: 4000, page: 50 };
+const MAX = { lines: 1000, taxes: 5, text: 4000, page: 50 };
 
 const DOCUMENT_TEXT_MESSAGE = "text_invalid";
 const DOCUMENT_NUMBER_MESSAGE = "number_format_invalid";
@@ -20,6 +24,7 @@ const text = (max: number) =>
     .string()
     .max(max, { error: DOCUMENT_TEXT_MESSAGE })
     .transform((s) => (s.trim() === "" ? null : s.trim()));
+const nullableText = (max: number) => text(max).nullable();
 
 const decimal = (whole: number, decimals: number) =>
   z.string().regex(new RegExp(`^\\d{1,${whole}}(\\.\\d{1,${decimals}})?$`), {
@@ -40,27 +45,37 @@ const categoryCode = code(/^[A-Z]{1,2}$/)
   .nullable()
   .default(null);
 
-const documentTaxSchema = z.strictObject({
-  taxType,
-  categoryCode,
-  rate: rate.nullable().default(null),
-  exemptionReasonCode: z.string().max(30).nullable().optional(),
-  exemptionReasonText: text(MAX.text).optional(),
-});
+const documentTaxSchema = z
+  .strictObject({
+    taxType,
+    categoryCode,
+    rate: rate.nullable().default(null),
+    exemptionReasonCode: z.string().max(30).nullable().optional(),
+    exemptionReasonText: nullableText(MAX.text).optional(),
+    /** Echoed by `get`; the amount is always computed. */
+    amount: z.string().optional(),
+    baseAmount: z.string().optional(),
+  })
+  .transform(({ amount: _amount, baseAmount: _base, ...tax }) => tax);
 
 const documentLineSchema = z.strictObject({
   name: z
     .string()
     .max(255)
     .refine((s) => s.trim() !== "", { error: DOCUMENT_TEXT_MESSAGE }),
-  description: text(MAX.text).optional(),
+  description: nullableText(MAX.text).optional(),
   productId: z.uuid().nullable().optional(),
   unitCode: code(/^[A-Z0-9]{2,3}$/)
     .nullable()
     .optional(),
   quantity: decimal(8, 4),
   unitPrice: decimal(10, 6),
-  taxes: z.array(documentTaxSchema).max(MAX.taxes).default([]),
+  /** Required: `[]` says the line carries no tax. */
+  taxes: z.array(documentTaxSchema).max(MAX.taxes),
+  /** Echoed by `get`, ignored. */
+  id: z.uuid().optional(),
+  position: z.number().int().optional(),
+  netAmount: z.string().optional(),
 });
 
 const lines = z.array(documentLineSchema).max(MAX.lines);
@@ -74,8 +89,8 @@ const documentNumber = z
 
 const headerFields = {
   contactId: z.uuid().nullable().optional(),
-  counterpartyName: text(255).optional(),
-  counterpartyTaxId: text(50).optional(),
+  counterpartyName: nullableText(255).optional(),
+  counterpartyTaxId: nullableText(50).optional(),
   counterpartyCountry: code(/^[A-Z]{2}$/)
     .nullable()
     .optional(),
@@ -88,11 +103,11 @@ const headerFields = {
   currencyCode: code(/^[A-Z]{3}$/).optional(),
   exchangeRate: exchangeRate.optional(),
   pricesIncludeTax: z.boolean().optional(),
-  notes: text(MAX.text).optional(),
-  terms: text(MAX.text).optional(),
-  internalNotes: text(MAX.text).optional(),
+  notes: nullableText(MAX.text).optional(),
+  terms: nullableText(MAX.text).optional(),
+  internalNotes: nullableText(MAX.text).optional(),
   reason: text(100).optional(),
-  reasonNote: text(MAX.text).optional(),
+  reasonNote: nullableText(MAX.text).optional(),
 };
 
 type HeaderKey = keyof typeof headerFields;
@@ -173,13 +188,6 @@ export function updateDocumentSchema(kind: Kind) {
     .omit({ ...notTaken(kind), seriesId: true, number: true } as never)
     .superRefine((d, ctx) => {
       checkDateOrder(d, ctx);
-      if (d.currencyCode && !d.exchangeRate) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["exchangeRate"],
-          message: "exchange_rate_required",
-        });
-      }
       if (Object.keys(d).length <= 1) {
         ctx.addIssue({ code: "custom", message: NOTHING_TO_CHANGE_MESSAGE });
       }

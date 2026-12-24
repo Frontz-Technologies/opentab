@@ -31,15 +31,15 @@ export const KIND_STATUSES: Record<Kind, readonly string[]> = {
 const noPayments = (d: DocState): boolean => new Money(d.paidTotal).isZero();
 const hasOpenBalance = (d: DocState): boolean => new Money(d.openBalance).gt(0);
 
-const saleDraftEntries: readonly ActionEntry[] = [
+const saleDraftEntries = [
   { action: "update", from: ["draft"], to: null },
   { action: "delete", from: ["draft"], to: null },
   { action: "issue", from: ["draft"], to: "issued" },
   { action: "send", from: ["draft", "issued"], to: "issued" },
-];
+] as const satisfies readonly ActionEntry[];
 
 // One map for every act, status changes (to) and the rest (to: null).
-export const ACTIONS: Record<Kind, readonly ActionEntry[]> = {
+export const ACTIONS = {
   invoice: [
     ...saleDraftEntries,
     {
@@ -111,7 +111,13 @@ export const ACTIONS: Record<Kind, readonly ActionEntry[]> = {
     { action: "update", from: ["booked"], to: null },
     { action: "void", from: ["booked"], to: "void" },
   ],
-};
+} as const satisfies Record<Kind, readonly ActionEntry[]>;
+
+/** The action names of a kind, as literal types (the capability names are built from them). */
+export type ActionName<K extends Kind> = (typeof ACTIONS)[K][number]["action"];
+
+/** The entries of a kind with the general type, for code that reads `when` and `blockedHint`. */
+export const entriesOf = (kind: Kind): readonly ActionEntry[] => ACTIONS[kind];
 
 // Purchase documents are always external; only sale documents are restricted.
 const isExternalSale = (d: DocState): boolean =>
@@ -121,7 +127,7 @@ const EXTERNAL_ACTIONS: readonly string[] = ["record_payment", "void"];
 
 export function allowedActions(d: DocState): string[] {
   if (d.deletedAt) return ["restore"];
-  return ACTIONS[d.kind]
+  return entriesOf(d.kind)
     .filter(
       (e) =>
         e.from.includes(d.status) &&
@@ -137,14 +143,14 @@ export function resolveAction(
 ): { ok: true; to: string | null } | { ok: false; allowed: string[] } {
   if (d.deletedAt && action === "restore") return { ok: true, to: null };
   const allowed = allowedActions(d);
-  const entry = ACTIONS[d.kind].find(
+  const entry = entriesOf(d.kind).find(
     (e) => e.action === action && allowed.includes(e.action),
   );
   if (entry) return { ok: true, to: entry.to };
 
   // A refused act whose guard failed names what to do first (e.g. void_payment).
   if (!d.deletedAt) {
-    for (const e of ACTIONS[d.kind]) {
+    for (const e of entriesOf(d.kind)) {
       if (e.action !== action || !e.blockedHint || !e.when) continue;
       if (
         e.from.includes(d.status) &&

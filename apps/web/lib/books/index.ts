@@ -52,9 +52,10 @@ export {
   ACTIONS,
   KIND_STATUSES,
   allowedActions,
+  entriesOf,
   resolveAction,
 } from "./transitions";
-export type { ActionEntry, DocState } from "./transitions";
+export type { ActionEntry, ActionName, DocState } from "./transitions";
 export { UNIT_CODES, isServiceUnit, unitCodeFor } from "./units";
 export type { UnitCode } from "./units";
 
@@ -68,6 +69,7 @@ export { assertPeriodOpen } from "./period";
 export { createDocument } from "./create";
 export type { NewDocument } from "./create";
 export { allowedActionsFor, lockDocument, lockDocuments } from "./state";
+export { MAX_LINES } from "./content";
 export type { ContentInput, LineContent, TaxContent } from "./content";
 export {
   applyTransition,

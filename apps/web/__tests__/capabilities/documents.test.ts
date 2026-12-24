@@ -13,6 +13,33 @@ vi.mock("@/lib/db", async () =>
   (await import("../helpers/shared-db-mock")).sharedDbModule(),
 );
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+// The rate lookup is an outside call: here USD is worth 0.92 EUR, GBP has no rate.
+const { getFxRate, held } = vi.hoisted(() => ({
+  getFxRate: vi.fn(),
+  held: { db: undefined as unknown },
+}));
+vi.mock("@/lib/fx", () => ({
+  getFxRate,
+  isCurrencySupported: (c: string) => ["EUR", "USD", "GBP"].includes(c),
+}));
+// `prepare` reads in its own short scope; the test database stands in for the pool.
+vi.mock("@/lib/tenancy", async (original) => {
+  const { sql } = await import("drizzle-orm");
+  return {
+    ...(await original<typeof import("@/lib/tenancy")>()),
+    inOrg: (id: { orgId: string }, fn: (tx: unknown) => Promise<unknown>) =>
+      (
+        held.db as {
+          transaction: (f: (t: never) => Promise<unknown>) => Promise<unknown>;
+        }
+      ).transaction(async (tx: never) => {
+        await (tx as { execute: (q: unknown) => Promise<unknown> }).execute(
+          sql`select set_config('app.org_id', ${id.orgId}, true)`,
+        );
+        return fn(tx);
+      }),
+  };
+});
 
 import { asRole, resetRole, type TestDatabase } from "@opentab/db/test-utils";
 import { eq } from "drizzle-orm";
@@ -55,6 +82,7 @@ let contactB: string;
 beforeAll(async () => {
   ({ db, teardown } = await setupDb());
   setSharedDb(db);
+  held.db = db;
   await db.insert(organisations).values({
     id: OTHER,
     name: "Other",
@@ -71,7 +99,17 @@ beforeAll(async () => {
   [contactA, contactB] = rows.map((r) => r.id);
 });
 afterAll(() => teardown());
-beforeEach(() => asRole(db as unknown as TestDatabase, "opentab_app"));
+beforeEach(() => {
+  getFxRate.mockImplementation(async (_d: Date, from: string) =>
+    from === "USD"
+      ? {
+          kind: "Hit",
+          value: { rate: 0.92, effectiveDate: new Date(), source: "test" },
+        }
+      : { kind: "NoRateAvailable" },
+  );
+  return asRole(db as unknown as TestDatabase, "opentab_app");
+});
 afterEach(() => resetRole(db as unknown as TestDatabase));
 
 /** Setup that the runtime role may not do (periods, reading the outbox). */

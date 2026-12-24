@@ -10,7 +10,7 @@ import type { Db } from "@opentab/db";
 import { openBalance } from "./balance";
 import { creditedAmount } from "./credits";
 import { PaymentRefusedError, translateDbError } from "./errors";
-import { ACTIONS } from "./transitions";
+import { entriesOf } from "./transitions";
 import { DIRECTION, type Kind } from "./kinds";
 import { Money, minorUnits } from "./money";
 import { assertPeriodOpen } from "./period";
@@ -20,7 +20,7 @@ type Allocation = { documentId: string; amount: string };
 
 const isPayable = (doc: Document): boolean =>
   !doc.deletedAt &&
-  ACTIONS[doc.kind as Kind].some(
+  entriesOf(doc.kind as Kind).some(
     (e) => e.action === "record_payment" && e.from.includes(doc.status),
   );
 
