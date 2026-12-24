@@ -123,25 +123,16 @@ async function orgTablesMissingPolicy(): Promise<string[]> {
   return rows.map((r) => r.table_name);
 }
 
-// Customer data: the organisation, every table with an org_id column, and every table that
-// points by foreign key at one of those, directly or through another such table.
-const TENANT_TABLES = `
-  with recursive tenant(oid) as (
-    select c.oid from pg_class c
-    where c.relnamespace = 'public'::regnamespace and c.relkind = 'r'
-      and (c.relname = 'organisation'
-        or exists (select 1 from pg_attribute a
-                   where a.attrelid = c.oid and a.attname = 'org_id' and not a.attisdropped))
-    union
-    select k.conrelid from pg_constraint k join tenant t on t.oid = k.confrelid
-    where k.contype = 'f'
-  )
-  select c.oid, c.relname::text as name, c.relrowsecurity as rls from tenant join pg_class c on c.oid = tenant.oid`;
-
+// Every table of the schema except the global ones: whether or not it has a foreign key or an
+// org_id, it has row-level security and a policy.
 async function tablesWithoutPolicy(): Promise<string[]> {
   const rows = await q<{ name: string }>(
-    `select name from (${TENANT_TABLES}) t
-     where not rls or not exists (select 1 from pg_policy p where p.polrelid = t.oid)
+    `select c.relname::text as name from pg_class c
+     where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p')
+       and c.relname not in (${Object.keys(GLOBAL_TABLES)
+         .map((t) => `'${t}'`)
+         .join(", ")})
+       and (not c.relrowsecurity or not exists (select 1 from pg_policy p where p.polrelid = c.oid))
      order by 1`,
   );
   return rows.map((r) => r.name);
@@ -181,33 +172,32 @@ describe("row-level security coverage", () => {
     expect(policies.some((p) => p.qual.includes("app.user_id"))).toBe(true);
   });
 
-  it("every other table is listed as global or has a policy", async () => {
-    const org = new Set(await orgTableNames());
-    const unlisted = (await tableNames())
-      .filter((t) => !org.has(t) && t !== "organisation")
-      .filter((t) => !(t in GLOBAL_TABLES));
-    const bare = (await tablesWithoutPolicy()).filter((t) =>
-      unlisted.includes(t),
+  it("every table that is not global has row-level security and a policy", async () => {
+    expect((await tableNames()).length).toBeGreaterThan(40);
+    const bare = await tablesWithoutPolicy();
+    expect(bare, `scope it or list it as global: ${bare.join(", ")}`).toEqual(
+      [],
     );
-    expect(bare, `scope or list: ${bare.join(", ")}`).toEqual([]);
   });
 
-  it("every table that points at organisation data has row-level security and a policy", async () => {
-    const [{ n }] = await q<{ n: number }>(
-      `select count(*)::int as n from (${TENANT_TABLES}) t`,
-    );
-    expect(n).toBeGreaterThan(25);
-    expect(await tablesWithoutPolicy()).toEqual([]);
-  });
-
-  it("the checker reports a table that points at an org table and has no policy", async () => {
-    await db.execute(
-      sql.raw("create table tmp_line (parent_id uuid references contact(id))"),
-    );
+  it.each([
+    ["a note that names its document", "document_note(document_id uuid)"],
+    [
+      "a table with organisation_id and no foreign key",
+      "tmp_x(organisation_id uuid)",
+    ],
+    ["a table with no column that points anywhere", "tmp_plain(note text)"],
+    [
+      "a table that points at an org table",
+      "tmp_line(parent_id uuid references contact(id))",
+    ],
+  ])("the checker reports %s", async (_name, ddl) => {
+    const table = ddl.slice(0, ddl.indexOf("("));
+    await db.execute(sql.raw(`create table ${ddl}`));
     try {
-      expect(await tablesWithoutPolicy()).toEqual(["tmp_line"]);
+      expect(await tablesWithoutPolicy()).toEqual([table]);
     } finally {
-      await db.execute(sql.raw("drop table tmp_line"));
+      await db.execute(sql.raw(`drop table ${table}`));
     }
   });
 

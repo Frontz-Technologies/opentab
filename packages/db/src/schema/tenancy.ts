@@ -25,7 +25,7 @@ export const orgIsolation = (orgId: AnyPgColumn) =>
  * Policy for a line or attachment: a row is read, added, changed and removed only while its
  * parent document is visible in the scope. The parent has its own policy, so this one raises
  * outside a scope like the others; the same check on `WITH CHECK` keeps a row from moving to
- * another parent.
+ * a parent of another organisation (inside one organisation it can move).
  */
 export const parentIsolation = (
   parent: PgTable,
