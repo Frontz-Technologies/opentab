@@ -17,7 +17,7 @@ import {
 import { CREDIT_KINDS, isRecordStatus, type Kind } from "./kinds";
 import { Money, minorUnits } from "./money";
 import { assertPeriodOpen } from "./period";
-import { lockDocuments, lockWithLinks, requireAction } from "./state";
+import { lockWithLinks, requireAction } from "./state";
 import {
   computeDocument,
   totalsFromRows,
@@ -105,7 +105,7 @@ export async function writeContent(
   doc: { id: string; currencyCode: string; pricesIncludeTax: boolean },
   content: ContentInput,
   extra: Partial<typeof documents.$inferInsert> = {},
-  before?: (totals: Totals) => Promise<void>,
+  existing?: Document,
 ): Promise<Totals> {
   assertDecimals(content, doc.currencyCode);
   const lines: ComputedLine[] =
@@ -122,7 +122,8 @@ export async function writeContent(
           taxes: l.taxes,
         }));
   const totals = totalsFromRows(lines);
-  await before?.(totals);
+  // A document that exists keeps covering what is paid and credited, whoever calls.
+  if (existing) await assertTotalCovers(db, existing, totals.payableTotal);
 
   await db
     .delete(documentLines)
@@ -213,7 +214,13 @@ async function assertTotalCovers(
           "0.01",
         );
       }
-      const [target] = await lockDocuments(db, orgId, [only.toDocumentId]);
+      // The caller holds this lock already (lockWithLinks on the credit).
+      const [target] = await db
+        .select()
+        .from(documents)
+        .where(
+          and(eq(documents.orgId, orgId), eq(documents.id, only.toDocumentId)),
+        );
       const external = doc.issuer === "external";
       if (target.status === "void") {
         // A credit issued elsewhere keeps its link as it is.
@@ -296,7 +303,7 @@ export async function saveDocumentContent(
       doc,
       content,
       input.issueDate ? { issueDate: input.issueDate } : {},
-      (totals) => assertTotalCovers(db, doc, totals.payableTotal),
+      doc,
     );
   });
 }
