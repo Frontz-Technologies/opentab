@@ -140,7 +140,7 @@ export async function updateDocument(
 ): Promise<Totals | undefined> {
   const { orgId, documentId, content } = input;
   assertKnownFields(input.changes ?? {}, HEADER_FIELDS);
-  // undefined means "not changed".
+  // A key set to undefined means "not changed", not "cleared".
   const changes = Object.fromEntries(
     Object.entries(input.changes ?? {}).filter(([, v]) => v !== undefined),
   ) as HeaderChanges;
