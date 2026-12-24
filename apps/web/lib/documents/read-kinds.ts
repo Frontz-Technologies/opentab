@@ -4,6 +4,12 @@ import { PURCHASE_KINDS, type Kind } from "@/lib/books";
  * Kinds whose rows in `document` the list, search and to-do readers return.
  * A kind is added only once the screens that act on its rows exist; empty
  * means the readers read only the old tables.
+ *
+ * Before adding a kind, also change what the gate does not cover: the screens
+ * behind list rows and to-do cards (ExceptionRow carries the document id in
+ * expenseId or invoiceId), `listExpenseIssueKinds` and `expenseIssueCondition`
+ * (old expenses only), the matching engine candidates and links, and the
+ * missing-VAT fill after a link.
  */
 export const DOCUMENT_READ_KINDS: readonly Kind[] = [];
 
