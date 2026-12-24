@@ -12,11 +12,25 @@ export type {
 } from "@opentab/country-kit";
 
 export { enabledIntegrations, syncIntegration } from "./enablement";
-export { encryptField, decryptField } from "./crypto";
-export { throttleTestConnection } from "./test-connection-throttle";
 export {
+  encryptField,
+  decryptField,
+  encryptConfig,
+  decryptConfig,
+} from "./crypto";
+export {
+  testConnectionWaitSeconds,
+  throttleTestConnection,
+} from "./test-connection-throttle";
+export {
+  MydataIntegration,
+  encrypt as encryptMydataKey,
   fillMissingVat,
+  isValidStartDate,
+  onMydataCredentialsRemoved,
+  onMydataCredentialsSaved,
   prepareReceivedFromRow,
+  setStartDate,
 } from "./providers/gr/integrations/mydata";
 export { generateMyDataQR } from "./providers/gr/integrations/mydata/qr";
 export {

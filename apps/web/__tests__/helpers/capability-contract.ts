@@ -97,6 +97,9 @@ export function contractViolations(
     if (c.secretInput && c.surfaces.some((s) => s !== "web")) {
       bad("secretInput is web only");
     }
+    if (c.secretOutput && c.surfaces.some((s) => s !== "web")) {
+      bad("secretOutput is web only");
+    }
 
     try {
       const input = z.toJSONSchema(c.input, { io: "input" });
@@ -148,6 +151,12 @@ export function contractViolations(
       }
       if (operation === "create" && idIsNotUuid(output) && !c.auditId) {
         bad("id is not a uuid: set auditId");
+      }
+      const secretOut = findKeys(output, (k) => SECRET_KEY_PATTERN.test(k));
+      if (secretOut.length > 0 && !c.secretOutput) {
+        bad(
+          `output holds a secret (${secretOut.join(", ")}): set secretOutput`,
+        );
       }
     } catch {
       bad("output is not JSON-representable");

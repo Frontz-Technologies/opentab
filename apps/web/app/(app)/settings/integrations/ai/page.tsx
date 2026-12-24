@@ -29,7 +29,7 @@ export default async function AiIntegrationPage() {
   // Capabilities are probed on the extraction model, the surface that needs
   // vision/file detection for receipt OCR. Skip when none is set.
   const extractionModel =
-    process.env.AI_MODEL_EXTRACTION ?? settings?.extractionModel ?? null;
+    process.env.AI_MODEL_EXTRACTION || settings?.extractionModel || null;
   // A deployment key or base URL fixes the endpoint; otherwise it is the
   // org's own value. No value means the default provider.
   const keyFromEnv = Boolean(getEnvAiApiKey());
