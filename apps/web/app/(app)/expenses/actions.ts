@@ -414,7 +414,7 @@ async function attachNewFile(
     log.error("could not attach the file to a new expense", {
       orgId,
       expenseId,
-      errorMessage: err instanceof Error ? err.message : String(err),
+      err,
     });
     return { kind: "failed" };
   }

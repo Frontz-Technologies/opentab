@@ -49,7 +49,7 @@ export async function recordShareEvent(input: {
       orgId: input.orgId,
       packageId: input.packageId,
       type: input.type,
-      errorMessage: err instanceof Error ? err.message : String(err),
+      err,
     });
   }
 }

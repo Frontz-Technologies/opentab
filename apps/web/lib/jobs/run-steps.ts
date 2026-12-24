@@ -17,7 +17,7 @@ export async function runAllSteps(
     } catch (err) {
       log.error("job step failed", {
         step: i + 1,
-        errorMessage: err instanceof Error ? err.message : String(err),
+        err,
       });
       if (!failed) firstError = err;
       failed = true;

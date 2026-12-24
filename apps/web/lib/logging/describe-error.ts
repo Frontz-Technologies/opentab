@@ -1,6 +1,6 @@
 /**
- * What to log about an error from the database or the model. Never its
- * message: a failed query quotes its parameters, which hold the conversation.
+ * What to log about an error from the database or the model: its SQLSTATE
+ * (or name) and constraint, never its message.
  */
 export function describeError(error: unknown): string {
   if (error instanceof Error) {
@@ -15,8 +15,8 @@ export function describeError(error: unknown): string {
   return "unknown";
 }
 
-/** postgres.js calls it `constraint_name`, other drivers `constraint`. */
-function constraintOf(e: unknown) {
+/** The constraint of one error: postgres.js calls it `constraint_name`, other drivers `constraint`. */
+export function constraintOf(e: unknown) {
   const { constraint_name, constraint } = (e ?? {}) as Record<string, unknown>;
   return [constraint_name, constraint].find((c) => typeof c === "string");
 }

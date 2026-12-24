@@ -6,6 +6,7 @@
 import { currentTraceId } from "./trace";
 import { defaultEvent, redactLocal } from "./redact";
 import { captureIssue, forwardLog } from "./remote-sinks";
+import { errorFields } from "./error-fields";
 
 type LogLevel = "debug" | "info" | "warn" | "error";
 
@@ -27,9 +28,23 @@ function emit(
   level: LogLevel,
   module: string,
   message: string,
-  data?: Record<string, unknown>,
+  input?: Record<string, unknown>,
 ) {
   if (!shouldLog(level)) return;
+
+  // A caught error, under `err` or any key, becomes its name, SQLSTATE and
+  // constraint, or its message when it is not from the database.
+  let data = input;
+  if (input) {
+    data = {};
+    for (const [key, value] of Object.entries(input)) {
+      if (key === "err" || value instanceof Error) {
+        Object.assign(data, errorFields(value));
+      } else {
+        data[key] = value;
+      }
+    }
+  }
 
   // Stdout keeps the key deny-list. Remote sinks do not use `safe`: they
   // build their own fields from `data` through the allow-list.

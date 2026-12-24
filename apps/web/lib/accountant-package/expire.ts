@@ -99,7 +99,7 @@ async function expireOne(row: {
   } catch (err) {
     log.error("could not expire package", {
       packageId: row.id,
-      errorMessage: err instanceof Error ? err.message : String(err),
+      err,
     });
     return false;
   }

@@ -312,7 +312,7 @@ async function main() {
       log.info("reconciled mydata schedulers", r);
     } catch (err) {
       log.error("mydata scheduler setup failed", {
-        errorMessage: err instanceof Error ? err.message : String(err),
+        err,
       });
     }
   }
@@ -340,7 +340,7 @@ async function main() {
         queue: w.name,
         jobId: job?.id,
         attempts: job?.attemptsMade,
-        errorMessage: err.message,
+        err,
       });
     });
   }
@@ -360,7 +360,7 @@ async function main() {
 
 main().catch(async (err) => {
   log.error("worker fatal", {
-    errorMessage: err instanceof Error ? err.message : String(err),
+    err,
   });
   await flushRemote();
   process.exit(1);

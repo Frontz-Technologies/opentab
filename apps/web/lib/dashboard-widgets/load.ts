@@ -66,7 +66,7 @@ export async function loadPinnedWidgets(
   } catch (e) {
     log.error("widget context failed", {
       orgId: session.org.id,
-      error: e instanceof Error ? e.message : String(e),
+      err: e,
     });
     return specs.map((s) => ({ id: s.id, state: "error" as const }));
   }

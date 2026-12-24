@@ -1,5 +1,6 @@
 import { SCHEDULER_JOB_IDS } from "./scheduler-ids";
 import { scrubText } from "./scrub-text";
+import { cutFailedQuery, errorFields } from "./error-fields";
 
 /** Fields that must never appear in stdout log output. */
 const REDACTED_KEYS = new Set([
@@ -23,6 +24,8 @@ const REDACTED_KEYS = new Set([
 ]);
 
 function walk(value: unknown): unknown {
+  if (typeof value === "string") return cutFailedQuery(value);
+  if (value instanceof Error) return redactLocal(errorFields(value));
   if (Array.isArray(value)) return value.map(walk);
   if (value && typeof value === "object") {
     return redactLocal(value as Record<string, unknown>);
@@ -30,7 +33,10 @@ function walk(value: unknown): unknown {
   return value;
 }
 
-/** Stdout redaction: deny-listed keys, at any depth and inside arrays. */
+/**
+ * Stdout redaction: deny-listed keys, at any depth and inside arrays, and a
+ * string that holds a query text (message, stack, cause) cut to its short form.
+ */
 export function redactLocal(
   data: Record<string, unknown>,
 ): Record<string, unknown> {
@@ -105,6 +111,10 @@ export const REMOTE_KEYS: Record<string, KeyKind> = {
   reason: "text",
   droppedKeys: "list",
 };
+
+// "insert contacts 23505 contacts_vat_uq": operation, SQLSTATE, constraint.
+const DB_ERROR =
+  /^(?:(?:insert|update|delete|select) [a-z0-9_]{1,63} )?[0-9A-Z]{5}(?: [A-Za-z0-9_]{1,63})?$/;
 
 function isFiniteNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
@@ -194,7 +204,10 @@ export function redactRemote(
       }
       continue;
     }
-    attributes[key] = kind === "text" ? scrubText(value as string) : value;
+    // A database error's description is ours: a long constraint name stays.
+    const ours = key === "error" && DB_ERROR.test(value as string);
+    attributes[key] =
+      kind === "text" && !ours ? scrubText(value as string) : value;
   }
   if (dropped.length) attributes.droppedKeys = dropped.join(",");
   return { message: scrubText(message), attributes };

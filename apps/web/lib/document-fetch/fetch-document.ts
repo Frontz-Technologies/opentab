@@ -131,7 +131,7 @@ export async function fetchDocumentPdf(
     log.error("document pdf failed", {
       orgId,
       documentId: docId,
-      errorMessage: err instanceof Error ? err.message : String(err),
+      err,
     });
     const reason = "reason" in decision ? decision.reason : null;
     const nextAt =

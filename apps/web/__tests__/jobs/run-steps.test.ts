@@ -53,11 +53,11 @@ describe("runAllSteps", () => {
     expect(error).toHaveBeenCalledTimes(2);
     expect(error).toHaveBeenNthCalledWith(1, "job step failed", {
       step: 1,
-      errorMessage: "first",
+      err: expect.objectContaining({ message: "first" }),
     });
     expect(error).toHaveBeenNthCalledWith(2, "job step failed", {
       step: 3,
-      errorMessage: "second",
+      err: expect.objectContaining({ message: "second" }),
     });
   });
 });

@@ -47,14 +47,11 @@ export async function GET(
       },
     });
   } catch (err) {
-    const errorName = err instanceof Error ? err.name : "Unknown";
-    const errorMessage = err instanceof Error ? err.message : String(err);
     log.error("pdf generation failed", {
       requestId,
       invoiceId: id,
       orgId: session.org.id,
-      errorName,
-      errorMessage,
+      err,
     });
     return NextResponse.json(
       {

@@ -58,6 +58,26 @@ export function isEmailConfigured(): boolean {
   ].every((key) => Boolean(process.env[key]));
 }
 
+function domainOf(to: string): string {
+  return to.split("@")[1] ?? "unknown";
+}
+
+/**
+ * Why a mail failed, from the error's own fields only: the message, response
+ * and envelope of a refused mail repeat the address. EAUTH 535 is a wrong
+ * login, EENVELOPE 550 a refused recipient, ECONNECTION or ETIMEDOUT the network.
+ */
+function refusalFields(err: unknown) {
+  const e = (err ?? {}) as Record<string, unknown>;
+  return {
+    errorName: err instanceof Error ? err.name : "Unknown",
+    errorCode: typeof e.code === "string" ? e.code : undefined,
+    responseCode:
+      typeof e.responseCode === "number" ? e.responseCode : undefined,
+    command: typeof e.command === "string" ? e.command : undefined,
+  };
+}
+
 export async function sendEmail(args: SendEmailArgs): Promise<void> {
   const transporter = getTransporter();
   const from = getFromHeader();
@@ -71,17 +91,15 @@ export async function sendEmail(args: SendEmailArgs): Promise<void> {
       attachments: args.attachments,
     });
     log.info("email sent", {
-      to: args.to,
-      subject: args.subject,
+      recipientDomain: domainOf(args.to),
       messageId: result.messageId,
     });
   } catch (err) {
     // Better Auth's sendResetPassword swallows exceptions to prevent user
     // enumeration; log here so SMTP failures still reach operator logs.
     log.error("email send failed", {
-      to: args.to,
-      subject: args.subject,
-      error: err instanceof Error ? err.message : String(err),
+      recipientDomain: domainOf(args.to),
+      ...refusalFields(err),
     });
     throw err;
   }
