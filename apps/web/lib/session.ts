@@ -61,6 +61,18 @@ export type SessionContext = {
 };
 
 /**
+ * The language of the user's preferences row. `localeSaved` means a row
+ * exists; the shared demo user never has a saved language of its own.
+ */
+function userLanguage(stored: string | null, demo: boolean) {
+  return {
+    isDemo: demo,
+    localeSaved: stored != null && !demo,
+    locale: stored && LOCALES.includes(stored) ? stored : "en",
+  };
+}
+
+/**
  * The signed-in user's session, read once per rendered request: React's
  * request cache shares it between the layout, the page and `authorize`, and a
  * new request never sees an older one. Outside a render (a route handler or a
@@ -110,9 +122,7 @@ export const getSession = cache(async (): Promise<SessionContext | null> => {
       id: session.user.id,
       name: session.user.name,
       email: session.user.email,
-      isDemo: session.user.isDemo === true,
-      localeSaved: row.locale != null && session.user.isDemo !== true,
-      locale: row.locale && LOCALES.includes(row.locale) ? row.locale : "en",
+      ...userLanguage(row.locale, session.user.isDemo === true),
     },
     org: {
       id: org.id,
