@@ -214,16 +214,24 @@ describe.skipIf(!enabled)("lib/books writers race (PostgreSQL)", () => {
   });
 
   it("closing a period waits for a write in flight and refuses the next one", async () => {
+    // Only a record (issued) document is guarded by the period; drafts are free.
     const id = await draftInvoice();
+    await owner.$client.unsafe(
+      `update document set status = 'issued', number = 'N-${id.slice(0, 8)}', line_net_total = 10, tax_exclusive_total = 10, tax_inclusive_total = 10, payable_total = 10 where id = '${id}'`,
+    );
     let release!: () => void;
     const gate = new Promise<void>((r) => (release = r));
     let saved!: () => void;
+    const oneLine = {
+      mode: "computed" as const,
+      lines: [{ name: "Seed", quantity: "1", unitPrice: "10.00", taxes: [] }],
+    };
     const written = new Promise<void>((r) => (saved = r));
     const writer = asApp(async (tx) => {
       await saveDocumentContent(tx, {
         orgId: org,
         documentId: id,
-        content: { mode: "computed", lines: [] },
+        content: oneLine,
       });
       saved();
       await gate;
@@ -248,7 +256,7 @@ describe.skipIf(!enabled)("lib/books writers race (PostgreSQL)", () => {
         saveDocumentContent(tx, {
           orgId: org,
           documentId: id,
-          content: { mode: "computed", lines: [] },
+          content: oneLine,
         }),
       ),
     ).rejects.toMatchObject({ name: "PeriodClosedError" });
