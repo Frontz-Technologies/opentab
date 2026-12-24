@@ -203,6 +203,8 @@ const BASES: Record<string, unknown> = {
   },
   createInvoiceSchema: INVOICE,
   updateInvoiceSchema: INVOICE,
+  createQuoteSchema: INVOICE,
+  updateQuoteSchema: INVOICE,
   createExpenseSchema: EXPENSE,
   updateExpenseSchema: EXPENSE,
   createExpenseFormSchema: { ...EXPENSE, attemptId: UUID },
