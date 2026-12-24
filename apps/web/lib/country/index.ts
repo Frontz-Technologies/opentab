@@ -11,9 +11,17 @@ export type {
   TaxCodeMapping,
 } from "@opentab/country-kit";
 
-export { enabledIntegrations } from "./enablement";
-export { encryptField, decryptField } from "./crypto";
-export { throttleTestConnection } from "./test-connection-throttle";
+export { enabledIntegrations, syncIntegration } from "./enablement";
+export {
+  encryptField,
+  decryptField,
+  encryptConfig,
+  decryptConfig,
+} from "./crypto";
+export {
+  testConnectionWaitSeconds,
+  throttleTestConnection,
+} from "./test-connection-throttle";
 export {
   fillMissingVat,
   prepareReceivedFromRow,

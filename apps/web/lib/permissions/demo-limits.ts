@@ -22,6 +22,9 @@ export const DEMO_LIMITS = {
       "check_model_capabilities",
       "save_mailbox",
       "test_mailbox_connection",
+      // The tax-authority login is a stored secret.
+      "save_integration_credentials",
+      "test_integration_connection",
       // Visitors share one user: nobody lists or opens earlier chats.
       "list_ai_threads",
       "get_ai_thread",
@@ -61,6 +64,7 @@ export const DEMO_LIMITS = {
       "disconnect_connected_app",
       "delete_ai_api_key",
       "delete_ai_thread",
+      "delete_integration_credentials",
     ],
   },
   /** Server actions that are not capabilities yet. */
@@ -68,8 +72,9 @@ export const DEMO_LIMITS = {
     refused: [
       "create_share_link",
       "email_share_link",
-      "save_integration_credentials",
       "save_mydata_credentials",
+      "sync_mydata_now",
+      "rescan_mydata",
     ],
   },
   /** Auth endpoints, by path. The refused ones answer 403 to the demo session. */
