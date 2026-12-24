@@ -467,16 +467,34 @@ describe.skipIf(!enabled)("two imports of one file at the same moment", () => {
       taxAmount: "24.00",
       lineTotal: "124.00",
     });
-    // The user cancels the invoice and the transaction stays open a moment.
+    // The user cancels the invoice; the edit stays open until the import is
+    // seen waiting on the row.
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let editing!: () => void;
+    const started = new Promise<void>((resolve) => (editing = resolve));
     const edit = owner.transaction(async (tx) => {
       await tx
         .update(invoices)
         .set({ status: INVOICE_STATUS.CANCELLED })
         .where(eq(invoices.id, h.id));
-      await new Promise((resolve) => setTimeout(resolve, 1500));
+      editing();
+      await held;
     });
-    await new Promise((resolve) => setTimeout(resolve, 300));
-    const result = await importFile(["E-1"], () => "Hours");
+    await started;
+    const running = importFile(["E-1"], () => "Hours");
+    await vi.waitFor(
+      async () => {
+        const waiting = await owner.execute<{ n: number }>(
+          sql`select count(*)::int as n from pg_stat_activity
+              where wait_event_type = 'Lock' and datname = current_database()`,
+        );
+        expect((waiting as unknown as { n: number }[])[0].n).toBeGreaterThan(0);
+      },
+      { timeout: 5_000 },
+    );
+    release();
+    const result = await running;
     await edit;
 
     expect(result).toMatchObject({ completed: 0, failed: 1 });
