@@ -44,7 +44,6 @@ export const DEMO_LIMITS = {
       // Visitors share one user: nobody lists or opens earlier chats.
       "list_ai_threads",
       "get_ai_thread",
-      // Sending a document reaches outside OpenTab.
       ...documentCapabilities.filter((n) => n.startsWith("send_")),
     ],
     allowed: [

@@ -13,11 +13,6 @@ import { sanitizeUntrusted } from "@/lib/security";
 import { isoDate, nullableText } from "../output";
 import { notFound } from "./errors";
 
-const TOTALS =
-  "lineNetTotal vatTotal taxInclusiveTotal withholdingTotal otherTaxTotal payableTotal paidTotal".split(
-    " ",
-  ) as (keyof Row)[];
-
 export const summary = z.object({
   id: z.uuid(),
   kind: z.string(),
@@ -97,7 +92,9 @@ export async function summaryOf(db: Db, doc: Row, contactName: string | null) {
     ...doc,
     contactName: clean(contactName),
     counterpartyName: clean(doc.counterpartyName),
-    totals: Object.fromEntries(TOTALS.map((k) => [k, doc[k] as string])),
+    totals: Object.fromEntries(
+      Object.entries(doc).filter(([k]) => k.endsWith("Total")),
+    ) as Record<string, string>,
     deletedAt: doc.deletedAt?.toISOString() ?? null,
     allowedActions: await allowedActionsFor(db, doc),
   };

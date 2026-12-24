@@ -5,7 +5,6 @@ import {
   recordPaymentSchema,
   searchDocumentsSchema,
   updateDocumentSchema,
-  voidDocumentSchema,
 } from "@/lib/entities/document";
 
 const UUID = "11111111-1111-4111-8111-111111111111";
@@ -231,17 +230,14 @@ describe("update input", () => {
   ])("refuses $label", (c) => refused(schema, c));
 });
 
-describe("search, payment and void input", () => {
-  it.each([
-    [{}],
-    [{ limit: 50 }],
-    [{ query: "x", status: "draft", from: "2026-01-01" }],
-  ])("search accepts %j", (input) => accept(searchDocumentsSchema, input));
+describe("search and payment input", () => {
+  it.each([[{}], [{ limit: 50 }], [{ query: "x", status: "draft" }]])(
+    "search accepts %j",
+    (input) => accept(searchDocumentsSchema, input),
+  );
   it.each([
     [{ limit: 51 }],
     [{ limit: 0 }],
-    [{ offset: -1 }],
-    [{ from: "2026-13-01" }],
     [{ foo: 1 }],
     [{ contactId: "abc" }],
   ])("search refuses %j", (input) =>
@@ -259,12 +255,4 @@ describe("search, payment and void input", () => {
   ])("payment refuses %j", (input) =>
     refused(recordPaymentSchema, { label: "", input }),
   );
-
-  it("void takes a short reason only", () => {
-    accept(voidDocumentSchema, { id: UUID, reason: "x" });
-    refused(voidDocumentSchema, {
-      label: "",
-      input: { id: UUID, reason: "r".repeat(501) },
-    });
-  });
 });

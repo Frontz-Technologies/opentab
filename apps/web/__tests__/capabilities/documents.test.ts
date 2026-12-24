@@ -231,9 +231,7 @@ describe("acts that change the status", () => {
         status: "issued",
         number: expect.any(String),
       });
-      expect(
-        (await ok(`void_${kind}`, { id: made.id, reason: "typo" })).status,
-      ).toBe("void");
+      expect((await ok(`void_${kind}`, { id: made.id })).status).toBe("void");
     },
   );
 

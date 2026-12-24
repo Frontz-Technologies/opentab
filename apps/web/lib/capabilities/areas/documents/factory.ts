@@ -1,16 +1,5 @@
 import { z } from "zod";
-import {
-  and,
-  asc,
-  count,
-  desc,
-  eq,
-  gte,
-  ilike,
-  isNull,
-  lte,
-  or,
-} from "drizzle-orm";
+import { and, asc, count, desc, eq, ilike, isNull, or } from "drizzle-orm";
 import { contacts, documents } from "@opentab/db/schema";
 import {
   ACTIONS,
@@ -32,7 +21,6 @@ import {
   recordPaymentSchema,
   searchDocumentsSchema,
   updateDocumentSchema,
-  voidDocumentSchema,
 } from "@/lib/entities";
 import { enqueueInTx, QUEUE } from "@/lib/jobs";
 import {
@@ -114,8 +102,6 @@ function searchCap(k: Kit) {
         isNull(documents.deletedAt),
         input.status ? eq(documents.status, input.status) : undefined,
         input.contactId ? eq(documents.contactId, input.contactId) : undefined,
-        input.from ? gte(documents.issueDate, input.from) : undefined,
-        input.to ? lte(documents.issueDate, input.to) : undefined,
         like
           ? or(
               ilike(documents.number, like),
@@ -139,8 +125,7 @@ function searchCap(k: Kit) {
           desc(documents.createdAt),
           asc(documents.id),
         )
-        .limit(input.limit ?? 20)
-        .offset(input.offset ?? 0);
+        .limit(input.limit ?? 20);
       const items = [];
       for (const r of found) items.push(await summaryOf(ctx.db, r.doc, r.name));
       return { items, total: n };
@@ -249,7 +234,7 @@ function actCap(k: Kit, action: string) {
       action === "send"
         ? `Sends a ${noun} outside OpenTab: the status changes and the delivery is queued in the same transaction.`
         : `Does "${action}" on a ${noun} when its status allows it.`,
-    input: action === "void" ? voidDocumentSchema : documentIdSchema,
+    input: documentIdSchema,
     handler: (ctx, input) =>
       act(ctx, input.id, async (orgId) => {
         const target = { orgId, documentId: input.id };
@@ -258,7 +243,6 @@ function actCap(k: Kit, action: string) {
         await applyTransition(ctx.db, {
           ...target,
           action,
-          voidReason: (input as { reason?: string | null }).reason ?? undefined,
           now: ctx.now(),
         });
         if (action === "send") {

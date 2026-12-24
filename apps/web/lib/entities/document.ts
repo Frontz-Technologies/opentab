@@ -37,9 +37,8 @@ const exchangeRate = z.string().regex(/^(?!0+(\.0+)?$)\d{1,10}(\.\d{1,8})?$/, {
 const date = z.iso.date();
 
 const taxType = z.enum(["vat", "withholding", "stamp_duty", "fee", "other"]);
-const categoryCode = z
-  .string()
-  .regex(/^[A-Z]{1,2}$/)
+const code = (re: RegExp) => z.string().regex(re);
+const categoryCode = code(/^[A-Z]{1,2}$/)
   .nullable()
   .default(null);
 
@@ -58,9 +57,7 @@ const documentLineSchema = z.strictObject({
     .refine((s) => s.trim() !== "", { error: DOCUMENT_TEXT_MESSAGE }),
   description: text(MAX.text).optional(),
   productId: z.uuid().nullable().optional(),
-  unitCode: z
-    .string()
-    .regex(/^[A-Z0-9]{2,3}$/)
+  unitCode: code(/^[A-Z0-9]{2,3}$/)
     .nullable()
     .optional(),
   quantity: decimal(8, 4),
@@ -81,9 +78,7 @@ const headerFields = {
   contactId: z.uuid().nullable().optional(),
   counterpartyName: text(255).optional(),
   counterpartyTaxId: text(50).optional(),
-  counterpartyCountry: z
-    .string()
-    .regex(/^[A-Z]{2}$/)
+  counterpartyCountry: code(/^[A-Z]{2}$/)
     .nullable()
     .optional(),
   seriesId: z.uuid().optional(),
@@ -92,10 +87,7 @@ const headerFields = {
   dueDate: date.nullable().optional(),
   validUntil: date.nullable().optional(),
   categoryId: z.uuid().nullable().optional(),
-  currencyCode: z
-    .string()
-    .regex(/^[A-Z]{3}$/)
-    .optional(),
+  currencyCode: code(/^[A-Z]{3}$/).optional(),
   exchangeRate: exchangeRate.optional(),
   pricesIncludeTax: z.boolean().optional(),
   notes: text(MAX.text).optional(),
@@ -145,7 +137,7 @@ function checkDateOrder(input: object, ctx: z.RefinementCtx): void {
 const createShape = z.strictObject({
   ...headerFields,
   issueDate: date,
-  currencyCode: z.string().regex(/^[A-Z]{3}$/),
+  currencyCode: code(/^[A-Z]{3}$/),
   lines,
 });
 const updateShape = z.strictObject({
@@ -193,25 +185,16 @@ export const searchDocumentsSchema = z.strictObject({
   query: z.string().max(100).optional(),
   status: z.string().max(20).optional(),
   contactId: z.uuid().optional(),
-  from: date.optional(),
-  to: date.optional(),
   limit: z.number().int().min(1).max(MAX.page).optional(),
-  offset: z.number().int().min(0).max(100000).optional(),
 });
 
 export const documentIdSchema = z.strictObject({ id: z.uuid() });
-
-export const voidDocumentSchema = documentIdSchema.extend({
-  reason: text(500).optional(),
-});
 
 /** A payment on a document; the currency is the document's, the direction follows its kind. */
 export const recordPaymentSchema = documentIdSchema.extend({
   paidOn: date,
   amount: decimal(12, 2),
   exchangeRate: exchangeRate.optional(),
-  meansCode: z.string().max(10).nullable().optional(),
-  reference: text(255).optional(),
   contactId: z.uuid().nullable().optional(),
   notes: text(MAX.text).optional(),
 });
