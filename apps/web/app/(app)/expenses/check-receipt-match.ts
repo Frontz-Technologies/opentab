@@ -75,7 +75,7 @@ export async function runCheckReceiptMatch(
         .from(contacts)
         .where(and(eq(contacts.id, f.contactId), eq(contacts.orgId, org.id)))
     : [];
-  const decision = await reconcileDocument(
+  const decision = await reconcileDocument(db, 
     org.id,
     identityOfTyped(
       {

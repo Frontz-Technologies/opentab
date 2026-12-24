@@ -1,6 +1,7 @@
 import { revalidatePath } from "next/cache";
 import { defineTool } from "./define-tool";
 import { z } from "zod";
+import type { Db } from "@opentab/db";
 import { createDraftExpense } from "@/lib/expenses/draft-expenses";
 
 const createDraftExpenseParameters = z.object({
@@ -65,7 +66,7 @@ function safeRevalidate(path: string) {
  * Runs only after the user approved the call: the chat route lists this tool
  * under `toolApproval`, so the SDK pauses before `execute`.
  */
-export function createCreateDraftExpenseTool(orgId: string) {
+export function createCreateDraftExpenseTool(db: Db, orgId: string) {
   return defineTool({
     description:
       "Create a draft expense after the user explicitly approves it.",
@@ -73,7 +74,7 @@ export function createCreateDraftExpenseTool(orgId: string) {
     execute: async (rawArgs) => {
       const args = createDraftExpenseParameters.parse(rawArgs);
 
-      const { expense } = await createDraftExpense(orgId, normalizeArgs(args));
+      const { expense } = await createDraftExpense(db, orgId, normalizeArgs(args));
       safeRevalidate("/expenses");
 
       return {

@@ -97,7 +97,7 @@ describe("reconcileDocument", () => {
   it("links one expense of the same supplier, number and amount", async () => {
     const org = await seedOrg(dbHolder.current, "reconcile-link");
     const expense = await seedExpense(dbHolder.current, org);
-    expect(await reconcileDocument(org, arriving())).toEqual({
+    expect(await reconcileDocument(dbHolder.current, org, arriving())).toEqual({
       kind: "link",
       target: { type: "expense", id: expense.id },
       via: "number_amount",
@@ -110,7 +110,11 @@ describe("reconcileDocument", () => {
     });
     await stored(otherOrgId, { documentNumberNormalized: "ISO1" });
     expect(
-      await reconcileDocument(orgId, arriving({ number: "ISO1" })),
+      await reconcileDocument(
+        dbHolder.current,
+        orgId,
+        arriving({ number: "ISO1" }),
+      ),
     ).toEqual({ kind: "new" });
   });
 
@@ -118,7 +122,11 @@ describe("reconcileDocument", () => {
     const org = await seedOrg(dbHolder.current, "reconcile-sale");
     await seedExpense(dbHolder.current, org);
     expect(
-      await reconcileDocument(org, arriving({ direction: "sale" })),
+      await reconcileDocument(
+        dbHolder.current,
+        org,
+        arriving({ direction: "sale" }),
+      ),
     ).toEqual({ kind: "new" });
   });
 
@@ -133,7 +141,11 @@ describe("reconcileDocument", () => {
       status: INBOUND_DOCUMENT_STATUS.MATCHED,
     });
     expect(
-      await reconcileDocument(org, arriving({ sourceUid: "UID-1" })),
+      await reconcileDocument(
+        dbHolder.current,
+        org,
+        arriving({ sourceUid: "UID-1" }),
+      ),
     ).toEqual({
       kind: "link",
       target: { type: "expense", id: expense.id },
@@ -141,6 +153,7 @@ describe("reconcileDocument", () => {
     });
     expect(
       await reconcileDocument(
+        dbHolder.current,
         org,
         arriving({ sourceUid: "UID-1", amount: "130.00" }),
       ),
@@ -176,6 +189,7 @@ describe("reconcileDocument", () => {
     for (let i = 0; i < 3; i++) {
       expect(
         await reconcileDocument(
+          dbHolder.current,
           org,
           arriving({ sourceUid: "UID-T", amount: "200.00" }),
         ),
@@ -186,13 +200,13 @@ describe("reconcileDocument", () => {
   it("a waiting record is a candidate; an ignored one and the record itself are not", async () => {
     const org = await seedOrg(dbHolder.current, "reconcile-waiting");
     const waiting = await stored(org);
-    expect(await reconcileDocument(org, arriving())).toEqual({
+    expect(await reconcileDocument(dbHolder.current, org, arriving())).toEqual({
       kind: "link",
       target: { type: "source", id: waiting.id },
       via: "number_amount",
     });
     expect(
-      await reconcileDocument(org, {
+      await reconcileDocument(dbHolder.current, org, {
         ...identityOfRow(waiting),
         rowId: waiting.id,
       }),
@@ -202,7 +216,9 @@ describe("reconcileDocument", () => {
       .update(inboundDocuments)
       .set({ status: INBOUND_DOCUMENT_STATUS.IGNORED })
       .where(eq(inboundDocuments.orgId, org));
-    expect(await reconcileDocument(org, arriving())).toEqual({ kind: "new" });
+    expect(await reconcileDocument(dbHolder.current, org, arriving())).toEqual({
+      kind: "new",
+    });
   });
 
   it("a waiting record with an open flag is not a candidate", async () => {
@@ -213,14 +229,18 @@ describe("reconcileDocument", () => {
       kind: DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
       inboundDocumentId: waiting.id,
     });
-    expect(await reconcileDocument(org, arriving())).toEqual({ kind: "new" });
+    expect(await reconcileDocument(dbHolder.current, org, arriving())).toEqual({
+      kind: "new",
+    });
   });
 
   it("a waiting record that needs a person only ever gives review", async () => {
     const org = await seedOrg(dbHolder.current, "reconcile-person");
     const waiting = await stored(org, { reviewReason: "extra_charges" });
     // It has no comparable amount, so the amounts cannot agree: review.
-    expect(await reconcileDocument(org, arriving())).toMatchObject({
+    expect(
+      await reconcileDocument(dbHolder.current, org, arriving()),
+    ).toMatchObject({
       kind: "review",
       candidates: [{ type: "source", id: waiting.id }],
     });
@@ -230,7 +250,9 @@ describe("reconcileDocument", () => {
     const org = await seedOrg(dbHolder.current, "reconcile-person-arrives");
     const expense = await seedExpense(dbHolder.current, org);
     const row = await stored(org, { reviewReason: "extra_charges" });
-    expect(await reconcileDocument(org, identityOfRow(row))).toMatchObject({
+    expect(
+      await reconcileDocument(dbHolder.current, org, identityOfRow(row)),
+    ).toMatchObject({
       kind: "review",
       reason: "needs_person",
       candidates: [{ type: "expense", id: expense.id }],
@@ -245,7 +267,7 @@ describe("reconcileDocument", () => {
       taxAmount: "-24.00",
     });
     const identity = arriving({ docType: "credit_note" });
-    expect(await reconcileDocument(org, identity)).toEqual({
+    expect(await reconcileDocument(dbHolder.current, org, identity)).toEqual({
       kind: "link",
       target: { type: "expense", id: credit.id },
       via: "number_amount",
@@ -255,7 +277,9 @@ describe("reconcileDocument", () => {
   it("a pending item of the same batch is a candidate", async () => {
     const org = await seedOrg(dbHolder.current, "reconcile-pending");
     expect(
-      await reconcileDocument(org, arriving(), { pending: [arriving()] }),
+      await reconcileDocument(dbHolder.current, org, arriving(), {
+        pending: [arriving()],
+      }),
     ).toEqual({
       kind: "link",
       target: { type: "pending", index: 0 },
@@ -277,7 +301,12 @@ describe("reconcileDocument", () => {
       contactVatNumber: null,
       expenseDate: "2026-02-02",
     });
-    const rows = await loadExpenses(org, arriving({ partyTaxId: "" }), "GR");
+    const rows = await loadExpenses(
+      dbHolder.current,
+      org,
+      arriving({ partyTaxId: "" }),
+      "GR",
+    );
     expect(rows.map((e) => e.id).sort()).toEqual(
       [near.id, nearNoTaxId.id].sort(),
     );
@@ -305,7 +334,7 @@ describe("reconcileDocument", () => {
       contactVatNumber: null,
       expenseDate: "2026-02-02",
     });
-    const rows = await loadExpenses(org, arriving(), "GR");
+    const rows = await loadExpenses(dbHolder.current, org, arriving(), "GR");
     expect(rows.map((e) => e.id).sort()).toEqual(
       [same.id, nearOther.id, nearNoTaxId.id].sort(),
     );

@@ -86,7 +86,8 @@ describe("review cards say why and what differs", () => {
 
   const settle = (org: string, row: InboundDocument) =>
     settlePurchase(org, row, {
-      prepare: async () => planFor(org, "124.00", "24.00", { trusted: true }),
+      prepare: async () =>
+        planFor(dbHolder.current, org, "124.00", "24.00", { trusted: true }),
     });
   /** Only the cards: a typed expense without a receipt is a row of its own. */
   const views = async (org: string) =>
@@ -254,7 +255,7 @@ describe("review cards say why and what differs", () => {
   it("C keeps 50 candidates, stores how many fit, and the card counts the rest", async () => {
     const org = await newOrg();
     const row = await storedRow(db(), org);
-    await createFlag(org, "possible_duplicate", null, {
+    await createFlag(dbHolder.current, org, "possible_duplicate", null, {
       id: row.id,
       amount: "124.00",
       reason: "several",

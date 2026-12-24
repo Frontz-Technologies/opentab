@@ -187,6 +187,7 @@ export async function storedRow(
  * note). Needs `vi.mock("@/lib/fx")` in the test file.
  */
 export async function planFor(
+  db: TestDb,
   orgId: string,
   total: string,
   vat: string,
@@ -198,7 +199,7 @@ export async function planFor(
 ): Promise<DraftPlan> {
   const abs = (v: string) => Math.abs(Number(v));
   const net = abs(total) - abs(vat);
-  const positive = await prepareDraftExpense(orgId, {
+  const positive = await prepareDraftExpense(db, orgId, {
     contactId: "",
     expenseDate: "2026-03-10",
     currencyCode: "EUR",

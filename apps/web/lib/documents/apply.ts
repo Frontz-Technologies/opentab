@@ -6,7 +6,7 @@ import {
   INBOUND_DOCUMENT_STATUS,
   organisations,
 } from "@opentab/db/schema";
-import { db } from "@/lib/db";
+import type { Db } from "@opentab/db";
 import { lockExpense, nextVersion } from "@/lib/expenses";
 import { assertExpenseCategoryInOrg } from "@/lib/security";
 import { bookedVatAgrees } from "./booked-vat";
@@ -53,10 +53,11 @@ export type ApplyResult =
 
 /** Runs `work` in one transaction; a failure or a null rolls it back. */
 async function writeInTx(
+  db: Db,
   work: (tx: Tx) => Promise<string | WriteFailure | null>,
 ): Promise<string | WriteFailure | null> {
   let outcome: string | WriteFailure | null = null;
-  await inOneTransaction(async (tx) => {
+  await inOneTransaction(db, async (tx) => {
     outcome = await work(tx);
     return typeof outcome === "string" ? outcome : null;
   });
@@ -93,6 +94,7 @@ async function fillExpense(
  * document. Null when it is not in this org.
  */
 async function differencesAgainst(
+  db: Db,
   orgId: string,
   expenseId: string | undefined,
   identity: DocumentIdentity,
@@ -109,7 +111,11 @@ async function differencesAgainst(
   );
 }
 
-async function targetExists(orgId: string, target: Target): Promise<boolean> {
+async function targetExists(
+  db: Db,
+  orgId: string,
+  target: Target,
+): Promise<boolean> {
   if (target.type === "expense") {
     const [e] = await db
       .select({ id: expenses.id })
@@ -126,7 +132,7 @@ async function targetExists(orgId: string, target: Target): Promise<boolean> {
           eq(inboundDocuments.id, target.id),
           eq(inboundDocuments.orgId, orgId),
           eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
-          notExists(openFlagOn(orgId)),
+          notExists(openFlagOn(db, orgId)),
         ),
       );
     return !!r;
@@ -205,6 +211,7 @@ async function insertAndLinkWaiting(
  * key is shared by UID siblings, so an unlinked record is not a retry.
  */
 export async function findReplay(
+  db: Db,
   orgId: string,
   key: string,
   identity: DocumentIdentity,
@@ -235,6 +242,7 @@ export async function findReplay(
 }
 
 async function targetOffered(
+  db: Db,
   orgId: string,
   target: Target,
   expect: Decision | undefined,
@@ -245,10 +253,11 @@ async function targetOffered(
   ) {
     return false;
   }
-  return targetExists(orgId, target);
+  return targetExists(db, orgId, target);
 }
 
 async function applyLocked(
+  db: Db,
   orgId: string,
   doc: ReconciledDoc,
   options: ApplyOptions,
@@ -256,6 +265,7 @@ async function applyLocked(
   const { expect, resolve, idempotencyKey } = options;
 
   const replayed = await findReplay(
+    db,
     orgId,
     idempotencyKey,
     doc.identity,
@@ -265,7 +275,7 @@ async function applyLocked(
 
   let now: Decision | undefined;
   if (expect || !resolve) {
-    now = await reconcileDocument(orgId, doc.identity, options.reconcile);
+    now = await reconcileDocument(db, orgId, doc.identity, options.reconcile);
     if (expect && !sameDecision(expect, now)) {
       return { kind: "changed", decision: now };
     }
@@ -277,7 +287,8 @@ async function applyLocked(
   const changed = async (): Promise<ApplyResult> => ({
     kind: "changed",
     decision:
-      now ?? (await reconcileDocument(orgId, doc.identity, options.reconcile)),
+      now ??
+      (await reconcileDocument(db, orgId, doc.identity, options.reconcile)),
   });
   const finish = async (
     written: string | WriteFailure | null,
@@ -289,7 +300,7 @@ async function applyLocked(
     const first = candidates[0];
     const id =
       written.expenseId ?? (first?.type === "expense" ? first.id : undefined);
-    const differences = await differencesAgainst(orgId, id, doc.identity);
+    const differences = await differencesAgainst(db, orgId, id, doc.identity);
     return {
       kind: "review",
       decision: {
@@ -303,7 +314,7 @@ async function applyLocked(
 
   if (choice.kind === "new") {
     return finish(
-      await writeInTx((tx) => doc.insert(tx, idempotencyKey)),
+      await writeInTx(db, (tx) => doc.insert(tx, idempotencyKey)),
       "created",
       [],
     );
@@ -313,12 +324,12 @@ async function applyLocked(
   if (target.type !== "expense" && target.type !== "source") {
     throw new Error(`A ${target.type} target is not written here`);
   }
-  if (resolve && !(await targetOffered(orgId, target, expect))) {
+  if (resolve && !(await targetOffered(db, orgId, target, expect))) {
     return changed();
   }
   if (target.type === "source") {
     return finish(
-      await writeInTx((tx) =>
+      await writeInTx(db, (tx) =>
         insertAndLinkWaiting(tx, orgId, doc, idempotencyKey, target.id),
       ),
       "created",
@@ -329,7 +340,7 @@ async function applyLocked(
     await assertExpenseCategoryInOrg(db, options.fill.categoryId, orgId);
   }
   return finish(
-    await writeInTx((tx) =>
+    await writeInTx(db, (tx) =>
       doc.link
         ? doc.link(tx, target.id)
         : fillExpense(tx, orgId, target.id, options.fill),
@@ -358,9 +369,10 @@ async function applyLocked(
  * Never submits anything to a tax system. Await nested calls one at a time.
  */
 export function applyReconciled(
+  db: Db,
   orgId: string,
   doc: ReconciledDoc,
   options: ApplyOptions,
 ): Promise<ApplyResult> {
-  return withOrgLock(orgId, () => applyLocked(orgId, doc, options));
+  return withOrgLock(orgId, () => applyLocked(db, orgId, doc, options));
 }

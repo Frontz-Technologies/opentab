@@ -1,8 +1,8 @@
 import { and, eq } from "drizzle-orm";
 import { expenses } from "@opentab/db/schema";
-import { db } from "@/lib/db";
+import type { Db } from "@opentab/db";
 
-export type ExpenseTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+export type ExpenseTx = Db;
 
 /**
  * Locks the expense row until the transaction ends. Every write to an expense,

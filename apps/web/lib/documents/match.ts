@@ -1,6 +1,6 @@
 import { and, eq, isNotNull } from "drizzle-orm";
 import { countryIntegrationSubmissions } from "@opentab/db/schema";
-import { db } from "@/lib/db";
+import type { Db } from "@opentab/db";
 
 export type MatchTarget =
   | { type: "expense"; id: string }
@@ -9,6 +9,7 @@ export type MatchTarget =
 
 /** The invoice OpenTab sent under this MARK, if any. */
 export async function findSubmittedInvoice(
+  db: Db,
   orgId: string,
   mark: string | null,
 ): Promise<string | null> {

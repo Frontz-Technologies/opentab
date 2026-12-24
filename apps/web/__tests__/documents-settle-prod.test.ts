@@ -304,7 +304,7 @@ describe("settling a stored purchase row, production paths", () => {
     });
     const changed = { ...toSourceRecord(doc, "received"), amount: "130.00" };
     const prepare = vi.fn(async () =>
-      planFor(orgId, "130.00", "24.00", { trusted: true }),
+      planFor(dbHolder.current, orgId, "130.00", "24.00", { trusted: true }),
     );
     const out = await refreshStoredRow(orgId, stored.id, changed, { prepare });
     expect(out?.kind).toBe("created");
@@ -346,7 +346,9 @@ describe("settling a stored purchase row, production paths", () => {
       ...toSourceRecord(sibling, "received"),
       amount: "124.01",
     };
-    const prepare = vi.fn(async () => planFor(orgId, "124.00", "24.00"));
+    const prepare = vi.fn(async () =>
+      planFor(dbHolder.current, orgId, "124.00", "24.00"),
+    );
     const out = await refreshStoredRow(orgId, stored.id, changed, { prepare });
     expect(out?.kind === "linked" || out?.kind === "flagged").toBe(true);
     expect(await expensesOf(orgId)).toHaveLength(1);

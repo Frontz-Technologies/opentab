@@ -18,7 +18,7 @@ export function createTools(
   const orgId = ctx.principal.orgId;
   const drafts = {
     createDraftInvoice: createCreateDraftInvoiceTool(orgId),
-    createDraftExpense: createCreateDraftExpenseTool(orgId),
+    createDraftExpense: createCreateDraftExpenseTool(ctx.db, orgId),
   };
   const writeTools = can(options.role, "books.write") ? drafts : {};
 

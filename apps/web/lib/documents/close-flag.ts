@@ -1,18 +1,18 @@
 import { and, eq } from "drizzle-orm";
 import { documentFlags, DOCUMENT_FLAG_STATUS } from "@opentab/db/schema";
-import type { db } from "@/lib/db";
+import type { Db } from "@opentab/db";
 
 /**
  * Closes a flag only while it is still open in this org, so settling twice or
  * settling a dismissed flag changes nothing. Returns whether it closed.
  */
 export async function closeFlag(
-  executor: Pick<typeof db, "update">,
+  db: Db,
   orgId: string,
   flagId: string,
   status: string,
 ): Promise<boolean> {
-  const closed = await executor
+  const closed = await db
     .update(documentFlags)
     .set({ status, updatedAt: new Date() })
     .where(

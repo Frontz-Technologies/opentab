@@ -15,7 +15,7 @@ import {
   invoices,
   INVOICE_STATUS,
 } from "@opentab/db/schema";
-import { db } from "@/lib/db";
+import type { Db } from "@opentab/db";
 import { DUPLICATE_DAYS } from "./decide";
 import { identityOfSale } from "./identity-sale";
 import type { Candidate, DocumentIdentity } from "./reconcile-types";
@@ -77,6 +77,7 @@ function candidateFilter(
  * limit.
  */
 export async function loadSaleCandidates(
+  db: Db,
   orgId: string,
   id: DocumentIdentity,
   countryCode: string | null,

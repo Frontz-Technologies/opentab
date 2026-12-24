@@ -78,7 +78,10 @@ describe("settlePurchase", () => {
     total = "124.00",
     vat = "24.00",
     number?: string,
-  ) => vi.fn(async () => planFor(org, total, vat, { trusted: true, number }));
+  ) =>
+    vi.fn(async () =>
+      planFor(dbHolder.current, org, total, vat, { trusted: true, number }),
+    );
 
   const settle = (org: string, row: InboundDocument, o: IngestOptions = {}) =>
     settlePurchase(org, row, { prepare: preparing(org), ...o });
@@ -570,7 +573,7 @@ describe("settlePurchase", () => {
     const org = await newOrg();
     const r = await storedRow(db(), org, { sourceUid: uid() });
     const out = await settle(org, r, {
-      prepare: async () => planFor(org, "124.00", "0.00"),
+      prepare: async () => planFor(dbHolder.current, org, "124.00", "0.00"),
     });
     expect(out.kind).toBe("flagged");
     const [flag] = await db()
@@ -667,7 +670,7 @@ describe("settlePurchase", () => {
     const r = await storedRow(db(), org, { sourceUid: uid() });
     const out = await settle(org, r, {
       prepare: async () =>
-        planFor(org, "124.00", "24.00", {
+        planFor(dbHolder.current, org, "124.00", "24.00", {
           trusted: true,
           afterInsert: async (tx, expense) => {
             await raiseAmountMismatch(tx, org, {
@@ -692,7 +695,7 @@ describe("settlePurchase", () => {
     await expect(
       settle(o2, r2, {
         prepare: async () =>
-          planFor(o2, "124.00", "24.00", {
+          planFor(dbHolder.current, o2, "124.00", "24.00", {
             trusted: true,
             afterInsert: async () => {
               throw new Error("boom");
@@ -870,7 +873,7 @@ describe("settlePurchase", () => {
       sourceUid: uid(),
     });
     await expect(settle(org, sale)).rejects.toThrow();
-    const plan = await planFor(org, "124.00", "24.00");
+    const plan = await planFor(dbHolder.current, org, "124.00", "24.00");
     await expect(
       db().transaction(async (tx) =>
         insertKeyedDraft(tx as never, org, sale, plan, "k", "new"),

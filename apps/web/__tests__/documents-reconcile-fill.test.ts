@@ -100,7 +100,7 @@ describe("the fill screening reads a credit note's expense in its own sign", () 
   }
 
   const decide = (row: Awaited<ReturnType<typeof record>>) =>
-    reconcileDocument(orgId, identityOfRow(row), {
+    reconcileDocument(dbHolder.current, orgId, identityOfRow(row), {
       fillProposal: { total: "120.00", taxAmount: "24.00" },
     });
 

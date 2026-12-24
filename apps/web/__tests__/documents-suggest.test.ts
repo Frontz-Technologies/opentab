@@ -101,7 +101,7 @@ describe("suggested_match card", () => {
   const settle = (
     org: string,
     row: InboundDocument,
-    afterInsert?: Parameters<typeof planFor>[3] extends infer O
+    afterInsert?: Parameters<typeof planFor>[4] extends infer O
       ? O extends { afterInsert?: infer A }
         ? A
         : never
@@ -109,7 +109,7 @@ describe("suggested_match card", () => {
   ) =>
     settlePurchase(org, row, {
       prepare: async () =>
-        planFor(org, "90.00", "0.00", {
+        planFor(dbHolder.current, org, "90.00", "0.00", {
           trusted: true,
           number: "",
           afterInsert,

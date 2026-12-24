@@ -260,10 +260,11 @@ async function saveChecked(
     }
 > {
   const orgId = session.org.id;
-  const prepared = await prepareDraftExpense(orgId, data);
+  const prepared = await prepareDraftExpense(db, orgId, data);
   let outcome: Awaited<ReturnType<typeof applyChecked>>;
   try {
     outcome = await applyChecked(
+      db,
       orgId,
       typedDoc(orgId, prepared, session.org.countryCode),
       { idempotencyKey: key, separate: data.separate },
@@ -719,7 +720,7 @@ export async function uploadAndExtractReceipt(
 
       // Try supplier matching if we got a VAT number or name
       if (raw?.vendorVat || raw?.vendorName) {
-        supplierMatch = await matchSupplier(
+        supplierMatch = await matchSupplier(db, 
           session.org.id,
           raw.vendorVat || null,
           raw.vendorName,

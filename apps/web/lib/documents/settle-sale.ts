@@ -49,7 +49,7 @@ async function raiseSaleFlag(
     (t) => t.type === "invoice" || t.type === "credit_note",
   );
   const identity = identityOfRow(row);
-  const flagId = await createFlag(
+  const flagId = await createFlag(db, 
     orgId,
     saleFlagKind(decision),
     found?.type === "invoice" || found?.type === "credit_note"
@@ -138,7 +138,7 @@ async function buildSale(
 ): Promise<IngestOutcome> {
   const unmatched = { kind: "unmatched", inboundDocumentId: row.id } as const;
   if (options.ignoreIfUnmatched) {
-    await ignoreStillUnmatched(orgId, row.id, options.ignoreIfUnmatched);
+    await ignoreStillUnmatched(db, orgId, row.id, options.ignoreIfUnmatched);
     return { kind: "ignored", inboundDocumentId: row.id };
   }
   if (options.manualOnly) return unmatched;
@@ -178,12 +178,12 @@ async function settleLocked(
   if (row.direction !== INBOUND_DOCUMENT_DIRECTION.SALE) {
     throw new Error("Only a sale becomes an invoice or credit note");
   }
-  if (await hasIgnoredSibling(orgId, row)) {
-    await ignoreStillUnmatched(orgId, row.id, SAME_UID_AS_IGNORED);
+  if (await hasIgnoredSibling(db, orgId, row)) {
+    await ignoreStillUnmatched(db, orgId, row.id, SAME_UID_AS_IGNORED);
     return { kind: "ignored", inboundDocumentId: row.id };
   }
   const identity = identityOfRow(row);
-  const decision = await reconcileDocument(orgId, identity);
+  const decision = await reconcileDocument(db, orgId, identity);
   if (decision.kind === "review") return raiseSaleFlag(orgId, row, decision);
   const linked =
     decision.kind === "link"

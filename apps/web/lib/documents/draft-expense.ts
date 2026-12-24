@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { organisations } from "@opentab/db/schema";
-import { db } from "@/lib/db";
+import type { Db } from "@opentab/db";
 import {
   prepareDraftExpense,
   type DraftExpenseOptions,
@@ -27,7 +27,7 @@ export type DraftableRecord = {
   counterpartyTaxId?: string | null;
 };
 
-async function baseCurrency(orgId: string): Promise<string> {
+export async function baseCurrency(db: Db, orgId: string): Promise<string> {
   const [org] = await db
     .select({ defaultCurrency: organisations.defaultCurrency })
     .from(organisations)
@@ -38,13 +38,23 @@ async function baseCurrency(orgId: string): Promise<string> {
 /**
  * Needs the real rate to base currency; without one the record stays unmatched
  * for review, not rate 1 or a failed sync. A missing currency means the
- * organisation default.
+ * organisation default. Reads the base currency through `db`, then asks for
+ * the rate: pass a `db` that is not an open scope, or read `baseCurrency` in
+ * the scope and call `hasRealRate` after it closed.
  */
 export async function canDraftWithRealRate(
+  db: Db,
   orgId: string,
   record: Pick<DraftableRecord, "currency" | "issueDate">,
 ): Promise<boolean> {
-  const base = await baseCurrency(orgId);
+  return hasRealRate(await baseCurrency(db, orgId), record);
+}
+
+/** The rate half of `canDraftWithRealRate`: a network call, so never inside a scope. */
+export async function hasRealRate(
+  base: string,
+  record: Pick<DraftableRecord, "currency" | "issueDate">,
+): Promise<boolean> {
   const currency = record.currency?.toUpperCase() ?? base;
   if (!isSupportedCurrency(currency) || !isSupportedCurrency(base)) {
     return false;
@@ -123,12 +133,14 @@ export function isDraftFor(
  * the user's "create expense". Insert with `insertDraftExpense` in the transaction that links the record.
  */
 export async function prepareExpenseFromRecord(
+  db: Db,
   orgId: string,
   record: DraftableRecord,
 ): Promise<PreparedDraftExpense> {
-  return prepareDraftExpense(orgId, {
+  return prepareDraftExpense(db, orgId, {
     expenseDate: record.issueDate,
-    currencyCode: record.currency?.toUpperCase() ?? (await baseCurrency(orgId)),
+    currencyCode:
+      record.currency?.toUpperCase() ?? (await baseCurrency(db, orgId)),
     usesInclusiveTax: true,
     supplierInvoiceNumber: record.documentNumber ?? "",
     contactName: record.counterpartyName ?? "",

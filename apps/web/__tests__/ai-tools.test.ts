@@ -131,6 +131,7 @@ describe("AI tools", () => {
     );
 
     expect(createDraftExpenseMock).toHaveBeenCalledWith(
+      expect.anything(),
       "org-1",
       expect.objectContaining({
         expenseDate: "2026-04-13",

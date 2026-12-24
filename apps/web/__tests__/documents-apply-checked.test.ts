@@ -76,7 +76,7 @@ describe("applyChecked", () => {
       name?: string;
     } = {},
   ) =>
-    prepareDraftExpense(org, {
+    prepareDraftExpense(dbHolder.current, org, {
       categoryId: "",
       expenseDate: "2026-03-10",
       currencyCode: "EUR",
@@ -106,7 +106,7 @@ describe("applyChecked", () => {
     prepared?: Awaited<ReturnType<typeof typed>>,
   ) => {
     const p = prepared ?? (await typed(org));
-    return applyChecked(org, typedDoc(org, p, "GR"), {
+    return applyChecked(dbHolder.current, org, typedDoc(org, p, "GR"), {
       idempotencyKey: `form:${attemptId}`,
       separate,
     });

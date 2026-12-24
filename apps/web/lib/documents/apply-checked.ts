@@ -1,3 +1,4 @@
+import type { Db } from "@opentab/db";
 import { applyReconciled, findReplay, type ReconciledDoc } from "./apply";
 import { withOrgLock } from "./lock";
 import { reconcileDocument } from "./reconcile";
@@ -54,6 +55,7 @@ function withCard(
  * tax system.
  */
 export function applyChecked(
+  db: Db,
   orgId: string,
   doc: ReconciledDoc,
   options: { idempotencyKey: string; separate: boolean },
@@ -61,6 +63,7 @@ export function applyChecked(
   const { idempotencyKey, separate } = options;
   return withOrgLock(orgId, async () => {
     const replayed = await findReplay(
+      db,
       orgId,
       idempotencyKey,
       doc.identity,
@@ -70,13 +73,13 @@ export function applyChecked(
 
     const now: Decision = separate
       ? { kind: "new" }
-      : await reconcileDocument(orgId, doc.identity);
+      : await reconcileDocument(db, orgId, doc.identity);
     if (isExisting(now)) return { kind: "existing", decision: now };
     const toWrite =
       now.kind === "new" && now.suggestion
         ? withCard(orgId, doc, now.suggestion.expenseId)
         : doc;
-    const result = await applyReconciled(orgId, toWrite, {
+    const result = await applyReconciled(db, orgId, toWrite, {
       resolve: choiceOf(now),
       idempotencyKey,
     });
@@ -90,7 +93,7 @@ export function applyChecked(
     if (result.kind === "review") {
       return { kind: "existing", decision: result.decision };
     }
-    const alone = await applyReconciled(orgId, doc, {
+    const alone = await applyReconciled(db, orgId, doc, {
       resolve: { kind: "new" },
       idempotencyKey,
     });

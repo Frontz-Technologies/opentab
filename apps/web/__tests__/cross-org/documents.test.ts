@@ -125,10 +125,12 @@ describe("documents — cross-org isolation", () => {
       externalId: "400001234567891",
     });
 
-    expect(await findSubmittedInvoice(orgAId, "400001234567891")).toBeNull();
-    expect(await findSubmittedInvoice(orgBId, "400001234567891")).toBe(
-      invoiceB.id,
-    );
+    expect(
+      await findSubmittedInvoice(dbHolder.current, orgAId, "400001234567891"),
+    ).toBeNull();
+    expect(
+      await findSubmittedInvoice(dbHolder.current, orgBId, "400001234567891"),
+    ).toBe(invoiceB.id);
   });
 
   it("org A cannot resolve org B's flag", async () => {

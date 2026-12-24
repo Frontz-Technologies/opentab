@@ -136,7 +136,12 @@ describe("stored rows against the books", () => {
       .select()
       .from(inboundDocuments)
       .where(eq(inboundDocuments.id, rowId));
-    return reconcileDocument(org, identityOfRow(row), options);
+    return reconcileDocument(
+      dbHolder.current,
+      org,
+      identityOfRow(row),
+      options,
+    );
   }
 
   beforeAll(async () => {
@@ -360,13 +365,21 @@ describe("stored rows against the books", () => {
       externalId: "400001234567890",
     });
 
-    expect(await findSubmittedInvoice(orgId, "400001234567890")).toBe(
-      invoice.id,
-    );
-    expect(await findSubmittedInvoice(orgId, "400009999999999")).toBeNull();
-    expect(await findSubmittedInvoice(orgId, null)).toBeNull();
     expect(
-      await findSubmittedInvoice(crypto.randomUUID(), "400001234567890"),
+      await findSubmittedInvoice(dbHolder.current, orgId, "400001234567890"),
+    ).toBe(invoice.id);
+    expect(
+      await findSubmittedInvoice(dbHolder.current, orgId, "400009999999999"),
+    ).toBeNull();
+    expect(
+      await findSubmittedInvoice(dbHolder.current, orgId, null),
+    ).toBeNull();
+    expect(
+      await findSubmittedInvoice(
+        dbHolder.current,
+        crypto.randomUUID(),
+        "400001234567890",
+      ),
     ).toBeNull();
   });
 

@@ -142,7 +142,7 @@ export async function writeRow(
       return result === "linked" ? id : { failed: result };
     },
   };
-  const result = await applyReconciled(orgId, doc, {
+  const result = await applyReconciled(db, orgId, doc, {
     resolve: req.choice,
     idempotencyKey: req.key,
   });
@@ -168,14 +168,14 @@ async function settleSourceReviewLocked(
 ): Promise<IngestOutcome> {
   const candidate =
     row.direction === INBOUND_DOCUMENT_DIRECTION.PURCHASE
-      ? candidateExpenseId(await reconcileDocument(orgId, identityOfRow(row)))
+      ? candidateExpenseId(await reconcileDocument(db, orgId, identityOfRow(row)))
       : null;
   // Cancelled before it was first seen: nothing for a person to decide.
   if (!candidate && options.ignoreIfUnmatched) {
-    await ignoreStillUnmatched(orgId, row.id, options.ignoreIfUnmatched);
+    await ignoreStillUnmatched(db, orgId, row.id, options.ignoreIfUnmatched);
     return { kind: "ignored", inboundDocumentId: row.id };
   }
-  const flagId = await raiseSourceReview(orgId, row, candidate);
+  const flagId = await raiseSourceReview(db, orgId, row, candidate);
   return { kind: "flagged", inboundDocumentId: row.id, flagIds: [flagId] };
 }
 
@@ -214,7 +214,7 @@ async function flagDecision(
   if (decision.kind === "review") {
     const flag = reviewFlagOf(decision);
     if (!flag) return null;
-    const id = await createFlag(orgId, flag.kind, flag.target, {
+    const id = await createFlag(db, orgId, flag.kind, flag.target, {
       ...docOf(row),
       differences: flag.differences,
       reason: flag.reason,
@@ -247,13 +247,13 @@ async function notDrafted(
     options.manualOnly ||
     !!options.ignoreIfUnmatched ||
     (isReceivedCreditNoteRow(row) && !options.prepare) ||
-    !(await canDraftWithRealRate(orgId, {
+    !(await canDraftWithRealRate(db, orgId, {
       currency: row.currency,
       issueDate: row.issueDate ?? today(),
     }));
   if (!stay) return null;
   if (options.ignoreIfUnmatched) {
-    await ignoreStillUnmatched(orgId, row.id, options.ignoreIfUnmatched);
+    await ignoreStillUnmatched(db, orgId, row.id, options.ignoreIfUnmatched);
     return { kind: "ignored", inboundDocumentId: row.id };
   }
   return { kind: "unmatched", inboundDocumentId: row.id };
@@ -268,7 +268,7 @@ async function planOf(
 ): Promise<DraftPlan | null> {
   if (options.prepare) return options.prepare(row);
   return {
-    prepared: await prepareExpenseFromRecord(orgId, {
+    prepared: await prepareExpenseFromRecord(db, orgId, {
       ...row,
       issueDate: row.issueDate ?? today(),
       amount: row.amount ?? "0",
@@ -285,7 +285,7 @@ async function flagRefusal(
 ): Promise<IngestOutcome> {
   const flag = reviewFlagOf(decision);
   if (flag) {
-    const id = await createFlag(orgId, flag.kind, flag.target, {
+    const id = await createFlag(db, orgId, flag.kind, flag.target, {
       ...docOf(row),
       differences: flag.differences,
       reason: flag.reason,
@@ -342,12 +342,12 @@ async function settleLocked(
   if (row.direction !== INBOUND_DOCUMENT_DIRECTION.PURCHASE) {
     throw new Error("Only a purchase becomes an expense");
   }
-  if (await hasIgnoredSibling(orgId, row)) {
-    await ignoreStillUnmatched(orgId, row.id, SAME_UID_AS_IGNORED);
+  if (await hasIgnoredSibling(db, orgId, row)) {
+    await ignoreStillUnmatched(db, orgId, row.id, SAME_UID_AS_IGNORED);
     return { kind: "ignored", inboundDocumentId: row.id };
   }
   const { fill, slot } = prepareSlot(options.afterLink, row);
-  const decision = await reconcileDocument(orgId, identityOfRow(row), {
+  const decision = await reconcileDocument(db, orgId, identityOfRow(row), {
     fillProposal: fill ?? undefined,
   });
   const card = await flagDecision(orgId, row, decision);

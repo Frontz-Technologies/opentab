@@ -9,11 +9,11 @@ import {
   INBOUND_DOCUMENT_STATUS,
   type InboundDocument,
 } from "@opentab/db/schema";
-import { db } from "@/lib/db";
+import type { Db } from "@opentab/db";
 import { lockExpense } from "@/lib/expenses";
 import type { SaleFields } from "./identity-sale";
 
-export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+export type Tx = Db;
 
 type LockTarget = { expenseId: string } | { invoiceId: string };
 

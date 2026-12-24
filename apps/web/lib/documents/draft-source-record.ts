@@ -150,7 +150,7 @@ async function hasOpenFlag(orgId: string, rowId: string): Promise<boolean> {
       and(
         eq(inboundDocuments.id, rowId),
         eq(inboundDocuments.orgId, orgId),
-        exists(openFlagOn(orgId)),
+        exists(openFlagOn(db, orgId)),
       ),
     );
   return Boolean(flagged);
@@ -197,7 +197,7 @@ async function createLocked(
   }
   if (
     !isReceivedCreditNoteRow(row) &&
-    (await findSubmittedInvoice(orgId, row.externalRef))
+    (await findSubmittedInvoice(db, orgId, row.externalRef))
   ) {
     return unsupported("issued");
   }
@@ -216,7 +216,7 @@ async function createLocked(
   };
   // A file nobody read compares its saved total, or none.
   const identity = identityOfRow(row);
-  const decision = await reconcileDocument(
+  const decision = await reconcileDocument(db, 
     orgId,
     row.amount === null && saved
       ? { ...identity, amount: Math.abs(Number(saved)).toFixed(2) }
@@ -266,7 +266,7 @@ async function hold(
     candidates?: FlagCandidate[];
   },
 ): Promise<Step> {
-  await createFlag(d.orgId, kind, target, {
+  await createFlag(db, d.orgId, kind, target, {
     id: d.row.id,
     amount: d.shown,
     bookedVat: d.row.bookedVat,
@@ -286,7 +286,7 @@ async function planOf(d: Draft): Promise<DraftPlan | CreateFromSourceResult> {
     amount: d.shown,
     issueDate: row.issueDate ?? effectiveSourceDate(row),
   };
-  const usable = await canDraftWithRealRate(orgId, record);
+  const usable = await canDraftWithRealRate(db, orgId, record);
   if (!unread && !usable) return unsupported("currency");
   // Only a credit note needs the provider's lines; the rest is one line.
   if (options.prepare && isReceivedCreditNoteRow(row)) {
@@ -297,7 +297,7 @@ async function planOf(d: Draft): Promise<DraftPlan | CreateFromSourceResult> {
   // the user types the amount.
   const fallback = row.amount === null ? { amount: "0.00" } : {};
   return {
-    prepared: await prepareExpenseFromRecord(
+    prepared: await prepareExpenseFromRecord(db, 
       orgId,
       usable ? record : { ...record, ...fallback, currency: null },
     ),
@@ -359,7 +359,7 @@ async function refuse(
   const closeFlagId = d.options.closeFlagId;
   const flag = reviewFlagOf(decision);
   if (flag) {
-    await createFlag(
+    await createFlag(db, 
       orgId,
       flag.kind,
       flag.target,
@@ -415,7 +415,7 @@ export async function ignoreSourceRecord(
         eq(inboundDocuments.id, inboundDocumentId),
         eq(inboundDocuments.orgId, orgId),
         eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
-        notExists(openFlagOn(orgId)),
+        notExists(openFlagOn(db, orgId)),
       ),
     )
     .returning({ id: inboundDocuments.id });

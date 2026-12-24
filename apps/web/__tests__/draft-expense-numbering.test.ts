@@ -122,20 +122,30 @@ describe("draft expense numbering", () => {
   }
 
   it("a failed insert takes no number", async () => {
-    const first = (await createDraftExpense(orgId, input("One"))).expense;
+    const first = (
+      await createDraftExpense(dbHolder.current, orgId, input("One"))
+    ).expense;
     const before = await nextNumber();
 
-    await expect(createDraftExpense(orgId, input(FAIL_NAME))).rejects.toThrow();
+    await expect(
+      createDraftExpense(dbHolder.current, orgId, input(FAIL_NAME)),
+    ).rejects.toThrow();
     expect(await nextNumber()).toBe(before);
 
-    const third = (await createDraftExpense(orgId, input("Three"))).expense;
+    const third = (
+      await createDraftExpense(dbHolder.current, orgId, input("Three"))
+    ).expense;
     expect(digits(third.expenseNumber)).toBe(digits(first.expenseNumber) + 1);
   });
 
   it("an idempotent repeat takes no number", async () => {
     const options = { importIdempotencyKey: "key-numbering-1" };
     const insert = async () => {
-      const prepared = await prepareDraftExpense(orgId, input("Keyed"));
+      const prepared = await prepareDraftExpense(
+        dbHolder.current,
+        orgId,
+        input("Keyed"),
+      );
       return dbHolder.current.transaction((tx) =>
         insertDraftExpense(tx, orgId, prepared, options),
       );
@@ -155,7 +165,11 @@ describe("draft expense numbering", () => {
     // The rival trigger inserts its row after the loser's idempotency check
     // and before its own insert lands, so the loser never gets a number.
     const options = { importIdempotencyKey: "key-numbering-race" };
-    const prepared = await prepareDraftExpense(orgId, input("Race"));
+    const prepared = await prepareDraftExpense(
+      dbHolder.current,
+      orgId,
+      input("Race"),
+    );
     const before = await nextNumber();
 
     const result = await dbHolder.current.transaction((tx) =>
@@ -169,7 +183,11 @@ describe("draft expense numbering", () => {
 
   it("the same key twice in one transaction takes one number and one expense", async () => {
     const options = { importIdempotencyKey: "key-numbering-2" };
-    const prepared = await prepareDraftExpense(orgId, input("Twice"));
+    const prepared = await prepareDraftExpense(
+      dbHolder.current,
+      orgId,
+      input("Twice"),
+    );
     const before = await nextNumber();
 
     const [first, second] = await dbHolder.current.transaction(async (tx) => [

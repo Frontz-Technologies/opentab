@@ -84,6 +84,7 @@ vi.mock("@/lib/expenses/lock-expense", async (importOriginal) => {
   };
 });
 
+import { db as probedDb } from "@/lib/db";
 import { identityOfRow } from "@/lib/documents";
 import { applyReconciled, type ReconciledDoc } from "@/lib/documents/apply";
 import { insertDraftExpense, prepareDraftExpense } from "@/lib/expenses";
@@ -101,7 +102,7 @@ describe("a write that links a waiting record: lock order", () => {
   it("locks the expense the key holds before the records", async () => {
     const db = dbHolder.current;
     const orgId = await seedOrg(db, "apply-order");
-    const prepared = await prepareDraftExpense(orgId, {
+    const prepared = await prepareDraftExpense(dbHolder.current, orgId, {
       contactId: "",
       expenseDate: "2026-03-10",
       currencyCode: "EUR",
@@ -140,7 +141,7 @@ describe("a write that links a waiting record: lock order", () => {
         ).expense.id,
     };
     calls.length = 0;
-    const res = await applyReconciled(orgId, doc, {
+    const res = await applyReconciled(probedDb, orgId, doc, {
       idempotencyKey: key,
       resolve: { kind: "link", target: { type: "source", id: waiting.id } },
     });

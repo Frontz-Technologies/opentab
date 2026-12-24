@@ -978,7 +978,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
         orgId,
         record({ documentNumber: "A-77", issueDate: "2026-03-07" }),
       );
-      const prepared = await prepareDraftExpense(orgId, {
+      const prepared = await prepareDraftExpense(db, orgId, {
         categoryId: "",
         expenseDate: "2026-03-10",
         currencyCode: "EUR",
@@ -1000,10 +1000,15 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
           },
         ],
       });
-      const saved = await applyChecked(orgId, typedDoc(orgId, prepared, "GR"), {
-        idempotencyKey: `form:${randomUUID()}`,
-        separate: false,
-      });
+      const saved = await applyChecked(
+        db,
+        orgId,
+        typedDoc(orgId, prepared, "GR"),
+        {
+          idempotencyKey: `form:${randomUUID()}`,
+          separate: false,
+        },
+      );
       expect(saved.kind).toBe("saved");
       const [flag] = await db
         .select()
@@ -1073,8 +1078,8 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
         };
         const target = { type: "expense" as const, id: flag.relatedExpenseId! };
         const ids = await Promise.all([
-          createFlag(orgId, "possible_duplicate", target, doc),
-          createFlag(orgId, "possible_duplicate", target, doc),
+          createFlag(db, orgId, "possible_duplicate", target, doc),
+          createFlag(db, orgId, "possible_duplicate", target, doc),
         ]);
         expect(ids[0]).toBe(ids[1]);
         const open = await db

@@ -47,7 +47,7 @@ let slug = 0;
 type Expected = "none" | "linked" | "number_conflict" | "possible_duplicate";
 
 const decide = (row: InboundDocument) =>
-  reconcileDocument(orgId, identityOfRow(row));
+  reconcileDocument(dbHolder.current, orgId, identityOfRow(row));
 
 function expectDecision(
   expected: Expected,

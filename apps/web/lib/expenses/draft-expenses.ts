@@ -8,7 +8,6 @@ import {
   organisations,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { db } from "@/lib/db";
 import {
   nextSequenceNumbers,
   numberLandedRows,
@@ -129,14 +128,23 @@ export interface PreparedDraftExpense {
   exchangeRate: string;
 }
 
+/** What the reads of a draft found: the input, its contact and the organisation currency. */
+export interface DraftReads {
+  data: DraftData;
+  contact: typeof contacts.$inferSelect | undefined;
+  orgDefaultCurrency: string;
+}
+
 /**
- * The reads and lookups of a draft: contact, category check, totals and FX
- * rate. These use their own connections, so call before `insertDraftExpense`.
+ * The reads of a draft: contact, category check and the currency of the
+ * organisation. Only database reads, so it may run in a scope; the rate comes
+ * after it closed (`priceDraft`).
  */
-export async function prepareDraftExpense(
+export async function readDraftInputs(
+  db: Db,
   orgId: string,
   input: CreateDraftExpenseInput,
-): Promise<PreparedDraftExpense> {
+): Promise<DraftReads> {
   const data = createDraftExpenseInputSchema.parse(input);
   const contactId = data.contactId || "";
   const [contact] = contactId
@@ -153,6 +161,27 @@ export async function prepareDraftExpense(
     await assertExpenseCategoryInOrg(db, data.categoryId, orgId);
   }
 
+  const [org] = await db
+    .select({ defaultCurrency: organisations.defaultCurrency })
+    .from(organisations)
+    .where(eq(organisations.id, orgId))
+    .limit(1);
+  return {
+    data,
+    contact,
+    orgDefaultCurrency: org?.defaultCurrency ?? "EUR",
+  };
+}
+
+/**
+ * Totals and the FX rate of a draft. The rate is a network call: never inside
+ * a scope.
+ */
+export async function priceDraft({
+  data,
+  contact,
+  orgDefaultCurrency,
+}: DraftReads): Promise<PreparedDraftExpense> {
   const totals = draftTotals(data);
 
   const resolvedCurrency =
@@ -160,13 +189,6 @@ export async function prepareDraftExpense(
 
   // Snapshot the FX rate at save time so historical reports stay stable if ECB
   // revises a published rate.
-  const [org] = await db
-    .select({ defaultCurrency: organisations.defaultCurrency })
-    .from(organisations)
-    .where(eq(organisations.id, orgId))
-    .limit(1);
-  const orgDefaultCurrency = org?.defaultCurrency ?? "EUR";
-
   let exchangeRate = "1.000000";
   if (
     isSupportedCurrency(resolvedCurrency) &&
@@ -191,7 +213,21 @@ export async function prepareDraftExpense(
   };
 }
 
-type Executor = Parameters<Parameters<Db["transaction"]>[0]>[0];
+/**
+ * The reads and lookups of a draft, then its rate. Pass a `db` that is not an
+ * open scope (the rate is a network call); inside a scope call
+ * `readDraftInputs`, close it, then `priceDraft`. Call before
+ * `insertDraftExpense`.
+ */
+export async function prepareDraftExpense(
+  db: Db,
+  orgId: string,
+  input: CreateDraftExpenseInput,
+): Promise<PreparedDraftExpense> {
+  return priceDraft(await readDraftInputs(db, orgId, input));
+}
+
+type Executor = Db;
 
 /**
  * Inserts the expense and items in one transaction, with a placeholder number.
@@ -275,11 +311,12 @@ export async function insertDraftExpense(
 }
 
 export async function createDraftExpense(
+  db: Db,
   orgId: string,
   input: CreateDraftExpenseInput,
   options: DraftExpenseOptions = {},
 ) {
-  const prepared = await prepareDraftExpense(orgId, input);
+  const prepared = await prepareDraftExpense(db, orgId, input);
   return db.transaction(async (tx) => {
     const { expense } = await insertDraftExpense(tx, orgId, prepared, options);
     return { expense };
@@ -313,14 +350,14 @@ export function prepareLineReplacement(
  * holds the expense lock.
  */
 export async function replaceExpenseLines(
-  tx: Pick<typeof db, "select" | "insert" | "update" | "delete">,
+  db: Db,
   orgId: string,
   expenseId: string,
   items: z.input<typeof draftExpenseItemSchema>[],
   expectedTotal: string,
 ): Promise<boolean> {
   return writePreparedLineReplacement(
-    tx,
+    db,
     orgId,
     expenseId,
     prepareLineReplacement(items),
@@ -336,7 +373,7 @@ export async function replaceExpenseLines(
  * lock.
  */
 export async function writePreparedLineReplacement(
-  tx: Pick<typeof db, "select" | "insert" | "update" | "delete">,
+  db: Db,
   orgId: string,
   expenseId: string,
   prepared: PreparedLineReplacement,
@@ -347,7 +384,7 @@ export async function writePreparedLineReplacement(
     options.credit ? negateAmount(amount) : amount;
   if (sign(prepared.total) !== sumMoney([expectedTotal])) return false;
 
-  const updated = await tx
+  const updated = await db
     .update(expenses)
     .set({
       subtotal: sign(prepared.subtotal),
@@ -360,9 +397,9 @@ export async function writePreparedLineReplacement(
     .returning({ id: expenses.id });
   if (updated.length === 0) return false;
 
-  await tx.delete(expenseItems).where(eq(expenseItems.expenseId, expenseId));
+  await db.delete(expenseItems).where(eq(expenseItems.expenseId, expenseId));
   for (const [index, item] of prepared.items.entries()) {
-    await tx.insert(expenseItems).values({
+    await db.insert(expenseItems).values({
       expenseId,
       sortOrder: item.sortOrder,
       name: item.name,

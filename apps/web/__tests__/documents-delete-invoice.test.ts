@@ -142,7 +142,9 @@ describe("deleting an invoice keeps the linked records in step", () => {
     const { reconcileDocument, identityOfRow } =
       await import("@/lib/documents");
     const again = await saleRow(db(), orgId);
-    expect(await reconcileDocument(orgId, identityOfRow(again))).toEqual({
+    expect(
+      await reconcileDocument(dbHolder.current, orgId, identityOfRow(again)),
+    ).toEqual({
       kind: "new",
     });
   });

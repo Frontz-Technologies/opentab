@@ -6,7 +6,7 @@ import {
   invoices,
   DOCUMENT_FLAG_KIND,
 } from "@opentab/db/schema";
-import { db } from "@/lib/db";
+import type { Db } from "@opentab/db";
 import { raiseAmountMismatch } from "./flags";
 import { openFlagId } from "./open-flag";
 import type { MatchTarget } from "./match";
@@ -41,6 +41,7 @@ const MAX_CANDIDATES = 50;
  * the same transaction.
  */
 export async function createFlag(
+  db: Db,
   orgId: string,
   kind: string,
   target: MatchTarget | null,
@@ -71,7 +72,7 @@ export async function createFlag(
   if (existing && kind !== DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH) {
     return existing.id;
   }
-  const [canonical] = target ? await canonicalOf(orgId, target) : [];
+  const [canonical] = target ? await canonicalOf(db, orgId, target) : [];
   if (kind === DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH) {
     if (!target || target.type === "credit_note") {
       throw new Error("An amount mismatch names an expense or an invoice");
@@ -127,7 +128,7 @@ function targetColumns(target: MatchTarget | null) {
 }
 
 /** The target's own total and VAT, read by id within the org. */
-function canonicalOf(orgId: string, target: MatchTarget) {
+function canonicalOf(db: Db, orgId: string, target: MatchTarget) {
   if (target.type === "invoice") {
     return db
       .select({ total: invoices.total, taxAmount: invoices.taxAmount })
