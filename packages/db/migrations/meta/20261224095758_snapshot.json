@@ -1,6 +1,6 @@
 {
-  "id": "be913522-4a41-4cc7-9bf2-3a70d1707efe",
-  "prevId": "c981845f-1c27-48e0-9763-e765d5bdd953",
+  "id": "c1e74fd4-87cc-421d-a67a-60720183370a",
+  "prevId": "a2281d55-29e4-451e-9988-b2cb6e4db329",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -3254,6 +3254,27 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "document_line_org_product_idx": {
+          "name": "document_line_org_product_idx",
+          "columns": [
+            {
+              "expression": "org_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "product_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
@@ -5270,21 +5291,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "file_org_idx": {
-          "name": "file_org_idx",
-          "columns": [
-            {
-              "expression": "org_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -5403,21 +5409,6 @@
             }
           ],
           "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "fiscal_period_org_idx": {
-          "name": "fiscal_period_org_idx",
-          "columns": [
-            {
-              "expression": "org_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -8829,6 +8820,10 @@
         "payment_currency_valid": {
           "name": "payment_currency_valid",
           "value": "\"payment\".\"currency_code\" ~ '^[A-Z]{3}$'"
+        },
+        "payment_means_code_not_blank": {
+          "name": "payment_means_code_not_blank",
+          "value": "\"payment\".\"means_code\" IS NULL OR btrim(\"payment\".\"means_code\") <> ''"
         },
         "payment_reference_not_blank": {
           "name": "payment_reference_not_blank",

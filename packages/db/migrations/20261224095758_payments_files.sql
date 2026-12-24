@@ -87,6 +87,7 @@ CREATE TABLE "payment" (
 	CONSTRAINT "payment_amount_positive" CHECK ("payment"."amount" > 0 AND "payment"."amount" <> 'NaN'),
 	CONSTRAINT "payment_exchange_rate_positive" CHECK ("payment"."exchange_rate" > 0 AND "payment"."exchange_rate" <> 'NaN'),
 	CONSTRAINT "payment_currency_valid" CHECK ("payment"."currency_code" ~ '^[A-Z]{3}$'),
+	CONSTRAINT "payment_means_code_not_blank" CHECK ("payment"."means_code" IS NULL OR btrim("payment"."means_code") <> ''),
 	CONSTRAINT "payment_reference_not_blank" CHECK ("payment"."reference" IS NULL OR btrim("payment"."reference") <> '')
 );
 --> statement-breakpoint
@@ -118,9 +119,7 @@ CREATE INDEX "document_attachment_document_idx" ON "document_attachment" USING b
 CREATE INDEX "document_attachment_file_idx" ON "document_attachment" USING btree ("org_id","file_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "file_storage_key_idx" ON "file" USING btree ("storage_key");--> statement-breakpoint
 CREATE UNIQUE INDEX "file_org_sha256_idx" ON "file" USING btree ("org_id","sha256");--> statement-breakpoint
-CREATE INDEX "file_org_idx" ON "file" USING btree ("org_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "fiscal_period_org_starts_on_idx" ON "fiscal_period" USING btree ("org_id","starts_on");--> statement-breakpoint
-CREATE INDEX "fiscal_period_org_idx" ON "fiscal_period" USING btree ("org_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "payment_allocation_org_id_id_idx" ON "payment_allocation" USING btree ("org_id","id");--> statement-breakpoint
 CREATE UNIQUE INDEX "payment_allocation_unique_idx" ON "payment_allocation" USING btree ("payment_id","document_id");--> statement-breakpoint
 CREATE INDEX "payment_allocation_payment_idx" ON "payment_allocation" USING btree ("org_id","payment_id");--> statement-breakpoint

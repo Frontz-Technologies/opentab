@@ -106,6 +106,16 @@ describe("AC-1 payment and allocation", () => {
     await expectRejected("payment", paymentRow(over), name);
   });
 
+  it("rejects a blank means code and accepts none", async () => {
+    await expectRejected(
+      "payment",
+      paymentRow({ means_code: " " }),
+      "payment_means_code_not_blank",
+    );
+    await insert("payment", paymentRow({ means_code: null }));
+    await insert("payment", paymentRow({ means_code: "30" }));
+  });
+
   it("accepts both directions", async () => {
     await insert("payment", paymentRow({ direction: "in" }));
     await insert("payment", paymentRow({ direction: "out" }));
@@ -219,6 +229,24 @@ describe("AC-2 fiscal period", () => {
       { org_id: orgId, starts_on: "2026-02-01", ends_on: "2026-01-31" },
       "fiscal_period_range_valid",
     );
+  });
+
+  it("deleting the user who closed a period keeps the period and clears the user", async () => {
+    await db.execute(
+      sql`insert into "user" (id, email, name) values ('u-closer', 'closer@example.test', 'Closer')`,
+    );
+    const period = await insert("fiscal_period", {
+      org_id: orgId,
+      starts_on: "2028-01-01",
+      ends_on: "2028-03-31",
+      closed_by_user_id: "u-closer",
+    });
+    await db.execute(sql`delete from "user" where id = 'u-closer'`);
+    const res = await db.execute(
+      sql`select org_id, closed_by_user_id from fiscal_period where id = ${period}`,
+    );
+    expect(res.rows[0].org_id).toBe(orgId);
+    expect(res.rows[0].closed_by_user_id).toBeNull();
   });
 
   it("rejects two periods with the same start", async () => {
@@ -435,5 +463,19 @@ describe("AC-5 bridge columns", () => {
     expect(inbound.rows[0].document_id).toBeNull();
     expect(await count("document_flag", b.flag)).toBe(0);
     expect(await count("country_integration_submission", b.submission)).toBe(0);
+  });
+
+  it("deleting the related document removes the flag that points at it", async () => {
+    const own = await bridge();
+    const other = await bridge();
+    const flag = await insert("document_flag", {
+      org_id: orgId,
+      kind: "test",
+      document_id: own.doc,
+      related_document_id: other.doc,
+    });
+    await db.execute(sql`delete from document where id = ${other.doc}`);
+    expect(await count("document_flag", flag)).toBe(0);
+    await db.execute(sql`delete from document where id = ${own.doc}`);
   });
 });

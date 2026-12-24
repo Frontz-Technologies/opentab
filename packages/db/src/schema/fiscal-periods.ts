@@ -1,7 +1,6 @@
 import {
   check,
   date,
-  index,
   pgTable,
   text,
   timestamp,
@@ -24,6 +23,7 @@ export const fiscalPeriods = pgTable(
     startsOn: date("starts_on", { mode: "string" }).notNull(),
     endsOn: date("ends_on", { mode: "string" }).notNull(),
     closedAt: timestamp("closed_at", { withTimezone: true }),
+    // No index on this column: deleting a user scans this table, which holds a few rows per organisation.
     closedByUserId: text("closed_by_user_id").references(() => users.id, {
       onDelete: "set null",
     }),
@@ -33,7 +33,6 @@ export const fiscalPeriods = pgTable(
   },
   (t) => [
     uniqueIndex("fiscal_period_org_starts_on_idx").on(t.orgId, t.startsOn),
-    index("fiscal_period_org_idx").on(t.orgId),
     check("fiscal_period_range_valid", sql`${t.endsOn} >= ${t.startsOn}`),
     orgIsolation(t.orgId),
   ],

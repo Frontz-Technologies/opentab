@@ -116,7 +116,7 @@ export const countryIntegrationSubmissions = pgTable(
     creditNoteId: uuid("credit_note_id").references(() => creditNotes.id, {
       onDelete: "cascade",
     }),
-    // Bridge to the document model; dropped with invoice_id and credit_note_id in #817 F3.
+    // Bridge to the document model. This stays; #817 F3 drops invoice_id and credit_note_id beside it.
     documentId: uuid("document_id"),
     status: integer("status")
       .notNull()
@@ -248,7 +248,7 @@ export const inboundDocuments = pgTable(
       () => creditNotes.id,
       { onDelete: "set null" },
     ),
-    // Bridge to the document model; dropped with the matched_* columns in #817 F3.
+    // Bridge to the document model. This stays; #817 F3 drops the matched_* columns beside it.
     documentId: uuid("document_id"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
