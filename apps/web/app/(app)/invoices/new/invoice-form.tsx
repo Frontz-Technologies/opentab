@@ -188,17 +188,17 @@ export function InvoiceForm({
 
     startTransition(async () => {
       const result = await callAction(() => createInvoice(formData));
-      if (!result) setError(tCommon("invoiceSaveFailed"));
-      else if (result.success) router.push("/invoices");
-      else {
-        const codes = (result.error as { _?: string[] })._ ?? [];
-        if (isForbidden(result)) toast.error(tCommon("noPermission"));
-        else if (codes.includes(RATE_UNAVAILABLE_CODE)) {
-          toast.error(tCommon("rateUnavailable", { currency: currencyCode }));
-        } else if (codes.includes(INVOICE_SAVE_FAILED_CODE))
-          setError(tCommon("invoiceSaveFailed"));
-        else setError(JSON.stringify(result.error));
-      }
+      const codes =
+        (result?.success === false && (result.error as { _?: string[] })._) ||
+        [];
+      if (result?.success) router.push("/invoices");
+      else if (result && isForbidden(result))
+        toast.error(tCommon("noPermission"));
+      else if (codes.includes(RATE_UNAVAILABLE_CODE))
+        toast.error(tCommon("rateUnavailable", { currency: currencyCode }));
+      else if (!result || codes.includes(INVOICE_SAVE_FAILED_CODE))
+        setError(tCommon("invoiceSaveFailed"));
+      else setError(JSON.stringify(result.error));
     });
   }
 
