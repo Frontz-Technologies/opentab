@@ -220,8 +220,8 @@ async function loadBooked(
   const cancelled = await cancelledTargets(db, orgId, type, rows);
   const onDoc = onDocument
     ? await documentTargets(db, orgId, type, rows)
-    : { live: new Set<string>(), void: new Set<string>() };
-  for (const id of onDoc.void) cancelled.add(id);
+    : new Map<string, boolean>();
+  for (const [id, voided] of onDoc) if (voided) cancelled.add(id);
   return rows.flatMap((r) => {
     const oldId =
       type === "expense"
@@ -229,8 +229,7 @@ async function loadBooked(
         : type === "invoice"
           ? r.matchedInvoiceId
           : r.matchedCreditNoteId;
-    const fromDocument =
-      !oldId && !!r.documentId && onDoc.live.has(r.documentId);
+    const fromDocument = !oldId && !!r.documentId && onDoc.has(r.documentId);
     const targetId = oldId ?? (fromDocument ? r.documentId : null);
     return targetId
       ? [
@@ -249,16 +248,16 @@ async function loadBooked(
 }
 
 /**
- * Of the documents the rows are booked to: the ones that still count (a bill
- * neither void nor deleted, a sale not deleted) and the void ones. A document
- * of another kind than the arriving one is no target.
+ * The documents the rows are booked to that still count (a bill neither void
+ * nor deleted, a sale not deleted) of the arriving kind, each with whether it
+ * is void.
  */
 async function documentTargets(
   db: Db,
   orgId: string,
   type: "expense" | "invoice" | "credit_note",
   rows: InboundDocumentRow[],
-): Promise<{ live: Set<string>; void: Set<string> }> {
+): Promise<Map<string, boolean>> {
   const ids = rows.flatMap((r) => (r.documentId ? [r.documentId] : []));
   const kind =
     type === "expense"
@@ -276,15 +275,11 @@ async function documentTargets(
       ),
     );
   // A void bill is gone, as a deleted expense was; a void sale is cancelled.
-  const sale = type !== "expense";
-  const ofStatus = (voided: boolean) =>
-    new Set(
-      found.filter((d) => (d.status === "void") === voided).map((d) => d.id),
-    );
-  return {
-    live: sale ? new Set(found.map((d) => d.id)) : ofStatus(false),
-    void: sale ? ofStatus(true) : new Set(),
-  };
+  return new Map(
+    found
+      .filter((d) => type !== "expense" || d.status !== "void")
+      .map((d) => [d.id, d.status === "void"]),
+  );
 }
 
 /** The source-record kind whose sign a document type carries. */
