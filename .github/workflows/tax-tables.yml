@@ -1,0 +1,42 @@
+name: Tax table review
+
+# Monthly report of tax tables that are missing for this or next year, end
+# soon or were not reviewed for long. It keeps one open issue up to date and
+# never changes a table. No secrets and no calls to a tax authority.
+on:
+  schedule:
+    - cron: "0 6 1 * *" # 1st of the month, 06:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  review:
+    name: Review tax tables
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+      - name: Check the tables
+        run: |
+          node scripts/tax-tables/check.mjs > report.md
+          cat report.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Open, update or close the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TITLE: Tax tables need review
+        run: |
+          number=$(gh issue list --state open --search "\"$TITLE\" in:title" \
+            --json number,title --jq "[.[] | select(.title == \"$TITLE\")][0].number // empty")
+          if grep -q '^No tax table needs review' report.md; then
+            [ -z "$number" ] || gh issue close "$number"
+          elif [ -n "$number" ]; then
+            gh issue edit "$number" --body-file report.md
+          else
+            gh issue create --title "$TITLE" --body-file report.md
+          fi

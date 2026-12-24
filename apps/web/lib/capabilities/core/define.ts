@@ -45,6 +45,8 @@ type CapabilityShape = {
    * audit rows are kept for good. Web only.
    */
   secretInput?: true;
+  /** The output holds a secret shown once: a keyed call is refused. Web only. */
+  secretOutput?: true;
   /**
    * The record id for the audit row, for a capability whose id is not a UUID
    * (a UUID is always taken from the input, or from the output of a create).
