@@ -163,6 +163,8 @@ Fetch URLs that come from outside the app (mailbox links, provider-supplied URLs
 
 An operator can list extra `host:port` entries in `OUTBOUND_ALLOWED_HOSTS` (parsed in `lib/net-safety/allowlist.ts`). The one override checked against that list is `MYDATA_API_BASE_URL` (`OVERRIDE_ENVS` in `outbound-config.ts`), read through `resolveBaseUrl` and checked against that list when a call is made, and again at startup. Every myDATA call goes through `safeFetch` with the base URL from `mydata/base-url.ts`; do not add a raw `fetch` for it.
 
+Name lookups run in the libuv thread pool, which lets only half of its threads do them. `lib/net-safety/lookup-limit.ts` therefore runs at most six lookups at once, two per organisation (`lookupKey`; hosts the operator chose use `OPERATOR_LOOKUPS`), and gives up waiting after 8 seconds; the images set `UV_THREADPOOL_SIZE=16`, and with the Node default of 4 threads only one lookup runs at a time.
+
 ### Mailbox module
 
 `lib/mailbox/` reads one IMAP account per organisation (`mailbox_account`, unique per org) for invoices and receipts sent by mail. The password is encrypted with `encryptField` and read back only inside `connect.ts` and `account.ts`; settings views carry `hasPassword` instead. A blank password on save or test keeps the stored one only when host, port, security and user name are all unchanged. Access is read-only (`getMailboxLock(..., { readOnly: true })`, no flag, move or delete calls) and nothing outside the module sees server error text, only a `MailboxErrorCode`. The cursor (`folder`, `uidValidity`, `lastUid`, and a failure counter for one stuck message) lives in `connector_sync_state` under `mailbox:<id>`.
@@ -406,7 +408,7 @@ User publishes invoice
 
 The core `submitInvoice` service iterates `provider.integrations`; there are no `=== "GR"` branches outside provider code.
 
-A deployment can turn direct submission off with `EINVOICING_DIRECT_SUBMISSION=off` (unset means on). The submit and cancel services then return a failed result with the stable code `DIRECT_SUBMISSION_DISABLED` without calling any integration, and the invoice pages hide the submission controls and status. Credential settings, test connection and inbound reads are not affected.
+Direct submission is off by default. A deployment turns it on with `EINVOICING_DIRECT_SUBMISSION=on` (`true` and `1` also work; unset, empty and any other value mean off). While it is off, the submit and cancel services return a failed result with the stable code `DIRECT_SUBMISSION_DISABLED` without calling any integration, no job or retry sends anything, and the invoice and credit note pages hide the submission controls and status. Sending a document still sets its status and number and the PDF can be downloaded; no e-mail is sent. Waiting, failed and retryable documents are not sent, and a document the tax system already confirmed stays valid there: the cancel dialog says it must be cancelled there. Credential settings, test connection and inbound reads are not affected. Whether an operator may send documents to a tax system this way is for the operator to check. When it is on, the send dialogs and the invoice cancel dialog say that the document or the cancellation goes to the tax authority.
 
 ### UI slot pattern
 

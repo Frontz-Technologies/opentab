@@ -26,6 +26,8 @@ export type MailboxErrorCode =
 
 /** Connection fields shared by the test, the save and the poll. */
 export interface MailboxConnection {
+  /** Whose mailbox this is: the share of name lookups it may use. */
+  orgId: string;
   host: string;
   port: number;
   security: "tls" | "starttls";

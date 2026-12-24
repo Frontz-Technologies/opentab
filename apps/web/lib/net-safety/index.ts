@@ -13,6 +13,7 @@
 export {
   assertPublicAddress,
   assertPublicAddresses,
+  OPERATOR_LOOKUPS,
   UnsafeAddressError,
 } from "./assert-public-address";
 export type { PublicAddress } from "./assert-public-address";

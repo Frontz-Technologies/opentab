@@ -21,6 +21,7 @@ import {
   INVOICE_SAVE_FAILED_CODE,
   RATE_UNAVAILABLE_CODE,
 } from "@/lib/config";
+import { confirmedKinds, remoteCopiesOf } from "@/lib/country/remote-copy";
 import { eq, and } from "drizzle-orm";
 import { db } from "@/lib/db";
 import type { Db } from "@opentab/db";
@@ -613,14 +614,15 @@ export async function cancelInvoice(id: string) {
     })
     .where(and(eq(invoices.id, id), eq(invoices.orgId, orgId)));
 
+  // Read first: a cancel that works turns the confirmed copy into a cancelled one.
+  const confirmed = await confirmedKinds(db, orgId, { invoiceId: id });
   const cancellations = await cancelInvoiceOnPlugins(id, {
     id: session.org.id,
     taxId: session.org.taxId,
     countryCode: session.org.countryCode,
   });
   for (const r of cancellations) {
-    if (r.errorCode === DIRECT_SUBMISSION_DISABLED_CODE) continue;
-    if (!r.ok) {
+    if (!r.ok && r.errorCode !== DIRECT_SUBMISSION_DISABLED_CODE) {
       log.error("integration cancellation failed", {
         orgId,
         invoiceId: id,
@@ -629,6 +631,7 @@ export async function cancelInvoice(id: string) {
       });
     }
   }
+  const remoteCopies = remoteCopiesOf(confirmed, cancellations);
 
   log.info("invoice cancelled", { orgId, invoiceId: id });
 
@@ -643,7 +646,9 @@ export async function cancelInvoice(id: string) {
 
   revalidatePath("/invoices");
   revalidatePath(`/invoices/${id}`);
-  return { success: true };
+  return remoteCopies.length > 0
+    ? { success: true, remoteCopies }
+    : { success: true };
 }
 
 export async function deleteInvoice(id: string) {

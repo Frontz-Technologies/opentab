@@ -71,6 +71,15 @@ describe("createAiProvider", () => {
     expect(result).toEqual({ kind: "chat" });
   });
 
+  it("gives the pinned fetch the organisation of the usage", () => {
+    createAiProvider("k", "gpt-4", "https://llm.example.com/v1", {
+      ...USAGE,
+      orgId: "org-7",
+    });
+
+    expect(mockCreatePinnedFetch).toHaveBeenCalledWith("org-7");
+  });
+
   it("treats an empty baseUrl like no baseUrl", () => {
     const result = createAiProvider("k", "gpt-4", "", USAGE);
 
