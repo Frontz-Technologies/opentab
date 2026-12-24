@@ -3,14 +3,14 @@ import { createEvalModel } from "./eval-model";
 
 const env = {
   EVAL_API_KEY: "test-key-not-real",
-  EVAL_MODEL: "claude-haiku-5.5",
+  EVAL_MODEL: "claude-haiku-5-5",
   EVAL_BASE_URL: "https://api.anthropic.com/v1",
 };
 
 describe("createEvalModel", () => {
   it("builds the model with the app's factory: a known address gets its own package", () => {
     const model = createEvalModel(env);
-    expect(model.modelId).toBe("claude-haiku-5.5");
+    expect(model.modelId).toBe("claude-haiku-5-5");
     expect(model.provider).toMatch(/^anthropic/);
   });
 

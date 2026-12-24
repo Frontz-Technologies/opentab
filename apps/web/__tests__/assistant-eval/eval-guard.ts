@@ -7,9 +7,11 @@ import { computeCostMicros, withEstimate } from "@/lib/ai-usage";
 
 /** Most model calls in one run of the whole set, retries and failed calls included. */
 const MAX_MODEL_CALLS = 200;
-/** Most output tokens in one call; a reply cut here is a miss with its own reason. */
-const MAX_OUTPUT_TOKENS = 1500;
+/** Most output tokens in one call, thinking included; a reply cut here is a miss with its own reason. */
+const MAX_OUTPUT_TOKENS = 4000;
 const DEFAULT_CAP_USD = 2;
+// A Sonnet run costs about $2.60 (plan estimate), so its default is the hard limit.
+const SONNET_CAP_USD = 5;
 const MANUAL_CAP_USD = 5;
 
 /** A cap stopped the run: the result is "incomplete", never a pass rate. */
@@ -21,12 +23,14 @@ export class EvalCapError extends Error {
 }
 
 /**
- * The spend cap in micro-dollars from `EVAL_COST_CAP_USD`: $2 by default, at
- * most $5 whatever is asked (a manual run); a bad value gives the default.
+ * The spend cap in micro-dollars from `EVAL_COST_CAP_USD`: $2 by default, $5
+ * for a Sonnet model, never more than $5 whatever is asked; a bad value gives
+ * the default.
  */
-export function capMicros(raw: string | undefined): number {
+export function capMicros(raw: string | undefined, modelId = ""): number {
   const usd = Number(raw);
-  const wanted = raw?.trim() && usd > 0 ? usd : DEFAULT_CAP_USD;
+  const fallback = /sonnet/i.test(modelId) ? SONNET_CAP_USD : DEFAULT_CAP_USD;
+  const wanted = raw?.trim() && usd > 0 ? usd : fallback;
   return Math.round(Math.min(wanted, MANUAL_CAP_USD) * 1_000_000);
 }
 

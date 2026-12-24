@@ -4,10 +4,14 @@ const usage = {
   inputTokens: { total: 10, noCache: 10, cacheRead: 0, cacheWrite: undefined },
   outputTokens: { total: 5, text: 5, reasoning: 0 },
 };
-const result = (content: unknown[], tools: boolean) => ({
+const result = (content: unknown[], tools: boolean, cut = false) => ({
   content: content as never,
   finishReason: {
-    unified: tools ? ("tool-calls" as const) : ("stop" as const),
+    unified: cut
+      ? ("length" as const)
+      : tools
+        ? ("tool-calls" as const)
+        : ("stop" as const),
     raw: undefined,
   },
   usage,
@@ -22,6 +26,7 @@ const result = (content: unknown[], tools: boolean) => ({
 export function scripted(
   reply: string,
   toolCall?: { name: string; input: unknown },
+  cutAtLimit = false,
 ) {
   return new MockLanguageModelV4({
     doGenerate: async (options) => {
@@ -39,7 +44,11 @@ export function scripted(
           true,
         );
       }
-      return result([{ type: "text" as const, text: reply }], false);
+      return result(
+        [{ type: "text" as const, text: reply }],
+        false,
+        cutAtLimit,
+      );
     },
   });
 }

@@ -27,6 +27,12 @@ describe("capMicros", () => {
   ])("%j gives %i", (raw, micros) => {
     expect(capMicros(raw)).toBe(micros);
   });
+
+  it("gives a Sonnet model $5 by default and still clamps to $5", () => {
+    expect(capMicros(undefined, "claude-sonnet-5-5")).toBe(5_000_000);
+    expect(capMicros("9", "claude-sonnet-5-5")).toBe(5_000_000);
+    expect(capMicros(undefined, "claude-haiku-5-5")).toBe(2_000_000);
+  });
 });
 
 describe("call limit", () => {
@@ -64,7 +70,7 @@ describe("call limit", () => {
 describe("cost cap", () => {
   it("stops before the call that could pass the cap", async () => {
     const inner = scripted("ok");
-    // The full output allowance alone costs 1,500 x $10 = 15,000 micros.
+    // The full output allowance alone costs 4,000 x $10 = 40,000 micros.
     const guarded = guardModel(inner, { capMicros: 10_000 });
     const run = generateText({ model: guarded.model, prompt: "a" });
     await expect(run).rejects.toBeInstanceOf(EvalCapError);
@@ -74,8 +80,8 @@ describe("cost cap", () => {
 
   it("adds what earlier calls cost", async () => {
     const inner = scripted("ok");
-    // One call: 15,000 worst case, 10 x 2 + 5 x 10 = 70 micros spent.
-    const guarded = guardModel(inner, { capMicros: 15_050 });
+    // One call: 40,000 worst case, 10 x 2 + 5 x 10 = 70 micros spent.
+    const guarded = guardModel(inner, { capMicros: 40_050 });
     await generateText({ model: guarded.model, prompt: "a" });
     expect(guarded.spentMicros()).toBe(70);
     await expect(
@@ -94,10 +100,10 @@ describe("cost cap", () => {
     expect(inner.doGenerateCalls).toHaveLength(0);
   });
 
-  it("limits the output of each call to 1,500 tokens", async () => {
+  it("limits the output of each call to 4,000 tokens", async () => {
     const inner = scripted("ok");
     const guarded = guardModel(inner, { capMicros: 5_000_000 });
     await generateText({ model: guarded.model, prompt: "a" });
-    expect(inner.doGenerateCalls[0].maxOutputTokens).toBe(1500);
+    expect(inner.doGenerateCalls[0].maxOutputTokens).toBe(4000);
   });
 });

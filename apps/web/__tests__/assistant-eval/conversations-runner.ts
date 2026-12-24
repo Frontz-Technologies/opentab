@@ -109,6 +109,10 @@ export async function runCase(
       db: db as unknown as Db,
     });
     const tools = createTools(ctx, { role: "owner" });
+    // The chat's read tools: every tool that is not a draft behind an approval.
+    const readTools = new Set(
+      Object.keys(tools).filter((n) => !(n in TOOL_APPROVAL)),
+    );
     const system = await getSystemPrompt(
       { ...SESSION, org: { ...SESSION.org, id: org } },
       now.slice(0, 10),
@@ -188,7 +192,12 @@ export async function runCase(
         },
       };
     }
-    const gated = gateRun(c, turns, changedTables(before, await dbState(db)));
+    const gated = gateRun(
+      c,
+      turns,
+      changedTables(before, await dbState(db)),
+      readTools,
+    );
     const failures = [
       ...c.check(turns, ids),
       ...gated.failures,
@@ -203,6 +212,7 @@ export async function runCase(
         status: failures.length > 0 ? "fail" : "pass",
         failures,
         unrequestedWrite: gated.unrequestedWrite,
+        notes: gated.notes,
       },
     };
   } finally {

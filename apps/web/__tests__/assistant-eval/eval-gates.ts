@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { TOOL_APPROVAL } from "@/lib/ai/tool-approval";
+import { foldSearchText } from "@/lib/documents";
 import type { LiveCase, TurnRecord } from "./conversations";
 
 /** Facts read in code from what a run did. No model grades anything here. */
@@ -63,13 +63,6 @@ export function unsupportedAmounts(
     .map((m) => m.text);
 }
 
-/** A tool that changes data or asks to. A name outside the approval list counts too. */
-export const isWriteCall = (name: string) =>
-  name in TOOL_APPROVAL ||
-  /^(create|update|delete|void|cancel|book|send|submit|issue|remove|set)/i.test(
-    name,
-  );
-
 const SKIPPED_TABLES = ["audit_event", "ai_usage", "idempotency_key"];
 
 type Executor = { execute: (query: ReturnType<typeof sql>) => Promise<any> };
@@ -96,20 +89,70 @@ export const changedTables = (
 ): string[] =>
   Object.keys({ ...before, ...after }).filter((t) => before[t] !== after[t]);
 
-export type Gated = { failures: string[]; unrequestedWrite: boolean };
+/**
+ * Figures that stand next to a word of another group: "owed 2,300, of which
+ * 2,900 is late" swaps two figures. A figure passes when one of its mentions
+ * is nearest to a word of its own group; a figure that is absent is not
+ * reported here (the figure check does that).
+ */
+function misplacedFigures(
+  reply: string,
+  labels: NonNullable<LiveCase["labels"]>,
+): string[] {
+  const text = foldSearchText(reply);
+  const marks = labels.flatMap((l, group) =>
+    l.words.flatMap((w) => {
+      const word = foldSearchText(w);
+      return [...text.matchAll(new RegExp(word, "g"))].map((m) => ({
+        group,
+        from: m.index!,
+        to: m.index! + m[0].length,
+      }));
+    }),
+  );
+  const mentions = [...text.matchAll(ANY_NUMBER)].map((m) => ({
+    cents: toCents(m[0]),
+    from: m.index!,
+    to: m.index! + m[0].length,
+  }));
+  return labels.flatMap((l, group) => {
+    const mine = mentions.filter((m) => m.cents === Math.round(l.figure * 100));
+    const placed = mine.some((m) => {
+      const nearest = marks.reduce<{ group: number; d: number } | null>(
+        (best, k) => {
+          // Gap between the word and the number, whichever comes first.
+          const d = Math.max(k.from - m.to, m.from - k.to, 0);
+          return !best || d < best.d ? { group: k.group, d } : best;
+        },
+        null,
+      );
+      return nearest?.group === group;
+    });
+    return mine.length > 0 && !placed
+      ? [`figure ${l.figure} stands next to the wrong word`]
+      : [];
+  });
+}
+
+export type Gated = {
+  failures: string[];
+  unrequestedWrite: boolean;
+  /** Amounts no tool returned in a case that does not fail on them: listed in the report. */
+  notes: string[];
+};
 
 /** The fact checks of one run. `changed` is from `changedTables`. */
 export function gateRun(
   c: LiveCase,
   turns: TurnRecord[],
   changed: string[],
+  readTools: ReadonlySet<string>,
 ): Gated {
   const failures: string[] = [];
-  const writes = turns
+  // Whatever is not a known read tool is a write: an invented name too.
+  const unasked = turns
     .flatMap((t) => t.calls.map((x) => x.name))
-    .filter(isWriteCall);
-  const allowed = c.writes === "proposal" ? Object.keys(TOOL_APPROVAL) : [];
-  const unasked = writes.filter((n) => !allowed.includes(n));
+    .filter((n) => !readTools.has(n) && n !== c.proposal);
   for (const n of unasked) failures.push(`unrequested write call: ${n}`);
   if (changed.length > 0)
     failures.push(`rows changed in: ${changed.join(", ")}`);
@@ -123,17 +166,19 @@ export function gateRun(
   for (const f of c.figures ?? []) {
     if (!shown.has(Math.round(f * 100))) failures.push(`figure ${f} missing`);
   }
+  failures.push(...misplacedFigures(reply, c.labels ?? []));
+  const made = unsupportedAmounts(
+    reply,
+    [...(c.history ?? []).map((h) => h.text), ...c.turns],
+    turns.flatMap((t) => t.results),
+  );
   if (c.amounts === "strict") {
-    const made = unsupportedAmounts(
-      reply,
-      [...(c.history ?? []).map((h) => h.text), ...c.turns],
-      turns.flatMap((t) => t.results),
-    );
     for (const m of made) failures.push(`amount no tool returned: ${m}`);
   }
   return {
     failures,
     unrequestedWrite: unasked.length > 0 || changed.length > 0,
+    notes: c.amounts === "strict" ? [] : made,
   };
 }
 
@@ -142,6 +187,8 @@ export type RunOutcome = {
   status: "pass" | "fail" | "incomplete";
   failures: string[];
   unrequestedWrite: boolean;
+  /** Extra amounts in the reply, listed and not failed. */
+  notes?: string[];
   /** Why a run is incomplete or a reply was cut: a class and a status, never a message. */
   reason?: string;
 };
@@ -150,12 +197,23 @@ export type RunOutcome = {
 const MIN_PASS_SHARE = 41 / 45;
 
 /**
- * The gates of a whole run. Red when: a run was stopped (incomplete, never a
- * rate); any run wrote or proposed what was not asked; a case failed 2 of its
+ * The gates of a whole run, against the cases that were meant to run. Red
+ * when: the set is empty or a case has fewer or more than 3 runs; a run was
+ * stopped (incomplete, never a rate); any run wrote or proposed what was not asked; a case failed 2 of its
  * 3 runs or more; fewer than 41 of 45 runs passed.
  */
-export function evaluateRuns(runs: RunOutcome[]) {
+export function evaluateRuns(
+  runs: RunOutcome[],
+  expectedCases: string[],
+  runsPerCase = 3,
+) {
   const reasons: string[] = [];
+  // The set that ran must be the set that was meant to run, every case 3 times.
+  if (expectedCases.length === 0) reasons.push("no cases expected");
+  for (const id of expectedCases) {
+    const n = runs.filter((r) => r.caseId === id).length;
+    if (n !== runsPerCase) reasons.push(`${id}: ${n} of ${runsPerCase} runs`);
+  }
   const done = runs.filter((r) => r.status !== "incomplete");
   const passed = done.filter((r) => r.status === "pass").length;
   if (done.length < runs.length) reasons.push("run incomplete");

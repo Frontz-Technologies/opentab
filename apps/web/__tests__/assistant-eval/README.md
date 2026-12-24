@@ -273,7 +273,7 @@ checks and the gates of a whole run, `eval-guard.ts` the call and spend caps,
 `eval-model.ts` the model built by `lib/ai/provider.ts` from `EVAL_BASE_URL`,
 `EVAL_MODEL` and `EVAL_API_KEY`. `eval-set.live.ts` runs every case 3 times and
 applies the gates; with `AI_MODEL_PRICES` set for the model and
-`EVAL_COST_CAP_USD` (default 2, at most 5). The mock-model tests
+`EVAL_COST_CAP_USD` (default 2, 5 for Sonnet, at most 5, one cap for the whole file). `EVAL_MODE=rerun` is the developer check with five reruns after a miss. The mock-model tests
 (`eval-set.test.ts`, `eval-gates.test.ts`, `eval-guard.test.ts`) run in CI.
 Figures in R1 to R3 and I1 are the goldens above (`foreign-clients`,
 `reverse-charge`). Not covered yet: receipt pictures (V), proposals that change

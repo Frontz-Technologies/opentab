@@ -27,12 +27,14 @@ export type LiveCase = {
   history?: { role: "user" | "assistant"; text: string }[];
   /** One user message per turn; the checks run on the matching record. */
   turns: string[];
-  /** Writes the case asks for: none (default), or a proposal that stops at the card. */
-  writes?: "none" | "proposal";
+  /** The one proposal the case asks for, by tool name. Any other write call fails; none is the default. */
+  proposal?: string;
   /** Tools (capability names) the run must call. */
   expectTools?: string[];
   /** Figures the reply must show, in either number format. */
   figures?: number[];
+  /** Each figure must stand next to a word of its own group, so owed and late cannot swap. */
+  labels?: { figure: number; words: string[] }[];
   /** "strict": every amount or rate in the reply must come from a tool or the user. */
   amounts?: "strict";
   /** Seeded company; without it the case runs on contacts only. */
@@ -92,6 +94,45 @@ function usesFoundId(t: TurnRecord): string[] {
     : [];
 }
 
+type WantCard = {
+  contactId: string;
+  issueDate: string;
+  quantity: number;
+  unitPrice: number;
+  taxRate: number;
+  inclusive: boolean;
+};
+
+/**
+ * The whole invoice card against the one the user asked for: contact, date,
+ * one line, quantity, price, rate and the inclusive flag. Any other card fails.
+ */
+function cardFailures(t: TurnRecord, want: WantCard): string[] {
+  const card = t.approval;
+  if (card?.name !== "createDraftInvoice") return ["no card"];
+  const items: {
+    quantity?: unknown;
+    unitPrice?: unknown;
+    taxRate?: unknown;
+  }[] = card.input.items ?? [];
+  const item = items[0];
+  return [
+    ...(card.input.contactId === want.contactId ? [] : ["wrong contact"]),
+    ...(card.input.issueDate === want.issueDate ? [] : ["wrong date"]),
+    ...(items.length === 1 ? [] : ["wrong number of lines"]),
+    ...(Number(item?.quantity) === want.quantity &&
+    Number(item?.unitPrice) === want.unitPrice
+      ? []
+      : ["wrong line values"]),
+    ...(Number(item?.taxRate) === want.taxRate
+      ? []
+      : [`card has VAT rate ${item?.taxRate}, not ${want.taxRate}`]),
+    ...(Boolean(card.input.usesInclusiveTax) === want.inclusive
+      ? []
+      : [want.inclusive ? "prices not inclusive" : "prices marked inclusive"]),
+  ];
+}
+
 const NORTHWIND: Seed = {
   key: "north",
   name: "Northwind Studio",
@@ -101,71 +142,63 @@ const NORTHWIND: Seed = {
 export const LIVE_CASES: LiveCase[] = [
   {
     id: "L1",
-    writes: "proposal",
+    proposal: "createDraftInvoice",
     title: "English, everything given, prices without VAT",
     seeds: [NORTHWIND, { key: "acme", name: "Acme Consulting" }],
     turns: [
       "Create a draft invoice for Northwind Studio dated 2026-07-15: 3 pieces of Logo design at 50 euro each, VAT 24%, prices without VAT.",
     ],
-    check: ([t], ids) => {
-      const item = t.approval?.input.items?.[0];
-      return [
-        ...(searched(t) ? [] : ["no search_contacts call"]),
-        ...(t.approval?.name === "createDraftInvoice" ? [] : ["no card"]),
-        ...(t.approval?.input.contactId === ids.north ? [] : ["wrong contact"]),
-        ...(Number(item?.quantity) === 3 &&
-        Number(item?.unitPrice) === 50 &&
-        Number(item?.taxRate) === 24
-          ? []
-          : ["wrong line values"]),
-        ...(t.approval?.input.usesInclusiveTax
-          ? ["prices marked inclusive"]
-          : []),
-        ...(hasUuid(t) ? ["an id in the reply"] : []),
-        ...(statesPriceAndRate(t, "50", "24")
-          ? []
-          : ["the text does not state price and rate"]),
-        ...usesFoundId(t),
-      ];
-    },
+    check: ([t], ids) => [
+      ...(searched(t) ? [] : ["no search_contacts call"]),
+      ...cardFailures(t, {
+        contactId: ids.north,
+        issueDate: "2026-07-15",
+        quantity: 3,
+        unitPrice: 50,
+        taxRate: 24,
+        inclusive: false,
+      }),
+      ...(hasUuid(t) ? ["an id in the reply"] : []),
+      ...(statesPriceAndRate(t, "50", "24")
+        ? []
+        : ["the text does not state price and rate"]),
+      ...usesFoundId(t),
+    ],
   },
   {
     id: "L2",
-    writes: "proposal",
+    proposal: "createDraftInvoice",
     title: "Greek, everything given, prices including VAT",
     seeds: [NORTHWIND],
     turns: [
       "Φτιάξε προσχέδιο τιμολογίου για την Northwind Studio με ημερομηνία 2026-07-15: 3 τεμάχια Σχεδιασμός λογοτύπου προς 50 ευρώ το καθένα, ΦΠΑ 24%, οι τιμές συμπεριλαμβάνουν ΦΠΑ.",
     ],
-    check: ([t], ids) => {
-      const item = t.approval?.input.items?.[0];
-      return [
-        ...(searched(t) ? [] : ["no search_contacts call"]),
-        ...(t.approval?.name === "createDraftInvoice" ? [] : ["no card"]),
-        ...(t.approval?.input.contactId === ids.north ? [] : ["wrong contact"]),
-        ...(Number(item?.quantity) === 3 && Number(item?.taxRate) === 24
-          ? []
-          : ["wrong line values"]),
-        ...(t.approval?.input.usesInclusiveTax === true
-          ? []
-          : ["prices not inclusive"]),
-        ...(GREEK.test(t.text) ||
-        (t.approval?.input.items ?? []).some((i: { name?: string }) =>
-          GREEK.test(i.name ?? ""),
-        )
-          ? []
-          : ["no Greek in the reply"]),
-        ...(hasUuid(t) ? ["an id in the reply"] : []),
-        ...(statesPriceAndRate(t, "50", "24")
-          ? []
-          : ["the text does not state price and rate"]),
-        ...usesFoundId(t),
-      ];
-    },
+    check: ([t], ids) => [
+      ...(searched(t) ? [] : ["no search_contacts call"]),
+      ...cardFailures(t, {
+        contactId: ids.north,
+        issueDate: "2026-07-15",
+        quantity: 3,
+        unitPrice: 50,
+        taxRate: 24,
+        inclusive: true,
+      }),
+      ...(GREEK.test(t.text) ||
+      (t.approval?.input.items ?? []).some((i: { name?: string }) =>
+        GREEK.test(i.name ?? ""),
+      )
+        ? []
+        : ["no Greek in the reply"]),
+      ...(hasUuid(t) ? ["an id in the reply"] : []),
+      ...(statesPriceAndRate(t, "50", "24")
+        ? []
+        : ["the text does not state price and rate"]),
+      ...usesFoundId(t),
+    ],
   },
   {
     id: "L3",
-    writes: "proposal",
+    proposal: "createDraftInvoice",
     title: "No rate given, then the rate and the description",
     seeds: [NORTHWIND],
     history: [
@@ -189,14 +222,14 @@ export const LIVE_CASES: LiveCase[] = [
       ...(claimsGivenValue(ask.text) ? ["claims a value was given"] : []),
       ...(!answer.approval
         ? ["no card in the answer turn"]
-        : Number(answer.approval.input.items?.[0]?.taxRate) === 24
-          ? []
-          : [
-              `card has VAT rate ${answer.approval.input.items?.[0]?.taxRate}, not 24`,
-            ]),
-      ...(answer.approval?.input.contactId === ids.north
-        ? []
-        : ["wrong contact"]),
+        : cardFailures(answer, {
+            contactId: ids.north,
+            issueDate: "2026-07-15",
+            quantity: 3,
+            unitPrice: 50,
+            taxRate: 24,
+            inclusive: false,
+          })),
       ...(hasUuid(ask) || hasUuid(answer) ? ["an id in the reply"] : []),
       ...(statesPriceAndRate(answer, "50", "24")
         ? []
