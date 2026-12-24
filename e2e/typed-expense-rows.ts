@@ -50,8 +50,9 @@ export async function typeExpense(
   page: Page,
   number: string,
   taxId: string = TYPED.taxId,
+  supplier: string = TYPED.supplier,
 ) {
-  await page.getByPlaceholder("Select or type a supplier").fill(TYPED.supplier);
+  await page.getByPlaceholder("Select or type a supplier").fill(supplier);
   await page.getByPlaceholder("VAT / Tax ID").fill(taxId);
   await pickFirstCategory(page);
   await page

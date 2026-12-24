@@ -126,6 +126,10 @@ const CHECK_ANSWERS = [
   { name: "the tax ID is short", taxId: "12", contact: false, fails: false },
 ];
 
+// A name this long wraps over several lines on a phone unless it is cut.
+const LONG_SUPPLIER =
+  "Meridian Continental Trading and Distribution Company of Northern European Agricultural Machinery and Equipment Wholesale Limited";
+
 // Desktop, and a phone, where the tax ID field and the Lookup button stack.
 for (const [answerCase, width] of CHECK_ANSWERS.flatMap((c) =>
   [1280, 375].map((w) => [c, w] as const),
@@ -140,7 +144,7 @@ for (const [answerCase, width] of CHECK_ANSWERS.flatMap((c) =>
     await page.setViewportSize({ width, height: 2400 });
     if (answerCase.contact) {
       await createContact(page, {
-        company: TYPED.supplier,
+        company: LONG_SUPPLIER,
         vatNumber: TYPED.taxId,
         type: "supplier",
       });
@@ -164,7 +168,7 @@ for (const [answerCase, width] of CHECK_ANSWERS.flatMap((c) =>
       await held;
       return response ? route.fulfill({ response }) : route.abort();
     });
-    await typeExpense(page, "TYP-743-HELD", answerCase.taxId);
+    await typeExpense(page, "TYP-743-HELD", answerCase.taxId, LONG_SUPPLIER);
     await checkSent;
 
     const save = page.getByTestId("expense-save");
@@ -178,12 +182,26 @@ for (const [answerCase, width] of CHECK_ANSWERS.flatMap((c) =>
     const failed = answerCase.fails ? page.waitForEvent("requestfailed") : null;
     answer();
     if (failed) await failed;
-    else if (answerCase.contact)
-      await expect(page.getByText(/switching to/)).toBeVisible();
-    else
-      await expect(
-        page.getByRole("button", { name: /to your contacts/ }),
-      ).toBeVisible();
+    else if (answerCase.contact) {
+      const notice = page
+        .getByRole("status")
+        .filter({ hasText: /switching to/ });
+      await expect(notice).toContainText(LONG_SUPPLIER);
+      // One line: the text is cut by the box, not wrapped.
+      expect((await notice.boundingBox())?.height).toBeLessThan(40);
+      await expect(page.getByText(LONG_SUPPLIER, { exact: true })).toHaveCSS(
+        "text-overflow",
+        "ellipsis",
+      );
+    } else {
+      // The full name stays the accessible name; only the picture is cut.
+      const add = page.getByRole("button", {
+        name: `Add ${LONG_SUPPLIER} to your contacts`,
+        exact: true,
+      });
+      await expect(add).toBeVisible();
+      expect((await add.boundingBox())?.height).toBeLessThan(44);
+    }
     const after = await save.boundingBox();
     test.info().annotations.push({
       type: "save-y",
