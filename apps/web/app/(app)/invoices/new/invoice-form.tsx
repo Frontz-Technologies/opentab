@@ -9,6 +9,7 @@ import { Plus } from "lucide-react";
 import type { Contact, Product } from "@opentab/db/schema";
 import { Button } from "@/components/ui/button";
 import { callAction } from "@/components/forms/call-action";
+import { isForbidden } from "@/components/forms/is-forbidden";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { CurrencyCombobox } from "@/components/ui/currency-combobox";
@@ -35,8 +36,9 @@ import {
 import { EmptyEntityHint } from "@/components/forms/empty-entity-hint";
 import { DateField } from "@/components/forms/date-field";
 import { RequiredFieldsHint } from "@/components/forms/required-fields-hint";
-import { invoiceFormData, saveOutcome } from "./invoice-form-data";
+import { contactSnapshot } from "./contact-snapshot";
 import { addDaysIso } from "@/lib/iso-date";
+import { INVOICE_SAVE_FAILED_CODE, RATE_UNAVAILABLE_CODE } from "@/lib/config";
 import { lineFormErrors } from "@/lib/entities/document-amounts";
 import { createInvoice } from "../actions";
 import { createContact } from "../../contacts/actions";
@@ -167,36 +169,35 @@ export function InvoiceForm({
       return setError(tLine("fixHighlighted"));
     }
 
-    const formData = invoiceFormData({
-      contactId,
-      issueDate,
-      dueDate,
-      currencyCode,
-      usesInclusiveTax,
-      contact: selectedContact,
-      notes,
-      terms,
-      internalNotes,
-      items,
-      publish,
-    });
+    const formData = new FormData();
+    formData.set("contactId", contactId);
+    formData.set("issueDate", issueDate);
+    formData.set("dueDate", dueDate);
+    formData.set("currencyCode", currencyCode);
+    formData.set("usesInclusiveTax", String(usesInclusiveTax));
+    for (const [key, value] of Object.entries(
+      contactSnapshot(selectedContact),
+    )) {
+      formData.set(key, value);
+    }
+    formData.set("notes", notes);
+    formData.set("terms", terms);
+    formData.set("internalNotes", internalNotes);
+    formData.set("items", JSON.stringify(items));
+    if (publish) formData.set("publish", "true");
 
     startTransition(async () => {
-      try {
-        const result = await callAction(() => createInvoice(formData));
-        const kind = saveOutcome(result);
-        if (kind === "saved") router.push("/invoices");
-        else if (kind === "forbidden") toast.error(tCommon("noPermission"));
-        else if (kind === "rate") {
+      const result = await callAction(() => createInvoice(formData));
+      if (!result) setError(tCommon("invoiceSaveFailed"));
+      else if (result.success) router.push("/invoices");
+      else {
+        const codes = (result.error as { _?: string[] })._ ?? [];
+        if (isForbidden(result)) toast.error(tCommon("noPermission"));
+        else if (codes.includes(RATE_UNAVAILABLE_CODE)) {
           toast.error(tCommon("rateUnavailable", { currency: currencyCode }));
-        } else if (kind === "failed") setError(tCommon("invoiceSaveFailed"));
-        else setError(JSON.stringify(result?.success ? "" : result?.error));
-      } catch (err) {
-        if (err instanceof Error && /no rate available/i.test(err.message)) {
-          toast.error(tCommon("rateUnavailable", { currency: currencyCode }));
-          return;
-        }
-        throw err;
+        } else if (codes.includes(INVOICE_SAVE_FAILED_CODE)) {
+          setError(tCommon("invoiceSaveFailed"));
+        } else setError(JSON.stringify(result.error));
       }
     });
   }
