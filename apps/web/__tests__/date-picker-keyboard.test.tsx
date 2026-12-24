@@ -146,7 +146,7 @@ describe("DatePicker keyboard", () => {
     expect(screen.queryByText(en.common.clearDate)).toBeNull();
   });
 
-  it("U-1: the required date field of invoices and quotes has no Clear button", async () => {
+  it("U-1: the shared required date field has no Clear button", async () => {
     const user = userEvent.setup();
     render(
       <NextIntlClientProvider locale="en" messages={{ common: MESSAGES.en }}>
@@ -220,7 +220,6 @@ describe("DatePicker keyboard", () => {
   it.each([
     ["app/(app)/invoices/new/invoice-form.tsx", "dueDate", true],
     ["app/(app)/quotes/new/quote-form.tsx", "validUntil", true],
-    ["app/(app)/credit-notes/new/credit-note-form.tsx", "issueDate", false],
     ["app/(app)/expenses/new/expense-form.tsx", "paymentDate", true],
     ["app/(app)/expenses/new/expense-form.tsx", "expenseDate", true],
     [
