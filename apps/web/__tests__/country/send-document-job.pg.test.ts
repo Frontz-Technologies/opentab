@@ -10,6 +10,7 @@ import { createDb } from "@opentab/db";
 import {
   contacts,
   countryIntegrationSubmissions as submissions,
+  COUNTRY_INTEGRATION_SUBMISSION_STATUS as STATUS,
   organisations,
 } from "@opentab/db/schema";
 import { createDocument } from "@/lib/books";
