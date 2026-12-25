@@ -22,6 +22,7 @@ import {
   documentKindCapabilities,
 } from "@/lib/capabilities/areas/documents/factory";
 import { ctxFor, ORG, USER } from "../helpers/capability-fixtures";
+import { backendPid, waitingBehind } from "../helpers/pg-waiters";
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
@@ -182,23 +183,17 @@ describe.skipIf(!enabled)("document capabilities on two connections", () => {
         { id, paidOn: "2026-03-11", amount: "10.00" },
         key,
       );
-    const waiting = async () => {
-      const [row] = await owner.execute<{ n: number }>(
-        sql`select count(*)::int as n from pg_stat_activity
-          where datname = current_database() and state = 'active'
-            and wait_event_type = 'Lock' and query ilike '%for update%'`,
-      );
-      return row.n;
-    };
     // A third connection holds the document row until both payments are waiting for it.
     let started!: Promise<Awaited<ReturnType<typeof pay>>[]>;
     await owner.transaction(async (tx) => {
       await tx.execute(
         sql`select id from document where id = ${id} for update`,
       );
+      const pid = await backendPid(tx);
       started = Promise.all([pay("pay-a"), pay("pay-b")]);
       await vi.waitFor(
-        async () => expect(await waiting()).toBeGreaterThanOrEqual(2),
+        async () =>
+          expect(await waitingBehind(owner, pid)).toBeGreaterThanOrEqual(2),
         { timeout: 10_000, interval: 50 },
       );
     });
@@ -220,16 +215,6 @@ describe.skipIf(!enabled)("document capabilities on two connections", () => {
     expect(rows.filter((p) => !p.voidedAt)).toHaveLength(1);
   });
 
-  /** Statements that wait for a lock and whose text matches `like`. */
-  const waitingFor = async (like: string) => {
-    const [row] = await owner.execute<{ n: number }>(
-      sql`select count(*)::int as n from pg_stat_activity
-        where datname = current_database() and state = 'active'
-          and wait_event_type = 'Lock' and query ilike ${like}`,
-    );
-    return row.n;
-  };
-
   it("two updates with one version: one saves, the other is changed_elsewhere", async () => {
     const made = await created("version-seed");
     const { id, version } = (made as { data: { id: string; version: string } })
@@ -242,10 +227,11 @@ describe.skipIf(!enabled)("document capabilities on two connections", () => {
       await tx.execute(
         sql`select id from document where id = ${id} for update`,
       );
+      const pid = await backendPid(tx);
       started = Promise.all([update("ver-a", "A"), update("ver-b", "B")]);
       await vi.waitFor(
         async () =>
-          expect(await waitingFor("%for update%")).toBeGreaterThanOrEqual(2),
+          expect(await waitingBehind(owner, pid)).toBeGreaterThanOrEqual(2),
         { timeout: 10_000, interval: 50 },
       );
     });
@@ -279,6 +265,7 @@ describe.skipIf(!enabled)("document capabilities on two connections", () => {
     let release!: () => void;
     const gate = new Promise<void>((resolve) => (release = resolve));
     let held!: Promise<void>;
+    let holderPid!: number;
     let started!: Promise<Awaited<ReturnType<typeof save>>[]>;
     // A third connection holds the key in an uncommitted row: both inserts wait for it, then race.
     await new Promise<void>((ready) => {
@@ -299,6 +286,7 @@ describe.skipIf(!enabled)("document capabilities on two connections", () => {
             contactId,
             importIdempotencyKey: key,
           });
+          holderPid = await backendPid(tx);
           ready();
           await gate;
           throw new Release();
@@ -310,9 +298,7 @@ describe.skipIf(!enabled)("document capabilities on two connections", () => {
     started = Promise.all([save("att-a"), save("att-b")]);
     await vi.waitFor(
       async () =>
-        expect(
-          await waitingFor('insert into "document" %'),
-        ).toBeGreaterThanOrEqual(2),
+        expect(await waitingBehind(owner, holderPid)).toBeGreaterThanOrEqual(2),
       { timeout: 10_000, interval: 50 },
     );
     release();

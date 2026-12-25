@@ -5,8 +5,7 @@ import {
   KINDS,
   applyTransition,
   contentOf,
-  createDocument,
-  createDocumentOnce,
+  createSale,
   ACTIONS,
   DIRECTION,
   recordPayment,
@@ -19,6 +18,7 @@ import {
 } from "@/lib/books";
 import {
   createDocumentSchema,
+  documentActSchema,
   documentIdSchema,
   recordPaymentSchema,
   searchDocumentsSchema,
@@ -145,15 +145,29 @@ function getCap(k: Kit) {
   });
 }
 
-function createCap(k: Kit) {
+/** `create_<kind>` makes a draft; `create_issued_<kind>` makes it, links its credits and issues it in one step (it hands out a number, so it asks). */
+function createCap(k: Kit, issued = false) {
   const { kind, noun, surfaces, reads, writes, act } = k;
+  const shape = issued
+    ? ({
+        name: `create_issued_${kind}`,
+        operation: "act",
+        action: "create_issued",
+        target: "entity",
+        risk: "R2",
+        title: `Create and issue ${noun}`,
+        description: `Creates a ${noun}, links its credits and issues it, all or nothing: a refused link or issue leaves nothing, no number included. A dry run returns what the call would give. With \`attemptId\`, saving again gives the first document and \`replayed: true\`.`,
+      } as const)
+    : ({
+        name: `create_${kind}`,
+        operation: "create",
+        risk: "R1",
+        title: `Create ${noun}`,
+        description: `Creates a ${noun}. A dry run returns the contact, due date, lines and totals the save would give, and changes nothing. With \`attemptId\`, saving again gives the first document and \`replayed: true\`.`,
+      } as const);
   return defineCapability({
     ...writes,
-    name: `create_${kind}`,
-    operation: "create",
-    risk: "R1",
-    title: `Create ${noun}`,
-    description: `Creates a ${noun}. A dry run returns the contact, due date, lines and totals the save would give, and changes nothing. With \`attemptId\`, saving again gives the first document and \`replayed: true\`.`,
+    ...shape,
     input: createDocumentSchema(kind),
     output: detail.extend({ replayed: z.boolean() }),
     prepare: (input, orgId) =>
@@ -164,7 +178,7 @@ function createCap(k: Kit) {
       }),
     handler: async (ctx, input, rate) => {
       const { orgId } = ctx.principal;
-      const { lines, attemptId, ...header } = input;
+      const { lines, attemptId, credits, ...header } = input;
       try {
         const doc = {
           ...compact(header),
@@ -173,20 +187,30 @@ function createCap(k: Kit) {
           origin: "manual" as const,
           exchangeRate: input.exchangeRate ?? rate?.rate,
           content: contentOf("computed", lines),
+          // The form's attempt: a second save of the same open form gives the first document.
+          ...(attemptId && { importIdempotencyKey: `form:${attemptId}` }),
         };
-        // The form's attempt: a second save of the same open form gives the first document.
-        const made = attemptId
-          ? await createDocumentOnce(ctx.db, {
-              ...doc,
-              importIdempotencyKey: `form:${attemptId}`,
-            })
-          : { ...(await createDocument(ctx.db, doc)), created: true };
+        const made = await createSale(ctx.db, {
+          document: doc,
+          credits: credits?.map((c) => ({
+            toDocumentId: c.documentId,
+            amount: c.amount,
+          })),
+          issue: issued,
+          now: ctx.now(),
+        });
         const { id } = made;
         if (made.created) {
           await recordDocumentActivity(ctx, {
             kind,
             id,
-            type: ACTIVITY_TYPE.DOCUMENT_CREATED,
+            type: issued
+              ? ACTIVITY_TYPE.DOCUMENT_ISSUED
+              : ACTIVITY_TYPE.DOCUMENT_CREATED,
+            payload: {
+              ...(issued && { created: true }),
+              ...(credits && { credits: credits.length }),
+            },
           });
         }
         return {
@@ -217,7 +241,7 @@ function updateCap(k: Kit) {
         date: input.issueDate,
         documentId: input.id,
       }),
-    handler: (ctx, { id, lines, version, ...header }, rate) =>
+    handler: (ctx, { id, lines, version, credits, ...header }, rate) =>
       act(ctx, id, async (orgId, row) => {
         await updateDocument(ctx.db, {
           orgId,
@@ -231,12 +255,20 @@ function updateCap(k: Kit) {
           content:
             lines &&
             contentOf(row.amountsMode as "computed" | "recorded", lines),
+          credits: credits?.map((c) => ({
+            toDocumentId: c.documentId,
+            amount: c.amount,
+          })),
         });
         await recordDocumentActivity(ctx, {
           kind,
           id,
           type: ACTIVITY_TYPE.DOCUMENT_UPDATED,
-          payload: { fields: Object.keys(compact(header)), lines: !!lines },
+          payload: {
+            fields: Object.keys(compact(header)),
+            lines: !!lines,
+            ...(credits && { credits: credits.length }),
+          },
         });
       }),
   });
@@ -258,10 +290,17 @@ function actCap(k: Kit, action: string) {
       action === "send"
         ? `Sends a ${noun} outside OpenTab: the status changes and the delivery is queued in the same transaction.`
         : `Does "${action}" on a ${noun} when its status allows it.`,
-    input: action === "void" ? voidDocumentSchema : documentIdSchema,
-    handler: (ctx, input: { id: string; reason?: string | null }) =>
+    input: action === "void" ? voidDocumentSchema : documentActSchema,
+    handler: (
+      ctx,
+      input: { id: string; reason?: string | null; version?: string },
+    ) =>
       act(ctx, input.id, async (orgId) => {
-        const target = { orgId, documentId: input.id };
+        const target = {
+          orgId,
+          documentId: input.id,
+          version: input.version,
+        };
         if (isDelete) await softDeleteDocument(ctx.db, target);
         else if (action === "restore") await restoreDocument(ctx.db, target);
         else {
@@ -353,6 +392,7 @@ export function documentKindCapabilities(
     getCap(k),
     createCap(k),
   ] as Capability[];
+  if (actions.includes("issue")) caps.push(createCap(k, true) as Capability);
   if (actions.includes("update")) caps.push(updateCap(k) as Capability);
   for (const action of idActs) caps.push(actCap(k, action) as Capability);
   if (actions.includes("record_payment")) {

@@ -9,7 +9,11 @@ import {
 import type { Db } from "@opentab/db";
 import { writeContent, type ContentInput, type TaxContent } from "./content";
 import { counterpartyChanges } from "./counterparty";
-import { InvalidContentError, translateDbError } from "./errors";
+import {
+  InvalidContentError,
+  InvalidLinkError,
+  translateDbError,
+} from "./errors";
 import {
   assertCurrency,
   assertDateOrder,
@@ -18,12 +22,13 @@ import {
   assertSupplier,
   resolveRate,
 } from "./input";
+import { clearCreditLinks, storeCreditLinks, type LinkInput } from "./links";
 import { Money } from "./money";
 import { isRecordStatus, type Kind } from "./kinds";
 import { assertPeriodOpen } from "./period";
 import { assertHasLines, lockWithLinks, requireAction } from "./state";
 import type { DocumentTaxInput, Totals } from "./totals";
-import { nextUpdatedAt, versionOf } from "./version";
+import { assertVersion, nextUpdatedAt } from "./version";
 
 /** The header columns an edit may change. The sale kinds can only be edited as drafts, so a client snapshot is frozen once issued; only a purchase document's number (the supplier's) is edited. */
 const HEADER_FIELDS = [
@@ -115,19 +120,6 @@ async function storedContent(
   };
 }
 
-/** The version the caller read must still be the stored one. */
-export function assertVersion(
-  doc: { updatedAt: Date },
-  version?: string,
-): void {
-  if (version !== undefined && version !== versionOf(doc.updatedAt)) {
-    throw new InvalidContentError(
-      "changed_elsewhere",
-      "The document changed since it was read",
-    );
-  }
-}
-
 const isFresh = (
   doc: { currencyCode: string; issueDate: string },
   seen?: { currencyCode: string; issueDate: string },
@@ -156,19 +148,26 @@ export async function updateDocumentWith(
     seenRate?: { currencyCode: string; issueDate: string };
     /** The `version` the caller read; another write since then is `changed_elsewhere`. Absent: no check. */
     version?: string;
+    /** A credit note's links, all of them: sent with new lines or a currency they are checked together, against the links that will be. */
+    credits?: Pick<LinkInput, "toDocumentId" | "amount">[];
   },
   /** Internal: updateBill applies the supplier rule on the result itself. */
   opts: { supplierOptional?: boolean } = {},
 ): Promise<Totals | undefined> {
-  const { orgId, documentId, content } = input;
+  const { orgId, documentId, content, credits } = input;
   assertKnownFields(input.changes ?? {}, HEADER_FIELDS);
   // A key set to undefined means "not changed", not "cleared".
   const changes = Object.fromEntries(
     Object.entries(input.changes ?? {}).filter(([, v]) => v !== undefined),
   ) as HeaderChanges;
   if (changes.currencyCode !== undefined) assertCurrency(changes.currencyCode);
-  // The credit and the documents it links to, in one statement: no other order of locks.
-  const { doc } = await lockWithLinks(db, orgId, documentId);
+  // The document, its links and the ones it is about to get, in one statement: no other order of locks.
+  const { doc, targets } = await lockWithLinks(
+    db,
+    orgId,
+    documentId,
+    credits?.map((c) => c.toDocumentId),
+  );
   assertVersion(doc, input.version);
   await requireAction(db, doc, "update");
   Object.assign(changes, await counterpartyChanges(db, orgId, doc, changes));
@@ -190,6 +189,8 @@ export async function updateDocumentWith(
   if (content && isRecordStatus(doc.status)) {
     assertHasLines(content.lines.length);
   }
+  if (credits) await clearCreditLinks(db, doc, credits);
+  if (!credits) await assertClientKept(db, doc, changes);
   const currencyChanged =
     changes.currencyCode !== undefined &&
     changes.currencyCode !== doc.currencyCode;
@@ -206,28 +207,7 @@ export async function updateDocumentWith(
     );
   }
   const set: HeaderChanges = { ...changes };
-  if (currencyChanged) {
-    const [linked] = await db
-      .select({ id: documentLinks.id })
-      .from(documentLinks)
-      .where(
-        and(
-          eq(documentLinks.orgId, orgId),
-          eq(documentLinks.type, "credits"),
-          or(
-            eq(documentLinks.fromDocumentId, documentId),
-            eq(documentLinks.toDocumentId, documentId),
-          ),
-        ),
-      )
-      .limit(1);
-    if (linked || !new Money(doc.paidTotal).isZero()) {
-      throw new InvalidContentError(
-        "currency_locked",
-        "The currency cannot change once the document is paid or credited",
-      );
-    }
-  }
+  if (currencyChanged) await assertCurrencyFree(db, orgId, doc);
   if (currencyChanged || changes.exchangeRate !== undefined) {
     set.exchangeRate = await resolveRate(
       db,
@@ -237,6 +217,14 @@ export async function updateDocumentWith(
     );
   }
   return translateDbError(async () => {
+    const written = await write();
+    // After the lines and the currency: a credit without an amount takes the new total.
+    if (credits)
+      await storeCreditLinks(db, orgId, documentId, targets, credits);
+    return written;
+  });
+
+  async function write(): Promise<Totals | undefined> {
     if (content || recompute) {
       return writeContent(
         db,
@@ -256,7 +244,63 @@ export async function updateDocumentWith(
       .set({ ...set, updatedAt: nextUpdatedAt(doc.updatedAt) })
       .where(and(eq(documents.orgId, orgId), eq(documents.id, documentId)));
     return undefined;
-  });
+  }
+}
+
+/** The currency stays while the document is paid or has a credit link (the links of a call that replaces them are already gone). */
+async function assertCurrencyFree(
+  db: Db,
+  orgId: string,
+  doc: Document,
+): Promise<void> {
+  const [linked] = await db
+    .select({ id: documentLinks.id })
+    .from(documentLinks)
+    .where(
+      and(
+        eq(documentLinks.orgId, orgId),
+        eq(documentLinks.type, "credits"),
+        or(
+          eq(documentLinks.fromDocumentId, doc.id),
+          eq(documentLinks.toDocumentId, doc.id),
+        ),
+      ),
+    )
+    .limit(1);
+  if (linked || !new Money(doc.paidTotal).isZero()) {
+    throw new InvalidContentError(
+      "currency_locked",
+      "The currency cannot change once the document is paid or credited",
+    );
+  }
+}
+
+/** A credit note and its invoice belong to one client: the contact of a credit note cannot move while it still links to an invoice (the links of the same call are checked as they are stored). */
+async function assertClientKept(
+  db: Db,
+  doc: Document,
+  changes: HeaderChanges,
+): Promise<void> {
+  const moved =
+    changes.contactId !== undefined && changes.contactId !== doc.contactId;
+  if (!moved || doc.issuer !== "opentab") return;
+  const [linked] = await db
+    .select({ id: documentLinks.id })
+    .from(documentLinks)
+    .where(
+      and(
+        eq(documentLinks.orgId, doc.orgId),
+        eq(documentLinks.type, "credits"),
+        eq(documentLinks.fromDocumentId, doc.id),
+      ),
+    )
+    .limit(1);
+  if (linked) {
+    throw new InvalidLinkError(
+      "contact_mismatch",
+      "A credit note and its invoice belong to one client",
+    );
+  }
 }
 
 /** The public writer: the supplier rule of a booked bill always applies. */

@@ -78,14 +78,18 @@ export async function lockWithLinks(
     (id) => id !== documentId,
   );
   const rows = await lockDocuments(db, orgId, [documentId, ...wanted]);
-  // A link added between the read and the lock (its writer held the lock first).
+  // A link added between the read and the lock (its writer held the lock first): locking it now would take a second lock out of order.
   const held = new Set(rows.map((r) => r.id));
   const late = (await linkTargets(db, orgId, documentId)).filter(
     (id) => !held.has(id),
   );
-  const lateRows = late.length ? await lockDocuments(db, orgId, late) : [];
-  const targets = [...rows.slice(1), ...lateRows];
-  return { doc: rows[0], targets };
+  if (late.length) {
+    throw new InvalidContentError(
+      "changed_elsewhere",
+      "The links of the document changed since they were read",
+    );
+  }
+  return { doc: rows[0], targets: rows.slice(1) };
 }
 
 /** The action map's view of a row, with what credits took off the balance. */

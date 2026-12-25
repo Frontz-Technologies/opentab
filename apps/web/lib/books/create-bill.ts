@@ -6,7 +6,7 @@ import {
   createDocumentWith,
   type NewDocument,
 } from "./create";
-import { InvalidContentError } from "./errors";
+import { InvalidContentError, ReplayedDocumentError } from "./errors";
 import { hasSupplier } from "./input";
 import { Money } from "./money";
 import { assertPaidOn, payInFull } from "./paid-on";
@@ -38,12 +38,7 @@ async function assertStillAsAsked(
     );
   }
   if (paying && !new Money(row.paidTotal).gt(0)) {
-    throw new InvalidContentError(
-      "replay_conflict",
-      "The bill of this key is not paid",
-      undefined,
-      { documentId: id, state: "unpaid" },
-    );
+    throw new ReplayedDocumentError(id, "unpaid");
   }
 }
 

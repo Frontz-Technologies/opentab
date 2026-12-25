@@ -33,16 +33,26 @@ export async function createOrg(db: TestDatabase): Promise<string> {
   return id;
 }
 
+const shared = new Map<string, string>();
+
+/** The organisation's one default client: a credit note and its invoice belong to one client unless a test says otherwise. */
+async function clientOf(db: TestDatabase, orgId: string): Promise<string> {
+  const known = shared.get(orgId);
+  if (known) return known;
+  const [contact] = await db
+    .insert(contacts)
+    .values({ orgId, displayName: "Client" })
+    .returning();
+  shared.set(orgId, contact.id);
+  return contact.id;
+}
+
 /** A draft invoice (sale, EUR, no lines) in the organisation. */
 export async function createDraftInvoice(
   db: TestDatabase,
   orgId: string,
   over: Partial<typeof documents.$inferInsert> = {},
 ): Promise<string> {
-  const [contact] = await db
-    .insert(contacts)
-    .values({ orgId, displayName: "Client" })
-    .returning();
   const [doc] = await db
     .insert(documents)
     .values({
@@ -53,7 +63,7 @@ export async function createDraftInvoice(
       origin: "manual",
       issuer: "opentab",
       status: "draft",
-      contactId: contact.id,
+      contactId: await clientOf(db, orgId),
       issueDate: "2026-02-10",
       currencyCode: "EUR",
       exchangeRate: "1",
@@ -96,10 +106,6 @@ export async function createDocument(
 ): Promise<string> {
   const { payable = "100.00", ...rest } = over;
   const purchase = kind === "bill" || kind === "supplier_credit";
-  const [contact] = await db
-    .insert(contacts)
-    .values({ orgId, displayName: "Client" })
-    .returning();
   const [doc] = await db
     .insert(documents)
     .values({
@@ -118,7 +124,7 @@ export async function createDocument(
       issuer: purchase ? "external" : "opentab",
       status: purchase ? "booked" : kind === "quote" ? "draft" : "issued",
       number: `N-${randomUUID().slice(0, 8)}`,
-      contactId: contact.id,
+      contactId: await clientOf(db, orgId),
       reason: kind === "credit_note" ? "return" : null,
       validUntil: kind === "quote" ? "2026-12-31" : null,
       issueDate: "2026-02-10",
@@ -139,11 +145,7 @@ export async function createContact(
   db: TestDatabase,
   orgId: string,
 ): Promise<string> {
-  const [contact] = await db
-    .insert(contacts)
-    .values({ orgId, displayName: "Client" })
-    .returning();
-  return contact.id;
+  return clientOf(db, orgId);
 }
 
 /** One 10.00 line, so a draft can be issued. */

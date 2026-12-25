@@ -251,7 +251,7 @@ describe("K-9 get is enough for the detail page, the PDF, the tax mapping and th
       payments: [],
       files: [],
       links: [],
-      notices: [],
+      notices: ["counterparty_tax_id_missing"],
     });
     await ok("issue_invoice", { id: made.id });
     const [file] = await asOwner(() =>
@@ -414,10 +414,15 @@ describe("K-9 get is enough for the detail page, the PDF, the tax mapping and th
     );
     expect((await get("credit_note", blank.id)).notices).toEqual([
       "credit_amount_unknown",
+      "counterparty_tax_id_missing",
     ]);
-    expect((await get("credit_note", note.id)).notices).toEqual([]);
+    expect((await get("credit_note", note.id)).notices).not.toContain(
+      "credit_amount_unknown",
+    );
     // The invoice a blank credit points at has nothing to tell: the notice belongs to the credit note.
-    expect((await get("invoice", inv.id)).notices).toEqual([]);
+    expect((await get("invoice", inv.id)).notices).not.toContain(
+      "credit_amount_unknown",
+    );
   });
 
   it("carries the counterparty a bill states, the dates and the reason of a void", async () => {
@@ -1549,5 +1554,37 @@ describe("AB-3 outer spaces survive on both ways", () => {
     expect((await refusal("get_bill", { id: made.id }, OTHER)).code).toBe(
       "not_found",
     );
+  });
+});
+
+describe("DA-4 what get returns goes back unchanged", () => {
+  it("a tax ID that looks like another country's prefix keeps its stored form when sent back", async () => {
+    const made = await make("bill", {
+      counterpartyTaxId: "FRDE123456789",
+      counterpartyCountry: "FR",
+    });
+    const got = await get("bill", made.id);
+    expect(got).toMatchObject({
+      counterpartyTaxId: "DE123456789",
+      counterpartyCountry: "FR",
+    });
+    await ok("update_bill", {
+      id: made.id,
+      counterpartyTaxId: got.counterpartyTaxId,
+      counterpartyCountry: got.counterpartyCountry,
+    });
+    expect(await get("bill", made.id)).toMatchObject({
+      counterpartyTaxId: "DE123456789",
+      counterpartyCountry: "FR",
+    });
+    // The tax ID alone, as a form may send it: the stored country stays too.
+    await ok("update_bill", {
+      id: made.id,
+      counterpartyTaxId: got.counterpartyTaxId,
+    });
+    expect(await get("bill", made.id)).toMatchObject({
+      counterpartyTaxId: "DE123456789",
+      counterpartyCountry: "FR",
+    });
   });
 });

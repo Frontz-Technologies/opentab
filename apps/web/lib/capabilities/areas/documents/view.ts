@@ -9,9 +9,11 @@ import {
 import type { Db } from "@opentab/db";
 import {
   allowedActionsFor,
+  Money,
   balanceOf,
-  frozenCounterparty,
+  counterpartyPreview,
   hasSupplier,
+  sumAmounts,
   versionOf,
   type Kind,
 } from "@/lib/books";
@@ -101,7 +103,12 @@ export const detail = summary.extend({
   issuedAt: isoDate.nullable(),
   voidedAt: isoDate.nullable(),
   voidReason: nullableText,
-  /** Facts to tell the user, as words: credit_amount_unknown (a credit link with no stored amount). */
+  /**
+   * Facts to tell the user, as words: credit_amount_unknown (a credit link with
+   * no stored amount), credit_partly_unlinked (the links take less than the
+   * credit note's total), counterparty_tax_id_missing (a sale that is or would be
+   * issued with no client tax ID; the document is not blocked).
+   */
   notices: z.array(z.string()),
   lines: z.array(
     z.object({
@@ -133,14 +140,40 @@ export type Row = typeof documents.$inferSelect;
 
 const asAddress = (v: unknown) => (v ?? null) as Record<string, string> | null;
 
-/** What the contact adds to the values the document states. */
-async function previewOf(db: Db, orgId: string, doc: Row) {
-  const f = await frozenCounterparty(db, orgId, doc);
-  return {
-    counterpartyTaxId: f.counterpartyTaxId ?? null,
-    counterpartyCountry: f.counterpartyCountry ?? null,
-    counterpartyDetails: asAddress(f.counterpartyDetails),
-  };
+const TAX_ID_KINDS: readonly string[] = [
+  "invoice",
+  "credit_note",
+  "debit_note",
+  "proforma",
+];
+
+/** Facts to tell the user: a draft looks at what issuing would freeze, an issued document at what it froze. */
+function noticesOf(
+  doc: Row,
+  links: { type: string; direction: string; amount: string | null }[],
+  preview: { counterpartyTaxId: string | null } | null,
+): string[] {
+  const credits = links.filter(
+    (l) => l.type === "credits" && l.direction === "from",
+  );
+  const notices: string[] = [];
+  if (credits.some((l) => l.amount === null)) {
+    notices.push("credit_amount_unknown");
+  } else if (
+    credits.length > 0 &&
+    new Money(doc.payableTotal).gt(sumAmounts(credits.map((l) => l.amount!)))
+  ) {
+    notices.push("credit_partly_unlinked");
+  }
+  const taxId =
+    doc.status === "draft" ? preview?.counterpartyTaxId : doc.counterpartyTaxId;
+  const open = doc.status === "draft" || doc.status === "issued";
+  if (open && TAX_ID_KINDS.includes(doc.kind) && !taxId) {
+    notices.push("counterparty_tax_id_missing");
+  }
+  if (doc.kind === "bill" && !hasSupplier(doc))
+    notices.push("supplier_missing");
+  return notices;
 }
 
 export async function rowOf(db: Db, orgId: string, id: string, kind: Kind) {
@@ -199,6 +232,10 @@ export async function viewOf(db: Db, orgId: string, id: string, kind: Kind) {
     );
   if (!found) throw notFound();
   const { doc } = found;
+  const preview =
+    (doc.status === "draft" || doc.status === "booked") && doc.contactId
+      ? await counterpartyPreview(db, orgId, doc)
+      : null;
   const { credited, ...more } = await extrasOf(db, orgId, doc);
   const of = (t: typeof documentLines | typeof documentLineTaxes) =>
     and(eq(t.orgId, orgId), eq(t.documentId, id));
@@ -223,22 +260,11 @@ export async function viewOf(db: Db, orgId: string, id: string, kind: Kind) {
     credited,
     counterpartyDetails: asAddress(doc.counterpartyDetails),
     contactEmail: found.email,
-    contactPreview:
-      (doc.status === "draft" || doc.status === "booked") && doc.contactId
-        ? await previewOf(db, orgId, doc)
-        : null,
+    contactPreview: preview,
     sentAt: iso(doc.sentAt),
     issuedAt: iso(doc.issuedAt),
     voidedAt: iso(doc.voidedAt),
-    notices: [
-      ...(more.links.some(
-        (l) =>
-          l.type === "credits" && l.direction === "from" && l.amount === null,
-      )
-        ? ["credit_amount_unknown"]
-        : []),
-      ...(doc.kind === "bill" && !hasSupplier(doc) ? ["supplier_missing"] : []),
-    ],
+    notices: noticesOf(doc, more.links, preview),
     lines: lines.map((l) => ({
       ...l,
       taxes: taxes.filter((t) => t.lineId === l.id),

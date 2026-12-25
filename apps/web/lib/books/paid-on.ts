@@ -16,11 +16,8 @@ import { Money } from "./money";
 import { recordPayment, voidPayment } from "./payments";
 import { lockDocument } from "./state";
 import type { Totals } from "./totals";
-import {
-  assertVersion,
-  updateDocumentWith,
-  type HeaderChanges,
-} from "./update";
+import { updateDocumentWith, type HeaderChanges } from "./update";
+import { assertVersion } from "./version";
 import type { ContentInput } from "./content";
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;

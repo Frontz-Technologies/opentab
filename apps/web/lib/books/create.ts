@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
-import { documents } from "@opentab/db/schema";
+import { contacts, documents } from "@opentab/db/schema";
+import { addDaysIso } from "@/lib/iso-date";
 import type { Db } from "@opentab/db";
 import { writeContent, type ContentInput } from "./content";
 import {
@@ -126,7 +127,8 @@ export async function createDocumentWith(
   if (isRecordStatus(status)) {
     await assertPeriodOpen(db, orgId, [input.issueDate]);
   }
-  assertDateOrder(input);
+  const dueDate = await defaultDueDate(db, { ...input, issuer });
+  assertDateOrder({ ...input, dueDate });
   assertSupplier({ ...input, kind, status }, opts.supplierOptional);
 
   const exchangeRate = await resolveRate(
@@ -158,6 +160,7 @@ export async function createDocumentWith(
     await db.insert(documents).values({
       ...rest,
       ...frozen,
+      dueDate,
       id,
       origin: input.origin,
       issueDate: input.issueDate,
@@ -188,6 +191,40 @@ export async function createDocumentWith(
     );
     return { id, number: number ?? null, totals };
   });
+}
+
+/**
+ * The due date a new sale gets when none is stated (absent, not null): the issue
+ * date plus the contact's payment terms, 0 days meaning due on the issue date.
+ * Only OpenTab's own manual invoices and debit notes take one; no terms, no date.
+ */
+export async function defaultDueDate(
+  db: Db,
+  input: {
+    orgId: string;
+    kind: Kind;
+    origin: string;
+    issuer: string;
+    issueDate: string;
+    contactId?: string | null;
+    dueDate?: string | null;
+  },
+): Promise<string | null | undefined> {
+  if (input.dueDate !== undefined) return input.dueDate;
+  const takes =
+    input.issuer === "opentab" &&
+    input.origin === "manual" &&
+    (input.kind === "invoice" || input.kind === "debit_note");
+  if (!takes || !input.contactId) return undefined;
+  const [contact] = await db
+    .select({ terms: contacts.defaultPaymentTerms })
+    .from(contacts)
+    .where(
+      and(eq(contacts.orgId, input.orgId), eq(contacts.id, input.contactId)),
+    );
+  return contact?.terms == null
+    ? undefined
+    : addDaysIso(input.issueDate, contact.terms);
 }
 
 async function findByKey(

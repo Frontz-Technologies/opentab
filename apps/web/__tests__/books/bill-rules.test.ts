@@ -807,13 +807,13 @@ describe("the payment follows its payer and rate on the same day (EA-6)", () => 
       voidPayment(tx, { orgId: org, paymentId: p.id }),
     );
     await expect(send("2026-03-12")).rejects.toMatchObject({
-      code: "replay_conflict",
-      found: { documentId: first.id, state: "unpaid" },
+      documentId: first.id,
+      state: "unpaid",
     });
     const bare = await send(undefined, "bare-key");
     await expect(send("2026-03-12", "bare-key")).rejects.toMatchObject({
-      code: "replay_conflict",
-      found: { documentId: bare.id, state: "unpaid" },
+      documentId: bare.id,
+      state: "unpaid",
     });
     expect(await live(first.id)).toHaveLength(0);
     expect(translate(await send("2026-03-12").catch((e) => e))).toMatchObject({
