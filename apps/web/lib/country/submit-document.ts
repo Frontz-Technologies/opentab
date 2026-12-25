@@ -242,6 +242,29 @@ export async function submitDocument(
   return results;
 }
 
+/** The input of the integration call: an invoice, or a credit note with its parent. */
+function inputsOf(
+  loaded: Loaded,
+  doc: Document,
+  ctx: { orgId: string; orgTaxId: string | null; credentials: unknown },
+  parentMark: string | null,
+) {
+  const rows = { doc, lines: loaded.lines, taxes: loaded.taxes };
+  if (doc.kind === "invoice") {
+    return { invoiceInput: toInvoiceInput(rows, ctx), creditInput: undefined };
+  }
+  const { parent } = loaded;
+  const creditInput = toCreditNoteInput(rows, {
+    ...ctx,
+    parent: parent && {
+      id: parent.id,
+      number: parent.number,
+      externalId: parentMark,
+    },
+  });
+  return { invoiceInput: undefined, creditInput };
+}
+
 /** One integration: refuse, preflight, open the attempt, call, store the outcome. */
 async function sendTo(
   { run, orgId, userId, loaded, doc, refusal }: Job,
@@ -290,19 +313,12 @@ async function sendTo(
     orgTaxId: loaded.org.taxId,
     credentials: mine.credentials,
   };
-  const rows = { doc, lines: loaded.lines, taxes: loaded.taxes };
-  const invoiceInput =
-    doc.kind === "invoice" ? toInvoiceInput(rows, ctx) : undefined;
-  const creditInput = invoiceInput
-    ? undefined
-    : toCreditNoteInput(rows, {
-        ...ctx,
-        parent: loaded.parent && {
-          id: loaded.parent.id,
-          number: loaded.parent.number,
-          externalId: mine.parentMark,
-        },
-      });
+  const { invoiceInput, creditInput } = inputsOf(
+    loaded,
+    doc,
+    ctx,
+    mine.parentMark,
+  );
   if (invoiceInput && integration.validate) {
     const validation = await integration
       .validate(invoiceInput)
