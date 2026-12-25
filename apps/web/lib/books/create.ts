@@ -189,7 +189,10 @@ async function findByKey(
   db: Db,
   orgId: string,
   key: string,
-): Promise<{ id: string; number: string | null; totals: Totals } | undefined> {
+): Promise<
+  | { id: string; number: string | null; totals: Totals; kind: string }
+  | undefined
+> {
   const [row] = await db
     .select()
     .from(documents)
@@ -199,6 +202,7 @@ async function findByKey(
   if (!row) return undefined;
   return {
     id: row.id,
+    kind: row.kind,
     number: row.number,
     totals: {
       lineNetTotal: row.lineNetTotal,
@@ -210,6 +214,23 @@ async function findByKey(
       payableTotal: row.payableTotal,
     },
   };
+}
+
+/** The stored document answers a repeat, unless the key was used for another kind of document. */
+function replay(
+  {
+    kind: storedKind,
+    ...stored
+  }: NonNullable<Awaited<ReturnType<typeof findByKey>>>,
+  kind: Kind,
+) {
+  if (storedKind !== kind) {
+    throw new InvalidContentError(
+      "key_other_kind",
+      "The key belongs to another kind of document",
+    );
+  }
+  return { ...stored, created: false };
 }
 
 /**
@@ -231,7 +252,7 @@ export async function createDocumentOnce(
 }> {
   const { orgId, importIdempotencyKey: key } = input;
   const stored = await findByKey(db, orgId, key);
-  if (stored) return { ...stored, created: false };
+  if (stored) return replay(stored, input.kind);
   try {
     const made = await db.transaction((tx) => createDocument(tx, input));
     return { ...made, created: true };
@@ -239,7 +260,7 @@ export async function createDocumentOnce(
     // Whichever rule the loser met first (the key or a number the winner used too), the winner's row answers.
     if (e instanceof DocumentConflictError && e.code === "duplicate") {
       const winner = await findByKey(db, orgId, key);
-      if (winner) return { ...winner, created: false };
+      if (winner) return replay(winner, input.kind);
     }
     throw e;
   }

@@ -278,6 +278,23 @@ describe("version", () => {
     });
   });
 
+  it("a dry run of an update answers as the real one does, apart from the version", async () => {
+    const made = await ok("create_invoice", sale());
+    const input = { id: made.id, notes: "same", version: made.version };
+    const dry = (await run("update_invoice", input, ORG, true)) as {
+      ok: true;
+      dryRun: true;
+      data: Doc;
+    };
+    expect(dry.dryRun).toBe(true);
+    const real = await ok("update_invoice", input);
+    const { version: dryVersion, ...dryRest } = dry.data;
+    const { version: realVersion, ...realRest } = real;
+    expect(dryRest).toEqual(realRest);
+    expect(dryVersion).toMatch(/^\d+$/);
+    expect(realVersion).toMatch(/^\d+$/);
+  });
+
   it("an update that sends only the version has nothing to change", async () => {
     const made = await ok("create_invoice", sale());
     expect(
@@ -298,6 +315,55 @@ describe("version", () => {
   );
 });
 
+describe("history payload and version order", () => {
+  it("an update records the names of the fields it changed, never the text typed", async () => {
+    const made = await ok("create_invoice", sale());
+    const typed = "private words 4711";
+    await ok("update_invoice", { id: made.id, notes: typed, terms: typed });
+    const rows = await trail(made.id);
+    const updated = rows.find((r) => r.type === "document.updated")!;
+    expect(updated.payload).toMatchObject({
+      fields: ["notes", "terms"],
+      lines: false,
+    });
+    expect(JSON.stringify(rows.map((r) => r.payload))).not.toContain(typed);
+    // The other organisation's trail holds nothing of it either.
+    const theirs = await ok(
+      "create_invoice",
+      sale({ contactId: contactB }),
+      OTHER,
+    );
+    await ok("update_invoice", { id: theirs.id, notes: typed }, OTHER);
+    expect(JSON.stringify(await trail(theirs.id))).not.toContain(typed);
+  });
+
+  it("a stale version is a conflict even when the state would refuse the edit", async () => {
+    const made = await ok("create_invoice", sale());
+    const read = await ok("get_invoice", { id: made.id });
+    await ok("issue_invoice", { id: made.id });
+    const stale = await refusal("update_invoice", {
+      id: made.id,
+      notes: "x",
+      version: read.version,
+    });
+    expect(stale.code).toBe("conflict");
+    // With no version the state decides.
+    expect(
+      (await refusal("update_invoice", { id: made.id, notes: "x" })).code,
+    ).toBe("invalid_state");
+    // Another organisation's document is not found, whatever the version.
+    expect(
+      (
+        await refusal(
+          "update_invoice",
+          { id: made.id, notes: "x", version: read.version },
+          OTHER,
+        )
+      ).code,
+    ).toBe("not_found");
+  });
+});
+
 describe("attemptId", () => {
   const ATTEMPT = "5c0f3a52-6f2b-4b43-9c3e-1d2f4a6b8c01";
 
@@ -314,6 +380,52 @@ describe("attemptId", () => {
       db.select().from(documents).where(eq(documents.id, a.id)),
     );
     expect(stored[0].importIdempotencyKey).toBe(`form:${ATTEMPT}`);
+  });
+
+  it("a repeat says it was replayed; the first save and another organisation's do not", async () => {
+    const attemptId = "5c0f3a52-6f2b-4b43-9c3e-1d2f4a6b8c04";
+    type Made = Doc & { replayed: boolean };
+    const first = (await ok("create_invoice", sale({ attemptId }))) as Made;
+    const again = (await ok("create_invoice", sale({ attemptId }))) as Made;
+    const other = (await ok(
+      "create_invoice",
+      sale({ contactId: contactB, attemptId }),
+      OTHER,
+    )) as Made;
+    const plain = (await ok("create_invoice", sale())) as Made;
+    expect([
+      first.replayed,
+      again.replayed,
+      other.replayed,
+      plain.replayed,
+    ]).toEqual([false, true, false, false]);
+    expect(again.id).toBe(first.id);
+    expect(other.id).not.toBe(first.id);
+  });
+
+  it("an attempt that belongs to another kind is refused and stores nothing", async () => {
+    const attemptId = "5c0f3a52-6f2b-4b43-9c3e-1d2f4a6b8c05";
+    await ok("create_invoice", sale({ attemptId }));
+    const before = await countAll(ORG);
+    const err = await refusal("create_quote", {
+      ...sale({ attemptId }),
+      validUntil: "2026-04-10",
+    });
+    expect(err.code).toBe("invalid_input");
+    expect(await countAll(ORG)).toEqual(before);
+    // The other organisation's key space is its own: the same attempt is free there.
+    expect(
+      (
+        await ok(
+          "create_quote",
+          {
+            ...sale({ contactId: contactB, attemptId }),
+            validUntil: "2026-04-10",
+          },
+          OTHER,
+        )
+      ).status,
+    ).toBe("draft");
   });
 
   it("another attempt, no attempt, and another organisation each make their own document", async () => {

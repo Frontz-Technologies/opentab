@@ -1424,7 +1424,8 @@ describe("AB-1 the contact's e-mail is always shown, a booked bill previews its 
     expect(got.status).toBe("booked");
     expect(got.contactPreview).toMatchObject({
       counterpartyTaxId: "STATED1",
-      counterpartyCountry: "IT",
+      // Read in the contact's country when it was saved: the number keeps it when the contact moves.
+      counterpartyCountry: "FR",
       counterpartyDetails: { city: "Lyon" },
     });
     // Always runs: the other organisation sees none of it.
