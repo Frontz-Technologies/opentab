@@ -67,6 +67,7 @@ beforeAll(async () => {
 afterAll(() => teardown());
 
 beforeEach(() => {
+  beforeScope = null;
   findSent.mockReset().mockResolvedValue({ state: "unknown" });
   cancel.mockReset().mockImplementation(async () => {
     assertOutsideTenantScope("cancel");
@@ -115,16 +116,22 @@ async function issue(over: Partial<NewDocument> = {}) {
 }
 
 const scopes = vi.fn();
-const cancelAs = (orgId: string, documentId: string) =>
-  cancelDocument(
+/** Runs before the n-th scope (1 = the first read): a way to force another call in between. */
+let beforeScope: ((n: number) => Promise<void>) | null = null;
+let scopeCount = 0;
+const cancelAs = (orgId: string, documentId: string) => {
+  scopeCount = 0;
+  return cancelDocument(
     { orgId, documentId, userId: null },
     {
-      inOrg: (id, fn, o) => {
+      inOrg: async (id, fn, o) => {
         scopes();
+        await beforeScope?.(++scopeCount);
         return inOrg(id, fn, { ...o, base: db });
       },
     },
   );
+};
 
 /** An invoice of organisation A, issued and then voided: the state a cancel needs. */
 async function voided() {
@@ -402,5 +409,58 @@ describe("cancelDocument", () => {
     ]);
     expect(cancel).not.toHaveBeenCalled();
     expect((await copyOf(id)).status).toBe(STATUS.CONFIRMED);
+  });
+
+  it("E-7: the lookup holds the row with a claim; a row taken over meanwhile is never written, nothing is cancelled", async () => {
+    const id = await voidedWith({
+      status: STATUS.FAILED,
+      errorCode: "SEND_UNCLEAR",
+      attemptCount: 1,
+    });
+    findSent.mockImplementationOnce(async () => {
+      // Held during the lookup: a resend or a second cancel is told it runs.
+      expect((await copyOf(id)).status).toBe(STATUS.PENDING);
+      await db
+        .update(submissions)
+        .set({
+          status: STATUS.CONFIRMED,
+          externalId: "MARK-OTHER",
+          updatedAt: new Date(Date.now() + 1000),
+        })
+        .where(eq(submissions.documentId, id));
+      return { state: "found", externalId: "MARK-L" };
+    });
+    expect(await cancelAs(orgA, id)).toMatchObject([
+      { ok: false, errorCode: "SEND_IN_PROGRESS" },
+    ]);
+    expect(cancel).not.toHaveBeenCalled();
+    expect(await copyOf(id)).toMatchObject({
+      status: STATUS.CONFIRMED,
+      externalId: "MARK-OTHER",
+    });
+  });
+
+  it("E-7: a row that another call took before the claim is never looked up or cancelled", async () => {
+    const id = await voidedWith({
+      status: STATUS.FAILED,
+      errorCode: "SEND_UNCLEAR",
+      attemptCount: 1,
+    });
+    beforeScope = async (n) => {
+      if (n !== 2) return;
+      await db
+        .update(submissions)
+        .set({
+          status: STATUS.CONFIRMED,
+          externalId: "MARK-OTHER",
+          errorCode: null,
+        })
+        .where(eq(submissions.documentId, id));
+    };
+    expect(await cancelAs(orgA, id)).toMatchObject([
+      { ok: false, errorCode: "SEND_IN_PROGRESS" },
+    ]);
+    expect(findSent).not.toHaveBeenCalled();
+    expect(cancel).not.toHaveBeenCalled();
   });
 });

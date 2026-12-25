@@ -478,7 +478,11 @@ export const MydataIntegration: Integration = {
   },
 
   async findSent(input): Promise<FindSentResult> {
-    if (!input.orgTaxId) return { state: "not_found" };
+    // "Not found" is safe only when the lookup could have found it.
+    const { invoiceNumber, issueDate } = input.invoice;
+    if (!input.orgTaxId || !invoiceNumber || !issueDate) {
+      return { state: "unknown" };
+    }
     let config: MyDataConfig;
     try {
       config = decryptCredentials(input.credentials);

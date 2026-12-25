@@ -82,3 +82,55 @@ describe("myDATA cancel after a refusal", () => {
     expect(pagesMock).not.toHaveBeenCalled();
   });
 });
+
+describe("myDATA lookup of a sent invoice: not found only when it could be found", () => {
+  const input = (
+    over: { orgTaxId?: string | null; number?: string; date?: string } = {},
+  ) =>
+    ({
+      orgId: "o",
+      orgTaxId: "orgTaxId" in over ? over.orgTaxId : "000000001",
+      credentials: "x",
+      invoice: {
+        invoiceNumber: over.number ?? "INV-0007",
+        issueDate: over.date ?? "2026-02-10",
+        contactCountryCode: "GR",
+      },
+      items: [],
+    }) as unknown as Parameters<
+      NonNullable<typeof MydataIntegration.findSent>
+    >[0];
+
+  it("no organisation tax ID, number or date: unknown, no request", async () => {
+    for (const bad of [{ orgTaxId: null }, { number: "" }, { date: "" }]) {
+      expect(await MydataIntegration.findSent!(input(bad))).toEqual({
+        state: "unknown",
+      });
+    }
+    expect(pagesMock).not.toHaveBeenCalled();
+  });
+
+  it("an answer with a page missing is unknown, never not found", async () => {
+    pagesMock.mockImplementation(async function* () {
+      yield {
+        continuation: { nextPartitionKey: "a", nextRowKey: "b" },
+        invoices: [],
+        rejected: [],
+      };
+    });
+    expect(await MydataIntegration.findSent!(input())).toEqual({
+      state: "unknown",
+    });
+    pagesMock.mockImplementation(async function* () {});
+    expect(await MydataIntegration.findSent!(input())).toEqual({
+      state: "unknown",
+    });
+  });
+
+  it("a complete answer without the invoice is not found", async () => {
+    pagesMock.mockImplementation(page([]));
+    expect(await MydataIntegration.findSent!(input())).toEqual({
+      state: "not_found",
+    });
+  });
+});
