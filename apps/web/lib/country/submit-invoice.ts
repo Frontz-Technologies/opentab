@@ -31,6 +31,8 @@ import {
   UNSENDABLE_INVOICE_STATUSES,
   notSendableResult,
   openAttempt,
+  requestWithIssuer,
+  sentIssuerOf,
   refuseIfConfirmed,
   runOnSharedDb,
 } from "./retry-check";
@@ -242,6 +244,7 @@ export async function submitInvoiceThroughPlugins(
 
     // Opens the attempt row. An integration that can look a document up asks
     // first when the last attempt may have reached the authority.
+    const issuer = sentIssuerOf(orgCtx.taxId, orgCtx.countryCode);
     const opened = await openAttempt({
       integration,
       input: buildInput(orgCtx, invoice, items, contact, credentials),
@@ -251,6 +254,7 @@ export async function submitInvoiceThroughPlugins(
       target: { invoiceId },
       credId,
       userId,
+      issuer,
       record: (tx, entry) => recordActivity(entry, tx),
     });
     if (opened.done) {
@@ -338,7 +342,7 @@ export async function submitInvoiceThroughPlugins(
           status: COUNTRY_INTEGRATION_SUBMISSION_STATUS.CONFIRMED,
           externalId: result.externalId,
           qrUrl: result.qrUrl,
-          requestJson: result.requestPayload ?? null,
+          requestJson: requestWithIssuer(result.requestPayload, issuer),
           responseJson: result.responsePayload ?? null,
           ...NO_ERROR,
           attemptCount: 1,
@@ -383,7 +387,7 @@ export async function submitInvoiceThroughPlugins(
           status: COUNTRY_INTEGRATION_SUBMISSION_STATUS.FAILED,
           errorCode: result.errorCode,
           errorMessage: result.errorMessage,
-          requestJson: result.requestPayload ?? null,
+          requestJson: requestWithIssuer(result.requestPayload, issuer),
           responseJson: result.responsePayload ?? null,
           attemptCount: 1,
           updatedAt: new Date(),

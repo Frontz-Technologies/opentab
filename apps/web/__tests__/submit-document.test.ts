@@ -51,6 +51,7 @@ let contactA: string;
 const sent: unknown[] = [];
 const submit = vi.fn();
 const submitCreditNote = vi.fn();
+const SENT = { sentIssuer: { taxId: "123456789", country: "GR" } };
 const findSent = vi.fn();
 
 beforeAll(async () => {
@@ -223,6 +224,7 @@ describe("submitDocument", () => {
         status: STATUS.FAILED,
         errorCode: "SEND_UNCLEAR",
         attemptCount: 1,
+        requestJson: SENT,
       });
     const a = await issue();
     await mark(a);

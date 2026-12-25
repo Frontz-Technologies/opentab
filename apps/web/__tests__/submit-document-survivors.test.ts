@@ -20,6 +20,7 @@ import {
   contacts,
   countryIntegrationCredentials,
   documents,
+  organisations,
   countryIntegrationSubmissions as submissions,
   COUNTRY_INTEGRATION_SUBMISSION_STATUS as STATUS,
 } from "@opentab/db/schema";
@@ -74,6 +75,7 @@ let contactA: string;
 const submit = vi.fn();
 const submitCreditNote = vi.fn();
 const validate = vi.fn();
+const SENT = { sentIssuer: { taxId: "123456789", country: "GR" } };
 const findSent = vi.fn();
 let integration: Record<string, unknown>;
 
@@ -81,6 +83,10 @@ beforeAll(async () => {
   ({ db, teardown } = await createTestDb());
   orgA = await createOrg(db);
   orgB = await createOrg(db);
+  await db
+    .update(organisations)
+    .set({ taxId: "123456789" })
+    .where(eq(organisations.id, orgA));
   [{ id: contactA }] = await db
     .insert(contacts)
     .values({ orgId: orgA, displayName: "Live Name" })
@@ -408,6 +414,7 @@ describe("submitDocument: the outcome belongs to the attempt that made it", () =
       kind: "mydata",
       documentId: id,
       status: STATUS.PENDING,
+      requestJson: SENT,
       updatedAt: new Date(Date.now() - 16 * 60 * 1000),
     });
     expect(await send(orgA, id)).toMatchObject([{ ok: true }]);
@@ -453,6 +460,7 @@ describe("submitDocument: the outcome belongs to the attempt that made it", () =
       kind: "mydata",
       documentId: id,
       status: STATUS.PENDING,
+      requestJson: SENT,
       updatedAt: new Date(Date.now() - 16 * 60 * 1000),
     });
     return id;
@@ -577,5 +585,57 @@ describe("submitDocument: the outcome belongs to the attempt that made it", () =
     const types = (await entries(id)).map((e) => e.type);
     expect(types.filter((t) => t === "mydata.submitted")).toHaveLength(1);
     expect(types).toContain("mydata.confirmed");
+  });
+
+  it("E-8: a tax ID changed between an unclear send and the retry: looked up with the sent one, one more submit under the new one", async () => {
+    const id = await issue();
+    submit.mockReset();
+    submit.mockResolvedValueOnce({
+      ok: false,
+      errorCode: "SEND_UNCLEAR",
+      errorMessage: "timeout",
+    });
+    await send(orgA, id);
+    expect((await attempts(id))[0].requestJson).toMatchObject({
+      sentIssuer: { taxId: "123456789" },
+    });
+    await db
+      .update(organisations)
+      .set({ taxId: "999999999" })
+      .where(eq(organisations.id, orgA));
+    submit.mockResolvedValue({ ok: true, externalId: "MARK-N" });
+    try {
+      expect(await send(orgA, id)).toMatchObject([{ ok: true }]);
+      expect(findSent).toHaveBeenCalledWith(
+        expect.objectContaining({ orgTaxId: "123456789" }),
+      );
+      expect(submit).toHaveBeenCalledTimes(2);
+      expect((await attempts(id))[0].requestJson).toMatchObject({
+        sentIssuer: { taxId: "999999999" },
+      });
+    } finally {
+      await db
+        .update(organisations)
+        .set({ taxId: "123456789" })
+        .where(eq(organisations.id, orgA));
+    }
+  });
+
+  it("E-8: an attempt from before the issuer was stored is unknown, nothing is sent", async () => {
+    const id = await issue();
+    await db.insert(submissions).values({
+      orgId: orgA,
+      countryCode: "GR",
+      kind: "mydata",
+      documentId: id,
+      status: STATUS.FAILED,
+      errorCode: "SEND_UNCLEAR",
+      attemptCount: 1,
+    });
+    expect(await send(orgA, id)).toMatchObject([
+      { ok: false, errorCode: "SEND_CHECK_FAILED" },
+    ]);
+    expect(findSent).not.toHaveBeenCalled();
+    expect(submit).not.toHaveBeenCalled();
   });
 });

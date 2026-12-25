@@ -51,6 +51,28 @@ export type Run = <T>(fn: (db: Db) => Promise<T>) => Promise<T>;
 export const runOnSharedDb: Run = (fn) =>
   db.transaction((tx) => fn(tx as unknown as Db));
 
+/** The issuer tax ID an attempt was sent under: a lookup asks with it, not with today's value. */
+export interface SentIssuer {
+  taxId: string;
+  country: string | null;
+}
+
+export function sentIssuerOf(
+  taxId: string | null | undefined,
+  country: string | null,
+): SentIssuer | null {
+  return taxId ? { taxId, country } : null;
+}
+
+/** The request proof of an attempt, keeping the issuer key (the key is read by the lookup only). */
+export function requestWithIssuer(
+  payload: unknown,
+  issuer: SentIssuer | null,
+): Record<string, unknown> | null {
+  const base = (payload ?? null) as Record<string, unknown> | null;
+  return issuer ? { ...base, sentIssuer: issuer } : base;
+}
+
 /** Clears the error of an earlier attempt when a row ends confirmed. */
 export const NO_ERROR = { errorCode: null, errorMessage: null } as const;
 
@@ -196,8 +218,20 @@ async function resolveClaimed(args: {
 }): Promise<CheckOutcome> {
   const { integration, submissionId, orgId, target, run } = args;
   let found: FindSentResult;
+  let sent: SentIssuer | undefined;
   try {
-    found = await integration.findSent!(args.input);
+    sent = await run(async (tx) => {
+      const [stored] = await tx
+        .select({ requestJson: submissions.requestJson })
+        .from(submissions)
+        .where(eq(submissions.id, submissionId));
+      return (stored?.requestJson as { sentIssuer?: SentIssuer } | null)
+        ?.sentIssuer;
+    });
+    // An attempt with no stored issuer may have gone out under another tax ID: no safe lookup.
+    found = sent
+      ? await integration.findSent!({ ...args.input, orgTaxId: sent.taxId })
+      : { state: "unknown" };
   } catch {
     // Codes only: the error text can carry hosts or document data.
     log.warn("check threw", { orgId, kind: integration.kind });
@@ -221,9 +255,10 @@ async function resolveClaimed(args: {
         status: STATUS.CONFIRMED,
         externalId: found.externalId,
         qrUrl: found.qrUrl ?? null,
-        requestJson: found.documentType
-          ? { documentType: found.documentType }
-          : null,
+        requestJson: requestWithIssuer(
+          found.documentType ? { documentType: found.documentType } : null,
+          sent ?? null,
+        ),
         responseJson: null,
         errorCode: null,
         errorMessage: null,
@@ -350,6 +385,8 @@ export async function openAttempt(args: {
   credId: string | undefined;
   userId: string | null;
   record: RecordActivity;
+  /** The issuer tax ID of this send, stored with the attempt when it opens. */
+  issuer?: SentIssuer | null;
   /** Runs in the transaction that opens (or reopens) the row, so a failure leaves no pending attempt. */
   opened?: (db: Db, submissionId: string) => Promise<void>;
 }): Promise<
@@ -382,6 +419,7 @@ export async function openAttempt(args: {
         kind,
         ...targetColumns(target),
         status: STATUS.PENDING,
+        requestJson: requestWithIssuer(null, args.issuer ?? null),
         createdAt: token,
         updatedAt: token,
       })
@@ -411,8 +449,13 @@ export async function openAttempt(args: {
         .from(submissions)
         .where(own);
       if (mine.length === 0) return "taken";
-      if (ok) await args.opened?.(tx, submissionId);
-      else await backToUnclear(tx, own);
+      if (ok) {
+        await args.opened?.(tx, submissionId);
+        await tx
+          .update(submissions)
+          .set({ requestJson: requestWithIssuer(null, args.issuer ?? null) })
+          .where(own);
+      } else await backToUnclear(tx, own);
       return ok ? "send" : "void";
     });
     if (stillSendable === "send") return { submissionId, token };

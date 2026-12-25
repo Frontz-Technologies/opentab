@@ -103,6 +103,7 @@ describe("Retry after an unclear send", () => {
   });
 
   const db = () => dbHolder.current;
+  const SENT = { sentIssuer: { taxId: "123456789", country: "GR" } };
   const org = (id = orgId) => ({ id, taxId: "123456789", countryCode: "GR" });
 
   /** An invoice with one earlier attempt, as a row of the given shape. */
@@ -131,6 +132,7 @@ describe("Retry after an unclear send", () => {
           invoiceId: inv.id,
           status: STATUS.FAILED,
           attemptCount: 1,
+          requestJson: SENT,
           ...row,
         })
         .returning();
@@ -176,6 +178,34 @@ describe("Retry after an unclear send", () => {
       .from(invoices)
       .where(eq(invoices.id, inv.id));
     expect(after.status).toBe(inv.status);
+  });
+
+  it("E-8: the lookup asks with the tax ID the attempt was sent under, not today's", async () => {
+    findSent.mockResolvedValue({ state: "not_found" });
+    const inv = await invoiceWith({
+      errorCode: "SEND_UNCLEAR",
+      requestJson: { sentIssuer: { taxId: "555555555", country: "GR" } },
+    });
+    await submitInvoiceThroughPlugins(inv.id, org());
+    expect(findSent).toHaveBeenCalledWith(
+      expect.objectContaining({ orgTaxId: "555555555" }),
+    );
+    expect(submit).toHaveBeenCalledTimes(1);
+    // The new send is stored under the tax ID it went out with.
+    expect((await rows(inv.id))[0].requestJson).toMatchObject({
+      sentIssuer: { taxId: "123456789" },
+    });
+  });
+
+  it("E-8: an attempt from before the issuer was stored is never looked up: unknown, nothing sent", async () => {
+    const inv = await invoiceWith({
+      errorCode: "SEND_UNCLEAR",
+      requestJson: null,
+    });
+    const results = await submitInvoiceThroughPlugins(inv.id, org());
+    expect(results).toMatchObject([{ ok: false }]);
+    expect(findSent).not.toHaveBeenCalled();
+    expect(submit).not.toHaveBeenCalled();
   });
 
   it("C-3: the activity of a found send is written on the open transaction's connection", async () => {

@@ -45,6 +45,7 @@ import {
   NO_ERROR,
   notSendableResult,
   openAttempt,
+  sentIssuerOf,
   refuseIfConfirmed,
   type Run,
 } from "./retry-check";
@@ -403,6 +404,7 @@ async function sendTo(
 
   const writer = (submissionId: string) =>
     noteWriter({ orgId, userId, kind, documentId: doc.id, submissionId });
+  const issuer = sentIssuerOf(loaded.org.taxId, loaded.org.countryCode);
   const opened = await openAttempt({
     integration,
     input: invoiceInput,
@@ -412,6 +414,7 @@ async function sendTo(
     target: { documentId: doc.id },
     credId: mine.credId,
     userId,
+    issuer,
     record: (db, entry) => recordActivityInTx(db, entry),
     opened: (db, id) => writer(id)(db, ACTIVITY_TYPE.MYDATA_SUBMITTED, {}),
   });
@@ -421,6 +424,7 @@ async function sendTo(
     submissionId,
     documentId: doc.id,
     token: opened.token,
+    issuer,
   };
   const note = writer(submissionId);
 

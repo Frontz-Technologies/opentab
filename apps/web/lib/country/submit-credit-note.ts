@@ -18,7 +18,12 @@ import type { IntegrationCreditNoteInput } from "@opentab/country-kit";
 import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
 import { recordActivity } from "@/lib/activities/record";
 import { createLogger } from "@/lib/logging";
-import { openAttempt, runOnSharedDb } from "./retry-check";
+import {
+  openAttempt,
+  requestWithIssuer,
+  runOnSharedDb,
+  sentIssuerOf,
+} from "./retry-check";
 import { UNSENDABLE_CREDIT_NOTE_STATUSES } from "./submission-target";
 import {
   loadContactLocation,
@@ -243,6 +248,7 @@ export async function submitCreditNoteThroughPlugins(
     // Lock, last attempt and new row share one transaction: an earlier send
     // that is running or unclear is never sent again (no lookup finds a credit
     // note).
+    const issuer = sentIssuerOf(orgCtx.taxId, orgCtx.countryCode);
     const opened = await openAttempt({
       integration,
       run: runOnSharedDb,
@@ -251,6 +257,7 @@ export async function submitCreditNoteThroughPlugins(
       target: { creditNoteId },
       credId: undefined,
       userId,
+      issuer,
       record: (tx, entry) => recordActivity(entry, tx),
     });
     if (opened.done) {
@@ -323,7 +330,7 @@ export async function submitCreditNoteThroughPlugins(
           status: COUNTRY_INTEGRATION_SUBMISSION_STATUS.CONFIRMED,
           externalId: result.externalId,
           qrUrl: result.qrUrl,
-          requestJson: result.requestPayload ?? null,
+          requestJson: requestWithIssuer(result.requestPayload, issuer),
           responseJson: result.responsePayload ?? null,
           attemptCount: 1,
           submittedAt: new Date(),
@@ -361,7 +368,7 @@ export async function submitCreditNoteThroughPlugins(
           status: COUNTRY_INTEGRATION_SUBMISSION_STATUS.FAILED,
           errorCode: result.errorCode,
           errorMessage: result.errorMessage,
-          requestJson: result.requestPayload ?? null,
+          requestJson: requestWithIssuer(result.requestPayload, issuer),
           responseJson: result.responsePayload ?? null,
           attemptCount: 1,
           updatedAt: new Date(),
