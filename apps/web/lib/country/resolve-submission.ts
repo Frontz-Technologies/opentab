@@ -14,7 +14,6 @@ import { assertOutsideTenantScope, type inOrg } from "@/lib/tenancy";
 import { loadCredentials } from "./load-credentials";
 import { cannotClear, findSentAs, type SentIssuer } from "./retry-check";
 import { currentCopies, sendOutcome } from "./send-outcome";
-import { lookupInput } from "./submit-document";
 
 /** Why a person's answer about a send (or a new cancel) is refused. The capability layer turns it into a code. */
 export type ResolutionReason =
@@ -115,6 +114,8 @@ export async function prepareResolution(
     lookup: { state: "none" },
     externalIdPattern: null,
   };
+  // Loaded here, not at the top: submit-document imports the index, which exports this file.
+  const { lookupInput } = await import("./submit-document");
   const read = await run(async (db) => {
     const [org] = await db
       .select({ countryCode: organisations.countryCode })
