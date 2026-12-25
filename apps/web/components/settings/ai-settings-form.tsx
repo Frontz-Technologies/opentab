@@ -326,11 +326,13 @@ export function AiSettingsForm({
           ),
         );
         // Every refusal ends the wait with a sentence (demo, role, address).
-        const text =
-          result.error.code === "forbidden"
-            ? forbiddenMessage(result.error, tCommon)
-            : t(testErrorKey(result.error));
-        setStatus({ text, isError: true });
+        setStatus({
+          text:
+            result.error.code === "forbidden"
+              ? forbiddenMessage(result.error, tCommon)
+              : t(testErrorKey(result.error)),
+          isError: true,
+        });
       } catch {
         // The call itself failed (network, session): no raw message.
         setStatus({ text: t("testFailed"), isError: true });
