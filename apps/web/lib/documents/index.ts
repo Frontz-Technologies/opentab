@@ -30,7 +30,11 @@ export {
 export { draftKeyFor } from "./draft-expense";
 export type { DraftPlan } from "./draft-expense";
 export { isUuid } from "./ids";
-export { linkedTargetHasFile, storeAndAttachFile } from "./attach-file";
+export {
+  attachFileToDocument,
+  linkedTargetHasFile,
+  storeAndAttachFile,
+} from "./attach-file";
 export type { AttachResult } from "./attach-file";
 export type { Tx } from "./link";
 export { lockExpenseWithMissingVat } from "./missing-vat";

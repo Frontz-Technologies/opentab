@@ -69,7 +69,7 @@ export { createDocument, createDocumentOnce, defaultDueDate } from "./create";
 export { createSale } from "./create-sale";
 export { assertVersion, nextUpdatedAt, versionOf } from "./version";
 export { canonicalCounterparty, counterpartyPreview } from "./counterparty";
-export { linksOf, storedDocument, taxBreakdownOf } from "./read";
+export { issueDatesOf, linksOf, storedDocument, taxBreakdownOf } from "./read";
 export type { NewDocument } from "./create";
 export { allowedActionsFor, lockDocument, lockDocuments } from "./state";
 export { MAX_LINES } from "./content";

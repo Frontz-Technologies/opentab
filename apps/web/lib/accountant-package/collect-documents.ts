@@ -9,10 +9,14 @@ import {
   CREDIT_NOTE_STATUS,
   INBOUND_DOCUMENT_STATUS,
   INVOICE_STATUS,
+  documentAttachments,
+  files as storedFiles,
+  type Document,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
+import { PURCHASE_KINDS, searchDocuments, type Kind } from "@/lib/books";
 import { db as sharedDb } from "@/lib/db";
-import { sourceDateSql } from "@/lib/documents";
+import { DOCUMENT_READ_KINDS, sourceDateSql } from "@/lib/documents";
 import { monthRange } from "./period";
 
 /** `unmatched` holds source records that never became an invoice or expense. */
@@ -190,6 +194,111 @@ async function issuedCreditNoteEntries(
   }));
 }
 
+/** What each kind of `document` is called in the package. */
+const PACKAGE_TYPE: Partial<Record<Kind, DocumentType>> = {
+  invoice: "invoice",
+  credit_note: "credit-note",
+  bill: "expense",
+  supplier_credit: "expense",
+};
+
+/** Pages of the books' search until none follows. */
+async function issuedDocuments(
+  db: Db,
+  orgId: string,
+  period: string,
+  kinds: readonly Kind[],
+): Promise<Document[]> {
+  const { from, to } = monthRange(period);
+  const found: Document[] = [];
+  for (const kind of kinds) {
+    if (!PACKAGE_TYPE[kind]) continue;
+    const status = PURCHASE_KINDS.includes(kind) ? "booked" : "issued";
+    let cursor: string | undefined;
+    do {
+      const page = await searchDocuments(db, {
+        orgId,
+        kind,
+        status,
+        from,
+        to,
+        cursor,
+        limit: 100,
+      });
+      found.push(...page.rows.map((r) => r.doc));
+      cursor = page.nextCursor ?? undefined;
+    } while (cursor);
+  }
+  return found;
+}
+
+/** What a document without a stored file stands for in the package. */
+function sourceWithoutFile(doc: Document): PackageSource {
+  if (doc.direction === "purchase") return { kind: "missing" };
+  if (doc.issuer === "external") return { kind: "unavailable" };
+  if (doc.kind === "invoice") return { kind: "invoice-render", id: doc.id };
+  if (doc.kind === "credit_note") {
+    return { kind: "credit-note-render", id: doc.id };
+  }
+  return { kind: "unavailable" };
+}
+
+/**
+ * Issued (sales) or booked (purchases) documents of the month, not deleted and
+ * not void: stored date, frozen name and number. Files come from
+ * `document_attachment`, joined to `file` inside the organisation on both sides.
+ */
+async function documentEntries(
+  db: Db,
+  orgId: string,
+  period: string,
+  kinds: readonly Kind[],
+): Promise<PackageEntry[]> {
+  const docs = await issuedDocuments(db, orgId, period, kinds);
+  if (docs.length === 0) return [];
+  const attached = await db
+    .select({
+      documentId: documentAttachments.documentId,
+      filePath: storedFiles.storageKey,
+      fileName: storedFiles.originalName,
+      mimeType: storedFiles.mimeType,
+    })
+    .from(documentAttachments)
+    .innerJoin(
+      storedFiles,
+      and(
+        eq(storedFiles.orgId, documentAttachments.orgId),
+        eq(storedFiles.id, documentAttachments.fileId),
+      ),
+    )
+    .where(
+      and(
+        eq(documentAttachments.orgId, orgId),
+        inArray(
+          documentAttachments.documentId,
+          docs.map((d) => d.id),
+        ),
+      ),
+    )
+    .orderBy(asc(documentAttachments.createdAt));
+  return docs.flatMap((doc) => {
+    const base = {
+      section:
+        doc.direction === "purchase"
+          ? ("received" as const)
+          : ("issued" as const),
+      documentType: PACKAGE_TYPE[doc.kind as Kind]!,
+      documentId: doc.id,
+      date: doc.issueDate,
+      counterparty: doc.counterpartyName,
+      number: doc.number,
+    };
+    const own = attached.filter((f) => f.documentId === doc.id);
+    if (own.length === 0) return [{ ...base, source: sourceWithoutFile(doc) }];
+    return own.map((file) => ({ ...base, source: storedSource(orgId, file) }));
+  });
+}
+
 async function receivedEntries(
   db: Db,
   orgId: string,
@@ -318,18 +427,24 @@ async function unmatchedEntries(
 
 /**
  * Package for one month: issued invoices and credit notes (drafts and cancelled
- * excluded), received expenses, unmatched source records. Queries are scoped by
+ * excluded), received expenses, unmatched source records. Kinds in
+ * `documentKinds` come from `document`, the others from the old tables. Queries are scoped by
  * orgId; attachments join via their org-scoped parent.
  */
 export async function collectPackageDocuments(
   orgId: string,
   period: string,
   db: Db = sharedDb,
+  documentKinds: readonly Kind[] = DOCUMENT_READ_KINDS,
 ): Promise<PackageEntry[]> {
+  // A kind is read from one place only, so no document is listed twice.
+  const old = (kind: Kind, read: () => Promise<PackageEntry[]>) =>
+    documentKinds.includes(kind) ? [] : read();
   const parts = await Promise.all([
-    issuedInvoiceEntries(db, orgId, period),
-    issuedCreditNoteEntries(db, orgId, period),
-    receivedEntries(db, orgId, period),
+    old("invoice", () => issuedInvoiceEntries(db, orgId, period)),
+    old("credit_note", () => issuedCreditNoteEntries(db, orgId, period)),
+    old("bill", () => receivedEntries(db, orgId, period)),
+    documentEntries(db, orgId, period, documentKinds),
     unmatchedEntries(db, orgId, period),
   ]);
   const entries = parts.flat();
