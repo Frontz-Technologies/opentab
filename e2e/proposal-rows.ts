@@ -19,13 +19,14 @@ function databaseUrl(): string {
 /**
  * Stores an open proposal to change the e-mail of the user's contact, as the
  * assistant's gate would: the input as sent and the diff a dry run gives.
- * Returns the proposal id. The chat does not write proposals before A5, so a
- * spec cannot ask for one through the assistant yet.
+ * Returns the proposal id. No app can write yet, so a spec cannot ask for one.
  */
 export async function seedEmailProposal(
   email: string,
   company: string,
   change: { before: string | null; after: string },
+  /** Set for a suggestion of a connected app: its client id (an https address). */
+  appClientId?: string,
 ): Promise<string> {
   const postgres = loadPostgres();
   const sql = postgres(databaseUrl(), { max: 1, onnotice: () => {} });
@@ -40,9 +41,11 @@ export async function seedEmailProposal(
     const input = { id: row.contactId, email: change.after };
     const diff = { email: { before: change.before, after: change.after } };
     const [made] = await sql`
-      INSERT INTO proposal (org_id, user_id, channel, actor_kind, capability,
-        record_id, input, diff, expires_at)
-      VALUES (${row.orgId}, ${row.userId}, 'agent', 'agent', 'update_contact',
+      INSERT INTO proposal (org_id, user_id, channel, actor_kind, mcp_client_id,
+        capability, record_id, input, diff, expires_at)
+      VALUES (${row.orgId}, ${row.userId},
+        ${appClientId ? "mcp" : "agent"}, ${appClientId ? "mcp_client" : "agent"},
+        ${appClientId ?? null}, 'update_contact',
         ${row.contactId}, ${sql.json(input)}, ${sql.json(diff)},
         now() + interval '7 days')
       RETURNING id`;

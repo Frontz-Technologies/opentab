@@ -25,7 +25,7 @@ const navItems: readonly MobileNavItem[] = [
   { icon: Contact, labelKey: "contacts", href: "/contacts" },
 ] as const;
 
-export function MobileNav() {
+export function MobileNav({ approvals = 0 }: { approvals?: number }) {
   const pathname = usePathname();
   const t = useTranslations("nav");
 
@@ -59,7 +59,7 @@ export function MobileNav() {
             </Link>
           );
         })}
-        <MobileMoreSheet />
+        <MobileMoreSheet approvals={approvals} />
       </div>
     </nav>
   );

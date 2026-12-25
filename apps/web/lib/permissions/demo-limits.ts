@@ -55,6 +55,8 @@ export const DEMO_LIMITS = {
       // Visitors share one user: nobody lists or opens earlier chats.
       "list_ai_threads",
       "get_ai_thread",
+      // Visitors share one user: one could approve what another's app asked for.
+      "list_proposals",
       ...documentCapabilities.filter((n) => n.startsWith("send_")),
     ],
     allowed: [
