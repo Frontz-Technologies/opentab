@@ -1,0 +1,68 @@
+import { expect, test } from "./fixtures";
+import { createContact } from "./helpers";
+import { seedEmailProposal, storedEmail } from "./proposal-rows";
+
+// The card of a proposed change. It is opened on its own page: the chat writes
+// proposals only from the next PR, so this spec starts from a stored proposal
+// and covers the card, the approve and the saved result.
+
+test("a proposed e-mail change shows its name and values, and approving saves it", async ({
+  page,
+  account,
+  gotoReady,
+}) => {
+  await createContact(page, {
+    company: "Card Client",
+    email: "old-card@example.test",
+  });
+  const id = await seedEmailProposal(account.email, "Card Client", {
+    before: "old-card@example.test",
+    after: "new-card@example.test",
+  });
+
+  await gotoReady(`/proposals/${id}`);
+  const card = page.getByRole("group", { name: /Change contact/ });
+  await expect(card.getByText("Card Client")).toBeVisible();
+  await expect(card.getByText("old-card@example.test")).toBeVisible();
+  await expect(card.getByText("new-card@example.test")).toBeVisible();
+
+  // Approve is off for a moment, then on; nothing focuses it.
+  const approve = card.getByRole("button", { name: "Approve" });
+  await expect(approve).toBeVisible();
+  await expect(approve).not.toBeFocused();
+  await expect(approve).toBeEnabled();
+  await approve.click();
+
+  await expect(card.getByText("Approved and saved.")).toBeVisible();
+  await expect(card.getByRole("button")).toHaveCount(0);
+
+  // The approval changed the stored record, not only the card.
+  expect(await storedEmail(account.email, "Card Client")).toBe(
+    "new-card@example.test",
+  );
+  await gotoReady(`/proposals/${id}`);
+  await expect(page.getByText("Approved and saved.")).toBeVisible();
+});
+
+test("a proposal that is rejected with a note stays on the page as rejected", async ({
+  page,
+  account,
+  gotoReady,
+}) => {
+  await createContact(page, { company: "Reject Client" });
+  const id = await seedEmailProposal(account.email, "Reject Client", {
+    before: null,
+    after: "reject-card@example.test",
+  });
+  await gotoReady(`/proposals/${id}`);
+  const card = page.getByRole("group", { name: /Change contact/ });
+  await card.getByRole("button", { name: "Reject" }).click();
+  await card.getByLabel(/Note for the assistant/).fill("Wrong contact");
+  await card.getByRole("button", { name: "Reject change" }).click();
+  await expect(card.getByText(/You rejected this change/)).toBeVisible();
+  await expect(card.getByText("reject-card@example.test")).toBeVisible();
+  // A rejection changes nothing.
+  expect(await storedEmail(account.email, "Reject Client")).not.toBe(
+    "reject-card@example.test",
+  );
+});

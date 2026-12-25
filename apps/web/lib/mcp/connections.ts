@@ -8,6 +8,7 @@ import {
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { sanitizeUntrusted } from "@/lib/security";
+import { urlHost } from "./consent";
 import { MCP_WRITE_SCOPE } from "./scopes";
 import { canGrantWrite } from "./write-consent";
 
@@ -16,17 +17,11 @@ export interface ConnectedApp {
   /** Sanitized, one line, at most 60 characters; the host when empty. */
   name: string;
   host: string;
+  /** False when the client id is no address: its text is only cleaned and nothing vouches for it. */
+  hostVerified: boolean;
   grantedAt: Date;
   /** Every consent row holds write, and the person's role may still write. */
   canSuggest: boolean;
-}
-
-function hostOf(clientId: string): string {
-  try {
-    return new URL(clientId).host || clientId;
-  } catch {
-    return clientId;
-  }
 }
 
 /**
@@ -66,11 +61,13 @@ export async function listConnections(
   for (const r of rows) {
     if (seen.has(r.clientId)) continue;
     seen.add(r.clientId);
-    const host = hostOf(r.clientId);
+    const address = urlHost(r.clientId);
+    const host = address ?? (sanitizeUntrusted(r.clientId, 60) || r.clientId);
     apps.push({
       clientId: r.clientId,
       name: sanitizeUntrusted(r.name ?? "", 60) || host,
       host,
+      hostVerified: address !== null,
       grantedAt: r.grantedAt,
       canSuggest: mayWrite && writing.get(r.clientId) === true,
     });

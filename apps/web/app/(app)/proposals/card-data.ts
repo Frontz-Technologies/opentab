@@ -11,6 +11,7 @@ import type {
   CardModel,
   ErrorView,
   LoadReply,
+  Prim,
   Reply,
 } from "@/components/ai/proposal-model";
 
@@ -23,16 +24,19 @@ export function errorView(e: CapabilityErrorDto): ErrorView {
   const code = (CAPABILITY_ERROR_CODES as readonly string[]).includes(e.code)
     ? e.code
     : "internal";
-  const demo = e.issues?.some(
-    (i) => i.path === "reason" && i.message === "demo",
-  );
-  return demo ? { code, reason: "demo" } : { code };
+  if (e.issues?.some((i) => i.path === "reason" && i.message === "demo"))
+    return { code, reason: "demo" };
+  const field = e.issues?.find((i) =>
+    /^[A-Za-z][\w.]{0,63}$/.test(i.path),
+  )?.path;
+  return field ? { code, field } : { code };
 }
 
 /** How an answer of the proposals service reads on the card. */
 export function replyOf(o: Outcome): Reply {
   if (o.status === "done") return { ok: true, result: "done" };
   if (o.status === "closed") return { ok: true, result: "reload" };
+  if (o.status === "edited") return { ok: true, result: "saved" };
   if (o.status === "changed") return { ok: true, result: "changed" };
   const code =
     o.status === "not_found"
@@ -94,6 +98,9 @@ export async function loadCard(id: string): Promise<LoadReply> {
   const def = registry.get(v.capability);
   const entity = def?.entity ?? v.capability;
   const input = (v.input ?? {}) as Record<string, unknown>;
+  const flat = Object.values(input).every(
+    (x) => x === null || ["string", "number", "boolean"].includes(typeof x),
+  );
   return {
     ok: true,
     card: {
@@ -105,6 +112,7 @@ export async function loadCard(id: string): Promise<LoadReply> {
       record: await recordOf(entity, input),
       diff: v.tooLarge ? {} : v.diff,
       tooLarge: v.tooLarge,
+      fields: flat && !v.tooLarge ? (input as Record<string, Prim>) : null,
       source: sourceOf(v),
       note: v.note,
       failed: v.error !== null,
