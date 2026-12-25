@@ -50,12 +50,9 @@ export async function matchSupplier(
     }
   }
 
-  // A name suggests a supplier only when the tax ID agrees: with one stated,
-  // a contact with another tax ID is another taxpayer, and a stated text that
-  // cannot be read suggests nothing.
-  const stated = vatNumber?.trim()
-    ? canonicalTaxId(vatNumber, issuerCountry, orgCountry)
-    : null;
+  // A name suggests a supplier only when the tax ID agrees; a stated text
+  // that cannot be read suggests nothing.
+  const stated = canonicalTaxId(vatNumber ?? "", issuerCountry, orgCountry);
   if (vatNumber?.trim() && !stated) return null;
 
   // Fuzzy name match
