@@ -66,7 +66,6 @@ export async function storeOutcome(
   return doc?.status === "void" ? "voided" : "stored";
 }
 
-/** The attempt this call opened: only it may write the outcome. */
 export interface Attempt {
   submissionId: string;
   documentId: string;
@@ -121,7 +120,6 @@ async function finish(
   return rows.length > 0;
 }
 
-/** A confirmed send proves the credential works. */
 async function stamp(db: Db, orgId: string, credId?: string) {
   if (!credId) return;
   await db
