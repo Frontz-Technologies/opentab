@@ -12,20 +12,32 @@ const ALIAS = /^[a-z_][a-z0-9_]*$/;
 /**
  * SQL: the sum of the link amounts of counted credits that credit the document
  * `alias` (a link without an amount adds nothing). Same rule as creditedAmount (credits.ts): issued or booked.
+ * The links of the document come first (index on to_document_id) and each credit is looked up by key:
+ * a join the planner may start from `document` scans every document per row when a table has no statistics.
  */
 export function creditedSql(alias = "document"): SQL {
   if (!ALIAS.test(alias)) throw new Error("Invalid alias");
   const a = sql.raw(alias);
   return sql`coalesce((select sum(cl.amount) from document_link cl
-    join document cr on cr.org_id = cl.org_id and cr.id = cl.from_document_id
-    where cl.org_id = ${a}.org_id and cl.to_document_id = ${a}.id
-      and cl.type = 'credits' and cr.status in (${recordStatuses})), 0)`;
+    where cl.org_id = ${a}.org_id and cl.to_document_id = ${a}.id and cl.type = 'credits'
+      and (select cr.status from document cr
+        where cr.org_id = cl.org_id and cr.id = cl.from_document_id) in (${recordStatuses})), 0)`;
+}
+
+/** Reports treat a document as settled by credits that reach its payable total less this amount (rounding in the source). */
+const FULL_CREDIT_TOLERANCE = "0.05";
+
+/** SQL: the document `alias` has a payable total and its counted credits reach it within the tolerance. */
+export function fullyCreditedSql(alias = "document"): SQL {
+  const credited = creditedSql(alias);
+  const a = sql.raw(alias);
+  return sql`(${a}.payable_total > 0 AND ${credited} > 0 AND ${credited} >= ${a}.payable_total - ${sql.raw(FULL_CREDIT_TOLERANCE)})`;
 }
 
 /** SQL: greatest(payable - paid - credited, 0) of the document `alias`, two decimals. */
 export function openBalanceSql(alias = "document"): SQL {
   const a = sql.raw(alias);
-  return sql`greatest(${a}.payable_total - ${a}.paid_total - ${creditedSql(alias)}, 0)::numeric(15,2)`;
+  return sql`(CASE WHEN ${fullyCreditedSql(alias)} THEN 0 ELSE greatest(${a}.payable_total - ${a}.paid_total - ${creditedSql(alias)}, 0) END)::numeric(15,2)`;
 }
 
 /** The same rule in TypeScript; `credits` are the amounts of the counted links (null reduces nothing). */
@@ -41,7 +53,10 @@ export function openBalance(input: {
   const open = new Money(input.payableTotal)
     .minus(input.paidTotal)
     .minus(credited);
-  return (open.isNegative() ? new Money(0) : open).toFixed(2);
+  const settled =
+    credited.gt(0) &&
+    credited.gte(new Money(input.payableTotal).minus(FULL_CREDIT_TOLERANCE));
+  return (settled || open.isNegative() ? new Money(0) : open).toFixed(2);
 }
 
 /**

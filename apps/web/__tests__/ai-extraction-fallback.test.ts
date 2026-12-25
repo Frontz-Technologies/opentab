@@ -30,11 +30,11 @@ vi.mock("@/lib/ai/provider", () => ({
   createAiProvider: vi.fn(() => ({ provider: "mock" })),
 }));
 
-vi.mock("@/lib/ai/settings", () => ({
-  getModelCapabilities: vi.fn(async () => ({
-    text: true,
-    image: true,
-    file: true,
+vi.mock("@/lib/ai/model-capabilities", () => ({
+  modelCapabilities: vi.fn(async () => ({
+    tools: "yes",
+    image: "yes",
+    file: "yes",
   })),
 }));
 
@@ -369,7 +369,7 @@ describe("extractReceiptData — NoObjectGeneratedError observability", () => {
   it("puts the capability lookup under the same deadline", async () => {
     const { extractReceiptData } =
       await import("../lib/expenses/ai-extraction");
-    const { getModelCapabilities } = await import("@/lib/ai/settings");
+    const { modelCapabilities } = await import("@/lib/ai/model-capabilities");
     generateObjectMock.mockResolvedValue({ object: {} });
     await extractReceiptData(
       Buffer.from("x"),
@@ -382,7 +382,7 @@ describe("extractReceiptData — NoObjectGeneratedError observability", () => {
       extractionUsage,
     );
 
-    const signal = vi.mocked(getModelCapabilities).mock.calls.at(-1)![2];
+    const signal = vi.mocked(modelCapabilities).mock.calls.at(-1)![2];
     expect(signal).toBe(generateObjectMock.mock.calls[0]![0].abortSignal);
   });
 

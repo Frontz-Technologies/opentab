@@ -27,6 +27,21 @@ function hasKey(schema: unknown, key: string): boolean {
   return !!properties && Object.hasOwn(properties, key);
 }
 
+/**
+ * Writes on agent or MCP that cannot show a diff yet, so no proposal can run
+ * them. The list only shrinks: add `facts` to a capability and remove it here.
+ */
+export const FACTS_LATER: readonly string[] = [
+  "set_expense_category_active",
+  "update_invoice_numbering",
+  "update_user_preferences",
+  "update_profile",
+  "update_company_settings",
+  "read_mailbox_now",
+  "reread_mailbox_folder",
+  "set_mailbox_enabled",
+];
+
 /** One line per broken registry rule; an empty list means the contract holds. */
 export function contractViolations(
   registry: Pick<Registry, "entities" | "capabilities">,
@@ -112,6 +127,17 @@ export function contractViolations(
       }
     } catch {
       bad("input is not JSON-representable");
+    }
+
+    const outside = c.surfaces.some((s) => s === "agent" || s === "mcp");
+    if (effect === "write" && outside) {
+      if (!c.facts && !FACTS_LATER.includes(name)) {
+        bad("a write on agent or mcp needs facts for the diff");
+      }
+      if (c.dryRun === false) bad("a write on agent or mcp needs a dry run");
+    }
+    if (operation === "delete" && risk !== "R2" && risk !== "R3") {
+      bad("delete must be R2 or R3");
     }
 
     if (risk === "R3" && c.surfaces.some((s) => s === "agent" || s === "mcp")) {

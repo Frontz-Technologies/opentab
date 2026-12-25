@@ -38,6 +38,7 @@ const STRICT_LIB_MODULES = [
   "ai-usage",
   "redis",
   "contacts",
+  "text-search",
 ];
 
 // Flat config replaces rule options per file, so every no-restricted-imports

@@ -57,6 +57,12 @@ function ctxFor(
       demo: false,
     },
     channel: over.channel ?? "agent",
+    actor:
+      (over.channel ?? "agent") === "agent"
+        ? { kind: "agent", threadId: null }
+        : (over.channel ?? "agent") === "mcp"
+          ? { kind: "mcp_client", clientId: "client-1" }
+          : undefined,
     countryCode: "GR",
     baseCurrency: "EUR",
     locale: "en",
@@ -378,16 +384,18 @@ describe("search_contacts: what the model sees (AC-2)", () => {
 
 describe("search_contacts: nothing found (AC-3)", () => {
   it("gives an empty list for no match", async () => {
-    expect(await search("zzzz nothing")).toEqual({
+    expect(await search("zzzz nothing")).toMatchObject({
       contacts: [],
       hasMore: false,
+      note: expect.stringContaining("No contact"),
     });
   });
 
   it("gives an empty list for a deleted contact", async () => {
-    expect(await search("Vanished Co")).toEqual({
+    expect(await search("Vanished Co")).toMatchObject({
       contacts: [],
       hasMore: false,
+      note: expect.stringContaining("No contact"),
     });
   });
 
@@ -472,22 +480,13 @@ describe("search_contacts: access (AC-4)", () => {
   });
 
   it("declares no city and no tax number end for MCP, and says what to do instead", async () => {
-    const { registerCapabilityTools } =
-      await import("@/lib/capabilities/adapters/mcp");
-    const tools: Record<string, any> = {};
-    registerCapabilityTools(
-      {
-        registerTool: (name: string, config: unknown) => (tools[name] = config),
-      } as never,
-      ctxFor(ORG_A, { channel: "mcp" }),
-    );
-    const tool = tools.search_contacts;
-    const shape = (tool.outputSchema as any).shape.contacts.element.shape;
+    const def = registry.get("search_contacts")!;
+    const shape = (def.mcp!.output as any).shape.contacts.element.shape;
     expect(Object.keys(shape).sort()).toEqual(
       ["currency", "exact", "id", "name", "type"].sort(),
     );
-    expect(tool.description).not.toMatch(/city|taxIdEnd/);
-    expect(tool.description).toMatch(
+    expect(def.mcp!.description).not.toMatch(/city|taxIdEnd/);
+    expect(def.mcp!.description).toMatch(
       /ask the user for the full tax number, the e-mail or a longer name, and search again/,
     );
     const chat = registry.capabilities.find(
@@ -569,8 +568,8 @@ describe("get_contact: the name the approval card shows", () => {
     }
   });
 
-  it("is for the web only and needs the right to read", async () => {
-    const model = await get(ids.twinA, ORG_A, { channel: "agent" });
+  it("is for the web only until the chat reads it, never MCP, and needs the right to read", async () => {
+    const model = await get(ids.twinA, ORG_A, { channel: "mcp" });
     expect(model.ok).toBe(false);
     const none = await get(ids.twinA, ORG_A, { role: "none" as Role });
     expect(none.ok).toBe(false);

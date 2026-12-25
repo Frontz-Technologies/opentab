@@ -4,12 +4,9 @@ import {
   FOLD_TO,
   FOLD_PAIRS,
   foldSearchText,
-} from "@/lib/documents/search-fold";
-import {
-  escapeLike,
-  encodeCursor,
-  decodeCursor,
-} from "@/lib/documents/search-cursor";
+} from "@/lib/text-search/search-fold";
+import { escapeLike } from "@/lib/text-search";
+import { encodeCursor, decodeCursor } from "@/lib/documents/search-cursor";
 import { cleanSearchQuery } from "@/lib/documents/search";
 
 const ID = "11111111-1111-4111-8111-111111111111";

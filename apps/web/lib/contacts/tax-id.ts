@@ -1,4 +1,5 @@
 import { EU_COUNTRY_CODES } from "@/lib/utils";
+import { fitsVatFormat } from "./vat-format";
 
 export interface CanonicalTaxId {
   /** Bare: upper case letters and digits, no country prefix. */
@@ -70,8 +71,8 @@ export function readableTaxText(raw: string): string | null {
 
 /**
  * The one reading of a tax ID for saving, finding and myDATA: the bare number
- * and its country. A prefix in the text wins over a given country, which wins
- * over a guess; nine bare digits are Greek only for a Greek organisation.
+ * and its country. A prefix in the text wins over a given country (unless the
+ * rest does not fit that prefix country's VAT format), which wins over a guess; nine bare digits are Greek only for a Greek organisation.
  */
 export function canonicalTaxId(
   raw: string,
@@ -84,12 +85,22 @@ export function canonicalTaxId(
   if (/^CHE\d/.test(cleaned)) return { number: cleaned, country: "CH" };
   const prefix = /^[A-Z]{2}(?=[A-Z0-9])/.exec(cleaned)?.[0];
   const prefixCountry = prefix ? isoCountry(prefix) : null;
-  if (prefixCountry && EU_COUNTRY_CODES.has(prefixCountry)) {
-    return { number: cleaned.slice(2), country: prefixCountry };
+  const stated = isoCountry(country);
+  const named =
+    prefixCountry && EU_COUNTRY_CODES.has(prefixCountry)
+      ? prefixCountry
+      : prefix
+        ? OTHER_PREFIX_COUNTRY[prefix]
+        : undefined;
+  // Another country was stated: the letters are a prefix only if the rest fits
+  // their country's VAT format, else they belong to the number (FRRMRA80A01H501X, Italy).
+  if (
+    named &&
+    (!stated || stated === named || fitsVatFormat(named, cleaned.slice(2)))
+  ) {
+    return { number: cleaned.slice(2), country: named };
   }
-  const other = prefix ? OTHER_PREFIX_COUNTRY[prefix] : undefined;
-  if (other) return { number: cleaned.slice(2), country: other };
-  let result = isoCountry(country);
+  let result = stated;
   if (
     !result &&
     /^\d{9}$/.test(cleaned) &&

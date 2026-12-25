@@ -3,7 +3,14 @@ import { documents } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { writeContent, type ContentInput } from "./content";
 import { InvalidContentError, translateDbError } from "./errors";
-import { assertCurrency, assertKnownFields } from "./input";
+import { frozenCounterparty } from "./counterparty";
+import {
+  assertCurrency,
+  assertDateOrder,
+  assertKnownFields,
+  assertSupplier,
+  resolveRate,
+} from "./input";
 import { assertHasLines } from "./state";
 import { DIRECTION, TYPE_CODE, isRecordStatus, type Kind } from "./kinds";
 import { allocateNumber } from "./numbering";
@@ -57,7 +64,8 @@ export type NewDocument = Header & {
   status?: string;
   issueDate: string;
   currencyCode: string;
-  exchangeRate: string;
+  /** Omitted: 1 in the organisation's own currency; a foreign currency needs it. */
+  exchangeRate?: string | null;
   pricesIncludeTax?: boolean;
   content: ContentInput;
 };
@@ -101,6 +109,18 @@ export async function createDocument(
   if (isRecordStatus(status)) {
     await assertPeriodOpen(db, orgId, [input.issueDate]);
   }
+  assertDateOrder(input);
+  assertSupplier({ ...input, kind, status });
+
+  const exchangeRate = await resolveRate(
+    db,
+    orgId,
+    input.currencyCode,
+    input.exchangeRate,
+  );
+  // An issued document keeps its counterparty as it was at issue.
+  const frozen =
+    status === "issued" ? await frozenCounterparty(db, orgId, input) : {};
 
   return translateDbError(async () => {
     let { number, seriesId } = input;
@@ -120,11 +140,12 @@ export async function createDocument(
     const id = randomUUID();
     await db.insert(documents).values({
       ...rest,
+      ...frozen,
       id,
       origin: input.origin,
       issueDate: input.issueDate,
       currencyCode: input.currencyCode,
-      exchangeRate: input.exchangeRate,
+      exchangeRate,
       pricesIncludeTax: input.pricesIncludeTax ?? false,
       orgId,
       kind,

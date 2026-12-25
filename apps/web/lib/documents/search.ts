@@ -15,8 +15,8 @@ import {
   type BranchFilters,
   type DocumentKey,
 } from "./list";
-import { decodeCursor, encodeCursor, escapeLike } from "./search-cursor";
-import { foldSearchText, foldSql } from "./search-fold";
+import { escapeLike, foldSearchText, foldSql } from "@/lib/text-search";
+import { decodeCursor, encodeCursor } from "./search-cursor";
 import type { DocumentRow } from "./types";
 
 const MAX_LIMIT = 200;
