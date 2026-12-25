@@ -11,7 +11,7 @@ import { groupDetailsByVat } from "./vat-groups";
 
 const AMOUNT = /^\d+(\.\d{1,2})?$/;
 
-export interface SaleAmounts {
+interface SaleAmounts {
   net: string;
   vat: string;
   withheld: string;
@@ -21,7 +21,7 @@ export interface SaleAmounts {
   other: string;
 }
 
-export interface SaleHeaderTotals {
+interface SaleHeaderTotals {
   taxExclusive: string;
   vat: string;
   taxInclusive: string;
@@ -31,7 +31,7 @@ export interface SaleHeaderTotals {
 }
 
 /** Header amounts of an imported sale. What the client keeps back (withheld tax, deductions) lowers the payable amount; null when more is kept back than is owed. */
-export function saleHeaderTotals(s: SaleAmounts): SaleHeaderTotals | null {
+function saleHeaderTotals(s: SaleAmounts): SaleHeaderTotals | null {
   for (const value of Object.values(s)) {
     if (!AMOUNT.test(value)) throw new RangeError("bad amount");
   }
@@ -70,7 +70,7 @@ type RecordedLine = Extract<
 >["lines"][number];
 
 /** The summary as amounts; a field the source left out is 0.00. */
-export function amountsOf(s: Summary): SaleAmounts {
+function amountsOf(s: Summary): SaleAmounts {
   const or0 = (v: string | undefined) =>
     v === undefined || v === "" ? "0" : v;
   return {
