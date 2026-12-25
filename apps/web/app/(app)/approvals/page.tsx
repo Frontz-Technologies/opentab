@@ -54,6 +54,7 @@ export default async function ApprovalsPage({
         <div className="max-w-2xl space-y-4">
           <p className="text-sm text-on-surface/60">{t("description")}</p>
           <ApprovalsList
+            key={focus ?? ""}
             groups={groupByApp(items, cards, focus)}
             requested={extra ? (cards.get(extra) ?? null) : undefined}
             dateFormat={toUserDateFormat(

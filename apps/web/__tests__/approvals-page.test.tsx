@@ -72,46 +72,58 @@ function makeApi(over: Partial<ProposalApi> = {}) {
   return { api, loaded };
 }
 
+const ALL = groupByApp(
+  [
+    { id: ID1, clientId: APP_A },
+    { id: ID2, clientId: APP_A },
+    { id: ID3, clientId: APP_B },
+  ],
+  new Map([
+    [ID1, card(ID1)],
+    [ID2, card(ID2)],
+    [
+      ID3,
+      card(ID3, {
+        source: {
+          kind: "app",
+          host: "b.example.test",
+          verified: true,
+          name: "Other",
+        },
+      }),
+    ],
+  ]),
+  null,
+);
+
+const tree = (
+  props: Partial<React.ComponentProps<typeof ApprovalsList>>,
+  api: ProposalApi,
+) => (
+  <NextIntlClientProvider locale="en" messages={en}>
+    <NumberFormatProvider value="eu">
+      <ApprovalsList
+        groups={ALL}
+        dateFormat="DD/MM/YYYY"
+        onDisconnect={async () => ({ ok: true })}
+        api={api}
+        {...props}
+      />
+    </NumberFormatProvider>
+  </NextIntlClientProvider>
+);
+
 function show(
   props: Partial<React.ComponentProps<typeof ApprovalsList>> = {},
   api: ProposalApi = makeApi().api,
 ) {
-  const groups = groupByApp(
-    [
-      { id: ID1, clientId: APP_A },
-      { id: ID2, clientId: APP_A },
-      { id: ID3, clientId: APP_B },
-    ],
-    new Map([
-      [ID1, card(ID1)],
-      [ID2, card(ID2)],
-      [
-        ID3,
-        card(ID3, {
-          source: {
-            kind: "app",
-            host: "b.example.test",
-            verified: true,
-            name: "Other",
-          },
-        }),
-      ],
-    ]),
-    null,
-  );
-  return render(
-    <NextIntlClientProvider locale="en" messages={en}>
-      <NumberFormatProvider value="eu">
-        <ApprovalsList
-          groups={groups}
-          dateFormat="DD/MM/YYYY"
-          onDisconnect={async () => ({ ok: true })}
-          api={api}
-          {...props}
-        />
-      </NumberFormatProvider>
-    </NextIntlClientProvider>,
-  );
+  const view = render(tree(props, api));
+  return {
+    ...view,
+    // What Next does after an action: the same page again, from the server.
+    again: (next: Partial<React.ComponentProps<typeof ApprovalsList>>) =>
+      view.rerender(tree({ ...props, ...next }, api)),
+  };
 }
 
 const arm = () => act(() => void vi.advanceTimersByTime(1000));
@@ -242,6 +254,58 @@ describe("two fast clicks", () => {
   });
 });
 
+describe("the page sent again by Next", () => {
+  it("keeps every card where it is after an approve", async () => {
+    const { api } = makeApi();
+    const view = show({}, api);
+    arm();
+    const before = approveButtons();
+    fireEvent.click(before[0]);
+    await screen.findByText("Approved and saved.");
+    // The server no longer lists the approved card.
+    view.again({
+      groups: groupByApp(
+        [
+          { id: ID2, clientId: APP_A },
+          { id: ID3, clientId: APP_B },
+        ],
+        new Map([
+          [ID2, card(ID2)],
+          [ID3, card(ID3)],
+        ]),
+        null,
+      ),
+    });
+    expect(
+      screen.getAllByRole("group", { name: /Change contact/ }),
+    ).toHaveLength(3);
+    expect(approveButtons()[0]).toBe(before[1]);
+  });
+
+  it("keeps every card where it is after a disconnect", async () => {
+    const view = show();
+    fireEvent.click(
+      screen.getAllByRole("button", { name: "Disconnect this app" })[0],
+    );
+    await screen.findByText(
+      "App disconnected. Its open suggestions were withdrawn.",
+    );
+    const other = approveButtons();
+    view.again({ groups: ALL.slice(1) });
+    expect(screen.getAllByRole("group", { hidden: true })).toHaveLength(3);
+    expect(approveButtons()[0]).toBe(other[0]);
+  });
+
+  it("describes Disconnect with the app's host", () => {
+    show();
+    const b = screen.getAllByRole("button", { name: "Disconnect this app" })[0];
+    expect(b.getAttribute("aria-describedby")).toBeTruthy();
+    expect(
+      document.getElementById(b.getAttribute("aria-describedby")!)?.textContent,
+    ).toContain("a.example.test");
+  });
+});
+
 describe("Disconnect this app", () => {
   it("disconnects that app, keeps every card in place and switches them off", async () => {
     const onDisconnect = vi.fn(async () => ({ ok: true }));
@@ -254,7 +318,7 @@ describe("Disconnect this app", () => {
     );
     expect(onDisconnect).toHaveBeenCalledWith({ clientId: APP_A });
     const section = screen
-      .getAllByRole("button", { name: /Disconnect this app/ })[0]
+      .getByText("App disconnected. Its open suggestions were withdrawn.")
       .closest("section")!;
     expect(
       within(section).getAllByRole("group", { hidden: true }),

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useId, useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 import { ProposalCard } from "@/components/ai/proposal-card";
 import type { CardModel } from "@/components/ai/proposal-model";
@@ -24,13 +24,19 @@ interface Props {
  * it is until the page loads again, so no Approve button moves under a finger.
  */
 export function ApprovalsList({
-  groups,
-  requested,
+  groups: groupsNow,
+  requested: requestedNow,
   dateFormat,
   onDisconnect,
   api,
 }: Props) {
   const t = useTranslations("approvals");
+  // Next sends the page again after an approve or a disconnect: the first
+  // answer stays, so nothing moves under a finger. A new visit starts again.
+  const [{ groups, requested }] = useState({
+    groups: groupsNow,
+    requested: requestedNow,
+  });
   if (requested === undefined && groups.length === 0) {
     return <p className="text-sm text-on-surface-variant">{t("empty")}</p>;
   }
@@ -71,6 +77,7 @@ function AppBlock({
   const t = useTranslations("approvals");
   const [state, setState] = useState<"idle" | "gone" | "error">("idle");
   const [busy, start] = useTransition();
+  const hostId = useId();
   const gone = state === "gone";
 
   function disconnect() {
@@ -90,7 +97,7 @@ function AppBlock({
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 text-sm">
           {group.host && (
-            <p className="font-semibold text-on-surface break-all">
+            <p id={hostId} className="font-semibold text-on-surface break-all">
               {group.host}
               {!group.hostVerified && ` (${t("unverified")})`}
             </p>
@@ -102,6 +109,7 @@ function AppBlock({
         <Button
           variant="outline"
           size="sm"
+          aria-describedby={group.host ? hostId : undefined}
           disabled={busy || gone}
           onClick={disconnect}
         >

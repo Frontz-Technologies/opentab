@@ -11,7 +11,7 @@ import {
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { asRole, resetRole, type TestDatabase } from "@opentab/db/test-utils";
 import {
   oauthClient,
@@ -138,5 +138,32 @@ describe("disconnecting an app, as the runtime role", () => {
     expect(r.status).toBe("closed");
     await resetRole(db as unknown as TestDatabase);
     expect(await statusOf("open1")).toBe("withdrawn");
+  });
+});
+
+describe("a failed withdrawal", () => {
+  it("rolls the whole disconnect back: the consent stays", async () => {
+    await resetRole(db as unknown as TestDatabase);
+    await db.execute(sql`
+      create function refuse_withdrawal() returns trigger as $$
+      begin raise exception 'refused'; end $$ language plpgsql`);
+    await db.execute(sql`
+      create trigger refuse_withdrawal before update on proposal
+      for each row execute function refuse_withdrawal()`);
+    await asRole(db as unknown as TestDatabase, "opentab_app");
+    const r = await execute(
+      "disconnect_connected_app",
+      { id: TWO },
+      ctxFor(db),
+    );
+    expect(r.ok).toBe(false);
+    await resetRole(db as unknown as TestDatabase);
+    await db.execute(sql`drop trigger refuse_withdrawal on proposal`);
+    expect(await statusOf("otherApp")).toBe("pending");
+    const consent = await db
+      .select()
+      .from(oauthConsent)
+      .where(eq(oauthConsent.clientId, TWO));
+    expect(consent).toHaveLength(1);
   });
 });

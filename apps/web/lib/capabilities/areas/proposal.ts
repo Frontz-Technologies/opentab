@@ -100,6 +100,8 @@ const rejectProposal = defineCapability({
   risk: "R3",
   permission: "self.manage",
   surfaces: ["web"],
+  // The menu counts what is still open.
+  revalidate: () => ["/approvals"],
   handler: async (ctx, { id, note }) => {
     const done = await rejectRow(ctx.db, ctx, id, note || null);
     if (done) return done;
