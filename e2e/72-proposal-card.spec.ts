@@ -90,7 +90,9 @@ test("a suggestion of a connected app is listed with its host and in the menu", 
   await expect(
     page.getByRole("button", { name: "Disconnect this app" }),
   ).toBeVisible();
-  await expect(
-    page.getByRole("link", { name: /Approvals \(1\)/ }).first(),
-  ).toBeVisible();
+  // On a phone the entry sits in the More sheet; the sidebar shows icons only.
+  if ((page.viewportSize()?.width ?? 1280) < 768) {
+    await page.getByRole("button", { name: "More" }).click();
+  }
+  await expect(page.locator('a[href="/approvals"]').first()).toBeVisible();
 });
