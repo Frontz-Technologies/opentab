@@ -70,20 +70,7 @@ export async function matchSupplier(
       .where(
         and(
           eq(contacts.orgId, orgId),
-          stated
-            ? or(
-                isNull(ci.value),
-                and(
-                  eq(ci.value, stated.number),
-                  stated.country
-                    ? or(
-                        isNull(ci.countryCode),
-                        eq(ci.countryCode, stated.country),
-                      )
-                    : undefined,
-                ),
-              )
-            : undefined,
+          stated ? or(isNull(ci.value), inArray(contacts.id, ids)) : undefined,
           or(eq(contacts.type, "supplier"), eq(contacts.type, "both")),
           or(
             ilike(contacts.displayName, `%${name}%`),
