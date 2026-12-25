@@ -109,7 +109,9 @@ export const detail = summary.extend({
    * Facts to tell the user, as words: credit_amount_unknown (a credit link with
    * no stored amount), credit_partly_unlinked (the links take less than the
    * credit note's total), counterparty_tax_id_missing (a sale that is or would be
-   * issued with no client tax ID; the document is not blocked).
+   * issued with no client tax ID; the document is not blocked),
+   * valid_at_tax_authority (a void document whose copy at an integration is
+   * still confirmed, or its cancel is running or was lost).
    */
   notices: z.array(z.string()),
   lines: z.array(
@@ -149,11 +151,22 @@ const TAX_ID_KINDS: readonly string[] = [
   "proforma",
 ];
 
+/** The newest attempt of an integration decides: a copy that is confirmed, or being cancelled, is still valid there. */
+function stillValid(copies: { integration: string; status: string }[]) {
+  const newest = new Map<string, string>();
+  for (const c of copies)
+    if (!newest.has(c.integration)) newest.set(c.integration, c.status);
+  return [...newest.values()].some(
+    (s) => s === "confirmed" || s === "cancelling",
+  );
+}
+
 /** Facts to tell the user: a draft looks at what issuing would freeze, an issued document at what it froze. */
 function noticesOf(
   doc: Row,
   links: { type: string; direction: string; amount: string | null }[],
   preview: { counterpartyTaxId: string | null } | null,
+  copies: { integration: string; status: string }[],
 ): string[] {
   const credits = links.filter(
     (l) => l.type === "credits" && l.direction === "from",
@@ -175,6 +188,9 @@ function noticesOf(
   }
   if (doc.kind === "bill" && !hasSupplier(doc))
     notices.push("supplier_missing");
+  if (doc.status === "void" && stillValid(copies)) {
+    notices.push("valid_at_tax_authority");
+  }
   return notices;
 }
 
@@ -283,7 +299,7 @@ export async function viewOf(db: Db, orgId: string, id: string, kind: Kind) {
     sentAt: iso(doc.sentAt),
     issuedAt: iso(doc.issuedAt),
     voidedAt: iso(doc.voidedAt),
-    notices: noticesOf(doc, more.links, preview),
+    notices: noticesOf(doc, more.links, preview, more.submissions),
     lines: lines.map((l) => ({
       ...l,
       taxes: taxes.filter((t) => t.lineId === l.id),

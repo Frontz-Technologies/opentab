@@ -112,7 +112,7 @@ export async function applyTransition(
     updatedAt: nextUpdatedAt(doc.updatedAt, now),
   };
   Object.assign(set, await leavingDraft(db, orgId, doc, action, to, now));
-  if (action === "send") set.sentAt = now;
+  if (action === "send") set.sentAt = doc.sentAt ?? now;
   if (to === "void") {
     set.voidedAt = now;
     set.voidReason = input.voidReason ?? null;

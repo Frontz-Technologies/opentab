@@ -89,7 +89,7 @@ describe("applyTransition", () => {
     ]);
   });
 
-  it("sends a draft as issue plus sent_at, and an issued one again with its number", async () => {
+  it("sends a draft as issue plus sent_at, and an issued one again with its number and its first sent_at", async () => {
     const id = await draft("invoice");
     const first = await act(orgA, id, "send");
     expect(first.status).toBe("issued");
@@ -100,9 +100,7 @@ describe("applyTransition", () => {
       now: new Date(Date.now() + 60_000),
     });
     expect(again.number).toBe(first.number);
-    expect((await rowOf(id)).sentAt!.getTime()).toBeGreaterThan(
-      sentAt!.getTime(),
-    );
+    expect((await rowOf(id)).sentAt).toEqual(sentAt);
   });
 
   it("voids an invoice with a reason, but not one that has payments", async () => {

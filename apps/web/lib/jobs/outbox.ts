@@ -11,6 +11,16 @@ const log = createLogger("jobs:outbox");
 const OUTBOX_MAX_ATTEMPTS = 10;
 
 /**
+ * A lost cancel stays "running" for 15 minutes before another may take it over,
+ * so the retries of a send-document job (1, 2, 4 ... 64 minutes apart) must
+ * outlast that; the queue default of 3 tries 5 seconds apart does not.
+ */
+const SEND_DOCUMENT_RETRY = {
+  attempts: 8,
+  backoff: { type: "exponential" as const, delay: 60_000 },
+};
+
+/**
  * Insert a single outbox row inside an existing transaction.
  * Never touches Redis; the row is delivered later by `drainOutbox`.
  */
@@ -48,6 +58,7 @@ export async function drainOutbox(): Promise<{
       }
       await enqueue(row.queue as QueueName, row.payload as never, {
         jobId: row.id,
+        ...(row.queue === QUEUE.SEND_DOCUMENT && SEND_DOCUMENT_RETRY),
       });
       await system.deleteOutboxRow(row);
       sent++;

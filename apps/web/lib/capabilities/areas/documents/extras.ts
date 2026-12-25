@@ -1,6 +1,8 @@
 import { z } from "zod";
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
 import {
+  countryIntegrationSubmissions as submissions,
+  COUNTRY_INTEGRATION_SUBMISSION_STATUS as STATUS,
   documentAttachments,
   documentLineTaxes,
   documentLinks,
@@ -14,7 +16,12 @@ import type { Db } from "@opentab/db";
 import { creditedAmount } from "@/lib/books";
 import { isoDate, nullableText } from "../output";
 
-/** What `get` adds to the header: the tax base per rate, links, payments and files. */
+/** The status word of each stored submission status. */
+const STATUS_WORD = Object.fromEntries(
+  Object.entries(STATUS).map(([word, n]) => [n, word.toLowerCase()]),
+) as Record<number, string>;
+
+/** What `get` adds to the header: the tax base per rate, links, payments, files and what is known about each send. */
 export const extras = z.object({
   categoryName: nullableText,
   taxBreakdown: z.array(
@@ -55,6 +62,17 @@ export const extras = z.object({
       meansCode: nullableText,
       reference: nullableText,
       voidedAt: isoDate.nullable(),
+    }),
+  ),
+  /** One entry per attempt at an integration, newest first. Codes and ids only: no stored message or payload. */
+  submissions: z.array(
+    z.object({
+      integration: z.string(),
+      status: z.string(),
+      externalId: nullableText,
+      qrUrl: nullableText,
+      errorCode: nullableText,
+      submittedAt: isoDate.nullable(),
     }),
   ),
   files: z.array(
@@ -148,6 +166,26 @@ async function paymentsOf(db: Db, orgId: string, id: string) {
   }));
 }
 
+async function submissionsOf(db: Db, orgId: string, id: string) {
+  const rows = await db
+    .select({
+      integration: submissions.kind,
+      status: submissions.status,
+      externalId: submissions.externalId,
+      qrUrl: submissions.qrUrl,
+      errorCode: submissions.errorCode,
+      submittedAt: submissions.submittedAt,
+    })
+    .from(submissions)
+    .where(and(eq(submissions.orgId, orgId), eq(submissions.documentId, id)))
+    .orderBy(desc(submissions.createdAt), desc(submissions.id));
+  return rows.map((r) => ({
+    ...r,
+    status: STATUS_WORD[r.status] ?? "unknown",
+    submittedAt: r.submittedAt?.toISOString() ?? null,
+  }));
+}
+
 async function filesOf(db: Db, orgId: string, id: string) {
   return await db
     .select({
@@ -196,6 +234,7 @@ export async function extrasOf(
     taxBreakdown: await taxBreakdownOf(db, orgId, id),
     links: await linksOf(db, orgId, id),
     payments: await paymentsOf(db, orgId, id),
+    submissions: await submissionsOf(db, orgId, id),
     files: await filesOf(db, orgId, id),
     credited: await creditedAmount(db, orgId, id),
   };

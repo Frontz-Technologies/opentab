@@ -29,7 +29,11 @@ import {
   sendDocumentPayloadSchema,
 } from "@/lib/jobs/processors/send-document";
 import { AfterAttemptError } from "@/lib/country/submit-outcome";
-import { SEND_IN_PROGRESS_CODE } from "@/lib/config";
+import {
+  CANCEL_IN_PROGRESS_CODE,
+  SEND_IN_PROGRESS_CODE,
+  VOIDED_DURING_SEND_CODE,
+} from "@/lib/config";
 
 const ORG = "11111111-1111-4111-8111-111111111111";
 const DOC = "33333333-3333-4333-8333-333333333333";
@@ -40,12 +44,15 @@ const handler = defineOrgJob(
   sendDocumentPayloadSchema,
   (data, ctx) => processSendDocument(data, ctx),
 );
-const run = (data: unknown) => handler({ id: "1", data } as unknown as Job);
+const updateData = vi.fn();
+const run = (data: unknown) =>
+  handler({ id: "1", data, updateData } as unknown as Job);
 
 beforeEach(() => {
   submitMock.mockReset().mockResolvedValue([{ kind: "stub", ok: true }]);
   cancelMock.mockReset().mockResolvedValue([{ kind: "stub", ok: true }]);
   inOrgMock.mockReset();
+  updateData.mockReset();
   warn.mockReset();
   error.mockReset();
 });
@@ -212,5 +219,72 @@ describe("send-document job: cancel", () => {
     await expect(run(cancel)).resolves.toHaveLength(1);
     cancelMock.mockResolvedValueOnce([]);
     await expect(run(cancel)).resolves.toEqual([]);
+  });
+
+  it("T-30: a cancel that meets another cancel, or an unclear send, throws and is tried again", async () => {
+    for (const errorCode of [CANCEL_IN_PROGRESS_CODE, "SEND_UNCLEAR"]) {
+      cancelMock.mockResolvedValueOnce([
+        { kind: "stub", ok: false, errorCode },
+      ]);
+      const err = await run(cancel).catch((e) => e);
+      expect(err, errorCode).toBeInstanceOf(Error);
+      expect(err, errorCode).not.toBeInstanceOf(UnrecoverableError);
+    }
+  });
+
+  it("a cancel that needs a person (needs check, no credentials) ends the job", async () => {
+    cancelMock.mockResolvedValueOnce([
+      { kind: "stub", ok: false, errorCode: "SEND_NEEDS_CHECK" },
+    ]);
+    await expect(run(cancel)).resolves.toHaveLength(1);
+  });
+});
+
+describe("send-document job: void during the send", () => {
+  const voided = {
+    kind: "stub",
+    ok: false,
+    errorCode: VOIDED_DURING_SEND_CODE,
+    externalId: "MARK-F",
+  };
+
+  it("T-30: a send that ends voided cancels the copy in the same job, after one send", async () => {
+    submitMock.mockResolvedValue([voided]);
+    const out = (await run(payload)) as { ok: boolean }[];
+    expect(submitMock).toHaveBeenCalledTimes(1);
+    expect(cancelMock).toHaveBeenCalledTimes(1);
+    expect(cancelMock.mock.calls[0][0]).toEqual({
+      orgId: ORG,
+      documentId: DOC,
+      userId: "u-1",
+    });
+    expect(out.map((r) => r.ok)).toEqual([false, true]);
+  });
+
+  it("T-30: an error or a busy copy during that cancel: the retry runs the cancel, never the send again", async () => {
+    submitMock.mockResolvedValue([voided]);
+    cancelMock.mockResolvedValue([
+      { kind: "stub", ok: false, errorCode: CANCEL_IN_PROGRESS_CODE },
+    ]);
+    const err = await run(payload).catch((e) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect(err).not.toBeInstanceOf(UnrecoverableError);
+    expect(updateData).toHaveBeenCalledWith({ ...payload, task: "cancel" });
+    expect(submitMock).toHaveBeenCalledTimes(1);
+    updateData.mockClear();
+    cancelMock.mockRejectedValue(new Error("db down"));
+    await expect(run(payload)).rejects.toThrow("db down");
+    expect(updateData).toHaveBeenCalledWith({ ...payload, task: "cancel" });
+  });
+
+  it("an ordinary refusal or a confirmed send cancels nothing", async () => {
+    for (const first of [
+      { kind: "stub", ok: false, errorCode: "NO_CREDENTIALS" },
+      { kind: "stub", ok: true },
+    ]) {
+      submitMock.mockResolvedValueOnce([first]);
+      await run(payload);
+    }
+    expect(cancelMock).not.toHaveBeenCalled();
   });
 });

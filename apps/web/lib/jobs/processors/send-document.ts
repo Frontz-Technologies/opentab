@@ -1,6 +1,11 @@
 import { UnrecoverableError } from "bullmq";
 import { z } from "zod";
-import { SEND_IN_PROGRESS_CODE } from "@/lib/config";
+import { SEND_UNCLEAR_CODE } from "@opentab/country-kit";
+import {
+  CANCEL_IN_PROGRESS_CODE,
+  SEND_IN_PROGRESS_CODE,
+  VOIDED_DURING_SEND_CODE,
+} from "@/lib/config";
 import { cancelDocument } from "@/lib/country/cancel-document";
 import { submitDocument } from "@/lib/country/submit-document";
 import type { SubmitInvoiceResult } from "@/lib/country/submit-invoice";
@@ -8,6 +13,15 @@ import { AfterAttemptError } from "@/lib/country/submit-outcome";
 import { createLogger } from "@/lib/logging";
 import type { inOrg } from "@/lib/tenancy";
 import type { OrgJobContext } from "../define-job";
+
+/** A cancel that answers one of these found the copy busy or in doubt: a later run may succeed. */
+const WAIT_CODES = new Set([
+  SEND_IN_PROGRESS_CODE,
+  CANCEL_IN_PROGRESS_CODE,
+  SEND_UNCLEAR_CODE,
+]);
+const mustWait = (results: SubmitInvoiceResult[]) =>
+  results.some((r) => r.errorCode && WAIT_CODES.has(r.errorCode));
 
 const log = createLogger("job:send-document");
 
@@ -44,11 +58,18 @@ function logRefusals(
  * unclear answer is the result of the job, and so is any error after the
  * attempt row was written (the row says what is known). Only an error from
  * before that row may be thrown for a retry. A cancel that meets a running
- * send throws, so it is tried again later.
+ * send throws, so it is tried again later. A send that ends voided cancels its
+ * copy in the same job; when that cancel must wait, the job turns into a
+ * cancel first, so a retry never sends again.
  */
 export async function processSendDocument(
   data: SendDocumentPayload,
-  { inOrg: bound }: Pick<OrgJobContext, "inOrg">,
+  {
+    inOrg: bound,
+    job,
+  }: Pick<OrgJobContext, "inOrg"> & {
+    job?: Pick<OrgJobContext["job"], "updateData">;
+  },
 ) {
   const { orgId, documentId, userId, task } = data;
   const scoped: typeof inOrg = (identity, fn, options) => {
@@ -61,15 +82,25 @@ export async function processSendDocument(
   if (task === "cancel") {
     const results = await cancelDocument(args, { inOrg: scoped });
     logRefusals(data, results);
-    if (results.some((r) => r.errorCode === SEND_IN_PROGRESS_CODE)) {
-      throw new Error("A send of this document is still running");
+    if (mustWait(results)) {
+      throw new Error("The copy of this document is busy or in doubt");
     }
     return results;
   }
   try {
     const results = await submitDocument(args, { inOrg: scoped });
     logRefusals(data, results);
-    return results;
+    if (!results.some((r) => r.errorCode === VOIDED_DURING_SEND_CODE)) {
+      return results;
+    }
+    // From here the job is a cancel: any error below is retried as one.
+    await job?.updateData({ ...data, task: "cancel" });
+    const cancelled = await cancelDocument(args, { inOrg: scoped });
+    logRefusals(data, cancelled);
+    if (mustWait(cancelled)) {
+      throw new Error("The copy of this document is busy or in doubt");
+    }
+    return [...results, ...cancelled];
   } catch (error) {
     if (!(error instanceof AfterAttemptError)) throw error;
     // Codes only: the message can carry document data.
