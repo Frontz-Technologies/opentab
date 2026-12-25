@@ -89,6 +89,23 @@ export const createDocumentLink = async (
   return stored;
 };
 
+/** A credit note OpenTab issues credits OpenTab's own invoice of the same client. */
+function assertOwnTarget(from: Document, to: Document): void {
+  if (from.issuer !== "opentab") return;
+  if (to.issuer !== "opentab") {
+    throw new InvalidLinkError(
+      "external_target",
+      "A credit note takes only a document issued in OpenTab",
+    );
+  }
+  if (to.contactId !== from.contactId) {
+    throw new InvalidLinkError(
+      "contact_mismatch",
+      "A credit note and its invoice belong to one client",
+    );
+  }
+}
+
 async function storeLink(
   db: Db,
   orgId: string,
@@ -107,21 +124,7 @@ async function storeLink(
       `A ${from.kind} cannot ${type} a ${to.kind}`,
     );
   }
-  // A credit note OpenTab issues credits OpenTab's own invoice of the same client.
-  if (type === "credits" && from.issuer === "opentab") {
-    if (to.issuer !== "opentab") {
-      throw new InvalidLinkError(
-        "external_target",
-        "A credit note takes only a document issued in OpenTab",
-      );
-    }
-    if (to.contactId !== from.contactId) {
-      throw new InvalidLinkError(
-        "contact_mismatch",
-        "A credit note and its invoice belong to one client",
-      );
-    }
-  }
+  if (type === "credits") assertOwnTarget(from, to);
   if (
     type === "credits" &&
     (to.deletedAt !== null || !isRecordStatus(to.status))
