@@ -27,8 +27,8 @@ import {
   isSupportedCurrency,
   type SupportedCurrencyCode,
 } from "@/lib/currency";
-import { DOCUMENT_READ_KINDS } from "@/lib/documents/read-kinds";
-import { convertQuoteToSale } from "@/lib/invoicing/convert-quote";
+import { DOCUMENT_READ_KINDS } from "@/lib/documents";
+import { convertQuoteToSale } from "@/lib/invoicing";
 import { createQuoteSchema, updateQuoteSchema } from "@/lib/entities";
 
 export async function createQuote(formData: FormData) {

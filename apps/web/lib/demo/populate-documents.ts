@@ -7,7 +7,7 @@ import {
   recordPayment,
   type Kind,
 } from "@/lib/books";
-import { toDocumentLines, type FormLine } from "@/lib/invoicing/sale-lines";
+import { toDocumentLines, type FormLine } from "@/lib/invoicing";
 import type { Rng } from "./rng";
 
 /** The demo writes sales to the `document` tables when the switch has invoices on. */

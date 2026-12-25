@@ -5,7 +5,7 @@ import { addContactTaxFields } from "@/lib/contacts";
 import { calculateLineTotal } from "@/lib/invoicing/calculations";
 import { ensureCategoriesSeeded } from "@/lib/expenses/category-seed";
 import { enqueueInTx } from "@/lib/jobs";
-import { DOCUMENT_READ_KINDS } from "@/lib/documents/read-kinds";
+import { DOCUMENT_READ_KINDS } from "@/lib/documents";
 import type { Kind } from "@/lib/books";
 import { createRng, type Rng } from "./rng";
 import {

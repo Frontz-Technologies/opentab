@@ -49,6 +49,15 @@ const refuse = (
     },
   );
 
+/** `minimum` is the lowest payable total that fits; `line` the line at fault. */
+function refuseContent(e: InvalidContentError) {
+  const other = CONFLICTS.includes(e.code) ? "conflict" : undefined;
+  if (e.line !== undefined) {
+    return refuse(e.code, other, { path: "line", value: String(e.line) });
+  }
+  return refuse(e.code, other, { path: "minimum", value: e.minimum });
+}
+
 /** `kind` names the calls to try next and the statuses of a search; a payment has none. */
 export function translate(e: unknown, kind?: Kind): unknown {
   if (e instanceof DocumentNotFoundError) return notFound();
@@ -89,12 +98,7 @@ export function translate(e: unknown, kind?: Kind): unknown {
       e.remaining ? { path: "remaining", value: e.remaining } : undefined,
     );
   }
-  if (e instanceof InvalidContentError) {
-    return refuse(e.code, CONFLICTS.includes(e.code) ? "conflict" : undefined, {
-      path: e.line === undefined ? "minimum" : "line",
-      value: e.line === undefined ? e.minimum : String(e.line),
-    });
-  }
+  if (e instanceof InvalidContentError) return refuseContent(e);
   if (e instanceof InvalidLinkError) {
     return refuse(e.code, undefined, { path: "remaining", value: e.remaining });
   }

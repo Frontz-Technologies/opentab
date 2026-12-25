@@ -151,32 +151,13 @@ export async function createDraftInvoice(
   }
 
   if (documentKinds.includes("invoice")) {
-    const made = await db.transaction((tx) =>
-      createSale(tx, {
-        issue: false,
-        document: {
-          orgId,
-          kind: "invoice",
-          origin: "manual",
-          contactId: contact.id,
-          issueDate: data.issueDate,
-          dueDate: dueDate || null,
-          currencyCode: resolvedCurrency,
-          exchangeRate,
-          pricesIncludeTax: data.usesInclusiveTax,
-          notes: data.notes || null,
-          terms: data.terms || null,
-          internalNotes: data.internalNotes || null,
-          content: { mode: "computed", lines: toDocumentLines(data.items) },
-        },
-      }),
-    );
     return {
-      invoice: {
-        id: made.id,
-        invoiceNumber: made.number,
-        total: made.totals.payableTotal,
-      },
+      invoice: await createDraftDocument(orgId, data, {
+        contactId: contact.id,
+        dueDate,
+        currencyCode: resolvedCurrency,
+        exchangeRate,
+      }),
     };
   }
 
@@ -232,4 +213,42 @@ export async function createDraftInvoice(
   }
 
   return { invoice };
+}
+
+/** The draft as a document; the card gets its id, no number and the payable total. */
+async function createDraftDocument(
+  orgId: string,
+  data: z.infer<typeof createDraftInvoiceInputSchema>,
+  fixed: {
+    contactId: string;
+    dueDate: string;
+    currencyCode: string;
+    exchangeRate: string;
+  },
+): Promise<DraftInvoiceAnswer> {
+  const made = await db.transaction((tx) =>
+    createSale(tx, {
+      issue: false,
+      document: {
+        orgId,
+        kind: "invoice",
+        origin: "manual",
+        contactId: fixed.contactId,
+        issueDate: data.issueDate,
+        dueDate: fixed.dueDate || null,
+        currencyCode: fixed.currencyCode,
+        exchangeRate: fixed.exchangeRate,
+        pricesIncludeTax: data.usesInclusiveTax,
+        notes: data.notes || null,
+        terms: data.terms || null,
+        internalNotes: data.internalNotes || null,
+        content: { mode: "computed", lines: toDocumentLines(data.items) },
+      },
+    }),
+  );
+  return {
+    id: made.id,
+    invoiceNumber: made.number,
+    total: made.totals.payableTotal,
+  };
 }

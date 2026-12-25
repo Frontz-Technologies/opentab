@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { DOCUMENT_READ_KINDS } from "@/lib/documents/read-kinds";
+import { DOCUMENT_READ_KINDS } from "@/lib/documents";
 import { agentTools, buildToolContext } from "./helpers/tool-catalogue-db";
 
 const { createDraftInvoiceMock, createDraftExpenseMock } = vi.hoisted(() => ({
