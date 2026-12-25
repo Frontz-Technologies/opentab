@@ -24,8 +24,7 @@ export function convertQuoteToSale(
     const [quote] = await tx
       .select()
       .from(quotes)
-      .where(and(eq(quotes.id, quoteId), eq(quotes.orgId, orgId)))
-      .for("update");
+      .where(and(eq(quotes.id, quoteId), eq(quotes.orgId, orgId)));
     if (!quote) return { ok: false, error: "not_found" };
     if (quote.invoiceId) return { ok: true, invoiceId: quote.invoiceId };
     if (quote.status !== QUOTE_STATUS.ACCEPTED) {
