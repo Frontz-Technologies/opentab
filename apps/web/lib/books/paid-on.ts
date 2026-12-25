@@ -206,6 +206,32 @@ const isLocked = (e: unknown): boolean =>
   (e.code === "total_below_committed" || e.code === "currency_locked");
 
 /**
+ * What a payment that is made again keeps: its words always; its payer and
+ * rate (set by hand) only when this edit moved neither the contact nor the
+ * currency and rate of the bill.
+ */
+async function carryOf(
+  db: Db,
+  whole: Payment,
+  before: Document,
+  now: Document,
+): Promise<NonNullable<Parameters<typeof payInFull>[1]["carry"]>> {
+  const sameRate =
+    before.currencyCode === now.currencyCode &&
+    new Money(before.exchangeRate).eq(now.exchangeRate);
+  return {
+    meansCode: whole.meansCode,
+    reference: whole.reference,
+    notes: whole.notes,
+    ...(before.contactId === now.contactId && { contactId: whole.contactId }),
+    ...(sameRate &&
+      (await paymentRate(db, now)) !== null && {
+        exchangeRate: whole.exchangeRate,
+      }),
+  };
+}
+
+/**
  * Edits a bill and, when `paidOn` is given, its payment: "paid in full on that
  * date". Absent: payments are untouched. A date: when the payment already is
  * that day's, covers what the edited bill still needs (payable less credits)
@@ -282,28 +308,11 @@ export async function updateBill(
       if (!updated) totals = await run();
       if (paidOn !== null) {
         const now = await lockDocument(tx, orgId, documentId);
-        // A payer or rate set by hand stays when this edit moved neither the contact nor the currency and rate.
-        const sameRate =
-          doc.currencyCode === now.currencyCode &&
-          new Money(doc.exchangeRate).eq(now.exchangeRate);
         await payInFull(tx, {
           orgId,
           documentId,
           paidOn,
-          carry: whole
-            ? {
-                meansCode: whole.meansCode,
-                reference: whole.reference,
-                notes: whole.notes,
-                ...(doc.contactId === now.contactId && {
-                  contactId: whole.contactId,
-                }),
-                ...(sameRate &&
-                  (await paymentRate(tx, now)) !== null && {
-                    exchangeRate: whole.exchangeRate,
-                  }),
-              }
-            : undefined,
+          carry: whole ? await carryOf(tx, whole, doc, now) : undefined,
         });
       }
     }
