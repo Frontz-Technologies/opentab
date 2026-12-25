@@ -14,7 +14,6 @@ import {
   CANCEL_NOT_VOID_CODE,
   CANCEL_UNSUPPORTED_CODE,
   DIRECT_SUBMISSION_DISABLED_CODE,
-  SEND_ABSENT_CONFIRMED_CODE,
   DOCUMENT_KIND_NOT_SUPPORTED_CODE,
   DOCUMENT_NOT_FOUND_CODE,
   NO_CREDENTIALS_CODE,
@@ -228,11 +227,7 @@ async function settleUnclear(
         }
       : {
           status: STATUS.FAILED,
-          // A complete "not found" is final: the notice must not stay for good.
-          errorCode:
-            found?.state === "not_found"
-              ? SEND_ABSENT_CONFIRMED_CODE
-              : SEND_UNCLEAR_CODE,
+          errorCode: SEND_UNCLEAR_CODE,
           attemptCount: 1,
           updatedAt: new Date(),
         };

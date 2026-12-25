@@ -41,7 +41,7 @@ export { creditParkReason } from "./providers/gr/integrations/mydata/inbound/par
 export { currentCopies, sendOutcome } from "./send-outcome";
 export {
   applyResolution,
-  copiesToCancel,
+  lockVoidInvoice,
   prepareResolution,
   SubmissionRefusedError,
   type Prepared as ResolutionPrepared,

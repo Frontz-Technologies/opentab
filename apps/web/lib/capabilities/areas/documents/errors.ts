@@ -1,6 +1,5 @@
 import {
   ACTIONS,
-  DIRECTION,
   DocumentConflictError,
   DocumentNotFoundError,
   InvalidContentError,
@@ -16,7 +15,7 @@ import {
 import { CapabilityError } from "../../core/errors";
 
 const STATE_REASONS =
-  "total_below_committed currency_locked recorded_amounts source_file_locked invalid_status empty_document over_credit void_document target_state external_target not_payable exceeds_open_balance payment_voided period_closed not_a_transition several_payments amount_locked external_document not_unclear send_running cancel_running nothing_to_cancel mark_unverified not_at_authority unknown_integration no_credentials no_lookup_input".split(
+  "total_below_committed currency_locked recorded_amounts source_file_locked invalid_status empty_document over_credit void_document target_state external_target not_payable exceeds_open_balance payment_voided period_closed not_a_transition several_payments amount_locked external_document too_soon not_unclear send_running cancel_running nothing_to_cancel mark_unverified not_at_authority unknown_integration no_credentials no_lookup_input".split(
     " ",
   );
 
@@ -49,21 +48,6 @@ export const refuse = (
       ],
     },
   );
-
-/** A sale issued elsewhere is the other tool's to void (a sync does it through lib/books). */
-export function refuseExternalVoid(
-  kind: Kind,
-  action: string,
-  row: { issuer: string },
-) {
-  if (
-    action === "void" &&
-    row.issuer === "external" &&
-    DIRECTION[kind] === "sale"
-  ) {
-    throw refuse("external_document");
-  }
-}
 
 /** `kind` names the calls to try next and the statuses of a search; a payment has none. */
 export function translate(e: unknown, kind?: Kind): unknown {

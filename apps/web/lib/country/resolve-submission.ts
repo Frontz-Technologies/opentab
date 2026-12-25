@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull, ne, or, sql } from "drizzle-orm";
+import { and, desc, eq, isNotNull, ne, sql } from "drizzle-orm";
 import type { Integration } from "@opentab/country-kit";
 import type { Db } from "@opentab/db";
 import {
@@ -27,12 +27,17 @@ export type ResolutionReason =
   | "mark_invalid"
   | "mark_mismatch"
   | "mark_taken"
+  | "mark_linked_elsewhere"
+  | "too_soon"
   | "not_at_authority"
   | "nothing_to_cancel"
   | "mark_unverified"
   | "unknown_integration"
   | "no_credentials"
   | "no_lookup_input";
+
+/** After this long a send with no answer may be judged: the authority can list a document late. */
+const UNCLEAR_AFTER_MINUTES = 15;
 
 export class SubmissionRefusedError extends Error {
   constructor(readonly reason: ResolutionReason) {
@@ -78,7 +83,7 @@ async function newestAttempt(db: Db, a: Args, lock = false) {
       errorCode: submissions.errorCode,
       attemptCount: submissions.attemptCount,
       hasResponse: sql<boolean>`${submissions.responseJson} is not null`,
-      stale: sql<boolean>`${submissions.updatedAt} < now() - interval '15 minutes'`,
+      stale: sql<boolean>`${submissions.updatedAt} < now() - make_interval(mins => ${UNCLEAR_AFTER_MINUTES})`,
       updatedAt: submissions.updatedAt,
       requestJson: submissions.requestJson,
     })
@@ -254,8 +259,7 @@ async function lockUnclear(tx: Db, a: ApplyArgs, prepared: Prepared) {
   if (
     row.id !== seen.id ||
     row.status !== seen.status ||
-    row.stale !== seen.stale ||
-    row.updatedAt.getTime() !== seen.updatedAt.getTime()
+    row.stale !== seen.stale
   ) {
     throw new SubmissionRefusedError("changed_elsewhere");
   }
@@ -365,9 +369,10 @@ export async function applyResolution(
     });
     return done("present", confirmed, externalId);
   };
-  // A stated MARK changes only on the authority's word: a lookup that found the document or complete "not found".
+  // A stated MARK is taken back only on the authority's word (a lookup that found the document, or a complete "not found"); another MARK may be stated where no lookup can answer.
   if (
     locked.row.status === STATUS.STATED &&
+    a.answer === "absent" &&
     lookup.state !== "found" &&
     lookup.state !== "not_found"
   ) {
@@ -376,35 +381,38 @@ export async function applyResolution(
 
   // The authority's own answer wins over a person's.
   if (lookup.state === "found" && a.answer === "absent") {
+    await assertMarkFree(tx, a, lookup.externalId, locked.row.id);
     return confirm(lookup.externalId, lookup.qrUrl, true);
   }
   if (lookup.state === "unknown" && !lookup.stuck) {
     throw new SubmissionRefusedError("lookup_failed");
   }
   if (a.answer === "absent") {
+    if (!locked.row.stale) throw new SubmissionRefusedError("too_soon");
+    // A withdrawn MARK goes with its QR address: nothing may match it later.
     await storeAnswer(tx, a, locked, {
       status: STATUS.FAILED,
       errorCode: SEND_ABSENT_CONFIRMED_CODE,
       errorMessage: null,
+      externalId: null,
+      qrUrl: null,
     });
     return done("absent", lookup.state === "not_found", null);
   }
   const mark = checkedMark(a, prepared);
-  if (await markHeldElsewhere(tx, a, mark, locked.row.id)) {
-    throw new SubmissionRefusedError("mark_taken");
-  }
+  await assertMarkFree(tx, a, mark, locked.row.id);
   return lookup.state === "found"
     ? confirm(mark, lookup.qrUrl, true)
     : confirm(mark, null, false);
 }
 
-/** True when another attempt or a source record of the organisation already holds this MARK. */
-async function markHeldElsewhere(
+/** Refuses a MARK another attempt holds, or a source record linked to another document. A record with no link blocks nothing. */
+async function assertMarkFree(
   tx: Db,
   a: Args,
   mark: string,
   attemptId: string,
-): Promise<boolean> {
+): Promise<void> {
   const [other] = await tx
     .select({ id: submissions.id })
     .from(submissions)
@@ -416,7 +424,7 @@ async function markHeldElsewhere(
       ),
     )
     .limit(1);
-  if (other) return true;
+  if (other) throw new SubmissionRefusedError("mark_taken");
   const [source] = await tx
     .select({ id: inboundDocuments.id })
     .from(inboundDocuments)
@@ -424,26 +432,19 @@ async function markHeldElsewhere(
       and(
         eq(inboundDocuments.orgId, a.orgId),
         eq(inboundDocuments.externalRef, mark),
-        or(
-          isNull(inboundDocuments.documentId),
-          ne(inboundDocuments.documentId, a.documentId),
-        ),
+        isNotNull(inboundDocuments.documentId),
+        ne(inboundDocuments.documentId, a.documentId),
       ),
     )
     .limit(1);
-  return !!source;
+  if (source) throw new SubmissionRefusedError("mark_linked_elsewhere");
 }
 
-/**
- * A void invoice whose copy at the authority may still be valid: the newest
- * real attempt of some integration is confirmed or being cancelled, or is
- * unclear (a copy only stated by a person is refused). Returns the
- * integrations to cancel, or throws why there is nothing to cancel.
- */
-export async function copiesToCancel(
+/** Locks a void invoice of ours before a new cancel; any other document has nothing to cancel. */
+export async function lockVoidInvoice(
   tx: Db,
   a: { orgId: string; documentId: string },
-): Promise<string[]> {
+): Promise<void> {
   const [doc] = await tx
     .select({
       kind: documents.kind,
@@ -462,32 +463,4 @@ export async function copiesToCancel(
   if (doc.kind !== "invoice" || doc.status !== "void") {
     throw new SubmissionRefusedError("nothing_to_cancel");
   }
-  const rows = await tx
-    .select({
-      kind: submissions.kind,
-      status: submissions.status,
-      errorCode: submissions.errorCode,
-      attemptCount: submissions.attemptCount,
-      hasResponse: sql<boolean>`${submissions.responseJson} is not null`,
-    })
-    .from(submissions)
-    .where(
-      and(
-        eq(submissions.orgId, a.orgId),
-        eq(submissions.documentId, a.documentId),
-      ),
-    )
-    .orderBy(desc(submissions.createdAt));
-  const open = currentCopies(rows).filter(
-    (r) =>
-      r.status !== STATUS.CANCELLED &&
-      (r.status === STATUS.CONFIRMED ||
-        r.status === STATUS.CANCELLING ||
-        sendOutcome(r) === "unclear"),
-  );
-  if (open.length === 0) throw new SubmissionRefusedError("nothing_to_cancel");
-  if (open.some((r) => r.status === STATUS.STATED)) {
-    throw new SubmissionRefusedError("mark_unverified");
-  }
-  return open.map((r) => r.kind);
 }

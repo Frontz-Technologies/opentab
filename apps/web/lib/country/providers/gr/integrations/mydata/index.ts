@@ -515,6 +515,7 @@ export const MydataIntegration: Integration = {
       issueDate: input.invoice.issueDate,
       invoiceType: documentType,
       issuerVatNumber: input.orgTaxId,
+      total: input.invoice.total,
     });
     return found.state === "found" ? { ...found, documentType } : found;
   },

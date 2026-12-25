@@ -27,7 +27,7 @@ import {
   SEND_NEEDS_CHECK_CODE,
   VOIDED_DURING_SEND_CODE,
 } from "@/lib/config";
-import { sendOutcome } from "./send-outcome";
+import { currentCopies, sendOutcome } from "./send-outcome";
 import type { SubmitInvoiceResult } from "./submit-invoice";
 import {
   SEND_UNCLEAR_CODE,
@@ -149,9 +149,10 @@ export async function gateRetry(
   canCheck: boolean,
   token: Date,
 ): Promise<RetryGate> {
-  const [last] = await tx
+  const attempts = await tx
     .select({
       id: submissions.id,
+      kind: submissions.kind,
       status: submissions.status,
       attemptCount: submissions.attemptCount,
       errorCode: submissions.errorCode,
@@ -170,8 +171,9 @@ export async function gateRetry(
         ),
       ),
     )
-    .orderBy(desc(submissions.createdAt))
-    .limit(1);
+    .orderBy(desc(submissions.createdAt));
+  // The copy the authority holds, not only the newest row: an older confirmed attempt counts.
+  const [last] = currentCopies(attempts);
   if (!last || last.status === STATUS.CANCELLED) return { action: "send" };
   if (last.status === STATUS.CONFIRMED) {
     return { action: "refuse", result: alreadyConfirmedResult(kind) };

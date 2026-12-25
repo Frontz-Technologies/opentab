@@ -1,19 +1,18 @@
 import { z } from "zod";
 import {
   applyResolution,
-  copiesToCancel,
+  lockVoidInvoice,
   prepareResolution,
   SubmissionRefusedError,
   getCountryProvider,
 } from "@/lib/country";
 import { ACTIVITY_TYPE } from "@/lib/entities";
-import { enqueueInTx, QUEUE } from "@/lib/jobs";
 import { inOrg } from "@/lib/tenancy";
 import { defineCapability, type Capability } from "../../core/define";
 import { CapabilityError } from "../../core/errors";
 import { recordDocumentActivity } from "./activity";
 import { notFound, refuse } from "./errors";
-import { queueCancelIfSent, waiting } from "./send-queue";
+import { queueCancelIfSent } from "./send-queue";
 import { detail, viewOf } from "./view";
 
 type SubmissionKind = "invoice" | "credit_note";
@@ -38,7 +37,9 @@ function translateSubmission(e: unknown) {
   }
   return refuse(
     e.reason,
-    e.reason === "changed_elsewhere" || e.reason === "mark_taken"
+    ["changed_elsewhere", "mark_taken", "mark_linked_elsewhere"].includes(
+      e.reason,
+    )
       ? "conflict"
       : undefined,
   );
@@ -131,14 +132,18 @@ function cancelAgainCap(surfaces: Capability["surfaces"]) {
     handler: async (ctx, { id }) => {
       const { orgId } = ctx.principal;
       try {
-        await copiesToCancel(ctx.db, { orgId, documentId: id });
-        if (!(await waiting(ctx.db, orgId, id, "cancel"))) {
-          await enqueueInTx(ctx.db, orgId, QUEUE.SEND_DOCUMENT, {
-            orgId,
-            documentId: id,
-            userId: ctx.principal.userId ?? null,
-            task: "cancel",
-          });
+        await lockVoidInvoice(ctx.db, { orgId, documentId: id });
+        const queued = await queueCancelIfSent(
+          ctx.db,
+          orgId,
+          id,
+          ctx.principal.userId ?? null,
+          true,
+        );
+        if (queued !== "queued") {
+          throw new SubmissionRefusedError(
+            queued === "none" ? "nothing_to_cancel" : "mark_unverified",
+          );
         }
         return await viewOf(ctx.db, orgId, id, "invoice");
       } catch (e) {
