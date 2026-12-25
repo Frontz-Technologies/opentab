@@ -71,7 +71,6 @@ async function insertChunks<T>(
 const tooMany = (value: string, decimals: number): boolean =>
   new Money(value).decimalPlaces() > decimals;
 
-/** More lines than this is refused whoever writes them (a screen, an agent, an import). */
 export const MAX_LINES = 1000;
 
 /** Quantity has at most 4 decimals, unit price 6, and stated amounts the currency's own. */

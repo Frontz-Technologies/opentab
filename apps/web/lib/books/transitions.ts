@@ -114,7 +114,6 @@ const MAP = {
 } as const satisfies Record<Kind, readonly ActionEntry[]>;
 export const ACTIONS: Record<Kind, readonly ActionEntry[]> = MAP;
 
-/** The action names of a kind, as literal types (the capability names are built from them). */
 export type ActionName<K extends Kind> = (typeof MAP)[K][number]["action"];
 
 // Purchase documents are always external; only sale documents are restricted.

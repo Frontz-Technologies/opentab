@@ -13,10 +13,7 @@ export const DEMO_REASON = "demo";
 /** Error code a server action returns when the demo account is refused. */
 export const DEMO_LIMIT = "demo_limit" as const;
 
-/**
- * The document capabilities by kind, written out because this file reaches the
- * browser; the demo test fails when the action map and this list differ.
- */
+/** The document capabilities by kind (this file reaches the browser); a demo test guards the list. */
 const SALE = ["update", "delete", "restore", "issue", "send", "void"];
 const DOCUMENT_ACTS: Record<string, string[]> = {
   invoice: SALE,

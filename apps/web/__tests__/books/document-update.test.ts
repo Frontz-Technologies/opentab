@@ -573,6 +573,51 @@ describe("K-6 issuing freezes the counterparty", () => {
     expect(await rowOf(id)).toMatchObject(frozen);
   });
 
+  it("PP sending an issued invoice again changes neither its issue time nor the frozen data", async () => {
+    const c = await person(org, "Acme Ltd");
+    const id = await newInvoice({ contactId: c });
+    await asApp(db, org, (tx) =>
+      applyTransition(tx, { orgId: org, documentId: id, action: "issue" }),
+    );
+    const issued = await rowOf(id);
+    expect(issued.issuedAt).toBeInstanceOf(Date);
+    await db
+      .update(contacts)
+      .set({ displayName: "Renamed", city: "Patras" })
+      .where(eq(contacts.id, c));
+    await asApp(db, org, (tx) =>
+      applyTransition(tx, {
+        orgId: org,
+        documentId: id,
+        action: "send",
+        now: new Date("2027-01-01T00:00:00Z"),
+      }),
+    );
+    const sent = await rowOf(id);
+    expect(sent.issuedAt).toEqual(issued.issuedAt);
+    expect(sent).toMatchObject({
+      counterpartyName: "Acme Ltd",
+      number: issued.number,
+      seriesId: issued.seriesId,
+    });
+  });
+
+  it("PP a draft of another issuer cannot be issued here, so it gets no number or frozen data", async () => {
+    const c = await person(org, "Acme Ltd");
+    const id = await newInvoice({ contactId: c, issuer: "external" });
+    await expect(
+      asApp(db, org, (tx) =>
+        applyTransition(tx, { orgId: org, documentId: id, action: "issue" }),
+      ),
+    ).rejects.toMatchObject({ name: "InvalidTransitionError" });
+    expect(await rowOf(id)).toMatchObject({
+      status: "draft",
+      number: null,
+      issuedAt: null,
+      counterpartyName: null,
+    });
+  });
+
   it("an organisation's other contact never reaches the document", async () => {
     const mine = await person(org, "Acme Ltd");
     const theirs = await person(usOrg, "Other Org Client");

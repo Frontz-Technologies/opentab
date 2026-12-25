@@ -26,7 +26,6 @@ const nextName = (kind: Kind, action: string) =>
     ? `${action}_${kind}`
     : action;
 
-/** A refusal with a fixed text: the reason word, and the amount that would fit, are all that leave. */
 const refuse = (
   reason: string,
   other?: "conflict",
@@ -47,7 +46,6 @@ const refuse = (
     },
   );
 
-/** What lib/books throws, as a typed CapabilityError: fixed text, a reason word, no raw text. */
 export function translate(e: unknown, kind: Kind): unknown {
   if (e instanceof DocumentNotFoundError) return notFound();
   if (e instanceof PeriodClosedError) return refuse("period_closed");
