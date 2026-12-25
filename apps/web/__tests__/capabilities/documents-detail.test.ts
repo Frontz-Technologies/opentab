@@ -314,6 +314,7 @@ describe("K-9 get is enough for the detail page, the PDF, the tax mapping and th
         paymentId: payment.paymentId,
         paidOn: "2026-03-11",
         amount: "74.00",
+        paymentAmount: "74.00",
         currencyCode: "EUR",
         meansCode: null,
         reference: null,

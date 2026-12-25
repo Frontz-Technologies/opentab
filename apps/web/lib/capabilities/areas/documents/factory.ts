@@ -3,19 +3,25 @@ import { z } from "zod";
 import { jobOutbox } from "@opentab/db/schema";
 import {
   KINDS,
+  PURCHASE_KINDS,
   applyTransition,
   contentOf,
+  createBill,
   createSale,
   ACTIONS,
   DIRECTION,
+  InvalidContentError,
   recordPayment,
   restoreDocument,
   searchDocuments,
   softDeleteDocument,
+  updateBill,
   updateDocument,
+  voidBill,
   type HeaderChanges,
   type Kind,
 } from "@/lib/books";
+import { isAmountLocked, markSourceRecordsDeleted } from "@/lib/documents";
 import {
   createDocumentSchema,
   documentActSchema,
@@ -23,6 +29,7 @@ import {
   recordPaymentSchema,
   searchDocumentsSchema,
   updateDocumentSchema,
+  voidBillSchema,
   voidDocumentSchema,
 } from "@/lib/entities";
 import { ACTIVITY_TYPE } from "@/lib/entities";
@@ -64,6 +71,35 @@ async function waiting(db: Db, orgId: string, documentId: string) {
 }
 
 const R2 = ["issue", "send", "void", "delete"];
+
+/** What a purchase caller must know about the two text fields (the old expense form called them the other way round). */
+const PURCHASE_TEXTS =
+  " `notes` is the description printed with the document; `internalNotes` stays inside.";
+
+/**
+ * The amounts of a purchase document that a linked source record stated stay
+ * as stated: a new total or currency is refused, and the write is rolled back.
+ * Checked on the result, under the document's lock.
+ */
+const keepStatedAmounts =
+  (db: Db, orgId: string, id: string) =>
+  async (
+    before: { payableTotal: string; currencyCode: string },
+    after: { payableTotal: string; currencyCode: string },
+  ) => {
+    if (
+      before.payableTotal === after.payableTotal &&
+      before.currencyCode === after.currencyCode
+    ) {
+      return;
+    }
+    if (await isAmountLocked(orgId, { expenseId: id }, db, PURCHASE_KINDS)) {
+      throw new InvalidContentError(
+        "amount_locked",
+        "The amounts come from a linked record and cannot be changed here",
+      );
+    }
+  };
 
 function kitFor(kind: Kind, surfaces: readonly Surface[]) {
   const reads = {
@@ -163,7 +199,11 @@ function createCap(k: Kit, issued = false) {
         operation: "create",
         risk: "R1",
         title: `Create ${noun}`,
-        description: `Creates a ${noun}. A dry run returns the contact, due date, lines and totals the save would give, and changes nothing. With \`attemptId\`, saving again gives the first document and \`replayed: true\`.`,
+        description: `Creates a ${noun}. A dry run returns the contact, due date, lines and totals the save would give, and changes nothing. With \`attemptId\`, saving again gives the first document and \`replayed: true\`.${
+          kind === "bill"
+            ? " With `paidOn` the bill is paid in full that day, in the same step; without it a supplier (contact or name) is needed. `amountsMode` recorded keeps the amounts stated on every line."
+            : ""
+        }${PURCHASE_KINDS.includes(kind) ? PURCHASE_TEXTS : ""}`,
       } as const);
   return defineCapability({
     ...writes,
@@ -178,7 +218,8 @@ function createCap(k: Kit, issued = false) {
       }),
     handler: async (ctx, input, rate) => {
       const { orgId } = ctx.principal;
-      const { lines, attemptId, credits, ...header } = input;
+      const { lines, attemptId, credits, paidOn, amountsMode, ...header } =
+        input;
       try {
         const doc = {
           ...compact(header),
@@ -186,19 +227,26 @@ function createCap(k: Kit, issued = false) {
           kind,
           origin: "manual" as const,
           exchangeRate: input.exchangeRate ?? rate?.rate,
-          content: contentOf("computed", lines),
-          // The form's attempt: a second save of the same open form gives the first document.
-          ...(attemptId && { importIdempotencyKey: `form:${attemptId}` }),
+          content: contentOf(amountsMode ?? "computed", lines),
         };
-        const made = await createSale(ctx.db, {
-          document: doc,
-          credits: credits?.map((c) => ({
-            toDocumentId: c.documentId,
-            amount: c.amount,
-          })),
-          issue: issued,
-          now: ctx.now(),
-        });
+        // The form's attempt: a second save of the same open form gives the first document.
+        const key = attemptId ? `form:${attemptId}` : undefined;
+        const made =
+          kind === "bill"
+            ? await createBill(ctx.db, {
+                document: doc,
+                paidOn: paidOn ?? undefined,
+                importIdempotencyKey: key,
+              })
+            : await createSale(ctx.db, {
+                document: { ...doc, importIdempotencyKey: key },
+                credits: credits?.map((c) => ({
+                  toDocumentId: c.documentId,
+                  amount: c.amount,
+                })),
+                issue: issued,
+                now: ctx.now(),
+              });
         const { id } = made;
         if (made.created) {
           await recordDocumentActivity(ctx, {
@@ -232,7 +280,11 @@ function updateCap(k: Kit) {
     operation: "update",
     risk: "R1",
     title: `Update ${noun}`,
-    description: `Changes a ${noun}. Send only the fields to change; \`lines\` replaces all lines. A form sends the \`version\` it read with \`get\`: an edit over a newer save is refused as changed elsewhere.`,
+    description: `Changes a ${noun}. Send only the fields to change; \`lines\` replaces all lines. A form sends the \`version\` it read with \`get\`: an edit over a newer save is refused as changed elsewhere.${
+      kind === "bill"
+        ? " `paidOn` is the day the bill is paid in full: absent leaves its payments alone, a date moves or records the one whole payment, null takes it back."
+        : ""
+    }${PURCHASE_KINDS.includes(kind) ? PURCHASE_TEXTS : ""}`,
     input: updateDocumentSchema(kind),
     prepare: (input, orgId) =>
       lookUpRate(orgId, {
@@ -241,9 +293,9 @@ function updateCap(k: Kit) {
         date: input.issueDate,
         documentId: input.id,
       }),
-    handler: (ctx, { id, lines, version, credits, ...header }, rate) =>
+    handler: (ctx, { id, lines, version, credits, paidOn, ...header }, rate) =>
       act(ctx, id, async (orgId, row) => {
-        await updateDocument(ctx.db, {
+        const edit = {
           orgId,
           documentId: id,
           changes: {
@@ -255,11 +307,20 @@ function updateCap(k: Kit) {
           content:
             lines &&
             contentOf(row.amountsMode as "computed" | "recorded", lines),
-          credits: credits?.map((c) => ({
-            toDocumentId: c.documentId,
-            amount: c.amount,
-          })),
-        });
+          check: PURCHASE_KINDS.includes(kind)
+            ? keepStatedAmounts(ctx.db, orgId, id)
+            : undefined,
+        };
+        if (kind === "bill") await updateBill(ctx.db, { ...edit, paidOn });
+        else {
+          await updateDocument(ctx.db, {
+            ...edit,
+            credits: credits?.map((c) => ({
+              toDocumentId: c.documentId,
+              amount: c.amount,
+            })),
+          });
+        }
         await recordDocumentActivity(ctx, {
           kind,
           id,
@@ -267,6 +328,7 @@ function updateCap(k: Kit) {
           payload: {
             fields: Object.keys(compact(header)),
             lines: !!lines,
+            ...(paidOn !== undefined && { payment: true }),
             ...(credits && { credits: credits.length }),
           },
         });
@@ -289,11 +351,23 @@ function actCap(k: Kit, action: string) {
     description:
       action === "send"
         ? `Sends a ${noun} outside OpenTab: the status changes and the delivery is queued in the same transaction.`
-        : `Does "${action}" on a ${noun} when its status allows it.`,
-    input: action === "void" ? voidDocumentSchema : documentActSchema,
+        : kind === "bill" && action === "void"
+          ? `Voids a bill. A paid bill is refused unless \`withPayment\` is true: then its one whole payment is voided with it, and a linked record is ignored as deleted by the user.`
+          : `Does "${action}" on a ${noun} when its status allows it.`,
+    input:
+      action !== "void"
+        ? documentActSchema
+        : kind === "bill"
+          ? voidBillSchema
+          : voidDocumentSchema,
     handler: (
       ctx,
-      input: { id: string; reason?: string | null; version?: string },
+      input: {
+        id: string;
+        reason?: string | null;
+        version?: string;
+        withPayment?: boolean;
+      },
     ) =>
       act(ctx, input.id, async (orgId) => {
         const target = {
@@ -303,7 +377,15 @@ function actCap(k: Kit, action: string) {
         };
         if (isDelete) await softDeleteDocument(ctx.db, target);
         else if (action === "restore") await restoreDocument(ctx.db, target);
-        else {
+        else if (kind === "bill" && action === "void") {
+          await voidBill(ctx.db, {
+            orgId,
+            documentId: input.id,
+            reason: input.reason ?? undefined,
+            withPayment: !!input.withPayment,
+            version: input.version,
+          });
+        } else {
           await applyTransition(ctx.db, {
             ...target,
             action,
@@ -311,11 +393,20 @@ function actCap(k: Kit, action: string) {
             now: ctx.now(),
           });
         }
+        if (action === "void" && PURCHASE_KINDS.includes(kind)) {
+          await markSourceRecordsDeleted(ctx.db, orgId, {
+            documentId: input.id,
+          });
+        }
         await recordDocumentActivity(ctx, {
           kind,
           id: input.id,
           type: ACT_ACTIVITY[action] ?? ACTIVITY_TYPE.DOCUMENT_UPDATED,
-          payload: ACT_ACTIVITY[action] ? undefined : { action },
+          payload: ACT_ACTIVITY[action]
+            ? input.withPayment
+              ? { withPayment: true }
+              : undefined
+            : { action },
         });
         if (isDelete || action === "restore") return;
         if (action === "send" && !(await waiting(ctx.db, orgId, input.id))) {

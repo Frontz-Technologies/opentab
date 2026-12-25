@@ -94,6 +94,8 @@ export const detail = summary.extend({
   exchangeRate: z.string(),
   pricesIncludeTax: z.boolean(),
   amountsMode: z.string(),
+  /** A bill: the day of its one whole payment; null while it is unpaid, partly paid, has several payments or shares one with other documents. */
+  paidOn: z.string().nullable(),
   notes: nullableText,
   terms: nullableText,
   internalNotes: nullableText,
@@ -176,6 +178,26 @@ function noticesOf(
   return notices;
 }
 
+/** The day a bill was paid in full by one payment, else null. */
+function paidOnOf(
+  doc: Row,
+  payments: {
+    paidOn: string;
+    amount: string;
+    paymentAmount: string;
+    voidedAt: string | null;
+  }[],
+  open: string | undefined,
+): string | null {
+  const live = payments.filter((p) => !p.voidedAt);
+  if (doc.kind !== "bill" || live.length !== 1 || open === undefined) {
+    return null;
+  }
+  const [only] = live;
+  const shared = !new Money(only.amount).eq(only.paymentAmount);
+  return shared || new Money(open).gt(0) ? null : only.paidOn;
+}
+
 export async function rowOf(db: Db, orgId: string, id: string, kind: Kind) {
   const [doc] = await db
     .select()
@@ -248,14 +270,11 @@ export async function viewOf(db: Db, orgId: string, id: string, kind: Kind) {
     .select()
     .from(documentLineTaxes)
     .where(of(documentLineTaxes));
+  const balance = balanceOf(doc, credited);
   return {
-    ...summaryOf(
-      doc,
-      found.name,
-      balanceOf(doc, credited),
-      await allowedActionsFor(db, doc),
-    ),
+    ...summaryOf(doc, found.name, balance, await allowedActionsFor(db, doc)),
     ...more,
+    paidOn: paidOnOf(doc, more.payments, balance?.openBalance),
     version: versionOf(doc.updatedAt),
     credited,
     counterpartyDetails: asAddress(doc.counterpartyDetails),

@@ -130,6 +130,8 @@ const headerFields = {
   internalNotes: freeText(MAX_NOTE).optional(),
   reason: z.enum(REASONS).nullable().optional(),
   credits: creditsSchema.optional(),
+  /** A bill is paid in full on this day; on update null takes the payment back. */
+  paidOn: date.nullable().optional(),
   reasonNote: freeText(MAX_NOTE).optional(),
 };
 
@@ -141,7 +143,8 @@ const TAKES: Partial<Record<HeaderKey, readonly Kind[]>> = {
   validUntil: ["proforma", "quote"],
   reason: ["credit_note", "supplier_credit"],
   reasonNote: ["credit_note", "supplier_credit"],
-  credits: ["credit_note"],
+  credits: ["credit_note", "supplier_credit"],
+  paidOn: ["bill"],
 };
 const PURCHASE_ONLY =
   "counterpartyName counterpartyTaxId counterpartyCountry categoryId number".split(
@@ -161,6 +164,8 @@ const createShape = z.strictObject({
   ...headerFields,
   /** Made once per open form; saving twice with it gives one document. */
   attemptId: z.uuid().optional(),
+  /** A bill states its amounts (recorded) or has them computed from its lines (default). */
+  amountsMode: z.enum(["computed", "recorded"]).optional(),
   issueDate: date,
   currencyCode: code(/^[A-Z]{3}$/),
   lines,
@@ -184,12 +189,19 @@ export function createDocumentSchema(kind: Kind) {
   if (kind === "quote") needs.validUntil = date;
   if (kind === "credit_note") needs.reason = z.enum(REASONS);
   return createShape
-    .omit(notTaken(kind) as never)
+    .omit({
+      ...notTaken(kind),
+      ...(kind !== "bill" && { amountsMode: true }),
+    } as never)
     .extend(needs)
     .superRefine((d, ctx) => {
-      const named = PURCHASE.includes(kind)
-        ? d.contactId || d.counterpartyName
-        : d.contactId;
+      // A bill may be paid at once without a supplier; lib/books decides when it needs one.
+      const named =
+        kind === "bill"
+          ? true
+          : PURCHASE.includes(kind)
+            ? d.contactId || d.counterpartyName
+            : d.contactId;
       if (!named) {
         ctx.addIssue({
           code: "custom",
@@ -243,6 +255,11 @@ export const documentActSchema = documentIdSchema.extend({
 
 export const voidDocumentSchema = documentActSchema.extend({
   reason: nullableText(MAX.reason).optional(),
+});
+
+/** A paid bill is voided with its one whole payment only when asked. */
+export const voidBillSchema = voidDocumentSchema.extend({
+  withPayment: z.boolean().optional(),
 });
 
 /** A payment on one document: its currency is the document's, its direction follows the kind. */
