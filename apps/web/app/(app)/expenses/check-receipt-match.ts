@@ -2,6 +2,7 @@ import { z } from "zod";
 import { and, eq } from "drizzle-orm";
 import { contacts } from "@opentab/db/schema";
 import { db } from "@/lib/db";
+import { selectContactsWithVat, withVatNumber } from "@/lib/contacts";
 import { draftTotalsOf } from "@/lib/expenses";
 import { isExisting, reconcileDocument } from "@/lib/documents";
 import { matchView, type MatchView } from "./match-view";
@@ -77,13 +78,11 @@ export async function runCheckReceiptMatch(
     taxAmount: unrated ? null : drafted.taxAmount,
   };
   const [contact] = f.contactId
-    ? await db
-        .select({
-          displayName: contacts.displayName,
-          vatNumber: contacts.vatNumber,
-        })
-        .from(contacts)
+    ? await selectContactsWithVat(db, org.countryCode, {
+        displayName: contacts.displayName,
+      })
         .where(and(eq(contacts.id, f.contactId), eq(contacts.orgId, org.id)))
+        .then((rows) => rows.map(withVatNumber))
     : [];
   const decision = await reconcileDocument(
     db,

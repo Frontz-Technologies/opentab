@@ -7,6 +7,11 @@ import {
   organisations,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
+import {
+  organisationCountry,
+  selectContactsWithVat,
+  withVatNumber,
+} from "@/lib/contacts";
 import { addDaysIso } from "@/lib/iso-date";
 import {
   calculateInvoiceTotals,
@@ -61,11 +66,13 @@ export async function createDraftInvoice(
   input: CreateDraftInvoiceInput,
 ) {
   const data = createDraftInvoiceInputSchema.parse(input);
-  const [contact] = await db
-    .select()
-    .from(contacts)
+  const [contact] = await selectContactsWithVat(
+    db,
+    await organisationCountry(db, orgId),
+  )
     .where(and(eq(contacts.id, data.contactId), eq(contacts.orgId, orgId)))
-    .limit(1);
+    .limit(1)
+    .then((rows) => rows.map(withVatNumber));
 
   if (!contact) {
     throw new ContactNotFoundError();
