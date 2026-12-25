@@ -12,6 +12,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
 import {
   contacts,
+  countryIntegrationCredentials,
   countryIntegrationSubmissions as submissions,
   COUNTRY_INTEGRATION_SUBMISSION_STATUS as STATUS,
   documents,
@@ -415,6 +416,13 @@ describe("cancelDocument", () => {
       .set({ issuer: "external", seriesId: null })
       .where(eq(documents.id, elsewhere));
     const mine = await issue();
+    await db.insert(countryIntegrationCredentials).values({
+      orgId: orgA,
+      countryCode: "GR",
+      kind: "stub",
+      configJson: {},
+      isActive: true,
+    });
     await confirm(credit);
     await confirm(mine);
     expect(await cancelAs(orgA, credit)).toMatchObject([
