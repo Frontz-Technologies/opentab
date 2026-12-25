@@ -73,7 +73,7 @@ const join = and(
 );
 
 /** The number of documents the filter matches, whatever page was asked for. */
-export async function searchTotal(db: Db, input: SearchInput) {
+async function searchTotal(db: Db, input: SearchInput) {
   const [row] = await db
     .select({ n: count() })
     .from(documents)
