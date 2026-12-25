@@ -5,6 +5,7 @@ import {
   OLD_COLUMNS,
   PENDING_CONVERSION,
   readersWithoutDocumentId,
+  SHARED_DUTIES,
   UNCONVERTED_READERS,
   sourceFiles,
 } from "./helpers/matched-column-scan";
@@ -90,6 +91,7 @@ describe("a kind enters DOCUMENT_READ_KINDS only when its readers are converted"
         ).toEqual({ column: name, files: [] });
       }
       expect(PENDING_CONVERSION[kind] ?? []).toEqual([]);
+      expect(SHARED_DUTIES).toEqual([]);
     },
   );
 

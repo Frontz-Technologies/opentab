@@ -22,7 +22,7 @@ import type { TestDatabase } from "@opentab/db/test-utils";
 import { lockDocuments, recordPayment } from "@/lib/books";
 import { asApp, createDocument } from "./books/writer-fixtures";
 import { ARRIVING, storedRecord } from "./helpers/bill-matching-fixtures";
-import { countBlocked, waitUntilBlocked } from "./helpers/pg-wait";
+import { backendPid, waitUntilBlockedBy } from "./helpers/pg-wait";
 
 const enabled = process.env.TENANCY_PG === "1";
 
@@ -70,16 +70,17 @@ async function overlap<T>(
 ): Promise<{ result: T; waited: boolean }> {
   let release!: () => void;
   const gate = new Promise<void>((r) => (release = r));
+  let holderPid = 0;
   let locked!: () => void;
   const ready = new Promise<void>((r) => (locked = r));
   const holder = asApp(db, org, async (tx) => {
+    holderPid = await backendPid(tx as unknown as TestDatabase);
     await lockDocuments(tx, org, [billId]);
     await change(tx);
     locked();
     await gate;
   });
   await ready;
-  const before = await countBlocked(db);
   let settled = false;
   const running = call();
   running.then(
@@ -87,7 +88,7 @@ async function overlap<T>(
     () => (settled = true),
   );
   // Blocked behind the lock the holder keeps: read from pg_locks, not a pause.
-  await waitUntilBlocked(db, before);
+  await waitUntilBlockedBy(db, holderPid);
   const waited = !settled;
   release();
   await holder;
