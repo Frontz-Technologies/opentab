@@ -64,7 +64,7 @@ export {
   InvalidTransitionError,
   PeriodClosedError,
 } from "./errors";
-export { assertPeriodOpen } from "./period";
+export { assertPeriodOpen, closedPeriodsOn } from "./period";
 export { createDocument, createDocumentOnce, defaultDueDate } from "./create";
 export { createSale } from "./create-sale";
 export { assertVersion, nextUpdatedAt, versionOf } from "./version";

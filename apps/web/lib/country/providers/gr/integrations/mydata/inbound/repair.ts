@@ -59,6 +59,7 @@ export async function completeUnfinished(
   cursor: MydataCursor,
   counts: SyncCounts,
   direction: MydataDirection = "received",
+  batch = REPAIR_BATCH,
 ): Promise<MydataCursor> {
   const received = direction === "received";
   const rows = await db
@@ -66,7 +67,7 @@ export async function completeUnfinished(
     .from(inboundDocuments)
     .where(repairableRows(orgId, direction, cursor))
     .orderBy(asc(inboundDocuments.createdAt))
-    .limit(REPAIR_BATCH);
+    .limit(batch);
 
   let next = cursor;
   for (const row of rows) {

@@ -16,6 +16,7 @@ import {
   documentFlags,
   documentLinks,
   documents,
+  fiscalPeriods,
   inboundDocuments,
   invoices,
   payments,
@@ -64,6 +65,8 @@ const { emptyCounts } = await import(`${base}/counts`);
 const { emptyCursor } = await import(`${base}/cursor`);
 const { isExhausted } = await import(`${base}/cursor-advance`);
 const { allocateNumber } = await import("../lib/books/numbering");
+const { linkStoredCredits } = await import(`${base}/credit-links`);
+const { processPage } = await import(`${base}/page-processor`);
 
 const db = () => dbHolder.current;
 let teardown: () => Promise<void>;
@@ -201,13 +204,14 @@ describe("B3 and S5 to S7 credit links", () => {
     expect(links.every((l) => l.amount === null)).toBe(true);
   });
 
-  it("S5: a credit note read before its invoice is linked when the invoice arrives", async () => {
+  it("S5: a credit note read before its invoice is linked by the step", async () => {
     await dispatchInvoice(
       ctx(),
       sale(21, { type: "5.1", correlated: [sale(20).mark] }),
     );
     expect(await credits()).toHaveLength(0);
     await dispatchInvoice(ctx(), sale(20));
+    await link();
     const links = await credits();
     expect(links).toHaveLength(1);
     expect(links[0].amount).toBe("124.00");
@@ -221,6 +225,7 @@ describe("B3 and S5 to S7 credit links", () => {
     );
     expect((await credits()).map((l) => l.amount)).toEqual([null]);
     await dispatchInvoice(ctx(), sale(14));
+    await link();
     expect((await credits()).map((l) => l.amount)).toEqual([null, null]);
   });
 
@@ -366,5 +371,195 @@ describe("the missing mutation tests", () => {
     expect(
       await db().select().from(payments).where(eq(payments.orgId, orgId)),
     ).toHaveLength(1);
+  });
+});
+
+const lines = (net: string, vat: string) => [{ net, vat, cat: "1" }];
+const amounts = async () => (await credits()).map((l) => l.amount).sort();
+const link = () => linkStoredCredits(db(), orgId, ["invoice", "credit_note"]);
+
+describe("F1 the amount of a credit link", () => {
+  it("a fee on the invoice: the credit's own amount, the fee stays open", async () => {
+    await dispatchInvoice(
+      ctx(),
+      sale(70, { summary: { totalFeesAmount: "5.00" } }),
+    );
+    await dispatchInvoice(
+      ctx(),
+      sale(71, { type: "5.1", correlated: [sale(70).mark] }),
+    );
+    expect(await amounts()).toEqual(["124.00"]);
+  });
+
+  it("the same total credited twice in halves closes an invoice with withheld tax", async () => {
+    const held = {
+      lines: lines("1000.00", "240.00"),
+      summary: { totalWithheldAmount: "200.00" },
+    };
+    await dispatchInvoice(ctx(), sale(72, held));
+    for (const n of [73, 74]) {
+      await dispatchInvoice(
+        ctx(),
+        sale(n, {
+          type: "5.1",
+          lines: lines("500.00", "120.00"),
+          correlated: [sale(72).mark],
+        }),
+      );
+    }
+    expect(await amounts()).toEqual(["420.00", "620.00"]);
+  });
+
+  it("a credit with withheld tax links its payable total", async () => {
+    await dispatchInvoice(ctx(), sale(75));
+    await dispatchInvoice(
+      ctx(),
+      sale(76, {
+        type: "5.1",
+        summary: { totalWithheldAmount: "20.00" },
+        correlated: [sale(75).mark],
+      }),
+    );
+    expect(await amounts()).toEqual(["104.00"]);
+  });
+});
+
+describe("F2 and F4 one step links stored credit notes", () => {
+  const creditOf = (n: number, ...marks: number[]) =>
+    sale(n, { type: "5.1", correlated: marks.map((m) => sale(m).mark) });
+
+  it("a credit note before its invoice: linked by the step, a second run adds nothing", async () => {
+    await dispatchInvoice(ctx(), creditOf(81, 80));
+    await dispatchInvoice(ctx(), sale(80));
+    expect(await credits()).toHaveLength(0);
+    await link();
+    await link();
+    expect(await amounts()).toEqual(["124.00"]);
+  });
+
+  it("a credit note before our own invoice", async () => {
+    await dispatchInvoice(ctx(), creditOf(83, 82));
+    const own = await seedSaleDocument(db(), orgId);
+    await submit(own, sale(82).mark, STATUS.CONFIRMED);
+    await dispatchInvoice(ctx(), sale(82));
+    await link();
+    expect((await credits()).map((l) => l.toDocumentId)).toEqual([own]);
+  });
+
+  it("our invoice older than the start date, named by our submission", async () => {
+    const own = await seedSaleDocument(db(), orgId);
+    await submit(own, sale(84).mark, STATUS.CONFIRMED);
+    await dispatchInvoice(ctx(), creditOf(85, 84));
+    await link();
+    expect((await credits()).map((l) => l.toDocumentId)).toEqual([own]);
+  });
+
+  it("two invoices named, one missing and then arriving: both links, no amount", async () => {
+    await dispatchInvoice(ctx(), sale(86));
+    await dispatchInvoice(ctx(), creditOf(88, 86, 87));
+    await dispatchInvoice(ctx(), sale(87));
+    await link();
+    expect(await amounts()).toEqual([null, null]);
+  });
+
+  it("a credit note in a closed month, its invoice in an open one: invoice stored, link refused, no error", async () => {
+    await dispatchInvoice(
+      ctx(),
+      sale(90, {
+        type: "5.1",
+        date: "2026-02-10",
+        correlated: [sale(89).mark],
+      }),
+    );
+    await closePeriod(db(), orgId, "2026-02-01", "2026-02-28");
+    await dispatchInvoice(ctx(), sale(89, { date: "2026-01-10" }));
+    expect((await docs()).filter((d) => d.kind === "invoice")).toHaveLength(1);
+    await link();
+    await link();
+    expect(await credits()).toHaveLength(0);
+  });
+
+  it("another organisation with the same MARK is not linked", async () => {
+    const other = await seedOrg(db(), `sale-review-other-${++slug}`);
+    const foreign = await seedSaleDocument(db(), other);
+    await db()
+      .insert(countryIntegrationSubmissions)
+      .values({
+        orgId: other,
+        countryCode: "GR",
+        kind: "mydata",
+        externalId: sale(91).mark,
+        documentId: foreign,
+        status: STATUS.CONFIRMED,
+      });
+    await dispatchInvoice(ctx(), creditOf(92, 91));
+    await link();
+    expect(await credits()).toHaveLength(0);
+  });
+
+  it("with an invoice kind only, no query is made", async () => {
+    const none = new Proxy(
+      {},
+      {
+        get() {
+          throw new Error("queried");
+        },
+      },
+    );
+    await expect(
+      linkStoredCredits(none, orgId, ["invoice"]),
+    ).resolves.toBeUndefined();
+  });
+});
+
+describe("F3 repair leaves closed periods out of its batch", () => {
+  it("closed rows before a row that can be stored do not crowd it out", async () => {
+    await closePeriod(db(), orgId, "2025-01-01", "2025-12-31");
+    for (const n of [100, 101, 102]) {
+      await dispatchInvoice(ctx(), sale(n, { date: "2025-03-10" })).catch(
+        () => undefined,
+      );
+    }
+    // Waits unbuilt while March 2026 is closed, then the month opens.
+    await closePeriod(db(), orgId, "2026-03-01", "2026-03-31");
+    await dispatchInvoice(ctx(), sale(103, { date: "2026-03-10" })).catch(
+      () => undefined,
+    );
+    await db()
+      .delete(fiscalPeriods)
+      .where(
+        and(
+          eq(fiscalPeriods.orgId, orgId),
+          eq(fiscalPeriods.startsOn, "2026-03-01"),
+        ),
+      );
+    await completeUnfinished(orgId, cursor(), emptyCounts(), "transmitted", 2);
+    expect(await docs()).toHaveLength(1);
+  });
+});
+
+describe("the last missing tests", () => {
+  it("a waiting row on a page is no attempt", async () => {
+    await closePeriod(db(), orgId, "2026-01-01", "2026-01-31");
+    const s = sale(110, { date: "2026-01-10" });
+    const page = {
+      invoices: [s],
+      cancelledInvoices: [],
+      incomeClassifications: [],
+      expensesClassifications: [],
+      paymentMethods: [],
+      rejected: [],
+    };
+    const c = ctx();
+    const { cursor: next } = await processPage(c, page, cursor());
+    expect(c.counts.failedTotal).toBe(1);
+    expect(next.attempts[s.mark] ?? 0).toBe(0);
+  });
+
+  it("an own invoice whose send got no answer is linked by its number, never stored twice", async () => {
+    const own = await seedSaleDocument(db(), orgId, { number: "INV-0001" });
+    await dispatchInvoice(ctx(), sale(111, { series: "INV", aa: "INV-0001" }));
+    expect(await docs()).toHaveLength(1);
+    expect((await rows())[0].documentId).toBe(own);
   });
 });

@@ -4,6 +4,7 @@
 // each MARK lands once. Read-only: GETs of the two RequestDocs operations,
 // never submits, cancels or issues.
 
+import { db } from "@/lib/db";
 import { createLogger } from "@/lib/logging";
 import type { IntegrationSyncTrigger } from "@opentab/country-kit";
 import type { MyDataConfig } from "@opentab/country-gr/mydata";
@@ -20,6 +21,7 @@ import {
   nextCursorAfterPage,
   restartFromGivenUp,
 } from "./cursor-advance";
+import { linkStoredCredits } from "./credit-links";
 import { loadMydataConfig } from "./credentials";
 import { MydataInboundError } from "@opentab/country-gr/mydata";
 import { processPage } from "./page-processor";
@@ -304,6 +306,7 @@ export async function runMydataSync(
     partial = partial || result.status === "partial";
     if (result.status !== "completed" && result.status !== "partial") break;
   }
+  await linkStoredCredits(db, orgId);
   // A gap in the first chain is not hidden by a clean second one.
   const status =
     partial && result.status === "completed" ? "partial" : result.status;
