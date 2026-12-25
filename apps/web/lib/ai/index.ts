@@ -20,6 +20,9 @@ export type { AiBaseUrlRejection, AiBaseUrlResult } from "./base-url";
 export { encryptApiKey } from "./encryption";
 export { createAiProvider } from "./provider";
 
+/** One small real request per model for "Test connection"; nothing is stored. */
+export { resolveTestTarget, runAiConnectionTest } from "./connection-test";
+
 /** Maps a failed connection test to a message code, never the raw message. */
 export { classifyAiConnectionError } from "./connection-error";
 export type { AiConnectionErrorCode } from "./connection-error";

@@ -4,5 +4,10 @@
  */
 export { createRateLimit, UNAVAILABLE_RETRY_SEC } from "./limiter";
 export type { RateLimit, RateLimitOptions, RateLimitResult } from "./limiter";
-export { chatRateLimit, mcpRateLimit, fxPreviewRateLimit } from "./limits";
+export {
+  aiConnectionTestRateLimit,
+  chatRateLimit,
+  fxPreviewRateLimit,
+  mcpRateLimit,
+} from "./limits";
 export { createAuthRateLimitStorage } from "./auth-storage";
