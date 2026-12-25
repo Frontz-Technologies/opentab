@@ -25,7 +25,7 @@ vi.mock("@/lib/db", () => ({
 }));
 vi.mock("@/lib/session", () => ({ getSession: getSessionMock }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
-vi.mock("@/lib/documents", () => ({
+vi.mock("@/lib/documents/read-kinds", () => ({
   get DOCUMENT_READ_KINDS() {
     return kinds.current;
   },
