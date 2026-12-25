@@ -152,14 +152,11 @@ const TAX_ID_KINDS: readonly string[] = [
   "proforma",
 ];
 
-type CopyState = { integration: string; status: string; unclear: boolean };
+type CopyState = { status: string; unclear: boolean; current: boolean };
 
-/** What an integration may still hold of a void document; its newest attempt decides. */
+/** What an integration may still hold of a void document. */
 function voidNotices(copies: CopyState[]): string[] {
-  const newest = new Map<string, CopyState>();
-  for (const c of copies)
-    if (!newest.has(c.integration)) newest.set(c.integration, c);
-  const states = [...newest.values()];
+  const states = copies.filter((c) => c.current);
   const notices: string[] = [];
   if (states.some((c) => c.status === "confirmed" || c.status === "cancelling"))
     notices.push("valid_at_tax_authority");
