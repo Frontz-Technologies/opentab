@@ -262,7 +262,6 @@ export async function updateBill(
     Object.values(rest.changes ?? {}).some((v) => v !== undefined);
   return db.transaction(async (tx) => {
     const { doc, held } = await lockBillWithPayments(tx, orgId, documentId);
-    assertVersion(doc, version);
     const run = () =>
       edits
         ? updateDocumentWith(
