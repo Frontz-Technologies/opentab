@@ -39,7 +39,10 @@ export type LinkErrorCode =
   | "currency"
   | "void_document"
   | "target_state"
-  | "over_credit";
+  | "over_credit"
+  | "contact_mismatch"
+  | "external_target"
+  | "amount_required";
 
 /** The link is not allowed; `remaining` is what may still be credited (over_credit). */
 export class InvalidLinkError extends Error {

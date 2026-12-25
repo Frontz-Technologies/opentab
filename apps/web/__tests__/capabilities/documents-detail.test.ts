@@ -250,7 +250,7 @@ describe("K-9 get is enough for the detail page, the PDF, the tax mapping and th
       payments: [],
       files: [],
       links: [],
-      notices: [],
+      notices: ["counterparty_tax_id_missing"],
     });
     await ok("issue_invoice", { id: made.id });
     const [file] = await asOwner(() =>
@@ -413,10 +413,15 @@ describe("K-9 get is enough for the detail page, the PDF, the tax mapping and th
     );
     expect((await get("credit_note", blank.id)).notices).toEqual([
       "credit_amount_unknown",
+      "counterparty_tax_id_missing",
     ]);
-    expect((await get("credit_note", note.id)).notices).toEqual([]);
+    expect((await get("credit_note", note.id)).notices).not.toContain(
+      "credit_amount_unknown",
+    );
     // The invoice a blank credit points at has nothing to tell: the notice belongs to the credit note.
-    expect((await get("invoice", inv.id)).notices).toEqual([]);
+    expect((await get("invoice", inv.id)).notices).not.toContain(
+      "credit_amount_unknown",
+    );
   });
 
   it("carries the counterparty a bill states, the dates and the reason of a void", async () => {

@@ -71,6 +71,30 @@ export async function frozenCounterparty(
   };
 }
 
+/**
+ * What issuing the document now would freeze as its counterparty values: the
+ * ones it states, completed from the contact. Null where neither has a value.
+ */
+export async function counterpartyPreview(
+  db: Db,
+  orgId: string,
+  doc: Own,
+): Promise<{
+  counterpartyTaxId: string | null;
+  counterpartyCountry: string | null;
+  counterpartyDetails: Record<string, string> | null;
+}> {
+  const f = await frozenCounterparty(db, orgId, doc);
+  return {
+    counterpartyTaxId: f.counterpartyTaxId ?? null,
+    counterpartyCountry: f.counterpartyCountry ?? null,
+    counterpartyDetails: (f.counterpartyDetails ?? null) as Record<
+      string,
+      string
+    > | null,
+  };
+}
+
 /** The organisation's own country, which decides how a bare tax ID is read. */
 async function orgCountryOf(db: Db, orgId: string): Promise<string | null> {
   const [org] = await db

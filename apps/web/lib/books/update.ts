@@ -23,7 +23,7 @@ import { isRecordStatus, type Kind } from "./kinds";
 import { assertPeriodOpen } from "./period";
 import { assertHasLines, lockWithLinks, requireAction } from "./state";
 import type { DocumentTaxInput, Totals } from "./totals";
-import { nextUpdatedAt, versionOf } from "./version";
+import { assertVersion, nextUpdatedAt } from "./version";
 
 /** The header columns an edit may change. The sale kinds can only be edited as drafts, so a client snapshot is frozen once issued; only a purchase document's number (the supplier's) is edited. */
 const HEADER_FIELDS = [
@@ -113,16 +113,6 @@ async function storedContent(
     lines: content,
     documentTaxes: [...fixed.values()],
   };
-}
-
-/** The version the caller read must still be the stored one. */
-function assertVersion(doc: { updatedAt: Date }, version?: string): void {
-  if (version !== undefined && version !== versionOf(doc.updatedAt)) {
-    throw new InvalidContentError(
-      "changed_elsewhere",
-      "The document changed since it was read",
-    );
-  }
 }
 
 /** Tax ID and country as the document will hold them, when the change touches either: one reading, with the country already stored. */

@@ -4,7 +4,7 @@ import type { Db } from "@opentab/db";
 import { frozenCounterparty } from "./counterparty";
 import { assertCreditCaps } from "./credits";
 import { allocateNumber } from "./numbering";
-import { nextUpdatedAt } from "./version";
+import { assertVersion, nextUpdatedAt } from "./version";
 import { assertPeriodOpen } from "./period";
 import { assertHasLines, lockWithLinks, requireAction } from "./state";
 import { CREDIT_KINDS, type Kind } from "./kinds";
@@ -75,12 +75,15 @@ export async function applyTransition(
     documentId: string;
     action: string;
     voidReason?: string;
+    /** The `version` the caller read; another write since then is `changed_elsewhere`. */
+    version?: string;
     now?: Date;
   },
 ): Promise<{ status: string; number: string | null }> {
   const { orgId, documentId, action } = input;
   const now = input.now ?? new Date();
   const { doc } = await lockWithLinks(db, orgId, documentId);
+  assertVersion(doc, input.version);
   const to = await requireAction(db, doc, action);
   if (to === null) throw new Error(`${action} is not a status change`);
   // Issuing and voiding touch the record; resending and a quote's steps do not.
@@ -127,8 +130,10 @@ async function setDeleted(
   documentId: string,
   action: "delete" | "restore",
   deletedAt: Date | null,
+  version?: string,
 ): Promise<void> {
   const { doc } = await lockWithLinks(db, orgId, documentId);
+  assertVersion(doc, version);
   await requireAction(db, doc, action);
   if (action === "restore" && CREDIT_KINDS.includes(doc.kind as Kind)) {
     await assertCreditCaps(db, orgId, doc);
@@ -142,10 +147,19 @@ async function setDeleted(
 /** Soft delete of a draft; the row stays and can be restored. */
 export const softDeleteDocument = (
   db: Db,
-  input: { orgId: string; documentId: string },
-) => setDeleted(db, input.orgId, input.documentId, "delete", new Date());
+  input: { orgId: string; documentId: string; version?: string },
+) =>
+  setDeleted(
+    db,
+    input.orgId,
+    input.documentId,
+    "delete",
+    new Date(),
+    input.version,
+  );
 
 export const restoreDocument = (
   db: Db,
-  input: { orgId: string; documentId: string },
-) => setDeleted(db, input.orgId, input.documentId, "restore", null);
+  input: { orgId: string; documentId: string; version?: string },
+) =>
+  setDeleted(db, input.orgId, input.documentId, "restore", null, input.version);
