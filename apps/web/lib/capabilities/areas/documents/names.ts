@@ -1,20 +1,38 @@
 import type { z } from "zod";
 import type { ActionName, Kind } from "@/lib/books";
+import type { paymentView } from "./payments";
 import type { detail } from "./view";
 
 type IdActs<K extends Kind> =
   | Exclude<ActionName<K>, "update" | "convert" | "record_payment">
   | ("delete" extends ActionName<K> ? "restore" : never);
 
+type PaymentNames<K extends Kind> =
+  "record_payment" extends ActionName<K> ? `record_payment_${K}` : never;
+
 type NamesOf<K extends Kind> =
   | `get_${K}`
   | `search_${K}s`
   | `create_${K}`
   | ("update" extends ActionName<K> ? `update_${K}` : never)
-  | `${IdActs<K>}_${K}`;
+  | `${IdActs<K>}_${K}`
+  | PaymentNames<K>;
 
 /** Every document capability name, built from the action map: a new action adds its name here. */
-export type DocumentCapabilityName = { [K in Kind]: NamesOf<K> }[Kind];
+export type DocumentCapabilityName =
+  | { [K in Kind]: NamesOf<K> }[Kind]
+  | "search_payments"
+  | "get_payment"
+  | "void_payment";
 
-export type DocumentCapabilityOutput<_N extends DocumentCapabilityName> =
-  z.infer<typeof detail>;
+export type DocumentCapabilityOutput<N extends DocumentCapabilityName> =
+  N extends "search_payments"
+    ? { items: z.infer<typeof paymentView>[]; total: number }
+    : N extends "get_payment" | "void_payment"
+      ? z.infer<typeof paymentView>
+      : N extends `record_payment_${string}`
+        ? z.infer<typeof detail> & {
+            paymentId: string;
+            notice: "payer_differs" | null;
+          }
+        : z.infer<typeof detail>;
