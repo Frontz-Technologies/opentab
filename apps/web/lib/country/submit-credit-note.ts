@@ -6,7 +6,6 @@ import {
   countryIntegrationCredentials,
   countryIntegrationSubmissions,
   COUNTRY_INTEGRATION_SUBMISSION_STATUS,
-  CREDIT_NOTE_STATUS,
 } from "@opentab/db/schema";
 import { and, asc, eq } from "drizzle-orm";
 import { getCountryProvider } from "@/lib/country";
@@ -19,18 +18,13 @@ import type { IntegrationCreditNoteInput } from "@opentab/country-kit";
 import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
 import { recordActivity } from "@/lib/activities/record";
 import { createLogger } from "@/lib/logging";
+import { UNSENDABLE_CREDIT_NOTE_STATUSES, openAttempt } from "./retry-check";
 import {
   loadContactLocation,
   type ContactLocation,
 } from "@/lib/country/contact-location";
 
 const log = createLogger("country-submit-cn");
-
-/** A cancelled or draft credit note is never sent. */
-const UNSENDABLE_STATUSES: number[] = [
-  CREDIT_NOTE_STATUS.CANCELLED,
-  CREDIT_NOTE_STATUS.DRAFT,
-];
 
 const NOT_SENDABLE: SubmitCreditNoteResult = {
   kind: "unknown",
@@ -149,7 +143,7 @@ export async function submitCreditNoteThroughPlugins(
     return [{ kind: "unknown", ok: false, error: "Credit note not found" }];
   }
 
-  if (UNSENDABLE_STATUSES.includes(cn.status)) {
+  if (UNSENDABLE_CREDIT_NOTE_STATUSES.includes(cn.status)) {
     log.warn("submit-cn: refusing cancelled or draft credit note", {
       creditNoteId,
       orgId: orgCtx.id,
@@ -245,38 +239,23 @@ export async function submitCreditNoteThroughPlugins(
       credentials = cred.configJson;
     }
 
-    // The status is checked under the row lock, in the transaction that opens
-    // the attempt: a cancel at the same moment cannot slip between the two.
-    const submission = await db.transaction(async (tx) => {
-      const [current] = await tx
-        .select({ status: creditNotes.status })
-        .from(creditNotes)
-        .where(
-          and(
-            eq(creditNotes.id, creditNoteId),
-            eq(creditNotes.orgId, orgCtx.id),
-          ),
-        )
-        .for("update");
-      if (!current || UNSENDABLE_STATUSES.includes(current.status)) {
-        return null;
-      }
-      const [opened] = await tx
-        .insert(countryIntegrationSubmissions)
-        .values({
-          orgId: orgCtx.id,
-          countryCode: provider.code,
-          kind: integration.kind,
-          creditNoteId,
-          status: COUNTRY_INTEGRATION_SUBMISSION_STATUS.PENDING,
-        })
-        .returning();
-      return opened;
+    // Lock, last attempt and new row share one transaction: an earlier send
+    // that is running or unclear is never sent again (no lookup finds a credit
+    // note).
+    const opened = await openAttempt({
+      integration,
+      orgId: orgCtx.id,
+      countryCode: provider.code,
+      target: { creditNoteId },
+      credId: undefined,
+      userId,
+      record: recordActivity,
     });
-    if (!submission) {
-      results.push({ ...NOT_SENDABLE, kind: integration.kind });
+    if (opened.done) {
+      results.push(opened.done);
       continue;
     }
+    const submission = { id: opened.submissionId };
 
     if (integration.kind === "mydata") {
       await recordActivity({
