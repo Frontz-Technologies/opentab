@@ -39,9 +39,9 @@ describe.skipIf(!enabled)(
       const cols = `org_id, kind, direction, type_code, origin, issuer, status, number, issue_date, currency_code, exchange_rate, amounts_mode, line_net_total, tax_exclusive_total, tax_inclusive_total, payable_total`;
       // The void invoice is 100.00; the credits add up to 50.00 (500 x 0.10): it is not covered.
       await c.unsafe(`insert into document (${cols}) values
-      ('${org}', 'invoice', 'sale', '380', 'manual', 'opentab', 'void', 'V-1', '2026-02-10', 'EUR', 1, 'recorded', 100, 100, 100, 100)`);
+      ('${org}', 'invoice', 'sale', '380', 'manual', 'external', 'void', 'V-1', '2026-02-10', 'EUR', 1, 'recorded', 100, 100, 100, 100)`);
       await c.unsafe(`insert into document (${cols}, reason)
-      select '${org}', 'credit_note', 'sale', '381', 'manual', 'opentab', 'issued', 'CN-' || g, '2026-02-11', 'EUR', 1, 'recorded', 0.1, 0.1, 0.1, 0.1, 'return'
+      select '${org}', 'credit_note', 'sale', '381', 'manual', 'external', 'issued', 'CN-' || g, '2026-02-11', 'EUR', 1, 'recorded', 0.1, 0.1, 0.1, 0.1, 'return'
       from generate_series(1, 500) g`);
       await c.unsafe(`insert into document_link (org_id, from_document_id, to_document_id, type, amount)
       select '${org}', cn.id, v.id, 'credits', 0.10
