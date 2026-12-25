@@ -27,6 +27,8 @@ export {
   InvalidTotalsInputError,
   totalsFromRows,
 } from "./totals";
+export { quoteFigures } from "./quote-figures";
+export type { QuoteFigures, QuoteFigureInput } from "./quote-figures";
 export type {
   ComputedLine,
   ComputedTax,
