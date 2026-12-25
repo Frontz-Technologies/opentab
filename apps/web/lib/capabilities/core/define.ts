@@ -1,6 +1,7 @@
 import type { z } from "zod";
 import type { Permission } from "@/lib/permissions";
 import type { ExecutionContext, HandlerContext } from "./context";
+import type { Facts } from "./diff";
 
 export type Operation =
   "search" | "get" | "create" | "update" | "delete" | "act";
@@ -72,6 +73,17 @@ export type CapabilityDef<
    */
   prepare?: (input: z.output<I>, orgId: string) => Promise<P>;
   revalidate?: (input: z.output<I>, output: z.output<O>) => RevalidateTarget[];
+  /**
+   * The fields a user sees for this write, flat, without ids, times or
+   * assigned numbers: the record before (no `output`) and after (with it).
+   * The executor calls it in the transaction, in the dry run and in the run;
+   * the difference is what the user approves. Lock the row it reads.
+   */
+  facts?: (
+    ctx: HandlerContext,
+    input: z.output<I>,
+    output?: z.output<O>,
+  ) => Promise<Facts>;
   handler: (
     ctx: HandlerContext,
     input: z.output<I>,
@@ -88,6 +100,11 @@ export type Capability = CapabilityShape & {
   output: z.ZodType;
   revalidate?: (input: unknown, output: unknown) => RevalidateTarget[];
   prepare?: (input: unknown, orgId: string) => Promise<unknown>;
+  facts?: (
+    ctx: HandlerContext,
+    input: unknown,
+    output?: unknown,
+  ) => Promise<Facts>;
   /** Receives input already parsed with `input`, and what `prepare` returned. */
   handler: (
     ctx: HandlerContext,
@@ -120,6 +137,10 @@ export function defineCapability<
       : undefined,
     prepare: def.prepare
       ? (input, orgId) => def.prepare!(input as z.output<I>, orgId)
+      : undefined,
+    facts: def.facts
+      ? (ctx, input, output) =>
+          def.facts!(ctx, input as z.output<I>, output as z.output<O>)
       : undefined,
     handler: (ctx, input, prepared) =>
       def.handler(ctx, input as z.output<I>, prepared as P),

@@ -28,7 +28,7 @@ export function resolveCounterpartCountry(
   const fromContact = contactCountryCode?.trim().toUpperCase();
   if (fromContact) return fromContact;
   if (vatNumber) {
-    const fromVat = detectCountryFromTaxId(vatNumber);
+    const fromVat = detectCountryFromTaxId(vatNumber, DEFAULT_COUNTRY);
     if (fromVat) return fromVat;
   }
   return DEFAULT_COUNTRY;

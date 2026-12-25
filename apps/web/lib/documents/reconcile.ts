@@ -36,7 +36,11 @@ import { openFlagOn } from "./claim";
 import { decide, DUPLICATE_DAYS, WINDOW_DAYS } from "./decide";
 import { identityOfExpense, identityOfRow } from "./identity";
 import { canFillMissingVat } from "./missing-vat";
-import { normalizeDocumentNumber, normalizeTaxId } from "./normalize-number";
+import {
+  hasTaxId,
+  normalizeDocumentNumber,
+  partyTaxIdKey,
+} from "./normalize-number";
 import type { Candidate, Decision, DocumentIdentity } from "./reconcile-types";
 import { loadSaleCandidates } from "./sale-candidates";
 import { SOURCE_RECORD_KIND } from "./types";
@@ -69,12 +73,13 @@ export async function loadExpenses(
   const range = windowOf(id.issueDate, WINDOW_DAYS);
   const week = windowOf(id.issueDate, DUPLICATE_DAYS);
   // Without a date only the supplier's tax ID can narrow the search.
-  if (!range && id.partyTaxId === "") return [];
+  if (!range && !hasTaxId(id.partyTaxId)) return [];
   const taxId = taxIdSql(expenses.contactVatNumber, countryCode);
   const between = (w: NonNullable<typeof range>) =>
     sql`${expenses.expenseDate} between ${w.from} and ${w.to}`;
-  const sameSupplier =
-    id.partyTaxId === "" ? undefined : sql`${taxId} = ${id.partyTaxId}`;
+  const sameSupplier = hasTaxId(id.partyTaxId)
+    ? sql`${taxId} = ${id.partyTaxId}`
+    : undefined;
   return db
     .select()
     .from(expenses)
@@ -100,7 +105,7 @@ async function loadWaiting(
   kinds?: readonly Kind[],
 ): Promise<Candidate[]> {
   const range = windowOf(id.issueDate, WINDOW_DAYS);
-  if (!range && id.partyTaxId === "") return [];
+  if (!range && !hasTaxId(id.partyTaxId)) return [];
   const rows = await db
     .select()
     .from(inboundDocuments)
@@ -304,7 +309,7 @@ export async function reconcileDocument(
   // Tax IDs are compared the way the org's expenses are.
   identity = {
     ...identity,
-    partyTaxId: normalizeTaxId(identity.partyTaxId, countryCode),
+    partyTaxId: partyTaxIdKey(identity.partyTaxId, countryCode),
   };
   const pending = (options.pending ?? []).map((p, index) => ({
     target: { type: "pending" as const, index },
