@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { contacts, organisations } from "@opentab/db/schema";
 import { setSharedDb } from "../helpers/shared-db-mock";
 
@@ -80,11 +80,32 @@ describe("quick create of a supplier with a tax ID that cannot be read", () => {
     expect(rows[0].vatNumber).toBe("EL555666777");
   });
 
+  it("keeps the country the tax ID names, and the organisation country for a bare number", async () => {
+    const german = await createSupplierContact({
+      supplierName: "Berlin GmbH",
+      supplierVat: "de 811 111 111",
+    });
+    const bare = await createSupplierContact({
+      supplierName: "Athens Ltd",
+      supplierVat: "811111112",
+    });
+    expect(german.success && german.contact.id).toBeTruthy();
+    const rows = await db
+      .select({ name: contacts.displayName, country: contacts.countryCode })
+      .from(contacts)
+      .where(inArray(contacts.displayName, ["Berlin GmbH", "Athens Ltd"]));
+    expect(Object.fromEntries(rows.map((r) => [r.name, r.country]))).toEqual({
+      "Berlin GmbH": "DE",
+      "Athens Ltd": "GR",
+    });
+    expect(bare.success).toBe(true);
+  });
+
   it("an oversize input is refused", async () => {
     const out = await createSupplierContact({
       supplierName: "Big",
       supplierVat: "1".repeat(100_000),
     });
-    expect(out).toEqual({ success: false, error: "invalid_input" });
+    expect(out).toEqual({ success: false, error: "input_too_long" });
   });
 });

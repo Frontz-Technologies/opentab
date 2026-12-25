@@ -95,5 +95,29 @@ describe.each(LOCALES)(
       ).toBeTruthy();
       expect(create).toHaveBeenCalledTimes(1);
     });
+
+    it("the quick-create dialog says an entry is too long", async () => {
+      const create = vi
+        .fn()
+        .mockResolvedValue({ success: false, error: "input_too_long" });
+      render(
+        wrap(
+          <ContactQuickCreateDialog
+            open
+            onOpenChange={vi.fn()}
+            prefill={{ supplierName: "Vendor", supplierVat: "" }}
+            createSupplierContact={create}
+            onSaved={vi.fn()}
+          />,
+        ),
+      );
+      fireEvent.submit(
+        screen.getByPlaceholderText(messages.contacts.contactName),
+      );
+      expect(
+        await screen.findByText(messages.contacts.inputTooLong),
+      ).toBeTruthy();
+      expect(screen.queryByText("input_too_long")).toBeNull();
+    });
   },
 );
