@@ -49,7 +49,7 @@ describe("lookupCompany orchestrator", () => {
   it("returns null when country cannot be detected", async () => {
     vi.mocked(detectCountryFromTaxId).mockReturnValue(null);
 
-    const out = await lookupCompany("garbage", "org-1");
+    const out = await lookupCompany("garbage", "org-1", "GR");
 
     expect(out).toEqual({ result: null, sourceUsed: null });
   });
@@ -70,7 +70,7 @@ describe("lookupCompany orchestrator", () => {
     });
     sourcesMock.push(grSource, deSource);
 
-    const out = await lookupCompany("GR123", "org-1");
+    const out = await lookupCompany("GR123", "org-1", "GR");
 
     expect(grSource.lookup).toHaveBeenCalledOnce();
     expect(deSource.lookup).not.toHaveBeenCalled();
@@ -93,7 +93,7 @@ describe("lookupCompany orchestrator", () => {
     });
     sourcesMock.push(high, low);
 
-    const out = await lookupCompany("GR123", "org-1");
+    const out = await lookupCompany("GR123", "org-1", "GR");
 
     expect(low.lookup).toHaveBeenCalledOnce();
     expect(high.lookup).not.toHaveBeenCalled();
@@ -117,7 +117,7 @@ describe("lookupCompany orchestrator", () => {
     });
     sourcesMock.push(primary, fallback);
 
-    const out = await lookupCompany("GR123", "org-1");
+    const out = await lookupCompany("GR123", "org-1", "GR");
 
     expect(primary.lookup).toHaveBeenCalledOnce();
     expect(fallback.lookup).toHaveBeenCalledOnce();
@@ -142,7 +142,7 @@ describe("lookupCompany orchestrator", () => {
     });
     sourcesMock.push(off, on);
 
-    const out = await lookupCompany("GR123", "org-1");
+    const out = await lookupCompany("GR123", "org-1", "GR");
 
     expect(off.lookup).not.toHaveBeenCalled();
     expect(out.sourceUsed).toBe("on");
@@ -154,7 +154,7 @@ describe("lookupCompany orchestrator", () => {
     const b = fakeSource({ id: "b", supports: ["GR"], priority: 50 });
     sourcesMock.push(a, b);
 
-    const out = await lookupCompany("GR123", "org-1");
+    const out = await lookupCompany("GR123", "org-1", "GR");
 
     expect(out).toEqual({ result: null, sourceUsed: null });
   });
@@ -177,7 +177,7 @@ describe("lookupCompany orchestrator", () => {
     });
     sourcesMock.push(broken, good);
 
-    const out = await lookupCompany("GR123", "org-1");
+    const out = await lookupCompany("GR123", "org-1", "GR");
 
     expect(out.sourceUsed).toBe("good");
   });
@@ -194,7 +194,7 @@ describe("lookupCompany orchestrator", () => {
     });
     sourcesMock.push(grOnly);
 
-    const out = await lookupCompany("GB123456789", "org-1");
+    const out = await lookupCompany("GB123456789", "org-1", "GR");
 
     expect(grOnly.lookup).not.toHaveBeenCalled();
     expect(out).toEqual({ result: null, sourceUsed: null });
@@ -209,7 +209,7 @@ describe("lookupCompany orchestrator", () => {
     (b.lookup as ReturnType<typeof vi.fn>).mockRejectedValue(new Error("500"));
     sourcesMock.push(a, b);
 
-    const out = await lookupCompany("GR123", "org-1");
+    const out = await lookupCompany("GR123", "org-1", "GR");
 
     expect(out).toEqual({ result: null, sourceUsed: null });
     expect(logWarn).toHaveBeenCalledOnce();
@@ -237,7 +237,7 @@ describe("lookupCompany orchestrator", () => {
     });
     sourcesMock.push(broken, cleanNull);
 
-    const out = await lookupCompany("GR123", "org-1");
+    const out = await lookupCompany("GR123", "org-1", "GR");
 
     expect(out).toEqual({ result: null, sourceUsed: null });
     expect(logWarn).not.toHaveBeenCalled();

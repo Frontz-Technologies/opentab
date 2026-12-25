@@ -33,7 +33,7 @@ function selectChain(rows: unknown[]) {
   return {
     from: () => ({
       where: () => ({
-        limit: () => Promise.resolve(rows),
+        orderBy: () => ({ limit: () => Promise.resolve(rows) }),
       }),
     }),
   };
@@ -56,7 +56,9 @@ describe("findContactByVat", () => {
   it("normalizes (trim + uppercase + strip whitespace) before querying", async () => {
     dbSelectMock.mockReturnValue({
       from: () => ({
-        where: () => ({ limit: () => Promise.resolve([]) }),
+        where: () => ({
+          orderBy: () => ({ limit: () => Promise.resolve([]) }),
+        }),
       }),
     });
     await findContactByVat("  el 123 456 789  ");

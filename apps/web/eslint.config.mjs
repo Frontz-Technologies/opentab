@@ -37,6 +37,7 @@ const STRICT_LIB_MODULES = [
   "rate-limit",
   "ai-usage",
   "redis",
+  "contacts",
   "text-search",
 ];
 

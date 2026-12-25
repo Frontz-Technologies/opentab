@@ -4,6 +4,11 @@ import { findAiLimitError } from "@/lib/ai-usage";
 export type AiConnectionErrorCode =
   | "unreachable"
   | "auth_failed"
+  | "model_unknown"
+  | "no_tools"
+  | "output_limit"
+  | "no_credit"
+  | "provider_rate_limited"
   | "bad_response"
   | "blocked_address"
   | "redirect"
@@ -18,6 +23,7 @@ type ErrorLike = {
   code?: string;
   statusCode?: number;
   responseBody?: string;
+  finishReason?: string;
   cause?: unknown;
   lastError?: unknown;
 };
@@ -55,6 +61,38 @@ function isKeyRefusal(err: ErrorLike): boolean {
   );
 }
 
+// OpenAI reports billing in `error.code` (on a 429); Anthropic as 402.
+const CREDIT_WORDS = /insufficient_quota|credit|billing|balance|spend.?limit/i;
+const RATE_CODES = /rate_limit_exceeded|slow_down/i;
+// OpenAI: `model_not_found` (404, or 403 for a project without access);
+// OpenRouter: "not a valid model ID".
+const MODEL_GONE =
+  /model_not_found|not a valid model|(does not exist|not have access)[^"]{0,40}model|model[^"]{0,60}(does not exist|not found)/i;
+
+function classifyStatus(err: ErrorLike): AiConnectionErrorCode {
+  const body = err.responseBody ?? "";
+  const status = err.statusCode;
+  if (status === 402) return "no_credit";
+  if (status === 429) {
+    const credit = CREDIT_WORDS.test(body) && !RATE_CODES.test(body);
+    return credit ? "no_credit" : "provider_rate_limited";
+  }
+  // A refused `tool_choice` says nothing about the model's tool support. The
+  // OpenRouter 404 wording for "no tool endpoints" is not in its public docs.
+  const refusesBody = status === 400 || status === 404 || status === 422;
+  const aboutTools = /tool|function.?call/i.test(body);
+  if (refusesBody && aboutTools && !/tool_choice/i.test(body)) {
+    return "no_tools";
+  }
+  if (status === 404 && /model|No endpoints found/i.test(body)) {
+    return "model_unknown";
+  }
+  if ((status === 400 || status === 403) && MODEL_GONE.test(body)) {
+    return "model_unknown";
+  }
+  return isKeyRefusal(err) ? "auth_failed" : "bad_response";
+}
+
 function classifyOne(err: ErrorLike): AiConnectionErrorCode | null {
   if (err.name === "UnsafeAddressError") return "blocked_address";
   if (err.name === "SafeFetchError") {
@@ -64,11 +102,15 @@ function classifyOne(err: ErrorLike): AiConnectionErrorCode | null {
       ? "bad_response"
       : "blocked_address";
   }
+  if (err.name === "AI_ToolChoiceViolationError") {
+    // Cut at the output limit is the test's limit, not the model's failing.
+    return err.finishReason === "length" ? "output_limit" : "no_tools";
+  }
   if (err.name === "AbortError" || err.name === "TimeoutError") {
     return "timeout";
   }
   if (typeof err.statusCode === "number") {
-    return isKeyRefusal(err) ? "auth_failed" : "bad_response";
+    return classifyStatus(err);
   }
   if (err.code && TIMEOUT_CODES.has(err.code)) return "timeout";
   if (err.code && UNREACHABLE_CODES.has(err.code)) return "unreachable";

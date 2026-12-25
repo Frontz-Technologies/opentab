@@ -26,7 +26,13 @@ import { createContactSchema } from "@/lib/entities/contact";
 import { currentTenant } from "@/lib/tenancy";
 import { lookupCompany } from "@/lib/business-lookup/orchestrator";
 import { setSharedDb } from "../helpers/shared-db-mock";
-import { ORG, ctxFor, setupDb } from "../helpers/capability-fixtures";
+import {
+  ORG,
+  approved,
+  approvedAfterDryRun,
+  ctxFor,
+  setupDb,
+} from "../helpers/capability-fixtures";
 
 const OTHER = "22222222-2222-4222-8222-222222222222";
 const UNKNOWN = "44444444-4444-4444-8444-444444444444";
@@ -193,7 +199,16 @@ describe("update_contact", () => {
     const res = await execute(
       "update_contact",
       { id: r.id, email: "ann@example.com" },
-      ctxFor(db, { channel: "agent" }),
+      await approvedAfterDryRun(
+        execute,
+        db,
+        "update_contact",
+        ctxFor(db, { channel: "agent" }),
+        {
+          id: r.id,
+          email: "ann@example.com",
+        },
+      ),
     );
     expect(res.ok).toBe(true);
     expect(await row(r.id)).toMatchObject({
@@ -206,6 +221,32 @@ describe("update_contact", () => {
       vatNumber: "EL123456789",
       phone: "123",
       email: "ann@example.com",
+    });
+  });
+
+  it("the diff of a real contact write is not empty", async () => {
+    let created = {};
+    const made = await execute(
+      "create_contact",
+      fields({ company: "Acme" }),
+      ctxFor(db, { channel: "agent" }),
+      { dryRun: true, onDiff: (d) => (created = d) },
+    );
+    expect(made.ok).toBe(true);
+    expect(Object.keys(created)).toContain("displayName");
+    const [r] = await db
+      .insert(contacts)
+      .values({ orgId: ORG, displayName: "Acme", company: "Acme" })
+      .returning({ id: contacts.id });
+    let changed = {};
+    await execute(
+      "update_contact",
+      { id: r.id, email: "ann@example.com" },
+      ctxFor(db, { channel: "agent" }),
+      { dryRun: true, onDiff: (d) => (changed = d) },
+    );
+    expect(changed).toEqual({
+      email: { before: null, after: "ann@example.com" },
     });
   });
 
@@ -223,7 +264,16 @@ describe("update_contact", () => {
     const res = await execute(
       "update_contact",
       { id: r.id, phone: "" },
-      ctxFor(db, { channel: "agent" }),
+      await approvedAfterDryRun(
+        execute,
+        db,
+        "update_contact",
+        ctxFor(db, { channel: "agent" }),
+        {
+          id: r.id,
+          phone: "",
+        },
+      ),
     );
     expect(res.ok).toBe(true);
     expect(await row(r.id)).toMatchObject({ phone: null, city: "Athens" });
@@ -234,7 +284,16 @@ describe("update_contact", () => {
     const res = await execute(
       "update_contact",
       { id, company: "" },
-      ctxFor(db, { channel: "agent" }),
+      await approvedAfterDryRun(
+        execute,
+        db,
+        "update_contact",
+        ctxFor(db, { channel: "agent" }),
+        {
+          id,
+          company: "",
+        },
+      ),
     );
     expect(res).toMatchObject({
       ok: false,
@@ -253,7 +312,16 @@ describe("update_contact", () => {
       const res = await execute(
         "update_contact",
         { id, email: "a@example.com" },
-        ctxFor(db, { channel: "agent" }),
+        await approvedAfterDryRun(
+          execute,
+          db,
+          "update_contact",
+          ctxFor(db, { channel: "agent" }),
+          {
+            id,
+            email: "a@example.com",
+          },
+        ),
       );
       expect(res.ok).toBe(true);
       expect(lock).toHaveBeenCalledWith("update");
@@ -275,7 +343,16 @@ describe("update_contact", () => {
     const res = await execute(
       "update_contact",
       { id: r.id, lastName: "Kim" },
-      ctxFor(db, { channel: "agent" }),
+      await approvedAfterDryRun(
+        execute,
+        db,
+        "update_contact",
+        ctxFor(db, { channel: "agent" }),
+        {
+          id: r.id,
+          lastName: "Kim",
+        },
+      ),
     );
     expect(res.ok).toBe(true);
     expect(await row(r.id)).toMatchObject({ displayName: "Ann Kim" });
@@ -324,7 +401,7 @@ describe("lookup_contact_vat", () => {
       { vatNumber: " EL 123 456 789 " },
       ctxFor(db),
     );
-    expect(lookup).toHaveBeenCalledWith("EL123456789", ORG);
+    expect(lookup).toHaveBeenCalledWith("EL123456789", ORG, "GR");
     expect(r).toEqual({
       ok: true,
       data: {
@@ -459,5 +536,55 @@ describe("contact payment terms are not coerced", () => {
     );
     expect(r).toMatchObject({ ok: false, error: { code: "invalid_input" } });
     expect((await row(id)).defaultPaymentTerms).toBe(30);
+  });
+});
+
+describe("a tax ID with the organisation's country", () => {
+  beforeAll(async () => {
+    await db
+      .update(organisations)
+      .set({ countryCode: "GR" })
+      .where(eq(organisations.id, ORG));
+  });
+
+  it("a patch of the tax ID alone keeps the stored country of the contact", async () => {
+    const created = await execute(
+      "create_contact",
+      fields({ company: "Berlin", countryCode: "DE", vatNumber: "" }),
+      ctxFor(db),
+    );
+    const id = idOf(created);
+    await execute("update_contact", { id, vatNumber: "811111111" }, ctxFor(db));
+    expect(await row(id)).toMatchObject({ countryCode: "DE" });
+  });
+
+  it("refuses a tax ID with a letter that is no look-alike, and writes nothing", async () => {
+    const before = await db.select().from(contacts);
+    const r = await execute(
+      "create_contact",
+      fields({ company: "Athens", vatNumber: "Δ123456789" }),
+      ctxFor(db),
+    );
+    expect(r).toMatchObject({ ok: false, error: { code: "invalid_input" } });
+    expect(!r.ok && r.error.issues?.[0]?.path).toBe("vatNumber");
+    expect(!r.ok && r.error.issues?.[0]?.message).toBe("tax_id_unreadable");
+    expect(await db.select().from(contacts)).toHaveLength(before.length);
+    const id = await seed(ORG, "Keeps");
+    const u = await execute(
+      "update_contact",
+      { id, vatNumber: "12Δ45" },
+      ctxFor(db),
+    );
+    expect(u).toMatchObject({ ok: false, error: { code: "invalid_input" } });
+  });
+
+  it("reads look-alike Greek capitals as the Latin letters", async () => {
+    const r = await execute(
+      "create_contact",
+      fields({ company: "Brussels", vatNumber: "ΒΕ0123456789" }),
+      ctxFor(db),
+    );
+    expect(r.ok).toBe(true);
+    expect(await row(idOf(r))).toMatchObject({ countryCode: "BE" });
   });
 });

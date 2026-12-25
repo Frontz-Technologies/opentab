@@ -1,3 +1,4 @@
+import { canonicalTaxId } from "@/lib/contacts";
 import { detectCountryFromTaxId } from "@/lib/utils";
 import type { MyDataCounterpart } from "@opentab/country-gr/mydata";
 
@@ -10,6 +11,10 @@ const DEFAULT_COUNTRY = "GR";
  */
 export function stripVatPrefix(vatNumber: string, countryCode: string): string {
   const cleaned = vatNumber.trim().replace(/\s/g, "").toUpperCase();
+  // A Swiss number is written CHE-…, and the letters are part of it.
+  const swiss =
+    countryCode === "CH" ? canonicalTaxId(cleaned, "CH", null) : null;
+  if (swiss?.number.startsWith("CHE")) return swiss.number;
   const prefixes = countryCode === "GR" ? ["EL", "GR"] : [countryCode];
   for (const prefix of prefixes) {
     if (cleaned.startsWith(prefix)) return cleaned.slice(prefix.length);
@@ -28,7 +33,7 @@ export function resolveCounterpartCountry(
   const fromContact = contactCountryCode?.trim().toUpperCase();
   if (fromContact) return fromContact;
   if (vatNumber) {
-    const fromVat = detectCountryFromTaxId(vatNumber);
+    const fromVat = detectCountryFromTaxId(vatNumber, DEFAULT_COUNTRY);
     if (fromVat) return fromVat;
   }
   return DEFAULT_COUNTRY;

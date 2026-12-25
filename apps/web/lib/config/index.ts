@@ -9,6 +9,8 @@ export {
 export { CREDIT_CHECK_CODE, isCreditCheckCode } from "./credit-check-codes";
 export type { CreditCheckCode } from "./credit-check-codes";
 export {
+  DOCUMENT_KIND_NOT_SUPPORTED_CODE,
+  DOCUMENT_NOT_FOUND_CODE,
   DOCUMENT_NOT_SENDABLE_CODE,
   SEND_ALREADY_CONFIRMED_CODE,
   SEND_CHECK_FAILED_CODE,
@@ -16,6 +18,8 @@ export {
 } from "./send-codes";
 export {
   CANCEL_FAILED_CODE,
+  CANCEL_IN_PROGRESS_CODE,
+  CANCEL_NOT_VOID_CODE,
   CANCEL_UNSUPPORTED_CODE,
   NO_CREDENTIALS_CODE,
 } from "./cancel-codes";

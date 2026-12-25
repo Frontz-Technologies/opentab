@@ -5,11 +5,15 @@ import type { ExecutionContext } from "../core/context";
 /**
  * Whether the assistant may see and call a capability for this user: it is on
  * the channel, not R3, allowed for the role, and no write for a role that cannot write books.
+ * A write is never offered on MCP until proposals exist.
  * The catalogue and every tool ask this one function.
  */
 export function offered(ctx: ExecutionContext, cap: Capability): boolean {
   if (!cap.surfaces.includes(ctx.channel)) return false;
+  if (ctx.channel === "mcp" && cap.effect === "write") return false;
   if (cap.risk === "R3") return false;
   if (!can(ctx.principal.role, cap.permission)) return false;
-  return cap.effect === "read" || can(ctx.principal.role, "books.write");
+  if (cap.effect === "read") return true;
+  // A write that cannot show its diff cannot be proposed, so it is not listed.
+  return !!cap.facts && can(ctx.principal.role, "books.write");
 }

@@ -30,7 +30,7 @@ const updateInvoiceNumbering = defineCapability({
   output: invoiceNumberingOutput,
   risk: "R2",
   permission: "settings.manage",
-  surfaces: ["web", "agent", "mcp"],
+  surfaces: ["web", "agent"],
   revalidate: () => ["/settings/numbering"],
   handler: async (ctx, data) => {
     // Only the fields the caller sent: drizzle leaves an undefined value out of
