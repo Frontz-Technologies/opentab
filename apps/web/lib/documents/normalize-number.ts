@@ -58,9 +58,7 @@ export function normalizeDocumentNumber(raw: string): string {
  * numbers but GR is common, so both count. Empty when the country is unknown:
  * nothing is stripped.
  */
-export function ownTaxIdPrefixes(
-  countryCode: string | null | undefined,
-): string[] {
+function ownTaxIdPrefixes(countryCode: string | null | undefined): string[] {
   const code = countryCode?.trim().toUpperCase();
   if (!code || !/^[A-Z]{2}$/.test(code)) return [];
   return code === "GR" || code === "EL" ? ["EL", "GR"] : [code];
