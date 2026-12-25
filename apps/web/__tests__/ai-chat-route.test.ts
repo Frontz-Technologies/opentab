@@ -834,6 +834,9 @@ describe("POST /api/ai/chat", () => {
       const chunks = await parseUiStreamChunks(
         await send(userMessage("book it")),
       );
+      // The read ran and gave the notes before the draft was asked for.
+      const read = chunks.find((c) => c.type === "tool-output-available");
+      expect(JSON.stringify(read?.output)).toContain("notes");
       expect(chunks.some((c) => c.type === "tool-approval-request")).toBe(true);
       expect(createDraftExpenseMock).not.toHaveBeenCalled();
     });

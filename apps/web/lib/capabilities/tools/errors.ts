@@ -31,11 +31,7 @@ export function failureFor(
   const { nextActions, message, ...rest } = dto;
   const calls = (nextActions ?? []).flatMap((name) => {
     const next = registry.get(name);
-    return next &&
-      offered(ctx, next) &&
-      (opts.writes !== false || next.effect === "read")
-      ? [callOf(next)]
-      : [];
+    return next && offered(ctx, next, opts) ? [callOf(next)] : [];
   });
   return {
     error: {

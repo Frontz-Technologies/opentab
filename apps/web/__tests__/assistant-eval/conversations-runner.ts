@@ -1,6 +1,5 @@
 import {
   generateText,
-  isStepCount,
   wrapLanguageModel,
   type LanguageModel,
   type ModelMessage,
@@ -10,6 +9,7 @@ import type { Db } from "@opentab/db";
 import { contacts } from "@opentab/db/schema";
 import { TOOL_APPROVAL } from "@/lib/ai/tool-approval";
 import { getSystemPrompt } from "@/lib/ai/system-prompt";
+import { chatStepOptions } from "@/lib/ai/chat-steps";
 import { createTools } from "@/lib/ai/tools";
 import type { SessionContext } from "@/lib/session";
 import {
@@ -21,8 +21,6 @@ import type { LiveCase, TurnRecord } from "./conversations";
 
 /** Most model calls in one run of the whole set. */
 export const MAX_MODEL_CALLS = 80;
-/** Model calls in one turn of an evaluation, as in the chat. */
-const EVAL_STEPS = 12;
 
 /**
  * Counts every request to the model, a retry or a failing one too, and refuses
@@ -147,7 +145,7 @@ export async function runCase(
         system,
         messages,
         tools: tools as unknown as ToolSet,
-        stopWhen: isStepCount(EVAL_STEPS),
+        ...chatStepOptions(),
         toolApproval: TOOL_APPROVAL,
         experimental_toolApprovalSecret: "eval-secret",
       });

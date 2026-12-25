@@ -1,4 +1,4 @@
-/** The shared tools of the chat. An earlier version named one tool per read. */
+/** The tools that take an `entity`. Any other tool name is kept as it is, so saved threads still show. */
 const SHARED_TOOLS = new Set([
   "describe",
   "search",

@@ -55,9 +55,12 @@ function stub(
 ) {
   return new MockLanguageModelV4({
     doGenerate: async (options) =>
-      (options.prompt as any[]).at(-1)?.role === "tool"
-        ? next(foundId(options.prompt))
-        : call("search", { entity: "contact", input: { query } }),
+      // The last call of a turn is made with no tool, as a real model obeys.
+      options.toolChoice?.type === "none"
+        ? say("Done.")
+        : (options.prompt as any[]).at(-1)?.role === "tool"
+          ? next(foundId(options.prompt))
+          : call("search", { entity: "contact", input: { query } }),
   });
 }
 

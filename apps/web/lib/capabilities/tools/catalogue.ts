@@ -14,9 +14,7 @@ export function offeredCapabilities(
   ctx: ExecutionContext,
   opts: ToolOptions = {},
 ): Capability[] {
-  return registry.capabilities.filter(
-    (c) => offered(ctx, c) && (opts.writes !== false || c.effect === "read"),
-  );
+  return registry.capabilities.filter((c) => offered(ctx, c, opts));
 }
 
 /** The call that reaches a capability, as the model writes it. */
