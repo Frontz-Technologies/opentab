@@ -7,7 +7,7 @@ import {
   documents,
 } from "@opentab/db/schema";
 import type { IntegrationSubmitResult } from "@opentab/country-kit";
-import { SEND_IN_PROGRESS_CODE } from "@/lib/config";
+import { SEND_IN_PROGRESS_CODE, VOIDED_DURING_SEND_CODE } from "@/lib/config";
 import { ACTIVITY_TYPE, type ActivityType } from "@/lib/entities";
 import { NO_ERROR } from "./retry-check";
 import type { SubmitInvoiceResult } from "./submit-invoice";
@@ -85,6 +85,22 @@ export function takenOver(
     submissionId,
     errorCode: SEND_IN_PROGRESS_CODE,
     error: "The attempt was taken over while the call ran",
+  };
+}
+
+/** Confirmed for a document voided meanwhile: the copy stays confirmed for the cancel, and the caller is told to cancel. */
+export function voidedResult(
+  kind: string,
+  submissionId: string,
+  result: IntegrationSubmitResult,
+): SubmitInvoiceResult {
+  return {
+    kind,
+    ok: false,
+    submissionId,
+    externalId: result.externalId,
+    errorCode: VOIDED_DURING_SEND_CODE,
+    error: "The document was voided while it was sent: cancel the copy",
   };
 }
 
