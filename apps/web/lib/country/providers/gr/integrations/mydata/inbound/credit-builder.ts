@@ -9,10 +9,16 @@ import {
   INBOUND_DOCUMENT_LINK_METHOD,
   creditNoteItems,
   creditNotes,
+  documents,
   inboundDocuments,
   invoices,
   type InboundDocument,
 } from "@opentab/db/schema";
+import {
+  createDocumentOnce,
+  createDocumentLink,
+  InvalidLinkError,
+} from "@/lib/books";
 import { db } from "@/lib/db";
 import { linkDocumentToCreditNote } from "@/lib/documents";
 import { clientContactFor } from "./contacts";
@@ -20,10 +26,13 @@ import { computeExternalTotals } from "./external-totals";
 import {
   addressOf,
   assertEuroOrganisation,
+  assertNoOpenOwnSend,
+  buildErrorOf,
   invoiceIdempotencyKey,
   itemsOf,
   notesOf,
 } from "./issued-builder";
+import { saleDocumentInput } from "./sale-document-input";
 import { BuildError } from "./received-builder";
 import type { ParsedInvoice } from "@opentab/country-gr/mydata";
 import { checkLineTotals } from "./vat-groups";
@@ -158,4 +167,111 @@ export async function buildExternalCreditNote(
     if (linked !== "linked") throw new BuildError("link_failed");
     return { creditNoteId: creditNoteId! };
   });
+}
+
+/** The stored external invoice document named in `correlatedInvoices`, if any. */
+async function correlatedInvoiceDocumentId(
+  orgId: string,
+  source: string,
+  invoice: ParsedInvoice,
+): Promise<string | null> {
+  const marks = invoice.invoiceHeader.correlatedInvoices;
+  if (marks.length === 0) return null;
+  const [hit] = await db
+    .select({ id: documents.id })
+    .from(inboundDocuments)
+    .innerJoin(
+      documents,
+      and(
+        eq(documents.orgId, inboundDocuments.orgId),
+        eq(documents.id, inboundDocuments.documentId),
+      ),
+    )
+    .where(
+      and(
+        eq(inboundDocuments.orgId, orgId),
+        eq(inboundDocuments.source, source),
+        inArray(inboundDocuments.externalRef, marks),
+        eq(documents.kind, "invoice"),
+        eq(documents.issuer, "external"),
+      ),
+    )
+    .limit(1);
+  return hit?.id ?? null;
+}
+
+/**
+ * The credit note in `document`: issued elsewhere, amounts as recorded, linked
+ * to the matched invoice (when there is one) and to its source row in one
+ * transaction. A refused link leaves the credit note unlinked. Same BuildError
+ * codes as the invoice builder, plus currency_not_eur.
+ */
+export async function buildExternalCreditNoteDocument(
+  orgId: string,
+  row: InboundDocument,
+  invoice: ParsedInvoice,
+): Promise<{ creditNoteId: string }> {
+  if (!checkLineTotals(invoice.invoiceDetails, invoice.invoiceSummary).ok) {
+    throw new BuildError("totals_mismatch");
+  }
+  if (row.currency !== null && row.currency.toUpperCase() !== "EUR") {
+    throw new BuildError("currency_not_eur");
+  }
+  await assertEuroOrganisation(orgId);
+  const contact = await clientContactFor(
+    orgId,
+    invoice.counterpart,
+    row.counterpartyName,
+  );
+  const input = saleDocumentInput({
+    orgId,
+    kind: "credit_note",
+    row,
+    invoice,
+    contactId: contact.id,
+    key: invoiceIdempotencyKey(
+      orgId,
+      row.source,
+      row.externalRef ?? "",
+      "mydata-credit-note",
+    ),
+  });
+  if (!input) throw new BuildError("kept_back_exceeds_total");
+  const parentId = await correlatedInvoiceDocumentId(
+    orgId,
+    row.source,
+    invoice,
+  );
+  try {
+    return await db.transaction(async (tx) => {
+      await assertNoOpenOwnSend(tx, orgId, "credit_note", row.documentNumber);
+      const made = await createDocumentOnce(tx, input);
+      if (parentId && made.created) {
+        try {
+          await createDocumentLink(tx, {
+            orgId,
+            fromDocumentId: made.id,
+            toDocumentId: parentId,
+            type: "credits",
+            amount: made.totals.payableTotal,
+          });
+        } catch (e) {
+          if (!(e instanceof InvalidLinkError)) throw e;
+        }
+      }
+      const linked = await linkDocumentToCreditNote(
+        tx,
+        orgId,
+        row.id,
+        made.id,
+        INBOUND_DOCUMENT_LINK_METHOD.NEW,
+        undefined,
+        ["credit_note"],
+      );
+      if (linked !== "linked") throw new BuildError("link_failed");
+      return { creditNoteId: made.id };
+    });
+  } catch (e) {
+    throw buildErrorOf(e);
+  }
 }

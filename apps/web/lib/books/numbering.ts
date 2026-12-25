@@ -15,6 +15,52 @@ const DEFAULT_PREFIX: Partial<Record<Kind, string>> = {
 
 // A number typed in by hand can sit in the way; skip at most this many.
 const MAX_SKIPS = 20;
+const SENTINEL = 987654321;
+const REGEX_SPECIALS = /[.*+?^${}()|[\]\\]/g;
+
+/**
+ * The highest counter among the numbers already taken in the series' own
+ * format (prefix, year and pattern as the series renders them), or null. A
+ * synced run of 1 to 57 gives 57, so the next number is 58, not a refusal.
+ */
+async function highestTaken(
+  db: Db,
+  orgId: string,
+  kind: Kind,
+  row: typeof documentSeries.$inferSelect,
+  year?: number,
+  month?: number,
+): Promise<number | null> {
+  const text = formatInvoiceNumber({
+    prefix: row.prefix,
+    nextNumber: SENTINEL,
+    digitCount: row.digitCount,
+    includeYear: row.includeYear,
+    pattern: row.pattern,
+    year,
+    month,
+  });
+  const at = text.indexOf(String(SENTINEL));
+  if (at < 0) return null;
+  const escape = (t: string) => t.replace(REGEX_SPECIALS, "\\$&");
+  const re = `^${escape(text.slice(0, at))}([0-9]{1,9})${escape(text.slice(at + 9))}$`;
+  const [found] = await db
+    .select({
+      high: sql<
+        string | null
+      >`max(((regexp_match(${documents.number}, ${re}))[1])::bigint)`,
+    })
+    .from(documents)
+    .where(
+      and(
+        eq(documents.orgId, orgId),
+        eq(documents.kind, kind),
+        sql`${documents.number} ~ ${re}`,
+        sql`not (${documents.issuer} = 'external' and ${documents.status} = 'void')`,
+      ),
+    );
+  return found?.high == null ? null : Number(found.high);
+}
 
 async function pickSeries(
   db: Db,
@@ -125,6 +171,24 @@ export async function allocateNumber(
       )
       .limit(1);
     if (!taken) return { seriesId: row.id, number };
+    if (skipped === 0) {
+      // The update above holds the series row, so a second issue waits here.
+      const high = await highestTaken(db, orgId, kind, row, year, month);
+      if (high !== null && high >= row.nextNumber - 1) {
+        await db
+          .update(documentSeries)
+          .set({
+            nextNumber: sql`greatest(${documentSeries.nextNumber}, ${high + 1})`,
+          })
+          .where(
+            and(
+              eq(documentSeries.orgId, orgId),
+              eq(documentSeries.kind, kind),
+              eq(documentSeries.id, id),
+            ),
+          );
+      }
+    }
   }
   throw new DocumentConflictError("duplicate", "document_org_kind_number_idx");
 }

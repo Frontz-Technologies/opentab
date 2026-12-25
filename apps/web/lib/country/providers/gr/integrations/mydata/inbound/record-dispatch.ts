@@ -2,13 +2,14 @@
 // it, the builder drafts the expense. A throw fails this record; the caller
 // counts it.
 
-import { and, eq, isNotNull } from "drizzle-orm";
+import { and, eq, isNotNull, or } from "drizzle-orm";
 import { ZodError } from "zod";
 import {
   countryIntegrationSubmissions,
   CREDIT_NOTE_STATUS,
   creditNotes,
   documentFlags,
+  documents,
   DOCUMENT_FLAG_KIND,
   inboundDocuments,
   INBOUND_DOCUMENT_SOURCE,
@@ -33,8 +34,16 @@ import {
   purchaseVatRule,
   type PolicyResult,
 } from "./document-policy";
-import { buildExternalCreditNote } from "./credit-builder";
-import { buildExternalInvoice } from "./issued-builder";
+import type { Kind } from "@/lib/books";
+import { DOCUMENT_READ_KINDS } from "@/lib/documents/read-kinds";
+import {
+  buildExternalCreditNote,
+  buildExternalCreditNoteDocument,
+} from "./credit-builder";
+import {
+  buildExternalInvoice,
+  buildExternalInvoiceDocument,
+} from "./issued-builder";
 import { toSourceRecord, type MydataDirection } from "./mapper";
 import { fillMissingVat } from "./fill-vat";
 import { BuildError, prepareReceived } from "./received-builder";
@@ -49,6 +58,8 @@ export interface RecordContext {
   /** Read and count only; write nothing. */
   dryRun: boolean;
   counts: SyncCounts;
+  /** Kinds stored in `document`, as the readers decide; the old tables for the rest. */
+  documentKinds?: readonly Kind[];
 }
 
 export const sourceForDirection = (direction: MydataDirection) =>
@@ -75,6 +86,7 @@ export async function findSourceRow(
       matchedExpenseId: inboundDocuments.matchedExpenseId,
       matchedInvoiceId: inboundDocuments.matchedInvoiceId,
       matchedCreditNoteId: inboundDocuments.matchedCreditNoteId,
+      documentId: inboundDocuments.documentId,
     })
     .from(inboundDocuments)
     .where(
@@ -138,6 +150,8 @@ export async function applyCancelledTarget(
     expenseId?: string;
     invoiceId?: string;
     creditNoteId?: string;
+    /** A sale in `document`: a person decides until the source cancellation of documents is built. */
+    documentId?: string;
   },
 ): Promise<void> {
   if (target.invoiceId) {
@@ -183,11 +197,21 @@ async function isOwnCreditNote(orgId: string, mark: string): Promise<boolean> {
   const [row] = await db
     .select({ id: countryIntegrationSubmissions.id })
     .from(countryIntegrationSubmissions)
+    .leftJoin(
+      documents,
+      and(
+        eq(documents.orgId, countryIntegrationSubmissions.orgId),
+        eq(documents.id, countryIntegrationSubmissions.documentId),
+      ),
+    )
     .where(
       and(
         eq(countryIntegrationSubmissions.orgId, orgId),
         eq(countryIntegrationSubmissions.externalId, mark),
-        isNotNull(countryIntegrationSubmissions.creditNoteId),
+        or(
+          isNotNull(countryIntegrationSubmissions.creditNoteId),
+          eq(documents.kind, "credit_note"),
+        ),
       ),
     )
     .limit(1);
@@ -315,13 +339,15 @@ async function dispatchKnown(
   if (
     known.matchedExpenseId ||
     known.matchedInvoiceId ||
-    known.matchedCreditNoteId
+    known.matchedCreditNoteId ||
+    known.documentId
   ) {
     await applyCancelledTarget(orgId, {
       inboundDocumentId: known.id,
       expenseId: known.matchedExpenseId ?? undefined,
       invoiceId: known.matchedInvoiceId ?? undefined,
       creditNoteId: known.matchedCreditNoteId ?? undefined,
+      documentId: known.documentId ?? undefined,
     });
   }
 }
@@ -353,6 +379,7 @@ export async function dispatchInvoice(
   // An existing row is never ingested; repair finishes a half-written one.
   // Figures refresh from this read; older rows heal, changed figures resettle.
   // Nothing it links is changed.
+  const documentKinds = ctx.documentKinds ?? DOCUMENT_READ_KINDS;
   const settleOptions = {
     // Only money documents of this direction become records. Everything
     // else is stored and left for the user.
@@ -364,10 +391,15 @@ export async function dispatchInvoice(
       : {}),
     afterLink: fillMissingVat,
     prepare: (row: InboundDocument) => prepareReceived(orgId, row, invoice),
+    documentKinds,
     buildInvoice: (row: InboundDocument) =>
-      buildExternalInvoice(orgId, row, invoice),
+      documentKinds.includes("invoice")
+        ? buildExternalInvoiceDocument(orgId, row, invoice)
+        : buildExternalInvoice(orgId, row, invoice),
     buildCreditNote: (row: InboundDocument) =>
-      buildExternalCreditNote(orgId, row, invoice),
+      documentKinds.includes("credit_note")
+        ? buildExternalCreditNoteDocument(orgId, row, invoice)
+        : buildExternalCreditNote(orgId, row, invoice),
   };
   if (known) {
     return dispatchKnown(ctx, invoice, known, policy, settleOptions);
@@ -411,12 +443,18 @@ export async function applyCancellation(
     counts.skipped++;
     return;
   }
-  if (row.matchedExpenseId || row.matchedInvoiceId || row.matchedCreditNoteId) {
+  if (
+    row.matchedExpenseId ||
+    row.matchedInvoiceId ||
+    row.matchedCreditNoteId ||
+    row.documentId
+  ) {
     await applyCancelledTarget(orgId, {
       inboundDocumentId: row.id,
       expenseId: row.matchedExpenseId ?? undefined,
       invoiceId: row.matchedInvoiceId ?? undefined,
       creditNoteId: row.matchedCreditNoteId ?? undefined,
+      documentId: row.documentId ?? undefined,
     });
     return;
   }

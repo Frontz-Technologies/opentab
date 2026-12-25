@@ -4,8 +4,11 @@ import { taxIdText } from "@/lib/contacts";
 // numbers, sends or cancels.
 
 import { createHash } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import {
+  COUNTRY_INTEGRATION_SUBMISSION_STATUS,
+  countryIntegrationSubmissions,
+  documents,
   INBOUND_DOCUMENT_LINK_METHOD,
   INVOICE_STATUS,
   invoiceItems,
@@ -14,11 +17,22 @@ import {
   type InboundDocument,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
-import { linkDocumentToInvoice } from "@/lib/documents";
+import {
+  linkDocumentToInvoice,
+  normalizeDocumentNumber,
+} from "@/lib/documents";
 import { clientContactFor } from "./contacts";
 import { documentPolicy, paidByCashOrCard } from "./document-policy";
 import { computeExternalTotals, externalExtrasNote } from "./external-totals";
-import { fromCents, toCents } from "./money-cents";
+import { fromCents, toCents, ZERO } from "./money-cents";
+import {
+  createDocumentOnce,
+  DocumentConflictError,
+  PeriodClosedError,
+  recordPayment,
+} from "@/lib/books";
+import { saleDocumentInput } from "./sale-document-input";
+import type { Db } from "@opentab/db";
 import { BuildError } from "./received-builder";
 import type { ParsedInvoice } from "@opentab/country-gr/mydata";
 import { checkLineTotals, groupDetailsByVat } from "./vat-groups";
@@ -208,4 +222,128 @@ export async function buildExternalInvoice(
     if (linked !== "linked") throw new BuildError("link_failed");
     return { invoiceId: invoiceId! };
   });
+}
+
+/** Submissions of an own send that has no answer yet: the sync must not build a second copy of it. */
+const OPEN_SEND = [
+  COUNTRY_INTEGRATION_SUBMISSION_STATUS.PENDING,
+  COUNTRY_INTEGRATION_SUBMISSION_STATUS.SUBMITTED,
+  COUNTRY_INTEGRATION_SUBMISSION_STATUS.RETRY_SCHEDULED,
+  COUNTRY_INTEGRATION_SUBMISSION_STATUS.CANCELLING,
+];
+
+/** Throws `own_send_open` when an own document of this number still waits for the answer of its send; the row is tried again next run. */
+export async function assertNoOpenOwnSend(
+  tx: Db,
+  orgId: string,
+  kind: "invoice" | "credit_note",
+  number: string | null,
+): Promise<void> {
+  if (!number) return;
+  const open = await tx
+    .select({ number: documents.number })
+    .from(countryIntegrationSubmissions)
+    .innerJoin(
+      documents,
+      and(
+        eq(documents.orgId, countryIntegrationSubmissions.orgId),
+        eq(documents.id, countryIntegrationSubmissions.documentId),
+      ),
+    )
+    .where(
+      and(
+        eq(countryIntegrationSubmissions.orgId, orgId),
+        inArray(countryIntegrationSubmissions.status, OPEN_SEND),
+        eq(documents.kind, kind),
+        eq(documents.issuer, "opentab"),
+      ),
+    );
+  const wanted = normalizeDocumentNumber(number);
+  if (
+    open.some((d) => d.number && normalizeDocumentNumber(d.number) === wanted)
+  ) {
+    throw new BuildError("own_send_open");
+  }
+}
+
+/** The refusals of the books that mean this row cannot be built now, as codes of the sync. */
+export function buildErrorOf(e: unknown): unknown {
+  if (e instanceof PeriodClosedError) return new BuildError("period_closed");
+  if (e instanceof DocumentConflictError) {
+    if (e.code === "duplicate") return new BuildError("number_conflict");
+    return new BuildError(
+      /vat_(exempt|o)$/.test(e.constraint ?? "")
+        ? "exemption_reason_required"
+        : "document_refused",
+    );
+  }
+  return e;
+}
+
+/**
+ * The sale in `document`: an external invoice with the source's amounts as
+ * recorded (withheld tax and deductions lower the payable total), made, paid
+ * on the spot when the source says so, and linked in one transaction. The
+ * same MARK again finds the stored document and pays nothing twice. Throws
+ * BuildError: totals_mismatch, org_currency_not_eur, kept_back_exceeds_total,
+ * own_send_open, period_closed, number_conflict, link_failed.
+ */
+export async function buildExternalInvoiceDocument(
+  orgId: string,
+  row: InboundDocument,
+  invoice: ParsedInvoice,
+): Promise<{ invoiceId: string }> {
+  if (!checkLineTotals(invoice.invoiceDetails, invoice.invoiceSummary).ok) {
+    throw new BuildError("totals_mismatch");
+  }
+  await assertEuroOrganisation(orgId);
+  const contact = await clientContactFor(
+    orgId,
+    invoice.counterpart,
+    row.counterpartyName,
+  );
+  const issueDate = invoice.invoiceHeader.issueDate;
+  const input = saleDocumentInput({
+    orgId,
+    kind: "invoice",
+    row,
+    invoice,
+    contactId: contact.id,
+    key: invoiceIdempotencyKey(orgId, row.source, row.externalRef ?? ""),
+    dueDate: plusDays(issueDate, DUE_DAYS),
+  });
+  if (!input) throw new BuildError("kept_back_exceeds_total");
+  const paid = isPaidOnSpot(invoice);
+  try {
+    return await db.transaction(async (tx) => {
+      await assertNoOpenOwnSend(tx, orgId, "invoice", row.documentNumber);
+      const made = await createDocumentOnce(tx, input);
+      if (made.created && paid && toCents(made.totals.payableTotal) > ZERO) {
+        await recordPayment(tx, {
+          orgId,
+          direction: "in",
+          paidOn: issueDate,
+          amount: made.totals.payableTotal,
+          currencyCode: "EUR",
+          contactId: contact.id,
+          allocations: [
+            { documentId: made.id, amount: made.totals.payableTotal },
+          ],
+        });
+      }
+      const linked = await linkDocumentToInvoice(
+        tx,
+        orgId,
+        row.id,
+        made.id,
+        INBOUND_DOCUMENT_LINK_METHOD.NEW,
+        undefined,
+        ["invoice"],
+      );
+      if (linked !== "linked") throw new BuildError("link_failed");
+      return { invoiceId: made.id };
+    });
+  } catch (e) {
+    throw buildErrorOf(e);
+  }
 }
