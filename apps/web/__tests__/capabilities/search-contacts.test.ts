@@ -57,6 +57,12 @@ function ctxFor(
       demo: false,
     },
     channel: over.channel ?? "agent",
+    actor:
+      (over.channel ?? "agent") === "agent"
+        ? { kind: "agent", threadId: null }
+        : (over.channel ?? "agent") === "mcp"
+          ? { kind: "mcp_client", clientId: "client-1" }
+          : undefined,
     countryCode: "GR",
     baseCurrency: "EUR",
     locale: "en",
@@ -378,16 +384,18 @@ describe("search_contacts: what the model sees (AC-2)", () => {
 
 describe("search_contacts: nothing found (AC-3)", () => {
   it("gives an empty list for no match", async () => {
-    expect(await search("zzzz nothing")).toEqual({
+    expect(await search("zzzz nothing")).toMatchObject({
       contacts: [],
       hasMore: false,
+      note: expect.stringContaining("No contact"),
     });
   });
 
   it("gives an empty list for a deleted contact", async () => {
-    expect(await search("Vanished Co")).toEqual({
+    expect(await search("Vanished Co")).toMatchObject({
       contacts: [],
       hasMore: false,
+      note: expect.stringContaining("No contact"),
     });
   });
 
@@ -569,8 +577,8 @@ describe("get_contact: the name the approval card shows", () => {
     }
   });
 
-  it("is for the web only and needs the right to read", async () => {
-    const model = await get(ids.twinA, ORG_A, { channel: "agent" });
+  it("is for the web only until the chat reads it, never MCP, and needs the right to read", async () => {
+    const model = await get(ids.twinA, ORG_A, { channel: "mcp" });
     expect(model.ok).toBe(false);
     const none = await get(ids.twinA, ORG_A, { role: "none" as Role });
     expect(none.ok).toBe(false);

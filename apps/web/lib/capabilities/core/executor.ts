@@ -27,6 +27,8 @@ import {
 } from "./failure";
 import { afterRun, runCommand, runPrepare, type Pending } from "./command";
 import { recordOk, recordRefusal } from "./audit";
+import { actorMatchesChannel, approvalRule, claimProposal } from "./approval";
+import type { Diff } from "./diff";
 import { hashInput } from "./input-hash";
 import {
   claim,
@@ -41,7 +43,11 @@ const log = createLogger("capabilities");
 /** Largest serialized output a query may return to an agent or MCP client. */
 const MAX_OUTPUT_BYTES = 32 * 1024;
 
-export type ExecuteOptions = { dryRun?: boolean };
+export type ExecuteOptions = {
+  dryRun?: boolean;
+  /** Gets the diff of the run; `changed` when an approved run found another one. */
+  onDiff?: (diff: Diff, changed: boolean) => void;
+};
 
 async function runQuery(
   registry: Registry,
@@ -109,6 +115,11 @@ async function runScoped(
       pending.replayed = true;
       return replayOf(stored);
     }
+  }
+  // Same transaction as the write: a failure below rolls the claim back.
+  if (pending.approved) {
+    pending.approvedDiff = (await claimProposal(ctx.db, def, ctx, input))
+      .diff as Diff;
   }
   if (def.isAvailable && !(await def.isAvailable(ctx))) {
     // Thrown, not returned: the command's transaction must roll back.
@@ -293,13 +304,19 @@ function keyOf(
   };
 }
 
-/** A command's key rule: a refusal, or the row to claim (none for the web). */
+/**
+ * A command's write rules: an agent or MCP write needs an approval; then the
+ * key rule. A refusal, or the row to claim (none for the web).
+ */
 function keyRule(
   registry: Registry,
   def: Capability,
   ctx: ExecutionContext,
   input: unknown,
-): { refused: CapabilityResult<unknown> } | { key?: KeyId } {
+): { refused: CapabilityResult<unknown> } | { key?: KeyId; approved?: true } {
+  const refusedApproval = isOutside(ctx.channel) && approvalRule(def, ctx);
+  if (refusedApproval) return { refused: refusedApproval };
+  const approved = isOutside(ctx.channel) ? (true as const) : undefined;
   const key = ctx.idempotencyKey;
   if (key && def.secretOutput) {
     const error = {
@@ -314,23 +331,33 @@ function keyRule(
       : `${def.name} needs an idempotency key.`;
     return { refused: fail({ code: "invalid_input", message }, { def, ctx }) };
   }
-  if (!key) return {};
+  if (!key) return { approved };
   try {
-    return { key: keyOf(def, ctx, input, key) };
+    return { key: keyOf(def, ctx, input, key), approved };
   } catch (e) {
     return { refused: errorResult(registry, e, def, ctx) };
   }
 }
 
+function emitDiff(
+  opts: ExecuteOptions | undefined,
+  pending: Pending,
+  changed: boolean,
+) {
+  if (pending.diff) opts?.onDiff?.(pending.diff, changed);
+}
+
 /** What the audit wrapper learns from a run: the parsed input, once it exists. */
 type Seen = { input?: unknown; output?: unknown };
 
-/** The checks that run before the input is read: surface, risk, role, demo. */
+/** The checks that run before the input is read: actor, surface, risk, role, demo. */
 function refusedBeforeParsing(
   def: Capability,
   ctx: ExecutionContext,
 ): CapabilityResult<unknown> | null {
   const where = { def, ctx };
+  // The channel must fit who calls: an approval counts only for its own actor.
+  if (!actorMatchesChannel(ctx)) return forbidden(where);
   if (!def.surfaces.includes(ctx.channel)) {
     return fail(
       {
@@ -381,19 +408,29 @@ export function createExecutor(registry: Registry) {
       const keyed = keyRule(registry, def, ctx, input);
       if ("refused" in keyed) return keyed.refused;
       pending.key = keyed.key;
+      pending.approved = keyed.approved;
     }
-    const prep = await runPrepare(registry, def, input, ctx, pending.key);
+    const prep = await runPrepare(
+      registry,
+      def,
+      input,
+      ctx,
+      pending.key,
+      pending.approved,
+    );
     if ("ended" in prep) return prep.ended;
     pending.prepared = prep.prepared;
     let result: CapabilityResult<unknown>;
     try {
       result = await inTenantScope(registry, def, input, ctx, dryRun, pending);
     } catch (e) {
+      emitDiff(opts, pending, pending.changed === true);
       if (pending.planned && e instanceof TransactionRollbackError) {
         return { ok: true, data: pending.planned.value, dryRun: true };
       }
       return errorResult(registry, e, def, ctx);
     }
+    emitDiff(opts, pending, false);
     if (pending.replayed) return result;
     const after = await afterRun(registry, def, ctx, result, pending);
     seen.output = pending.committed?.output;

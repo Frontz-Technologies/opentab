@@ -231,7 +231,7 @@ describe("POST /api/mcp", () => {
       expect(result.structuredContent.total).toBe(0);
     });
 
-    it("ignores an organisation id sent by the caller", async () => {
+    it("refuses an organisation id sent by the caller", async () => {
       const ctxB = (await contextForMcp(
         b.userId,
         CLIENT_ID,
@@ -243,7 +243,7 @@ describe("POST /api/mcp", () => {
           orgId: ctxB.principal.orgId,
         }),
       );
-      expect(result.structuredContent.total).toBe(0);
+      expect(result.isError).toBe(true);
     });
 
     it("sub of a real token is the user id", () => {

@@ -62,7 +62,7 @@ export const getSyncStatus = defineCapability({
     "What each connector (tax office myDATA received and transmitted documents, mailbox) did on its last sync (a long sync runs in several steps): ok, error (with a short code) or never_synced, when it last succeeded and the counts it reported. " +
     "'ok' means the last sync finished, not that every document arrived. A configured connector that never ran, mailbox included, is never_synced. " +
     "Nothing configured gives no connectors and the no_connectors caveat. It only reads: it never starts a sync, and meta.basis does not apply to it.",
-  input: z.object({}),
+  input: z.strictObject({}),
   output: outputSchema,
   handler: async (ctx) => {
     const db = ctx.db;

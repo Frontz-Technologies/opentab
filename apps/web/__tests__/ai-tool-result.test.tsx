@@ -152,6 +152,8 @@ describe("AiToolResult", () => {
     const keys = [
       "createDraftExpense",
       "createDraftInvoice",
+      // Web only until A5a offers it to the chat; its name is ready.
+      "get_contact",
       ...registry.capabilities
         .filter((c) => c.effect === "read" && c.surfaces.includes("agent"))
         .map((c) => c.name),

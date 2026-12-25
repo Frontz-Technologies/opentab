@@ -40,7 +40,9 @@
       "numberOutOfRange": "Enter a number within the allowed range.",
       "nameRequired": "Enter your name.",
       "noCompanyFields": "Enter at least one company detail to change.",
-      "startYearInFuture": "The year cannot be later than this year."
+      "startYearInFuture": "The year cannot be later than this year.",
+      "taxIdUnreadable": "Use only digits and Latin letters in the tax ID.",
+      "taxIdTooLong": "The tax ID is too long: with its country prefix it must fit in 50 characters."
     }
   },
   "nav": {
@@ -164,6 +166,7 @@
         "get_vat_position": "VAT position",
         "get_sync_status": "Connector sync status",
         "search_documents": "Search documents",
+        "get_contact": "Read a contact",
         "search_contacts": "Search contacts",
         "get_tax_set_aside": "Tax set-aside estimate",
         "get_accountant_checklist": "Accountant checklist"
@@ -737,6 +740,14 @@
     "receiptExtraction": "Receipt data extraction",
     "receiptExtractionHelp": "Automatically extract data from uploaded receipts using AI",
     "checkingCapabilities": "Checking model capabilities...",
+    "capTools": "Tools",
+    "capImage": "Image",
+    "capFile": "File",
+    "capYes": "yes",
+    "capNo": "no",
+    "capUnknown": "not known",
+    "capChatNoTools": "This model is listed as not supporting tool calling, so the assistant may not work. Use Test connection to check.",
+    "capChatUnknown": "Tool support for this model is not known. Use Test connection to check.",
     "chatSection": "Chat",
     "chatModelLabel": "Chat model",
     "extractionSection": "Extraction",
@@ -1689,6 +1700,7 @@
   },
   "reports": {
     "title": "Reports",
+    "unnamedClient": "Unnamed client",
     "pnl": "Profit & Loss",
     "pnlDescription": "Revenue, expenses, and profit breakdown",
     "vat": "VAT",

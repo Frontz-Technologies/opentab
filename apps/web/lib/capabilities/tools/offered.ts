@@ -11,5 +11,7 @@ export function offered(ctx: ExecutionContext, cap: Capability): boolean {
   if (!cap.surfaces.includes(ctx.channel)) return false;
   if (cap.risk === "R3") return false;
   if (!can(ctx.principal.role, cap.permission)) return false;
-  return cap.effect === "read" || can(ctx.principal.role, "books.write");
+  if (cap.effect === "read") return true;
+  // A write that cannot show its diff cannot be proposed, so it is not listed.
+  return !!cap.facts && can(ctx.principal.role, "books.write");
 }

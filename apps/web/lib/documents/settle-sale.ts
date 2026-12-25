@@ -20,7 +20,7 @@ import {
 import { isEuroOrUnstated, type IngestOptions } from "./ingest";
 import { linkDocumentToCreditNote, linkDocumentToInvoice } from "./link";
 import { methodOfVia } from "./link-method";
-import { normalizeTaxId } from "./normalize-number";
+import { partyTaxIdKey } from "./normalize-number";
 import { withOrgLock } from "./lock";
 import { reconcileDocument } from "./reconcile";
 import type { Decision, DocumentIdentity } from "./reconcile-types";
@@ -99,7 +99,7 @@ async function linkSaleRow(
   // Tax IDs are compared the way `reconcileDocument` compared them.
   const arriving = {
     ...identity,
-    partyTaxId: normalizeTaxId(identity.partyTaxId, country),
+    partyTaxId: partyTaxIdKey(identity.partyTaxId, country),
   };
   const seen: { ours?: DocumentIdentity } = {};
   const agrees = (sale: SaleFields) => {

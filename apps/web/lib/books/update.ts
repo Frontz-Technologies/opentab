@@ -8,12 +8,18 @@ import {
 import type { Db } from "@opentab/db";
 import { writeContent, type ContentInput, type TaxContent } from "./content";
 import { InvalidContentError, translateDbError } from "./errors";
-import { assertCurrency, assertKnownFields } from "./input";
+import {
+  assertCurrency,
+  assertDateOrder,
+  assertKnownFields,
+  assertSupplier,
+  resolveRate,
+} from "./input";
 import { Money } from "./money";
-import { isRecordStatus } from "./kinds";
+import { isRecordStatus, type Kind } from "./kinds";
 import { assertPeriodOpen } from "./period";
-import { lockWithLinks, requireAction } from "./state";
-import type { DocumentTaxInput } from "./totals";
+import { assertHasLines, lockWithLinks, requireAction } from "./state";
+import type { DocumentTaxInput, Totals } from "./totals";
 
 /** The header columns an edit may change. The sale kinds can only be edited as drafts, so a client snapshot is frozen once issued. */
 const HEADER_FIELDS = [
@@ -105,40 +111,63 @@ async function storedContent(
 }
 
 /**
- * Edits the header of a document that may be edited: the action map's `update`,
- * and the old and new issue date in open periods. Changing the currency or
- * whether prices include tax recomputes lines and totals in the same transaction.
+ * The one writer of an existing document's header and lines: one lock, one
+ * write, and every check on the RESULT (the document as it will be), so a
+ * change that only holds together (prices including tax with new gross lines,
+ * a currency with its new amounts) passes and a half-valid one writes nothing.
+ * `changes` alone recomputes the stored lines when the currency or the tax
+ * flag moves; `content` replaces the lines. The action map's `update`, the
+ * old and new issue date in open periods, dates in order, a supplier on a
+ * booked bill, a rate for a foreign currency and the total still covering
+ * what is paid and credited are all checked here.
  */
-export async function updateDocumentHeader(
+export async function updateDocument(
   db: Db,
-  input: { orgId: string; documentId: string; changes: HeaderChanges },
-): Promise<void> {
-  const { orgId, documentId, changes } = input;
-  assertKnownFields(changes, HEADER_FIELDS);
+  input: {
+    orgId: string;
+    documentId: string;
+    changes?: HeaderChanges;
+    content?: ContentInput;
+  },
+): Promise<Totals | undefined> {
+  const { orgId, documentId, content } = input;
+  assertKnownFields(input.changes ?? {}, HEADER_FIELDS);
+  // A key set to undefined means "not changed", not "cleared".
+  const changes = Object.fromEntries(
+    Object.entries(input.changes ?? {}).filter(([, v]) => v !== undefined),
+  ) as HeaderChanges;
   if (changes.currencyCode !== undefined) assertCurrency(changes.currencyCode);
   // The credit and the documents it links to, in one statement: no other order of locks.
   const { doc } = await lockWithLinks(db, orgId, documentId);
   await requireAction(db, doc, "update");
+  const next = { ...doc, ...changes };
+  const kind = doc.kind as Kind;
   // Drafts are free; booked records stay in open periods.
   if (isRecordStatus(doc.status)) {
     await assertPeriodOpen(db, orgId, [doc.issueDate, changes.issueDate]);
   }
+  assertDateOrder(next);
+  assertSupplier({ ...next, kind });
+  if (content && isRecordStatus(doc.status)) {
+    assertHasLines(content.lines.length);
+  }
+  const currencyChanged =
+    changes.currencyCode !== undefined &&
+    changes.currencyCode !== doc.currencyCode;
   const recompute =
-    (changes.currencyCode !== undefined &&
-      changes.currencyCode !== doc.currencyCode) ||
-    (changes.pricesIncludeTax !== undefined &&
-      changes.pricesIncludeTax !== doc.pricesIncludeTax);
+    !content &&
+    (currencyChanged ||
+      (changes.pricesIncludeTax !== undefined &&
+        changes.pricesIncludeTax !== doc.pricesIncludeTax));
   if (recompute && doc.amountsMode === "recorded") {
-    // Amounts stated by the source must not be recomputed; new amounts go through saveDocumentContent.
+    // Amounts stated by the source must not be recomputed; new amounts come with the change.
     throw new InvalidContentError(
       "recorded_amounts",
       "Amounts recorded from a source cannot be recomputed",
     );
   }
-  if (
-    changes.currencyCode !== undefined &&
-    changes.currencyCode !== doc.currencyCode
-  ) {
+  const set: HeaderChanges = { ...changes };
+  if (currencyChanged) {
     const [linked] = await db
       .select({ id: documentLinks.id })
       .from(documentLinks)
@@ -160,35 +189,57 @@ export async function updateDocumentHeader(
       );
     }
   }
-  if (
-    changes.currencyCode !== undefined &&
-    changes.currencyCode !== doc.currencyCode &&
-    changes.exchangeRate === undefined
-  ) {
-    throw new InvalidContentError(
-      "exchange_rate_required",
-      "A new currency needs a new exchange rate",
+  if (currencyChanged || changes.exchangeRate !== undefined) {
+    // The result decides: a rate alone is checked against the stored currency too.
+    set.exchangeRate = await resolveRate(
+      db,
+      orgId,
+      next.currencyCode,
+      changes.exchangeRate,
     );
   }
-  await translateDbError(async () => {
-    if (recompute) {
-      await writeContent(
+  return translateDbError(async () => {
+    if (content || recompute) {
+      return writeContent(
         db,
         orgId,
         {
           id: documentId,
-          currencyCode: changes.currencyCode ?? doc.currencyCode,
-          pricesIncludeTax: changes.pricesIncludeTax ?? doc.pricesIncludeTax,
+          currencyCode: next.currencyCode,
+          pricesIncludeTax: next.pricesIncludeTax,
         },
-        await storedContent(db, orgId, documentId),
-        changes,
+        content ?? (await storedContent(db, orgId, documentId)),
+        set,
         doc,
       );
-      return;
     }
     await db
       .update(documents)
-      .set({ ...changes, updatedAt: new Date() })
+      .set({ ...set, updatedAt: new Date() })
       .where(and(eq(documents.orgId, orgId), eq(documents.id, documentId)));
+    return undefined;
   });
 }
+
+/** Edits the header only: `updateDocument` without new lines. */
+export const updateDocumentHeader = (
+  db: Db,
+  input: { orgId: string; documentId: string; changes: HeaderChanges },
+) => updateDocument(db, input);
+
+/** Replaces the lines (and optionally moves the issue date): `updateDocument` with content. */
+export const saveDocumentContent = (
+  db: Db,
+  input: {
+    orgId: string;
+    documentId: string;
+    issueDate?: string;
+    content: ContentInput;
+  },
+): Promise<Totals> =>
+  updateDocument(db, {
+    orgId: input.orgId,
+    documentId: input.documentId,
+    changes: input.issueDate ? { issueDate: input.issueDate } : {},
+    content: input.content,
+  }) as Promise<Totals>;

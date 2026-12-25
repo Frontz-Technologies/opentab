@@ -104,7 +104,12 @@ describe("saveDocumentContent in a closed period", () => {
           orgId: orgA,
           documentId: open,
           issueDate: "2026-04-02",
-          content,
+          content: {
+            mode: "computed",
+            lines: [
+              { name: "A", quantity: "1", unitPrice: "10.00", taxes: [] },
+            ],
+          },
         }),
       ),
     ).resolves.toBeDefined();
