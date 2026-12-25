@@ -924,13 +924,12 @@ describe("update_contact country follows the bills", () => {
       countryCode: "DE",
     });
     expect(done.ok, JSON.stringify(done)).toBe(true);
-    const moved = await get(own.id);
-    expect(
-      moved.counterpartyCountry ?? moved.contactPreview?.counterpartyCountry,
-    ).toBe("DE");
-    expect((await get(states.id)).counterpartyCountry).toBe("FR");
+    // The stored column, not the preview, which reads the contact live.
+    expect((await stored(own.id)).counterpartyCountry).toBe("DE");
+    expect((await get(own.id)).counterpartyCountry).toBe("DE");
+    expect((await stored(states.id)).counterpartyCountry).toBe("FR");
     const same = await get(stranger.id);
-    expect(same.counterpartyCountry).toBeNull();
+    expect((await stored(stranger.id)).counterpartyCountry).toBeNull();
     expect(same.version).toBe(stranger.version);
   });
 
