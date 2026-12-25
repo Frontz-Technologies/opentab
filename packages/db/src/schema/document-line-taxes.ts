@@ -81,10 +81,15 @@ export const documentLineTaxes = pgTable(
         "document_line_tax_vat_z",
         sql`${notVat} or ${t.categoryCode} <> 'Z' or (coalesce(${t.rate} = 0, false) and ${t.amount} = 0 and ${none})`,
       ),
-      // BR-E-05/09/10, BR-AE-05/09/10, BR-IC-05/09/10 (K), BR-G-05/09/10
+      // BR-E-05/09: an exempt line may wait for its reason; lib/books asks for it when the sale is issued (BR-E-10)
+      check(
+        "document_line_tax_vat_e",
+        sql`${notVat} or ${t.categoryCode} <> 'E' or (coalesce(${t.rate} = 0, false) and ${t.amount} = 0)`,
+      ),
+      // BR-AE-05/09/10, BR-IC-05/09/10 (K), BR-G-05/09/10
       check(
         "document_line_tax_vat_exempt",
-        sql`${notVat} or ${t.categoryCode} not in ('E','AE','K','G') or (coalesce(${t.rate} = 0, false) and ${t.amount} = 0 and ${reason})`,
+        sql`${notVat} or ${t.categoryCode} not in ('AE','K','G') or (coalesce(${t.rate} = 0, false) and ${t.amount} = 0 and ${reason})`,
       ),
       // BR-O-05/09/10
       check(

@@ -32,7 +32,7 @@ const nextName = (kind: Kind, action: string) =>
 const refuse = (
   reason: string,
   other?: "conflict",
-  amount?: { path: "remaining" | "minimum"; value?: string },
+  amount?: { path: "remaining" | "minimum" | "line"; value?: string },
 ) =>
   new CapabilityError(
     STATE_REASONS.includes(reason)
@@ -91,8 +91,8 @@ export function translate(e: unknown, kind?: Kind): unknown {
   }
   if (e instanceof InvalidContentError) {
     return refuse(e.code, CONFLICTS.includes(e.code) ? "conflict" : undefined, {
-      path: "minimum",
-      value: e.minimum,
+      path: e.line === undefined ? "minimum" : "line",
+      value: e.line === undefined ? e.minimum : String(e.line),
     });
   }
   if (e instanceof InvalidLinkError) {

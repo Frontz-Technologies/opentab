@@ -99,6 +99,13 @@
       "when": 1798194457929,
       "tag": "20261225102737_drop_contact_tax_columns",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1798221148152,
+      "tag": "20261225175228_exempt_line_reason_at_issue",
+      "breakpoints": true
     }
   ]
 }
