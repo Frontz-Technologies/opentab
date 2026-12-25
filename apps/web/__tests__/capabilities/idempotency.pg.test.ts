@@ -17,6 +17,7 @@ import {
 } from "@opentab/db/schema";
 import { CapabilityError } from "@/lib/capabilities/core/errors";
 import {
+  approved,
   createContactDef,
   ctxFor,
   executorFor,
@@ -97,11 +98,16 @@ const execute = executorFor(
   }),
 );
 
-const call = (key: string, name = "A") =>
+const call = async (key: string, name = "A") =>
   execute(
     "create_contact",
     { name },
-    ctxFor(pool as unknown as Db, { channel: "agent", idempotencyKey: key }),
+    await approved(
+      owner as unknown as Db,
+      "create_contact",
+      ctxFor(pool as unknown as Db, { channel: "agent", idempotencyKey: key }),
+      { name },
+    ),
   );
 
 /** Resolves once a statement on the key table waits behind another transaction. */
@@ -122,7 +128,7 @@ const contactRows = async () =>
   (await owner.select().from(contacts).where(eq(contacts.orgId, ORG))).length;
 
 it.runIf(!enabled && !!process.env.CI)("runs with TENANCY_PG=1 in CI", () => {
-  throw new Error("TENANCY_PG=1 is required in CI");
+  expect.unreachable("TENANCY_PG=1 is required in CI");
 });
 
 describe.skipIf(!enabled)("one key on two connections", () => {

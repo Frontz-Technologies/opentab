@@ -83,6 +83,7 @@ export { PaymentRefusedError } from "./errors";
 export type { ContentErrorCode, LinkErrorCode, PaymentRefusal } from "./errors";
 export {
   creditedSql,
+  fullyCreditedSql,
   openBalance,
   openBalanceSql,
   paymentState,

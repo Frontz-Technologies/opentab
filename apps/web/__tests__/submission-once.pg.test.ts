@@ -45,6 +45,7 @@ vi.stubEnv("EINVOICING_DIRECT_SUBMISSION", "on");
 import { db } from "@/lib/db";
 import { submitCreditNoteThroughPlugins } from "@/lib/country/submit-credit-note";
 import { submitInvoiceThroughPlugins } from "@/lib/country/submit-invoice";
+import { backendPid, waitingBehind } from "./helpers/pg-waiters";
 
 /** A promise the test settles by hand: the first call stays open until then. */
 function deferred<T>() {
@@ -55,7 +56,7 @@ function deferred<T>() {
 
 /**
  * Holds the document row `FOR UPDATE` on a third connection, so that sends
- * started meanwhile queue on it. `release` commits.
+ * started meanwhile queue on it. `locked` gives its process; `release` commits.
  */
 function holdRow(
   holder: ReturnType<typeof createDb>,
@@ -63,28 +64,15 @@ function holdRow(
   id: string,
 ) {
   const gate = deferred<void>();
-  const locked = deferred<void>();
+  const locked = deferred<number>();
   const done = holder.transaction(async (tx) => {
     await tx.execute(
       sql`select 1 from ${sql.raw(`"${table}"`)} where id = ${id} for update`,
     );
-    locked.resolve(undefined);
+    locked.resolve(await backendPid(tx));
     await gate.promise;
   });
   return { locked: locked.promise, release: gate.resolve, done };
-}
-
-/** How many sends queue on a row lock of `table`, from pg_stat_activity. */
-async function blockedOn(
-  holder: ReturnType<typeof createDb>,
-  table: "invoice" | "credit_note",
-) {
-  const rows = await holder.execute<{ n: number }>(
-    sql`select count(*)::int as n from pg_stat_activity
-        where cardinality(pg_blocking_pids(pid)) > 0
-          and query ilike ${`%from "${table}"%for update%`}`,
-  );
-  return (rows as unknown as { n: number }[])[0]?.n ?? 0;
 }
 
 describe.skipIf(!enabled)("one send at a time per document", () => {
@@ -183,7 +171,7 @@ describe.skipIf(!enabled)("one send at a time per document", () => {
     provider(true);
     const inv = await newInvoice();
     const hold = holdRow(holder, "invoice", inv.id);
-    await hold.locked;
+    const holderPid = await hold.locked;
 
     const both = Promise.all([
       submitInvoiceThroughPlugins(inv.id, org()),
@@ -193,7 +181,7 @@ describe.skipIf(!enabled)("one send at a time per document", () => {
     // already called the integration.
     let queued = 0;
     await vi.waitFor(async () => {
-      queued = await blockedOn(holder, "invoice");
+      queued = await waitingBehind(holder, holderPid);
       expect(queued >= 2 || submit.mock.calls.length > 0).toBe(true);
     });
     hold.release();
@@ -208,6 +196,25 @@ describe.skipIf(!enabled)("one send at a time per document", () => {
       .from(submissions)
       .where(eq(submissions.invoiceId, inv.id));
     expect(rows).toHaveLength(1);
+  });
+
+  it("the count of queued sends leaves out those on another document", async () => {
+    provider(false);
+    const [mine, other] = [await newInvoice(), await newInvoice()];
+    const holdMine = holdRow(holder, "invoice", mine.id);
+    const holdOther = holdRow(holder, "invoice", other.id);
+    const [minePid, otherPid] = [await holdMine.locked, await holdOther.locked];
+
+    const send = submitInvoiceThroughPlugins(other.id, org());
+    await vi.waitFor(async () =>
+      expect(await waitingBehind(holder, otherPid)).toBe(1),
+    );
+    const behindMine = await waitingBehind(holder, minePid);
+    holdMine.release();
+    holdOther.release();
+    await Promise.all([holdMine.done, holdOther.done, send]);
+
+    expect(behindMine).toBe(0);
   });
 
   it("a credit note sent again while the first send is open is not sent twice", async () => {
@@ -259,7 +266,7 @@ describe.skipIf(!enabled)("one send at a time per document", () => {
       })
       .returning();
     const hold = holdRow(holder, "credit_note", cn.id);
-    await hold.locked;
+    const holderPid = await hold.locked;
 
     const both = Promise.all([
       submitCreditNoteThroughPlugins(cn.id, org()),
@@ -267,7 +274,7 @@ describe.skipIf(!enabled)("one send at a time per document", () => {
     ]);
     let queued = 0;
     await vi.waitFor(async () => {
-      queued = await blockedOn(holder, "credit_note");
+      queued = await waitingBehind(holder, holderPid);
       expect(queued >= 2 || submitCreditNote.mock.calls.length > 0).toBe(true);
     });
     hold.release();

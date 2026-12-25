@@ -73,6 +73,7 @@ export default async function NewExpensePage({
         defaultTaxRate={defaultTaxRate}
         aiExtractionAvailable={aiExtractionAvailable}
         seed={seed}
+        orgCountryCode={session.org.countryCode}
       />
     </div>
   );

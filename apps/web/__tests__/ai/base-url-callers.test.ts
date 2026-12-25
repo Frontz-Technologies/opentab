@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   createAiProvider: vi.fn(),
-  getModelCapabilities: vi.fn(),
+  modelCapabilities: vi.fn(),
   generateObject: vi.fn(),
 }));
 
@@ -22,8 +22,8 @@ vi.mock("ai", () => ({
 vi.mock("@/lib/ai/provider", () => ({
   createAiProvider: mocks.createAiProvider,
 }));
-vi.mock("@/lib/ai/settings", () => ({
-  getModelCapabilities: mocks.getModelCapabilities,
+vi.mock("@/lib/ai/model-capabilities", () => ({
+  modelCapabilities: mocks.modelCapabilities,
 }));
 
 const BASE_URL = "https://llm.example.com/v1";
@@ -32,10 +32,10 @@ beforeEach(() => {
   vi.clearAllMocks();
   process.env.FEATURE_AI_EXTRACTION = "on";
   mocks.createAiProvider.mockReturnValue({ provider: "mock" });
-  mocks.getModelCapabilities.mockResolvedValue({
-    text: true,
-    image: true,
-    file: false,
+  mocks.modelCapabilities.mockResolvedValue({
+    tools: "unknown",
+    image: "yes",
+    file: "no",
   });
 });
 
@@ -56,7 +56,7 @@ describe("base URL reaches the provider", () => {
       { orgId: "o", feature: "extraction", keySource: "org" },
     );
 
-    expect(mocks.getModelCapabilities).toHaveBeenCalledWith(
+    expect(mocks.modelCapabilities).toHaveBeenCalledWith(
       "m",
       BASE_URL,
       expect.any(AbortSignal),
@@ -107,7 +107,7 @@ describe("base URL reaches the provider", () => {
       { orgId: "o", feature: "extraction", keySource: "org" },
     );
 
-    expect(mocks.getModelCapabilities).toHaveBeenCalledWith(
+    expect(mocks.modelCapabilities).toHaveBeenCalledWith(
       "m",
       undefined,
       expect.any(AbortSignal),

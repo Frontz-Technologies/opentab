@@ -11,7 +11,7 @@ import {
 } from "@opentab/db/schema";
 import {
   catalogueTools,
-  mcpTools,
+  agentTools,
   runCatalogueTool,
 } from "./helpers/tool-catalogue-db";
 import { setSharedDb } from "./helpers/shared-db-mock";
@@ -152,7 +152,11 @@ describe("tool catalogue", () => {
       description: "x",
       singleton: true,
     });
-    const ctx = () => ({ ...ctxFor(db, ORG_A), channel: "agent" as const });
+    const ctx = () => ({
+      ...ctxFor(db, ORG_A),
+      channel: "agent" as const,
+      actor: { kind: "agent" as const, threadId: null },
+    });
     const fake = (
       output: unknown,
       schema: z.ZodType = z.object({ a: z.string() }),
@@ -240,7 +244,11 @@ describe("tool catalogue", () => {
 
   describe("AI SDK adapter", () => {
     it("shows the model no org, user or role and returns what the executor returns", async () => {
-      const ctx = { ...ctxFor(db, ORG_A), channel: "agent" as const };
+      const ctx = {
+        ...ctxFor(db, ORG_A),
+        channel: "agent" as const,
+        actor: { kind: "agent" as const, threadId: null },
+      };
       const sdk = toAiSdkTools(ctx) as Record<
         string,
         {
@@ -249,7 +257,7 @@ describe("tool catalogue", () => {
         }
       >;
       expect(Object.keys(sdk).sort()).toEqual(
-        mcpTools.map((t) => t.name).sort(),
+        agentTools.map((t) => t.name).sort(),
       );
       for (const t of catalogueTools) {
         const shown = JSON.stringify(

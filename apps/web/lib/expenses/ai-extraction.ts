@@ -4,9 +4,9 @@ import { RESPONSE_HEAD_TIMEOUT_MS } from "@/lib/ai/pinned-fetch";
 import { createAiProvider, type AiUsageContext } from "@/lib/ai/provider";
 import { findAiLimitError } from "@/lib/ai-usage";
 import {
-  getModelCapabilities,
+  modelCapabilities,
   type ModelCapabilities,
-} from "@/lib/ai/settings";
+} from "@/lib/ai/model-capabilities";
 import { createLogger } from "@/lib/logging";
 import { normalizeMoneyString } from "@/lib/validation/money";
 import { isFeatureEnabled } from "../ai/features";
@@ -210,14 +210,15 @@ export function getExtractionStrategy(
   const isPdf = mimeType === "application/pdf";
   const isImage = mimeType.startsWith("image/");
 
+  // Unknown means "try it": only a clear no stops the picture.
   if (isPdf) {
-    if (capabilities.file) return "file";
-    if (capabilities.image) return "image";
+    if (capabilities.file === "yes") return "file";
+    if (capabilities.image !== "no") return "image";
     return null;
   }
 
   if (isImage) {
-    if (capabilities.image) return "image";
+    if (capabilities.image !== "no") return "image";
     return null;
   }
 
@@ -383,14 +384,10 @@ export async function extractReceiptData(
       baseUrl ? RESPONSE_HEAD_TIMEOUT_MS : DEFAULT_EXTRACTION_TIMEOUT_MS,
     );
     const capTimer = log.time("capability-check");
-    const capabilities = await getModelCapabilities(
-      model,
-      baseUrl,
-      abortSignal,
-    );
+    const capabilities = await modelCapabilities(model, baseUrl, abortSignal);
     capTimer("capabilities resolved", {
       model,
-      text: capabilities.text,
+      tools: capabilities.tools,
       image: capabilities.image,
       file: capabilities.file,
     });
