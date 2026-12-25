@@ -15,6 +15,7 @@ import {
   hasContactName,
   updateContactSchema,
 } from "@/lib/entities";
+import { refreshCounterpartyCountry } from "@/lib/books";
 import { lookupCompany } from "@/lib/business-lookup";
 import { createLogger } from "@/lib/logging";
 import { defineCapability } from "../core/define";
@@ -340,7 +341,7 @@ const updateContact = defineCapability({
       .update(contacts)
       .set({ ...columns, updatedAt: ctx.now() })
       .where(where)
-      .returning({ id: contacts.id });
+      .returning({ id: contacts.id, countryCode: contacts.countryCode });
     if (!row) throw new CapabilityError("not_found", "Contact not found");
     if (
       data.vatNumber !== undefined ||
@@ -350,8 +351,15 @@ const updateContact = defineCapability({
     ) {
       await saveTaxFields(ctx.db, ctx.principal.orgId, id, data);
     }
+    // Bills that took the old country from this contact follow it, in this transaction.
+    await refreshCounterpartyCountry(ctx.db, {
+      orgId: ctx.principal.orgId,
+      contactId: id,
+      oldCountry: current.countryCode,
+      newCountry: row.countryCode,
+    });
     log.info("contact updated", { orgId: ctx.principal.orgId, contactId: id });
-    return row;
+    return { id: row.id };
   },
 });
 
