@@ -1,5 +1,5 @@
 import { Money } from "@/lib/books";
-import type { SalePdfData } from "@/lib/invoicing/sale-pdf-data";
+import type { SalePdfData } from "@/lib/invoicing";
 
 export function escapeHtml(str: string): string {
   return str

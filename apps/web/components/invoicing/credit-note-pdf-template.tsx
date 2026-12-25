@@ -3,7 +3,7 @@ import type {
   CreditNoteItem,
   Organisation,
 } from "@opentab/db/schema";
-import type { SalePdfData } from "@/lib/invoicing/sale-pdf-data";
+import type { SalePdfData } from "@/lib/invoicing";
 import {
   extraDetails,
   escapeHtml,
