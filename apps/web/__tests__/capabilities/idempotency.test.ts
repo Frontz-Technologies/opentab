@@ -16,6 +16,7 @@ import type { Capability } from "@/lib/capabilities";
 import { CapabilityError } from "@/lib/capabilities/core/errors";
 import { claim } from "@/lib/capabilities/core/idempotency";
 import {
+  approved,
   contactCount,
   createContactDef,
   ctxFor,
@@ -43,8 +44,17 @@ beforeEach(async () => {
 });
 afterEach(() => teardown());
 
-const agent = (key: string | null) =>
-  ctxFor(db, { channel: "agent", idempotencyKey: key });
+const agent = (
+  key: string | null,
+  input: unknown = { name: "A" },
+  name = "create_contact",
+) =>
+  approved(
+    db,
+    name,
+    ctxFor(db, { channel: "agent", idempotencyKey: key }),
+    input,
+  );
 const codeOf = (r: { ok: boolean; error?: { code: string } }) => r.error?.code;
 const audits = async () => (await db.select().from(auditEvents)).length;
 
@@ -75,8 +85,16 @@ describe("replay", () => {
     const execute = executorFor(
       counting([], { revalidate: () => ["/contacts"] }),
     );
-    const first = await execute("create_contact", { name: "A" }, agent("k1"));
-    const second = await execute("create_contact", { name: "A" }, agent("k1"));
+    const first = await execute(
+      "create_contact",
+      { name: "A" },
+      await agent("k1"),
+    );
+    const second = await execute(
+      "create_contact",
+      { name: "A" },
+      await agent("k1"),
+    );
     expect(first).toMatchObject({ ok: true });
     expect(second).toEqual({ ...first, replayed: true });
     expect(revalidatePath).toHaveBeenCalledTimes(1);
@@ -87,7 +105,7 @@ describe("replay", () => {
 
   it("gives forbidden, not the stored answer, to a user who lost the permission", async () => {
     const execute = executorFor(counting());
-    await execute("create_contact", { name: "A" }, agent("k1"));
+    await execute("create_contact", { name: "A" }, await agent("k1"));
     const again = await execute(
       "create_contact",
       { name: "A" },
@@ -109,12 +127,16 @@ describe("replay", () => {
         },
       }),
     );
-    await execute("create_contact", { name: "A" }, agent("k1"));
-    const replay = await execute("create_contact", { name: "A" }, agent("k1"));
+    await execute("create_contact", { name: "A" }, await agent("k1"));
+    const replay = await execute(
+      "create_contact",
+      { name: "A" },
+      await agent("k1"),
+    );
     const mismatch = await execute(
       "create_contact",
       { name: "B" },
-      agent("k1"),
+      await agent("k1"),
     );
     expect(replay).toMatchObject({ ok: true, replayed: true });
     expect(codeOf(mismatch as never)).toBe("idempotency_mismatch");
@@ -126,8 +148,12 @@ describe("replay", () => {
 describe("mismatch", () => {
   it("refuses other input and writes only the audit row", async () => {
     const execute = executorFor(counting());
-    await execute("create_contact", { name: "A" }, agent("k1"));
-    const other = await execute("create_contact", { name: "B" }, agent("k1"));
+    await execute("create_contact", { name: "A" }, await agent("k1"));
+    const other = await execute(
+      "create_contact",
+      { name: "B" },
+      await agent("k1"),
+    );
     expect(codeOf(other as never)).toBe("idempotency_mismatch");
     expect(await contactCount(db)).toBe(1);
     expect(await audits()).toBe(2);
@@ -138,8 +164,12 @@ describe("mismatch", () => {
       counting(),
       counting([], { name: "create_contact_b" }),
     );
-    await execute("create_contact", { name: "A" }, agent("k1"));
-    const other = await execute("create_contact_b", { name: "A" }, agent("k1"));
+    await execute("create_contact", { name: "A" }, await agent("k1"));
+    const other = await execute(
+      "create_contact_b",
+      { name: "A" },
+      await agent("k1", undefined, "create_contact_b"),
+    );
     expect(codeOf(other as never)).toBe("idempotency_mismatch");
   });
 
@@ -151,8 +181,16 @@ describe("mismatch", () => {
         input: z.object({ name: z.string() }),
       }),
     );
-    await execute("create_contact", { name: "one" }, agent("k1"));
-    const other = await execute("create_contact", { name: "two" }, agent("k1"));
+    await execute(
+      "create_contact",
+      { name: "one" },
+      await agent("k1", { name: "one" }),
+    );
+    const other = await execute(
+      "create_contact",
+      { name: "two" },
+      await agent("k1"),
+    );
     expect(codeOf(other as never)).toBe("idempotency_mismatch");
     const [key] = await db.select().from(idempotencyKeys);
     expect(key.inputHash).toHaveLength(64);
@@ -162,10 +200,14 @@ describe("mismatch", () => {
 
   it("refuses the same call after BETTER_AUTH_SECRET changed", async () => {
     const execute = executorFor(counting());
-    await execute("create_contact", { name: "A" }, agent("k1"));
+    await execute("create_contact", { name: "A" }, await agent("k1"));
     process.env.BETTER_AUTH_SECRET = "another-secret";
     try {
-      const again = await execute("create_contact", { name: "A" }, agent("k1"));
+      const again = await execute(
+        "create_contact",
+        { name: "A" },
+        await agent("k1"),
+      );
       expect(codeOf(again as never)).toBe("idempotency_mismatch");
       expect(runs).toBe(1);
     } finally {
@@ -202,7 +244,11 @@ describe("the key rule", () => {
       const r = await execute(
         "create_contact",
         { name: "A" },
-        ctxFor(db, { channel, idempotencyKey: null }),
+        await approved(
+          db,
+          "create_contact",
+          ctxFor(db, { channel, idempotencyKey: null }),
+        ),
       );
       expect(codeOf(r as never)).toBe("invalid_input");
     }
@@ -221,7 +267,7 @@ describe("the key rule", () => {
     ["a b", false],
   ])("key %j works: %s", async (key, works) => {
     const execute = executorFor(counting());
-    const r = await execute("create_contact", { name: "A" }, agent(key));
+    const r = await execute("create_contact", { name: "A" }, await agent(key));
     expect(r.ok).toBe(works);
     if (!works) {
       expect(codeOf(r as never)).toBe("invalid_input");
@@ -237,20 +283,25 @@ describe("the key rule", () => {
 
   it("lets a dry run ignore keys: none needed, none stored, no stored answer", async () => {
     const execute = executorFor(counting());
-    await execute("create_contact", { name: "A" }, agent("k1"));
+    await execute("create_contact", { name: "A" }, await agent("k1"));
     const preview = await execute(
       "create_contact",
       { name: "A" },
-      agent("k1"),
+      await agent("k1"),
       {
         dryRun: true,
       },
     );
     expect(preview).toMatchObject({ ok: true, dryRun: true });
     expect(preview).not.toHaveProperty("replayed");
-    const none = await execute("create_contact", { name: "A" }, agent(null), {
-      dryRun: true,
-    });
+    const none = await execute(
+      "create_contact",
+      { name: "A" },
+      await agent(null),
+      {
+        dryRun: true,
+      },
+    );
     expect(none).toMatchObject({ ok: true, dryRun: true });
     expect(await db.select().from(idempotencyKeys)).toHaveLength(1);
   });
@@ -258,7 +309,7 @@ describe("the key rule", () => {
 
 describe("hooks", () => {
   it("gives conflict while hooks run, then replays", async () => {
-    const ctx = agent("k1");
+    const ctx = await agent("k1");
     let during: unknown;
     let midKey: { completedAt: Date | null } | undefined;
     const execute = executorFor(
@@ -289,8 +340,16 @@ describe("hooks", () => {
         },
       ]),
     );
-    const first = await execute("create_contact", { name: "A" }, agent("k1"));
-    const retry = await execute("create_contact", { name: "A" }, agent("k1"));
+    const first = await execute(
+      "create_contact",
+      { name: "A" },
+      await agent("k1"),
+    );
+    const retry = await execute(
+      "create_contact",
+      { name: "A" },
+      await agent("k1"),
+    );
     expect(codeOf(first as never)).toBe("external_failed");
     expect(retry).toEqual({ ...first, replayed: true });
     const message = (first as { error: { message: string } }).error.message;
@@ -318,10 +377,14 @@ describe("hooks", () => {
         },
       ]),
     );
-    const first = await execute("create_contact", { name: "A" }, agent("k1"));
-    expect(first).toMatchObject({ ok: true });
-    expect(await execute("create_contact", { name: "A" }, agent("k1"))).toEqual(
-      { ...first, replayed: true },
+    const first = await execute(
+      "create_contact",
+      { name: "A" },
+      await agent("k1"),
     );
+    expect(first).toMatchObject({ ok: true });
+    expect(
+      await execute("create_contact", { name: "A" }, await agent("k1")),
+    ).toEqual({ ...first, replayed: true });
   });
 });

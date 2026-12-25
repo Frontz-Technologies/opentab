@@ -92,6 +92,65 @@ describe("open balance, SQL and TypeScript", () => {
   });
 });
 
+describe("a credit within 0.05 of the payable total settles the document", () => {
+  const open = (payableTotal: string, paidTotal: string, credits: string[]) =>
+    openBalance({ payableTotal, paidTotal, credits });
+
+  it("124.00 with a credit of 123.98 leaves 0.00; 123.94 leaves 0.06", () => {
+    expect(open("124.00", "0.00", ["123.98"])).toBe("0.00");
+    expect(open("124.00", "0.00", ["123.95"])).toBe("0.00");
+    expect(open("124.00", "0.00", ["123.94"])).toBe("0.06");
+  });
+
+  it("two credits add up: 60.00 and 63.98 on 124.00 leave 0.00", () => {
+    expect(open("124.00", "0.00", ["60.00", "63.98"])).toBe("0.00");
+  });
+
+  it("a payment of 99.97 on 100.00 leaves 0.03; a credit of 49.97 beside a payment of 50.00 leaves 0.03", () => {
+    expect(open("100.00", "99.97", [])).toBe("0.03");
+    expect(open("100.00", "50.00", ["49.97"])).toBe("0.03");
+  });
+
+  it("an invoice of 0.04 with no credit is open, not settled", () => {
+    expect(open("0.04", "0.00", [])).toBe("0.04");
+    expect(open("0.04", "0.00", [null as never])).toBe("0.04");
+  });
+
+  it("SQL says the same for each case", async () => {
+    const org = await createOrg(db);
+    const cases: [string, string, string[], string][] = [
+      ["124.00", "0.00", ["123.98"], "0.00"],
+      ["124.00", "0.00", ["123.94"], "0.06"],
+      ["100.00", "99.97", [], "0.03"],
+      ["100.00", "50.00", ["49.97"], "0.03"],
+      ["0.04", "0.00", [], "0.04"],
+    ];
+    for (const [payable, paid, credits, want] of cases) {
+      const invoice = await createDocument(db, org, "invoice", {
+        payable,
+        paidTotal: paid,
+      });
+      for (const amount of credits) {
+        const note = await createDocument(db, org, "credit_note", {
+          payable: "5000.00",
+        });
+        await db.insert(documentLinks).values({
+          orgId: org,
+          fromDocumentId: note,
+          toDocumentId: invoice,
+          type: "credits",
+          amount,
+        });
+      }
+      const [row] = await db
+        .select({ open: sql<string>`${openBalanceSql()}` })
+        .from(documents)
+        .where(eq(documents.id, invoice));
+      expect(row.open).toBe(want);
+    }
+  });
+});
+
 describe("paymentState", () => {
   const state = (
     payableTotal: string,
@@ -145,8 +204,26 @@ describe("allowedActionsFor reads the same open balance", () => {
     return asApp(db, org, (tx) => allowedActionsFor(tx, row));
   };
 
-  it("keeps record_payment while 0.03 is open after a credit of 99.97", async () => {
-    expect(await actionsAfterCredit("99.97")).toContain("record_payment");
+  it("drops record_payment after a credit of 99.97 on 100.00: within 0.05 it is credited", async () => {
+    expect(await actionsAfterCredit("99.97")).not.toContain("record_payment");
+  });
+
+  it("keeps record_payment after a credit of 99.94 on 100.00: 0.06 is open", async () => {
+    expect(await actionsAfterCredit("99.94")).toContain("record_payment");
+  });
+
+  it("keeps record_payment after a payment of 99.97 on 100.00: the tolerance is for credits", async () => {
+    const org = await createOrg(db);
+    const invoice = await createDocument(db, org, "invoice", {
+      paidTotal: "99.97",
+    });
+    const [row] = await db
+      .select()
+      .from(documents)
+      .where(eq(documents.id, invoice));
+    expect(await asApp(db, org, (tx) => allowedActionsFor(tx, row))).toContain(
+      "record_payment",
+    );
   });
 
   it("drops record_payment once the credit covers the invoice", async () => {

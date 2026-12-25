@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { REVENUE_INVOICE_STATUSES } from "./basis";
+import { OWED_KINDS, docScope, revenueCounts } from "./document-sql";
 import { inList, invoiceCounts, rowsOf, type DbInstance } from "./sql";
 
 /**
@@ -20,6 +21,11 @@ export async function resolveReclaimsVat(
         WHERE i.org_id = o.id
           AND ${invoiceCounts("i", inList(REVENUE_INVOICE_STATUSES))}
           AND i.tax_amount::numeric > 0
+      ) OR EXISTS (
+        SELECT 1 FROM document d
+        WHERE ${docScope("sale", orgId, null, null, OWED_KINDS)}
+          AND ${revenueCounts}
+          AND d.vat_total > 0
       )
     END AS reclaims_vat
     FROM organisation o

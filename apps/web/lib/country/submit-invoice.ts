@@ -243,7 +243,9 @@ export async function submitInvoiceThroughPlugins(
     const opened = await openAttempt({
       integration,
       input: buildInput(orgCtx, invoice, items, contact, credentials),
-      ...ctx,
+      orgId: ctx.orgId,
+      countryCode: ctx.countryCode,
+      target: { invoiceId },
       credId,
       userId,
       record: recordActivity,
