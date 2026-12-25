@@ -1,5 +1,5 @@
-import { and, desc, eq, sql } from "drizzle-orm";
-import { SEND_UNCLEAR_CODE } from "@opentab/country-kit";
+import { and, desc, eq, or, sql } from "drizzle-orm";
+import { SEND_UNCLEAR_CODE, type Integration } from "@opentab/country-kit";
 import type { Db } from "@opentab/db";
 import {
   countryIntegrationSubmissions as submissions,
@@ -18,6 +18,7 @@ import {
   DOCUMENT_NOT_FOUND_CODE,
   NO_CREDENTIALS_CODE,
   SEND_IN_PROGRESS_CODE,
+  SEND_NEEDS_CHECK_CODE,
   isDirectSubmissionEnabled,
 } from "@/lib/config";
 import { createLogger } from "@/lib/logging";
@@ -25,7 +26,13 @@ import { assertOutsideTenantScope, type inOrg } from "@/lib/tenancy";
 import { refuseExternalCancel } from "./external-invoice-refusal";
 import { loadCredentials } from "./load-credentials";
 import { sendOutcome } from "./send-outcome";
-import type { Run } from "./retry-check";
+import {
+  cannotClear,
+  findSentAs,
+  type Run,
+  type SentIssuer,
+} from "./retry-check";
+import { lookupInput } from "./submit-document";
 import type { SubmitInvoiceResult } from "./submit-invoice";
 
 const log = createLogger("country-cancel-document");
@@ -144,6 +151,100 @@ async function claim(
   return taken.length > 0 ? { token } : { code: CANCEL_IN_PROGRESS_CODE };
 }
 
+/** The issuer and account the send was made under, as the attempt stored them. */
+async function storedIssuer(db: Db, id: string) {
+  const [row] = await db
+    .select({ requestJson: submissions.requestJson })
+    .from(submissions)
+    .where(eq(submissions.id, id));
+  return (row?.requestJson as { sentIssuer?: SentIssuer } | null)?.sentIssuer;
+}
+
+const NOTHING_TO_CANCEL = "NOTHING_TO_CANCEL";
+
+/**
+ * A send of a now void invoice got no clear answer: claim the row with a token
+ * (as a resend does), ask the authority, and write only where the claim still
+ * holds. Found: stored as confirmed (null, so the cancel goes on). Not found:
+ * nothing to cancel. Unknown: the send stays unclear, the caller tries later.
+ * A row somebody else holds answers "in progress".
+ */
+async function settleUnclear(
+  run: Run,
+  integration: Integration,
+  copy: Copy,
+  orgId: string,
+  documentId: string,
+): Promise<string | null> {
+  const credentials = copy.credentials!.configJson;
+  const token = new Date();
+  const own = and(
+    eq(submissions.id, copy.id),
+    eq(submissions.orgId, orgId),
+    eq(submissions.status, STATUS.PENDING),
+    eq(submissions.updatedAt, token),
+  );
+  const claimed = await run((db) =>
+    db
+      .update(submissions)
+      .set({ status: STATUS.PENDING, updatedAt: token })
+      .where(
+        and(
+          eq(submissions.id, copy.id),
+          eq(submissions.orgId, orgId),
+          or(
+            eq(submissions.status, STATUS.FAILED),
+            and(eq(submissions.status, STATUS.PENDING), staleSql),
+          ),
+        ),
+      )
+      .returning({ id: submissions.id }),
+  );
+  if (claimed.length === 0) return SEND_IN_PROGRESS_CODE;
+  const [input, sent] = await run(async (db) => [
+    await lookupInput(db, orgId, documentId, credentials),
+    await storedIssuer(db, copy.id),
+  ]);
+  assertOutsideTenantScope("The lookup");
+  const found = input
+    ? await findSentAs(integration, input, sent).catch(() => null)
+    : null;
+  const settled =
+    found?.state === "found"
+      ? {
+          status: STATUS.CONFIRMED,
+          externalId: found.externalId,
+          qrUrl: found.qrUrl ?? null,
+          errorCode: null,
+          errorMessage: null,
+          attemptCount: 1,
+          submittedAt: new Date(),
+          updatedAt: new Date(),
+        }
+      : {
+          status: STATUS.FAILED,
+          errorCode: SEND_UNCLEAR_CODE,
+          attemptCount: 1,
+          updatedAt: new Date(),
+        };
+  const written = await run((db) =>
+    db
+      .update(submissions)
+      .set(settled)
+      .where(own)
+      .returning({ id: submissions.id }),
+  );
+  if (written.length === 0) return SEND_IN_PROGRESS_CODE;
+  if (found?.state === "found") {
+    copy.externalId = found.externalId;
+    return null;
+  }
+  if (found?.state === "not_found") return NOTHING_TO_CANCEL;
+  return !input || cannotClear(integration, input, sent)
+    ? SEND_NEEDS_CHECK_CODE
+    : SEND_UNCLEAR_CODE;
+}
+
 const refused = (errorCode: string, error: string): SubmitInvoiceResult[] => [
   { kind: "unknown", ok: false, errorCode, error },
 ];
@@ -194,8 +295,16 @@ export async function cancelDocument(
         error,
       });
     const { cancel } = integration;
-    if (copy.hold) {
-      fail(copy.hold, "A send of this invoice is running or unclear");
+    let hold = copy.hold;
+    if (hold === SEND_UNCLEAR_CODE) {
+      hold =
+        integration.findSent && copy.credentials
+          ? await settleUnclear(run, integration, copy, orgId, documentId)
+          : SEND_NEEDS_CHECK_CODE;
+      if (hold === NOTHING_TO_CANCEL) continue;
+    }
+    if (hold) {
+      fail(hold, "A send of this invoice is running or unclear");
     } else if (!cancel) {
       fail(CANCEL_UNSUPPORTED_CODE, "The integration cannot cancel");
     } else if (!copy.credentials) {

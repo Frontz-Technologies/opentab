@@ -9,7 +9,7 @@ import {
 import type { IntegrationSubmitResult } from "@opentab/country-kit";
 import { SEND_IN_PROGRESS_CODE, VOIDED_DURING_SEND_CODE } from "@/lib/config";
 import { ACTIVITY_TYPE, type ActivityType } from "@/lib/entities";
-import { NO_ERROR } from "./retry-check";
+import { NO_ERROR, requestWithIssuer, type SentIssuer } from "./retry-check";
 import type { SubmitInvoiceResult } from "./submit-invoice";
 
 type Note = (
@@ -28,7 +28,7 @@ export async function storeOutcome(
   note: Note,
 ): Promise<"stored" | "taken" | "voided"> {
   const proof = {
-    requestJson: result.requestPayload ?? null,
+    requestJson: requestWithIssuer(result.requestPayload, attempt.issuer),
     responseJson: result.responsePayload ?? null,
   };
   if (!result.ok) {
@@ -70,6 +70,7 @@ export interface Attempt {
   submissionId: string;
   documentId: string;
   token: Date;
+  issuer: SentIssuer | null;
 }
 
 /** Another call took the attempt over while the integration ran: its newer state stays. */

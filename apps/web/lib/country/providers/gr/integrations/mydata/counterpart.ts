@@ -5,9 +5,13 @@ import type { MyDataCounterpart } from "@opentab/country-gr/mydata";
 /** Country used when the client has none and the VAT number has no usable prefix. */
 const DEFAULT_COUNTRY = "GR";
 
+/** A French VAT number is FR, two key characters and the nine-digit SIREN; a bare SIREN starting with letters is not one. */
+const FULL_LENGTH: Record<string, number> = { FR: 11 };
+
 /**
  * Strips the country prefix from a VAT number; myDATA carries the country
- * separately. Greece appears as both "EL" and "GR".
+ * separately. Greece appears as both "EL" and "GR". The letters are cut only
+ * when a full number follows them.
  */
 export function stripVatPrefix(vatNumber: string, countryCode: string): string {
   const cleaned = vatNumber.trim().replace(/\s/g, "").toUpperCase();
@@ -17,7 +21,13 @@ export function stripVatPrefix(vatNumber: string, countryCode: string): string {
   if (swiss?.number.startsWith("CHE")) return swiss.number;
   const prefixes = countryCode === "GR" ? ["EL", "GR"] : [countryCode];
   for (const prefix of prefixes) {
-    if (cleaned.startsWith(prefix)) return cleaned.slice(prefix.length);
+    const rest = cleaned.slice(prefix.length);
+    if (
+      cleaned.startsWith(prefix) &&
+      rest.length >= (FULL_LENGTH[prefix] ?? 0)
+    ) {
+      return rest;
+    }
   }
   return cleaned;
 }
