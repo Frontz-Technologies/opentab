@@ -4,6 +4,7 @@ import {
   documentLineTaxes,
   documentLinks,
   documents,
+  type Document,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { writeContent, type ContentInput, type TaxContent } from "./content";
@@ -112,6 +113,41 @@ async function storedContent(
   };
 }
 
+/** The version the caller read must still be the stored one. */
+function assertVersion(doc: { updatedAt: Date }, version?: string): void {
+  if (version !== undefined && version !== versionOf(doc.updatedAt)) {
+    throw new InvalidContentError(
+      "changed_elsewhere",
+      "The document changed since it was read",
+    );
+  }
+}
+
+/** Tax ID and country as the document will hold them, when the change touches either: one reading, with the country already stored. */
+async function canonicalChanges(
+  db: Db,
+  orgId: string,
+  doc: Document,
+  changes: HeaderChanges,
+): Promise<HeaderChanges> {
+  if (
+    changes.counterpartyTaxId === undefined &&
+    changes.counterpartyCountry === undefined
+  ) {
+    return {};
+  }
+  return canonicalParty(db, orgId, {
+    counterpartyTaxId:
+      changes.counterpartyTaxId !== undefined
+        ? changes.counterpartyTaxId
+        : doc.counterpartyTaxId,
+    counterpartyCountry:
+      changes.counterpartyCountry !== undefined
+        ? changes.counterpartyCountry
+        : doc.counterpartyCountry,
+  });
+}
+
 const isFresh = (
   doc: { currencyCode: string; issueDate: string },
   seen?: { currencyCode: string; issueDate: string },
@@ -151,35 +187,9 @@ export async function updateDocument(
   if (changes.currencyCode !== undefined) assertCurrency(changes.currencyCode);
   // The credit and the documents it links to, in one statement: no other order of locks.
   const { doc } = await lockWithLinks(db, orgId, documentId);
-  if (
-    input.version !== undefined &&
-    input.version !== versionOf(doc.updatedAt)
-  ) {
-    throw new InvalidContentError(
-      "changed_elsewhere",
-      "The document changed since it was read",
-    );
-  }
+  assertVersion(doc, input.version);
   await requireAction(db, doc, "update");
-  if (
-    changes.counterpartyTaxId !== undefined ||
-    changes.counterpartyCountry !== undefined
-  ) {
-    // One reading of the tax ID, together with the country the document already holds.
-    Object.assign(
-      changes,
-      await canonicalParty(db, orgId, {
-        counterpartyTaxId:
-          changes.counterpartyTaxId !== undefined
-            ? changes.counterpartyTaxId
-            : doc.counterpartyTaxId,
-        counterpartyCountry:
-          changes.counterpartyCountry !== undefined
-            ? changes.counterpartyCountry
-            : doc.counterpartyCountry,
-      }),
-    );
-  }
+  Object.assign(changes, await canonicalChanges(db, orgId, doc, changes));
   if (!isFresh(doc, input.seenRate)) {
     throw new InvalidContentError(
       "stale_rate",
