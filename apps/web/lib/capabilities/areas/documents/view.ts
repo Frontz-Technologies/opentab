@@ -68,10 +68,15 @@ export const detail = summary.extend({
   counterpartyCountry: nullableText,
   /** The address copied from the contact when the document was issued; null on a draft. */
   counterpartyDetails: address.nullable(),
-  /** On a draft: what issuing it now would take from the contact, and the contact's e-mail. */
+  /** The contact's e-mail today, on every document with a contact. */
+  contactEmail: nullableText,
+  /**
+   * What the contact adds to the values the document states: on a draft, what
+   * issuing it now would take; on a booked bill, what it shows today. Null on
+   * an issued sale, which keeps its own.
+   */
   contactPreview: z
     .object({
-      email: nullableText,
       counterpartyTaxId: nullableText,
       counterpartyCountry: nullableText,
       counterpartyDetails: address.nullable(),
@@ -124,16 +129,10 @@ export type Row = typeof documents.$inferSelect;
 
 const asAddress = (v: unknown) => (v ?? null) as Record<string, string> | null;
 
-/** What issuing a draft now would take from its contact, beside the contact's e-mail. */
-async function previewOf(
-  db: Db,
-  orgId: string,
-  doc: Row,
-  email: string | null,
-) {
+/** What the contact adds to the values the document states. */
+async function previewOf(db: Db, orgId: string, doc: Row) {
   const f = await frozenCounterparty(db, orgId, doc);
   return {
-    email,
     counterpartyTaxId: f.counterpartyTaxId ?? null,
     counterpartyCountry: f.counterpartyCountry ?? null,
     counterpartyDetails: asAddress(f.counterpartyDetails),
@@ -218,9 +217,10 @@ export async function viewOf(db: Db, orgId: string, id: string, kind: Kind) {
     ...more,
     credited,
     counterpartyDetails: asAddress(doc.counterpartyDetails),
+    contactEmail: found.email,
     contactPreview:
-      doc.status === "draft" && doc.contactId
-        ? await previewOf(db, orgId, doc, found.email)
+      (doc.status === "draft" || doc.status === "booked") && doc.contactId
+        ? await previewOf(db, orgId, doc)
         : null,
     sentAt: iso(doc.sentAt),
     issuedAt: iso(doc.issuedAt),

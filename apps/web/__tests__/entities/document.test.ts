@@ -269,12 +269,17 @@ describe("what an update leaves as it is", () => {
       "ΤΙΜ (12)",
     ]);
     expect(r.success && r.data.lines?.[0].description).toBe("  Rent  ");
-    // A description of blanks is none; the cap holds.
+    // Only "" is no description; blanks stay as sent. The cap holds.
     const blank = schema.safeParse({
       id: UUID,
-      lines: [{ ...line, description: "   " }],
+      lines: [
+        { ...line, description: "   " },
+        { ...line, description: "" },
+      ],
     });
-    expect(blank.success && blank.data.lines?.[0].description).toBeNull();
+    expect(
+      blank.success && blank.data.lines?.map((l) => l.description),
+    ).toEqual(["   ", null]);
     refused(schema, {
       label: "50,001 characters",
       input: { id: UUID, notes: "n".repeat(50_001) },

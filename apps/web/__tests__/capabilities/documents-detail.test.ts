@@ -927,8 +927,8 @@ describe("AA-2 get carries the data the pages, the PDF and the tax mapping read"
     const made = await make("invoice", { contactId: c.id });
     const draft = await get("invoice", made.id);
     expect(draft.counterpartyDetails).toBeNull();
+    expect(draft.contactEmail).toBe("hans@example.test");
     expect(draft.contactPreview).toEqual({
-      email: "hans@example.test",
       counterpartyTaxId: "DE123456789",
       counterpartyCountry: "DE",
       counterpartyDetails: {
@@ -955,7 +955,7 @@ describe("AA-2 get carries the data the pages, the PDF and the tax mapping read"
       },
       contactPreview: null,
     });
-    // A bill never previews anything: it states its own counterparty.
+    // A bill with only a supplier name has no contact to preview.
     expect((await get("bill", (await make("bill")).id)).contactPreview).toBe(
       null,
     );
@@ -1381,5 +1381,95 @@ describe("AA-8 what get shows in order, with names and every tax", () => {
     const after = await get("invoice", made.id);
     expect(after.totals).toEqual(before.totals);
     expect(amounts(after)).toEqual(amounts(before));
+  });
+});
+
+describe("AB-1 the contact's e-mail is always shown, a booked bill previews its contact", () => {
+  it("shows the live e-mail on an issued invoice, and a bill's stated values win over the contact's", async () => {
+    const [c] = await asOwner(() =>
+      db
+        .insert(contacts)
+        .values({
+          orgId: ORG,
+          displayName: "Supplier Contact",
+          email: "old@example.test",
+          countryCode: "fr",
+          city: "Lyon",
+        })
+        .returning(),
+    );
+    const inv = await make("invoice", { contactId: c.id });
+    await ok("issue_invoice", { id: inv.id });
+    await asOwner(() =>
+      db
+        .update(contacts)
+        .set({ email: "new@example.test" })
+        .where(eq(contacts.id, c.id)),
+    );
+    expect((await get("invoice", inv.id)).contactEmail).toBe(
+      "new@example.test",
+    );
+    const bill = await make("bill", {
+      contactId: c.id,
+      counterpartyName: undefined,
+      counterpartyTaxId: "STATED-1",
+    });
+    await asOwner(() =>
+      db
+        .update(contacts)
+        .set({ countryCode: "it" })
+        .where(eq(contacts.id, c.id)),
+    );
+    const got = await get("bill", bill.id);
+    expect(got.status).toBe("booked");
+    expect(got.contactPreview).toMatchObject({
+      counterpartyTaxId: "STATED-1",
+      counterpartyCountry: "IT",
+      counterpartyDetails: { city: "Lyon" },
+    });
+    // Always runs: the other organisation sees none of it.
+    expect((await refusal("get_bill", { id: bill.id }, OTHER)).code).toBe(
+      "not_found",
+    );
+  });
+});
+
+describe("AB-3 outer spaces survive on both ways", () => {
+  it("keeps spaces in names, number, tax ID, notes and terms, and a blank description as sent", async () => {
+    const made = await make("bill", {
+      counterpartyName: " Supplier Ltd ",
+      counterpartyTaxId: " EL1 ",
+      notes: " n ",
+      terms: " t ",
+      lines: [{ ...line, taxes: [], description: "   " }],
+    });
+    const got = await get("bill", made.id);
+    expect(got).toMatchObject({
+      counterpartyName: " Supplier Ltd ",
+      counterpartyTaxId: " EL1 ",
+      notes: " n ",
+      terms: " t ",
+    });
+    expect(got.lines[0].description).toBe("   ");
+    await ok("update_bill", {
+      id: made.id,
+      number: " SUP-9 ",
+      lines: got.lines,
+    });
+    const back = await get("bill", made.id);
+    expect(back).toMatchObject({
+      number: " SUP-9 ",
+      counterpartyName: " Supplier Ltd ",
+    });
+    expect(back.lines[0].description).toBe("   ");
+    await ok("update_bill", {
+      id: made.id,
+      lines: [{ ...line, taxes: [], description: "" }],
+    });
+    expect((await get("bill", made.id)).lines[0].description).toBeNull();
+    // Always runs: the other organisation sees none of it.
+    expect((await refusal("get_bill", { id: made.id }, OTHER)).code).toBe(
+      "not_found",
+    );
   });
 });

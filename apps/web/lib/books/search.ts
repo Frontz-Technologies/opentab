@@ -1,7 +1,7 @@
 import { and, count, desc, eq, gte, isNull, lte, or, sql } from "drizzle-orm";
 import { contacts, documents, type Document } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { escapeLike, foldSearchText, foldSql } from "@/lib/documents";
+import { escapeLike, foldSearchText, foldSql } from "@/lib/text-search";
 import { balanceOf, creditedSql } from "./balance";
 import { InvalidSearchError } from "./errors";
 import { DIRECTION, type Kind } from "./kinds";

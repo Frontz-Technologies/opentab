@@ -458,7 +458,7 @@ describe("update", () => {
       notes: "  hi ",
     });
     expect(two.totals.payableTotal).toBe("248.00");
-    expect(two).toMatchObject({ notes: "hi" });
+    expect(two).toMatchObject({ notes: "  hi " });
   });
 
   it("refuses a due date before the stored issue date, and an update of an issued invoice", async () => {
