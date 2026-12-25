@@ -27,6 +27,8 @@ import {
   isSupportedCurrency,
   type SupportedCurrencyCode,
 } from "@/lib/currency";
+import { DOCUMENT_READ_KINDS } from "@/lib/documents/read-kinds";
+import { convertQuoteToSale } from "@/lib/invoicing/convert-quote";
 import { createQuoteSchema, updateQuoteSchema } from "@/lib/entities";
 
 export async function createQuote(formData: FormData) {
@@ -352,6 +354,26 @@ export async function rejectQuote(id: string) {
 export async function convertToInvoice(id: string) {
   const session = await authorizeSession("books.write");
   if (!session) return { success: false as const, error: FORBIDDEN };
+
+  if (DOCUMENT_READ_KINDS.includes("invoice")) {
+    const made = await convertQuoteToSale(db, {
+      orgId: session.org.id,
+      quoteId: id,
+      issueDate: todayFor(await contextForWeb()),
+    });
+    if (!made.ok) {
+      return {
+        success: false,
+        error:
+          made.error === "not_found"
+            ? "Quote not found"
+            : "Only accepted quotes can be converted",
+      };
+    }
+    revalidatePath("/quotes");
+    revalidatePath("/invoices");
+    return { success: true, invoiceId: made.invoiceId };
+  }
 
   const [quote] = await db
     .select()
