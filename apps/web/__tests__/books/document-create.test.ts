@@ -127,6 +127,7 @@ describe("createDocument", () => {
     const manualBill = await make(
       base({
         kind: "bill",
+        counterpartyName: "Acme",
         contactId: null,
         number: "S-REC",
         content: { mode: "recorded", lines: [recordedLine] },
@@ -233,6 +234,7 @@ describe("createDocument", () => {
     const { id, number } = await make(
       base({
         kind: "bill",
+        counterpartyName: "Acme",
         contactId: null,
         number: "S-1",
         dueDate: "2026-03-01",
@@ -298,6 +300,7 @@ describe("createDocument", () => {
       make(
         base({
           kind: "bill",
+          counterpartyName: "Acme",
           contactId: null,
           number: "S-EMPTY",
           content: { mode: "recorded", lines: [] },
@@ -310,6 +313,7 @@ describe("createDocument", () => {
     const recorded = (currency: string, net: string, tax: string) =>
       base({
         kind: "bill",
+        counterpartyName: "Acme",
         contactId: null,
         number: `S-DEC-${net}-${tax}`,
         currencyCode: currency,
@@ -343,6 +347,7 @@ describe("createDocument", () => {
       make(
         base({
           kind: "bill",
+          counterpartyName: "Acme",
           contactId: null,
           number: "S-BASE-1",
           content: {
