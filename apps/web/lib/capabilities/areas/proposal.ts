@@ -2,7 +2,14 @@ import { z } from "zod";
 import { defineCapability } from "../core/define";
 import { defineEntity } from "../core/entities";
 import { CapabilityError } from "../core/errors";
-import { readRow, rejectRow, viewOf } from "../proposals/store";
+import { isMcpEnabled } from "@/lib/mcp";
+import {
+  countOpenMcp,
+  listOpenMcp,
+  readRow,
+  rejectRow,
+  viewOf,
+} from "../proposals/store";
 
 const proposalEntity = defineEntity({
   name: "proposal",
@@ -49,6 +56,32 @@ const getProposal = defineCapability({
   },
 });
 
+/** The approvals page and its menu count; the assistant never reads it. */
+const listProposals = defineCapability({
+  name: "list_proposals",
+  entity: "proposal",
+  operation: "search",
+  effect: "read",
+  title: "List open suggestions of connected apps",
+  description:
+    "The open proposals of connected apps for the signed-in user, newest first, and how many there are.",
+  input: z.strictObject({
+    limit: z.number().int().min(1).max(50).default(50),
+  }),
+  output: z.object({
+    items: z.array(z.object({ id: z.uuid(), clientId: z.string() })),
+    total: z.number().int(),
+  }),
+  risk: "R0",
+  permission: "self.manage",
+  surfaces: ["web"],
+  isAvailable: () => isMcpEnabled(),
+  handler: async (ctx, { limit }) => ({
+    items: await listOpenMcp(ctx.db, ctx, limit),
+    total: await countOpenMcp(ctx.db, ctx),
+  }),
+});
+
 /** R3 on purpose: a wrong `surfaces` entry still cannot open it to a model. */
 const rejectProposal = defineCapability({
   name: "reject_proposal",
@@ -79,5 +112,5 @@ const rejectProposal = defineCapability({
 
 export const proposalArea = {
   entities: [proposalEntity],
-  capabilities: [getProposal, rejectProposal],
+  capabilities: [getProposal, listProposals, rejectProposal],
 };

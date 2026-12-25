@@ -133,6 +133,9 @@ const agent = () =>
   ctxFor(db, { channel: "agent", actor: { kind: "agent", threadId: null } });
 
 beforeEach(async () => {
+  // An MCP row only runs while connected apps are on.
+  vi.stubEnv("FEATURE_MCP", "on");
+  vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://opentab.example.test");
   ({ db, teardown } = await setupDb());
   await db.insert(contacts).values({
     id: CONTACT,
@@ -152,7 +155,10 @@ beforeEach(async () => {
     active: true,
   });
 });
-afterEach(() => teardown());
+afterEach(() => {
+  vi.unstubAllEnvs();
+  return teardown();
+});
 
 async function diffOf(name: string, input: Record<string, unknown>) {
   const out = await createProposals(registry).propose(agent(), name, input);

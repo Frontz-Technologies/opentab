@@ -2,9 +2,11 @@ import { expect, test } from "./fixtures";
 import { createContact } from "./helpers";
 import { seedEmailProposal, storedEmail } from "./proposal-rows";
 
-// The card of a proposed change. It is opened on its own page: the chat writes
-// proposals only from the next PR, so this spec starts from a stored proposal
-// and covers the card, the approve and the saved result.
+// The approvals page: a connected app's suggestion shows with its host, and
+// approving saves it. No app can write yet, so this spec starts from a stored
+// proposal.
+
+const APP = "https://e2e-approvals.example.test/client.json";
 
 test("a proposed e-mail change shows its name and values, and approving saves it", async ({
   page,
@@ -15,12 +17,17 @@ test("a proposed e-mail change shows its name and values, and approving saves it
     company: "Card Client",
     email: "old-card@example.test",
   });
-  const id = await seedEmailProposal(account.email, "Card Client", {
-    before: "old-card@example.test",
-    after: "new-card@example.test",
-  });
+  const id = await seedEmailProposal(
+    account.email,
+    "Card Client",
+    { before: "old-card@example.test", after: "new-card@example.test" },
+    APP,
+  );
 
-  await gotoReady(`/proposals/${id}`);
+  await gotoReady("/approvals");
+  await expect(
+    page.getByText("e2e-approvals.example.test").first(),
+  ).toBeVisible();
   const card = page.getByRole("group", { name: /Change contact/ });
   await expect(card.getByText("Card Client")).toBeVisible();
   await expect(card.getByText("old-card@example.test")).toBeVisible();
@@ -40,7 +47,7 @@ test("a proposed e-mail change shows its name and values, and approving saves it
   expect(await storedEmail(account.email, "Card Client")).toBe(
     "new-card@example.test",
   );
-  await gotoReady(`/proposals/${id}`);
+  await gotoReady(`/approvals?id=${id}`);
   await expect(page.getByText("Approved and saved.")).toBeVisible();
 });
 
@@ -54,7 +61,7 @@ test("a proposal that is rejected with a note stays on the page as rejected", as
     before: null,
     after: "reject-card@example.test",
   });
-  await gotoReady(`/proposals/${id}`);
+  await gotoReady(`/approvals?id=${id}`);
   const card = page.getByRole("group", { name: /Change contact/ });
   await card.getByRole("button", { name: "Reject" }).click();
   await card.getByLabel(/Note for the assistant/).fill("Wrong contact");

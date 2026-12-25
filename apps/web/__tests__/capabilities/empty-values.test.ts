@@ -234,6 +234,7 @@ const DEFAULTS: Record<string, number> = {
   "list_expense_exceptions.limit": 25,
   "list_expense_exceptions.offset": 0,
   "search_documents.limit": 20,
+  "list_proposals.limit": 50,
 };
 
 type Root = {

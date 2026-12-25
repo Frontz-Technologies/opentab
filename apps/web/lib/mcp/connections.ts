@@ -1,10 +1,11 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import {
   oauthAccessToken,
   oauthClient,
   oauthConsent,
   oauthRefreshToken,
   orgMemberships,
+  proposals,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { sanitizeUntrusted } from "@/lib/security";
@@ -76,9 +77,10 @@ export async function listConnections(
 }
 
 /**
- * Revokes access tokens, refresh tokens and consent in one transaction: a
- * failure leaves all in place, and a rerun changes nothing. Tokens already
- * issued stop at the per-call consent check.
+ * Revokes access tokens, refresh tokens and consent, and withdraws the app's
+ * open proposals, in one transaction: a failure leaves all in place, and a
+ * rerun changes nothing. Tokens already issued stop at the per-call consent
+ * check.
  */
 export async function revokeConnection(
   db: Db,
@@ -113,6 +115,19 @@ export async function revokeConnection(
         ),
       )
       .returning({ id: oauthConsent.id });
-    return gone.length + refresh.length + consent.length > 0;
+    // After the consent is gone, so nothing new can follow the withdrawal.
+    const withdrawn = await tx
+      .update(proposals)
+      .set({ status: "withdrawn", decidedAt: sql`now()` })
+      .where(
+        and(
+          eq(proposals.userId, userId),
+          eq(proposals.channel, "mcp"),
+          eq(proposals.mcpClientId, clientId),
+          eq(proposals.status, "pending"),
+        ),
+      )
+      .returning({ id: proposals.id });
+    return gone.length + refresh.length + consent.length + withdrawn.length > 0;
   });
 }
