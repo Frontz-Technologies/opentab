@@ -92,7 +92,23 @@ describe("matchSent", () => {
   it("is unknown for the same number with another document type", () => {
     const header = { ...expected, invoiceType: "1.1" };
     const p = page([inv("123", { invoiceHeader: header })]);
-    expect(matchSent([p], expected)).toEqual({ state: "unknown" });
+    // Asking again never changes the answer: a person has to look.
+    expect(matchSent([p], expected)).toEqual({ state: "unknown", stuck: true });
+  });
+
+  it("is stuck when ten pages were read and more remain, not when fewer were", () => {
+    const full = () => page([inv("999", { invoiceHeader: other })]);
+    const ten = [
+      ...Array.from({ length: 9 }, () =>
+        page([inv("999", { invoiceHeader: other })], { continuation: more }),
+      ),
+      page([inv("999", { invoiceHeader: other })], { continuation: more }),
+    ];
+    expect(matchSent(ten, expected)).toEqual({ state: "unknown", stuck: true });
+    expect(matchSent(ten.slice(0, 9), expected)).toEqual({ state: "unknown" });
+    expect(matchSent([...ten.slice(0, 9), full()], expected)).toEqual({
+      state: "not_found",
+    });
   });
 
   it("ignores a record of another issuer", () => {

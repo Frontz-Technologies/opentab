@@ -12,6 +12,14 @@ import { ACTIVITY_TYPE, type ActivityType } from "@/lib/entities";
 import { NO_ERROR, requestWithIssuer, type SentIssuer } from "./retry-check";
 import type { SubmitInvoiceResult } from "./submit-invoice";
 
+/** An error from after the attempt row was written: a retry could send twice, so nothing may repeat the send. */
+export class AfterAttemptError extends Error {
+  constructor(cause: unknown) {
+    super("The send failed after its attempt was written", { cause });
+    this.name = "AfterAttemptError";
+  }
+}
+
 type Note = (
   db: Db,
   type: ActivityType,
@@ -100,10 +108,10 @@ export const voidedResult = (
 });
 
 /** Writes the end of an attempt (one call was made); false when the attempt is no longer the one this call opened. */
-async function finish(
+export async function finish(
   db: Db,
   orgId: string,
-  { submissionId, token }: Attempt,
+  { submissionId, token }: Pick<Attempt, "submissionId" | "token">,
   set: Partial<typeof submissions.$inferInsert>,
 ): Promise<boolean> {
   const rows = await db

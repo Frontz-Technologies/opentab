@@ -205,7 +205,11 @@ export type FindSentResult =
       documentType?: string;
     }
   | { state: "not_found" }
-  | { state: "unknown" };
+  | {
+      state: "unknown";
+      /** Asking again cannot settle it (another document type, more pages than are read): a person must check. */
+      stuck?: true;
+    };
 
 interface IntegrationStatusResult {
   status: "pending" | "submitted" | "confirmed" | "failed" | "cancelled";

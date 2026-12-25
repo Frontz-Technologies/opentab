@@ -322,6 +322,8 @@ function actCap(k: Kit, action: string) {
           await enqueueInTx(ctx.db, orgId, QUEUE.SEND_DOCUMENT, {
             orgId,
             documentId: input.id,
+            userId: ctx.principal.userId ?? null,
+            task: "send",
           });
         }
       }),

@@ -260,6 +260,7 @@ async function resolveClaimed(args: {
   const { integration, submissionId, orgId, target, run } = args;
   let found: FindSentResult;
   let sent: SentIssuer | undefined;
+  let threw = false;
   try {
     sent = await run(async (tx) => {
       const [stored] = await tx
@@ -273,6 +274,7 @@ async function resolveClaimed(args: {
   } catch {
     // Codes only: the error text can carry hosts or document data.
     log.warn("check threw", { orgId, kind: integration.kind });
+    threw = true;
     found = { state: "unknown" };
   }
 
@@ -285,7 +287,11 @@ async function resolveClaimed(args: {
     return mine
       ? {
           outcome: "unknown",
-          stuck: cannotClear(integration, args.input, sent),
+          // A lookup that threw may work later; only a settled doubt needs a person.
+          stuck:
+            !threw &&
+            (found.stuck === true ||
+              cannotClear(integration, args.input, sent)),
         }
       : { outcome: "taken" };
   }

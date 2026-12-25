@@ -40,6 +40,10 @@ import { runAllSteps } from "./lib/jobs/run-steps";
 import { processDeleteExpenseFiles } from "./lib/jobs/processors/delete-expense-files";
 import { processDocumentFetch } from "./lib/jobs/processors/document-fetch";
 import { processBackup } from "./lib/jobs/processors/backup";
+import {
+  processSendDocument,
+  sendDocumentPayloadSchema,
+} from "./lib/jobs/processors/send-document";
 import { processSourceRecord } from "./lib/jobs/processors/process-source-record";
 import { processMailboxPoll, processMailboxTick } from "./lib/mailbox";
 import { processFxPrewarmRates } from "./lib/jobs/processors/fx-prewarm-rates";
@@ -244,6 +248,21 @@ async function main() {
             processIntegrationReconcile(),
           ),
           { connection: getRedisConnection() },
+        ),
+        // A send reaches an outside service: two at a time, and a long lock so a
+        // slow answer is not taken for a stalled job and run twice.
+        new Worker(
+          QUEUE.SEND_DOCUMENT,
+          defineOrgJob(
+            QUEUE.SEND_DOCUMENT,
+            sendDocumentPayloadSchema,
+            processSendDocument,
+          ),
+          {
+            connection: getRedisConnection(),
+            concurrency: 2,
+            lockDuration: 120_000,
+          },
         ),
         new Worker(
           QUEUE.OUTBOX_DRAIN,

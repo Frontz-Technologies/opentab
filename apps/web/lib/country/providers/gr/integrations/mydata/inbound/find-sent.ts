@@ -69,9 +69,10 @@ export function matchSent(
     !last ||
     last.continuation !== null ||
     pages.some((p) => p.rejected.some((r) => r.list === "invoices"));
-  return typeDiffers || incomplete
-    ? { state: "unknown" }
-    : { state: "not_found" };
+  // Another type, or more pages than a check reads: the same answer every time.
+  const cutOff = pages.length >= MAX_PAGES && last?.continuation !== null;
+  if (typeDiffers || cutOff) return { state: "unknown", stuck: true };
+  return incomplete ? { state: "unknown" } : { state: "not_found" };
 }
 
 /** Asks myDATA for the invoices sent on the issue date and matches them. */
