@@ -244,6 +244,15 @@ describe.each(["owner", "app"] as const)("sale files as %s", (who) => {
       expect(await attachments(doc)).toEqual([]);
     });
 
+    it("does nothing for a kind the readers do not know yet", async () => {
+      const doc = await seed(() =>
+        seedSaleDocument(db, a.orgId, { number: `SE ${n++} ${who}` }),
+      );
+      const row = await linkedRow(doc);
+      expect(await store(row.id, ["credit_note"])).toBe("gone");
+      expect(await attachments(doc)).toEqual([]);
+    });
+
     it("tells linkedTargetHasFile from the document's attachments", async () => {
       const doc = await seed(() =>
         seedSaleDocument(db, a.orgId, { number: `SD ${n++} ${who}` }),
@@ -329,6 +338,19 @@ describe.each(["owner", "app"] as const)("sale files as %s", (who) => {
         invoiceId: null,
         creditNoteId: null,
       });
+    });
+
+    it("leaves a sale of a kind that is off", async () => {
+      const note = await seed(() =>
+        seedSaleDocument(db, a.orgId, {
+          kind: "credit_note",
+          number: `CH ${n++} ${who}`,
+        }),
+      );
+      const flag = await flagOn({ documentId: note });
+      expect(
+        (await loadCard(a.orgId, flag, ["invoice"])).target.creditNoteId,
+      ).toBeNull();
     });
 
     it("takes the sale its source record is linked to", async () => {
