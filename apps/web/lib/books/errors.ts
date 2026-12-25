@@ -39,7 +39,11 @@ export type LinkErrorCode =
   | "currency"
   | "void_document"
   | "target_state"
-  | "over_credit";
+  | "over_credit"
+  | "contact_mismatch"
+  | "external_target"
+  | "amount_required"
+  | "credit_empty";
 
 /** The link is not allowed; `remaining` is what may still be credited (over_credit). */
 export class InvalidLinkError extends Error {
@@ -50,6 +54,17 @@ export class InvalidLinkError extends Error {
   ) {
     super(message);
     this.name = "InvalidLinkError";
+  }
+}
+
+/** A call repeated with the same attempt found the document it made, not in the state the call needs: `state` is draft or deleted. */
+export class ReplayedDocumentError extends Error {
+  constructor(
+    readonly documentId: string,
+    readonly state: "draft" | "deleted",
+  ) {
+    super(`The attempt made document ${documentId}, which is ${state}`);
+    this.name = "ReplayedDocumentError";
   }
 }
 

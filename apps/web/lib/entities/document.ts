@@ -7,7 +7,16 @@ import { NUMBER_INVALID_MESSAGE, numberInput } from "./number-input";
  * lib/books). What `get` returns for a line goes back unchanged: read-only
  * keys are ignored, null means "none".
  */
-const MAX = { lines: 1000, taxes: 5, text: 4000, page: 50, reason: 500 };
+const MAX = {
+  lines: 1000,
+  taxes: 5,
+  text: 4000,
+  page: 50,
+  reason: 500,
+  credits: 100,
+};
+/** Why a credit is given: the words the table allows (`document_reason_valid`). */
+const REASONS = ["return", "correction", "discount", "other"] as const;
 /** Notes and terms: long enough for what a source stores, so `get` can send them back. */
 const MAX_NOTE = 50_000;
 
@@ -87,6 +96,19 @@ const documentNumber = z
     error: "number_format_invalid",
   });
 
+/** The invoices a credit note credits; no amount on one link means its whole total. */
+const creditsSchema = z
+  .array(
+    z.strictObject({
+      documentId: z.uuid(),
+      amount: decimal(12, 2).optional(),
+    }),
+  )
+  .max(MAX.credits)
+  .refine((a) => new Set(a.map((c) => c.documentId)).size === a.length, {
+    error: "credit_duplicate",
+  });
+
 const headerFields = {
   contactId: z.uuid().nullable().optional(),
   counterpartyName: freeText(255).optional(),
@@ -106,7 +128,8 @@ const headerFields = {
   notes: freeText(MAX_NOTE).optional(),
   terms: freeText(MAX_NOTE).optional(),
   internalNotes: freeText(MAX_NOTE).optional(),
-  reason: nullableText(100).optional(),
+  reason: z.enum(REASONS).nullable().optional(),
+  credits: creditsSchema.optional(),
   reasonNote: freeText(MAX_NOTE).optional(),
 };
 
@@ -118,6 +141,7 @@ const TAKES: Partial<Record<HeaderKey, readonly Kind[]>> = {
   validUntil: ["proforma", "quote"],
   reason: ["credit_note", "supplier_credit"],
   reasonNote: ["credit_note", "supplier_credit"],
+  credits: ["credit_note"],
 };
 const PURCHASE_ONLY =
   "counterpartyName counterpartyTaxId counterpartyCountry categoryId number".split(
@@ -158,8 +182,7 @@ const updateShape = z.strictObject({
 export function createDocumentSchema(kind: Kind) {
   const needs: Record<string, z.ZodType> = {};
   if (kind === "quote") needs.validUntil = date;
-  if (kind === "credit_note")
-    needs.reason = text(100).refine((r) => r !== null);
+  if (kind === "credit_note") needs.reason = z.enum(REASONS);
   return createShape
     .omit(notTaken(kind) as never)
     .extend(needs)
@@ -180,6 +203,9 @@ export function createDocumentSchema(kind: Kind) {
 export function updateDocumentSchema(kind: Kind) {
   return updateShape
     .omit({ ...notTaken(kind), seriesId: true } as never)
+    .extend(
+      kind === "credit_note" ? { reason: z.enum(REASONS).optional() } : {},
+    )
     .superRefine((d, ctx) => {
       if (
         Object.keys(d).filter((k) => k !== "id" && k !== "version").length === 0
@@ -207,7 +233,15 @@ export const searchDocumentsSchema = z.strictObject({
 
 export const documentIdSchema = z.strictObject({ id: z.uuid() });
 
-export const voidDocumentSchema = documentIdSchema.extend({
+/** An act on a document: `version` is the one `get` returned; another write since then is refused. */
+export const documentActSchema = documentIdSchema.extend({
+  version: z
+    .string()
+    .regex(/^\d{1,16}$/)
+    .optional(),
+});
+
+export const voidDocumentSchema = documentActSchema.extend({
   reason: nullableText(MAX.reason).optional(),
 });
 

@@ -67,6 +67,23 @@ export async function committedAmount(
   return new Money(row.sum).toFixed(2);
 }
 
+/** A credit note OpenTab issues credits OpenTab's own invoice of the same client. */
+export function assertOwnTarget(from: Document, to: Document): void {
+  if (from.issuer !== "opentab") return;
+  if (to.issuer !== "opentab") {
+    throw new InvalidLinkError(
+      "external_target",
+      "A credit note takes only a document issued in OpenTab",
+    );
+  }
+  if (to.contactId !== from.contactId) {
+    throw new InvalidLinkError(
+      "contact_mismatch",
+      "A credit note and its invoice belong to one client",
+    );
+  }
+}
+
 type Amount = InstanceType<typeof Money>;
 
 function tolerance(external: boolean): Amount {
@@ -79,9 +96,10 @@ export function room(limit: string, taken: string, external: boolean): Amount {
 }
 
 /**
- * Checks every amount of an issued-to-be credit note against its targets (the
- * caller has locked the credit and its targets). Used at issue and restore, as
- * the amounts were only checked against what was issued at link time.
+ * Checks every link of an issued-to-be credit note against its targets (the
+ * caller has locked the credit and its targets): own invoice of the same client,
+ * and the amounts. Used at issue and restore, as the links were only checked
+ * against what was issued at link time.
  */
 export async function assertCreditCaps(
   db: Db,
@@ -93,8 +111,7 @@ export async function assertCreditCaps(
     .select({
       toId: documentLinks.toDocumentId,
       amount: documentLinks.amount,
-      payable: documents.payableTotal,
-      status: documents.status,
+      target: documents,
     })
     .from(documentLinks)
     .innerJoin(
@@ -114,7 +131,9 @@ export async function assertCreditCaps(
     );
   let total = new Money(0);
   for (const l of links) {
-    if (l.status === "void" && !external) {
+    // The links were checked when stored; the client may have changed since.
+    assertOwnTarget(credit, l.target);
+    if (l.target.status === "void" && !external) {
       throw new InvalidLinkError(
         "void_document",
         "A void document takes no credit",
@@ -122,7 +141,7 @@ export async function assertCreditCaps(
     }
     total = total.plus(l.amount!);
     const taken = await creditedAmount(db, orgId, l.toId, credit.id);
-    const left = room(l.payable, taken, external);
+    const left = room(l.target.payableTotal, taken, external);
     if (new Money(l.amount!).gt(left)) {
       throw new InvalidLinkError(
         "over_credit",

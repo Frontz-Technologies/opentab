@@ -65,9 +65,10 @@ export {
   PeriodClosedError,
 } from "./errors";
 export { assertPeriodOpen } from "./period";
-export { createDocument, createDocumentOnce } from "./create";
-export { nextUpdatedAt, versionOf } from "./version";
-export { canonicalCounterparty } from "./counterparty";
+export { createDocument, createDocumentOnce, defaultDueDate } from "./create";
+export { createSale } from "./create-sale";
+export { assertVersion, nextUpdatedAt, versionOf } from "./version";
+export { canonicalCounterparty, counterpartyPreview } from "./counterparty";
 export type { NewDocument } from "./create";
 export { allowedActionsFor, lockDocument, lockDocuments } from "./state";
 export { MAX_LINES } from "./content";
@@ -78,7 +79,11 @@ export {
   restoreDocument,
   softDeleteDocument,
 } from "./actions";
-export { createDocumentLink, createDocumentLinks } from "./links";
+export {
+  createDocumentLink,
+  createDocumentLinks,
+  setCreditLinks,
+} from "./links";
 export type { LinkInput, StoredLink } from "./links";
 
 // payments and balance (A3b)
@@ -98,6 +103,7 @@ export {
   DocumentConflictError,
   InvalidContentError,
   InvalidLinkError,
+  ReplayedDocumentError,
 } from "./errors";
 export {
   saveDocumentContent,
