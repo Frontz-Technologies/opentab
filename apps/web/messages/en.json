@@ -40,7 +40,9 @@
       "numberOutOfRange": "Enter a number within the allowed range.",
       "nameRequired": "Enter your name.",
       "noCompanyFields": "Enter at least one company detail to change.",
-      "startYearInFuture": "The year cannot be later than this year."
+      "startYearInFuture": "The year cannot be later than this year.",
+      "taxIdUnreadable": "Use only digits and Latin letters in the tax ID.",
+      "taxIdTooLong": "The tax ID is too long: with its country prefix it must fit in 50 characters."
     }
   },
   "nav": {
