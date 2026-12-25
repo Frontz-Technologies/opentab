@@ -14,10 +14,7 @@ import {
 import { attachFile, type Kind } from "@/lib/books";
 import { db } from "@/lib/db";
 import { storeSourceFile } from "@/lib/expenses";
-import {
-  assertDocumentInOrg,
-  assertFileInOrg,
-} from "@/lib/security/assert-same-org";
+import { assertDocumentInOrg, assertFileInOrg } from "@/lib/security";
 import { isUuid } from "./ids";
 import { lockRecordAndTarget, storedFileId, type Tx } from "./link";
 import { DOCUMENT_READ_KINDS } from "./read-kinds";

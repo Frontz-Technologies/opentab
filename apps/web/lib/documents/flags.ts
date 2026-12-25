@@ -224,7 +224,7 @@ export async function loadCard(
     documentKinds.includes(k),
   );
   const documentIds = [flag.documentId, row?.documentId].filter(
-    (id): id is string => id != null,
+    (id) => id != null,
   );
   const sales =
     saleKinds.length && documentIds.length
@@ -271,8 +271,6 @@ export async function loadCard(
           ).map((r) => r.id)
         : [],
     );
-  const ofKind = (kind: string) =>
-    sales.filter((s) => s.kind === kind).map((s) => s.id);
   const [e, i, c] = await Promise.all([
     present(
       expenses,
@@ -292,8 +290,8 @@ export async function loadCard(
       row?.direction === "sale" ? ("sale" as const) : ("purchase" as const),
     target: cardTarget(own, matched, {
       expense: (id) => e.has(id),
-      invoice: (id) => i.has(id) || ofKind("invoice").includes(id),
-      creditNote: (id) => c.has(id) || ofKind("credit_note").includes(id),
+      invoice: (id) => i.has(id) || slotOf(id).invoiceId === id,
+      creditNote: (id) => c.has(id) || slotOf(id).creditNoteId === id,
     }),
   };
 }
