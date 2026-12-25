@@ -161,4 +161,51 @@ describe("tax IDs that cannot be read are refused with their row", () => {
     expect(names).toContain("Readable Ltd");
     expect(names).not.toContain("Unreadable Ltd");
   });
+
+  it("an invoice row whose client exists and whose tax ID cannot be read is refused with the reason", async () => {
+    await dbHolder.current.insert(contacts).values({
+      orgId,
+      displayName: "Known Ltd",
+      type: "client",
+      classification: "business",
+    });
+    const header = [
+      "invoiceNumber",
+      "issueDate",
+      "contactName",
+      "contactVatNumber",
+      "total",
+      "itemName",
+      "quantity",
+      "unitPrice",
+      "taxRate",
+    ];
+    const line = (number: string, vat: string) =>
+      [
+        number,
+        "2026-04-26",
+        "Known Ltd",
+        vat,
+        "100.00",
+        "Hours",
+        "1",
+        "100.00",
+        "24",
+      ].join(",");
+    fakeFileBuffer.current = Buffer.from(
+      [header.join(","), line("K-1", "ΑΒΓ"), line("K-2", "EL 777888999")].join(
+        "\n",
+      ),
+    );
+    const result = (await commitImport({
+      entityKey: "invoices",
+      importId: "tmp_00000000-0000-4000-8000-000000000000",
+      mapping: Object.fromEntries(header.map((k) => [k, k])),
+      skippedByUser: [],
+      autoCreateToggles: {},
+    })) as { created: number; failed: number; errorCsv: string | null };
+    expect(result).toMatchObject({ created: 1, failed: 1 });
+    expect(result.errorCsv).toContain("K-1");
+    expect(result.errorCsv).toContain("not part of a tax ID");
+  });
 });

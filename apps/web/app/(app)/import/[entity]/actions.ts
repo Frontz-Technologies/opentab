@@ -570,7 +570,14 @@ async function resolveInvoiceContactIds(
     if (r.kind === "blocked") return r;
     const name = r.data.contactName as string | undefined;
     const id = name ? nameToId.get(name) : undefined;
-    if (name && !id && unreadableTaxIds.has(name)) {
+    // A stated tax ID that cannot be read is refused on its row, whether the
+    // client is new or already exists.
+    const stated = r.data.contactVatNumber;
+    const statedUnreadable =
+      typeof stated === "string" &&
+      stated.trim() !== "" &&
+      !canonicalTaxId(stated, null, null);
+    if (name && (statedUnreadable || (!id && unreadableTaxIds.has(name)))) {
       return {
         kind: "blocked",
         rowNumber: r.rowNumber,
