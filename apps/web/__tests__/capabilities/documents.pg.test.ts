@@ -197,10 +197,10 @@ describe.skipIf(!enabled)("document capabilities on two connections", () => {
         sql`select id from document where id = ${id} for update`,
       );
       started = Promise.all([pay("pay-a"), pay("pay-b")]);
-      for (let i = 0; i < 200 && (await waiting()) < 2; i++) {
-        await new Promise((r) => setTimeout(r, 50));
-      }
-      expect(await waiting()).toBeGreaterThanOrEqual(2);
+      await vi.waitFor(
+        async () => expect(await waiting()).toBeGreaterThanOrEqual(2),
+        { timeout: 10_000, interval: 50 },
+      );
     });
     const both = await started;
     expect(both.filter((r) => r.ok)).toHaveLength(1);

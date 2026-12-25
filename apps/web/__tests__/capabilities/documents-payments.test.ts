@@ -117,7 +117,7 @@ async function asOwner<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-type Out = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+type Out = Record<string, any>;
 const ctx = (org = ORG) => {
   const c = ctxFor(db);
   return { ...c, principal: { ...c.principal, orgId: org } };
