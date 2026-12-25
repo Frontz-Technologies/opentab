@@ -32,12 +32,14 @@ interface ContactFormProps {
   };
   taxOffices?: TaxOffice[];
   vatRates: VatRate[];
+  orgCountryCode?: string | null;
 }
 
 export function ContactForm({
   contact,
   capabilities,
   taxOffices,
+  orgCountryCode,
 }: ContactFormProps) {
   const t = useTranslations("contacts");
   const tCommon = useTranslations("common");
@@ -161,6 +163,7 @@ export function ContactForm({
           taxOffice={taxOffice}
           onTaxOfficeChange={setTaxOffice}
           taxOffices={capabilities.taxOfficeList ? taxOffices : undefined}
+          orgCountryCode={orgCountryCode}
           contact={contact}
         />
         <ContactAddressSection

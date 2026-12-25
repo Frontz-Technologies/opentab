@@ -25,6 +25,7 @@ import type { Candidate, DocumentIdentity } from "./reconcile-types";
 import { DOCUMENT_READ_KINDS } from "./read-kinds";
 import { windowOf } from "./sql-window";
 import { documentTaxIdKeySql } from "./tax-id-key";
+import { hasTaxId } from "./normalize-number";
 import { taxIdSql } from "./tax-id-sql";
 
 /** The digits of a number with leading zeros of each run dropped: "A-001/0002" gives "12". */
@@ -62,7 +63,7 @@ function candidateFilter(
     // digit besides zeros is compared by the decision itself.
     plain.length > 0 ? sql`${c.number} !~ '[1-9]'` : undefined,
   ];
-  if (id.partyTaxId !== "") {
+  if (hasTaxId(id.partyTaxId)) {
     const range = windowOf(id.issueDate, DUPLICATE_DAYS);
     const key = c.country
       ? documentTaxIdKeySql(c.taxId, c.country, countryCode)

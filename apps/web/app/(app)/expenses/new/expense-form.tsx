@@ -192,6 +192,7 @@ interface ExpenseFormProps {
   defaultTaxRate: string;
   aiExtractionAvailable?: boolean;
   seed?: ExpenseSeed | null;
+  orgCountryCode?: string | null;
 }
 
 export function ExpenseForm({
@@ -202,6 +203,7 @@ export function ExpenseForm({
   defaultTaxRate,
   aiExtractionAvailable = false,
   seed = null,
+  orgCountryCode,
 }: ExpenseFormProps) {
   const t = useTranslations("expenses");
   const tContacts = useTranslations("contacts");
@@ -1290,7 +1292,7 @@ export function ExpenseForm({
                   />
                 </div>
                 {isCountrySupportedByAnySource(
-                  detectCountryFromTaxId(supplierVat.trim()),
+                  detectCountryFromTaxId(supplierVat.trim(), orgCountryCode),
                 ) && (
                   <button
                     type="button"
