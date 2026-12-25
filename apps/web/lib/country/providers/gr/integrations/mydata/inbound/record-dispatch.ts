@@ -2,7 +2,7 @@
 // it, the builder drafts the expense. A throw fails this record; the caller
 // counts it.
 
-import { and, eq, isNotNull, or } from "drizzle-orm";
+import { and, asc, eq, isNotNull, notExists, or, sql } from "drizzle-orm";
 import { ZodError } from "zod";
 import {
   countryIntegrationSubmissions,
@@ -36,6 +36,7 @@ import {
 } from "./document-policy";
 import type { Kind } from "@/lib/books";
 import { DOCUMENT_READ_KINDS } from "@/lib/documents/read-kinds";
+import { cancelSaleDocument } from "./cancel-sale-document";
 import { buildExternalCreditNote } from "./credit-builder";
 import { buildExternalInvoice } from "./issued-builder";
 import { buildSaleDocument } from "./sale-document-builder";
@@ -186,21 +187,23 @@ export async function applyCancelledTarget(
     expenseId?: string;
     invoiceId?: string;
     creditNoteId?: string;
-    /** A sale in `document`: a person decides until the source cancellation of documents is built. */
+    /** A sale or bill in `document`: a sale issued elsewhere is voided, anything else gets a card. */
     documentId?: string;
   },
 ): Promise<void> {
   // With a sale kind on, the target of a new or linked row is a document.
-  const asDocument = target.invoiceId ?? target.creditNoteId;
-  if (asDocument && !target.documentId) {
-    const [doc] = await db
-      .select({ id: documents.id })
-      .from(documents)
-      .where(and(eq(documents.orgId, orgId), eq(documents.id, asDocument)));
-    if (doc) {
-      const { invoiceId: _i, creditNoteId: _c, ...rest } = target;
-      return flagCancelled(orgId, { ...rest, documentId: doc.id });
+  const asDocument =
+    target.documentId ?? target.invoiceId ?? target.creditNoteId;
+  if (asDocument) {
+    const outcome = await db.transaction((tx) =>
+      cancelSaleDocument(tx, orgId, asDocument),
+    );
+    const { invoiceId: _i, creditNoteId: _c, ...rest } = target;
+    if (outcome === "waiting") return keepWaiting(orgId, target);
+    if (outcome === "person" || (outcome === "gone" && target.documentId)) {
+      return flagCancelled(orgId, { ...rest, documentId: asDocument });
     }
+    if (outcome !== "gone") return;
   }
   if (target.invoiceId) {
     const [inv] = await db
@@ -238,6 +241,80 @@ export async function applyCancelledTarget(
     if (done.length > 0) return;
   }
   await flagCancelled(orgId, target);
+}
+
+/**
+ * A cancellation that waits for a closed period: the row keeps it in its
+ * payload, and `retryWaitingCancels` tries again on every run.
+ */
+async function keepWaiting(
+  orgId: string,
+  target: { inboundDocumentId: string },
+): Promise<void> {
+  await db
+    .update(inboundDocuments)
+    .set({
+      rawPayloadJson: sql`coalesce(${inboundDocuments.rawPayloadJson}, '{}'::jsonb) || jsonb_build_object('cancelledByMark', coalesce(${inboundDocuments.rawPayloadJson} ->> 'cancelledByMark', 'pending'))`,
+      updatedAt: new Date(),
+    })
+    .where(
+      and(
+        eq(inboundDocuments.id, target.inboundDocumentId),
+        eq(inboundDocuments.orgId, orgId),
+      ),
+    );
+}
+
+/**
+ * The last step of a run: sale documents whose source cancellation waited (a
+ * closed period) are tried again, oldest first, a batch at a time. Rows that
+ * already have a card are left alone.
+ */
+export async function retryWaitingCancels(orgId: string): Promise<void> {
+  const rows = await db
+    .select({
+      id: inboundDocuments.id,
+      documentId: inboundDocuments.documentId,
+    })
+    .from(inboundDocuments)
+    .innerJoin(
+      documents,
+      and(
+        eq(documents.orgId, inboundDocuments.orgId),
+        eq(documents.id, inboundDocuments.documentId),
+      ),
+    )
+    .where(
+      and(
+        eq(inboundDocuments.orgId, orgId),
+        eq(inboundDocuments.source, INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED),
+        isNotNull(
+          sql`${inboundDocuments.rawPayloadJson} ->> 'cancelledByMark'`,
+        ),
+        eq(documents.issuer, "external"),
+        eq(documents.status, "issued"),
+        notExists(
+          db
+            .select({ one: sql`1` })
+            .from(documentFlags)
+            .where(
+              and(
+                eq(documentFlags.orgId, orgId),
+                eq(documentFlags.inboundDocumentId, inboundDocuments.id),
+                eq(documentFlags.kind, DOCUMENT_FLAG_KIND.CANCELLED_IN_SOURCE),
+              ),
+            ),
+        ),
+      ),
+    )
+    .orderBy(asc(inboundDocuments.updatedAt))
+    .limit(200);
+  for (const row of rows) {
+    await applyCancelledTarget(orgId, {
+      inboundDocumentId: row.id,
+      documentId: row.documentId!,
+    });
+  }
 }
 
 /** True when the MARK is a credit note OpenTab itself submitted. */

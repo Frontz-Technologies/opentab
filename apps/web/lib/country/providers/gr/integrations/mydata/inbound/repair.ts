@@ -22,6 +22,7 @@ import {
   creatingAction,
   failureCode,
   isWaiting,
+  retryWaitingCancels,
   settleOptionsFor,
 } from "./record-dispatch";
 import { payloadAsInvoice } from "./received-builder";
@@ -31,8 +32,10 @@ import { repairableRows } from "./repair-filter";
 const REPAIR_BATCH = 500;
 
 /** The last step of a sync run: links stored credit notes to invoices that arrived since. */
-export const linkWaitingCredits = (orgId: string) =>
-  linkStoredCredits(db, orgId);
+export const linkWaitingCredits = async (orgId: string) => {
+  await linkStoredCredits(db, orgId);
+  await retryWaitingCancels(orgId);
+};
 
 /** Counts what a repaired row turned into. */
 function tallyRepair(
