@@ -402,6 +402,7 @@
         "external_failed": "A connected service did not answer. Try again later.",
         "internal": "Something went wrong. Try again.",
         "demo": "The demo account cannot do this. Create your own account to try it.",
+        "record_gone": "This record no longer exists, so nothing was changed.",
         "unconfirmed": "We could not confirm this. Reload the page."
       },
       "fields": {

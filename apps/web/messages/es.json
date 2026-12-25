@@ -403,6 +403,7 @@
         "external_failed": "Un servicio conectado no respondió. Reintenta más tarde.",
         "internal": "Algo salió mal. Inténtalo de nuevo.",
         "demo": "La cuenta de demostración no puede hacer esto. Crea tu propia cuenta para probarlo.",
+        "record_gone": "Este registro ya no existe, así que no se cambió nada.",
         "unconfirmed": "No pudimos confirmarlo. Recarga la página."
       },
       "fields": {

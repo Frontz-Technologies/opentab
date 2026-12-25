@@ -68,7 +68,18 @@ export function useProposal(id: string, api: ProposalApi, initial?: CardModel) {
    * know. It never says that nothing was saved without knowing.
    */
   const settle = async (reply: Reply | null) => {
-    if (reply && !reply.ok) return ready((v) => ({ ...v, error: reply.error }));
+    if (reply && !reply.ok) {
+      // "Not found" can mean the record, not the proposal: the fresh card knows.
+      const now = reply.error.code === "not_found" ? await read() : null;
+      if (now?.ok && now.card.record.state === "failed")
+        return setView({
+          phase: "ready",
+          card: now.card,
+          mode: "view",
+          error: { code: "record_gone" },
+        });
+      return ready((v) => ({ ...v, error: reply.error }));
+    }
     const result = reply?.result;
     const r = await read();
     if (r?.ok)
