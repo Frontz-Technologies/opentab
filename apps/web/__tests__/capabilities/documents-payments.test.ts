@@ -215,6 +215,29 @@ describe("record_payment: the figures", () => {
     expect((await ok("get_payment", { id: i.paymentId })).direction).toBe("in");
   });
 
+  it("books refuses a payment out on an invoice and a payment in on a bill", async () => {
+    const inv = await invoice();
+    const b = await bill();
+    for (const [direction, documentId] of [
+      ["out", inv.id],
+      ["in", b.id],
+    ] as const) {
+      await expect(
+        asOwner(() =>
+          recordPayment(db, {
+            orgId: ORG,
+            direction,
+            paidOn: "2026-03-11",
+            amount: "10.00",
+            currencyCode: "EUR",
+            allocations: [{ documentId, amount: "10.00" }],
+          }),
+        ),
+        direction,
+      ).rejects.toMatchObject({ code: "direction_mismatch" });
+    }
+  });
+
   it("refuses a draft and a document that is not payable, and writes nothing", async () => {
     const draft = await ok("create_invoice", { ...base, contactId: contactA });
     const e = await refusal("record_payment_invoice", pay(draft.id));
