@@ -1460,6 +1460,11 @@
     "delete": "Eliminar",
     "deleteConfirm": "¿Está seguro de que desea eliminar esta cotización?",
     "convertConfirm": "¿Convertir esta cotización en factura?",
+    "convertRefused": {
+      "quantity_not_positive": "La línea {line} necesita una cantidad mayor que 0. Edite la cotización e inténtelo de nuevo.",
+      "exchange_rate_invalid": "El tipo de cambio de la cotización no coincide con la moneda de su empresa. Edite la cotización e inténtelo de nuevo.",
+      "refused": "La cotización no se puede convertir tal como está. Revise sus líneas e inténtelo de nuevo."
+    },
     "saved": "Cotización guardada exitosamente",
     "sent": "Cotización enviada",
     "accepted": "Cotización aceptada",

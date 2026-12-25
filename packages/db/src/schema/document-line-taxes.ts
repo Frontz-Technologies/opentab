@@ -39,7 +39,6 @@ export const documentLineTaxes = pgTable(
   (t) => {
     const notVat = sql`${t.taxType} <> 'vat'`;
     const none = sql`(${t.exemptionReasonCode} is null and ${t.exemptionReasonText} is null)`;
-    const reason = sql`(nullif(btrim(${t.exemptionReasonCode}), '') is not null or nullif(btrim(${t.exemptionReasonText}), '') is not null)`;
     return [
       // One key for both: the line must belong to this document (cascades through the line).
       foreignKey({
@@ -81,15 +80,20 @@ export const documentLineTaxes = pgTable(
         "document_line_tax_vat_z",
         sql`${notVat} or ${t.categoryCode} <> 'Z' or (coalesce(${t.rate} = 0, false) and ${t.amount} = 0 and ${none})`,
       ),
-      // BR-E-05/09/10, BR-AE-05/09/10, BR-IC-05/09/10 (K), BR-G-05/09/10
+      // BR-E-05/09; the reason (BR-E-10) is asked by lib/books when OpenTab issues the sale
+      check(
+        "document_line_tax_vat_e",
+        sql`${notVat} or ${t.categoryCode} <> 'E' or (coalesce(${t.rate} = 0, false) and ${t.amount} = 0)`,
+      ),
+      // BR-AE-05/09, BR-IC-05/09 (K), BR-G-05/09; the reasons (BR-AE-10, BR-IC-10, BR-G-10) are asked by lib/books when OpenTab issues the sale
       check(
         "document_line_tax_vat_exempt",
-        sql`${notVat} or ${t.categoryCode} not in ('E','AE','K','G') or (coalesce(${t.rate} = 0, false) and ${t.amount} = 0 and ${reason})`,
+        sql`${notVat} or ${t.categoryCode} not in ('AE','K','G') or (coalesce(${t.rate} = 0, false) and ${t.amount} = 0)`,
       ),
-      // BR-O-05/09/10
+      // BR-O-05/09; the reason (BR-O-10) is asked by lib/books when OpenTab issues the sale
       check(
         "document_line_tax_vat_o",
-        sql`${notVat} or ${t.categoryCode} <> 'O' or (${t.rate} is null and ${t.amount} = 0 and ${reason})`,
+        sql`${notVat} or ${t.categoryCode} <> 'O' or (${t.rate} is null and ${t.amount} = 0)`,
       ),
       // BR-AF-05/10 (L), BR-AG-05/10 (M)
       check(

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { DOCUMENT_READ_KINDS } from "@/lib/documents";
 import { agentTools, buildToolContext } from "./helpers/tool-catalogue-db";
 
 const { createDraftInvoiceMock, createDraftExpenseMock } = vi.hoisted(() => ({
@@ -90,28 +91,32 @@ describe("AI tools", () => {
       { toolCallId: "tool-2", messages: [] },
     );
 
-    expect(createDraftInvoiceMock).toHaveBeenCalledWith("org-1", {
-      contactId: "11111111-1111-4111-8111-111111111111",
-      issueDate: "2026-04-13",
-      dueDate: "",
-      currencyCode: "EUR",
-      usesInclusiveTax: false,
-      notes: "",
-      terms: "",
-      internalNotes: "",
-      items: [
-        {
-          sortOrder: 0,
-          name: "Development",
-          description: "",
-          quantity: "1",
-          unitPrice: "100",
-          unit: "",
-          taxCategory: "standard",
-          taxRate: "24",
-        },
-      ],
-    });
+    expect(createDraftInvoiceMock).toHaveBeenCalledWith(
+      "org-1",
+      {
+        contactId: "11111111-1111-4111-8111-111111111111",
+        issueDate: "2026-04-13",
+        dueDate: "",
+        currencyCode: "EUR",
+        usesInclusiveTax: false,
+        notes: "",
+        terms: "",
+        internalNotes: "",
+        items: [
+          {
+            sortOrder: 0,
+            name: "Development",
+            description: "",
+            quantity: "1",
+            unitPrice: "100",
+            unit: "",
+            taxCategory: "standard",
+            taxRate: "24",
+          },
+        ],
+      },
+      DOCUMENT_READ_KINDS,
+    );
     expect(result).toMatchObject({
       created: true,
       invoiceId: "invoice-1",
