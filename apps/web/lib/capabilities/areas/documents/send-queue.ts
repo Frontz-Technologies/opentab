@@ -37,8 +37,7 @@ export async function waiting(
  * answer). A document never sent, or refused everywhere, needs none. Reads the
  * attempts after the void, under the document's lock, so a send that opened an
  * attempt before it is seen and one that comes after is refused. With
- * `refuseStated` nothing is queued while a copy is only stated by a person.
- * Says what it did.
+ * `refuseStated` a copy only stated by a person queues nothing.
  */
 export async function queueCancelIfSent(
   db: Db,

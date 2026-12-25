@@ -114,11 +114,6 @@ export async function prepareResolution(
 ): Promise<Prepared> {
   const run = <T>(fn: (db: Db) => Promise<T>) =>
     deps.inOrg({ orgId: a.orgId, userId: null }, fn);
-  const none: Prepared = {
-    seen: null,
-    lookup: { state: "none" },
-    externalIdPattern: null,
-  };
   // Loaded here, not at the top: submit-document imports the index, which exports this file.
   const { lookupInput } = await import("./submit-document");
   const read = await run(async (db) => {
@@ -168,7 +163,9 @@ export async function prepareResolution(
     return { attempt, integration, input };
   });
   const { attempt, integration, input } = read;
-  if (!attempt) return none;
+  if (!attempt) {
+    return { seen: null, lookup: { state: "none" }, externalIdPattern: null };
+  }
   const seen = {
     id: attempt.id,
     status: attempt.status,
@@ -268,15 +265,13 @@ async function lockUnclear(tx: Db, a: ApplyArgs, prepared: Prepared) {
   ) {
     throw new SubmissionRefusedError("changed_elsewhere");
   }
-  if (row.status === STATUS.CANCELLING) {
-    throw new SubmissionRefusedError("cancel_running");
-  }
-  if (row.status === STATUS.PENDING && !row.stale) {
-    throw new SubmissionRefusedError("send_running");
-  }
-  if (sendOutcome(row) !== "unclear") {
-    throw new SubmissionRefusedError("not_unclear");
-  }
+  const why =
+    row.status === STATUS.CANCELLING
+      ? "cancel_running"
+      : row.status === STATUS.PENDING && !row.stale
+        ? "send_running"
+        : sendOutcome(row) !== "unclear" && "not_unclear";
+  if (why) throw new SubmissionRefusedError(why);
   return { doc, row, seen };
 }
 
@@ -336,11 +331,9 @@ function checkedMark(a: ApplyArgs, prepared: Prepared): string {
 }
 
 /**
- * Inside the caller's transaction: locks the document and the attempt that
- * says what the authority holds, judges the answer, and writes it. A lookup
- * that found the document wins over "it is not there"; a MARK is stored as
- * confirmed only when the lookup says so, and without a lookup it stays marked
- * as stated by a person.
+ * Inside the caller's transaction: locks the document and the attempt, judges
+ * the answer and writes it. A lookup that found the document wins over "it is
+ * not there"; a MARK is confirmed only by a lookup, else it stays stated.
  */
 export async function applyResolution(
   tx: Db,
