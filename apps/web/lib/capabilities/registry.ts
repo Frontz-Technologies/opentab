@@ -13,6 +13,7 @@ import { mailboxArea } from "./areas/mailbox";
 import { organisationArea } from "./areas/organisation";
 import { productArea } from "./areas/product";
 import { proposalArea } from "./areas/proposal";
+import { recordNameArea } from "./areas/record-name";
 import { taxCredentialsArea } from "./areas/tax-credentials";
 import { userPreferencesArea } from "./areas/user-preferences";
 import { insightCapabilities, insightEntity } from "./areas/insights";
@@ -41,6 +42,7 @@ const capabilities = [
   ...reportArea.capabilities,
   ...dashboardArea.capabilities,
   ...taxCredentialsArea.capabilities,
+  ...recordNameArea.capabilities,
 ] as const;
 
 export const registry = defineRegistry(

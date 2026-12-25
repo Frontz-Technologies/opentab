@@ -17,8 +17,9 @@ import {
 } from "@/lib/capabilities";
 import type { Role } from "@/lib/permissions";
 
-export const ORG = "11111111-1111-4111-8111-111111111111";
-export const USER = "33333333-3333-4333-8333-333333333333";
+// New ids in every test file: the *.pg.test.ts files run at once on one database.
+export const ORG = randomUUID();
+export const USER = randomUUID();
 
 const contactEntity = defineEntity({
   name: "contact",

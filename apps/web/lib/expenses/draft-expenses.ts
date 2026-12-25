@@ -9,6 +9,12 @@ import {
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import {
+  organisationCountry,
+  selectContactsWithVat,
+  withVatNumber,
+  type ContactWithVat,
+} from "@/lib/contacts";
+import {
   nextSequenceNumbers,
   numberLandedRows,
   pendingNumber,
@@ -144,7 +150,7 @@ export interface PreparedDraftExpense {
 /** What the reads of a draft found: the input, its contact and the organisation currency. */
 export interface DraftReads {
   data: DraftData;
-  contact: typeof contacts.$inferSelect | undefined;
+  contact: ContactWithVat | undefined;
   orgDefaultCurrency: string;
 }
 
@@ -161,11 +167,10 @@ export async function readDraftInputs(
   const data = createDraftExpenseInputSchema.parse(input);
   const contactId = data.contactId || "";
   const [contact] = contactId
-    ? await db
-        .select()
-        .from(contacts)
+    ? await selectContactsWithVat(db, await organisationCountry(db, orgId))
         .where(and(eq(contacts.id, contactId), eq(contacts.orgId, orgId)))
         .limit(1)
+        .then((rows) => rows.map(withVatNumber))
     : [];
 
   // Schema accepts any UUID; check org membership before insert so a cross-org

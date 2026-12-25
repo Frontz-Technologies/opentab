@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
-import { contacts, organisations } from "@opentab/db/schema";
+import { organisations } from "@opentab/db/schema";
 import { setSharedDb } from "../helpers/shared-db-mock";
+import { insertContact } from "../helpers/contact-tax";
 
 const { sessionMock } = vi.hoisted(() => ({ sessionMock: vi.fn() }));
 
@@ -32,19 +33,20 @@ describe("two contacts with one tax ID", () => {
       .returning();
     orgId = org.id;
     const add = (name: string, createdAt: string) =>
-      db
-        .insert(contacts)
-        .values({
+      insertContact(
+        db,
+        {
           orgId,
           displayName: name,
           type: "supplier",
-          vatNumber: "123456789",
+          countryCode: "GR",
           createdAt: new Date(createdAt),
-        })
-        .returning({ id: contacts.id });
+        },
+        { vatNumber: "123456789" },
+      );
     // The newer one is written first, so row order says the opposite.
     await add("Newer", "2026-02-01");
-    [{ id: oldest }] = await add("Older", "2026-01-01");
+    oldest = (await add("Older", "2026-01-01")).id;
     sessionMock.mockResolvedValue({
       user: { id: "u1" },
       role: "owner",

@@ -1,4 +1,4 @@
-import { and, eq, getTableColumns, inArray } from "drizzle-orm";
+import { and, eq, getTableColumns, inArray, sql } from "drizzle-orm";
 import type { SelectedFields } from "drizzle-orm/pg-core";
 import type { Db } from "@opentab/db";
 import {
@@ -32,20 +32,20 @@ export interface ContactTaxFields {
 /**
  * Selects contacts (all their columns, or the ones given) with the VAT row
  * joined once: add `.where(...)`, then pass each row through `withVatNumber`.
+ * The organisation's country is read by the caller once, not joined per row.
  */
 export function selectContactsWithVat<
   C extends SelectedFields = typeof ALL_COLUMNS,
->(db: Db, columns: C = ALL_COLUMNS as unknown as C) {
+>(db: Db, orgCountry: string | null, columns: C = ALL_COLUMNS as unknown as C) {
   return db
     .select({
       ...columns,
       vatValue: ci.value,
       vatCountry: ci.countryCode,
       contactCountry: contacts.countryCode,
-      orgCountry: organisations.countryCode,
+      orgCountry: sql<string | null>`cast(${orgCountry} as text)`,
     })
     .from(contacts)
-    .innerJoin(organisations, eq(organisations.id, contacts.orgId))
     .leftJoin(
       ci,
       and(

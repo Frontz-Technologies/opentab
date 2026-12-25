@@ -29,7 +29,11 @@ import {
 import { serialReentrantLock } from "./helpers/org-lock-stub";
 
 const { dbHolder, afterDecide } = vi.hoisted(() => ({
-  afterDecide: { run: null as null | (() => Promise<void>) },
+  afterDecide: {
+    run: null as null | (() => Promise<void>),
+    // Replaces the decision, to test the recheck of a link decided earlier.
+    decision: null as null | ((found: unknown) => unknown),
+  },
   dbHolder: {
     current: null as unknown as Awaited<
       ReturnType<typeof import("@opentab/db/test-utils").createTestDb>
@@ -53,7 +57,9 @@ vi.mock("@/lib/documents/reconcile", async (importOriginal) => {
     ) => {
       const found = await real.reconcileDocument(...args);
       await afterDecide.run?.();
-      return found;
+      return afterDecide.decision
+        ? (afterDecide.decision(found) as typeof found)
+        : found;
     },
   };
 });
@@ -107,6 +113,7 @@ afterAll(async () => {
 beforeEach(async () => {
   vi.clearAllMocks();
   afterDecide.run = null;
+  afterDecide.decision = null;
   orgId = await seedOrg(db(), `settle-sale-${++slug}`);
 });
 
@@ -249,6 +256,18 @@ describe("settleSale: invoices", () => {
       kind: "linked",
       invoiceId: inv.id,
     });
+  });
+
+  it("SS-21 the recheck never links a tax ID that cannot be read to an invoice without one", async () => {
+    const inv = await seedInvoice(db(), orgId, { contactVatNumber: null });
+    afterDecide.decision = () => ({
+      kind: "link",
+      via: "number_amount",
+      target: { type: "invoice", id: inv.id },
+    });
+    const row = await saleRow(db(), orgId, { counterpartyTaxId: "n/a" });
+    expect(await settle(row)).toMatchObject({ kind: "flagged" });
+    expect(await rowOf(row.id)).toMatchObject({ matchedInvoiceId: null });
   });
 
   it("SS-20 a UID link refused because the invoice was cancelled meanwhile is a cancelled card", async () => {

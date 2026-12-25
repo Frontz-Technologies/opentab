@@ -7,6 +7,7 @@ import {
   beforeEach,
   vi,
 } from "vitest";
+import { insertContact } from "./helpers/contact-tax";
 import { and, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
@@ -626,15 +627,11 @@ describe("other issued documents", () => {
 describe("organisations stay apart", () => {
   it("a run for org A never uses or changes org B's invoices and contacts", async () => {
     const other = await seedOrg(db(), `issued-sync-b-${slug}`);
-    const [theirContact] = await db()
-      .insert(contacts)
-      .values({
-        orgId: other,
-        displayName: "Theirs",
-        vatNumber: "987654321",
-        countryCode: "GR",
-      })
-      .returning();
+    const theirContact = await insertContact(
+      db(),
+      { orgId: other, displayName: "Theirs", countryCode: "GR" },
+      { vatNumber: "987654321" },
+    );
     const [theirs] = await db()
       .insert(invoices)
       .values({
