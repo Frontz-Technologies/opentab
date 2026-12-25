@@ -15,6 +15,7 @@ import {
 import {
   creditNotes,
   CREDIT_NOTE_STATUS,
+  documents,
   expenses,
   invoices,
   INVOICE_STATUS,
@@ -24,14 +25,9 @@ import {
   organisations,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import type { Kind } from "@/lib/books";
+import { PURCHASE_KINDS, type Kind } from "@/lib/books";
 import { bookedVatAgrees } from "./booked-vat";
-import {
-  billKinds,
-  identityOfBill,
-  liveBillIds,
-  loadBills,
-} from "./bill-candidates";
+import { billKinds, identityOfBill, loadBills } from "./bill-candidates";
 import { openFlagOn } from "./claim";
 import { decide, DUPLICATE_DAYS, WINDOW_DAYS } from "./decide";
 import { identityOfExpense, identityOfRow } from "./identity";
@@ -42,6 +38,7 @@ import {
   partyTaxIdKey,
 } from "./normalize-number";
 import type { Candidate, Decision, DocumentIdentity } from "./reconcile-types";
+import { DOCUMENT_READ_KINDS } from "./read-kinds";
 import { loadSaleCandidates } from "./sale-candidates";
 import { SOURCE_RECORD_KIND } from "./types";
 import { signedAmount } from "./signed-amount";
@@ -205,8 +202,11 @@ async function loadBooked(
     invoice: inboundDocuments.matchedInvoiceId,
     credit_note: inboundDocuments.matchedCreditNoteId,
   }[type];
-  // A purchase row may be linked to a bill in `document` instead of an expense.
-  const onBill = type === "expense" && billKinds(kinds).length > 0;
+  // A row may be linked to a document of `document` instead of the old table.
+  const onDocument =
+    type === "expense"
+      ? billKinds(kinds).length > 0
+      : (kinds ?? DOCUMENT_READ_KINDS).includes(type);
   const rows = await db
     .select()
     .from(inboundDocuments)
@@ -214,7 +214,7 @@ async function loadBooked(
       and(
         eq(inboundDocuments.orgId, orgId),
         eq(inboundDocuments.direction, id.direction),
-        onBill
+        onDocument
           ? or(isNotNull(column), isNotNull(inboundDocuments.documentId))
           : isNotNull(column),
         id.rowId ? ne(inboundDocuments.id, id.rowId) : undefined,
@@ -223,30 +223,25 @@ async function loadBooked(
     )
     .orderBy(asc(inboundDocuments.createdAt), asc(inboundDocuments.id));
   const cancelled = await cancelledTargets(db, orgId, type, rows);
-  // A void or deleted bill is gone, as a deleted expense was.
-  const live = onBill
-    ? await liveBillIds(
-        db,
-        orgId,
-        rows.flatMap((r) => (r.documentId ? [r.documentId] : [])),
-      )
-    : new Set<string>();
+  const onDoc = onDocument
+    ? await documentTargets(db, orgId, type, rows)
+    : new Map<string, boolean>();
+  for (const [id, voided] of onDoc) if (voided) cancelled.add(id);
   return rows.flatMap((r) => {
-    const onBill =
-      !r.matchedExpenseId && !!r.documentId && live.has(r.documentId);
-    const targetId =
+    const oldId =
       type === "expense"
-        ? (r.matchedExpenseId ?? (onBill ? r.documentId : null))
+        ? r.matchedExpenseId
         : type === "invoice"
           ? r.matchedInvoiceId
           : r.matchedCreditNoteId;
+    const fromDocument = !oldId && !!r.documentId && onDoc.has(r.documentId);
+    const targetId = oldId ?? (fromDocument ? r.documentId : null);
     return targetId
       ? [
           {
-            target:
-              type === "expense" && onBill
-                ? { type, id: targetId, document: true as const }
-                : { type, id: targetId },
+            target: fromDocument
+              ? { type, id: targetId, document: true as const }
+              : { type, id: targetId },
             identity: {
               ...identityOfRow(r),
               cancelled: cancelled.has(targetId),
@@ -255,6 +250,37 @@ async function loadBooked(
         ]
       : [];
   });
+}
+
+/** The live documents of the arriving kind the rows are booked to, each with whether it is void. */
+async function documentTargets(
+  db: Db,
+  orgId: string,
+  type: "expense" | "invoice" | "credit_note",
+  rows: InboundDocumentRow[],
+): Promise<Map<string, boolean>> {
+  const ids = rows.flatMap((r) => (r.documentId ? [r.documentId] : []));
+  const kind =
+    type === "expense"
+      ? inArray(documents.kind, [...PURCHASE_KINDS])
+      : eq(documents.kind, type);
+  const found = await db
+    .select({ id: documents.id, status: documents.status })
+    .from(documents)
+    .where(
+      and(
+        eq(documents.orgId, orgId),
+        inArray(documents.id, ids),
+        kind,
+        isNull(documents.deletedAt),
+      ),
+    );
+  // A void bill is gone, as a deleted expense was; a void sale is cancelled.
+  return new Map(
+    found
+      .filter((d) => type !== "expense" || d.status !== "void")
+      .map((d) => [d.id, d.status === "void"]),
+  );
 }
 
 /** The source-record kind whose sign a document type carries. */
@@ -317,8 +343,14 @@ export async function reconcileDocument(
   }));
   if (identity.direction !== INBOUND_DOCUMENT_DIRECTION.PURCHASE) {
     const [sales, booked] = await Promise.all([
-      loadSaleCandidates(db, orgId, identity, countryCode),
-      loadBooked(db, orgId, identity),
+      loadSaleCandidates(
+        db,
+        orgId,
+        identity,
+        countryCode,
+        options.documentKinds,
+      ),
+      loadBooked(db, orgId, identity, options.documentKinds),
     ]);
     return decide(identity, { booked, pool: [...sales, ...pending] });
   }

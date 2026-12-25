@@ -8,7 +8,9 @@ import { taxIdSql } from "./tax-id-sql";
  * 123456789 never equals a Greek one and DE123456789 equals both its bare
  * form with country DE and itself. The organisation's own country adds
  * nothing (bare means "ours"), as `normalizeTaxId` has it. Without a country
- * the key is exactly `normalizeTaxId`. `documentTaxIdKeySql` applies the same steps in SQL; keep the two in step.
+ * the key is exactly `partyTaxIdKey`: text that cannot be read stays as
+ * written and never matches (see `hasTaxId`). `documentTaxIdKeySql` applies
+ * the same steps in SQL to readable text; keep the two in step.
  */
 export function documentTaxIdKey(
   raw: string,
@@ -16,7 +18,8 @@ export function documentTaxIdKey(
   orgCountryCode: string | null | undefined,
 ): string {
   const id = normalizeTaxId(raw, orgCountryCode);
-  if (id === "" || /^[A-Z]{2}[0-9]/.test(id)) return id;
+  if (id === "") return raw.trim();
+  if (/^[A-Z]{2}[0-9]/.test(id)) return id;
   const prefix = vatPrefix(country);
   if (!prefix || ownTaxIdPrefixes(orgCountryCode).includes(prefix)) return id;
   return prefix + id;

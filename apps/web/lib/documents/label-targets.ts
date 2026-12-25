@@ -1,6 +1,9 @@
 import { and, eq, inArray } from "drizzle-orm";
-import { expenses, inboundDocuments } from "@opentab/db/schema";
+import { documents, expenses, inboundDocuments } from "@opentab/db/schema";
+import { PURCHASE_KINDS, type Kind } from "@/lib/books";
+import { signedBillTotal } from "./bill-total";
 import { db } from "@/lib/db";
+import { DOCUMENT_READ_KINDS } from "./read-kinds";
 import type { Target } from "./reconcile-types";
 
 /** What a person needs to recognise a document a decision points at. */
@@ -14,10 +17,17 @@ export interface TargetLabel {
   party: string | null;
 }
 
-/** Labels of the expenses and waiting records among `targets`, in order; scoped to `orgId`. Foreign, gone and other targets give no entry. */
+/**
+ * Labels of the expenses and waiting records among `targets`, in order; scoped
+ * to `orgId`. An expense target may be a bill or supplier credit in `document`
+ * (for kinds in `documentKinds`); a supplier credit shows a negative amount.
+ * Foreign, gone and other targets give no entry.
+ */
 export async function labelTargets(
   orgId: string,
   targets: Target[],
+  documentKinds: readonly Kind[] = DOCUMENT_READ_KINDS,
+  reader: Pick<typeof db, "select"> = db,
 ): Promise<TargetLabel[]> {
   const idsOf = (type: string) =>
     targets.flatMap((t) => (t.type === type && "id" in t ? [t.id] : []));
@@ -25,14 +35,28 @@ export async function labelTargets(
   const sourceIds = idsOf("source");
   if (expenseIds.length === 0 && sourceIds.length === 0) return [];
 
+  const purchaseKinds = documentKinds.filter((k) => PURCHASE_KINDS.includes(k));
+  const documentRows =
+    expenseIds.length && purchaseKinds.length
+      ? await reader
+          .select()
+          .from(documents)
+          .where(
+            and(
+              eq(documents.orgId, orgId),
+              inArray(documents.id, expenseIds),
+              inArray(documents.kind, purchaseKinds),
+            ),
+          )
+      : [];
   const expenseRows = expenseIds.length
-    ? await db
+    ? await reader
         .select()
         .from(expenses)
         .where(and(eq(expenses.orgId, orgId), inArray(expenses.id, expenseIds)))
     : [];
   const sourceRows = sourceIds.length
-    ? await db
+    ? await reader
         .select()
         .from(inboundDocuments)
         .where(
@@ -53,6 +77,17 @@ export async function labelTargets(
       amount: e.total,
       currency: e.currencyCode,
       party: e.contactName,
+    });
+  }
+  for (const d of documentRows) {
+    labels.set(`expense:${d.id}`, {
+      type: "expense",
+      id: d.id,
+      number: d.number,
+      day: d.issueDate,
+      amount: signedBillTotal(d),
+      currency: d.currencyCode,
+      party: d.counterpartyName,
     });
   }
   for (const r of sourceRows) {

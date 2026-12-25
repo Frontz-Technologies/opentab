@@ -1,0 +1,45 @@
+import { describe, expect, expectTypeOf, it } from "vitest";
+import { ACTIONS, KINDS } from "@/lib/books";
+import { registry } from "@/lib/capabilities";
+import type { CapabilityName, CapabilityOutput } from "@/lib/capabilities";
+
+describe("K-8 the names and outputs of the document capabilities are typed", () => {
+  it("accepts the names the action map gives and refuses the others", () => {
+    const names: CapabilityName[] = [
+      "issue_invoice",
+      "void_bill",
+      "restore_quote",
+      "accept_quote",
+    ];
+    // @ts-expect-error a bill is never issued
+    const bad: CapabilityName = "issue_bill";
+    // @ts-expect-error a supplier credit has no issue
+    const noPay: CapabilityName = "issue_supplier_credit";
+    // @ts-expect-error convert has no capability yet
+    const convert: CapabilityName = "convert_quote";
+    expect([names.length, bad, noPay, convert].length).toBe(4);
+  });
+
+  it("types the output by the prefix of the name", () => {
+    expectTypeOf<CapabilityOutput<"get_bill">>().toHaveProperty("lines");
+    expectTypeOf<CapabilityOutput<"issue_invoice">>().toHaveProperty("status");
+  });
+
+  it("registers exactly the names the action map implies", () => {
+    const expected = KINDS.flatMap((kind) => {
+      const acts = ACTIONS[kind].map((e) => e.action);
+      return [
+        `get_${kind}`,
+        `create_${kind}`,
+        ...acts
+          .filter((a) => a !== "convert" && a !== "record_payment")
+          .map((a) => `${a}_${kind}`),
+        ...(acts.includes("delete") ? [`restore_${kind}`] : []),
+      ];
+    });
+    const registered = registry.capabilities
+      .filter((c) => (KINDS as readonly string[]).includes(c.entity))
+      .map((c) => c.name);
+    expect(registered.sort()).toEqual(expected.sort());
+  });
+});
