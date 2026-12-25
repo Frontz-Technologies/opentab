@@ -50,14 +50,16 @@ describe("actionable tool errors (AC-7)", () => {
   it("answers a wrong operation with the calls that work for the entity", () => {
     const found = resolve(ctx, "update", "insight");
     expect(found).toMatchObject({ error: { code: "invalid_input" } });
-    expect(JSON.stringify(found)).toContain("act(insight, get_vat_position)");
+    expect(JSON.stringify(found)).toContain(
+      "report(insight, get_vat_position)",
+    );
   });
 
   it("answers a wrong action with the actions of the entity", () => {
-    const found = resolve(ctx, "act", "insight", "start");
+    const found = resolve(ctx, "report", "insight", "start");
     const message = (found as Failed).error.message;
     expect(message).toContain('"start"');
-    expect(message).toContain("act(insight, get_vat_position)");
+    expect(message).toContain("report(insight, get_vat_position)");
   });
 
   it("calls an entity the user cannot use unknown, without naming it elsewhere", () => {
