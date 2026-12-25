@@ -76,8 +76,9 @@ describe("agent tool coverage (AC-1)", () => {
   });
 
   it("lists every other capability as web only, with a reason", () => {
+    // A capability no surface offers yet (the document kinds before their screens) is on no list.
     const rest = registry.capabilities
-      .filter((c) => !offered(ctx, c))
+      .filter((c) => c.surfaces.length > 0 && !offered(ctx, c))
       .map((c) => c.name)
       .sort();
     expect(rest).toEqual(Object.keys(WEB_ONLY).sort());
