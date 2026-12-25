@@ -89,3 +89,33 @@ describe("taxIdDisplay", () => {
     expect(taxIdDisplay(number, country)).toBe(expected);
   });
 });
+
+describe("canonicalTaxId: a stated country that differs from the prefix", () => {
+  it.each([
+    // The letters are not a prefix: the rest does not fit that country's VAT format.
+    ["FRRMRA80A01H501X", "IT", { number: "FRRMRA80A01H501X", country: "IT" }],
+    ["ROMJ800101AB1", "MX", { number: "ROMJ800101AB1", country: "MX" }],
+    // A prefix whose rest fits is still read as a prefix.
+    ["DE811111111", "FR", { number: "811111111", country: "DE" }],
+    ["EL 123456783", "DE", { number: "123456783", country: "GR" }],
+    ["GB123456789", "IE", { number: "123456789", country: "GB" }],
+    // The same prefix as the stated country is always cut.
+    ["FRDE123456789", "FR", { number: "DE123456789", country: "FR" }],
+    ["FRRMRA80A01H501X", "FR", { number: "RMRA80A01H501X", country: "FR" }],
+    // No stated country: the prefix is read as before.
+    ["FRRMRA80A01H501X", null, { number: "RMRA80A01H501X", country: "FR" }],
+  ])("%j with %j", (raw, country, expected) => {
+    expect(canonicalTaxId(raw, country, "GR")).toEqual(expected);
+  });
+
+  it.each([
+    ["FRRMRA80A01H501X", "IT"],
+    ["ROMJ800101AB1", "MX"],
+    ["DE123456789", "FR"],
+    ["123456783", "GR"],
+    ["811111111", "DE"],
+  ])("sending back what get returned changes nothing: %j / %j", (n, c) => {
+    const shown = taxIdDisplay(n, c, "GR");
+    expect(canonicalTaxId(shown, c, "GR")).toEqual({ number: n, country: c });
+  });
+});
