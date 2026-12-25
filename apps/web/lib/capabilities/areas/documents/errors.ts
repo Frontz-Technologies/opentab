@@ -15,7 +15,7 @@ import {
 import { CapabilityError } from "../../core/errors";
 
 const STATE_REASONS =
-  "total_below_committed currency_locked recorded_amounts source_file_locked invalid_status empty_document over_credit void_document target_state external_target not_payable exceeds_open_balance payment_voided period_closed not_a_transition".split(
+  "total_below_committed currency_locked recorded_amounts source_file_locked invalid_status empty_document over_credit void_document target_state external_target not_payable exceeds_open_balance payment_voided period_closed not_a_transition several_payments amount_locked".split(
     " ",
   );
 
@@ -63,7 +63,12 @@ export function translate(e: unknown, kind?: Kind): unknown {
     );
   }
   if (e instanceof ReplayedDocumentError) {
-    const next = e.state === "draft" ? "issue" : "restore";
+    const next =
+      e.state === "draft"
+        ? "issue"
+        : e.state === "unpaid"
+          ? "record_payment"
+          : "restore";
     return new CapabilityError(
       "conflict",
       `An earlier call with this attempt made document ${e.documentId}, which is ${e.state}`,

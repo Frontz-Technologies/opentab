@@ -3,7 +3,7 @@ import { inboundDocuments, organisations } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import type { UsableFields } from "./classify-extraction";
 import { withOrgLock } from "./lock";
-import { partyTaxIdKey } from "./normalize-number";
+import { documentTaxIdKey } from "./tax-id-key";
 import { numberColumnsOf } from "./stored-identity";
 import { READ_STATE, type StoredReadState } from "./read-state";
 import { setReadStateSql, unread } from "./staged";
@@ -47,8 +47,9 @@ export async function saveIncompleteReading(
           : {}),
         ...(fields.counterpartyTaxId
           ? {
-              counterpartyTaxId: partyTaxIdKey(
+              counterpartyTaxId: documentTaxIdKey(
                 fields.counterpartyTaxId,
+                null,
                 org?.countryCode,
               ),
             }

@@ -1,10 +1,15 @@
 /** What the browser gets for a proposal card: only what the card shows. */
-type Prim = string | number | boolean | null;
+export type Prim = string | number | boolean | null;
 
 type CardStatus = "pending" | "done" | "rejected" | "withdrawn" | "expired";
 
 /** A failure the card can translate. `reason` is set for the demo account only. */
-export type ErrorView = { code: string; reason?: "demo" };
+export type ErrorView = {
+  code: string;
+  reason?: "demo";
+  /** The field the service refused, a plain key. */
+  field?: string;
+};
 
 export type CardModel = {
   id: string;
@@ -24,6 +29,8 @@ export type CardModel = {
   diff: Record<string, { before: Prim; after: Prim }>;
   /** Too large to show: it cannot be approved, only rejected. */
   tooLarge: boolean;
+  /** The proposed input, flat, edited as a whole. Null when a value is not flat or the change is too large. */
+  fields: Record<string, Prim> | null;
   /** Who proposed it: the assistant, or a connected app: its host first, then the name it chose. */
   source:
     | { kind: "assistant" }
@@ -47,6 +54,6 @@ export type LoadReply =
 export type Reply =
   | {
       ok: true;
-      result: "done" | "rejected" | "changed" | "reload";
+      result: "done" | "rejected" | "changed" | "saved" | "reload";
     }
   | { ok: false; error: ErrorView };

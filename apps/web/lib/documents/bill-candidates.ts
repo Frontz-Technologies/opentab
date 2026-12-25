@@ -5,7 +5,7 @@ import { PURCHASE_KINDS, type Kind } from "@/lib/books";
 import { DUPLICATE_DAYS, WINDOW_DAYS } from "./decide";
 import { billGross } from "./bill-total";
 import { money } from "./identity";
-import { normalizeDocumentNumber } from "./normalize-number";
+import { hasTaxId, normalizeDocumentNumber } from "./normalize-number";
 import type { DocumentIdentity } from "./reconcile-types";
 import { DOCUMENT_READ_KINDS, listedKinds } from "./read-kinds";
 import { windowOf } from "./sql-window";
@@ -65,7 +65,7 @@ export async function loadBills(
   if (!billKinds(kinds).includes(wanted)) return [];
   const range = windowOf(id.issueDate, WINDOW_DAYS);
   const week = windowOf(id.issueDate, DUPLICATE_DAYS);
-  if (!range && id.partyTaxId === "") return [];
+  if (!range && !hasTaxId(id.partyTaxId)) return [];
   const taxId = documentTaxIdKeySql(
     documents.counterpartyTaxId,
     documents.counterpartyCountry,
@@ -73,8 +73,9 @@ export async function loadBills(
   );
   const between = (w: NonNullable<typeof range>) =>
     sql`${documents.issueDate} between ${w.from} and ${w.to}`;
-  const sameSupplier =
-    id.partyTaxId === "" ? undefined : sql`${taxId} = ${id.partyTaxId}`;
+  const sameSupplier = hasTaxId(id.partyTaxId)
+    ? sql`${taxId} = ${id.partyTaxId}`
+    : undefined;
   return db
     .select()
     .from(documents)
