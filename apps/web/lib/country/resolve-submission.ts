@@ -234,8 +234,8 @@ type ApplyArgs = Args & {
   now: Date;
 };
 
-/** The document and the attempt, locked and checked: only an unclear send, unchanged since the lookup, may be answered. */
-async function lockUnclear(tx: Db, a: ApplyArgs, prepared: Prepared) {
+/** Locks a document of ours; a deleted one is not found, an imported or externally issued one is not ours to settle. */
+async function lockDocument(tx: Db, a: Pick<Args, "orgId" | "documentId">) {
   const [doc] = await tx
     .select({
       kind: documents.kind,
@@ -247,12 +247,17 @@ async function lockUnclear(tx: Db, a: ApplyArgs, prepared: Prepared) {
     .from(documents)
     .where(and(eq(documents.id, a.documentId), eq(documents.orgId, a.orgId)))
     .for("update");
-  if (!doc || doc.deletedAt || doc.kind !== a.kind) {
-    throw new SubmissionRefusedError("not_found");
-  }
+  if (!doc || doc.deletedAt) throw new SubmissionRefusedError("not_found");
   if (doc.issuer !== "opentab" || doc.origin === "import") {
     throw new SubmissionRefusedError("external_document");
   }
+  return doc;
+}
+
+/** The document and the attempt, locked and checked: only an unclear send, unchanged since the lookup, may be answered. */
+async function lockUnclear(tx: Db, a: ApplyArgs, prepared: Prepared) {
+  const doc = await lockDocument(tx, a);
+  if (doc.kind !== a.kind) throw new SubmissionRefusedError("not_found");
   const row = await newestAttempt(tx, a, true);
   const { seen } = prepared;
   if (!row || !seen) throw new SubmissionRefusedError("not_unclear");
@@ -443,23 +448,9 @@ async function assertMarkFree(
 /** Locks a void invoice of ours before a new cancel; any other document has nothing to cancel. */
 export async function lockVoidInvoice(
   tx: Db,
-  a: { orgId: string; documentId: string },
+  a: Pick<Args, "orgId" | "documentId">,
 ): Promise<void> {
-  const [doc] = await tx
-    .select({
-      kind: documents.kind,
-      status: documents.status,
-      issuer: documents.issuer,
-      origin: documents.origin,
-      deletedAt: documents.deletedAt,
-    })
-    .from(documents)
-    .where(and(eq(documents.id, a.documentId), eq(documents.orgId, a.orgId)))
-    .for("update");
-  if (!doc || doc.deletedAt) throw new SubmissionRefusedError("not_found");
-  if (doc.issuer !== "opentab" || doc.origin === "import") {
-    throw new SubmissionRefusedError("external_document");
-  }
+  const doc = await lockDocument(tx, a);
   if (doc.kind !== "invoice" || doc.status !== "void") {
     throw new SubmissionRefusedError("nothing_to_cancel");
   }
