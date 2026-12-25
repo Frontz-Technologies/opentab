@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { asSchema } from "ai";
 import { registry } from "@/lib/capabilities";
+import { KINDS } from "@/lib/books";
 import { callOf, catalogueLine } from "@/lib/capabilities/tools/catalogue";
 import { offered } from "@/lib/capabilities/tools/offered";
 import { resolve } from "@/lib/capabilities/tools/resolve";
@@ -47,8 +48,18 @@ const WEB_ONLY: Record<string, string> = {
   get_dashboard_data: "screen: the dashboard; the agent has the insights",
   has_any_data: "screen: the empty dashboard",
   get_contact: "later #820: the contact read of A1a",
+  search_products: "later #820: A5a offers the read",
+  get_product: "later #820: A5a offers the read",
+  search_expense_categories: "later #820: A5a offers the read",
   get_user_preferences: "later #820: the reads of A1b",
 };
+
+/**
+ * Document kinds without a surface: nobody reaches them until #817 builds
+ * their screens. A kind with any surface leaves this rule and needs a reason.
+ */
+const isClosedDocument = (c: (typeof registry.capabilities)[number]) =>
+  c.surfaces.length === 0 && (KINDS as readonly string[]).includes(c.entity);
 
 const ctx = agentCtx();
 const tools = toolsFor(ctx);
@@ -76,16 +87,15 @@ describe("agent tool coverage (AC-1)", () => {
   });
 
   it("lists every other capability as web only, with a reason", () => {
-    // A capability no surface offers yet (the document kinds before their screens) is on no list.
     const rest = registry.capabilities
-      .filter((c) => c.surfaces.length > 0 && !offered(ctx, c))
+      .filter((c) => !offered(ctx, c) && !isClosedDocument(c))
       .map((c) => c.name)
       .sort();
     expect(rest).toEqual(Object.keys(WEB_ONLY).sort());
     for (const reason of Object.values(WEB_ONLY)) {
       expect(reason).toMatch(/^(never|secret|screen|later #\d+): /);
     }
-    expect(Object.keys(WEB_ONLY).length).toBeLessThanOrEqual(37);
+    expect(Object.keys(WEB_ONLY).length).toBeLessThanOrEqual(40);
   });
 
   it("describes an entity with the full schema of each call", async () => {

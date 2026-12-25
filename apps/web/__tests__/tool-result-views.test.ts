@@ -5,6 +5,7 @@ import { seedExpense } from "./helpers/documents-fixtures";
 import { seedMailboxSync } from "./helpers/mailbox-sync";
 import { catalogueTools, runCatalogueTool } from "./helpers/tool-catalogue-db";
 import { TOOL_CARDS } from "@/components/ai/tool-results";
+import { registry } from "@/lib/capabilities";
 import {
   setupToolDb,
   ctxFor,
@@ -26,6 +27,10 @@ vi.mock("@/lib/db", () => ({
 }));
 
 // A tool that renames or drops a field fails here, not in a user's chat.
+/** A report that takes a period gets one; a report without one gets nothing. */
+const inputFor = (name: string) =>
+  "period" in registry.get(name)!.input.shape ? { period: "this_year" } : {};
+
 describe("result card contract", () => {
   let db: TestDb;
   let teardown: () => Promise<void>;
@@ -94,9 +99,11 @@ describe("result card contract", () => {
   ])(
     "%s has rows in %s, so the card reads real row fields",
     async (name, key) => {
-      const output = await runCatalogueTool(name, ctxFor(db, ORG_A), {
-        period: "this_year",
-      });
+      const output = await runCatalogueTool(
+        name,
+        ctxFor(db, ORG_A),
+        inputFor(name),
+      );
       expect((output as Record<string, unknown[]>)[key].length).toBeGreaterThan(
         0,
       );
@@ -110,18 +117,22 @@ describe("result card contract", () => {
   ])(
     "%s has %s, so the card reads the real figure fields",
     async (name, key) => {
-      const output = await runCatalogueTool(name, ctxFor(db, ORG_A), {
-        period: "this_year",
-      });
+      const output = await runCatalogueTool(
+        name,
+        ctxFor(db, ORG_A),
+        inputFor(name),
+      );
       expect((output as Record<string, unknown>)[key]).not.toBeNull();
       expect(TOOL_CARDS[name].view.safeParse(output).success).toBe(true);
     },
   );
 
   it.each(withCard)("%s output parses with its card view", async (name) => {
-    const output = await runCatalogueTool(name, ctxFor(db, ORG_A), {
-      period: "this_year",
-    });
+    const output = await runCatalogueTool(
+      name,
+      ctxFor(db, ORG_A),
+      inputFor(name),
+    );
     expect(TOOL_CARDS[name].view.safeParse(output).success).toBe(true);
   });
 });

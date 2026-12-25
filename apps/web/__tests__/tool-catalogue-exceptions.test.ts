@@ -280,8 +280,7 @@ describe("list_expense_exceptions", () => {
     const b = await run({}, ORG_B);
     expect(b.counts.distinctExpenses).toBe(1);
     expect(b.expenses[0].supplier).toBe("Other Org Supplier");
-    const spoof = await run({ orgId: ORG_B });
-    expect(spoof.counts.distinctExpenses).toBe(5);
+    await expect(run({ orgId: ORG_B })).rejects.toThrow(/invalid_input/);
   });
 
   it("states what is a guess and what is missing in meta.caveats", async () => {
