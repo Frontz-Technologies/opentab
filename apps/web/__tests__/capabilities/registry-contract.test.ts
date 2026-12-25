@@ -277,8 +277,16 @@ describe("tools offered to the agent and to MCP", () => {
     "search_documents",
   ];
 
+  // The chat alone also reads one contact, products and categories.
+  const CHAT_ONLY = [
+    "get_contact",
+    "get_product",
+    "search_expense_categories",
+    "search_products",
+  ];
+
   it("are the ten insight tools and the contact search, and nothing else", () => {
-    expect(offered("agent")).toEqual(TOOLS);
+    expect(offered("agent")).toEqual([...TOOLS, ...CHAT_ONLY].sort());
     expect(offered("mcp")).toEqual(TOOLS);
   });
 });

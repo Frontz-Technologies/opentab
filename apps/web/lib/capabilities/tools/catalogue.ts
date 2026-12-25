@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { Capability } from "../core/define";
 import type { ExecutionContext } from "../core/context";
 import { registry } from "../registry";
-import { offered } from "./offered";
+import { offered, type ToolOptions } from "./offered";
 
 type JsonSchema = {
   properties?: Record<string, unknown>;
@@ -10,8 +10,13 @@ type JsonSchema = {
 };
 
 /** What the user may do through the tools, in registry order. */
-export function offeredCapabilities(ctx: ExecutionContext): Capability[] {
-  return registry.capabilities.filter((c) => offered(ctx, c));
+export function offeredCapabilities(
+  ctx: ExecutionContext,
+  opts: ToolOptions = {},
+): Capability[] {
+  return registry.capabilities.filter(
+    (c) => offered(ctx, c) && (opts.writes !== false || c.effect === "read"),
+  );
 }
 
 /** The call that reaches a capability, as the model writes it. */
@@ -48,8 +53,9 @@ export function describeEntity(
   ctx: ExecutionContext,
   entity: string,
   action?: string,
+  opts: ToolOptions = {},
 ) {
-  return offeredCapabilities(ctx)
+  return offeredCapabilities(ctx, opts)
     .filter((c) => c.entity === entity && (!action || c.action === action))
     .map((c) => ({
       call: callOf(c),

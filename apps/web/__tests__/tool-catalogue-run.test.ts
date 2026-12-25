@@ -21,7 +21,7 @@ import {
   defineEntity,
   defineRegistry,
   createExecutor,
-  toAiSdkTools,
+  createGenericTools,
 } from "@/lib/capabilities";
 import { metaSchema } from "@/lib/capabilities/areas/insights/meta";
 import {
@@ -242,35 +242,47 @@ describe("tool catalogue", () => {
     });
   });
 
-  describe("AI SDK adapter", () => {
+  describe("the shared tools", () => {
     it("shows the model no org, user or role and returns what the executor returns", async () => {
       const ctx = {
         ...ctxFor(db, ORG_A),
         channel: "agent" as const,
         actor: { kind: "agent" as const, threadId: null },
       };
-      const sdk = toAiSdkTools(ctx) as Record<
+      const sdk = createGenericTools(ctx, { writes: false }) as Record<
         string,
         {
           inputSchema: Parameters<typeof asSchema>[0];
           execute: (input: unknown) => Promise<unknown>;
         }
       >;
-      expect(Object.keys(sdk).sort()).toEqual(
-        mcpTools.map((t) => t.name).sort(),
+      expect(Object.keys(sdk).sort()).toEqual([
+        "act",
+        "describe",
+        "get",
+        "search",
+      ]);
+      const shown = JSON.stringify(
+        await asSchema(sdk.act.inputSchema).jsonSchema,
       );
+      expect(shown).not.toMatch(/orgId|userId|role/);
       for (const t of catalogueTools) {
-        const shown = JSON.stringify(
-          await asSchema(sdk[t.name].inputSchema).jsonSchema,
-        );
-        expect(shown).not.toMatch(/orgId|userId|role/);
-        expect(await sdk[t.name].execute({})).toEqual(
-          await runCatalogueTool(t.name, ctx, {}),
-        );
+        expect(
+          await sdk.act.execute({
+            entity: "insight",
+            action: t.name,
+            input: {},
+          }),
+        ).toEqual(await runCatalogueTool(t.name, ctx, {}));
       }
-      await expect(
-        sdk.list_top_clients.execute({ limit: 99 }),
-      ).rejects.toThrow();
+      // A refused input is an answer the model can correct, not a throw.
+      expect(
+        await sdk.act.execute({
+          entity: "insight",
+          action: "list_top_clients",
+          input: { limit: 99 },
+        }),
+      ).toMatchObject({ error: { code: "invalid_input" } });
     });
   });
 });

@@ -165,6 +165,11 @@
         "get_sync_status": "Connector sync status",
         "search_documents": "Search documents",
         "get_contact": "Read a contact",
+        "describe": "Check what can be done",
+        "search_contact": "Search contacts",
+        "search_product": "Search products",
+        "get_product": "Read a product",
+        "search_expense_category": "Search expense categories",
         "search_contacts": "Search contacts",
         "get_tax_set_aside": "Tax set-aside estimate",
         "get_accountant_checklist": "Accountant checklist"
@@ -893,7 +898,7 @@
     "privacy": {
       "title": "What goes to the AI provider",
       "chatTitle": "Chat",
-      "chat": "Each message sends the whole saved conversation to the provider, with your organisation's name, country, currency, fiscal-year start month, your language and today's date. It also sends what the assistant looks up to answer, such as client names with totals, category totals, VAT and unpaid totals, draft details, and the invoices and expenses it finds, with their numbers, names and amounts.",
+      "chat": "Each message sends the whole saved conversation to the provider, with your organisation's name, country, currency, fiscal-year start month, your language and today's date. It also sends what the assistant looks up to answer, such as client names with totals, category totals, VAT and unpaid totals, draft details, and the invoices and expenses it finds, with their numbers, names and amounts. It can also send the details of one contact at a time when it needs them to answer: email, phone, address, tax ID and notes, and the products and expense categories it looks up.",
       "receiptsTitle": "Receipts",
       "receipts": "The receipt file and the names of your expense categories.",
       "mailTitle": "Mail documents",

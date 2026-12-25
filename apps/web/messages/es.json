@@ -165,6 +165,11 @@
         "get_sync_status": "Estado de sincronización de conexiones",
         "search_documents": "Buscar documentos",
         "get_contact": "Leer un contacto",
+        "describe": "Comprobar qué se puede hacer",
+        "search_contact": "Buscar contactos",
+        "search_product": "Buscar productos",
+        "get_product": "Leer un producto",
+        "search_expense_category": "Buscar categorías de gastos",
         "search_contacts": "Buscar contactos",
         "get_tax_set_aside": "Estimación de impuestos a reservar",
         "get_accountant_checklist": "Lista de control del contable"
@@ -893,7 +898,7 @@
     "privacy": {
       "title": "Qué se envía al proveedor de IA",
       "chatTitle": "Chat",
-      "chat": "Cada mensaje envía toda la conversación guardada al proveedor, con el nombre de tu organización, el país, la moneda, el mes de inicio del ejercicio fiscal, tu idioma y la fecha de hoy. También envía lo que el asistente consulta para responder, como nombres de clientes con totales, totales por categoría, totales de IVA y de importes impagados, datos de borradores, y las facturas y los gastos que encuentra, con sus números, nombres e importes.",
+      "chat": "Cada mensaje envía toda la conversación guardada al proveedor, con el nombre de tu organización, el país, la moneda, el mes de inicio del ejercicio fiscal, tu idioma y la fecha de hoy. También envía lo que el asistente consulta para responder, como nombres de clientes con totales, totales por categoría, totales de IVA y de importes impagados, datos de borradores, y las facturas y los gastos que encuentra, con sus números, nombres e importes. También puede enviar los datos de un contacto cada vez que los necesita para responder: correo electrónico, teléfono, dirección, NIF y notas, así como los productos y las categorías de gastos que consulta.",
       "receiptsTitle": "Recibos",
       "receipts": "El archivo del recibo y los nombres de tus categorías de gastos.",
       "mailTitle": "Documentos de correo",

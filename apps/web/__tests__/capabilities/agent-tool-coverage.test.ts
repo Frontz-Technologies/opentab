@@ -47,10 +47,6 @@ const WEB_ONLY: Record<string, string> = {
   get_vat_report: "screen: the report page; the agent has the insights",
   get_dashboard_data: "screen: the dashboard; the agent has the insights",
   has_any_data: "screen: the empty dashboard",
-  get_contact: "later #820: the contact read of A1a",
-  search_products: "later #820: A5a offers the read",
-  get_product: "later #820: A5a offers the read",
-  search_expense_categories: "later #820: A5a offers the read",
   get_user_preferences: "later #820: the reads of A1b",
 };
 
@@ -111,9 +107,12 @@ describe("agent tool coverage (AC-1)", () => {
     })) as { call: string; input: { properties: object } }[];
     expect(result.map((r) => r.call).sort()).toEqual([
       "create(product)",
+      "get(product)",
+      "search(product)",
       "update(product)",
     ]);
-    expect(Object.keys(result[0].input.properties)).toContain("unitPrice");
+    const create = result.find((r) => r.call === "create(product)")!;
+    expect(Object.keys(create.input.properties)).toContain("unitPrice");
   });
 
   it("keeps all descriptions under 8 KB and prints the size of the seven", async () => {

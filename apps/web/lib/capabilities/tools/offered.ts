@@ -2,6 +2,9 @@ import { can } from "@/lib/permissions";
 import type { Capability } from "../core/define";
 import type { ExecutionContext } from "../core/context";
 
+/** `writes: false` leaves every write out, for a caller that cannot run one yet. */
+export type ToolOptions = { writes?: boolean };
+
 /**
  * Whether the assistant may see and call a capability for this user: it is on
  * the channel, not R3, allowed for the role, and no write for a role that cannot write books.

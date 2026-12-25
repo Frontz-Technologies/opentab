@@ -147,19 +147,121 @@ describe("AiToolResult", () => {
     expect(container.textContent).toContain(name);
   });
 
-  it("has a name in every language for every catalogue and write tool", async () => {
+  it("has a name in every language for every read call of the chat and every write tool", async () => {
     const { registry } = await import("@/lib/capabilities");
+    const { callKey } = await import("@/components/ai/tool-call-key");
     const keys = [
       "createDraftExpense",
       "createDraftInvoice",
-      // Web only until A5a offers it to the chat; its name is ready.
-      "get_contact",
+      "describe",
+      // Saved threads of the version before the shared tools.
+      "search_contacts",
       ...registry.capabilities
         .filter((c) => c.effect === "read" && c.surfaces.includes("agent"))
-        .map((c) => c.name),
-    ].sort();
+        .map((c) =>
+          callKey(c.operation, {
+            entity: c.entity,
+            action: c.action,
+          }),
+        ),
+    ];
+    const expected = [...new Set(keys)].sort();
     for (const messages of [en, el, es]) {
-      expect(Object.keys(messages.ai.tool.names).sort()).toEqual(keys);
+      expect(Object.keys(messages.ai.tool.names).sort()).toEqual(expected);
     }
+  });
+
+  describe("the shared tools", () => {
+    const call = (tool: string, input: unknown, output: unknown) => ({
+      type: `tool-${tool}`,
+      toolCallId: `c-${tool}`,
+      state: "output-available",
+      input,
+      output,
+    });
+    const search = (output: unknown) =>
+      call("search", { entity: "contact", input: { query: "Acme" } }, output);
+
+    it.each([
+      ["en", en, "Search contacts"],
+      ["el", el, "Αναζήτηση επαφών"],
+      ["es", es, "Buscar contactos"],
+    ])("names a read of a record in %s", (locale, messages, name) => {
+      const { container } = render(
+        <NextIntlClientProvider locale={locale} messages={messages}>
+          <AiToolResult
+            part={search({ contacts: [{ name: "Hidden Co" }] }) as never}
+            disabled={false}
+            onRespond={vi.fn()}
+          />
+        </NextIntlClientProvider>,
+      );
+      expect(container.textContent).toContain(name);
+      expect(container.textContent).not.toContain("Hidden Co");
+    });
+
+    it("shows a failure that came back as a result as a failure", () => {
+      const { container } = renderPart(
+        search({ error: { code: "not_found", message: "Contact not found" } }),
+      );
+      const text = container.textContent ?? "";
+      expect(text).toContain("This action failed.");
+      expect(text).toContain("Failed");
+      expect(text).not.toContain("Done");
+      expect(text).not.toContain("Data loaded");
+      expect(text).not.toContain("Search contacts");
+      expect(text).not.toContain("Contact not found");
+    });
+
+    it("shows nothing for an input the tool refused, as for an input the model corrects", () => {
+      const { container } = renderPart(
+        search({ error: { code: "invalid_input", message: "bad" } }),
+      );
+      expect(container.textContent).toBe("");
+    });
+
+    it("draws the card of a report named by act, as for the named tool of earlier versions", () => {
+      vi.stubGlobal(
+        "ResizeObserver",
+        class {
+          observe() {}
+          unobserve() {}
+          disconnect() {}
+        },
+      );
+      const output = {
+        period: { start: "2026-01-01", end: "2026-03-31" },
+        total: 1234.5,
+        invoiceCount: 3,
+        comparison: {
+          start: "2025-01-01",
+          end: "2025-03-31",
+          total: 1000,
+          deltaPercent: 23.5,
+        },
+        series: [{ month: "2026-01", total: 400 }],
+        meta: {
+          currency: "EUR",
+          timeZone: "Europe/Athens",
+          asOfDate: "2026-07-15",
+          basis: { dateField: "issue_date", amounts: "gross_incl_vat" },
+          sources: [],
+          sourceCount: 3,
+          lastSynced: null,
+        },
+      };
+      const shared = renderPart(
+        call(
+          "act",
+          { entity: "insight", action: "get_revenue_summary" },
+          output,
+        ),
+      );
+      const sharedText = shared.container.textContent ?? "";
+      shared.unmount();
+      const old = renderPart(call("get_revenue_summary", {}, output));
+      expect(sharedText).toContain("Revenue");
+      expect(sharedText).toBe(old.container.textContent);
+    });
   });
 });

@@ -1,6 +1,7 @@
 import type { Capability, Operation } from "../core/define";
 import type { ExecutionContext } from "../core/context";
 import { callOf, offeredCapabilities } from "./catalogue";
+import type { ToolOptions } from "./offered";
 import { toolError, type ToolError } from "./errors";
 
 /** A name from the model, cut for an error text. */
@@ -15,8 +16,9 @@ export function refusal(
   operation: string,
   entity: unknown,
   action?: unknown,
+  opts: ToolOptions = {},
 ): string {
-  const all = offeredCapabilities(ctx);
+  const all = offeredCapabilities(ctx, opts);
   const ofEntity = all.filter((c) => c.entity === entity);
   if (!ofEntity.length) {
     const names = [...new Set(all.map((c) => c.entity))].join(", ");
@@ -32,13 +34,17 @@ export function resolve(
   operation: Operation,
   entity: string,
   action?: string,
+  opts: ToolOptions = {},
 ): { cap: Capability } | ToolError {
-  const cap = offeredCapabilities(ctx).find(
+  const cap = offeredCapabilities(ctx, opts).find(
     (c) =>
       c.entity === entity &&
       c.operation === operation &&
       (operation !== "act" || c.action === action),
   );
   if (cap) return { cap };
-  return toolError("invalid_input", refusal(ctx, operation, entity, action));
+  return toolError(
+    "invalid_input",
+    refusal(ctx, operation, entity, action, opts),
+  );
 }

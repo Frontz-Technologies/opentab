@@ -12,6 +12,7 @@ import {
   offeredCapabilities,
 } from "./catalogue";
 import { failureFor, toolError } from "./errors";
+import type { ToolOptions } from "./offered";
 import { echo, refusal, resolve } from "./resolve";
 
 type Args = {
@@ -41,8 +42,13 @@ export function payloadOf({ id, input }: Args) {
   return { ...input, ...(id === undefined ? {} : { id }) };
 }
 
-async function run(ctx: ExecutionContext, operation: Operation, args: Args) {
-  const found = resolve(ctx, operation, args.entity, args.action);
+async function run(
+  ctx: ExecutionContext,
+  operation: Operation,
+  args: Args,
+  opts: ToolOptions,
+) {
+  const found = resolve(ctx, operation, args.entity, args.action, opts);
   if ("error" in found) return found;
   const { cap } = found;
   if (args.id !== undefined && !inputSchema(cap).properties?.id) {
@@ -54,20 +60,22 @@ async function run(ctx: ExecutionContext, operation: Operation, args: Args) {
     payloadOf(args),
     ctx,
   );
-  return result.ok ? result.data : failureFor(ctx, cap, result.error);
+  return result.ok ? result.data : failureFor(ctx, cap, result.error, opts);
 }
 
 /**
  * The seven tools for one user, keyed by name. A tool with nothing to offer is
  * left out. Context is closed over: the model never sends an organisation,
  * user or role. Reads run through `execute`; a write answers "not available
- * yet" until the approval gate exists. `strict` is off: a free `input` object
- * does not fit strict schemas.
+ * yet" until the approval gate exists; `writes: false` leaves the write calls
+ * out altogether. `strict` is off: a free `input` object does not fit strict
+ * schemas. Any other argument is refused by name.
  */
 export function createGenericTools(
   ctx: ExecutionContext,
+  opts: ToolOptions = {},
 ): Record<string, unknown> {
-  const caps = offeredCapabilities(ctx);
+  const caps = offeredCapabilities(ctx, opts);
   const tools: Record<string, unknown> = {};
   const add = (
     name: Operation | "describe",
@@ -86,9 +94,9 @@ export function createGenericTools(
     tools[name] = (tool as Function)({
       description: `${HELP[name]}\n${lines}`,
       inputSchema: zodSchema(
-        z.object({
+        z.strictObject({
           entity: z.enum(entities as [string, ...string[]], {
-            error: (issue) => refusal(ctx, op, issue.input),
+            error: (issue) => refusal(ctx, op, issue.input, undefined, opts),
           }),
           ...shape,
         }),
@@ -105,20 +113,22 @@ export function createGenericTools(
     ["search", "get", "create", "update", "delete", "act"],
     { action: z.string().optional() },
     (a) => {
-      const calls = describeEntity(ctx, a.entity, a.action);
+      const calls = describeEntity(ctx, a.entity, a.action, opts);
       return calls.length
         ? calls
         : toolError(
             "invalid_input",
-            refusal(ctx, "describe", a.entity, a.action),
+            refusal(ctx, "describe", a.entity, a.action, opts),
           );
     },
   );
-  add("search", ["search"], { input }, (a) => run(ctx, "search", a));
-  add("get", ["get"], { id, input }, (a) => run(ctx, "get", a));
-  add("create", ["create"], { input }, (a) => run(ctx, "create", a));
-  add("update", ["update"], { id, input }, (a) => run(ctx, "update", a));
-  add("delete", ["delete"], { id: z.string() }, (a) => run(ctx, "delete", a));
+  add("search", ["search"], { input }, (a) => run(ctx, "search", a, opts));
+  add("get", ["get"], { id, input }, (a) => run(ctx, "get", a, opts));
+  add("create", ["create"], { input }, (a) => run(ctx, "create", a, opts));
+  add("update", ["update"], { id, input }, (a) => run(ctx, "update", a, opts));
+  add("delete", ["delete"], { id: z.string() }, (a) =>
+    run(ctx, "delete", a, opts),
+  );
   const actions = caps.filter((c) => c.operation === "act");
   if (actions.length) {
     const action = z.enum(
@@ -128,7 +138,7 @@ export function createGenericTools(
           `Unknown action "${echo(issue.input)}". Actions: ${actions.map(callOf).join("; ")}.`,
       },
     );
-    add("act", ["act"], { id, action, input }, (a) => run(ctx, "act", a));
+    add("act", ["act"], { id, action, input }, (a) => run(ctx, "act", a, opts));
   }
   return tools;
 }

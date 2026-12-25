@@ -317,7 +317,7 @@ const contactOutput = z.object({
 
 /**
  * One contact: the fields asked for, any of them (`fields` lists them; without
- * it the card's name, city and tax number end). Chat only, never MCP. The
+ * it the card's name, city and tax number end). Web and chat, never MCP. The
  * approval card reads it without `fields`.
  */
 export const getContact = defineCapability({
@@ -337,7 +337,7 @@ export const getContact = defineCapability({
   output: contactOutput,
   risk: "R0",
   permission: "books.read",
-  surfaces: ["web"],
+  surfaces: ["web", "agent"],
   handler: async (ctx, { id, fields }) => {
     const [row] = await ctx.db
       .select()
