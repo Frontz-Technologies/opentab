@@ -24,9 +24,11 @@ const isPayable = (doc: Document): boolean =>
     (e) => e.action === "record_payment" && e.from.includes(doc.status),
   );
 
+const DECIMAL = /^\d+(\.\d+)?$/;
+
 /** A positive amount with no more decimals than the currency has (0.50 JPY is refused). */
 const isMoney = (value: string, currency: string): boolean =>
-  /^\d+(\.\d+)?$/.test(value) &&
+  DECIMAL.test(value) &&
   new Money(value).gt(0) &&
   new Money(value).decimalPlaces() <= minorUnits(currency);
 
@@ -71,18 +73,27 @@ function assertAmounts(input: PaymentInput): void {
   }
 }
 
-/** 1 is the rate of the base currency only; a foreign payment states its rate. */
+/** 1 is the rate of the base currency only; a foreign payment states a positive rate of its own. */
 async function assertRate(
   db: Db,
   orgId: string,
   input: PaymentInput,
 ): Promise<void> {
-  if (input.exchangeRate != null) return;
+  const stated = input.exchangeRate ?? null;
   const [org] = await db
     .select({ base: organisations.defaultCurrency })
     .from(organisations)
     .where(eq(organisations.id, orgId));
-  if (org?.base !== input.currencyCode) {
+  if (org?.base === input.currencyCode) {
+    if (stated !== null && !(DECIMAL.test(stated) && new Money(stated).eq(1))) {
+      throw new PaymentRefusedError(
+        "exchange_rate_invalid",
+        "A payment in the base currency has the exchange rate 1",
+      );
+    }
+    return;
+  }
+  if (stated === null || !DECIMAL.test(stated) || new Money(stated).lte(0)) {
     throw new PaymentRefusedError(
       "exchange_rate_required",
       "A payment in a foreign currency needs an exchange rate",
@@ -126,6 +137,7 @@ async function assertAllocatable(
     throw new PaymentRefusedError(
       "exceeds_open_balance",
       `The allocation is more than the open balance of ${open}`,
+      open,
     );
   }
 }

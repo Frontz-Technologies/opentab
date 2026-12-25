@@ -46,18 +46,26 @@ const refuse = (
     },
   );
 
-export function translate(e: unknown, kind: Kind): unknown {
+/** `kind` names the calls to try next and the statuses of a search; a payment has none. */
+export function translate(e: unknown, kind?: Kind): unknown {
   if (e instanceof DocumentNotFoundError) return notFound();
   if (e instanceof PeriodClosedError) return refuse("period_closed");
   if (e instanceof InvalidTransitionError) {
     return new CapabilityError(
       "invalid_state",
       `Cannot ${e.action} a ${e.kind} that is ${e.status}; allowed: ${e.allowed.join(", ") || "none"}`,
-      { nextActions: e.allowed.map((a) => nextName(kind, a)) },
+      {
+        nextActions: e.allowed.map((a) => (kind ? nextName(kind, a) : a)),
+      },
     );
   }
   if (e instanceof PaymentRefusedError) {
-    return e.code === "payment_not_found" ? notFound() : refuse(e.code);
+    if (e.code === "payment_not_found") return notFound();
+    return refuse(
+      e.code,
+      undefined,
+      e.remaining ? { path: "remaining", value: e.remaining } : undefined,
+    );
   }
   if (e instanceof InvalidContentError) {
     return refuse(e.code, e.code === "stale_rate" ? "conflict" : undefined, {

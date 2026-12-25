@@ -199,3 +199,32 @@ export const getDocumentSchema = documentIdSchema.extend({
     empty: "undefined",
   }).optional(),
 });
+
+/** A payment on one document: its currency is the document's, its direction follows the kind. */
+export const recordPaymentSchema = documentIdSchema.extend({
+  paidOn: date,
+  amount: decimal(12, 2),
+  exchangeRate: exchangeRate.optional(),
+  contactId: z.uuid().optional(),
+  reference: text(140).optional(),
+  notes: text(MAX.text).optional(),
+});
+
+export const paymentIdSchema = z.strictObject({ id: z.uuid() });
+
+/** `search_payments`: filters and one page, newest payment first. */
+export const searchPaymentsSchema = z.strictObject({
+  documentId: z.uuid().optional(),
+  contactId: z.uuid().optional(),
+  direction: z.enum(["in", "out"]).optional(),
+  status: z.enum(["active", "void"]).optional(),
+  paidFrom: date.optional(),
+  paidTo: date.optional(),
+  offset: numberInput({ int: true, min: 0, empty: "undefined" }).optional(),
+  limit: numberInput({
+    int: true,
+    min: 1,
+    max: MAX.page,
+    empty: "undefined",
+  }).optional(),
+});

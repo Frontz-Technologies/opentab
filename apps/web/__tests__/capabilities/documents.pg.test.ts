@@ -13,6 +13,7 @@ import {
   documentLines,
   documents,
   organisations,
+  payments,
   users,
 } from "@opentab/db/schema";
 import { createExecutor, defineRegistry } from "@/lib/capabilities";
@@ -169,5 +170,53 @@ describe.skipIf(!enabled)("document capabilities on two connections", () => {
     expect(doc.number).toEqual(expect.any(String));
     expect(doc.lineNetTotal).toBe(`${rows.length * 10}.00`);
     expect(rows).toHaveLength(update.ok ? 4 : 1);
+  });
+
+  it("two payments of the full amount at once: one passes, the other is refused with what remains", async () => {
+    const made = await created("pay-race-seed");
+    const id = (made as { data: { id: string } }).data.id;
+    await call("issue_invoice", { id }, "pay-race-issue");
+    const pay = (key: string) =>
+      call(
+        "record_payment_invoice",
+        { id, paidOn: "2026-03-11", amount: "10.00" },
+        key,
+      );
+    const waiting = async () => {
+      const [row] = await owner.execute<{ n: number }>(
+        sql`select count(*)::int as n from pg_stat_activity
+          where datname = current_database() and state = 'active'
+            and wait_event_type = 'Lock' and query ilike '%for update%'`,
+      );
+      return row.n;
+    };
+    // A third connection holds the document row until both payments are waiting for it.
+    let started!: Promise<Awaited<ReturnType<typeof pay>>[]>;
+    await owner.transaction(async (tx) => {
+      await tx.execute(
+        sql`select id from document where id = ${id} for update`,
+      );
+      started = Promise.all([pay("pay-a"), pay("pay-b")]);
+      for (let i = 0; i < 200 && (await waiting()) < 2; i++) {
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      expect(await waiting()).toBeGreaterThanOrEqual(2);
+    });
+    const both = await started;
+    expect(both.filter((r) => r.ok)).toHaveLength(1);
+    const lost = both.find((r) => !r.ok);
+    expect(lost && !lost.ok && lost.error.code).toBe("invalid_state");
+    expect(
+      lost &&
+        !lost.ok &&
+        lost.error.issues?.find((i) => i.path === "remaining"),
+    ).toMatchObject({ message: "0.00" });
+    const { doc } = await stored(id);
+    expect(doc.paidTotal).toBe("10.00");
+    const rows = await owner
+      .select()
+      .from(payments)
+      .where(eq(payments.orgId, ORG));
+    expect(rows.filter((p) => !p.voidedAt)).toHaveLength(1);
   });
 });

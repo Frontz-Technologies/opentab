@@ -7,6 +7,8 @@ import {
   contentOf,
   createDocument,
   ACTIONS,
+  DIRECTION,
+  recordPayment,
   restoreDocument,
   searchDocuments,
   softDeleteDocument,
@@ -18,6 +20,7 @@ import {
   createDocumentSchema,
   documentIdSchema,
   getDocumentSchema,
+  recordPaymentSchema,
   searchDocumentsSchema,
   updateDocumentSchema,
   voidDocumentSchema,
@@ -32,6 +35,7 @@ import { defineEntity } from "../../core/entities";
 import { reasonError } from "../../core/errors";
 import { lookUpRate } from "./rate";
 import { translate } from "./errors";
+import { paymentCapabilities, paymentEntity } from "./payments";
 import {
   detail,
   rowOf,
@@ -265,6 +269,44 @@ function actCap(k: Kit, action: string) {
   });
 }
 
+function recordPaymentCap(k: Kit) {
+  const { kind, noun, writes, act } = k;
+  return defineCapability({
+    ...writes,
+    name: `record_payment_${kind}`,
+    operation: "act",
+    action: "record_payment",
+    target: "record",
+    risk: "R1",
+    title: `Record payment on ${noun}`,
+    description: `Records a payment on a ${noun}, in the currency of the ${noun}; a payment in a foreign currency needs its own exchangeRate. The direction follows the kind. A payer other than the contact of the ${noun} is allowed and noted.`,
+    input: recordPaymentSchema,
+    output: detail.extend({
+      paymentId: z.uuid(),
+      notice: z.enum(["payer_differs"]).nullable(),
+    }),
+    handler: async (ctx, { id, ...input }) => {
+      let paymentId = "";
+      let payerDiffers = false;
+      const view = await act(ctx, id, async (orgId, doc) => {
+        ({ paymentId } = await recordPayment(ctx.db, {
+          ...compact(input),
+          orgId,
+          direction: DIRECTION[kind] === "sale" ? "in" : "out",
+          currencyCode: doc.currencyCode,
+          allocations: [{ documentId: id, amount: input.amount }],
+        }));
+        payerDiffers = !!input.contactId && input.contactId !== doc.contactId;
+      });
+      return {
+        ...view,
+        paymentId,
+        notice: payerDiffers ? ("payer_differs" as const) : null,
+      };
+    },
+  });
+}
+
 /** The capabilities of one kind, read off its action map; the factory adds no rule of its own. */
 export function documentKindCapabilities(
   kind: Kind,
@@ -283,6 +325,9 @@ export function documentKindCapabilities(
   ] as Capability[];
   if (actions.includes("update")) caps.push(updateCap(k) as Capability);
   for (const action of idActs) caps.push(actCap(k, action) as Capability);
+  if (actions.includes("record_payment")) {
+    caps.push(recordPaymentCap(k) as Capability);
+  }
   return caps;
 }
 
@@ -290,15 +335,23 @@ export function documentKindCapabilities(
 const DOCUMENT_SURFACES: Partial<Record<Kind, readonly Surface[]>> = {};
 
 export const documentArea = {
-  entities: KINDS.map((kind) =>
-    defineEntity({
-      name: kind,
-      title: kind.replace(/_/g, " "),
-      description: `A ${kind.replace(/_/g, " ")} document.`,
-      singleton: false,
-    }),
-  ),
-  capabilities: KINDS.flatMap((kind) =>
-    documentKindCapabilities(kind, { surfaces: DOCUMENT_SURFACES[kind] ?? [] }),
-  ),
+  entities: [
+    ...KINDS.map((kind) =>
+      defineEntity({
+        name: kind,
+        title: kind.replace(/_/g, " "),
+        description: `A ${kind.replace(/_/g, " ")} document.`,
+        singleton: false,
+      }),
+    ),
+    paymentEntity,
+  ],
+  capabilities: [
+    ...KINDS.flatMap((kind) =>
+      documentKindCapabilities(kind, {
+        surfaces: DOCUMENT_SURFACES[kind] ?? [],
+      }),
+    ),
+    ...(paymentCapabilities({ surfaces: [] }) as Capability[]),
+  ],
 };

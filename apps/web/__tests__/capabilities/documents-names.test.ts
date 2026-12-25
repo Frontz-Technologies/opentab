@@ -10,19 +10,29 @@ describe("K-8 the names and outputs of the document capabilities are typed", () 
       "void_bill",
       "restore_quote",
       "accept_quote",
+      "record_payment_bill",
+      "get_payment",
     ];
     // @ts-expect-error a bill is never issued
     const bad: CapabilityName = "issue_bill";
     // @ts-expect-error a supplier credit has no issue
     const noPay: CapabilityName = "issue_supplier_credit";
+    // @ts-expect-error a credit note takes no payment
+    const noMoney: CapabilityName = "record_payment_credit_note";
     // @ts-expect-error convert has no capability yet
     const convert: CapabilityName = "convert_quote";
-    expect([names.length, bad, noPay, convert].length).toBe(4);
+    expect([names.length, bad, noPay, noMoney, convert].length).toBe(5);
   });
 
   it("types the output by the prefix of the name", () => {
     expectTypeOf<CapabilityOutput<"get_bill">>().toHaveProperty("lines");
     expectTypeOf<CapabilityOutput<"issue_invoice">>().toHaveProperty("status");
+    expectTypeOf<CapabilityOutput<"record_payment_bill">>().toHaveProperty(
+      "paymentId",
+    );
+    expectTypeOf<CapabilityOutput<"get_payment">>().toHaveProperty(
+      "allocations",
+    );
   });
 
   it("registers exactly the names the action map implies", () => {
@@ -32,9 +42,7 @@ describe("K-8 the names and outputs of the document capabilities are typed", () 
         `get_${kind}`,
         `search_${kind}s`,
         `create_${kind}`,
-        ...acts
-          .filter((a) => a !== "convert" && a !== "record_payment")
-          .map((a) => `${a}_${kind}`),
+        ...acts.filter((a) => a !== "convert").map((a) => `${a}_${kind}`),
         ...(acts.includes("delete") ? [`restore_${kind}`] : []),
       ];
     });
@@ -42,6 +50,12 @@ describe("K-8 the names and outputs of the document capabilities are typed", () 
       .filter((c) => (KINDS as readonly string[]).includes(c.entity))
       .map((c) => c.name);
     expect(registered.sort()).toEqual(expected.sort());
+    expect(
+      registry.capabilities
+        .filter((c) => c.entity === "payment")
+        .map((c) => c.name)
+        .sort(),
+    ).toEqual(["get_payment", "search_payments", "void_payment"]);
   });
 });
 
