@@ -82,4 +82,28 @@ describe.each([
     expect(r.success).toBe(false);
     expect(tooLarge(schema, quote([line("", "10")]))).toEqual([]);
   });
+
+  it("counts the tax the way the stored total does, shared over the lines", () => {
+    // Nine lines of 0.10 at 24%: 0.216 of tax rounds to 0.22 (0.18 line by
+    // line), so the total is 9999999998.90 + 0.90 + 0.22 = 10000000000.02.
+    const nine = Array.from({ length: 9 }, () => line("1", "0.10", "24"));
+    expect(
+      tooLarge(schema, quote([line("1", "9999999998.90"), ...nine])),
+    ).toEqual(["total"]);
+    expect(
+      schema.safeParse(quote([line("1", "9999999998.90"), ...nine.slice(1)]))
+        .success,
+    ).toBe(true);
+  });
+
+  it("refuses a currency it does not support, without failing", () => {
+    const r = schema.safeParse({
+      ...quote([line("1", "10")]),
+      currencyCode: "ZZZ",
+    });
+    expect(r.success).toBe(false);
+    expect(r.error?.issues.map((i) => i.path.join("."))).toEqual([
+      "currencyCode",
+    ]);
+  });
 });

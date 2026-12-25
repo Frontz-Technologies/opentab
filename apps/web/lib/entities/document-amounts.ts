@@ -50,24 +50,34 @@ export function overflowOfSaved(
     : null;
 }
 
+/** The amounts a save would store: each line's, then the document's. */
+export type SavedFigures = (
+  lines: Array<z.output<typeof lineSchema>>,
+  usesInclusiveTax: boolean,
+) => { lines: Saved[]; totals: SavedTotals };
+
+const invoiceFigures: SavedFigures = (lines, usesInclusiveTax) => ({
+  lines: lines.map((l) => calculateLineTotal({ ...l, usesInclusiveTax })),
+  totals: calculateInvoiceTotals(lines, usesInclusiveTax),
+});
+
 /**
  * Which stored amounts would not fit, worked out with the calculation the save
- * uses. Lines `lineSchema` refuses are skipped: they are named by their own
+ * uses (`figures`: the invoice calculation unless the caller names its own). Lines `lineSchema` refuses are skipped: they are named by their own
  * check. Null when everything fits.
  */
 export function amountOverflowOf(
   items: unknown[],
   usesInclusiveTax: boolean,
+  figures: SavedFigures = invoiceFigures,
 ): AmountOverflow | null {
   const valid: Array<z.output<typeof lineSchema> & { row: number }> = [];
   items.forEach((item, row) => {
     const read = lineSchema.safeParse(item);
     if (read.success) valid.push({ ...read.data, row });
   });
-  const over = overflowOfSaved(
-    valid.map((v) => calculateLineTotal({ ...v, usesInclusiveTax })),
-    () => calculateInvoiceTotals(valid, usesInclusiveTax),
-  );
+  const saved = figures(valid, usesInclusiveTax);
+  const over = overflowOfSaved(saved.lines, () => saved.totals);
   return over && { ...over, lines: over.lines.map((i) => valid[i].row) };
 }
 
@@ -114,6 +124,7 @@ export interface LineFormErrors {
 export function lineFormErrors(
   { items, usesInclusiveTax }: { items: unknown[]; usesInclusiveTax: boolean },
   schema?: z.ZodType,
+  figures?: SavedFigures,
 ): LineFormErrors | null {
   const fields = lineErrorsOf(items, schema) ?? items.map(() => []);
   const over = amountOverflowOf(items, usesInclusiveTax);

@@ -29,6 +29,10 @@ import { EmptyEntityHint } from "@/components/forms/empty-entity-hint";
 import { DateField } from "@/components/forms/date-field";
 import { RequiredFieldsHint } from "@/components/forms/required-fields-hint";
 import { lineFormErrors } from "@/lib/entities/document-amounts";
+import { quoteSavedFigures } from "@/lib/entities/quote";
+// Client-safe file of the books module: its index also holds server-only code.
+// eslint-disable-next-line boundaries/dependencies
+import { quoteFigures } from "@/lib/books/quote-figures";
 import { createQuote } from "../actions";
 
 interface QuoteFormProps {
@@ -64,7 +68,14 @@ export function QuoteForm({
   const [items, setItems] = useState<LineItem[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [attempts, setAttempts] = useState(0);
-  const lineErrors = lineFormErrors({ items, usesInclusiveTax });
+  const lineErrors = lineFormErrors(
+    { items, usesInclusiveTax },
+    undefined,
+    quoteSavedFigures(currencyCode),
+  );
+  // Lines and footer come from the calculation the save uses.
+  const figures = quoteFigures(items, usesInclusiveTax, currencyCode);
+  const shownItems = items.map((item, i) => ({ ...item, ...figures.lines[i] }));
   const root = useRef<HTMLDivElement>(null);
   useFocusFirstInvalid(root, attempts);
 
@@ -290,12 +301,17 @@ export function QuoteForm({
           </label>
         </div>
         <LineItemsBuilder
-          items={items}
+          items={shownItems}
           onChange={setItems}
           products={products}
           defaultTaxRate={defaultTaxRate}
           usesInclusiveTax={usesInclusiveTax}
           currencyCode={currencyCode}
+          footerTotals={{
+            subtotal: Number(figures.totals.subtotal),
+            tax: Number(figures.totals.taxAmount),
+            total: Number(figures.totals.total),
+          }}
           lineErrors={attempts ? lineErrors : null}
         />
       </div>
