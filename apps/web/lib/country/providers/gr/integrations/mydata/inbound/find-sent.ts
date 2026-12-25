@@ -20,7 +20,6 @@ export interface ExpectedSent {
   issueDate: string;
   invoiceType: string;
   issuerVatNumber: string;
-  /** Gross total, as sent. */
   total: string;
 }
 

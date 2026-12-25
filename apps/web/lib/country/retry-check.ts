@@ -172,8 +172,7 @@ export async function gateRetry(
       ),
     )
     .orderBy(desc(submissions.createdAt));
-  // The copy the authority holds, not only the newest row: an older confirmed attempt counts.
-  const [last] = currentCopies(attempts);
+  const [last] = currentCopies(attempts); // not the newest row only: an older confirmed one counts
   if (!last || last.status === STATUS.CANCELLED) return { action: "send" };
   if (last.status === STATUS.CONFIRMED) {
     return { action: "refuse", result: alreadyConfirmedResult(kind) };
