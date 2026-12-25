@@ -2,8 +2,12 @@
 // voided, then the document. One transaction, safe to repeat. Nothing is sent
 // to the tax authority.
 
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
-import { paymentAllocations, payments } from "@opentab/db/schema";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import {
+  inboundDocuments,
+  paymentAllocations,
+  payments,
+} from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import {
   DocumentNotFoundError,
@@ -126,4 +130,27 @@ export async function cancelSaleDocument(
     voidReason: "cancelled_in_source",
   });
   return "voided";
+}
+
+/**
+ * A cancellation that waits for a closed period: the row keeps it in its
+ * payload, and `retryWaitingCancels` tries again on every run.
+ */
+export async function keepWaiting(
+  db: Db,
+  orgId: string,
+  inboundDocumentId: string,
+): Promise<void> {
+  await db
+    .update(inboundDocuments)
+    .set({
+      rawPayloadJson: sql`coalesce(${inboundDocuments.rawPayloadJson}, '{}'::jsonb) || jsonb_build_object('cancelledByMark', coalesce(${inboundDocuments.rawPayloadJson} ->> 'cancelledByMark', 'pending'))`,
+      updatedAt: new Date(),
+    })
+    .where(
+      and(
+        eq(inboundDocuments.id, inboundDocumentId),
+        eq(inboundDocuments.orgId, orgId),
+      ),
+    );
 }

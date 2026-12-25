@@ -37,7 +37,8 @@ import {
 } from "./document-policy";
 import type { Kind } from "@/lib/books";
 import { DOCUMENT_READ_KINDS } from "@/lib/documents/read-kinds";
-import { cancelSaleDocument } from "./cancel-sale-document";
+import { createsAction, dryRunRecord, tally } from "./record-tally";
+import { cancelSaleDocument, keepWaiting } from "./cancel-sale-document";
 import { confirmSentCopy, raiseStatedDiffers } from "./confirm-sent-copy";
 import { buildExternalCreditNote } from "./credit-builder";
 import { buildExternalInvoice } from "./issued-builder";
@@ -201,7 +202,9 @@ export async function applyCancelledTarget(
       cancelSaleDocument(tx, orgId, asDocument),
     );
     const { invoiceId: _i, creditNoteId: _c, ...rest } = target;
-    if (outcome === "waiting") return keepWaiting(orgId, target);
+    if (outcome === "waiting") {
+      return keepWaiting(db, orgId, target.inboundDocumentId);
+    }
     if (outcome === "person" || (outcome === "gone" && target.documentId)) {
       return flagCancelled(orgId, { ...rest, documentId: asDocument });
     }
@@ -243,28 +246,6 @@ export async function applyCancelledTarget(
     if (done.length > 0) return;
   }
   await flagCancelled(orgId, target);
-}
-
-/**
- * A cancellation that waits for a closed period: the row keeps it in its
- * payload, and `retryWaitingCancels` tries again on every run.
- */
-async function keepWaiting(
-  orgId: string,
-  target: { inboundDocumentId: string },
-): Promise<void> {
-  await db
-    .update(inboundDocuments)
-    .set({
-      rawPayloadJson: sql`coalesce(${inboundDocuments.rawPayloadJson}, '{}'::jsonb) || jsonb_build_object('cancelledByMark', coalesce(${inboundDocuments.rawPayloadJson} ->> 'cancelledByMark', 'pending'))`,
-      updatedAt: new Date(),
-    })
-    .where(
-      and(
-        eq(inboundDocuments.id, target.inboundDocumentId),
-        eq(inboundDocuments.orgId, orgId),
-      ),
-    );
 }
 
 /**
@@ -319,6 +300,22 @@ export async function retryWaitingCancels(orgId: string): Promise<void> {
   }
 }
 
+/** The card for a record that contradicts our sent copy, or cancels one that is not void. */
+async function raiseSentCard(
+  orgId: string,
+  sent: Awaited<ReturnType<typeof confirmSentCopy>>,
+  inboundDocumentId: string,
+): Promise<void> {
+  if (sent.kind === "differs") {
+    await raiseStatedDiffers(db, orgId, inboundDocumentId, sent.documentId);
+  } else if (sent.kind === "cancelled" && !sent.voided) {
+    await flagCancelled(orgId, {
+      inboundDocumentId,
+      documentId: sent.documentId,
+    });
+  }
+}
+
 /** True when the MARK is a credit note OpenTab itself submitted; a MARK a person stated is no proof. */
 export async function isOwnCreditNote(
   orgId: string,
@@ -363,60 +360,6 @@ async function ignoreReasonFor(
     return IGNORE_REASON.ISSUED_HERE;
   }
   return null;
-}
-
-function tally(
-  counts: SyncCounts,
-  outcome: IngestOutcome,
-  reason: string | null,
-  credit: boolean,
-) {
-  switch (outcome.kind) {
-    case "created":
-    case "created_credit_note":
-      if (credit) counts.createdCredit++;
-      else counts.created++;
-      break;
-    case "created_invoice":
-      counts.created++;
-      break;
-    case "linked":
-      counts.linked++;
-      break;
-    case "flagged":
-      counts.flagged++;
-      break;
-    case "unmatched":
-      counts.unmatched++;
-      break;
-    case "ignored":
-      if (reason) addIgnored(counts, reason);
-      else counts.skipped++;
-      break;
-    default:
-      counts.skipped++;
-  }
-}
-
-/** The policy action that makes a document of this direction a record. */
-const createsAction = (direction: MydataDirection): PolicyResult["action"] =>
-  direction === "received" ? "expense" : "invoice";
-
-/** What a run would do, from reads only. */
-function dryRunRecord(
-  counts: SyncCounts,
-  policy: PolicyResult,
-  known: boolean,
-  cancelled: boolean,
-  creates: PolicyResult["action"],
-): void {
-  if (known) counts.skipped++;
-  else if (policy.action === "ignore") {
-    addIgnored(counts, policy.reason ?? IGNORE_REASON.TYPE_NOT_USED);
-  } else if (policy.action === creates && cancelled) {
-    addIgnored(counts, IGNORE_REASON.CANCELLED_IN_SOURCE);
-  } else if (policy.action === creates) counts.wouldCreate++;
-  else counts.skipped++;
 }
 
 /** An outcome that names a source row (and maybe a target) to cancel. */
@@ -521,7 +464,10 @@ export async function dispatchInvoice(
   const settleOptions = {
     // Only money documents of this direction become records. Everything
     // else is stored and left for the user.
-    manualOnly: policy.action !== creates || sent.kind === "differs",
+    manualOnly:
+      policy.action !== creates ||
+      sent.kind === "differs" ||
+      sent.kind === "cancelled",
     // A document cancelled before it was first seen is usually reissued:
     // creating it would count the money twice. A match is still linked.
     ...(cancelledNew
@@ -530,9 +476,7 @@ export async function dispatchInvoice(
     ...settleOptionsFor(orgId, invoice, ctx.documentKinds),
   };
   if (known) {
-    if (sent.kind === "differs") {
-      await raiseStatedDiffers(db, orgId, known.id, sent.documentId);
-    }
+    await raiseSentCard(orgId, sent, known.id);
     return dispatchKnown(ctx, invoice, known, policy, settleOptions);
   }
 
@@ -545,14 +489,7 @@ export async function dispatchInvoice(
       ...settleOptions,
     },
   );
-  if (sent.kind === "differs" && outcome.kind !== "ignored") {
-    await raiseStatedDiffers(
-      db,
-      orgId,
-      outcome.inboundDocumentId,
-      sent.documentId,
-    );
-  }
+  await raiseSentCard(orgId, sent, outcome.inboundDocumentId);
   tally(
     counts,
     outcome,
