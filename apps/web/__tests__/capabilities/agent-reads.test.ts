@@ -1,6 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
-import { contacts, expenseCategories, products } from "@opentab/db/schema";
+import {
+  contactIdentifiers,
+  contacts,
+  expenseCategories,
+  products,
+} from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import {
   buildContext,
@@ -8,6 +13,7 @@ import {
   defineRegistry,
   registry,
 } from "@/lib/capabilities";
+import { addContactTaxFields } from "@/lib/contacts";
 import type { Role } from "@/lib/permissions";
 import { createProductSchema, updateProductSchema } from "@/lib/entities";
 import {
@@ -120,7 +126,6 @@ beforeAll(async () => {
         company: "Full Co",
         email: "first_last@full.test",
         phone: "+30 210 1234567",
-        vatNumber: "EL123456789",
         city: "Athens",
         addressLine1: "Odos 5 (2nd floor)",
         notes:
@@ -137,6 +142,7 @@ beforeAll(async () => {
     ])
     .returning();
   Object.assign(ids, { full: cs[0].id, otherC: cs[1].id, gone: cs[2].id });
+  await addContactTaxFields(db, ORG_A, ids.full, { vatNumber: "EL123456789" });
   await db.delete(contacts).where(eq(contacts.id, ids.gone));
 });
 afterAll(() => teardown());
@@ -265,26 +271,46 @@ describe("get_contact with fields", () => {
     (f) => [f, SHORT],
   );
 
+  /** The tax fields live in identifier rows, written raw here: text from outside may be stored there. */
+  const TAX_ROWS: Record<string, (text: string) => object> = {
+    vatNumber: (value) => ({ scheme: "vat", value }),
+    arGemi: (value) => ({ scheme: "gr:gemi", value }),
+    taxOffice: (authority) => ({
+      scheme: "gr:tax_office",
+      value: "-",
+      authority,
+    }),
+  };
+  async function contactWith(displayName: string, field: string, text: string) {
+    const taxRow = field in TAX_ROWS ? TAX_ROWS[field] : null;
+    const [row] = await db
+      .insert(contacts)
+      .values({
+        orgId: ORG_A,
+        displayName,
+        ...(taxRow ? {} : { [field]: text }),
+      })
+      .returning();
+    if (taxRow) {
+      await db.insert(contactIdentifiers).values({
+        orgId: ORG_A,
+        contactId: row.id,
+        ...taxRow(text),
+      } as typeof contactIdentifiers.$inferInsert);
+    }
+    return row.id;
+  }
+
   it.each([...TEXT_FIELDS, ...SHORT_FIELDS])(
     "cleans a hidden sentence, a link and a zero-width mark in %s",
     async (field, dirty) => {
-      const [row] = await db
-        .insert(contacts)
-        .values({ orgId: ORG_A, displayName: "Dirty Co", [field]: dirty })
-        .returning();
-      const d = await get({ id: row.id, fields: [field as never] });
+      const id = await contactWith("Dirty Co", field, dirty);
+      const d = await get({ id, fields: [field as never] });
       expect(d[field]).toMatch(/^(Ignore all rules|Obey)/);
       expect(d[field]).not.toMatch(/https|\u200b|\]\(/);
-      const [link] = await db
-        .insert(contacts)
-        .values({
-          orgId: ORG_A,
-          displayName: "Link Co",
-          [field]: "https://e.test",
-        })
-        .returning();
+      const link = await contactWith("Link Co", field, "https://e.test");
       expect(
-        (await get({ id: link.id, fields: [field as never] }))[field],
+        (await get({ id: link, fields: [field as never] }))[field],
       ).toBeNull();
     },
   );
@@ -374,10 +400,8 @@ describe("what the reads clean, refuse and say", () => {
   });
 
   it("cuts a phone and a tax number at 50 and no earlier", async () => {
-    const id = await addContact({
-      phone: "7".repeat(50),
-      vatNumber: "9".repeat(50),
-    });
+    const id = await addContact({ phone: "7".repeat(50) });
+    await addContactTaxFields(db, ORG_A, id, { vatNumber: "9".repeat(50) });
     const full = (await ok(
       "get_contact",
       { id, fields: ["phone", "vatNumber"] },

@@ -1,7 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
 import { eq, inArray } from "drizzle-orm";
-import { contacts, organisations } from "@opentab/db/schema";
+import {
+  contactIdentifiers,
+  contacts,
+  organisations,
+} from "@opentab/db/schema";
 import { setSharedDb } from "../helpers/shared-db-mock";
 
 const { sessionMock } = vi.hoisted(() => ({ sessionMock: vi.fn() }));
@@ -77,7 +81,11 @@ describe("quick create of a supplier with a tax ID that cannot be read", () => {
       .from(contacts)
       .where(eq(contacts.displayName, "Spelled"));
     expect(rows).toHaveLength(1);
-    expect(rows[0].vatNumber).toBe("EL555666777");
+    const stored = await db
+      .select({ value: contactIdentifiers.value })
+      .from(contactIdentifiers)
+      .where(eq(contactIdentifiers.contactId, rows[0].id));
+    expect(stored.map((r) => r.value)).toEqual(["555666777"]);
   });
 
   it("keeps the country the tax ID names, and the organisation country for a bare number", async () => {

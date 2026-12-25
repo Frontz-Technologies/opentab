@@ -14,6 +14,7 @@ import {
 } from "@opentab/db/schema";
 import { getSession } from "@/lib/session";
 import { db } from "@/lib/db";
+import { selectContactsWithVat, withVatNumber } from "@/lib/contacts";
 import { getCountryProvider } from "@/lib/country";
 import { hasOpenAmountMismatch, isAmountLocked } from "@/lib/documents";
 import { ensureCategoriesSeeded } from "@/lib/expenses";
@@ -59,11 +60,10 @@ export default async function EditExpensePage({
       .orderBy(asc(expenseItems.sortOrder)),
     isAmountLocked(orgId, { expenseId: id }),
     hasOpenAmountMismatch(orgId, id),
-    db
-      .select()
-      .from(contacts)
+    selectContactsWithVat(db, session.org.countryCode)
       .where(eq(contacts.orgId, orgId))
-      .orderBy(contacts.displayName),
+      .orderBy(contacts.displayName)
+      .then((rows) => rows.map(withVatNumber)),
     db
       .select()
       .from(expenseGroups)

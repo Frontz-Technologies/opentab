@@ -107,7 +107,7 @@ describe("new quote form", () => {
     render(
       <NextIntlClientProvider locale="en" messages={en}>
         <QuoteForm
-          contacts={[contact]}
+          contacts={[{ ...contact, vatNumber: null }]}
           products={[]}
           defaultCurrency="EUR"
           defaultTaxRate="24"

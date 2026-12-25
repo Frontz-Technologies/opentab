@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
 import { contacts, organisations } from "@opentab/db/schema";
 import { matchSupplier } from "@/lib/expenses/supplier-matching";
+import { insertContact } from "../helpers/contact-tax";
 
 // A name suggests a supplier only when the tax ID agrees.
 
@@ -11,11 +12,18 @@ let orgA: string;
 let orgB: string;
 const ids: Record<string, string> = {};
 
-async function add(org: string, key: string, name: string, vat: string | null) {
-  const [row] = await db
-    .insert(contacts)
-    .values({ orgId: org, displayName: name, type: "supplier", vatNumber: vat })
-    .returning({ id: contacts.id });
+async function add(
+  org: string,
+  key: string,
+  name: string,
+  vat: string | null,
+  countryCode: string | null = "GR",
+) {
+  const row = await insertContact(
+    db,
+    { orgId: org, displayName: name, type: "supplier", countryCode },
+    { vatNumber: vat },
+  );
   ids[key] = row.id;
 }
 
@@ -34,6 +42,8 @@ describe("matchSupplier by name", () => {
     await add(orgA, "bolt", "Bolt Ltd", "111111111");
     await add(orgA, "acme", "Acme Supplies", null);
     await add(orgB, "acmeB", "Acme Supplies", null);
+    await add(orgA, "oldTwin", "Twin Trading", null);
+    await add(orgA, "newTwin", "Twin Trading Co", null);
   });
   afterAll(async () => teardown());
 
@@ -60,6 +70,17 @@ describe("matchSupplier by name", () => {
     expect(await by("333333333", "Acme")).toMatchObject({
       contactId: ids.acme,
     });
+  });
+
+  it("never suggests a Greek supplier for the same number in another country", async () => {
+    expect(await by("DE111111111", "Bolt")).toBeNull();
+    expect(await by("EL111111111", "Bolt")).toMatchObject({
+      contactId: ids.bolt,
+    });
+  });
+
+  it("takes the oldest of two name matches", async () => {
+    expect((await by(null, "Twin"))?.contactId).toBe(ids.oldTwin);
   });
 
   it("never suggests a supplier of another organisation", async () => {

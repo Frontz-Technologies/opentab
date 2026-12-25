@@ -3,6 +3,7 @@ import { getTranslations } from "next-intl/server";
 import { getSession } from "@/lib/session";
 import { getCountryProvider } from "@/lib/country";
 import { db } from "@/lib/db";
+import { contactTaxFieldsOf } from "@/lib/contacts";
 import { contacts } from "@opentab/db/schema";
 import { eq, and } from "drizzle-orm";
 import { ContactForm } from "../new/contact-form";
@@ -26,6 +27,12 @@ export default async function EditContactPage({
     .limit(1);
 
   if (!contact) notFound();
+  const taxFields = await contactTaxFieldsOf(
+    db,
+    session.org.id,
+    contact.id,
+    contact.countryCode,
+  );
 
   const t = await getTranslations("contacts");
   const provider = getCountryProvider(session.org.countryCode);
@@ -36,7 +43,7 @@ export default async function EditContactPage({
         {t("editContact")}
       </h1>
       <ContactForm
-        contact={contact}
+        contact={{ ...contact, ...taxFields }}
         capabilities={provider.capabilities}
         taxOffices={provider.taxOffices}
         vatRates={provider.vatRates}
