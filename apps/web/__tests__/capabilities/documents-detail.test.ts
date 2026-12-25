@@ -975,26 +975,44 @@ describe("AA-2 get carries the data the pages, the PDF and the tax mapping read"
         amount: "30.00",
       }),
     );
+    // A draft credit is listed too, with its own status, and credits nothing yet.
+    const draftNote = await make("credit_note");
+    await asOwner(() =>
+      db.insert(documentLinks).values({
+        orgId: ORG,
+        type: "credits",
+        fromDocumentId: draftNote.id,
+        toDocumentId: inv.id,
+        amount: "10.00",
+      }),
+    );
     await ok("issue_credit_note", { id: note.id });
     const noteNo = (await get("credit_note", note.id)).number;
     const asInvoice = await get("invoice", inv.id);
     // 100.00 + 24% VAT = 124.00 on the invoice, 30.00 credited.
     expect(asInvoice.credited).toBe("30.00");
-    expect(asInvoice.links).toEqual([
-      {
-        type: "credits",
-        direction: "to",
-        documentId: note.id,
-        kind: "credit_note",
-        number: noteNo,
-        amount: "30.00",
-        status: "issued",
-        issueDate: "2026-03-10",
-        taxInclusiveTotal: "124.00",
-        payableTotal: "124.00",
-        currencyCode: "EUR",
-      },
-    ]);
+    expect(asInvoice.links).toHaveLength(2);
+    expect(asInvoice.links).toContainEqual({
+      type: "credits",
+      direction: "to",
+      documentId: note.id,
+      kind: "credit_note",
+      number: noteNo,
+      amount: "30.00",
+      status: "issued",
+      issueDate: "2026-03-10",
+      taxInclusiveTotal: "124.00",
+      payableTotal: "124.00",
+      currencyCode: "EUR",
+    });
+    expect(asInvoice.links).toContainEqual(
+      expect.objectContaining({
+        documentId: draftNote.id,
+        status: "draft",
+        number: null,
+        amount: "10.00",
+      }),
+    );
     const asNote = await get("credit_note", note.id);
     expect(asNote.credited).toBe("0.00");
     expect(asNote.links[0]).toMatchObject({
