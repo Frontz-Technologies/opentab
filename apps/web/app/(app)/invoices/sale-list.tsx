@@ -41,7 +41,7 @@ const STATE_KEYS = {
 } as const;
 
 /** Unpaid, with something open, and due before today (a due date of today is not late). */
-export function saleBadge(row: SaleRow, today: string) {
+function saleBadge(row: SaleRow, today: string) {
   const late =
     (row.state === "published" || row.state === "sent") &&
     Number(row.openBalance) > 0 &&
@@ -51,7 +51,7 @@ export function saleBadge(row: SaleRow, today: string) {
 }
 
 /** The icon of the copy at the tax authority; a stated MARK is never shown as confirmed. */
-export function CopyIcon({ word }: { word: string | null | undefined }) {
+function CopyIcon({ word }: { word: string | null | undefined }) {
   const t = useTranslations("invoices");
   const cls = "inline-block h-4 w-4";
   if (!word) return null;
