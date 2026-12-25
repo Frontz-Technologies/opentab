@@ -107,7 +107,11 @@ export {
 export type { HeaderChanges } from "./update";
 export { attachFile, detachFile } from "./attachments";
 export { creditedAmount } from "./credits";
-export { frozenCounterparty } from "./counterparty";
+export { frozenCounterparty, refreshCounterpartyCountry } from "./counterparty";
+export { hasSupplier } from "./input";
+export { createBill } from "./create-bill";
+export { payInFull, updateBill } from "./paid-on";
+export { voidBill } from "./void-bill";
 export { searchDocuments, searchQuery } from "./search";
 export type { SearchInput, SearchRow } from "./search";
 export { InvalidSearchError } from "./errors";

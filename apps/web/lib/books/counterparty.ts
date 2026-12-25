@@ -1,12 +1,14 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import {
   contactIdentifiers,
   contacts,
   documents,
   organisations,
+  type Document,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { canonicalTaxId } from "@/lib/contacts";
+import { DIRECTION, type Kind } from "./kinds";
 
 type Own = Pick<
   typeof documents.$inferInsert,
@@ -133,4 +135,97 @@ export async function canonicalParty<
     await orgCountryOf(db, orgId),
     contactCountry,
   );
+}
+
+/** Purchase documents state the supplier's country: the contact's, unless the document states another. */
+export async function withContactCountry<
+  T extends Pick<Own, "contactId" | "counterpartyCountry">,
+>(db: Db, orgId: string, kind: Kind, input: T): Promise<T> {
+  if (DIRECTION[kind] !== "purchase" || !input.contactId) return input;
+  if (input.counterpartyCountry) return input;
+  const country = await contactCountryOf(db, orgId, input.contactId);
+  return country ? { ...input, counterpartyCountry: country } : input;
+}
+
+/**
+ * The country an edit gives a purchase document: the contact's when the
+ * document states none, or when the edit moves it to another contact without
+ * a country of its own. Undefined: leave the stored country as it is.
+ */
+export async function countryChange(
+  db: Db,
+  orgId: string,
+  doc: Document,
+  changes: Pick<Own, "contactId" | "counterpartyCountry">,
+): Promise<string | undefined> {
+  if (changes.counterpartyCountry !== undefined) return undefined;
+  const moved =
+    changes.contactId !== undefined && changes.contactId !== doc.contactId;
+  const own = {
+    contactId:
+      changes.contactId !== undefined ? changes.contactId : doc.contactId,
+    counterpartyCountry: moved ? null : doc.counterpartyCountry,
+  };
+  const { counterpartyCountry: filled } = await withContactCountry(
+    db,
+    orgId,
+    doc.kind as Kind,
+    own,
+  );
+  return filled && filled !== doc.counterpartyCountry ? filled : undefined;
+}
+
+/**
+ * A contact's country was corrected: the booked purchase documents of that
+ * contact that still carry the OLD country take the new one; a document that
+ * states another country stays. Not blocked by a closed period (a country is
+ * no amount). Documents are locked in id order and move their version.
+ * Returns how many changed.
+ */
+export async function refreshCounterpartyCountry(
+  db: Db,
+  input: {
+    orgId: string;
+    contactId: string;
+    oldCountry: string | null;
+    newCountry: string | null;
+  },
+): Promise<number> {
+  const { orgId, contactId } = input;
+  const old = input.oldCountry?.toUpperCase() ?? null;
+  const next = input.newCountry?.toUpperCase() ?? null;
+  if (old === next) return 0;
+  const rows = await db
+    .select({ id: documents.id })
+    .from(documents)
+    .where(
+      and(
+        eq(documents.orgId, orgId),
+        eq(documents.contactId, contactId),
+        eq(documents.direction, "purchase"),
+        eq(documents.status, "booked"),
+        old === null
+          ? isNull(documents.counterpartyCountry)
+          : eq(documents.counterpartyCountry, old),
+      ),
+    )
+    .orderBy(asc(documents.id))
+    .for("update");
+  if (rows.length === 0) return 0;
+  await db
+    .update(documents)
+    .set({
+      counterpartyCountry: next,
+      updatedAt: sql`greatest(now(), ${documents.updatedAt} + interval '1 millisecond')`,
+    })
+    .where(
+      and(
+        eq(documents.orgId, orgId),
+        inArray(
+          documents.id,
+          rows.map((r) => r.id),
+        ),
+      ),
+    );
+  return rows.length;
 }

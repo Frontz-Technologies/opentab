@@ -8,7 +8,11 @@ import {
   InvalidContentError,
   translateDbError,
 } from "./errors";
-import { canonicalParty, frozenCounterparty } from "./counterparty";
+import {
+  canonicalParty,
+  frozenCounterparty,
+  withContactCountry,
+} from "./counterparty";
 import {
   assertCurrency,
   assertDateOrder,
@@ -79,24 +83,25 @@ export type NewDocument = Header & {
  * Creates a document with its lines and totals in one go: a draft, an issued
  * import, or a sale issued elsewhere. It checks the document's own date against
  * closed periods and takes the next number from the series when OpenTab issues
- * it (always for a quote). No `update` rule applies: the row is new.
+ * it (always for a quote). No `update` rule applies: the row is new. A purchase
+ * with a contact and no stated country takes the contact's. `supplierOptional`:
+ * the caller (createBill) applies the supplier rule itself.
  */
 export async function createDocument(
   db: Db,
   input: NewDocument,
+  opts: { supplierOptional?: boolean } = {},
 ): Promise<{ id: string; number: string | null; totals: Totals }> {
   assertKnownFields(input, [...HEADER_KEYS, ...OTHER_KEYS]);
   assertCurrency(input.currencyCode);
   const { orgId, kind, content } = input;
+  const header = Object.fromEntries(
+    HEADER_KEYS.filter((k) => input[k] !== undefined).map((k) => [k, input[k]]),
+  ) as Header;
   const rest = await canonicalParty(
     db,
     orgId,
-    Object.fromEntries(
-      HEADER_KEYS.filter((k) => input[k] !== undefined).map((k) => [
-        k,
-        input[k],
-      ]),
-    ) as Header,
+    await withContactCountry(db, orgId, kind, header),
   );
   const direction = DIRECTION[kind];
   const issuer =
@@ -122,7 +127,7 @@ export async function createDocument(
     await assertPeriodOpen(db, orgId, [input.issueDate]);
   }
   assertDateOrder(input);
-  assertSupplier({ ...input, kind, status });
+  if (!opts.supplierOptional) assertSupplier({ ...input, kind, status });
 
   const exchangeRate = await resolveRate(
     db,
@@ -244,6 +249,7 @@ function replay(
 export async function createDocumentOnce(
   db: Db,
   input: NewDocument & { importIdempotencyKey: string },
+  opts: { supplierOptional?: boolean } = {},
 ): Promise<{
   id: string;
   number: string | null;
@@ -254,7 +260,7 @@ export async function createDocumentOnce(
   const stored = await findByKey(db, orgId, key);
   if (stored) return replay(stored, input.kind);
   try {
-    const made = await db.transaction((tx) => createDocument(tx, input));
+    const made = await db.transaction((tx) => createDocument(tx, input, opts));
     return { ...made, created: true };
   } catch (e) {
     // Whichever rule the loser met first (the key or a number the winner used too), the winner's row answers.

@@ -99,7 +99,9 @@ export type ContentErrorCode =
   | "due_before_issue"
   | "valid_until_before_issue"
   | "number_locked"
-  | "key_other_kind";
+  | "key_other_kind"
+  | "several_payments"
+  | "invalid_date";
 
 /** The content cannot be stored; `minimum` is the lowest payable total that fits (total_below_committed). */
 export class InvalidContentError extends Error {

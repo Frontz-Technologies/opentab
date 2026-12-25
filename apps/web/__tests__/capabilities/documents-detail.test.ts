@@ -445,6 +445,25 @@ describe("K-9 get is enough for the detail page, the PDF, the tax mapping and th
     });
   });
 
+  it("names a bill without a supplier, and no other bill", async () => {
+    const bare = await make("bill");
+    const named = await make("bill");
+    await asOwner(() =>
+      db
+        .update(documents)
+        .set({ contactId: null, counterpartyName: " " })
+        .where(eq(documents.id, bare.id)),
+    );
+    await asOwner(() =>
+      db
+        .update(documents)
+        .set({ contactId: null, counterpartyName: "Rent Ltd" })
+        .where(eq(documents.id, named.id)),
+    );
+    expect((await get("bill", bare.id)).notices).toEqual(["supplier_missing"]);
+    expect((await get("bill", named.id)).notices).toEqual([]);
+  });
+
   it("shows each organisation its own payments and nothing of the other's", async () => {
     const mine = await make("bill");
     const theirs = await make("bill", {}, OTHER);

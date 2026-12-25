@@ -11,6 +11,7 @@ import {
   allowedActionsFor,
   balanceOf,
   frozenCounterparty,
+  hasSupplier,
   versionOf,
   type Kind,
 } from "@/lib/books";
@@ -229,12 +230,15 @@ export async function viewOf(db: Db, orgId: string, id: string, kind: Kind) {
     sentAt: iso(doc.sentAt),
     issuedAt: iso(doc.issuedAt),
     voidedAt: iso(doc.voidedAt),
-    notices: more.links.some(
-      (l) =>
-        l.type === "credits" && l.direction === "from" && l.amount === null,
-    )
-      ? ["credit_amount_unknown"]
-      : [],
+    notices: [
+      ...(more.links.some(
+        (l) =>
+          l.type === "credits" && l.direction === "from" && l.amount === null,
+      )
+        ? ["credit_amount_unknown"]
+        : []),
+      ...(doc.kind === "bill" && !hasSupplier(doc) ? ["supplier_missing"] : []),
+    ],
     lines: lines.map((l) => ({
       ...l,
       taxes: taxes.filter((t) => t.lineId === l.id),

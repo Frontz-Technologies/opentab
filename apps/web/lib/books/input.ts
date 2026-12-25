@@ -90,6 +90,12 @@ export function assertNumberEditable(kind: Kind, number?: string | null) {
   }
 }
 
+/** A supplier is a contact or a name; "" and " " are none. */
+export const hasSupplier = (d: {
+  contactId?: string | null;
+  counterpartyName?: string | null;
+}): boolean => !!d.contactId || !!d.counterpartyName?.trim();
+
 /** A booked purchase document names its supplier: a contact or a name. */
 export function assertSupplier(d: {
   kind: Kind;
@@ -100,8 +106,7 @@ export function assertSupplier(d: {
   if (
     DIRECTION[d.kind] === "purchase" &&
     isRecordStatus(d.status) &&
-    !d.contactId &&
-    !d.counterpartyName?.trim()
+    !hasSupplier(d)
   ) {
     throw new InvalidContentError(
       "supplier_required",

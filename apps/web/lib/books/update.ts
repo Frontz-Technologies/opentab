@@ -8,7 +8,7 @@ import {
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { writeContent, type ContentInput, type TaxContent } from "./content";
-import { canonicalParty } from "./counterparty";
+import { canonicalParty, countryChange } from "./counterparty";
 import { InvalidContentError, translateDbError } from "./errors";
 import {
   assertCurrency,
@@ -185,6 +185,8 @@ export async function updateDocument(
     seenRate?: { currencyCode: string; issueDate: string };
     /** The `version` the caller read; another write since then is `changed_elsewhere`. Absent: no check. */
     version?: string;
+    /** The caller (updateBill) applies the supplier rule on the result itself. */
+    supplierOptional?: boolean;
   },
 ): Promise<Totals | undefined> {
   const { orgId, documentId, content } = input;
@@ -198,6 +200,8 @@ export async function updateDocument(
   const { doc } = await lockWithLinks(db, orgId, documentId);
   assertVersion(doc, input.version);
   await requireAction(db, doc, "update");
+  const country = await countryChange(db, orgId, doc, changes);
+  if (country) changes.counterpartyCountry = country;
   Object.assign(changes, await canonicalChanges(db, orgId, doc, changes));
   if (!isFresh(doc, input.seenRate)) {
     throw new InvalidContentError(
@@ -213,7 +217,7 @@ export async function updateDocument(
     await assertPeriodOpen(db, orgId, [doc.issueDate, changes.issueDate]);
   }
   assertDateOrder(next);
-  assertSupplier({ ...next, kind });
+  if (!input.supplierOptional) assertSupplier({ ...next, kind });
   if (content && isRecordStatus(doc.status)) {
     assertHasLines(content.lines.length);
   }
