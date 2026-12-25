@@ -32,18 +32,14 @@ import { openFlagOn } from "./claim";
 import { decide, DUPLICATE_DAYS, WINDOW_DAYS } from "./decide";
 import { identityOfExpense, identityOfRow } from "./identity";
 import { canFillMissingVat } from "./missing-vat";
-import {
-  hasTaxId,
-  normalizeDocumentNumber,
-  partyTaxIdKey,
-} from "./normalize-number";
+import { hasTaxId, normalizeDocumentNumber } from "./normalize-number";
 import type { Candidate, Decision, DocumentIdentity } from "./reconcile-types";
 import { DOCUMENT_READ_KINDS } from "./read-kinds";
 import { loadSaleCandidates } from "./sale-candidates";
 import { SOURCE_RECORD_KIND } from "./types";
 import { signedAmount } from "./signed-amount";
 import { windowOf } from "./sql-window";
-import { taxIdSql } from "./tax-id-sql";
+import { documentTaxIdKey, documentTaxIdKeySql } from "./tax-id-key";
 
 export interface ReconcileOptions {
   /** Documents of the same batch not stored yet; a match names `{ type: "pending", index }`. */
@@ -71,7 +67,11 @@ export async function loadExpenses(
   const week = windowOf(id.issueDate, DUPLICATE_DAYS);
   // Without a date only the supplier's tax ID can narrow the search.
   if (!range && !hasTaxId(id.partyTaxId)) return [];
-  const taxId = taxIdSql(expenses.contactVatNumber, countryCode);
+  const taxId = documentTaxIdKeySql(
+    expenses.contactVatNumber,
+    null,
+    countryCode,
+  );
   const between = (w: NonNullable<typeof range>) =>
     sql`${expenses.expenseDate} between ${w.from} and ${w.to}`;
   const sameSupplier = hasTaxId(id.partyTaxId)
@@ -99,6 +99,7 @@ async function loadWaiting(
   db: Db,
   orgId: string,
   id: DocumentIdentity,
+  countryCode: string | null,
   kinds?: readonly Kind[],
 ): Promise<Candidate[]> {
   const range = windowOf(id.issueDate, WINDOW_DAYS);
@@ -128,7 +129,7 @@ async function loadWaiting(
               isNull(inboundDocuments.issueDate),
               sql`${inboundDocuments.issueDate} between ${range.from} and ${range.to}`,
             )
-          : eq(inboundDocuments.counterpartyTaxId, id.partyTaxId),
+          : sql`${documentTaxIdKeySql(inboundDocuments.counterpartyTaxId, null, countryCode)} = ${id.partyTaxId}`,
       ),
     );
   return rows.map((r) => ({
@@ -335,7 +336,7 @@ export async function reconcileDocument(
   // Tax IDs are compared the way the org's expenses are.
   identity = {
     ...identity,
-    partyTaxId: partyTaxIdKey(identity.partyTaxId, countryCode),
+    partyTaxId: documentTaxIdKey(identity.partyTaxId, null, countryCode),
   };
   const pending = (options.pending ?? []).map((p, index) => ({
     target: { type: "pending" as const, index },
@@ -358,7 +359,7 @@ export async function reconcileDocument(
   const [rows, bills, waiting, booked] = await Promise.all([
     loadExpenses(db, orgId, identity, countryCode),
     loadBills(db, orgId, identity, countryCode, kinds),
-    loadWaiting(db, orgId, identity, kinds),
+    loadWaiting(db, orgId, identity, countryCode, kinds),
     loadBooked(db, orgId, identity, kinds),
   ]);
   const pool: Candidate[] = [

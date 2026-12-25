@@ -26,7 +26,7 @@ export function renderCreditNotePdfHtml({
         <strong>${escapeHtml(item.name)}</strong>
         ${item.description ? `<br/><span style="color: #6b7280; font-size: 12px;">${escapeHtml(item.description)}</span>` : ""}
       </td>
-      <td style="padding: 8px; border-bottom: 1px solid #e5e7eb; text-align: right;">${item.quantity} ${item.unit ?? ""}</td>
+      <td style="padding: 8px; border-bottom: 1px solid #e5e7eb; text-align: right;">${item.quantity} ${escapeHtml(item.unit ?? "")}</td>
       <td style="padding: 8px; border-bottom: 1px solid #e5e7eb; text-align: right;">${item.unitPrice}</td>
       <td style="padding: 8px; border-bottom: 1px solid #e5e7eb; text-align: right;">${item.taxRate}%</td>
       <td style="padding: 8px; border-bottom: 1px solid #e5e7eb; text-align: right; font-weight: 600;">${item.lineTotal}</td>
