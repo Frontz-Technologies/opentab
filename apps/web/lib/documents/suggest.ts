@@ -20,6 +20,7 @@ import {
   type InboundDocument,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
+import { signedBillTotal } from "./bill-total";
 import {
   deleteUnusedFiles,
   lockExpense,
@@ -29,9 +30,19 @@ import {
 import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
 import { closeFlag } from "./close-flag";
 import type { ResolveFlagResult } from "./flags";
-import { linkDocumentToExpense, type Tx } from "./link";
+import { linkDocumentToExpense, lockBill, type Tx } from "./link";
 import type { AfterLink } from "./missing-vat";
 import { isUntouchedDraft } from "./untouched-draft";
+
+/** The locked bill as the card sees it: its signed total; null when gone. */
+async function lockedBill(
+  tx: Tx,
+  orgId: string,
+  billId: string,
+): Promise<{ total: string } | null> {
+  const bill = await lockBill(tx, orgId, billId);
+  return bill ? { total: signedBillTotal(bill) } : null;
+}
 
 /**
  * Raises the duplicate card for a draft just booked, in its transaction: no draft without its card.
@@ -46,6 +57,7 @@ export async function raiseSuggestion(
   source: { rowId: string | null; amount: string },
   draftId: string,
   olderId: string,
+  olderIsBill?: true,
 ): Promise<void> {
   if (source.rowId !== null) {
     const [existing] = await tx
@@ -64,8 +76,10 @@ export async function raiseSuggestion(
       .limit(1);
     if (existing) return;
   }
-  const olderExpense = await lockExpense(tx, orgId, olderId);
-  if (!olderExpense) return;
+  const older = olderIsBill
+    ? await lockedBill(tx, orgId, olderId)
+    : await lockExpense(tx, orgId, olderId);
+  if (!older) return;
   const [draft] = await tx
     .select({ updatedAt: expenses.updatedAt })
     .from(expenses)
@@ -77,11 +91,13 @@ export async function raiseSuggestion(
       orgId,
       kind: DOCUMENT_FLAG_KIND.SUGGESTED_MATCH,
       expenseId: draftId,
-      relatedExpenseId: olderId,
+      ...(olderIsBill
+        ? { relatedDocumentId: olderId }
+        : { relatedExpenseId: olderId }),
       inboundDocumentId: source.rowId,
       detailJson: {
         documentAmount: source.amount,
-        canonicalAmount: olderExpense.total,
+        canonicalAmount: older.total,
         reason: "suggested",
         draftUpdatedAt: draft.updatedAt.toISOString(),
       },

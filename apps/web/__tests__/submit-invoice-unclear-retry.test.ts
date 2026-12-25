@@ -40,6 +40,8 @@ vi.mock("@/lib/activities/record", () => ({
   recordActivity: vi.fn().mockResolvedValue(undefined),
 }));
 
+import { recordActivity } from "@/lib/activities/record";
+import { ACTIVITY_TYPE } from "@/lib/entities";
 import { submitInvoiceThroughPlugins } from "../lib/country/submit-invoice";
 
 // Sending to the tax system is off by default; these tests exercise it.
@@ -54,6 +56,13 @@ describe("Retry after an unclear send", () => {
 
   const submit = vi.fn();
   const findSent = vi.fn();
+  const integration: Record<string, unknown> = {
+    kind: "mydata",
+    label: "myDATA stub",
+    requiresCredentials: false,
+    submit,
+    findSent,
+  };
 
   beforeAll(async () => {
     const ctx = await createTestDb();
@@ -76,15 +85,7 @@ describe("Retry after an unclear send", () => {
     contactId = contact.id;
     getProviderMock.mockReturnValue({
       code: "GR",
-      integrations: [
-        {
-          kind: "mydata",
-          label: "myDATA stub",
-          requiresCredentials: false,
-          submit,
-          findSent,
-        },
-      ],
+      integrations: [integration],
     });
   });
 
@@ -101,6 +102,7 @@ describe("Retry after an unclear send", () => {
   });
 
   const db = () => dbHolder.current;
+  const SENT = { sentIssuer: { taxId: "123456789", country: "GR" } };
   const org = (id = orgId) => ({ id, taxId: "123456789", countryCode: "GR" });
 
   /** An invoice with one earlier attempt, as a row of the given shape. */
@@ -129,6 +131,7 @@ describe("Retry after an unclear send", () => {
           invoiceId: inv.id,
           status: STATUS.FAILED,
           attemptCount: 1,
+          requestJson: SENT,
           ...row,
         })
         .returning();
@@ -174,6 +177,54 @@ describe("Retry after an unclear send", () => {
       .from(invoices)
       .where(eq(invoices.id, inv.id));
     expect(after.status).toBe(inv.status);
+  });
+
+  it("E-8: the lookup asks with the tax ID the attempt was sent under; under another one, not found is unknown", async () => {
+    const stored = { sentIssuer: { taxId: "555555555", country: "GR" } };
+    findSent.mockResolvedValue({ state: "not_found" });
+    const inv = await invoiceWith({
+      errorCode: "SEND_UNCLEAR",
+      requestJson: stored,
+    });
+    const results = await submitInvoiceThroughPlugins(inv.id, org());
+    expect(findSent).toHaveBeenCalledWith(
+      expect.objectContaining({ orgTaxId: "555555555" }),
+    );
+    expect(results).toMatchObject([
+      { ok: false, errorCode: "SEND_NEEDS_CHECK" },
+    ]);
+    expect(submit).not.toHaveBeenCalled();
+    findSent.mockResolvedValue({ state: "found", externalId: "400000000555" });
+    expect(await submitInvoiceThroughPlugins(inv.id, org())).toMatchObject([
+      { ok: true, externalId: "400000000555" },
+    ]);
+    expect(submit).not.toHaveBeenCalled();
+  });
+
+  it("E-8: an attempt from before the issuer was stored is never looked up: unknown, nothing sent", async () => {
+    const inv = await invoiceWith({
+      errorCode: "SEND_UNCLEAR",
+      requestJson: null,
+    });
+    const results = await submitInvoiceThroughPlugins(inv.id, org());
+    expect(results).toMatchObject([
+      { ok: false, errorCode: "SEND_NEEDS_CHECK" },
+    ]);
+    expect(findSent).not.toHaveBeenCalled();
+    expect(submit).not.toHaveBeenCalled();
+  });
+
+  it("C-3: the activity of a found send is written on the open transaction's connection", async () => {
+    findSent.mockResolvedValue({ state: "found", externalId: "400000000127" });
+    const inv = await invoiceWith({ errorCode: "SEND_UNCLEAR" });
+    vi.mocked(recordActivity).mockClear();
+    await submitInvoiceThroughPlugins(inv.id, org());
+    expect(recordActivity).toHaveBeenCalledTimes(1);
+    const [entry, connection] = vi.mocked(recordActivity).mock.calls[0];
+    expect(entry).toMatchObject({ type: ACTIVITY_TYPE.MYDATA_CONFIRMED });
+    // A second connection of the pool would be the shared db itself.
+    expect(connection).toBeDefined();
+    expect(connection).not.toBe(db());
   });
 
   it("AC-3: a row from before this change (no code, no reply) is unclear", async () => {
@@ -316,7 +367,9 @@ describe("Retry after an unclear send", () => {
       20,
     );
     findSent.mockResolvedValue({ state: "unknown" });
-    await submitInvoiceThroughPlugins(inv.id, org());
+    expect(await submitInvoiceThroughPlugins(inv.id, org())).toMatchObject([
+      { errorCode: "SEND_CHECK_FAILED" },
+    ]);
     const [row] = await rows(inv.id);
     expect(row).toMatchObject({
       status: STATUS.FAILED,
@@ -404,5 +457,110 @@ describe("Retry after an unclear send", () => {
     expect(submit).not.toHaveBeenCalled();
     const [row] = await rows(inv.id);
     expect(row.status).toBe(STATUS.FAILED);
+  });
+
+  it("F-1: a send that stalls past 15 minutes cannot overwrite a confirmed one", async () => {
+    const inv = await invoiceWith(null);
+    let release!: (value: unknown) => void;
+    submit.mockImplementationOnce(
+      () => new Promise((resolve) => (release = resolve)),
+    );
+    const stalled = submitInvoiceThroughPlugins(inv.id, org());
+    await vi.waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+    await db().execute(
+      sql`update country_integration_submission set updated_at = now() - interval '20 minutes' where invoice_id = ${inv.id}`,
+    );
+    findSent.mockResolvedValue({ state: "not_found" });
+    expect(await submitInvoiceThroughPlugins(inv.id, org())).toMatchObject([
+      { ok: true, externalId: "400000000099" },
+    ]);
+    release({ ok: false, errorCode: "HTTP_400", errorMessage: "late" });
+    await stalled;
+    const all = await rows(inv.id);
+    expect(all).toHaveLength(1);
+    expect(all[0]).toMatchObject({
+      status: STATUS.CONFIRMED,
+      externalId: "400000000099",
+      errorCode: null,
+    });
+    submit.mockClear();
+    await submitInvoiceThroughPlugins(inv.id, org());
+    expect(submit).not.toHaveBeenCalled();
+  });
+
+  describe("F-4: the issuer and account stay on the row", () => {
+    const ISSUER = { taxId: "123456789", country: "GR", account: "acct:1" };
+    const issuerOf = async (id: string) =>
+      ((await rows(id))[0].requestJson as { sentIssuer?: unknown } | null)
+        ?.sentIssuer;
+    /** The issuer on the row while the integration is called. */
+    const seen: unknown[] = [];
+    beforeEach(() => {
+      seen.length = 0;
+      integration.accountOf = () => "acct:1";
+    });
+    afterAll(() => {
+      delete integration.accountOf;
+    });
+
+    it.each([
+      ["a success", { ok: true, externalId: "400000000099" }],
+      ["a refusal", { ok: false, errorCode: "HTTP_400", errorMessage: "no" }],
+    ])(
+      "it is stored when the attempt opens and kept after %s",
+      async (_n, r) => {
+        const inv = await invoiceWith(null);
+        submit.mockImplementation(async () => {
+          seen.push(await issuerOf(inv.id));
+          return { ...r, requestPayload: { documentType: "2.1" } };
+        });
+        await submitInvoiceThroughPlugins(inv.id, org());
+        expect(seen).toEqual([ISSUER]);
+        expect(await issuerOf(inv.id)).toEqual(ISSUER);
+      },
+    );
+
+    it("it is kept after a found send and on a reopened attempt", async () => {
+      const stored = { sentIssuer: ISSUER };
+      findSent.mockResolvedValue({ state: "found", externalId: "40000000001" });
+      const found = await invoiceWith({
+        errorCode: "SEND_UNCLEAR",
+        requestJson: stored,
+      });
+      await submitInvoiceThroughPlugins(found.id, org());
+      expect(await issuerOf(found.id)).toEqual(ISSUER);
+
+      findSent.mockResolvedValue({ state: "not_found" });
+      const reopened = await invoiceWith({
+        errorCode: "SEND_UNCLEAR",
+        requestJson: stored,
+      });
+      submit.mockImplementation(async () => {
+        seen.push(await issuerOf(reopened.id));
+        return { ok: true, externalId: "40000000002" };
+      });
+      await submitInvoiceThroughPlugins(reopened.id, org());
+      expect(seen).toEqual([ISSUER]);
+    });
+  });
+
+  it("F-4: a row that is no longer pending is never written, even with the same time stamp", async () => {
+    const inv = await invoiceWith(null);
+    let release!: (value: unknown) => void;
+    submit.mockImplementationOnce(
+      () => new Promise((resolve) => (release = resolve)),
+    );
+    const stalled = submitInvoiceThroughPlugins(inv.id, org());
+    await vi.waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+    await db()
+      .update(submissions)
+      .set({ status: STATUS.CONFIRMED, externalId: "400000000077" })
+      .where(eq(submissions.invoiceId, inv.id));
+    release({ ok: false, errorCode: "HTTP_400", errorMessage: "late" });
+    await stalled;
+    expect((await rows(inv.id))[0]).toMatchObject({
+      status: STATUS.CONFIRMED,
+      externalId: "400000000077",
+    });
   });
 });

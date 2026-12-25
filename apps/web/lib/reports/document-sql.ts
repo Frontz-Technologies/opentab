@@ -22,29 +22,39 @@ const statusesOf = (kinds: readonly Kind[]): string[] => [
 ];
 
 /**
- * The part (0 to 1) of a credit note `d` that belongs to documents that still count:
- * its link amounts to a void document not credited in full drop out. Links without
- * amounts count whole when any target counts; a credit without links counts whole.
+ * The void invoices and debit notes that credits do not cover in full: one uncorrelated
+ * subquery, worked out once per query (once per target), not once per credit and link.
  */
-const creditShare: SQL = (() => {
-  const counted = sql`NOT (t.status = 'void' AND NOT ${fullyCreditedSql("t")})`;
+const uncoveredIds = (orgId: string): SQL => sql`ARRAY(SELECT t.id
+  FROM document t
+  WHERE t.org_id = ${orgId} AND t.kind IN (${quoted(OWED_KINDS)}) AND t.status = 'void'
+    AND NOT ${fullyCreditedSql("t")})`;
+
+/**
+ * The part (0 to 1) of a credit note `d` that belongs to documents that still count:
+ * its link amounts to a void document not credited in full, as a part of the credit's
+ * own total, drop out. Links without any amount count whole when any target counts;
+ * a credit without links counts whole.
+ */
+const creditShare = (orgId: string): SQL => {
+  const out = sql`l.to_document_id = ANY(${uncoveredIds(orgId)})`;
   return sql`COALESCE((SELECT CASE WHEN SUM(l.amount) > 0
-      THEN GREATEST(1 - COALESCE(SUM(l.amount) FILTER (WHERE NOT ${counted}), 0) / NULLIF(d.payable_total, 0), 0)
-      ELSE (BOOL_OR(${counted}))::int END
+      THEN GREATEST(1 - COALESCE(SUM(l.amount) FILTER (WHERE ${out}), 0) / NULLIF(d.payable_total, 0), 0)
+      ELSE (BOOL_OR(NOT ${out}))::int END
     FROM document_link l
-    JOIN document t ON t.org_id = l.org_id AND t.id = l.to_document_id
     WHERE l.org_id = d.org_id AND l.from_document_id = d.id AND l.type = 'credits'), 1)`;
-})();
+};
 
 /** SQL: 1 or -1 by the kind of `d`; a credit note carries its share, so a sum of `sign * amount` is right. */
-export const signSql: SQL = sql`(CASE d.kind ${sql.join(
-  [...REVENUE_KINDS, ...PURCHASE_KINDS].map((k) =>
-    k === "credit_note"
-      ? sql`WHEN 'credit_note' THEN ${sql.raw(String(SIGN[k]))} * ${creditShare}`
-      : sql.raw(`WHEN '${k}' THEN ${SIGN[k]}`),
-  ),
-  sql` `,
-)} ELSE 0 END)`;
+export const signSql = (org: string): SQL =>
+  sql`(CASE d.kind ${sql.join(
+    [...REVENUE_KINDS, ...PURCHASE_KINDS].map((k) =>
+      k === "credit_note"
+        ? sql`WHEN 'credit_note' THEN ${sql.raw(String(SIGN[k]))} * ${creditShare(org)}`
+        : sql.raw(`WHEN '${k}' THEN ${SIGN[k]}`),
+    ),
+    sql` `,
+  )} ELSE 0 END)`;
 
 /**
  * Net base-currency amount: the lines without VAT. A purchase adds its other taxes
@@ -90,9 +100,9 @@ export function docScope(
  * credits cover it; a credit counts by its share (zero when every document it
  * credits is void and not covered).
  */
-export const revenueCounts: SQL = sql`(
-  (d.status IN (${quoted(statusesOf(REVENUE_KINDS))}) AND ${signSql} <> 0)
-  OR (${signSql} > 0 AND d.status = 'void' AND ${fullyCreditedSql("d")}))`;
+export const revenueCounts = (org: string): SQL => sql`(
+  (d.status IN (${quoted(statusesOf(REVENUE_KINDS))}) AND ${signSql(org)} <> 0)
+  OR (${signSql(org)} > 0 AND d.status = 'void' AND ${fullyCreditedSql("d")}))`;
 
 /** Kinds that add to a total and can be owed: invoices and debit notes. */
 export const OWED_KINDS: readonly Kind[] = REVENUE_KINDS.filter(

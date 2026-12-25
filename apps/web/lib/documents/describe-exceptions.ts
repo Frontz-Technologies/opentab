@@ -8,6 +8,7 @@ import {
   type Expense,
   type InboundDocument,
 } from "@opentab/db/schema";
+import type { Kind } from "@/lib/books";
 import { db } from "@/lib/db";
 import { isSupportedCurrency } from "@/lib/currency";
 import { cardTarget, matchedTargetOf, type CardTarget } from "./card-target";
@@ -16,10 +17,16 @@ import type { Difference } from "./reconcile-types";
 import type { NotDraftableReason } from "./draft-source-record";
 import { canBecomeExpense } from "./expense-source";
 import type { ExceptionGroup } from "./group-exceptions";
-import { bookedVatAgrees } from "./booked-vat";
+import { withCurrentExpense, withSourceSign } from "./card-amounts";
 import type { AfterLink } from "./missing-vat";
 import { prepareSourceOverwrite, type SourceChange } from "./source-overwrite";
 import { isTransmittedPurchase } from "./purchase";
+import {
+  describeDocuments,
+  linkedToDocuments,
+  loadDocumentRows,
+} from "./describe-documents";
+import { DOCUMENT_READ_KINDS } from "./read-kinds";
 import { readStateOf, type ReadState } from "./read-state";
 import { signedAmount } from "./signed-amount";
 import {
@@ -158,7 +165,11 @@ function sourceChecker(
   };
 }
 
-async function loadByIds(orgId: string, rows: ExceptionRow[]) {
+async function loadByIds(
+  orgId: string,
+  rows: ExceptionRow[],
+  documentKinds: readonly Kind[],
+) {
   const ids = (pick: (r: ExceptionRow) => string | null) =>
     unique(rows.map(pick));
   const candidateIds = (type: "expense" | "invoice" | "credit_note") =>
@@ -225,7 +236,25 @@ async function loadByIds(orgId: string, rows: ExceptionRow[]) {
           )
       : [],
   ]);
-  return [expenseRows, invoiceRows, creditNoteRows, docRows] as const;
+  // Ids of `document` rows sit in the same slots as old ids; ids never collide.
+  const documentRows = await loadDocumentRows(
+    db,
+    orgId,
+    documentKinds,
+    unique([
+      ...expenseIds,
+      ...invoiceIds,
+      ...creditNoteIds,
+      ...docRows.map((d) => d.documentId),
+    ]),
+  );
+  return [
+    expenseRows,
+    invoiceRows,
+    creditNoteRows,
+    docRows,
+    documentRows,
+  ] as const;
 }
 
 /**
@@ -236,11 +265,10 @@ export async function describeExceptions(
   orgId: string,
   rows: ExceptionRow[],
   afterLink?: AfterLink,
+  documentKinds: readonly Kind[] = DOCUMENT_READ_KINDS,
 ): Promise<ExceptionView[]> {
-  const [expenseRows, invoiceRows, creditNoteRows, docRows] = await loadByIds(
-    orgId,
-    rows,
-  );
+  const [expenseRows, invoiceRows, creditNoteRows, docRows, documentRows] =
+    await loadByIds(orgId, rows, documentKinds);
 
   const byExpense = new Map<string, Described>(
     expenseRows.map((e) => [
@@ -278,6 +306,7 @@ export async function describeExceptions(
       },
     ]),
   );
+  describeDocuments(documentRows, { byExpense, byInvoice, byCreditNote });
   // Loaded on demand: lib/country imports this module back.
   const parkReason: ParkReason = docRows.some(
     (d) => d.kind === SOURCE_RECORD_KIND.CREDIT_NOTE,
@@ -313,7 +342,9 @@ export async function describeExceptions(
   );
 
   const expenseById = new Map(expenseRows.map((e) => [e.id, e]));
-  const docById = new Map(docRows.map((d) => [d.id, d]));
+  const docById = new Map(
+    linkedToDocuments(docRows, documentRows).map((d) => [d.id, d]),
+  );
   const sourceChange = sourceChecker(
     expenseById,
     docById,
@@ -369,41 +400,6 @@ function reasonOf(
   if (issued && !owned) return "no_amount";
   if (owned) return "amounts";
   return row.flagDetail?.documentVat ? "no_expense_vat" : "no_expense_amount";
-}
-
-function withCurrentExpense(
-  detail: FlagDetail | null,
-  current: { total: string; taxAmount: string } | undefined,
-) {
-  if (!detail || current === undefined) return detail;
-  if (detail.documentVat === null) {
-    return { ...detail, canonicalAmount: current.total };
-  }
-  return {
-    ...detail,
-    canonicalAmount: current.total,
-    canonicalVat: current.taxAmount,
-    vatDiffers: !bookedVatAgrees(
-      { bookedVat: detail.documentVat },
-      { taxAmount: current.taxAmount },
-    ),
-  };
-}
-
-/**
- * A source record's amounts carry its kind's sign (a credit note shows a
- * minus); the expense side is stored signed already.
- */
-function withSourceSign(
-  detail: FlagDetail | null,
-  recordKind: string | null | undefined,
-) {
-  if (!detail) return detail;
-  return {
-    ...detail,
-    documentAmount: signedAmount(recordKind ?? null, detail.documentAmount),
-    documentVat: signedAmount(recordKind ?? null, detail.documentVat),
-  };
 }
 
 function labelCandidates(

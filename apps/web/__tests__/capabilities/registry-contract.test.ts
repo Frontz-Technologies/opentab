@@ -7,7 +7,10 @@ import {
   registry,
   type Capability,
 } from "@/lib/capabilities";
-import { contractViolations } from "../helpers/capability-contract";
+import {
+  FACTS_LATER,
+  contractViolations,
+} from "../helpers/capability-contract";
 
 vi.mock("@/lib/db", async () =>
   (await import("../helpers/shared-db-mock")).sharedDbModule(),
@@ -40,6 +43,7 @@ function cap(over: Record<string, unknown> = {}): Capability {
       risk: "R1",
       permission: "books.write",
       surfaces: ["web", "agent"],
+      facts: async () => ({}),
       handler: async () => ({ id: crypto.randomUUID() }),
     }),
     ...over,
@@ -52,6 +56,14 @@ const check = (...caps: Capability[]) =>
 describe("registry contract", () => {
   it("holds for the real registry", () => {
     expect(contractViolations(registry)).toEqual([]);
+  });
+
+  it("the list of writes without facts only shrinks", () => {
+    // Pinned: add `facts` to a write and lower this number, never raise it.
+    expect(FACTS_LATER.length).toBeLessThanOrEqual(8);
+    for (const name of FACTS_LATER) {
+      expect(registry.get(name)?.facts, name).toBeUndefined();
+    }
   });
 
   it("accepts a well formed set", () => {
@@ -147,6 +159,26 @@ describe("registry contract", () => {
     expect(check(cap({ ...update, auditId: () => null }))).toEqual([]);
   });
 
+  it("flags a write on agent or mcp without facts or with no dry run", () => {
+    expect(check(cap({ facts: undefined }))).toEqual([
+      expect.stringContaining("needs facts"),
+    ]);
+    expect(check(cap({ facts: undefined, surfaces: ["web"] }))).toEqual([]);
+    expect(check(cap({ dryRun: false }))).toEqual([
+      expect.stringContaining("dry run"),
+    ]);
+  });
+
+  it("flags a delete that is R1", () => {
+    const del = cap({
+      name: "delete_contact",
+      operation: "delete",
+      input: z.object({ id: z.uuid() }),
+    });
+    expect(check(del)).toEqual([expect.stringContaining("R2 or R3")]);
+    expect(check({ ...del, risk: "R2" } as Capability)).toEqual([]);
+  });
+
   it("flags R3 offered to the agent or mcp", () => {
     expect(check(cap({ risk: "R3", surfaces: ["web", "mcp"] }))).toEqual([
       expect.stringContaining("R3"),
@@ -225,9 +257,9 @@ describe("registry contract", () => {
 });
 
 describe("tools offered to the agent and to MCP", () => {
-  const offered = (surface: "agent" | "mcp") =>
+  const offered = (surface: "agent" | "mcp", effect = "read") =>
     registry.capabilities
-      .filter((c) => c.effect === "read" && c.surfaces.includes(surface))
+      .filter((c) => c.effect === effect && c.surfaces.includes(surface))
       .map((c) => c.name)
       .sort();
   // A new assistant tool is a product decision: add it here on purpose.
@@ -245,8 +277,25 @@ describe("tools offered to the agent and to MCP", () => {
     "search_documents",
   ];
 
+  const MCP_READS = [
+    ...TOOLS,
+    "get_product",
+    "search_expense_categories",
+    "search_products",
+  ].sort();
+
   it("are the ten insight tools and the contact search, and nothing else", () => {
     expect(offered("agent")).toEqual(TOOLS);
-    expect(offered("mcp")).toEqual(TOOLS);
+    expect(offered("mcp")).toEqual(MCP_READS);
+  });
+
+  it("AC-1.6 keep company details and numbering off MCP: only these writes have the surface", () => {
+    expect(offered("mcp", "write")).toEqual([
+      "create_contact",
+      "create_product",
+      "set_expense_category_active",
+      "update_contact",
+      "update_product",
+    ]);
   });
 });
