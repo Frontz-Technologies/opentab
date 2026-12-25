@@ -45,12 +45,21 @@ export interface McpAuthHarness {
   teardown: () => Promise<void>;
 }
 
-function makeAuth(db: TestDatabase, config: McpConfig) {
+function makeAuth(
+  db: TestDatabase,
+  config: McpConfig,
+  scopes?: readonly string[],
+) {
   return betterAuth({
     secret: "test-secret-test-secret-test-secret-0123",
     database: drizzleAdapter(db, { provider: "pg", schema }),
     emailAndPassword: { enabled: true },
     rateLimit: { enabled: false },
+    user: {
+      additionalFields: {
+        isDemo: { type: "boolean", required: false, input: false },
+      },
+    },
     ...buildMcpAuthOptions(
       config,
       async (userId) => {
@@ -62,18 +71,20 @@ function makeAuth(db: TestDatabase, config: McpConfig) {
         return row?.role ?? null;
       },
       fakeTransport as Parameters<typeof buildMcpAuthOptions>[2],
+      scopes,
     ),
   });
 }
 
 export async function setupMcpAuth(
   env: Record<string, string | undefined> = {},
+  scopes?: readonly string[],
 ): Promise<McpAuthHarness> {
   const { db, teardown } = await createTestDb();
   const config = getMcpConfig({ NEXT_PUBLIC_APP_URL: APP_ORIGIN, ...env });
   clientDocuments.clear();
   clientDocuments.set(CLIENT_ID, () => validClientDocument());
-  return { db, config, auth: makeAuth(db, config), teardown };
+  return { db, config, auth: makeAuth(db, config, scopes), teardown };
 }
 
 /** Register a user and return the session cookie header. */

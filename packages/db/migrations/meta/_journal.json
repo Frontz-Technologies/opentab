@@ -57,6 +57,34 @@
       "when": 1798101572091,
       "tag": "20261224083932_line_policies",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798106137053,
+      "tag": "20261224095537_document_tables",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798106146893,
+      "tag": "20261224095546_seed_tax_rates",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798106279030,
+      "tag": "20261224095758_payments_files",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798120131475,
+      "tag": "20261224134851_document_amounts_mode",
+      "breakpoints": true
     }
   ]
 }

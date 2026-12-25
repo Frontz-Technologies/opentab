@@ -168,3 +168,51 @@ export {
 export { aiUsage, type AiUsageRow, type NewAiUsageRow } from "./ai-usage";
 export { auditEvents, type NewAuditEvent } from "./audit-events";
 export { idempotencyKeys } from "./idempotency-keys";
+export { documents, type Document, type NewDocument } from "./documents";
+export {
+  documentSeries,
+  type DocumentSeries,
+  type NewDocumentSeries,
+} from "./document-series";
+export {
+  documentLines,
+  type DocumentLine,
+  type NewDocumentLine,
+} from "./document-lines";
+export {
+  documentLineTaxes,
+  type DocumentLineTax,
+  type NewDocumentLineTax,
+} from "./document-line-taxes";
+export { taxRates, type TaxRate, type NewTaxRate } from "./tax-rates";
+export {
+  documentLinks,
+  type DocumentLink,
+  type NewDocumentLink,
+} from "./document-links";
+export {
+  payments,
+  paymentAllocations,
+  type Payment,
+  type NewPayment,
+  type PaymentAllocation,
+  type NewPaymentAllocation,
+} from "./payments";
+export {
+  fiscalPeriods,
+  type FiscalPeriod,
+  type NewFiscalPeriod,
+} from "./fiscal-periods";
+export {
+  files,
+  documentAttachments,
+  type StoredFile,
+  type NewStoredFile,
+  type DocumentAttachment,
+  type NewDocumentAttachment,
+} from "./files";
+export {
+  contactIdentifiers,
+  type ContactIdentifier,
+  type NewContactIdentifier,
+} from "./contact-identifiers";

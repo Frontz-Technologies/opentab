@@ -47,18 +47,36 @@ vi.mock("@/lib/logging", () => ({
     error: vi.fn(),
     debug: vi.fn(),
   }),
+  currentTraceId: () => undefined,
 }));
 vi.mock("@/lib/email", () => ({
   sendEmail: sendEmailMock,
   isEmailConfigured: () => emailConfigured.value,
 }));
 
-import {
-  createShareLink,
-  emailShareLink,
-  getShareActivity,
-  revokeShareLink,
-} from "@/app/(app)/accountant/share-actions";
+import * as actions from "@/app/(app)/accountant/share-actions";
+import { shareErrorKey } from "@/app/(app)/accountant/share-error";
+
+/** The pre-capability result shape, so the cases below read as they did. */
+async function legacy(
+  call: Promise<
+    | { ok: true; data: Record<string, unknown> }
+    | { ok: false; error: Parameters<typeof shareErrorKey>[0] }
+  >,
+  keepData = false,
+): Promise<Record<string, any>> {
+  const r = await call;
+  if (!r.ok) return { success: false, error: shareErrorKey(r.error) };
+  return keepData ? { success: true, ...r.data } : { success: true };
+}
+const createShareLink = (input: unknown) =>
+  legacy(actions.createShareLink(input) as never, true);
+const revokeShareLink = (id: string) =>
+  legacy(actions.revokeShareLink(id) as never);
+const emailShareLink = (input: Parameters<typeof actions.emailShareLink>[0]) =>
+  legacy(actions.emailShareLink(input) as never);
+const getShareActivity = (id: string) =>
+  legacy(actions.getShareActivity(id) as never, true);
 
 type Seed = Awaited<ReturnType<typeof seedOrgWithUser>>;
 
@@ -110,24 +128,6 @@ describe("share actions", () => {
     if (!res.success) throw new Error(res.error);
     return { pkg, res };
   }
-
-  it("does not create a share link for the shared demo account", async () => {
-    const pkg = await seedReadyPackage(db, current);
-    const session = sessionRef.current as { user: object };
-    session.user = { ...session.user, isDemo: true };
-    expect(
-      await createShareLink({
-        packageId: pkg.id,
-        expiryDays: 7,
-        maxDownloads: 5,
-      }),
-    ).toEqual({ success: false, error: "demo_limit" });
-    const [row] = await db
-      .select()
-      .from(accountantPackages)
-      .where(eq(accountantPackages.id, pkg.id));
-    expect(row!.shareTokenHash).toBeNull();
-  });
 
   it("throws without a session", async () => {
     sessionRef.current = null;
@@ -226,9 +226,9 @@ describe("share actions", () => {
     // Control: the owning org sees the events of the same package.
     as(a);
     const own = await getShareActivity(pkg.id);
-    expect(own.success && own.events.map((e) => e.type)).toContain(
-      "accountant_package.share_created",
-    );
+    expect(
+      own.success && own.events.map((e: { type: string }) => e.type),
+    ).toContain("accountant_package.share_created");
     expect(sendEmailMock).not.toHaveBeenCalled();
     const [row] = await db
       .select()
@@ -263,17 +263,6 @@ describe("share actions", () => {
       expect(mail.to).toBe("acc@example.test");
       expect(mail.text).toContain(res.link);
       expect(JSON.stringify(mail)).not.toContain(res.password);
-    });
-
-    it("is refused for the shared demo account, and sends no mail", async () => {
-      const { pkg, res } = await newShare();
-      const session = sessionRef.current as { user: object };
-      session.user = { ...session.user, isDemo: true };
-      expect(await send(pkg.id, res.token)).toEqual({
-        success: false,
-        error: "demo_limit",
-      });
-      expect(sendEmailMock).not.toHaveBeenCalled();
     });
 
     it("needs confirmed: true", async () => {

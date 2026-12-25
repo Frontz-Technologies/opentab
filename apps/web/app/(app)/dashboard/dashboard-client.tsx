@@ -11,6 +11,7 @@ import { RevenueExpensesChart } from "@/components/reports/charts/revenue-expens
 import { ExpenseCategoryDonut } from "@/components/reports/charts/expense-category-donut";
 import { RevenueByClientBar } from "@/components/reports/charts/revenue-by-client-bar";
 import { InsightCardsRow } from "@/components/reports/insight-cards-row";
+import { unwrapResult } from "@/components/forms/unwrap-result";
 import { getDashboardData } from "./actions";
 import { useTranslations } from "next-intl";
 import { formatMoney, formatPercent } from "@/lib/currency";
@@ -73,7 +74,7 @@ export function DashboardClient({
   const loadData = useCallback(
     (p: PeriodKey) => {
       startTransition(async () => {
-        const result = await getDashboardData(p);
+        const result = unwrapResult(await getDashboardData(p));
         const { insights: newInsights, ...dashData } = result;
         setData(dashData);
         setInsights(newInsights);

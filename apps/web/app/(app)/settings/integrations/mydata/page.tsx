@@ -4,13 +4,14 @@ import { getTranslations } from "next-intl/server";
 import { getSession } from "@/lib/session";
 import { PageHeader } from "@/components/layout/page-header";
 import { MyDataSettingsForm } from "./mydata-settings-form";
-import { getMyDataCredentialsStatus, getMyDataSyncStatus } from "./actions";
+import { getMyDataCredentialsStatus } from "./actions";
 import { SyncStatusCard } from "./sync-status-card";
 import { MarkPaidPanel } from "./mark-paid-panel";
 import { BulkHistory } from "./bulk-history";
 import { getRecentBulkBatches } from "./sync-actions";
 import { isDirectSubmissionEnabled } from "@/lib/config";
 import { contextForWeb, todayFor } from "@/lib/capabilities";
+import { getSyncStatus } from "@/lib/country/providers/gr/integrations/mydata";
 
 export default async function MyDataIntegrationPage() {
   const session = await getSession();
@@ -27,10 +28,15 @@ export default async function MyDataIntegrationPage() {
   const tCommon = await getTranslations("common");
   // Connected means enabled (active credential), not just a stored row: an
   // inactive credential shows the setup form and no sync status or controls.
-  const stored = await getMyDataCredentialsStatus();
+  const result = await getMyDataCredentialsStatus();
+  // Only `data: null` (no row) means not connected. A failed read must not show
+  // the setup form: saving it would replace the stored login.
+  if (!result.ok)
+    throw new Error(`Could not read the myDATA login: ${result.error.code}`);
+  const stored = result.data;
   const enabled = stored?.enabled ?? false;
   const credentials = enabled ? stored : null;
-  const status = await getMyDataSyncStatus();
+  const status = await getSyncStatus(session.org.id);
   const sendingOn = isDirectSubmissionEnabled();
   const canManage = can(session.role, "settings.manage");
   const today = canManage ? todayFor(await contextForWeb()) : "";

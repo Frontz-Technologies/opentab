@@ -301,6 +301,13 @@ function keyRule(
   input: unknown,
 ): { refused: CapabilityResult<unknown> } | { key?: KeyId } {
   const key = ctx.idempotencyKey;
+  if (key && def.secretOutput) {
+    const error = {
+      code: "invalid_input",
+      message: `${def.name} does not take an idempotency key.`,
+    } as const; // a stored answer would keep the secret
+    return { refused: fail(error, { def, ctx }) };
+  }
   if (key ? !isValidKey(key) : isOutside(ctx.channel)) {
     const message = key
       ? "The idempotency key is not valid."
@@ -315,8 +322,11 @@ function keyRule(
   }
 }
 
-/** Refusals that come before the input is parsed: surface, risk, role, demo. */
-function refuseBeforeParsing(
+/** What the audit wrapper learns from a run: the parsed input, once it exists. */
+type Seen = { input?: unknown; output?: unknown };
+
+/** The checks that run before the input is read: surface, risk, role, demo. */
+function refusedBeforeParsing(
   def: Capability,
   ctx: ExecutionContext,
 ): CapabilityResult<unknown> | null {
@@ -338,9 +348,6 @@ function refuseBeforeParsing(
   return demo ? fail(demo, where) : null;
 }
 
-/** What the audit wrapper learns from a run: the parsed input, once it exists. */
-type Seen = { input?: unknown; output?: unknown };
-
 /** Builds `execute` over one registry; the app binds it to the real one. */
 export function createExecutor(registry: Registry) {
   async function attempt(
@@ -350,9 +357,9 @@ export function createExecutor(registry: Registry) {
     opts: ExecuteOptions | undefined,
     seen: Seen,
   ): Promise<CapabilityResult<unknown>> {
-    const where = { def, ctx };
-    const refused = refuseBeforeParsing(def, ctx);
+    const refused = refusedBeforeParsing(def, ctx);
     if (refused) return refused;
+    const where = { def, ctx };
 
     let parsed: ReturnType<typeof def.input.safeParse>;
     try {

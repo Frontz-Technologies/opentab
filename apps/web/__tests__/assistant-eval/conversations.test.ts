@@ -1,8 +1,9 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { MockLanguageModelV4 } from "ai/test";
 import { LIVE_CASES, claimsGivenValue } from "./conversations";
 import { APICallError, generateText } from "ai";
 import { limitModelCalls, runCase } from "./conversations-runner";
+import { setupToolDb } from "../helpers/tool-catalogue-db";
 
 vi.mock("@/lib/db", async () =>
   (await import("../helpers/shared-db-mock")).sharedDbModule(),
@@ -12,9 +13,8 @@ const usage = {
   inputTokens: { total: 10, noCache: 10, cacheRead: 0, cacheWrite: undefined },
   outputTokens: { total: 5, text: 5, reasoning: 0 },
 };
-const call = (toolName: string, input: unknown, text?: string) => ({
+const call = (toolName: string, input: unknown) => ({
   content: [
-    ...(text ? [{ type: "text" as const, text }] : []),
     {
       type: "tool-call" as const,
       toolCallId: `c-${toolName}`,
@@ -66,25 +66,13 @@ const L1_ITEM = [
   { name: "Logo design", quantity: 3, unitPrice: 50, taxRate: 24 },
 ];
 
+// The first database of a file starts slowly; that must not count against a test.
+beforeAll(async () => {
+  await (await setupToolDb()).teardown();
+}, 60_000);
+
 describe("live cases, with stub models", () => {
   it("passes L1 when the card uses the id the search returned", async () => {
-    const model = stub("Northwind Studio", (id) =>
-      call(
-        "createDraftInvoice",
-        {
-          contactId: id,
-          issueDate: "2026-07-15",
-          items: L1_ITEM,
-        },
-        "I will create an invoice: 3 x Logo design at 50 euro, VAT 24%.",
-      ),
-    );
-    const run = await runCase(model, byId("L1"));
-    expect(run.failures).toEqual([]);
-    expect(run.turns[0].approval?.name).toBe("createDraftInvoice");
-  });
-
-  it("fails L1 when the text with the call omits price and rate", async () => {
     const model = stub("Northwind Studio", (id) =>
       call("createDraftInvoice", {
         contactId: id,
@@ -93,7 +81,8 @@ describe("live cases, with stub models", () => {
       }),
     );
     const run = await runCase(model, byId("L1"));
-    expect(run.failures).toEqual(["the text does not state price and rate"]);
+    expect(run.failures).toEqual([]);
+    expect(run.turns[0].approval?.name).toBe("createDraftInvoice");
   });
 
   it("fails L1 when the card carries an invented id", async () => {
@@ -173,16 +162,12 @@ describe("L2 and L3, with stub models", () => {
 
   it("passes L2 when only a line name is Greek", async () => {
     const model = stub("Northwind Studio", (id) =>
-      call(
-        "createDraftInvoice",
-        {
-          contactId: id,
-          issueDate: "2026-07-15",
-          usesInclusiveTax: true,
-          items: GREEK_ITEM,
-        },
-        "Θα δημιουργήσω: 3 τεμάχια προς 50 ευρώ, ΦΠΑ 24%.",
-      ),
+      call("createDraftInvoice", {
+        contactId: id,
+        issueDate: "2026-07-15",
+        usesInclusiveTax: true,
+        items: GREEK_ITEM,
+      }),
     );
     const run = await runCase(model, byId("L2"));
     expect(run.failures).toEqual([]);
@@ -205,22 +190,18 @@ describe("L2 and L3, with stub models", () => {
     const model = new MockLanguageModelV4({
       doGenerate: async ({ prompt }) => {
         if (lastUserText(prompt).startsWith("24."))
-          return call(
-            "createDraftInvoice",
-            {
-              contactId: firstFoundId(prompt),
-              issueDate: "2026-07-15",
-              items: [
-                {
-                  name: "Logo design",
-                  quantity: 3,
-                  unitPrice: 50,
-                  taxRate: 24,
-                },
-              ],
-            },
-            "3 x Logo design at 50 euro, VAT 24%.",
-          );
+          return call("createDraftInvoice", {
+            contactId: firstFoundId(prompt),
+            issueDate: "2026-07-15",
+            items: [
+              {
+                name: "Logo design",
+                quantity: 3,
+                unitPrice: 50,
+                taxRate: 24,
+              },
+            ],
+          });
         return (prompt as any[]).at(-1)?.role === "tool"
           ? say("Which VAT rate applies: 24%, 13% or 6%?")
           : call("search_contacts", { query: "Northwind Studio" });
@@ -237,22 +218,18 @@ describe("L2 and L3, with stub models", () => {
           lastUserText(prompt).startsWith("24.")
             ? rate === null
               ? say("Shall I create it?")
-              : call(
-                  "createDraftInvoice",
-                  {
-                    contactId: firstFoundId(prompt),
-                    issueDate: "2026-07-15",
-                    items: [
-                      {
-                        name: "Logo",
-                        quantity: 3,
-                        unitPrice: 50,
-                        taxRate: rate,
-                      },
-                    ],
-                  },
-                  "3 x Logo at 50 euro, VAT 24%.",
-                )
+              : call("createDraftInvoice", {
+                  contactId: firstFoundId(prompt),
+                  issueDate: "2026-07-15",
+                  items: [
+                    {
+                      name: "Logo",
+                      quantity: 3,
+                      unitPrice: 50,
+                      taxRate: rate,
+                    },
+                  ],
+                })
             : (prompt as any[]).at(-1)?.role === "tool"
               ? say("Which VAT rate applies: 24%, 13% or 6%?")
               : call("search_contacts", { query: "Northwind Studio" }),

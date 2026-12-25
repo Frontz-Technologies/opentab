@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { capabilityErrorMessage } from "@/components/forms/capability-error";
@@ -30,6 +31,7 @@ interface GeneralFormProps {
 export function GeneralForm({ initialData }: GeneralFormProps) {
   const t = useTranslations("settingsGeneral");
   const tCommon = useTranslations("common");
+  const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [locale, setLocale] = useState<string>(initialData.locale);
   const [dateFormat, setDateFormat] = useState<string>(initialData.dateFormat);
@@ -56,6 +58,8 @@ export function GeneralForm({ initialData }: GeneralFormProps) {
         return;
       }
       toast.success(t("saved"));
+      // The root layout sets <html lang> from the saved language.
+      router.refresh();
     });
   }
 

@@ -26,7 +26,7 @@ describe("lib/actions/ai-settings exports", () => {
       "getAiSettingsRow",
       "getModelCapabilities",
       "isReceiptExtractionEnabled",
-      "isAiChatEnabled",
+      "getAiSetupState",
     ]) {
       expect(name in actions).toBe(false);
     }

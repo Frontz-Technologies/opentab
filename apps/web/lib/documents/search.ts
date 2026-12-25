@@ -1,6 +1,13 @@
 import { and, gte, lte, or, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
-import { expenses, inboundDocuments, invoices } from "@opentab/db/schema";
+import {
+  documents,
+  expenses,
+  inboundDocuments,
+  invoices,
+} from "@opentab/db/schema";
+import type { Kind } from "@/lib/books";
+import { documentConditions } from "./list-filters";
 import type { Db } from "@opentab/db";
 import {
   documentsForKeys,
@@ -24,6 +31,8 @@ export type SearchOptions = {
   to?: string;
   limit?: number;
   cursor?: string;
+  /** Kinds read from `document`; default `DOCUMENT_READ_KINDS`. */
+  documentKinds?: readonly Kind[];
 };
 
 export type SearchResult =
@@ -57,7 +66,14 @@ export function cleanSearchQuery(raw: string): string {
 function textMatch(pattern: string) {
   const like = (column: AnyPgColumn) =>
     sql`${foldSql(column)} LIKE ${pattern} ESCAPE '!'`;
+  const inDocument = or(
+    like(documents.counterpartyName),
+    like(documents.number),
+    like(documents.counterpartyTaxId),
+  );
   return {
+    documentExpense: inDocument,
+    documentInvoice: inDocument,
     expense: or(
       like(expenses.contactName),
       like(expenses.supplierInvoiceNumber),
@@ -137,28 +153,55 @@ export async function searchDocuments(
     type: DocumentKey["type"],
     dateColumn: AnyPgColumn,
     idColumn: AnyPgColumn,
-  ): SQL | undefined =>
-    and(
+    side?: "documentExpense" | "documentInvoice",
+  ): SQL | undefined => {
+    // A document side is searched only when an enabled kind belongs to it.
+    const base = side
+      ? documentConditions(orgId, type as "expense" | "invoice", {
+          documentKinds: options.documentKinds,
+        })
+      : undefined;
+    if (side && !base) return undefined;
+    return and(
+      base,
       wanted && !wanted.has(type) ? sql`false` : undefined,
       options.from ? gte(dateColumn, options.from) : undefined,
       options.to ? lte(dateColumn, options.to) : undefined,
-      text?.[type],
+      text?.[side ?? type],
       cursor ? afterCursor(cursor, type, dateColumn, idColumn) : undefined,
     );
+  };
   const filters: BranchFilters = {
     expense: branch("expense", expenses.expenseDate, expenses.id),
     invoice: branch("invoice", invoices.issueDate, invoices.id),
     source: branch("source", inboundDocuments.issueDate, inboundDocuments.id),
+    documentExpense: branch(
+      "expense",
+      documents.issueDate,
+      documents.id,
+      "documentExpense",
+    ),
+    documentInvoice: branch(
+      "invoice",
+      documents.issueDate,
+      documents.id,
+      "documentInvoice",
+    ),
   };
 
   const keys = await pageKeys(orgId, limit + 1, 0, filters, db);
   const pageOfKeys = keys.slice(0, limit);
-  const documents = await documentsForKeys(orgId, pageOfKeys, db);
-  const last = documents[documents.length - 1];
+  const found = await documentsForKeys(
+    orgId,
+    pageOfKeys,
+    db,
+    options.documentKinds,
+  );
+  const last = found[found.length - 1];
   const hasMore = keys.length > limit && last !== undefined;
   return {
     ok: true,
-    documents,
+    documents: found,
     hasMore,
     nextCursor: hasMore
       ? encodeCursor({ d: last.date || null, t: last.type, i: last.id })
