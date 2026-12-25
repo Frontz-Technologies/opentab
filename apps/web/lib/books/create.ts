@@ -295,7 +295,7 @@ export async function createDocumentOnce(
     return { ...made, created: true };
   } catch (e) {
     // Whichever rule the loser met first (the key or a number the winner used too), the winner's row answers.
-    if (e instanceof DocumentConflictError && e.code === "duplicate") {
+    if (e instanceof DocumentConflictError && e.code === "never") {
       const winner = await findByKey(db, orgId, key);
       if (winner) return replay(winner, input.kind);
     }

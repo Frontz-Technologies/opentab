@@ -32,8 +32,9 @@ export async function createSale(
 }> {
   const { document } = input;
   const key = document.importIdempotencyKey;
-  const made = { ...(await createDocument(db, document)), created: true };
-  void key;
+  const made = key
+    ? await createDocumentOnce(db, { ...document, importIdempotencyKey: key })
+    : { ...(await createDocument(db, document)), created: true };
   const { orgId } = document;
   if (!made.created) {
     const [stored] = await db
