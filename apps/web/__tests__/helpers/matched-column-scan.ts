@@ -26,24 +26,24 @@ export const OLD_COLUMNS: Record<string, { pattern: RegExp; kinds: Kind[] }> = {
  */
 export const PENDING_CONVERSION: Partial<Record<Kind, string[]>> = {
   invoice: [
-    "delete-hook.ts frees the source of a document on void, delete and restore",
+    "lib/books calls delete-hook.ts on void, delete and restore: a mail copy without UID is not booked again after a void; a restore makes the link and the amount lock active again",
     "flags.ts resolveFlag and loadCard for sale documents",
     "a sale's submission saved before the sale can return",
     "record-dispatch.ts cancellations, the sale builders, attach-file.ts",
   ],
   credit_note: [
-    "delete-hook.ts frees the source of a document on void, delete and restore",
+    "lib/books calls delete-hook.ts on void, delete and restore: a mail copy without UID is not booked again after a void; a restore makes the link and the amount lock active again",
     "flags.ts resolveFlag and loadCard for sale documents",
     "record-dispatch.ts cancellations, the sale builders, attach-file.ts",
   ],
   bill: [
-    "delete-hook.ts frees the source of a document on void, delete and restore",
+    "lib/books calls delete-hook.ts on void, delete and restore: a mail copy without UID is not booked again after a void; a restore makes the link and the amount lock active again",
     "flags.ts resolveFlag, use_source and the suggestion actions on bills",
     "listExpenseIssueKinds",
     "insertKeyedDraft, insertAndLinkWaiting, the VAT fill, vat-stated.ts, document-fetch",
   ],
   supplier_credit: [
-    "delete-hook.ts frees the source of a document on void, delete and restore",
+    "lib/books calls delete-hook.ts on void, delete and restore: a mail copy without UID is not booked again after a void; a restore makes the link and the amount lock active again",
     "flags.ts resolveFlag, use_source and the suggestion actions on bills",
     "listExpenseIssueKinds",
     "insertKeyedDraft, insertAndLinkWaiting, the VAT fill, vat-stated.ts, document-fetch",
