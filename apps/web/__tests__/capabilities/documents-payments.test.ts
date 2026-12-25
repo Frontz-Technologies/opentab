@@ -532,9 +532,10 @@ describe("void_payment, get_payment, search_payments", () => {
         paidTo: "2026-04-30",
       }),
     ).toEqual([[p3.paymentId], 1]);
+    // The payer defaults to the contact of the document: p1 and p2 are both its.
     expect(await ids({ documentId: inv.id, contactId: contactA })).toEqual([
-      [p2.paymentId],
-      1,
+      [p2.paymentId, p1.paymentId],
+      2,
     ]);
     expect(await ids({ paidFrom: "2026-04-05", paidTo: "2026-04-05" })).toEqual(
       [[p2.paymentId], 1],
@@ -565,6 +566,7 @@ describe("void_payment, get_payment, search_payments", () => {
     [{ paidFrom: "2026-13-01" }],
     [{ documentId: "abc" }],
     [{ offset: -1 }],
+    [{ paidFrom: "2026-05-01", paidTo: "2026-04-01" }],
   ])("search refuses %j", async (input) => {
     expect((await refusal("search_payments", input)).code).toBe(
       "invalid_input",

@@ -61,6 +61,7 @@ describe("searchPaymentsSchema", () => {
     ["paidFrom invalid month", { paidFrom: "2026-13-01" }],
     ["documentId not a uuid", { documentId: "abc" }],
     ["unknown key", { foo: 1 }],
+    ["dates reversed", { paidFrom: "2026-05-01", paidTo: "2026-04-01" }],
   ])("refuses %s", (_name, input) => {
     expect(searchPaymentsSchema.safeParse(input).success).toBe(false);
   });

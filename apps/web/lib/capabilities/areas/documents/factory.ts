@@ -291,6 +291,7 @@ function recordPaymentCap(k: Kit) {
       const view = await act(ctx, id, async (orgId, doc) => {
         ({ paymentId } = await recordPayment(ctx.db, {
           ...compact(input),
+          contactId: input.contactId ?? doc.contactId,
           orgId,
           direction: DIRECTION[kind] === "sale" ? "in" : "out",
           currencyCode: doc.currencyCode,
