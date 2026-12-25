@@ -66,7 +66,8 @@
     "reports": "Reports",
     "sales": "Sales",
     "settings": "Settings",
-    "support": "Support"
+    "support": "Support",
+    "approvalsCount": "Approvals ({count})"
   },
   "ai": {
     "title": "AI Assistant",
@@ -346,6 +347,123 @@
         "refused": "Not created",
         "unknown-outcome": "Not confirmed"
       }
+    },
+    "proposal": {
+      "label": "Proposed change",
+      "loading": "Loading the proposal...",
+      "retry": "Try again",
+      "empty": "(empty)",
+      "yes": "Yes",
+      "no": "No",
+      "noChanges": "No values are listed for this change.",
+      "unlabelled": "No label for this field. Its technical name is shown.",
+      "before": "Now",
+      "after": "New",
+      "cancel": "Cancel",
+      "reject": "Reject",
+      "approve": "Approve",
+      "confirmReject": "Reject change",
+      "noteField": "Note for the assistant (optional)",
+      "record": "Record:",
+      "unnamed": "Unnamed",
+      "title": {
+        "create": {
+          "contact": "Create contact",
+          "product": "Create product"
+        },
+        "update": {
+          "contact": "Change contact",
+          "product": "Change product"
+        },
+        "other": "Run an action on a record"
+      },
+      "state": {
+        "done": "Approved and saved.",
+        "rejected": "You rejected this change. Nothing was saved.",
+        "withdrawn": "This change was withdrawn because you wrote a new message. Nothing was saved.",
+        "expired": "This change expired. Nothing was saved. Ask again.",
+        "followUp": "A follow-up step failed.",
+        "withdrawnApp": "This change was withdrawn. Nothing was saved."
+      },
+      "notice": {
+        "changed": "This changed since you looked. Check the new values and approve again.",
+        "lastFailed": "The last attempt failed. You can reject it or try again.",
+        "stillOpen": "We did not get an answer, but this change is still waiting for your decision.",
+        "saved": "Your edit is saved. Check the new values and approve."
+      },
+      "errors": {
+        "invalid_input": "These values are not valid. Edit them or reject this change.",
+        "forbidden": "You are not allowed to do this.",
+        "not_found": "This proposal was not found.",
+        "conflict": "This change is busy or was decided elsewhere. Reload and check.",
+        "invalid_state": "The record is in a state that does not allow this change.",
+        "unavailable": "This change is not available here.",
+        "idempotency_mismatch": "This change was already sent with other values. Reload and check.",
+        "dry_run_unsupported": "This change cannot be previewed.",
+        "output_too_large": "This change is too large.",
+        "external_failed": "A connected service did not answer. Try again later.",
+        "internal": "Something went wrong. Try again.",
+        "demo": "The demo account cannot do this. Create your own account to try it.",
+        "record_gone": "This record no longer exists, so nothing was changed.",
+        "unconfirmed": "We could not confirm this. Reload the page."
+      },
+      "fields": {
+        "type": "Type",
+        "classification": "Classification",
+        "company": "Company",
+        "firstName": "First name",
+        "lastName": "Last name",
+        "displayName": "Display name",
+        "email": "Email",
+        "phone": "Phone",
+        "vatNumber": "Tax number",
+        "vatValidated": "Tax number checked",
+        "countryCode": "Country",
+        "taxOffice": "Tax office",
+        "arGemi": "Registry number",
+        "addressLine1": "Address line 1",
+        "addressLine2": "Address line 2",
+        "city": "City",
+        "postalCode": "Postal code",
+        "region": "Region",
+        "defaultCurrency": "Default currency",
+        "defaultLanguage": "Default language",
+        "defaultPaymentTerms": "Payment terms (days)",
+        "notes": "Notes",
+        "name": "Name",
+        "description": "Description",
+        "unitPrice": "Unit price",
+        "unit": "Unit",
+        "taxCategory": "Tax category",
+        "vatRate": "VAT rate",
+        "active": "Active"
+      },
+      "waiting": "Approve switches on in a moment, so you can read the values first.",
+      "recordFailed": "This record no longer exists or could not be checked.",
+      "tooLarge": "This change was too large to show.",
+      "working": "Still working…",
+      "beforeDecided": "Before",
+      "afterDecided": "After",
+      "recordUnread": "The name of this kind of record cannot be shown here.",
+      "noteFieldApp": "Note for the app (optional)",
+      "yourNote": "Your note:",
+      "source": {
+        "assistant": "Proposed by the assistant",
+        "app": "Proposed by",
+        "unnamed": "Proposed by a connected app",
+        "calls": "which calls itself",
+        "unverified": "this app is not verified"
+      },
+      "recordFailedOpen": "This record no longer exists or could not be checked, so Approve is off. Reject this and ask again.",
+      "recordUnreadOpen": "The name of this kind of record cannot be shown here, so it cannot be approved here.",
+      "tooLargeOpen": "This change is too large to show, so it cannot be approved. You can reject it.",
+      "noChangesOpen": "These values are already saved. Nothing would change.",
+      "edit": "Edit",
+      "editTitle": "Edit the proposed values",
+      "saveEdit": "Save changes",
+      "editYesNo": "Yes/no fields cannot be changed here. Reject this change and ask again to change them.",
+      "editNothing": "Nothing would change with these values. Reject this change, or change a value.",
+      "editNotNumber": "This is not a number. Use digits only"
     }
   },
   "auth": {
@@ -955,12 +1073,24 @@
     "description": "Apps you let read your organisation's books. Disconnecting ends their access at once.",
     "empty": "No app is connected.",
     "since": "{host} - connected {date}",
+    "sinceUnverified": "{host} (not verified) - connected {date}",
     "disconnect": "Disconnect",
     "disconnecting": "Disconnecting...",
     "error": "Could not disconnect. Try again.",
     "readOnly": "Read only",
     "maySuggest": "May suggest changes",
     "changeHint": "To change this, disconnect the app and connect it again."
+  },
+  "approvals": {
+    "title": "Approvals",
+    "description": "Changes that apps you connected suggest. Nothing is saved until you approve it here.",
+    "empty": "Nothing waits for your approval.",
+    "notFound": "This suggestion does not exist.",
+    "unverified": "not verified",
+    "disconnect": "Disconnect this app",
+    "disconnecting": "Disconnecting...",
+    "disconnected": "App disconnected. Its open suggestions were withdrawn.",
+    "disconnectError": "Could not disconnect. Try again."
   },
   "notFound": {
     "title": "Looks like you've lost your way…",
