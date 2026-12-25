@@ -1,4 +1,4 @@
-import { and, eq, or, sql } from "drizzle-orm";
+import { and, eq, or } from "drizzle-orm";
 import type { Db } from "@opentab/db";
 import {
   countryIntegrationCredentials,
@@ -156,10 +156,7 @@ async function lateConfirm(
             eq(submissions.status, STATUS.FAILED),
             eq(submissions.errorCode, SEND_ABSENT_CONFIRMED_CODE),
           ),
-          and(
-            eq(submissions.status, STATUS.CONFIRMED),
-            sql`${submissions.requestJson}->'resolution'->>'verified' = 'false'`,
-          ),
+          eq(submissions.status, STATUS.STATED),
         ),
       ),
     )

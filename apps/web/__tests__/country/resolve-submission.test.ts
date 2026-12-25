@@ -20,7 +20,7 @@ vi.mock("@/lib/db", async () =>
 );
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 const { held, stub } = vi.hoisted(() => ({
-  held: { db: undefined as unknown },
+  held: { db: undefined as unknown, noInput: false },
   stub: {
     kind: "stub",
     label: "Stub",
@@ -28,8 +28,17 @@ const { held, stub } = vi.hoisted(() => ({
     accountOf: () => "acct",
     findSent: undefined as unknown as ReturnType<typeof vi.fn>,
     cancel: undefined as unknown as ReturnType<typeof vi.fn>,
+    submitCreditNote: undefined as unknown as ReturnType<typeof vi.fn>,
   },
 }));
+vi.mock("@/lib/country/submit-document", async (original) => {
+  const real = await original<typeof import("@/lib/country/submit-document")>();
+  return {
+    ...real,
+    lookupInput: (...a: Parameters<typeof real.lookupInput>) =>
+      held.noInput ? Promise.resolve(null) : real.lookupInput(...a),
+  };
+});
 vi.mock("@/lib/tenancy", async (original) => {
   const { sql } = await import("drizzle-orm");
   return {
@@ -47,15 +56,14 @@ vi.mock("@/lib/tenancy", async (original) => {
       }),
   };
 });
-vi.mock("@/lib/country", async (orig) => {
-  const real = await orig<typeof import("@/lib/country")>();
+vi.mock("@/lib/country/countries", async (original) => {
+  const real = await original<typeof import("@/lib/country/countries")>();
   return {
     ...real,
-    getCountryProvider: (code: string | null) => ({
-      ...real.getCountryProvider(code),
-      code: code ?? "ZZ",
+    COUNTRIES: real.COUNTRIES.map((load) => () => ({
+      ...load(),
       integrations: [stub],
-    }),
+    })),
   };
 });
 vi.stubEnv("EINVOICING_DIRECT_SUBMISSION", "on");
@@ -81,7 +89,15 @@ import {
   documentKindCapabilities,
 } from "@/lib/capabilities/areas/documents/factory";
 import { submissionCapabilities } from "@/lib/capabilities/areas/documents/submissions";
+import { getCountryProvider } from "@/lib/country";
 import { cancelDocument } from "@/lib/country/cancel-document";
+import { gateRetry } from "@/lib/country/retry-check";
+import {
+  applyResolution,
+  prepareResolution,
+  type Prepared,
+} from "@/lib/country/resolve-submission";
+import { submitDocument } from "@/lib/country/submit-document";
 import { storeOutcome } from "@/lib/country/submit-outcome";
 import { inOrg } from "@/lib/tenancy";
 import { DEMO_LIMITS } from "@/lib/permissions/demo-limits";
@@ -143,6 +159,8 @@ afterAll(() => teardown());
 beforeEach(() => {
   stub.findSent = vi.fn().mockResolvedValue({ state: "not_found" });
   stub.cancel = vi.fn();
+  stub.submitCreditNote = vi.fn();
+  held.noInput = false;
   return asRole(db as unknown as TestDatabase, "opentab_app");
 });
 afterEach(() => resetRole(db as unknown as TestDatabase));
@@ -156,6 +174,7 @@ async function asOwner<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 type Out = Record<string, any>;
+type Seen = NonNullable<Prepared["seen"]> & { stale: boolean };
 const run = (
   name: string,
   input: unknown,
@@ -225,6 +244,7 @@ const STATES = {
     createdAt: new Date(),
   },
   confirmed: { status: STATUS.CONFIRMED },
+  stated: { status: STATUS.STATED, externalId: MARK },
   cancelling: { status: STATUS.CANCELLING },
   cancelled: { status: STATUS.CANCELLED },
   refused: {
@@ -369,7 +389,7 @@ describe("It is not there", () => {
       });
       expect(row.requestJson).toMatchObject({
         ...SENT_AS,
-        resolution: { by: USER, answer: "absent", verified: true },
+        resolution: { by: USER, answer: "absent" },
       });
       expect(await trail(id)).toMatchObject([
         {
@@ -414,7 +434,7 @@ describe("It is not there", () => {
     expect((await trail(id))[0].payload).toMatchObject({
       answer: "absent",
       stored: "present",
-      verified: true,
+      confirmed: true,
     });
   });
 
@@ -434,7 +454,7 @@ describe("It is not there", () => {
     stub.findSent.mockResolvedValue({ state: "unknown", stuck: true });
     await ok("resolve_send_invoice", say(id, "absent"));
     expect((await rows(id))[0].requestJson).toMatchObject({
-      resolution: { answer: "absent", verified: false },
+      resolution: { answer: "absent" },
     });
   });
 
@@ -490,7 +510,7 @@ describe("It is there", () => {
       attemptCount: 1,
     });
     expect((await rows(id))[0].requestJson).toMatchObject({
-      resolution: { by: USER, answer: "present", verified: true },
+      resolution: { by: USER, answer: "present" },
     });
   });
 
@@ -559,19 +579,19 @@ describe("It is there", () => {
     await ok("resolve_send_invoice", say(id, "present", MARK));
   });
 
-  it("without a lookup the MARK is stored as stated by a person, and no cancel is queued for a void invoice", async () => {
+  it("without a lookup the MARK is only STATED by a person, and no cancel is queued for a void invoice", async () => {
     const id = await invoice();
     await attempt(ORG, id, STATES.unclear);
     await voidInvoice(id);
     stub.findSent.mockResolvedValue({ state: "unknown", stuck: true });
     await ok("resolve_send_invoice", say(id, "present", MARK));
     expect((await rows(id))[0]).toMatchObject({
-      status: STATUS.CONFIRMED,
+      status: STATUS.STATED,
       externalId: MARK,
       qrUrl: null,
     });
     expect((await rows(id))[0].requestJson).toMatchObject({
-      resolution: { answer: "present", verified: false },
+      resolution: { answer: "present" },
     });
     expect(await outbox()).toEqual([]);
   });
@@ -599,8 +619,9 @@ describe("a stated MARK is never cancelled by the system", () => {
       { orgId: ORG, documentId: id, userId: USER },
       { inOrg },
     );
-    expect(out).toMatchObject([{ ok: false, errorCode: "MARK_UNVERIFIED" }]);
+    expect(out).toMatchObject([{ ok: false }]);
     expect(stub.cancel).not.toHaveBeenCalled();
+    expect((await rows(id))[0].status).toBe(STATUS.STATED);
   });
 
   it("a complete 'not found' during a cancel is a final state: the notice ends", async () => {
@@ -752,6 +773,258 @@ describe("Cancel again", () => {
       "nothing_to_cancel",
     );
   });
+});
+
+describe("a MARK only stated by a person (STATED) is never taken for confirmed", () => {
+  const stated = async () => {
+    const id = await invoice();
+    await attempt(ORG, id, STATES.stated);
+    return id;
+  };
+  const withLookup = (answer: object) =>
+    stub.findSent.mockResolvedValue(answer);
+
+  it("get, the list and the notices say 'stated', never 'confirmed'", async () => {
+    const id = await stated();
+    expect((await ok("get_invoice", { id })).submissions).toMatchObject([
+      { status: "stated", unclear: true, current: true },
+    ]);
+    const { number } = await ok("get_invoice", { id });
+    const listed = await ok("search_invoices", { query: number });
+    expect(listed.items).toMatchObject([{ id, copyStatus: "stated" }]);
+    await voidInvoice(id);
+    const { notices } = await ok("get_invoice", { id });
+    expect(notices).toContain("maybe_valid_at_tax_authority");
+    expect(notices).not.toContain("valid_at_tax_authority");
+  });
+
+  it("no cancel goes out, however old the row is, and the row stays", async () => {
+    const id = await stated();
+    await voidInvoice(id);
+    const out = await cancelDocument(
+      { orgId: ORG, documentId: id, userId: USER },
+      { inOrg },
+    );
+    expect(out).toMatchObject([{ ok: false }]);
+    expect(stub.cancel).not.toHaveBeenCalled();
+    expect(stub.findSent).not.toHaveBeenCalled();
+    expect((await rows(id))[0].status).toBe(STATUS.STATED);
+    expect(await refused("cancel_copy_invoice", { id })).toBe(
+      "mark_unverified",
+    );
+  });
+
+  it("a credit note against a parent that is only STATED is refused, nothing is sent", async () => {
+    const parent = await stated();
+    const credit = await ok("create_issued_credit_note", {
+      ...sale(client.a),
+      reason: "return",
+      credits: [{ documentId: parent }],
+    });
+    await clearOutbox();
+    const out = await submitDocument(
+      { orgId: ORG, documentId: credit.id, userId: USER },
+      { inOrg },
+    );
+    expect(out).toMatchObject([
+      { ok: false, errorCode: "PARENT_NOT_CONFIRMED" },
+    ]);
+    expect(stub.submitCreditNote).not.toHaveBeenCalled();
+  });
+
+  it("a lookup that finds the MARK later turns it into confirmed, with its QR address", async () => {
+    const id = await stated();
+    withLookup({
+      state: "found",
+      externalId: MARK,
+      qrUrl: "https://qr.example.test/q",
+    });
+    await ok("resolve_send_invoice", say(id, "present", MARK));
+    expect((await rows(id))[0]).toMatchObject({
+      status: STATUS.CONFIRMED,
+      externalId: MARK,
+      qrUrl: "https://qr.example.test/q",
+    });
+  });
+
+  it("a lookup that finds another MARK wins over the stated one", async () => {
+    const id = await stated();
+    withLookup({ state: "found", externalId: "4000099" });
+    await ok("resolve_send_invoice", say(id, "absent"));
+    expect((await rows(id))[0]).toMatchObject({
+      status: STATUS.CONFIRMED,
+      externalId: "4000099",
+    });
+  });
+
+  it("only a complete 'not found' lets the person take the statement back", async () => {
+    const id = await stated();
+    withLookup({ state: "not_found" });
+    expect(
+      await refused("resolve_send_invoice", say(id, "present", MARK)),
+    ).toBe("not_at_authority");
+    await ok("resolve_send_invoice", say(id, "absent"));
+    expect((await rows(id))[0]).toMatchObject({
+      status: STATUS.FAILED,
+      errorCode: "SEND_ABSENT_CONFIRMED",
+    });
+  });
+
+  it.each(["absent", "present"])(
+    "without a lookup answer nothing changes a stated MARK (%s)",
+    async (answer) => {
+      const id = await stated();
+      withLookup({ state: "unknown", stuck: true });
+      expect(
+        await refused("resolve_send_invoice", say(id, answer, "999")),
+      ).toBe("mark_unverified");
+      expect((await rows(id))[0]).toMatchObject({
+        status: STATUS.STATED,
+        externalId: MARK,
+      });
+    },
+  );
+});
+
+describe("a send starts only from a state known as safe", () => {
+  const SAFE = [STATUS.FAILED, STATUS.FAILED_PERMANENT, STATUS.CANCELLED];
+  // 99: a status added later is refused until someone says it is safe.
+  const ALL = [...Object.values(STATUS), 99];
+  const gate = (id: string, canCheck = true) =>
+    inOrg({ orgId: ORG, userId: null }, (tx) =>
+      gateRetry(tx, ORG, { documentId: id }, "stub", canCheck, new Date()),
+    );
+  const answered = {
+    errorCode: "MYDATA_REJECTED",
+    responseJson: { rejected: true },
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  };
+
+  it("sends when there is no attempt at all", async () => {
+    expect((await gate(await invoice())).action).toBe("send");
+  });
+
+  it.each(ALL.flatMap((s) => [0, 1].map((n) => [s, n] as const)))(
+    "status %i with %i attempts",
+    async (status, attemptCount) => {
+      const id = await invoice();
+      await attempt(ORG, id, { ...answered, status, attemptCount });
+      expect((await gate(id)).action).toBe(
+        SAFE.includes(status as never) ? "send" : "refuse",
+      );
+    },
+  );
+
+  it("a lost answer is checked where a lookup exists, and refused where none does", async () => {
+    for (const st of [STATES.unclear, STATES.staleRunning]) {
+      const id = await invoice();
+      await attempt(ORG, id, st);
+      expect((await gate(id, false)).action).toBe("refuse");
+      expect((await gate(id)).action).toBe("check");
+    }
+  });
+});
+
+describe("a lookup is skipped only where the integration has none", () => {
+  it("an integration without a lookup leaves the answer to the person", async () => {
+    const id = await invoice();
+    await attempt(ORG, id, STATES.unclear);
+    (stub as { findSent?: unknown }).findSent = undefined;
+    await ok("resolve_send_invoice", say(id, "absent"));
+    expect((await rows(id))[0].errorCode).toBe("SEND_ABSENT_CONFIRMED");
+  });
+
+  it.each(["absent", "present"])(
+    "missing credentials are refused, not skipped (%s)",
+    async (answer) => {
+      const id = await invoice();
+      await attempt(ORG, id, STATES.unclear);
+      const off = (isActive: boolean) =>
+        asOwner(() =>
+          db
+            .update(countryIntegrationCredentials)
+            .set({ isActive })
+            .where(eq(countryIntegrationCredentials.orgId, ORG)),
+        );
+      await off(false);
+      try {
+        expect(
+          await refused("resolve_send_invoice", say(id, answer, MARK)),
+        ).toBe("no_credentials");
+      } finally {
+        await off(true);
+      }
+      expect((await rows(id))[0].errorCode).toBe("SEND_UNCLEAR");
+    },
+  );
+
+  it("an integration the country no longer has is refused", async () => {
+    const id = await invoice();
+    await attempt(ORG, id, { ...STATES.unclear, kind: "gone" });
+    expect(
+      await refused("resolve_send_invoice", {
+        ...say(id, "absent"),
+        integration: "gone",
+      }),
+    ).toBe("unknown_integration");
+    expect((await rows(id))[0].errorCode).toBe("SEND_UNCLEAR");
+  });
+
+  it("a lookup with no input to ask with is refused", async () => {
+    const id = await invoice();
+    await attempt(ORG, id, STATES.unclear);
+    held.noInput = true;
+    expect(await refused("resolve_send_invoice", say(id, "absent"))).toBe(
+      "no_lookup_input",
+    );
+    expect(stub.findSent).not.toHaveBeenCalled();
+    expect((await rows(id))[0].errorCode).toBe("SEND_UNCLEAR");
+  });
+});
+
+describe("the lock re-reads what the lookup judged", () => {
+  const apply = (
+    id: string,
+    prepared: Awaited<ReturnType<typeof prepareResolution>>,
+  ) =>
+    inOrg({ orgId: ORG, userId: null }, (tx) =>
+      applyResolution(
+        tx,
+        {
+          orgId: ORG,
+          documentId: id,
+          integration: "stub",
+          kind: "invoice",
+          answer: "absent",
+          userId: USER,
+          now: new Date(),
+        },
+        prepared,
+      ),
+    );
+  it.each([
+    ["state", (s: Seen) => ({ ...s, status: STATUS.PENDING })],
+    [
+      "updated_at",
+      (s: Seen) => ({ ...s, updatedAt: new Date(s.updatedAt.getTime() + 1) }),
+    ],
+    ["staleness", (s: Seen) => ({ ...s, stale: !s.stale })],
+  ])(
+    "another %s than prepared: changed_elsewhere, nothing written",
+    async (_n, tamper) => {
+      const id = await invoice();
+      await attempt(ORG, id, STATES.unclear);
+      const prepared = await prepareResolution(
+        { orgId: ORG, documentId: id, integration: "stub" },
+        { inOrg, providerOf: getCountryProvider },
+      );
+      await expect(
+        apply(id, { ...prepared, seen: tamper(prepared.seen!) }),
+      ).rejects.toMatchObject({ reason: "changed_elsewhere" });
+      expect((await rows(id))[0].errorCode).toBe("SEND_UNCLEAR");
+    },
+  );
 });
 
 describe("issued elsewhere, other organisations, rights", () => {

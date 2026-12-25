@@ -27,6 +27,7 @@ import {
   SEND_NEEDS_CHECK_CODE,
   VOIDED_DURING_SEND_CODE,
 } from "@/lib/config";
+import { sendOutcome } from "./send-outcome";
 import type { SubmitInvoiceResult } from "./submit-invoice";
 import {
   SEND_UNCLEAR_CODE,
@@ -140,7 +141,7 @@ type RetryGate =
  * a check; without one it is refused, as is a send still running. A confirmed
  * attempt is never sent again.
  */
-async function gateRetry(
+export async function gateRetry(
   tx: Db,
   orgId: string,
   target: SubmissionTarget,
@@ -171,19 +172,17 @@ async function gateRetry(
     )
     .orderBy(desc(submissions.createdAt))
     .limit(1);
-  if (!last) return { action: "send" };
+  if (!last || last.status === STATUS.CANCELLED) return { action: "send" };
   if (last.status === STATUS.CONFIRMED) {
     return { action: "refuse", result: alreadyConfirmedResult(kind) };
   }
-
-  const unclearFailure =
-    last.status === STATUS.FAILED &&
-    (last.errorCode === SEND_UNCLEAR_CODE ||
-      (last.errorCode === null && !last.hasResponse));
-  const stalePending = last.status === STATUS.PENDING && last.stale;
-  const running = last.status === STATUS.PENDING && !last.stale;
-  if (!running && !unclearFailure && !stalePending) return { action: "send" };
-  if (running) return { action: "refuse", result: inProgressResult(kind) };
+  // A send goes out only from a state known as safe; any other (a running or
+  // stated one, a status added later) is refused.
+  if (sendOutcome(last) === "refused") return { action: "send" };
+  const checkable =
+    last.status === STATUS.FAILED ||
+    (last.status === STATUS.PENDING && last.stale);
+  if (!checkable) return { action: "refuse", result: inProgressResult(kind) };
   if (!canCheck) return { action: "refuse", result: needsCheckResult(kind) };
 
   const claimed = await tx

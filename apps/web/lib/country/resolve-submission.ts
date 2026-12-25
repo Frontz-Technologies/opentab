@@ -30,7 +30,10 @@ export type ResolutionReason =
   | "mark_taken"
   | "not_at_authority"
   | "nothing_to_cancel"
-  | "mark_unverified";
+  | "mark_unverified"
+  | "unknown_integration"
+  | "no_credentials"
+  | "no_lookup_input";
 
 export class SubmissionRefusedError extends Error {
   constructor(readonly reason: ResolutionReason) {
@@ -39,7 +42,7 @@ export class SubmissionRefusedError extends Error {
   }
 }
 
-/** What the lookup said, taken before the lock. `none`: the integration has no lookup for this document. */
+/** What the lookup said, taken before the lock. `none`: the integration has no lookup for this kind of document (anything else that stops a lookup is refused). */
 export type Lookup =
   | { state: "found"; externalId: string; qrUrl: string | null }
   | { state: "not_found" }
@@ -51,6 +54,7 @@ interface Seen {
   id: string;
   status: number;
   updatedAt: Date;
+  stale: boolean;
 }
 
 export interface Prepared {
@@ -132,26 +136,30 @@ export async function prepareResolution(
     const credentials = integration
       ? await loadCredentials(db, a.orgId, provider.code, a.integration)
       : undefined;
-    const lookable =
+    // The authority is asked only about a send that is unclear now.
+    const asks =
       doc?.kind === "invoice" &&
       doc.issuer === "opentab" &&
       doc.origin !== "import" &&
-      !!integration?.findSent &&
-      !!credentials &&
-      // The authority is asked only about a send that is unclear now.
       !!attempt &&
       attempt.status !== STATUS.CANCELLING &&
       !(attempt.status === STATUS.PENDING && !attempt.stale) &&
       sendOutcome(attempt) === "unclear";
-    return {
-      doc,
-      attempt,
-      integration,
-      credentials,
-      input: lookable
-        ? await lookupInput(db, a.orgId, a.documentId, credentials.configJson)
-        : null,
-    };
+    // No lookup for this kind: the person's word. Any other gap is a refusal.
+    if (asks && !integration) {
+      throw new SubmissionRefusedError("unknown_integration");
+    }
+    if (!asks || !integration?.findSent)
+      return { attempt, integration, input: null };
+    if (!credentials) throw new SubmissionRefusedError("no_credentials");
+    const input = await lookupInput(
+      db,
+      a.orgId,
+      a.documentId,
+      credentials.configJson,
+    );
+    if (!input) throw new SubmissionRefusedError("no_lookup_input");
+    return { attempt, integration, input };
   });
   const { attempt, integration, input } = read;
   if (!attempt) return none;
@@ -159,6 +167,7 @@ export async function prepareResolution(
     id: attempt.id,
     status: attempt.status,
     updatedAt: attempt.updatedAt,
+    stale: attempt.stale,
   };
   const externalIdPattern = integration?.externalIdPattern ?? null;
   if (!input || !integration?.findSent) {
@@ -205,8 +214,8 @@ function lookupOf(
 export interface Resolution {
   /** What was stored: the person's answer, or the authority's when the lookup found the document. */
   stored: "absent" | "present";
-  /** True when the MARK was confirmed by a lookup. */
-  verified: boolean;
+  /** True when the authority said so (a lookup found it); false: a person's word (stated). */
+  confirmed: boolean;
   externalId: string | null;
   documentVoid: boolean;
   documentKind: string;
@@ -245,6 +254,7 @@ async function lockUnclear(tx: Db, a: ApplyArgs, prepared: Prepared) {
   if (
     row.id !== seen.id ||
     row.status !== seen.status ||
+    row.stale !== seen.stale ||
     row.updatedAt.getTime() !== seen.updatedAt.getTime()
   ) {
     throw new SubmissionRefusedError("changed_elsewhere");
@@ -267,7 +277,6 @@ async function storeAnswer(
   a: ApplyArgs,
   locked: Awaited<ReturnType<typeof lockUnclear>>,
   set: Partial<typeof submissions.$inferInsert>,
-  verified: boolean,
 ) {
   const { row, seen } = locked;
   const done = await tx
@@ -282,7 +291,6 @@ async function storeAnswer(
           by: a.userId,
           at: a.now.toISOString(),
           answer: a.answer,
-          verified,
         },
       },
     })
@@ -334,11 +342,11 @@ export async function applyResolution(
   const { lookup } = prepared;
   const done = (
     stored: Resolution["stored"],
-    verified: boolean,
+    confirmed: boolean,
     externalId: string | null,
   ): Resolution => ({
     stored,
-    verified,
+    confirmed,
     externalId,
     documentVoid: locked.doc.status === "void",
     documentKind: locked.doc.kind,
@@ -346,24 +354,26 @@ export async function applyResolution(
   const confirm = async (
     externalId: string,
     qrUrl: string | null,
-    verified: boolean,
+    confirmed: boolean,
   ) => {
-    await storeAnswer(
-      tx,
-      a,
-      locked,
-      {
-        status: STATUS.CONFIRMED,
-        externalId,
-        qrUrl,
-        errorCode: null,
-        errorMessage: null,
-        submittedAt: a.now,
-      },
-      verified,
-    );
-    return done("present", verified, externalId);
+    await storeAnswer(tx, a, locked, {
+      status: confirmed ? STATUS.CONFIRMED : STATUS.STATED,
+      externalId,
+      qrUrl,
+      errorCode: null,
+      errorMessage: null,
+      submittedAt: a.now,
+    });
+    return done("present", confirmed, externalId);
   };
+  // A stated MARK changes only on the authority's word: a lookup that found the document or complete "not found".
+  if (
+    locked.row.status === STATUS.STATED &&
+    lookup.state !== "found" &&
+    lookup.state !== "not_found"
+  ) {
+    throw new SubmissionRefusedError("mark_unverified");
+  }
 
   // The authority's own answer wins over a person's.
   if (lookup.state === "found" && a.answer === "absent") {
@@ -373,26 +383,20 @@ export async function applyResolution(
     throw new SubmissionRefusedError("lookup_failed");
   }
   if (a.answer === "absent") {
-    const verified = lookup.state === "not_found";
-    await storeAnswer(
-      tx,
-      a,
-      locked,
-      {
-        status: STATUS.FAILED,
-        errorCode: SEND_ABSENT_CONFIRMED_CODE,
-        errorMessage: null,
-      },
-      verified,
-    );
-    return done("absent", verified, null);
+    await storeAnswer(tx, a, locked, {
+      status: STATUS.FAILED,
+      errorCode: SEND_ABSENT_CONFIRMED_CODE,
+      errorMessage: null,
+    });
+    return done("absent", lookup.state === "not_found", null);
   }
   const mark = checkedMark(a, prepared);
   if (await markHeldElsewhere(tx, a, mark, locked.row.id)) {
     throw new SubmissionRefusedError("mark_taken");
   }
-  const verified = lookup.state === "found";
-  return confirm(mark, verified ? lookup.qrUrl : null, verified);
+  return lookup.state === "found"
+    ? confirm(mark, lookup.qrUrl, true)
+    : confirm(mark, null, false);
 }
 
 /** True when another attempt or a source record of the organisation already holds this MARK. */
@@ -433,8 +437,8 @@ async function markHeldElsewhere(
 
 /**
  * A void invoice whose copy at the authority may still be valid: the newest
- * real attempt of some integration is confirmed or being cancelled (a copy
- * stated by a person without a lookup is refused), or is unclear. Returns the
+ * real attempt of some integration is confirmed or being cancelled, or is
+ * unclear (a copy only stated by a person is refused). Returns the
  * integrations to cancel, or throws why there is nothing to cancel.
  */
 export async function copiesToCancel(
@@ -466,7 +470,6 @@ export async function copiesToCancel(
       errorCode: submissions.errorCode,
       attemptCount: submissions.attemptCount,
       hasResponse: sql<boolean>`${submissions.responseJson} is not null`,
-      unverified: sql<boolean>`${submissions.requestJson}->'resolution'->>'verified' = 'false'`,
     })
     .from(submissions)
     .where(
@@ -484,7 +487,7 @@ export async function copiesToCancel(
         sendOutcome(r) === "unclear"),
   );
   if (open.length === 0) throw new SubmissionRefusedError("nothing_to_cancel");
-  if (open.some((r) => r.status === STATUS.CONFIRMED && r.unverified)) {
+  if (open.some((r) => r.status === STATUS.STATED)) {
     throw new SubmissionRefusedError("mark_unverified");
   }
   return open.map((r) => r.kind);

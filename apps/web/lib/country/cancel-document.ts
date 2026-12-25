@@ -14,7 +14,6 @@ import {
   CANCEL_NOT_VOID_CODE,
   CANCEL_UNSUPPORTED_CODE,
   DIRECT_SUBMISSION_DISABLED_CODE,
-  MARK_UNVERIFIED_CODE,
   SEND_ABSENT_CONFIRMED_CODE,
   DOCUMENT_KIND_NOT_SUPPORTED_CODE,
   DOCUMENT_NOT_FOUND_CODE,
@@ -81,7 +80,6 @@ async function load(db: Db, orgId: string, documentId: string) {
       attemptCount: submissions.attemptCount,
       hasResponse: sql<boolean>`${submissions.responseJson} is not null`,
       stale: sql<boolean>`${staleSql}`,
-      unverified: sql<boolean>`${submissions.requestJson}->'resolution'->>'verified' = 'false'`,
     })
     .from(submissions)
     .where(
@@ -101,10 +99,6 @@ async function load(db: Db, orgId: string, documentId: string) {
       sendOutcome(row) === "unclear"
     ) {
       hold = SEND_UNCLEAR_CODE;
-    }
-    // A MARK a person stated and no lookup confirmed is never cancelled.
-    if (row.status === STATUS.CONFIRMED && row.unverified) {
-      hold = MARK_UNVERIFIED_CODE;
     }
     if (!held && !hold) continue;
     copies.set(row.kind, {

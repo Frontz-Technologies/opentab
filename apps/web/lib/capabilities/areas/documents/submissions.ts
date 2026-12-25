@@ -66,7 +66,9 @@ function resolveCap(kind: SubmissionKind, surfaces: Capability["surfaces"]) {
       prepareResolution(
         { orgId, documentId: input.id, integration: input.integration },
         { inOrg, providerOf: getCountryProvider },
-      ),
+      ).catch((e) => {
+        throw translateSubmission(e);
+      }),
     handler: async (ctx, input, prepared) => {
       const { orgId } = ctx.principal;
       const userId = ctx.principal.userId ?? null;
@@ -93,12 +95,12 @@ function resolveCap(kind: SubmissionKind, surfaces: Capability["surfaces"]) {
             integration: input.integration,
             answer: input.answer,
             stored: done.stored,
-            verified: done.verified,
+            confirmed: done.confirmed,
             externalId: done.externalId,
           },
         });
         // Only a MARK the lookup confirmed may start a cancel by itself.
-        if (done.stored === "present" && done.verified && done.documentVoid) {
+        if (done.stored === "present" && done.confirmed && done.documentVoid) {
           await queueCancelIfSent(ctx.db, orgId, input.id, userId);
         }
         return await viewOf(ctx.db, orgId, input.id, kind);
