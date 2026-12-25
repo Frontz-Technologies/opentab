@@ -206,6 +206,64 @@ describe("an earlier send without a lookup is never sent again", () => {
     expect(all).toHaveLength(1);
   });
 
+  /** Adds a later attempt; the newest attempt decides. */
+  async function laterAttempt(
+    target: { invoiceId: string } | { creditNoteId: string },
+    row: Partial<typeof submissions.$inferInsert>,
+  ) {
+    await db()
+      .insert(submissions)
+      .values({
+        orgId,
+        countryCode: "GR",
+        kind: "stub",
+        ...target,
+        status: STATUS.FAILED,
+        attemptCount: 1,
+        createdAt: new Date(Date.now() + 60_000),
+        ...row,
+      });
+  }
+
+  const refused = { errorCode: "E101", responseJson: { error: "bad" } };
+
+  it("refused, then unclear, then a third call: the newest attempt decides (invoice)", async () => {
+    const inv = await invoiceWith(refused);
+    await laterAttempt({ invoiceId: inv.id }, { errorCode: "SEND_UNCLEAR" });
+    const results = await submitInvoiceThroughPlugins(inv.id, org());
+    expect(results).toMatchObject([
+      { ok: false, errorCode: "SEND_IN_PROGRESS" },
+    ]);
+    expect(submit).not.toHaveBeenCalled();
+    expect(await rowsOf(inv.id)).toHaveLength(2);
+  });
+
+  it("unclear, then refused, then a third call: it is sent (invoice)", async () => {
+    const inv = await invoiceWith({ errorCode: "SEND_UNCLEAR" });
+    await laterAttempt({ invoiceId: inv.id }, refused);
+    const results = await submitInvoiceThroughPlugins(inv.id, org());
+    expect(results).toMatchObject([{ ok: true }]);
+    expect(submit).toHaveBeenCalledTimes(1);
+  });
+
+  it("refused, then unclear, then a third call: the newest attempt decides (credit note)", async () => {
+    const cn = await creditNoteWith(refused);
+    await laterAttempt({ creditNoteId: cn.id }, { errorCode: "SEND_UNCLEAR" });
+    const results = await submitCreditNoteThroughPlugins(cn.id, org());
+    expect(results).toMatchObject([
+      { ok: false, errorCode: "SEND_IN_PROGRESS" },
+    ]);
+    expect(submitCreditNote).not.toHaveBeenCalled();
+  });
+
+  it("unclear, then refused, then a third call: it is sent (credit note)", async () => {
+    const cn = await creditNoteWith({ errorCode: "SEND_UNCLEAR" });
+    await laterAttempt({ creditNoteId: cn.id }, refused);
+    const results = await submitCreditNoteThroughPlugins(cn.id, org());
+    expect(results).toMatchObject([{ ok: true }]);
+    expect(submitCreditNote).toHaveBeenCalledTimes(1);
+  });
+
   it("a confirmed credit note is never sent again", async () => {
     const cn = await creditNoteWith({
       status: STATUS.CONFIRMED,

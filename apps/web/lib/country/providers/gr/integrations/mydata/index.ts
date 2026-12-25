@@ -252,6 +252,36 @@ const mydataConfigSchema = z.object({
   environment: z.enum(["sandbox", "production"]),
 });
 
+/**
+ * The code and text stored when a send throws, as `submit` stores them. After
+ * the request left, a failure may still have been accepted: only an HTTP answer
+ * below 500 is a clear refusal.
+ */
+function failedSendCode(error: unknown): {
+  errorCode: string;
+  errorMessage: string;
+} {
+  const errorMessage =
+    error instanceof MyDataApiError
+      ? `HTTP ${error.statusCode}: ${error.message}`
+      : error instanceof MyDataTransportError
+        ? error.storedMessage
+        : error instanceof Error
+          ? error.message
+          : "Unknown error";
+  const refusedStatus =
+    error instanceof MyDataApiError &&
+    typeof error.statusCode === "number" &&
+    error.statusCode < 500
+      ? error.statusCode
+      : null;
+  return {
+    errorCode:
+      refusedStatus === null ? SEND_UNCLEAR_CODE : `HTTP_${refusedStatus}`,
+    errorMessage,
+  };
+}
+
 export const MydataIntegration: Integration = {
   kind: "mydata",
   label: "myDATA (AADE)",
@@ -453,7 +483,11 @@ export const MydataIntegration: Integration = {
     input: IntegrationCreditNoteInput,
   ): Promise<IntegrationSubmitResult> {
     if (!input.orgTaxId) {
-      return { ok: false, errorMessage: NO_TAX_ID_MESSAGE };
+      return {
+        ok: false,
+        errorCode: "NO_TAX_ID",
+        errorMessage: NO_TAX_ID_MESSAGE,
+      };
     }
 
     // Invoices are stopped in `validate`; a credit note has no preflight.
@@ -513,6 +547,7 @@ export const MydataIntegration: Integration = {
       });
       return {
         ok: false,
+        errorCode: "DECRYPT_FAILED",
         errorMessage: CREDENTIALS_UNREADABLE_MESSAGE,
       };
     }
@@ -544,7 +579,8 @@ export const MydataIntegration: Integration = {
 
       const errorMsg =
         result.errors?.map((e) => e.message).join("; ") ?? "Unknown error";
-      const errorCode = result.errors?.[0]?.code ?? "UNKNOWN";
+      // A reply with no AADE error code says nothing clear: it may have been accepted.
+      const errorCode = result.errors?.[0]?.code ?? SEND_UNCLEAR_CODE;
       return {
         ok: false,
         errorCode,
@@ -560,15 +596,7 @@ export const MydataIntegration: Integration = {
         responsePayload: { xml: responseXml },
       };
     } catch (error) {
-      const errorMsg =
-        error instanceof MyDataApiError
-          ? `HTTP ${error.statusCode}: ${error.message}`
-          : error instanceof MyDataTransportError
-            ? error.storedMessage
-            : error instanceof Error
-              ? error.message
-              : "Unknown error";
-      return { ok: false, errorMessage: errorMsg };
+      return { ok: false, ...failedSendCode(error) };
     }
   },
 
