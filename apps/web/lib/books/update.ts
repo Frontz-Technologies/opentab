@@ -152,7 +152,7 @@ export async function updateDocumentWith(
     credits?: Pick<LinkInput, "toDocumentId" | "amount">[];
   },
   /** Internal: updateBill applies the supplier rule on the result itself. */
-  opts: { supplierOptional?: boolean } = {},
+  opts: { supplierOptional?: boolean },
 ): Promise<Totals | undefined> {
   const { orgId, documentId, content, credits } = input;
   assertKnownFields(input.changes ?? {}, HEADER_FIELDS);
@@ -307,7 +307,7 @@ async function assertClientKept(
 export const updateDocument = (
   db: Db,
   input: Parameters<typeof updateDocumentWith>[1],
-) => updateDocumentWith(db, input);
+) => updateDocumentWith(db, input, {});
 
 /** Edits the header only: `updateDocument` without new lines. */
 export const updateDocumentHeader = (

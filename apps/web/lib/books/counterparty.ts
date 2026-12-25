@@ -175,6 +175,18 @@ export async function withContactCountry<
   return country ? { ...own, counterpartyCountry: country } : own;
 }
 
+/** The name and address of the supplier a bill leaves, unless the call states them. */
+function leftBehind(
+  sent: Pick<Own, "counterpartyName" | "counterpartyDetails">,
+): Pick<Own, "counterpartyName" | "counterpartyDetails"> {
+  return {
+    ...(sent.counterpartyName === undefined ? { counterpartyName: null } : {}),
+    ...(sent.counterpartyDetails === undefined
+      ? { counterpartyDetails: null }
+      : {}),
+  };
+}
+
 /**
  * Tax ID and country as an edited document will hold them, when the edit
  * touches the contact (of a purchase), the tax ID or the country; else `{}`.
@@ -241,16 +253,10 @@ export async function counterpartyChanges(
       contactId,
     },
   );
-  const oldSupplier = moved && !!contactId;
   return {
     counterpartyTaxId,
     counterpartyCountry,
-    ...(oldSupplier && sent.counterpartyName === undefined
-      ? { counterpartyName: null }
-      : {}),
-    ...(oldSupplier && sent.counterpartyDetails === undefined
-      ? { counterpartyDetails: null }
-      : {}),
+    ...(moved && contactId ? leftBehind(sent) : {}),
   };
 }
 
