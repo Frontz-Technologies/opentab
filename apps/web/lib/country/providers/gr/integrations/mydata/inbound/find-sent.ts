@@ -24,9 +24,11 @@ export interface ExpectedSent {
   total: string;
 }
 
-/** The same amount, however it is written ("124" and "124.00"). */
-const sameTotal = (a: string | undefined, b: string) =>
-  Number(a).toFixed(2) === Number(b).toFixed(2);
+/** Same type and the same amount, however it is written ("124" and "124.00"). */
+const sameKind = (inv: RequestedDocPage["invoices"][number], e: ExpectedSent) =>
+  inv.invoiceHeader.invoiceType === e.invoiceType &&
+  Number(inv.invoiceSummary?.totalGrossValue).toFixed(2) ===
+    Number(e.total).toFixed(2);
 
 /**
  * Pure. found: a record matches series, number, date, type, issuer VAT and
@@ -53,10 +55,7 @@ export function matchSent(
       if (inv.issuer && inv.issuer.vatNumber !== expected.issuerVatNumber) {
         continue;
       }
-      if (
-        h.invoiceType !== expected.invoiceType ||
-        !sameTotal(inv.invoiceSummary?.totalGrossValue, expected.total)
-      ) {
+      if (!sameKind(inv, expected)) {
         differs = true;
         continue;
       }
