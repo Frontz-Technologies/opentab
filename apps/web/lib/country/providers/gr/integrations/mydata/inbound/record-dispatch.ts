@@ -37,6 +37,7 @@ import {
 } from "./document-policy";
 import type { Kind } from "@/lib/books";
 import { DOCUMENT_READ_KINDS } from "@/lib/documents/read-kinds";
+import { createsAction, dryRunRecord, tally } from "./record-tally";
 import { cancelSaleDocument } from "./cancel-sale-document";
 import { confirmSentCopy, raiseStatedDiffers } from "./confirm-sent-copy";
 import { buildExternalCreditNote } from "./credit-builder";
@@ -379,60 +380,6 @@ async function ignoreReasonFor(
     return IGNORE_REASON.ISSUED_HERE;
   }
   return null;
-}
-
-function tally(
-  counts: SyncCounts,
-  outcome: IngestOutcome,
-  reason: string | null,
-  credit: boolean,
-) {
-  switch (outcome.kind) {
-    case "created":
-    case "created_credit_note":
-      if (credit) counts.createdCredit++;
-      else counts.created++;
-      break;
-    case "created_invoice":
-      counts.created++;
-      break;
-    case "linked":
-      counts.linked++;
-      break;
-    case "flagged":
-      counts.flagged++;
-      break;
-    case "unmatched":
-      counts.unmatched++;
-      break;
-    case "ignored":
-      if (reason) addIgnored(counts, reason);
-      else counts.skipped++;
-      break;
-    default:
-      counts.skipped++;
-  }
-}
-
-/** The policy action that makes a document of this direction a record. */
-const createsAction = (direction: MydataDirection): PolicyResult["action"] =>
-  direction === "received" ? "expense" : "invoice";
-
-/** What a run would do, from reads only. */
-function dryRunRecord(
-  counts: SyncCounts,
-  policy: PolicyResult,
-  known: boolean,
-  cancelled: boolean,
-  creates: PolicyResult["action"],
-): void {
-  if (known) counts.skipped++;
-  else if (policy.action === "ignore") {
-    addIgnored(counts, policy.reason ?? IGNORE_REASON.TYPE_NOT_USED);
-  } else if (policy.action === creates && cancelled) {
-    addIgnored(counts, IGNORE_REASON.CANCELLED_IN_SOURCE);
-  } else if (policy.action === creates) counts.wouldCreate++;
-  else counts.skipped++;
 }
 
 /** An outcome that names a source row (and maybe a target) to cancel. */
