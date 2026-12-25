@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { and, asc, eq, inArray, or } from "drizzle-orm";
 import type { Db } from "@opentab/db";
 import {
@@ -6,8 +7,15 @@ import {
   documents,
   paymentAllocations,
   payments,
+  products,
 } from "@opentab/db/schema";
-import { balanceOf, creditedAmount, type Kind } from "@/lib/books";
+import {
+  balanceOf,
+  creditedAmount,
+  lockBillPayments,
+  PURCHASE_KINDS,
+  type Kind,
+} from "@/lib/books";
 import type { HandlerContext } from "../../core/context";
 import type { Facts } from "../../core/diff";
 import { viewOf } from "./view";
@@ -15,11 +23,50 @@ import { viewOf } from "./view";
 /** The lines and payments a preview lists one by one; a longer list shows `lineCount`. */
 const SHOWN = 50;
 
+/**
+ * Always in the diff, changed or not: what a person relies on when they
+ * approve, so the run compares it too (`facts` fields, see `define.ts`).
+ */
+export const ALWAYS_SHOWN = [
+  "kind",
+  "status",
+  "number",
+  "contact",
+  "counterpartyName",
+  "taxId",
+  "country",
+  "issueDate",
+  "dueDate",
+  "currency",
+  "netTotal",
+  "vatTotal",
+  "payableTotal",
+  "openBalance",
+  "paidOn",
+  "lineCount",
+  "notices",
+  "sentBefore",
+  "payment.paidOn",
+  "payment.amount",
+  "payment.currency",
+  "payment.payer",
+  "payment.state",
+  "documents.*",
+] as const;
+
 type View = Awaited<ReturnType<typeof viewOf>>;
 type Tax = View["lines"][number]["taxes"][number];
 
 const taxLabel = (t: Tax) =>
-  `${t.taxType === "vat" ? "VAT" : t.taxType}${t.rate ? ` ${Number(t.rate)}%` : ""}`;
+  [
+    `${t.taxType === "vat" ? "VAT" : t.taxType}${t.rate ? ` ${Number(t.rate)}%` : ""}`,
+    t.categoryCode && `(${t.categoryCode})`,
+    (t.exemptionReasonCode || t.exemptionReasonText) &&
+      `exempt ${t.exemptionReasonCode ?? ""}: ${t.exemptionReasonText ?? ""}`,
+    `base ${t.baseAmount} tax ${t.amount}`,
+  ]
+    .filter(Boolean)
+    .join(" ");
 const named = (kind: string, number: string | null) =>
   `${kind} ${number ?? "no number"}`;
 
@@ -40,30 +87,90 @@ export async function lockDocumentSet(db: Db, orgId: string, ids: string[]) {
     .for("update");
 }
 
-/** The open balance of each invoice this document credits, as it is now. */
-async function creditedOpen(db: Db, orgId: string, view: View) {
-  const open = new Map<string, string | null>();
-  for (const l of view.links) {
-    if (l.type !== "credits" || l.direction !== "from") continue;
-    const [row] = await db
-      .select()
-      .from(documents)
-      .where(and(eq(documents.orgId, orgId), eq(documents.id, l.documentId)));
-    if (row) {
-      const credited = await creditedAmount(db, orgId, row.id);
-      open.set(l.documentId, balanceOf(row, credited)?.openBalance ?? null);
+/** The open balance of each credited invoice as it is now, keyed by the invoice number. */
+async function creditedOpen(db: Db, orgId: string, ids: string[]) {
+  const open: Facts = {};
+  if (ids.length === 0) return open;
+  const rows = await db
+    .select()
+    .from(documents)
+    .where(and(eq(documents.orgId, orgId), inArray(documents.id, ids)));
+  for (const row of rows) {
+    const credited = await creditedAmount(db, orgId, row.id);
+    if (row.number) {
+      open[`credits.${row.number}.openBalance`] =
+        balanceOf(row, credited)?.openBalance ?? null;
     }
   }
   return open;
 }
 
+const creditIds = (v: View) =>
+  v.links
+    .filter((l) => l.type === "credits" && l.direction === "from")
+    .map((l) => l.documentId);
+
+const digest = (rest: unknown[]) =>
+  rest.length === 0
+    ? null
+    : createHash("sha256").update(JSON.stringify(rest)).digest("hex");
+
+/** One line, flat; a product shows by its name. */
+function lineFacts(
+  l: View["lines"][number],
+  i: number,
+  names: Map<string, string>,
+) {
+  const p = `lines.${i}.`;
+  return {
+    [`${p}name`]: l.name,
+    [`${p}description`]: l.description,
+    [`${p}product`]: (l.productId && names.get(l.productId)) || null,
+    [`${p}quantity`]: l.quantity,
+    [`${p}unitPrice`]: l.unitPrice,
+    [`${p}unit`]: l.unitCode,
+    [`${p}taxes`]: l.taxes.map(taxLabel).sort().join("; ") || null,
+    [`${p}netAmount`]: l.netAmount,
+  } as Facts;
+}
+
+const paymentText = (p: View["payments"][number]) =>
+  `${p.paidOn} ${p.amount} ${p.currencyCode}${p.reference ? ` ${p.reference}` : ""} (${p.voidedAt ? "void" : "active"})`;
+const linkText = (l: View["links"][number]) =>
+  `${l.type} ${l.direction === "to" ? "by " : ""}${named(l.kind, l.number)}${l.amount ? ` ${l.amount}` : ""}`;
+
+/** Hidden digest of what lies past the shown ones, and a visible flag when it differs from before. */
+function beyond(f: Facts, name: string, rest: unknown[], before?: Facts) {
+  const now = digest(rest);
+  f[`_${name}`] = now;
+  const was = before?.[`_${name}`] ?? null;
+  const key = `more${name[0].toUpperCase()}${name.slice(1)}Changed`;
+  f[key] = was !== null && now !== null && was !== now ? true : null;
+}
+
 /** What the document shows now, flat: no ids, times or other records without a name. */
-function flatten(v: View, open: Map<string, string | null>): Facts {
+function flatten(
+  v: View,
+  open: Facts,
+  names: Map<string, string>,
+  before?: Facts,
+): Facts {
+  // A number this run hands out is not known yet: it shows as `next`.
+  const ours = !PURCHASE_KINDS.includes(v.kind as Kind);
+  const handedOut = !!before && ours && !!v.number && !before.number;
   const f: Facts = {
     kind: v.kind,
     status: v.status,
-    number: v.number,
+    number: handedOut ? "next" : v.number,
     contact: v.contactName,
+    _contact: v.contactId,
+    contactReplaced:
+      before?._contact &&
+      v.contactId &&
+      before._contact !== v.contactId &&
+      before.contact === v.contactName
+        ? true
+        : null,
     counterpartyName: v.counterpartyName,
     taxId: v.counterpartyTaxId ?? v.contactPreview?.counterpartyTaxId ?? null,
     country:
@@ -93,37 +200,41 @@ function flatten(v: View, open: Map<string, string | null>): Facts {
     reason: v.reason,
     reasonNote: v.reasonNote,
     voidReason: v.voidReason,
+    deleted: v.deletedAt ? true : null,
     notices: v.notices.join(", ") || null,
     lineCount: v.lines.length,
+    ...open,
   };
-  v.lines.slice(0, SHOWN).forEach((l, i) => {
-    f[`lines.${i}.name`] = l.name;
-    f[`lines.${i}.description`] = l.description;
-    f[`lines.${i}.quantity`] = l.quantity;
-    f[`lines.${i}.unitPrice`] = l.unitPrice;
-    f[`lines.${i}.unit`] = l.unitCode;
-    f[`lines.${i}.taxes`] = l.taxes.map(taxLabel).join(", ") || null;
-    f[`lines.${i}.netAmount`] = l.netAmount;
+  v.lines.forEach((l, i) => {
+    if (i < SHOWN) Object.assign(f, lineFacts(l, i, names));
   });
+  beyond(
+    f,
+    "lines",
+    v.lines.slice(SHOWN).map((l, i) => lineFacts(l, i, names)),
+    before,
+  );
   // One text per payment: a payment that is voided changes its own text.
-  v.payments.slice(0, SHOWN).forEach((p, i) => {
-    const ref = p.reference ? ` ${p.reference}` : "";
-    f[`payments.${i}`] =
-      `${p.paidOn} ${p.amount} ${p.currencyCode}${ref} (${p.voidedAt ? "void" : "active"})`;
-  });
-  v.links.slice(0, SHOWN).forEach((l, i) => {
-    const by = l.direction === "to" ? "by " : "";
-    const amount = l.amount ? ` ${l.amount}` : "";
-    f[`links.${i}`] = `${l.type} ${by}${named(l.kind, l.number)}${amount}`;
-    if (open.has(l.documentId))
-      f[`links.${i}.openBalance`] = open.get(l.documentId)!;
-  });
+  v.payments
+    .slice(0, SHOWN)
+    .forEach((p, i) => (f[`payments.${i}`] = paymentText(p)));
+  beyond(f, "payments", v.payments.slice(SHOWN).map(paymentText), before);
+  v.links.slice(0, SHOWN).forEach((l, i) => (f[`links.${i}`] = linkText(l)));
+  beyond(f, "links", v.links.slice(SHOWN).map(linkText), before);
   return f;
 }
 
+type Options = {
+  /** A write that names the version it read: any later save by someone else is a change. */
+  version?: boolean;
+  /** Send: is a delivery of this document queued? */
+  waiting?: (db: Db, orgId: string, id: string) => Promise<boolean>;
+};
+
 /**
- * The document as the database holds it, after locking it and every document
- * it is linked to (and the ones a save is about to link), in one id order.
+ * The document as the database holds it, after locking its active payments
+ * (a bill only, as the writers in lib/books do), then it and every document it
+ * is linked to (and the ones a save is about to link), in one id order.
  * Nothing to show for an unknown id: the handler then answers "not found".
  */
 async function documentFacts(
@@ -131,10 +242,19 @@ async function documentFacts(
   kind: Kind,
   id: string | undefined,
   linking: string[] = [],
+  opts: Options = {},
+  before?: Facts,
 ): Promise<Facts> {
-  if (!id) return {};
   const { db, principal } = ctx;
   const { orgId } = principal;
+  if (!id) {
+    // A create has nothing yet; what it will credit is read as it is now.
+    if (linking.length === 0) return {};
+    await lockDocumentSet(db, orgId, linking);
+    const ids = [...new Set(linking)].sort();
+    return { ...(await creditedOpen(db, orgId, ids)), _credits: ids.join(",") };
+  }
+  if (kind === "bill") await lockBillPayments(db, orgId, id);
   const linked = await db
     .select({
       from: documentLinks.fromDocumentId,
@@ -167,20 +287,61 @@ async function documentFacts(
     );
   if (!mine) return {};
   const view = await viewOf(db, orgId, id, kind);
-  return flatten(view, await creditedOpen(db, orgId, view));
+  const productIds = view.lines.flatMap((l) =>
+    l.productId ? [l.productId] : [],
+  );
+  const names = new Map(
+    productIds.length === 0
+      ? []
+      : (
+          await db
+            .select({ id: products.id, name: products.name })
+            .from(products)
+            .where(
+              and(eq(products.orgId, orgId), inArray(products.id, productIds)),
+            )
+        ).map((p) => [p.id, p.name]),
+  );
+  // Read before the write as well: the credit that a save adds is a change in these.
+  const kept = ((before?._credits as string | undefined) ?? "")
+    .split(",")
+    .filter(Boolean);
+  const credited = [
+    ...new Set([...creditIds(view), ...linking, ...kept]),
+  ].sort();
+  const f = flatten(
+    view,
+    await creditedOpen(db, orgId, credited),
+    names,
+    before,
+  );
+  if (credited.length > 0) f._credits = credited.join(",");
+  if (opts.version)
+    f._version = before ? (before._version ?? null) : view.version;
+  if (opts.waiting) {
+    f.sentBefore = before ? (before.sentBefore ?? false) : view.sentAt !== null;
+    f.queued = await opts.waiting(db, orgId, id);
+  }
+  return f;
 }
 
 type Ids = { id?: string; credits?: { documentId: string }[] };
 
 /** `facts` of every write on a document: the id comes from the input, or from the output of a create. */
 export const kindFacts =
-  (kind: Kind) => (ctx: HandlerContext, input: object, output?: object) =>
-    documentFacts(
-      ctx,
-      kind,
-      (output as Ids | undefined)?.id ?? (input as Ids).id,
-      (input as Ids).credits?.map((c) => c.documentId),
-    );
+  (kind: Kind, opts?: Options) =>
+  (ctx: HandlerContext, input: object, output?: object, before?: Facts) =>
+    // A create that found its attemptId used makes nothing: it shows only that.
+    (output as { replayed?: boolean } | undefined)?.replayed
+      ? Promise.resolve<Facts>({ replayed: true })
+      : documentFacts(
+          ctx,
+          kind,
+          (output as Ids | undefined)?.id ?? (input as Ids).id,
+          (input as Ids).credits?.map((c) => c.documentId),
+          opts,
+          before,
+        );
 
 /** One payment: its figures and the name of the payer, under a prefix. */
 async function paymentBlock(
@@ -230,8 +391,16 @@ export const recordPaymentFacts =
     ctx: HandlerContext,
     input: { id: string },
     output?: { paymentId: string },
+    before?: Facts,
   ) => ({
-    ...(await documentFacts(ctx, kind, input.id)),
+    ...(await documentFacts(
+      ctx,
+      kind,
+      input.id,
+      [],
+      { version: true },
+      before,
+    )),
     ...(output &&
       (await paymentBlock(ctx.db, ctx.principal.orgId, output.paymentId))),
   });
@@ -243,6 +412,7 @@ export const recordPaymentFacts =
 export async function voidPaymentFacts(
   ctx: HandlerContext,
   id: string,
+  before?: Facts,
 ): Promise<Facts> {
   const { db, principal } = ctx;
   const { orgId } = principal;
@@ -285,6 +455,8 @@ export async function voidPaymentFacts(
     f[`documents.${i}.status`] = v.status;
     f[`documents.${i}.openBalance`] = v.openBalance;
     f[`documents.${i}.paidOn`] = v.paidOn;
+    const hidden = `_documents.${i}.version`;
+    f[hidden] = before ? (before[hidden] ?? null) : v.version;
   }
   return f;
 }

@@ -236,7 +236,7 @@ describe("create previews show the result", () => {
       paymentState: "paid",
       paidOn: "2026-03-12",
       "payments.0": "2026-03-12 62.00 EUR (active)",
-      "lines.0.taxes": "VAT 24%",
+      "lines.0.taxes": "VAT 24% (S) base 50.00 tax 12.00",
       "lines.0.netAmount": "50.00",
       lineCount: 1,
     });
@@ -267,7 +267,10 @@ describe("create previews show the result", () => {
     });
     expect(d["links.0"].after).toBe(`credits invoice ${inv.number} 10.00`);
     // 124.00 minus the 10.00 credit
-    expect(d["links.0.openBalance"].after).toBe("114.00");
+    expect(d[`credits.${inv.number}.openBalance`]).toEqual({
+      before: "124.00",
+      after: "114.00",
+    });
   });
 });
 
@@ -275,7 +278,9 @@ describe("update, void and payments show the stored result", () => {
   it("update_bill: only the changed figures; sending the stored values back changes nothing", async () => {
     const notes = "Grüße\nΆΈΉ ΟΙΚΙΑ ΣΕ ΚΕΦΑΛΑΙΑ";
     const b = await ok("create_bill", bill({ notes }));
-    expect(await shown("update_bill", { id: b.id, notes })).toEqual({});
+    expect(visible(await shown("update_bill", { id: b.id, notes }))).toEqual(
+      [],
+    );
     const d = await shown("update_bill", {
       id: b.id,
       dueDate: "2026-04-10",
@@ -354,7 +359,11 @@ describe("update, void and payments show the stored result", () => {
       before: "2026-03-12",
       after: null,
     });
-    expect(d["documents.0"]).toBeUndefined();
+    // The paid document and its share are shown as context, not as a change.
+    expect(d["documents.0"]).toEqual({
+      before: "bill no number 62.00",
+      after: "bill no number 62.00",
+    });
   });
 
   it("another organisation's document gives no preview and no data", async () => {
@@ -667,17 +676,17 @@ describe("every write of every kind shows a change a person can see", () => {
   it("send of an issued invoice shows that it is queued and was not sent before; deleted and restored show yes and no", async () => {
     const id = await docIn("invoice", "issued");
     const d = await shown("send_invoice", { id });
-    expect(d.queued).toEqual({ before: "no", after: "yes" });
-    expect(d.sentBefore).toEqual({ before: "no", after: "no" });
+    expect(d.queued).toEqual({ before: false, after: true });
+    expect(d.sentBefore).toEqual({ before: false, after: false });
     const draft = await docIn("invoice", "draft");
     expect((await shown("delete_invoice", { id: draft })).deleted).toEqual({
-      before: false,
+      before: null,
       after: true,
     });
     await ok("delete_invoice", { id: draft });
     expect((await shown("restore_invoice", { id: draft })).deleted).toEqual({
       before: true,
-      after: false,
+      after: null,
     });
   });
 });
@@ -805,6 +814,26 @@ describe("an approval covers everything the person relied on", () => {
       () => ok("update_bill", { id: b.id, number: "SUP-98" }),
       "bill",
       b.id,
+    );
+  });
+  it("record_payment_bill and void_payment: only the terms of the bill changed in between", async () => {
+    const id = await docIn("bill", "booked");
+    await lostRun(
+      "record_payment_bill",
+      { id, paidOn: "2026-03-20", amount: "10.00" },
+      () => ok("update_bill", { id, terms: "Net 60" }),
+      "bill",
+      id,
+    );
+    const paid = await ok("create_bill", bill({ paidOn: "2026-03-12" }));
+    const paymentId = (await ok("get_bill", { id: paid.id })).payments[0]
+      .paymentId;
+    await lostRun(
+      "void_payment",
+      { id: paymentId },
+      () => ok("update_bill", { id: paid.id, terms: "Net 60" }),
+      "bill",
+      paid.id,
     );
   });
   it("create_issued_invoice: the client was renamed in between; nothing is created", async () => {
@@ -1035,9 +1064,9 @@ describe("what leaves the server shows no hidden field and no id", () => {
   };
   it("the card, the edit, the changed card and the stored proposal as the assistant reads it", async () => {
     const id = await docIn("bill", "booked");
-    const out = await proposing().propose(agent(), "update_bill", {
+    const out = await proposing().propose(agent(), "void_bill", {
       id,
-      notes: "a",
+      reason: "a",
     });
     if (out.status !== "pending") throw new Error(JSON.stringify(out));
     exits(out.diff);
@@ -1050,7 +1079,7 @@ describe("what leaves the server shows no hidden field and no id", () => {
     const edited = await proposing().editProposal(user, {
       id: out.id,
       revision: out.revision,
-      input: { id, notes: "b" },
+      input: { id, reason: "b" },
     });
     if (edited.status !== "edited") throw new Error(JSON.stringify(edited));
     exits(edited.diff);

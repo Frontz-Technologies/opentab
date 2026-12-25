@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { Db } from "@opentab/db";
 import { actorMatchesChannel } from "../core/approval";
 import type { ExecutionContext } from "../core/context";
-import type { Diff } from "../core/diff";
+import { changesNothing, visibleDiff, type Diff } from "../core/diff";
 import { CapabilityError, type CapabilityErrorDto } from "../core/errors";
 import { createExecutor } from "../core/executor";
 import { sqlStateOf } from "../core/failure";
@@ -139,7 +139,7 @@ async function preview(
   // Nothing to approve: the in-app chat refuses an empty card. An MCP client
   // gets a stored proposal and the same answer, or it could probe stored values.
   const shown = diff ?? {};
-  if (Object.keys(shown).length === 0 && !fromClient) {
+  if (changesNothing(shown) && !fromClient) {
     return {
       error: {
         code: "invalid_input",
@@ -198,12 +198,16 @@ const inScope =
     }
   };
 
+/** What leaves the server shows no hidden fact; the stored diff keeps them. */
+const shownOnly = (out: Outcome): Outcome =>
+  "diff" in out ? { ...out, diff: visibleDiff(out.diff) } : out;
+
 /** A store failure is a typed answer; nothing of the database text leaves. */
 const guard =
   <A extends unknown[]>(fn: (...a: A) => Promise<Outcome>) =>
   async (...a: A): Promise<Outcome> => {
     try {
-      return await fn(...a);
+      return shownOnly(await fn(...a));
     } catch (e) {
       if (e instanceof StoreFailed) return storeFailed;
       throw e;

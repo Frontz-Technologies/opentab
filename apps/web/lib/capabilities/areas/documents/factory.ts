@@ -44,7 +44,7 @@ import { reasonError } from "../../core/errors";
 import { lookUpRate } from "./rate";
 import { ACT_ACTIVITY, recordDocumentActivity } from "./activity";
 import { translate } from "./errors";
-import { kindFacts, recordPaymentFacts } from "./facts";
+import { ALWAYS_SHOWN, kindFacts, recordPaymentFacts } from "./facts";
 import { paymentCapabilities, paymentEntity } from "./payments";
 import { detail, rowOf, summary, summaryOf, viewOf, type Row } from "./view";
 import type { Db } from "@opentab/db";
@@ -116,6 +116,7 @@ function kitFor(kind: Kind, surfaces: readonly Surface[]) {
     permission: "books.write" as const,
     output: detail,
     facts: kindFacts(kind),
+    shown: ALWAYS_SHOWN,
   };
   const act = async (
     ctx: { db: Db; channel: string; principal: { orgId: string } },
@@ -344,6 +345,10 @@ function actCap(k: Kit, action: string) {
   return defineCapability({
     ...writes,
     name: `${action}_${kind}`,
+    facts: kindFacts(kind, {
+      version: true,
+      ...(action === "send" && { waiting }),
+    }),
     operation: isDelete ? "delete" : "act",
     ...(!isDelete && { action, target: "record" as const }),
     risk: R2.includes(action) ? "R2" : "R1",

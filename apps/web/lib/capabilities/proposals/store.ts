@@ -3,7 +3,7 @@ import type { Db } from "@opentab/db";
 import { oauthClient, proposals } from "@opentab/db/schema";
 import { sanitizeUntrusted } from "@/lib/security";
 import type { ExecutionContext } from "../core/context";
-import type { Diff } from "../core/diff";
+import { visibleDiff, type Diff } from "../core/diff";
 
 /** Input plus diff may not pass this: a cut card would hide a change. */
 export const MAX_PROPOSAL_BYTES = 32 * 1024;
@@ -290,7 +290,7 @@ export function viewOf(row: ProposalRow): ProposalView {
       row.channel === "mcp"
         ? sanitizeUntrusted(row.clientName ?? "", 60) || null
         : null,
-    diff: row.diff as Diff,
+    diff: visibleDiff(row.diff as Diff),
     tooLarge: isTooLarge(row.diff),
     input: row.editedInput ?? row.input,
     edited: row.editedInput ? keysChanged(row.input, row.editedInput) : [],
