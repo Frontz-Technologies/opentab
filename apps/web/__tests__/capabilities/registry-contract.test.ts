@@ -257,9 +257,9 @@ describe("registry contract", () => {
 });
 
 describe("tools offered to the agent and to MCP", () => {
-  const offered = (surface: "agent" | "mcp") =>
+  const offered = (surface: "agent" | "mcp", effect = "read") =>
     registry.capabilities
-      .filter((c) => c.effect === "read" && c.surfaces.includes(surface))
+      .filter((c) => c.effect === effect && c.surfaces.includes(surface))
       .map((c) => c.name)
       .sort();
   // A new assistant tool is a product decision: add it here on purpose.
@@ -277,8 +277,25 @@ describe("tools offered to the agent and to MCP", () => {
     "search_documents",
   ];
 
+  const MCP_READS = [
+    ...TOOLS,
+    "get_product",
+    "search_expense_categories",
+    "search_products",
+  ].sort();
+
   it("are the ten insight tools and the contact search, and nothing else", () => {
     expect(offered("agent")).toEqual(TOOLS);
-    expect(offered("mcp")).toEqual(TOOLS);
+    expect(offered("mcp")).toEqual(MCP_READS);
+  });
+
+  it("AC-1.6 keep company details and numbering off MCP: only these writes have the surface", () => {
+    expect(offered("mcp", "write")).toEqual([
+      "create_contact",
+      "create_product",
+      "set_expense_category_active",
+      "update_contact",
+      "update_product",
+    ]);
   });
 });

@@ -32,6 +32,7 @@ import {
   notSendableResult,
   openAttempt,
   refuseIfConfirmed,
+  runOnSharedDb,
 } from "./retry-check";
 import { persistPreflightFailure } from "./preflight-failure";
 
@@ -190,8 +191,9 @@ export async function submitInvoiceThroughPlugins(
     }
 
     const refused = await refuseIfConfirmed(
+      runOnSharedDb,
       orgCtx.id,
-      invoiceId,
+      { invoiceId },
       integration.kind,
     );
     if (refused) {
@@ -243,10 +245,13 @@ export async function submitInvoiceThroughPlugins(
     const opened = await openAttempt({
       integration,
       input: buildInput(orgCtx, invoice, items, contact, credentials),
-      ...ctx,
+      run: runOnSharedDb,
+      orgId: ctx.orgId,
+      countryCode: ctx.countryCode,
+      target: { invoiceId },
       credId,
       userId,
-      record: recordActivity,
+      record: (tx, entry) => recordActivity(entry, tx),
     });
     if (opened.done) {
       results.push(opened.done);

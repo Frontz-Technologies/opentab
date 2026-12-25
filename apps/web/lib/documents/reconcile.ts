@@ -15,6 +15,7 @@ import {
 import {
   creditNotes,
   CREDIT_NOTE_STATUS,
+  documents,
   expenses,
   invoices,
   INVOICE_STATUS,
@@ -24,13 +25,20 @@ import {
   organisations,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
+import { PURCHASE_KINDS, type Kind } from "@/lib/books";
 import { bookedVatAgrees } from "./booked-vat";
+import { billKinds, identityOfBill, loadBills } from "./bill-candidates";
 import { openFlagOn } from "./claim";
 import { decide, DUPLICATE_DAYS, WINDOW_DAYS } from "./decide";
 import { identityOfExpense, identityOfRow } from "./identity";
 import { canFillMissingVat } from "./missing-vat";
-import { normalizeDocumentNumber, normalizeTaxId } from "./normalize-number";
+import {
+  hasTaxId,
+  normalizeDocumentNumber,
+  partyTaxIdKey,
+} from "./normalize-number";
 import type { Candidate, Decision, DocumentIdentity } from "./reconcile-types";
+import { DOCUMENT_READ_KINDS } from "./read-kinds";
 import { loadSaleCandidates } from "./sale-candidates";
 import { SOURCE_RECORD_KIND } from "./types";
 import { signedAmount } from "./signed-amount";
@@ -42,6 +50,8 @@ export interface ReconcileOptions {
   pending?: DocumentIdentity[];
   /** The total and VAT the provider would write on a fill (see `canFillMissingVat`). */
   fillProposal?: { total: string; taxAmount: string };
+  /** The kinds read from `document` too; defaults to `DOCUMENT_READ_KINDS`. */
+  documentKinds?: readonly Kind[];
 }
 
 type ExpenseRow = typeof expenses.$inferSelect;
@@ -60,12 +70,13 @@ export async function loadExpenses(
   const range = windowOf(id.issueDate, WINDOW_DAYS);
   const week = windowOf(id.issueDate, DUPLICATE_DAYS);
   // Without a date only the supplier's tax ID can narrow the search.
-  if (!range && id.partyTaxId === "") return [];
+  if (!range && !hasTaxId(id.partyTaxId)) return [];
   const taxId = taxIdSql(expenses.contactVatNumber, countryCode);
   const between = (w: NonNullable<typeof range>) =>
     sql`${expenses.expenseDate} between ${w.from} and ${w.to}`;
-  const sameSupplier =
-    id.partyTaxId === "" ? undefined : sql`${taxId} = ${id.partyTaxId}`;
+  const sameSupplier = hasTaxId(id.partyTaxId)
+    ? sql`${taxId} = ${id.partyTaxId}`
+    : undefined;
   return db
     .select()
     .from(expenses)
@@ -88,9 +99,10 @@ async function loadWaiting(
   db: Db,
   orgId: string,
   id: DocumentIdentity,
+  kinds?: readonly Kind[],
 ): Promise<Candidate[]> {
   const range = windowOf(id.issueDate, WINDOW_DAYS);
-  if (!range && id.partyTaxId === "") return [];
+  if (!range && !hasTaxId(id.partyTaxId)) return [];
   const rows = await db
     .select()
     .from(inboundDocuments)
@@ -102,6 +114,9 @@ async function loadWaiting(
         isNull(inboundDocuments.matchedExpenseId),
         isNull(inboundDocuments.matchedInvoiceId),
         isNull(inboundDocuments.matchedCreditNoteId),
+        billKinds(kinds).length > 0
+          ? isNull(inboundDocuments.documentId)
+          : undefined,
         // A flagged record waits for its card; claimRow refuses it as well.
         notExists(openFlagOn(db, orgId)),
         id.docType === "credit_note"
@@ -169,6 +184,7 @@ async function loadBooked(
   db: Db,
   orgId: string,
   id: DocumentIdentity,
+  kinds?: readonly Kind[],
 ): Promise<Candidate[]> {
   const same = [
     id.sourceUid ? eq(inboundDocuments.sourceUid, id.sourceUid) : undefined,
@@ -186,6 +202,11 @@ async function loadBooked(
     invoice: inboundDocuments.matchedInvoiceId,
     credit_note: inboundDocuments.matchedCreditNoteId,
   }[type];
+  // A row may be linked to a document of `document` instead of the old table.
+  const onDocument =
+    type === "expense"
+      ? billKinds(kinds).length > 0
+      : (kinds ?? DOCUMENT_READ_KINDS).includes(type);
   const rows = await db
     .select()
     .from(inboundDocuments)
@@ -193,24 +214,34 @@ async function loadBooked(
       and(
         eq(inboundDocuments.orgId, orgId),
         eq(inboundDocuments.direction, id.direction),
-        isNotNull(column),
+        onDocument
+          ? or(isNotNull(column), isNotNull(inboundDocuments.documentId))
+          : isNotNull(column),
         id.rowId ? ne(inboundDocuments.id, id.rowId) : undefined,
         or(...same),
       ),
     )
     .orderBy(asc(inboundDocuments.createdAt), asc(inboundDocuments.id));
   const cancelled = await cancelledTargets(db, orgId, type, rows);
+  const onDoc = onDocument
+    ? await documentTargets(db, orgId, type, rows)
+    : new Map<string, boolean>();
+  for (const [id, voided] of onDoc) if (voided) cancelled.add(id);
   return rows.flatMap((r) => {
-    const targetId =
+    const oldId =
       type === "expense"
         ? r.matchedExpenseId
         : type === "invoice"
           ? r.matchedInvoiceId
           : r.matchedCreditNoteId;
+    const fromDocument = !oldId && !!r.documentId && onDoc.has(r.documentId);
+    const targetId = oldId ?? (fromDocument ? r.documentId : null);
     return targetId
       ? [
           {
-            target: { type, id: targetId },
+            target: fromDocument
+              ? { type, id: targetId, document: true as const }
+              : { type, id: targetId },
             identity: {
               ...identityOfRow(r),
               cancelled: cancelled.has(targetId),
@@ -219,6 +250,37 @@ async function loadBooked(
         ]
       : [];
   });
+}
+
+/** The live documents of the arriving kind the rows are booked to, each with whether it is void. */
+async function documentTargets(
+  db: Db,
+  orgId: string,
+  type: "expense" | "invoice" | "credit_note",
+  rows: InboundDocumentRow[],
+): Promise<Map<string, boolean>> {
+  const ids = rows.flatMap((r) => (r.documentId ? [r.documentId] : []));
+  const kind =
+    type === "expense"
+      ? inArray(documents.kind, [...PURCHASE_KINDS])
+      : eq(documents.kind, type);
+  const found = await db
+    .select({ id: documents.id, status: documents.status })
+    .from(documents)
+    .where(
+      and(
+        eq(documents.orgId, orgId),
+        inArray(documents.id, ids),
+        kind,
+        isNull(documents.deletedAt),
+      ),
+    );
+  // A void bill is gone, as a deleted expense was; a void sale is cancelled.
+  return new Map(
+    found
+      .filter((d) => type !== "expense" || d.status !== "void")
+      .map((d) => [d.id, d.status === "void"]),
+  );
 }
 
 /** The source-record kind whose sign a document type carries. */
@@ -273,7 +335,7 @@ export async function reconcileDocument(
   // Tax IDs are compared the way the org's expenses are.
   identity = {
     ...identity,
-    partyTaxId: normalizeTaxId(identity.partyTaxId, countryCode),
+    partyTaxId: partyTaxIdKey(identity.partyTaxId, countryCode),
   };
   const pending = (options.pending ?? []).map((p, index) => ({
     target: { type: "pending" as const, index },
@@ -281,20 +343,32 @@ export async function reconcileDocument(
   }));
   if (identity.direction !== INBOUND_DOCUMENT_DIRECTION.PURCHASE) {
     const [sales, booked] = await Promise.all([
-      loadSaleCandidates(db, orgId, identity, countryCode),
-      loadBooked(db, orgId, identity),
+      loadSaleCandidates(
+        db,
+        orgId,
+        identity,
+        countryCode,
+        options.documentKinds,
+      ),
+      loadBooked(db, orgId, identity, options.documentKinds),
     ]);
     return decide(identity, { booked, pool: [...sales, ...pending] });
   }
-  const [rows, waiting, booked] = await Promise.all([
+  const kinds = options.documentKinds;
+  const [rows, bills, waiting, booked] = await Promise.all([
     loadExpenses(db, orgId, identity, countryCode),
-    loadWaiting(db, orgId, identity),
-    loadBooked(db, orgId, identity),
+    loadBills(db, orgId, identity, countryCode, kinds),
+    loadWaiting(db, orgId, identity, kinds),
+    loadBooked(db, orgId, identity, kinds),
   ]);
   const pool: Candidate[] = [
     ...rows.map((e) => ({
       target: { type: "expense" as const, id: e.id },
       identity: identityOfExpense(e, countryCode),
+    })),
+    ...bills.map((b) => ({
+      target: { type: "expense" as const, id: b.id, document: true as const },
+      identity: identityOfBill(b, countryCode),
     })),
     ...waiting,
     ...pending,

@@ -19,6 +19,21 @@ describe("stripVatPrefix", () => {
   });
 });
 
+describe("stripVatPrefix keeps CHE whole for Swiss parties", () => {
+  it.each([
+    ["CHE-123.456.789", "CHE123456789"],
+    ["che 123 456 789", "CHE123456789"],
+    ["CHE123456789", "CHE123456789"],
+  ])("%s", (raw, expected) => {
+    expect(stripVatPrefix(raw, "CH")).toBe(expected);
+  });
+
+  it("only a Swiss party is read this way", () => {
+    expect(stripVatPrefix("CHE123456789", "DE")).toBe("CHE123456789");
+    expect(stripVatPrefix("CH123456", "CH")).toBe("123456");
+  });
+});
+
 describe("resolveCounterpartCountry", () => {
   it("contact country wins over the VAT prefix", () => {
     expect(resolveCounterpartCountry("DE", "EL123456789")).toBe("DE");
@@ -40,5 +55,10 @@ describe("resolveCounterpartCountry", () => {
   });
   it("lowercase contact is uppercased", () => {
     expect(resolveCounterpartCountry("de", null)).toBe("DE");
+  });
+  it("Northern Ireland: a GB contact with an XI number is sent as GB, the number keeps its letters", () => {
+    // Decided: as today, until the authority's country list is checked.
+    expect(resolveCounterpartCountry("GB", "XI123456789")).toBe("GB");
+    expect(stripVatPrefix("XI123456789", "GB")).toBe("XI123456789");
   });
 });

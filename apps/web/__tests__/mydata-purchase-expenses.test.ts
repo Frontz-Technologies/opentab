@@ -244,6 +244,10 @@ describe("use the source total rebuilds the VAT of a purchase", () => {
       subtotal: "120.00",
       taxAmount: "0.00",
       taxRate: "0.00",
+      // An older document names a foreign supplier with its prefix.
+      ...(spec.issuerCountry && {
+        contactVatNumber: `${spec.issuerCountry}123456789`,
+      }),
     });
     next(bought(1, spec));
     await sync();

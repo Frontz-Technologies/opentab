@@ -292,7 +292,7 @@ describe("update_company_settings", () => {
       defaultCurrency: "USD",
       fiscalYearStart: 4,
     });
-    for (const channel of ["web", "agent", "mcp"] as const) {
+    for (const channel of ["web", "agent"] as const) {
       const r = await execute(
         "update_company_settings",
         {
@@ -333,7 +333,7 @@ describe("update_company_settings", () => {
   });
 
   it("refuses the start year and the conversion switch on every channel", async () => {
-    for (const channel of ["web", "agent", "mcp"] as const) {
+    for (const channel of ["web", "agent"] as const) {
       const r = await execute(
         "update_company_settings",
         {

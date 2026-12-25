@@ -54,7 +54,7 @@ export {
   allowedActions,
   resolveAction,
 } from "./transitions";
-export type { ActionEntry, DocState } from "./transitions";
+export type { ActionEntry, ActionName, DocState } from "./transitions";
 export { UNIT_CODES, isServiceUnit, unitCodeFor } from "./units";
 export type { UnitCode } from "./units";
 
@@ -65,10 +65,10 @@ export {
   PeriodClosedError,
 } from "./errors";
 export { assertPeriodOpen } from "./period";
-export { saveDocumentContent } from "./content";
 export { createDocument } from "./create";
 export type { NewDocument } from "./create";
 export { allowedActionsFor, lockDocument, lockDocuments } from "./state";
+export { MAX_LINES } from "./content";
 export type { ContentInput, LineContent, TaxContent } from "./content";
 export {
   applyTransition,
@@ -84,6 +84,7 @@ export { PaymentRefusedError } from "./errors";
 export type { ContentErrorCode, LinkErrorCode, PaymentRefusal } from "./errors";
 export {
   creditedSql,
+  fullyCreditedSql,
   openBalance,
   openBalanceSql,
   paymentState,
@@ -94,6 +95,10 @@ export {
   InvalidContentError,
   InvalidLinkError,
 } from "./errors";
-export { updateDocumentHeader } from "./header";
-export type { HeaderChanges } from "./header";
+export {
+  saveDocumentContent,
+  updateDocument,
+  updateDocumentHeader,
+} from "./update";
+export type { HeaderChanges } from "./update";
 export { attachFile, detachFile } from "./attachments";

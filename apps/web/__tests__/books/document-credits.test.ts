@@ -149,6 +149,7 @@ describe("a void target takes no credit", () => {
     const bill = await createDocument(db, org, "bill");
     const credit = await createDocument(db, org, "supplier_credit", {
       contactId: null,
+      counterpartyName: "Supplier",
     });
     await run((tx) =>
       createDocumentLink(tx, {

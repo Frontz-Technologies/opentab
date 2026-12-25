@@ -118,4 +118,34 @@ describe("recordActivity — best-effort writer", () => {
 
     expect(insertedRows[0]).toMatchObject({ payload: null });
   });
+
+  it("on a given transaction: a savepoint of that connection, never the shared db, and a failure stays silent", async () => {
+    const { db } = await import("@/lib/db");
+    const inserted: unknown[] = [];
+    const tx = {
+      transaction: vi.fn(async (fn: (sp: unknown) => Promise<unknown>) =>
+        fn({
+          insert: () => ({
+            values: async (row: unknown) => {
+              if (inserted.length === 1) throw new Error("insert failed");
+              inserted.push(row);
+            },
+          }),
+        }),
+      ),
+    };
+    const input = {
+      orgId: "org-1",
+      entityType: "invoice" as const,
+      entityId: "inv-1",
+      userId: null,
+      type: "invoice.sent" as const,
+    };
+    await recordActivity(input, tx as never);
+    await expect(recordActivity(input, tx as never)).resolves.toBeUndefined();
+    expect(tx.transaction).toHaveBeenCalledTimes(2);
+    expect(inserted).toHaveLength(1);
+    expect(db.insert).not.toHaveBeenCalled();
+    expect(logs.filter((l) => l.level === "error")).toHaveLength(1);
+  });
 });
