@@ -39,7 +39,7 @@ describe("text of a line in the PDF", () => {
       "credit note",
       () =>
         renderCreditNotePdfHtml({
-          creditNote: { ...head, creditNoteNumber: "CN-1" },
+          creditNote: { ...head, creditNoteNumber: "CN-1", reason: "return" },
           items: [line],
           org,
         } as never),
