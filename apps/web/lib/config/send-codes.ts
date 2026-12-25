@@ -31,3 +31,9 @@ export const VOIDED_DURING_SEND_CODE = "VOIDED_DURING_SEND";
 
 /** An unclear send no later check can clear (other tax ID or account, no stored issuer, no lookup): ask the tax authority. */
 export const SEND_NEEDS_CHECK_CODE = "SEND_NEEDS_CHECK";
+
+/** A person stated that an unclear send never reached the authority (or a check found it absent): a new send may go out. */
+export const SEND_ABSENT_CONFIRMED_CODE = "SEND_ABSENT_CONFIRMED";
+
+/** A cancel refused: the MARK was stated by a person and no lookup confirmed it, so no cancel is made for it. */
+export const MARK_UNVERIFIED_CODE = "MARK_UNVERIFIED";

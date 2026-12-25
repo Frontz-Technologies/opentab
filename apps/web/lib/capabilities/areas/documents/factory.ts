@@ -44,9 +44,10 @@ import { defineEntity } from "../../core/entities";
 import { reasonError } from "../../core/errors";
 import { lookUpRate } from "./rate";
 import { ACT_ACTIVITY, recordDocumentActivity } from "./activity";
-import { translate } from "./errors";
+import { refuse, translate } from "./errors";
 import { queueCancelIfSent, waiting } from "./send-queue";
 import { paymentCapabilities, paymentEntity } from "./payments";
+import { submissionCapabilities } from "./submissions";
 import { detail, rowOf, searchItem, summaryOf, viewOf, type Row } from "./view";
 import { STATUS_WORD } from "./extras";
 import type { Db } from "@opentab/db";
@@ -361,7 +362,15 @@ function actCap(k: Kit, action: string) {
         withPayment?: boolean;
       },
     ) =>
-      act(ctx, input.id, async (orgId) => {
+      act(ctx, input.id, async (orgId, row) => {
+        // A sale issued elsewhere is the other tool's to cancel (a sync does it through lib/books).
+        if (
+          action === "void" &&
+          row.issuer === "external" &&
+          DIRECTION[kind] === "sale"
+        ) {
+          throw refuse("external_document");
+        }
         const target = {
           orgId,
           documentId: input.id,
@@ -519,5 +528,6 @@ export const documentArea = {
       }),
     ),
     ...(paymentCapabilities({ surfaces: [] }) as Capability[]),
+    ...submissionCapabilities(DOCUMENT_SURFACES.invoice ?? []),
   ],
 };

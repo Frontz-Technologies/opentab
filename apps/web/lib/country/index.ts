@@ -39,6 +39,14 @@ export {
 } from "./providers/gr/integrations/mydata/inbound/purchase-record";
 export { creditParkReason } from "./providers/gr/integrations/mydata/inbound/park-reason";
 export { sendOutcome } from "./send-outcome";
+export {
+  applyResolution,
+  copiesToCancel,
+  prepareResolution,
+  SubmissionRefusedError,
+  type Prepared as ResolutionPrepared,
+  type Resolution,
+} from "./resolve-submission";
 
 // Built on first use: a provider module can import this index while
 // countries.ts is still loading, so no provider is read at import time.

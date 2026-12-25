@@ -15,7 +15,7 @@ import {
 import { CapabilityError } from "../../core/errors";
 
 const STATE_REASONS =
-  "total_below_committed currency_locked recorded_amounts source_file_locked invalid_status empty_document over_credit void_document target_state external_target not_payable exceeds_open_balance payment_voided period_closed not_a_transition several_payments amount_locked".split(
+  "total_below_committed currency_locked recorded_amounts source_file_locked invalid_status empty_document over_credit void_document target_state external_target not_payable exceeds_open_balance payment_voided period_closed not_a_transition several_payments amount_locked external_document not_unclear send_running cancel_running nothing_to_cancel mark_unverified not_at_authority".split(
     " ",
   );
 
@@ -29,7 +29,7 @@ const nextName = (kind: Kind, action: string) =>
     ? `${action}_${kind}`
     : action;
 
-const refuse = (
+export const refuse = (
   reason: string,
   other?: "conflict",
   amount?: { path: "remaining" | "minimum"; value?: string },

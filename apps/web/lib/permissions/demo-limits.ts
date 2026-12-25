@@ -34,6 +34,12 @@ const documentCapabilities = [
   "get_payment",
   "void_payment",
 ];
+/** A person's answer about a send, and a new cancel: both reach the tax authority. */
+const submissionCapabilities = [
+  "resolve_send_invoice",
+  "resolve_send_credit_note",
+  "cancel_copy_invoice",
+];
 
 export const DEMO_LIMITS = {
   capabilities: {
@@ -56,6 +62,7 @@ export const DEMO_LIMITS = {
       "list_ai_threads",
       "get_ai_thread",
       ...documentCapabilities.filter((n) => n.startsWith("send_")),
+      ...submissionCapabilities,
     ],
     allowed: [
       "get_revenue_summary",

@@ -14,6 +14,8 @@ import {
   CANCEL_NOT_VOID_CODE,
   CANCEL_UNSUPPORTED_CODE,
   DIRECT_SUBMISSION_DISABLED_CODE,
+  MARK_UNVERIFIED_CODE,
+  SEND_ABSENT_CONFIRMED_CODE,
   DOCUMENT_KIND_NOT_SUPPORTED_CODE,
   DOCUMENT_NOT_FOUND_CODE,
   NO_CREDENTIALS_CODE,
@@ -49,6 +51,8 @@ interface Copy {
   /** A send of this copy runs or is unclear: nothing to cancel yet, the answer says so. */
   hold: string | null;
   credentials: { configJson: unknown } | undefined;
+  /** A person stated this MARK and no lookup confirmed it: it is never cancelled. */
+  unverified: boolean;
 }
 
 /** Everything the cancel reads, in one scope; the integration call needs no more. */
@@ -79,6 +83,7 @@ async function load(db: Db, orgId: string, documentId: string) {
       attemptCount: submissions.attemptCount,
       hasResponse: sql<boolean>`${submissions.responseJson} is not null`,
       stale: sql<boolean>`${staleSql}`,
+      unverified: sql<boolean>`${submissions.requestJson}->'resolution'->>'verified' = 'false'`,
     })
     .from(submissions)
     .where(
@@ -106,6 +111,7 @@ async function load(db: Db, orgId: string, documentId: string) {
       cancelling: row.status === STATUS.CANCELLING && !row.stale,
       hold,
       credentials: await loadCredentials(db, orgId, provider.code, row.kind),
+      unverified: row.status === STATUS.CONFIRMED && !!row.unverified,
     });
   }
   return { provider, doc, copies, external };
@@ -227,7 +233,11 @@ async function settleUnclear(
         }
       : {
           status: STATUS.FAILED,
-          errorCode: SEND_UNCLEAR_CODE,
+          // A complete "not found" is final: the notice must not stay for good.
+          errorCode:
+            found?.state === "not_found"
+              ? SEND_ABSENT_CONFIRMED_CODE
+              : SEND_UNCLEAR_CODE,
           attemptCount: 1,
           updatedAt: new Date(),
         };
@@ -312,6 +322,11 @@ export async function cancelDocument(
     }
     if (hold) {
       fail(hold, "A send of this invoice is running or unclear");
+    } else if (copy.unverified) {
+      fail(
+        MARK_UNVERIFIED_CODE,
+        "The MARK was stated by a person, not checked",
+      );
     } else if (!cancel) {
       fail(CANCEL_UNSUPPORTED_CODE, "The integration cannot cancel");
     } else if (!copy.credentials) {
