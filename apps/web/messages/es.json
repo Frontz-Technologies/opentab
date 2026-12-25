@@ -1118,6 +1118,7 @@
     "sendTaxesNotSupported": "Este documento tiene retención, impuesto de timbre, una tasa u otro impuesto que no se puede enviar a la autoridad fiscal, por lo que no se envió nada.",
     "sendSeveralParents": "Esta nota de crédito se refiere a más de una factura, algo que no se puede enviar a la autoridad fiscal, por lo que no se envió nada.",
     "sendParentNotConfirmed": "La factura abonada no está confirmada por la autoridad fiscal, por lo que no se envió la nota de crédito.",
+    "sendUnclear": "El último envío de esta factura no obtuvo una respuesta clara, por lo que puede existir en la autoridad fiscal. Todavía no se canceló nada. Inténtalo de nuevo más tarde.",
     "saved": "Factura guardada exitosamente",
     "sent": "Factura enviada",
     "markedPaid": "Factura marcada como pagada",

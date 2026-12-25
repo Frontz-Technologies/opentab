@@ -280,4 +280,72 @@ describe("cancelDocument", () => {
     ]);
     expect((await copyOf(id)).status).toBe(STATUS.CANCELLING);
   });
+
+  /** A void invoice whose only attempt is the given one (none confirmed). */
+  async function voidedWith(attempt: Partial<typeof submissions.$inferInsert>) {
+    const id = await voided();
+    await db.delete(submissions).where(eq(submissions.documentId, id));
+    await db.insert(submissions).values({
+      orgId: orgA,
+      countryCode: "GR",
+      kind: "stub",
+      documentId: id,
+      ...attempt,
+    });
+    return id;
+  }
+
+  it("C-12: a cancel during a send, with no confirmed copy yet, says the send is running", async () => {
+    const id = await voidedWith({ status: STATUS.PENDING });
+    expect(await cancelAs(orgA, id)).toMatchObject([
+      { ok: false, errorCode: "SEND_IN_PROGRESS" },
+    ]);
+    expect(cancel).not.toHaveBeenCalled();
+  });
+
+  it("C-12: after an unclear send (failed or pending for 15 minutes) the answer says so, nothing is cancelled", async () => {
+    const failed = await voidedWith({
+      status: STATUS.FAILED,
+      errorCode: "SEND_UNCLEAR",
+      attemptCount: 1,
+    });
+    expect(await cancelAs(orgA, failed)).toMatchObject([
+      { ok: false, errorCode: "SEND_UNCLEAR" },
+    ]);
+    const stale = await voidedWith({
+      status: STATUS.PENDING,
+      updatedAt: new Date(Date.now() - 16 * 60 * 1000),
+    });
+    expect(await cancelAs(orgA, stale)).toMatchObject([
+      { ok: false, errorCode: "SEND_UNCLEAR" },
+    ]);
+    expect(cancel).not.toHaveBeenCalled();
+  });
+
+  it("C-12: a clear refusal or a check that stopped the send means nothing to cancel", async () => {
+    const refused = await voidedWith({
+      status: STATUS.FAILED,
+      errorCode: "228",
+      responseJson: { xml: "<r/>" },
+      attemptCount: 1,
+    });
+    const early = await voidedWith({ status: STATUS.FAILED, attemptCount: 0 });
+    expect(await cancelAs(orgA, refused)).toEqual([]);
+    expect(await cancelAs(orgA, early)).toEqual([]);
+    expect(cancel).not.toHaveBeenCalled();
+  });
+
+  it("C-12: a refusal before any call, newer than the confirmed copy, does not hide the copy", async () => {
+    const id = await voided();
+    await db.insert(submissions).values({
+      orgId: orgA,
+      countryCode: "GR",
+      kind: "stub",
+      documentId: id,
+      status: STATUS.FAILED,
+      attemptCount: 0,
+      createdAt: new Date(Date.now() + 1000),
+    });
+    expect(await cancelAs(orgA, id)).toMatchObject([{ ok: true }]);
+  });
 });

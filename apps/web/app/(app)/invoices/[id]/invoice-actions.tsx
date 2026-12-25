@@ -21,6 +21,7 @@ import {
   INVOICE_STATUS,
   COUNTRY_INTEGRATION_SUBMISSION_STATUS,
 } from "@opentab/db/schema";
+import { SEND_UNCLEAR_CODE } from "@opentab/country-kit";
 import { Button } from "@/components/ui/button";
 import type { RemoteCopy } from "@/lib/country/remote-copy";
 import {
@@ -59,6 +60,7 @@ const CANCEL_ERROR_KEYS = {
   [CANCEL_NOT_VOID_CODE]: "mydataCancelNotVoid",
   [CANCEL_IN_PROGRESS_CODE]: "mydataCancelInProgress",
   [SEND_IN_PROGRESS_CODE]: "sendInProgress",
+  [SEND_UNCLEAR_CODE]: "sendUnclear",
 } as const;
 
 /** Message key for a failed cancel at the tax system that has its own translated text. */

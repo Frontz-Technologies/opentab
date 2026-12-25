@@ -1118,6 +1118,7 @@
     "sendTaxesNotSupported": "This document has withholding, stamp duty, a fee or another tax that cannot be sent to the tax authority, so nothing was sent.",
     "sendSeveralParents": "This credit note refers to more than one invoice, which cannot be sent to the tax authority, so nothing was sent.",
     "sendParentNotConfirmed": "The credited invoice is not confirmed with the tax authority, so the credit note was not sent.",
+    "sendUnclear": "The last send of this invoice got no clear answer, so it may exist at the tax authority. Nothing was cancelled yet. Try again later.",
     "saved": "Invoice saved successfully",
     "sent": "Invoice sent",
     "markedPaid": "Invoice marked as paid",
