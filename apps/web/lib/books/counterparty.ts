@@ -72,10 +72,7 @@ export async function frozenCounterparty(
 }
 
 /** The organisation's own country, which decides how a bare tax ID is read. */
-async function orgCountryOf(
-  db: Db,
-  orgId: string,
-): Promise<string | null> {
+async function orgCountryOf(db: Db, orgId: string): Promise<string | null> {
   const [org] = await db
     .select({ country: organisations.countryCode })
     .from(organisations)
