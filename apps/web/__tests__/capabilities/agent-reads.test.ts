@@ -140,9 +140,12 @@ beforeAll(async () => {
 afterAll(() => teardown());
 
 describe("search_products", () => {
-  it("is hidden until the chat is wired", async () => {
-    const r = await real("search_products", {}, ctx(ORG_A));
-    expect(r.ok).toBe(false);
+  it("is open to the chat only, not to MCP or the web", async () => {
+    const can = async (channel: "agent" | "mcp" | "web") =>
+      (await real("search_products", {}, ctx(ORG_A, { channel }))).ok;
+    expect(await can("agent")).toBe(true);
+    expect(await can("mcp")).toBe(false);
+    expect(await can("web")).toBe(false);
   });
 
   it("matches every word, folded, and shows its own organisation only", async () => {
@@ -331,13 +334,13 @@ describe("get_contact with fields", () => {
     );
   });
 
-  it("is open to an accountant, closed to no role, and hidden from the agent and MCP", async () => {
+  it("is open to an accountant, closed to no role, and hidden from MCP", async () => {
     const can = async (run: typeof open, c: ReturnType<typeof ctx>) =>
       (await run("get_contact", { id: ids.full }, c)).ok;
     expect(await can(open, web({ role: "accountant" }))).toBe(true);
     expect(await can(open, web({ role: "none" as Role }))).toBe(false);
     expect(await can(real, ctx(ORG_A, { channel: "mcp" }))).toBe(false);
-    expect(await can(real, ctx(ORG_A, { channel: "agent" }))).toBe(false);
+    expect(await can(real, ctx(ORG_A, { channel: "agent" }))).toBe(true);
     expect(await can(real, web())).toBe(true);
   });
 });
