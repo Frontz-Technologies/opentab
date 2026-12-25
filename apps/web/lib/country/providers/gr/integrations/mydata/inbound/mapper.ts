@@ -1,3 +1,4 @@
+import { taxIdText } from "@/lib/contacts";
 import type { SourceReviewReason } from "@/lib/documents";
 import { isPurchase, readAmounts, type MydataDirection } from "./interpret";
 import type { ParsedInvoice } from "@opentab/country-gr/mydata";
@@ -75,6 +76,16 @@ function cleanText(value: string, max: number): string {
 }
 
 /**
+ * The tax ID of the other party. A foreign party carries its country's prefix,
+ * the way older documents wrote it; a Greek party keeps the number as sent.
+ */
+function partyTaxIdText(party: ParsedInvoice["issuer"]): string {
+  const sent = party?.vatNumber ? cleanText(party.vatNumber, 50) : "";
+  if (!sent || !party || party.country === "GR") return sent;
+  return cleanText(taxIdText(sent, party.country, "GR"), 50);
+}
+
+/**
  * Counterparty is the issuer when received, the counterpart when transmitted. A
  * transmitted purchase names its issuer, the supplier. The full breakdown (net,
  * VAT, withheld) stays in rawPayload.
@@ -97,7 +108,7 @@ export function toSourceRecord(
   const bareNumber = cleanText(header.aa, 100);
   const sourceUid = cleanText(invoice.uid ?? "", 100);
   const name = party?.name === undefined ? "" : cleanText(party.name, 255);
-  const taxId = party?.vatNumber ? cleanText(party.vatNumber, 50) : "";
+  const taxId = partyTaxIdText(party);
 
   return {
     source: direction === "received" ? "mydata_received" : "mydata_transmitted",

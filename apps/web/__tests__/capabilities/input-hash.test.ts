@@ -35,6 +35,16 @@ describe("hashInput", () => {
     );
   });
 
+  it("hashes a date as its ISO text", () => {
+    expect(hashInput({ at: new Date("2026-01-01T00:00:00Z") }, "k")).toBe(
+      hashInput({ at: "2026-01-01T00:00:00.000Z" }, "k"),
+    );
+  });
+
+  it.each([[NaN], [Infinity], [Symbol("x")]])("refuses %s", (value) => {
+    expect(() => hashInput({ v: value }, "k")).toThrow("cannot be written");
+  });
+
   it("does not leak the input", () => {
     expect(hashInput({ password: "hunter2" }, "secret")).not.toContain(
       "hunter2",

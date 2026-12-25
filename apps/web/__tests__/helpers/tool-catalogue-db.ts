@@ -56,6 +56,12 @@ export function buildToolContext(input: {
       demo: false,
     },
     channel: input.channel,
+    actor:
+      input.channel === "agent"
+        ? { kind: "agent", threadId: null }
+        : input.channel === "mcp"
+          ? { kind: "mcp_client", clientId: "client-1" }
+          : undefined,
     countryCode: input.countryCode,
     baseCurrency: input.baseCurrency,
     locale: input.locale,

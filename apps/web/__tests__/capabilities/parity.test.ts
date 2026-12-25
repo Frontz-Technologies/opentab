@@ -10,7 +10,11 @@ import type { Db } from "@opentab/db";
 import { auditEvents } from "@opentab/db/schema";
 import { createExecutor, registry } from "@/lib/capabilities";
 import { setSharedDb } from "../helpers/shared-db-mock";
-import { approved, ctxFor, setupDb } from "../helpers/capability-fixtures";
+import {
+  approvedAfterDryRun,
+  ctxFor,
+  setupDb,
+} from "../helpers/capability-fixtures";
 
 const execute = createExecutor(registry);
 let db: Db;
@@ -33,7 +37,8 @@ describe("create_contact from the web and from an agent", () => {
     const agent = await execute(
       "create_contact",
       input,
-      await approved(
+      await approvedAfterDryRun(
+        execute,
         db,
         "create_contact",
         ctxFor(db, {

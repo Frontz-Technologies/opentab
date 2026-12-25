@@ -9,6 +9,7 @@ import {
 import { offered } from "@/lib/capabilities/tools/offered";
 import { resolve } from "@/lib/capabilities/tools/resolve";
 import { agentCtx, callTool, toolsFor } from "../helpers/agent-tools";
+import { FACTS_LATER } from "../helpers/capability-contract";
 
 /**
  * Capabilities the assistant never reaches, each with a fixed reason. The list
@@ -67,7 +68,7 @@ describe("agent tool coverage (AC-1)", () => {
   const reachable = registry.capabilities.filter((c) => offered(ctx, c));
 
   it("reaches every capability offered to the agent through one call", () => {
-    expect(reachable.length).toBeGreaterThan(20);
+    expect(reachable.length).toBeGreaterThan(10);
     for (const cap of reachable) {
       expect(
         resolve(ctx, toolOf(cap), cap.entity, cap.action),
@@ -84,14 +85,27 @@ describe("agent tool coverage (AC-1)", () => {
 
   it("lists every other capability as web only, with a reason", () => {
     const rest = registry.capabilities
-      .filter((c) => !offered(ctx, c))
+      .filter((c) => c.entity !== "proposal" && !offered(ctx, c))
       .map((c) => c.name)
       .sort();
-    expect(rest).toEqual(Object.keys(WEB_ONLY).sort());
+    // A write without a diff is not offered yet; its own list only shrinks.
+    expect(rest).toEqual([...Object.keys(WEB_ONLY), ...FACTS_LATER].sort());
     for (const reason of Object.values(WEB_ONLY)) {
       expect(reason).toMatch(/^(never|secret|screen|later #\d+): /);
     }
     expect(Object.keys(WEB_ONLY).length).toBeLessThanOrEqual(40);
+  });
+
+  it("answering a proposal is never offered to the agent", () => {
+    const own = registry.capabilities.filter((c) => c.entity === "proposal");
+    expect(own.map((c) => c.name).sort()).toEqual([
+      "get_proposal",
+      "reject_proposal",
+    ]);
+    for (const c of own) {
+      expect(c.surfaces).toEqual(["web"]);
+      expect(offered(ctx, c)).toBe(false);
+    }
   });
 
   it("describes an entity with the full schema of each call", async () => {

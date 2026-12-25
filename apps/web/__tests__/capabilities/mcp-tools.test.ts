@@ -82,6 +82,7 @@ const caps: Capability[] = [
   defineCapability({
     ...base,
     name: "create_widget",
+    facts: async () => ({}),
     entity: "widget",
     operation: "create",
     effect: "write",
@@ -94,6 +95,7 @@ const caps: Capability[] = [
   defineCapability({
     ...base,
     name: "update_widget",
+    facts: async () => ({}),
     entity: "widget",
     operation: "update",
     effect: "write",
@@ -106,6 +108,7 @@ const caps: Capability[] = [
   defineCapability({
     ...base,
     name: "ship_widget",
+    facts: async () => ({}),
     entity: "widget",
     operation: "act",
     action: "ship",
@@ -163,7 +166,7 @@ describe("generic tools over MCP", () => {
 
   it("AC-1.1 keeps act for writes: no read is under act, every insight under report", () => {
     const ctx = ctxOn("agent");
-    const act = serveTools(ctx).registered.get("act")!.config.description;
+    const act = serveTools(ctx, from).registered.get("act")!.config.description;
     for (const cap of registry.capabilities.filter(
       (c) => c.entity === "insight",
     )) {

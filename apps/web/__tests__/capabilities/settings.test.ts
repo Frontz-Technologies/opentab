@@ -307,17 +307,14 @@ describe("update_user_preferences", () => {
     expect((await prefRow()).locale).toBe("en");
     await db.delete(userPreferences).where(eq(userPreferences.userId, USER));
     cookieGet.mockReturnValue({ value: "el" });
-    await execute(
+    // An agent cannot save preferences: they show no diff, so no proposal exists.
+    const refused = await execute(
       "update_user_preferences",
       { theme: "light" },
-      await approved(
-        db,
-        "update_user_preferences",
-        ctxFor(db, { channel: "agent" }),
-        { theme: "light" },
-      ),
+      ctxFor(db, { channel: "agent" }),
     );
-    expect((await prefRow()).locale).toBe("en");
+    expect(refused).toMatchObject({ ok: false, error: { code: "forbidden" } });
+    expect(await prefRow()).toBeUndefined();
   });
 
   it("an unknown cookie value is not stored", async () => {
