@@ -892,7 +892,7 @@ describe("the preview names each nested line and tax field", () => {
     const schema = z.toJSONSchema(
       caps.find((k) => k.name === "update_bill")!.input,
       { io: "input" },
-    ) as {
+    ) as unknown as {
       properties: {
         lines: {
           items: {
@@ -1108,11 +1108,11 @@ describe("the lock order of the preview", () => {
       withPayment: true,
     });
     expect(first.sql).toMatch(
-      /from "payment".*"org_id" = \$\d+.*order by "payment"."id".*for update/s,
+      /from "payment"[\s\S]*"org_id" = \$\d+[\s\S]*order by "payment"."id"[\s\S]*for update/,
     );
     expect(first.params).toContain(ORG);
     expect(second.sql).toMatch(
-      /from "document".*"org_id" = \$\d+.*order by "document"."id".*for update/s,
+      /from "document"[\s\S]*"org_id" = \$\d+[\s\S]*order by "document"."id"[\s\S]*for update/,
     );
     expect(second.params).toEqual(expect.arrayContaining([ORG, b.id]));
   });
@@ -1121,10 +1121,12 @@ describe("the lock order of the preview", () => {
     const paymentId = (await ok("get_bill", { id: b.id })).payments[0]
       .paymentId;
     const [first, second] = await locksOf("void_payment", { id: paymentId });
-    expect(first.sql).toMatch(/from "payment".*"org_id" = \$\d+.*for update/s);
+    expect(first.sql).toMatch(
+      /from "payment"[\s\S]*"org_id" = \$\d+[\s\S]*for update/,
+    );
     expect(first.params).toEqual(expect.arrayContaining([ORG, paymentId]));
     expect(second.sql).toMatch(
-      /from "document".*"org_id" = \$\d+.*order by "document"."id".*for update/s,
+      /from "document"[\s\S]*"org_id" = \$\d+[\s\S]*order by "document"."id"[\s\S]*for update/,
     );
     expect(second.params).toEqual(expect.arrayContaining([ORG, b.id]));
   });

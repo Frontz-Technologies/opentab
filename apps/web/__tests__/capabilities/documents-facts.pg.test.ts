@@ -16,6 +16,7 @@ import {
   documentArea,
   documentKindCapabilities,
 } from "@/lib/capabilities/areas/documents/factory";
+import { paymentCapabilities } from "@/lib/capabilities/areas/documents/payments";
 import { ctxFor, ORG, USER } from "../helpers/capability-fixtures";
 import { backendPid, waitingBehind } from "../helpers/pg-waiters";
 
@@ -31,6 +32,7 @@ let pool: ReturnType<typeof createDb>;
 const execute = createExecutor(
   defineRegistry(documentArea.entities, [
     ...documentKindCapabilities("bill", { surfaces: ["web"] }),
+    ...paymentCapabilities({ surfaces: ["web"] }),
   ] as never),
 );
 const ctx = () =>
@@ -113,5 +115,52 @@ describe.skipIf(!enabled)("document previews on several connections", () => {
     });
     expect((await preview).ok).toBe(true);
     expect(diff.notes).toEqual({ before: "theirs", after: "mine" });
+  });
+  it("an assistant previewing void_bill and a person voiding its payment do not end in a deadlock", async () => {
+    const made = await execute(
+      "create_bill",
+      {
+        issueDate: "2026-03-10",
+        currencyCode: "EUR",
+        counterpartyName: "Supplier SA",
+        paidOn: "2026-03-12",
+        lines: [{ name: "Goods", quantity: "1", unitPrice: "50", taxes: [] }],
+      },
+      ctx(),
+    );
+    expect(made.ok, JSON.stringify(made)).toBe(true);
+    const id = (made as { data: { id: string } }).data.id;
+    const got = await execute("get_bill", { id }, ctx());
+    const paymentId = (got as { data: { payments: { paymentId: string }[] } })
+      .data.payments[0].paymentId;
+    let person!: ReturnType<typeof execute>;
+    let preview!: ReturnType<typeof execute>;
+    // The third connection holds the bill: the person's void takes the payment
+    // and waits for the bill; the preview then meets the payment or the bill.
+    await owner.transaction(async (tx) => {
+      await tx
+        .select()
+        .from(documents)
+        .where(eq(documents.id, id))
+        .for("update");
+      const pid = await backendPid(tx);
+      person = execute("void_payment", { id: paymentId }, ctx());
+      await vi.waitFor(
+        async () =>
+          expect(await waitingBehind(owner, pid)).toBeGreaterThanOrEqual(1),
+        { timeout: 10_000, interval: 50 },
+      );
+      preview = execute("void_bill", { id, withPayment: true }, ctx(), {
+        dryRun: true,
+      });
+      await vi.waitFor(
+        async () =>
+          expect(await waitingBehind(owner, pid)).toBeGreaterThanOrEqual(2),
+        { timeout: 10_000, interval: 50 },
+      );
+    });
+    const [voided, previewed] = await Promise.all([person, preview]);
+    expect(voided.ok, JSON.stringify(voided)).toBe(true);
+    expect(previewed.ok, JSON.stringify(previewed)).toBe(true);
   });
 });
