@@ -1,0 +1,146 @@
+import { and, count, desc, eq, gte, isNull, lte, or, sql } from "drizzle-orm";
+import { contacts, documents, type Document } from "@opentab/db/schema";
+import type { Db } from "@opentab/db";
+import { escapeLike, foldSearchText, foldSql } from "@/lib/text-search";
+import { balanceOf, creditedSql } from "./balance";
+import { InvalidSearchError } from "./errors";
+import { DIRECTION, type Kind } from "./kinds";
+import { KIND_STATUSES, allowedActions } from "./transitions";
+
+export type SearchInput = {
+  orgId: string;
+  kind: Kind;
+  status?: string;
+  contactId?: string;
+  /** Part of the number, the counterparty's name or the contact's name; case and accents do not matter. */
+  query?: string;
+  /** Issue date range, both ends included. */
+  from?: string;
+  to?: string;
+  cursor?: string;
+  limit?: number;
+};
+
+const encode = (d: { issueDate: string; id: string }) =>
+  Buffer.from(JSON.stringify([d.issueDate, d.id])).toString("base64url");
+
+function decode(cursor: string): [string, string] {
+  try {
+    const [date, id] = JSON.parse(Buffer.from(cursor, "base64url").toString());
+    if (/^\d{4}-\d{2}-\d{2}$/.test(date) && /^[0-9a-f-]{36}$/.test(id)) {
+      return [date, id];
+    }
+  } catch {
+    // falls through to the refusal
+  }
+  throw new InvalidSearchError("bad_cursor");
+}
+
+function filterOf(input: SearchInput) {
+  const { orgId, kind } = input;
+  if (input.status && !KIND_STATUSES[kind].includes(input.status)) {
+    throw new InvalidSearchError("unknown_status", KIND_STATUSES[kind]);
+  }
+  if (input.from && input.to && input.from > input.to) {
+    throw new InvalidSearchError("date_range");
+  }
+  const folded = foldSearchText(input.query?.trim() ?? "");
+  const like = folded ? `%${escapeLike(folded)}%` : null;
+  const matches = (column: Parameters<typeof foldSql>[0]) =>
+    sql`${foldSql(column)} LIKE ${like} ESCAPE '!'`;
+  return and(
+    eq(documents.orgId, orgId),
+    eq(documents.direction, DIRECTION[kind]),
+    eq(documents.kind, kind),
+    isNull(documents.deletedAt),
+    input.status ? eq(documents.status, input.status) : undefined,
+    input.contactId ? eq(documents.contactId, input.contactId) : undefined,
+    input.from ? gte(documents.issueDate, input.from) : undefined,
+    input.to ? lte(documents.issueDate, input.to) : undefined,
+    like
+      ? or(
+          matches(documents.number),
+          matches(documents.counterpartyName),
+          matches(contacts.displayName),
+        )
+      : undefined,
+  );
+}
+
+const join = and(
+  eq(contacts.orgId, documents.orgId),
+  eq(contacts.id, documents.contactId),
+);
+
+/** The number of documents the filter matches, whatever page was asked for. */
+async function searchTotal(db: Db, input: SearchInput) {
+  const [row] = await db
+    .select({ n: count() })
+    .from(documents)
+    .leftJoin(contacts, join)
+    .where(filterOf(input));
+  return row.n;
+}
+
+/**
+ * One page (and one more row, to know whether another follows) of the
+ * documents of one kind, newest issue date first (id breaks a tie), with the
+ * contact's name and each row's credits as a correlated subquery. The
+ * organisation is in every join, so each lookup uses an index.
+ */
+export function searchQuery(db: Db, input: SearchInput) {
+  const filter = filterOf(input);
+  const at = input.cursor ? decode(input.cursor) : null;
+  const after = at
+    ? sql`(${documents.issueDate}, ${documents.id}) < (${at[0]}, ${at[1]})`
+    : undefined;
+  return db
+    .select({
+      doc: documents,
+      name: contacts.displayName,
+      credited: creditedSql("document"),
+    })
+    .from(documents)
+    .leftJoin(contacts, join)
+    .where(and(filter, after))
+    .orderBy(desc(documents.issueDate), desc(documents.id))
+    .limit(Math.min(Math.max(input.limit ?? 20, 1), 100) + 1);
+}
+
+export type SearchRow = {
+  doc: Document;
+  contactName: string | null;
+  balance: ReturnType<typeof balanceOf>;
+  allowedActions: string[];
+};
+
+export async function searchDocuments(
+  db: Db,
+  input: SearchInput,
+): Promise<{ rows: SearchRow[]; total: number; nextCursor: string | null }> {
+  const found = await searchQuery(db, input);
+  // Counted on its own: an empty page (a cursor past the end) still has a real total.
+  const total = await searchTotal(db, input);
+  const limit = Math.min(Math.max(input.limit ?? 20, 1), 100);
+  const page = found.slice(0, limit);
+  return {
+    rows: page.map((r) => {
+      const balance = balanceOf(r.doc, String(r.credited));
+      return {
+        doc: r.doc,
+        contactName: r.name,
+        balance,
+        allowedActions: allowedActions({
+          kind: r.doc.kind as Kind,
+          status: r.doc.status,
+          issuer: r.doc.issuer as "opentab" | "external",
+          paidTotal: r.doc.paidTotal,
+          openBalance: balance?.openBalance ?? "0.00",
+          deletedAt: r.doc.deletedAt,
+        }),
+      };
+    }),
+    total,
+    nextCursor: found.length > limit ? encode(page[page.length - 1].doc) : null,
+  };
+}

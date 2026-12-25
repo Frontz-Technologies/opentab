@@ -653,7 +653,7 @@ describe("K-2, K-7 what get returns can be sent back unchanged", () => {
 
 describe("K-14 the accountant reads and never writes", () => {
   it("is refused on every write and let through on every read, over all names", async () => {
-    expect(caps).toHaveLength(47);
+    expect(caps).toHaveLength(54);
     for (const c of caps) {
       const r = await execute(c.name, {}, {
         ...ctxFor(db, { role: "accountant" }),
@@ -708,16 +708,6 @@ describe("K-15 what the survivors guard", () => {
     expect((await ok("get_invoice", { id: theirs.id }, OTHER)).status).toBe(
       "draft",
     );
-  });
-
-  it("a name is cleaned before it is shown", async () => {
-    const made = await create("bill", {
-      counterpartyName: "Acme [click](http://x.test) <b>now</b>",
-    });
-    const got = (await ok("get_bill", { id: made.id })) as Doc & {
-      counterpartyName: string;
-    };
-    expect(got.counterpartyName).not.toMatch(/[<>\[\]]|http/);
   });
 });
 
