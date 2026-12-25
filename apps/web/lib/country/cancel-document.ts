@@ -21,6 +21,7 @@ import {
 } from "@/lib/config";
 import { createLogger } from "@/lib/logging";
 import { assertOutsideTenantScope, type inOrg } from "@/lib/tenancy";
+import { refuseExternalCancel } from "./external-invoice-refusal";
 import { loadCredentials } from "./load-credentials";
 import type { Run } from "./retry-check";
 import type { SubmitInvoiceResult } from "./submit-invoice";
@@ -55,7 +56,8 @@ async function load(db: Db, orgId: string, documentId: string) {
     .where(and(eq(documents.id, documentId), eq(documents.orgId, orgId)));
   const provider = getCountryProvider(org?.countryCode ?? null);
   const copies = new Map<string, Copy>();
-  if (!org || !doc) return { provider, doc: null, copies };
+  if (!org || !doc) return { provider, doc: null, copies, external: null };
+  const external = await refuseExternalCancel(db, { documentId }, orgId);
   const rows = await db
     .select({
       id: submissions.id,
@@ -82,7 +84,7 @@ async function load(db: Db, orgId: string, documentId: string) {
       credentials: await loadCredentials(db, orgId, provider.code, row.kind),
     });
   }
-  return { provider, doc, copies };
+  return { provider, doc, copies, external };
 }
 
 /**
@@ -141,7 +143,7 @@ export async function cancelDocument(
 ): Promise<SubmitInvoiceResult[]> {
   const { orgId, documentId, userId } = args;
   const run: Run = (fn) => deps.inOrg({ orgId, userId }, fn);
-  const { provider, doc, copies } = await run((db) =>
+  const { provider, doc, copies, external } = await run((db) =>
     load(db, orgId, documentId),
   );
   if (!doc) return refused(DOCUMENT_NOT_FOUND_CODE, "Not found");
@@ -151,9 +153,7 @@ export async function cancelDocument(
       "Only an invoice is cancelled",
     );
   }
-  if (doc.issuer === "external") {
-    return refused("EXTERNAL_INVOICE", "External invoices cannot be cancelled");
-  }
+  if (external) return external;
   if (provider.integrations.length === 0) return [];
   if (!isDirectSubmissionEnabled()) {
     return refused(
