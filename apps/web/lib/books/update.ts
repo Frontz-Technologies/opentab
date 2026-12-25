@@ -192,12 +192,16 @@ export async function updateDocument(
   ) as HeaderChanges;
   if (changes.currencyCode !== undefined) assertCurrency(changes.currencyCode);
   // The document, its links and the ones it is about to get, in one statement: no other order of locks.
-  const { doc, targets } = await lockWithLinks(
-    db,
-    orgId,
-    documentId,
-    credits?.map((c) => c.toDocumentId),
-  );
+  const first = await lockWithLinks(db, orgId, documentId);
+  const { doc } = first;
+  const { targets } = credits
+    ? await lockWithLinks(
+        db,
+        orgId,
+        documentId,
+        credits.map((c) => c.toDocumentId),
+      )
+    : first;
   assertVersion(doc, input.version);
   await requireAction(db, doc, "update");
   Object.assign(changes, await canonicalChanges(db, orgId, doc, changes));
