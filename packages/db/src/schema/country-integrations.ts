@@ -30,6 +30,8 @@ export const COUNTRY_INTEGRATION_SUBMISSION_STATUS = {
   RETRY_SCHEDULED: 5,
   FAILED_PERMANENT: 6,
   CANCELLED: 7,
+  // A cancel call is running (or its answer was lost): one cancel at a time per copy.
+  CANCELLING: 8,
 } as const;
 
 export const INBOUND_DOCUMENT_STATUS = {

@@ -18,7 +18,8 @@ import type { IntegrationCreditNoteInput } from "@opentab/country-kit";
 import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
 import { recordActivity } from "@/lib/activities/record";
 import { createLogger } from "@/lib/logging";
-import { UNSENDABLE_CREDIT_NOTE_STATUSES, openAttempt } from "./retry-check";
+import { openAttempt, runOnSharedDb } from "./retry-check";
+import { UNSENDABLE_CREDIT_NOTE_STATUSES } from "./submission-target";
 import {
   loadContactLocation,
   type ContactLocation,
@@ -244,12 +245,13 @@ export async function submitCreditNoteThroughPlugins(
     // note).
     const opened = await openAttempt({
       integration,
+      run: runOnSharedDb,
       orgId: orgCtx.id,
       countryCode: provider.code,
       target: { creditNoteId },
       credId: undefined,
       userId,
-      record: recordActivity,
+      record: (tx, entry) => recordActivity(entry, tx),
     });
     if (opened.done) {
       results.push(opened.done);
