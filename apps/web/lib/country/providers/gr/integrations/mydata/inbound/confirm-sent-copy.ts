@@ -10,6 +10,7 @@ import {
   documentFlags,
   DOCUMENT_FLAG_KIND,
   documents,
+  organisations,
   type Document,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
@@ -19,13 +20,20 @@ import { DocumentNotFoundError, Money, lockDocument } from "@/lib/books";
 import { normalizeDocumentNumber } from "@/lib/documents";
 import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
 import { currentCopies, sendOutcome } from "@/lib/country/send-outcome";
+import {
+  assertMarkFree,
+  SubmissionRefusedError,
+} from "@/lib/country/resolve-submission";
+import { matchSent } from "./find-sent";
 
 const INTEGRATION = "mydata";
 
 export type SentCopy =
   | { kind: "none" }
   | { kind: "confirmed"; documentId: string }
-  | { kind: "differs"; documentId: string };
+  | { kind: "differs"; documentId: string }
+  /** The record is cancelled at the source: nothing is confirmed; `voided` says whether our document already is. */
+  | { kind: "cancelled"; documentId: string; voided: boolean };
 
 /** Number, date and total of the record against the document. */
 function agrees(doc: Document, invoice: ParsedInvoice): boolean {
@@ -41,6 +49,53 @@ function agrees(doc: Document, invoice: ParsedInvoice): boolean {
     doc.issueDate === h.issueDate &&
     new Money(doc.taxInclusiveTotal).eq(total || "0")
   );
+}
+
+/** The client's tax number without country prefix and separators. */
+const taxKey = (v: string | null | undefined) =>
+  (v ?? "")
+    .replace(/^(EL|GR)/i, "")
+    .replace(/\W/g, "")
+    .toUpperCase();
+
+/**
+ * The criteria of `matchSent` (the lookup a person's answer uses), run on the
+ * record: series and number exactly as sent, issuer tax number and total as
+ * sent, plus the client's tax number when both sides have one. A number that
+ * only looks alike does not pass.
+ */
+async function sentExactly(
+  db: Db,
+  orgId: string,
+  doc: Document,
+  invoice: ParsedInvoice,
+): Promise<boolean> {
+  const [org] = await db
+    .select({ taxId: organisations.taxId })
+    .from(organisations)
+    .where(eq(organisations.id, orgId));
+  const at = (doc.number ?? "").lastIndexOf(" ");
+  const clientBoth =
+    taxKey(doc.counterpartyTaxId) && taxKey(invoice.counterpart?.vatNumber);
+  if (
+    clientBoth &&
+    taxKey(doc.counterpartyTaxId) !== taxKey(invoice.counterpart?.vatNumber)
+  ) {
+    return false;
+  }
+  if (!org?.taxId || invoice.issuer?.vatNumber !== org.taxId) return false;
+  const found = matchSent(
+    [{ invoices: [invoice], continuation: null, rejected: [] } as never],
+    {
+      series: at < 0 ? "" : doc.number!.slice(0, at),
+      aa: at < 0 ? (doc.number ?? "") : doc.number!.slice(at + 1),
+      issueDate: doc.issueDate,
+      invoiceType: invoice.invoiceHeader.invoiceType,
+      issuerVatNumber: org.taxId,
+      total: doc.taxInclusiveTotal,
+    },
+  );
+  return found.state === "found";
 }
 
 /** The attempt that says what the authority holds for the document, newest first. */
@@ -103,7 +158,7 @@ async function candidate(
       ),
     )
     .limit(1);
-  if (stated) return stated;
+  if (stated) return { ...stated, via: "stated" as const };
   const found = await db
     .select()
     .from(documents)
@@ -120,7 +175,7 @@ async function candidate(
     const sub = await currentAttempt(db, orgId, doc.id);
     if (sub && isUnclearSend(sub)) sent.push({ doc, sub });
   }
-  return sent.length === 1 ? sent[0] : null;
+  return sent.length === 1 ? { ...sent[0], via: "number" as const } : null;
 }
 
 /**
@@ -133,13 +188,13 @@ async function confirm(
   orgId: string,
   found: { doc: Document; sub: typeof submissions.$inferSelect },
   invoice: ParsedInvoice,
-): Promise<boolean> {
+): Promise<"done" | "skipped" | "conflict"> {
   const { doc, sub } = found;
   return db.transaction(async (tx) => {
     try {
       await lockDocument(tx, orgId, doc.id);
     } catch (e) {
-      if (e instanceof DocumentNotFoundError) return false;
+      if (e instanceof DocumentNotFoundError) return "skipped";
       throw e;
     }
     const [now] = await tx
@@ -148,20 +203,20 @@ async function confirm(
       .where(and(eq(submissions.id, sub.id), eq(submissions.orgId, orgId)))
       .for("update");
     if (!now || now.status !== sub.status || now.updatedAt > sub.updatedAt) {
-      return false;
+      return "skipped";
     }
-    const [taken] = await tx
-      .select({ id: submissions.id })
-      .from(submissions)
-      .where(
-        and(
-          eq(submissions.orgId, orgId),
-          eq(submissions.externalId, invoice.mark),
-          ne(submissions.id, sub.id),
-        ),
-      )
-      .limit(1);
-    if (taken) return false;
+    // The check a person's answer makes: another attempt holds the MARK, or a source record is linked to another document.
+    try {
+      await assertMarkFree(
+        tx,
+        { orgId, documentId: doc.id, integration: INTEGRATION },
+        invoice.mark,
+        sub.id,
+      );
+    } catch (e) {
+      if (e instanceof SubmissionRefusedError) return "conflict";
+      throw e;
+    }
     await tx
       .update(submissions)
       .set({
@@ -190,7 +245,7 @@ async function confirm(
         by: "sync",
       },
     });
-    return true;
+    return "done";
   });
 }
 
@@ -208,10 +263,22 @@ export async function confirmSentCopy(
   const found = await candidate(db, orgId, invoice, kind);
   if (!found) return { kind: "none" };
   const documentId = found.doc.id;
-  if (!agrees(found.doc, invoice)) return { kind: "differs", documentId };
-  return (await confirm(db, orgId, found, invoice))
-    ? { kind: "confirmed", documentId }
-    : { kind: "none" };
+  // A record cancelled at the source confirms nothing. The attempt is left as it is (CANCELLED would let the next send through by itself); a card tells a person.
+  if (invoice.cancelledByMark) {
+    return {
+      kind: "cancelled",
+      documentId,
+      voided: found.doc.status === "void",
+    };
+  }
+  const alike =
+    found.via === "stated"
+      ? agrees(found.doc, invoice)
+      : await sentExactly(db, orgId, found.doc, invoice);
+  if (!alike) return { kind: "differs", documentId };
+  const done = await confirm(db, orgId, found, invoice);
+  if (done === "conflict") return { kind: "differs", documentId };
+  return done === "done" ? { kind: "confirmed", documentId } : { kind: "none" };
 }
 
 /** The card for a stated MARK whose document does not agree with the record. */

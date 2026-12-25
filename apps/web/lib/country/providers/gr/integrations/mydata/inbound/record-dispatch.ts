@@ -319,6 +319,22 @@ export async function retryWaitingCancels(orgId: string): Promise<void> {
   }
 }
 
+/** The card for a record that contradicts our sent copy, or cancels one that is not void. */
+async function raiseSentCard(
+  orgId: string,
+  sent: Awaited<ReturnType<typeof confirmSentCopy>>,
+  inboundDocumentId: string,
+): Promise<void> {
+  if (sent.kind === "differs") {
+    await raiseStatedDiffers(db, orgId, inboundDocumentId, sent.documentId);
+  } else if (sent.kind === "cancelled" && !sent.voided) {
+    await flagCancelled(orgId, {
+      inboundDocumentId,
+      documentId: sent.documentId,
+    });
+  }
+}
+
 /** True when the MARK is a credit note OpenTab itself submitted; a MARK a person stated is no proof. */
 export async function isOwnCreditNote(
   orgId: string,
@@ -521,7 +537,10 @@ export async function dispatchInvoice(
   const settleOptions = {
     // Only money documents of this direction become records. Everything
     // else is stored and left for the user.
-    manualOnly: policy.action !== creates || sent.kind === "differs",
+    manualOnly:
+      policy.action !== creates ||
+      sent.kind === "differs" ||
+      sent.kind === "cancelled",
     // A document cancelled before it was first seen is usually reissued:
     // creating it would count the money twice. A match is still linked.
     ...(cancelledNew
@@ -530,9 +549,7 @@ export async function dispatchInvoice(
     ...settleOptionsFor(orgId, invoice, ctx.documentKinds),
   };
   if (known) {
-    if (sent.kind === "differs") {
-      await raiseStatedDiffers(db, orgId, known.id, sent.documentId);
-    }
+    await raiseSentCard(orgId, sent, known.id);
     return dispatchKnown(ctx, invoice, known, policy, settleOptions);
   }
 
@@ -545,14 +562,7 @@ export async function dispatchInvoice(
       ...settleOptions,
     },
   );
-  if (sent.kind === "differs" && outcome.kind !== "ignored") {
-    await raiseStatedDiffers(
-      db,
-      orgId,
-      outcome.inboundDocumentId,
-      sent.documentId,
-    );
-  }
+  await raiseSentCard(orgId, sent, outcome.inboundDocumentId);
   tally(
     counts,
     outcome,

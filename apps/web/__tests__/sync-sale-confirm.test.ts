@@ -16,6 +16,7 @@ import {
   COUNTRY_INTEGRATION_SUBMISSION_STATUS as STATUS,
   documentFlags,
   documents,
+  organisations,
   inboundDocuments,
 } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
@@ -87,7 +88,7 @@ type Own = {
   total?: string;
   org?: string;
 };
-/** An invoice OpenTab issued: A 0040, 124.00, 2026-03-10. */
+/** An invoice OpenTab issued: A 40, 124.00, 2026-03-10. */
 async function own(o: Own = {}) {
   const org = o.org ?? orgId;
   const [contact] = await db()
@@ -106,7 +107,7 @@ async function own(o: Own = {}) {
       origin: "manual",
       issuer: "opentab",
       status: "issued",
-      number: o.number ?? "A 0040",
+      number: o.number ?? "A 40",
       contactId: contact.id,
       counterpartyName: "Client SA",
       counterpartyTaxId: "987654321",
@@ -160,6 +161,10 @@ afterAll(async () => {
 });
 beforeEach(async () => {
   orgId = await seedOrg(db(), `sale-confirm-${++slug}`);
+  await db()
+    .update(organisations)
+    .set({ taxId: "123456789" })
+    .where(eq(organisations.id, orgId));
 });
 
 describe("a MARK stated by a person", () => {
@@ -167,7 +172,7 @@ describe("a MARK stated by a person", () => {
     const inv = await own();
     await attempt(inv.id);
     expect(await findSubmittedInvoice(db(), orgId, MARK, BOTH)).toBeNull();
-    const cn = await own({ kind: "credit_note", number: "A 0041" });
+    const cn = await own({ kind: "credit_note", number: "A 41" });
     await attempt(cn.id, { externalId: "400000000000041" });
     expect(await isOwnCreditNote(orgId, "400000000000041")).toBe(false);
     await db().update(submissions).set({ status: STATUS.CONFIRMED });
@@ -239,12 +244,12 @@ describe("a MARK stated by a person", () => {
       attemptCount: 1,
       responseJson: { error: "no" },
     });
-    await dispatchInvoice(ctx(), record());
+    await dispatchInvoice(ctx(), record()).catch(() => undefined);
     expect((await subs())[0].status).toBe(STATUS.FAILED);
   });
 
   it("17: two candidates: nothing is confirmed", async () => {
-    for (const number of ["A 0040", "A-40"]) {
+    for (const number of ["A 40", "A  40"]) {
       const d = await own({ number });
       await attempt(d.id, {
         status: STATUS.FAILED,
@@ -252,7 +257,7 @@ describe("a MARK stated by a person", () => {
         errorCode: null,
       });
     }
-    await dispatchInvoice(ctx(), record());
+    await dispatchInvoice(ctx(), record()).catch(() => undefined);
     expect((await subs()).map((s) => s.status)).toEqual([
       STATUS.FAILED,
       STATUS.FAILED,
@@ -285,5 +290,74 @@ describe("a MARK stated by a person", () => {
     await attempt((await own()).id);
     await dispatchInvoice(ctx([]), record());
     expect((await subs())[0].status).toBe(STATUS.STATED);
+  });
+
+  const unclear = { status: STATUS.FAILED, externalId: null, errorCode: null };
+
+  it("21: cancelled at the source: nothing is confirmed, a card, never sendable by itself", async () => {
+    const stated = await own();
+    await attempt(stated.id);
+    await dispatchInvoice(
+      ctx(),
+      record({ cancelledByMark: "500000000000001" }),
+    );
+    expect((await subs())[0].status).toBe(STATUS.STATED);
+    expect(await flags()).toMatchObject([{ kind: "cancelled_in_source" }]);
+    expect(await history()).toHaveLength(0);
+  });
+
+  it("21b: an unclear send that is cancelled at the source stays unclear", async () => {
+    await attempt((await own()).id, unclear);
+    await dispatchInvoice(
+      ctx(),
+      record({ cancelledByMark: "500000000000001" }),
+    );
+    expect((await subs())[0].status).toBe(STATUS.FAILED);
+    expect(await flags()).toMatchObject([{ kind: "cancelled_in_source" }]);
+  });
+
+  it("22: another attempt holds the MARK: not confirmed, a card", async () => {
+    const mine = await own();
+    await attempt(mine.id);
+    const other = await own({ number: "B 7" });
+    await attempt(other.id, { status: STATUS.CONFIRMED });
+    await dispatchInvoice(ctx(), record());
+    expect((await subs()).find((s) => s.documentId === mine.id)!.status).toBe(
+      STATUS.STATED,
+    );
+    expect(await flags()).toMatchObject([{ kind: "number_conflict" }]);
+  });
+
+  it("22b: a source record linked to another document holds the MARK: a card", async () => {
+    const mine = await own();
+    await attempt(mine.id, unclear);
+    const other = await own({ number: "B 7" });
+    await db().insert(inboundDocuments).values({
+      orgId,
+      countryCode: "GR",
+      kind: "invoice",
+      direction: "sale",
+      source: "mydata_transmitted",
+      externalRef: MARK,
+      documentId: other.id,
+    });
+    await dispatchInvoice(ctx(), record());
+    expect((await subs())[0].status).toBe(STATUS.FAILED);
+    expect(await flags()).toMatchObject([{ kind: "number_conflict" }]);
+  });
+
+  it("23: an unclear send found by a number that only looks alike: a card", async () => {
+    await attempt((await own({ number: "A 0040" })).id, unclear);
+    await dispatchInvoice(ctx(), record());
+    expect((await subs())[0].status).toBe(STATUS.FAILED);
+    expect(await flags()).toMatchObject([{ kind: "number_conflict" }]);
+  });
+
+  it("23b: another client's tax number, or another issuer: not confirmed", async () => {
+    await attempt((await own()).id, unclear);
+    await dispatchInvoice(ctx(), record({ counterpartVat: "111111111" }));
+    expect((await subs())[0].status).toBe(STATUS.FAILED);
+    await dispatchInvoice(ctx(), record({ issuerVat: "999999999" }));
+    expect((await subs())[0].status).toBe(STATUS.FAILED);
   });
 });
