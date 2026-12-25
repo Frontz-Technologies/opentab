@@ -20,7 +20,6 @@ const WEB_ONLY: Record<string, string> = {
   reset_demo_organisation: "never: wipes the organisation",
   update_organisation_settings: "never: tax settings",
   disconnect_connected_app: "never: connected apps",
-  list_proposals: "screen: the approvals page",
   save_mailbox: "secret: holds a password",
   save_integration_credentials: "secret: holds a tax credential",
   delete_integration_credentials: "secret: a tax credential",
