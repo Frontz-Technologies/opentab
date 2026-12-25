@@ -2,7 +2,11 @@ import { describe, expect, it } from "vitest";
 import { asSchema } from "ai";
 import { registry } from "@/lib/capabilities";
 import { KINDS } from "@/lib/books";
-import { callOf, catalogueLine } from "@/lib/capabilities/tools/catalogue";
+import {
+  callOf,
+  catalogueLine,
+  toolOf,
+} from "@/lib/capabilities/tools/catalogue";
 import { offered } from "@/lib/capabilities/tools/offered";
 import { resolve } from "@/lib/capabilities/tools/resolve";
 import { agentCtx, callTool, toolsFor } from "../helpers/agent-tools";
@@ -75,7 +79,7 @@ describe("agent tool coverage (AC-1)", () => {
     expect(reachable.length).toBeGreaterThan(10);
     for (const cap of reachable) {
       expect(
-        resolve(ctx, cap.operation, cap.entity, cap.action),
+        resolve(ctx, toolOf(cap), cap.entity, cap.action),
         cap.name,
       ).toEqual({ cap });
       expect(allText, cap.name).toContain(catalogueLine(cap));

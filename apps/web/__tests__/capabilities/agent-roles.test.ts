@@ -13,8 +13,8 @@ describe("agent tools by role (AC-8)", () => {
     expect(caps.length).toBeGreaterThan(0);
     expect(caps.every((c) => c.effect === "read")).toBe(true);
     expect(Object.keys(toolsFor(accountant)).sort()).toEqual([
-      "act",
       "describe",
+      "report",
       "search",
     ]);
   });
@@ -33,7 +33,7 @@ describe("agent tools by role (AC-8)", () => {
   it("offers writes to a member", () => {
     const names = Object.keys(toolsFor(agentCtx("member")));
     expect(names).toEqual(
-      expect.arrayContaining(["create", "update", "search", "act"]),
+      expect.arrayContaining(["create", "update", "search", "report"]),
     );
   });
 
