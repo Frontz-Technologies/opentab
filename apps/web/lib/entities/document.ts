@@ -135,6 +135,8 @@ function notTaken(kind: Kind): Record<string, true> {
 
 const createShape = z.strictObject({
   ...headerFields,
+  /** Made once per open form; saving twice with it gives one document. */
+  attemptId: z.uuid().optional(),
   issueDate: date,
   currencyCode: code(/^[A-Z]{3}$/),
   lines,
@@ -145,6 +147,11 @@ const updateShape = z.strictObject({
   /** A bill's own number as the supplier wrote it; a sale's number is never edited. */
   number: freeText(100).optional(),
   lines: lines.optional(),
+  /** The `version` of `get`; another write since then is refused as changed elsewhere. */
+  version: z
+    .string()
+    .regex(/^\d{1,16}$/)
+    .optional(),
 });
 
 /** Create: a sale needs its contact, a purchase a contact or a name; quote and credit note need their own date and reason. */
@@ -174,7 +181,9 @@ export function updateDocumentSchema(kind: Kind) {
   return updateShape
     .omit({ ...notTaken(kind), seriesId: true } as never)
     .superRefine((d, ctx) => {
-      if (Object.keys(d).length <= 1) {
+      if (
+        Object.keys(d).filter((k) => k !== "id" && k !== "version").length === 0
+      ) {
         ctx.addIssue({ code: "custom", message: "nothing_to_change" });
       }
     }) as unknown as typeof updateShape;

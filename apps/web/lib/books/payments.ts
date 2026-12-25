@@ -1,4 +1,4 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import {
   documents,
   organisations,
@@ -15,6 +15,7 @@ import { DIRECTION, type Kind } from "./kinds";
 import { Money, minorUnits } from "./money";
 import { assertPeriodOpen } from "./period";
 import { lockDocuments } from "./state";
+import { nextUpdatedAt } from "./version";
 
 type Allocation = { documentId: string; amount: string };
 
@@ -204,7 +205,7 @@ async function recordPaymentRows(
       .update(documents)
       .set({
         paidTotal: new Money(doc.paidTotal).plus(amount).toFixed(2),
-        updatedAt: sql`now()`,
+        updatedAt: nextUpdatedAt(doc.updatedAt),
       })
       .where(and(eq(documents.orgId, orgId), eq(documents.id, doc.id)));
   }
@@ -255,7 +256,7 @@ async function voidPaymentRows(
       .update(documents)
       .set({
         paidTotal: new Money(doc.paidTotal).minus(amount).toFixed(2),
-        updatedAt: sql`now()`,
+        updatedAt: nextUpdatedAt(doc.updatedAt),
       })
       .where(and(eq(documents.orgId, orgId), eq(documents.id, doc.id)));
   }

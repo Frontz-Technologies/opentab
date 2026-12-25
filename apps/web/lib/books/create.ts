@@ -1,9 +1,14 @@
 import { randomUUID } from "node:crypto";
+import { and, eq } from "drizzle-orm";
 import { documents } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { writeContent, type ContentInput } from "./content";
-import { InvalidContentError, translateDbError } from "./errors";
-import { frozenCounterparty } from "./counterparty";
+import {
+  DocumentConflictError,
+  InvalidContentError,
+  translateDbError,
+} from "./errors";
+import { canonicalParty, frozenCounterparty } from "./counterparty";
 import {
   assertCurrency,
   assertDateOrder,
@@ -83,9 +88,16 @@ export async function createDocument(
   assertKnownFields(input, [...HEADER_KEYS, ...OTHER_KEYS]);
   assertCurrency(input.currencyCode);
   const { orgId, kind, content } = input;
-  const rest = Object.fromEntries(
-    HEADER_KEYS.filter((k) => input[k] !== undefined).map((k) => [k, input[k]]),
-  ) as Header;
+  const rest = await canonicalParty(
+    db,
+    orgId,
+    Object.fromEntries(
+      HEADER_KEYS.filter((k) => input[k] !== undefined).map((k) => [
+        k,
+        input[k],
+      ]),
+    ) as Header,
+  );
   const direction = DIRECTION[kind];
   const issuer =
     input.issuer ?? (direction === "sale" ? "opentab" : "external");
@@ -120,7 +132,7 @@ export async function createDocument(
   );
   // An issued document keeps its counterparty as it was at issue.
   const frozen =
-    status === "issued" ? await frozenCounterparty(db, orgId, input) : {};
+    status === "issued" ? await frozenCounterparty(db, orgId, rest) : {};
 
   return translateDbError(async () => {
     let { number, seriesId } = input;
@@ -171,4 +183,85 @@ export async function createDocument(
     );
     return { id, number: number ?? null, totals };
   });
+}
+
+async function findByKey(
+  db: Db,
+  orgId: string,
+  key: string,
+): Promise<
+  | { id: string; number: string | null; totals: Totals; kind: string }
+  | undefined
+> {
+  const [row] = await db
+    .select()
+    .from(documents)
+    .where(
+      and(eq(documents.orgId, orgId), eq(documents.importIdempotencyKey, key)),
+    );
+  if (!row) return undefined;
+  return {
+    id: row.id,
+    kind: row.kind,
+    number: row.number,
+    totals: {
+      lineNetTotal: row.lineNetTotal,
+      taxExclusiveTotal: row.taxExclusiveTotal,
+      vatTotal: row.vatTotal,
+      taxInclusiveTotal: row.taxInclusiveTotal,
+      withholdingTotal: row.withholdingTotal,
+      otherTaxTotal: row.otherTaxTotal,
+      payableTotal: row.payableTotal,
+    },
+  };
+}
+
+/** The stored document answers a repeat, unless the key was used for another kind of document. */
+function replay(
+  {
+    kind: storedKind,
+    ...stored
+  }: NonNullable<Awaited<ReturnType<typeof findByKey>>>,
+  kind: Kind,
+) {
+  if (storedKind !== kind) {
+    throw new InvalidContentError(
+      "key_other_kind",
+      "The key belongs to another kind of document",
+    );
+  }
+  return { ...stored, created: false };
+}
+
+/**
+ * `createDocument` for a caller that may repeat itself (a form's double click,
+ * a retried machine call): the same key in the same organisation gives the
+ * stored document and `created: false`. The insert runs in a nested
+ * transaction, so when two calls meet on the key's unique index the loser rolls
+ * back to its own savepoint (number included), reads the winner's row and
+ * answers with it. Any other conflict is thrown.
+ */
+export async function createDocumentOnce(
+  db: Db,
+  input: NewDocument & { importIdempotencyKey: string },
+): Promise<{
+  id: string;
+  number: string | null;
+  totals: Totals;
+  created: boolean;
+}> {
+  const { orgId, importIdempotencyKey: key } = input;
+  const stored = await findByKey(db, orgId, key);
+  if (stored) return replay(stored, input.kind);
+  try {
+    const made = await db.transaction((tx) => createDocument(tx, input));
+    return { ...made, created: true };
+  } catch (e) {
+    // Whichever rule the loser met first (the key or a number the winner used too), the winner's row answers.
+    if (e instanceof DocumentConflictError && e.code === "duplicate") {
+      const winner = await findByKey(db, orgId, key);
+      if (winner) return replay(winner, input.kind);
+    }
+    throw e;
+  }
 }

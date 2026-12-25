@@ -18,6 +18,8 @@ const STATE_REASONS =
     " ",
   );
 
+const CONFLICTS = ["stale_rate", "changed_elsewhere"];
+
 export const notFound = (what = "Document") =>
   new CapabilityError("not_found", `${what} not found`);
 
@@ -68,7 +70,7 @@ export function translate(e: unknown, kind?: Kind): unknown {
     );
   }
   if (e instanceof InvalidContentError) {
-    return refuse(e.code, e.code === "stale_rate" ? "conflict" : undefined, {
+    return refuse(e.code, CONFLICTS.includes(e.code) ? "conflict" : undefined, {
       path: "minimum",
       value: e.minimum,
     });
