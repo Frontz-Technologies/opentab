@@ -121,13 +121,19 @@ async function sale(over: Partial<NewDocument> & { issue?: boolean } = {}) {
 }
 
 /** `minute` puts the attempt in order: a later minute is a newer attempt. */
-const submission = (documentId: string, status: number, minute = 0) =>
+const submission = (
+  documentId: string,
+  status: number,
+  minute = 0,
+  attemptCount = 1,
+) =>
   db.insert(submissions).values({
     orgId: orgA,
     documentId,
     countryCode: "GR",
     kind: "mydata",
     status,
+    attemptCount,
     externalId: "MARK-77",
     qrUrl: "https://qr.example/77",
     createdAt: new Date(Date.UTC(2026, 3, 25, 10, minute)),
@@ -248,7 +254,7 @@ describe("the PDF of a document", () => {
     generatePdfMock.mockClear();
     await renderInvoicePdf(orgA, mine.id, ["invoice"]);
     expect(html()).not.toContain("FOOTER-BLOCK");
-    await submission(mine.id, STATUS.CONFIRMED);
+    await submission(mine.id, STATUS.CONFIRMED, 1);
     generatePdfMock.mockClear();
     const result = await renderInvoicePdf(orgA, mine.id, ["invoice"]);
     expect(html()).toContain("FOOTER-BLOCK");
@@ -288,9 +294,13 @@ describe("the PDF of a document", () => {
     expect(renderOnPdf).not.toHaveBeenCalled();
   });
 
-  it("the newest attempt decides the footer", async () => {
+  it("the attempt that says what the authority holds decides the footer", async () => {
     const C = STATUS;
-    const cases: [string, [number, number][], "mark" | "notice" | "none"][] = [
+    const cases: [
+      string,
+      [number, number, number?][],
+      "mark" | "notice" | "none",
+    ][] = [
       [
         "cancelled, sent again, confirmed",
         [
@@ -317,14 +327,7 @@ describe("the PDF of a document", () => {
         "mark",
       ],
       ["only a cancel running", [[C.CANCELLING, 1]], "mark"],
-      [
-        "confirmed, then cancelled",
-        [
-          [C.CONFIRMED, 1],
-          [C.CANCELLED, 2],
-        ],
-        "notice",
-      ],
+      ["cancelled", [[C.CANCELLED, 1]], "notice"],
       [
         "cancelled, then a new send running",
         [
@@ -339,13 +342,21 @@ describe("the PDF of a document", () => {
           [C.CONFIRMED, 1],
           [C.FAILED, 2],
         ],
-        "none",
+        "mark",
+      ],
+      [
+        "cancelled, then refused before sending",
+        [
+          [C.CANCELLED, 1],
+          [C.FAILED, 2, 0],
+        ],
+        "notice",
       ],
     ];
     for (const [name, attempts, shown] of cases) {
       const made = await sale();
-      for (const [status, minute] of attempts) {
-        await submission(made.id, status, minute);
+      for (const [status, minute, tries] of attempts) {
+        await submission(made.id, status, minute, tries);
       }
       generatePdfMock.mockClear();
       renderOnPdf.mockClear();
