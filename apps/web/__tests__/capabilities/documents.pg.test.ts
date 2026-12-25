@@ -43,7 +43,7 @@ const call = (name: string, input: unknown, key: string) =>
   execute(
     name,
     input,
-    ctxFor(pool as unknown as Db, { channel: "agent", idempotencyKey: key }),
+    ctxFor(pool as unknown as Db, { channel: "web", idempotencyKey: key }),
   );
 
 const lineOf = (name: string) => ({
