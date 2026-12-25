@@ -43,7 +43,7 @@ export class SubmissionRefusedError extends Error {
 }
 
 /** What the lookup said, taken before the lock. `none`: the integration has no lookup for this kind of document (anything else that stops a lookup is refused). */
-export type Lookup =
+type Lookup =
   | { state: "found"; externalId: string; qrUrl: string | null }
   | { state: "not_found" }
   | { state: "none" }
