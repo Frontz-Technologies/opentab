@@ -26,6 +26,7 @@ import {
   DIRECT_SUBMISSION_DISABLED_CODE,
   DOCUMENT_KIND_NOT_SUPPORTED_CODE,
   SEND_IN_PROGRESS_CODE,
+  VOIDED_DURING_SEND_CODE,
   PARENT_NOT_CONFIRMED_CODE,
   SEVERAL_PARENTS_NOT_SUPPORTED_CODE,
   TAXES_NOT_SUPPORTED_CODE,
@@ -54,7 +55,6 @@ import {
   storeOutcome,
   storeThrown,
   takenOver,
-  voidedResult,
   type Attempt,
 } from "./submit-outcome";
 import type { SubmitInvoiceResult } from "./submit-invoice";
@@ -434,7 +434,15 @@ async function sendTo(
     storeOutcome(db, orgId, attempt, result, mine.credId, note),
   );
   if (stored === "taken") return takenOver(kind, submissionId);
-  if (stored === "voided") return voidedResult(kind, submissionId, result);
+  if (stored === "voided") {
+    // The copy stays confirmed for the cancel; the caller is told to cancel it.
+    return {
+      ...takenOver(kind, submissionId),
+      externalId: result.externalId,
+      errorCode: VOIDED_DURING_SEND_CODE,
+      error: "Voided while sent: cancel the copy",
+    };
+  }
   return {
     kind,
     ok: result.ok,

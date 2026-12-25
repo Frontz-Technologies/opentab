@@ -7,7 +7,7 @@ import {
   documents,
 } from "@opentab/db/schema";
 import type { IntegrationSubmitResult } from "@opentab/country-kit";
-import { SEND_IN_PROGRESS_CODE, VOIDED_DURING_SEND_CODE } from "@/lib/config";
+import { SEND_IN_PROGRESS_CODE } from "@/lib/config";
 import { ACTIVITY_TYPE, type ActivityType } from "@/lib/entities";
 import { NO_ERROR } from "./retry-check";
 import type { SubmitInvoiceResult } from "./submit-invoice";
@@ -75,36 +75,17 @@ export interface Attempt {
 }
 
 /** Another call took the attempt over while the integration ran: its newer state stays. */
-export const takenOver = (kind: string, submissionId: string) =>
-  refusal(
-    kind,
-    submissionId,
-    SEND_IN_PROGRESS_CODE,
-    "The attempt was taken over",
-  );
-
-/** Confirmed for a document voided meanwhile: the copy stays confirmed for the cancel, and the caller is told to cancel. */
-export const voidedResult = (
+export function takenOver(
   kind: string,
   submissionId: string,
-  { externalId }: IntegrationSubmitResult,
-) =>
-  refusal(
-    kind,
-    submissionId,
-    VOIDED_DURING_SEND_CODE,
-    "Voided while sent: cancel the copy",
-    externalId,
-  );
-
-function refusal(
-  kind: string,
-  submissionId: string,
-  errorCode: string,
-  error: string,
-  externalId?: string,
 ): SubmitInvoiceResult {
-  return { kind, ok: false, submissionId, errorCode, error, externalId };
+  return {
+    kind,
+    ok: false,
+    submissionId,
+    errorCode: SEND_IN_PROGRESS_CODE,
+    error: "The attempt was taken over while the call ran",
+  };
 }
 
 /** Writes the end of an attempt (one call was made); false when the attempt is no longer the one this call opened. */
