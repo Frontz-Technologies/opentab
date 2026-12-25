@@ -5,13 +5,14 @@ import { openFlagId } from "./open-flag";
 
 /**
  * Flags a source record for review, reusing any existing flag.
- * `candidateExpenseId` goes on the flag only; the record is never linked. Scoped to orgId.
+ * `candidate` (an expense, or a bill when `document` is set) goes on the flag
+ * only; the record is never linked. Scoped to orgId.
  */
 export async function raiseSourceReview(
   db: Db,
   orgId: string,
   doc: { id: string; amount: string | null },
-  candidateExpenseId: string | null,
+  candidate: { id: string; document?: true } | null,
 ): Promise<string> {
   const [existing] = await db
     .select({ id: documentFlags.id })
@@ -30,7 +31,9 @@ export async function raiseSourceReview(
     .values({
       orgId,
       kind: DOCUMENT_FLAG_KIND.SOURCE_REVIEW,
-      expenseId: candidateExpenseId,
+      ...(candidate?.document
+        ? { documentId: candidate.id }
+        : { expenseId: candidate?.id ?? null }),
       inboundDocumentId: doc.id,
       detailJson: {
         documentAmount: doc.amount,
