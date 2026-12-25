@@ -14,6 +14,7 @@ import {
   countryIntegrationSubmissions as submissions,
   COUNTRY_INTEGRATION_SUBMISSION_STATUS as STATUS,
   documents,
+  organisations,
 } from "@opentab/db/schema";
 import { assertOutsideTenantScope, inOrg } from "@/lib/tenancy";
 import {
@@ -58,6 +59,10 @@ beforeAll(async () => {
   ({ db, teardown } = await createTestDb());
   orgA = await createOrg(db);
   orgB = await createOrg(db);
+  await db
+    .update(organisations)
+    .set({ taxId: "123456789" })
+    .where(eq(organisations.id, orgA));
   [{ id: contactA }] = await db
     .insert(contacts)
     .values({ orgId: orgA, displayName: "Live Name", city: "Patras" })

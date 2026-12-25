@@ -180,21 +180,24 @@ describe("Retry after an unclear send", () => {
     expect(after.status).toBe(inv.status);
   });
 
-  it("E-8: the lookup asks with the tax ID the attempt was sent under, not today's", async () => {
+  it("E-8: the lookup asks with the tax ID the attempt was sent under; under another one, not found is unknown", async () => {
+    const stored = { sentIssuer: { taxId: "555555555", country: "GR" } };
     findSent.mockResolvedValue({ state: "not_found" });
     const inv = await invoiceWith({
       errorCode: "SEND_UNCLEAR",
-      requestJson: { sentIssuer: { taxId: "555555555", country: "GR" } },
+      requestJson: stored,
     });
-    await submitInvoiceThroughPlugins(inv.id, org());
+    const results = await submitInvoiceThroughPlugins(inv.id, org());
     expect(findSent).toHaveBeenCalledWith(
       expect.objectContaining({ orgTaxId: "555555555" }),
     );
-    expect(submit).toHaveBeenCalledTimes(1);
-    // The new send is stored under the tax ID it went out with.
-    expect((await rows(inv.id))[0].requestJson).toMatchObject({
-      sentIssuer: { taxId: "123456789" },
-    });
+    expect(results).toMatchObject([{ ok: false }]);
+    expect(submit).not.toHaveBeenCalled();
+    findSent.mockResolvedValue({ state: "found", externalId: "400000000555" });
+    expect(await submitInvoiceThroughPlugins(inv.id, org())).toMatchObject([
+      { ok: true, externalId: "400000000555" },
+    ]);
+    expect(submit).not.toHaveBeenCalled();
   });
 
   it("E-8: an attempt from before the issuer was stored is never looked up: unknown, nothing sent", async () => {

@@ -587,7 +587,7 @@ describe("submitDocument: the outcome belongs to the attempt that made it", () =
     expect(types).toContain("mydata.confirmed");
   });
 
-  it("E-8: a tax ID changed between an unclear send and the retry: looked up with the sent one, one more submit under the new one", async () => {
+  it("E-8: a tax ID changed between an unclear send and the retry: found counts, not found is unknown, nothing is sent twice", async () => {
     const id = await issue();
     submit.mockReset();
     submit.mockResolvedValueOnce({
@@ -603,22 +603,59 @@ describe("submitDocument: the outcome belongs to the attempt that made it", () =
       .update(organisations)
       .set({ taxId: "999999999" })
       .where(eq(organisations.id, orgA));
-    submit.mockResolvedValue({ ok: true, externalId: "MARK-N" });
     try {
-      expect(await send(orgA, id)).toMatchObject([{ ok: true }]);
+      // Another tax ID could not have found it: "not found" says nothing.
+      expect(await send(orgA, id)).toMatchObject([
+        { ok: false, errorCode: "SEND_CHECK_FAILED" },
+      ]);
       expect(findSent).toHaveBeenCalledWith(
         expect.objectContaining({ orgTaxId: "123456789" }),
       );
-      expect(submit).toHaveBeenCalledTimes(2);
-      expect((await attempts(id))[0].requestJson).toMatchObject({
-        sentIssuer: { taxId: "999999999" },
-      });
+      expect(submit).toHaveBeenCalledTimes(1);
+      // "Found" still counts, with no second send.
+      findSent.mockResolvedValue({ state: "found", externalId: "MARK-S" });
+      expect(await send(orgA, id)).toMatchObject([
+        { ok: true, externalId: "MARK-S" },
+      ]);
+      expect(submit).toHaveBeenCalledTimes(1);
     } finally {
       await db
         .update(organisations)
         .set({ taxId: "123456789" })
         .where(eq(organisations.id, orgA));
     }
+  });
+
+  it("E-9: other credentials or another environment: not found is unknown, found counts, a reopen keeps the identity of the unclear send", async () => {
+    const id = await issue();
+    let account: string | null = "production:aaaa";
+    integration.accountOf = () => account;
+    submit.mockReset();
+    submit.mockResolvedValueOnce({
+      ok: false,
+      errorCode: "SEND_UNCLEAR",
+      errorMessage: "timeout",
+    });
+    await send(orgA, id);
+    expect((await attempts(id))[0].requestJson).toMatchObject({
+      sentIssuer: { account: "production:aaaa" },
+    });
+    // Credentials replaced, then the environment switched: no "not found".
+    for (const other of ["production:bbbb", "sandbox:aaaa", null]) {
+      account = other;
+      expect(await send(orgA, id)).toMatchObject([
+        { ok: false, errorCode: "SEND_CHECK_FAILED" },
+      ]);
+      expect((await attempts(id))[0].requestJson).toMatchObject({
+        sentIssuer: { account: "production:aaaa" },
+      });
+    }
+    expect(submit).toHaveBeenCalledTimes(1);
+    // The same account says "not found" with confidence: one more send, stored under it.
+    account = "production:aaaa";
+    submit.mockResolvedValue({ ok: true, externalId: "MARK-A" });
+    expect(await send(orgA, id)).toMatchObject([{ ok: true }]);
+    expect(submit).toHaveBeenCalledTimes(2);
   });
 
   it("E-8: an attempt from before the issuer was stored is unknown, nothing is sent", async () => {

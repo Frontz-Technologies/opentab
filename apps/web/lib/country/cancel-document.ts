@@ -25,7 +25,7 @@ import { assertOutsideTenantScope, type inOrg } from "@/lib/tenancy";
 import { refuseExternalCancel } from "./external-invoice-refusal";
 import { loadCredentials } from "./load-credentials";
 import { sendOutcome } from "./send-outcome";
-import type { Run } from "./retry-check";
+import { findSentAs, type Run, type SentIssuer } from "./retry-check";
 import { lookupInput } from "./submit-document";
 import type { SubmitInvoiceResult } from "./submit-invoice";
 
@@ -145,6 +145,15 @@ async function claim(
   return taken.length > 0 ? { token } : { code: CANCEL_IN_PROGRESS_CODE };
 }
 
+/** The issuer and account the send was made under, as the attempt stored them. */
+async function storedIssuer(db: Db, id: string) {
+  const [row] = await db
+    .select({ requestJson: submissions.requestJson })
+    .from(submissions)
+    .where(eq(submissions.id, id));
+  return (row?.requestJson as { sentIssuer?: SentIssuer } | null)?.sentIssuer;
+}
+
 const NOTHING_TO_CANCEL = "NOTHING_TO_CANCEL";
 
 /**
@@ -186,12 +195,13 @@ async function settleUnclear(
       .returning({ id: submissions.id }),
   );
   if (claimed.length === 0) return SEND_IN_PROGRESS_CODE;
-  const input = await run((db) =>
-    lookupInput(db, orgId, documentId, credentials),
-  );
+  const [input, sent] = await run(async (db) => [
+    await lookupInput(db, orgId, documentId, credentials),
+    await storedIssuer(db, copy.id),
+  ]);
   assertOutsideTenantScope("The lookup");
   const found = input
-    ? await integration.findSent!(input).catch(() => null)
+    ? await findSentAs(integration, input, sent).catch(() => null)
     : null;
   const settled =
     found?.state === "found"

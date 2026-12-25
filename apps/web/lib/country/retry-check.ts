@@ -55,13 +55,37 @@ export const runOnSharedDb: Run = (fn) =>
 export interface SentIssuer {
   taxId: string;
   country: string | null;
+  /** Non-secret identity of the account that sent (environment, keyed hash of the user). */
+  account: string | null;
 }
 
 export function sentIssuerOf(
   taxId: string | null | undefined,
   country: string | null,
+  integration?: Integration,
+  credentials?: unknown,
 ): SentIssuer | null {
-  return taxId ? { taxId, country } : null;
+  const account = integration?.accountOf?.(credentials) ?? null;
+  return taxId ? { taxId, country, account } : null;
+}
+
+/**
+ * The lookup as the send was made: with the tax ID that was sent. "Not found"
+ * holds only under the same tax ID and account; else, and for an attempt that
+ * stored nothing, it is unknown. "Found" always counts.
+ */
+export async function findSentAs(
+  integration: Integration,
+  input: IntegrationInvoiceInput,
+  sent: SentIssuer | undefined,
+): Promise<FindSentResult> {
+  if (!sent) return { state: "unknown" };
+  const found = await integration.findSent!({ ...input, orgTaxId: sent.taxId });
+  if (found.state !== "not_found") return found;
+  const now = integration.accountOf?.(input.credentials) ?? null;
+  return input.orgTaxId === sent.taxId && now === (sent.account ?? null)
+    ? found
+    : { state: "unknown" };
 }
 
 /** The request proof of an attempt, keeping the issuer key (the key is read by the lookup only). */
@@ -228,10 +252,7 @@ async function resolveClaimed(args: {
       return (stored?.requestJson as { sentIssuer?: SentIssuer } | null)
         ?.sentIssuer;
     });
-    // An attempt with no stored issuer may have gone out under another tax ID: no safe lookup.
-    found = sent
-      ? await integration.findSent!({ ...args.input, orgTaxId: sent.taxId })
-      : { state: "unknown" };
+    found = await findSentAs(integration, args.input, sent);
   } catch {
     // Codes only: the error text can carry hosts or document data.
     log.warn("check threw", { orgId, kind: integration.kind });

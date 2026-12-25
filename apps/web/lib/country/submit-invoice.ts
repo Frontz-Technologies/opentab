@@ -244,7 +244,12 @@ export async function submitInvoiceThroughPlugins(
 
     // Opens the attempt row. An integration that can look a document up asks
     // first when the last attempt may have reached the authority.
-    const issuer = sentIssuerOf(orgCtx.taxId, orgCtx.countryCode);
+    const issuer = sentIssuerOf(
+      orgCtx.taxId,
+      orgCtx.countryCode,
+      integration,
+      credentials,
+    );
     const opened = await openAttempt({
       integration,
       input: buildInput(orgCtx, invoice, items, contact, credentials),

@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { z } from "zod";
 import { and, desc, eq } from "drizzle-orm";
 import {
@@ -474,6 +475,20 @@ export const MydataIntegration: Integration = {
           refusedStatus === null ? SEND_UNCLEAR_CODE : `HTTP_${refusedStatus}`,
         errorMessage: errorMsg,
       };
+    }
+  },
+
+  accountOf(credentials) {
+    try {
+      const { environment, aadeUserId, subscriptionKey } =
+        decryptCredentials(credentials);
+      const user = createHmac("sha256", subscriptionKey)
+        .update(aadeUserId)
+        .digest("hex")
+        .slice(0, 16);
+      return `${environment}:${user}`;
+    } catch {
+      return null;
     }
   },
 

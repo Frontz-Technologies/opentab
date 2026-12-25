@@ -134,3 +134,11 @@ describe("myDATA lookup of a sent invoice: not found only when it could be found
     });
   });
 });
+
+describe("myDATA account identity", () => {
+  it("names the environment and a keyed hash, never the user id or the key", () => {
+    const account = MydataIntegration.accountOf!("x");
+    expect(account).toMatch(/^sandbox:[0-9a-f]{16}$/);
+    expect(account).not.toContain("u");
+  });
+});

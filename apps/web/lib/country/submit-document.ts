@@ -228,8 +228,11 @@ interface Job {
   loaded: Loaded;
   doc: Document;
   refusal: ReturnType<typeof refusalOf>;
-  /** The issuer tax ID this send goes out under. */
-  issuer: SentIssuer | null;
+  /** The issuer and account this send goes out under, per integration. */
+  issuerFor: (
+    integration: Integration,
+    credentials: unknown,
+  ) => SentIssuer | null;
 }
 
 /**
@@ -266,14 +269,20 @@ export async function submitDocument(
   ) {
     return [notSendableResult("unknown")];
   }
-  const job = {
+  const job: Job = {
     run,
     orgId,
     userId,
     loaded,
     doc,
     refusal: refusalOf({ ...loaded, doc }),
-    issuer: sentIssuerOf(loaded.org.taxId, loaded.org.countryCode),
+    issuerFor: (integration, credentials) =>
+      sentIssuerOf(
+        loaded.org.taxId,
+        loaded.org.countryCode,
+        integration,
+        credentials,
+      ),
   };
   const results: SubmitInvoiceResult[] = [];
   for (const integration of provider.integrations) {
@@ -345,7 +354,7 @@ async function check(
 
 /** One integration: refuse, preflight, open the attempt, call, store the outcome. */
 async function sendTo(
-  { run, orgId, userId, loaded, doc, refusal, issuer }: Job,
+  { run, orgId, userId, loaded, doc, refusal, issuerFor }: Job,
   integration: Integration,
 ): Promise<SubmitInvoiceResult> {
   const kind = integration.kind;
@@ -408,6 +417,7 @@ async function sendTo(
 
   const writer = (submissionId: string) =>
     noteWriter({ orgId, userId, kind, documentId: doc.id, submissionId });
+  const issuer = issuerFor(integration, mine.credentials);
   const opened = await openAttempt({
     integration,
     input: invoiceInput,

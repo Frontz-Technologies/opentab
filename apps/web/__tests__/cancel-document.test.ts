@@ -16,6 +16,7 @@ import {
   countryIntegrationSubmissions as submissions,
   COUNTRY_INTEGRATION_SUBMISSION_STATUS as STATUS,
   documents,
+  organisations,
 } from "@opentab/db/schema";
 import { assertOutsideTenantScope, inOrg } from "@/lib/tenancy";
 import { createDocument, type NewDocument } from "@/lib/books";
@@ -44,6 +45,10 @@ beforeAll(async () => {
   ({ db, teardown } = await createTestDb());
   orgA = await createOrg(db);
   orgB = await createOrg(db);
+  await db
+    .update(organisations)
+    .set({ taxId: "123456789" })
+    .where(eq(organisations.id, orgA));
   await db.insert(countryIntegrationCredentials).values({
     orgId: orgA,
     countryCode: "GR",
@@ -305,6 +310,7 @@ describe("cancelDocument", () => {
       countryCode: "GR",
       kind: "stub",
       documentId: id,
+      requestJson: { sentIssuer: { taxId: "123456789", country: "GR" } },
       ...attempt,
     });
     return id;
@@ -461,6 +467,26 @@ describe("cancelDocument", () => {
       { ok: false, errorCode: "SEND_IN_PROGRESS" },
     ]);
     expect(findSent).not.toHaveBeenCalled();
+    expect(cancel).not.toHaveBeenCalled();
+  });
+
+  it("E-9: under another account the cancel's lookup cannot say not found", async () => {
+    const id = await voidedWith({
+      status: STATUS.FAILED,
+      errorCode: "SEND_UNCLEAR",
+      attemptCount: 1,
+      requestJson: {
+        sentIssuer: {
+          taxId: "123456789",
+          country: "GR",
+          account: "sandbox:aaaa",
+        },
+      },
+    });
+    findSent.mockResolvedValue({ state: "not_found" });
+    expect(await cancelAs(orgA, id)).toMatchObject([
+      { ok: false, errorCode: "SEND_UNCLEAR" },
+    ]);
     expect(cancel).not.toHaveBeenCalled();
   });
 });

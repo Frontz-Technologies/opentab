@@ -248,7 +248,7 @@ export async function submitCreditNoteThroughPlugins(
     // Lock, last attempt and new row share one transaction: an earlier send
     // that is running or unclear is never sent again (no lookup finds a credit
     // note).
-    const issuer = sentIssuerOf(orgCtx.taxId, orgCtx.countryCode);
+    const issuer = sentIssuerOf(orgCtx.taxId, orgCtx.countryCode, integration);
     const opened = await openAttempt({
       integration,
       run: runOnSharedDb,
