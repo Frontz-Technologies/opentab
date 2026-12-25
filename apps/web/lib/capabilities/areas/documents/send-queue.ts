@@ -5,7 +5,7 @@ import {
   COUNTRY_INTEGRATION_SUBMISSION_STATUS as STATUS,
   jobOutbox,
 } from "@opentab/db/schema";
-import { sendOutcome } from "@/lib/country";
+import { currentCopies, sendOutcome } from "@/lib/country";
 import { enqueueInTx, QUEUE } from "@/lib/jobs";
 
 /** Is a job of this task for this document already waiting for delivery? */
@@ -56,10 +56,8 @@ export async function queueCancelIfSent(
     .where(
       and(eq(submissions.orgId, orgId), eq(submissions.documentId, documentId)),
     )
-    .orderBy(desc(submissions.createdAt));
-  const latest = new Map<string, (typeof rows)[number]>();
-  for (const r of rows) if (!latest.has(r.kind)) latest.set(r.kind, r);
-  const open = [...latest.values()].some(
+    .orderBy(desc(submissions.createdAt), desc(submissions.id));
+  const open = currentCopies(rows).some(
     (r) => r.status !== STATUS.CANCELLED && sendOutcome(r) !== "refused",
   );
   if (!open || (await waiting(db, orgId, documentId, "cancel"))) return;
