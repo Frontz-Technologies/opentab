@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { Kind } from "@/lib/books";
-import { NUMBER_INVALID_MESSAGE } from "./number-input";
+import { NUMBER_INVALID_MESSAGE, numberInput } from "./number-input";
 
 /**
  * Input of the document capabilities, one strict set per kind (rules live in
@@ -168,5 +168,21 @@ export function updateDocumentSchema(kind: Kind) {
       }
     }) as unknown as typeof updateShape;
 }
+
+/** `search`: filters and one page; `cursor` is the `nextCursor` of the page before. */
+export const searchDocumentsSchema = z.strictObject({
+  query: z.string().max(100).optional(),
+  status: z.string().max(20).optional(),
+  contactId: z.uuid().optional(),
+  from: date.optional(),
+  to: date.optional(),
+  cursor: z.string().max(200).optional(),
+  limit: numberInput({
+    int: true,
+    min: 1,
+    max: MAX.page,
+    empty: "undefined",
+  }).optional(),
+});
 
 export const documentIdSchema = z.strictObject({ id: z.uuid() });
