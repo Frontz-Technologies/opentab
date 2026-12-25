@@ -11,6 +11,7 @@ import { eq, sql } from "drizzle-orm";
 import { createDb, type Db } from "@opentab/db";
 import {
   contacts,
+  countryIntegrationCredentials,
   countryIntegrationSubmissions as submissions,
   COUNTRY_INTEGRATION_SUBMISSION_STATUS as STATUS,
   jobOutbox,
@@ -23,7 +24,7 @@ import {
   documentKindCapabilities,
 } from "@/lib/capabilities/areas/documents/factory";
 import { inOrg } from "@/lib/tenancy";
-import { ctxFor, ORG, USER } from "../helpers/capability-fixtures";
+import { ctxFor } from "../helpers/capability-fixtures";
 import { backendPid, waitingBehind } from "../helpers/pg-waiters";
 
 const enabled = process.env.TENANCY_PG === "1";
@@ -47,6 +48,9 @@ vi.stubGlobal(
 
 import { processSendDocument } from "@/lib/jobs/processors/send-document";
 
+// Own ids: other PostgreSQL test files use the fixed ones at the same time.
+const ORG = randomUUID();
+const USER = randomUUID();
 const PASSWORD = "tenancy-pg-test";
 const ROLE = `void_pg_${randomUUID().slice(0, 8).replace(/-/g, "")}`;
 let owner: ReturnType<typeof createDb>;
@@ -61,15 +65,16 @@ const execute = createExecutor(
     }) as never,
   ),
 );
-const call = (name: string, input: unknown) =>
-  execute(
-    name,
-    input,
-    ctxFor(pool as unknown as Db, {
-      channel: "web",
-      idempotencyKey: randomUUID(),
-    }),
-  );
+const call = (name: string, input: unknown) => {
+  const base = ctxFor(pool as unknown as Db, {
+    channel: "web",
+    idempotencyKey: randomUUID(),
+  });
+  return execute(name, input, {
+    ...base,
+    principal: { ...base.principal, orgId: ORG, userId: USER },
+  });
+};
 const job = (documentId: string, task: "send" | "cancel") =>
   processSendDocument(
     { orgId: ORG, documentId, userId: USER, task },
@@ -140,17 +145,24 @@ describe.skipIf(!enabled)("a void that crosses a send", () => {
     await owner.insert(organisations).values({
       id: ORG,
       name: "Org",
-      slug: "void-pg",
+      slug: `void-${ORG}`,
       countryCode: "GR",
       defaultCurrency: "EUR",
     });
     await owner
       .insert(users)
-      .values({ id: USER, email: "void-pg@example.test", name: "User" });
+      .values({ id: USER, email: `void-${USER}@example.test`, name: "User" });
     [{ id: contactId }] = await owner
       .insert(contacts)
       .values({ orgId: ORG, displayName: "Client" })
       .returning({ id: contacts.id });
+    await owner.insert(countryIntegrationCredentials).values({
+      orgId: ORG,
+      countryCode: "GR",
+      kind: "stub",
+      configJson: {},
+      isActive: true,
+    });
     getProviderMock.mockReturnValue({
       code: "GR",
       integrations: [
