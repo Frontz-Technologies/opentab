@@ -164,7 +164,7 @@ export async function payInFull(
 }
 
 /** Somebody must be owed: a bill with an open amount names its supplier. Checked on the result, under the lock. */
-export async function assertOwedToSomeone(
+async function assertOwedToSomeone(
   db: Db,
   orgId: string,
   documentId: string,
