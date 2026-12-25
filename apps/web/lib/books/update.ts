@@ -220,14 +220,7 @@ export async function updateDocument(
     assertHasLines(content.lines.length);
   }
   if (credits) await clearCreditLinks(db, doc, credits);
-  if (
-    !credits &&
-    doc.issuer === "opentab" &&
-    changes.contactId !== undefined &&
-    changes.contactId !== doc.contactId
-  ) {
-    await assertClientFree(db, orgId, documentId);
-  }
+  if (!credits) await assertClientKept(db, doc, changes);
   const currencyChanged =
     changes.currencyCode !== undefined &&
     changes.currencyCode !== doc.currencyCode;
@@ -244,28 +237,7 @@ export async function updateDocument(
     );
   }
   const set: HeaderChanges = { ...changes };
-  if (currencyChanged) {
-    const [linked] = await db
-      .select({ id: documentLinks.id })
-      .from(documentLinks)
-      .where(
-        and(
-          eq(documentLinks.orgId, orgId),
-          eq(documentLinks.type, "credits"),
-          or(
-            eq(documentLinks.fromDocumentId, documentId),
-            eq(documentLinks.toDocumentId, documentId),
-          ),
-        ),
-      )
-      .limit(1);
-    if (linked || !new Money(doc.paidTotal).isZero()) {
-      throw new InvalidContentError(
-        "currency_locked",
-        "The currency cannot change once the document is paid or credited",
-      );
-    }
-  }
+  if (currencyChanged) await assertCurrencyFree(db, orgId, doc);
   if (currencyChanged || changes.exchangeRate !== undefined) {
     set.exchangeRate = await resolveRate(
       db,
@@ -305,11 +277,11 @@ export async function updateDocument(
   }
 }
 
-/** A credit note and its invoice belong to one client: the contact of a credit note cannot move while it still links to an invoice (the links of the same call are checked as they are stored). */
-async function assertClientFree(
+/** The currency stays while the document is paid or has a credit link (the links of a call that replaces them are already gone). */
+async function assertCurrencyFree(
   db: Db,
   orgId: string,
-  documentId: string,
+  doc: Document,
 ): Promise<void> {
   const [linked] = await db
     .select({ id: documentLinks.id })
@@ -318,7 +290,38 @@ async function assertClientFree(
       and(
         eq(documentLinks.orgId, orgId),
         eq(documentLinks.type, "credits"),
-        eq(documentLinks.fromDocumentId, documentId),
+        or(
+          eq(documentLinks.fromDocumentId, doc.id),
+          eq(documentLinks.toDocumentId, doc.id),
+        ),
+      ),
+    )
+    .limit(1);
+  if (linked || !new Money(doc.paidTotal).isZero()) {
+    throw new InvalidContentError(
+      "currency_locked",
+      "The currency cannot change once the document is paid or credited",
+    );
+  }
+}
+
+/** A credit note and its invoice belong to one client: the contact of a credit note cannot move while it still links to an invoice (the links of the same call are checked as they are stored). */
+async function assertClientKept(
+  db: Db,
+  doc: Document,
+  changes: HeaderChanges,
+): Promise<void> {
+  const moved =
+    changes.contactId !== undefined && changes.contactId !== doc.contactId;
+  if (!moved || doc.issuer !== "opentab") return;
+  const [linked] = await db
+    .select({ id: documentLinks.id })
+    .from(documentLinks)
+    .where(
+      and(
+        eq(documentLinks.orgId, doc.orgId),
+        eq(documentLinks.type, "credits"),
+        eq(documentLinks.fromDocumentId, doc.id),
       ),
     )
     .limit(1);
