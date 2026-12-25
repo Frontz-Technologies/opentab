@@ -27,10 +27,10 @@ function isPublicPath(pathname: string): boolean {
   );
 }
 
-/** The consent page must not be shown inside another site's frame. */
+/** The consent page and a proposal page must not be shown inside another site's frame. */
 function frameBlocked(pathname: string, requestHeaders: Headers): NextResponse {
   const res = NextResponse.next({ request: { headers: requestHeaders } });
-  if (pathname === "/consent") {
+  if (pathname === "/consent" || pathname.startsWith("/proposals/")) {
     res.headers.set("Content-Security-Policy", "frame-ancestors 'none'");
     res.headers.set("X-Frame-Options", "DENY");
   }
