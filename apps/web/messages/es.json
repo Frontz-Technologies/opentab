@@ -66,7 +66,8 @@
     "reports": "Informes",
     "sales": "Ventas",
     "settings": "Ajustes",
-    "support": "Soporte"
+    "support": "Soporte",
+    "approvalsCount": "Aprobaciones ({count})"
   },
   "ai": {
     "title": "Asistente de IA",
@@ -346,6 +347,123 @@
         "refused": "No creado",
         "unknown-outcome": "Sin confirmar"
       }
+    },
+    "proposal": {
+      "label": "Cambio propuesto",
+      "loading": "Cargando la propuesta...",
+      "retry": "Reintentar",
+      "empty": "(vacío)",
+      "yes": "Sí",
+      "no": "No",
+      "noChanges": "No hay valores para este cambio.",
+      "unlabelled": "Este campo no tiene etiqueta. Se muestra su nombre técnico.",
+      "before": "Ahora",
+      "after": "Nuevo",
+      "cancel": "Cancelar",
+      "reject": "Rechazar",
+      "approve": "Aprobar",
+      "waiting": "Aprobar se activa en un momento, para que leas antes los valores.",
+      "confirmReject": "Rechazar el cambio",
+      "noteField": "Nota para el asistente (opcional)",
+      "record": "Registro:",
+      "unnamed": "Sin nombre",
+      "title": {
+        "create": {
+          "contact": "Crear contacto",
+          "product": "Crear producto"
+        },
+        "update": {
+          "contact": "Cambiar contacto",
+          "product": "Cambiar producto"
+        },
+        "other": "Ejecutar una acción en un registro"
+      },
+      "state": {
+        "done": "Aprobado y guardado.",
+        "rejected": "Rechazaste este cambio. No se guardó nada.",
+        "withdrawn": "Este cambio se retiró porque escribiste un mensaje nuevo. No se guardó nada.",
+        "expired": "Este cambio caducó. No se guardó nada. Vuelve a pedirlo.",
+        "followUp": "Falló un paso de seguimiento.",
+        "withdrawnApp": "Este cambio se retiró. No se guardó nada."
+      },
+      "notice": {
+        "changed": "Esto cambió desde que lo viste. Revisa los nuevos valores y aprueba de nuevo.",
+        "lastFailed": "El último intento falló. Puedes rechazarlo o reintentarlo.",
+        "stillOpen": "No recibimos respuesta, pero este cambio sigue esperando tu decisión.",
+        "saved": "Tu edición está guardada. Revisa los valores nuevos y aprueba."
+      },
+      "errors": {
+        "invalid_input": "Estos valores no son válidos. Edítalos o rechaza este cambio.",
+        "forbidden": "No tienes permiso para hacer esto.",
+        "not_found": "No se encontró esta propuesta.",
+        "conflict": "Este cambio está en uso o se decidió en otro lugar. Recarga y revisa.",
+        "invalid_state": "El registro está en un estado que no permite este cambio.",
+        "unavailable": "Este cambio no está disponible aquí.",
+        "idempotency_mismatch": "Este cambio ya se envió con otros valores. Recarga y revisa.",
+        "dry_run_unsupported": "Este cambio no se puede previsualizar.",
+        "output_too_large": "Este cambio es demasiado grande.",
+        "external_failed": "Un servicio conectado no respondió. Reintenta más tarde.",
+        "internal": "Algo salió mal. Inténtalo de nuevo.",
+        "demo": "La cuenta de demostración no puede hacer esto. Crea tu propia cuenta para probarlo.",
+        "record_gone": "Este registro ya no existe, así que no se cambió nada.",
+        "unconfirmed": "No pudimos confirmarlo. Recarga la página."
+      },
+      "fields": {
+        "type": "Tipo",
+        "classification": "Clasificación",
+        "company": "Empresa",
+        "firstName": "Nombre",
+        "lastName": "Apellidos",
+        "displayName": "Nombre para mostrar",
+        "email": "Correo electrónico",
+        "phone": "Teléfono",
+        "vatNumber": "NIF",
+        "vatValidated": "NIF verificado",
+        "countryCode": "País",
+        "taxOffice": "Oficina fiscal",
+        "arGemi": "Número de registro",
+        "addressLine1": "Dirección línea 1",
+        "addressLine2": "Dirección línea 2",
+        "city": "Ciudad",
+        "postalCode": "Código postal",
+        "region": "Región",
+        "defaultCurrency": "Moneda predeterminada",
+        "defaultLanguage": "Idioma predeterminado",
+        "defaultPaymentTerms": "Condiciones de pago (días)",
+        "notes": "Notas",
+        "name": "Nombre",
+        "description": "Descripción",
+        "unitPrice": "Precio unitario",
+        "unit": "Unidad",
+        "taxCategory": "Categoría fiscal",
+        "vatRate": "Tipo de IVA",
+        "active": "Activo"
+      },
+      "recordFailed": "Este registro ya no existe o no se pudo verificar.",
+      "tooLarge": "Este cambio era demasiado grande para mostrarlo.",
+      "working": "Sigue en curso…",
+      "beforeDecided": "Antes",
+      "afterDecided": "Después",
+      "recordUnread": "El nombre de este tipo de registro no se puede mostrar aquí.",
+      "noteFieldApp": "Nota para la aplicación (opcional)",
+      "yourNote": "Tu nota:",
+      "source": {
+        "assistant": "Propuesto por el asistente",
+        "app": "Propuesto por",
+        "unnamed": "Propuesto por una aplicación conectada",
+        "calls": "que se hace llamar",
+        "unverified": "esta aplicación no está verificada"
+      },
+      "recordFailedOpen": "Este registro ya no existe o no se pudo verificar, así que Aprobar está desactivado. Recházalo y vuelve a pedirlo.",
+      "recordUnreadOpen": "El nombre de este tipo de registro no se puede mostrar aquí, así que no se puede aprobar aquí.",
+      "tooLargeOpen": "Este cambio es demasiado grande para mostrarlo, así que no se puede aprobar. Puedes rechazarlo.",
+      "noChangesOpen": "Estos valores ya están guardados. No cambiaría nada.",
+      "edit": "Editar",
+      "editTitle": "Editar los valores propuestos",
+      "saveEdit": "Guardar cambios",
+      "editYesNo": "Los campos de sí/no no se pueden cambiar aquí. Rechaza este cambio y pídelo de nuevo para cambiarlos.",
+      "editNothing": "Con estos valores no cambiaría nada. Rechaza el cambio o cambia un valor.",
+      "editNotNumber": "Esto no es un número. Usa solo dígitos"
     }
   },
   "auth": {
@@ -955,12 +1073,24 @@
     "description": "Aplicaciones a las que permitiste leer los libros de tu organización. Al desconectarlas, su acceso termina de inmediato.",
     "empty": "No hay ninguna aplicación conectada.",
     "since": "{host} - conectada el {date}",
+    "sinceUnverified": "{host} (no verificada) - conectada el {date}",
     "disconnect": "Desconectar",
     "disconnecting": "Desconectando...",
     "error": "No se pudo desconectar. Inténtalo de nuevo.",
     "readOnly": "Solo lectura",
     "maySuggest": "Puede sugerir cambios",
     "changeHint": "Para cambiarlo, desconecta la aplicación y vuelve a conectarla."
+  },
+  "approvals": {
+    "title": "Aprobaciones",
+    "description": "Cambios que sugieren las apps que has conectado. No se guarda nada hasta que lo apruebes aquí.",
+    "empty": "Nada espera tu aprobación.",
+    "notFound": "Esta sugerencia no existe.",
+    "unverified": "sin verificar",
+    "disconnect": "Desconectar esta app",
+    "disconnecting": "Desconectando...",
+    "disconnected": "App desconectada. Se retiraron sus sugerencias abiertas.",
+    "disconnectError": "No se pudo desconectar. Inténtalo de nuevo."
   },
   "notFound": {
     "title": "Parece que te has perdido…",
