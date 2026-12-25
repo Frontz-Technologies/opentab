@@ -1,5 +1,5 @@
 import type { SourceRecordInput } from "./types";
-import { normalizeDocumentNumber, normalizeTaxId } from "./normalize-number";
+import { normalizeDocumentNumber, partyTaxIdKey } from "./normalize-number";
 
 type IdentityRecord = Pick<
   SourceRecordInput,
@@ -27,7 +27,7 @@ export function storedIdentityOf(
     withheldAmount: record.withheldAmount ?? null,
     counterpartyName: record.counterpartyName ?? null,
     counterpartyTaxId: record.counterpartyTaxId
-      ? normalizeTaxId(record.counterpartyTaxId, orgCountry)
+      ? partyTaxIdKey(record.counterpartyTaxId, orgCountry)
       : null,
   };
 }

@@ -10,7 +10,7 @@ import { db } from "@/lib/db";
 import type { ReadRecord } from "./classify-extraction";
 import { settleStoredRow } from "./ingest";
 import { withOrgLock } from "./lock";
-import { normalizeTaxId } from "./normalize-number";
+import { partyTaxIdKey } from "./normalize-number";
 import { numberColumnsOf } from "./stored-identity";
 import { READ_STATE } from "./read-state";
 import { markSourceSettled, setReadStateSql } from "./staged";
@@ -62,7 +62,7 @@ export async function completeSourceRecord(
         issueDate: record.issueDate,
         counterpartyName: record.counterpartyName ?? null,
         counterpartyTaxId: record.counterpartyTaxId
-          ? normalizeTaxId(record.counterpartyTaxId, org?.countryCode)
+          ? partyTaxIdKey(record.counterpartyTaxId, org?.countryCode)
           : null,
         ...numberColumnsOf(record.documentNumber),
         rawPayloadJson: setReadStateSql(READ_STATE.DONE),

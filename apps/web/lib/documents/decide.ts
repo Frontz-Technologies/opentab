@@ -1,7 +1,7 @@
 import { bookedVatAgrees } from "./booked-vat";
 import { daysApart, withinDays } from "./date-window";
 import { diffIdentities, valueDifferences } from "./differences";
-import { normalizeSupplierName } from "./normalize-number";
+import { hasTaxId, normalizeSupplierName, sameTaxId } from "./normalize-number";
 import type {
   Candidate,
   Decision,
@@ -70,7 +70,7 @@ const severalOf = (
 };
 
 const taxEqual = (ctx: Ctx, c: Candidate) =>
-  ctx.id.partyTaxId !== "" && c.identity.partyTaxId === ctx.id.partyTaxId;
+  hasTaxId(ctx.id.partyTaxId) && c.identity.partyTaxId === ctx.id.partyTaxId;
 
 const amountAgrees = (ctx: Ctx, c: Candidate) =>
   ctx.id.amount === null ||
@@ -223,7 +223,7 @@ function byNearMiss(ctx: Ctx, pool: Candidate[]): Decision | null {
       ? []
       : pool.filter(
           (c) =>
-            (id.partyTaxId === "" || c.identity.partyTaxId === "") &&
+            (!hasTaxId(id.partyTaxId) || !hasTaxId(c.identity.partyTaxId)) &&
             c.identity.number === id.number &&
             c.identity.amount === id.amount &&
             currencyAgrees(ctx, c) &&
@@ -314,7 +314,8 @@ const isSaleNumber = (id: DocumentIdentity, number: string) =>
 
 /**
  * An existing invoice or credit note (`ours`) is the arriving sale (`theirs`):
- * same number, client tax ID (two empty ones are equal), currency and VAT, an
+ * same number, client tax ID (two blank ones are equal; text that cannot be
+ * read never is), currency and VAT, an
  * amount before or after withholding, and not cancelled.
  */
 export function saleAgrees(
@@ -323,7 +324,7 @@ export function saleAgrees(
 ): boolean {
   return (
     isSaleNumber(theirs, ours.number) &&
-    ours.partyTaxId === theirs.partyTaxId &&
+    sameTaxId(ours.partyTaxId, theirs.partyTaxId) &&
     theirs.amount !== null &&
     (ours.amount === theirs.amount ||
       ours.amount === (theirs.amountAfterWithholding ?? null)) &&
