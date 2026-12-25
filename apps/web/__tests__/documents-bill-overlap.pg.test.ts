@@ -1,7 +1,7 @@
 /**
  * A call that meets a bill changed meanwhile, on a real PostgreSQL. One
  * transaction holds the bill's lock and changes it; the call under test starts
- * while it is held, must still be waiting after a pause, and then sees the
+ * while it is held, must be seen waiting in pg_locks, and then sees the
  * committed state. Runs only with TENANCY_PG=1 (see documents-bill-race.pg).
  */
 import { afterAll, describe, expect, it, vi } from "vitest";
@@ -22,6 +22,7 @@ import type { TestDatabase } from "@opentab/db/test-utils";
 import { lockDocuments, recordPayment } from "@/lib/books";
 import { asApp, createDocument } from "./books/writer-fixtures";
 import { ARRIVING, storedRecord } from "./helpers/bill-matching-fixtures";
+import { backendPid, waitUntilBlockedBy } from "./helpers/pg-wait";
 
 const enabled = process.env.TENANCY_PG === "1";
 
@@ -39,9 +40,6 @@ import { linkDocumentToBill } from "@/lib/documents/link";
 const db = appDb as unknown as TestDatabase;
 const OPEN = ["bill", "supplier_credit"] as never;
 const orgs: string[] = [];
-// The pause proves that nothing happened: the call is still waiting for the lock.
-// eslint-disable-next-line no-restricted-syntax -- a fixed wait that shows the call is blocked
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function newOrg(): Promise<string> {
   const slug = `bill-overlap-${randomUUID()}`;
@@ -72,23 +70,29 @@ async function overlap<T>(
 ): Promise<{ result: T; waited: boolean }> {
   let release!: () => void;
   const gate = new Promise<void>((r) => (release = r));
+  let holderPid = 0;
   let locked!: () => void;
   const ready = new Promise<void>((r) => (locked = r));
   const holder = asApp(db, org, async (tx) => {
+    holderPid = await backendPid(tx as unknown as TestDatabase);
     await lockDocuments(tx, org, [billId]);
     await change(tx);
     locked();
     await gate;
   });
   await ready;
+  let settled = false;
   const running = call();
-  const first = await Promise.race([
-    running.then(() => "done" as const),
-    sleep(500).then(() => "waiting" as const),
-  ]);
+  running.then(
+    () => (settled = true),
+    () => (settled = true),
+  );
+  // Blocked behind the lock the holder keeps: read from pg_locks, not a pause.
+  await waitUntilBlockedBy(db, holderPid);
+  const waited = !settled;
   release();
   await holder;
-  return { result: await running, waited: first === "waiting" };
+  return { result: await running, waited };
 }
 
 const fill = (org: string, id: string) =>

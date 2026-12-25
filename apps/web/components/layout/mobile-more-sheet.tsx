@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
 import {
   BarChart3,
+  ClipboardCheck,
   Inbox,
   FileText,
   FolderArchive,
@@ -19,7 +20,8 @@ import { Sheet, SheetTrigger, SheetContent } from "@/components/ui/sheet";
 
 type MoreItem =
   | { icon: LucideIcon; labelKey: string; href: string }
-  | { icon: LucideIcon; literalLabel: string; href: string };
+  | { icon: LucideIcon; literalLabel: string; href: string }
+  | { icon: LucideIcon; approvals: number; href: string };
 
 const baseItems: MoreItem[] = [
   { icon: Inbox, labelKey: "inbox", href: "/inbox" },
@@ -31,12 +33,15 @@ const baseItems: MoreItem[] = [
   { icon: Settings, labelKey: "settings", href: "/settings" },
 ];
 
-export function MobileMoreSheet() {
+export function MobileMoreSheet({ approvals = 0 }: { approvals?: number }) {
   const pathname = usePathname();
   const t = useTranslations("nav");
   const [open, setOpen] = useState(false);
 
-  const items = baseItems;
+  const items: MoreItem[] =
+    approvals > 0
+      ? [{ icon: ClipboardCheck, approvals, href: "/approvals" }, ...baseItems]
+      : baseItems;
 
   const isActive = items.some(
     (item) => pathname === item.href || pathname.startsWith(item.href + "/"),
@@ -70,7 +75,11 @@ export function MobileMoreSheet() {
             const active =
               pathname === item.href || pathname.startsWith(item.href + "/");
             const label =
-              "labelKey" in item ? t(item.labelKey) : item.literalLabel;
+              "labelKey" in item
+                ? t(item.labelKey)
+                : "approvals" in item
+                  ? t("approvalsCount", { count: item.approvals })
+                  : item.literalLabel;
             const Icon = item.icon;
             return (
               <Link

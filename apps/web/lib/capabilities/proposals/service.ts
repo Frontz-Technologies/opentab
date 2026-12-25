@@ -9,6 +9,7 @@ import { sqlStateOf } from "../core/failure";
 import type { Registry } from "../core/registry";
 import { scopeFor } from "../core/scope";
 import { createLogger } from "@/lib/logging";
+import { isMcpEnabled } from "@/lib/mcp";
 import { offered } from "../tools/offered";
 import { policy } from "./policy";
 import {
@@ -225,6 +226,8 @@ async function runRow(
   const row = await inScope(ctx)((db) => readRow(db, ctx, id));
   if (!row) return { status: "not_found" };
   if (row.status !== "pending" || row.expired) return closed(row);
+  // Connected apps are switched off: what one asked for stays unanswered.
+  if (row.channel === "mcp" && !isMcpEnabled()) return { status: "not_found" };
   if (row.revision !== revision) return changed(row);
   // What was never shown never runs.
   if (isTooLarge(row.diff)) return { status: "too_large" };
