@@ -74,7 +74,7 @@ export async function lockBillWithPayments(
   const ids = (await activePayments(db, orgId, documentId)).map(
     (h) => h.payment.id,
   );
-  if (false) {
+  if (ids.length > 0) {
     await db
       .select({ id: payments.id })
       .from(payments)

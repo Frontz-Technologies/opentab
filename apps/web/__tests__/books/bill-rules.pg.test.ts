@@ -6,7 +6,8 @@
  */
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
+import { documents } from "@opentab/db/schema";
 import { createDb, type Db } from "@opentab/db";
 import {
   createBill,
@@ -126,10 +127,11 @@ describe.skipIf(!enabled)("lib/books bill writers race (PostgreSQL)", () => {
 
   it("two saves of one bill with one version: one wins, the loser gets changed_elsewhere and writes nothing", async () => {
     const { id } = await bill();
-    const [{ updated_at }] = await owner.$client.unsafe(
-      `select updated_at from document where id = '${id}'`,
-    );
-    const version = versionOf(updated_at as Date);
+    const [row] = await owner
+      .select({ updatedAt: documents.updatedAt })
+      .from(documents)
+      .where(eq(documents.id, id));
+    const version = versionOf(row.updatedAt);
     const holder = await hold("document", id);
     const save = (notes: string) =>
       asApp((tx) =>
