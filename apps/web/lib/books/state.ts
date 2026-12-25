@@ -35,8 +35,7 @@ export async function lockDocuments(
     .select()
     .from(documents)
     .where(and(eq(documents.orgId, orgId), inArray(documents.id, unique)))
-    .orderBy(asc(documents.id))
-    .for("update");
+    .orderBy(asc(documents.id));
   if (rows.length !== unique.length) throw new DocumentNotFoundError();
   const byId = new Map(rows.map((r) => [r.id, r]));
   return ids.map((id) => byId.get(id)!);
