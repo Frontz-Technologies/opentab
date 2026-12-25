@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { DIRECTION, type Kind } from "@/lib/books";
 import {
   applyResolution,
   copiesToCancel,
@@ -28,21 +27,6 @@ const resolveInput = z.object({
 });
 
 const idInput = z.object({ id: z.uuid() });
-
-/** A sale issued elsewhere is the other tool's to void (a sync does it through lib/books). */
-export function refuseExternalVoid(
-  kind: Kind,
-  action: string,
-  row: { issuer: string },
-) {
-  if (
-    action === "void" &&
-    row.issuer === "external" &&
-    DIRECTION[kind] === "sale"
-  ) {
-    throw refuse("external_document");
-  }
-}
 
 function translateSubmission(e: unknown) {
   if (!(e instanceof SubmissionRefusedError)) return e;
