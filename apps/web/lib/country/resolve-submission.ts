@@ -69,11 +69,7 @@ export interface Prepared {
 
 type Args = { orgId: string; documentId: string; integration: string };
 
-/**
- * The attempt that says what the authority holds (`currentCopies`): a
- * confirmed one, else the newest real one; a preflight refusal is no attempt.
- * `lock` takes the rows.
- */
+/** The attempt that says what the authority holds (`currentCopies`); `lock` takes the rows. */
 async function newestAttempt(db: Db, a: Args, lock = false) {
   const query = db
     .select({
@@ -99,11 +95,7 @@ async function newestAttempt(db: Db, a: Args, lock = false) {
   return currentCopies(await (lock ? query.for("update") : query))[0];
 }
 
-/**
- * Before the lock and outside any tenant scope: reads the newest attempt and,
- * where the integration can look the invoice up, asks the authority. A credit
- * note has no lookup, so a person's word is all there is.
- */
+/** Before the lock, outside any tenant scope: reads the attempt and, where the integration has a lookup, asks the authority. */
 export async function prepareResolution(
   a: Args,
   deps: {
@@ -215,9 +207,9 @@ function lookupOf(
 }
 
 export interface Resolution {
-  /** What was stored: the person's answer, or the authority's when the lookup found the document. */
+  /** The person's answer, or the authority's when a lookup found the document. */
   stored: "absent" | "present";
-  /** True when the authority said so (a lookup found it); false: a person's word (stated). */
+  /** True when a lookup found it; false: a person's word (stated). */
   confirmed: boolean;
   externalId: string | null;
   documentVoid: boolean;

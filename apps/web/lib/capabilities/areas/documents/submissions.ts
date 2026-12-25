@@ -25,8 +25,6 @@ const resolveInput = z.strictObject({
   externalId: z.string().trim().min(1).max(100).nullish(),
 });
 
-const idInput = z.strictObject({ id: z.uuid() });
-
 function translateSubmission(e: unknown) {
   if (!(e instanceof SubmissionRefusedError)) return e;
   if (e.reason === "not_found") return notFound();
@@ -127,7 +125,7 @@ function cancelAgainCap(surfaces: Capability["surfaces"]) {
     title: "Cancel the copy at the tax authority again",
     description:
       "Queues the cancel at the tax authority for a void invoice whose copy may still be valid (the notice valid_at_tax_authority or maybe_valid_at_tax_authority). Two calls queue one cancel.",
-    input: idInput,
+    input: z.strictObject({ id: z.uuid() }),
     output: detail,
     handler: async (ctx, { id }) => {
       const { orgId } = ctx.principal;
