@@ -87,6 +87,7 @@ export {
   openBalance,
   openBalanceSql,
   paymentState,
+  balanceOf,
 } from "./balance";
 export { COUNTED_STATUSES, PURCHASE_KINDS, REVENUE_KINDS } from "./basis";
 export {
@@ -101,3 +102,6 @@ export {
 } from "./update";
 export type { HeaderChanges } from "./update";
 export { attachFile, detachFile } from "./attachments";
+export { searchDocuments, searchQuery } from "./search";
+export type { SearchInput, SearchRow } from "./search";
+export { InvalidSearchError } from "./errors";

@@ -7,23 +7,46 @@ import {
   documents,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { allowedActionsFor, type Kind } from "@/lib/books";
-import { sanitizeUntrusted } from "@/lib/security";
+import { allowedActionsFor, type balanceOf, type Kind } from "@/lib/books";
 import { isoDate, nullableText } from "../output";
 import { notFound } from "./errors";
 
-const summary = z.object({
+/** The amounts of a document, by name: a misspelt one fails in tsc. */
+const TOTAL_KEYS = [
+  "lineNetTotal",
+  "taxExclusiveTotal",
+  "vatTotal",
+  "taxInclusiveTotal",
+  "withholdingTotal",
+  "otherTaxTotal",
+  "payableTotal",
+  "paidTotal",
+] as const;
+type Totals = Record<(typeof TOTAL_KEYS)[number], string>;
+
+export const summary = z.object({
   id: z.uuid(),
   kind: z.string(),
   status: z.string(),
   number: nullableText,
   contactId: z.uuid().nullable(),
+  // The contact's name today; it changes when the contact is renamed.
   contactName: nullableText,
+  // The name the document was issued to; frozen once issued, null on a draft.
   counterpartyName: nullableText,
   issueDate: z.string(),
   dueDate: nullableText,
   currencyCode: z.string(),
-  totals: z.record(z.string(), z.string()),
+  totals: z.object(
+    Object.fromEntries(TOTAL_KEYS.map((k) => [k, z.string()])) as {
+      [K in keyof Totals]: z.ZodString;
+    },
+  ),
+  /** Null where none applies: a draft, a void or deleted document, a credit note, a quote. */
+  openBalance: nullableText,
+  paymentState: z
+    .enum(["paid", "credited", "nothing_due", "partly_paid", "unpaid"])
+    .nullable(),
   deletedAt: isoDate.nullable(),
   allowedActions: z.array(z.string()),
 });
@@ -77,18 +100,22 @@ const joinContact = and(
   eq(contacts.orgId, documents.orgId),
   eq(contacts.id, documents.contactId),
 );
-const clean = (s: string | null) => (s && sanitizeUntrusted(s, 255)) || null;
+const iso = (d: Date | null) => d?.toISOString() ?? null;
 
-async function summaryOf(db: Db, doc: Row, contactName: string | null) {
+export function summaryOf(
+  doc: Row,
+  contactName: string | null,
+  balance: ReturnType<typeof balanceOf>,
+  allowedActions: string[],
+) {
   return {
     ...doc,
-    contactName: clean(contactName),
-    counterpartyName: clean(doc.counterpartyName),
-    totals: Object.fromEntries(
-      Object.entries(doc).filter(([k]) => k.endsWith("Total")),
-    ) as Record<string, string>,
-    deletedAt: doc.deletedAt?.toISOString() ?? null,
-    allowedActions: await allowedActionsFor(db, doc),
+    contactName,
+    totals: Object.fromEntries(TOTAL_KEYS.map((k) => [k, doc[k]])) as Totals,
+    openBalance: balance?.openBalance ?? null,
+    paymentState: balance?.paymentState ?? null,
+    deletedAt: iso(doc.deletedAt),
+    allowedActions,
   };
 }
 
@@ -117,7 +144,12 @@ export async function viewOf(db: Db, orgId: string, id: string, kind: Kind) {
     .from(documentLineTaxes)
     .where(of(documentLineTaxes));
   return {
-    ...(await summaryOf(db, found.doc, found.name)),
+    ...summaryOf(
+      found.doc,
+      found.name,
+      null,
+      await allowedActionsFor(db, found.doc),
+    ),
     lines: lines.map((l) => ({
       ...l,
       taxes: taxes.filter((t) => t.lineId === l.id),
