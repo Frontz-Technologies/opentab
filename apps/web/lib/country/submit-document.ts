@@ -427,7 +427,7 @@ async function sendTo(
         note,
       ),
     );
-    if (!stored) return takenOver(kind, submissionId);
+    if (stored === "taken") return takenOver(kind, submissionId);
     return { kind, ok: false, submissionId, error: errorMessage };
   }
 
