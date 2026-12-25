@@ -72,7 +72,6 @@ export const detail = summary.extend({
   contactPreview: z
     .object({
       email: nullableText,
-      counterpartyName: nullableText,
       counterpartyTaxId: nullableText,
       counterpartyCountry: nullableText,
       counterpartyDetails: address.nullable(),
@@ -135,7 +134,6 @@ async function previewOf(
   const f = await frozenCounterparty(db, orgId, doc);
   return {
     email,
-    counterpartyName: f.counterpartyName ?? null,
     counterpartyTaxId: f.counterpartyTaxId ?? null,
     counterpartyCountry: f.counterpartyCountry ?? null,
     counterpartyDetails: asAddress(f.counterpartyDetails),

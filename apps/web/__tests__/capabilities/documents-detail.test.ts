@@ -929,7 +929,6 @@ describe("AA-2 get carries the data the pages, the PDF and the tax mapping read"
     expect(draft.counterpartyDetails).toBeNull();
     expect(draft.contactPreview).toEqual({
       email: "hans@example.test",
-      counterpartyName: "Hans Müller GmbH",
       counterpartyTaxId: "DE123456789",
       counterpartyCountry: "DE",
       counterpartyDetails: {

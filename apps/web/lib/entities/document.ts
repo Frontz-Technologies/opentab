@@ -19,19 +19,14 @@ const MAX = {
 
 const DOCUMENT_TEXT_MESSAGE = "text_invalid";
 
-const text = (max: number) =>
+/** Blank text is null; outer spaces go unless `asWritten` (a line's text, which `get` sends back unchanged). */
+const text = (max: number, asWritten = false) =>
   z
     .string()
     .max(max, { error: DOCUMENT_TEXT_MESSAGE })
-    .transform((s) => (s.trim() === "" ? null : s.trim()));
+    .transform((s) => (s.trim() === "" ? null : asWritten ? s : s.trim()));
 const nullableText = (max: number) => text(max).nullable();
-/** Free text is kept as written, so what `get` returns goes back unchanged; only blank becomes null. */
-const freeText = (max: number) =>
-  z
-    .string()
-    .max(max, { error: DOCUMENT_TEXT_MESSAGE })
-    .transform((s) => (s.trim() === "" ? null : s))
-    .nullable();
+const freeText = (max: number) => text(max, true).nullable();
 
 const decimal = (whole: number, decimals: number) =>
   z.string().regex(new RegExp(`^\\d{1,${whole}}(\\.\\d{1,${decimals}})?$`), {
