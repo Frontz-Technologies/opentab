@@ -270,13 +270,16 @@ describe("AiSettingsForm test connection", () => {
         en.common.demoNotAvailable,
       ),
     );
-    expect(
-      (
-        screen.getByRole("button", {
-          name: "Test connection",
-        }) as HTMLButtonElement
-      ).disabled,
-    ).toBe(false);
+    // The sentence shows before the transition ends, so the button follows a moment later.
+    await waitFor(() =>
+      expect(
+        (
+          screen.getByRole("button", {
+            name: "Test connection",
+          }) as HTMLButtonElement
+        ).disabled,
+      ).toBe(false),
+    );
   });
 
   it("ends the wait with a sentence when the action throws", async () => {
