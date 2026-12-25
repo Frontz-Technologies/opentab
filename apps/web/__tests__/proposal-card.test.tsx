@@ -22,6 +22,7 @@ import type { CardModel, Reply } from "../components/ai/proposal-model";
 
 vi.mock("@/app/(app)/proposals/actions", () => ({
   approveProposal: vi.fn(),
+  editProposalFields: vi.fn(),
   getProposalCard: vi.fn(),
   rejectProposalCard: vi.fn(),
 }));
@@ -39,6 +40,7 @@ const base = (over: Partial<CardModel> = {}): CardModel => ({
     email: { before: "old@example.test", after: "new@example.test" },
     city: { before: "Athens", after: "Patras" },
   },
+  fields: { id: ID, email: "new@example.test", city: "Patras" },
   source: { kind: "assistant" },
   note: null,
   failed: false,
@@ -55,6 +57,7 @@ function makeApi(over: Partial<ProposalApi> = {}) {
   return {
     load: vi.fn(async () => ({ ok: true as const, card: base() })),
     approve: vi.fn(async () => ok("done")),
+    edit: vi.fn(async () => ok("saved")),
     reject: vi.fn(async () => ok("rejected")),
     ...over,
   } satisfies ProposalApi;
@@ -99,6 +102,11 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
 });
+
+// jsdom lacks what Radix Select asks of a browser.
+Element.prototype.scrollIntoView = () => {};
+Element.prototype.hasPointerCapture = () => false;
+Element.prototype.releasePointerCapture = () => {};
 
 describe("what the card shows", () => {
   it("shows every key of the diff, old and new, with its label", () => {
@@ -222,6 +230,7 @@ describe("what the card shows", () => {
     for (const f of [
       "proposal-card",
       "proposal-reject",
+      "proposal-edit",
       "proposal-fields",
       "use-proposal",
     ]) {
@@ -241,12 +250,14 @@ describe("what the card shows", () => {
 });
 
 describe("approving", () => {
-  it("does not focus Approve first, and Tab reaches Reject before it", async () => {
+  it("does not focus Approve first, and Tab reaches Edit and Reject before it", async () => {
     show();
     arm();
     expect(document.activeElement).not.toBe(approveBtn());
     await userEvent.tab();
     expect(document.activeElement).toBe(screen.getByRole("link"));
+    await userEvent.tab();
+    expect(document.activeElement).toBe(editBtn());
     await userEvent.tab();
     expect(document.activeElement).toBe(
       screen.getByRole("button", { name: "Reject" }),
@@ -424,6 +435,20 @@ describe("a lost answer", () => {
     arm();
     fireEvent.click(approveBtn());
     expect((await screen.findByRole("alert")).textContent).toMatch(/Reload/);
+  });
+
+  it("keeps Approve off again when the working message goes away", async () => {
+    let answer: (r: Reply) => void = () => {};
+    const api = makeApi({
+      approve: vi.fn(() => new Promise<Reply>((r) => (answer = r))),
+    });
+    show({ api });
+    arm();
+    fireEvent.click(approveBtn());
+    await act(async () => void vi.advanceTimersByTime(10_000));
+    await act(async () => answer(ok("reload")));
+    await screen.findByRole("group");
+    expect((approveBtn() as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("says it is still working when an answer takes over ten seconds", async () => {
@@ -733,6 +758,461 @@ describe("who proposed it, notes and formats", () => {
   });
 });
 
+const editBtn = () => screen.getByRole("button", { name: "Edit" });
+const save = () =>
+  fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+describe("editing", () => {
+  const priced = (v: unknown, extra: Partial<CardModel> = {}) =>
+    base({
+      diff: { unitPrice: { before: "10.00", after: String(v) } },
+      fields: { id: ID, unitPrice: v as string, name: "Cable" },
+      ...extra,
+    });
+
+  it("sends the whole input with the changed value and shows the saved notice", async () => {
+    const api = makeApi({
+      load: vi.fn(async () => ({
+        ok: true as const,
+        card: base({ revision: 2 }),
+      })),
+    });
+    show({ api });
+    fireEvent.click(editBtn());
+    expect(document.activeElement).toBe(screen.getByLabelText("Email"));
+    expect(screen.queryByLabelText("id")).toBeNull();
+    const city = screen.getByLabelText("City");
+    await userEvent.clear(city);
+    await userEvent.type(city, "Sparta");
+    save();
+    await waitFor(() =>
+      expect(api.edit).toHaveBeenCalledWith(ID, 1, {
+        id: ID,
+        email: "new@example.test",
+        city: "Sparta",
+      }),
+    );
+    expect(await screen.findByText(/Your edit is saved/)).toBeTruthy();
+  });
+
+  it("an Enter in the form saves the edit and never approves", async () => {
+    const { api } = show();
+    arm();
+    fireEvent.click(editBtn());
+    await userEvent.type(screen.getByLabelText("Email"), "{Enter}");
+    await waitFor(() => expect(api.edit).toHaveBeenCalled());
+    expect(api.approve).not.toHaveBeenCalled();
+  });
+
+  it("offers no edit when the input is not flat or the change is too large", () => {
+    const { unmount } = show({ initial: base({ fields: null }) });
+    expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
+    unmount();
+    show({ initial: base({ tooLarge: true, diff: {}, fields: null }) });
+    expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
+  });
+
+  it.each([
+    ["eu", "1.250", 1250],
+    ["eu", "60,50", 60.5],
+    ["us", "1,250", 1250],
+    ["us", "60.50", 60.5],
+  ] as const)(
+    "reads an amount typed in the %s format: %s is %s",
+    async (format, typed, value) => {
+      const api = makeApi();
+      show(
+        { initial: priced(10, { fields: { id: ID, unitPrice: 10 } }), api },
+        { format },
+      );
+      fireEvent.click(editBtn());
+      const box = screen.getByLabelText("Unit price");
+      await userEvent.clear(box);
+      await userEvent.type(box, typed);
+      save();
+      await waitFor(() =>
+        expect(api.edit).toHaveBeenCalledWith(ID, 1, {
+          id: ID,
+          unitPrice: value,
+        }),
+      );
+    },
+  );
+
+  it("sends an amount that came as text as text with a dot", async () => {
+    const api = makeApi();
+    show({ initial: priced("10.00"), api });
+    fireEvent.click(editBtn());
+    const box = screen.getByLabelText("Unit price");
+    expect((box as HTMLInputElement).value).toBe("10,00");
+    await userEvent.clear(box);
+    await userEvent.type(box, "60,50");
+    save();
+    await waitFor(() =>
+      expect(api.edit).toHaveBeenCalledWith(ID, 1, {
+        id: ID,
+        unitPrice: "60.50",
+        name: "Cable",
+      }),
+    );
+  });
+
+  it("edits a note in a text area with its line breaks", async () => {
+    const api = makeApi();
+    show({
+      initial: base({
+        fields: { id: ID, notes: "one\ntwo" },
+        diff: { notes: { before: null, after: "one\ntwo" } },
+      }),
+      api,
+    });
+    fireEvent.click(editBtn());
+    const box = screen.getByLabelText("Notes") as HTMLTextAreaElement;
+    expect(box.tagName).toBe("TEXTAREA");
+    expect(box.value).toBe("one\ntwo");
+    await userEvent.type(box, "{Enter}three");
+    save();
+    await waitFor(() =>
+      expect(api.edit).toHaveBeenCalledWith(ID, 1, {
+        id: ID,
+        notes: "one\ntwo\nthree",
+      }),
+    );
+  });
+
+  it("keeps a yes/no field as proposed and says it cannot be changed here", async () => {
+    const api = makeApi();
+    show({
+      initial: base({ fields: { id: ID, city: "Patras", active: true } }),
+      api,
+    });
+    fireEvent.click(editBtn());
+    expect(
+      screen.getByText(/Yes\/no fields cannot be changed here/),
+    ).toBeTruthy();
+    expect(screen.queryByLabelText("Active")).toBeNull();
+    save();
+    await waitFor(() =>
+      expect(api.edit).toHaveBeenCalledWith(ID, 1, {
+        id: ID,
+        city: "Patras",
+        active: true,
+      }),
+    );
+  });
+
+  it("keeps null as null until text is typed, and sends other numbers as numbers", async () => {
+    const api = makeApi();
+    show({
+      initial: base({
+        fields: { id: ID, city: null, defaultPaymentTerms: 30 },
+      }),
+      api,
+    });
+    fireEvent.click(editBtn());
+    save();
+    await waitFor(() =>
+      expect(api.edit).toHaveBeenLastCalledWith(ID, 1, {
+        id: ID,
+        city: null,
+        defaultPaymentTerms: 30,
+      }),
+    );
+  });
+
+  it("leaves a value the person did not touch exactly as it came", async () => {
+    const api = makeApi();
+    show({
+      initial: base({ fields: { id: ID, unitPrice: "10.5", city: "Athens" } }),
+      api,
+    });
+    fireEvent.click(editBtn());
+    const city = screen.getByLabelText("City");
+    await userEvent.clear(city);
+    await userEvent.type(city, "Patras");
+    save();
+    await waitFor(() =>
+      expect(api.edit).toHaveBeenCalledWith(ID, 1, {
+        id: ID,
+        unitPrice: "10.5",
+        city: "Patras",
+      }),
+    );
+  });
+
+  it("turns a null into text once something is typed", async () => {
+    const api = makeApi();
+    show({ initial: base({ fields: { id: ID, city: null } }), api });
+    fireEvent.click(editBtn());
+    await userEvent.type(screen.getByLabelText("City"), "Patras");
+    save();
+    await waitFor(() =>
+      expect(api.edit).toHaveBeenCalledWith(ID, 1, { id: ID, city: "Patras" }),
+    );
+  });
+
+  it("names the field the service refused", async () => {
+    const api = makeApi({
+      edit: vi.fn(async () => ({
+        ok: false as const,
+        error: { code: "invalid_input", field: "email" },
+      })),
+    });
+    show({ api });
+    fireEvent.click(editBtn());
+    save();
+    expect((await screen.findByRole("alert")).textContent).toContain("Email");
+  });
+
+  it("starts the one second pause again after Cancel", async () => {
+    show();
+    arm();
+    expect((approveBtn() as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(editBtn());
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect((approveBtn() as HTMLButtonElement).disabled).toBe(true);
+    await act(async () => {});
+    arm();
+    await waitFor(() =>
+      expect((approveBtn() as HTMLButtonElement).disabled).toBe(false),
+    );
+  });
+});
+
+describe("editing amounts, rates, notes and choices", () => {
+  const typeInto = async (label: string, text: string) => {
+    const box = screen.getByLabelText(label);
+    await userEvent.clear(box);
+    await userEvent.type(box, text);
+  };
+
+  it.each([
+    ["eu", "13,5", "13.5"],
+    ["eu", "0,5", "0.5"],
+    ["eu", "13,125", "13.125"],
+    ["eu", "1.500", "1.500"],
+    ["us", "13.5", "13.5"],
+    ["us", "0.5", "0.5"],
+  ] as const)(
+    "reads a rate typed in the %s format: %s is %s",
+    async (format, typed, sent) => {
+      const api = makeApi();
+      show(
+        {
+          initial: base({
+            fields: { id: ID, vatRate: "24.00" },
+            diff: { vatRate: { before: "13.00", after: "24.00" } },
+          }),
+          api,
+        },
+        { format },
+      );
+      fireEvent.click(editBtn());
+      await typeInto("VAT rate", typed);
+      save();
+      await waitFor(() =>
+        expect(api.edit).toHaveBeenCalledWith(ID, 1, { id: ID, vatRate: sent }),
+      );
+    },
+  );
+
+  it("opens the text area for a note that is empty", () => {
+    show({
+      initial: base({
+        fields: { id: ID, notes: null },
+        diff: { notes: { before: "old", after: null } },
+      }),
+    });
+    fireEvent.click(editBtn());
+    expect(screen.getByLabelText("Notes").tagName).toBe("TEXTAREA");
+  });
+
+  it("does not send an edit that goes back to the stored values", async () => {
+    const { api } = show();
+    fireEvent.click(editBtn());
+    await typeInto("Email", "old@example.test");
+    await typeInto("City", "Athens");
+    save();
+    expect(api.edit).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert").textContent).toMatch(
+      /Nothing would change/,
+    );
+  });
+
+  it("sends a long note whole, so the other fields still save", async () => {
+    const api = makeApi();
+    const notes = "x".repeat(6000);
+    show({
+      initial: base({
+        fields: { id: ID, notes, city: "Patras" },
+        diff: {
+          notes: { before: null, after: notes },
+          city: { before: "A", after: "Patras" },
+        },
+      }),
+      api,
+    });
+    fireEvent.click(editBtn());
+    const box = screen.getByLabelText("Notes") as HTMLTextAreaElement;
+    expect(box.maxLength).toBe(-1);
+    await typeInto("City", "Sparta");
+    save();
+    await waitFor(() =>
+      expect(api.edit).toHaveBeenCalledWith(ID, 1, {
+        id: ID,
+        notes,
+        city: "Sparta",
+      }),
+    );
+  });
+
+  it("refuses a price with more than one separator group, never rewriting it", async () => {
+    const { api } = show({
+      initial: base({
+        fields: { id: ID, unitPrice: 5 },
+        diff: { unitPrice: { before: 4, after: 5 } },
+      }),
+    });
+    fireEvent.click(editBtn());
+    await typeInto("Unit price", "1.2.3");
+    save();
+    expect(api.edit).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert").textContent).toContain("Unit price");
+  });
+
+  it("compares values, not text: 13 is 13.00, so it changes nothing", async () => {
+    const { api } = show({
+      initial: base({
+        fields: { id: ID, vatRate: "13.00" },
+        diff: { vatRate: { before: "13", after: "13.00" } },
+      }),
+    });
+    fireEvent.click(editBtn());
+    await typeInto("VAT rate", "13");
+    save();
+    expect(api.edit).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert").textContent).toMatch(
+      /Nothing would change/,
+    );
+  });
+
+  it("a field the proposal left equal to the stored value can still be changed, and set back changes nothing", async () => {
+    const api = makeApi();
+    show({
+      initial: base({
+        fields: { id: ID, displayName: "Acme", city: "Patras" },
+        diff: { city: { before: "A", after: "Patras" } },
+      }),
+      api,
+    });
+    fireEvent.click(editBtn());
+    await typeInto("City", "A");
+    save();
+    expect(api.edit).not.toHaveBeenCalled();
+    await typeInto("Display name", "Acme Ltd");
+    save();
+    await waitFor(() =>
+      expect(api.edit).toHaveBeenCalledWith(ID, 1, {
+        id: ID,
+        displayName: "Acme Ltd",
+        city: "A",
+      }),
+    );
+  });
+
+  it.each([
+    ["eu", "1.000", 1000],
+    ["us", "1,000", 1000],
+    ["eu", "30", 30],
+  ] as const)(
+    "reads whole days typed in the %s format: %s is %s, never 1",
+    async (format, typed, value) => {
+      const api = makeApi();
+      show(
+        {
+          initial: base({
+            fields: { id: ID, defaultPaymentTerms: 15 },
+            diff: { defaultPaymentTerms: { before: 7, after: 15 } },
+          }),
+          api,
+        },
+        { format },
+      );
+      fireEvent.click(editBtn());
+      await typeInto("Payment terms (days)", typed);
+      save();
+      await waitFor(() =>
+        expect(api.edit).toHaveBeenCalledWith(ID, 1, {
+          id: ID,
+          defaultPaymentTerms: value,
+        }),
+      );
+    },
+  );
+
+  it.each(["10-20", "1e5", "12abc"])(
+    "refuses %s and names the field, never rewriting it",
+    async (typed) => {
+      const { api } = show({
+        initial: base({
+          fields: { id: ID, defaultPaymentTerms: 15 },
+          diff: { defaultPaymentTerms: { before: 7, after: 15 } },
+        }),
+      });
+      fireEvent.click(editBtn());
+      await typeInto("Payment terms (days)", typed);
+      save();
+      expect(api.edit).not.toHaveBeenCalled();
+      expect(screen.getByRole("alert").textContent).toContain(
+        "Payment terms (days)",
+      );
+    },
+  );
+
+  it("shows units and tax categories in words, and sends the stored value", async () => {
+    const api = makeApi();
+    show({
+      initial: base({
+        fields: { id: ID, unit: "hour", taxCategory: "super_reduced" },
+        diff: {
+          unit: { before: "item", after: "hour" },
+          taxCategory: { before: "standard", after: "super_reduced" },
+        },
+      }),
+      api,
+    });
+    expect(screen.getByText("Item")).toBeTruthy();
+    expect(screen.getByText("Hour")).toBeTruthy();
+    expect(screen.getByText("Super-reduced")).toBeTruthy();
+    fireEvent.click(editBtn());
+    await act(async () => fireEvent.click(screen.getByLabelText("Unit")));
+    await act(async () =>
+      fireEvent.click(await screen.findByRole("option", { name: "Day" })),
+    );
+    save();
+    await waitFor(() =>
+      expect(api.edit).toHaveBeenCalledWith(ID, 1, {
+        id: ID,
+        unit: "day",
+        taxCategory: "super_reduced",
+      }),
+    );
+  });
+
+  it("shows the note of a rejection only on a rejected card", () => {
+    for (const status of ["pending", "done", "withdrawn", "expired"] as const) {
+      const { unmount } = show({
+        initial: base({ status, note: "Secret reason" }),
+      });
+      expect(screen.queryByText(/Your note/), status).toBeNull();
+      expect(screen.queryByText(/Secret reason/), status).toBeNull();
+      unmount();
+    }
+    show({ initial: base({ status: "rejected", note: "No" }) });
+    expect(screen.getByText(/Your note/)).toBeTruthy();
+  });
+});
+
 describe("returning to the buttons", () => {
   it("keeps Approve off for a second again after Cancel of the reject form", async () => {
     show();
@@ -855,6 +1335,19 @@ describe("errors", () => {
       en.ai.proposal.errors.internal,
     );
     expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+  });
+
+  it("the edit form offers the kind of contact as a choice, not as free text", () => {
+    show({
+      initial: base({
+        diff: { type: { before: "client", after: "both" } },
+        fields: { id: ID, type: "both" },
+      }),
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    expect(screen.getByRole("combobox", { name: "Type" }).textContent).toBe(
+      en.contacts.typeBoth,
+    );
   });
 
   it("a record deleted while the card is open: approve says so and goes off", async () => {

@@ -387,10 +387,11 @@
       "notice": {
         "changed": "This changed since you looked. Check the new values and approve again.",
         "lastFailed": "The last attempt failed. You can reject it or try again.",
-        "stillOpen": "We did not get an answer, but this change is still waiting for your decision."
+        "stillOpen": "We did not get an answer, but this change is still waiting for your decision.",
+        "saved": "Your edit is saved. Check the new values and approve."
       },
       "errors": {
-        "invalid_input": "These values are not valid. Reject this change and ask again.",
+        "invalid_input": "These values are not valid. Edit them or reject this change.",
         "forbidden": "You are not allowed to do this.",
         "not_found": "This proposal was not found.",
         "conflict": "This change is busy or was decided elsewhere. Reload and check.",
@@ -455,7 +456,13 @@
       "recordFailedOpen": "This record no longer exists or could not be checked, so Approve is off. Reject this and ask again.",
       "recordUnreadOpen": "The name of this kind of record cannot be shown here, so it cannot be approved here.",
       "tooLargeOpen": "This change is too large to show, so it cannot be approved. You can reject it.",
-      "noChangesOpen": "These values are already saved. Nothing would change."
+      "noChangesOpen": "These values are already saved. Nothing would change.",
+      "edit": "Edit",
+      "editTitle": "Edit the proposed values",
+      "saveEdit": "Save changes",
+      "editYesNo": "Yes/no fields cannot be changed here. Reject this change and ask again to change them.",
+      "editNothing": "Nothing would change with these values. Reject this change, or change a value.",
+      "editNotNumber": "This is not a number. Use digits only"
     }
   },
   "auth": {
@@ -1065,6 +1072,7 @@
     "description": "Apps you let read your organisation's books. Disconnecting ends their access at once.",
     "empty": "No app is connected.",
     "since": "{host} - connected {date}",
+    "sinceUnverified": "{host} (not verified) - connected {date}",
     "disconnect": "Disconnect",
     "disconnecting": "Disconnecting...",
     "error": "Could not disconnect. Try again.",

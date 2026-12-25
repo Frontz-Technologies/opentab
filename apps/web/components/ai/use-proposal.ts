@@ -1,17 +1,24 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { CardModel, ErrorView, LoadReply, Reply } from "./proposal-model";
+import type {
+  CardModel,
+  ErrorView,
+  LoadReply,
+  Prim,
+  Reply,
+} from "./proposal-model";
 
 /** The calls a card makes; the server actions by default, a stand-in in tests. */
 export type ProposalApi = {
   load: typeof import("@/app/(app)/proposals/actions").getProposalCard;
   approve: typeof import("@/app/(app)/proposals/actions").approveProposal;
+  edit: typeof import("@/app/(app)/proposals/actions").editProposalFields;
   reject: typeof import("@/app/(app)/proposals/actions").rejectProposalCard;
 };
 
-export type Mode = "view" | "reject";
-type Notice = "changed" | "stillOpen";
+export type Mode = "view" | "edit" | "reject";
+type Notice = "changed" | "saved" | "stillOpen";
 
 export type ProposalView =
   | { phase: "loading" }
@@ -86,8 +93,8 @@ export function useProposal(id: string, api: ProposalApi, initial?: CardModel) {
       return setView(
         viewOf(
           r,
-          result === "changed"
-            ? "changed"
+          result === "changed" || result === "saved"
+            ? result
             : !reply && r.card.status === "pending"
               ? "stillOpen"
               : undefined,
@@ -123,6 +130,8 @@ export function useProposal(id: string, api: ProposalApi, initial?: CardModel) {
     retry: async () => setView(viewOf(await read())),
     setMode: (mode: Mode) => ready((v) => ({ ...v, mode, error: undefined })),
     approve: () => card && run(() => api.approve(id, card.revision)),
+    saveEdit: (input: Record<string, Prim>) =>
+      card && run(() => api.edit(id, card.revision, input)),
     reject: (note: string) => card && run(() => api.reject(id, note)),
   };
 }

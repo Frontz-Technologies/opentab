@@ -6,11 +6,14 @@ import { useTranslations } from "next-intl";
 import { useNumberFormat } from "@/components/providers/number-format-provider";
 import {
   approveProposal,
+  editProposalFields,
   getProposalCard,
   rejectProposalCard,
 } from "@/app/(app)/proposals/actions";
+import { ProposalEdit } from "./proposal-edit";
 import { Btn, RejectForm } from "./proposal-reject";
 import {
+  FieldLabel,
   ProposalFields,
   ProposalValue,
   type Ctx,
@@ -26,6 +29,7 @@ import {
 const serverApi: ProposalApi = {
   load: getProposalCard,
   approve: approveProposal,
+  edit: editProposalFields,
   reject: rejectProposalCard,
 };
 
@@ -64,6 +68,13 @@ function Alert({ error }: { error: ErrorView }) {
       className="mt-2 text-sm text-tertiary outline-none"
     >
       {t(key as "internal")}
+      {error.field && (
+        <>
+          {" ("}
+          <FieldLabel field={error.field} />
+          {")"}
+        </>
+      )}
     </p>
   );
 }
@@ -110,7 +121,12 @@ function Actions({
 }) {
   const t = useTranslations("ai.proposal");
   const waitId = useId();
-  const { tooLarge, record, diff } = v.card;
+  const { tooLarge, record, diff, fields } = v.card;
+  const canEdit =
+    fields !== null &&
+    Object.keys(fields).some(
+      (k) => k !== "id" && typeof fields[k] !== "boolean",
+    );
   const noChange = Object.keys(diff).length === 0;
   const blocked =
     tooLarge ||
@@ -119,6 +135,9 @@ function Actions({
     record.state === "unread";
   return (
     <div className="mt-4 flex flex-wrap gap-3">
+      {canEdit && (
+        <Btn k="edit" disabled={p.busy} onClick={() => p.setMode("edit")} />
+      )}
       <Btn k="reject" disabled={p.busy} onClick={() => p.setMode("reject")} />
       <Btn
         k="approve"
@@ -266,7 +285,19 @@ function Body({
         quiet={mode !== "view" || Boolean(v.error)}
       />
       {v.error && <Alert error={v.error} />}
-      {c.tooLarge ? (
+      {mode === "edit" && c.fields ? (
+        <ProposalEdit
+          fields={c.fields}
+          before={Object.fromEntries(
+            Object.entries(c.diff).map(([k, d]) => [k, d.before]),
+          )}
+          busy={p.busy}
+          onSave={(i) => void p.saveEdit(i)}
+          onCancel={() => {
+            p.setMode("view");
+          }}
+        />
+      ) : c.tooLarge ? (
         <p className="mt-3 text-sm text-tertiary">
           {t(open ? "tooLargeOpen" : "tooLarge")}
         </p>

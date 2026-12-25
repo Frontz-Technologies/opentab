@@ -388,10 +388,11 @@
       "notice": {
         "changed": "Esto cambió desde que lo viste. Revisa los nuevos valores y aprueba de nuevo.",
         "lastFailed": "El último intento falló. Puedes rechazarlo o reintentarlo.",
-        "stillOpen": "No recibimos respuesta, pero este cambio sigue esperando tu decisión."
+        "stillOpen": "No recibimos respuesta, pero este cambio sigue esperando tu decisión.",
+        "saved": "Tu edición está guardada. Revisa los valores nuevos y aprueba."
       },
       "errors": {
-        "invalid_input": "Estos valores no son válidos. Rechaza este cambio y vuelve a pedirlo.",
+        "invalid_input": "Estos valores no son válidos. Edítalos o rechaza este cambio.",
         "forbidden": "No tienes permiso para hacer esto.",
         "not_found": "No se encontró esta propuesta.",
         "conflict": "Este cambio está en uso o se decidió en otro lugar. Recarga y revisa.",
@@ -455,7 +456,13 @@
       "recordFailedOpen": "Este registro ya no existe o no se pudo verificar, así que Aprobar está desactivado. Recházalo y vuelve a pedirlo.",
       "recordUnreadOpen": "El nombre de este tipo de registro no se puede mostrar aquí, así que no se puede aprobar aquí.",
       "tooLargeOpen": "Este cambio es demasiado grande para mostrarlo, así que no se puede aprobar. Puedes rechazarlo.",
-      "noChangesOpen": "Estos valores ya están guardados. No cambiaría nada."
+      "noChangesOpen": "Estos valores ya están guardados. No cambiaría nada.",
+      "edit": "Editar",
+      "editTitle": "Editar los valores propuestos",
+      "saveEdit": "Guardar cambios",
+      "editYesNo": "Los campos de sí/no no se pueden cambiar aquí. Rechaza este cambio y pídelo de nuevo para cambiarlos.",
+      "editNothing": "Con estos valores no cambiaría nada. Rechaza el cambio o cambia un valor.",
+      "editNotNumber": "Esto no es un número. Usa solo dígitos"
     }
   },
   "auth": {
@@ -1065,6 +1072,7 @@
     "description": "Aplicaciones a las que permitiste leer los libros de tu organización. Al desconectarlas, su acceso termina de inmediato.",
     "empty": "No hay ninguna aplicación conectada.",
     "since": "{host} - conectada el {date}",
+    "sinceUnverified": "{host} (no verificada) - conectada el {date}",
     "disconnect": "Desconectar",
     "disconnecting": "Desconectando...",
     "error": "No se pudo desconectar. Inténtalo de nuevo.",
