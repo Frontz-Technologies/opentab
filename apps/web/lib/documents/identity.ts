@@ -3,8 +3,9 @@ import {
   type Expense,
   type InboundDocument,
 } from "@opentab/db/schema";
-import { normalizeDocumentNumber, partyTaxIdKey } from "./normalize-number";
+import { normalizeDocumentNumber } from "./normalize-number";
 import type { DocumentIdentity } from "./reconcile-types";
+import { documentTaxIdKey } from "./tax-id-key";
 import { SOURCE_RECORD_KIND } from "./types";
 
 export const money = (v: string) => Math.abs(Number(v)).toFixed(2);
@@ -40,7 +41,7 @@ export function identityOfRow(row: InboundDocument): DocumentIdentity {
     direction: row.direction,
     docType:
       row.kind === SOURCE_RECORD_KIND.CREDIT_NOTE ? "credit_note" : "invoice",
-    // Normalised when stored; `reconcileDocument` normalises again for the org.
+    // Stored as `documentTaxIdKey`; `reconcileDocument` keys it again for the org.
     partyTaxId: row.counterpartyTaxId ?? "",
     partyName: row.counterpartyName ?? "",
     numberText: row.documentNumber ?? row.bareNumber ?? "",
@@ -80,7 +81,11 @@ export function identityOfExpense(
   return {
     direction: "purchase",
     docType: Number(e.total) < 0 ? "credit_note" : "invoice",
-    partyTaxId: partyTaxIdKey(e.contactVatNumber ?? "", orgCountryCode),
+    partyTaxId: documentTaxIdKey(
+      e.contactVatNumber ?? "",
+      null,
+      orgCountryCode,
+    ),
     partyName: e.contactName ?? "",
     number,
     numberText: e.supplierInvoiceNumber ?? "",
@@ -101,7 +106,7 @@ export function identityFromFields(
   return {
     direction: f.direction,
     docType: f.docType ?? "invoice",
-    partyTaxId: partyTaxIdKey(f.partyTaxId ?? "", orgCountryCode),
+    partyTaxId: documentTaxIdKey(f.partyTaxId ?? "", null, orgCountryCode),
     partyName: f.partyName ?? "",
     number,
     numberText: f.number ?? "",

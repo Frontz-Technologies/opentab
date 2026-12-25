@@ -13,6 +13,7 @@ import {
   ReceiptText,
   Settings,
   Wallet,
+  ClipboardCheck,
   Undo2,
   FileText,
   FolderArchive,
@@ -34,6 +35,8 @@ import {
 } from "@/components/ui/sidebar";
 interface AppSidebarProps {
   orgName: string;
+  /** Suggestions of connected apps that wait; the entry shows only above zero. */
+  approvals?: number;
 }
 
 interface NavItem {
@@ -85,7 +88,7 @@ const navGroups: NavGroup[] = [
   },
 ];
 
-export function AppSidebar({ orgName }: AppSidebarProps) {
+export function AppSidebar({ orgName, approvals = 0 }: AppSidebarProps) {
   const pathname = usePathname();
   const t = useTranslations("nav");
   const { state, toggleSidebar } = useSidebar();
@@ -171,6 +174,29 @@ export function AppSidebar({ orgName }: AppSidebarProps) {
 
       <SidebarFooter className="px-2 pb-2">
         <SidebarMenu>
+          {approvals > 0 && (
+            <SidebarMenuItem>
+              <SidebarMenuButton
+                isActive={pathname.startsWith("/approvals")}
+                tooltip={
+                  isCollapsed
+                    ? t("approvalsCount", { count: approvals })
+                    : undefined
+                }
+                render={<Link href="/approvals" />}
+                className={
+                  pathname.startsWith("/approvals")
+                    ? "bg-surface-container-low text-primary font-semibold"
+                    : "text-on-surface/60 hover:text-on-surface hover:bg-surface-container-low"
+                }
+              >
+                <ClipboardCheck className="h-5 w-5" />
+                <span className="font-label text-sm">
+                  {t("approvalsCount", { count: approvals })}
+                </span>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          )}
           <SidebarMenuItem>
             <SidebarMenuButton
               isActive={pathname.startsWith("/settings")}
