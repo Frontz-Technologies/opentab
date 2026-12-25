@@ -46,6 +46,7 @@ import {
   notSendableResult,
   openAttempt,
   sentIssuerOf,
+  type SentIssuer,
   refuseIfConfirmed,
   type Run,
 } from "./retry-check";
@@ -227,6 +228,8 @@ interface Job {
   loaded: Loaded;
   doc: Document;
   refusal: ReturnType<typeof refusalOf>;
+  /** The issuer tax ID this send goes out under. */
+  issuer: SentIssuer | null;
 }
 
 /**
@@ -270,6 +273,7 @@ export async function submitDocument(
     loaded,
     doc,
     refusal: refusalOf({ ...loaded, doc }),
+    issuer: sentIssuerOf(loaded.org.taxId, loaded.org.countryCode),
   };
   const results: SubmitInvoiceResult[] = [];
   for (const integration of provider.integrations) {
@@ -341,7 +345,7 @@ async function check(
 
 /** One integration: refuse, preflight, open the attempt, call, store the outcome. */
 async function sendTo(
-  { run, orgId, userId, loaded, doc, refusal }: Job,
+  { run, orgId, userId, loaded, doc, refusal, issuer }: Job,
   integration: Integration,
 ): Promise<SubmitInvoiceResult> {
   const kind = integration.kind;
@@ -404,7 +408,6 @@ async function sendTo(
 
   const writer = (submissionId: string) =>
     noteWriter({ orgId, userId, kind, documentId: doc.id, submissionId });
-  const issuer = sentIssuerOf(loaded.org.taxId, loaded.org.countryCode);
   const opened = await openAttempt({
     integration,
     input: invoiceInput,
