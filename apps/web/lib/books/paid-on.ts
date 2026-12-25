@@ -144,9 +144,15 @@ async function paymentRate(db: Db, doc: Document): Promise<string | null> {
  */
 export async function payInFull(
   db: Db,
-  input: { orgId: string; documentId: string; paidOn: string },
+  input: {
+    orgId: string;
+    documentId: string;
+    paidOn: string;
+    /** The words of a payment that is paid again: means, reference and note stay. */
+    carry?: Pick<Payment, "meansCode" | "reference" | "notes">;
+  },
 ): Promise<{ paymentId: string } | null> {
-  const { orgId, documentId, paidOn } = input;
+  const { orgId, documentId, paidOn, carry } = input;
   assertPaidOn(paidOn);
   const [doc] = await db
     .select()
@@ -168,6 +174,9 @@ export async function payInFull(
     currencyCode: doc.currencyCode,
     exchangeRate: await paymentRate(db, doc),
     contactId: doc.contactId,
+    meansCode: carry?.meansCode,
+    reference: carry?.reference,
+    notes: carry?.notes,
     allocations: [{ documentId, amount: open }],
   });
 }
@@ -200,7 +209,8 @@ const isLocked = (e: unknown): boolean =>
  * Edits a bill and, when `paidOn` is given, its payment: "paid in full on that
  * date". Absent: payments are untouched. A date: when the payment already is
  * that day's, covers what the edited bill still needs (payable less credits)
- * and has the bill's contact and rate, nothing moves; otherwise the one whole
+ * and has the bill's contact and rate (or this edit changed neither), nothing
+ * moves; otherwise the one whole
  * payment is voided and a new one is recorded over the open balance. null: the
  * payment is voided. The version is checked once, before the payment moves the
  * bill's own. Every rule holds on the RESULT, in one transaction.
@@ -254,18 +264,29 @@ export async function updateBill(
             await creditedAmount(tx, orgId, documentId),
           );
           const rate = (await paymentRate(tx, now)) ?? "1";
-          if (
-            needed.eq(whole.amount) &&
-            whole.contactId === now.contactId &&
-            new Money(whole.exchangeRate).eq(rate)
-          ) {
+          // What THIS edit changed decides: a payment set up differently by hand stays when the edit left its payer and rate alone.
+          const payerStays =
+            whole.contactId === now.contactId ||
+            doc.contactId === now.contactId;
+          const rateStays =
+            new Money(whole.exchangeRate).eq(rate) ||
+            (doc.currencyCode === now.currencyCode &&
+              new Money(doc.exchangeRate).eq(now.exchangeRate));
+          if (needed.eq(whole.amount) && payerStays && rateStays) {
             return totals;
           }
         }
       }
       if (whole) await voidPayment(tx, { orgId, paymentId: whole.id });
       if (!updated) totals = await run();
-      if (paidOn !== null) await payInFull(tx, { orgId, documentId, paidOn });
+      if (paidOn !== null) {
+        await payInFull(tx, {
+          orgId,
+          documentId,
+          paidOn,
+          carry: whole ?? undefined,
+        });
+      }
     }
     await assertOwedToSomeone(tx, orgId, documentId);
     return totals;

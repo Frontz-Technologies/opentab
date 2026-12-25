@@ -157,22 +157,35 @@ export async function withContactCountry<
  * A country that is sent, even blank, replaces the stored one; blank is not
  * stated and takes the contact's. A tax ID that is sent, or a purchase moved
  * to another contact, ends the stored country (and, on a move without a tax
- * ID, the stored tax ID: both were the old supplier's). A country sent alone
- * applies to the stored number.
+ * ID, the stored tax ID: both were the old supplier's) and, from one supplier
+ * to another, the stated name and address (the old supplier's too, unless the
+ * call states them). A document that had no contact keeps what it states when
+ * one is linked. A country sent alone applies to the stored number.
  */
 export async function counterpartyChanges(
   db: Db,
   orgId: string,
   doc: Document,
-  sent: Pick<Own, "contactId" | "counterpartyTaxId" | "counterpartyCountry">,
-): Promise<Pick<Own, "counterpartyTaxId" | "counterpartyCountry">> {
+  sent: Pick<
+    Own,
+    | "contactId"
+    | "counterpartyTaxId"
+    | "counterpartyCountry"
+    | "counterpartyName"
+    | "counterpartyDetails"
+  >,
+): Promise<
+  Pick<Own, "counterpartyTaxId" | "counterpartyCountry"> &
+    Partial<Pick<Own, "counterpartyName" | "counterpartyDetails">>
+> {
   const kind = doc.kind as Kind;
   const purchase = DIRECTION[kind] === "purchase";
   const taxSent = sent.counterpartyTaxId !== undefined;
   const countrySent = sent.counterpartyCountry !== undefined;
   const contactId =
     sent.contactId !== undefined ? sent.contactId : doc.contactId;
-  const moved = purchase && contactId !== doc.contactId;
+  // Only a change from one supplier to another leaves the stated values behind.
+  const moved = purchase && !!doc.contactId && contactId !== doc.contactId;
   if (!taxSent && !countrySent && !(purchase && sent.contactId !== undefined)) {
     return {};
   }
@@ -197,7 +210,17 @@ export async function counterpartyChanges(
       contactId,
     },
   );
-  return { counterpartyTaxId, counterpartyCountry };
+  const oldSupplier = moved && !!contactId;
+  return {
+    counterpartyTaxId,
+    counterpartyCountry,
+    ...(oldSupplier && sent.counterpartyName === undefined
+      ? { counterpartyName: null }
+      : {}),
+    ...(oldSupplier && sent.counterpartyDetails === undefined
+      ? { counterpartyDetails: null }
+      : {}),
+  };
 }
 
 /**

@@ -1030,3 +1030,146 @@ describe("survivors of the first round (EA-7)", () => {
     ).toMatchObject({ code: "invalid_state" });
   });
 });
+
+/** A payment of 62.00 on a bill, written by hand: its payer, rate, reference, means and note are its own. */
+const payBy = (
+  id: string,
+  over: Record<string, unknown> = {},
+  paidOn = "2026-03-12",
+) =>
+  asApp(db, org, (tx) =>
+    recordPayment(tx, {
+      orgId: org,
+      direction: "out",
+      paidOn,
+      amount: "62.00",
+      currencyCode: "EUR",
+      meansCode: "30",
+      reference: "RF18",
+      notes: "wire",
+      allocations: [{ documentId: id, amount: "62.00" }],
+      ...over,
+    } as never),
+  );
+const paymentRow = async (paymentId: string) =>
+  (await db.select().from(payments).where(eq(payments.id, paymentId)))[0];
+
+describe("a payment this edit did not change stays (FA-1)", () => {
+  it("a notes save with the same day leaves a payment at another rate, payer or none, in a closed period too", async () => {
+    const usd = (await make({ currencyCode: "USD", exchangeRate: "0.92" })).id;
+    const { paymentId } = await payBy(usd, {
+      currencyCode: "USD",
+      exchangeRate: "0.95",
+      contactId: await newContact(),
+    });
+    await edit(usd, { changes: { notes: "a" }, paidOn: "2026-03-12" });
+    const bare = (await make()).id;
+    const second = await payBy(bare, { contactId: null }, "2026-11-12");
+    await closePeriod(db, org, "2026-11-01", "2026-11-30");
+    await edit(bare, { changes: { notes: "a" }, paidOn: "2026-11-12" });
+    for (const [bill, paymentId2] of [
+      [usd, paymentId],
+      [bare, second.paymentId],
+    ]) {
+      expect((await paymentsOf(bill)).map((p) => [p.id, p.voided])).toEqual([
+        [paymentId2, false],
+      ]);
+    }
+    expect(await paymentRow(paymentId)).toMatchObject({
+      exchangeRate: "0.95000000",
+      reference: "RF18",
+      meansCode: "30",
+      notes: "wire",
+    });
+  });
+});
+
+describe("a payment that is paid again keeps its words (FA-3)", () => {
+  it("a new total, a new day or a new rate carries reference, means and note over", async () => {
+    const id = (await make({}, undefined)).id;
+    await payBy(id, { contactId: contact });
+    await edit(id, { content: net("60.00"), paidOn: "2026-03-12" });
+    await edit(id, { paidOn: "2026-03-20" });
+    const live1 = await live(id);
+    expect(live1.map((p) => [p.amount, p.paidOn])).toEqual([
+      ["74.40", "2026-03-20"],
+    ]);
+    expect(await paymentRow(live1[0].id)).toMatchObject({
+      reference: "RF18",
+      meansCode: "30",
+      notes: "wire",
+    });
+    const usd = (await make({ currencyCode: "USD", exchangeRate: "0.92" })).id;
+    await payBy(usd, {
+      currencyCode: "USD",
+      exchangeRate: "0.92",
+      contactId: contact,
+    });
+    await edit(usd, {
+      changes: { exchangeRate: "0.90" },
+      paidOn: "2026-03-12",
+    });
+    expect(await paymentRow((await live(usd))[0].id)).toMatchObject({
+      exchangeRate: "0.90000000",
+      reference: "RF18",
+      notes: "wire",
+    });
+  });
+});
+
+describe("a tax ID stated without a contact stays when one is linked (FA-2)", () => {
+  it("Rent Ltd with DE123456789 keeps name, tax ID and country; a move between contacts clears them (FA-4)", async () => {
+    const it = await newContact("IT");
+    const id = (
+      await make({
+        contactId: null,
+        counterpartyName: "Rent Ltd",
+        counterpartyTaxId: "DE123456789",
+      })
+    ).id;
+    await edit(id, { changes: { contactId: it } });
+    expect(await rowOf(id)).toMatchObject({
+      counterpartyName: "Rent Ltd",
+      counterpartyTaxId: "123456789",
+      counterpartyCountry: "DE",
+    });
+    const [berlin] = await db
+      .insert(contacts)
+      .values({
+        orgId: org,
+        displayName: "Berlin Supplies",
+        countryCode: "DE",
+        addressLine1: "Hauptstrasse 1",
+        city: "Berlin",
+      })
+      .returning({ id: contacts.id });
+    const from = (
+      await make({
+        contactId: it,
+        counterpartyName: "Old Ltd",
+        counterpartyDetails: { addressLine1: "Old Street 1" },
+      })
+    ).id;
+    expect(await rowOf(from)).toMatchObject({ counterpartyName: "Old Ltd" });
+    await edit(from, { changes: { contactId: berlin.id } });
+    expect(await rowOf(from)).toMatchObject({
+      counterpartyName: null,
+      counterpartyDetails: null,
+      counterpartyTaxId: null,
+      counterpartyCountry: "DE",
+    });
+    // What the call states about the new supplier stays.
+    const stated = (await make({ contactId: it })).id;
+    await edit(stated, {
+      changes: { contactId: berlin.id, counterpartyName: "Berlin GmbH" },
+    });
+    expect(await rowOf(stated)).toMatchObject({
+      counterpartyName: "Berlin GmbH",
+    });
+    // A save that sends the same contact again moves nothing.
+    await edit(stated, { changes: { contactId: berlin.id, notes: "n" } });
+    expect(await rowOf(stated)).toMatchObject({
+      counterpartyName: "Berlin GmbH",
+    });
+  });
+});
