@@ -1,10 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { asSchema } from "ai";
-import { registry } from "@/lib/capabilities";
-import { callOf, catalogueLine } from "@/lib/capabilities/tools/catalogue";
+import { createGenericTools, registry } from "@/lib/capabilities";
+import {
+  callOf,
+  catalogueLine,
+  inputSchema,
+} from "@/lib/capabilities/tools/catalogue";
 import { offered } from "@/lib/capabilities/tools/offered";
 import { resolve } from "@/lib/capabilities/tools/resolve";
 import { agentCtx, callTool, toolsFor } from "../helpers/agent-tools";
+
+type Described = Parameters<typeof callTool>[0][string];
 import { FACTS_LATER } from "../helpers/capability-contract";
 
 /**
@@ -129,5 +135,44 @@ describe("agent tool coverage (AC-1)", () => {
     console.log(
       `seven tools: ${Object.keys(tools).length} definitions, ${sizes.reduce((a, b) => a + b, 0)} bytes`,
     );
+  });
+
+  it("prints the bytes of the shared tools against one named tool per call", async () => {
+    const bytesOf = async (set: Record<string, Described>) =>
+      (
+        await Promise.all(
+          Object.entries(set).map(async ([name, t]) =>
+            JSON.stringify({
+              name,
+              description: t.description,
+              parameters: await asSchema(
+                (t as never as { inputSchema: never }).inputSchema,
+              ).jsonSchema,
+            }),
+          ),
+        )
+      ).reduce((n, s) => n + s.length, 0);
+    const named = (writes: boolean) =>
+      registry.capabilities
+        .filter((c) => offered(ctx, c) && (writes || c.effect === "read"))
+        .map((c) =>
+          JSON.stringify({
+            name: c.name,
+            description: c.description,
+            parameters: inputSchema(c),
+          }),
+        )
+        .reduce((n, s) => n + s.length, 0);
+    const shared = {
+      reads: await bytesOf(
+        createGenericTools(ctx, { writes: false }) as Record<string, Described>,
+      ),
+      all: await bytesOf(tools),
+    };
+    console.log(
+      `set R (reads): shared ${shared.reads} bytes, named ${named(false)} bytes; set W (reads and writes): shared ${shared.all} bytes, named ${named(true)} bytes`,
+    );
+    expect(shared.reads).toBeGreaterThan(0);
+    expect(named(true)).toBeGreaterThan(named(false));
   });
 });
