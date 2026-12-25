@@ -24,7 +24,11 @@ import {
 import { Button } from "@/components/ui/button";
 import type { RemoteCopy } from "@/lib/country/remote-copy";
 import {
+  CANCEL_IN_PROGRESS_CODE,
+  CANCEL_NOT_VOID_CODE,
   CANCEL_UNSUPPORTED_CODE,
+  DOCUMENT_KIND_NOT_SUPPORTED_CODE,
+  DOCUMENT_NOT_FOUND_CODE,
   DIRECT_SUBMISSION_DISABLED_CODE,
   EXTERNAL_INVOICE_CODE,
   DOCUMENT_NOT_SENDABLE_CODE,
@@ -49,6 +53,9 @@ const CANCEL_ERROR_KEYS = {
   [DIRECT_SUBMISSION_DISABLED_CODE]: "directSubmissionOff",
   [NO_CREDENTIALS_CODE]: "mydataCancelNoCredentials",
   [CANCEL_UNSUPPORTED_CODE]: "mydataCancelNoCancel",
+  [CANCEL_NOT_VOID_CODE]: "mydataCancelNotVoid",
+  [CANCEL_IN_PROGRESS_CODE]: "mydataCancelInProgress",
+  [SEND_IN_PROGRESS_CODE]: "sendInProgress",
 } as const;
 
 /** Message key for a failed cancel at the tax system that has its own translated text. */
@@ -64,6 +71,8 @@ const RETRY_ERROR_KEYS = {
   [SEND_IN_PROGRESS_CODE]: "sendInProgress",
   [SEND_ALREADY_CONFIRMED_CODE]: "sendAlreadyConfirmed",
   [DOCUMENT_NOT_SENDABLE_CODE]: "sendNotAllowed",
+  [DOCUMENT_NOT_FOUND_CODE]: "sendDocumentNotFound",
+  [DOCUMENT_KIND_NOT_SUPPORTED_CODE]: "sendKindNotSupported",
 } as const;
 
 /** Message key for a Retry failure that has its own translated text. */

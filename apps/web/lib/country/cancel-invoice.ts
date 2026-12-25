@@ -1,18 +1,14 @@
 import type { Db } from "@opentab/db";
 import {
-  documents,
   countryIntegrationSubmissions,
   COUNTRY_INTEGRATION_SUBMISSION_STATUS,
 } from "@opentab/db/schema";
 import { and, desc, eq } from "drizzle-orm";
-import { targetWhere } from "./submission-target";
 import { getCountryProvider } from "@/lib/country";
 import {
   isDirectSubmissionEnabled,
   CANCEL_FAILED_CODE,
   CANCEL_UNSUPPORTED_CODE,
-  DOCUMENT_KIND_NOT_SUPPORTED_CODE,
-  DOCUMENT_NOT_FOUND_CODE,
   DIRECT_SUBMISSION_DISABLED_CODE,
   NO_CREDENTIALS_CODE,
 } from "@/lib/config";
@@ -29,56 +25,12 @@ interface OrgContext {
   countryCode: string | null;
 }
 
-type CancelTarget = { invoiceId: string } | { documentId: string };
-
-export function cancelOnPlugins(
+export async function cancelOnPlugins(
   db: Db,
   invoiceId: string,
   orgCtx: OrgContext,
 ): Promise<SubmitInvoiceResult[]> {
-  return cancelOnTarget(db, { invoiceId }, orgCtx);
-}
-
-/** Cancels an issued document at every integration that holds a confirmed copy. Invoices only: a credit note is never cancelled at the tax system. */
-export async function cancelDocument(
-  db: Db,
-  documentId: string,
-  orgCtx: OrgContext,
-): Promise<SubmitInvoiceResult[]> {
-  const refusal = await refuseNonInvoice(db, documentId, orgCtx.id);
-  if (refusal) return refusal;
-  return cancelOnTarget(db, { documentId }, orgCtx);
-}
-
-/** Only an invoice of this organisation is cancelled: an unknown id, another organisation's document and any other kind never reach an integration. */
-async function refuseNonInvoice(
-  db: Db,
-  documentId: string,
-  orgId: string,
-): Promise<SubmitInvoiceResult[] | null> {
-  const [doc] = await db
-    .select({ kind: documents.kind })
-    .from(documents)
-    .where(and(eq(documents.id, documentId), eq(documents.orgId, orgId)));
-  if (doc?.kind === "invoice") return null;
-  return [
-    {
-      kind: "unknown",
-      ok: false,
-      errorCode: doc
-        ? DOCUMENT_KIND_NOT_SUPPORTED_CODE
-        : DOCUMENT_NOT_FOUND_CODE,
-      error: doc ? "Only an invoice is cancelled" : "Not found",
-    },
-  ];
-}
-
-async function cancelOnTarget(
-  db: Db,
-  target: CancelTarget,
-  orgCtx: OrgContext,
-): Promise<SubmitInvoiceResult[]> {
-  const refusal = await refuseExternalCancel(db, target, orgCtx.id);
+  const refusal = await refuseExternalCancel(db, { invoiceId }, orgCtx.id);
   if (refusal) return refusal;
   const provider = getCountryProvider(orgCtx.countryCode);
   if (provider.integrations.length === 0) return [];
@@ -103,7 +55,7 @@ async function cancelOnTarget(
           eq(countryIntegrationSubmissions.orgId, orgCtx.id),
           eq(countryIntegrationSubmissions.countryCode, provider.code),
           eq(countryIntegrationSubmissions.kind, integration.kind),
-          targetWhere(target),
+          eq(countryIntegrationSubmissions.invoiceId, invoiceId),
           eq(
             countryIntegrationSubmissions.status,
             COUNTRY_INTEGRATION_SUBMISSION_STATUS.CONFIRMED,
@@ -144,7 +96,7 @@ async function cancelOnTarget(
     }
 
     const ctx = {
-      ...target,
+      invoiceId,
       orgId: orgCtx.id,
       countryCode: provider.code,
       kind: integration.kind,
