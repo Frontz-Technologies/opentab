@@ -52,25 +52,35 @@ function formatted(field: string, v: string | number, ctx: Ctx) {
       : `${d}/${mo}/${y}`;
 }
 
-/** Stored values of the fields with a fixed set, and the words the product screens use for them. */
-export const CHOICES = {
+/** Stored values of the fields with a fixed set, and the words the app's own screens use for them. */
+export const CHOICES: Record<string, Record<string, string>> = {
+  type: {
+    client: "contacts.typeClient",
+    supplier: "contacts.typeSupplier",
+    both: "contacts.typeBoth",
+  },
+  classification: {
+    individual: "contacts.classificationIndividual",
+    business: "contacts.classificationBusiness",
+    government: "contacts.classificationGovernment",
+  },
   unit: {
-    item: "unitItem",
-    hour: "unitHour",
-    day: "unitDay",
-    service: "unitService",
-    kg: "unitKg",
-    unit: "unitUnit",
+    item: "products.unitItem",
+    hour: "products.unitHour",
+    day: "products.unitDay",
+    service: "products.unitService",
+    kg: "products.unitKg",
+    unit: "products.unitUnit",
   },
   taxCategory: {
-    standard: "taxStandard",
-    reduced: "taxReduced",
-    super_reduced: "taxSuperReduced",
-    zero_rated: "taxZeroRated",
-    exempt: "taxExempt",
-    reverse_charge: "taxReverseCharge",
+    standard: "products.taxStandard",
+    reduced: "products.taxReduced",
+    super_reduced: "products.taxSuperReduced",
+    zero_rated: "products.taxZeroRated",
+    exempt: "products.taxExempt",
+    reverse_charge: "products.taxReverseCharge",
   },
-} as const;
+};
 
 /** A value; text sits in quotes, so it cannot pass for the card's own words. */
 export function ProposalValue({
@@ -83,19 +93,16 @@ export function ProposalValue({
   ctx: Ctx;
 }) {
   const t = useTranslations("ai.proposal");
-  const tp = useTranslations("products");
+  const words = useTranslations();
   if (value === null || value === "")
     return <em className="text-on-surface-variant">{t("empty")}</em>;
   if (typeof value === "boolean") return <>{value ? t("yes") : t("no")}</>;
-  const choices = Object.hasOwn(CHOICES, field)
-    ? (CHOICES[field as keyof typeof CHOICES] as Record<string, string>)
+  const choices = Object.hasOwn(CHOICES, field) ? CHOICES[field] : {};
+  const word = Object.hasOwn(choices, String(value))
+    ? choices[String(value)]
     : null;
-  const word =
-    choices && Object.hasOwn(choices, String(value))
-      ? choices[String(value)]
-      : null;
   const text = word
-    ? tp(word as "unitItem")
+    ? words(word as "contacts.type")
     : (formatted(field, value, ctx) ?? value);
   return (
     <span className="whitespace-pre-wrap break-words rounded bg-surface-container-highest px-1.5 py-0.5 text-on-surface">

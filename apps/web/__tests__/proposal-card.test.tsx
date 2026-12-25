@@ -124,6 +124,33 @@ describe("what the card shows", () => {
     }
   });
 
+  it("shows the words of a fixed choice in the user's language, and an unknown value as it is", () => {
+    show(
+      {
+        initial: base({
+          diff: {
+            type: { before: null, after: "client" },
+            classification: { before: "business", after: "alien" },
+            taxCategory: { before: "standard", after: "super_reduced" },
+            unit: { before: "kg", after: "constructor" },
+          },
+        }),
+      },
+      { locale: "el" },
+    );
+    for (const v of [
+      el.contacts.typeClient,
+      el.contacts.classificationBusiness,
+      "alien",
+      el.products.taxStandard,
+      el.products.taxSuperReduced,
+      el.products.unitKg,
+      "constructor",
+    ]) {
+      expect(screen.getByText(v), v).toBeTruthy();
+    }
+  });
+
   it("shows a key without a label by its own name, never hides it", () => {
     show({
       initial: base({
@@ -1308,6 +1335,45 @@ describe("errors", () => {
       en.ai.proposal.errors.internal,
     );
     expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+  });
+
+  it("the edit form offers the kind of contact as a choice, not as free text", () => {
+    show({
+      initial: base({
+        diff: { type: { before: "client", after: "both" } },
+        fields: { id: ID, type: "both" },
+      }),
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    expect(screen.getByRole("combobox", { name: "Type" }).textContent).toBe(
+      en.contacts.typeBoth,
+    );
+  });
+
+  it("a record deleted while the card is open: approve says so and goes off", async () => {
+    show({
+      api: makeApi({
+        approve: vi.fn(async () => ({
+          ok: false as const,
+          error: { code: "not_found" },
+        })),
+        load: vi.fn(async () => ({
+          ok: true as const,
+          card: base({ record: { state: "failed" } }),
+        })),
+      }),
+    });
+    arm();
+    fireEvent.click(approveBtn());
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      en.ai.proposal.errors.record_gone,
+    );
+    arm();
+    expect((approveBtn() as HTMLButtonElement).disabled).toBe(true);
+    expect(
+      (screen.getByRole("button", { name: "Reject" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(false);
   });
 
   it("a proposal that is gone offers no retry", async () => {
