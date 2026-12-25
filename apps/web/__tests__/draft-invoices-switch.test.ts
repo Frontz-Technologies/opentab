@@ -11,6 +11,15 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
+vi.mock("@/lib/fx", async (original) => ({
+  ...(await original<typeof import("@/lib/fx")>()),
+  getFxRateWithFallback: vi.fn(
+    async (_date: Date, from: string, to: string) => ({
+      rate: from === to ? 1 : 1.1,
+    }),
+  ),
+}));
+
 import { createDraftInvoice } from "@/lib/invoicing/draft-invoices";
 
 let db: TestDatabase;
@@ -99,6 +108,22 @@ describe("createDraftInvoice and the switch", () => {
       contactId,
       notes: "Thanks",
       exchangeRate: "1.00000000",
+    });
+  });
+
+  it("on: a USD draft keeps the looked-up rate", async () => {
+    const { invoice } = await createDraftInvoice(
+      orgId,
+      { ...input, contactId, currencyCode: "USD" },
+      ["invoice"],
+    );
+    const [doc] = await db
+      .select()
+      .from(documents)
+      .where(eq(documents.id, invoice.id));
+    expect(doc).toMatchObject({
+      currencyCode: "USD",
+      exchangeRate: "1.10000000",
     });
   });
 

@@ -103,7 +103,7 @@ export async function applyTransition(
         ),
       );
     assertHasLines(lines.n);
-    if (DIRECTION[kind] === "sale") {
+    if (DIRECTION[kind] === "sale" && doc.issuer === "opentab") {
       await assertStoredExemptionReasons(db, orgId, documentId);
     }
     if (CREDIT_KINDS.includes(kind)) {

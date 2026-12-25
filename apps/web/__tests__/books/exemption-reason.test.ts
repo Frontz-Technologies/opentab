@@ -96,15 +96,19 @@ describe("an exempt line without a reason", () => {
     });
   });
 
-  it("refuses a sale created as issued, not an issued bill", async () => {
-    const make = (kind: "invoice" | "bill", c: ContentInput) =>
+  it("refuses a sale OpenTab issues, but stores one issued elsewhere", async () => {
+    const make = (
+      kind: "invoice" | "bill",
+      c: ContentInput,
+      issuer: "opentab" | "external",
+    ) =>
       asApp(db, orgId, (tx) =>
         createDocument(tx, {
           orgId,
           kind,
           origin: "import",
           status: kind === "bill" ? "booked" : "issued",
-          issuer: "external",
+          issuer,
           issueDate: "2026-02-10",
           dueDate: "2026-03-10",
           number: "X-1",
@@ -114,13 +118,13 @@ describe("an exempt line without a reason", () => {
         }),
       );
     expect(
-      await refusal(() => make("invoice", content(exempt()))),
+      await refusal(() => make("invoice", content(exempt()), "opentab")),
     ).toMatchObject({ code: "exemption_reason_required", line: 1 });
     expect(
-      await refusal(() =>
-        make("invoice", content(exempt({ code: "VATEX-EU-132" }))),
-      ),
+      await refusal(() => make("invoice", content(exempt()), "external")),
     ).toBeNull();
-    expect(await refusal(() => make("bill", content(exempt())))).toBeNull();
+    expect(
+      await refusal(() => make("bill", content(exempt()), "external")),
+    ).toBeNull();
   });
 });

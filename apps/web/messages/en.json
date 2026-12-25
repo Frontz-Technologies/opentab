@@ -1330,6 +1330,11 @@
     "delete": "Delete",
     "deleteConfirm": "Are you sure you want to delete this quote?",
     "convertConfirm": "Convert this quote to an invoice?",
+    "convertRefused": {
+      "quantity_not_positive": "Line {line} needs a quantity above 0. Edit the quote and try again.",
+      "exchange_rate_invalid": "The quote's exchange rate does not fit your company's currency. Edit the quote and try again.",
+      "refused": "The quote cannot be converted as it is. Check its lines and try again."
+    },
     "saved": "Quote saved successfully",
     "sent": "Quote sent",
     "accepted": "Quote accepted",

@@ -4,8 +4,11 @@ import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
 import {
   contacts,
   documentLineTaxes,
+  documentLines,
   documents,
   invoices,
+  organisations,
+  products,
   quoteItems,
   quotes,
   QUOTE_STATUS,
@@ -188,5 +191,163 @@ describe("the switch", () => {
       await db.select().from(invoices).where(eq(invoices.quoteId, id)),
     ).toHaveLength(0);
     expect((await docsOf(orgA)).length).toBe(before + 1);
+  });
+});
+
+/** A quote with its own header values and lines; the default quote is above. */
+async function quoteWith(
+  orgId: string,
+  header: Partial<typeof quotes.$inferInsert>,
+  items: Partial<typeof quoteItems.$inferInsert>[],
+) {
+  const [contact] = await db
+    .insert(contacts)
+    .values({ orgId, displayName: "Client" })
+    .returning();
+  const [quote] = await db
+    .insert(quotes)
+    .values({
+      orgId,
+      contactId: contact.id,
+      quoteNumber: `Q-${Math.random()}`,
+      status: QUOTE_STATUS.ACCEPTED,
+      issueDate: "2026-12-01",
+      currencyCode: "EUR",
+      contactName: "Client",
+      ...header,
+    })
+    .returning();
+  await db.insert(quoteItems).values(
+    items.map((item, i) => ({
+      quoteId: quote.id,
+      sortOrder: i,
+      name: "Work",
+      quantity: "1",
+      unitPrice: "10.00",
+      taxRate: "24",
+      taxAmount: "0",
+      lineTotal: "0",
+      ...item,
+    })),
+  );
+  return quote.id;
+}
+const docOf = async (id: string) => {
+  const r = await convert(orgA, id);
+  if (!r.ok) throw new Error(r.error);
+  const [doc] = await db
+    .select()
+    .from(documents)
+    .where(eq(documents.id, r.invoiceId));
+  return doc;
+};
+
+describe("what the invoice takes from the quote", () => {
+  it("keeps the quote's own rate", async () => {
+    const id = await quoteWith(
+      orgA,
+      { currencyCode: "USD", exchangeRate: "0.920000" },
+      [{}],
+    );
+    expect(await docOf(id)).toMatchObject({
+      currencyCode: "USD",
+      exchangeRate: "0.92000000",
+    });
+  });
+
+  it("keeps tax included in the prices: 3 x 9.99 at 24% is 29.97", async () => {
+    const id = await quoteWith(orgA, { usesInclusiveTax: true }, [
+      { quantity: "3", unitPrice: "9.99" },
+    ]);
+    expect(await docOf(id)).toMatchObject({
+      pricesIncludeTax: true,
+      payableTotal: "29.97",
+    });
+  });
+
+  it("converts a quote whose product was deleted: the id goes, name and price stay", async () => {
+    const [kept] = await db
+      .insert(products)
+      .values({ orgId: orgA, name: "Kept", unitPrice: "10.00" })
+      .returning();
+    const id = await quoteWith(orgA, {}, [
+      { productId: kept.id, name: "Kept" },
+      {
+        productId: "00000000-0000-4000-8000-000000000001",
+        name: "Gone",
+        unitPrice: "12.50",
+      },
+    ]);
+    const doc = await docOf(id);
+    const lines = await db
+      .select()
+      .from(documentLines)
+      .where(eq(documentLines.documentId, doc.id))
+      .orderBy(documentLines.position);
+    expect(lines.map((l) => [l.name, l.unitPrice, l.productId])).toEqual([
+      ["Kept", "10.000000", kept.id],
+      ["Gone", "12.500000", null],
+    ]);
+  });
+});
+
+describe("a refusal from the books reaches the page as a key", () => {
+  const session = (orgId: string) =>
+    getSessionMock.mockResolvedValue({
+      user: { id: "u1", email: "u@e", name: "U", locale: "en" },
+      role: "owner",
+      org: {
+        id: orgId,
+        name: "O",
+        slug: "o",
+        countryCode: "GR",
+        defaultCurrency: "EUR",
+      },
+    });
+
+  it("another organisation's quote is not found, and nothing is made", async () => {
+    kinds.current = ["invoice"];
+    const id = await quoteWith(orgA, {}, [{}]);
+    session(orgB);
+    const before = (await docsOf(orgB)).length;
+    expect(await convertToInvoice(id)).toMatchObject({ success: false });
+    expect((await docsOf(orgB)).length).toBe(before);
+    const [quote] = await db.select().from(quotes).where(eq(quotes.id, id));
+    expect(quote.status).toBe(QUOTE_STATUS.ACCEPTED);
+  });
+
+  it("quantity 0: the line number comes back, the quote stays accepted", async () => {
+    kinds.current = ["invoice"];
+    const id = await quoteWith(orgA, {}, [{}, { quantity: "0" }]);
+    session(orgA);
+    expect(await convertToInvoice(id)).toMatchObject({
+      success: false,
+      messageKey: "quantity_not_positive",
+      line: 2,
+    });
+    const [quote] = await db.select().from(quotes).where(eq(quotes.id, id));
+    expect(quote).toMatchObject({
+      status: QUOTE_STATUS.ACCEPTED,
+      invoiceId: null,
+    });
+  });
+
+  it("a rate that no longer fits the organisation's currency", async () => {
+    kinds.current = ["invoice"];
+    const org = await createOrg(db);
+    const id = await quoteWith(
+      org,
+      { currencyCode: "USD", exchangeRate: "0.920000" },
+      [{}],
+    );
+    await db
+      .update(organisations)
+      .set({ defaultCurrency: "USD" })
+      .where(eq(organisations.id, org));
+    session(org);
+    expect(await convertToInvoice(id)).toMatchObject({
+      success: false,
+      messageKey: "exchange_rate_invalid",
+    });
   });
 });

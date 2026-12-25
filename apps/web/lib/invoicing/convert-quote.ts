@@ -1,5 +1,5 @@
-import { and, asc, eq } from "drizzle-orm";
-import { quoteItems, quotes, QUOTE_STATUS } from "@opentab/db/schema";
+import { and, asc, eq, inArray } from "drizzle-orm";
+import { products, quoteItems, quotes, QUOTE_STATUS } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { createSale } from "@/lib/books";
 import { toDocumentLines } from "./sale-lines";
@@ -36,6 +36,18 @@ export function convertQuoteToSale(
       .from(quoteItems)
       .where(eq(quoteItems.quoteId, quoteId))
       .orderBy(asc(quoteItems.sortOrder));
+    // A quote item names its product without a foreign key: a deleted product leaves the line as it is.
+    const ids = items.flatMap((i) => (i.productId ? [i.productId] : []));
+    const alive = new Set(
+      ids.length
+        ? (
+            await tx
+              .select({ id: products.id })
+              .from(products)
+              .where(and(eq(products.orgId, orgId), inArray(products.id, ids)))
+          ).map((p) => p.id)
+        : [],
+    );
     const made = await createSale(tx, {
       issue: false,
       document: {
@@ -49,7 +61,16 @@ export function convertQuoteToSale(
         pricesIncludeTax: quote.usesInclusiveTax,
         notes: quote.notes,
         terms: quote.terms,
-        content: { mode: "computed", lines: toDocumentLines(items) },
+        content: {
+          mode: "computed",
+          lines: toDocumentLines(
+            items.map((i) => ({
+              ...i,
+              productId:
+                i.productId && alive.has(i.productId) ? i.productId : null,
+            })),
+          ),
+        },
       },
     });
     await tx

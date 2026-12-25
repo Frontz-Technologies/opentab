@@ -125,7 +125,7 @@ export async function createDocumentWith(
   }
   // A booked or issued document has something on it (an expense import without lines brings one recorded line).
   if (isRecordStatus(status)) assertHasLines(content.lines.length);
-  if (isRecordStatus(status) && direction === "sale") {
+  if (isRecordStatus(status) && direction === "sale" && issuer === "opentab") {
     assertExemptionReasons(content);
   }
   if (isRecordStatus(status)) {
