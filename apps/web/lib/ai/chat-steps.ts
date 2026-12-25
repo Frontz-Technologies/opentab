@@ -1,7 +1,7 @@
 import { isStepCount } from "ai";
 
 /** Model calls in one turn of the chat and of its evaluations. */
-export const CHAT_STEPS = 12;
+const CHAT_STEPS = 12;
 
 /**
  * `streamText` and `generateText` options that end a turn in an answer: a
