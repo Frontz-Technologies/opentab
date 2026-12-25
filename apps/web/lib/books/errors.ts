@@ -60,16 +60,18 @@ export type PaymentRefusal =
   | "direction_mismatch"
   | "currency_mismatch"
   | "exchange_rate_required"
+  | "exchange_rate_invalid"
   | "not_payable"
   | "exceeds_open_balance"
   | "payment_voided"
   | "payment_not_found";
 
-/** A payment or its void is refused; `code` says why. */
+/** A payment or its void is refused; `code` says why, `remaining` is the open balance of exceeds_open_balance. */
 export class PaymentRefusedError extends Error {
   constructor(
     readonly code: PaymentRefusal,
     message: string,
+    readonly remaining?: string,
   ) {
     super(message);
     this.name = "PaymentRefusedError";
@@ -88,6 +90,7 @@ export type ContentErrorCode =
   | "exchange_rate_required"
   | "exchange_rate_invalid"
   | "stale_rate"
+  | "changed_elsewhere"
   | "source_file_locked"
   | "empty_document"
   | "supplier_required"
@@ -95,7 +98,8 @@ export type ContentErrorCode =
   | "too_many_lines"
   | "due_before_issue"
   | "valid_until_before_issue"
-  | "number_locked";
+  | "number_locked"
+  | "key_other_kind";
 
 /** The content cannot be stored; `minimum` is the lowest payable total that fits (total_below_committed). */
 export class InvalidContentError extends Error {

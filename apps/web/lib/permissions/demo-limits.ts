@@ -16,20 +16,23 @@ export const DEMO_LIMIT = "demo_limit" as const;
 /** The document capabilities by kind (this file reaches the browser); a demo test guards the list. */
 const SALE = ["update", "delete", "restore", "issue", "send", "void"];
 const DOCUMENT_ACTS: Record<string, string[]> = {
-  invoice: SALE,
-  debit_note: SALE,
+  invoice: [...SALE, "record_payment"],
+  debit_note: [...SALE, "record_payment"],
   credit_note: SALE,
   proforma: SALE.filter((a) => a !== "send"),
   quote: ["update", "delete", "restore", "send", "accept", "reject"],
-  bill: ["update", "void"],
+  bill: ["update", "void", "record_payment"],
   supplier_credit: ["update", "void"],
 };
-const documentCapabilities = Object.entries(DOCUMENT_ACTS).flatMap(
-  ([kind, acts]) => [
+const documentCapabilities = [
+  ...Object.entries(DOCUMENT_ACTS).flatMap(([kind, acts]) => [
     `search_${kind}s`,
     ...["get", "create", ...acts].map((a) => `${a}_${kind}`),
-  ],
-);
+  ]),
+  "search_payments",
+  "get_payment",
+  "void_payment",
+];
 
 export const DEMO_LIMITS = {
   capabilities: {
