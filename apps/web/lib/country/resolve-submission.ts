@@ -212,24 +212,16 @@ export interface Resolution {
   documentKind: string;
 }
 
-/**
- * Inside the caller's transaction: locks the document and the newest attempt,
- * judges the answer, and writes it where id, old status and old `updated_at`
- * still match. A lookup that found the document wins over "it is not there";
- * a MARK is stored as confirmed only when the lookup says so, and without a
- * lookup it stays marked as stated by a person.
- */
-export async function applyResolution(
-  tx: Db,
-  a: Args & {
-    kind: "invoice" | "credit_note";
-    answer: "absent" | "present";
-    externalId?: string | null;
-    userId: string | null;
-    now: Date;
-  },
-  prepared: Prepared,
-): Promise<Resolution> {
+type ApplyArgs = Args & {
+  kind: "invoice" | "credit_note";
+  answer: "absent" | "present";
+  externalId?: string | null;
+  userId: string | null;
+  now: Date;
+};
+
+/** The document and the attempt, locked and checked: only an unclear send, unchanged since the lookup, may be answered. */
+async function lockUnclear(tx: Db, a: ApplyArgs, prepared: Prepared) {
   const [doc] = await tx
     .select({
       kind: documents.kind,
@@ -248,8 +240,8 @@ export async function applyResolution(
     throw new SubmissionRefusedError("external_document");
   }
   const row = await newestAttempt(tx, a, true);
-  if (!row || !prepared.seen) throw new SubmissionRefusedError("not_unclear");
-  const { seen, lookup } = prepared;
+  const { seen } = prepared;
+  if (!row || !seen) throw new SubmissionRefusedError("not_unclear");
   if (
     row.id !== seen.id ||
     row.status !== seen.status ||
@@ -266,93 +258,54 @@ export async function applyResolution(
   if (sendOutcome(row) !== "unclear") {
     throw new SubmissionRefusedError("not_unclear");
   }
+  return { doc, row, seen };
+}
 
-  const base = {
-    ...((row.requestJson as Record<string, unknown> | null) ?? {}),
-  };
-  const write = async (
-    set: Partial<typeof submissions.$inferInsert>,
-    resolution: { answer: string; verified: boolean | null },
-  ) => {
-    const done = await tx
-      .update(submissions)
-      .set({
-        ...set,
-        attemptCount: 1,
-        updatedAt: a.now,
-        requestJson: {
-          ...base,
-          resolution: { by: a.userId, at: a.now.toISOString(), ...resolution },
+/** Writes the answer where id, old status and old `updated_at` still match. */
+async function storeAnswer(
+  tx: Db,
+  a: ApplyArgs,
+  locked: Awaited<ReturnType<typeof lockUnclear>>,
+  set: Partial<typeof submissions.$inferInsert>,
+  verified: boolean,
+) {
+  const { row, seen } = locked;
+  const done = await tx
+    .update(submissions)
+    .set({
+      ...set,
+      attemptCount: 1,
+      updatedAt: a.now,
+      requestJson: {
+        ...((row.requestJson as Record<string, unknown> | null) ?? {}),
+        resolution: {
+          by: a.userId,
+          at: a.now.toISOString(),
+          answer: a.answer,
+          verified,
         },
-      })
-      .where(
-        and(
-          eq(submissions.id, row.id),
-          eq(submissions.orgId, a.orgId),
-          eq(submissions.status, seen.status),
-          eq(submissions.updatedAt, seen.updatedAt),
-        ),
-      )
-      .returning({ id: submissions.id });
-    if (done.length === 0)
-      throw new SubmissionRefusedError("changed_elsewhere");
-  };
-  const confirm = async (
-    externalId: string,
-    qrUrl: string | null,
-    verified: boolean,
-    answer: string,
-  ): Promise<Resolution> => {
-    await write(
-      {
-        status: STATUS.CONFIRMED,
-        externalId,
-        qrUrl,
-        errorCode: null,
-        errorMessage: null,
-        submittedAt: a.now,
       },
-      { answer, verified },
-    );
-    return {
-      stored: "present",
-      verified,
-      externalId,
-      documentVoid: doc.status === "void",
-      documentKind: doc.kind,
-    };
-  };
+    })
+    .where(
+      and(
+        eq(submissions.id, row.id),
+        eq(submissions.orgId, a.orgId),
+        eq(submissions.status, seen.status),
+        eq(submissions.updatedAt, seen.updatedAt),
+      ),
+    )
+    .returning({ id: submissions.id });
+  if (done.length === 0) throw new SubmissionRefusedError("changed_elsewhere");
+}
 
-  // The authority's own answer wins over a person's.
-  if (lookup.state === "found" && a.answer === "absent") {
-    return confirm(lookup.externalId, lookup.qrUrl, true, "absent");
-  }
-  if (lookup.state === "unknown" && !lookup.stuck) {
-    throw new SubmissionRefusedError("lookup_failed");
-  }
-  if (a.answer === "absent") {
-    await write(
-      {
-        status: STATUS.FAILED,
-        errorCode: SEND_ABSENT_CONFIRMED_CODE,
-        errorMessage: null,
-      },
-      { answer: "absent", verified: lookup.state === "not_found" },
-    );
-    return {
-      stored: "absent",
-      verified: lookup.state === "not_found",
-      externalId: null,
-      documentVoid: doc.status === "void",
-      documentKind: doc.kind,
-    };
-  }
-
+/** The MARK a person states, when it fits the authority's shape and the lookup (if any) agrees. */
+function checkedMark(a: ApplyArgs, prepared: Prepared): string {
   const mark = a.externalId?.trim();
+  const { lookup, externalIdPattern } = prepared;
   if (
     !mark ||
     mark.length > 100 ||
-    (prepared.externalIdPattern && !prepared.externalIdPattern.test(mark))
+    (externalIdPattern && !externalIdPattern.test(mark))
   ) {
     throw new SubmissionRefusedError("mark_invalid");
   }
@@ -362,11 +315,84 @@ export async function applyResolution(
   if (lookup.state === "found" && lookup.externalId !== mark) {
     throw new SubmissionRefusedError("mark_mismatch");
   }
-  if (await markHeldElsewhere(tx, a, mark, row.id)) {
+  return mark;
+}
+
+/**
+ * Inside the caller's transaction: locks the document and the attempt that
+ * says what the authority holds, judges the answer, and writes it. A lookup
+ * that found the document wins over "it is not there"; a MARK is stored as
+ * confirmed only when the lookup says so, and without a lookup it stays marked
+ * as stated by a person.
+ */
+export async function applyResolution(
+  tx: Db,
+  a: ApplyArgs,
+  prepared: Prepared,
+): Promise<Resolution> {
+  const locked = await lockUnclear(tx, a, prepared);
+  const { lookup } = prepared;
+  const done = (
+    stored: Resolution["stored"],
+    verified: boolean,
+    externalId: string | null,
+  ): Resolution => ({
+    stored,
+    verified,
+    externalId,
+    documentVoid: locked.doc.status === "void",
+    documentKind: locked.doc.kind,
+  });
+  const confirm = async (
+    externalId: string,
+    qrUrl: string | null,
+    verified: boolean,
+  ) => {
+    await storeAnswer(
+      tx,
+      a,
+      locked,
+      {
+        status: STATUS.CONFIRMED,
+        externalId,
+        qrUrl,
+        errorCode: null,
+        errorMessage: null,
+        submittedAt: a.now,
+      },
+      verified,
+    );
+    return done("present", verified, externalId);
+  };
+
+  // The authority's own answer wins over a person's.
+  if (lookup.state === "found" && a.answer === "absent") {
+    return confirm(lookup.externalId, lookup.qrUrl, true);
+  }
+  if (lookup.state === "unknown" && !lookup.stuck) {
+    throw new SubmissionRefusedError("lookup_failed");
+  }
+  if (a.answer === "absent") {
+    const verified = lookup.state === "not_found";
+    await storeAnswer(
+      tx,
+      a,
+      locked,
+      {
+        status: STATUS.FAILED,
+        errorCode: SEND_ABSENT_CONFIRMED_CODE,
+        errorMessage: null,
+      },
+      verified,
+    );
+    return done("absent", verified, null);
+  }
+  const mark = checkedMark(a, prepared);
+  if (await markHeldElsewhere(tx, a, mark, locked.row.id)) {
     throw new SubmissionRefusedError("mark_taken");
   }
   const verified = lookup.state === "found";
-  return confirm(mark, verified ? lookup.qrUrl : null, verified, "present");
+  return confirm(mark, verified ? lookup.qrUrl : null, verified);
 }
 
 /** True when another attempt or a source record of the organisation already holds this MARK. */

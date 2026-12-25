@@ -51,8 +51,6 @@ interface Copy {
   /** A send of this copy runs or is unclear: nothing to cancel yet, the answer says so. */
   hold: string | null;
   credentials: { configJson: unknown } | undefined;
-  /** A person stated this MARK and no lookup confirmed it: it is never cancelled. */
-  unverified: boolean;
 }
 
 /** Everything the cancel reads, in one scope; the integration call needs no more. */
@@ -104,6 +102,10 @@ async function load(db: Db, orgId: string, documentId: string) {
     ) {
       hold = SEND_UNCLEAR_CODE;
     }
+    // A MARK a person stated and no lookup confirmed is never cancelled.
+    if (row.status === STATUS.CONFIRMED && row.unverified) {
+      hold = MARK_UNVERIFIED_CODE;
+    }
     if (!held && !hold) continue;
     copies.set(row.kind, {
       id: row.id,
@@ -111,7 +113,6 @@ async function load(db: Db, orgId: string, documentId: string) {
       cancelling: row.status === STATUS.CANCELLING && !row.stale,
       hold,
       credentials: await loadCredentials(db, orgId, provider.code, row.kind),
-      unverified: row.status === STATUS.CONFIRMED && !!row.unverified,
     });
   }
   return { provider, doc, copies, external };
@@ -322,11 +323,6 @@ export async function cancelDocument(
     }
     if (hold) {
       fail(hold, "A send of this invoice is running or unclear");
-    } else if (copy.unverified) {
-      fail(
-        MARK_UNVERIFIED_CODE,
-        "The MARK was stated by a person, not checked",
-      );
     } else if (!cancel) {
       fail(CANCEL_UNSUPPORTED_CODE, "The integration cannot cancel");
     } else if (!copy.credentials) {
