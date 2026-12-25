@@ -1,4 +1,13 @@
 import type { Invoice, InvoiceItem, Organisation } from "@opentab/db/schema";
+import type { SalePdfData } from "@/lib/invoicing/sale-pdf-data";
+import {
+  extraDetails,
+  escapeHtml,
+  itemRows,
+  partyHtml,
+  totalRows,
+  watermark,
+} from "./sale-pdf-parts";
 
 interface PdfBlocks {
   footer: string[];
@@ -11,29 +20,77 @@ interface InvoicePdfTemplateProps {
   pdfBlocks?: PdfBlocks;
 }
 
+/** The invoice of the old tables, as the data the layout prints. */
+export function oldInvoiceData(
+  invoice: Invoice,
+  items: InvoiceItem[],
+): SalePdfData {
+  return {
+    id: invoice.id,
+    state: invoice.invoiceNumber === null ? "draft" : "issued",
+    number: invoice.invoiceNumber,
+    issueDate: invoice.issueDate,
+    dueDate: invoice.dueDate,
+    currencyCode: invoice.currencyCode,
+    exchangeRate: null,
+    pricesIncludeTax: false,
+    party: {
+      name: invoice.contactName,
+      email: invoice.contactEmail,
+      taxId: invoice.contactVatNumber,
+      address: invoice.contactAddress,
+    },
+    reason: null,
+    reasonNote: null,
+    notes: invoice.notes,
+    terms: invoice.terms,
+    voidReason: null,
+    creditedNumber: null,
+    lines: items.map((i) => ({
+      name: i.name,
+      description: i.description,
+      quantity: i.quantity,
+      unit: i.unit,
+      unitPrice: i.unitPrice,
+      tax: `${i.taxRate}%`,
+      total: i.lineTotal,
+    })),
+    vatRates: [],
+    totals: {
+      subtotal: invoice.subtotal,
+      tax: invoice.taxAmount,
+      total: invoice.total,
+      withholding: "0.00",
+      otherTaxes: "0.00",
+      payable: invoice.total,
+    },
+  };
+}
+
 export function renderInvoicePdfHtml({
   invoice,
   items,
   org,
   pdfBlocks,
 }: InvoicePdfTemplateProps): string {
-  const footerBlocks = pdfBlocks?.footer.join("\n") ?? "";
-  const itemRows = items
-    .map(
-      (item) => `
-    <tr>
-      <td style="padding: 8px; border-bottom: 1px solid #e5e7eb;">
-        <strong>${escapeHtml(item.name)}</strong>
-        ${item.description ? `<br/><span style="color: #6b7280; font-size: 12px;">${escapeHtml(item.description)}</span>` : ""}
-      </td>
-      <td style="padding: 8px; border-bottom: 1px solid #e5e7eb; text-align: right;">${item.quantity} ${item.unit ?? ""}</td>
-      <td style="padding: 8px; border-bottom: 1px solid #e5e7eb; text-align: right;">${item.unitPrice}</td>
-      <td style="padding: 8px; border-bottom: 1px solid #e5e7eb; text-align: right;">${item.taxRate}%</td>
-      <td style="padding: 8px; border-bottom: 1px solid #e5e7eb; text-align: right; font-weight: 600;">${item.lineTotal}</td>
-    </tr>`,
-    )
-    .join("\n");
+  return renderInvoiceDataHtml({
+    data: oldInvoiceData(invoice, items),
+    org,
+    footer: pdfBlocks?.footer ?? [],
+  });
+}
 
+export function renderInvoiceDataHtml({
+  data,
+  org,
+  footer,
+}: {
+  data: SalePdfData;
+  org: Organisation;
+  footer: string[];
+}): string {
+  const footerBlocks = footer.join("\n");
+  const rows = totalRows(data);
   return `<!DOCTYPE html>
 <html>
 <head>
@@ -68,7 +125,7 @@ export function renderInvoicePdfHtml({
   </style>
 </head>
 <body>
-  ${invoice.invoiceNumber === null ? `<div class="draft-watermark">DRAFT</div>` : ""}
+  ${watermark(data)}
   <div class="header">
     <div class="header-left">
       <h1>${escapeHtml(org.name)}</h1>
@@ -80,23 +137,21 @@ export function renderInvoicePdfHtml({
     </div>
     <div class="header-right">
       <h2>INVOICE</h2>
-      <p style="font-family: monospace; font-size: 16px;">${invoice.invoiceNumber === null ? `Draft #${invoice.id.slice(0, 8)}` : escapeHtml(invoice.invoiceNumber)}</p>
+      <p style="font-family: monospace; font-size: 16px;">${data.number === null ? `Draft #${data.id.slice(0, 8)}` : escapeHtml(data.number)}</p>
     </div>
   </div>
 
   <div class="details">
     <div class="details-section">
       <h3>Bill To</h3>
-      <p><strong>${escapeHtml(invoice.contactName)}</strong></p>
-      ${invoice.contactEmail ? `<p>${escapeHtml(invoice.contactEmail)}</p>` : ""}
-      ${invoice.contactVatNumber ? `<p>VAT: ${escapeHtml(invoice.contactVatNumber)}</p>` : ""}
-      ${invoice.contactAddress ? `<p>${escapeHtml(invoice.contactAddress)}</p>` : ""}
+      ${partyHtml(data)}
     </div>
     <div class="details-section" style="text-align: right;">
       <h3>Invoice Details</h3>
-      <p>Issue Date: ${invoice.issueDate}</p>
-      ${invoice.dueDate ? `<p>Due Date: ${invoice.dueDate}</p>` : ""}
-      <p>Currency: ${escapeHtml(invoice.currencyCode)}</p>
+      <p>Issue Date: ${data.issueDate}</p>
+      ${data.dueDate ? `<p>Due Date: ${data.dueDate}</p>` : ""}
+      <p>Currency: ${escapeHtml(data.currencyCode)}</p>
+      ${extraDetails(data)}
     </div>
   </div>
 
@@ -111,23 +166,25 @@ export function renderInvoicePdfHtml({
       </tr>
     </thead>
     <tbody>
-      ${itemRows}
+      ${itemRows(data)}
     </tbody>
   </table>
 
   <div class="totals">
     <table class="totals-table">
-      <tr><td>Subtotal</td><td>${invoice.subtotal}</td></tr>
-      <tr><td>Tax</td><td>${invoice.taxAmount}</td></tr>
-      <tr class="total-row"><td>Total</td><td>${invoice.currencyCode} ${invoice.total}</td></tr>
+      <tr><td>Subtotal</td><td>${data.totals.subtotal}</td></tr>
+      ${rows.perRate}
+      <tr><td>Tax</td><td>${data.totals.tax}</td></tr>
+      <tr class="total-row"><td>Total</td><td>${data.currencyCode} ${data.totals.total}</td></tr>
+      ${rows.after}
     </table>
   </div>
 
   ${
-    invoice.notes || invoice.terms
+    data.notes || data.terms
       ? `<div class="notes">
-    ${invoice.notes ? `<h3>Notes</h3><p>${escapeHtml(invoice.notes)}</p>` : ""}
-    ${invoice.terms ? `<h3>Terms &amp; Conditions</h3><p>${escapeHtml(invoice.terms)}</p>` : ""}
+    ${data.notes ? `<h3>Notes</h3><p>${escapeHtml(data.notes)}</p>` : ""}
+    ${data.terms ? `<h3>Terms &amp; Conditions</h3><p>${escapeHtml(data.terms)}</p>` : ""}
   </div>`
       : ""
   }
@@ -135,12 +192,4 @@ export function renderInvoicePdfHtml({
   ${footerBlocks}
 </body>
 </html>`;
-}
-
-function escapeHtml(str: string): string {
-  return str
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
 }

@@ -4,8 +4,15 @@ import { eq, and, asc } from "drizzle-orm";
 import { isExternalInvoice } from "./assert-not-external";
 import { generatePdfFromHtml } from "./pdf";
 import { collectPdfFooterBlocks } from "./pdf-footer-blocks";
-import { renderInvoicePdfHtml } from "@/components/invoicing/invoice-pdf-template";
+import {
+  renderInvoiceDataHtml,
+  renderInvoicePdfHtml,
+} from "@/components/invoicing/invoice-pdf-template";
 import { getCountryProvider } from "@/lib/country";
+import { DOCUMENT_READ_KINDS } from "@/lib/documents";
+import { inOrg } from "@/lib/tenancy";
+import type { Kind } from "@/lib/books";
+import { salePdfData } from "./sale-pdf-data";
 
 /** Result shared by the invoice and credit-note renderers. */
 export interface RenderedPdf {
@@ -26,7 +33,9 @@ export interface RenderedPdf {
 export async function renderInvoicePdf(
   orgId: string,
   id: string,
+  documentKinds: readonly Kind[] = DOCUMENT_READ_KINDS,
 ): Promise<RenderedPdf | null> {
+  if (documentKinds.includes("invoice")) return renderFromDocument(orgId, id);
   const [[invoice], items, [org]] = await Promise.all([
     db
       .select()
@@ -57,6 +66,41 @@ export async function renderInvoicePdf(
     meta: {
       itemCount: items.length,
       footerBlockCount: pdfBlocks.footer.length,
+      htmlBytes: html.length,
+      countryCode: provider.code,
+    },
+  };
+}
+
+/** The PDF of an invoice in `document`: the data and the footer are read in one scope, the PDF is made outside it. */
+async function renderFromDocument(
+  orgId: string,
+  id: string,
+): Promise<RenderedPdf | null> {
+  const read = await inOrg({ orgId }, async (tx) => {
+    const data = await salePdfData(tx, orgId, id, "invoice");
+    if (!data) return null;
+    const [org] = await tx
+      .select()
+      .from(organisations)
+      .where(eq(organisations.id, orgId));
+    const provider = getCountryProvider(org.countryCode);
+    const footer = await collectPdfFooterBlocks(
+      { id, invoiceNumber: data.number },
+      provider,
+      { db: tx, orgId },
+    );
+    return { data, org, provider, footer };
+  });
+  if (!read) return null;
+  const { data, org, provider, footer } = read;
+  const html = renderInvoiceDataHtml({ data, org, footer });
+  return {
+    pdf: await generatePdfFromHtml(html),
+    filename: `${data.number ?? `draft-${data.id.slice(0, 8)}`}.pdf`,
+    meta: {
+      itemCount: data.lines.length,
+      footerBlockCount: footer.length,
       htmlBytes: html.length,
       countryCode: provider.code,
     },

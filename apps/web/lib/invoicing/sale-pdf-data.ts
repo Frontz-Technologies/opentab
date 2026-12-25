@@ -1,0 +1,180 @@
+import type { Db } from "@opentab/db";
+import { Money, sumAmounts, type Kind } from "@/lib/books";
+import { documentViewOf } from "@/lib/capabilities";
+
+export interface SalePdfLine {
+  name: string;
+  description: string | null;
+  quantity: string;
+  unit: string | null;
+  unitPrice: string;
+  /** The VAT rate, or the reason the line has none. */
+  tax: string;
+  total: string;
+}
+
+/** What a sale PDF prints. Every figure is a stored one; nothing is computed here. */
+export interface SalePdfData {
+  id: string;
+  state: "draft" | "issued" | "void";
+  number: string | null;
+  issueDate: string;
+  dueDate: string | null;
+  currencyCode: string;
+  /** Only a rate other than 1. */
+  exchangeRate: string | null;
+  pricesIncludeTax: boolean;
+  party: {
+    name: string;
+    email: string | null;
+    taxId: string | null;
+    address: string | null;
+  };
+  reason: string | null;
+  reasonNote: string | null;
+  notes: string | null;
+  terms: string | null;
+  voidReason: string | null;
+  /** Number of the invoice a credit note credits. */
+  creditedNumber: string | null;
+  lines: SalePdfLine[];
+  /** VAT per rate; the layout shows it when there are several. */
+  vatRates: { label: string; base: string; amount: string }[];
+  totals: {
+    subtotal: string;
+    tax: string;
+    total: string;
+    withholding: string;
+    otherTaxes: string;
+    payable: string;
+  };
+}
+
+/** A stored amount with at least two decimals: "100.000000" prints "100.00", "24.0000" prints "24.00". */
+export function plain(x: string): string {
+  const m = new Money(x);
+  return m.toFixed(Math.max(2, m.decimalPlaces()));
+}
+
+type VatTax = {
+  rate: string | null;
+  exemptionReasonCode: string | null;
+  exemptionReasonText: string | null;
+};
+
+function taxLabel(vat: VatTax | undefined): string {
+  if (!vat) return "";
+  const reason = vat.exemptionReasonText ?? vat.exemptionReasonCode;
+  if (vat.rate === null) return reason ?? "Exempt";
+  return `${plain(vat.rate)}%${reason ? ` (${reason})` : ""}`;
+}
+
+function addressOf(
+  details: Record<string, string> | null,
+  country: string | null,
+): string | null {
+  const d = details ?? {};
+  const parts = [
+    d.addressLine1,
+    d.addressLine2,
+    [d.city, d.postalCode].filter(Boolean).join(" "),
+    d.region,
+    country,
+  ].filter(Boolean);
+  return parts.length > 0 ? parts.join(", ") : null;
+}
+
+/**
+ * The data of the PDF of an invoice or credit note, read from `document`. Null
+ * for a document that is missing, belongs to another organisation, is deleted
+ * or was issued elsewhere. An issued document prints the counterparty it
+ * froze at issue; a draft follows the contact.
+ */
+export async function salePdfData(
+  db: Db,
+  orgId: string,
+  id: string,
+  kind: Extract<Kind, "invoice" | "credit_note">,
+): Promise<SalePdfData | null> {
+  const v = await documentViewOf(db, orgId, id, kind).catch((e: unknown) => {
+    if ((e as { code?: string }).code === "not_found") return null;
+    throw e;
+  });
+  if (!v || v.deletedAt || v.issuer === "external") return null;
+
+  const draft = v.status === "draft";
+  const own = draft
+    ? { name: v.contactName, ...v.contactPreview }
+    : {
+        name: v.counterpartyName,
+        counterpartyTaxId: v.counterpartyTaxId,
+        counterpartyCountry: v.counterpartyCountry,
+        counterpartyDetails: v.counterpartyDetails,
+      };
+  const credited = v.links.find(
+    (l) => l.type === "credits" && l.direction === "from",
+  );
+
+  return {
+    id: v.id,
+    state: draft ? "draft" : v.status === "void" ? "void" : "issued",
+    number: v.number,
+    issueDate: v.issueDate,
+    dueDate: v.dueDate,
+    currencyCode: v.currencyCode,
+    exchangeRate: new Money(v.exchangeRate).eq(1)
+      ? null
+      : plain(v.exchangeRate),
+    pricesIncludeTax: v.pricesIncludeTax,
+    party: {
+      name: own.name ?? "",
+      email: draft ? v.contactEmail : null,
+      taxId: own.counterpartyTaxId ?? null,
+      address: addressOf(
+        own.counterpartyDetails ?? null,
+        own.counterpartyCountry ?? null,
+      ),
+    },
+    reason: v.reason,
+    reasonNote: v.reasonNote,
+    notes: v.notes,
+    terms: v.terms,
+    voidReason: v.voidReason,
+    creditedNumber: credited?.number ?? null,
+    lines: v.lines.map((l) => {
+      const vat = l.taxes.find((t) => t.taxType === "vat");
+      return {
+        name: l.name,
+        description: l.description,
+        quantity: l.quantity,
+        unit: l.unitCode,
+        unitPrice: plain(l.unitPrice),
+        tax: taxLabel(vat),
+        // A price with tax in it shows the line with its tax, like the unit price.
+        total:
+          v.pricesIncludeTax && vat
+            ? sumAmounts([l.netAmount, vat.amount])
+            : l.netAmount,
+      };
+    }),
+    vatRates: v.taxBreakdown
+      .filter((t) => t.taxType === "vat")
+      .map((t) => ({
+        label: taxLabel({
+          rate: t.rate,
+          exemptionReasonCode: null,
+          exemptionReasonText: null,
+        }),
+        base: t.baseAmount,
+        amount: t.amount,
+      })),
+    totals: {
+      subtotal: v.taxExclusiveTotal,
+      tax: v.vatTotal,
+      total: v.taxInclusiveTotal,
+      withholding: v.withholdingTotal,
+      otherTaxes: v.otherTaxTotal,
+      payable: v.payableTotal,
+    },
+  };
+}
