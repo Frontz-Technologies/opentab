@@ -43,7 +43,9 @@ export async function findContactByVat(vatNumber: string) {
 function readSupplierInput(raw: unknown, orgCountry: string | null) {
   const parsed = quickCreateSupplierSchema.safeParse(raw);
   if (!parsed.success || !parsed.data.supplierName.trim()) {
-    return { error: parsed.success ? "Name is required" : "invalid_input" };
+    if (parsed.success) return { error: "Name is required" };
+    const tooLong = parsed.error.issues.some((i) => i.code === "too_big");
+    return { error: tooLong ? INPUT_TOO_LONG : "invalid_input" };
   }
   const input = parsed.data;
   const stated = input.supplierVat.trim();
@@ -189,6 +191,7 @@ const log = createLogger("expenses");
 
 /** The error code of a quick create whose tax ID cannot be read; the dialog translates it. */
 const UNREADABLE_TAX_ID = "unreadable_tax_id";
+const INPUT_TOO_LONG = "input_too_long";
 
 /**
  * The session of a user who may change expenses, or null when the role may not

@@ -40,7 +40,9 @@
       "numberOutOfRange": "Enter a number within the allowed range.",
       "nameRequired": "Enter your name.",
       "noCompanyFields": "Enter at least one company detail to change.",
-      "startYearInFuture": "The year cannot be later than this year."
+      "startYearInFuture": "The year cannot be later than this year.",
+      "taxIdUnreadable": "Use only digits and Latin letters in the tax ID.",
+      "taxIdTooLong": "The tax ID is too long: with its country prefix it must fit in 50 characters."
     }
   },
   "nav": {
@@ -978,6 +980,7 @@
     "vatLookupSuccess": "Company details found and auto-filled",
     "vatLookupError": "Could not find company details",
     "taxIdUnreadable": "This tax ID can't be read. Use digits and Latin letters.",
+    "inputTooLong": "One of the entries is too long. Shorten it and try again.",
     "vatValidated": "Validated",
     "taxOffice": "Tax office",
     "address": "Address",

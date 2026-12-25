@@ -83,10 +83,12 @@ function computeDisplayName(
 
 type ContactFields = z.output<typeof createContactSchema>;
 
-const TAX_ID_MESSAGE =
+const TAX_ID_MESSAGE = "tax_id_unreadable";
+const TAX_ID_TEXT =
   "The tax ID has a character that is not part of a tax ID. Use digits and Latin letters.";
 
-const TAX_ID_TOO_LONG =
+const TAX_ID_TOO_LONG_MESSAGE = "tax_id_too_long";
+const TAX_ID_TOO_LONG_TEXT =
   "The tax ID is too long: with its country prefix it must fit in 50 characters.";
 
 /**
@@ -101,14 +103,15 @@ function assertReadableTaxId(
 ) {
   if (!vatNumber) return;
   const taxId = canonicalTaxId(vatNumber, country, orgCountry);
-  const message = !taxId
+  const code = !taxId
     ? TAX_ID_MESSAGE
     : taxIdDisplay(taxId.number, taxId.country).length > 50
-      ? TAX_ID_TOO_LONG
+      ? TAX_ID_TOO_LONG_MESSAGE
       : null;
-  if (message) {
-    throw new CapabilityError("invalid_input", message, {
-      issues: [{ path: "vatNumber", message }],
+  if (code) {
+    const text = code === TAX_ID_MESSAGE ? TAX_ID_TEXT : TAX_ID_TOO_LONG_TEXT;
+    throw new CapabilityError("invalid_input", text, {
+      issues: [{ path: "vatNumber", message: code }],
     });
   }
 }
