@@ -37,6 +37,7 @@ import {
   PARENT_NOT_CONFIRMED_CODE,
   SEVERAL_PARENTS_NOT_SUPPORTED_CODE,
   TAXES_NOT_SUPPORTED_CODE,
+  VOIDED_DURING_SEND_CODE,
   SEND_ALREADY_CONFIRMED_CODE,
   SEND_CHECK_FAILED_CODE,
   SEND_IN_PROGRESS_CODE,
@@ -81,6 +82,7 @@ const RETRY_ERROR_KEYS = {
   [TAXES_NOT_SUPPORTED_CODE]: "sendTaxesNotSupported",
   [SEVERAL_PARENTS_NOT_SUPPORTED_CODE]: "sendSeveralParents",
   [PARENT_NOT_CONFIRMED_CODE]: "sendParentNotConfirmed",
+  [VOIDED_DURING_SEND_CODE]: "sendVoidedDuringSend",
 } as const;
 
 /** Message key for a Retry failure that has its own translated text. */

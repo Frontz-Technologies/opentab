@@ -19,6 +19,7 @@ import {
   activities,
   contacts,
   countryIntegrationCredentials,
+  documents,
   countryIntegrationSubmissions as submissions,
   COUNTRY_INTEGRATION_SUBMISSION_STATUS as STATUS,
 } from "@opentab/db/schema";
@@ -412,5 +413,34 @@ describe("submitDocument: the outcome belongs to the attempt that made it", () =
     expect(await send(orgA, id)).toMatchObject([{ ok: true }]);
     expect(findSent).toHaveBeenCalledTimes(1);
     expect(submit).toHaveBeenCalledTimes(1);
+  });
+
+  it("C-12: confirmed for a document voided during the send: the copy stays confirmed and the answer says to cancel", async () => {
+    const id = await issue();
+    submit.mockReset();
+    submit.mockImplementationOnce(async () => {
+      await db
+        .update(documents)
+        .set({ status: "void", voidedAt: new Date(), voidReason: "mistake" })
+        .where(eq(documents.id, id));
+      return { ok: true, externalId: "MARK-V" };
+    });
+    expect(await send(orgA, id)).toMatchObject([
+      {
+        ok: false,
+        errorCode: "VOIDED_DURING_SEND",
+        externalId: "MARK-V",
+      },
+    ]);
+    const rows = await attempts(id);
+    expect(rows[0]).toMatchObject({
+      status: STATUS.CONFIRMED,
+      externalId: "MARK-V",
+    });
+  });
+
+  it("C-12: confirmed for a document that stays issued is a plain success", async () => {
+    const id = await issue();
+    expect(await send(orgA, id)).toMatchObject([{ ok: true }]);
   });
 });

@@ -27,6 +27,7 @@ import {
   DOCUMENT_KIND_NOT_SUPPORTED_CODE,
   SEND_IN_PROGRESS_CODE,
   PARENT_NOT_CONFIRMED_CODE,
+  VOIDED_DURING_SEND_CODE,
   SEVERAL_PARENTS_NOT_SUPPORTED_CODE,
   TAXES_NOT_SUPPORTED_CODE,
   isDirectSubmissionEnabled,
@@ -399,7 +400,11 @@ async function sendTo(
   });
   if (opened.done) return opened.done;
   const { submissionId } = opened;
-  const attempt: Attempt = { submissionId, token: opened.token };
+  const attempt: Attempt = {
+    submissionId,
+    documentId: doc.id,
+    token: opened.token,
+  };
   const note = writer(submissionId);
 
   let result: IntegrationSubmitResult;
@@ -427,7 +432,19 @@ async function sendTo(
   const stored = await run((db) =>
     storeOutcome(db, orgId, attempt, result, mine.credId, note),
   );
-  if (!stored) return takenOver(kind, submissionId);
+  if (stored === "taken") return takenOver(kind, submissionId);
+  if (stored === "voided") {
+    // Confirmed at the authority for a document voided meanwhile: the copy stays
+    // confirmed so the cancel can take it, and the caller is told to cancel.
+    return {
+      kind,
+      ok: false,
+      submissionId,
+      externalId: result.externalId,
+      errorCode: VOIDED_DURING_SEND_CODE,
+      error: "The document was voided while it was sent: cancel the copy",
+    };
+  }
   return {
     kind,
     ok: result.ok,
@@ -450,7 +467,7 @@ async function storeOutcome(
     type: ActivityType,
     payload: Record<string, unknown>,
   ) => Promise<void>,
-): Promise<boolean> {
+): Promise<"stored" | "taken" | "voided"> {
   const proof = {
     requestJson: result.requestPayload ?? null,
     responseJson: result.responsePayload ?? null,
@@ -466,7 +483,7 @@ async function storeOutcome(
     if (mine) {
       await note(db, ACTIVITY_TYPE.MYDATA_FAILED, { errorCode, errorMessage });
     }
-    return mine;
+    return mine ? "stored" : "taken";
   }
   const mine = await finish(db, orgId, attempt, {
     status: STATUS.CONFIRMED,
@@ -476,17 +493,24 @@ async function storeOutcome(
     ...NO_ERROR,
     submittedAt: new Date(),
   });
-  if (!mine) return false;
+  if (!mine) return "taken";
   await stamp(db, orgId, credId);
   await note(db, ACTIVITY_TYPE.MYDATA_CONFIRMED, {
     externalId: result.externalId,
   });
-  return true;
+  const [doc] = await db
+    .select({ status: documents.status })
+    .from(documents)
+    .where(
+      and(eq(documents.orgId, orgId), eq(documents.id, attempt.documentId)),
+    );
+  return doc?.status === "void" ? "voided" : "stored";
 }
 
 /** The attempt this call opened: only it may write the outcome. */
 interface Attempt {
   submissionId: string;
+  documentId: string;
   token: Date;
 }
 

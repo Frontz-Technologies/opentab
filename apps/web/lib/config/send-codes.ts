@@ -25,3 +25,6 @@ export const PARENT_NOT_CONFIRMED_CODE = "PARENT_NOT_CONFIRMED";
 
 /** Send refused: the document is cancelled or still a draft. */
 export const DOCUMENT_NOT_SENDABLE_CODE = "DOCUMENT_NOT_SENDABLE";
+
+/** A send was confirmed for a document that was voided meanwhile: the copy exists and must be cancelled. */
+export const VOIDED_DURING_SEND_CODE = "VOIDED_DURING_SEND";
