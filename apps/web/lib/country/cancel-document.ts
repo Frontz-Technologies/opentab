@@ -79,9 +79,7 @@ async function load(db: Db, orgId: string, documentId: string) {
     )
     .orderBy(desc(submissions.createdAt));
   for (const row of rows) {
-    // A refusal before any call says nothing about the copy; the latest real attempt does.
-    const refusedEarly = row.status === STATUS.FAILED && row.attemptCount === 0;
-    if (refusedEarly || copies.has(row.kind)) continue;
+    if (copies.has(row.kind)) continue;
     const held =
       row.status === STATUS.CONFIRMED || row.status === STATUS.CANCELLING;
     const running = row.status === STATUS.PENDING && !row.stale;
