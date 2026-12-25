@@ -71,6 +71,8 @@ async function insertChunks<T>(
 const tooMany = (value: string, decimals: number): boolean =>
   new Money(value).decimalPlaces() > decimals;
 
+export const MAX_LINES = 1000;
+
 /** Quantity has at most 4 decimals, unit price 6, and stated amounts the currency's own. */
 function assertDecimals(content: ContentInput, currency: string): void {
   const max = minorUnits(currency);
@@ -107,6 +109,12 @@ export async function writeContent(
   extra: Partial<typeof documents.$inferInsert> = {},
   existing?: Document,
 ): Promise<Totals> {
+  if (content.lines.length > MAX_LINES) {
+    throw new InvalidContentError(
+      "too_many_lines",
+      `A document holds at most ${MAX_LINES} lines`,
+    );
+  }
   assertDecimals(content, doc.currencyCode);
   const lines: ComputedLine[] =
     content.mode === "computed"
@@ -274,36 +282,4 @@ async function assertTotalCovers(
       minimum,
     );
   }
-}
-
-/**
- * Replaces the lines of an existing document, under its row lock, and
- * optionally moves the issue date. Both the old and the new date must be in an
- * open period.
- */
-export async function saveDocumentContent(
-  db: Db,
-  input: {
-    orgId: string;
-    documentId: string;
-    issueDate?: string;
-    content: ContentInput;
-  },
-): Promise<Totals> {
-  const { orgId, documentId, content } = input;
-  const { doc } = await lockWithLinks(db, orgId, documentId);
-  await requireAction(db, doc, "update");
-  if (isRecordStatus(doc.status)) {
-    await assertPeriodOpen(db, orgId, [doc.issueDate, input.issueDate]);
-  }
-  return translateDbError(async () => {
-    return writeContent(
-      db,
-      orgId,
-      doc,
-      content,
-      input.issueDate ? { issueDate: input.issueDate } : {},
-      doc,
-    );
-  });
 }

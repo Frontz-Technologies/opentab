@@ -92,6 +92,13 @@
       "when": 1798141844755,
       "tag": "20261224195044_proposals",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798194457929,
+      "tag": "20261225102737_drop_contact_tax_columns",
+      "breakpoints": true
     }
   ]
 }

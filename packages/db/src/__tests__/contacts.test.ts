@@ -64,7 +64,7 @@ describe("contacts schema", () => {
     expect(contact.type).toBe("supplier");
   });
 
-  it("creates a contact with VAT number", async () => {
+  it("creates a contact with a validated VAT flag", async () => {
     const [contact] = await db
       .insert(contacts)
       .values({
@@ -73,13 +73,11 @@ describe("contacts schema", () => {
         classification: "business",
         company: "EU Partner GmbH",
         displayName: "EU Partner GmbH",
-        vatNumber: "DE123456789",
         vatValidated: true,
         countryCode: "DE",
       })
       .returning();
 
-    expect(contact.vatNumber).toBe("DE123456789");
     expect(contact.vatValidated).toBe(true);
     expect(contact.countryCode).toBe("DE");
   });

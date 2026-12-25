@@ -96,6 +96,8 @@ jobs:
       # spec saves a dummy key through that page.
       OPENTAB_E2E_MOCK_MODEL: "1"
       AI_MODEL_CHAT: e2e-mock
+      # The test-connection spec talks to a fake provider on 127.0.0.1.
+      AI_ALLOW_PRIVATE_BASE_URL: "true"
 
     steps:
       - uses: actions/checkout@v7

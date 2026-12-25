@@ -21,6 +21,7 @@ import {
   tooLargeDiff,
 } from "@/lib/capabilities/proposals/store";
 import { registry } from "@/lib/capabilities/registry";
+import { contactTaxFieldsOf, saveTaxFields } from "@/lib/contacts";
 import { ctxFor, ORG, setupDb } from "../helpers/capability-fixtures";
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
@@ -301,11 +302,9 @@ describe("facts show every input field", () => {
       );
       return proposalBytes({ input: inputOf(vatNumber), diff })!;
     };
+    await saveTaxFields(db, ORG, CONTACT, { vatNumber: stored });
     const setStored = (notes: string) =>
-      db
-        .update(contacts)
-        .set({ vatNumber: stored, notes })
-        .where(eq(contacts.id, CONTACT));
+      db.update(contacts).set({ notes }).where(eq(contacts.id, CONTACT));
     // The stored notes appear once in the diff, so one byte of filler is one byte of total.
     await setStored("s".repeat(1_000));
     const filler = 1_000 + MAX_PROPOSAL_BYTES - (await total(stored));
@@ -339,11 +338,9 @@ describe("facts show every input field", () => {
     expect(await p.runProposal(web(), { id: marked.id, revision: 1 })).toEqual({
       status: "too_large",
     });
-    const [row] = await db
-      .select()
-      .from(contacts)
-      .where(eq(contacts.id, CONTACT));
-    expect(row.vatNumber).toBe(stored);
+    expect((await contactTaxFieldsOf(db, ORG, CONTACT, null)).vatNumber).toBe(
+      stored,
+    );
     expect(
       (
         await createExecutor(registry)(

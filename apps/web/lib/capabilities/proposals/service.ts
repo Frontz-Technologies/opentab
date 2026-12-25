@@ -229,7 +229,7 @@ async function runRow(
   if (isTooLarge(row.diff)) return { status: "too_large" };
   const rowCtx = contextOf(ctx, row, by, revision);
   const def = registry.get(row.capability);
-  if (!def || !offered(rowCtx, def)) {
+  if (!def || !offered(rowCtx, def, { proposal: true })) {
     return refused("forbidden", "You cannot approve this any more.");
   }
   const seen: { newDiff?: Diff; committed: boolean } = { committed: false };
@@ -322,7 +322,11 @@ export function createProposals(registry: Registry) {
     input: unknown,
   ): Promise<Outcome> {
     const def = registry.get(name);
-    if (!def?.facts || def.effect !== "write" || !offered(ctx, def)) {
+    if (
+      !def?.facts ||
+      def.effect !== "write" ||
+      !offered(ctx, def, { proposal: true })
+    ) {
       return refused("unavailable", `${name} is not available here.`);
     }
     const decision = policy({
@@ -377,7 +381,7 @@ export function createProposals(registry: Registry) {
     }
     const rowCtx = contextOf(ctx, row, "user", v.revision);
     const def = registry.get(row.capability);
-    if (!def || !offered(rowCtx, def)) {
+    if (!def || !offered(rowCtx, def, { proposal: true })) {
       return refused("forbidden", "You cannot change this any more.");
     }
     const shown = await preview(

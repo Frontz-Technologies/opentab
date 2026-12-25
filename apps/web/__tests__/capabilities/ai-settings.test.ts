@@ -1,5 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
+vi.mock("@/lib/rate-limit", () => ({
+  aiConnectionTestRateLimit: {
+    consume: async () => ({ ok: true, remaining: 5 }),
+  },
+}));
 vi.mock("@/lib/db", async () =>
   (await import("../helpers/shared-db-mock")).sharedDbModule(),
 );
@@ -233,12 +238,15 @@ describe("ai settings capabilities", () => {
   it("meters the connection test as connection_test with its key source", async () => {
     providerCalls.length = 0;
     await execute("test_ai_connection", {}, ctxFor(db));
-    expect(providerCalls).toHaveLength(1);
-    expect(providerCalls[0]![3]).toEqual({
-      orgId: ORG,
-      feature: "connection_test",
-      keySource: "org",
-    });
+    // One call for the chat model and one for the extraction model.
+    expect(providerCalls).toHaveLength(2);
+    for (const call of providerCalls) {
+      expect(call[3]).toEqual({
+        orgId: ORG,
+        feature: "connection_test",
+        keySource: "org",
+      });
+    }
   });
 
   it("deletes the key and keeps the other settings", async () => {

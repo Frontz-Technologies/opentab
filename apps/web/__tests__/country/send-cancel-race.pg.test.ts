@@ -15,7 +15,7 @@ import {
   it,
   vi,
 } from "vitest";
-import { eq, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { createDb } from "@opentab/db";
 import {
   contacts,
@@ -49,6 +49,7 @@ vi.mock("@/lib/activities/record", () => ({
 
 import { submitInvoiceThroughPlugins } from "@/lib/country/submit-invoice";
 import { submitCreditNoteThroughPlugins } from "@/lib/country/submit-credit-note";
+import { backendPid, waitingBehind } from "../helpers/pg-waiters";
 
 const enabled = process.env.TENANCY_PG === "1";
 const orgId = randomUUID();
@@ -62,17 +63,11 @@ it.runIf(!enabled && !!process.env.CI)("runs with TENANCY_PG=1 in CI", () => {
   throw new Error("TENANCY_PG=1 is required in CI");
 });
 
-/** Resolves once a statement on `table` waits for a row lock. */
-async function sendQueuedOn(table: "invoice" | "credit_note") {
+/** Resolves once a send waits for the row that the cancel holds. */
+async function sendQueuedBehind(cancelPid: number) {
   await vi.waitFor(
-    async () => {
-      const rows = await canceller.execute<{ n: number }>(
-        sql`select count(*)::int as n from pg_stat_activity
-            where cardinality(pg_blocking_pids(pid)) > 0
-              and query ilike ${`%from "${table}"%for update%`}`,
-      );
-      expect((rows as unknown as { n: number }[])[0]?.n).toBeGreaterThan(0);
-    },
+    async () =>
+      expect(await waitingBehind(canceller, cancelPid)).toBeGreaterThan(0),
     { timeout: 5_000 },
   );
 }
@@ -81,11 +76,11 @@ async function sendQueuedOn(table: "invoice" | "credit_note") {
 function holdCancel(cancel: (tx: typeof canceller) => Promise<unknown>) {
   let commit!: () => void;
   const gate = new Promise<void>((resolve) => (commit = resolve));
-  let written!: () => void;
-  const isWritten = new Promise<void>((resolve) => (written = resolve));
+  let written!: (pid: number) => void;
+  const isWritten = new Promise<number>((resolve) => (written = resolve));
   const done = canceller.transaction(async (tx) => {
     await cancel(tx as unknown as typeof canceller);
-    written();
+    written(await backendPid(tx));
     await gate;
   });
   return { commit, isWritten, done };
@@ -185,10 +180,10 @@ describe.skipIf(!enabled)("cancel and send at the same moment", () => {
         .set({ status: INVOICE_STATUS.CANCELLED })
         .where(eq(invoices.id, id)),
     );
-    await cancel.isWritten;
+    const cancelPid = await cancel.isWritten;
     try {
       const send = submitInvoiceThroughPlugins(id, orgCtx);
-      await sendQueuedOn("invoice");
+      await sendQueuedBehind(cancelPid);
       cancel.commit();
       await cancel.done;
       const [result] = await send;
@@ -230,10 +225,10 @@ describe.skipIf(!enabled)("cancel and send at the same moment", () => {
         .set({ status: CREDIT_NOTE_STATUS.CANCELLED })
         .where(eq(creditNotes.id, id)),
     );
-    await cancel.isWritten;
+    const cancelPid = await cancel.isWritten;
     try {
       const send = submitCreditNoteThroughPlugins(id, orgCtx);
-      await sendQueuedOn("credit_note");
+      await sendQueuedBehind(cancelPid);
       cancel.commit();
       await cancel.done;
       const [result] = await send;

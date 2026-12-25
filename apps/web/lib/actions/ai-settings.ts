@@ -11,8 +11,9 @@ export async function deleteApiKey() {
   return runAction("delete_ai_api_key", {});
 }
 
-export async function testAiConnection() {
-  return runAction("test_ai_connection", {});
+/** Tests what the form shows, typed key included; the key is never saved here. */
+export async function testAiConnection(input: unknown = {}) {
+  return runAction("test_ai_connection", input);
 }
 
 /** Reads no secret; limited to settings admins like the rest. */

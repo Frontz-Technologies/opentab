@@ -27,6 +27,7 @@ vi.mock("@/lib/fx", async () => {
   };
 });
 
+import { insertContact } from "./helpers/contact-tax";
 import { eq } from "drizzle-orm";
 import {
   asRole,
@@ -268,15 +269,23 @@ describe("document helpers take the db of the scope", () => {
     expect(await inA((tx) => lockExpense(tx, a, theirs.id))).toBeNull();
 
     await asOwner(async () => {
-      await raw.insert(contacts).values([
-        { orgId: a, displayName: "Alpha", type: "supplier", vatNumber: "V-A" },
-        { orgId: b, displayName: "Bravo", type: "supplier", vatNumber: "V-B" },
-      ]);
+      for (const [orgId, displayName, vatNumber] of [
+        [a, "Alpha", "111111111"],
+        [b, "Bravo", "222222222"],
+      ]) {
+        await insertContact(
+          raw,
+          { orgId, displayName, type: "supplier", countryCode: "GR" },
+          { vatNumber },
+        );
+      }
     });
     expect(
-      (await inA((tx) => matchSupplier(tx, a, "V-A", null)))?.displayName,
+      (await inA((tx) => matchSupplier(tx, a, "111111111", null)))?.displayName,
     ).toBe("Alpha");
-    expect(await inA((tx) => matchSupplier(tx, a, "V-B", null))).toBeNull();
+    expect(
+      await inA((tx) => matchSupplier(tx, a, "222222222", null)),
+    ).toBeNull();
   });
 });
 
