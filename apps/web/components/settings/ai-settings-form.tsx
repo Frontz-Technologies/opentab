@@ -315,10 +315,7 @@ export function AiSettingsForm({
           chatModel: chatModel || null,
           extractionModel: extractionModel || null,
         });
-        if (result.ok) {
-          setStatus(testSummary(result.data, t));
-          return;
-        }
+        if (result.ok) return setStatus(testSummary(result.data, t));
         // A refused address is shown under the field, as when saving.
         setBaseUrlError(
           baseUrlErrorKey(
