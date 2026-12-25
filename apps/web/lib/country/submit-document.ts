@@ -15,7 +15,10 @@ import {
   documents,
   organisations,
 } from "@opentab/db/schema";
-import type { IntegrationSubmitResult } from "@opentab/country-kit";
+import type {
+  Integration,
+  IntegrationSubmitResult,
+} from "@opentab/country-kit";
 import { getCountryProvider } from "@/lib/country";
 import {
   DIRECT_SUBMISSION_DISABLED_CODE,
@@ -25,7 +28,7 @@ import {
   isDirectSubmissionEnabled,
 } from "@/lib/config";
 import { recordActivityInTx } from "@/lib/activities/record";
-import { ACTIVITY_TYPE } from "@/lib/entities";
+import { ACTIVITY_TYPE, type ActivityType } from "@/lib/entities";
 import { createLogger } from "@/lib/logging";
 import { assertOutsideTenantScope, type inOrg } from "@/lib/tenancy";
 import { toCreditNoteInput, toInvoiceInput } from "./document-input";
@@ -180,6 +183,15 @@ function refusalOf({ doc, taxes, links }: Loaded & { doc: Document }) {
   return null;
 }
 
+interface Job {
+  run: Run;
+  orgId: string;
+  userId: string | null;
+  loaded: Loaded;
+  doc: Document;
+  refusal: ReturnType<typeof refusalOf>;
+}
+
 /**
  * Sends one issued document to every integration of the organisation's country,
  * at most once. Reads and writes run in short `inOrg` scopes; the integration
@@ -192,8 +204,9 @@ export async function submitDocument(
   const { orgId, documentId, userId } = args;
   const run: Run = (fn) => deps.inOrg({ orgId, userId }, fn);
   const loaded = await run((db) => load(db, orgId, documentId));
-  if (!loaded) return [{ kind: "unknown", ok: false, error: "Not found" }];
-  const { org, provider, doc } = loaded;
+  const notFound = [{ kind: "unknown", ok: false, error: "Not found" }];
+  if (!loaded) return notFound;
+  const { provider, doc } = loaded;
   if (provider.integrations.length === 0) return [];
   if (!isDirectSubmissionEnabled()) {
     return [
@@ -205,7 +218,7 @@ export async function submitDocument(
       },
     ];
   }
-  if (!doc) return [{ kind: "unknown", ok: false, error: "Not found" }];
+  if (!doc) return notFound;
   if (
     doc.status !== "issued" ||
     doc.issuer !== "opentab" ||
@@ -213,180 +226,181 @@ export async function submitDocument(
   ) {
     return [notSendableResult("unknown")];
   }
-  const refusal = refusalOf({ ...loaded, doc });
+  const job = {
+    run,
+    orgId,
+    userId,
+    loaded,
+    doc,
+    refusal: refusalOf({ ...loaded, doc }),
+  };
   const results: SubmitInvoiceResult[] = [];
   for (const integration of provider.integrations) {
     if (!integration.submit && !integration.submitCreditNote) continue;
-    const mine = loaded.perKind.get(integration.kind)!;
-    const base = {
-      documentId,
-      orgId,
-      countryCode: provider.code,
-      kind: integration.kind,
-    };
-    if (!mine.hasCredentials) {
-      results.push({
-        kind: integration.kind,
-        ok: false,
-        error: `No ${integration.label} credentials`,
-      });
-      continue;
-    }
-    const failed = async (code: string | undefined, message: string) => {
-      const row = await run((db) =>
-        persistPreflightFailure(
-          { ...base, errorCode: code, errorMessage: message },
-          db,
-        ),
-      );
-      results.push({
-        kind: integration.kind,
-        ok: false,
-        submissionId: row.id,
-        errorCode: code,
-        error: message,
-      });
-    };
-    if (refusal) {
-      await failed(refusal.code, refusal.message);
-      continue;
-    }
-    const confirmed = await refuseIfConfirmed(
-      run,
-      orgId,
-      { documentId },
-      integration.kind,
-    );
-    if (confirmed) {
-      results.push(confirmed);
-      continue;
-    }
-    const ctx = { orgId, orgTaxId: org.taxId, credentials: mine.credentials };
-    const isInvoice = doc.kind === "invoice";
-    const rows = { doc, lines: loaded.lines, taxes: loaded.taxes };
-    const invoiceInput = isInvoice ? toInvoiceInput(rows, ctx) : undefined;
-    const creditInput = isInvoice
-      ? undefined
-      : toCreditNoteInput(rows, {
-          ...ctx,
-          parent: loaded.parent && {
-            id: loaded.parent.id,
-            number: loaded.parent.number,
-            externalId: mine.parentMark,
-          },
-        });
-    if (invoiceInput && integration.validate) {
-      const validation = await integration
-        .validate(invoiceInput)
-        .catch(() => ({ ok: false, errors: ["Validation could not run"] }));
-      if (!validation.ok) {
-        await failed(
-          undefined,
-          validation.errors?.join("; ") ?? "Validation failed",
-        );
-        continue;
-      }
-    }
-
-    const opened = await openAttempt({
-      integration,
-      input: invoiceInput,
-      run,
-      orgId,
-      countryCode: provider.code,
-      target: { documentId },
-      credId: mine.credId,
-      userId,
-      record: (db, entry) => recordActivityInTx(db, entry),
-    });
-    if (opened.done) {
-      results.push(opened.done);
-      continue;
-    }
-    const submissionId = opened.submissionId;
-    const mydata = integration.kind === "mydata";
-    const entity = targetEntity({ documentId });
-    const note = (
-      db: Db,
-      type: (typeof ACTIVITY_TYPE)[keyof typeof ACTIVITY_TYPE],
-      payload: Record<string, unknown>,
-    ) =>
-      mydata
-        ? recordActivityInTx(db, {
-            orgId,
-            ...entity,
-            userId,
-            type,
-            payload: { kind: integration.kind, submissionId, ...payload },
-          })
-        : Promise.resolve();
-    await run((db) => note(db, ACTIVITY_TYPE.MYDATA_SUBMITTED, {}));
-
-    let result: IntegrationSubmitResult;
-    try {
-      assertOutsideTenantScope("The submission");
-      result = invoiceInput
-        ? await integration.submit!(invoiceInput)
-        : await integration.submitCreditNote!(creditInput!);
-    } catch (error) {
-      const errorMessage =
-        error instanceof Error ? error.message : "Submit threw";
-      log.error("submit-document: threw", { ...base, errorMessage });
-      await run(async (db) => {
-        await finish(db, orgId, submissionId, {
-          status: STATUS.FAILED,
-          errorMessage,
-        });
-        await note(db, ACTIVITY_TYPE.MYDATA_FAILED, { errorMessage });
-      });
-      results.push({
-        kind: integration.kind,
-        ok: false,
-        submissionId,
-        error: errorMessage,
-      });
-      continue;
-    }
-
-    await run(async (db) => {
-      if (result.ok) {
-        await finish(db, orgId, submissionId, {
-          status: STATUS.CONFIRMED,
-          externalId: result.externalId,
-          qrUrl: result.qrUrl,
-          requestJson: result.requestPayload ?? null,
-          responseJson: result.responsePayload ?? null,
-          ...NO_ERROR,
-          submittedAt: new Date(),
-        });
-        await stamp(db, orgId, mine.credId);
-        await note(db, ACTIVITY_TYPE.MYDATA_CONFIRMED, {
-          externalId: result.externalId,
-        });
-      } else {
-        await finish(db, orgId, submissionId, {
-          status: STATUS.FAILED,
-          errorCode: result.errorCode,
-          errorMessage: result.errorMessage,
-          requestJson: result.requestPayload ?? null,
-          responseJson: result.responsePayload ?? null,
-        });
-        await note(db, ACTIVITY_TYPE.MYDATA_FAILED, {
-          errorCode: result.errorCode,
-          errorMessage: result.errorMessage,
-        });
-      }
-    });
-    results.push({
-      kind: integration.kind,
-      ok: result.ok,
-      submissionId,
-      externalId: result.externalId,
-      error: result.errorMessage,
-      errorCode: result.errorCode,
-    });
+    results.push(await sendTo(job, integration));
   }
   return results;
+}
+
+/** One integration: refuse, preflight, open the attempt, call, store the outcome. */
+async function sendTo(
+  { run, orgId, userId, loaded, doc, refusal }: Job,
+  integration: Integration,
+): Promise<SubmitInvoiceResult> {
+  const kind = integration.kind;
+  const mine = loaded.perKind.get(kind)!;
+  const base = {
+    documentId: doc.id,
+    orgId,
+    countryCode: loaded.provider.code,
+    kind,
+  };
+  if (!mine.hasCredentials) {
+    return { kind, ok: false, error: `No ${integration.label} credentials` };
+  }
+  const failed = async (
+    code: string | undefined,
+    message: string,
+  ): Promise<SubmitInvoiceResult> => {
+    const row = await run((db) =>
+      persistPreflightFailure(
+        { ...base, errorCode: code, errorMessage: message },
+        db,
+      ),
+    );
+    return {
+      kind,
+      ok: false,
+      submissionId: row.id,
+      errorCode: code,
+      error: message,
+    };
+  };
+  if (refusal) return failed(refusal.code, refusal.message);
+  const confirmed = await refuseIfConfirmed(
+    run,
+    orgId,
+    { documentId: doc.id },
+    kind,
+  );
+  if (confirmed) return confirmed;
+
+  const ctx = {
+    orgId,
+    orgTaxId: loaded.org.taxId,
+    credentials: mine.credentials,
+  };
+  const rows = { doc, lines: loaded.lines, taxes: loaded.taxes };
+  const invoiceInput =
+    doc.kind === "invoice" ? toInvoiceInput(rows, ctx) : undefined;
+  const creditInput = invoiceInput
+    ? undefined
+    : toCreditNoteInput(rows, {
+        ...ctx,
+        parent: loaded.parent && {
+          id: loaded.parent.id,
+          number: loaded.parent.number,
+          externalId: mine.parentMark,
+        },
+      });
+  if (invoiceInput && integration.validate) {
+    const validation = await integration
+      .validate(invoiceInput)
+      .catch(() => ({ ok: false, errors: ["Validation could not run"] }));
+    if (!validation.ok) {
+      return failed(
+        undefined,
+        validation.errors?.join("; ") ?? "Validation failed",
+      );
+    }
+  }
+
+  const opened = await openAttempt({
+    integration,
+    input: invoiceInput,
+    run,
+    orgId,
+    countryCode: loaded.provider.code,
+    target: { documentId: doc.id },
+    credId: mine.credId,
+    userId,
+    record: (db, entry) => recordActivityInTx(db, entry),
+  });
+  if (opened.done) return opened.done;
+  const { submissionId } = opened;
+  const note = (
+    db: Db,
+    type: ActivityType,
+    payload: Record<string, unknown>,
+  ) =>
+    kind !== "mydata"
+      ? Promise.resolve()
+      : recordActivityInTx(db, {
+          orgId,
+          ...targetEntity({ documentId: doc.id }),
+          userId,
+          type,
+          payload: { kind, submissionId, ...payload },
+        });
+  await run((db) => note(db, ACTIVITY_TYPE.MYDATA_SUBMITTED, {}));
+
+  let result: IntegrationSubmitResult;
+  try {
+    assertOutsideTenantScope("The submission");
+    result = invoiceInput
+      ? await integration.submit!(invoiceInput)
+      : await integration.submitCreditNote!(creditInput!);
+  } catch (error) {
+    const errorMessage =
+      error instanceof Error ? error.message : "Submit threw";
+    log.error("submit-document: threw", { ...base, errorMessage });
+    await run(async (db) => {
+      await finish(db, orgId, submissionId, {
+        status: STATUS.FAILED,
+        errorMessage,
+      });
+      await note(db, ACTIVITY_TYPE.MYDATA_FAILED, { errorMessage });
+    });
+    return { kind, ok: false, submissionId, error: errorMessage };
+  }
+
+  await run(async (db) => {
+    const proof = {
+      requestJson: result.requestPayload ?? null,
+      responseJson: result.responsePayload ?? null,
+    };
+    if (!result.ok) {
+      const { errorCode, errorMessage } = result;
+      await finish(db, orgId, submissionId, {
+        status: STATUS.FAILED,
+        errorCode,
+        errorMessage,
+        ...proof,
+      });
+      await note(db, ACTIVITY_TYPE.MYDATA_FAILED, { errorCode, errorMessage });
+      return;
+    }
+    await finish(db, orgId, submissionId, {
+      status: STATUS.CONFIRMED,
+      externalId: result.externalId,
+      qrUrl: result.qrUrl,
+      ...proof,
+      ...NO_ERROR,
+      submittedAt: new Date(),
+    });
+    await stamp(db, orgId, mine.credId);
+    await note(db, ACTIVITY_TYPE.MYDATA_CONFIRMED, {
+      externalId: result.externalId,
+    });
+  });
+  return {
+    kind,
+    ok: result.ok,
+    submissionId,
+    externalId: result.externalId,
+    error: result.errorMessage,
+    errorCode: result.errorCode,
+  };
 }
 
 /** Writes the end of an attempt: one call was made. */
