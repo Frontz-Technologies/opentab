@@ -310,7 +310,10 @@ describe("a refusal from the books reaches the page as a key", () => {
     const id = await quoteWith(orgA, {}, [{}]);
     session(orgB);
     const before = (await docsOf(orgB)).length;
-    expect(await convertToInvoice(id)).toMatchObject({ success: false });
+    expect(await convertToInvoice(id)).toEqual({
+      success: false,
+      error: "Quote not found",
+    });
     expect((await docsOf(orgB)).length).toBe(before);
     const [quote] = await db.select().from(quotes).where(eq(quotes.id, id));
     expect(quote.status).toBe(QUOTE_STATUS.ACCEPTED);
