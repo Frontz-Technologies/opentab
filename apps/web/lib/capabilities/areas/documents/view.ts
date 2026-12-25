@@ -1,11 +1,6 @@
 import { z } from "zod";
-import { and, asc, eq } from "drizzle-orm";
-import {
-  contacts,
-  documentLines,
-  documentLineTaxes,
-  documents,
-} from "@opentab/db/schema";
+import { and, eq } from "drizzle-orm";
+import { documents } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import {
   allowedActionsFor,
