@@ -253,4 +253,41 @@ describe("AiSettingsForm test connection", () => {
       "no longer allowed",
     );
   });
+
+  it("ends the wait with a sentence when the server refuses the test (demo account)", async () => {
+    testAiConnection.mockResolvedValue({
+      ok: false,
+      error: {
+        code: "forbidden",
+        message: "x",
+        issues: [{ path: "reason", message: "demo" }],
+      },
+    });
+    renderForm();
+    fireEvent.click(screen.getByRole("button", { name: "Test connection" }));
+    await waitFor(() =>
+      expect(screen.getByRole("status").textContent).toBe(
+        en.common.demoNotAvailable,
+      ),
+    );
+    expect(
+      (
+        screen.getByRole("button", {
+          name: "Test connection",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(false);
+  });
+
+  it("ends the wait with a sentence when the action throws", async () => {
+    testAiConnection.mockRejectedValue(new Error("network down"));
+    renderForm();
+    fireEvent.click(screen.getByRole("button", { name: "Test connection" }));
+    await waitFor(() =>
+      expect(screen.getByRole("status").textContent).toBe(
+        en.settingsAi.testFailed,
+      ),
+    );
+    expect(screen.getByRole("status").textContent).not.toContain("network");
+  });
 });

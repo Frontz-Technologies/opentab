@@ -772,6 +772,7 @@
     "baseUrlErrorPrivate": "The URL points to a private or internal address, which is not allowed.",
     "baseUrlErrorTimeout": "The server name could not be looked up in time. Try again in a minute.",
     "baseUrlErrorNativePath": "This is the provider's own host, but the path is wrong. Use {address}.",
+    "baseUrlErrorNotFound": "No server with this name was found. Check the host name in the address.",
     "baseUrlRejectedNotice": "The saved endpoint address is no longer allowed on this server. Enter a new address and save.",
     "keyClearedNotice": "Settings saved. The endpoint changed, so the stored API key was removed. Enter a key for the new endpoint.",
     "modelHintOpenrouter": "Use OpenRouter model IDs, for example openai/gpt-4o-mini.",

@@ -305,30 +305,36 @@ export function AiSettingsForm({
     setStatus({ text: t("testing"), isError: false });
     setBaseUrlError(null);
     startTransition(async () => {
-      // What the form shows is tested as typed; nothing is saved by it.
-      const result = await testAiConnection({
-        apiKey: apiKey || undefined,
-        ...(initialData.baseUrlOverriddenByEnv
-          ? {}
-          : { baseUrl: requestedBaseUrl }),
-        chatModel: chatModel || null,
-        extractionModel: extractionModel || null,
-      });
-      if (!result.ok && result.error.code === "forbidden") {
-        toast.error(forbiddenMessage(result.error, tCommon));
-        return;
-      }
-      if (!result.ok) {
+      try {
+        // What the form shows is tested as typed; nothing is saved by it.
+        const result = await testAiConnection({
+          apiKey: apiKey || undefined,
+          ...(initialData.baseUrlOverriddenByEnv
+            ? {}
+            : { baseUrl: requestedBaseUrl }),
+          chatModel: chatModel || null,
+          extractionModel: extractionModel || null,
+        });
+        if (result.ok) {
+          setStatus(testSummary(result.data, t));
+          return;
+        }
         // A refused address is shown under the field, as when saving.
         setBaseUrlError(
           baseUrlErrorKey(
             result.error.issues?.find((i) => i.path === "baseUrl")?.message,
           ),
         );
-        setStatus({ text: t(testErrorKey(result.error)), isError: true });
-        return;
+        // Every refusal ends the wait with a sentence (demo, role, address).
+        const text =
+          result.error.code === "forbidden"
+            ? forbiddenMessage(result.error, tCommon)
+            : t(testErrorKey(result.error));
+        setStatus({ text, isError: true });
+      } catch {
+        // The call itself failed (network, session): no raw message.
+        setStatus({ text: t("testFailed"), isError: true });
       }
-      setStatus(testSummary(result.data, t));
     });
   }
 

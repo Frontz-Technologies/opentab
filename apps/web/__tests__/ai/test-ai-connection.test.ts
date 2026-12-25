@@ -465,13 +465,16 @@ describe("testAiConnection: what it refuses and what it never does", () => {
     expect(
       await issue({ baseUrl: "https://api.anthropic.com", apiKey: TYPED }),
     ).toBe("baseUrlErrorNativePath");
-    // A host name that does not exist (a typo) is not a private address.
+    // A host name that does not exist (a typo) is not a malformed URL.
     assertPublicAddressMock.mockRejectedValue(
       Object.assign(new Error("nx"), { code: "ENOTFOUND" }),
     );
     expect(
       await issue({ baseUrl: "https://llm.exmaple.com/v1", apiKey: TYPED }),
-    ).toBe("baseUrlErrorInvalid");
+    ).toBe("baseUrlErrorNotFound");
+    expect(await issue({ baseUrl: "not a url", apiKey: TYPED })).toBe(
+      "baseUrlErrorInvalid",
+    );
     const { UnsafeAddressError } = await import("@/lib/net-safety");
     assertPublicAddressMock.mockRejectedValue(new UnsafeAddressError("no"));
     expect(
