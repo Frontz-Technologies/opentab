@@ -35,7 +35,7 @@ describe("validateAiBaseUrl lookups", () => {
     );
     expect(
       await validateAiBaseUrl("https://gone.example.com/v1", opts),
-    ).toEqual({ ok: false, reason: "invalid" });
+    ).toEqual({ ok: false, reason: "not_found" });
   });
 });
 

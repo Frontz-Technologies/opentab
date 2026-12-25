@@ -14,7 +14,11 @@ import {
   type AiFeature,
 } from "./features";
 import type { AiSetupState } from "@/lib/ai-shared";
-import { isPrivateBaseUrlAllowed, validateAiBaseUrl } from "./base-url";
+import {
+  isPrivateBaseUrlAllowed,
+  validateAiBaseUrl,
+  type AiBaseUrlRejection,
+} from "./base-url";
 
 // Server-only AI settings readers, kept out of the "use server" actions file so
 // the decrypted API key reader is never exposed as a server action.
@@ -58,7 +62,7 @@ export async function getAiSettingsRow(orgId: string, db: Db = sharedDb) {
   return settings ?? null;
 }
 
-type AiSettingsRow = Awaited<ReturnType<typeof getAiSettingsRow>>;
+export type AiSettingsRow = Awaited<ReturnType<typeof getAiSettingsRow>>;
 
 export async function getAiSettings(
   orgId: string,
@@ -90,12 +94,16 @@ export function isBaseUrlDeploymentControlled(): boolean {
 
 // Validates the endpoint again at use time (not only when saved), so a later
 // env change or a stale row cannot route traffic to a rejected host.
-async function resolveBaseUrl(
+export async function resolveBaseUrl(
   orgId: string,
   storedBaseUrl: string | null | undefined,
 ): Promise<
   | { ok: true; baseUrl?: string }
-  | { ok: false; reason: "base_url_rejected" | "base_url_timeout" }
+  | {
+      ok: false;
+      reason: "base_url_rejected" | "base_url_timeout";
+      rejection: AiBaseUrlRejection;
+    }
 > {
   const raw =
     getEnvAiBaseUrl() ??
@@ -115,6 +123,7 @@ async function resolveBaseUrl(
       ok: false,
       reason:
         result.reason === "timeout" ? "base_url_timeout" : "base_url_rejected",
+      rejection: result.reason,
     };
   }
   return { ok: true, baseUrl: result.url };
@@ -198,7 +207,7 @@ export async function getAiSettingsSecretResult(
   if (!model) return NOT_CONFIGURED;
 
   const endpoint = await resolveBaseUrl(orgId, dbRow?.baseUrl);
-  if (!endpoint.ok) return endpoint;
+  if (!endpoint.ok) return { ok: false, reason: endpoint.reason };
 
   return {
     ok: true,
