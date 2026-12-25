@@ -364,35 +364,9 @@ async function sendTo(
     return { kind, ok: false, submissionId, error: errorMessage };
   }
 
-  await run(async (db) => {
-    const proof = {
-      requestJson: result.requestPayload ?? null,
-      responseJson: result.responsePayload ?? null,
-    };
-    if (!result.ok) {
-      const { errorCode, errorMessage } = result;
-      await finish(db, orgId, submissionId, {
-        status: STATUS.FAILED,
-        errorCode,
-        errorMessage,
-        ...proof,
-      });
-      await note(db, ACTIVITY_TYPE.MYDATA_FAILED, { errorCode, errorMessage });
-      return;
-    }
-    await finish(db, orgId, submissionId, {
-      status: STATUS.CONFIRMED,
-      externalId: result.externalId,
-      qrUrl: result.qrUrl,
-      ...proof,
-      ...NO_ERROR,
-      submittedAt: new Date(),
-    });
-    await stamp(db, orgId, mine.credId);
-    await note(db, ACTIVITY_TYPE.MYDATA_CONFIRMED, {
-      externalId: result.externalId,
-    });
-  });
+  await run((db) =>
+    storeOutcome(db, orgId, submissionId, result, mine.credId, note),
+  );
   return {
     kind,
     ok: result.ok,
@@ -401,6 +375,48 @@ async function sendTo(
     error: result.errorMessage,
     errorCode: result.errorCode,
   };
+}
+
+/** The outcome of the call and its activity, in one transaction. */
+async function storeOutcome(
+  db: Db,
+  orgId: string,
+  submissionId: string,
+  result: IntegrationSubmitResult,
+  credId: string | undefined,
+  note: (
+    db: Db,
+    type: ActivityType,
+    payload: Record<string, unknown>,
+  ) => Promise<void>,
+) {
+  const proof = {
+    requestJson: result.requestPayload ?? null,
+    responseJson: result.responsePayload ?? null,
+  };
+  if (!result.ok) {
+    const { errorCode, errorMessage } = result;
+    await finish(db, orgId, submissionId, {
+      status: STATUS.FAILED,
+      errorCode,
+      errorMessage,
+      ...proof,
+    });
+    await note(db, ACTIVITY_TYPE.MYDATA_FAILED, { errorCode, errorMessage });
+    return;
+  }
+  await finish(db, orgId, submissionId, {
+    status: STATUS.CONFIRMED,
+    externalId: result.externalId,
+    qrUrl: result.qrUrl,
+    ...proof,
+    ...NO_ERROR,
+    submittedAt: new Date(),
+  });
+  await stamp(db, orgId, credId);
+  await note(db, ACTIVITY_TYPE.MYDATA_CONFIRMED, {
+    externalId: result.externalId,
+  });
 }
 
 /** Writes the end of an attempt: one call was made. */

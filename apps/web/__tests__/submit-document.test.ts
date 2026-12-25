@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
   afterAll,
   beforeAll,
@@ -369,5 +370,65 @@ describe("submitDocument", () => {
       { base: db },
     );
     expect(seen[0].n).toBe(0);
+  });
+});
+
+describe("cancelDocument", () => {
+  const cancel = vi.fn();
+
+  const cancelAs = async (orgId: string, documentId: string) => {
+    const { cancelDocument } = await import("../lib/country/cancel-invoice");
+    return inOrg(
+      { orgId },
+      (tx) =>
+        cancelDocument(tx, documentId, {
+          id: orgId,
+          taxId: "1",
+          countryCode: "GR",
+        }),
+      { base: db },
+    );
+  };
+
+  it("only an invoice of the organisation reaches the integration", async () => {
+    cancel.mockReset().mockResolvedValue({ ok: true });
+    getProviderMock.mockReturnValue({
+      code: "GR",
+      integrations: [
+        { kind: "stub", label: "Stub", requiresCredentials: false, cancel },
+      ],
+    });
+    const confirm = (id: string) =>
+      db.insert(submissions).values({
+        orgId: orgA,
+        countryCode: "GR",
+        kind: "stub",
+        documentId: id,
+        status: STATUS.CONFIRMED,
+        externalId: "MARK-5",
+        attemptCount: 1,
+      });
+    const credit = await issue({ kind: "credit_note", reason: "return" });
+    const elsewhere = await issue();
+    await db
+      .update(documents)
+      .set({ issuer: "external", seriesId: null })
+      .where(eq(documents.id, elsewhere));
+    const mine = await issue();
+    await confirm(credit);
+    await confirm(mine);
+    expect(await cancelAs(orgA, credit)).toMatchObject([
+      { ok: false, errorCode: "DOCUMENT_KIND_NOT_SUPPORTED" },
+    ]);
+    expect(await cancelAs(orgA, elsewhere)).toMatchObject([{ ok: false }]);
+    expect(await cancelAs(orgB, mine)).toMatchObject([
+      { ok: false, errorCode: "DOCUMENT_NOT_FOUND" },
+    ]);
+    expect(await cancelAs(orgA, randomUUID())).toMatchObject([
+      { ok: false, errorCode: "DOCUMENT_NOT_FOUND" },
+    ]);
+    expect(cancel).not.toHaveBeenCalled();
+    expect(await cancelAs(orgA, mine)).toMatchObject([{ ok: true }]);
+    expect(cancel).toHaveBeenCalledTimes(1);
   });
 });

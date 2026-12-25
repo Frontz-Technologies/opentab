@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { documents, invoices } from "@opentab/db/schema";
-import { db } from "@/lib/db";
+import type { Db } from "@opentab/db";
 import { createLogger } from "@/lib/logging";
 import type { SubmitInvoiceResult } from "./submit-invoice";
 
@@ -11,6 +11,7 @@ const log = createLogger("country-submit");
  * refusal for an external invoice or document of the org, null otherwise.
  */
 export async function refuseExternalCancel(
+  db: Db,
   target: { invoiceId: string } | { documentId: string },
   orgId: string,
 ): Promise<SubmitInvoiceResult[] | null> {
