@@ -242,6 +242,50 @@ async function carryOf(
 }
 
 /**
+ * True when the bill was credited after it was paid, so its payment is larger
+ * than it needs: that is what really was paid, and another day is refused.
+ */
+async function isOverpaid(
+  db: Db,
+  doc: Document,
+  whole: Payment | null,
+  paidOn: string | null,
+): Promise<boolean> {
+  if (!whole || !(await neededFor(db, doc)).lt(whole.amount)) return false;
+  if (paidOn !== null && paidOn !== whole.paidOn) {
+    throw new InvalidContentError(
+      "several_payments",
+      "The payment is larger than the bill needs after its credits",
+    );
+  }
+  return true;
+}
+
+/**
+ * On its own day a payment stays when it still pays what the bill needs, to
+ * the same payer at the same rate. What THIS edit changed decides: a payment
+ * set up differently by hand stays when the edit left its payer and rate alone.
+ */
+async function paymentStays(
+  db: Db,
+  whole: Payment,
+  before: Document,
+  now: Document,
+  overpaid: boolean,
+): Promise<boolean> {
+  const needed = await neededFor(db, now);
+  if (overpaid) return !needed.gt(whole.amount);
+  const rate = (await paymentRate(db, now)) ?? "1";
+  const payerStays =
+    whole.contactId === now.contactId || before.contactId === now.contactId;
+  const rateStays =
+    new Money(whole.exchangeRate).eq(rate) ||
+    (before.currencyCode === now.currencyCode &&
+      new Money(before.exchangeRate).eq(now.exchangeRate));
+  return needed.eq(whole.amount) && payerStays && rateStays;
+}
+
+/**
  * Edits a bill and, when `paidOn` is given, its payment: "paid in full on that
  * date". Absent: payments are untouched. A date: when the payment already is
  * that day's, covers what the edited bill still needs (payable less credits)
@@ -291,17 +335,9 @@ export async function updateBill(
       totals = await run();
     } else {
       const whole = await wholePayment(tx, doc, held);
-      const overpaid =
-        whole !== null && (await neededFor(tx, doc)).lt(whole.amount);
-      if (overpaid && paidOn !== null && paidOn !== whole.paidOn) {
-        throw new InvalidContentError(
-          "several_payments",
-          "The payment is larger than the bill needs after its credits",
-        );
-      }
+      const overpaid = await isOverpaid(tx, doc, whole, paidOn);
       let updated = false;
       if (whole && whole.paidOn === paidOn) {
-        // Same day: the payment stays when it still pays what the bill needs, to the same payer at the same rate.
         try {
           totals = await tx.transaction(run);
           updated = true;
@@ -310,20 +346,7 @@ export async function updateBill(
         }
         if (updated) {
           const now = await lockDocument(tx, orgId, documentId);
-          const needed = await neededFor(tx, now);
-          if (overpaid && !needed.gt(whole.amount)) return totals;
-          const rate = (await paymentRate(tx, now)) ?? "1";
-          // What THIS edit changed decides: a payment set up differently by hand stays when the edit left its payer and rate alone.
-          const payerStays =
-            whole.contactId === now.contactId ||
-            doc.contactId === now.contactId;
-          const rateStays =
-            new Money(whole.exchangeRate).eq(rate) ||
-            (doc.currencyCode === now.currencyCode &&
-              new Money(doc.exchangeRate).eq(now.exchangeRate));
-          if (needed.eq(whole.amount) && payerStays && rateStays) {
-            return totals;
-          }
+          if (await paymentStays(tx, whole, doc, now, overpaid)) return totals;
         }
       }
       if (whole) await voidPayment(tx, { orgId, paymentId: whole.id });
