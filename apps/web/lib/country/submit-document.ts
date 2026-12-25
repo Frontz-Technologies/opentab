@@ -17,6 +17,8 @@ import {
 } from "@opentab/db/schema";
 import type {
   Integration,
+  IntegrationCreditNoteInput,
+  IntegrationInvoiceInput,
   IntegrationSubmitResult,
 } from "@opentab/country-kit";
 import { getCountryProvider } from "@/lib/country";
@@ -302,6 +304,20 @@ function inputsOf(
   return { invoiceInput: undefined, creditInput };
 }
 
+/** The integration's own check of the lines; a credit note is checked like an invoice. Returns the problem, or null. */
+async function check(
+  integration: Integration,
+  input: IntegrationInvoiceInput | IntegrationCreditNoteInput,
+): Promise<string | null> {
+  if (!integration.validate) return null;
+  const asInvoice = "invoice" in input ? input : asInvoiceInput(input);
+  const validation = await integration
+    .validate(asInvoice)
+    .catch(() => ({ ok: false, errors: ["Validation could not run"] }));
+  if (validation.ok) return null;
+  return validation.errors?.join("; ") ?? "Validation failed";
+}
+
 /** One integration: refuse, preflight, open the attempt, call, store the outcome. */
 async function sendTo(
   { run, orgId, userId, loaded, doc, refusal }: Job,
@@ -363,17 +379,8 @@ async function sendTo(
     ctx,
     mine.parentMark,
   );
-  if (integration.validate) {
-    const validation = await integration
-      .validate(invoiceInput ?? asInvoiceInput(creditInput!))
-      .catch(() => ({ ok: false, errors: ["Validation could not run"] }));
-    if (!validation.ok) {
-      return failed(
-        undefined,
-        validation.errors?.join("; ") ?? "Validation failed",
-      );
-    }
-  }
+  const problem = await check(integration, invoiceInput ?? creditInput!);
+  if (problem) return failed(undefined, problem);
 
   const writer = (submissionId: string) =>
     noteWriter({ orgId, userId, kind, documentId: doc.id, submissionId });
