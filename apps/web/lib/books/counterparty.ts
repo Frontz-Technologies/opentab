@@ -80,17 +80,35 @@ async function orgCountryOf(db: Db, orgId: string): Promise<string | null> {
   return org?.country ?? null;
 }
 
+/** The country of the contact, as the organisation holds it. */
+async function contactCountryOf(
+  db: Db,
+  orgId: string,
+  contactId: string,
+): Promise<string | null> {
+  const [contact] = await db
+    .select({ country: contacts.countryCode })
+    .from(contacts)
+    .where(and(eq(contacts.orgId, orgId), eq(contacts.id, contactId)));
+  return contact?.country?.toUpperCase() ?? null;
+}
+
 /**
  * The one reading of a counterparty tax ID a document stores: the bare number
- * and its country. Text that cannot be read stays as typed, and a tax ID that
- * is not stated is not touched.
+ * and its country. A country the document states wins over the contact's,
+ * which wins over the organisation's guess. Text that cannot be read stays as
+ * typed, and a tax ID that is not stated is not touched.
  */
 export function canonicalCounterparty<
   T extends Pick<Own, "counterpartyTaxId" | "counterpartyCountry">,
->(input: T, orgCountry: string | null): T {
+>(input: T, orgCountry: string | null, contactCountry?: string | null): T {
   const raw = input.counterpartyTaxId;
   if (typeof raw !== "string") return { ...input };
-  const id = canonicalTaxId(raw, input.counterpartyCountry, orgCountry);
+  const id = canonicalTaxId(
+    raw,
+    input.counterpartyCountry ?? contactCountry,
+    orgCountry,
+  );
   if (!id) return { ...input };
   return {
     ...input,
@@ -99,10 +117,20 @@ export function canonicalCounterparty<
   };
 }
 
-/** `canonicalCounterparty` with the organisation's country read only when a tax ID is stated. */
+/** `canonicalCounterparty` with the organisation's and the contact's country read only when they decide something. */
 export async function canonicalParty<
-  T extends Pick<Own, "counterpartyTaxId" | "counterpartyCountry">,
+  T extends Pick<Own, "counterpartyTaxId" | "counterpartyCountry"> & {
+    contactId?: string | null;
+  },
 >(db: Db, orgId: string, input: T): Promise<T> {
   if (typeof input.counterpartyTaxId !== "string") return input;
-  return canonicalCounterparty(input, await orgCountryOf(db, orgId));
+  const contactCountry =
+    !input.counterpartyCountry && input.contactId
+      ? await contactCountryOf(db, orgId, input.contactId)
+      : null;
+  return canonicalCounterparty(
+    input,
+    await orgCountryOf(db, orgId),
+    contactCountry,
+  );
 }
