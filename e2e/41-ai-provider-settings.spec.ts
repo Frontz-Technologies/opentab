@@ -6,7 +6,8 @@ test.describe.configure({ mode: "serial" });
 // A public IP literal needs no DNS lookup, so saving it works offline and
 // the spec does not depend on any provider being reachable.
 const PUBLIC_CUSTOM_URL = "https://8.8.8.8/v1";
-const PRIVATE_CUSTOM_URL = "https://127.0.0.1/v1";
+// Link-local stays refused even where private addresses are allowed (e2e).
+const PRIVATE_CUSTOM_URL = "https://169.254.169.254/v1";
 
 test.describe("AI provider settings", () => {
   let page: Page;

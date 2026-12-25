@@ -216,3 +216,4 @@ export {
   type ContactIdentifier,
   type NewContactIdentifier,
 } from "./contact-identifiers";
+export { proposals } from "./proposals";

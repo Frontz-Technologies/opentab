@@ -1,3 +1,4 @@
+import type { Actor } from "@/lib/capabilities/core/context";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/db", async () =>
@@ -59,7 +60,12 @@ describe("report capabilities", () => {
       const web = await execute(name, input, ctxFor(db, ORG_A));
       expect(web.ok || web.error.code !== "unavailable", name).toBe(true);
       for (const channel of ["agent", "mcp"] as const) {
-        const ctx = { ...ctxFor(db, ORG_A), channel };
+        // The actor that belongs to the channel, so the surface is what refuses.
+        const actor: Actor =
+          channel === "agent"
+            ? { kind: "agent", threadId: null }
+            : { kind: "mcp_client", clientId: "client-1" };
+        const ctx = { ...ctxFor(db, ORG_A), channel, actor };
         const r = await execute(name, input, ctx);
         expect(!r.ok && r.error.code, `${name} on ${channel}`).toBe(
           "unavailable",
