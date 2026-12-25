@@ -153,6 +153,27 @@ beforeEach(async () => {
   m.loadMydataConfig.mockResolvedValue(production);
 });
 
+describe("the tax ID text on a sales credit note", () => {
+  it("has the country's prefix abroad and none in Greece", async () => {
+    nextIssued(
+      credit(21, {
+        counterpartName: "Berlin GmbH",
+        counterpartVat: "811111111",
+        counterpartCountry: "DE",
+      }),
+      credit(22, { counterpartName: "Athens SA" }),
+    );
+    await sync();
+    const byName = Object.fromEntries(
+      (await creditRows()).map((c) => [c.contactName, c.contactVatNumber]),
+    );
+    expect(byName).toMatchObject({
+      "Berlin GmbH": "DE811111111",
+      "Athens SA": "987654321",
+    });
+  });
+});
+
 describe("AC-1: a sales credit note lowers revenue and VAT in its own month", () => {
   it("an invoice and a credit of 1,000 in the same month net to exactly 0", async () => {
     nextIssued(issued(1, { lines: THOUSAND }), credit(2));

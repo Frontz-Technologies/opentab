@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+import { insertContact } from "../helpers/contact-tax";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
@@ -108,12 +109,11 @@ describe("mydata sync — cross-org", () => {
   it("a run for org A writes only org A rows, state and contacts", async () => {
     const mark = "500000000000001";
     // Org B already has the same supplier as a contact and the same MARK stored.
-    await db().insert(contacts).values({
-      orgId: orgB,
-      type: "supplier",
-      displayName: "B supplier",
-      vatNumber: "123456789",
-    });
+    await insertContact(
+      db(),
+      { orgId: orgB, type: "supplier", displayName: "B supplier" },
+      { vatNumber: "123456789" },
+    );
     m.requestPage.mockResolvedValueOnce(page([invoice(mark)]));
     await runMydataSync(orgA, { trigger: "schedule" });
 

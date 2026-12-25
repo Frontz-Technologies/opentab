@@ -44,11 +44,8 @@ export const contacts = pgTable(
     displayName: varchar("display_name", { length: 255 }).notNull(),
     email: varchar("email", { length: 255 }),
     phone: varchar("phone", { length: 50 }),
-    vatNumber: varchar("vat_number", { length: 50 }),
     vatValidated: boolean("vat_validated").notNull().default(false),
     countryCode: varchar("country_code", { length: 2 }),
-    taxOffice: varchar("tax_office", { length: 255 }),
-    arGemi: varchar("ar_gemi", { length: 20 }),
     addressLine1: varchar("address_line1", { length: 255 }),
     addressLine2: varchar("address_line2", { length: 255 }),
     city: varchar("city", { length: 100 }),
@@ -68,7 +65,6 @@ export const contacts = pgTable(
     index("contact_org_id_idx").on(table.orgId),
     unique("contact_org_id_id_idx").on(table.orgId, table.id),
     index("contact_org_type_idx").on(table.orgId, table.type),
-    index("contact_org_vat_idx").on(table.orgId, table.vatNumber),
     uniqueIndex("contact_import_idempotency_idx")
       .on(table.orgId, table.importIdempotencyKey)
       .where(sql`${table.importIdempotencyKey} IS NOT NULL`),
