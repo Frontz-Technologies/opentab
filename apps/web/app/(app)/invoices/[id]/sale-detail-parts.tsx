@@ -142,6 +142,23 @@ export function SalePayments({ sale }: { sale: SaleDetail }) {
   );
 }
 
+type Copy = SaleDetail["submissions"][number];
+
+/** The attempt that says what the tax authority holds, and the word for it. */
+function copyOf(sale: SaleDetail): {
+  copy: Copy | undefined;
+  word: string | null;
+} {
+  const mine = sale.submissions.filter((s) => s.integration === "mydata");
+  const copy = mine.find((s) => s.current) ?? mine[0];
+  if (!copy) {
+    const waiting = sale.sentAt && sale.status === "issued";
+    return { copy, word: waiting ? "pending" : null };
+  }
+  const settled = copy.status === "confirmed" || copy.status === "stated";
+  return { copy, word: copy.unclear && !settled ? "unclear" : copy.status };
+}
+
 /** The state at the tax authority, from the attempt that counts; Pending while the job has no attempt yet. */
 export function SaleCopy({
   sale,
@@ -153,29 +170,21 @@ export function SaleCopy({
   qr: ReactNode;
 }) {
   const t = useTranslations("invoices");
-  const copy =
-    sale.submissions.find((s) => s.integration === "mydata" && s.current) ??
-    sale.submissions.find((s) => s.integration === "mydata");
-  const unclear =
-    copy?.unclear && copy.status !== "confirmed" && copy.status !== "stated";
-  let word = copy?.status ?? null;
-  if (unclear) word = "unclear";
-  else if (!copy && sale.sentAt && sale.status === "issued") word = "pending";
+  const { copy, word } = copyOf(sale);
   const key =
     word === "unclear"
       ? "mydataUnclear"
       : (COPY_KEYS[word ?? ""] ?? "mydataFailed");
+  const reported = !sendsToTaxAuthority && copy?.status === "confirmed";
 
   return (
     <>
-      {!sendsToTaxAuthority &&
-        copy?.status === "confirmed" &&
-        copy.externalId && (
-          <p className="text-sm text-on-surface/60">
-            {t("mydataReported")}{" "}
-            <span className="font-mono text-on-surface">{copy.externalId}</span>
-          </p>
-        )}
+      {reported && copy?.externalId && (
+        <p className="text-sm text-on-surface/60">
+          {t("mydataReported")}{" "}
+          <span className="font-mono text-on-surface">{copy.externalId}</span>
+        </p>
+      )}
       {sale.status === "void" && copy?.unclear && (
         <div role="alert" className={ALERT}>
           <AlertCircle className="h-4 w-4" />
