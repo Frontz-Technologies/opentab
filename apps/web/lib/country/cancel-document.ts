@@ -104,12 +104,7 @@ async function load(db: Db, orgId: string, documentId: string) {
   return { provider, doc, copies, external };
 }
 
-/**
- * Takes the copy for one cancel. Under the document's row lock (a send opens
- * its attempt under the same lock) no send may be running, and one update moves
- * the copy from confirmed to cancelling: a second cancel at the same time finds
- * it taken.
- */
+/** Takes the copy for one cancel: under the document's row lock no send runs, and one update moves it to cancelling. */
 async function claim(
   db: Db,
   orgId: string,
@@ -154,11 +149,9 @@ const refused = (errorCode: string, error: string): SubmitInvoiceResult[] => [
 ];
 
 /**
- * Cancels an issued, now void invoice at every integration that holds a
- * confirmed copy. Reads and writes run in short `inOrg` scopes; the integration
- * call runs with no scope open, so no transaction waits on the authority. One
- * cancel per copy at a time, and none while a send runs. Invoices only: a credit
- * note is never cancelled at the tax system.
+ * Cancels a void invoice at every integration that holds a confirmed copy, one
+ * cancel per copy at a time and none while a send runs. Reads and writes run in
+ * short `inOrg` scopes; the integration call runs with no scope open.
  */
 export async function cancelDocument(
   args: { orgId: string; documentId: string; userId: string | null },
