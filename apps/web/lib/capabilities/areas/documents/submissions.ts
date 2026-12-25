@@ -19,14 +19,14 @@ import { detail, viewOf } from "./view";
 type SubmissionKind = "invoice" | "credit_note";
 
 /** A person's answer about a send that stayed unclear. */
-const resolveInput = z.object({
+const resolveInput = z.strictObject({
   id: z.uuid(),
   integration: z.string().min(1).max(50),
   answer: z.enum(["absent", "present"]),
   externalId: z.string().trim().min(1).max(100).nullish(),
 });
 
-const idInput = z.object({ id: z.uuid() });
+const idInput = z.strictObject({ id: z.uuid() });
 
 function translateSubmission(e: unknown) {
   if (!(e instanceof SubmissionRefusedError)) return e;
