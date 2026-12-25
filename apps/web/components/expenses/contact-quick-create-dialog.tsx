@@ -87,7 +87,10 @@ export function ContactQuickCreateDialog({
       onOpenChange(false);
     } else {
       if (isForbidden(out)) toast.error(tCommon("noPermission"));
-      else setError(out.error ?? "Save failed");
+      else if (out.error === "input_too_long") setError(t("inputTooLong"));
+      else if (out.error === "unreadable_tax_id") {
+        setError(t("taxIdUnreadable"));
+      } else setError(out.error ?? "Save failed");
     }
   }
 

@@ -22,6 +22,7 @@ export function AiPrivacyNotice({
       title: t("offTitle"),
       body: keyFromEnv ? t("offEnvKey") : t("offNoKey"),
     },
+    { title: t("retentionTitle"), body: t("retention") },
     ...(showEuHint ? [{ title: t("euTitle"), body: t("eu") }] : []),
   ];
 

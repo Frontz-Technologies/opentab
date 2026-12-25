@@ -11,7 +11,7 @@ import {
 } from "@opentab/db/schema";
 import {
   catalogueTools,
-  mcpTools,
+  agentTools,
   runCatalogueTool,
 } from "./helpers/tool-catalogue-db";
 import { setSharedDb } from "./helpers/shared-db-mock";
@@ -257,7 +257,7 @@ describe("tool catalogue", () => {
         }
       >;
       expect(Object.keys(sdk).sort()).toEqual(
-        mcpTools.map((t) => t.name).sort(),
+        agentTools.map((t) => t.name).sort(),
       );
       for (const t of catalogueTools) {
         const shown = JSON.stringify(

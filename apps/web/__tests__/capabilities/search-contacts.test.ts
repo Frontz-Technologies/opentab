@@ -13,6 +13,7 @@ import { asRole, resetRole } from "@opentab/db/test-utils";
 import { contacts } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { buildContext, execute, registry } from "@/lib/capabilities";
+import { addContactTaxFields } from "@/lib/contacts";
 import type { Role } from "@/lib/permissions";
 import {
   parseContactQuery,
@@ -85,14 +86,18 @@ const sorted = (...keys: string[]) => keys.map((k) => ids[k]).sort();
 async function add(
   key: string,
   displayName: string,
-  over: Partial<typeof contacts.$inferInsert> = {},
+  over: Partial<typeof contacts.$inferInsert> & { vatNumber?: string } = {},
   orgId = ORG_A,
 ) {
+  const { vatNumber, ...columns } = over;
   const [row] = await db
     .insert(contacts)
-    .values({ orgId, displayName, ...over })
+    .values({ orgId, displayName, ...columns })
     .returning({ id: contacts.id });
   ids[key] = row.id;
+  if (vatNumber) {
+    await addContactTaxFields(db, orgId, row.id, { vatNumber }, "GR");
+  }
 }
 
 beforeAll(async () => {
@@ -153,6 +158,25 @@ beforeAll(async () => {
   await add("otherName", "Secret Org B Only", {}, ORG_B);
 });
 afterAll(() => teardown());
+
+describe("a tax number is matched with its country, in one organisation", () => {
+  it("finds the foreign contact by its prefixed number only", async () => {
+    await add("deClient", "Zeta Gmbh", {
+      countryCode: "DE",
+      vatNumber: "DE811111111",
+    });
+    await add("grTwin", "Eta Ltd", { vatNumber: "811111111" });
+    await add(
+      "deOther",
+      "Theta Gmbh",
+      { countryCode: "DE", vatNumber: "DE811111111" },
+      ORG_B,
+    );
+    expect(await keysOf("DE811111111")).toEqual(sorted("deClient"));
+    expect(await keysOf("EL811111111")).toEqual(sorted("grTwin"));
+    expect(await keysOf("DE811111111", ORG_B)).toEqual(sorted("deOther"));
+  });
+});
 
 describe("parseContactQuery", () => {
   it("folds the words and keeps every key as an alternative", () => {
@@ -480,22 +504,13 @@ describe("search_contacts: access (AC-4)", () => {
   });
 
   it("declares no city and no tax number end for MCP, and says what to do instead", async () => {
-    const { registerCapabilityTools } =
-      await import("@/lib/capabilities/adapters/mcp");
-    const tools: Record<string, any> = {};
-    registerCapabilityTools(
-      {
-        registerTool: (name: string, config: unknown) => (tools[name] = config),
-      } as never,
-      ctxFor(ORG_A, { channel: "mcp" }),
-    );
-    const tool = tools.search_contacts;
-    const shape = (tool.outputSchema as any).shape.contacts.element.shape;
+    const def = registry.get("search_contacts")!;
+    const shape = (def.mcp!.output as any).shape.contacts.element.shape;
     expect(Object.keys(shape).sort()).toEqual(
       ["currency", "exact", "id", "name", "type"].sort(),
     );
-    expect(tool.description).not.toMatch(/city|taxIdEnd/);
-    expect(tool.description).toMatch(
+    expect(def.mcp!.description).not.toMatch(/city|taxIdEnd/);
+    expect(def.mcp!.description).toMatch(
       /ask the user for the full tax number, the e-mail or a longer name, and search again/,
     );
     const chat = registry.capabilities.find(
