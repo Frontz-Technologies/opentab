@@ -32,7 +32,7 @@ const UNIT_WORDS: Record<UnitCode, string> = {
   LTR: "l",
   MTR: "m",
   KMT: "km",
-  MTK: "m²",
+  MTK: "mÂ²",
 };
 
 export const unitWord = (code: string | null): string | null =>
