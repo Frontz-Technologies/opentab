@@ -154,11 +154,10 @@ describe.skipIf(!enabled)("one cancel at a time per invoice", () => {
     });
     await locked.promise;
     const both = Promise.all([cancelAs(orgs[0], id), cancelAs(orgs[0], id)]);
-    for (let i = 0; i < 100 && (await blocked()) < 2; i += 1) {
-      await new Promise((r) => setTimeout(r, 50));
-    }
     // Forced overlap: both are past the read and wait on the lock.
-    expect(await blocked()).toBe(2);
+    await vi.waitFor(async () => expect(await blocked()).toBe(2), {
+      timeout: 10_000,
+    });
     gate.resolve();
     await held;
     const results = (await both).flat();
