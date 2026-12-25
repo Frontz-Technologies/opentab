@@ -7,9 +7,15 @@ import { NUMBER_INVALID_MESSAGE, numberInput } from "./number-input";
  * lib/books). What `get` returns for a line goes back unchanged: read-only
  * keys are ignored, null means "none".
  */
-const MAX = { lines: 1000, taxes: 5, text: 4000, page: 50, reason: 500 };
-/** What an update accepts for a long text it leaves unchanged: lib/books refuses a changed one above MAX.text. */
-const STORED_TEXT = 50_000;
+const MAX = {
+  lines: 1000,
+  taxes: 5,
+  text: 4000,
+  /** Notes and terms: long enough for what a source stores, so `get` can send them back. */
+  note: 50_000,
+  page: 50,
+  reason: 500,
+};
 
 const DOCUMENT_TEXT_MESSAGE = "text_invalid";
 
@@ -101,11 +107,11 @@ const headerFields = {
   currencyCode: code(/^[A-Z]{3}$/).optional(),
   exchangeRate: exchangeRate.optional(),
   pricesIncludeTax: z.boolean().optional(),
-  notes: nullableText(MAX.text).optional(),
-  terms: nullableText(MAX.text).optional(),
-  internalNotes: nullableText(MAX.text).optional(),
+  notes: nullableText(MAX.note).optional(),
+  terms: nullableText(MAX.note).optional(),
+  internalNotes: nullableText(MAX.note).optional(),
   reason: nullableText(100).optional(),
-  reasonNote: nullableText(MAX.text).optional(),
+  reasonNote: nullableText(MAX.note).optional(),
 };
 
 type HeaderKey = keyof typeof headerFields;
@@ -140,10 +146,6 @@ const createShape = z.strictObject({
 const updateShape = z.strictObject({
   id: z.uuid(),
   ...headerFields,
-  notes: nullableText(STORED_TEXT).optional(),
-  terms: nullableText(STORED_TEXT).optional(),
-  internalNotes: nullableText(STORED_TEXT).optional(),
-  reasonNote: nullableText(STORED_TEXT).optional(),
   /** A bill's own number as the supplier wrote it; a sale's number is never edited. */
   number: nullableText(100).optional(),
   lines: lines.optional(),

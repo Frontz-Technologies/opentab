@@ -12,7 +12,6 @@ import {
   assertCurrency,
   assertDateOrder,
   assertKnownFields,
-  assertNotesFit,
   assertSupplier,
   resolveRate,
 } from "./input";
@@ -164,7 +163,6 @@ export async function updateDocument(
       "The number of a sale document is given by its series",
     );
   }
-  assertNotesFit(changes, doc);
   // Drafts are free; booked records stay in open periods.
   if (isRecordStatus(doc.status)) {
     await assertPeriodOpen(db, orgId, [doc.issueDate, changes.issueDate]);

@@ -141,8 +141,8 @@ describe("create invoice input", () => {
       }),
     },
     {
-      label: "4001 characters of notes",
-      input: { ...base, notes: "n".repeat(4001) },
+      label: "50,001 characters of notes",
+      input: { ...base, notes: "n".repeat(50_001) },
     },
     {
       label: "1001 lines",

@@ -1086,7 +1086,7 @@ describe("AA-3 search folds accents and capitals", () => {
 });
 
 describe("AA-6 more of what is stored can be sent back", () => {
-  it("stored notes over 4,000 characters go back unchanged, a new one that long is refused", async () => {
+  it("stored notes over 4,000 characters go back unchanged, one over the cap is refused", async () => {
     const long = "n".repeat(5000);
     const made = await asOwner(() =>
       createDocument(db, {
@@ -1110,11 +1110,11 @@ describe("AA-6 more of what is stored can be sent back", () => {
     expect((back as Detail).notes).toBe(long);
     const longer = await refusal("update_bill", {
       id: made.id,
-      notes: "n".repeat(5001),
+      notes: "n".repeat(50_001),
     });
     expect(longer).toMatchObject({
       code: "invalid_input",
-      issues: [{ message: "text_too_long" }],
+      issues: [{ path: "notes", message: "text_invalid" }],
     });
     expect((await get("bill", made.id)).notes).toBe(long);
   });

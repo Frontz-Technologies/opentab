@@ -646,18 +646,4 @@ describe("AA-6 the number and the notes of an update", () => {
     ).rejects.toBeInstanceOf(DocumentNotFoundError);
     expect((await rowOf(bill)).number).toBe("SUP-2");
   });
-
-  it("a stored note over 4,000 characters stays, a changed or new one that long is refused", async () => {
-    const long = "n".repeat(4500);
-    const id = await newBill({ notes: long });
-    await update(id, { changes: { notes: long, terms: "t" } });
-    expect((await rowOf(id)).notes).toBe(long);
-    for (const field of ["notes", "terms", "internalNotes", "reasonNote"]) {
-      await expect(
-        update(id, { changes: { [field]: "m".repeat(4001) } }),
-      ).rejects.toMatchObject({ code: "text_too_long" });
-    }
-    const after = await rowOf(id);
-    expect([after.notes, after.terms]).toEqual([long, "t"]);
-  });
 });
