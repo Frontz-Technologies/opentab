@@ -135,8 +135,10 @@ describe.skipIf(!enabled)("document previews on several connections", () => {
       .data.payments[0].paymentId;
     let person!: ReturnType<typeof execute>;
     let preview!: ReturnType<typeof execute>;
-    // The third connection holds the bill: the person's void takes the payment
-    // and waits for the bill; the preview then meets the payment or the bill.
+    // The third connection holds the bill. The preview queues for it first:
+    // the old order took the bill and then asked for the payment. The person's
+    // void then takes the payment (free) and queues for the bill behind the
+    // preview: a circle, unless the preview took the payment first.
     await owner.transaction(async (tx) => {
       await tx
         .select()
@@ -144,15 +146,15 @@ describe.skipIf(!enabled)("document previews on several connections", () => {
         .where(eq(documents.id, id))
         .for("update");
       const pid = await backendPid(tx);
-      person = execute("void_payment", { id: paymentId }, ctx());
+      preview = execute("void_bill", { id, withPayment: true }, ctx(), {
+        dryRun: true,
+      });
       await vi.waitFor(
         async () =>
           expect(await waitingBehind(owner, pid)).toBeGreaterThanOrEqual(1),
         { timeout: 10_000, interval: 50 },
       );
-      preview = execute("void_bill", { id, withPayment: true }, ctx(), {
-        dryRun: true,
-      });
+      person = execute("void_payment", { id: paymentId }, ctx());
       await vi.waitFor(
         async () =>
           expect(await waitingBehind(owner, pid)).toBeGreaterThanOrEqual(2),
