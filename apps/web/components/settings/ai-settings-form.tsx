@@ -63,6 +63,37 @@ function testErrorKey(error: CapabilityErrorDto): string {
   return `testError.${capabilityReason(error) ?? "failed"}`;
 }
 
+type TestOutcome = { ok: true } | { ok: false; code: string } | null;
+type Translate = ReturnType<typeof useTranslations<"settingsAi">>;
+
+/** The test answer for both models, one line each; codes are a fixed set. */
+function testSummary(
+  data: { chat: TestOutcome; extraction: TestOutcome },
+  t: Translate,
+) {
+  const line = (outcome: TestOutcome, kind: "Chat" | "Extraction") => {
+    if (!outcome) return null;
+    if (outcome.ok) {
+      return { text: t(kind === "Chat" ? "testChatOk" : "testExtractionOk") };
+    }
+    const key = `testError.${outcome.code}`;
+    const reason = t(t.has(key) ? key : "testError.failed");
+    const text = t(
+      kind === "Chat" ? "testChatFailed" : "testExtractionFailed",
+      {
+        reason,
+      },
+    );
+    return { text, failed: true };
+  };
+  const lines = [line(data.chat, "Chat"), line(data.extraction, "Extraction")];
+  const shown = lines.filter((l) => l !== null);
+  return {
+    text: shown.map((l) => l.text).join("\n"),
+    isError: shown.some((l) => "failed" in l),
+  };
+}
+
 /** Only message keys from the server are shown; anything else is "invalid". */
 function baseUrlErrorKey(code: string | undefined): string | null {
   if (!code) return null;
@@ -144,10 +175,8 @@ function ReceiptCapabilities({
 
 function DeploymentPill({
   labelKey,
-  helpKey,
 }: {
   labelKey: "setByDeployment" | "apiKeySetByDeployment";
-  helpKey: "setByDeploymentHelp";
 }) {
   const t = useTranslations("settingsAi");
   return (
@@ -156,7 +185,7 @@ function DeploymentPill({
         <Lock className="h-4 w-4" />
         {t(labelKey)}
       </div>
-      <p className="text-xs text-on-surface/50">{t(helpKey)}</p>
+      <p className="text-xs text-on-surface/50">{t("setByDeploymentHelp")}</p>
     </div>
   );
 }
@@ -273,16 +302,38 @@ export function AiSettingsForm({
   }
 
   function handleTest() {
+    setStatus({ text: t("testing"), isError: false });
+    setBaseUrlError(null);
     startTransition(async () => {
-      const result = await testAiConnection();
-      if (!result.ok && result.error.code === "forbidden") {
-        toast.error(forbiddenMessage(result.error, tCommon));
-        return;
+      try {
+        // What the form shows is tested as typed; nothing is saved by it.
+        const result = await testAiConnection({
+          apiKey: apiKey || undefined,
+          ...(initialData.baseUrlOverriddenByEnv
+            ? {}
+            : { baseUrl: requestedBaseUrl }),
+          chatModel: chatModel || null,
+          extractionModel: extractionModel || null,
+        });
+        if (result.ok) return setStatus(testSummary(result.data, t));
+        // A refused address is shown under the field, as when saving.
+        setBaseUrlError(
+          baseUrlErrorKey(
+            result.error.issues?.find((i) => i.path === "baseUrl")?.message,
+          ),
+        );
+        // Every refusal ends the wait with a sentence (demo, role, address).
+        setStatus({
+          text:
+            result.error.code === "forbidden"
+              ? forbiddenMessage(result.error, tCommon)
+              : t(testErrorKey(result.error)),
+          isError: true,
+        });
+      } catch {
+        // The call itself failed (network, session): no raw message.
+        setStatus({ text: t("testFailed"), isError: true });
       }
-      setStatus({
-        text: t(result.ok ? "testSuccess" : testErrorKey(result.error)),
-        isError: !result.ok,
-      });
     });
   }
 
@@ -349,10 +400,7 @@ export function AiSettingsForm({
           {t("chatSection")}
         </h3>
         {initialData.chatModelOverriddenByEnv ? (
-          <DeploymentPill
-            labelKey="setByDeployment"
-            helpKey="setByDeploymentHelp"
-          />
+          <DeploymentPill labelKey="setByDeployment" />
         ) : (
           <div className="space-y-2">
             <Label
@@ -382,10 +430,7 @@ export function AiSettingsForm({
           {t("extractionSection")}
         </h3>
         {initialData.extractionModelOverriddenByEnv ? (
-          <DeploymentPill
-            labelKey="setByDeployment"
-            helpKey="setByDeploymentHelp"
-          />
+          <DeploymentPill labelKey="setByDeployment" />
         ) : (
           <div className="space-y-2">
             <Label
@@ -416,10 +461,7 @@ export function AiSettingsForm({
       </section>
 
       {initialData.apiKeyOverriddenByEnv ? (
-        <DeploymentPill
-          labelKey="apiKeySetByDeployment"
-          helpKey="setByDeploymentHelp"
-        />
+        <DeploymentPill labelKey="apiKeySetByDeployment" />
       ) : (
         <div className="space-y-2">
           <Label
@@ -466,18 +508,19 @@ export function AiSettingsForm({
         </label>
       </div>
 
-      {status && (
-        <div
-          role={status.isError ? "alert" : "status"}
-          className={`rounded-xl px-4 py-3 text-sm ${
-            status.isError
-              ? "bg-error/10 text-error"
-              : "bg-primary/10 text-primary"
-          }`}
-        >
-          {status.text}
-        </div>
-      )}
+      <div role="status" aria-live="polite" aria-atomic="true">
+        {status && (
+          <div
+            className={`rounded-xl px-4 py-3 text-sm break-words whitespace-pre-line ${
+              status.isError
+                ? "bg-error/10 text-error"
+                : "bg-primary/10 text-primary"
+            }`}
+          >
+            {status.text}
+          </div>
+        )}
+      </div>
 
       <div className="flex flex-wrap gap-3">
         <Button type="submit" disabled={isPending}>

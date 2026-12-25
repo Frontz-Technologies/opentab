@@ -148,8 +148,10 @@ describe.each(locales)(
       fireEvent.click(
         screen.getByRole("button", { name: messages.settingsAi.test }),
       );
-      await waitFor(() => expect(m.toastError).toHaveBeenCalled());
-      expect(m.toastError).toHaveBeenCalledWith(demoText);
+      // The wait text is replaced by the sentence; it stays no toast.
+      await waitFor(() =>
+        expect(screen.getByRole("status").textContent).toBe(demoText),
+      );
     });
 
     it("a role without the right still gets the permission text", async () => {
