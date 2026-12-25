@@ -80,8 +80,7 @@ export async function lockBillWithPayments(
       .select({ id: payments.id })
       .from(payments)
       .where(and(eq(payments.orgId, orgId), inArray(payments.id, ids)))
-      .orderBy(asc(payments.id))
-      .for("update");
+      .orderBy(asc(payments.id));
   }
   const doc = await lockDocument(db, orgId, documentId);
   assertBill(doc);
