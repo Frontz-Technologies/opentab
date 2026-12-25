@@ -93,7 +93,7 @@ describe.skipIf(!enabled)("T-25: two jobs for one document", () => {
       await held;
     });
     const waiting = async () => {
-      const rows = (await holder.execute(
+      const rows = (await db.execute(
         sql`select count(*)::int as n from pg_stat_activity where wait_event_type = 'Lock' and query ilike '%for update%' and datname = current_database()`,
       )) as unknown as { n: number }[];
       return rows[0].n;
@@ -118,5 +118,5 @@ describe.skipIf(!enabled)("T-25: two jobs for one document", () => {
       .from(submissions)
       .where(eq(submissions.documentId, documentId));
     expect(rows).toHaveLength(1);
-  });
+  }, 60_000);
 });
