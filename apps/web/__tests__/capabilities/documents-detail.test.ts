@@ -928,11 +928,11 @@ describe("AA-2 get carries the data the pages, the PDF and the tax mapping read"
     const draft = await get("invoice", made.id);
     expect(draft.counterpartyDetails).toBeNull();
     expect(draft.contactPreview).toEqual({
-      name: "Hans Müller GmbH",
       email: "hans@example.test",
-      taxId: "DE123456789",
-      country: "DE",
-      details: {
+      counterpartyName: "Hans Müller GmbH",
+      counterpartyTaxId: "DE123456789",
+      counterpartyCountry: "DE",
+      counterpartyDetails: {
         addressLine1: "Hauptstrasse 1",
         city: "Berlin",
         postalCode: "10115",

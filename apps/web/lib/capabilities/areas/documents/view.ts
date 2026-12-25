@@ -10,7 +10,7 @@ import type { Db } from "@opentab/db";
 import {
   allowedActionsFor,
   balanceOf,
-  contactSnapshot,
+  frozenCounterparty,
   type Kind,
 } from "@/lib/books";
 import { isoDate, nullableText } from "../output";
@@ -68,14 +68,14 @@ export const detail = summary.extend({
   counterpartyCountry: nullableText,
   /** The address copied from the contact when the document was issued; null on a draft. */
   counterpartyDetails: address.nullable(),
-  /** On a draft: what the contact would give it today (name, e-mail, tax ID, country, address). */
+  /** On a draft: what issuing it now would take from the contact, and the contact's e-mail. */
   contactPreview: z
     .object({
-      name: z.string(),
       email: nullableText,
-      taxId: nullableText,
-      country: nullableText,
-      details: address.nullable(),
+      counterpartyName: nullableText,
+      counterpartyTaxId: nullableText,
+      counterpartyCountry: nullableText,
+      counterpartyDetails: address.nullable(),
     })
     .nullable(),
   /** The part of the payable total that issued credits take off. */
@@ -123,6 +123,25 @@ export const detail = summary.extend({
 
 export type Row = typeof documents.$inferSelect;
 
+const asAddress = (v: unknown) => (v ?? null) as Record<string, string> | null;
+
+/** What issuing a draft now would take from its contact, beside the contact's e-mail. */
+async function previewOf(
+  db: Db,
+  orgId: string,
+  doc: Row,
+  email: string | null,
+) {
+  const f = await frozenCounterparty(db, orgId, doc);
+  return {
+    email,
+    counterpartyName: f.counterpartyName ?? null,
+    counterpartyTaxId: f.counterpartyTaxId ?? null,
+    counterpartyCountry: f.counterpartyCountry ?? null,
+    counterpartyDetails: asAddress(f.counterpartyDetails),
+  };
+}
+
 export async function rowOf(db: Db, orgId: string, id: string, kind: Kind) {
   const [doc] = await db
     .select()
@@ -163,7 +182,11 @@ export function summaryOf(
 
 export async function viewOf(db: Db, orgId: string, id: string, kind: Kind) {
   const [found] = await db
-    .select({ doc: documents, name: contacts.displayName })
+    .select({
+      doc: documents,
+      name: contacts.displayName,
+      email: contacts.email,
+    })
     .from(documents)
     .leftJoin(contacts, joinContact)
     .where(
@@ -207,13 +230,10 @@ export async function viewOf(db: Db, orgId: string, id: string, kind: Kind) {
     ),
     ...more,
     credited,
-    counterpartyDetails: (doc.counterpartyDetails ?? null) as Record<
-      string,
-      string
-    > | null,
+    counterpartyDetails: asAddress(doc.counterpartyDetails),
     contactPreview:
       doc.status === "draft" && doc.contactId
-        ? await contactSnapshot(db, orgId, doc.contactId)
+        ? await previewOf(db, orgId, doc, found.email)
         : null,
     sentAt: iso(doc.sentAt),
     issuedAt: iso(doc.issuedAt),
