@@ -133,7 +133,13 @@ describe.skipIf(!enabled)(
       const slug = `doc-takeover-${randomUUID()}`;
       [{ id: orgId }] = await db
         .insert(organisations)
-        .values({ name: slug, slug, countryCode: "GR", defaultCurrency: "EUR" })
+        .values({
+          name: slug,
+          slug,
+          countryCode: "GR",
+          defaultCurrency: "EUR",
+          taxId: "123456789",
+        })
         .returning({ id: organisations.id });
       const [contact] = await db
         .insert(contacts)
@@ -189,6 +195,7 @@ describe.skipIf(!enabled)(
         kind: "stub",
         documentId,
         status: 1,
+        requestJson: { sentIssuer: { taxId: "123456789", country: "GR" } },
         updatedAt: new Date(Date.now() - 16 * 60 * 1000),
       });
       const run = () =>
