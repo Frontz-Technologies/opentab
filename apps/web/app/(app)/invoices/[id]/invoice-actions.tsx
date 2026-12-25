@@ -41,6 +41,7 @@ import {
   SEND_ALREADY_CONFIRMED_CODE,
   SEND_CHECK_FAILED_CODE,
   SEND_IN_PROGRESS_CODE,
+  SEND_NEEDS_CHECK_CODE,
 } from "@/lib/config";
 import {
   publishInvoice,
@@ -62,6 +63,7 @@ const CANCEL_ERROR_KEYS = {
   [CANCEL_IN_PROGRESS_CODE]: "mydataCancelInProgress",
   [SEND_IN_PROGRESS_CODE]: "sendInProgress",
   [SEND_UNCLEAR_CODE]: "sendUnclear",
+  [SEND_NEEDS_CHECK_CODE]: "sendNeedsCheck",
 } as const;
 
 /** Message key for a failed cancel at the tax system that has its own translated text. */
@@ -74,6 +76,7 @@ function cancelErrorKey(code: string | undefined) {
 const RETRY_ERROR_KEYS = {
   [DIRECT_SUBMISSION_DISABLED_CODE]: "directSubmissionOff",
   [SEND_CHECK_FAILED_CODE]: "sendCheckFailed",
+  [SEND_NEEDS_CHECK_CODE]: "sendNeedsCheck",
   [SEND_IN_PROGRESS_CODE]: "sendInProgress",
   [SEND_ALREADY_CONFIRMED_CODE]: "sendAlreadyConfirmed",
   [DOCUMENT_NOT_SENDABLE_CODE]: "sendNotAllowed",

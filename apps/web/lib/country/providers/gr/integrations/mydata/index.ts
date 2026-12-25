@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { z } from "zod";
 import { and, desc, eq } from "drizzle-orm";
 import {
@@ -29,7 +30,7 @@ import {
   MyDataTransportError,
 } from "@opentab/country-gr/mydata";
 import { decryptCredentials } from "./inbound/credentials";
-import { findSentInvoice } from "./inbound/find-sent";
+import { findSentInvoice, isCancelledAt } from "./inbound/find-sent";
 import { resolveDocumentType } from "@opentab/country-gr/mydata";
 import { buildCounterpart, resolveCounterpartCountry } from "./counterpart";
 import { lineNet, lineRefusal, type LineItem } from "./line-check";
@@ -282,6 +283,23 @@ function failedSendCode(error: unknown): {
   };
 }
 
+/**
+ * A refused cancel may follow a cancel that got through but was never stored:
+ * if myDATA lists the invoice as cancelled, the cancel is done.
+ */
+async function alreadyCancelled(
+  config: MyDataConfig,
+  mark: string,
+  refused: IntegrationSubmitResult,
+): Promise<IntegrationSubmitResult> {
+  if (!(await isCancelledAt(config, mark))) return refused;
+  return {
+    ok: true,
+    externalId: mark,
+    responsePayload: { alreadyCancelled: true },
+  };
+}
+
 export const MydataIntegration: Integration = {
   kind: "mydata",
   label: "myDATA (AADE)",
@@ -460,8 +478,28 @@ export const MydataIntegration: Integration = {
     }
   },
 
+  accountOf(credentials) {
+    try {
+      const { environment, aadeUserId } = decryptCredentials(credentials);
+      // Keyed with the server secret, so renewing the subscription key keeps the account.
+      const secret = process.env.ENCRYPTION_KEY;
+      if (!secret) return null;
+      const user = createHmac("sha256", secret)
+        .update(aadeUserId)
+        .digest("hex")
+        .slice(0, 16);
+      return `${environment}:${user}`;
+    } catch {
+      return null;
+    }
+  },
+
   async findSent(input): Promise<FindSentResult> {
-    if (!input.orgTaxId) return { state: "not_found" };
+    // "Not found" is safe only when the lookup could have found it.
+    const { invoiceNumber, issueDate } = input.invoice;
+    if (!input.orgTaxId || !invoiceNumber || !issueDate) {
+      return { state: "unknown" };
+    }
     let config: MyDataConfig;
     try {
       config = decryptCredentials(input.credentials);
@@ -633,7 +671,10 @@ export const MydataIntegration: Integration = {
       }
       const errorMsg =
         result.errors?.map((e) => e.message).join("; ") ?? "Unknown error";
-      return { ok: false, errorMessage: errorMsg };
+      return await alreadyCancelled(config, externalId, {
+        ok: false,
+        errorMessage: errorMsg,
+      });
     } catch (error) {
       const errorMsg =
         error instanceof MyDataTransportError
@@ -641,7 +682,10 @@ export const MydataIntegration: Integration = {
           : error instanceof Error
             ? error.message
             : "Unknown error";
-      return { ok: false, errorMessage: errorMsg };
+      return await alreadyCancelled(config, externalId, {
+        ok: false,
+        errorMessage: errorMsg,
+      });
     }
   },
 

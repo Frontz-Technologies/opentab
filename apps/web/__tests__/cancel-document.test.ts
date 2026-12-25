@@ -16,6 +16,7 @@ import {
   countryIntegrationSubmissions as submissions,
   COUNTRY_INTEGRATION_SUBMISSION_STATUS as STATUS,
   documents,
+  organisations,
 } from "@opentab/db/schema";
 import { assertOutsideTenantScope, inOrg } from "@/lib/tenancy";
 import { createDocument, type NewDocument } from "@/lib/books";
@@ -38,11 +39,16 @@ let teardown: () => Promise<void>;
 let orgA: string;
 let orgB: string;
 const cancel = vi.fn();
+const findSent = vi.fn();
 
 beforeAll(async () => {
   ({ db, teardown } = await createTestDb());
   orgA = await createOrg(db);
   orgB = await createOrg(db);
+  await db
+    .update(organisations)
+    .set({ taxId: "123456789" })
+    .where(eq(organisations.id, orgA));
   await db.insert(countryIntegrationCredentials).values({
     orgId: orgA,
     countryCode: "GR",
@@ -53,13 +59,21 @@ beforeAll(async () => {
   getProviderMock.mockReturnValue({
     code: "GR",
     integrations: [
-      { kind: "stub", label: "Stub", requiresCredentials: false, cancel },
+      {
+        kind: "stub",
+        label: "Stub",
+        requiresCredentials: false,
+        cancel,
+        findSent,
+      },
     ],
   });
 });
 afterAll(() => teardown());
 
 beforeEach(() => {
+  beforeScope = null;
+  findSent.mockReset().mockResolvedValue({ state: "unknown" });
   cancel.mockReset().mockImplementation(async () => {
     assertOutsideTenantScope("cancel");
     return { ok: true };
@@ -107,16 +121,22 @@ async function issue(over: Partial<NewDocument> = {}) {
 }
 
 const scopes = vi.fn();
-const cancelAs = (orgId: string, documentId: string) =>
-  cancelDocument(
+/** Runs before the n-th scope (1 = the first read): a way to force another call in between. */
+let beforeScope: ((n: number) => Promise<void>) | null = null;
+let scopeCount = 0;
+const cancelAs = (orgId: string, documentId: string) => {
+  scopeCount = 0;
+  return cancelDocument(
     { orgId, documentId, userId: null },
     {
-      inOrg: (id, fn, o) => {
+      inOrg: async (id, fn, o) => {
         scopes();
+        await beforeScope?.(++scopeCount);
         return inOrg(id, fn, { ...o, base: db });
       },
     },
   );
+};
 
 /** An invoice of organisation A, issued and then voided: the state a cancel needs. */
 async function voided() {
@@ -290,6 +310,7 @@ describe("cancelDocument", () => {
       countryCode: "GR",
       kind: "stub",
       documentId: id,
+      requestJson: { sentIssuer: { taxId: "123456789", country: "GR" } },
       ...attempt,
     });
     return id;
@@ -347,5 +368,145 @@ describe("cancelDocument", () => {
       createdAt: new Date(Date.now() + 1000),
     });
     expect(await cancelAs(orgA, id)).toMatchObject([{ ok: true }]);
+  });
+
+  it("E-5: an unclear send of a void invoice is looked up: found is cancelled, not found is nothing, unknown is tried later", async () => {
+    const unclear = {
+      status: STATUS.FAILED,
+      errorCode: "SEND_UNCLEAR",
+      attemptCount: 1,
+    };
+    const found = await voidedWith(unclear);
+    findSent.mockResolvedValue({ state: "found", externalId: "MARK-F" });
+    expect(await cancelAs(orgA, found)).toMatchObject([{ ok: true }]);
+    expect(cancel).toHaveBeenCalledWith(
+      expect.objectContaining({ externalId: "MARK-F" }),
+    );
+    expect(await copyOf(found)).toMatchObject({
+      status: STATUS.CANCELLED,
+      externalId: "MARK-F",
+    });
+
+    cancel.mockClear();
+    const missing = await voidedWith(unclear);
+    findSent.mockResolvedValue({ state: "not_found" });
+    expect(await cancelAs(orgA, missing)).toEqual([]);
+
+    const unknown = await voidedWith(unclear);
+    findSent.mockResolvedValue({ state: "unknown" });
+    expect(await cancelAs(orgA, unknown)).toMatchObject([
+      { ok: false, errorCode: "SEND_UNCLEAR" },
+    ]);
+    expect(cancel).not.toHaveBeenCalled();
+  });
+
+  it("E-6: a send that opened an attempt after the cancel read the copy stops the claim", async () => {
+    const id = await voided();
+    // Another attempt of the document is running now, whatever its kind.
+    await db.insert(submissions).values({
+      orgId: orgA,
+      countryCode: "GR",
+      kind: "other",
+      documentId: id,
+      status: STATUS.PENDING,
+    });
+    expect(await cancelAs(orgA, id)).toMatchObject([
+      { ok: false, errorCode: "SEND_IN_PROGRESS" },
+    ]);
+    expect(cancel).not.toHaveBeenCalled();
+    expect((await copyOf(id)).status).toBe(STATUS.CONFIRMED);
+  });
+
+  it("E-7: the lookup holds the row with a claim; a row taken over meanwhile is never written, nothing is cancelled", async () => {
+    const id = await voidedWith({
+      status: STATUS.FAILED,
+      errorCode: "SEND_UNCLEAR",
+      attemptCount: 1,
+    });
+    findSent.mockImplementationOnce(async () => {
+      // Held during the lookup: a resend or a second cancel is told it runs.
+      expect((await copyOf(id)).status).toBe(STATUS.PENDING);
+      await db
+        .update(submissions)
+        .set({
+          status: STATUS.CONFIRMED,
+          externalId: "MARK-OTHER",
+          updatedAt: new Date(Date.now() + 1000),
+        })
+        .where(eq(submissions.documentId, id));
+      return { state: "found", externalId: "MARK-L" };
+    });
+    expect(await cancelAs(orgA, id)).toMatchObject([
+      { ok: false, errorCode: "SEND_IN_PROGRESS" },
+    ]);
+    expect(cancel).not.toHaveBeenCalled();
+    expect(await copyOf(id)).toMatchObject({
+      status: STATUS.CONFIRMED,
+      externalId: "MARK-OTHER",
+    });
+  });
+
+  it("F-4: a claim another call renewed (still pending, new time stamp) is never written", async () => {
+    const id = await voidedWith({
+      status: STATUS.FAILED,
+      errorCode: "SEND_UNCLEAR",
+      attemptCount: 1,
+    });
+    findSent.mockImplementationOnce(async () => {
+      await db
+        .update(submissions)
+        .set({ updatedAt: new Date(Date.now() + 1000) })
+        .where(eq(submissions.documentId, id));
+      return { state: "found", externalId: "MARK-L" };
+    });
+    expect(await cancelAs(orgA, id)).toMatchObject([
+      { ok: false, errorCode: "SEND_IN_PROGRESS" },
+    ]);
+    expect(cancel).not.toHaveBeenCalled();
+    expect((await copyOf(id)).status).toBe(STATUS.PENDING);
+  });
+
+  it("E-7: a row that another call took before the claim is never looked up or cancelled", async () => {
+    const id = await voidedWith({
+      status: STATUS.FAILED,
+      errorCode: "SEND_UNCLEAR",
+      attemptCount: 1,
+    });
+    beforeScope = async (n) => {
+      if (n !== 2) return;
+      await db
+        .update(submissions)
+        .set({
+          status: STATUS.CONFIRMED,
+          externalId: "MARK-OTHER",
+          errorCode: null,
+        })
+        .where(eq(submissions.documentId, id));
+    };
+    expect(await cancelAs(orgA, id)).toMatchObject([
+      { ok: false, errorCode: "SEND_IN_PROGRESS" },
+    ]);
+    expect(findSent).not.toHaveBeenCalled();
+    expect(cancel).not.toHaveBeenCalled();
+  });
+
+  it("E-9: under another account the cancel's lookup cannot say not found", async () => {
+    const id = await voidedWith({
+      status: STATUS.FAILED,
+      errorCode: "SEND_UNCLEAR",
+      attemptCount: 1,
+      requestJson: {
+        sentIssuer: {
+          taxId: "123456789",
+          country: "GR",
+          account: "sandbox:aaaa",
+        },
+      },
+    });
+    findSent.mockResolvedValue({ state: "not_found" });
+    expect(await cancelAs(orgA, id)).toMatchObject([
+      { ok: false, errorCode: "SEND_NEEDS_CHECK" },
+    ]);
+    expect(cancel).not.toHaveBeenCalled();
   });
 });

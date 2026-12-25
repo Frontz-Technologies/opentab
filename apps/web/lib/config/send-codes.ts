@@ -28,3 +28,6 @@ export const DOCUMENT_NOT_SENDABLE_CODE = "DOCUMENT_NOT_SENDABLE";
 
 /** A send was confirmed for a document that was voided meanwhile: the copy exists and must be cancelled. */
 export const VOIDED_DURING_SEND_CODE = "VOIDED_DURING_SEND";
+
+/** An unclear send no later check can clear (other tax ID or account, no stored issuer, no lookup): ask the tax authority. */
+export const SEND_NEEDS_CHECK_CODE = "SEND_NEEDS_CHECK";
