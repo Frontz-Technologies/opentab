@@ -15,11 +15,14 @@ import type { Db } from "@opentab/db";
 import {
   attachFile,
   DocumentNotFoundError,
+  lockDocument,
   lockDocuments,
   PURCHASE_KINDS,
+  type Kind,
 } from "@/lib/books";
 import { lockExpense } from "@/lib/expenses";
 import type { SaleFields } from "./identity-sale";
+import { DOCUMENT_READ_KINDS } from "./read-kinds";
 
 export type Tx = Db;
 
@@ -174,6 +177,70 @@ export async function linkDocumentToExpense(
 }
 
 /**
+ * Links a source row to a sale in `document`. Locks the document first so
+ * `agrees` checks its current values, then claims the row only while UNMATCHED.
+ * Null when the id is no live document of `kind`; the caller then tries the
+ * old table.
+ */
+async function linkRowToSaleDocument(
+  tx: Tx,
+  orgId: string,
+  args: {
+    kind: Extract<Kind, "invoice" | "credit_note">;
+    rowId: string;
+    documentId: string;
+    method: string;
+    agrees?: (sale: SaleFields) => boolean;
+  },
+): Promise<"linked" | "lost" | "differs" | null> {
+  const { kind, rowId, documentId: id, method, agrees } = args;
+  let sale;
+  try {
+    sale = await lockDocument(tx, orgId, id);
+  } catch (e) {
+    if (e instanceof DocumentNotFoundError) return null;
+    throw e;
+  }
+  if (sale.kind !== kind || sale.deletedAt) return null;
+  if (
+    agrees &&
+    !agrees({
+      number: sale.number,
+      contactVatNumber: sale.counterpartyTaxId,
+      contactCountry: sale.counterpartyCountry,
+      contactName: sale.counterpartyName,
+      issueDate: sale.issueDate,
+      currencyCode: sale.currencyCode,
+      total: sale.taxInclusiveTotal,
+      taxAmount: sale.vatTotal,
+      cancelled: sale.status === "void",
+    })
+  ) {
+    return "differs";
+  }
+  const claimed = await tx
+    .update(inboundDocuments)
+    .set({
+      documentId: id,
+      status: INBOUND_DOCUMENT_STATUS.MATCHED,
+      linkMethod: method,
+      updatedAt: new Date(),
+    })
+    .where(
+      and(
+        eq(inboundDocuments.id, rowId),
+        eq(inboundDocuments.orgId, orgId),
+        eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
+      ),
+    )
+    .returning({ id: inboundDocuments.id });
+  return claimed.length > 0 ||
+    (await linkedTo(tx, orgId, rowId, { documentId: id }))
+    ? "linked"
+    : "lost";
+}
+
+/**
  * Links a source row to an invoice in the same org; no file attached. Claims
  * the row only while UNMATCHED. Locks the invoice first; `agrees` re-checks it,
  * and a disagreement links nothing and returns "differs".
@@ -185,7 +252,18 @@ export async function linkDocumentToInvoice(
   invoiceId: string,
   method: string,
   agrees?: (sale: SaleFields) => boolean,
+  documentKinds: readonly Kind[] = DOCUMENT_READ_KINDS,
 ): Promise<"linked" | "lost" | "differs"> {
+  if (documentKinds.includes("invoice")) {
+    const done = await linkRowToSaleDocument(tx, orgId, {
+      kind: "invoice",
+      rowId: docId,
+      documentId: invoiceId,
+      method,
+      agrees,
+    });
+    if (done) return done;
+  }
   const [invoice] = await tx
     .select({
       number: invoices.invoiceNumber,
@@ -238,7 +316,18 @@ export async function linkDocumentToCreditNote(
   creditNoteId: string,
   method: string,
   agrees?: (sale: SaleFields) => boolean,
+  documentKinds: readonly Kind[] = DOCUMENT_READ_KINDS,
 ): Promise<"linked" | "lost" | "differs"> {
+  if (documentKinds.includes("credit_note")) {
+    const done = await linkRowToSaleDocument(tx, orgId, {
+      kind: "credit_note",
+      rowId: docId,
+      documentId: creditNoteId,
+      method,
+      agrees,
+    });
+    if (done) return done;
+  }
   const [creditNote] = await tx
     .select({
       number: creditNotes.creditNoteNumber,

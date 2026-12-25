@@ -50,6 +50,8 @@ export interface Difference {
 
 export type Target =
   | { type: "expense" | "invoice" | "credit_note" | "source"; id: string }
+  /** A sale read from `document`: the id is a document id. */
+  | { type: "invoice" | "credit_note"; id: string; document: true }
   /** A bill or supplier credit read from `document`: the id is a document id. */
   | { type: "expense"; id: string; document: true }
   | { type: "pending"; index: number };

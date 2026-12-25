@@ -89,6 +89,14 @@ async function findParentMark(
   return row?.externalId ?? null;
 }
 
+/** The parent's MARK: the one core read from the confirmed attempt, else the old lookup. */
+async function parentMarkOf(
+  orgId: string,
+  parent: { id: string; externalId?: string | null },
+): Promise<string | null> {
+  return parent.externalId ?? findParentMark(orgId, parent.id);
+}
+
 /**
  * Shared by invoices and credit notes; the only place a line becomes a myDATA
  * detail, so line-level fields like VAT exemption category go here.
@@ -506,7 +514,7 @@ export const MydataIntegration: Integration = {
 
     let parentMark: string | null = null;
     if (input.parentInvoice && documentType === "5.1") {
-      parentMark = await findParentMark(input.orgId, input.parentInvoice.id);
+      parentMark = await parentMarkOf(input.orgId, input.parentInvoice);
       if (!parentMark) {
         log.warn("submitCreditNote: parent has no confirmed MARK", {
           orgId: input.orgId,

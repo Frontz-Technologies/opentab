@@ -5,7 +5,67 @@ import { sanitizeUntrusted } from "@/lib/security";
 import type { ExecutionContext } from "../core/context";
 import type { Diff } from "../core/diff";
 
-type ProposalStatus = "pending" | "done" | "rejected" | "withdrawn" | "expired";
+/** Input plus diff may not pass this: a cut card would hide a change. */
+export const MAX_PROPOSAL_BYTES = 32 * 1024;
+
+const byteLength = (s: string) => Buffer.byteLength(s);
+
+/** jsonb orders keys by length, then bytes, and prints `": "` and `", "`. */
+const byKey = (a: string, b: string) =>
+  byteLength(a) - byteLength(b) ||
+  Buffer.compare(Buffer.from(a), Buffer.from(b));
+
+/** The text PostgreSQL prints for a jsonb value; undefined when jsonb cannot hold it. */
+function jsonbText(v: unknown): string | undefined {
+  if (v === null) return "null";
+  if (typeof v === "boolean") return String(v);
+  if (typeof v === "number") {
+    // jsonb prints every digit where JavaScript prints an exponent: no match, no size.
+    const text = String(v);
+    return Number.isFinite(v) && !text.includes("e") ? text : undefined;
+  }
+  if (typeof v === "string") {
+    return v.isWellFormed() && !v.includes("\u0000")
+      ? JSON.stringify(v)
+      : undefined;
+  }
+  if (Array.isArray(v)) {
+    const parts = v.map((x) => jsonbText(x === undefined ? null : x));
+    return parts.includes(undefined) ? undefined : `[${parts.join(", ")}]`;
+  }
+  if (typeof v !== "object") return undefined;
+  const parts: string[] = [];
+  const entries = Object.entries(v).filter(([, x]) => x !== undefined);
+  for (const [key, x] of entries.sort(([a], [b]) => byKey(a, b))) {
+    const k = jsonbText(key);
+    const t = jsonbText(x);
+    if (k === undefined || t === undefined) return undefined;
+    parts.push(`${k}: ${t}`);
+  }
+  return `{${parts.join(", ")}}`;
+}
+
+/**
+ * The table's size check (`proposal_size_check`) for these values: the larger
+ * of input and edited input, plus the diff, as jsonb text. Undefined when
+ * jsonb cannot store a value (a lone surrogate, a NUL character).
+ */
+export function proposalBytes(v: {
+  input: unknown;
+  editedInput?: unknown;
+  diff: unknown;
+}): number | undefined {
+  const input = jsonbText(v.input);
+  const edited = v.editedInput == null ? "" : jsonbText(v.editedInput);
+  const diff = jsonbText(v.diff);
+  if (input === undefined || edited === undefined || diff === undefined) {
+    return undefined;
+  }
+  return Math.max(byteLength(input), byteLength(edited)) + byteLength(diff);
+}
+
+export type ProposalStatus =
+  "pending" | "done" | "rejected" | "withdrawn" | "expired";
 
 export type ProposalRow = typeof proposals.$inferSelect & {
   expired: boolean;
@@ -16,7 +76,12 @@ export type ProposalRow = typeof proposals.$inferSelect & {
 /** No fact has this name: a stored diff with it only says "too large to show". */
 const TOO_LARGE_KEY = "$tooLarge";
 
-const isTooLarge = (diff: unknown): boolean =>
+/** What an MCP proposal stores when its real diff does not fit the table. */
+export const tooLargeDiff = (): Diff => ({
+  [TOO_LARGE_KEY]: { before: null, after: true },
+});
+
+export const isTooLarge = (diff: unknown): boolean =>
   typeof diff === "object" &&
   diff !== null &&
   Object.hasOwn(diff, TOO_LARGE_KEY);
@@ -63,6 +128,97 @@ export async function readRow(
     .leftJoin(oauthClient, eq(oauthClient.clientId, proposals.mcpClientId))
     .where(mine(ctx, id));
   return row;
+}
+
+const SQL_NOW_PLUS_7_DAYS = sql`now() + interval '7 days'`;
+
+export async function insertRow(
+  db: Db,
+  ctx: ExecutionContext,
+  v: { capability: string; input: unknown; diff: Diff },
+): Promise<{ id: string; revision: number }> {
+  const actor = ctx.actor;
+  const [row] = await db
+    .insert(proposals)
+    .values({
+      orgId: ctx.principal.orgId,
+      userId: ctx.principal.userId,
+      channel: ctx.channel,
+      actorKind: actor.kind === "mcp_client" ? "mcp_client" : "agent",
+      threadId: actor.kind === "agent" ? actor.threadId : null,
+      mcpClientId: actor.kind === "mcp_client" ? actor.clientId : null,
+      capability: v.capability,
+      recordId: (v.input as { id?: unknown })?.id
+        ? String((v.input as { id: unknown }).id)
+        : null,
+      input: v.input,
+      diff: v.diff,
+      expiresAt: SQL_NOW_PLUS_7_DAYS as unknown as Date,
+    })
+    .returning({ id: proposals.id, revision: proposals.revision });
+  return row;
+}
+
+/** A pending, unexpired row of this user at this revision; its new content. */
+export async function replaceContent(
+  db: Db,
+  ctx: ExecutionContext,
+  row: { id: string; revision: number },
+  v: { editedInput?: unknown; diff: Diff },
+): Promise<number | undefined> {
+  const [done] = await db
+    .update(proposals)
+    .set({
+      ...(v.editedInput === undefined ? {} : { editedInput: v.editedInput }),
+      diff: v.diff,
+      revision: row.revision + 1,
+      error: null,
+    })
+    .where(
+      and(
+        mine(ctx, row.id),
+        eq(proposals.revision, row.revision),
+        eq(proposals.status, "pending"),
+        sql`${proposals.expiresAt} > now()`,
+      ),
+    )
+    .returning({ revision: proposals.revision });
+  return done?.revision;
+}
+
+/**
+ * Keeps the card open with the code of a failed run. Only the pending row of
+ * the revision that ran: a row decided or edited meanwhile stays as it is.
+ */
+export async function markError(
+  db: Db,
+  ctx: ExecutionContext,
+  row: { id: string; revision: number },
+  code: string,
+) {
+  await db
+    .update(proposals)
+    .set({ error: code })
+    .where(
+      and(
+        mine(ctx, row.id),
+        eq(proposals.revision, row.revision),
+        eq(proposals.status, "pending"),
+      ),
+    );
+}
+
+/** A follow-up step failed after this run's own commit: the row is done and says so. */
+export async function markDoneError(
+  db: Db,
+  ctx: ExecutionContext,
+  id: string,
+  code: string,
+) {
+  await db
+    .update(proposals)
+    .set({ error: code })
+    .where(and(mine(ctx, id), eq(proposals.status, "done")));
 }
 
 /** A new user message in a thread withdraws what is still open there. */

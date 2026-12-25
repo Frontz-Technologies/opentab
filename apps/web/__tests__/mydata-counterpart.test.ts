@@ -56,4 +56,9 @@ describe("resolveCounterpartCountry", () => {
   it("lowercase contact is uppercased", () => {
     expect(resolveCounterpartCountry("de", null)).toBe("DE");
   });
+  it("Northern Ireland: a GB contact with an XI number is sent as GB, the number keeps its letters", () => {
+    // Decided: as today, until the authority's country list is checked.
+    expect(resolveCounterpartCountry("GB", "XI123456789")).toBe("GB");
+    expect(stripVatPrefix("XI123456789", "GB")).toBe("XI123456789");
+  });
 });
