@@ -111,7 +111,7 @@ async function viewsOf(
   });
 }
 
-export async function paymentOf(db: Db, orgId: string, id: string) {
+async function paymentOf(db: Db, orgId: string, id: string) {
   const [row] = await db
     .select()
     .from(payments)
