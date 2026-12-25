@@ -111,6 +111,7 @@ describe("agent tool coverage (AC-1)", () => {
     const own = registry.capabilities.filter((c) => c.entity === "proposal");
     expect(own.map((c) => c.name).sort()).toEqual([
       "get_proposal",
+      "get_record_name",
       "reject_proposal",
     ]);
     for (const c of own) {
