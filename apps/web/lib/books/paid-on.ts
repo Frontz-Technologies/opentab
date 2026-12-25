@@ -215,7 +215,6 @@ export async function updateBill(
         orgId,
         documentId,
         ...rest,
-        version: undefined,
         supplierOptional: true,
       });
     let totals: Totals | undefined;
