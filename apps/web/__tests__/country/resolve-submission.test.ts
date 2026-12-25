@@ -322,6 +322,19 @@ describe("It is not there", () => {
     },
   );
 
+  it("a confirmed attempt wins over a newer unclear one (the one rule of currentCopies)", async () => {
+    const id = await invoice();
+    await attempt(ORG, id, STATES.confirmed);
+    await attempt(ORG, id, {
+      ...STATES.unclear,
+      createdAt: new Date("2026-03-12T10:00:00Z"),
+      updatedAt: new Date("2026-03-12T10:00:00Z"),
+    });
+    expect(await refused("resolve_send_invoice", say(id, "absent"))).toBe(
+      "not_unclear",
+    );
+  });
+
   it("refused while a send runs, and while a cancel runs", async () => {
     const a = await invoice();
     await attempt(ORG, a, STATES.running);

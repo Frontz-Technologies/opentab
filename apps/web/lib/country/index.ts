@@ -38,7 +38,7 @@ export {
   purchaseSupplierOf,
 } from "./providers/gr/integrations/mydata/inbound/purchase-record";
 export { creditParkReason } from "./providers/gr/integrations/mydata/inbound/park-reason";
-export { sendOutcome } from "./send-outcome";
+export { currentCopies, sendOutcome } from "./send-outcome";
 export {
   applyResolution,
   copiesToCancel,

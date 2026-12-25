@@ -13,7 +13,7 @@ import { SEND_ABSENT_CONFIRMED_CODE } from "@/lib/config";
 import { assertOutsideTenantScope, type inOrg } from "@/lib/tenancy";
 import { loadCredentials } from "./load-credentials";
 import { cannotClear, findSentAs, type SentIssuer } from "./retry-check";
-import { sendOutcome } from "./send-outcome";
+import { currentCopies, sendOutcome } from "./send-outcome";
 import { lookupInput } from "./submit-document";
 
 /** Why a person's answer about a send (or a new cancel) is refused. The capability layer turns it into a code. */
@@ -62,13 +62,15 @@ export interface Prepared {
 type Args = { orgId: string; documentId: string; integration: string };
 
 /**
- * The newest real attempt of one integration: a preflight refusal (failed, no
- * attempt made) is skipped, as `gateRetry` skips it. `lock` takes the row.
+ * The attempt that says what the authority holds (`currentCopies`): a
+ * confirmed one, else the newest real one; a preflight refusal is no attempt.
+ * `lock` takes the rows.
  */
 async function newestAttempt(db: Db, a: Args, lock = false) {
   const query = db
     .select({
       id: submissions.id,
+      kind: submissions.kind,
       status: submissions.status,
       errorCode: submissions.errorCode,
       attemptCount: submissions.attemptCount,
@@ -83,16 +85,10 @@ async function newestAttempt(db: Db, a: Args, lock = false) {
         eq(submissions.orgId, a.orgId),
         eq(submissions.documentId, a.documentId),
         eq(submissions.kind, a.integration),
-        or(
-          ne(submissions.status, STATUS.FAILED),
-          sql`${submissions.attemptCount} > 0`,
-        ),
       ),
     )
-    .orderBy(desc(submissions.createdAt))
-    .limit(1);
-  const [row] = await (lock ? query.for("update") : query);
-  return row;
+    .orderBy(desc(submissions.createdAt));
+  return currentCopies(await (lock ? query.for("update") : query))[0];
 }
 
 /**
@@ -451,16 +447,10 @@ export async function copiesToCancel(
       and(
         eq(submissions.orgId, a.orgId),
         eq(submissions.documentId, a.documentId),
-        or(
-          ne(submissions.status, STATUS.FAILED),
-          sql`${submissions.attemptCount} > 0`,
-        ),
       ),
     )
     .orderBy(desc(submissions.createdAt));
-  const newest = new Map<string, (typeof rows)[number]>();
-  for (const r of rows) if (!newest.has(r.kind)) newest.set(r.kind, r);
-  const open = [...newest.values()].filter(
+  const open = currentCopies(rows).filter(
     (r) =>
       r.status !== STATUS.CANCELLED &&
       (r.status === STATUS.CONFIRMED ||
