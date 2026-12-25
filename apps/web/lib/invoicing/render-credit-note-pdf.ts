@@ -11,12 +11,8 @@ import {
   renderCreditNoteDataHtml,
   renderCreditNotePdfHtml,
 } from "@/components/invoicing/credit-note-pdf-template";
-import { getCountryProvider } from "@/lib/country";
 import { DOCUMENT_READ_KINDS } from "@/lib/documents";
-import { inOrg } from "@/lib/tenancy";
 import type { Kind } from "@/lib/books";
-import { collectPdfFooterBlocks } from "./pdf-footer-blocks";
-import { salePdfData } from "./sale-pdf-data";
 import { readSalePdf, type RenderedPdf } from "./render-invoice-pdf";
 import { isExternalCreditNote } from "./assert-credit-note-not-external";
 

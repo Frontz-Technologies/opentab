@@ -5,7 +5,7 @@ import {
   COUNTRY_INTEGRATION_SUBMISSION_STATUS,
 } from "@opentab/db/schema";
 import { and, desc, eq } from "drizzle-orm";
-import type { getCountryProvider } from "@/lib/country";
+import { currentCopies, type getCountryProvider } from "@/lib/country";
 
 const { CONFIRMED, CANCELLED, CANCELLING } =
   COUNTRY_INTEGRATION_SUBMISSION_STATUS;
@@ -17,8 +17,8 @@ const CANCELLED_NOTICE = `<p style="margin-top:30px;text-align:right;font-size:1
  * Collects footer blocks (e.g. a QR code) that country integrations render on
  * a PDF from the latest CONFIRMED submission. For a document (`scope`) the
  * submissions are its own, found by `document_id` in its organisation, and
- * its newest attempt decides: confirmed, or being cancelled, prints the MARK;
- * cancelled prints a notice; any other state prints nothing.
+ * `currentCopies` says which one counts: confirmed, or being cancelled, prints
+ * the MARK; cancelled prints a notice; any other state prints nothing.
  */
 export async function collectPdfFooterBlocks(
   invoice: { id: string; invoiceNumber: string | null },
@@ -29,7 +29,7 @@ export async function collectPdfFooterBlocks(
   const footer: string[] = [];
   for (const integration of provider.integrations) {
     if (!integration.renderOnPdf) continue;
-    const [sub] = await (scope?.db ?? sharedDb)
+    const rows = await (scope?.db ?? sharedDb)
       .select()
       .from(s)
       .where(
@@ -42,8 +42,8 @@ export async function collectPdfFooterBlocks(
           scope ? undefined : eq(s.status, CONFIRMED),
         ),
       )
-      .orderBy(desc(s.createdAt), desc(s.id))
-      .limit(1);
+      .orderBy(desc(s.createdAt), desc(s.id));
+    const [sub] = scope ? currentCopies(rows) : rows;
     if (!sub) continue;
     if (sub.status === CANCELLED) {
       footer.push(CANCELLED_NOTICE);
