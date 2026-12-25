@@ -21,6 +21,11 @@ const journal: { entries: Entry[] } = JSON.parse(
   readFileSync(join(migrationsFolder, "meta", "_journal.json"), "utf8"),
 );
 
+// The contact tax columns were dropped after main's head: the records are
+// compared without them.
+const CONTACTS =
+  "select to_jsonb(c) - 'vat_number' - 'tax_office' - 'ar_gemi' as contact from contact c order by id";
+
 describe("migrations", () => {
   it("journal `when` rises strictly from entry to entry", () => {
     // The migrator silently skips a migration whose `when` is not later than
@@ -241,7 +246,7 @@ describe("migrations", () => {
         organisation: (
           await client.query("select * from organisation order by id")
         ).rows,
-        contact: (await client.query("select * from contact order by id")).rows,
+        contact: (await client.query(CONTACTS)).rows,
         product: (await client.query("select * from product order by id")).rows,
       };
       const absent = await client.query<{ gone: boolean }>(
@@ -255,9 +260,7 @@ describe("migrations", () => {
       expect(
         (await client.query("select * from organisation order by id")).rows,
       ).toEqual(before.organisation);
-      expect(
-        (await client.query("select * from contact order by id")).rows,
-      ).toEqual(before.contact);
+      expect((await client.query(CONTACTS)).rows).toEqual(before.contact);
       expect(
         (await client.query("select * from product order by id")).rows,
       ).toEqual(before.product);
@@ -318,7 +321,7 @@ describe("migrations", () => {
       );
       const before = {
         organisation: await rows("select * from organisation order by id"),
-        contact: await rows("select * from contact order by id"),
+        contact: await rows(CONTACTS),
       };
       expect(
         (
@@ -332,9 +335,7 @@ describe("migrations", () => {
       expect(await rows("select * from organisation order by id")).toEqual(
         before.organisation,
       );
-      expect(await rows("select * from contact order by id")).toEqual(
-        before.contact,
-      );
+      expect(await rows(CONTACTS)).toEqual(before.contact);
       for (const table of ["audit_event", "idempotency_key"]) {
         expect(
           (await rows(`select count(*)::int as n from ${table}`))[0].n,

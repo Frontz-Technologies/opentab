@@ -108,11 +108,11 @@ describe("commitImport: invoice currency and whole documents", () => {
     for (const [table, column] of [
       ["invoice", "contact_vat_number"],
       ["credit_note", "contact_vat_number"],
-      ["contact", "vat_number"],
+      ["contact_identifier", "value"],
     ]) {
       await ctx.db.execute(
         sql.raw(
-          `ALTER TABLE ${table} ADD CONSTRAINT t_refuse_${table} CHECK (${column} IS DISTINCT FROM 'REFUSE-ME-1')`,
+          `ALTER TABLE ${table} ADD CONSTRAINT t_refuse_${table} CHECK (${column} IS DISTINCT FROM '${table === "contact_identifier" ? "REFUSEME1" : "REFUSE-ME-1"}')`,
         ),
       );
     }

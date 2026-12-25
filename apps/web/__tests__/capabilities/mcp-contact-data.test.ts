@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { contacts } from "@opentab/db/schema";
 import { buildContext } from "@/lib/capabilities";
+import { insertContact } from "../helpers/contact-tax";
 import { ORG_A, setupToolDb, type TestDb } from "../helpers/tool-catalogue-db";
 import { serveTools } from "../helpers/mcp-tools";
 
@@ -11,8 +11,9 @@ vi.mock("@/lib/db", async () =>
 let db: TestDb;
 let teardown: () => Promise<void>;
 let twin: string;
+const mcp = () => serve("mcp");
 
-const mcp = () =>
+const serve = (channel: "mcp" | "agent") =>
   serveTools(
     buildContext({
       principal: {
@@ -21,8 +22,11 @@ const mcp = () =>
         role: "owner",
         demo: false,
       },
-      channel: "mcp",
-      actor: { kind: "mcp_client", clientId: "client-1" },
+      channel,
+      actor:
+        channel === "mcp"
+          ? { kind: "mcp_client", clientId: "client-1" }
+          : { kind: "agent", threadId: "thread-1" },
       countryCode: "GR",
       baseCurrency: "EUR",
       locale: "en",
@@ -34,24 +38,17 @@ beforeAll(async () => {
   ({ db, teardown } = await setupToolDb());
   const { setSharedDb } = await import("../helpers/shared-db-mock");
   setSharedDb(db);
-  const rows = await db
-    .insert(contacts)
-    .values([
-      {
-        orgId: ORG_A,
-        displayName: "Twin Co",
-        city: "Chania",
-        vatNumber: "123455666",
-      },
-      {
-        orgId: ORG_A,
-        displayName: "Twin Co",
-        city: "Patras",
-        vatNumber: "987654321",
-      },
-    ])
-    .returning({ id: contacts.id });
-  twin = rows[0].id;
+  const first = await insertContact(
+    db,
+    { orgId: ORG_A, displayName: "Twin Co", city: "Chania" },
+    { vatNumber: "123455666" },
+  );
+  await insertContact(
+    db,
+    { orgId: ORG_A, displayName: "Twin Co", city: "Patras" },
+    { vatNumber: "987654321" },
+  );
+  twin = first.id;
 }, 60_000);
 afterAll(async () => teardown());
 
@@ -79,6 +76,17 @@ describe("contact data over MCP (AC-1.3)", () => {
       "4321",
     ]) {
       expect(text).not.toContain(leak);
+    }
+  });
+
+  it("control: the assistant in the app tells the two apart by city and digits", async () => {
+    const { body } = await serve("agent").call("search", {
+      entity: "contact",
+      input: { query: "twin co" },
+    });
+    const text = JSON.stringify(body);
+    for (const shown of ["Chania", "Patras", "5666", "4321"]) {
+      expect(text).toContain(shown);
     }
   });
 

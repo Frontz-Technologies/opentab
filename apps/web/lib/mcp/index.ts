@@ -12,7 +12,7 @@ export {
   OFFERED_SCOPES,
 } from "./auth-plugins";
 export { isClientDocumentUrlAllowed } from "./client-url-policy";
-export { canUseMcp, describeConsent } from "./consent";
+export { canUseMcp, describeConsent, urlHost } from "./consent";
 export type { RoleLoader } from "./role-lookup";
 export type { ConsentView, ConsentParams, ConsentClient } from "./consent";
 export { checkAccess } from "./access";

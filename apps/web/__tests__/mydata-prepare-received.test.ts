@@ -2,6 +2,8 @@ import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
+  contactIdentifiers,
+  contacts,
   DOCUMENT_FLAG_KIND,
   documentFlags,
   expenses,
@@ -105,6 +107,84 @@ describe("prepareReceived through the documents engine", () => {
     expect(await dbHolder.current.select().from(expenses)).toHaveLength(
       before.length,
     );
+  });
+
+  it("a new supplier is saved with its bare tax ID and the country of the issuer, once", async () => {
+    const spec = {
+      issuerVat: "811111111",
+      issuerCountry: "DE",
+      issuerName: "Berlin GmbH",
+    };
+    const first = await park("500000000000091", spec, "UID-DE-1");
+    const second = await park("500000000000092", spec, "UID-DE-2");
+    const a = await prepare(first);
+    const b = await prepare(second);
+    expect(b?.prepared.contactId).toBe(a?.prepared.contactId);
+    const ids = await dbHolder.current
+      .select({
+        value: contactIdentifiers.value,
+        country: contactIdentifiers.countryCode,
+        contactId: contactIdentifiers.contactId,
+      })
+      .from(contactIdentifiers)
+      .innerJoin(contacts, eq(contacts.id, contactIdentifiers.contactId))
+      .where(eq(contacts.displayName, "Berlin GmbH"));
+    expect(ids).toEqual([
+      {
+        value: "811111111",
+        country: "DE",
+        contactId: a?.prepared.contactId,
+      },
+    ]);
+  });
+
+  it("an issuer abroad is the saved supplier of that country, not a new contact", async () => {
+    const { insertContact } = await import("./helpers/contact-tax");
+    const saved = await insertContact(
+      dbHolder.current,
+      {
+        orgId,
+        displayName: "Saved Munich GmbH",
+        type: "supplier",
+        countryCode: "DE",
+      },
+      { vatNumber: "822222222" },
+    );
+    const before = await dbHolder.current.select().from(contacts);
+    const plan = await prepare(
+      await park(
+        "500000000000096",
+        {
+          issuerVat: "822222222",
+          issuerCountry: "DE",
+          issuerName: "Munich GmbH",
+        },
+        "UID-DE-SAVED",
+      ),
+    );
+    expect(plan?.prepared.contactId).toBe(saved.id);
+    expect(await dbHolder.current.select().from(contacts)).toHaveLength(
+      before.length,
+    );
+  });
+
+  it("issuers with different unreadable tax IDs stay two contacts, the same one twice is one", async () => {
+    const issuer = (vat: string, name: string) => ({
+      issuerVat: vat,
+      issuerCountry: "DE",
+      issuerName: name,
+    });
+    const one = await prepare(
+      await park("500000000000093", issuer("--", "Dash GmbH"), "UID-U-1"),
+    );
+    const two = await prepare(
+      await park("500000000000094", issuer("//", "Slash GmbH"), "UID-U-2"),
+    );
+    const again = await prepare(
+      await park("500000000000095", issuer("--", "Dash GmbH"), "UID-U-3"),
+    );
+    expect(two?.prepared.contactId).not.toBe(one?.prepared.contactId);
+    expect(again?.prepared.contactId).toBe(one?.prepared.contactId);
   });
 
   it("returns no plan for a record that needs a person", async () => {
