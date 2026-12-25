@@ -34,7 +34,7 @@ const TOTAL_KEYS = [
 ] as const;
 type Totals = Record<(typeof TOTAL_KEYS)[number], string>;
 
-export const summary = z.object({
+const summary = z.object({
   id: z.uuid(),
   kind: z.string(),
   status: z.string(),
