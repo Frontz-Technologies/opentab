@@ -1,4 +1,4 @@
-import { and, asc, count, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import {
   documents,
   organisations,
@@ -106,15 +106,6 @@ export async function wholePayment(
 ): Promise<Payment | null> {
   if (held.length === 0) return null;
   const [{ payment, amount }] = held;
-  const [{ n }] = await db
-    .select({ n: count() })
-    .from(paymentAllocations)
-    .where(
-      and(
-        eq(paymentAllocations.orgId, doc.orgId),
-        eq(paymentAllocations.paymentId, payment.id),
-      ),
-    );
   const open = openBalance({
     payableTotal: doc.payableTotal,
     paidTotal: doc.paidTotal,
@@ -122,9 +113,7 @@ export async function wholePayment(
   });
   if (
     held.length > 1 ||
-    n !== 1 ||
     !new Money(amount).eq(payment.amount) ||
-    !new Money(amount).eq(doc.paidTotal) ||
     new Money(open).gt(0)
   ) {
     throw new InvalidContentError(

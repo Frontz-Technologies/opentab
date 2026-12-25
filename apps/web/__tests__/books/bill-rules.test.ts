@@ -98,6 +98,7 @@ const paymentsOf = async (id: string) =>
         voidedAt: payments.voidedAt,
         paidOn: payments.paidOn,
         direction: payments.direction,
+        contactId: payments.contactId,
         createdAt: payments.createdAt,
         id: payments.id,
       })
@@ -112,6 +113,7 @@ const paymentsOf = async (id: string) =>
       voided: p.voidedAt !== null,
       paidOn: p.paidOn,
       direction: p.direction,
+      contactId: p.contactId,
     }));
 const edit = (documentId: string, input: object, orgId = org) =>
   asApp(db, orgId, (tx) => updateBill(tx, { orgId, documentId, ...input }));
@@ -139,9 +141,32 @@ describe("createBill (T-22, T-17)", () => {
         voided: false,
         paidOn: "2026-03-12",
         direction: "out",
+        contactId: contact,
       }),
     ]);
     expect((await rowOf(id)).paidTotal).toBe("62.00");
+  });
+
+  it("a bill in USD at 0.92 is paid in USD with its own rate", async () => {
+    const { id } = await make(
+      { currencyCode: "USD", exchangeRate: "0.92" },
+      "2026-03-12",
+    );
+    const [p] = await db
+      .select({ rate: payments.exchangeRate, cur: payments.currencyCode })
+      .from(paymentAllocations)
+      .innerJoin(payments, eq(payments.id, paymentAllocations.paymentId))
+      .where(eq(paymentAllocations.documentId, id));
+    expect(p).toMatchObject({ cur: "USD" });
+    expect(Number(p.rate)).toBe(0.92);
+    // In the own currency the payment states no rate of its own.
+    const eur = await make({}, "2026-03-12");
+    const [q] = await db
+      .select({ rate: payments.exchangeRate })
+      .from(paymentAllocations)
+      .innerJoin(payments, eq(payments.id, paymentAllocations.paymentId))
+      .where(eq(paymentAllocations.documentId, eur.id));
+    expect(Number(q.rate)).toBe(1);
   });
 
   it("no supplier, '' and ' ': saved when paid at once, refused when not, a name alone passes", async () => {
@@ -334,6 +359,30 @@ describe("updateBill: the payment follows paidOn (T-15, T-16, T-17)", () => {
     expect(none).toBeNull();
   });
 
+  it("payInFull pays what is open: 31.00 after a partial payment of 31.00", async () => {
+    const { id } = await make();
+    await payOut(id, "31.00");
+    await asApp(db, org, (tx) =>
+      payInFull(tx, { orgId: org, documentId: id, paidOn: "2026-03-13" }),
+    );
+    expect((await paymentsOf(id)).map((p) => p.amount)).toEqual([
+      "31.00",
+      "31.00",
+    ]);
+    expect((await rowOf(id)).paidTotal).toBe("62.00");
+  });
+
+  it("a stale version is refused as changed_elsewhere and nothing is written", async () => {
+    const { id } = await make({}, "2026-03-12");
+    const seen = versionOf((await rowOf(id)).updatedAt);
+    await edit(id, { changes: { notes: "first" }, version: seen });
+    await expect(
+      edit(id, { changes: { notes: "second" }, version: seen, paidOn: null }),
+    ).rejects.toMatchObject({ code: "changed_elsewhere" });
+    expect((await rowOf(id)).notes).toBe("first");
+    expect((await paymentsOf(id)).filter((p) => !p.voided)).toHaveLength(1);
+  });
+
   it("absent, null, '' and an impossible day for paidOn", async () => {
     const { id } = await make({}, "2026-03-12");
     for (const bad of ["", "2026-13-01", "x"]) {
@@ -482,6 +531,12 @@ describe("country of a bill (T-22)", () => {
     expect((await rowOf(id)).counterpartyCountry).toBeNull();
     await edit(id, { changes: { contactId: es } });
     expect((await rowOf(id)).counterpartyCountry).toBe("ES");
+    // A country the contact gave moves with the bill to the next contact.
+    const de = await newContact("DE");
+    const follows = (await make({ contactId: de })).id;
+    expect((await rowOf(follows)).counterpartyCountry).toBe("DE");
+    await edit(follows, { changes: { contactId: es } });
+    expect((await rowOf(follows)).counterpartyCountry).toBe("ES");
     const stated = (await make({ counterpartyCountry: "FR" })).id;
     await edit(stated, {
       changes: { contactId: es, counterpartyCountry: "IT" },
