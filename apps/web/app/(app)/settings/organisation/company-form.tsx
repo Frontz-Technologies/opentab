@@ -130,7 +130,7 @@ export function CompanyForm({ initialData, efkaOptions }: CompanyFormProps) {
 
   function handleTaxIdBlur(e: React.FocusEvent<HTMLInputElement>) {
     const value = e.target.value;
-    const country = detectCountryFromTaxId(value);
+    const country = detectCountryFromTaxId(value, detectedCountry);
     // An empty or unrecognised tax ID keeps the country already chosen.
     if (country) setDetectedCountry(country);
   }

@@ -29,6 +29,7 @@ function withCard(
   orgId: string,
   doc: ReconciledDoc,
   olderId: string,
+  olderIsBill?: true,
 ): ReconciledDoc {
   return {
     ...doc,
@@ -36,7 +37,14 @@ function withCard(
       const id = await doc.insert(tx, key);
       if (typeof id === "string") {
         const amount = doc.identity.amount ?? "0";
-        await raiseSuggestion(tx, orgId, { rowId: null, amount }, id, olderId);
+        await raiseSuggestion(
+          tx,
+          orgId,
+          { rowId: null, amount },
+          id,
+          olderId,
+          olderIsBill,
+        );
       }
       return id;
     },
@@ -78,7 +86,12 @@ export function applyChecked(
     if (isExisting(now)) return { kind: "existing", decision: now };
     const toWrite =
       now.kind === "new" && now.suggestion
-        ? withCard(orgId, doc, now.suggestion.expenseId)
+        ? withCard(
+            orgId,
+            doc,
+            now.suggestion.expenseId,
+            now.suggestion.document,
+          )
         : doc;
     const result = await applyReconciled(db, orgId, toWrite, {
       resolve: choiceOf(now),

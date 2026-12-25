@@ -5,6 +5,8 @@ import { createProductSchema, updateProductSchema } from "@/lib/entities";
 import { defineCapability } from "../core/define";
 import { defineEntity } from "../core/entities";
 import { CapabilityError } from "../core/errors";
+import type { HandlerContext } from "../core/context";
+import type { Facts } from "../core/diff";
 import { getProduct, searchProducts } from "./product-read";
 import { isoDate, nullableText } from "./output";
 
@@ -28,6 +30,25 @@ const productOutput = z.object({
   createdAt: isoDate,
   updatedAt: isoDate,
 });
+
+const HIDDEN = new Set(["id", "orgId", "createdAt", "updatedAt"]);
+
+/** The product as the user sees it, read from the database and locked. */
+async function productFacts(
+  ctx: HandlerContext,
+  id: string | undefined,
+): Promise<Facts> {
+  if (!id) return {};
+  const [row] = await ctx.db
+    .select()
+    .from(products)
+    .where(and(eq(products.id, id), eq(products.orgId, ctx.principal.orgId)))
+    .for("update");
+  if (!row) return {};
+  return Object.fromEntries(
+    Object.entries(row).filter(([k]) => !HIDDEN.has(k)),
+  ) as Facts;
+}
 
 type ProductFields = z.output<typeof createProductSchema>;
 type ProductPatch = z.output<typeof updateProductSchema>;
@@ -75,6 +96,7 @@ const createProduct = defineCapability({
   permission: "books.write",
   surfaces: ["web", "agent", "mcp"],
   revalidate: () => ["/products"],
+  facts: (ctx, _input, output) => productFacts(ctx, output?.id),
   handler: async (ctx, data) => {
     const [row] = await ctx.db
       .insert(products)
@@ -101,6 +123,7 @@ const updateProduct = defineCapability({
   permission: "books.write",
   surfaces: ["web", "agent", "mcp"],
   revalidate: (input) => ["/products", `/products/${input.id}`],
+  facts: (ctx, input) => productFacts(ctx, input.id),
   handler: async (ctx, { id, ...data }) => {
     const [row] = await ctx.db
       .update(products)

@@ -245,7 +245,9 @@ export function PnlClient({
                     key={c.contactId}
                     className="border-b border-outline-variant/5"
                   >
-                    <td className="py-2 text-on-surface">{c.displayName}</td>
+                    <td className="py-2 text-on-surface">
+                      {c.displayName || t("unnamedClient")}
+                    </td>
                     <td className="py-2 text-right font-mono text-on-surface-variant">
                       {c.invoiceCount}
                     </td>

@@ -50,6 +50,8 @@ export interface Difference {
 
 export type Target =
   | { type: "expense" | "invoice" | "credit_note" | "source"; id: string }
+  /** A bill or supplier credit read from `document`: the id is a document id. */
+  | { type: "expense"; id: string; document: true }
   | { type: "pending"; index: number };
 
 /**
@@ -83,7 +85,7 @@ export const WRITE_REASONS = ["lines_differ", "draft_vat_differs"] as const;
 export type FlagReason = ReviewReason | (typeof WRITE_REASONS)[number];
 
 export type Decision =
-  | { kind: "new"; suggestion?: { expenseId: string } }
+  | { kind: "new"; suggestion?: { expenseId: string; document?: true } }
   | {
       kind: "link";
       target: Target;
