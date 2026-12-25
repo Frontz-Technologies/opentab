@@ -41,6 +41,8 @@ describe("capabilityErrorMessage: contact name", () => {
     ["number_not_whole", "defaultPaymentTerms"],
     ["number_out_of_range", "unitPrice"],
     ["start_year_in_future", "businessStartYear"],
+    ["tax_id_unreadable", "vatNumber"],
+    ["tax_id_too_long", "vatNumber"],
   ])("translates %s per locale", (code, path) => {
     const error = {
       code: "invalid_input" as const,

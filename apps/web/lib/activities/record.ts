@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import type { Db } from "@opentab/db";
 import { activities } from "@opentab/db/schema";
 import { createLogger } from "@/lib/logging";
 import type { ActivityType, EntityType } from "@/lib/entities";
@@ -16,12 +17,15 @@ export interface RecordActivityInput {
 }
 
 // Best-effort audit writer: insert failures must not reach the caller, since
-// the parent action has already committed its own write.
+// the parent action has already committed its own write. With `tx` the row is
+// written on that open transaction's connection, in a savepoint, so a failed
+// insert neither takes a second connection nor aborts the caller's transaction.
 export async function recordActivity(
   input: RecordActivityInput,
+  tx?: Db,
 ): Promise<void> {
   try {
-    await db.insert(activities).values({
+    const values = {
       orgId: input.orgId,
       entityType: input.entityType,
       entityId: input.entityId,
@@ -29,7 +33,14 @@ export async function recordActivity(
       type: input.type,
       payload: input.payload ?? null,
       isSystem: input.userId === null,
-    });
+    };
+    if (tx) {
+      await tx.transaction((savepoint) =>
+        savepoint.insert(activities).values(values),
+      );
+    } else {
+      await db.insert(activities).values(values);
+    }
   } catch (err) {
     log.error("activity write failed", {
       orgId: input.orgId,
@@ -48,7 +59,7 @@ export async function recordActivity(
  * variant.
  */
 export async function recordActivityInTx(
-  tx: Pick<typeof db, "insert">,
+  tx: Pick<Db, "insert">,
   input: RecordActivityInput,
 ): Promise<void> {
   await tx.insert(activities).values({

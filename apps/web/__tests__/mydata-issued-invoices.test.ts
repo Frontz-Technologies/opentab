@@ -440,6 +440,20 @@ describe("client contact", () => {
     expect(await clientRows()).toHaveLength(2);
   });
 
+  it("keeps the tax ID text bare for a Greek client and prefixed for a foreign one", async () => {
+    const other = await seedOrg(db(), `issued-other-${++slug}`);
+    await ingest(orgId, issued(45, { counterpartCountry: "GR" }));
+    await ingest(
+      orgId,
+      issued(46, { counterpartVat: "811111111", counterpartCountry: "DE" }),
+    );
+    // Another organisation's invoices are not read.
+    await ingest(other, issued(47, { counterpartCountry: "GR" }));
+    const texts = (await invoiceRows()).map((i) => i.contactVatNumber).sort();
+    expect(texts).toEqual(["987654321", "DE811111111"].sort());
+    expect(await invoiceRows(other)).toHaveLength(1);
+  });
+
   it("uses one placeholder contact for retail receipts, named without any client data", async () => {
     await db()
       .insert(contacts)

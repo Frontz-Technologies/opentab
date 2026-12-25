@@ -111,6 +111,8 @@ export default defineConfig({
           // here: it would hide the provider fields on the AI settings page.
           // The chat spec saves a dummy key through that page instead.
           OPENTAB_E2E_MOCK_MODEL: "1",
+          // The test-connection spec talks to a fake provider on 127.0.0.1.
+          AI_ALLOW_PRIVATE_BASE_URL: "true",
           AI_MODEL_CHAT: "e2e-mock",
           AI_ENCRYPTION_KEY:
             "1111111111111111111111111111111111111111111111111111111111111111",

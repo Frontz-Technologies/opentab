@@ -2,7 +2,13 @@ import { assertPublicAddress, UnsafeAddressError } from "@/lib/net-safety";
 import { nativeAddressFor } from "./presets";
 
 export type AiBaseUrlRejection =
-  "invalid" | "scheme" | "credentials" | "private" | "timeout" | "native_path";
+  | "invalid"
+  | "scheme"
+  | "credentials"
+  | "private"
+  | "timeout"
+  | "native_path"
+  | "not_found";
 
 export type AiBaseUrlResult =
   { ok: true; url: string } | { ok: false; reason: AiBaseUrlRejection };
@@ -70,8 +76,12 @@ export async function validateAiBaseUrl(
     if (err instanceof UnsafeAddressError) {
       return { ok: false, reason: "private" };
     }
-    const timedOut = (err as { code?: unknown } | null)?.code === "ETIMEDOUT";
-    return { ok: false, reason: timedOut ? "timeout" : "invalid" };
+    const code = (err as { code?: unknown } | null)?.code;
+    // A well-formed URL whose host name does not exist (a typo).
+    if (code === "ENOTFOUND" || code === "ENODATA") {
+      return { ok: false, reason: "not_found" };
+    }
+    return { ok: false, reason: code === "ETIMEDOUT" ? "timeout" : "invalid" };
   }
 
   const path = parsed.pathname.replace(/\/+$/, "");

@@ -30,6 +30,7 @@ import {
 import type { Db } from "@opentab/db";
 import { db as sharedDb } from "@/lib/db";
 import { bookedVatAgrees } from "./booked-vat";
+import { flagDocumentSlots } from "./flag-documents";
 import { sortByGroup } from "./group-exceptions";
 import { isSourceRecordExpense } from "./expense-source";
 import { sourceDateSql, undatedSourceSql } from "./source-date";
@@ -237,6 +238,7 @@ async function sourceExceptions(
   orgId: string,
   period?: ExceptionPeriod,
   keepUndated = false,
+  documentKinds: readonly Kind[] = [],
 ): Promise<ExceptionRow[]> {
   const openFlag = db
     .select({ one: sql`1` })
@@ -290,6 +292,12 @@ async function sourceExceptions(
     )
     .orderBy(...newestFirst(documentFlags.createdAt, documentFlags.id));
 
+  const onDocument = await flagDocumentSlots(
+    db,
+    orgId,
+    flags.map((f) => f.id),
+    documentKinds,
+  );
   return [
     ...unprocessed.map((d) =>
       row("unprocessed_source_record", {
@@ -304,6 +312,7 @@ async function sourceExceptions(
         relatedExpenseId: f.relatedExpenseId,
         invoiceId: f.invoiceId,
         creditNoteId: f.creditNoteId,
+        ...onDocument.get(f.id),
         inboundDocumentId: f.inboundDocumentId,
         flagKind: f.kind,
         flagDetail: flagDetail(f.detail),
@@ -333,7 +342,13 @@ export async function listExceptions(
     expenseExceptions(db, orgId, period, fromDocument),
     missingVatExceptions(db, orgId, period, fromDocument.vat),
     invoiceExceptions(db, orgId, period, fromDocument.externalPdf),
-    sourceExceptions(db, orgId, period),
+    sourceExceptions(
+      db,
+      orgId,
+      period,
+      false,
+      options.documentKinds ?? DOCUMENT_READ_KINDS,
+    ),
   ]);
   return [...expenseRows, ...vatRows, ...invoiceRows, ...sourceRows];
 }
@@ -345,9 +360,15 @@ export async function listExceptions(
  */
 export async function listInbox(
   orgId: string,
-  options: { period?: ExceptionPeriod } = {},
+  options: { period?: ExceptionPeriod; documentKinds?: readonly Kind[] } = {},
 ): Promise<ExceptionRow[]> {
   return sortByGroup(
-    await sourceExceptions(sharedDb, orgId, options.period, true),
+    await sourceExceptions(
+      sharedDb,
+      orgId,
+      options.period,
+      true,
+      options.documentKinds ?? DOCUMENT_READ_KINDS,
+    ),
   );
 }
