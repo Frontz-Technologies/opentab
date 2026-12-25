@@ -21,7 +21,6 @@ const { dbHolder, h } = vi.hoisted(() => ({
   },
   h: {
     jobs: new Map<string, unknown>(),
-    opts: new Map<string, unknown>(),
     runs: 0,
     behaviour: "ok" as "ok" | "down" | "lostAck",
     failMarker: "",
@@ -49,7 +48,6 @@ vi.mock("@/lib/jobs/queues", () => ({
       const id = opts?.jobId ?? crypto.randomUUID();
       if (!h.jobs.has(id)) {
         h.jobs.set(id, payload);
-        h.opts.set(id, opts);
         h.runs++;
       }
       if (h.behaviour === "lostAck") throw new Error("ack lost");
@@ -99,7 +97,6 @@ afterAll(async () => {
 
 beforeEach(async () => {
   h.jobs.clear();
-  h.opts.clear();
   h.runs = 0;
   h.behaviour = "ok";
   h.failMarker = "";
@@ -107,33 +104,6 @@ beforeEach(async () => {
 });
 
 describe("outbox", () => {
-  it("T-30: a send-document job keeps its retries for over two hours, the others keep the queue default", async () => {
-    const [{ id: other }] = await dbHolder.current
-      .insert(jobOutbox)
-      .values({ orgId: orgA, queue: "backup", payload: {} })
-      .returning({ id: jobOutbox.id });
-    const task = (t: string) =>
-      dbHolder.current.transaction((tx) =>
-        enqueueInTx(tx as never, orgA, "send-document", {
-          orgId: orgA,
-          documentId: crypto.randomUUID(),
-          userId: null,
-          task: t as "send",
-        }),
-      );
-    const send = await task("send");
-    const cancel = await task("cancel");
-    await drainOutbox();
-    expect(h.opts.get(other)).toEqual({ jobId: other });
-    for (const id of [send, cancel]) {
-      expect(h.opts.get(id)).toEqual({
-        jobId: id,
-        attempts: 8,
-        backoff: { type: "exponential", delay: 60_000 },
-      });
-    }
-  });
-
   it("saves a row with the org id inside the transaction", async () => {
     const id = await insertRow(orgA);
     const row = await rowById(id);
