@@ -1,8 +1,9 @@
 import { z } from "zod";
-import type { Capability } from "../core/define";
+import type { Capability, Operation } from "../core/define";
 import type { ExecutionContext } from "../core/context";
+import type { Registry } from "../core/registry";
 import { registry } from "../registry";
-import { offered, type ToolOptions } from "./offered";
+import { offered } from "./offered";
 
 type JsonSchema = {
   properties?: Record<string, unknown>;
@@ -12,14 +13,26 @@ type JsonSchema = {
 /** What the user may do through the tools, in registry order. */
 export function offeredCapabilities(
   ctx: ExecutionContext,
-  opts: ToolOptions = {},
+  from: Registry = registry,
 ): Capability[] {
-  return registry.capabilities.filter((c) => offered(ctx, c, opts));
+  return from.capabilities.filter((c) => offered(ctx, c));
+}
+
+export type ToolName = Operation | "describe" | "report";
+
+/**
+ * The one place that maps a capability to its tool. An `act` that only reads
+ * is a `report`, so a tool's hints are true for every call it makes.
+ */
+export function toolOf(cap: Capability): Exclude<ToolName, "describe"> {
+  return cap.operation === "act" && cap.effect === "read"
+    ? "report"
+    : cap.operation;
 }
 
 /** The call that reaches a capability, as the model writes it. */
 export function callOf(cap: Capability): string {
-  return `${cap.operation}(${cap.entity}${cap.action ? `, ${cap.action}` : ""})`;
+  return `${toolOf(cap)}(${cap.entity}${cap.action ? `, ${cap.action}` : ""})`;
 }
 
 /** JSON schema of what the caller sends. */
@@ -51,9 +64,9 @@ export function describeEntity(
   ctx: ExecutionContext,
   entity: string,
   action?: string,
-  opts: ToolOptions = {},
+  from: Registry = registry,
 ) {
-  return offeredCapabilities(ctx, opts)
+  return offeredCapabilities(ctx, from)
     .filter((c) => c.entity === entity && (!action || c.action === action))
     .map((c) => ({
       call: callOf(c),
@@ -61,7 +74,10 @@ export function describeEntity(
       ...(c.operation === "act" && !action
         ? {}
         : {
-            description: c.description,
+            description:
+              ctx.channel === "mcp"
+                ? (c.mcp?.description ?? c.description)
+                : c.description,
             effect: c.effect,
             risk: c.risk,
             input: inputSchema(c),

@@ -20,7 +20,7 @@ describe("AI tools and the accountant share link", () => {
         role,
         channel: "agent",
       });
-      expect(Object.keys(createTools(ctx, { role }))).toContain("act");
+      expect(Object.keys(createTools(ctx, { role }))).toContain("report");
       // The shared tools reach what is offered: no name of it may be a share.
       const names = offeredCapabilities(ctx).map((c) => c.name);
       // Control: the registry is not empty and the filter can see names.

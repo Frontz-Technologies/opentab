@@ -7,21 +7,24 @@ const SHARED_TOOLS = new Set([
   "update",
   "delete",
   "act",
+  "report",
 ]);
 
 const SAFE_KEY = /^[a-z][a-z0-9_]{0,63}$/;
 
 /**
  * What names a call and picks its card. A call of a shared tool is named by
- * its action (`act`) or by tool and entity (`search_contact`); a tool of an
+ * its action (`report`, `act`) or by tool and entity (`search_contact`); a tool of an
  * older version keeps its own name, so saved threads still show.
  */
 export function callKey(toolName: string, input: unknown): string {
   if (!SHARED_TOOLS.has(toolName)) return toolName;
   const { entity, action } = (input ?? {}) as Record<string, unknown>;
-  const part = toolName === "act" ? action : entity;
+  const part = toolName === "act" || toolName === "report" ? action : entity;
   if (typeof part !== "string" || !SAFE_KEY.test(part)) return toolName;
-  return toolName === "act" ? part : `${toolName}_${part}`;
+  return toolName === "act" || toolName === "report"
+    ? part
+    : `${toolName}_${part}`;
 }
 
 /**

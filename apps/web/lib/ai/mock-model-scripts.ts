@@ -10,9 +10,10 @@ export type MockScriptKind =
   | "code"
   | "tool"
   | "tool-fail"
+  | "tool-extra"
   | "tables"
   | "after-tool";
-/** `[e2e:tool:act:insight:get_revenue_summary]`: tool, then entity and action. */
+/** `[e2e:tool:report:insight:get_revenue_summary]`: tool, then entity and action. */
 const TOOL_MARKER = /\[e2e:tool:([a-z_]+)(?::([a-z_]+))?(?::([a-z_]+))?\]/;
 
 export type MockChunk = Record<string, unknown> & { type: string };
@@ -39,6 +40,7 @@ export function pickMockScriptKind(prompt: Prompt): MockScriptKind {
   if (text.includes("[e2e:expense]")) return "expense";
   if (text.includes("[e2e:code]")) return "code";
   if (text.includes("[e2e:tool-fail]")) return "tool-fail";
+  if (text.includes("[e2e:tool-extra]")) return "tool-extra";
   if (TOOL_MARKER.test(text)) return "tool";
   if (text.includes("[e2e:tables]")) return "tables";
   return "default";
@@ -145,10 +147,18 @@ export function buildMockScript(
     }
     case "tool-fail":
       // A period no tool accepts: the tool refuses it with an error text.
-      return toolCall("act", {
+      return toolCall("report", {
         entity: "insight",
         action: "get_revenue_summary",
         input: { period: "never" },
+      });
+    case "tool-extra":
+      // An argument no tool has: the tool refuses it by name.
+      return toolCall("report", {
+        entity: "insight",
+        action: "get_revenue_summary",
+        input: {},
+        orgId: "someone-else",
       });
     case "default":
       return [

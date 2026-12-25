@@ -21,12 +21,14 @@ vi.mock("@/lib/db", async () =>
   (await import("../helpers/shared-db-mock")).sharedDbModule(),
 );
 
-/** The new reads have no surface until the chat wiring, so the test opens them. */
+/** The new reads are not on the agent surface until the chat wiring, so the test opens them. */
 const open = createExecutor(
   defineRegistry(
     registry.entities,
     registry.capabilities.map((c) =>
-      c.surfaces.length ? c : { ...c, surfaces: ["agent" as const] },
+      c.surfaces.every((s) => s === "mcp")
+        ? { ...c, surfaces: ["agent" as const, "mcp" as const] }
+        : c,
     ),
   ),
 );
@@ -140,11 +142,11 @@ beforeAll(async () => {
 afterAll(() => teardown());
 
 describe("search_products", () => {
-  it("is open to the chat only, not to MCP or the web", async () => {
+  it("is open to the chat and MCP, not to the web", async () => {
     const can = async (channel: "agent" | "mcp" | "web") =>
       (await real("search_products", {}, ctx(ORG_A, { channel }))).ok;
     expect(await can("agent")).toBe(true);
-    expect(await can("mcp")).toBe(false);
+    expect(await can("mcp")).toBe(true);
     expect(await can("web")).toBe(false);
   });
 

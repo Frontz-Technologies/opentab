@@ -117,7 +117,7 @@ const searchExpenseCategories = defineCapability({
   }),
   risk: "R0",
   permission: "books.read",
-  surfaces: ["agent"],
+  surfaces: ["agent", "mcp"],
   handler: async (ctx, { active }) => {
     const rows = await ctx.db
       .select({

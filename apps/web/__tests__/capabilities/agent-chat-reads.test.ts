@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { asSchema } from "ai";
-import { createGenericTools, registry } from "@/lib/capabilities";
+import { createGenericTools, readRegistry, registry } from "@/lib/capabilities";
 import { offered } from "@/lib/capabilities/tools/offered";
 import { agentCtx } from "../helpers/agent-tools";
 
 /** The chat's tools: reads only, until its writes go through the gate. */
 const chatTools = (role: "owner" | "member" | "accountant" = "owner") =>
-  createGenericTools(agentCtx(role), { writes: false }) as Record<
+  createGenericTools(agentCtx(role), readRegistry) as Record<
     string,
     { description: string; inputSchema: never }
   >;
@@ -24,9 +24,9 @@ describe("the chat reads through the shared tools", () => {
     for (const role of ["owner", "member", "accountant"] as const) {
       const tools = chatTools(role);
       expect(Object.keys(tools).sort(), role).toEqual([
-        "act",
         "describe",
         "get",
+        "report",
         "search",
       ]);
       const text = Object.values(tools)
@@ -57,7 +57,7 @@ describe("the chat reads through the shared tools", () => {
     const r = await validate("search", { entity: "contact", orgId: "x" });
     expect(r.success).toBe(false);
     expect(r.error!.message).toContain("orgId");
-    const r2 = await validate("act", {
+    const r2 = await validate("report", {
       entity: "insight",
       action: "get_vat_position",
       role: "owner",

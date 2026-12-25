@@ -669,7 +669,7 @@ describe("POST /api/ai/chat", () => {
     expect(createDraftExpenseMock).not.toHaveBeenCalled();
     expect(createDraftInvoiceMock).not.toHaveBeenCalled();
     const toolNames = (model.doStreamCalls[0].tools ?? []).map((t) => t.name);
-    expect(toolNames.sort()).toEqual(["act", "describe", "get", "search"]);
+    expect(toolNames.sort()).toEqual(["describe", "get", "report", "search"]);
     expect(toolNames).not.toContain("createDraftExpense");
     expect(toolNames).not.toContain("createDraftInvoice");
   });

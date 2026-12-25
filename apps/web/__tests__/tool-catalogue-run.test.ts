@@ -11,7 +11,7 @@ import {
 } from "@opentab/db/schema";
 import {
   catalogueTools,
-  mcpTools,
+  agentTools,
   runCatalogueTool,
 } from "./helpers/tool-catalogue-db";
 import { setSharedDb } from "./helpers/shared-db-mock";
@@ -22,6 +22,7 @@ import {
   defineRegistry,
   createExecutor,
   createGenericTools,
+  readRegistry,
 } from "@/lib/capabilities";
 import { metaSchema } from "@/lib/capabilities/areas/insights/meta";
 import {
@@ -249,7 +250,7 @@ describe("tool catalogue", () => {
         channel: "agent" as const,
         actor: { kind: "agent" as const, threadId: null },
       };
-      const sdk = createGenericTools(ctx, { writes: false }) as Record<
+      const sdk = createGenericTools(ctx, readRegistry) as Record<
         string,
         {
           inputSchema: Parameters<typeof asSchema>[0];
@@ -257,18 +258,18 @@ describe("tool catalogue", () => {
         }
       >;
       expect(Object.keys(sdk).sort()).toEqual([
-        "act",
         "describe",
         "get",
+        "report",
         "search",
       ]);
       const shown = JSON.stringify(
-        await asSchema(sdk.act.inputSchema).jsonSchema,
+        await asSchema(sdk.report.inputSchema).jsonSchema,
       );
       expect(shown).not.toMatch(/orgId|userId|role/);
       for (const t of catalogueTools) {
         expect(
-          await sdk.act.execute({
+          await sdk.report.execute({
             entity: "insight",
             action: t.name,
             input: {},
@@ -277,7 +278,7 @@ describe("tool catalogue", () => {
       }
       // A refused input is an answer the model can correct, not a throw.
       expect(
-        await sdk.act.execute({
+        await sdk.report.execute({
           entity: "insight",
           action: "list_top_clients",
           input: { limit: 99 },

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { mcpTools, buildToolContext } from "./helpers/tool-catalogue-db";
+import { agentTools, buildToolContext } from "./helpers/tool-catalogue-db";
 
 const { createDraftInvoiceMock, createDraftExpenseMock } = vi.hoisted(() => ({
   createDraftInvoiceMock: vi.fn(),
@@ -36,9 +36,9 @@ describe("AI tools", () => {
     const names = Object.keys(createTools(ctx, { role: "owner" }));
     const shared = names.filter((n) => !n.startsWith("createDraft"));
 
-    expect(shared.sort()).toEqual(["act", "describe", "get", "search"]);
+    expect(shared.sort()).toEqual(["describe", "get", "report", "search"]);
     // The named tools of earlier versions are gone.
-    for (const old of mcpTools.map((t) => t.name))
+    for (const old of agentTools.map((t) => t.name))
       expect(names).not.toContain(old);
     expect(names).not.toContain("search_contacts");
   });

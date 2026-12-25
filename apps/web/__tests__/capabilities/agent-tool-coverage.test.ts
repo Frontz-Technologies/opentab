@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { asSchema } from "ai";
-import { createGenericTools, registry } from "@/lib/capabilities";
+import { createGenericTools, readRegistry, registry } from "@/lib/capabilities";
 import {
   callOf,
   catalogueLine,
   inputSchema,
+  toolOf,
 } from "@/lib/capabilities/tools/catalogue";
 import { offered } from "@/lib/capabilities/tools/offered";
 import { resolve } from "@/lib/capabilities/tools/resolve";
@@ -69,7 +70,7 @@ describe("agent tool coverage (AC-1)", () => {
     expect(reachable.length).toBeGreaterThan(10);
     for (const cap of reachable) {
       expect(
-        resolve(ctx, cap.operation, cap.entity, cap.action),
+        resolve(ctx, toolOf(cap), cap.entity, cap.action),
         cap.name,
       ).toEqual({ cap });
       expect(allText, cap.name).toContain(catalogueLine(cap));
@@ -165,7 +166,7 @@ describe("agent tool coverage (AC-1)", () => {
         .reduce((n, s) => n + s.length, 0);
     const shared = {
       reads: await bytesOf(
-        createGenericTools(ctx, { writes: false }) as Record<string, Described>,
+        createGenericTools(ctx, readRegistry) as Record<string, Described>,
       ),
       all: await bytesOf(tools),
     };

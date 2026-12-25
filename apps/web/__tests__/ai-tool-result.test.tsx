@@ -220,7 +220,7 @@ describe("AiToolResult", () => {
       expect(container.textContent).toBe("");
     });
 
-    it("draws the card of a report named by act, as for the named tool of earlier versions", () => {
+    it("draws the card of a report, as for the saved calls of earlier versions", () => {
       vi.stubGlobal(
         "ResizeObserver",
         class {
@@ -250,15 +250,16 @@ describe("AiToolResult", () => {
           lastSynced: null,
         },
       };
-      const shared = renderPart(
-        call(
-          "act",
-          { entity: "insight", action: "get_revenue_summary" },
-          output,
-        ),
-      );
-      const sharedText = shared.container.textContent ?? "";
-      shared.unmount();
+      const input = { entity: "insight", action: "get_revenue_summary" };
+      const text = (tool: string, toolInput: unknown) => {
+        const r = renderPart(call(tool, toolInput, output));
+        const t = r.container.textContent ?? "";
+        r.unmount();
+        return t;
+      };
+      const sharedText = text("report", input);
+      // A saved thread holds the call as `act`, or as the named tool.
+      expect(text("act", input)).toBe(sharedText);
       const old = renderPart(call("get_revenue_summary", {}, output));
       expect(sharedText).toContain("Revenue");
       expect(sharedText).toBe(old.container.textContent);

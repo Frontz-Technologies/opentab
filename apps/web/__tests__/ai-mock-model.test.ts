@@ -44,7 +44,7 @@ describe("mock chat model scripts", () => {
   it("picks the tool scripts from their markers", () => {
     expect(
       pickMockScriptKind(
-        userPrompt("[e2e:tool:act:insight:list_top_clients] x"),
+        userPrompt("[e2e:tool:report:insight:list_top_clients] x"),
       ),
     ).toBe("tool");
     expect(pickMockScriptKind(userPrompt("[e2e:tool-fail] x"))).toBe(
@@ -55,9 +55,9 @@ describe("mock chat model scripts", () => {
   it("calls the named report through the act tool with empty input", () => {
     const call = buildMockScript(
       "tool",
-      userPrompt("[e2e:tool:act:insight:get_revenue_summary]"),
+      userPrompt("[e2e:tool:report:insight:get_revenue_summary]"),
     ).find((chunk) => chunk.type === "tool-call");
-    expect(call).toMatchObject({ toolName: "act" });
+    expect(call).toMatchObject({ toolName: "report" });
     expect(JSON.parse(call!.input as string)).toEqual({
       entity: "insight",
       action: "get_revenue_summary",
@@ -65,11 +65,21 @@ describe("mock chat model scripts", () => {
     });
   });
 
+  it("calls a tool with an argument it does not have for the tool-extra script", () => {
+    expect(pickMockScriptKind(userPrompt("[e2e:tool-extra] x"))).toBe(
+      "tool-extra",
+    );
+    const call = buildMockScript("tool-extra").find(
+      (chunk) => chunk.type === "tool-call",
+    );
+    expect(JSON.parse(call!.input as string)).toHaveProperty("orgId");
+  });
+
   it("calls a tool with input it refuses for the tool-fail script", () => {
     const call = buildMockScript("tool-fail").find(
       (chunk) => chunk.type === "tool-call",
     );
-    expect(call).toMatchObject({ toolName: "act" });
+    expect(call).toMatchObject({ toolName: "report" });
     expect(JSON.parse(call!.input as string).input).toEqual({
       period: "never",
     });

@@ -63,6 +63,15 @@ export const registry = defineRegistry(
   [...capabilities],
 );
 
+/**
+ * The registry without its writes. The chat's shared tools run on it until
+ * its writes go through proposals, so no write call is offered or run there.
+ */
+export const readRegistry = defineRegistry(
+  registry.entities,
+  registry.capabilities.filter((c) => c.effect === "read"),
+);
+
 type Registered = (typeof capabilities)[number];
 
 /** The name of every registered capability. */
