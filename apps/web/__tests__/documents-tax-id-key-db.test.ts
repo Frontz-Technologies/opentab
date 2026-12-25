@@ -53,7 +53,7 @@ import { sameTaxId } from "@/lib/documents/normalize-number";
 
 // "None stated" and "stated but unreadable" stay different states from the
 // first reading to the stored text: an unreadable ID never links a document
-// to one without a tax ID. Each case fails when a reader swaps `partyTaxIdKey`
+// to one without a tax ID. Each case fails when a reader swaps `documentTaxIdKey`
 // for `normalizeTaxId`, which turns the text into "none".
 
 const db = () => dbHolder.current;

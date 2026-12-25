@@ -60,16 +60,18 @@ export type PaymentRefusal =
   | "direction_mismatch"
   | "currency_mismatch"
   | "exchange_rate_required"
+  | "exchange_rate_invalid"
   | "not_payable"
   | "exceeds_open_balance"
   | "payment_voided"
   | "payment_not_found";
 
-/** A payment or its void is refused; `code` says why. */
+/** A payment or its void is refused; `code` says why, `remaining` is the open balance of exceeds_open_balance. */
 export class PaymentRefusedError extends Error {
   constructor(
     readonly code: PaymentRefusal,
     message: string,
+    readonly remaining?: string,
   ) {
     super(message);
     this.name = "PaymentRefusedError";

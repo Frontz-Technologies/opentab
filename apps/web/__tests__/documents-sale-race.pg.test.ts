@@ -19,6 +19,7 @@ import {
   organisations,
 } from "@opentab/db/schema";
 import { invoice as parsedInvoice } from "./helpers/mydata-sync-fixtures";
+import { backendPid, waitUntilBlockedBy } from "./helpers/pg-wait";
 
 const enabled = process.env.TENANCY_PG === "1";
 
@@ -109,8 +110,6 @@ const ingest = (orgId: string, s: ReturnType<typeof sale>) =>
   });
 const rowsOf = (orgId: string) =>
   db.select().from(inboundDocuments).where(eq(inboundDocuments.orgId, orgId));
-// eslint-disable-next-line no-restricted-syntax -- a fixed pause lets the record reach the lock
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 describe.skipIf(!enabled)("sale link on document (real PostgreSQL)", () => {
   const open = DOCUMENT_READ_KINDS as unknown as string[];
@@ -197,10 +196,11 @@ describe.skipIf(!enabled)("sale link on document (real PostgreSQL)", () => {
           .from(documents)
           .where(eq(documents.id, doc.id))
           .for("update");
+        const holderPid = await backendPid(tx as never);
         waiting = ingest(orgId, sale(`UID-${randomUUID()}`));
         waiting.catch(() => undefined);
-        // The link waits on a row lock, which nothing outside the database can observe.
-        await sleep(300);
+        // The link waits on the row lock held here: seen in pg_locks.
+        await waitUntilBlockedBy(db as never, holderPid);
         await tx
           .update(documents)
           .set({
