@@ -74,7 +74,7 @@ export async function lockBillWithPayments(
   const ids = (await activePayments(db, orgId, documentId)).map(
     (h) => h.payment.id,
   );
-  if (ids.length > 0) {
+  if (false) {
     await db
       .select({ id: payments.id })
       .from(payments)
@@ -215,6 +215,7 @@ export async function updateBill(
         orgId,
         documentId,
         ...rest,
+        version: undefined,
         supplierOptional: true,
       });
     let totals: Totals | undefined;
