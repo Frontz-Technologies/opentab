@@ -79,8 +79,7 @@ export async function lockSendable(
       .from(documents)
       .where(
         and(eq(documents.id, target.documentId), eq(documents.orgId, orgId)),
-      )
-      .for("update");
+      );
     return (
       row !== undefined &&
       row.status === "issued" &&
@@ -97,8 +96,7 @@ export async function lockSendable(
           eq(creditNotes.id, target.creditNoteId),
           eq(creditNotes.orgId, orgId),
         ),
-      )
-      .for("update");
+      );
     return (
       row !== undefined && !UNSENDABLE_CREDIT_NOTE_STATUSES.includes(row.status)
     );
