@@ -51,6 +51,7 @@ vi.mock("@/lib/fx", () => ({
 import { asRole, resetRole, type TestDatabase } from "@opentab/db/test-utils";
 import { z } from "zod";
 import {
+  contactIdentifiers,
   contacts,
   documents,
   expenseCategories,
@@ -109,9 +110,10 @@ beforeAll(async () => {
       },
       { orgId: ORG, displayName: "Client A" },
       { orgId: OTHER, displayName: "Other client" },
+      { orgId: ORG, displayName: "Client VAT", countryCode: "GR" },
     ])
     .returning();
-  [c.a, c.b, c.client, c.other] = made.map((r) => r.id);
+  [c.a, c.b, c.client, c.other, c.vat] = made.map((r) => r.id);
   const [cat] = await db
     .insert(expenseCategories)
     .values({ orgId: ORG, groupCode: "other", code: "office", name: "Office" })
@@ -359,6 +361,50 @@ describe("update, void and payments show the stored result", () => {
     expect(r.ok).toBe(false);
     expect(diff).toEqual({});
     expect(JSON.stringify(r)).not.toContain("Other client");
+  });
+});
+
+describe("the party and the lines", () => {
+  it("a draft sale shows the tax ID and country its issue would freeze; an issued one its own", async () => {
+    await asOwner(() =>
+      db.insert(contactIdentifiers).values({
+        orgId: ORG,
+        contactId: c.vat,
+        scheme: "vat",
+        value: "123456789",
+        countryCode: "GR",
+      }),
+    );
+    const d = await shown("create_invoice", sale({ contactId: c.vat }));
+    expect(d.country.after).toBe("GR");
+    expect(d.taxId.after).toMatch(/123456789$/);
+    const issued = await shown(
+      "create_issued_invoice",
+      sale({ contactId: c.vat }),
+    );
+    expect([issued.country.after, issued.taxId.after]).toEqual([
+      d.country.after,
+      d.taxId.after,
+    ]);
+    const none = await shown("create_invoice", sale());
+    expect(none.taxId).toBeUndefined();
+  });
+
+  it("two lines show one by one; after 50 only the count is shown", async () => {
+    const two = await shown(
+      "create_bill",
+      bill({ lines: [vatLine("50", "A"), vatLine("10", "B")] }),
+    );
+    expect([
+      two["lines.0.name"].after,
+      two["lines.1.name"].after,
+      two.lineCount.after,
+    ]).toEqual(["A", "B", 2]);
+    const many = Array.from({ length: 51 }, (_, i) => vatLine("1", `L${i}`));
+    const d = await shown("create_bill", bill({ lines: many }));
+    expect(d.lineCount.after).toBe(51);
+    expect(d["lines.49.name"].after).toBe("L49");
+    expect(d["lines.50.name"]).toBeUndefined();
   });
 });
 
