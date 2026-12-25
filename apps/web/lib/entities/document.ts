@@ -7,15 +7,9 @@ import { NUMBER_INVALID_MESSAGE, numberInput } from "./number-input";
  * lib/books). What `get` returns for a line goes back unchanged: read-only
  * keys are ignored, null means "none".
  */
-const MAX = {
-  lines: 1000,
-  taxes: 5,
-  text: 4000,
-  /** Notes and terms: long enough for what a source stores, so `get` can send them back. */
-  note: 50_000,
-  page: 50,
-  reason: 500,
-};
+const MAX = { lines: 1000, taxes: 5, text: 4000, page: 50, reason: 500 };
+/** Notes and terms: long enough for what a source stores, so `get` can send them back. */
+const MAX_NOTE = 50_000;
 
 const DOCUMENT_TEXT_MESSAGE = "text_invalid";
 
@@ -102,11 +96,11 @@ const headerFields = {
   currencyCode: code(/^[A-Z]{3}$/).optional(),
   exchangeRate: exchangeRate.optional(),
   pricesIncludeTax: z.boolean().optional(),
-  notes: nullableText(MAX.note).optional(),
-  terms: nullableText(MAX.note).optional(),
-  internalNotes: nullableText(MAX.note).optional(),
+  notes: nullableText(MAX_NOTE).optional(),
+  terms: nullableText(MAX_NOTE).optional(),
+  internalNotes: nullableText(MAX_NOTE).optional(),
   reason: nullableText(100).optional(),
-  reasonNote: nullableText(MAX.note).optional(),
+  reasonNote: nullableText(MAX_NOTE).optional(),
 };
 
 type HeaderKey = keyof typeof headerFields;

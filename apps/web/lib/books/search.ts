@@ -36,9 +36,6 @@ function decode(cursor: string): [string, string] {
   throw new InvalidSearchError("bad_cursor");
 }
 
-const pageSize = (input: SearchInput) =>
-  Math.min(Math.max(input.limit ?? 20, 1), 100);
-
 function filterOf(input: SearchInput) {
   const { orgId, kind } = input;
   if (input.status && !KIND_STATUSES[kind].includes(input.status)) {
@@ -107,7 +104,7 @@ export function searchQuery(db: Db, input: SearchInput) {
     .leftJoin(contacts, join)
     .where(and(filter, after))
     .orderBy(desc(documents.issueDate), desc(documents.id))
-    .limit(pageSize(input) + 1);
+    .limit(Math.min(Math.max(input.limit ?? 20, 1), 100) + 1);
 }
 
 export type SearchRow = {
@@ -124,7 +121,7 @@ export async function searchDocuments(
   const found = await searchQuery(db, input);
   // Counted on its own: an empty page (a cursor past the end) still has a real total.
   const total = await searchTotal(db, input);
-  const limit = pageSize(input);
+  const limit = Math.min(Math.max(input.limit ?? 20, 1), 100);
   const page = found.slice(0, limit);
   return {
     rows: page.map((r) => {
