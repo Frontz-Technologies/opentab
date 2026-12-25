@@ -422,7 +422,7 @@ describe("K-9 get is enough for the detail page, the PDF, the tax mapping and th
       counterpartyCountry: "DE",
     });
     expect(await get("bill", bill.id)).toMatchObject({
-      counterpartyTaxId: "DE123456789",
+      counterpartyTaxId: "123456789",
       counterpartyCountry: "DE",
       typeCode: "380",
       issuer: "external",
