@@ -529,11 +529,10 @@ describe("U-6: a recompute keeps the line description", () => {
 });
 
 describe("U-1: the header takes only known fields", () => {
-  it("refuses a status, a number, a paid total and the totals", async () => {
+  it("refuses a status, a paid total and the totals, and a sale number", async () => {
     const id = await draft();
     for (const changes of [
       { status: "issued" },
-      { number: "X-1" },
       { paidTotal: "5.00" },
       { payableTotal: "1.00" },
     ]) {
@@ -541,6 +540,10 @@ describe("U-1: the header takes only known fields", () => {
         edit(org, id, changes as unknown as HeaderChanges),
       ).rejects.toMatchObject({ code: "unknown_field" });
     }
+    // A sale's number is a known field that only a purchase document may change.
+    await expect(
+      edit(org, id, { number: "X-1" } as HeaderChanges),
+    ).rejects.toMatchObject({ code: "number_locked" });
     expect(await rowOf(id)).toMatchObject({
       status: "draft",
       paidTotal: "0.00",

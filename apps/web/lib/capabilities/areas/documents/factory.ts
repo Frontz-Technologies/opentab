@@ -20,7 +20,6 @@ import {
 import {
   createDocumentSchema,
   documentIdSchema,
-  getDocumentSchema,
   recordPaymentSchema,
   searchDocumentsSchema,
   updateDocumentSchema,
@@ -39,21 +38,8 @@ import { lookUpRate } from "./rate";
 import { ACT_ACTIVITY, recordDocumentActivity } from "./activity";
 import { translate } from "./errors";
 import { paymentCapabilities, paymentEntity } from "./payments";
-import {
-  detail,
-  rowOf,
-  summary,
-  summaryOf,
-  viewOf,
-  type LinePage,
-  type Row,
-} from "./view";
+import { detail, rowOf, summary, summaryOf, viewOf, type Row } from "./view";
 import type { Db } from "@opentab/db";
-
-/** Agent and MCP callers get the first 100 lines of a long document; the screen gets all of them. */
-const AGENT_LINES = 100;
-const pageFor = (channel: string): LinePage =>
-  channel === "web" ? {} : { limit: AGENT_LINES };
 
 /** The fields a caller sent: blank text is already null, an absent key stays absent. */
 const compact = <T extends object>(input: T): T =>
@@ -101,7 +87,7 @@ function kitFor(kind: Kind, surfaces: readonly Surface[]) {
     const { orgId } = ctx.principal;
     try {
       await run(orgId, await rowOf(ctx.db, orgId, id, kind));
-      return await viewOf(ctx.db, orgId, id, kind, pageFor(ctx.channel));
+      return await viewOf(ctx.db, orgId, id, kind);
     } catch (e) {
       throw translate(e, kind);
     }
@@ -152,14 +138,10 @@ function getCap(k: Kit) {
     name: `get_${kind}`,
     operation: "get",
     title: `Get ${noun}`,
-    description: `Returns one ${noun} with its counterparty, lines, tax base per rate, links, payments, files, open balance and the actions it allows now. A long document comes in pages of lines (lineOffset, lineLimit; ${AGENT_LINES} by default for an agent, compare lineCount): never send back a partial page as the lines of an update.`,
-    input: getDocumentSchema,
+    description: `Returns one ${noun} with its counterparty, lines, tax base per rate, links, payments, files, open balance and the actions it allows now.`,
+    input: documentIdSchema,
     output: detail,
-    handler: (ctx, { id, lineOffset, lineLimit }) =>
-      viewOf(ctx.db, ctx.principal.orgId, id, kind, {
-        offset: lineOffset,
-        limit: lineLimit ?? pageFor(ctx.channel).limit,
-      }),
+    handler: (ctx, { id }) => viewOf(ctx.db, ctx.principal.orgId, id, kind),
   });
 }
 
@@ -206,7 +188,7 @@ function createCap(k: Kit) {
             type: ACTIVITY_TYPE.DOCUMENT_CREATED,
           });
         }
-        return await viewOf(ctx.db, orgId, id, kind, pageFor(ctx.channel));
+        return await viewOf(ctx.db, orgId, id, kind);
       } catch (e) {
         throw translate(e, kind);
       }
@@ -331,7 +313,10 @@ function recordPaymentCap(k: Kit) {
           currencyCode: doc.currencyCode,
           allocations: [{ documentId: id, amount: input.amount }],
         }));
-        payerDiffers = !!input.contactId && input.contactId !== doc.contactId;
+        payerDiffers =
+          !!input.contactId &&
+          !!doc.contactId &&
+          input.contactId !== doc.contactId;
         await recordDocumentActivity(ctx, {
           kind,
           id,

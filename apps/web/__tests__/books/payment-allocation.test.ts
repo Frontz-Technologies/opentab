@@ -282,7 +282,7 @@ describe("recordPayment", () => {
     );
   });
 
-  it("keeps one rule: a credit of 99.97 on 100.00 leaves 0.03 to pay", async () => {
+  it("keeps one rule: a credit of 99.97 on 100.00 settles it, a payment of 0.03 is refused", async () => {
     const org = await createOrg(db);
     const invoice = await createDocument(db, org, "invoice");
     const credit = await createDocument(db, org, "credit_note");
@@ -295,8 +295,26 @@ describe("recordPayment", () => {
         amount: "99.97",
       }),
     );
+    await expectRefused(
+      pay(org, { amount: "0.03", allocations: [alloc(invoice, "0.03")] }),
+      "exceeds_open_balance",
+    );
+    expect(await paidOf(invoice)).toBe("0.00");
+  });
+
+  it("a payment of 99.97 on 100.00 leaves 0.03: the tolerance is for credits", async () => {
+    const org = await createOrg(db);
+    const invoice = await createDocument(db, org, "invoice");
+    await pay(org, {
+      amount: "99.97",
+      allocations: [alloc(invoice, "99.97")],
+    });
+    await expectRefused(
+      pay(org, { amount: "0.04", allocations: [alloc(invoice, "0.04")] }),
+      "exceeds_open_balance",
+    );
     await pay(org, { amount: "0.03", allocations: [alloc(invoice, "0.03")] });
-    expect(await paidOf(invoice)).toBe("0.03");
+    expect(await paidOf(invoice)).toBe("100.00");
   });
 
   it("a draft credit note and a link without an amount reduce nothing", async () => {

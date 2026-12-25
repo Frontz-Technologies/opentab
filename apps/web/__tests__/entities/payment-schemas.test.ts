@@ -11,6 +11,10 @@ describe("recordPaymentSchema", () => {
     ["with exchangeRate", { ...base, exchangeRate: "0.92" }],
     ["with contactId", { ...base, contactId: ID }],
     ["with reference", { ...base, reference: "R1" }],
+    [
+      "null contactId, reference and notes",
+      { ...base, contactId: null, reference: null, notes: null },
+    ],
   ])("accepts %s", (_name, input) => {
     expect(recordPaymentSchema.safeParse(input).success).toBe(true);
   });
@@ -31,7 +35,6 @@ describe("recordPaymentSchema", () => {
     ["paidOn empty", { ...base, paidOn: "" }],
     ["paidOn null", { ...base, paidOn: null }],
     ["contactId not a uuid", { ...base, contactId: "abc" }],
-    ["contactId null", { ...base, contactId: null }],
     ["id not a uuid", { ...base, id: "abc" }],
     ["missing id", { paidOn: base.paidOn, amount: base.amount }],
     ["missing paidOn", { id: ID, amount: base.amount }],

@@ -44,9 +44,12 @@ vi.mock("@/lib/tenancy", async (original) => {
 import { eq } from "drizzle-orm";
 import { asRole, resetRole, type TestDatabase } from "@opentab/db/test-utils";
 import {
+  contactIdentifiers,
   contacts,
   documents,
   documentAttachments,
+  expenseCategories,
+  expenseGroups,
   documentLinks,
   files,
   organisations,
@@ -319,7 +322,7 @@ describe("K-9 get is enough for the detail page, the PDF, the tax mapping and th
     expect(inv.files).toEqual([
       {
         fileId: file.id,
-        name: expect.not.stringMatching(/[\[\]]|http/),
+        name: "scan [x](http://x.test).pdf",
         mimeType: "application/pdf",
         size: 1234,
         provenance: "manual",
@@ -517,74 +520,6 @@ describe("K-9 get is enough for the detail page, the PDF, the tax mapping and th
       });
     },
   );
-});
-
-describe("K-10 lines come in pages for an agent and MCP, all of them on the web", () => {
-  const as = async (channel: "web" | "agent" | "mcp", input: object) => {
-    const c = ctxFor(db, { channel });
-    const r = await execute(
-      "get_invoice",
-      input,
-      { ...c, principal: { ...c.principal, orgId: ORG } },
-      { dryRun: false },
-    );
-    expect(r.ok, JSON.stringify(r)).toBe(true);
-    return (r as { data: Detail }).data;
-  };
-  it("gives the first 100 of 101 lines with the total, and the rest on the next page", async () => {
-    // 101 lines of 1.00 without tax: 101.00.
-    const many = Array.from({ length: 101 }, (_, i) => ({
-      name: `L${i + 1}`,
-      quantity: "1",
-      unitPrice: "1",
-      taxes: [],
-    }));
-    const made = await make("invoice", { lines: many });
-    expect(made.totals.payableTotal).toBe("101.00");
-    const web = await as("web", { id: made.id });
-    expect([web.lines.length, web.lineCount]).toEqual([101, 101]);
-    for (const channel of ["agent", "mcp"] as const) {
-      const first = await as(channel, { id: made.id });
-      expect([first.lines.length, first.lineCount]).toEqual([100, 101]);
-      expect(first.lines[99].name).toBe("L100");
-    }
-    const rest = await as("agent", { id: made.id, lineOffset: 100 });
-    expect(rest.lines.map((l: { name: string }) => l.name)).toEqual(["L101"]);
-    // A limit is kept, and its taxes go with the lines of the page only.
-    const two = await as("agent", { id: made.id, lineOffset: 5, lineLimit: 2 });
-    expect(two.lines.map((l: { name: string }) => l.name)).toEqual([
-      "L6",
-      "L7",
-    ]);
-    expect((await as("web", { id: made.id, lineLimit: 3 })).lines).toHaveLength(
-      3,
-    );
-    expect((await as("agent", { id: made.id, lineOffset: 500 })).lines).toEqual(
-      [],
-    );
-    expect(
-      (await refusal("get_invoice", { id: made.id, lineLimit: 0 })).code,
-    ).toBe("invalid_input");
-  });
-  it("a write answers with the same page as a read on its channel", async () => {
-    const many = Array.from({ length: 101 }, (_, i) => ({
-      name: `M${i + 1}`,
-      quantity: "1",
-      unitPrice: "1",
-      taxes: [],
-    }));
-    const made = await make("invoice", { lines: many });
-    const c = ctxFor(db, { channel: "agent" });
-    const r = await execute(
-      "delete_invoice",
-      { id: made.id },
-      { ...c, principal: { ...c.principal, orgId: ORG } },
-      { dryRun: false },
-    );
-    expect(r.ok, JSON.stringify(r)).toBe(true);
-    const d = (r as { data: Detail }).data;
-    expect([d.lines.length, d.lineCount]).toEqual([100, 101]);
-  });
 });
 
 type Found = {
@@ -832,7 +767,7 @@ describe("P-4 what get returns for a recorded or stamped document can be saved b
         currencyCode: "EUR",
         contactId: contactA,
         content: {
-          mode: "computed",
+          mode: "computed" as const,
           lines: [
             { name: "Work", quantity: "1", unitPrice: "100", taxes: [vat] },
             { name: "More", quantity: "1", unitPrice: "50", taxes: [vat] },
@@ -884,5 +819,657 @@ describe("P-4 what get returns for a recorded or stamped document can be saved b
       issues: [{ message: "recorded_amounts" }],
     });
     expect((await get("bill", made.id)).totals.payableTotal).toBe("153.75");
+  });
+});
+
+describe("AA-1 texts come back as stored, and what get returns changes nothing when sent back", () => {
+  const messy = {
+    name: "Müller Germany GmbH <b>& Co</b> [x](http://x.test)",
+    notes: "Line one\nLine two <i>kept</i> http://x.test",
+  };
+  it("a purchase document shows its names, notes and line texts as they are stored", async () => {
+    const made = await make("bill", {
+      counterpartyName: messy.name,
+      notes: messy.notes,
+      lines: [
+        { ...line, name: "Rent [A] <b>", description: "see <u>file</u>" },
+      ],
+    });
+    const got = await get("bill", made.id);
+    expect(got.counterpartyName).toBe(messy.name);
+    expect(got.notes).toBe(messy.notes);
+    expect(got.lines[0]).toMatchObject({
+      name: "Rent [A] <b>",
+      description: "see <u>file</u>",
+    });
+    const back = await ok("update_bill", {
+      id: made.id,
+      counterpartyName: got.counterpartyName,
+      notes: got.notes,
+      lines: got.lines,
+    });
+    const after = await get("bill", made.id);
+    expect([back.id, after.counterpartyName, after.notes]).toEqual([
+      made.id,
+      messy.name,
+      messy.notes,
+    ]);
+    expect(after.lines[0]).toMatchObject({
+      name: "Rent [A] <b>",
+      description: "see <u>file</u>",
+    });
+  });
+
+  it("an issued sale shows the contact's name as stored, now and frozen", async () => {
+    const [c] = await asOwner(() =>
+      db
+        .insert(contacts)
+        .values({ orgId: ORG, displayName: "Müller Germany GmbH <b>" })
+        .returning(),
+    );
+    const draft = await make("invoice", { contactId: c.id });
+    expect((await get("invoice", draft.id)).contactName).toBe(
+      "Müller Germany GmbH <b>",
+    );
+    await ok("issue_invoice", { id: draft.id });
+    expect((await get("invoice", draft.id)).counterpartyName).toBe(
+      "Müller Germany GmbH <b>",
+    );
+    const found = await search("search_invoices", { contactId: c.id });
+    expect(found.items[0]).toMatchObject({
+      contactName: "Müller Germany GmbH <b>",
+    });
+  });
+
+  it("another organisation's document is never shown (always runs)", async () => {
+    const theirs = await make(
+      "bill",
+      { counterpartyName: "Other Org Only Ltd" },
+      OTHER,
+    );
+    expect((await refusal("get_bill", { id: theirs.id })).code).toBe(
+      "not_found",
+    );
+    expect(
+      (await search("search_bills", { query: "Other Org Only" })).total,
+    ).toBe(0);
+    expect(
+      (await search("search_bills", { query: "Other Org Only" }, OTHER)).total,
+    ).toBe(1);
+  });
+});
+
+describe("AA-2 get carries the data the pages, the PDF and the tax mapping read", () => {
+  it("an issued invoice keeps the address and tax ID it was issued with, a draft previews the contact's", async () => {
+    const [c] = await asOwner(() =>
+      db
+        .insert(contacts)
+        .values({
+          orgId: ORG,
+          displayName: "Hans Müller GmbH",
+          email: "hans@example.test",
+          countryCode: "de",
+          addressLine1: "Hauptstrasse 1",
+          city: "Berlin",
+          postalCode: "10115",
+        })
+        .returning(),
+    );
+    await asOwner(() =>
+      db.insert(contactIdentifiers).values({
+        orgId: ORG,
+        contactId: c.id,
+        scheme: "vat",
+        value: "DE123456789",
+        countryCode: "DE",
+      }),
+    );
+    const made = await make("invoice", { contactId: c.id });
+    const draft = await get("invoice", made.id);
+    expect(draft.counterpartyDetails).toBeNull();
+    expect(draft.contactEmail).toBe("hans@example.test");
+    expect(draft.contactPreview).toEqual({
+      counterpartyTaxId: "DE123456789",
+      counterpartyCountry: "DE",
+      counterpartyDetails: {
+        addressLine1: "Hauptstrasse 1",
+        city: "Berlin",
+        postalCode: "10115",
+      },
+    });
+    await ok("issue_invoice", { id: made.id });
+    await asOwner(() =>
+      db
+        .update(contacts)
+        .set({ city: "Munich", email: "new@example.test" })
+        .where(eq(contacts.id, c.id)),
+    );
+    const issued = await get("invoice", made.id);
+    expect(issued).toMatchObject({
+      counterpartyTaxId: "DE123456789",
+      counterpartyCountry: "DE",
+      counterpartyDetails: {
+        addressLine1: "Hauptstrasse 1",
+        city: "Berlin",
+        postalCode: "10115",
+      },
+      contactPreview: null,
+    });
+    // A bill with only a supplier name has no contact to preview.
+    expect((await get("bill", (await make("bill")).id)).contactPreview).toBe(
+      null,
+    );
+  });
+
+  it("each link names the other document, and the credited sum is shown", async () => {
+    const inv = await make("invoice");
+    await ok("issue_invoice", { id: inv.id });
+    const note = await make("credit_note");
+    await asOwner(() =>
+      db.insert(documentLinks).values({
+        orgId: ORG,
+        type: "credits",
+        fromDocumentId: note.id,
+        toDocumentId: inv.id,
+        amount: "30.00",
+      }),
+    );
+    // A draft credit is listed too, with its own status, and credits nothing yet.
+    const draftNote = await make("credit_note");
+    await asOwner(() =>
+      db.insert(documentLinks).values({
+        orgId: ORG,
+        type: "credits",
+        fromDocumentId: draftNote.id,
+        toDocumentId: inv.id,
+        amount: "10.00",
+      }),
+    );
+    await ok("issue_credit_note", { id: note.id });
+    const noteNo = (await get("credit_note", note.id)).number;
+    const asInvoice = await get("invoice", inv.id);
+    // 100.00 + 24% VAT = 124.00 on the invoice, 30.00 credited.
+    expect(asInvoice.credited).toBe("30.00");
+    expect(asInvoice.links).toHaveLength(2);
+    expect(asInvoice.links).toContainEqual({
+      type: "credits",
+      direction: "to",
+      documentId: note.id,
+      kind: "credit_note",
+      number: noteNo,
+      amount: "30.00",
+      status: "issued",
+      issueDate: "2026-03-10",
+      taxInclusiveTotal: "124.00",
+      payableTotal: "124.00",
+      currencyCode: "EUR",
+    });
+    expect(asInvoice.links).toContainEqual(
+      expect.objectContaining({
+        documentId: draftNote.id,
+        status: "draft",
+        number: null,
+        amount: "10.00",
+      }),
+    );
+    const asNote = await get("credit_note", note.id);
+    expect(asNote.credited).toBe("0.00");
+    expect(asNote.links[0]).toMatchObject({
+      direction: "from",
+      kind: "invoice",
+      status: "issued",
+      payableTotal: "124.00",
+      currencyCode: "EUR",
+    });
+    // Always runs: the other organisation's link table shows nothing of this.
+    expect(
+      (await get("bill", (await make("bill", {}, OTHER)).id, OTHER)).links,
+    ).toEqual([]);
+  });
+});
+
+describe("AA-3 search folds accents and capitals", () => {
+  it("finds Greek and Latin names whatever the case or accent, in both organisations apart", async () => {
+    const [greek, german] = await asOwner(() =>
+      db
+        .insert(contacts)
+        .values([
+          { orgId: ORG, displayName: "Παπαδόπουλος Α.Ε." },
+          { orgId: ORG, displayName: "Zürcher & Söhne" },
+        ])
+        .returning(),
+    );
+    await asOwner(() =>
+      db
+        .insert(contacts)
+        .values({ orgId: OTHER, displayName: "Παπαδόπουλος Others" }),
+    );
+    const g = await make("invoice", { contactId: greek.id });
+    const m = await make("invoice", { contactId: german.id });
+    const b = await make("bill", { counterpartyName: "ΕΛΛΗΝΙΚΑ Ξενοδοχεία" });
+    for (const query of [
+      "ΠΑΠΑΔΟΠΟΥΛΟΣ",
+      "παπαδοπουλος",
+      "Παπαδόπουλος",
+      "πΑπΑδ",
+    ]) {
+      expect(idsOf(await search("search_invoices", { query })), query).toEqual([
+        g.id,
+      ]);
+    }
+    for (const query of ["zurcher", "ZÜRCHER", "sohne"]) {
+      expect(idsOf(await search("search_invoices", { query })), query).toEqual([
+        m.id,
+      ]);
+    }
+    expect(
+      idsOf(await search("search_bills", { query: "ελληνικα ξενοδοχεια" })),
+    ).toEqual([b.id]);
+    // A number is found in any case, and % or _ stay plain characters.
+    const no = (await get("invoice", g.id)).number ?? "";
+    expect(no).toBe("");
+    await ok("issue_invoice", { id: g.id });
+    const issued = (await get("invoice", g.id)).number as string;
+    expect(
+      idsOf(await search("search_invoices", { query: issued.toLowerCase() })),
+    ).toEqual([g.id]);
+    expect((await search("search_invoices", { query: "%" })).total).toBe(0);
+    expect((await search("search_invoices", { query: "_" })).total).toBe(0);
+    // The other organisation's contact is not found from this one, and the total is the filter's.
+    const theirs = await search("search_invoices", { query: "Others" });
+    expect(theirs.total).toBe(0);
+    expect(
+      (await search("search_invoices", { query: "παπαδ" }, OTHER)).total,
+    ).toBe(0);
+  });
+});
+
+describe("AA-6 more of what is stored can be sent back", () => {
+  it("stored notes over 4,000 characters go back unchanged, one over the cap is refused", async () => {
+    const long = "n".repeat(5000);
+    const made = await asOwner(() =>
+      createDocument(db, {
+        orgId: ORG,
+        kind: "bill",
+        origin: "import",
+        issueDate: "2026-03-10",
+        currencyCode: "EUR",
+        counterpartyName: "Supplier",
+        notes: long,
+        content: { mode: "computed", lines: [{ ...line, taxes: [] }] },
+      }),
+    );
+    const got = await get("bill", made.id);
+    expect(got.notes).toHaveLength(5000);
+    const back = await ok("update_bill", {
+      id: made.id,
+      notes: got.notes,
+      terms: "t",
+    });
+    expect((back as Detail).notes).toBe(long);
+    const longer = await refusal("update_bill", {
+      id: made.id,
+      notes: "n".repeat(50_001),
+    });
+    expect(longer).toMatchObject({
+      code: "invalid_input",
+      issues: [{ path: "notes", message: "text_invalid" }],
+    });
+    expect((await get("bill", made.id)).notes).toBe(long);
+  });
+
+  it("outer spaces in a line's description stay", async () => {
+    const made = await asOwner(() =>
+      createDocument(db, {
+        orgId: ORG,
+        kind: "bill",
+        origin: "import",
+        issueDate: "2026-03-10",
+        currencyCode: "EUR",
+        counterpartyName: "Supplier",
+        content: {
+          mode: "computed" as const,
+          lines: [{ ...line, taxes: [], description: "  Rent, March  " }],
+        },
+      }),
+    );
+    const got = await get("bill", made.id);
+    expect(got.lines[0].description).toBe("  Rent, March  ");
+    await ok("update_bill", { id: made.id, lines: got.lines });
+    expect((await get("bill", made.id)).lines[0].description).toBe(
+      "  Rent, March  ",
+    );
+  });
+
+  it("a page past the end still gives the real total", async () => {
+    const [c] = await asOwner(() =>
+      db
+        .insert(contacts)
+        .values({ orgId: ORG, displayName: "Past The End" })
+        .returning(),
+    );
+    for (let i = 0; i < 3; i++) await make("invoice", { contactId: c.id });
+    const past = Buffer.from(
+      JSON.stringify(["1999-01-01", "00000000-0000-4000-8000-000000000000"]),
+    ).toString("base64url");
+    const page = await search("search_invoices", {
+      contactId: c.id,
+      cursor: past,
+    });
+    expect([page.items, page.total, page.nextCursor]).toEqual([[], 3, null]);
+    const beyond = Buffer.from(
+      JSON.stringify(["2026-03-10", "00000000-0000-4000-8000-000000000000"]),
+    ).toString("base64url");
+    // Same date, an id that sorts before every real one: nothing follows, but 3 documents match.
+    const end = await search("search_invoices", {
+      contactId: c.id,
+      cursor: beyond,
+    });
+    expect([end.items.length, end.total]).toEqual([0, 3]);
+  });
+
+  it("the supplier's number is editable on a bill, a sale number is not", async () => {
+    const bill = await make("bill", { number: "SUP-1" });
+    const changed = await ok("update_bill", { id: bill.id, number: "SUP-2/A" });
+    expect(changed.number).toBe("SUP-2/A");
+    const echoed = await get("bill", bill.id);
+    await ok("update_bill", { id: bill.id, number: echoed.number });
+    expect((await get("bill", bill.id)).number).toBe("SUP-2/A");
+    // A stored number the create format would refuse still goes back.
+    await asOwner(() =>
+      db
+        .update(documents)
+        .set({ number: "ΤΙΜ (12)" })
+        .where(eq(documents.id, bill.id)),
+    );
+    await ok("update_bill", { id: bill.id, number: "ΤΙΜ (12)", notes: "x" });
+    const sale = await make("invoice");
+    expect(
+      (await refusal("update_invoice", { id: sale.id, number: "A-1" })).code,
+    ).toBe("invalid_input");
+  });
+});
+
+describe("AA-5 the document sent back as get returned it is the same document", () => {
+  const sendBack = async (kind: Kind, id: string) => {
+    const got = await get(kind, id);
+    const keys = Object.keys(updateDocumentSchema(kind).shape);
+    const body = Object.fromEntries(
+      keys.filter((k) => k in got).map((k) => [k, got[k]]),
+    );
+    const again = await ok(`update_${kind}`, { ...body, id });
+    const bare = ({ updatedAt: _u, lines, ...r }: Detail) => ({
+      ...r,
+      lines: lines.map(({ id: _id, ...l }: Detail) => l),
+    });
+    return [bare(got as Detail), bare(await get(kind, id)), again] as const;
+  };
+  it.each(KINDS)(
+    "%s, computed: the document is the same before and after",
+    async (kind) => {
+      const made = await make(kind, {
+        notes: "n",
+        lines: [line, exempt, { ...line, name: "Third", description: " d " }],
+      });
+      const [before, after] = await sendBack(kind, made.id);
+      expect(after).toEqual(before);
+    },
+  );
+  it.each(["bill", "supplier_credit", "invoice"] as const)(
+    "%s, recorded: stated amounts, stamp duty and all",
+    async (kind) => {
+      const vat = { taxType: "vat" as const, categoryCode: "S", rate: "24" };
+      const made = await asOwner(() =>
+        createDocument(db, {
+          orgId: ORG,
+          kind,
+          origin: "import",
+          issueDate: "2026-03-10",
+          currencyCode: "EUR",
+          ...(kind === "invoice"
+            ? { contactId: contactA }
+            : { counterpartyName: "Supplier" }),
+          content: {
+            mode: "recorded",
+            lines: [
+              {
+                name: "Stated",
+                quantity: "1",
+                unitPrice: "100",
+                netAmount: "123.99",
+                taxes: [{ ...vat, baseAmount: "123.99", amount: "29.76" }],
+              },
+              {
+                name: "Fee",
+                quantity: "2",
+                unitPrice: "5",
+                netAmount: "10.00",
+                taxes: [
+                  {
+                    taxType: "stamp_duty",
+                    categoryCode: null,
+                    rate: null,
+                    baseAmount: "10.00",
+                    amount: "0.50",
+                  },
+                ],
+              },
+            ],
+          },
+        } as never),
+      );
+      const [before, after] = await sendBack(kind, made.id);
+      expect(after).toEqual(before);
+      expect((after as Detail).amountsMode).toBe("recorded");
+    },
+  );
+});
+
+describe("AA-8 what get shows in order, with names and every tax", () => {
+  const vat = { taxType: "vat" as const, categoryCode: "S", rate: "24" };
+  it("lines come in their order, and a changed order stays", async () => {
+    const names = ["C", "A", "B", "D"];
+    const made = await make("invoice", {
+      lines: names.map((name) => ({ ...line, name })),
+    });
+    const lineNames = async (id: string) =>
+      (await get("invoice", id)).lines.map((l: { name: string }) => l.name);
+    expect(await lineNames(made.id)).toEqual(names);
+    const got = await get("invoice", made.id);
+    await ok("update_invoice", {
+      id: made.id,
+      lines: [...got.lines].reverse(),
+    });
+    expect(await lineNames(made.id)).toEqual([...names].reverse());
+  });
+
+  it("a bill names its category, and clearing it shows none", async () => {
+    const [cat] = await asOwner(async () => {
+      await db
+        .insert(expenseGroups)
+        .values({ code: "operating", nameEn: "Operating" })
+        .onConflictDoNothing();
+      return db
+        .insert(expenseCategories)
+        .values({
+          orgId: ORG,
+          groupCode: "operating",
+          code: "aa8-rent",
+          name: "Office rent",
+        })
+        .returning();
+    });
+    const bill = await make("bill", { categoryId: cat.id });
+    expect(await get("bill", bill.id)).toMatchObject({
+      categoryId: cat.id,
+      categoryName: "Office rent",
+    });
+    await ok("update_bill", { id: bill.id, categoryId: null });
+    expect(await get("bill", bill.id)).toMatchObject({
+      categoryId: null,
+      categoryName: null,
+    });
+  });
+
+  it("a recorded tax without its amount is refused, not stored as zero", async () => {
+    const made = await asOwner(() =>
+      createDocument(db, {
+        orgId: ORG,
+        kind: "bill",
+        origin: "import",
+        issueDate: "2026-03-10",
+        currencyCode: "EUR",
+        counterpartyName: "Supplier",
+        content: {
+          mode: "recorded",
+          lines: [
+            {
+              name: "Stated",
+              quantity: "1",
+              unitPrice: "100",
+              netAmount: "100.00",
+              taxes: [{ ...vat, baseAmount: "100.00", amount: "24.00" }],
+            },
+          ],
+        },
+      }),
+    );
+    const got = await get("bill", made.id);
+    const lines = got.lines.map((l: Detail) => ({
+      ...l,
+      taxes: l.taxes.map(({ amount: _a, ...t }: Detail) => t),
+    }));
+    expect(await refusal("update_bill", { id: made.id, lines })).toMatchObject({
+      code: "invalid_state",
+    });
+    expect((await get("bill", made.id)).totals.payableTotal).toBe("124.00");
+  });
+
+  it("two stamp duties of different categories stay two after a round trip", async () => {
+    const made = await asOwner(() =>
+      createDocument(db, {
+        orgId: ORG,
+        kind: "invoice",
+        origin: "import",
+        issueDate: "2026-03-10",
+        currencyCode: "EUR",
+        contactId: contactA,
+        content: {
+          mode: "computed" as const,
+          lines: [
+            { name: "Work", quantity: "1", unitPrice: "100", taxes: [vat] },
+          ],
+          documentTaxes: [
+            { taxType: "stamp_duty", categoryCode: null, amount: "1.50" },
+            { taxType: "stamp_duty", categoryCode: "B", amount: "2.00" },
+          ],
+        },
+      }),
+    );
+    // 100.00 + VAT 24.00 + stamp duty 1.50 + 2.00.
+    const before = await get("invoice", made.id);
+    expect(before.totals.payableTotal).toBe("127.50");
+    const amounts = (d: Detail) =>
+      d.taxBreakdown
+        .filter((t: Detail) => t.taxType === "stamp_duty")
+        .map((t: Detail) => [t.categoryCode, t.amount]);
+    expect(amounts(before)).toEqual([
+      ["B", "2.00"],
+      [null, "1.50"],
+    ]);
+    await ok("update_invoice", { id: made.id, lines: before.lines });
+    const after = await get("invoice", made.id);
+    expect(after.totals).toEqual(before.totals);
+    expect(amounts(after)).toEqual(amounts(before));
+  });
+});
+
+describe("AB-1 the contact's e-mail is always shown, a booked bill previews its contact", () => {
+  it("shows the live e-mail on an issued invoice, and a bill's stated values win over the contact's", async () => {
+    const [c] = await asOwner(() =>
+      db
+        .insert(contacts)
+        .values({
+          orgId: ORG,
+          displayName: "Supplier Contact",
+          email: "old@example.test",
+          countryCode: "fr",
+          city: "Lyon",
+        })
+        .returning(),
+    );
+    const inv = await make("invoice", { contactId: c.id });
+    await ok("issue_invoice", { id: inv.id });
+    await asOwner(() =>
+      db
+        .update(contacts)
+        .set({ email: "new@example.test" })
+        .where(eq(contacts.id, c.id)),
+    );
+    expect((await get("invoice", inv.id)).contactEmail).toBe(
+      "new@example.test",
+    );
+    const bill = await make("bill", {
+      contactId: c.id,
+      counterpartyName: undefined,
+      counterpartyTaxId: "STATED-1",
+    });
+    await asOwner(() =>
+      db
+        .update(contacts)
+        .set({ countryCode: "it" })
+        .where(eq(contacts.id, c.id)),
+    );
+    const got = await get("bill", bill.id);
+    expect(got.status).toBe("booked");
+    expect(got.contactPreview).toMatchObject({
+      counterpartyTaxId: "STATED-1",
+      counterpartyCountry: "IT",
+      counterpartyDetails: { city: "Lyon" },
+    });
+    // Always runs: the other organisation sees none of it.
+    expect((await refusal("get_bill", { id: bill.id }, OTHER)).code).toBe(
+      "not_found",
+    );
+  });
+});
+
+describe("AB-3 outer spaces survive on both ways", () => {
+  it("keeps spaces in names, number, tax ID, notes and terms, and a blank description as sent", async () => {
+    const made = await make("bill", {
+      counterpartyName: " Supplier Ltd ",
+      counterpartyTaxId: " EL1 ",
+      notes: " n ",
+      terms: " t ",
+      lines: [{ ...line, taxes: [], description: "   " }],
+    });
+    const got = await get("bill", made.id);
+    expect(got).toMatchObject({
+      counterpartyName: " Supplier Ltd ",
+      counterpartyTaxId: " EL1 ",
+      notes: " n ",
+      terms: " t ",
+    });
+    expect(got.lines[0].description).toBe("   ");
+    await ok("update_bill", {
+      id: made.id,
+      number: " SUP-9 ",
+      lines: got.lines,
+    });
+    const back = await get("bill", made.id);
+    expect(back).toMatchObject({
+      number: " SUP-9 ",
+      counterpartyName: " Supplier Ltd ",
+    });
+    expect(back.lines[0].description).toBe("   ");
+    await ok("update_bill", {
+      id: made.id,
+      lines: [{ ...line, taxes: [], description: "" }],
+    });
+    expect((await get("bill", made.id)).lines[0].description).toBeNull();
+    // Always runs: the other organisation sees none of it.
+    expect((await refusal("get_bill", { id: made.id }, OTHER)).code).toBe(
+      "not_found",
+    );
   });
 });

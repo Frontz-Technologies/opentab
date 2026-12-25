@@ -1,8 +1,7 @@
 import { z } from "zod";
-import { and, asc, count, eq, sql } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import {
   documentAttachments,
-  documentLines,
   documentLineTaxes,
   documentLinks,
   documents,
@@ -13,13 +12,11 @@ import {
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { creditedAmount } from "@/lib/books";
-import { sanitizeUntrusted } from "@/lib/security";
 import { isoDate, nullableText } from "../output";
 
 /** What `get` adds to the header: the tax base per rate, links, payments and files. */
 export const extras = z.object({
   categoryName: nullableText,
-  lineCount: z.number().int(),
   taxBreakdown: z.array(
     z.object({
       taxType: z.string(),
@@ -38,6 +35,12 @@ export const extras = z.object({
       kind: z.string(),
       number: nullableText,
       amount: nullableText,
+      /** The other document, as the page that lists the link shows it. */
+      status: z.string(),
+      issueDate: z.string(),
+      taxInclusiveTotal: z.string(),
+      payableTotal: z.string(),
+      currencyCode: z.string(),
     }),
   ),
   payments: z.array(
@@ -79,10 +82,12 @@ async function taxBreakdownOf(db: Db, orgId: string, id: string) {
 }
 
 async function linksOf(db: Db, orgId: string, id: string) {
-  const other = (side: "from" | "to") =>
-    side === "from" ? documentLinks.toDocumentId : documentLinks.fromDocumentId;
+  const sides = [
+    ["from", documentLinks.fromDocumentId, documentLinks.toDocumentId],
+    ["to", documentLinks.toDocumentId, documentLinks.fromDocumentId],
+  ] as const;
   const links = [];
-  for (const side of ["from", "to"] as const) {
+  for (const [direction, mine, other] of sides) {
     const rows = await db
       .select({
         type: documentLinks.type,
@@ -90,27 +95,19 @@ async function linksOf(db: Db, orgId: string, id: string) {
         kind: documents.kind,
         number: documents.number,
         amount: documentLinks.amount,
+        status: documents.status,
+        issueDate: documents.issueDate,
+        taxInclusiveTotal: documents.taxInclusiveTotal,
+        payableTotal: documents.payableTotal,
+        currencyCode: documents.currencyCode,
       })
       .from(documentLinks)
       .innerJoin(
         documents,
-        and(
-          eq(documents.orgId, documentLinks.orgId),
-          eq(documents.id, other(side)),
-        ),
+        and(eq(documents.orgId, documentLinks.orgId), eq(documents.id, other)),
       )
-      .where(
-        and(
-          eq(documentLinks.orgId, orgId),
-          eq(
-            side === "from"
-              ? documentLinks.fromDocumentId
-              : documentLinks.toDocumentId,
-            id,
-          ),
-        ),
-      );
-    links.push(...rows.map((r) => ({ ...r, direction: side })));
+      .where(and(eq(documentLinks.orgId, orgId), eq(mine, id)));
+    links.push(...rows.map((r) => ({ ...r, direction })));
   }
   return links;
 }
@@ -148,7 +145,7 @@ async function paymentsOf(db: Db, orgId: string, id: string) {
 }
 
 async function filesOf(db: Db, orgId: string, id: string) {
-  const rows = await db
+  return await db
     .select({
       fileId: files.id,
       name: files.originalName,
@@ -171,10 +168,6 @@ async function filesOf(db: Db, orgId: string, id: string) {
       ),
     )
     .orderBy(asc(documentAttachments.createdAt), asc(files.id));
-  return rows.map((f) => ({
-    ...f,
-    name: sanitizeUntrusted(f.name, 255),
-  }));
 }
 
 export async function extrasOf(
@@ -183,12 +176,6 @@ export async function extrasOf(
   doc: { id: string; categoryId: string | null },
 ): Promise<z.input<typeof extras> & { credited: string }> {
   const id = doc.id;
-  const [lineN] = await db
-    .select({ n: count() })
-    .from(documentLines)
-    .where(
-      and(eq(documentLines.orgId, orgId), eq(documentLines.documentId, id)),
-    );
   const [category] = doc.categoryId
     ? await db
         .select({ name: expenseCategories.name })
@@ -201,10 +188,7 @@ export async function extrasOf(
         )
     : [];
   return {
-    categoryName: category
-      ? sanitizeUntrusted(category.name, 255) || null
-      : null,
-    lineCount: lineN.n,
+    categoryName: category?.name ?? null,
     taxBreakdown: await taxBreakdownOf(db, orgId, id),
     links: await linksOf(db, orgId, id),
     payments: await paymentsOf(db, orgId, id),

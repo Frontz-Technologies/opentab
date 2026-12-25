@@ -641,3 +641,120 @@ describe("K-14 the accountant reads and never writes, over every name", () => {
     }
   });
 });
+
+describe("AB-4 a payment's texts come back as sent", () => {
+  it("keeps the reference and 2,000 characters of notes unchanged on get and search", async () => {
+    const reference = "Müller (Germany) [A] <x>";
+    const notes = "n".repeat(2000);
+    const mine = await invoice();
+    const paid = await ok(
+      "record_payment_invoice",
+      pay(mine.id, { reference, notes }),
+    );
+    for (const p of [
+      await ok("get_payment", { id: paid.paymentId }),
+      (await ok("search_payments", { documentId: mine.id })).items[0],
+    ]) {
+      expect(p.reference).toBe(reference);
+      expect(p.notes).toBe(notes);
+    }
+    // Always runs: the other organisation cannot read them.
+    expect(
+      (await refusal("get_payment", { id: paid.paymentId }, OTHER)).code,
+    ).toBe("not_found");
+  });
+});
+
+describe("AB-6 record_payment and get_payment details", () => {
+  it("takes null for contactId, reference and notes like an empty text", async () => {
+    const a = await invoice();
+    const b = await invoice();
+    const withNull = await ok(
+      "record_payment_invoice",
+      pay(a.id, { contactId: null, reference: null, notes: null }),
+    );
+    const withEmpty = await ok(
+      "record_payment_invoice",
+      pay(b.id, { reference: "", notes: "" }),
+    );
+    for (const r of [withNull, withEmpty]) {
+      const p = await ok("get_payment", { id: r.paymentId });
+      expect([p.reference, p.notes, p.contactId]).toEqual([
+        null,
+        null,
+        contactA,
+      ]);
+    }
+    expect(
+      (await refusal("get_payment", { id: withNull.paymentId }, OTHER)).code,
+    ).toBe("not_found");
+  });
+
+  it("notes payer_differs only when the document has a contact", async () => {
+    const supplierOnly = await bill();
+    const paid = await ok(
+      "record_payment_bill",
+      pay(supplierOnly.id, { contactId: contactA }),
+    );
+    expect(paid.notice).toBeNull();
+    // A payer other than the invoice's own contact is still noted.
+    const sale = await invoice();
+    const other = await asOwner(() =>
+      db
+        .insert(contacts)
+        .values({ orgId: ORG, displayName: "Other payer" })
+        .returning(),
+    );
+    expect(
+      (
+        await ok(
+          "record_payment_invoice",
+          pay(sale.id, { contactId: other[0].id }),
+        )
+      ).notice,
+    ).toBe("payer_differs");
+    expect(
+      (await refusal("get_payment", { id: paid.paymentId }, OTHER)).code,
+    ).toBe("not_found");
+  });
+
+  it("says Payment not found for a missing payment, Document not found for a document", async () => {
+    const missing = "33333333-3333-4333-8333-333333333333";
+    const theirs = await invoice({}, OTHER, contactB);
+    const paid = await ok("record_payment_invoice", pay(theirs.id), OTHER);
+    for (const id of [missing, paid.paymentId]) {
+      for (const name of ["get_payment", "void_payment"]) {
+        expect((await refusal(name, { id })).message).toBe("Payment not found");
+      }
+    }
+    expect(
+      (await refusal("record_payment_invoice", pay(missing))).message,
+    ).toBe("Document not found");
+  });
+
+  it("filters by organisation itself, also for a role that skips row security", async () => {
+    const theirs = await invoice({}, OTHER, contactB);
+    const paid = await ok("record_payment_invoice", pay(theirs.id), OTHER);
+    const mine = await invoice();
+    await ok("record_payment_invoice", pay(mine.id));
+    const [got, found] = await asOwner(() =>
+      Promise.all([
+        run("get_payment", { id: paid.paymentId }),
+        run("search_payments", {}),
+      ]),
+    );
+    expect(got.ok).toBe(false);
+    expect(
+      (found as unknown as { data: { items: Out[] } }).data.items.map(
+        (p) => p.id,
+      ),
+    ).not.toContain(paid.paymentId);
+    expect((found as unknown as { data: { total: number } }).data.total).toBe(
+      (await ok("search_payments", {})).total,
+    );
+    // Always runs: the other organisation still has its payment.
+    expect((await ok("get_payment", { id: paid.paymentId }, OTHER)).id).toBe(
+      paid.paymentId,
+    );
+  });
+});
