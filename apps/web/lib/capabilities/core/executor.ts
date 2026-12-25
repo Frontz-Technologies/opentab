@@ -27,6 +27,7 @@ import {
 } from "./failure";
 import { afterRun, runCommand, runPrepare, type Pending } from "./command";
 import { recordOk, recordRefusal } from "./audit";
+import { actorMatchesChannel, approvalRule, claimProposal } from "./approval";
 import { hashInput } from "./input-hash";
 import {
   claim,
@@ -110,6 +111,8 @@ async function runScoped(
       return replayOf(stored);
     }
   }
+  // Same transaction as the write: a failure below rolls the claim back.
+  if (pending.approved) await claimProposal(ctx.db, def, ctx, input);
   if (def.isAvailable && !(await def.isAvailable(ctx))) {
     // Thrown, not returned: the command's transaction must roll back.
     throw notAvailable(def);
@@ -293,13 +296,19 @@ function keyOf(
   };
 }
 
-/** A command's key rule: a refusal, or the row to claim (none for the web). */
+/**
+ * A command's write rules: an agent or MCP write needs an approval; then the
+ * key rule. A refusal, or the row to claim (none for the web).
+ */
 function keyRule(
   registry: Registry,
   def: Capability,
   ctx: ExecutionContext,
   input: unknown,
-): { refused: CapabilityResult<unknown> } | { key?: KeyId } {
+): { refused: CapabilityResult<unknown> } | { key?: KeyId; approved?: true } {
+  const refusedApproval = isOutside(ctx.channel) && approvalRule(def, ctx);
+  if (refusedApproval) return { refused: refusedApproval };
+  const approved = isOutside(ctx.channel) ? (true as const) : undefined;
   const key = ctx.idempotencyKey;
   if (key && def.secretOutput) {
     const error = {
@@ -314,9 +323,9 @@ function keyRule(
       : `${def.name} needs an idempotency key.`;
     return { refused: fail({ code: "invalid_input", message }, { def, ctx }) };
   }
-  if (!key) return {};
+  if (!key) return { approved };
   try {
-    return { key: keyOf(def, ctx, input, key) };
+    return { key: keyOf(def, ctx, input, key), approved };
   } catch (e) {
     return { refused: errorResult(registry, e, def, ctx) };
   }
@@ -325,12 +334,14 @@ function keyRule(
 /** What the audit wrapper learns from a run: the parsed input, once it exists. */
 type Seen = { input?: unknown; output?: unknown };
 
-/** The checks that run before the input is read: surface, risk, role, demo. */
+/** The checks that run before the input is read: actor, surface, risk, role, demo. */
 function refusedBeforeParsing(
   def: Capability,
   ctx: ExecutionContext,
 ): CapabilityResult<unknown> | null {
   const where = { def, ctx };
+  // The channel must fit who calls: an approval counts only for its own actor.
+  if (!actorMatchesChannel(ctx)) return forbidden(where);
   if (!def.surfaces.includes(ctx.channel)) {
     return fail(
       {
@@ -381,8 +392,16 @@ export function createExecutor(registry: Registry) {
       const keyed = keyRule(registry, def, ctx, input);
       if ("refused" in keyed) return keyed.refused;
       pending.key = keyed.key;
+      pending.approved = keyed.approved;
     }
-    const prep = await runPrepare(registry, def, input, ctx, pending.key);
+    const prep = await runPrepare(
+      registry,
+      def,
+      input,
+      ctx,
+      pending.key,
+      pending.approved,
+    );
     if ("ended" in prep) return prep.ended;
     pending.prepared = prep.prepared;
     let result: CapabilityResult<unknown>;
