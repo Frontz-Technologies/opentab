@@ -123,19 +123,3 @@ async function stamp(db: Db, orgId: string, credId?: string) {
       ),
     );
 }
-
-/** The integration call threw: the attempt fails with the message, and its activity. */
-export async function storeThrown(
-  db: Db,
-  orgId: string,
-  attempt: Attempt,
-  errorMessage: string,
-  note: Note,
-): Promise<boolean> {
-  const mine = await finish(db, orgId, attempt, {
-    status: STATUS.FAILED,
-    errorMessage,
-  });
-  if (mine) await note(db, ACTIVITY_TYPE.MYDATA_FAILED, { errorMessage });
-  return mine;
-}

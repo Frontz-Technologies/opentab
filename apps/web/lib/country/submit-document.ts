@@ -25,7 +25,6 @@ import { getCountryProvider } from "@/lib/country";
 import {
   DIRECT_SUBMISSION_DISABLED_CODE,
   DOCUMENT_KIND_NOT_SUPPORTED_CODE,
-  SEND_IN_PROGRESS_CODE,
   VOIDED_DURING_SEND_CODE,
   PARENT_NOT_CONFIRMED_CODE,
   SEVERAL_PARENTS_NOT_SUPPORTED_CODE,
@@ -51,12 +50,7 @@ import {
   type Run,
 } from "./retry-check";
 import { targetEntity } from "./submission-target";
-import {
-  storeOutcome,
-  storeThrown,
-  takenOver,
-  type Attempt,
-} from "./submit-outcome";
+import { storeOutcome, takenOver, type Attempt } from "./submit-outcome";
 import type { SubmitInvoiceResult } from "./submit-invoice";
 
 const log = createLogger("country-submit-document");
@@ -424,7 +418,14 @@ async function sendTo(
       error instanceof Error ? error.message : "Submit threw";
     log.error("submit-document: threw", { ...base, errorMessage });
     const stored = await run((db) =>
-      storeThrown(db, orgId, attempt, errorMessage, note),
+      storeOutcome(
+        db,
+        orgId,
+        attempt,
+        { ok: false, errorMessage },
+        undefined,
+        note,
+      ),
     );
     if (!stored) return takenOver(kind, submissionId);
     return { kind, ok: false, submissionId, error: errorMessage };
