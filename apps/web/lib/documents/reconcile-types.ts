@@ -9,7 +9,7 @@ export type DocType = "invoice" | "credit_note";
 export interface DocumentIdentity {
   direction: InboundDocumentDirection;
   docType: DocType;
-  /** `normalizeTaxId` of the party (the supplier of a purchase); "" when none. */
+  /** `documentTaxIdKey` of the party (the supplier of a purchase); "" when none. */
   partyTaxId: string;
   partyName: string;
   /** `normalizeDocumentNumber`; "" when none. */
