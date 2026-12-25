@@ -23,11 +23,13 @@ export interface ExpectedSent {
   total: string;
 }
 
-/** Same type and the same amount, however it is written ("124" and "124.00"). */
+/** An amount without trailing zeros ("124.00" and "124" are the same), compared as text. */
+const plain = (v = "") => (v.includes(".") ? v.replace(/\.?0+$/, "") : v);
+
+/** Same type and the same total. */
 const sameKind = (inv: RequestedDocPage["invoices"][number], e: ExpectedSent) =>
   inv.invoiceHeader.invoiceType === e.invoiceType &&
-  Number(inv.invoiceSummary?.totalGrossValue).toFixed(2) ===
-    Number(e.total).toFixed(2);
+  plain(inv.invoiceSummary?.totalGrossValue) === plain(e.total);
 
 /**
  * Pure. found: a record matches series, number, date, type, issuer VAT and
