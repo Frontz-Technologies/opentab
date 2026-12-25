@@ -215,7 +215,7 @@ const exempt = {
     },
   ],
 };
-type Detail = Omit<Doc, "lines"> & Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+type Detail = Omit<Doc, "lines"> & Record<string, any>;
 const get = async (kind: Kind, id: string, org = ORG, input: object = {}) =>
   (await ok(`get_${kind}`, { id, ...input }, org)) as Detail;
 const EXTRA: Partial<Record<Kind, object>> = {
