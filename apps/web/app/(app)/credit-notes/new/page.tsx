@@ -5,6 +5,7 @@ import { eq, and, desc, inArray } from "drizzle-orm";
 import { Plus, UserPlus } from "lucide-react";
 import { getSession } from "@/lib/session";
 import { db } from "@/lib/db";
+import { selectContactsWithVat, withVatNumber } from "@/lib/contacts";
 import { contacts, invoiceItems, invoices } from "@opentab/db/schema";
 import { isExternalInvoice, sharedRate } from "@/lib/invoicing";
 import { getCountryProvider } from "@/lib/country";
@@ -21,21 +22,23 @@ export default async function NewCreditNotePage({
 
   const t = await getTranslations("creditNotes");
 
-  const clientContacts = await db
-    .select({
+  const clientContacts = await selectContactsWithVat(
+    db,
+    session.org.countryCode,
+    {
       id: contacts.id,
       displayName: contacts.displayName,
       email: contacts.email,
-      vatNumber: contacts.vatNumber,
-    })
-    .from(contacts)
+    },
+  )
     .where(
       and(
         eq(contacts.orgId, session.org.id),
         inArray(contacts.type, ["client", "both"]),
       ),
     )
-    .orderBy(desc(contacts.createdAt));
+    .orderBy(desc(contacts.createdAt))
+    .then((rows) => rows.map(withVatNumber));
 
   // If invoiceId is supplied (from the "Issue Credit Note" entry path),
   // load the invoice to pre-fill the form.

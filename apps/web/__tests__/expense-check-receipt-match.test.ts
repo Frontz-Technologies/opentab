@@ -7,6 +7,7 @@ import {
   beforeEach,
   vi,
 } from "vitest";
+import { insertContact } from "./helpers/contact-tax";
 import { randomUUID } from "node:crypto";
 import { count } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
@@ -259,15 +260,11 @@ describe("checkReceiptMatch", () => {
 
   it("ignores a contact of another organisation", async () => {
     const other = await seedOrg(db(), `check-receipt-oc-${randomUUID()}`);
-    const [theirs] = await db()
-      .insert(contacts)
-      .values({
-        orgId: other,
-        displayName: "Elsewhere",
-        type: "supplier",
-        vatNumber: "555555555",
-      })
-      .returning();
+    const theirs = await insertContact(
+      db(),
+      { orgId: other, displayName: "Elsewhere", type: "supplier" },
+      { vatNumber: "555555555" },
+    );
     const e = await seedExpense(db(), orgId);
     const result = await checkReceiptMatch({
       ...form,
@@ -333,15 +330,11 @@ describe("checkReceiptMatch", () => {
     it("when the user chose a saved contact before the upload", async () => {
       // Only the saved contact's tax ID links these two: the date is 15 days off.
       const e = await seedExpense(db(), orgId);
-      const [contact] = await db()
-        .insert(contacts)
-        .values({
-          orgId,
-          displayName: "Supplier SA",
-          type: "supplier",
-          vatNumber: "123456789",
-        })
-        .returning();
+      const contact = await insertContact(
+        db(),
+        { orgId, displayName: "Supplier SA", type: "supplier" },
+        { vatNumber: "123456789" },
+      );
       const chosen = {
         ...form,
         contactId: contact.id,

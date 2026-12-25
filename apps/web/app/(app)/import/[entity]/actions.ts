@@ -5,7 +5,11 @@ import { revalidatePath } from "next/cache";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { authorize, FORBIDDEN } from "@/lib/permissions";
 import { db } from "@/lib/db";
-import { canonicalTaxId } from "@/lib/contacts";
+import {
+  addImportedTaxFields,
+  canonicalTaxId,
+  organisationCountry,
+} from "@/lib/contacts";
 import {
   storeImportTempFile,
   getImportTempFile,
@@ -162,7 +166,7 @@ function buildInsertForEntity(entityKey: string, orgId: string) {
         displayName: row.displayName,
         email: row.email ?? null,
         phone: row.phone ?? null,
-        vatNumber: row.vatNumber ?? null,
+        __vatNumber: row.vatNumber ?? null,
         countryCode: row.countryCode ?? null,
         addressLine1: row.addressLine1 ?? null,
         city: row.city ?? null,
@@ -394,6 +398,7 @@ export async function commitImport(args: CommitArgs) {
     t("errorContactNotCreated"),
   );
 
+  const orgCountryCode = await organisationCountry(db, orgId);
   const { refusedKeys, ...result } = await runImport({
     orgId,
     descriptor: importer,
@@ -408,6 +413,11 @@ export async function commitImport(args: CommitArgs) {
             next: (tx, count) =>
               nextSequenceNumbers(tx, orgId, "expense", count),
           }
+        : undefined,
+    afterInsert:
+      args.entityKey === "contacts"
+        ? (exec, landed, values) =>
+            addImportedTaxFields(exec, orgId, orgCountryCode, landed, values)
         : undefined,
     rowRefusedMessage: t("errorRowRefused"),
     fileRows: parsed.rows,
@@ -540,7 +550,7 @@ async function resolveInvoiceContactIds(
             type: "client" as const,
             classification: "business" as const,
             displayName: name,
-            vatNumber: vat ?? null,
+            __vatNumber: vat ?? null,
             importIdempotencyKey: computeIdempotencyKey([
               orgId,
               "auto-contact",
@@ -615,18 +625,34 @@ async function resolveInvoiceContactIds(
 // Inserts stubs in one statement; on rejection retries one by one and returns
 // refused names so one bad contact doesn't fail the file.
 async function insertContactStubs(
-  stubs: (typeof contacts.$inferInsert)[],
+  stubs: (typeof contacts.$inferInsert & { __vatNumber?: string | null })[],
 ): Promise<Set<string>> {
   const refused = new Set<string>();
+  const orgCountryCode = await organisationCountry(db, stubs[0].orgId);
+  const save = (rows: typeof stubs) =>
+    db.transaction(async (tx) => {
+      const landed = await tx
+        .insert(contacts)
+        .values(rows)
+        .onConflictDoNothing()
+        .returning({ id: contacts.id, key: contacts.importIdempotencyKey });
+      await addImportedTaxFields(
+        tx,
+        rows[0].orgId,
+        orgCountryCode,
+        landed,
+        rows,
+      );
+    });
   try {
-    await db.insert(contacts).values(stubs).onConflictDoNothing();
+    await save(stubs);
     return refused;
   } catch (err) {
     if (!isRowError(err)) throw err;
   }
   for (const stub of stubs) {
     try {
-      await db.insert(contacts).values(stub).onConflictDoNothing();
+      await save([stub]);
     } catch (err) {
       if (!isRowError(err)) throw err;
       refused.add(stub.displayName);
