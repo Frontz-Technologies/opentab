@@ -1,6 +1,6 @@
 // Fictional cases for the old-against-new comparison. Eight invoices, then the same eight as credit notes.
 
-export interface CaseLine {
+interface CaseLine {
   name: string;
   quantity: string;
   unitPrice: string;
