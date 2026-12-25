@@ -52,7 +52,7 @@ export function invoiceIdempotencyKey(
     .digest("hex");
 }
 
-const plusDays = (isoDate: string, days: number) =>
+export const plusDays = (isoDate: string, days: number) =>
   new Date(Date.parse(`${isoDate}T00:00:00Z`) + days * 86_400_000)
     .toISOString()
     .slice(0, 10);
@@ -104,7 +104,7 @@ export function itemsOf(invoice: ParsedInvoice, label: string) {
 }
 
 /** Retail receipts and cash or card sales are paid on the spot. */
-function isPaidOnSpot(invoice: ParsedInvoice): boolean {
+export function isPaidOnSpot(invoice: ParsedInvoice): boolean {
   return (
     documentPolicy(invoice.invoiceHeader.invoiceType, "issued").paidOnSpot ||
     paidByCashOrCard((invoice.paymentMethods ?? []).map((p) => p.type))
@@ -224,48 +224,6 @@ export async function buildExternalInvoice(
   });
 }
 
-/** Submissions of an own send that has no answer yet: the sync must not build a second copy of it. */
-const OPEN_SEND = [
-  COUNTRY_INTEGRATION_SUBMISSION_STATUS.PENDING,
-  COUNTRY_INTEGRATION_SUBMISSION_STATUS.SUBMITTED,
-  COUNTRY_INTEGRATION_SUBMISSION_STATUS.RETRY_SCHEDULED,
-  COUNTRY_INTEGRATION_SUBMISSION_STATUS.CANCELLING,
-];
-
-/** Throws `own_send_open` when an own document of this number still waits for the answer of its send; the row is tried again next run. */
-export async function assertNoOpenOwnSend(
-  tx: Db,
-  orgId: string,
-  kind: "invoice" | "credit_note",
-  number: string | null,
-): Promise<void> {
-  if (!number) return;
-  const open = await tx
-    .select({ number: documents.number })
-    .from(countryIntegrationSubmissions)
-    .innerJoin(
-      documents,
-      and(
-        eq(documents.orgId, countryIntegrationSubmissions.orgId),
-        eq(documents.id, countryIntegrationSubmissions.documentId),
-      ),
-    )
-    .where(
-      and(
-        eq(countryIntegrationSubmissions.orgId, orgId),
-        inArray(countryIntegrationSubmissions.status, OPEN_SEND),
-        eq(documents.kind, kind),
-        eq(documents.issuer, "opentab"),
-      ),
-    );
-  const wanted = normalizeDocumentNumber(number);
-  if (
-    open.some((d) => d.number && normalizeDocumentNumber(d.number) === wanted)
-  ) {
-    throw new BuildError("own_send_open");
-  }
-}
-
 /** The refusals of the books that mean this row cannot be built now, as codes of the sync. */
 export function buildErrorOf(e: unknown): unknown {
   if (e instanceof PeriodClosedError) return new BuildError("period_closed");
@@ -278,72 +236,4 @@ export function buildErrorOf(e: unknown): unknown {
     );
   }
   return e;
-}
-
-/**
- * The sale in `document`: an external invoice with the source's amounts as
- * recorded (withheld tax and deductions lower the payable total), made, paid
- * on the spot when the source says so, and linked in one transaction. The
- * same MARK again finds the stored document and pays nothing twice. Throws
- * BuildError: totals_mismatch, org_currency_not_eur, kept_back_exceeds_total,
- * own_send_open, period_closed, number_conflict, link_failed.
- */
-export async function buildExternalInvoiceDocument(
-  orgId: string,
-  row: InboundDocument,
-  invoice: ParsedInvoice,
-): Promise<{ invoiceId: string }> {
-  if (!checkLineTotals(invoice.invoiceDetails, invoice.invoiceSummary).ok) {
-    throw new BuildError("totals_mismatch");
-  }
-  await assertEuroOrganisation(orgId);
-  const contact = await clientContactFor(
-    orgId,
-    invoice.counterpart,
-    row.counterpartyName,
-  );
-  const issueDate = invoice.invoiceHeader.issueDate;
-  const input = saleDocumentInput({
-    orgId,
-    kind: "invoice",
-    row,
-    invoice,
-    contactId: contact.id,
-    key: invoiceIdempotencyKey(orgId, row.source, row.externalRef ?? ""),
-    dueDate: plusDays(issueDate, DUE_DAYS),
-  });
-  if (!input) throw new BuildError("kept_back_exceeds_total");
-  const paid = isPaidOnSpot(invoice);
-  try {
-    return await db.transaction(async (tx) => {
-      await assertNoOpenOwnSend(tx, orgId, "invoice", row.documentNumber);
-      const made = await createDocumentOnce(tx, input);
-      if (made.created && paid && toCents(made.totals.payableTotal) > ZERO) {
-        await recordPayment(tx, {
-          orgId,
-          direction: "in",
-          paidOn: issueDate,
-          amount: made.totals.payableTotal,
-          currencyCode: "EUR",
-          contactId: contact.id,
-          allocations: [
-            { documentId: made.id, amount: made.totals.payableTotal },
-          ],
-        });
-      }
-      const linked = await linkDocumentToInvoice(
-        tx,
-        orgId,
-        row.id,
-        made.id,
-        INBOUND_DOCUMENT_LINK_METHOD.NEW,
-        undefined,
-        ["invoice"],
-      );
-      if (linked !== "linked") throw new BuildError("link_failed");
-      return { invoiceId: made.id };
-    });
-  } catch (e) {
-    throw buildErrorOf(e);
-  }
 }

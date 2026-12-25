@@ -42,17 +42,10 @@ export const matchedTargetOf = (
         matchedExpenseId: string | null;
         matchedInvoiceId: string | null;
         matchedCreditNoteId: string | null;
-        /** A sale in `document` (the card carries its id as invoice or credit note), set when `saleKind` is. */
-        documentId?: string | null;
-        saleKind?: "invoice" | "credit_note" | null;
       }
     | undefined,
 ): CardTarget => ({
   expenseId: doc?.matchedExpenseId ?? null,
-  invoiceId:
-    doc?.matchedInvoiceId ??
-    (doc?.saleKind === "invoice" ? (doc.documentId ?? null) : null),
-  creditNoteId:
-    doc?.matchedCreditNoteId ??
-    (doc?.saleKind === "credit_note" ? (doc.documentId ?? null) : null),
+  invoiceId: doc?.matchedInvoiceId ?? null,
+  creditNoteId: doc?.matchedCreditNoteId ?? null,
 });

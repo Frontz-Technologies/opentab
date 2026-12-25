@@ -36,14 +36,9 @@ import {
 } from "./document-policy";
 import type { Kind } from "@/lib/books";
 import { DOCUMENT_READ_KINDS } from "@/lib/documents/read-kinds";
-import {
-  buildExternalCreditNote,
-  buildExternalCreditNoteDocument,
-} from "./credit-builder";
-import {
-  buildExternalInvoice,
-  buildExternalInvoiceDocument,
-} from "./issued-builder";
+import { buildExternalCreditNote } from "./credit-builder";
+import { buildExternalInvoice } from "./issued-builder";
+import { buildSaleDocument } from "./sale-document-builder";
 import { toSourceRecord, type MydataDirection } from "./mapper";
 import { fillMissingVat } from "./fill-vat";
 import { BuildError, prepareReceived } from "./received-builder";
@@ -62,6 +57,41 @@ export interface RecordContext {
   documentKinds?: readonly Kind[];
 }
 
+/**
+ * What settles a stored row: one place for the live sync and the repair, so
+ * that no path writes to the old tables for a kind that is stored in `document`.
+ */
+export function settleOptionsFor(
+  orgId: string,
+  invoice: ParsedInvoice,
+  documentKinds: readonly Kind[] = DOCUMENT_READ_KINDS,
+): Pick<
+  IngestOptions,
+  "afterLink" | "prepare" | "documentKinds" | "buildInvoice" | "buildCreditNote"
+> {
+  return {
+    afterLink: fillMissingVat,
+    prepare: (row: InboundDocument) => prepareReceived(orgId, row, invoice),
+    documentKinds,
+    buildInvoice: async (row: InboundDocument) =>
+      documentKinds.includes("invoice")
+        ? {
+            invoiceId: (
+              await buildSaleDocument(db, orgId, row, invoice, "invoice")
+            ).documentId,
+          }
+        : buildExternalInvoice(orgId, row, invoice),
+    buildCreditNote: async (row: InboundDocument) =>
+      documentKinds.includes("credit_note")
+        ? {
+            creditNoteId: (
+              await buildSaleDocument(db, orgId, row, invoice, "credit_note")
+            ).documentId,
+          }
+        : buildExternalCreditNote(orgId, row, invoice),
+  };
+}
+
 export const sourceForDirection = (direction: MydataDirection) =>
   direction === "received"
     ? INBOUND_DOCUMENT_SOURCE.MYDATA_RECEIVED
@@ -73,6 +103,11 @@ export function failureCode(err: unknown): string {
   if (err instanceof ZodError) return "invalid_record";
   return "record_failed";
 }
+
+/** Refusals that wait for the world to change: a closed period, a send that is running. They are no failed attempt. */
+export const isWaiting = (err: unknown): boolean =>
+  err instanceof BuildError &&
+  (err.code === "period_closed" || err.code === "own_send_open");
 
 export async function findSourceRow(
   orgId: string,
@@ -110,6 +145,7 @@ async function flagCancelled(
     expenseId?: string;
     invoiceId?: string;
     creditNoteId?: string;
+    documentId?: string;
   },
 ): Promise<void> {
   const [existing] = await db
@@ -133,6 +169,7 @@ async function flagCancelled(
       expenseId: target.expenseId ?? null,
       invoiceId: target.invoiceId ?? null,
       creditNoteId: target.creditNoteId ?? null,
+      documentId: target.documentId ?? null,
     })
     .onConflictDoNothing();
 }
@@ -154,6 +191,18 @@ export async function applyCancelledTarget(
     documentId?: string;
   },
 ): Promise<void> {
+  // With a sale kind on, the target of a new or linked row is a document.
+  const asDocument = target.invoiceId ?? target.creditNoteId;
+  if (asDocument && !target.documentId) {
+    const [doc] = await db
+      .select({ id: documents.id })
+      .from(documents)
+      .where(and(eq(documents.orgId, orgId), eq(documents.id, asDocument)));
+    if (doc) {
+      const { invoiceId: _i, creditNoteId: _c, ...rest } = target;
+      return flagCancelled(orgId, { ...rest, documentId: doc.id });
+    }
+  }
   if (target.invoiceId) {
     const [inv] = await db
       .select({ origin: invoices.origin, status: invoices.status })
@@ -379,7 +428,6 @@ export async function dispatchInvoice(
   // An existing row is never ingested; repair finishes a half-written one.
   // Figures refresh from this read; older rows heal, changed figures resettle.
   // Nothing it links is changed.
-  const documentKinds = ctx.documentKinds ?? DOCUMENT_READ_KINDS;
   const settleOptions = {
     // Only money documents of this direction become records. Everything
     // else is stored and left for the user.
@@ -389,17 +437,7 @@ export async function dispatchInvoice(
     ...(cancelledNew
       ? { ignoreIfUnmatched: IGNORE_REASON.CANCELLED_IN_SOURCE }
       : {}),
-    afterLink: fillMissingVat,
-    prepare: (row: InboundDocument) => prepareReceived(orgId, row, invoice),
-    documentKinds,
-    buildInvoice: (row: InboundDocument) =>
-      documentKinds.includes("invoice")
-        ? buildExternalInvoiceDocument(orgId, row, invoice)
-        : buildExternalInvoice(orgId, row, invoice),
-    buildCreditNote: (row: InboundDocument) =>
-      documentKinds.includes("credit_note")
-        ? buildExternalCreditNoteDocument(orgId, row, invoice)
-        : buildExternalCreditNote(orgId, row, invoice),
+    ...settleOptionsFor(orgId, invoice, ctx.documentKinds),
   };
   if (known) {
     return dispatchKnown(ctx, invoice, known, policy, settleOptions);

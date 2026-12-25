@@ -63,6 +63,33 @@ function vatCodeOf(g: ReturnType<typeof groupDetailsByVat>[number]): string {
   return g.categoryCode === 7 ? "E" : "O";
 }
 
+/**
+ * The VAT groups with the accepted rounding difference (up to a cent) put on
+ * the largest group, so that net, VAT and the total equal the source's summary.
+ */
+function adjustedGroups(invoice: ParsedInvoice) {
+  const groups = groupDetailsByVat(invoice.invoiceDetails).map((g) => ({
+    ...g,
+  }));
+  if (groups.length === 0) return groups;
+  const sum = (pick: (g: (typeof groups)[number]) => string) =>
+    groups.reduce((t, g) => t + toCents(pick(g)), ZERO);
+  const largest = groups.reduce((a, b) =>
+    toCents(b.net) > toCents(a.net) ? b : a,
+  );
+  largest.net = fromCents(
+    toCents(largest.net) +
+      toCents(invoice.invoiceSummary.totalNetValue) -
+      sum((g) => g.net),
+  );
+  largest.vat = fromCents(
+    toCents(largest.vat) +
+      toCents(invoice.invoiceSummary.totalVatAmount) -
+      sum((g) => g.vat),
+  );
+  return groups;
+}
+
 type Summary = ParsedInvoice["invoiceSummary"];
 type RecordedLine = Extract<
   NewDocument["content"],
@@ -104,24 +131,22 @@ export function saleDocumentInput(args: {
   const header = saleHeaderTotals(amounts);
   if (!header) return null;
   const label = (row.documentNumber || "myDATA").slice(0, 255);
-  const lines: RecordedLine[] = groupDetailsByVat(invoice.invoiceDetails).map(
-    (g) => ({
-      name: label,
-      description: g.rateKnown ? null : `VAT category ${g.categoryCode}`,
-      quantity: "1",
-      unitPrice: g.net,
-      netAmount: g.net,
-      taxes: [
-        {
-          taxType: "vat" as const,
-          categoryCode: vatCodeOf(g),
-          rate: g.rateKnown ? g.taxRate : null,
-          baseAmount: g.net,
-          amount: g.vat,
-        },
-      ],
-    }),
-  );
+  const lines: RecordedLine[] = adjustedGroups(invoice).map((g) => ({
+    name: label,
+    description: g.rateKnown ? null : `VAT category ${g.categoryCode}`,
+    quantity: "1",
+    unitPrice: g.net,
+    netAmount: g.net,
+    taxes: [
+      {
+        taxType: "vat" as const,
+        categoryCode: vatCodeOf(g),
+        rate: g.rateKnown ? g.taxRate : null,
+        baseAmount: g.net,
+        amount: g.vat,
+      },
+    ],
+  }));
   const extra = (
     taxType: "withholding" | "fee" | "stamp_duty" | "other",
     amount: string,

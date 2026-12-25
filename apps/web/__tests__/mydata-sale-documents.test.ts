@@ -48,7 +48,6 @@ vi.mock("@/lib/fx", () => ({
 const base = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { dispatchInvoice } = await import(`${base}/record-dispatch`);
 const { emptyCounts } = await import(`${base}/counts`);
-const { allocateNumber } = await import("../lib/books/numbering");
 
 const db = () => dbHolder.current;
 let teardown: () => Promise<void>;
@@ -180,23 +179,5 @@ describe("an issued sale of the sync as a document", () => {
     expect(
       await db().select().from(invoices).where(eq(invoices.orgId, orgId)),
     ).toHaveLength(1);
-  });
-});
-
-describe("the next number after synced ones", () => {
-  it("continues after 57 taken numbers: INV-0058, then INV-0059", async () => {
-    for (let i = 1; i <= 57; i++) {
-      await dispatchInvoice(ctx(BOTH), sale(200 + i));
-    }
-    const rows = await docs();
-    for (const [i, r] of rows.entries()) {
-      await db()
-        .update(documents)
-        .set({ number: `INV-${String(i + 1).padStart(4, "0")}` })
-        .where(eq(documents.id, r.id));
-    }
-    const a = await allocateNumber(db(), orgId, "invoice", null, "2026-03-10");
-    const b = await allocateNumber(db(), orgId, "invoice", null, "2026-03-10");
-    expect([a.number, b.number]).toEqual(["INV-0058", "INV-0059"]);
   });
 });

@@ -15,16 +15,15 @@ import { addFailed, addIgnored, type SyncCounts } from "./counts";
 import type { MydataCursor } from "./cursor";
 import { clearAttempt, recordAttempt } from "./cursor-advance";
 import { documentPolicy, IGNORE_REASON } from "./document-policy";
-import { buildExternalInvoice } from "./issued-builder";
 import type { MydataDirection } from "./mapper";
-import { buildExternalCreditNote } from "./credit-builder";
 import {
   applyCancelledTarget,
   creatingAction,
   failureCode,
+  isWaiting,
+  settleOptionsFor,
 } from "./record-dispatch";
-import { fillMissingVat } from "./fill-vat";
-import { payloadAsInvoice, prepareReceived } from "./received-builder";
+import { payloadAsInvoice } from "./received-builder";
 import { repairableRows } from "./repair-filter";
 
 /** Rows looked at per run; the rest wait for the next run. */
@@ -90,10 +89,7 @@ export async function completeUnfinished(
       }
       // Matched and flagged like a new record before anything is created.
       const outcome = await resumeSourceRecord(orgId, row.id, {
-        afterLink: fillMissingVat,
-        prepare: (r) => prepareReceived(orgId, r, invoice),
-        buildInvoice: (r) => buildExternalInvoice(orgId, r, invoice),
-        buildCreditNote: (r) => buildExternalCreditNote(orgId, r, invoice),
+        ...settleOptionsFor(orgId, invoice),
         // The payload may carry a cancellation that arrived after the row.
         ...(invoice.cancelledByMark
           ? { ignoreIfUnmatched: IGNORE_REASON.CANCELLED_IN_SOURCE }
@@ -112,7 +108,7 @@ export async function completeUnfinished(
         await applyCancelledTarget(orgId, outcome);
       }
     } catch (err) {
-      next = recordAttempt(next, mark);
+      if (!isWaiting(err)) next = recordAttempt(next, mark);
       addFailed(counts, mark, failureCode(err));
     }
   }

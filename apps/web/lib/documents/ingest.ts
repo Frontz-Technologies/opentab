@@ -1,7 +1,6 @@
 import { createHash } from "crypto";
-import { and, eq, isNotNull } from "drizzle-orm";
+import { and, eq, isNotNull, sql } from "drizzle-orm";
 import {
-  COUNTRY_INTEGRATION_SUBMISSION_STATUS,
   countryIntegrationSubmissions,
   documentFlags,
   inboundDocuments,
@@ -16,6 +15,7 @@ import {
 import type { Kind } from "@/lib/books";
 import { db } from "@/lib/db";
 import { DOCUMENT_READ_KINDS } from "./read-kinds";
+import { sendOutcome } from "@/lib/country";
 import { storeSourceFile } from "@/lib/expenses";
 import type { AfterLink } from "./missing-vat";
 import { canDraftWithRealRate, type DraftPlan } from "./draft-expense";
@@ -113,18 +113,23 @@ async function insertRow(
 export type StoredRow = NonNullable<Awaited<ReturnType<typeof insertRow>>>;
 
 /**
- * Whether an own sale in `document` holds this MARK without a confirmed
- * attempt. Only the shared confirmation of the send code (not in this base)
- * may confirm it, so the row waits for the next run and nothing is built or linked.
+ * Whether an own sale in `document` holds this MARK with a send that may still
+ * be running or lost its answer: then the row waits for the next run. A
+ * confirmed or cancelled send is settled, and a refused one holds nothing.
  */
-async function ownSendNotConfirmed(
+async function ownSendUnclear(
   orgId: string,
   mark: string | null,
   documentKinds: readonly Kind[],
 ): Promise<boolean> {
   if (!documentKinds.includes("invoice")) return false;
   const rows = await db
-    .select({ status: countryIntegrationSubmissions.status })
+    .select({
+      status: countryIntegrationSubmissions.status,
+      errorCode: countryIntegrationSubmissions.errorCode,
+      attemptCount: countryIntegrationSubmissions.attemptCount,
+      hasResponse: sql<boolean>`${countryIntegrationSubmissions.responseJson} is not null`,
+    })
     .from(countryIntegrationSubmissions)
     .where(
       and(
@@ -133,12 +138,8 @@ async function ownSendNotConfirmed(
         isNotNull(countryIntegrationSubmissions.documentId),
       ),
     );
-  return (
-    rows.length > 0 &&
-    !rows.some(
-      (r) => r.status === COUNTRY_INTEGRATION_SUBMISSION_STATUS.CONFIRMED,
-    )
-  );
+  const outcomes = rows.map(sendOutcome);
+  return outcomes.includes("unclear") && !outcomes.includes("settled");
 }
 
 /** Links a stored row to the invoice a submitted MARK names; null when the invoice is gone. */
@@ -148,7 +149,7 @@ async function linkSubmitted(
   invoiceId: string,
   documentKinds: readonly Kind[],
 ): Promise<IngestOutcome | null> {
-  if (await ownSendNotConfirmed(orgId, row.externalRef, documentKinds)) {
+  if (await ownSendUnclear(orgId, row.externalRef, documentKinds)) {
     return { kind: "unmatched", inboundDocumentId: row.id };
   }
   const linked = await db.transaction((tx) =>
