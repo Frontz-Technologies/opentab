@@ -4,7 +4,6 @@
 // each MARK lands once. Read-only: GETs of the two RequestDocs operations,
 // never submits, cancels or issues.
 
-import { inOrg } from "@/lib/tenancy";
 import { createLogger } from "@/lib/logging";
 import type { IntegrationSyncTrigger } from "@opentab/country-kit";
 import type { MyDataConfig } from "@opentab/country-gr/mydata";
@@ -21,12 +20,11 @@ import {
   nextCursorAfterPage,
   restartFromGivenUp,
 } from "./cursor-advance";
-import { linkStoredCredits } from "./credit-links";
 import { loadMydataConfig } from "./credentials";
 import { MydataInboundError } from "@opentab/country-gr/mydata";
 import { processPage } from "./page-processor";
 import type { RecordContext } from "./record-dispatch";
-import { completeUnfinished } from "./repair";
+import { completeUnfinished, linkWaitingCredits } from "./repair";
 import { REQUEST_LIMITS, requestPage } from "@opentab/country-gr/mydata";
 import { mydataTransport } from "../transport";
 import {
@@ -306,7 +304,7 @@ export async function runMydataSync(
     partial = partial || result.status === "partial";
     if (result.status !== "completed" && result.status !== "partial") break;
   }
-  await inOrg({ orgId }, (db) => linkStoredCredits(db, orgId));
+  await linkWaitingCredits(orgId);
   // A gap in the first chain is not hidden by a clean second one.
   const status =
     partial && result.status === "completed" ? "partial" : result.status;

@@ -11,6 +11,7 @@ import {
   resumeSourceRecord,
   type IngestOutcome,
 } from "@/lib/documents";
+import { linkStoredCredits } from "./credit-links";
 import { addFailed, addIgnored, type SyncCounts } from "./counts";
 import type { MydataCursor } from "./cursor";
 import { clearAttempt, recordAttempt } from "./cursor-advance";
@@ -28,6 +29,10 @@ import { repairableRows } from "./repair-filter";
 
 /** Rows looked at per run; the rest wait for the next run. */
 const REPAIR_BATCH = 500;
+
+/** The last step of a sync run: links stored credit notes to invoices that arrived since. */
+export const linkWaitingCredits = (orgId: string) =>
+  linkStoredCredits(db, orgId);
 
 /** Counts what a repaired row turned into. */
 function tallyRepair(
