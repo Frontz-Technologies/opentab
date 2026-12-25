@@ -16,7 +16,11 @@ import { Money } from "./money";
 import { recordPayment, voidPayment } from "./payments";
 import { lockDocument } from "./state";
 import type { Totals } from "./totals";
-import { updateDocument, type HeaderChanges } from "./update";
+import {
+  assertVersion,
+  updateDocumentWith,
+  type HeaderChanges,
+} from "./update";
 import type { ContentInput } from "./content";
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -124,6 +128,15 @@ export async function wholePayment(
   return payment;
 }
 
+/** The rate a payment of the bill states: none in the organisation's own currency. */
+async function paymentRate(db: Db, doc: Document): Promise<string | null> {
+  const [org] = await db
+    .select({ base: organisations.defaultCurrency })
+    .from(organisations)
+    .where(eq(organisations.id, doc.orgId));
+  return org?.base === doc.currencyCode ? null : doc.exchangeRate;
+}
+
 /**
  * Records one payment over the whole open balance of a bill on `paidOn`, in the
  * bill's currency (its rate only in a foreign one). The payment checks its own
@@ -147,17 +160,13 @@ export async function payInFull(
     credits: [await creditedAmount(db, orgId, documentId)],
   });
   if (!new Money(open).gt(0)) return null;
-  const [org] = await db
-    .select({ base: organisations.defaultCurrency })
-    .from(organisations)
-    .where(eq(organisations.id, orgId));
   return recordPayment(db, {
     orgId,
     direction: "out",
     paidOn,
     amount: open,
     currencyCode: doc.currencyCode,
-    exchangeRate: org?.base === doc.currencyCode ? null : doc.exchangeRate,
+    exchangeRate: await paymentRate(db, doc),
     contactId: doc.contactId,
     allocations: [{ documentId, amount: open }],
   });
@@ -189,10 +198,12 @@ const isLocked = (e: unknown): boolean =>
 
 /**
  * Edits a bill and, when `paidOn` is given, its payment: "paid in full on that
- * date". Absent: payments are untouched. A date: with the same date and the same
- * payable nothing moves; otherwise the one whole payment is voided and a new one
- * is recorded over the open balance. null: the payment is voided. Every rule
- * holds on the RESULT, in one transaction.
+ * date". Absent: payments are untouched. A date: when the payment already is
+ * that day's, covers what the edited bill still needs (payable less credits)
+ * and has the bill's contact and rate, nothing moves; otherwise the one whole
+ * payment is voided and a new one is recorded over the open balance. null: the
+ * payment is voided. The version is checked once, before the payment moves the
+ * bill's own. Every rule holds on the RESULT, in one transaction.
  */
 export async function updateBill(
   db: Db,
@@ -206,17 +217,23 @@ export async function updateBill(
     paidOn?: string | null;
   },
 ): Promise<Totals | undefined> {
-  const { orgId, documentId, paidOn, ...rest } = input;
+  const { orgId, documentId, paidOn, version, ...rest } = input;
   if (paidOn !== undefined && paidOn !== null) assertPaidOn(paidOn);
+  // Only the payment changes: the bill itself, maybe in a closed period, is not written.
+  const edits =
+    rest.content !== undefined ||
+    Object.values(rest.changes ?? {}).some((v) => v !== undefined);
   return db.transaction(async (tx) => {
     const { doc, held } = await lockBillWithPayments(tx, orgId, documentId);
+    assertVersion(doc, version);
     const run = () =>
-      updateDocument(tx, {
-        orgId,
-        documentId,
-        ...rest,
-        supplierOptional: true,
-      });
+      edits
+        ? updateDocumentWith(
+            tx,
+            { orgId, documentId, ...rest },
+            { supplierOptional: true },
+          )
+        : Promise.resolve(undefined);
     let totals: Totals | undefined;
     if (paidOn === undefined) {
       totals = await run();
@@ -224,7 +241,7 @@ export async function updateBill(
       const whole = await wholePayment(tx, doc, held);
       let updated = false;
       if (whole && whole.paidOn === paidOn) {
-        // Same day: when the payable still equals the payment, it stays.
+        // Same day: the payment stays when it still pays what the bill needs, to the same payer at the same rate.
         try {
           totals = await tx.transaction(run);
           updated = true;
@@ -233,7 +250,17 @@ export async function updateBill(
         }
         if (updated) {
           const now = await lockDocument(tx, orgId, documentId);
-          if (new Money(now.payableTotal).eq(whole.amount)) return totals;
+          const needed = new Money(now.payableTotal).minus(
+            await creditedAmount(tx, orgId, documentId),
+          );
+          const rate = (await paymentRate(tx, now)) ?? "1";
+          if (
+            needed.eq(whole.amount) &&
+            whole.contactId === now.contactId &&
+            new Money(whole.exchangeRate).eq(rate)
+          ) {
+            return totals;
+          }
         }
       }
       if (whole) await voidPayment(tx, { orgId, paymentId: whole.id });

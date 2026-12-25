@@ -18,7 +18,7 @@ const STATE_REASONS =
     " ",
   );
 
-const CONFLICTS = ["stale_rate", "changed_elsewhere"];
+const CONFLICTS = ["stale_rate", "changed_elsewhere", "replay_conflict"];
 
 export const notFound = (what = "Document") =>
   new CapabilityError("not_found", `${what} not found`);

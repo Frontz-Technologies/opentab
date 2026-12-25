@@ -87,7 +87,7 @@ export type NewDocument = Header & {
  * with a contact and no stated country takes the contact's. `supplierOptional`:
  * the caller (createBill) applies the supplier rule itself.
  */
-export async function createDocument(
+export async function createDocumentWith(
   db: Db,
   input: NewDocument,
   opts: { supplierOptional?: boolean } = {},
@@ -246,7 +246,7 @@ function replay(
  * back to its own savepoint (number included), reads the winner's row and
  * answers with it. Any other conflict is thrown.
  */
-export async function createDocumentOnce(
+export async function createDocumentOnceWith(
   db: Db,
   input: NewDocument & { importIdempotencyKey: string },
   opts: { supplierOptional?: boolean } = {},
@@ -260,7 +260,9 @@ export async function createDocumentOnce(
   const stored = await findByKey(db, orgId, key);
   if (stored) return replay(stored, input.kind);
   try {
-    const made = await db.transaction((tx) => createDocument(tx, input, opts));
+    const made = await db.transaction((tx) =>
+      createDocumentWith(tx, input, opts),
+    );
     return { ...made, created: true };
   } catch (e) {
     // Whichever rule the loser met first (the key or a number the winner used too), the winner's row answers.
@@ -271,3 +273,11 @@ export async function createDocumentOnce(
     throw e;
   }
 }
+
+/** The public writers: the supplier rule of a booked bill always applies. */
+export const createDocument = (db: Db, input: NewDocument) =>
+  createDocumentWith(db, input);
+export const createDocumentOnce = (
+  db: Db,
+  input: NewDocument & { importIdempotencyKey: string },
+) => createDocumentOnceWith(db, input);

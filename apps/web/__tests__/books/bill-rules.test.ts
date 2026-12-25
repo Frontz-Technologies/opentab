@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
 import {
@@ -8,25 +8,50 @@ import {
   payments,
 } from "@opentab/db/schema";
 import {
+  applyTransition,
   createBill,
+  createDocument as writeDocument,
+  createDocumentLink,
+  createDocumentOnce,
+  creditedAmount,
   DocumentNotFoundError,
+  InvalidContentError,
   InvalidTransitionError,
   payInFull,
   PeriodClosedError,
   recordPayment,
   refreshCounterpartyCountry,
   updateBill,
+  updateDocument,
   versionOf,
   voidBill,
   voidPayment,
   type ContentInput,
 } from "@/lib/books";
+import { translate } from "@/lib/capabilities/areas/documents/errors";
 import {
   asApp,
   closePeriod,
   createDocument,
   createOrg,
 } from "./writer-fixtures";
+
+// One test makes a payment appear between reading the bill's payments and locking the bill.
+const hook = vi.hoisted(() => ({
+  before: null as null | ((tx: unknown) => Promise<void>),
+}));
+vi.mock("@/lib/books/state", async (original) => {
+  const real = await original<typeof import("@/lib/books/state")>();
+  return {
+    ...real,
+    lockDocument: async (...args: Parameters<typeof real.lockDocument>) => {
+      const run = hook.before;
+      hook.before = null;
+      if (run) await run(args[0]);
+      return real.lockDocument(...args);
+    },
+  };
+});
 
 let db: TestDatabase;
 let teardown: () => Promise<void>;
@@ -99,6 +124,7 @@ const paymentsOf = async (id: string) =>
         paidOn: payments.paidOn,
         direction: payments.direction,
         contactId: payments.contactId,
+        rate: payments.exchangeRate,
         createdAt: payments.createdAt,
         id: payments.id,
       })
@@ -114,6 +140,7 @@ const paymentsOf = async (id: string) =>
       paidOn: p.paidOn,
       direction: p.direction,
       contactId: p.contactId,
+      rate: Number(p.rate),
     }));
 const edit = (documentId: string, input: object, orgId = org) =>
   asApp(db, orgId, (tx) => updateBill(tx, { orgId, documentId, ...input }));
@@ -518,10 +545,18 @@ describe("country of a bill (T-22)", () => {
       (await rowOf((await make({ contactId: contact })).id))
         .counterpartyCountry,
     ).toBeNull();
-    const sale = await createDocument(db, org, "invoice", {
-      contactId: de,
-    });
-    expect((await rowOf(sale)).counterpartyCountry).toBeNull();
+    const sale = await asApp(db, org, (tx) =>
+      writeDocument(tx, {
+        orgId: org,
+        kind: "invoice",
+        origin: "manual",
+        contactId: de,
+        issueDate: "2026-03-10",
+        currencyCode: "EUR",
+        content: net("50.00"),
+      }),
+    );
+    expect((await rowOf(sale.id)).counterpartyCountry).toBeNull();
   });
 
   it("an edit that moves the bill to a contact with a country gives it; one that does not, leaves it", async () => {
@@ -608,5 +643,395 @@ describe("another organisation (as opentab_app)", () => {
     await expect(edit(inv, { changes: { notes: "x" } })).rejects.toBeInstanceOf(
       DocumentNotFoundError,
     );
+  });
+});
+
+/** A supplier credit of `amount`, linked to the bill for all of it. */
+const credit = async (billId: string, amount: string) => {
+  const id = await createDocument(db, org, "supplier_credit", {
+    payable: amount,
+  });
+  await asApp(db, org, (tx) =>
+    createDocumentLink(tx, {
+      orgId: org,
+      fromDocumentId: id,
+      toDocumentId: billId,
+      type: "credits",
+      amount,
+    }),
+  );
+  return id;
+};
+const pay = (id: string, paidOn: string) =>
+  asApp(db, org, (tx) => payInFull(tx, { orgId: org, documentId: id, paidOn }));
+const live = async (id: string) =>
+  (await paymentsOf(id)).filter((p) => !p.voided);
+
+describe("a save with the current version (EA-1)", () => {
+  it("passes when it moves the payment: a new day, null, a lower total on the same day", async () => {
+    const day = (await make({}, "2026-03-12")).id;
+    const seen = async (id: string) => versionOf((await rowOf(id)).updatedAt);
+    await edit(day, {
+      changes: { notes: "a" },
+      paidOn: "2026-03-14",
+      version: await seen(day),
+    });
+    expect((await live(day)).map((p) => p.paidOn)).toEqual(["2026-03-14"]);
+    const none = (await make({}, "2026-03-12")).id;
+    await edit(none, { paidOn: null, version: await seen(none) });
+    expect(await live(none)).toHaveLength(0);
+    const lower = (await make({}, "2026-03-12")).id;
+    await edit(lower, {
+      content: net("40.00"),
+      paidOn: "2026-03-12",
+      version: await seen(lower),
+    });
+    expect(await rowOf(lower)).toMatchObject({
+      payableTotal: "49.60",
+      paidTotal: "49.60",
+    });
+  });
+
+  it("a stale version is still refused when the payment would move", async () => {
+    const id = (await make({}, "2026-03-12")).id;
+    const old = versionOf((await rowOf(id)).updatedAt);
+    await edit(id, { changes: { notes: "first" } });
+    await expect(
+      edit(id, { paidOn: "2026-03-14", version: old }),
+    ).rejects.toMatchObject({ code: "changed_elsewhere" });
+    expect((await live(id)).map((p) => p.paidOn)).toEqual(["2026-03-12"]);
+  });
+});
+
+describe("a bill with a credit: the payment is what is left (EA-2)", () => {
+  it("62.00 less a credit of 24.80 is paid 37.20; the same save twice keeps one payment, in a closed period too", async () => {
+    const id = (await make()).id;
+    await credit(id, "24.80");
+    await pay(id, "2026-12-12");
+    expect((await live(id)).map((p) => p.amount)).toEqual(["37.20"]);
+    await closePeriod(db, org, "2026-12-01", "2026-12-31");
+    for (const notes of ["a", "b"]) {
+      await edit(id, { changes: { notes }, paidOn: "2026-12-12" });
+    }
+    expect(await paymentsOf(id)).toHaveLength(1);
+    expect((await rowOf(id)).notes).toBe("b");
+  });
+
+  it("a higher total moves the payment: 74.40 less 24.80 is 49.60", async () => {
+    const id = (await make()).id;
+    await credit(id, "24.80");
+    await pay(id, "2026-03-12");
+    await edit(id, { content: net("60.00"), paidOn: "2026-03-12" });
+    expect((await live(id)).map((p) => p.amount)).toEqual(["49.60"]);
+  });
+
+  it("a bill left without supplier by paying and crediting everything may be saved", async () => {
+    const id = (await make()).id;
+    await credit(id, "24.80");
+    await pay(id, "2026-03-12");
+    await edit(id, { changes: { contactId: null } });
+    expect((await rowOf(id)).contactId).toBeNull();
+  });
+});
+
+describe("the payment follows its payer and rate on the same day (EA-6)", () => {
+  it("another rate or another contact records the payment again", async () => {
+    const usd = (
+      await make({ currencyCode: "USD", exchangeRate: "0.92" }, "2026-03-12")
+    ).id;
+    await edit(usd, {
+      changes: { exchangeRate: "0.90" },
+      paidOn: "2026-03-12",
+    });
+    expect((await paymentsOf(usd)).map((p) => [p.rate, p.voided])).toEqual([
+      [0.92, true],
+      [0.9, false],
+    ]);
+    const other2 = await newContact();
+    const id = (await make({}, "2026-03-12")).id;
+    await edit(id, { changes: { contactId: other2 }, paidOn: "2026-03-12" });
+    expect((await paymentsOf(id)).map((p) => [p.contactId, p.voided])).toEqual([
+      [contact, true],
+      [other2, false],
+    ]);
+  });
+
+  it("the same call twice, nothing else changed, keeps one payment", async () => {
+    const id = (await make({}, "2026-03-12")).id;
+    await edit(id, { paidOn: "2026-03-12" });
+    await edit(id, { paidOn: "2026-03-12" });
+    expect(await paymentsOf(id)).toHaveLength(1);
+  });
+
+  it("a new contact without a tax ID sent: the old supplier's tax ID and country go; the new contact's country comes", async () => {
+    const it = await newContact("IT");
+    const id = (await make({ counterpartyTaxId: "DE123456789" })).id;
+    expect(await rowOf(id)).toMatchObject({
+      counterpartyTaxId: "123456789",
+      counterpartyCountry: "DE",
+    });
+    await edit(id, { changes: { contactId: it } });
+    expect(await rowOf(id)).toMatchObject({
+      counterpartyTaxId: null,
+      counterpartyCountry: "IT",
+    });
+    await edit(id, {
+      changes: { contactId: contact, counterpartyTaxId: "DE123456789" },
+    });
+    expect(await rowOf(id)).toMatchObject({
+      counterpartyTaxId: "123456789",
+      counterpartyCountry: "DE",
+    });
+  });
+
+  it("a repeat with paidOn whose stored bill is unpaid is a conflict that names it", async () => {
+    const send = (paidOn?: string, key = "unpaid-key") =>
+      asApp(db, org, (tx) =>
+        createBill(tx, {
+          document: {
+            orgId: org,
+            kind: "bill",
+            origin: "manual",
+            contactId: contact,
+            issueDate: "2026-03-10",
+            currencyCode: "EUR",
+            content: net("50.00"),
+          },
+          paidOn,
+          importIdempotencyKey: key,
+        }),
+      );
+    const first = await send("2026-03-12");
+    const [p] = await paymentsOf(first.id);
+    await asApp(db, org, (tx) =>
+      voidPayment(tx, { orgId: org, paymentId: p.id }),
+    );
+    await expect(send("2026-03-12")).rejects.toMatchObject({
+      code: "replay_conflict",
+      found: { documentId: first.id, state: "unpaid" },
+    });
+    const bare = await send(undefined, "bare-key");
+    await expect(send("2026-03-12", "bare-key")).rejects.toMatchObject({
+      code: "replay_conflict",
+      found: { documentId: bare.id, state: "unpaid" },
+    });
+    expect(await live(first.id)).toHaveLength(0);
+    expect(translate(await send("2026-03-12").catch((e) => e))).toMatchObject({
+      code: "conflict",
+    });
+  });
+});
+
+describe("the contact's country on the result (EA-3)", () => {
+  it("applies when the tax ID is cleared or unreadable, the bill moves, or the country is blank", async () => {
+    const de = await newContact("DE");
+    const stated = (over: object = {}) =>
+      make({
+        contactId: de,
+        counterpartyCountry: "FR",
+        counterpartyTaxId: "123456789",
+        ...over,
+      }).then((r) => r.id);
+    const cases: [object, object][] = [
+      [{ counterpartyTaxId: null }, { counterpartyTaxId: null }],
+      [{ counterpartyTaxId: "???" }, { counterpartyTaxId: "???" }],
+      [{ counterpartyCountry: "" }, {}],
+      [{ counterpartyCountry: "  " }, {}],
+      [{ counterpartyCountry: null }, {}],
+    ];
+    for (const [changes, expected] of cases) {
+      const id = await stated();
+      await edit(id, { changes });
+      expect(await rowOf(id), JSON.stringify(changes)).toMatchObject({
+        counterpartyCountry: "DE",
+        ...expected,
+      });
+    }
+    const moved = (await make()).id;
+    expect((await rowOf(moved)).counterpartyCountry).toBeNull();
+    await edit(moved, { changes: { contactId: de } });
+    expect((await rowOf(moved)).counterpartyCountry).toBe("DE");
+    // The same on create, a blank is not stated.
+    const made = await make({ contactId: de, counterpartyCountry: " " });
+    expect((await rowOf(made.id)).counterpartyCountry).toBe("DE");
+  });
+});
+
+describe("what the rules of a bill refuse and allow elsewhere (EA-4, EA-5)", () => {
+  it("paidOn alone leaves a bill in a closed period alone when the payment's day is open", async () => {
+    const id = (await make({ issueDate: "2026-10-10" }, "2026-11-05")).id;
+    await closePeriod(db, org, "2026-10-01", "2026-10-31");
+    await edit(id, { paidOn: "2026-11-09" });
+    expect((await live(id)).map((p) => p.paidOn)).toEqual(["2026-11-09"]);
+    await edit(id, { paidOn: "2026-11-09" });
+    expect(await paymentsOf(id)).toHaveLength(2);
+    await expect(edit(id, { changes: { notes: "x" } })).rejects.toBeInstanceOf(
+      PeriodClosedError,
+    );
+  });
+
+  it("the public writers keep the supplier rule whatever a caller passes", async () => {
+    const id = (await make({}, "2026-03-12")).id;
+    await expect(
+      asApp(db, org, (tx) =>
+        updateDocument(tx, {
+          orgId: org,
+          documentId: id,
+          changes: { contactId: null, notes: "x" },
+          supplierOptional: true,
+        } as never),
+      ),
+    ).rejects.toMatchObject({ code: "supplier_required" });
+    const bare = {
+      orgId: org,
+      kind: "bill",
+      origin: "manual",
+      issueDate: "2026-03-10",
+      currencyCode: "EUR",
+      content: net("50.00"),
+    } as never;
+    await expect(
+      asApp(db, org, (tx) =>
+        (writeDocument as (...a: unknown[]) => Promise<unknown>)(tx, bare, {
+          supplierOptional: true,
+        }),
+      ),
+    ).rejects.toMatchObject({ code: "supplier_required" });
+    await expect(
+      asApp(db, org, (tx) =>
+        (createDocumentOnce as (...a: unknown[]) => Promise<unknown>)(
+          tx,
+          { ...(bare as object), importIdempotencyKey: "strict-key" },
+          { supplierOptional: true },
+        ),
+      ),
+    ).rejects.toMatchObject({ code: "supplier_required" });
+  });
+
+  it("voiding or re-linking the credit of a bill without supplier is allowed and leaves 24.80 open", async () => {
+    const bare = async () => {
+      const id = (await make()).id;
+      const c = await credit(id, "24.80");
+      await pay(id, "2026-03-12");
+      await edit(id, { changes: { contactId: null } });
+      return { id, c };
+    };
+    const credited = (id: string) =>
+      asApp(db, org, (tx) => creditedAmount(tx, org, id));
+    const voided = await bare();
+    await asApp(db, org, (tx) =>
+      applyTransition(tx, {
+        orgId: org,
+        documentId: voided.c,
+        action: "void",
+      }),
+    );
+    expect(await credited(voided.id)).toBe("0.00");
+    const moved = await bare();
+    await asApp(db, org, (tx) =>
+      createDocumentLink(tx, {
+        orgId: org,
+        fromDocumentId: moved.c,
+        toDocumentId: moved.id,
+        type: "credits",
+        amount: "10.00",
+      }),
+    );
+    expect(await credited(moved.id)).toBe("10.00");
+    // 62.00 paid 37.20 and credited 10.00 leaves 14.80: the bill is open without a supplier.
+    expect((await rowOf(moved.id)).contactId).toBeNull();
+  });
+});
+
+describe("survivors of the first round (EA-7)", () => {
+  it("a payment that lands before the bill is locked is changed_elsewhere and nothing stays", async () => {
+    const id = (await make()).id;
+    hook.before = (tx) =>
+      recordPayment(tx as never, {
+        orgId: org,
+        direction: "out",
+        paidOn: "2026-03-12",
+        amount: "62.00",
+        currencyCode: "EUR",
+        allocations: [{ documentId: id, amount: "62.00" }],
+      }).then(() => undefined);
+    await expect(edit(id, { paidOn: "2026-03-14" })).rejects.toMatchObject({
+      code: "changed_elsewhere",
+    });
+    expect(hook.before).toBeNull();
+    expect(await paymentsOf(id)).toEqual([]);
+  });
+
+  it("a currency change re-pays in the new currency; without paidOn it is currency_locked", async () => {
+    const id = (
+      await make({ currencyCode: "USD", exchangeRate: "0.92" }, "2026-03-12")
+    ).id;
+    await expect(
+      edit(id, { changes: { currencyCode: "EUR" } }),
+    ).rejects.toMatchObject({ code: "currency_locked" });
+    await edit(id, {
+      changes: { currencyCode: "EUR" },
+      paidOn: "2026-03-12",
+    });
+    expect(await rowOf(id)).toMatchObject({
+      currencyCode: "EUR",
+      paidTotal: "62.00",
+    });
+    expect((await paymentsOf(id)).map((p) => p.voided)).toEqual([true, false]);
+  });
+
+  it("a refresh keeps booked purchases of the contact only: not void, not a sale, not the old country in lower case, not another organisation", async () => {
+    const c = await newContact();
+    const other2 = await newContact(null, other);
+    const carry = { contactId: c, counterpartyCountry: "DE" };
+    const booked = (await make(carry)).id;
+    const voided = (await make(carry)).id;
+    await asApp(db, org, (tx) =>
+      voidBill(tx, { orgId: org, documentId: voided, withPayment: false }),
+    );
+    const sale = await createDocument(db, org, "invoice", {
+      ...carry,
+      status: "booked",
+    }).catch(() => null);
+    const foreign = await createDocument(db, other, "bill", {
+      contactId: other2,
+      counterpartyCountry: "DE",
+    });
+    const run = (orgId: string, contactId: string) =>
+      refreshCounterpartyCountry(db, {
+        orgId,
+        contactId,
+        oldCountry: "de",
+        newCountry: "fr",
+      });
+    // As the owner of the database: row-level security hides nothing here.
+    expect(await run(org, other2)).toBe(0);
+    expect((await rowOf(foreign)).counterpartyCountry).toBe("DE");
+    expect(await run(other, c)).toBe(0);
+    expect(await run(org, c)).toBe(1);
+    expect((await rowOf(booked)).counterpartyCountry).toBe("FR");
+    expect((await rowOf(voided)).counterpartyCountry).toBe("DE");
+    if (sale) expect((await rowOf(sale)).counterpartyCountry).toBe("DE");
+  });
+
+  it("createBill takes only a bill; payInFull and voidBill find no invoice", async () => {
+    await expect(make({ kind: "invoice" })).rejects.toMatchObject({
+      code: "invalid_status",
+    });
+    const inv = await createDocument(db, org, "invoice");
+    await expect(pay(inv, "2026-03-12")).rejects.toBeInstanceOf(
+      DocumentNotFoundError,
+    );
+    await expect(
+      asApp(db, org, (tx) =>
+        voidBill(tx, { orgId: org, documentId: inv, withPayment: true }),
+      ),
+    ).rejects.toBeInstanceOf(DocumentNotFoundError);
+  });
+
+  it("several_payments is a state reason, not an input error", () => {
+    expect(
+      translate(new InvalidContentError("several_payments", "x")),
+    ).toMatchObject({ code: "invalid_state" });
   });
 });

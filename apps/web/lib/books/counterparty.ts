@@ -137,44 +137,67 @@ export async function canonicalParty<
   );
 }
 
-/** Purchase documents state the supplier's country: the contact's, unless the document states another. */
+/** Purchase documents state the supplier's country: the contact's, unless the document states another. A blank ("" or spaces) is not stated. */
 export async function withContactCountry<
   T extends Pick<Own, "contactId" | "counterpartyCountry">,
 >(db: Db, orgId: string, kind: Kind, input: T): Promise<T> {
-  if (DIRECTION[kind] !== "purchase" || !input.contactId) return input;
-  if (input.counterpartyCountry) return input;
-  const country = await contactCountryOf(db, orgId, input.contactId);
-  return country ? { ...input, counterpartyCountry: country } : input;
+  if (DIRECTION[kind] !== "purchase") return input;
+  const blank =
+    typeof input.counterpartyCountry === "string" &&
+    !input.counterpartyCountry.trim();
+  const own = blank ? { ...input, counterpartyCountry: null } : input;
+  if (!own.contactId || own.counterpartyCountry) return own;
+  const country = await contactCountryOf(db, orgId, own.contactId);
+  return country ? { ...own, counterpartyCountry: country } : own;
 }
 
 /**
- * The country an edit gives a purchase document: the contact's when the
- * document states none, or when the edit moves it to another contact without
- * a country of its own. Empty: leave the stored country as it is.
+ * Tax ID and country as an edited document will hold them, when the edit
+ * touches the contact (of a purchase), the tax ID or the country; else `{}`.
+ * A country that is sent, even blank, replaces the stored one; blank is not
+ * stated and takes the contact's. A tax ID that is sent, or a purchase moved
+ * to another contact, ends the stored country (and, on a move without a tax
+ * ID, the stored tax ID: both were the old supplier's). A country sent alone
+ * applies to the stored number.
  */
-export async function countryChange(
+export async function counterpartyChanges(
   db: Db,
   orgId: string,
   doc: Document,
-  changes: Pick<Own, "contactId" | "counterpartyCountry">,
-): Promise<{ counterpartyCountry?: string }> {
-  if (changes.counterpartyCountry !== undefined) return {};
-  const moved =
-    changes.contactId !== undefined && changes.contactId !== doc.contactId;
-  const own = {
-    contactId:
-      changes.contactId !== undefined ? changes.contactId : doc.contactId,
-    counterpartyCountry: moved ? null : doc.counterpartyCountry,
-  };
-  const { counterpartyCountry: filled } = await withContactCountry(
+  sent: Pick<Own, "contactId" | "counterpartyTaxId" | "counterpartyCountry">,
+): Promise<Pick<Own, "counterpartyTaxId" | "counterpartyCountry">> {
+  const kind = doc.kind as Kind;
+  const purchase = DIRECTION[kind] === "purchase";
+  const taxSent = sent.counterpartyTaxId !== undefined;
+  const countrySent = sent.counterpartyCountry !== undefined;
+  const contactId =
+    sent.contactId !== undefined ? sent.contactId : doc.contactId;
+  const moved = purchase && contactId !== doc.contactId;
+  if (!taxSent && !countrySent && !(purchase && sent.contactId !== undefined)) {
+    return {};
+  }
+  const own = await withContactCountry(db, orgId, kind, {
+    contactId,
+    counterpartyCountry: countrySent
+      ? sent.counterpartyCountry
+      : taxSent || moved || !purchase
+        ? null
+        : doc.counterpartyCountry,
+  });
+  const { counterpartyTaxId, counterpartyCountry } = await canonicalParty(
     db,
     orgId,
-    doc.kind as Kind,
-    own,
+    {
+      counterpartyTaxId: taxSent
+        ? sent.counterpartyTaxId
+        : moved
+          ? null
+          : doc.counterpartyTaxId,
+      counterpartyCountry: own.counterpartyCountry ?? null,
+      contactId,
+    },
   );
-  return filled && filled !== doc.counterpartyCountry
-    ? { counterpartyCountry: filled }
-    : {};
+  return { counterpartyTaxId, counterpartyCountry };
 }
 
 /**

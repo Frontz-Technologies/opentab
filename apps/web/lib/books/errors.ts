@@ -101,7 +101,8 @@ export type ContentErrorCode =
   | "number_locked"
   | "key_other_kind"
   | "several_payments"
-  | "invalid_date";
+  | "invalid_date"
+  | "replay_conflict";
 
 /** The content cannot be stored; `minimum` is the lowest payable total that fits (total_below_committed). */
 export class InvalidContentError extends Error {
@@ -109,6 +110,8 @@ export class InvalidContentError extends Error {
     readonly code: ContentErrorCode,
     message: string,
     readonly minimum?: string,
+    /** replay_conflict: the stored document a repeated request found, and its state. */
+    readonly found?: { documentId: string; state: string },
   ) {
     super(message);
     this.name = "InvalidContentError";

@@ -1,22 +1,48 @@
 import { and, eq } from "drizzle-orm";
 import { documents } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { createDocument, createDocumentOnce, type NewDocument } from "./create";
+import {
+  createDocumentOnceWith,
+  createDocumentWith,
+  type NewDocument,
+} from "./create";
 import { InvalidContentError } from "./errors";
 import { hasSupplier } from "./input";
+import { Money } from "./money";
 import { assertPaidOn, payInFull } from "./paid-on";
 import type { Totals } from "./totals";
 
-/** A repeat of a bill that was voided or deleted since is refused, not answered with the old row. */
-async function assertStillBooked(db: Db, orgId: string, id: string) {
+/**
+ * A repeat of a bill that was voided or deleted since is refused, not answered
+ * with the old row. A repeat that asks for payment finds the bill paid, else
+ * it is a conflict naming the bill and its state: never an answer that says ok.
+ */
+async function assertStillAsAsked(
+  db: Db,
+  orgId: string,
+  id: string,
+  paying: boolean,
+) {
   const [row] = await db
-    .select({ status: documents.status, deletedAt: documents.deletedAt })
+    .select({
+      status: documents.status,
+      deletedAt: documents.deletedAt,
+      paidTotal: documents.paidTotal,
+    })
     .from(documents)
     .where(and(eq(documents.orgId, orgId), eq(documents.id, id)));
   if (row?.status !== "booked" || row.deletedAt) {
     throw new InvalidContentError(
       "invalid_status",
       "The bill of this key is no longer booked",
+    );
+  }
+  if (paying && !new Money(row.paidTotal).gt(0)) {
+    throw new InvalidContentError(
+      "replay_conflict",
+      "The bill of this key is not paid",
+      undefined,
+      { documentId: id, state: "unpaid" },
     );
   }
 }
@@ -56,13 +82,13 @@ export async function createBill(
   const opts = { supplierOptional: true };
   return db.transaction(async (tx) => {
     const made = key
-      ? await createDocumentOnce(
+      ? await createDocumentOnceWith(
           tx,
           { ...document, importIdempotencyKey: key },
           opts,
         )
       : {
-          ...(await createDocument(tx, document, opts)),
+          ...(await createDocumentWith(tx, document, opts)),
           created: true,
         };
     if (made.created && paying) {
@@ -72,7 +98,9 @@ export async function createBill(
         paidOn,
       });
     }
-    if (!made.created) await assertStillBooked(tx, document.orgId, made.id);
+    if (!made.created) {
+      await assertStillAsAsked(tx, document.orgId, made.id, paying);
+    }
     return made;
   });
 }
