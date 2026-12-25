@@ -5,6 +5,10 @@ import {
 } from "../lib/country/providers/gr/integrations/mydata/counterpart";
 
 describe("stripVatPrefix", () => {
+  it("keeps the letters of a bare French number, cuts the prefix of a full one", () => {
+    expect(stripVatPrefix("FR552100554", "FR")).toBe("FR552100554");
+    expect(stripVatPrefix("FR40552100554", "FR")).toBe("40552100554");
+  });
   it("removes EL prefix for GR", () => {
     expect(stripVatPrefix("EL123456789", "GR")).toBe("123456789");
   });

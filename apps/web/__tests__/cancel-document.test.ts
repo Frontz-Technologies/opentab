@@ -38,6 +38,7 @@ let teardown: () => Promise<void>;
 let orgA: string;
 let orgB: string;
 const cancel = vi.fn();
+const findSent = vi.fn();
 
 beforeAll(async () => {
   ({ db, teardown } = await createTestDb());
@@ -53,13 +54,20 @@ beforeAll(async () => {
   getProviderMock.mockReturnValue({
     code: "GR",
     integrations: [
-      { kind: "stub", label: "Stub", requiresCredentials: false, cancel },
+      {
+        kind: "stub",
+        label: "Stub",
+        requiresCredentials: false,
+        cancel,
+        findSent,
+      },
     ],
   });
 });
 afterAll(() => teardown());
 
 beforeEach(() => {
+  findSent.mockReset().mockResolvedValue({ state: "unknown" });
   cancel.mockReset().mockImplementation(async () => {
     assertOutsideTenantScope("cancel");
     return { ok: true };
@@ -347,5 +355,52 @@ describe("cancelDocument", () => {
       createdAt: new Date(Date.now() + 1000),
     });
     expect(await cancelAs(orgA, id)).toMatchObject([{ ok: true }]);
+  });
+
+  it("E-5: an unclear send of a void invoice is looked up: found is cancelled, not found is nothing, unknown is tried later", async () => {
+    const unclear = {
+      status: STATUS.FAILED,
+      errorCode: "SEND_UNCLEAR",
+      attemptCount: 1,
+    };
+    const found = await voidedWith(unclear);
+    findSent.mockResolvedValue({ state: "found", externalId: "MARK-F" });
+    expect(await cancelAs(orgA, found)).toMatchObject([{ ok: true }]);
+    expect(cancel).toHaveBeenCalledWith(
+      expect.objectContaining({ externalId: "MARK-F" }),
+    );
+    expect(await copyOf(found)).toMatchObject({
+      status: STATUS.CANCELLED,
+      externalId: "MARK-F",
+    });
+
+    cancel.mockClear();
+    const missing = await voidedWith(unclear);
+    findSent.mockResolvedValue({ state: "not_found" });
+    expect(await cancelAs(orgA, missing)).toEqual([]);
+
+    const unknown = await voidedWith(unclear);
+    findSent.mockResolvedValue({ state: "unknown" });
+    expect(await cancelAs(orgA, unknown)).toMatchObject([
+      { ok: false, errorCode: "SEND_UNCLEAR" },
+    ]);
+    expect(cancel).not.toHaveBeenCalled();
+  });
+
+  it("E-6: a send that opened an attempt after the cancel read the copy stops the claim", async () => {
+    const id = await voided();
+    // Another attempt of the document is running now, whatever its kind.
+    await db.insert(submissions).values({
+      orgId: orgA,
+      countryCode: "GR",
+      kind: "other",
+      documentId: id,
+      status: STATUS.PENDING,
+    });
+    expect(await cancelAs(orgA, id)).toMatchObject([
+      { ok: false, errorCode: "SEND_IN_PROGRESS" },
+    ]);
+    expect(cancel).not.toHaveBeenCalled();
+    expect((await copyOf(id)).status).toBe(STATUS.CONFIRMED);
   });
 });

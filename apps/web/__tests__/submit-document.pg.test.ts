@@ -120,3 +120,112 @@ describe.skipIf(!enabled)("T-25: two jobs for one document", () => {
     expect(rows).toHaveLength(1);
   }, 60_000);
 });
+
+describe.skipIf(!enabled)(
+  "E-2: a lookup that stalls while another send takes over",
+  () => {
+    const submit = vi.fn();
+    const findSent = vi.fn();
+    let orgId: string;
+    let documentId: string;
+
+    beforeAll(async () => {
+      const slug = `doc-takeover-${randomUUID()}`;
+      [{ id: orgId }] = await db
+        .insert(organisations)
+        .values({ name: slug, slug, countryCode: "GR", defaultCurrency: "EUR" })
+        .returning({ id: organisations.id });
+      const [contact] = await db
+        .insert(contacts)
+        .values({ orgId, displayName: "Client" })
+        .returning({ id: contacts.id });
+      ({ id: documentId } = await inOrg({ orgId }, (tx) =>
+        createDocument(tx, {
+          orgId,
+          kind: "invoice",
+          origin: "import",
+          status: "issued",
+          contactId: contact.id,
+          issueDate: "2026-02-10",
+          currencyCode: "EUR",
+          exchangeRate: "1",
+          content: {
+            mode: "computed",
+            lines: [
+              {
+                name: "Work",
+                quantity: "1",
+                unitPrice: "10.02",
+                taxes: [{ taxType: "vat", categoryCode: "S", rate: "24" }],
+              },
+            ],
+          },
+        }),
+      ));
+      getProviderMock.mockReturnValue({
+        code: "GR",
+        integrations: [
+          {
+            kind: "stub",
+            label: "Stub",
+            requiresCredentials: false,
+            submit,
+            findSent,
+          },
+        ],
+      });
+    });
+
+    afterAll(async () => {
+      if (enabled)
+        await db.delete(organisations).where(eq(organisations.id, orgId));
+    });
+
+    it("the stalled lookup sends nothing and a late unknown keeps the confirmed copy", async () => {
+      submit.mockResolvedValue({ ok: true, externalId: "MARK-T" });
+      await db.insert(submissions).values({
+        orgId,
+        countryCode: "GR",
+        kind: "stub",
+        documentId,
+        status: 1,
+        updatedAt: new Date(Date.now() - 16 * 60 * 1000),
+      });
+      const run = () =>
+        submitDocument({ orgId, documentId, userId: null }, { inOrg });
+      let release!: () => void;
+      const stalled = new Promise<void>((r) => (release = r));
+      let entered!: () => void;
+      const inLookup = new Promise<void>((r) => (entered = r));
+      findSent.mockReset();
+      findSent.mockImplementationOnce(async () => {
+        entered();
+        await stalled;
+        return { state: "unknown" };
+      });
+      const first = run();
+      await inLookup;
+      // The first call's claim goes stale while its lookup waits: a second send takes over.
+      await db
+        .update(submissions)
+        .set({ updatedAt: new Date(Date.now() - 16 * 60 * 1000) })
+        .where(eq(submissions.documentId, documentId));
+      findSent.mockResolvedValue({ state: "not_found" });
+      const second = await run();
+      release();
+      const late = await first;
+      expect(second[0].ok).toBe(true);
+      expect(late[0]).toMatchObject({
+        ok: false,
+        errorCode: "SEND_IN_PROGRESS",
+      });
+      expect(submit).toHaveBeenCalledTimes(1);
+      const rows = await db
+        .select()
+        .from(submissions)
+        .where(eq(submissions.documentId, documentId));
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({ status: 3, externalId: "MARK-T" });
+    }, 60_000);
+  },
+);

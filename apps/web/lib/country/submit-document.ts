@@ -173,6 +173,23 @@ async function load(
   };
 }
 
+/** The input of a lookup ("is this invoice at the authority?"), read in one scope; null for anything but an invoice. */
+export async function lookupInput(
+  db: Db,
+  orgId: string,
+  documentId: string,
+  credentials: unknown,
+): Promise<IntegrationInvoiceInput | null> {
+  const loaded = await load(db, orgId, documentId);
+  if (!loaded?.doc || loaded.doc.kind !== "invoice") return null;
+  const rows = { doc: loaded.doc, lines: loaded.lines, taxes: loaded.taxes };
+  return toInvoiceInput(rows, {
+    orgId,
+    orgTaxId: loaded.org.taxId,
+    credentials,
+  });
+}
+
 /** Why a document can never be sent to an integration, before any call. */
 function refusalOf({ doc, taxes, links }: Loaded & { doc: Document }) {
   if (doc.kind !== "invoice" && doc.kind !== "credit_note") {
