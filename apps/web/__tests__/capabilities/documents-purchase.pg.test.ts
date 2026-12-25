@@ -46,7 +46,7 @@ const call = (name: string, input: unknown) =>
     name,
     input,
     ctxFor(pool as unknown as Db, {
-      channel: "agent",
+      channel: "web",
       idempotencyKey: randomUUID(),
     }),
   );
