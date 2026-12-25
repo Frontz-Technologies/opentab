@@ -95,34 +95,44 @@ export async function lockBillWithPayments(
   return { doc, held };
 }
 
+/** What the bill needs in payments: payable less credits. */
+async function neededFor(db: Db, doc: Document) {
+  return new Money(doc.payableTotal).minus(
+    await creditedAmount(db, doc.orgId, doc.id),
+  );
+}
+
+/** Several payments, a partial one or one shared with other documents: not ours to move. */
+async function isPaidInParts(
+  db: Db,
+  doc: Document,
+  held: Held[],
+): Promise<boolean> {
+  if (held.length === 0) return false;
+  const [{ payment, amount }] = held;
+  return (
+    held.length > 1 ||
+    !new Money(amount).eq(payment.amount) ||
+    (await neededFor(db, doc)).gt(doc.paidTotal)
+  );
+}
+
 /**
- * The one payment that pays the bill whole, or null when it has none. Several
- * payments, a partial one and a payment shared with other documents are not
- * ours to move: `several_payments`, use the payment capabilities.
+ * The one payment that pays the bill whole, or null when it has none. A bill
+ * paid in parts is `several_payments`: use the payment capabilities.
  */
 export async function wholePayment(
   db: Db,
   doc: Document,
   held: Held[],
 ): Promise<Payment | null> {
-  if (held.length === 0) return null;
-  const [{ payment, amount }] = held;
-  const open = openBalance({
-    payableTotal: doc.payableTotal,
-    paidTotal: doc.paidTotal,
-    credits: [await creditedAmount(db, doc.orgId, doc.id)],
-  });
-  if (
-    held.length > 1 ||
-    !new Money(amount).eq(payment.amount) ||
-    new Money(open).gt(0)
-  ) {
+  if (await isPaidInParts(db, doc, held)) {
     throw new InvalidContentError(
       "several_payments",
       "The bill has more than one payment or a partial one",
     );
   }
-  return payment;
+  return held[0]?.payment ?? null;
 }
 
 /** The rate a payment of the bill states: none in the organisation's own currency. */
@@ -236,9 +246,11 @@ async function carryOf(
  * date". Absent: payments are untouched. A date: when the payment already is
  * that day's, covers what the edited bill still needs (payable less credits)
  * and has the bill's contact and rate (or this edit changed neither), nothing
- * moves; otherwise the one whole
- * payment is voided and a new one is recorded over the open balance. null: the
- * payment is voided. The version is checked once, before the payment moves the
+ * moves; otherwise the one whole payment is voided and a new one is recorded
+ * over the open balance. A payment larger than the bill needs (credited after
+ * it was paid) is what really was paid: it stays on its day, and another day is
+ * refused. null: the payment is voided; a bill paid in parts shows null too, so
+ * its payments stay. The version is checked once, before the payment moves the
  * bill's own. Every rule holds on the RESULT, in one transaction.
  */
 export async function updateBill(
@@ -272,10 +284,21 @@ export async function updateBill(
           )
         : Promise.resolve(undefined);
     let totals: Totals | undefined;
-    if (paidOn === undefined) {
+    if (
+      paidOn === undefined ||
+      (paidOn === null && (await isPaidInParts(tx, doc, held)))
+    ) {
       totals = await run();
     } else {
       const whole = await wholePayment(tx, doc, held);
+      const overpaid =
+        whole !== null && (await neededFor(tx, doc)).lt(whole.amount);
+      if (overpaid && paidOn !== null && paidOn !== whole.paidOn) {
+        throw new InvalidContentError(
+          "several_payments",
+          "The payment is larger than the bill needs after its credits",
+        );
+      }
       let updated = false;
       if (whole && whole.paidOn === paidOn) {
         // Same day: the payment stays when it still pays what the bill needs, to the same payer at the same rate.
@@ -283,13 +306,12 @@ export async function updateBill(
           totals = await tx.transaction(run);
           updated = true;
         } catch (e) {
-          if (!isLocked(e)) throw e;
+          if (overpaid || !isLocked(e)) throw e;
         }
         if (updated) {
           const now = await lockDocument(tx, orgId, documentId);
-          const needed = new Money(now.payableTotal).minus(
-            await creditedAmount(tx, orgId, documentId),
-          );
+          const needed = await neededFor(tx, now);
+          if (overpaid && !needed.gt(whole.amount)) return totals;
           const rate = (await paymentRate(tx, now)) ?? "1";
           // What THIS edit changed decides: a payment set up differently by hand stays when the edit left its payer and rate alone.
           const payerStays =

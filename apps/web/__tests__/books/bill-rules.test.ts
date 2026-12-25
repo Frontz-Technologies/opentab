@@ -1173,3 +1173,60 @@ describe("a tax ID stated without a contact stays when one is linked (FA-2)", ()
     });
   });
 });
+
+describe("a bill credited after it was paid keeps what was really paid", () => {
+  const paidThenCredited = async (amount: string) => {
+    const id = (await make({}, "2026-03-12")).id;
+    await credit(id, amount);
+    return id;
+  };
+
+  it.each(["24.80", "62.00"])(
+    "62.00 paid, then a credit of %s: notes, an unchanged save and the same lines leave the payment, in a closed period too",
+    async (amount) => {
+      const day = amount === "24.80" ? "2027-01-10" : "2027-02-10";
+      const id = (await make({}, day)).id;
+      await credit(id, amount);
+      await closePeriod(
+        db,
+        org,
+        day.slice(0, 8) + "01",
+        day.slice(0, 8) + "28",
+      );
+      await edit(id, { paidOn: day });
+      await edit(id, { content: net("50.00"), paidOn: day });
+      await edit(id, { changes: { notes: "a" }, paidOn: day });
+      await edit(id, {
+        changes: { contactId: await newContact() },
+        paidOn: day,
+      });
+      expect((await rowOf(id)).notes).toBe("a");
+      expect((await paymentsOf(id)).map((p) => [p.amount, p.voided])).toEqual([
+        ["62.00", false],
+      ]);
+    },
+  );
+
+  it("another day and a lower total are refused and change nothing; null voids the payment", async () => {
+    const id = await paidThenCredited("24.80");
+    await expect(edit(id, { paidOn: "2026-03-14" })).rejects.toMatchObject({
+      code: "several_payments",
+    });
+    await expect(
+      edit(id, { content: net("40.00"), paidOn: "2026-03-12" }),
+    ).rejects.toMatchObject({ code: "total_below_committed" });
+    expect((await live(id)).map((p) => [p.amount, p.paidOn])).toEqual([
+      ["62.00", "2026-03-12"],
+    ]);
+    await edit(id, { paidOn: null });
+    expect(await live(id)).toEqual([]);
+  });
+
+  it("a total that needs more than was paid is paid in full: 124.00 less 24.80 is 99.20", async () => {
+    const id = await paidThenCredited("24.80");
+    await edit(id, { content: net("65.00"), paidOn: "2026-03-12" });
+    expect((await live(id)).map((p) => p.amount)).toEqual(["62.00"]);
+    await edit(id, { content: net("100.00"), paidOn: "2026-03-12" });
+    expect((await live(id)).map((p) => p.amount)).toEqual(["99.20"]);
+  });
+});

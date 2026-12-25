@@ -47,7 +47,10 @@ export const extras = z.object({
     z.object({
       paymentId: z.uuid(),
       paidOn: z.string(),
+      /** The part that pays this document. */
       amount: z.string(),
+      /** The whole payment, which may pay other documents too. */
+      paymentAmount: z.string(),
       currencyCode: z.string(),
       meansCode: nullableText,
       reference: nullableText,
@@ -118,6 +121,7 @@ async function paymentsOf(db: Db, orgId: string, id: string) {
       paymentId: payments.id,
       paidOn: payments.paidOn,
       amount: paymentAllocations.amount,
+      paymentAmount: payments.amount,
       currencyCode: payments.currencyCode,
       meansCode: payments.meansCode,
       reference: payments.reference,

@@ -65,7 +65,7 @@ import {
   payments,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { KINDS } from "@/lib/books";
+import { KINDS, recordPayment } from "@/lib/books";
 import { createExecutor, defineRegistry } from "@/lib/capabilities";
 import {
   documentArea,
@@ -452,6 +452,44 @@ describe("update_bill", () => {
     });
     expect(why(several)).toBe("several_payments");
     expect((await get(two.id)).paidOn).toBeNull();
+  });
+
+  it("a bill paid in parts, or by a payment shared with another bill, shows paidOn null and goes back as it is", async () => {
+    const part = await ok("create_bill", bill());
+    await ok("record_payment_bill", {
+      id: part.id,
+      paidOn: "2026-03-11",
+      amount: "31.00",
+    });
+    const a = await ok("create_bill", bill());
+    const b = await ok("create_bill", bill());
+    await asOwner(() =>
+      recordPayment(db as unknown as Db, {
+        orgId: ORG,
+        direction: "out",
+        paidOn: "2026-03-11",
+        amount: "124.00",
+        currencyCode: "EUR",
+        allocations: [
+          { documentId: a.id, amount: "62.00" },
+          { documentId: b.id, amount: "62.00" },
+        ],
+      }).then(() => undefined),
+    );
+    for (const [id, amount] of [
+      [part.id, "31.00"],
+      [a.id, "62.00"],
+    ]) {
+      const got = await ok("get_bill", { id });
+      expect(got.paidOn).toBeNull();
+      const saved = await ok("update_bill", {
+        id,
+        notes: "x",
+        paidOn: got.paidOn,
+        version: got.version,
+      });
+      expect(saved.payments).toMatchObject([{ amount, voidedAt: null }]);
+    }
   });
 
   it("T-17 a bill in a closed period can be paid in an open one", async () => {
