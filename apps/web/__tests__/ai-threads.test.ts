@@ -10,7 +10,12 @@ import {
 import { eq } from "drizzle-orm";
 import type { UIMessage } from "ai";
 import { createTestDb } from "@opentab/db/test-utils";
-import { aiChatThreads, organisations, users } from "@opentab/db/schema";
+import {
+  aiChatThreads,
+  organisations,
+  proposals,
+  users,
+} from "@opentab/db/schema";
 
 const { dbHolder, getSessionMock } = vi.hoisted(() => ({
   dbHolder: {
@@ -412,6 +417,48 @@ describe("ai threads store", () => {
     expect(await listThreads(orgA, alice.user)).toEqual([]);
     expect(await listThreads(orgA, mate.user)).toEqual([]);
     expect(await listThreads(orgB, mallory.user)).toHaveLength(1);
+  });
+
+  it("clearOrgData removes the organisation's proposals, with and without a thread, and no others", async () => {
+    await createThread(orgA, alice.user, ID.a1, "a");
+    await createThread(orgB, mallory.user, ID.other, "b");
+    const base = {
+      capability: "update_contact",
+      input: {},
+      diff: {},
+      expiresAt: new Date(Date.now() + 1000),
+    };
+    await db.insert(proposals).values([
+      {
+        ...base,
+        orgId: orgA,
+        userId: alice.user,
+        channel: "agent",
+        actorKind: "agent",
+        threadId: ID.a1,
+      },
+      {
+        ...base,
+        orgId: orgA,
+        userId: alice.user,
+        channel: "mcp",
+        actorKind: "mcp_client",
+        mcpClientId: "client-1",
+      },
+      {
+        ...base,
+        orgId: orgB,
+        userId: mallory.user,
+        channel: "agent",
+        actorKind: "agent",
+        threadId: ID.other,
+      },
+    ]);
+
+    await clearOrgData(db as never, orgA);
+
+    const left = await db.select().from(proposals);
+    expect(left.map((p) => p.orgId)).toEqual([orgB]);
   });
 
   describe("server actions", () => {

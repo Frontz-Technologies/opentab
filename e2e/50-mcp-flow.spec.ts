@@ -179,13 +179,17 @@ test("connect an app, use its tools, then disconnect it", async ({
 
   const list = await result(await rpc(request, accessToken, "tools/list"));
   const names = list.tools.map((t: { name: string }) => t.name);
-  expect(names).toContain("get_revenue_summary");
+  expect(names).toEqual(["describe", "search", "get", "report"]);
   for (const t of list.tools) expect(t.annotations.readOnlyHint).toBe(true);
 
   const call = await result(
     await rpc(request, accessToken, "tools/call", {
-      name: "get_revenue_summary",
-      arguments: { period: "this_year" },
+      name: "report",
+      arguments: {
+        entity: "insight",
+        action: "get_revenue_summary",
+        input: { period: "this_year" },
+      },
     }),
   );
   expect(call.isError).not.toBe(true);

@@ -44,7 +44,7 @@ import {
 import { clearOrgData } from "@/lib/demo/populate";
 import { createExecutor, registry } from "@/lib/capabilities";
 import { setSharedDb } from "../helpers/shared-db-mock";
-import { ORG, ctxFor, setupDb } from "../helpers/capability-fixtures";
+import { ORG, approved, ctxFor, setupDb } from "../helpers/capability-fixtures";
 
 const OTHER = "22222222-2222-4222-8222-222222222222";
 const USER = "33333333-3333-4333-8333-333333333333";
@@ -307,12 +307,14 @@ describe("update_user_preferences", () => {
     expect((await prefRow()).locale).toBe("en");
     await db.delete(userPreferences).where(eq(userPreferences.userId, USER));
     cookieGet.mockReturnValue({ value: "el" });
-    await execute(
+    // An agent cannot save preferences: they show no diff, so no proposal exists.
+    const refused = await execute(
       "update_user_preferences",
       { theme: "light" },
       ctxFor(db, { channel: "agent" }),
     );
-    expect((await prefRow()).locale).toBe("en");
+    expect(refused).toMatchObject({ ok: false, error: { code: "forbidden" } });
+    expect(await prefRow()).toBeUndefined();
   });
 
   it("an unknown cookie value is not stored", async () => {

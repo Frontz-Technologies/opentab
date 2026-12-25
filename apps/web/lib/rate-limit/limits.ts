@@ -22,3 +22,11 @@ export const fxPreviewRateLimit = createRateLimit({
   points: 30,
   windowSec: 60,
 });
+
+/** "Test connection" in the AI settings, per organisation; each test calls a paid provider. */
+export const aiConnectionTestRateLimit = createRateLimit({
+  name: "ai-connection-test",
+  points: 6,
+  windowSec: 60,
+  burst: { points: 2, windowSec: 10 },
+});
