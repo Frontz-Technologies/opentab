@@ -116,6 +116,7 @@ export type ContentErrorCode =
   | "number_locked"
   | "key_other_kind"
   | "several_payments"
+  | "amount_locked"
   | "invalid_date";
 
 /** The content cannot be stored; `minimum` is the lowest payable total that fits (total_below_committed). */

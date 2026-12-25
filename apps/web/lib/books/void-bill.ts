@@ -2,6 +2,7 @@ import type { Db } from "@opentab/db";
 import { applyTransition } from "./actions";
 import { lockBillWithPayments, wholePayment } from "./paid-on";
 import { voidPayment } from "./payments";
+import { assertVersion } from "./version";
 
 /**
  * Voids a bill. `withPayment`: the one whole payment is voided first (several
@@ -16,11 +17,14 @@ export async function voidBill(
     documentId: string;
     reason?: string;
     withPayment: boolean;
+    version?: string;
   },
 ): Promise<{ status: string; number: string | null }> {
   const { orgId, documentId } = input;
   return db.transaction(async (tx) => {
     const { doc, held } = await lockBillWithPayments(tx, orgId, documentId);
+    // Before the payment moves the bill's own version.
+    assertVersion(doc, input.version);
     if (input.withPayment) {
       const whole = await wholePayment(tx, doc, held);
       if (whole) await voidPayment(tx, { orgId, paymentId: whole.id });

@@ -26,7 +26,12 @@ import { clearCreditLinks, storeCreditLinks, type LinkInput } from "./links";
 import { Money } from "./money";
 import { isRecordStatus, type Kind } from "./kinds";
 import { assertPeriodOpen } from "./period";
-import { assertHasLines, lockWithLinks, requireAction } from "./state";
+import {
+  assertHasLines,
+  lockDocument,
+  lockWithLinks,
+  requireAction,
+} from "./state";
 import type { DocumentTaxInput, Totals } from "./totals";
 import { assertVersion, nextUpdatedAt } from "./version";
 
@@ -150,6 +155,8 @@ export async function updateDocumentWith(
     version?: string;
     /** A credit note's links, all of them: sent with new lines or a currency they are checked together, against the links that will be. */
     credits?: Pick<LinkInput, "toDocumentId" | "amount">[];
+    /** A rule of another module that looks at the document before and after the write, under the lock; a throw rolls the write back. */
+    check?: (before: Document, after: Document) => Promise<void>;
   },
   /** Internal: updateBill applies the supplier rule on the result itself. */
   opts: { supplierOptional?: boolean },
@@ -221,6 +228,7 @@ export async function updateDocumentWith(
     // After the lines and the currency: a credit without an amount takes the new total.
     if (credits)
       await storeCreditLinks(db, orgId, documentId, targets, credits);
+    await input.check?.(doc, await lockDocument(db, orgId, documentId));
     return written;
   });
 

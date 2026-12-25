@@ -145,8 +145,11 @@ export async function payInFull(
     orgId: string;
     documentId: string;
     paidOn: string;
-    /** The words of a payment that is paid again: means, reference and note stay. */
-    carry?: Pick<Payment, "meansCode" | "reference" | "notes">;
+    /** What a payment that is paid again keeps: means, reference and note; a payer and a rate only when given (set by hand, the edit left them alone). */
+    carry?: Pick<Payment, "meansCode" | "reference" | "notes"> & {
+      contactId?: string | null;
+      exchangeRate?: string | null;
+    };
   },
 ): Promise<{ paymentId: string } | null> {
   const { orgId, documentId, paidOn, carry } = input;
@@ -169,8 +172,8 @@ export async function payInFull(
     paidOn,
     amount: open,
     currencyCode: doc.currencyCode,
-    exchangeRate: await paymentRate(db, doc),
-    contactId: doc.contactId,
+    exchangeRate: carry?.exchangeRate ?? (await paymentRate(db, doc)),
+    contactId: carry?.contactId !== undefined ? carry.contactId : doc.contactId,
     meansCode: carry?.meansCode,
     reference: carry?.reference,
     notes: carry?.notes,
@@ -222,6 +225,7 @@ export async function updateBill(
     seenRate?: { currencyCode: string; issueDate: string };
     version?: string;
     paidOn?: string | null;
+    check?: Parameters<typeof updateDocumentWith>[1]["check"];
   },
 ): Promise<Totals | undefined> {
   const { orgId, documentId, paidOn, version, ...rest } = input;
@@ -277,11 +281,29 @@ export async function updateBill(
       if (whole) await voidPayment(tx, { orgId, paymentId: whole.id });
       if (!updated) totals = await run();
       if (paidOn !== null) {
+        const now = await lockDocument(tx, orgId, documentId);
+        // A payer or rate set by hand stays when this edit moved neither the contact nor the currency and rate.
+        const sameRate =
+          doc.currencyCode === now.currencyCode &&
+          new Money(doc.exchangeRate).eq(now.exchangeRate);
         await payInFull(tx, {
           orgId,
           documentId,
           paidOn,
-          carry: whole ?? undefined,
+          carry: whole
+            ? {
+                meansCode: whole.meansCode,
+                reference: whole.reference,
+                notes: whole.notes,
+                ...(doc.contactId === now.contactId && {
+                  contactId: whole.contactId,
+                }),
+                ...(sameRate &&
+                  (await paymentRate(tx, now)) !== null && {
+                    exchangeRate: whole.exchangeRate,
+                  }),
+              }
+            : undefined,
         });
       }
     }
