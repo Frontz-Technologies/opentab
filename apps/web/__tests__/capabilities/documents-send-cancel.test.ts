@@ -102,7 +102,7 @@ async function asOwner<T>(fn: () => Promise<T>): Promise<T> {
     await asRole(db as unknown as TestDatabase, "opentab_app");
   }
 }
-type Out = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+type Out = Record<string, any>;
 const run = (name: string, input: unknown, org = ORG, dryRun = false) => {
   const base = ctxFor(db);
   return execute(
