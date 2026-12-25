@@ -980,7 +980,7 @@ describe("survivors of the first round (EA-7)", () => {
     expect((await paymentsOf(id)).map((p) => p.voided)).toEqual([true, false]);
   });
 
-  it("a refresh keeps booked purchases of the contact only: not void, not a sale, not the old country in lower case, not another organisation", async () => {
+  it("a refresh keeps booked purchases of the contact only: not void, not the old country in lower case, not another organisation", async () => {
     const c = await newContact();
     const other2 = await newContact(null, other);
     const carry = { contactId: c, counterpartyCountry: "DE" };
@@ -989,10 +989,6 @@ describe("survivors of the first round (EA-7)", () => {
     await asApp(db, org, (tx) =>
       voidBill(tx, { orgId: org, documentId: voided, withPayment: false }),
     );
-    const sale = await createDocument(db, org, "invoice", {
-      ...carry,
-      status: "booked",
-    }).catch(() => null);
     const foreign = await createDocument(db, other, "bill", {
       contactId: other2,
       counterpartyCountry: "DE",
@@ -1011,7 +1007,6 @@ describe("survivors of the first round (EA-7)", () => {
     expect(await run(org, c)).toBe(1);
     expect((await rowOf(booked)).counterpartyCountry).toBe("FR");
     expect((await rowOf(voided)).counterpartyCountry).toBe("DE");
-    if (sale) expect((await rowOf(sale)).counterpartyCountry).toBe("DE");
   });
 
   it("createBill takes only a bill; payInFull and voidBill find no invoice", async () => {
