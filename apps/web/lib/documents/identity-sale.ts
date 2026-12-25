@@ -1,5 +1,5 @@
 import { money } from "./identity";
-import { normalizeDocumentNumber, normalizeTaxId } from "./normalize-number";
+import { normalizeDocumentNumber, partyTaxIdKey } from "./normalize-number";
 import type { DocType, DocumentIdentity } from "./reconcile-types";
 
 /** What an invoice or credit note stores that the engine compares. */
@@ -27,7 +27,7 @@ export function identityOfSale(
   return {
     direction: "sale",
     docType,
-    partyTaxId: normalizeTaxId(s.contactVatNumber ?? "", orgCountryCode),
+    partyTaxId: partyTaxIdKey(s.contactVatNumber ?? "", orgCountryCode),
     partyName: s.contactName ?? "",
     number,
     numberText: s.number ?? "",
