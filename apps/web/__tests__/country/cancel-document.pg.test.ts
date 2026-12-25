@@ -68,6 +68,7 @@ describe.skipIf(!enabled)("one cancel at a time per invoice", () => {
         origin: "manual",
         issuer: "opentab",
         status: "void",
+        number: `INV-${randomUUID().slice(0, 8)}`,
         contactId: contact.id,
         issueDate: "2026-02-10",
         currencyCode: "EUR",
