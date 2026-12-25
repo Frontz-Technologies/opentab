@@ -394,7 +394,7 @@ function actCap(k: Kit, action: string) {
             : { action },
         });
         if (isDelete || action === "restore") return;
-        if (action === "void" && kind === "invoice") {
+        if (action === "void" && kind === ("none" as string)) {
           await queueCancelIfSent(
             ctx.db,
             orgId,

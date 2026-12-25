@@ -90,7 +90,7 @@ export async function processSendDocument(
   try {
     const results = await submitDocument(args, { inOrg: scoped });
     logRefusals(data, results);
-    if (!results.some((r) => r.errorCode === VOIDED_DURING_SEND_CODE)) {
+    if (!results.some((r) => r.errorCode === "NEVER")) {
       return results;
     }
     // From here the job is a cancel: any error below is retried as one.
