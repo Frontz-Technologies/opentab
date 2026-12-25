@@ -8,6 +8,8 @@ import { NUMBER_INVALID_MESSAGE, numberInput } from "./number-input";
  * keys are ignored, null means "none".
  */
 const MAX = { lines: 1000, taxes: 5, text: 4000, page: 50, reason: 500 };
+/** What an update accepts for a long text it leaves unchanged: lib/books refuses a changed one above MAX.text. */
+const STORED_TEXT = 50_000;
 
 const DOCUMENT_TEXT_MESSAGE = "text_invalid";
 
@@ -17,6 +19,13 @@ const text = (max: number) =>
     .max(max, { error: DOCUMENT_TEXT_MESSAGE })
     .transform((s) => (s.trim() === "" ? null : s.trim()));
 const nullableText = (max: number) => text(max).nullable();
+/** Free text is kept as written, so what `get` returns goes back unchanged; only blank becomes null. */
+const freeText = (max: number) =>
+  z
+    .string()
+    .max(max, { error: DOCUMENT_TEXT_MESSAGE })
+    .transform((s) => (s.trim() === "" ? null : s))
+    .nullable();
 
 const decimal = (whole: number, decimals: number) =>
   z.string().regex(new RegExp(`^\\d{1,${whole}}(\\.\\d{1,${decimals}})?$`), {
@@ -42,7 +51,7 @@ const documentTaxSchema = z.strictObject({
   categoryCode,
   rate: rate.nullable().default(null),
   exemptionReasonCode: z.string().max(30).nullable().optional(),
-  exemptionReasonText: nullableText(MAX.text).optional(),
+  exemptionReasonText: freeText(MAX.text).optional(),
   amount: z.string().optional(),
   baseAmount: z.string().optional(),
 });
@@ -52,7 +61,7 @@ const documentLineSchema = z.strictObject({
     .string()
     .max(255)
     .refine((s) => s.trim() !== "", { error: DOCUMENT_TEXT_MESSAGE }),
-  description: nullableText(MAX.text).optional(),
+  description: freeText(MAX.text).optional(),
   productId: z.uuid().nullable().optional(),
   unitCode: code(/^[A-Z0-9]{2,3}$/)
     .nullable()
@@ -131,6 +140,12 @@ const createShape = z.strictObject({
 const updateShape = z.strictObject({
   id: z.uuid(),
   ...headerFields,
+  notes: nullableText(STORED_TEXT).optional(),
+  terms: nullableText(STORED_TEXT).optional(),
+  internalNotes: nullableText(STORED_TEXT).optional(),
+  reasonNote: nullableText(STORED_TEXT).optional(),
+  /** A bill's own number as the supplier wrote it; a sale's number is never edited. */
+  number: nullableText(100).optional(),
   lines: lines.optional(),
 });
 
@@ -159,7 +174,7 @@ export function createDocumentSchema(kind: Kind) {
 
 export function updateDocumentSchema(kind: Kind) {
   return updateShape
-    .omit({ ...notTaken(kind), seriesId: true, number: true } as never)
+    .omit({ ...notTaken(kind), seriesId: true } as never)
     .superRefine((d, ctx) => {
       if (Object.keys(d).length <= 1) {
         ctx.addIssue({ code: "custom", message: "nothing_to_change" });

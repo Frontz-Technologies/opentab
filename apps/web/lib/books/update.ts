@@ -12,22 +12,24 @@ import {
   assertCurrency,
   assertDateOrder,
   assertKnownFields,
+  assertNotesFit,
   assertSupplier,
   resolveRate,
 } from "./input";
 import { Money } from "./money";
-import { isRecordStatus, type Kind } from "./kinds";
+import { DIRECTION, isRecordStatus, type Kind } from "./kinds";
 import { assertPeriodOpen } from "./period";
 import { assertHasLines, lockWithLinks, requireAction } from "./state";
 import type { DocumentTaxInput, Totals } from "./totals";
 
-/** The header columns an edit may change. The sale kinds can only be edited as drafts, so a client snapshot is frozen once issued. */
+/** The header columns an edit may change. The sale kinds can only be edited as drafts, so a client snapshot is frozen once issued; only a purchase document's number (the supplier's) is edited. */
 const HEADER_FIELDS = [
   "contactId",
   "counterpartyName",
   "counterpartyTaxId",
   "counterpartyCountry",
   "counterpartyDetails",
+  "number",
   "issueDate",
   "dueDate",
   "validUntil",
@@ -156,6 +158,13 @@ export async function updateDocument(
   }
   const next = { ...doc, ...changes };
   const kind = doc.kind as Kind;
+  if (changes.number !== undefined && DIRECTION[kind] !== "purchase") {
+    throw new InvalidContentError(
+      "number_locked",
+      "The number of a sale document is given by its series",
+    );
+  }
+  assertNotesFit(changes, doc);
   // Drafts are free; booked records stay in open periods.
   if (isRecordStatus(doc.status)) {
     await assertPeriodOpen(db, orgId, [doc.issueDate, changes.issueDate]);

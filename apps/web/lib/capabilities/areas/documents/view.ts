@@ -7,7 +7,12 @@ import {
   documents,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { allowedActionsFor, balanceOf, type Kind } from "@/lib/books";
+import {
+  allowedActionsFor,
+  balanceOf,
+  contactSnapshot,
+  type Kind,
+} from "@/lib/books";
 import { isoDate, nullableText } from "../output";
 import { notFound } from "./errors";
 import { extras, extrasOf } from "./extras";
@@ -51,6 +56,7 @@ export const summary = z.object({
   deletedAt: isoDate.nullable(),
   allowedActions: z.array(z.string()),
 });
+const address = z.record(z.string(), z.string());
 export const detail = summary.extend({
   ...extras.shape,
   typeCode: nullableText,
@@ -60,6 +66,20 @@ export const detail = summary.extend({
   categoryId: z.uuid().nullable(),
   counterpartyTaxId: nullableText,
   counterpartyCountry: nullableText,
+  /** The address copied from the contact when the document was issued; null on a draft. */
+  counterpartyDetails: address.nullable(),
+  /** On a draft: what the contact would give it today (name, e-mail, tax ID, country, address). */
+  contactPreview: z
+    .object({
+      name: z.string(),
+      email: nullableText,
+      taxId: nullableText,
+      country: nullableText,
+      details: address.nullable(),
+    })
+    .nullable(),
+  /** The part of the payable total that issued credits take off. */
+  credited: z.string(),
   validUntil: nullableText,
   exchangeRate: z.string(),
   pricesIncludeTax: z.boolean(),
@@ -186,6 +206,15 @@ export async function viewOf(db: Db, orgId: string, id: string, kind: Kind) {
       await allowedActionsFor(db, doc),
     ),
     ...more,
+    credited,
+    counterpartyDetails: (doc.counterpartyDetails ?? null) as Record<
+      string,
+      string
+    > | null,
+    contactPreview:
+      doc.status === "draft" && doc.contactId
+        ? await contactSnapshot(db, orgId, doc.contactId)
+        : null,
     sentAt: iso(doc.sentAt),
     issuedAt: iso(doc.issuedAt),
     voidedAt: iso(doc.voidedAt),

@@ -35,6 +35,12 @@ export const extras = z.object({
       kind: z.string(),
       number: nullableText,
       amount: nullableText,
+      /** The other document, as the page that lists the link shows it. */
+      status: z.string(),
+      issueDate: z.string(),
+      taxInclusiveTotal: z.string(),
+      payableTotal: z.string(),
+      currencyCode: z.string(),
     }),
   ),
   payments: z.array(
@@ -87,6 +93,11 @@ async function linksOf(db: Db, orgId: string, id: string) {
         kind: documents.kind,
         number: documents.number,
         amount: documentLinks.amount,
+        status: documents.status,
+        issueDate: documents.issueDate,
+        taxInclusiveTotal: documents.taxInclusiveTotal,
+        payableTotal: documents.payableTotal,
+        currencyCode: documents.currencyCode,
       })
       .from(documentLinks)
       .innerJoin(

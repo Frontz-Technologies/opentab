@@ -83,6 +83,26 @@ export function assertDateOrder(d: {
   }
 }
 
+/** The longest note a caller may write; a longer one that is already stored may stay as it is. */
+export const MAX_NOTE_LENGTH = 4000;
+const NOTE_FIELDS = ["notes", "terms", "internalNotes", "reasonNote"] as const;
+
+/** A new or changed note is at most MAX_NOTE_LENGTH long; a stored longer one can be sent back unchanged. */
+export function assertNotesFit(
+  changes: Partial<Record<(typeof NOTE_FIELDS)[number], string | null>>,
+  stored: Record<(typeof NOTE_FIELDS)[number], string | null>,
+): void {
+  for (const field of NOTE_FIELDS) {
+    const next = changes[field];
+    if (next && next.length > MAX_NOTE_LENGTH && next !== stored[field]) {
+      throw new InvalidContentError(
+        "text_too_long",
+        `${field} is longer than ${MAX_NOTE_LENGTH} characters`,
+      );
+    }
+  }
+}
+
 /** A booked purchase document names its supplier: a contact or a name. */
 export function assertSupplier(d: {
   kind: Kind;

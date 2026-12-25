@@ -629,3 +629,35 @@ describe("K-6 issuing freezes the counterparty", () => {
     expect(theirs).not.toBe(mine);
   });
 });
+
+describe("AA-6 the number and the notes of an update", () => {
+  it("a bill's number changes, a sale's never does, in each organisation apart", async () => {
+    const bill = await newBill({ number: "SUP-1" });
+    await update(bill, { changes: { number: "SUP-2" } });
+    expect((await rowOf(bill)).number).toBe("SUP-2");
+    const invoice = await newInvoice();
+    await expect(
+      update(invoice, { changes: { number: "A-1" } }),
+    ).rejects.toMatchObject({ code: "number_locked" });
+    expect((await rowOf(invoice)).number).toBeNull();
+    // Another organisation's bill is not found, whatever is sent.
+    await expect(
+      update(bill, { changes: { number: "X" } }, usOrg),
+    ).rejects.toBeInstanceOf(DocumentNotFoundError);
+    expect((await rowOf(bill)).number).toBe("SUP-2");
+  });
+
+  it("a stored note over 4,000 characters stays, a changed or new one that long is refused", async () => {
+    const long = "n".repeat(4500);
+    const id = await newBill({ notes: long });
+    await update(id, { changes: { notes: long, terms: "t" } });
+    expect((await rowOf(id)).notes).toBe(long);
+    for (const field of ["notes", "terms", "internalNotes", "reasonNote"]) {
+      await expect(
+        update(id, { changes: { [field]: "m".repeat(4001) } }),
+      ).rejects.toMatchObject({ code: "text_too_long" });
+    }
+    const after = await rowOf(id);
+    expect([after.notes, after.terms]).toEqual([long, "t"]);
+  });
+});

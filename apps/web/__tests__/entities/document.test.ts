@@ -253,3 +253,40 @@ describe("update currency", () => {
     });
   });
 });
+
+describe("what an update leaves as it is", () => {
+  const schema = updateDocumentSchema("bill");
+  it("takes a stored note of any length up to the cap, a line description as written, and a bill's number as it is", () => {
+    const long = "n".repeat(4500);
+    const r = schema.safeParse({
+      id: UUID,
+      notes: long,
+      number: "ΤΙΜ (12)",
+      lines: [{ ...line, description: "  Rent  " }],
+    });
+    expect(r.success && [r.data.notes, r.data.number]).toEqual([
+      long,
+      "ΤΙΜ (12)",
+    ]);
+    expect(r.success && r.data.lines?.[0].description).toBe("  Rent  ");
+    // A description of blanks is none; the cap holds.
+    const blank = schema.safeParse({
+      id: UUID,
+      lines: [{ ...line, description: "   " }],
+    });
+    expect(blank.success && blank.data.lines?.[0].description).toBeNull();
+    refused(schema, {
+      label: "50,001 characters",
+      input: { id: UUID, notes: "n".repeat(50_001) },
+      path: "notes",
+    });
+  });
+  it("a sale takes no number on update, a quote and a credit note keep theirs", () => {
+    for (const kind of ["invoice", "credit_note", "quote"] as const) {
+      refused(updateDocumentSchema(kind), {
+        label: kind,
+        input: { id: UUID, number: "A1" },
+      });
+    }
+  });
+});

@@ -105,6 +105,7 @@ export {
 export type { HeaderChanges } from "./update";
 export { attachFile, detachFile } from "./attachments";
 export { creditedAmount } from "./credits";
+export { contactSnapshot } from "./counterparty";
 export { searchDocuments, searchQuery } from "./search";
 export type { SearchInput, SearchRow } from "./search";
 export { InvalidSearchError } from "./errors";

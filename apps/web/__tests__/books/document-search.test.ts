@@ -175,20 +175,23 @@ describe("searchDocuments", () => {
     expect(after.balance?.openBalance).toBe("60.00");
   });
 
-  it("answers a page of 20 in one statement", async () => {
-    // Each awaited select builder prepares one statement; a subquery is never prepared.
+  it("answers a page of 20 in two statements: the page, and the count of the whole filter", async () => {
+    // Each awaited select builder prepares one statement; a subquery is never prepared. The total is counted on its own so an empty page still has it.
     const prepared = vi.spyOn(
       PgSelectBase.prototype as unknown as { _prepare: () => unknown },
       "_prepare",
     );
     try {
       await find({});
-      expect(prepared).toHaveBeenCalledTimes(1);
+      expect(prepared).toHaveBeenCalledTimes(2);
     } finally {
       prepared.mockRestore();
     }
   });
 });
+
+/** A page of a folded text search over 20,000 documents, with no statistics yet. */
+const SEARCH_BOUND_MS = 2000;
 
 describe("the search plan", () => {
   it("uses indexes with 20,000 documents and no table statistics, organisation in every join", async () => {
@@ -216,14 +219,27 @@ describe("the search plan", () => {
           ${contactOf.get(o)}::uuid, date '2025-01-01' + (g % 500), 'EUR', 1, 'computed', 10, 10, 10, 10
         from generate_series(1, ${n}) g`);
     }
-    // Credits that belong to other documents exist, so the link table is not empty.
-    await db
-      .execute(
-        sql`
-      insert into document_link (org_id, type, from_document_id, to_document_id, amount)
-      select d.org_id, 'credits', d.id, d.id, null from document d where d.org_id = ${other}::uuid limit 5`,
-      )
-      .catch(() => {});
+    // Issued credits that belong to this organisation's invoices exist, so the link table is not empty.
+    const targets = (await db.execute(
+      sql`select id from document where org_id = ${org}::uuid and kind = 'invoice' limit 5`,
+    )) as unknown as { rows: { id: string }[] };
+    expect(targets.rows).toHaveLength(5);
+    for (const target of targets.rows) {
+      const credit = await createDocument(db, org, "credit_note", {
+        payable: "5.00",
+      });
+      await db.insert(documentLinks).values({
+        orgId: org,
+        type: "credits",
+        fromDocumentId: credit,
+        toDocumentId: target.id,
+        amount: "5.00",
+      });
+    }
+    const linked = (await db.execute(
+      sql`select count(*)::int as n from document_link where org_id = ${org}::uuid`,
+    )) as unknown as { rows: { n: number }[] };
+    expect(linked.rows[0].n).toBe(5);
     const q = asApp(db, org, async (tx) => {
       const { sql: text, params } = searchQuery(tx, {
         orgId: org,
@@ -258,5 +274,13 @@ describe("the search plan", () => {
     expect(keys).toContain("contact_org_id_id_idx");
     expect(keys).toContain("document_org_id_id_idx");
     expect(read("Index Scan")).toEqual(expect.arrayContaining(["document"]));
+    // Run, not only planned: a folded text search answers within the bound with the real total.
+    const started = performance.now();
+    const page = await asApp(db, org, (tx) =>
+      searchDocuments(tx, { orgId: org, kind: "invoice", query: "n-" }),
+    );
+    const took = performance.now() - started;
+    expect([page.rows.length, page.total]).toEqual([20, 10000]);
+    expect(took, `${took} ms`).toBeLessThan(SEARCH_BOUND_MS);
   });
 });
