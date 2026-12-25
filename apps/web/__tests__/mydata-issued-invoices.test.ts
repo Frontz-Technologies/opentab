@@ -7,6 +7,7 @@ import {
   beforeEach,
   vi,
 } from "vitest";
+import { insertContact } from "./helpers/contact-tax";
 import { and, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
@@ -19,6 +20,7 @@ import {
   invoices,
   organisations,
 } from "@opentab/db/schema";
+import { selectContactsWithVat, withVatNumber } from "@/lib/contacts";
 import { seedOrg } from "./helpers/documents-fixtures";
 import { invoice, type InvoiceSpec } from "./helpers/mydata-sync-fixtures";
 
@@ -377,19 +379,21 @@ describe("a number clash", () => {
 
 describe("client contact", () => {
   const clientRows = (org = orgId) =>
-    db().select().from(contacts).where(eq(contacts.orgId, org));
+    selectContactsWithVat(db(), "GR")
+      .where(eq(contacts.orgId, org))
+      .then((rows) => rows.map(withVatNumber));
 
   it("reuses the contact with the same VAT number, whatever the prefix, and changes nothing in it", async () => {
-    const [mine] = await db()
-      .insert(contacts)
-      .values({
+    const mine = await insertContact(
+      db(),
+      {
         orgId,
         displayName: "Typed by me",
-        vatNumber: "EL 987654321",
         countryCode: "GR",
         email: "me@example.com",
-      })
-      .returning();
+      },
+      { vatNumber: "EL 987654321" },
+    );
     await ingest(orgId, issued(40, { counterpartName: "Name At AADE" }));
     const all = await clientRows();
     expect(all).toHaveLength(1);
@@ -397,7 +401,7 @@ describe("client contact", () => {
       id: mine.id,
       displayName: "Typed by me",
       email: "me@example.com",
-      vatNumber: "EL 987654321",
+      vatNumber: "987654321",
     });
     const [inv] = await invoiceRows();
     expect(inv.contactId).toBe(mine.id);
@@ -417,11 +421,32 @@ describe("client contact", () => {
     expect(new Set((await invoiceRows()).map((i) => i.contactId)).size).toBe(1);
   });
 
+  it("the tax ID text on the invoice has the country's prefix abroad, none in Greece", async () => {
+    await ingest(
+      orgId,
+      issued(43, {
+        counterpartName: "Berlin GmbH",
+        counterpartVat: "811111111",
+        counterpartCountry: "DE",
+      }),
+    );
+    await ingest(orgId, issued(44, { counterpartName: "Athens SA" }));
+    const byNumber = Object.fromEntries(
+      (await invoiceRows()).map((i) => [i.contactName, i.contactVatNumber]),
+    );
+    expect(byNumber).toMatchObject({
+      "Berlin GmbH": "DE811111111",
+      "Athens SA": "987654321",
+    });
+  });
+
   it("never uses a contact of another organisation", async () => {
     const other = await seedOrg(db(), `issued-contacts-${slug}`);
-    await db()
-      .insert(contacts)
-      .values({ orgId: other, displayName: "Theirs", vatNumber: "987654321" });
+    await insertContact(
+      db(),
+      { orgId: other, displayName: "Theirs" },
+      { vatNumber: "987654321" },
+    );
     await ingest(orgId, issued(43));
     const mine = await clientRows();
     expect(mine).toHaveLength(1);
@@ -430,20 +455,33 @@ describe("client contact", () => {
   });
 
   it("does not match the same digits in another country", async () => {
-    await db().insert(contacts).values({
-      orgId,
-      displayName: "German client",
-      vatNumber: "987654321",
-      countryCode: "DE",
-    });
+    await insertContact(
+      db(),
+      { orgId, displayName: "German client", countryCode: "DE" },
+      { vatNumber: "987654321" },
+    );
     await ingest(orgId, issued(44, { counterpartCountry: "GR" }));
     expect(await clientRows()).toHaveLength(2);
+  });
+
+  it("keeps the tax ID text bare for a Greek client and prefixed for a foreign one", async () => {
+    const other = await seedOrg(db(), `issued-other-${++slug}`);
+    await ingest(orgId, issued(45, { counterpartCountry: "GR" }));
+    await ingest(
+      orgId,
+      issued(46, { counterpartVat: "811111111", counterpartCountry: "DE" }),
+    );
+    // Another organisation's invoices are not read.
+    await ingest(other, issued(47, { counterpartCountry: "GR" }));
+    const texts = (await invoiceRows()).map((i) => i.contactVatNumber).sort();
+    expect(texts).toEqual(["987654321", "DE811111111"].sort());
+    expect(await invoiceRows(other)).toHaveLength(1);
   });
 
   it("uses one placeholder contact for retail receipts, named without any client data", async () => {
     await db()
       .insert(contacts)
-      .values({ orgId, displayName: "Retail customers", vatNumber: null });
+      .values({ orgId, displayName: "Retail customers" });
     await ingest(orgId, issued(45, { type: "11.1", counterpartVat: null }));
     await ingest(orgId, issued(46, { type: "11.1", counterpartVat: null }));
     const placeholders = (await clientRows()).filter(

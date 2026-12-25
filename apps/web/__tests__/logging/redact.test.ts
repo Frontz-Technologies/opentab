@@ -118,6 +118,16 @@ describe("redactLocal", () => {
     });
   });
 
+  it("redacts the error file of an import, which holds row data", () => {
+    const row = "name,tax id\nAcme,n/a";
+    expect(redactLocal({ result: { errorCsv: row } })).toEqual({
+      result: { errorCsv: "[REDACTED]" },
+    });
+    expect(JSON.stringify(redactLocal({ errorCsv: row }))).not.toContain(
+      "Acme",
+    );
+  });
+
   it("redacts case-insensitively", () => {
     expect(redactLocal({ Token: "t" })).toEqual({ Token: "[REDACTED]" });
   });

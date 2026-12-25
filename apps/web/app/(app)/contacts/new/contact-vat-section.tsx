@@ -28,6 +28,8 @@ interface ContactVatSectionProps {
   onTaxOfficeChange: (value: string) => void;
   /** Tax offices to pick from, or undefined when the country has no list. */
   taxOffices?: TaxOffice[];
+  /** The organisation's country: nine bare digits are Greek only in Greece. */
+  orgCountryCode?: string | null;
   contact?: Contact;
 }
 
@@ -40,6 +42,7 @@ export function ContactVatSection({
   taxOffice,
   onTaxOfficeChange,
   taxOffices,
+  orgCountryCode,
   contact,
 }: ContactVatSectionProps) {
   const t = useTranslations("contacts");
@@ -58,7 +61,7 @@ export function ContactVatSection({
               onChange={(e) => onVatChange(e.target.value)}
             />
             {isCountrySupportedByAnySource(
-              detectCountryFromTaxId(vatValue.trim()),
+              detectCountryFromTaxId(vatValue.trim(), orgCountryCode),
             ) && (
               <button
                 type="button"

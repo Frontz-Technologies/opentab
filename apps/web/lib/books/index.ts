@@ -54,7 +54,7 @@ export {
   allowedActions,
   resolveAction,
 } from "./transitions";
-export type { ActionEntry, DocState } from "./transitions";
+export type { ActionEntry, ActionName, DocState } from "./transitions";
 export { UNIT_CODES, isServiceUnit, unitCodeFor } from "./units";
 export type { UnitCode } from "./units";
 
@@ -65,10 +65,11 @@ export {
   PeriodClosedError,
 } from "./errors";
 export { assertPeriodOpen } from "./period";
-export { saveDocumentContent } from "./content";
 export { createDocument } from "./create";
 export type { NewDocument } from "./create";
 export { allowedActionsFor, lockDocument, lockDocuments } from "./state";
+export { MAX_LINES } from "./content";
+export { contentOf } from "./echo";
 export type { ContentInput, LineContent, TaxContent } from "./content";
 export {
   applyTransition,
@@ -84,9 +85,11 @@ export { PaymentRefusedError } from "./errors";
 export type { ContentErrorCode, LinkErrorCode, PaymentRefusal } from "./errors";
 export {
   creditedSql,
+  fullyCreditedSql,
   openBalance,
   openBalanceSql,
   paymentState,
+  balanceOf,
 } from "./balance";
 export { COUNTED_STATUSES, PURCHASE_KINDS, REVENUE_KINDS } from "./basis";
 export {
@@ -94,6 +97,15 @@ export {
   InvalidContentError,
   InvalidLinkError,
 } from "./errors";
-export { updateDocumentHeader } from "./header";
-export type { HeaderChanges } from "./header";
+export {
+  saveDocumentContent,
+  updateDocument,
+  updateDocumentHeader,
+} from "./update";
+export type { HeaderChanges } from "./update";
 export { attachFile, detachFile } from "./attachments";
+export { creditedAmount } from "./credits";
+export { frozenCounterparty } from "./counterparty";
+export { searchDocuments, searchQuery } from "./search";
+export type { SearchInput, SearchRow } from "./search";
+export { InvalidSearchError } from "./errors";

@@ -86,8 +86,16 @@ export type ContentErrorCode =
   | "currency_locked"
   | "recorded_amounts"
   | "exchange_rate_required"
+  | "exchange_rate_invalid"
+  | "stale_rate"
   | "source_file_locked"
-  | "empty_document";
+  | "empty_document"
+  | "supplier_required"
+  | "series_required"
+  | "too_many_lines"
+  | "due_before_issue"
+  | "valid_until_before_issue"
+  | "number_locked";
 
 /** The content cannot be stored; `minimum` is the lowest payable total that fits (total_below_committed). */
 export class InvalidContentError extends Error {
@@ -142,5 +150,16 @@ export async function translateDbError<T>(fn: () => Promise<T>): Promise<T> {
       );
     }
     throw e;
+  }
+}
+
+/** A search is refused: a status the kind does not have (`allowed` lists its own), a broken cursor, or a date range turned around. */
+export class InvalidSearchError extends Error {
+  constructor(
+    readonly code: "unknown_status" | "bad_cursor" | "date_range",
+    readonly allowed: readonly string[] = [],
+  ) {
+    super(`Search refused: ${code}`);
+    this.name = "InvalidSearchError";
   }
 }

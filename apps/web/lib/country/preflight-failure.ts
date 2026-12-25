@@ -1,17 +1,18 @@
 import { db } from "@/lib/db";
 import type { Db } from "@opentab/db";
+import { targetColumns, type SubmissionTarget } from "./submission-target";
 import {
   countryIntegrationSubmissions,
   COUNTRY_INTEGRATION_SUBMISSION_STATUS,
 } from "@opentab/db/schema";
 
 export async function persistPreflightFailure(
-  input: {
-    invoiceId: string;
+  input: SubmissionTarget & {
     orgId: string;
     countryCode: string;
     kind: string;
     errorMessage: string;
+    errorCode?: string;
   },
   dbInstance: Db = db,
 ) {
@@ -21,9 +22,10 @@ export async function persistPreflightFailure(
       orgId: input.orgId,
       countryCode: input.countryCode,
       kind: input.kind,
-      invoiceId: input.invoiceId,
+      ...targetColumns(input),
       status: COUNTRY_INTEGRATION_SUBMISSION_STATUS.FAILED,
       errorMessage: input.errorMessage,
+      errorCode: input.errorCode ?? null,
       attemptCount: 0,
     })
     .returning();

@@ -180,17 +180,17 @@ describe("saveDocumentContent", () => {
     expect((await rowsOf(id)).map((r) => r.name)).toEqual(["Kept"]);
   });
 
-  it("saves 5,000 lines in one transaction", async () => {
+  it("saves 1,000 (the limit) lines in one transaction", async () => {
     const id = await createDraftInvoice(db, orgA);
     const started = performance.now();
     const totals = await save(orgA, id, {
       mode: "computed",
-      lines: Array.from({ length: 5000 }, (_, i) => line(`Line ${i}`, "1.00")),
+      lines: Array.from({ length: 1000 }, (_, i) => line(`Line ${i}`, "1.00")),
     });
     const seconds = (performance.now() - started) / 1000;
-    expect(totals.lineNetTotal).toBe("5000.00");
-    expect(totals.vatTotal).toBe("1200.00");
-    expect(await rowsOf(id)).toHaveLength(5000);
+    expect(totals.lineNetTotal).toBe("1000.00");
+    expect(totals.vatTotal).toBe("240.00");
+    expect(await rowsOf(id)).toHaveLength(1000);
     // PGlite in memory; the bound leaves room for a loaded shared machine.
     expect(seconds).toBeLessThan(30);
   }, 60_000);
