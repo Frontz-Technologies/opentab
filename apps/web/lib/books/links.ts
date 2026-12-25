@@ -29,6 +29,14 @@ export type LinkInput = {
   amount?: string | null;
 };
 
+/** The locked target of a link; a document is never its own target, so a link to itself finds none. */
+function targetOf(byId: Map<string, Document>, id: string): Document {
+  const to = byId.get(id);
+  if (!to)
+    throw new InvalidLinkError("pair", "A document is not linked to itself");
+  return to;
+}
+
 /**
  * Links a document to others in one call. `amount` (credits only) is the part
  * of the credit note that belongs to the target; null names no split and
@@ -60,7 +68,7 @@ export async function createDocumentLinks(
   }
   const stored: StoredLink[] = [];
   for (const link of input.links) {
-    const to = byId.get(link.toDocumentId)!;
+    const to = targetOf(byId, link.toDocumentId);
     stored.push({
       toDocumentId: to.id,
       amount: await storeLink(db, orgId, from, to, link),
@@ -255,7 +263,7 @@ export async function storeCreditLinks(
   const byId = new Map(targets.map((t) => [t.id, t]));
   const stored: StoredLink[] = [];
   for (const link of links) {
-    const to = byId.get(link.toDocumentId)!;
+    const to = targetOf(byId, link.toDocumentId);
     if (
       links.length === 1 &&
       link.amount == null &&

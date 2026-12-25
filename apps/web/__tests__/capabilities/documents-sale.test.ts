@@ -550,6 +550,19 @@ describe("credits", () => {
     }
   });
 
+  it("a draft credit that names itself is refused as a bad pair, not an internal error", async () => {
+    const a = await invoice("100");
+    const draft = await ok(
+      "create_credit_note",
+      creditNote({ lines: [flat("30")], credits: links(a.id) }),
+    );
+    const err = await refusal("update_credit_note", {
+      id: draft.id,
+      credits: links(draft.id),
+    });
+    expect(why(err)).toBe("pair");
+  });
+
   it("an issued credit's links cannot change; an external invoice and another client's are refused", async () => {
     const a = await invoice("100");
     const issued = (await issuedCredit("10", links(a.id))) as { data: Out };

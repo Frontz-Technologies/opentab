@@ -25,6 +25,7 @@ import {
   documentKindCapabilities,
 } from "@/lib/capabilities/areas/documents/factory";
 import { ctxFor, ORG, USER } from "../helpers/capability-fixtures";
+import { backendPid, waitingBehind } from "../helpers/pg-waiters";
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
@@ -94,20 +95,19 @@ async function draftCredit(
   return id(r);
 }
 
-const waitingForUpdate = async () => {
-  const [row] = await owner.execute<{ n: number }>(
-    sql`select count(*)::int as n from pg_stat_activity
-      where datname = current_database() and state = 'active'
-        and wait_event_type = 'Lock' and query ilike '%for update%'`,
+/** Waits until `n` sessions queue behind the locks of the connection `pid`. */
+const queued = (pid: number, n: number) =>
+  vi.waitFor(
+    async () =>
+      expect(await waitingBehind(owner, pid)).toBeGreaterThanOrEqual(n),
+    { timeout: 10_000, interval: 50 },
   );
-  return row.n;
-};
 
 /** Holds the rows from a third connection until `calls` statements wait for them, then lets them go. */
 async function overlapped(
   rows: string[],
   calls: number,
-  start: () => Promise<Result[]>,
+  start: (holderPid: number) => Promise<Result[]>,
 ): Promise<Result[]> {
   let started!: Promise<Result[]>;
   await owner.transaction(async (tx) => {
@@ -117,12 +117,9 @@ async function overlapped(
         sql`, `,
       )}) order by id for update`,
     );
-    started = start();
-    await vi.waitFor(
-      async () =>
-        expect(await waitingForUpdate()).toBeGreaterThanOrEqual(calls),
-      { timeout: 10_000, interval: 50 },
-    );
+    const pid = await backendPid(tx);
+    started = start(pid);
+    await queued(pid, calls);
   });
   return started;
 }
@@ -257,15 +254,13 @@ describe.skipIf(!enabled)("sale capabilities on several connections", () => {
     const b = await invoice();
     const x = await draftCredit("50", [{ documentId: a, amount: "50.00" }]);
     const y = await draftCredit("50", [{ documentId: b, amount: "50.00" }]);
-    const both = await overlapped([b], 2, async () => {
+    const both = await overlapped([b], 2, async (pid) => {
       // y queues on b first, then x takes what y needs while it waits for b.
       const second = call("update_credit_note", {
         id: y,
         credits: [{ documentId: a, amount: "50.00" }],
       });
-      await vi.waitFor(async () =>
-        expect(await waitingForUpdate()).toBeGreaterThanOrEqual(1),
-      );
+      await queued(pid, 1);
       const first = call("update_credit_note", {
         id: x,
         credits: [{ documentId: b, amount: "50.00" }],
@@ -310,16 +305,7 @@ describe.skipIf(!enabled)("sale capabilities on several connections", () => {
         call("create_issued_credit_note", input),
       ]);
       // One call waits for the number, the other for the first one's key.
-      await vi.waitFor(
-        async () => {
-          const [row] = await owner.execute<{ n: number }>(
-            sql`select count(*)::int as n from pg_stat_activity
-              where datname = current_database() and wait_event_type = 'Lock'`,
-          );
-          expect(row.n).toBeGreaterThanOrEqual(2);
-        },
-        { timeout: 10_000, interval: 50 },
-      );
+      await queued(await backendPid(tx), 2);
     });
     const pair = await started;
     expect(

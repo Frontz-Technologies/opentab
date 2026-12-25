@@ -4,10 +4,11 @@
  * TENANCY_PG is missing.
  */
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { sql } from "drizzle-orm";
 import { allocateNumber } from "@/lib/books/numbering";
 import { lockOrgWork } from "@/lib/tenancy/lock";
+import { backendPid, waitingBehind } from "../helpers/pg-waiters";
 import { createDb, type Db } from "@opentab/db";
 import {
   createDocumentLinks,
@@ -347,25 +348,24 @@ describe.skipIf(!enabled)("lib/books writers race (PostgreSQL)", () => {
     const held = new Promise<void>((r) => (commit = r));
     let inserted!: () => void;
     const rowIn = new Promise<void>((r) => (inserted = r));
+    let thirdPid!: number;
     const third = owner.transaction(async (tx) => {
       await tx.execute(
         sql`insert into document (id, org_id, kind, direction, origin, issuer, status, type_code, contact_id, issue_date, currency_code, exchange_rate, amounts_mode, number, import_idempotency_key)
             values (${winner}, ${org}, 'invoice', 'sale', 'manual', 'opentab', 'draft', '380', ${contact}, '2026-02-10', 'EUR', 1, 'computed', ${input.number}, ${key})`,
       );
+      thirdPid = await backendPid(tx);
       inserted();
       await held;
     });
     await rowIn;
     const loser = asApp((tx) => createDocumentOnce(tx, input));
     // The loser's insert must be waiting on the winner's row before the winner commits.
-    for (let i = 0; i < 100; i++) {
-      const [{ n }] = await owner.$client.unsafe(
-        `select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock' and state = 'active'`,
-      );
-      if (n > 0) break;
-      // eslint-disable-next-line no-restricted-syntax -- polling pg_stat_activity until the overlap is real
-      await new Promise((r) => setTimeout(r, 50));
-    }
+    await vi.waitFor(
+      async () =>
+        expect(await waitingBehind(owner, thirdPid)).toBeGreaterThan(0),
+      { timeout: 10_000, interval: 50 },
+    );
     commit();
     await third;
     const result = await loser;
