@@ -84,15 +84,9 @@ export function assertDateOrder(d: {
 }
 
 /** Only a purchase document's number (the supplier's) is edited; a sale's comes from its series. */
-export function assertNumberEditable(
-  kind: Kind,
-  changes: { number?: string | null },
-): void {
-  if (changes.number !== undefined && DIRECTION[kind] !== "purchase") {
-    throw new InvalidContentError(
-      "number_locked",
-      "The number of a sale document is given by its series",
-    );
+export function assertNumberEditable(kind: Kind, number?: string | null) {
+  if (number !== undefined && DIRECTION[kind] !== "purchase") {
+    throw new InvalidContentError("number_locked", "A sale's number is fixed");
   }
 }
 

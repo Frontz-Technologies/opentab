@@ -158,7 +158,7 @@ export async function updateDocument(
   }
   const next = { ...doc, ...changes };
   const kind = doc.kind as Kind;
-  assertNumberEditable(kind, changes);
+  assertNumberEditable(kind, changes.number);
   // Drafts are free; booked records stay in open periods.
   if (isRecordStatus(doc.status)) {
     await assertPeriodOpen(db, orgId, [doc.issueDate, changes.issueDate]);
