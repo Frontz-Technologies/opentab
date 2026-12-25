@@ -25,6 +25,7 @@ import { getCountryProvider } from "@/lib/country";
 import {
   DIRECT_SUBMISSION_DISABLED_CODE,
   DOCUMENT_KIND_NOT_SUPPORTED_CODE,
+  NO_CREDENTIALS_CODE,
   PARENT_NOT_CONFIRMED_CODE,
   SEVERAL_PARENTS_NOT_SUPPORTED_CODE,
   TAXES_NOT_SUPPORTED_CODE,
@@ -367,7 +368,12 @@ async function sendTo(
     kind,
   };
   if (!mine.hasCredentials) {
-    return { kind, ok: false, error: `No ${integration.label} credentials` };
+    return {
+      kind,
+      ok: false,
+      errorCode: NO_CREDENTIALS_CODE,
+      error: `No ${integration.label} credentials`,
+    };
   }
   const failed = async (
     code: string | undefined,

@@ -6,6 +6,10 @@ const { submitMock, cancelMock } = vi.hoisted(() => ({
   submitMock: vi.fn(),
   cancelMock: vi.fn(),
 }));
+const { warn, error } = vi.hoisted(() => ({ warn: vi.fn(), error: vi.fn() }));
+vi.mock("@/lib/logging", () => ({
+  createLogger: () => ({ info: vi.fn(), warn, error }),
+}));
 vi.mock("@/lib/db", () => ({ db: {} }));
 vi.mock("@/lib/country/submit-document", () => ({
   submitDocument: submitMock,
@@ -42,6 +46,8 @@ beforeEach(() => {
   submitMock.mockReset().mockResolvedValue([{ kind: "stub", ok: true }]);
   cancelMock.mockReset().mockResolvedValue([{ kind: "stub", ok: true }]);
   inOrgMock.mockReset();
+  warn.mockReset();
+  error.mockReset();
 });
 
 describe("send-document job", () => {
@@ -100,6 +106,45 @@ describe("send-document job", () => {
     }
   });
 
+  it.each(["send", "cancel"])(
+    "a refused %s is logged by code, without its message; a success is not",
+    async (task) => {
+      const results = [
+        { kind: "a", ok: true },
+        {
+          kind: "b",
+          ok: false,
+          errorCode: "NO_CREDENTIALS",
+          submissionId: "s-1",
+          error: "Client Papadopoulos",
+        },
+        { kind: "c", ok: false, error: "Client Papadopoulos" },
+      ];
+      submitMock.mockResolvedValue(results);
+      cancelMock.mockResolvedValue(results);
+      await run({ ...payload, task });
+      expect(warn.mock.calls.map((c) => c[1])).toEqual([
+        {
+          orgId: ORG,
+          documentId: DOC,
+          task,
+          kind: "b",
+          errorCode: "NO_CREDENTIALS",
+          submissionId: "s-1",
+        },
+        {
+          orgId: ORG,
+          documentId: DOC,
+          task,
+          kind: "c",
+          errorCode: "UNKNOWN",
+          submissionId: undefined,
+        },
+      ]);
+      expect(JSON.stringify(warn.mock.calls)).not.toContain("Papadopoulos");
+    },
+  );
+
   it("an error before the attempt row was written is thrown, so the queue retries", async () => {
     submitMock.mockRejectedValue(new Error("connection lost"));
     const err = await run(payload).catch((e) => e);
@@ -112,6 +157,7 @@ describe("send-document job", () => {
     submitMock.mockRejectedValue(new AfterAttemptError(new Error("db gone")));
     await expect(run(payload)).rejects.toBeInstanceOf(UnrecoverableError);
     expect(submitMock).toHaveBeenCalledTimes(1);
+    expect(error.mock.calls[0][1]).toEqual({ orgId: ORG, documentId: DOC });
   });
 
   it("scopes every read and write to the organisation of the payload", async () => {

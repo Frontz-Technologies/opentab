@@ -96,6 +96,14 @@ describe("matchSent", () => {
     expect(matchSent([p], expected)).toEqual({ state: "unknown", stuck: true });
   });
 
+  it("is not stuck by another type while pages remain: the document may be on them", () => {
+    const header = { ...expected, invoiceType: "1.1" };
+    const p = page([inv("123", { invoiceHeader: header })], {
+      continuation: more,
+    });
+    expect(matchSent([p], expected)).toEqual({ state: "unknown" });
+  });
+
   it("is stuck when ten pages were read and more remain, not when fewer were", () => {
     const full = () => page([inv("999", { invoiceHeader: other })]);
     const ten = [

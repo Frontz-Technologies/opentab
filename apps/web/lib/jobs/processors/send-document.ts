@@ -3,6 +3,7 @@ import { z } from "zod";
 import { SEND_IN_PROGRESS_CODE } from "@/lib/config";
 import { cancelDocument } from "@/lib/country/cancel-document";
 import { submitDocument } from "@/lib/country/submit-document";
+import type { SubmitInvoiceResult } from "@/lib/country/submit-invoice";
 import { AfterAttemptError } from "@/lib/country/submit-outcome";
 import { createLogger } from "@/lib/logging";
 import type { inOrg } from "@/lib/tenancy";
@@ -18,6 +19,24 @@ export const sendDocumentPayloadSchema = z.object({
 });
 
 export type SendDocumentPayload = z.infer<typeof sendDocumentPayloadSchema>;
+
+/** Nobody waits for the answer of a job, so every refusal is logged: codes only, the message can carry document data. */
+function logRefusals(
+  { orgId, documentId, task }: SendDocumentPayload,
+  results: SubmitInvoiceResult[],
+) {
+  for (const r of results) {
+    if (r.ok) continue;
+    log.warn("document not sent or cancelled", {
+      orgId,
+      documentId,
+      task,
+      kind: r.kind,
+      errorCode: r.errorCode ?? "UNKNOWN",
+      submissionId: r.submissionId,
+    });
+  }
+}
 
 /**
  * Sends an issued document to the integrations of its country, or cancels the
@@ -41,17 +60,23 @@ export async function processSendDocument(
   const args = { orgId, documentId, userId };
   if (task === "cancel") {
     const results = await cancelDocument(args, { inOrg: scoped });
+    logRefusals(data, results);
     if (results.some((r) => r.errorCode === SEND_IN_PROGRESS_CODE)) {
       throw new Error("A send of this document is still running");
     }
     return results;
   }
   try {
-    return await submitDocument(args, { inOrg: scoped });
+    const results = await submitDocument(args, { inOrg: scoped });
+    logRefusals(data, results);
+    return results;
   } catch (error) {
     if (!(error instanceof AfterAttemptError)) throw error;
     // Codes only: the message can carry document data.
-    log.error("send failed after the attempt was written", { orgId });
+    log.error("send failed after the attempt was written", {
+      orgId,
+      documentId,
+    });
     throw new UnrecoverableError("after_attempt");
   }
 }
