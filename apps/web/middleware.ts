@@ -27,10 +27,13 @@ function isPublicPath(pathname: string): boolean {
   );
 }
 
-/** The consent page must not be shown inside another site's frame. */
+const isUnder = (pathname: string, path: string) =>
+  pathname === path || pathname.startsWith(`${path}/`);
+
+/** The consent page and the approvals page must not be shown inside another site's frame. */
 function frameBlocked(pathname: string, requestHeaders: Headers): NextResponse {
   const res = NextResponse.next({ request: { headers: requestHeaders } });
-  if (pathname === "/consent") {
+  if (pathname === "/consent" || isUnder(pathname, "/approvals")) {
     res.headers.set("Content-Security-Policy", "frame-ancestors 'none'");
     res.headers.set("X-Frame-Options", "DENY");
   }
@@ -88,7 +91,8 @@ function route(request: NextRequest, requestHeaders: Headers): NextResponse {
   // The page streams, so its own notFound() would still answer 200.
   if (
     process.env.FEATURE_MCP !== "on" &&
-    pathname.startsWith("/settings/integrations/connected-apps")
+    (pathname.startsWith("/settings/integrations/connected-apps") ||
+      isUnder(pathname, "/approvals"))
   ) {
     return new NextResponse("Not found", { status: 404 });
   }

@@ -43,7 +43,7 @@ export default async function ConnectedAppsPage() {
             apps={connections.map((c) => ({
               clientId: c.clientId,
               name: c.name,
-              detail: t("since", {
+              detail: t(c.hostVerified ? "since" : "sinceUnverified", {
                 host: c.host,
                 date: date.format(c.grantedAt),
               }),
