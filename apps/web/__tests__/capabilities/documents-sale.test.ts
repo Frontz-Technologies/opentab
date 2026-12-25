@@ -630,6 +630,7 @@ describe("one-step create", () => {
     const one = await ok("create_issued_credit_note", input);
     const two = await ok("create_issued_credit_note", input);
     expect(two.id).toBe(one.id);
+    expect([one.replayed, two.replayed]).toEqual([false, true]);
     expect(two.number).toBe(one.number);
     const after = await counts();
     expect(after).toEqual({

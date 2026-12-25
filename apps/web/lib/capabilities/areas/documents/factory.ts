@@ -157,19 +157,20 @@ function createCap(k: Kit, issued = false) {
         target: "entity",
         risk: "R2",
         title: `Create and issue ${noun}`,
-        description: `Creates a ${noun}, links its credits and issues it, all or nothing: a refused link or issue leaves nothing, no number included. A dry run returns what the call would give.`,
+        description: `Creates a ${noun}, links its credits and issues it, all or nothing: a refused link or issue leaves nothing, no number included. A dry run returns what the call would give. With \`attemptId\`, saving again gives the first document and \`replayed: true\`.`,
       } as const)
     : ({
         name: `create_${kind}`,
         operation: "create",
         risk: "R1",
         title: `Create ${noun}`,
-        description: `Creates a ${noun}. A dry run returns the contact, due date, lines and totals the save would give, and changes nothing.`,
+        description: `Creates a ${noun}. A dry run returns the contact, due date, lines and totals the save would give, and changes nothing. With \`attemptId\`, saving again gives the first document and \`replayed: true\`.`,
       } as const);
   return defineCapability({
     ...writes,
     ...shape,
     input: createDocumentSchema(kind),
+    output: detail.extend({ replayed: z.boolean() }),
     prepare: (input, orgId) =>
       lookUpRate(orgId, {
         currency: input.currencyCode,
@@ -213,7 +214,10 @@ function createCap(k: Kit, issued = false) {
             },
           });
         }
-        return await viewOf(ctx.db, orgId, id, kind);
+        return {
+          ...(await viewOf(ctx.db, orgId, id, kind)),
+          replayed: !made.created,
+        };
       } catch (e) {
         throw translate(e, kind);
       }
@@ -229,7 +233,7 @@ function updateCap(k: Kit) {
     operation: "update",
     risk: "R1",
     title: `Update ${noun}`,
-    description: `Changes a ${noun}. Send only the fields to change; \`lines\` replaces all lines.`,
+    description: `Changes a ${noun}. Send only the fields to change; \`lines\` replaces all lines. A form sends the \`version\` it read with \`get\`: an edit over a newer save is refused as changed elsewhere.`,
     input: updateDocumentSchema(kind),
     prepare: (input, orgId) =>
       lookUpRate(orgId, {
