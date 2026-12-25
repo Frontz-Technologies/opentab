@@ -6,7 +6,6 @@ import {
   applyTransition,
   contentOf,
   createSale,
-  setCreditLinks,
   ACTIONS,
   DIRECTION,
   recordPayment,
@@ -256,18 +255,11 @@ function updateCap(k: Kit) {
           content:
             lines &&
             contentOf(row.amountsMode as "computed" | "recorded", lines),
+          credits: credits?.map((c) => ({
+            toDocumentId: c.documentId,
+            amount: c.amount,
+          })),
         });
-        // After the lines: a credit without an amount takes the new total.
-        if (credits) {
-          await setCreditLinks(ctx.db, {
-            orgId,
-            creditId: id,
-            links: credits.map((c) => ({
-              toDocumentId: c.documentId,
-              amount: c.amount,
-            })),
-          });
-        }
         await recordDocumentActivity(ctx, {
           kind,
           id,

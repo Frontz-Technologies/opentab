@@ -9,6 +9,7 @@ import {
   InvalidTransitionError,
   PaymentRefusedError,
   PeriodClosedError,
+  ReplayedDocumentError,
   type Kind,
 } from "@/lib/books";
 import { CapabilityError } from "../../core/errors";
@@ -58,6 +59,20 @@ export function translate(e: unknown, kind?: Kind): unknown {
       `Cannot ${e.action} a ${e.kind} that is ${e.status}; allowed: ${e.allowed.join(", ") || "none"}`,
       {
         nextActions: e.allowed.map((a) => (kind ? nextName(kind, a) : a)),
+      },
+    );
+  }
+  if (e instanceof ReplayedDocumentError) {
+    const next = e.state === "draft" ? "issue" : "restore";
+    return new CapabilityError(
+      "conflict",
+      `An earlier call with this attempt made document ${e.documentId}, which is ${e.state}`,
+      {
+        issues: [
+          { path: "reason", message: `replayed_${e.state}` },
+          { path: "documentId", message: e.documentId },
+        ],
+        nextActions: [kind ? nextName(kind, next) : next],
       },
     );
   }

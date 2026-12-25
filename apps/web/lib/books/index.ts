@@ -103,6 +103,7 @@ export {
   DocumentConflictError,
   InvalidContentError,
   InvalidLinkError,
+  ReplayedDocumentError,
 } from "./errors";
 export {
   saveDocumentContent,

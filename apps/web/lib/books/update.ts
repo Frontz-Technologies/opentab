@@ -9,7 +9,11 @@ import {
 import type { Db } from "@opentab/db";
 import { writeContent, type ContentInput, type TaxContent } from "./content";
 import { canonicalParty } from "./counterparty";
-import { InvalidContentError, translateDbError } from "./errors";
+import {
+  InvalidContentError,
+  InvalidLinkError,
+  translateDbError,
+} from "./errors";
 import {
   assertCurrency,
   assertDateOrder,
@@ -18,6 +22,7 @@ import {
   assertSupplier,
   resolveRate,
 } from "./input";
+import { clearCreditLinks, storeCreditLinks, type LinkInput } from "./links";
 import { Money } from "./money";
 import { isRecordStatus, type Kind } from "./kinds";
 import { assertPeriodOpen } from "./period";
@@ -127,10 +132,10 @@ async function canonicalChanges(
   doc: Document,
   changes: HeaderChanges,
 ): Promise<HeaderChanges> {
-  if (
-    changes.counterpartyTaxId === undefined &&
-    changes.counterpartyCountry === undefined
-  ) {
+  // What `get` shows goes back unchanged: a value equal to the stored one is not read again.
+  const asked = (key: "counterpartyTaxId" | "counterpartyCountry") =>
+    changes[key] !== undefined && changes[key] !== doc[key];
+  if (!asked("counterpartyTaxId") && !asked("counterpartyCountry")) {
     return {};
   }
   return canonicalParty(db, orgId, {
@@ -175,17 +180,24 @@ export async function updateDocument(
     seenRate?: { currencyCode: string; issueDate: string };
     /** The `version` the caller read; another write since then is `changed_elsewhere`. Absent: no check. */
     version?: string;
+    /** A credit note's links, all of them: sent with new lines or a currency they are checked together, against the links that will be. */
+    credits?: Pick<LinkInput, "toDocumentId" | "amount">[];
   },
 ): Promise<Totals | undefined> {
-  const { orgId, documentId, content } = input;
+  const { orgId, documentId, content, credits } = input;
   assertKnownFields(input.changes ?? {}, HEADER_FIELDS);
   // A key set to undefined means "not changed", not "cleared".
   const changes = Object.fromEntries(
     Object.entries(input.changes ?? {}).filter(([, v]) => v !== undefined),
   ) as HeaderChanges;
   if (changes.currencyCode !== undefined) assertCurrency(changes.currencyCode);
-  // The credit and the documents it links to, in one statement: no other order of locks.
-  const { doc } = await lockWithLinks(db, orgId, documentId);
+  // The document, its links and the ones it is about to get, in one statement: no other order of locks.
+  const { doc, targets } = await lockWithLinks(
+    db,
+    orgId,
+    documentId,
+    credits?.map((c) => c.toDocumentId),
+  );
   assertVersion(doc, input.version);
   await requireAction(db, doc, "update");
   Object.assign(changes, await canonicalChanges(db, orgId, doc, changes));
@@ -206,6 +218,15 @@ export async function updateDocument(
   assertSupplier({ ...next, kind });
   if (content && isRecordStatus(doc.status)) {
     assertHasLines(content.lines.length);
+  }
+  if (credits) await clearCreditLinks(db, doc, credits);
+  if (
+    !credits &&
+    doc.issuer === "opentab" &&
+    changes.contactId !== undefined &&
+    changes.contactId !== doc.contactId
+  ) {
+    await assertClientFree(db, orgId, documentId);
   }
   const currencyChanged =
     changes.currencyCode !== undefined &&
@@ -254,6 +275,14 @@ export async function updateDocument(
     );
   }
   return translateDbError(async () => {
+    const written = await write();
+    // After the lines and the currency: a credit without an amount takes the new total.
+    if (credits)
+      await storeCreditLinks(db, orgId, documentId, targets, credits);
+    return written;
+  });
+
+  async function write(): Promise<Totals | undefined> {
     if (content || recompute) {
       return writeContent(
         db,
@@ -273,7 +302,32 @@ export async function updateDocument(
       .set({ ...set, updatedAt: nextUpdatedAt(doc.updatedAt) })
       .where(and(eq(documents.orgId, orgId), eq(documents.id, documentId)));
     return undefined;
-  });
+  }
+}
+
+/** A credit note and its invoice belong to one client: the contact of a credit note cannot move while it still links to an invoice (the links of the same call are checked as they are stored). */
+async function assertClientFree(
+  db: Db,
+  orgId: string,
+  documentId: string,
+): Promise<void> {
+  const [linked] = await db
+    .select({ id: documentLinks.id })
+    .from(documentLinks)
+    .where(
+      and(
+        eq(documentLinks.orgId, orgId),
+        eq(documentLinks.type, "credits"),
+        eq(documentLinks.fromDocumentId, documentId),
+      ),
+    )
+    .limit(1);
+  if (linked) {
+    throw new InvalidLinkError(
+      "contact_mismatch",
+      "A credit note and its invoice belong to one client",
+    );
+  }
 }
 
 /** Edits the header only: `updateDocument` without new lines. */

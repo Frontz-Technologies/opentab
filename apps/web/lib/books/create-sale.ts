@@ -1,5 +1,8 @@
+import { and, eq } from "drizzle-orm";
+import { documents } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { applyTransition } from "./actions";
+import { ReplayedDocumentError } from "./errors";
 import { createDocument, createDocumentOnce, type NewDocument } from "./create";
 import { setCreditLinks } from "./links";
 import type { Totals } from "./totals";
@@ -9,7 +12,9 @@ import type { Totals } from "./totals";
  * (when `issue`) the issue, in the caller's transaction and in this order, so
  * a refused link or issue leaves no row, no link and no number. A document
  * with an import key that already exists is returned as it is stored
- * (`created: false`) and nothing is linked or issued again.
+ * (`created: false`) and nothing is linked or issued again; but a stored
+ * draft is never answered to a call that issues, nor a deleted document to any
+ * call: the caller is told which document it is and in which state.
  */
 export async function createSale(
   db: Db,
@@ -30,8 +35,18 @@ export async function createSale(
   const made = key
     ? await createDocumentOnce(db, { ...document, importIdempotencyKey: key })
     : { ...(await createDocument(db, document)), created: true };
-  if (!made.created) return made;
   const { orgId } = document;
+  if (!made.created) {
+    const [stored] = await db
+      .select({ status: documents.status, deletedAt: documents.deletedAt })
+      .from(documents)
+      .where(and(eq(documents.orgId, orgId), eq(documents.id, made.id)));
+    if (stored.deletedAt) throw new ReplayedDocumentError(made.id, "deleted");
+    if (input.issue && stored.status === "draft") {
+      throw new ReplayedDocumentError(made.id, "draft");
+    }
+    return made;
+  }
   if (input.credits?.length) {
     await setCreditLinks(db, {
       orgId,
