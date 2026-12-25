@@ -167,12 +167,17 @@ describe.skipIf(!enabled)("lib/books writers race (PostgreSQL)", () => {
     else expect([doc.n, doc.net]).toEqual([1, "0.00"]);
   });
 
+  // A credit note and its invoice belong to one client.
+  let client: string | undefined;
   async function sale(kind: "invoice" | "credit_note", total: string) {
     const id = randomUUID();
-    const contact = randomUUID();
-    await owner.$client.unsafe(
-      `insert into contact (id, org_id, display_name) values ('${contact}', '${org}', 'C')`,
-    );
+    if (!client) {
+      client = randomUUID();
+      await owner.$client.unsafe(
+        `insert into contact (id, org_id, display_name) values ('${client}', '${org}', 'C')`,
+      );
+    }
+    const contact = client;
     await owner.$client.unsafe(
       `insert into document (amounts_mode, id, org_id, kind, direction, origin, issuer, status, type_code, number, contact_id, reason, issue_date, currency_code, exchange_rate, line_net_total, tax_exclusive_total, tax_inclusive_total, payable_total)
        values ('computed', '${id}', '${org}', '${kind}', 'sale', 'manual', 'opentab', 'issued', '${kind === "invoice" ? "380" : "381"}', 'R-${id.slice(0, 8)}', '${contact}', ${kind === "invoice" ? "null" : "'return'"}, '2026-02-10', 'EUR', 1, ${total}, ${total}, ${total}, ${total})`,
