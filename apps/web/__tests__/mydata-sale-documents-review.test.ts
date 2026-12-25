@@ -256,12 +256,11 @@ describe("S1 to S4 own sends, cancellation and totals", () => {
     expect(await docs()).toHaveLength(1);
   });
 
-  it("an own send that may still be running waits: nothing built, nothing linked", async () => {
+  it("an own send still pending is linked to its own sale, nothing is built", async () => {
     const own = await seedSaleDocument(db(), orgId);
     await submit(own, sale(51).mark, STATUS.PENDING);
     await dispatchInvoice(ctx(), sale(51));
-    await repair();
-    expect((await rows())[0].documentId).toBeNull();
+    expect((await rows())[0].documentId).toBe(own);
     expect(await docs()).toHaveLength(1);
   });
 

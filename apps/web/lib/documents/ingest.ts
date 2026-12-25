@@ -16,7 +16,6 @@ import {
 import type { Kind } from "@/lib/books";
 import { db } from "@/lib/db";
 import { DOCUMENT_READ_KINDS } from "./read-kinds";
-import { SEND_UNCLEAR_CODE } from "@opentab/country-kit";
 import { storeSourceFile } from "@/lib/expenses";
 import type { AfterLink } from "./missing-vat";
 import { canDraftWithRealRate, type DraftPlan } from "./draft-expense";
@@ -113,45 +112,6 @@ async function insertRow(
 
 export type StoredRow = NonNullable<Awaited<ReturnType<typeof insertRow>>>;
 
-/**
- * Whether an own sale in `document` holds this MARK with a send that may still
- * be running or lost its answer: then the row waits for the next run. A
- * confirmed or cancelled send is settled, and a refused one holds nothing.
- */
-async function ownSendUnclear(
-  orgId: string,
-  mark: string | null,
-  documentKinds: readonly Kind[],
-): Promise<boolean> {
-  if (!documentKinds.includes("invoice")) return false;
-  const rows = await db
-    .select({
-      status: countryIntegrationSubmissions.status,
-      errorCode: countryIntegrationSubmissions.errorCode,
-      attemptCount: countryIntegrationSubmissions.attemptCount,
-      hasResponse: sql<boolean>`${countryIntegrationSubmissions.responseJson} is not null`,
-    })
-    .from(countryIntegrationSubmissions)
-    .where(
-      and(
-        eq(countryIntegrationSubmissions.orgId, orgId),
-        eq(countryIntegrationSubmissions.externalId, mark ?? ""),
-        isNotNull(countryIntegrationSubmissions.documentId),
-      ),
-    );
-  const S = COUNTRY_INTEGRATION_SUBMISSION_STATUS;
-  const settled = (r: (typeof rows)[number]) =>
-    r.status === S.CONFIRMED || r.status === S.CANCELLED;
-  // The same reading as `sendOutcome`: a failure is unclear unless it was refused.
-  const unclear = (r: (typeof rows)[number]) =>
-    r.status === S.FAILED || r.status === S.FAILED_PERMANENT
-      ? r.attemptCount > 0 &&
-        (r.errorCode === SEND_UNCLEAR_CODE ||
-          (r.errorCode === null && !r.hasResponse))
-      : !settled(r);
-  return rows.some(unclear) && !rows.some(settled);
-}
-
 /** Links a stored row to the invoice a submitted MARK names; null when the invoice is gone. */
 async function linkSubmitted(
   orgId: string,
@@ -159,9 +119,6 @@ async function linkSubmitted(
   invoiceId: string,
   documentKinds: readonly Kind[],
 ): Promise<IngestOutcome | null> {
-  if (await ownSendUnclear(orgId, row.externalRef, documentKinds)) {
-    return { kind: "unmatched", inboundDocumentId: row.id };
-  }
   const linked = await db.transaction((tx) =>
     linkDocumentToInvoice(
       tx,
