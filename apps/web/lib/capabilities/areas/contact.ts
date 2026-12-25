@@ -7,7 +7,7 @@ import {
   hasContactName,
   updateContactSchema,
 } from "@/lib/entities";
-import { detectCountryFromTaxId } from "@/lib/utils";
+import { canonicalTaxId } from "@/lib/contacts";
 import { lookupCompany } from "@/lib/business-lookup";
 import { createLogger } from "@/lib/logging";
 import { defineCapability } from "../core/define";
@@ -103,13 +103,27 @@ async function contactFacts(
 
 type ContactFields = z.output<typeof createContactSchema>;
 
+const TAX_ID_MESSAGE = "tax_id_unreadable";
+const TAX_ID_TEXT =
+  "The tax ID has a character that is not part of a tax ID. Use digits and Latin letters.";
+
+/** A tax ID that cannot be read is refused, not shortened to what could be read. */
+function assertReadableTaxId(vatNumber: string | undefined) {
+  if (vatNumber && !canonicalTaxId(vatNumber, null, null)) {
+    throw new CapabilityError("invalid_input", TAX_ID_TEXT, {
+      issues: [{ path: "vatNumber", message: TAX_ID_MESSAGE }],
+    });
+  }
+}
+
 /** Empty form text is stored as null. */
 const orNull = (v: string | undefined) => v || null;
 
 /** The columns a form edits, from the checked fields. */
-function columnsFor(data: ContactFields) {
+function columnsFor(data: ContactFields, orgCountry: string | null) {
   const detectedCountry = data.vatNumber
-    ? detectCountryFromTaxId(data.vatNumber)
+    ? canonicalTaxId(data.vatNumber, data.countryCode || null, orgCountry)
+        ?.country
     : null;
   return {
     type: data.type,
@@ -147,9 +161,17 @@ const patchText = (v: string | undefined) =>
   v === undefined ? undefined : v || null;
 
 /** Only the columns the caller sent. `displayName` comes from the merged contact. */
-function patchFor(data: ContactPatch, displayName: string) {
+function patchFor(
+  data: ContactPatch,
+  displayName: string,
+  orgCountry: string | null,
+  storedCountry: string | null,
+) {
+  // A patch without a country keeps the stored one: a German contact stays German.
+  const country =
+    data.countryCode === undefined ? storedCountry : data.countryCode || null;
   const detectedCountry = data.vatNumber
-    ? detectCountryFromTaxId(data.vatNumber)
+    ? canonicalTaxId(data.vatNumber, country, orgCountry)?.country
     : null;
   return {
     type: data.type,
@@ -191,9 +213,13 @@ const createContact = defineCapability({
   revalidate: () => ["/contacts"],
   facts: (ctx, _input, output) => contactFacts(ctx, output?.id),
   handler: async (ctx, data) => {
+    assertReadableTaxId(data.vatNumber);
     const [contact] = await ctx.db
       .insert(contacts)
-      .values({ orgId: ctx.principal.orgId, ...columnsFor(data) })
+      .values({
+        orgId: ctx.principal.orgId,
+        ...columnsFor(data, ctx.org.countryCode),
+      })
       .returning();
     log.info("contact created", {
       orgId: ctx.principal.orgId,
@@ -233,6 +259,7 @@ const updateContact = defineCapability({
       .where(where)
       .for("update");
     if (!current) throw new CapabilityError("not_found", "Contact not found");
+    assertReadableTaxId(data.vatNumber);
     const merged = {
       company: data.company ?? current.company ?? "",
       firstName: data.firstName ?? current.firstName ?? "",
@@ -249,6 +276,8 @@ const updateContact = defineCapability({
         ...patchFor(
           data,
           computeDisplayName(merged.company, merged.firstName, merged.lastName),
+          ctx.org.countryCode,
+          current.countryCode,
         ),
         updatedAt: ctx.now(),
       })
@@ -316,6 +345,7 @@ const lookupContactVat = defineCapability({
     const { result, sourceUsed } = await lookupCompany(
       cleaned,
       ctx.principal.orgId,
+      ctx.org.countryCode,
     );
     if (!result) {
       throw new CapabilityError(

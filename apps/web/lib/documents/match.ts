@@ -3,7 +3,7 @@ import { countryIntegrationSubmissions } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 
 export type MatchTarget =
-  | { type: "expense"; id: string }
+  | { type: "expense"; id: string; document?: true }
   | { type: "invoice"; id: string }
   | { type: "credit_note"; id: string };
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { History, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -43,11 +43,17 @@ export function AiThreadPicker({
 }: AiThreadPickerProps) {
   const t = useTranslations("ai.threads");
   const [confirmOpen, setConfirmOpen] = useState(false);
+  // Set when the menu closes because a thread was picked.
+  const picked = useRef(false);
   const isSaved = threads.some((thread) => thread.id === activeId);
 
   return (
     <div className="flex items-center gap-1">
-      <DropdownMenu>
+      <DropdownMenu
+        onOpenChange={(open) => {
+          if (open) picked.current = false;
+        }}
+      >
         <DropdownMenuTrigger
           render={
             <Button
@@ -60,7 +66,16 @@ export function AiThreadPicker({
         >
           <History className="h-4 w-4" />
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="max-h-80 w-64">
+        <DropdownMenuContent
+          align="end"
+          className="max-h-80 w-64"
+          // After a pick, typing continues in the message input. Without this
+          // the menu gives the focus back to the history button, which can
+          // take it from the input once the thread has loaded.
+          finalFocus={() =>
+            picked.current ? document.getElementById(AI_CHAT_INPUT_ID) : true
+          }
+        >
           <DropdownMenuGroup>
             <DropdownMenuLabel>{t("history")}</DropdownMenuLabel>
           </DropdownMenuGroup>
@@ -72,7 +87,10 @@ export function AiThreadPicker({
             threads.map((thread) => (
               <DropdownMenuItem
                 key={thread.id}
-                onClick={() => onSelect(thread.id)}
+                onClick={() => {
+                  picked.current = true;
+                  onSelect(thread.id);
+                }}
                 className={cn(
                   "cursor-pointer",
                   thread.id === activeId && "bg-primary/10 text-primary",

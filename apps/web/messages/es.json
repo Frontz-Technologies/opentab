@@ -40,7 +40,9 @@
       "numberOutOfRange": "Introduzca un número dentro del rango permitido.",
       "nameRequired": "Introduzca su nombre.",
       "noCompanyFields": "Introduzca al menos un dato de la empresa para cambiar.",
-      "startYearInFuture": "El año no puede ser posterior a este año."
+      "startYearInFuture": "El año no puede ser posterior a este año.",
+      "taxIdUnreadable": "Use solo dígitos y letras latinas en el identificador fiscal.",
+      "taxIdTooLong": "El identificador fiscal es demasiado largo: con el prefijo del país debe caber en 50 caracteres."
     }
   },
   "nav": {
@@ -738,6 +740,14 @@
     "receiptExtraction": "Extracción de datos de recibos",
     "receiptExtractionHelp": "Extraer automáticamente datos de recibos subidos usando IA",
     "checkingCapabilities": "Verificando capacidades del modelo...",
+    "capTools": "Herramientas",
+    "capImage": "Imagen",
+    "capFile": "Archivo",
+    "capYes": "sí",
+    "capNo": "no",
+    "capUnknown": "no se sabe",
+    "capChatNoTools": "Este modelo figura como no compatible con la llamada a herramientas, por lo que el asistente puede no funcionar. Use Probar conexión para comprobarlo.",
+    "capChatUnknown": "No se sabe si este modelo admite herramientas. Use Probar conexión para comprobarlo.",
     "chatSection": "Chat",
     "chatModelLabel": "Modelo de chat",
     "extractionSection": "Extracción",
@@ -1690,6 +1700,7 @@
   },
   "reports": {
     "title": "Informes",
+    "unnamedClient": "Cliente sin nombre",
     "pnl": "Ganancias y pérdidas",
     "pnlDescription": "Desglose de ingresos, gastos y ganancias",
     "vat": "IVA",
