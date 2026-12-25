@@ -66,7 +66,8 @@
     "reports": "Reports",
     "sales": "Sales",
     "settings": "Settings",
-    "support": "Support"
+    "support": "Support",
+    "approvalsCount": "Approvals ({count})"
   },
   "ai": {
     "title": "AI Assistant",
@@ -1079,6 +1080,17 @@
     "readOnly": "Read only",
     "maySuggest": "May suggest changes",
     "changeHint": "To change this, disconnect the app and connect it again."
+  },
+  "approvals": {
+    "title": "Approvals",
+    "description": "Changes that apps you connected suggest. Nothing is saved until you approve it here.",
+    "empty": "Nothing waits for your approval.",
+    "notFound": "This suggestion does not exist.",
+    "unverified": "not verified",
+    "disconnect": "Disconnect this app",
+    "disconnecting": "Disconnecting...",
+    "disconnected": "App disconnected. Its open suggestions were withdrawn.",
+    "disconnectError": "Could not disconnect. Try again."
   },
   "notFound": {
     "title": "Looks like you've lost your way…",

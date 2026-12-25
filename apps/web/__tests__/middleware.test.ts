@@ -73,13 +73,25 @@ describe("middleware publicPaths", () => {
     expect(other.headers.get("content-security-policy")).toBeNull();
   });
 
-  it("forbids framing of a proposal page", () => {
+  it("forbids framing of the approvals page, also with an id", () => {
+    vi.stubEnv("FEATURE_MCP", "on");
     const id = "11111111-1111-4111-8111-111111111111";
-    const page = middleware(makeRequest(`/proposals/${id}`, true));
-    expect(page.headers.get("content-security-policy")).toBe(
-      "frame-ancestors 'none'",
-    );
-    expect(page.headers.get("x-frame-options")).toBe("DENY");
+    for (const path of ["/approvals", `/approvals?id=${id}`]) {
+      const page = middleware(makeRequest(path, true));
+      expect(page.headers.get("content-security-policy")).toBe(
+        "frame-ancestors 'none'",
+      );
+      expect(page.headers.get("x-frame-options")).toBe("DENY");
+    }
+    vi.unstubAllEnvs();
+  });
+
+  it("answers a real 404 on approvals when the flag is off", () => {
+    vi.stubEnv("FEATURE_MCP", "");
+    expect(middleware(makeRequest("/approvals", true)).status).toBe(404);
+    expect(middleware(makeRequest("/approvals/", true)).status).toBe(404);
+    expect(middleware(makeRequest("/approvalsx", true)).status).toBe(200);
+    vi.unstubAllEnvs();
   });
 
   it("answers a real 404 on connected apps when the flag is off, and serves it when on", () => {

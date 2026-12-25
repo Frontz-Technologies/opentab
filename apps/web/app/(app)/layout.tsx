@@ -15,6 +15,7 @@ import { db } from "@/lib/db";
 import { getSession } from "@/lib/session";
 import { getAiSetupState, isFeatureEnabled } from "@/lib/ai";
 import { can } from "@/lib/permissions";
+import { openApprovals } from "./approvals/count";
 
 export default async function AppLayout({
   children,
@@ -40,6 +41,10 @@ export default async function AppLayout({
     console.warn("[AppLayout] numberFormat lookup failed, using eu", err);
   }
 
+  // The demo account may not read suggestions; asking would log a refusal per page.
+  const approvals = session.org.isDemo
+    ? 0
+    : await openApprovals().catch(() => 0);
   const chatEnabled = isFeatureEnabled("chat");
   const aiSetup = chatEnabled ? await getAiSetupState(session.org.id) : "off";
 
@@ -55,7 +60,7 @@ export default async function AppLayout({
             } as React.CSSProperties
           }
         >
-          <AppSidebar orgName={session.org.name} />
+          <AppSidebar orgName={session.org.name} approvals={approvals} />
           <SidebarInset
             className={
               // Bottom padding clears the mobile nav, plus the AI button when
@@ -74,7 +79,7 @@ export default async function AppLayout({
             canManage={can(session.role, "settings.manage")}
             demo={Boolean(session.org.isDemo)}
           />
-          <MobileNav />
+          <MobileNav approvals={approvals} />
           <Toaster richColors position="top-right" />
         </SidebarProvider>
       </TooltipProvider>

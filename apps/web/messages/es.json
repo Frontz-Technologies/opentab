@@ -66,7 +66,8 @@
     "reports": "Informes",
     "sales": "Ventas",
     "settings": "Ajustes",
-    "support": "Soporte"
+    "support": "Soporte",
+    "approvalsCount": "Aprobaciones ({count})"
   },
   "ai": {
     "title": "Asistente de IA",
@@ -1079,6 +1080,17 @@
     "readOnly": "Solo lectura",
     "maySuggest": "Puede sugerir cambios",
     "changeHint": "Para cambiarlo, desconecta la aplicación y vuelve a conectarla."
+  },
+  "approvals": {
+    "title": "Aprobaciones",
+    "description": "Cambios que sugieren las apps que has conectado. No se guarda nada hasta que lo apruebes aquí.",
+    "empty": "Nada espera tu aprobación.",
+    "notFound": "Esta sugerencia no existe.",
+    "unverified": "sin verificar",
+    "disconnect": "Desconectar esta app",
+    "disconnecting": "Desconectando...",
+    "disconnected": "App desconectada. Se retiraron sus sugerencias abiertas.",
+    "disconnectError": "No se pudo desconectar. Inténtalo de nuevo."
   },
   "notFound": {
     "title": "Parece que te has perdido…",

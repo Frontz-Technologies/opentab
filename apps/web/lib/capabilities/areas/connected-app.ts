@@ -56,7 +56,7 @@ const disconnectApp = defineCapability({
   permission: "self.manage",
   surfaces: ["web"],
   isAvailable: () => isMcpEnabled(),
-  revalidate: () => ["/settings/integrations/connected-apps"],
+  revalidate: () => ["/settings/integrations/connected-apps", "/approvals"],
   handler: async (ctx, { id }) => {
     const found = await revokeConnection(ctx.db, ctx.principal.userId, id);
     return { id, found };
