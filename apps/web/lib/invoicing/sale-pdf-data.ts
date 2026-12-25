@@ -1,8 +1,15 @@
 import type { Db } from "@opentab/db";
-import { Money, sumAmounts, type Kind } from "@/lib/books";
-import { documentViewOf } from "@/lib/capabilities";
+import {
+  linksOf,
+  Money,
+  storedDocument,
+  sumAmounts,
+  taxBreakdownOf,
+  unitWord,
+  type Kind,
+} from "@/lib/books";
 
-export interface SalePdfLine {
+interface SalePdfLine {
   name: string;
   description: string | null;
   quantity: string;
@@ -13,7 +20,7 @@ export interface SalePdfLine {
   total: string;
 }
 
-/** What a sale PDF prints. Every figure is a stored one; nothing is computed here. */
+/** What a sale PDF prints. Every figure is a stored one; only a price with tax adds its tax to the line total. */
 export interface SalePdfData {
   id: string;
   state: "draft" | "issued" | "void";
@@ -35,8 +42,8 @@ export interface SalePdfData {
   notes: string | null;
   terms: string | null;
   voidReason: string | null;
-  /** Number of the invoice a credit note credits. */
-  creditedNumber: string | null;
+  /** Numbers of the invoices a credit note credits, sorted. */
+  creditedNumbers: string[];
   lines: SalePdfLine[];
   /** VAT per rate; the layout shows it when there are several. */
   vatRates: { label: string; base: string; amount: string }[];
@@ -51,7 +58,7 @@ export interface SalePdfData {
 }
 
 /** A stored amount with at least two decimals: "100.000000" prints "100.00", "24.0000" prints "24.00". */
-export function plain(x: string): string {
+function plain(x: string): string {
   const m = new Money(x);
   return m.toFixed(Math.max(2, m.decimalPlaces()));
 }
@@ -96,24 +103,28 @@ export async function salePdfData(
   id: string,
   kind: Extract<Kind, "invoice" | "credit_note">,
 ): Promise<SalePdfData | null> {
-  const v = await documentViewOf(db, orgId, id, kind).catch((e: unknown) => {
-    if ((e as { code?: string }).code === "not_found") return null;
-    throw e;
-  });
-  if (!v || v.deletedAt || v.issuer === "external") return null;
+  const stored = await storedDocument(db, orgId, id, kind);
+  if (!stored) return null;
+  const { doc: v } = stored;
+  if (v.deletedAt || v.issuer === "external") return null;
 
   const draft = v.status === "draft";
   const own = draft
-    ? { name: v.contactName, ...v.contactPreview }
+    ? { name: stored.contactName, ...stored.preview }
     : {
         name: v.counterpartyName,
         counterpartyTaxId: v.counterpartyTaxId,
         counterpartyCountry: v.counterpartyCountry,
-        counterpartyDetails: v.counterpartyDetails,
+        counterpartyDetails: v.counterpartyDetails as Record<
+          string,
+          string
+        > | null,
       };
-  const credited = v.links.find(
-    (l) => l.type === "credits" && l.direction === "from",
-  );
+  const creditedNumbers = (await linksOf(db, orgId, id))
+    .filter((l) => l.type === "credits" && l.direction === "from")
+    .flatMap((l) => (l.number ? [l.number] : []))
+    .sort();
+  const taxBreakdown = await taxBreakdownOf(db, orgId, id);
 
   return {
     id: v.id,
@@ -128,7 +139,7 @@ export async function salePdfData(
     pricesIncludeTax: v.pricesIncludeTax,
     party: {
       name: own.name ?? "",
-      email: draft ? v.contactEmail : null,
+      email: draft ? stored.contactEmail : null,
       taxId: own.counterpartyTaxId ?? null,
       address: addressOf(
         own.counterpartyDetails ?? null,
@@ -140,14 +151,14 @@ export async function salePdfData(
     notes: v.notes,
     terms: v.terms,
     voidReason: v.voidReason,
-    creditedNumber: credited?.number ?? null,
-    lines: v.lines.map((l) => {
+    creditedNumbers,
+    lines: stored.lines.map((l) => {
       const vat = l.taxes.find((t) => t.taxType === "vat");
       return {
         name: l.name,
         description: l.description,
         quantity: l.quantity,
-        unit: l.unitCode,
+        unit: unitWord(l.unitCode),
         unitPrice: plain(l.unitPrice),
         tax: taxLabel(vat),
         // A price with tax in it shows the line with its tax, like the unit price.
@@ -157,7 +168,7 @@ export async function salePdfData(
             : l.netAmount,
       };
     }),
-    vatRates: v.taxBreakdown
+    vatRates: taxBreakdown
       .filter((t) => t.taxType === "vat")
       .map((t) => ({
         label: taxLabel({

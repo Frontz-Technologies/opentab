@@ -35,7 +35,22 @@ export async function renderInvoicePdf(
   id: string,
   documentKinds: readonly Kind[] = DOCUMENT_READ_KINDS,
 ): Promise<RenderedPdf | null> {
-  if (documentKinds.includes("invoice")) return renderFromDocument(orgId, id);
+  if (documentKinds.includes("invoice")) {
+    const read = await readSalePdf(orgId, id, "invoice");
+    if (!read) return null;
+    const { data, org, provider, footer } = read;
+    const html = renderInvoiceDataHtml({ data, org, footer });
+    return {
+      pdf: await generatePdfFromHtml(html),
+      filename: `${data.number ?? `draft-${data.id.slice(0, 8)}`}.pdf`,
+      meta: {
+        itemCount: data.lines.length,
+        footerBlockCount: footer.length,
+        htmlBytes: html.length,
+        countryCode: provider.code,
+      },
+    };
+  }
   const [[invoice], items, [org]] = await Promise.all([
     db
       .select()
@@ -72,13 +87,14 @@ export async function renderInvoicePdf(
   };
 }
 
-/** The PDF of an invoice in `document`: the data and the footer are read in one scope, the PDF is made outside it. */
-async function renderFromDocument(
+/** The data and the footer of a sale PDF, read in one scope; the PDF is made outside it. Null when there is nothing to print. */
+export async function readSalePdf(
   orgId: string,
   id: string,
-): Promise<RenderedPdf | null> {
-  const read = await inOrg({ orgId }, async (tx) => {
-    const data = await salePdfData(tx, orgId, id, "invoice");
+  kind: Extract<Kind, "invoice" | "credit_note">,
+) {
+  return await inOrg({ orgId }, async (tx) => {
+    const data = await salePdfData(tx, orgId, id, kind);
     if (!data) return null;
     const [org] = await tx
       .select()
@@ -92,17 +108,4 @@ async function renderFromDocument(
     );
     return { data, org, provider, footer };
   });
-  if (!read) return null;
-  const { data, org, provider, footer } = read;
-  const html = renderInvoiceDataHtml({ data, org, footer });
-  return {
-    pdf: await generatePdfFromHtml(html),
-    filename: `${data.number ?? `draft-${data.id.slice(0, 8)}`}.pdf`,
-    meta: {
-      itemCount: data.lines.length,
-      footerBlockCount: footer.length,
-      htmlBytes: html.length,
-      countryCode: provider.code,
-    },
-  };
 }

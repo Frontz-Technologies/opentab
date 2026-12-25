@@ -19,6 +19,7 @@ import {
   countryIntegrationSubmissions,
   COUNTRY_INTEGRATION_SUBMISSION_STATUS,
 } from "@opentab/db/schema";
+import { escapeHtml } from "@/components/invoicing/sale-pdf-parts";
 import { mydataTransport } from "./transport";
 import {
   MYDATA_HOSTS,
@@ -690,19 +691,23 @@ export const MydataIntegration: Integration = {
   },
 
   async renderOnPdf({ submission }) {
-    if (!submission.externalId && !submission.qrUrl) return "";
+    const qrUrl =
+      submission.qrUrl && /^https?:\/\//i.test(submission.qrUrl)
+        ? submission.qrUrl
+        : null;
+    if (!submission.externalId && !qrUrl) return "";
     const parts: string[] = [];
     if (submission.externalId) {
       parts.push(
         `<div class="mydata-stamp" style="background:#f3f4f6;border-radius:6px;padding:8px 12px;display:inline-block;margin-top:4px;">
           <div class="mark-label" style="font-size:10px;color:#6b7280;text-transform:uppercase;letter-spacing:0.05em;">MARK</div>
-          <div class="mark-number" style="font-family:monospace;font-size:14px;color:#1a1a2e;font-weight:600;">${submission.externalId}</div>
+          <div class="mark-number" style="font-family:monospace;font-size:14px;color:#1a1a2e;font-weight:600;">${escapeHtml(submission.externalId)}</div>
         </div>`,
       );
     }
-    if (submission.qrUrl) {
+    if (qrUrl) {
       const { generateMyDataQR } = await import("./qr");
-      const dataUrl = await generateMyDataQR(submission.qrUrl);
+      const dataUrl = await generateMyDataQR(qrUrl);
       parts.push(
         `<div class="mydata-footer" style="margin-top:30px;display:flex;justify-content:flex-end;align-items:flex-end;gap:12px;">
           <div>

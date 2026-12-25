@@ -64,6 +64,3 @@ export {
   withdrawOpen,
 } from "./proposals";
 export type { Outcome, ProposalStatus, ProposalView } from "./proposals";
-
-// The one reader of a document with its lines, taxes and submissions; the PDF reads it.
-export { viewOf as documentViewOf } from "./areas/documents/view";

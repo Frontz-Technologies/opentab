@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
-import { activities } from "@opentab/db/schema";
+import { eq } from "drizzle-orm";
+import { activities, documents } from "@opentab/db/schema";
 import { createDocument, createOrg } from "./books/writer-fixtures";
 
 const { dbHolder, getSessionMock } = vi.hoisted(() => ({
@@ -68,6 +69,18 @@ describe.each([
   it("another organisation gets 404 for it", async () => {
     const id = await createDocument(db, orgA, kind);
     expect((await call(route, orgB, id)).status).toBe(404);
+  });
+
+  it("a deleted document gets 404, like its PDF", async () => {
+    const id = await createDocument(db, orgA, kind, {
+      status: "draft",
+      number: null,
+    });
+    await db
+      .update(documents)
+      .set({ deletedAt: new Date() })
+      .where(eq(documents.id, id));
+    expect((await call(route, orgA, id)).status).toBe(404);
   });
 
   it("a document of the other kind gets 404", async () => {

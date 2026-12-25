@@ -3,7 +3,7 @@ import { getSession } from "@/lib/session";
 import { db } from "@/lib/db";
 import { invoices, documents, activities, users } from "@opentab/db/schema";
 import { DOCUMENT_READ_KINDS } from "@/lib/documents";
-import { and, eq, asc } from "drizzle-orm";
+import { and, eq, asc, isNull } from "drizzle-orm";
 import { activitiesToCsv } from "@/lib/activities/csv";
 import { ENTITY_TYPE } from "@/lib/entities";
 import { createLogger } from "@/lib/logging";
@@ -31,6 +31,7 @@ export async function GET(
             eq(documents.id, id),
             eq(documents.orgId, session.org.id),
             eq(documents.kind, "invoice"),
+            isNull(documents.deletedAt),
           ),
         )
     : await db

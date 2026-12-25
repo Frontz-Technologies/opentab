@@ -7,10 +7,12 @@ import {
   it,
   vi,
 } from "vitest";
+import { eq } from "drizzle-orm";
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
 import {
   contactIdentifiers,
   contacts,
+  documents,
   countryIntegrationSubmissions as submissions,
   COUNTRY_INTEGRATION_SUBMISSION_STATUS as STATUS,
   invoiceItems,
@@ -104,6 +106,7 @@ async function sale(over: Partial<NewDocument> & { issue?: boolean } = {}) {
             {
               name: "Consulting",
               quantity: "2",
+              unitCode: "HUR",
               unitPrice: "50.00",
               taxes: [{ taxType: "vat", categoryCode: "S", rate: "24" }],
             },
@@ -117,7 +120,8 @@ async function sale(over: Partial<NewDocument> & { issue?: boolean } = {}) {
   return made;
 }
 
-const submission = (documentId: string, status: number) =>
+/** `minute` puts the attempt in order: a later minute is a newer attempt. */
+const submission = (documentId: string, status: number, minute = 0) =>
   db.insert(submissions).values({
     orgId: orgA,
     documentId,
@@ -126,7 +130,51 @@ const submission = (documentId: string, status: number) =>
     status,
     externalId: "MARK-77",
     qrUrl: "https://qr.example/77",
+    createdAt: new Date(Date.UTC(2026, 3, 25, 10, minute)),
   });
+
+const WORD = "Cancelled at the tax authority";
+
+/** A credit note over `100.00` + 24% VAT, with `extra` taxes, crediting the given invoices. */
+async function creditNote(
+  credits: { toDocumentId: string; amount?: string }[],
+  extra: { taxType: "withholding" | "stamp_duty"; rate: string }[] = [],
+) {
+  return await asApp(db, orgA, (tx) =>
+    createSale(tx, {
+      document: {
+        orgId: orgA,
+        kind: "credit_note",
+        origin: "manual",
+        contactId: contactA,
+        reason: "return",
+        issueDate: "2026-04-26",
+        currencyCode: "EUR",
+        exchangeRate: "1",
+        content: {
+          mode: "computed",
+          lines: [
+            {
+              name: "Back",
+              quantity: "1",
+              unitPrice: "100.00",
+              taxes: [
+                { taxType: "vat", categoryCode: "S", rate: "24" },
+                ...extra.map((e) => ({
+                  taxType: e.taxType,
+                  categoryCode: null,
+                  rate: e.rate,
+                })),
+              ],
+            },
+          ],
+        },
+      },
+      credits,
+      issue: true,
+    }),
+  );
+}
 
 describe("the PDF of a document", () => {
   it("looks like the PDF of the same invoice in the old tables", async () => {
@@ -151,6 +199,7 @@ describe("the PDF of a document", () => {
       invoiceId: old.id,
       name: "Consulting",
       quantity: "2",
+      unit: "hour",
       unitPrice: "50.00",
       taxRate: "24.00",
       taxAmount: "24.00",
@@ -210,7 +259,7 @@ describe("the PDF of a document", () => {
     });
   });
 
-  it("the MARK is escaped and a QR address that is not http(s) is dropped", async () => {
+  it("hands the stored MARK and address to the provider as they are, which escapes them", async () => {
     const made = await sale();
     await db.insert(submissions).values({
       orgId: orgA,
@@ -225,8 +274,8 @@ describe("the PDF of a document", () => {
     expect(renderOnPdf).toHaveBeenLastCalledWith({
       invoice: { invoiceNumber: made.number },
       submission: {
-        externalId: "&lt;img src=x onerror=1&gt;&quot;&amp;",
-        qrUrl: null,
+        externalId: '<img src=x onerror=1>"&',
+        qrUrl: "javascript:alert(1)",
       },
     });
   });
@@ -235,8 +284,93 @@ describe("the PDF of a document", () => {
     const made = await sale();
     await submission(made.id, STATUS.CANCELLED);
     await renderInvoicePdf(orgA, made.id, ["invoice"]);
-    expect(html()).toContain("Cancelled at the tax authority");
+    expect(html()).toContain(WORD);
     expect(renderOnPdf).not.toHaveBeenCalled();
+  });
+
+  it("the newest attempt decides the footer", async () => {
+    const C = STATUS;
+    const cases: [string, [number, number][], "mark" | "notice" | "none"][] = [
+      [
+        "cancelled, sent again, confirmed",
+        [
+          [C.CANCELLED, 1],
+          [C.CONFIRMED, 2],
+        ],
+        "mark",
+      ],
+      [
+        "confirmed, then cancel running",
+        [
+          [C.CONFIRMED, 1],
+          [C.CANCELLING, 2],
+        ],
+        "mark",
+      ],
+      [
+        "cancelled, sent again, cancel of the new copy running",
+        [
+          [C.CANCELLED, 1],
+          [C.CONFIRMED, 2],
+          [C.CANCELLING, 3],
+        ],
+        "mark",
+      ],
+      ["only a cancel running", [[C.CANCELLING, 1]], "mark"],
+      [
+        "confirmed, then cancelled",
+        [
+          [C.CONFIRMED, 1],
+          [C.CANCELLED, 2],
+        ],
+        "notice",
+      ],
+      [
+        "cancelled, then a new send running",
+        [
+          [C.CANCELLED, 1],
+          [C.SUBMITTED, 2],
+        ],
+        "none",
+      ],
+      [
+        "confirmed, then a failed send",
+        [
+          [C.CONFIRMED, 1],
+          [C.FAILED, 2],
+        ],
+        "none",
+      ],
+    ];
+    for (const [name, attempts, shown] of cases) {
+      const made = await sale();
+      for (const [status, minute] of attempts) {
+        await submission(made.id, status, minute);
+      }
+      generatePdfMock.mockClear();
+      renderOnPdf.mockClear();
+      await renderInvoicePdf(orgA, made.id, ["invoice"]);
+      expect(
+        [html().includes(WORD), renderOnPdf.mock.calls.length > 0],
+        name,
+      ).toEqual([shown === "notice", shown === "mark"]);
+    }
+  });
+
+  it("a credit note has its own footer, and the invoice's MARK is not printed on it", async () => {
+    const inv = await sale();
+    await submission(inv.id, STATUS.CONFIRMED);
+    const credit = await creditNote([{ toDocumentId: inv.id }]);
+    await renderCreditNotePdf(orgA, credit.id, ["credit_note"]);
+    expect(html()).not.toContain("FOOTER-BLOCK");
+    await submission(credit.id, STATUS.CONFIRMED);
+    generatePdfMock.mockClear();
+    await renderCreditNotePdf(orgA, credit.id, ["credit_note"]);
+    expect(html()).toContain("FOOTER-BLOCK");
+    expect(renderOnPdf).toHaveBeenLastCalledWith({
+      invoice: { invoiceNumber: credit.number },
+      submission: { externalId: "MARK-77", qrUrl: "https://qr.example/77" },
+    });
   });
 
   it("shows withholding and the amount payable only when there is withholding", async () => {
@@ -308,33 +442,7 @@ describe("the PDF of a document", () => {
 
   it("a credit note names its invoice and prints its total as a credit", async () => {
     const inv = await sale();
-    const credit = await asApp(db, orgA, (tx) =>
-      createSale(tx, {
-        document: {
-          orgId: orgA,
-          kind: "credit_note",
-          origin: "manual",
-          contactId: contactA,
-          reason: "return",
-          issueDate: "2026-04-26",
-          currencyCode: "EUR",
-          exchangeRate: "1",
-          content: {
-            mode: "computed",
-            lines: [
-              {
-                name: "Back",
-                quantity: "1",
-                unitPrice: "100.00",
-                taxes: [{ taxType: "vat", categoryCode: "S", rate: "24" }],
-              },
-            ],
-          },
-        },
-        credits: [{ toDocumentId: inv.id }],
-        issue: true,
-      }),
-    );
+    const credit = await creditNote([{ toDocumentId: inv.id }]);
     const result = await renderCreditNotePdf(orgA, credit.id, ["credit_note"]);
     expect(html()).toContain(`Credits invoice: <strong>${inv.number}</strong>`);
     expect(html()).toContain("<td>Credit total</td><td>EUR -124.00</td>");
@@ -342,6 +450,73 @@ describe("the PDF of a document", () => {
     expect(
       await renderCreditNotePdf(orgB, credit.id, ["credit_note"]),
     ).toBeNull();
+  });
+
+  it("a credit note shows withholding and the amount payable with the sign of the credit", async () => {
+    const inv = await sale();
+    const credit = await creditNote(
+      [{ toDocumentId: inv.id }],
+      [{ taxType: "withholding", rate: "20" }],
+    );
+    await renderCreditNotePdf(orgA, credit.id, ["credit_note"]);
+    expect(html()).toContain("<td>Credit total</td><td>EUR -124.00</td>");
+    expect(html()).toContain("<td>Withholding</td><td>+20.00</td>");
+    expect(html()).toContain("<td>Amount payable</td><td>EUR -104.00</td>");
+  });
+
+  it("a credit note shows other taxes as a credit", async () => {
+    const inv = await sale();
+    const credit = await creditNote(
+      [{ toDocumentId: inv.id, amount: "124.00" }],
+      [{ taxType: "stamp_duty", rate: "2" }],
+    );
+    await renderCreditNotePdf(orgA, credit.id, ["credit_note"]);
+    expect(html()).toContain("<td>Other taxes</td><td>-2.00</td>");
+  });
+
+  it("a credit note over two invoices names both, sorted by number", async () => {
+    const first = await sale();
+    const second = await sale();
+    const credit = await creditNote([
+      { toDocumentId: second.id, amount: "49.60" },
+      { toDocumentId: first.id, amount: "74.40" },
+    ]);
+    await renderCreditNotePdf(orgA, credit.id, ["credit_note"]);
+    const numbers = [first.number, second.number].sort().join(", ");
+    expect(html()).toContain(`Credits invoice: <strong>${numbers}</strong>`);
+    // The credited invoice names no credit note.
+    generatePdfMock.mockClear();
+    await renderInvoicePdf(orgA, first.id, ["invoice"]);
+    expect(html()).not.toContain("Credits invoice");
+  });
+
+  it("a unit prints as the word the old PDF printed", async () => {
+    const hours = await sale({
+      content: {
+        mode: "computed",
+        lines: [
+          {
+            name: "Work",
+            quantity: "2.5",
+            unitCode: "HUR",
+            unitPrice: "10.00",
+            taxes: [{ taxType: "vat", categoryCode: "S", rate: "24" }],
+          },
+        ],
+      },
+    });
+    await renderInvoicePdf(orgA, hours.id, ["invoice"]);
+    expect(html()).toContain("2.5000 hour");
+    expect(html()).not.toContain("HUR");
+  });
+
+  it("a deleted document gives no PDF", async () => {
+    const made = await sale({ issue: false });
+    await db
+      .update(documents)
+      .set({ deletedAt: new Date() })
+      .where(eq(documents.id, made.id));
+    expect(await renderInvoicePdf(orgA, made.id, ["invoice"])).toBeNull();
   });
 
   it("the gate decides: with no kind on, the old tables are read", async () => {

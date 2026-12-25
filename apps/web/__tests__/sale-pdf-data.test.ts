@@ -237,6 +237,21 @@ describe("salePdfData: the stored figures", () => {
     });
   });
 
+  it("a unit prints as a word and a line with no VAT prints no rate", async () => {
+    const id = await sale(orgA, {
+      content: content({
+        ...one("Work", "10.00", []),
+        unitCode: "HUR",
+        quantity: "2.5",
+      } as ReturnType<typeof one>),
+    });
+    expect((await read(orgA, id))!.lines[0]).toMatchObject({
+      quantity: "2.5000",
+      unit: "hour",
+      tax: "",
+    });
+  });
+
   it("an exempt line prints its reason", async () => {
     const id = await sale(orgA, {
       content: content(
@@ -295,10 +310,42 @@ describe("salePdfData: state and kind", () => {
       }),
     );
     expect(await read(orgA, credit.id, "credit_note")).toMatchObject({
-      creditedNumber: number,
+      creditedNumbers: [number],
       reason: "return",
     });
     expect(await read(orgA, credit.id, "invoice")).toBeNull();
+    // The credited invoice names no credit: only a credit note names what it credits.
+    expect((await read(orgA, inv))!.creditedNumbers).toEqual([]);
+  });
+
+  it("a credit note over two invoices names both, sorted", async () => {
+    const contactId = await client(orgA, "C2", null, null);
+    const a = await sale(orgA, { contactId });
+    const b = await sale(orgA, { contactId });
+    const credit = await asApp(db, orgA, (tx) =>
+      createSale(tx, {
+        document: {
+          orgId: orgA,
+          kind: "credit_note",
+          origin: "manual",
+          contactId,
+          reason: "return",
+          issueDate: "2026-02-11",
+          currencyCode: "EUR",
+          exchangeRate: "1",
+          content: content(one()),
+        },
+        credits: [
+          { toDocumentId: b, amount: "49.60" },
+          { toDocumentId: a, amount: "74.40" },
+        ],
+        issue: true,
+      }),
+    );
+    const numbers = (await read(orgA, credit.id, "credit_note"))!
+      .creditedNumbers;
+    expect(numbers).toHaveLength(2);
+    expect(numbers).toEqual([...numbers].sort());
   });
 
   it("an invoice issued elsewhere and a deleted one have no PDF", async () => {

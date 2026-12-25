@@ -17,7 +17,7 @@ import { inOrg } from "@/lib/tenancy";
 import type { Kind } from "@/lib/books";
 import { collectPdfFooterBlocks } from "./pdf-footer-blocks";
 import { salePdfData } from "./sale-pdf-data";
-import type { RenderedPdf } from "./render-invoice-pdf";
+import { readSalePdf, type RenderedPdf } from "./render-invoice-pdf";
 import { isExternalCreditNote } from "./assert-credit-note-not-external";
 
 /**
@@ -30,7 +30,15 @@ export async function renderCreditNotePdf(
   documentKinds: readonly Kind[] = DOCUMENT_READ_KINDS,
 ): Promise<RenderedPdf | null> {
   if (documentKinds.includes("credit_note")) {
-    return renderFromDocument(orgId, id);
+    const read = await readSalePdf(orgId, id, "credit_note");
+    if (!read) return null;
+    const { data, org, footer } = read;
+    const html = renderCreditNoteDataHtml({ data, org, footer });
+    return {
+      pdf: await generatePdfFromHtml(html),
+      filename: `${data.number ?? `draft-cn-${data.id.slice(0, 8)}`}.pdf`,
+      meta: { itemCount: data.lines.length, htmlBytes: html.length },
+    };
   }
   const [[creditNote], items, [org]] = await Promise.all([
     db
@@ -79,34 +87,5 @@ export async function renderCreditNotePdf(
       itemCount: items.length,
       htmlBytes: html.length,
     },
-  };
-}
-
-/** The PDF of a credit note in `document`: the data and the footer are read in one scope, the PDF is made outside it. */
-async function renderFromDocument(
-  orgId: string,
-  id: string,
-): Promise<RenderedPdf | null> {
-  const read = await inOrg({ orgId }, async (tx) => {
-    const data = await salePdfData(tx, orgId, id, "credit_note");
-    if (!data) return null;
-    const [org] = await tx
-      .select()
-      .from(organisations)
-      .where(eq(organisations.id, orgId));
-    const footer = await collectPdfFooterBlocks(
-      { id, invoiceNumber: data.number },
-      getCountryProvider(org.countryCode),
-      { db: tx, orgId },
-    );
-    return { data, org, footer };
-  });
-  if (!read) return null;
-  const { data, org, footer } = read;
-  const html = renderCreditNoteDataHtml({ data, org, footer });
-  return {
-    pdf: await generatePdfFromHtml(html),
-    filename: `${data.number ?? `draft-cn-${data.id.slice(0, 8)}`}.pdf`,
-    meta: { itemCount: data.lines.length, htmlBytes: html.length },
   };
 }

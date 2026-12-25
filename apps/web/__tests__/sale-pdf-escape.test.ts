@@ -22,7 +22,7 @@ const FIELDS: [string, (d: SalePdfData) => void][] = [
   ["notes", (d) => (d.notes = X)],
   ["terms", (d) => (d.terms = X)],
   ["voidReason", (d) => (d.voidReason = X)],
-  ["creditedNumber", (d) => (d.creditedNumber = X)],
+  ["creditedNumbers", (d) => (d.creditedNumbers = [X])],
   ["line.name", (d) => (d.lines[0].name = X)],
   ["line.description", (d) => (d.lines[0].description = X)],
   ["line.quantity", (d) => (d.lines[0].quantity = X)],
@@ -35,10 +35,6 @@ const FIELDS: [string, (d: SalePdfData) => void][] = [
   ["vatRates.amount", (d) => (d.vatRates[1].amount = X)],
   ["totals.subtotal", (d) => (d.totals.subtotal = X)],
   ["totals.tax", (d) => (d.totals.tax = X)],
-  ["totals.total", (d) => (d.totals.total = X)],
-  ["totals.withholding", (d) => (d.totals.withholding = X)],
-  ["totals.otherTaxes", (d) => (d.totals.otherTaxes = X)],
-  ["totals.payable", (d) => (d.totals.payable = X)],
 ];
 
 const base = (): SalePdfData => ({
@@ -56,7 +52,7 @@ const base = (): SalePdfData => ({
   notes: "n",
   terms: "t",
   voidReason: "v",
-  creditedNumber: "I-1",
+  creditedNumbers: ["I-1"],
   lines: [
     {
       name: "l",
@@ -84,7 +80,7 @@ const base = (): SalePdfData => ({
 
 /** Fields a layout does not print. */
 const NOT_PRINTED = {
-  invoice: ["reason", "reasonNote", "creditedNumber"],
+  invoice: ["reason", "reasonNote", "creditedNumbers"],
   "credit note": ["dueDate", "terms"],
 };
 

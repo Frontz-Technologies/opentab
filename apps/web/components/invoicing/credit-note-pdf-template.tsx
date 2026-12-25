@@ -22,7 +22,7 @@ interface CreditNotePdfTemplateProps {
 }
 
 /** The credit note of the old tables, as the data the layout prints. */
-export function oldCreditNoteData(
+function oldCreditNoteData(
   creditNote: CreditNote,
   items: CreditNoteItem[],
   invoiceNumber: string | null,
@@ -47,7 +47,7 @@ export function oldCreditNoteData(
     notes: creditNote.notes,
     terms: null,
     voidReason: null,
-    creditedNumber: invoiceNumber,
+    creditedNumbers: invoiceNumber ? [invoiceNumber] : [],
     lines: items.map((i) => ({
       name: i.name,
       description: i.description,
@@ -91,7 +91,7 @@ export function renderCreditNoteDataHtml({
   org: Organisation;
   footer: string[];
 }): string {
-  const rows = totalRows(data);
+  const rows = totalRows(data, true);
   return `<!DOCTYPE html>
 <html>
 <head>
@@ -148,8 +148,8 @@ export function renderCreditNoteDataHtml({
   </div>
 
   ${
-    data.creditedNumber
-      ? `<div class="credits">Credits invoice: <strong>${escapeHtml(data.creditedNumber)}</strong></div>`
+    data.creditedNumbers.length > 0
+      ? `<div class="credits">Credits invoice: <strong>${escapeHtml(data.creditedNumbers.join(", "))}</strong></div>`
       : ""
   }
 

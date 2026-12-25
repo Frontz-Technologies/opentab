@@ -51,23 +51,16 @@ export function extraDetails(data: SalePdfData): string {
   ].join("");
 }
 
-/** VAT per rate before the tax row; withholding, other taxes and the payable amount after the total, only when they apply. */
-export function totalRows(data: SalePdfData) {
+/**
+ * VAT per rate before the tax row; withholding, other taxes and the payable
+ * amount after the total, only when they apply. A credit note shows them with
+ * the sign of its total: negative, and the withholding the other way.
+ */
+export function totalRows(data: SalePdfData, credit = false) {
   const t = data.totals;
   const row = (label: string, value: string, cls = "") =>
     `<tr${cls ? ` class="${cls}"` : ""}><td>${escapeHtml(label)}</td><td>${escapeHtml(value)}</td></tr>`;
-  // A value that is not a number is shown, never guessed away.
-  const safe = (
-    test: (m: InstanceType<typeof Money>) => boolean,
-    x: string,
-  ) => {
-    try {
-      return test(new Money(x));
-    } catch {
-      return true;
-    }
-  };
-  const nonZero = (x: string) => safe((m) => !m.isZero(), x);
+  const nonZero = (x: string) => !new Money(x).isZero();
   return {
     perRate:
       data.vatRates.length > 1
@@ -76,13 +69,17 @@ export function totalRows(data: SalePdfData) {
             .join("")
         : "",
     after: [
-      nonZero(t.withholding) ? row("Withholding", `-${t.withholding}`) : "",
-      nonZero(t.otherTaxes) ? row("Other taxes", t.otherTaxes) : "",
-      !safe((m) => !m.eq(t.total), t.payable)
+      nonZero(t.withholding)
+        ? row("Withholding", `${credit ? "+" : "-"}${t.withholding}`)
+        : "",
+      nonZero(t.otherTaxes)
+        ? row("Other taxes", `${credit ? "-" : ""}${t.otherTaxes}`)
+        : "",
+      new Money(t.payable).eq(t.total)
         ? ""
         : row(
             "Amount payable",
-            `${data.currencyCode} ${t.payable}`,
+            `${data.currencyCode} ${credit ? "-" : ""}${t.payable}`,
             "total-row",
           ),
     ].join(""),

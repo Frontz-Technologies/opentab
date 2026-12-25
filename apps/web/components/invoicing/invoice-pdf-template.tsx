@@ -21,10 +21,7 @@ interface InvoicePdfTemplateProps {
 }
 
 /** The invoice of the old tables, as the data the layout prints. */
-export function oldInvoiceData(
-  invoice: Invoice,
-  items: InvoiceItem[],
-): SalePdfData {
+function oldInvoiceData(invoice: Invoice, items: InvoiceItem[]): SalePdfData {
   return {
     id: invoice.id,
     state: invoice.invoiceNumber === null ? "draft" : "issued",
@@ -45,7 +42,7 @@ export function oldInvoiceData(
     notes: invoice.notes,
     terms: invoice.terms,
     voidReason: null,
-    creditedNumber: null,
+    creditedNumbers: [],
     lines: items.map((i) => ({
       name: i.name,
       description: i.description,
