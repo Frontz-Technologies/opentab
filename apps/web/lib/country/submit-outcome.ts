@@ -12,7 +12,6 @@ import { ACTIVITY_TYPE, type ActivityType } from "@/lib/entities";
 import { NO_ERROR } from "./retry-check";
 import type { SubmitInvoiceResult } from "./submit-invoice";
 
-/** Writes an activity entry on the document. */
 type Note = (
   db: Db,
   type: ActivityType,

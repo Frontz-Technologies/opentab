@@ -314,9 +314,8 @@ async function check(
   input: IntegrationInvoiceInput | IntegrationCreditNoteInput,
 ): Promise<string | null> {
   if (!integration.validate) return null;
-  const asInvoice = "invoice" in input ? input : asInvoiceInput(input);
   const validation = await integration
-    .validate(asInvoice)
+    .validate("invoice" in input ? input : asInvoiceInput(input))
     .catch(() => ({ ok: false, errors: ["Validation could not run"] }));
   if (validation.ok) return null;
   return validation.errors?.join("; ") ?? "Validation failed";
@@ -364,7 +363,6 @@ async function sendTo(
     kind,
   );
   if (confirmed) return confirmed;
-  // The mapping needs the credited invoice's id at the authority: no call without it.
   if (doc.kind === "credit_note" && loaded.parent && !mine.parentMark) {
     return failed(
       PARENT_NOT_CONFIRMED_CODE,
@@ -398,7 +396,6 @@ async function sendTo(
     credId: mine.credId,
     userId,
     record: (db, entry) => recordActivityInTx(db, entry),
-    // In the transaction that opens the attempt: no pending row without its entry.
     opened: (db, id) => writer(id)(db, ACTIVITY_TYPE.MYDATA_SUBMITTED, {}),
   });
   if (opened.done) return opened.done;
