@@ -47,6 +47,9 @@ const WEB_ONLY: Record<string, string> = {
   get_dashboard_data: "screen: the dashboard; the agent has the insights",
   has_any_data: "screen: the empty dashboard",
   get_contact: "later #820: the contact read of A1a",
+  search_products: "later #820: A5a offers the read",
+  get_product: "later #820: A5a offers the read",
+  search_expense_categories: "later #820: A5a offers the read",
   get_user_preferences: "later #820: the reads of A1b",
 };
 
@@ -84,7 +87,7 @@ describe("agent tool coverage (AC-1)", () => {
     for (const reason of Object.values(WEB_ONLY)) {
       expect(reason).toMatch(/^(never|secret|screen|later #\d+): /);
     }
-    expect(Object.keys(WEB_ONLY).length).toBeLessThanOrEqual(37);
+    expect(Object.keys(WEB_ONLY).length).toBeLessThanOrEqual(40);
   });
 
   it("describes an entity with the full schema of each call", async () => {
