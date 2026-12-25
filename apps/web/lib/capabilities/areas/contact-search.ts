@@ -1,13 +1,13 @@
 import { z } from "zod";
-import { and, asc, eq, or, sql, type SQL } from "drizzle-orm";
-import { contacts } from "@opentab/db/schema";
+import { and, asc, eq, isNull, or, sql, type SQL } from "drizzle-orm";
+import { contactIdentifiers as ci, contacts } from "@opentab/db/schema";
+import { canonicalTaxId, contactTaxFieldsOf, VAT_SCHEME } from "@/lib/contacts";
 import {
   cleanSearchQuery,
   escapeLike,
   foldSearchText,
   foldSql,
   normalizeTaxId,
-  taxIdSql,
 } from "@/lib/documents";
 import { sanitizeUntrusted, untrustedText } from "@/lib/security";
 import { defineCapability } from "../core/define";
@@ -19,6 +19,9 @@ const MIN_TAX_ID_LENGTH = 5;
 /** `taxIdEnd` is shown only for numbers this long; a shorter one is mostly the four digits. */
 const MIN_TAX_ID_LENGTH_FOR_END = 8;
 const TAX_ID_END_LENGTH = 4;
+
+/** The VAT row of a contact: the composite key keeps both rows in one organisation. */
+const vatRow = and(eq(ci.contactId, contacts.id), eq(ci.scheme, VAT_SCHEME));
 
 export type ContactQuery = {
   /** The query text with control characters and extra spaces removed. */
@@ -147,8 +150,15 @@ export const searchContacts = defineCapability({
         (w) => sql`${name} LIKE ${`%${escapeLike(w)}%`} ESCAPE '!'`,
       ),
     );
-    const taxIdEqual: SQL | undefined = q.taxId
-      ? sql`${taxIdSql(contacts.vatNumber, country)} = ${q.taxId}`
+    // The stored number is bare and has its own country: both must agree.
+    const taxId = q.taxId ? canonicalTaxId(q.text, null, country) : null;
+    const taxIdEqual: SQL | undefined = taxId
+      ? and(
+          eq(ci.value, taxId.number),
+          taxId.country
+            ? or(isNull(ci.countryCode), eq(ci.countryCode, taxId.country))
+            : undefined,
+        )
       : undefined;
     const emailEqual: SQL | undefined = q.email
       ? sql`lower(${contacts.email}) = ${q.email}`
@@ -166,10 +176,11 @@ export const searchContacts = defineCapability({
         type: contacts.type,
         defaultCurrency: contacts.defaultCurrency,
         city: contacts.city,
-        vatNumber: contacts.vatNumber,
+        vatNumber: ci.value,
         exact: exactSql.as("exact"),
       })
       .from(contacts)
+      .leftJoin(ci, vatRow)
       .where(
         and(
           eq(contacts.orgId, ctx.principal.orgId),
@@ -339,11 +350,20 @@ export const getContact = defineCapability({
   permission: "books.read",
   surfaces: ["web"],
   handler: async (ctx, { id, fields }) => {
-    const [row] = await ctx.db
+    const [contact] = await ctx.db
       .select()
       .from(contacts)
       .where(and(eq(contacts.id, id), eq(contacts.orgId, ctx.principal.orgId)));
-    if (!row) throw new CapabilityError("not_found", "Contact not found");
+    if (!contact) throw new CapabilityError("not_found", "Contact not found");
+    const row = {
+      ...contact,
+      ...(await contactTaxFieldsOf(
+        ctx.db,
+        ctx.principal.orgId,
+        contact.id,
+        contact.countryCode,
+      )),
+    };
     const out: Record<string, unknown> & { id: string } = { id: row.id };
     for (const field of new Set<string>(fields ?? CARD_FIELDS)) {
       if (field === "name") {

@@ -98,6 +98,8 @@ export const DEMO_LIMITS = {
       // By an id nobody can guess, and the card must be dismissable.
       "get_proposal",
       "reject_proposal",
+      // The card names the record it is about.
+      "get_record_name",
       "delete_integration_credentials",
       "delete_mydata_credentials",
       "get_mydata_credentials_status",

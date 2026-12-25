@@ -1,6 +1,7 @@
 import { and, eq, getTableColumns, sql } from "drizzle-orm";
 import type { Db } from "@opentab/db";
 import { oauthClient, proposals } from "@opentab/db/schema";
+import { urlHost } from "@/lib/mcp";
 import { sanitizeUntrusted } from "@/lib/security";
 import type { ExecutionContext } from "../core/context";
 import { visibleDiff, type Diff } from "../core/diff";
@@ -95,6 +96,10 @@ export type ProposalView = {
   channel: "agent" | "mcp";
   /** The connected app's name, cleaned; null for the chat or an app without one. */
   clientName: string | null;
+  /** The host of the app's client id, whole and as it is; the app cannot choose it. Show it before the name. */
+  clientHost: string | null;
+  /** False when the client id is no URL: its text is only cleaned and nothing vouches for it. */
+  clientHostVerified: boolean;
   diff: Diff;
   /** The change is too large to show, so it cannot be approved. */
   tooLarge: boolean;
@@ -275,7 +280,22 @@ const keysChanged = (a: unknown, b: unknown): string[] => {
     .sort();
 };
 
+/** The host of a client id, whole; for an id that is no URL, its cleaned text, unverified. */
+function hostOf(clientId: string | null): {
+  host: string | null;
+  verified: boolean;
+} {
+  if (!clientId) return { host: null, verified: false };
+  const host = urlHost(clientId);
+  if (host) return { host, verified: true };
+  return { host: sanitizeUntrusted(clientId, 60) || null, verified: false };
+}
+
 export function viewOf(row: ProposalRow): ProposalView {
+  const client =
+    row.channel === "mcp"
+      ? hostOf(row.mcpClientId)
+      : { host: null, verified: false };
   return {
     id: row.id,
     capability: row.capability,
@@ -290,6 +310,8 @@ export function viewOf(row: ProposalRow): ProposalView {
       row.channel === "mcp"
         ? sanitizeUntrusted(row.clientName ?? "", 60) || null
         : null,
+    clientHost: client.host,
+    clientHostVerified: client.verified,
     diff: visibleDiff(row.diff as Diff),
     tooLarge: isTooLarge(row.diff),
     input: row.editedInput ?? row.input,

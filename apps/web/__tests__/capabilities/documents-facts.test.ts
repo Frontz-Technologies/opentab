@@ -267,7 +267,7 @@ describe("create previews show the result", () => {
     });
     expect(d["links.0"].after).toBe(`credits invoice ${inv.number} 10.00`);
     // 124.00 minus the 10.00 credit
-    expect(d[`credits.${inv.number}.openBalance`]).toEqual({
+    expect(d[`credits.${inv.number} 2026-03-10 124.00.openBalance`]).toEqual({
       before: "124.00",
       after: "114.00",
     });
@@ -1031,12 +1031,48 @@ describe("a replayed create, credited balances, link order", () => {
     });
     // 124.00 minus the 5.00 credit, for both invoices
     for (const n of [one.number, two.number]) {
-      expect(d[`credits.${n}.openBalance`]).toEqual({
+      expect(d[`credits.${n} 2026-03-10 124.00.openBalance`]).toEqual({
         before: "124.00",
         after: "119.00",
       });
     }
   });
+  it.each([[null], ["DUP-1"]])(
+    "a supplier credit over two bills that both have the number %s shows two balances, and moving it shows both",
+    async (number) => {
+      const open = async () =>
+        (await ok("create_bill", bill(number ? { number } : {}))).id as string;
+      const ids = [await open(), await open()].sort();
+      const credit = (over: object = {}) => ({
+        ...bill({ lines: [vatLine("10")] }),
+        ...over,
+      });
+      // Bills of 50.00 + 12.00 VAT = 62.00, less a credit of 5.00 = 57.00
+      const key = (nth: string) =>
+        `credits.${number ?? "no number"} 2026-03-10 62.00${nth}.openBalance`;
+      const both = await shown(
+        "create_supplier_credit",
+        credit({
+          credits: ids.map((documentId) => ({ documentId, amount: "5.00" })),
+        }),
+      );
+      for (const nth of ["", " (2)"])
+        expect(both[key(nth)]).toEqual({ before: "62.00", after: "57.00" });
+
+      const made = await ok(
+        "create_supplier_credit",
+        credit({ credits: [{ documentId: ids[0], amount: "5.00" }] }),
+      );
+      const { version } = await ok("get_supplier_credit", { id: made.id });
+      const moved = await shown("update_supplier_credit", {
+        id: made.id,
+        version,
+        credits: [{ documentId: ids[1], amount: "5.00" }],
+      });
+      expect(moved[key("")]).toEqual({ before: "57.00", after: "62.00" });
+      expect(moved[key(" (2)")]).toEqual({ before: "62.00", after: "57.00" });
+    },
+  );
   it("the links of a document come ordered by document id", async () => {
     const ids: string[] = [];
     for (let i = 0; i < 5; i++)
@@ -1144,6 +1180,19 @@ describe("the lock order of the preview", () => {
       /from "document"[\s\S]*"org_id" = \$\d+[\s\S]*order by "document"."id"[\s\S]*for update/,
     );
     expect(second.params).toEqual(expect.arrayContaining([ORG, b.id]));
+  });
+  it("a credit note locks the invoices it credits too", async () => {
+    const inv = await ok("create_issued_invoice", sale());
+    const credit = await ok("create_credit_note", {
+      ...sale({ lines: [vatLine("10")] }),
+      reason: "return",
+      credits: [{ documentId: inv.id, amount: "5.00" }],
+    });
+    const locks = await locksOf("issue_credit_note", { id: credit.id });
+    expect(locks.at(-1)!.sql).toMatch(/from "document"[\s\S]*for update/);
+    expect(locks.at(-1)!.params).toEqual(
+      expect.arrayContaining([ORG, inv.id, credit.id]),
+    );
   });
   it("void_payment locks the payment, then its documents by id, in this organisation", async () => {
     const b = await ok("create_bill", bill({ paidOn: "2026-03-12" }));

@@ -87,20 +87,27 @@ export async function lockDocumentSet(db: Db, orgId: string, ids: string[]) {
     .for("update");
 }
 
-/** The open balance of each credited invoice as it is now, keyed by the invoice number. */
+/**
+ * The open balance of each credited document as it is now, keyed by what a
+ * person knows it by. Documents that look the same are counted in id order:
+ * bills need no number, and two suppliers can use the same one.
+ */
 async function creditedOpen(db: Db, orgId: string, ids: string[]) {
   const open: Facts = {};
   if (ids.length === 0) return open;
   const rows = await db
     .select()
     .from(documents)
-    .where(and(eq(documents.orgId, orgId), inArray(documents.id, ids)));
+    .where(and(eq(documents.orgId, orgId), inArray(documents.id, ids)))
+    .orderBy(asc(documents.id));
+  const seen = new Map<string, number>();
   for (const row of rows) {
     const credited = await creditedAmount(db, orgId, row.id);
-    if (row.number) {
-      open[`credits.${row.number}.openBalance`] =
-        balanceOf(row, credited)?.openBalance ?? null;
-    }
+    const label = `${row.number ?? "no number"} ${row.issueDate} ${row.payableTotal}`;
+    const nth = (seen.get(label) ?? 0) + 1;
+    seen.set(label, nth);
+    open[`credits.${label}${nth > 1 ? ` (${nth})` : ""}.openBalance`] =
+      balanceOf(row, credited)?.openBalance ?? null;
   }
   return open;
 }
