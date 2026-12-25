@@ -5,7 +5,8 @@
  */
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
+import { createDb } from "@opentab/db";
 import {
   contacts,
   countryIntegrationSubmissions as submissions,
@@ -78,19 +79,38 @@ describe.skipIf(!enabled)("T-25: two jobs for one document", () => {
       await db.delete(organisations).where(eq(organisations.id, orgId));
   });
 
-  it("makes one submit call and one confirmed attempt", async () => {
+  it("makes one submit call and one confirmed attempt when both sends wait on the row", async () => {
+    submit.mockResolvedValue({ ok: true, externalId: "MARK-1" });
+    // A third connection holds the document row, so both sends reach the lock
+    // and wait there: the overlap is forced, not left to timing.
+    const holder = createDb(process.env.DATABASE_URL!, { max: 1 });
     let release!: () => void;
     const held = new Promise<void>((r) => (release = r));
-    submit.mockImplementation(async () => {
+    const locked = holder.transaction(async (tx) => {
+      await tx.execute(
+        sql`select id from document where id = ${documentId} for update`,
+      );
       await held;
-      return { ok: true, externalId: "MARK-1" };
     });
+    const waiting = async () => {
+      const rows = (await holder.execute(
+        sql`select count(*)::int as n from pg_stat_activity where wait_event_type = 'Lock' and query ilike '%for update%' and datname = current_database()`,
+      )) as unknown as { n: number }[];
+      return rows[0].n;
+    };
     const run = () =>
       submitDocument({ orgId, documentId, userId: null }, { inOrg });
     const both = Promise.all([run(), run()]);
-    await vi.waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
-    release();
+    try {
+      await vi.waitFor(async () => expect(await waiting()).toBe(2), {
+        timeout: 15_000,
+      });
+    } finally {
+      release();
+    }
+    await locked;
     const [a, b] = await both;
+    await holder.$client.end();
     expect(submit).toHaveBeenCalledTimes(1);
     expect([a[0].ok, b[0].ok].sort()).toEqual([false, true]);
     const rows = await db
