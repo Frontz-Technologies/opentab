@@ -15,7 +15,7 @@ import {
 import type { Kind } from "@/lib/books";
 import { db } from "@/lib/db";
 import { DOCUMENT_READ_KINDS } from "./read-kinds";
-import { sendOutcome } from "@/lib/country";
+import { sendOutcome } from "@/lib/country/send-outcome";
 import { storeSourceFile } from "@/lib/expenses";
 import type { AfterLink } from "./missing-vat";
 import { canDraftWithRealRate, type DraftPlan } from "./draft-expense";
