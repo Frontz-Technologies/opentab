@@ -21,6 +21,7 @@ import { ACTIVITY_TYPE } from "@/lib/entities";
 import type { Kind } from "@/lib/books";
 import { recordDocumentActivity } from "./activity";
 import { notFound, translate } from "./errors";
+import { voidPaymentFacts } from "./facts";
 
 export const paymentEntity = defineEntity({
   name: "payment",
@@ -199,6 +200,7 @@ export function paymentCapabilities(spec: { surfaces: readonly Surface[] }) {
       "Voids a payment and opens again every document it paid. A void payment cannot be voided twice.",
     input: paymentIdSchema,
     output: paymentView,
+    facts: (ctx, { id }) => voidPaymentFacts(ctx, id),
     handler: async (ctx, { id }) => {
       const { orgId } = ctx.principal;
       try {
