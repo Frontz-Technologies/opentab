@@ -21,6 +21,23 @@ const UNIT_LOOKUP: Record<string, UnitCode> = {
   kg: "KGM",
 };
 
+/** The word a printed document shows for a unit code. */
+const UNIT_WORDS: Record<UnitCode, string> = {
+  C62: "unit",
+  HUR: "hour",
+  DAY: "day",
+  E48: "service",
+  MON: "month",
+  KGM: "kg",
+  LTR: "l",
+  MTR: "m",
+  KMT: "km",
+  MTK: "m²",
+};
+
+export const unitWord = (code: string | null): string | null =>
+  code === null ? null : (UNIT_WORDS[code as UnitCode] ?? code);
+
 export function unitCodeFor(word: string | null): UnitCode | null {
   if (word === null || word === "") return null;
   if (!Object.hasOwn(UNIT_LOOKUP, word)) throw new Error("unknown unit");
