@@ -92,7 +92,7 @@ async function newestAttempt(db: Db, a: Args, lock = false) {
       ),
     )
     .orderBy(desc(submissions.createdAt));
-  return currentCopies(await (lock ? query.for("update") : query))[0];
+  return currentCopies(await (lock ? query : query))[0];
 }
 
 /**
@@ -239,8 +239,7 @@ async function lockUnclear(tx: Db, a: ApplyArgs, prepared: Prepared) {
       deletedAt: documents.deletedAt,
     })
     .from(documents)
-    .where(and(eq(documents.id, a.documentId), eq(documents.orgId, a.orgId)))
-    .for("update");
+    .where(and(eq(documents.id, a.documentId), eq(documents.orgId, a.orgId)));
   if (!doc || doc.deletedAt || doc.kind !== a.kind) {
     throw new SubmissionRefusedError("not_found");
   }
@@ -452,8 +451,7 @@ export async function copiesToCancel(
       deletedAt: documents.deletedAt,
     })
     .from(documents)
-    .where(and(eq(documents.id, a.documentId), eq(documents.orgId, a.orgId)))
-    .for("update");
+    .where(and(eq(documents.id, a.documentId), eq(documents.orgId, a.orgId)));
   if (!doc || doc.deletedAt) throw new SubmissionRefusedError("not_found");
   if (doc.issuer !== "opentab" || doc.origin === "import") {
     throw new SubmissionRefusedError("external_document");
