@@ -50,7 +50,7 @@ export default async function ApprovalsPage({
         userName={session.user.name}
         userEmail={session.user.email}
       />
-      <main>
+      <main className="px-6 py-6">
         <div className="max-w-2xl space-y-4">
           <p className="text-sm text-on-surface/60">{t("description")}</p>
           <ApprovalsList
