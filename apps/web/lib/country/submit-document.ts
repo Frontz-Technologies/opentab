@@ -23,6 +23,8 @@ import { getCountryProvider } from "@/lib/country";
 import {
   DIRECT_SUBMISSION_DISABLED_CODE,
   DOCUMENT_KIND_NOT_SUPPORTED_CODE,
+  SEND_IN_PROGRESS_CODE,
+  PARENT_NOT_CONFIRMED_CODE,
   SEVERAL_PARENTS_NOT_SUPPORTED_CODE,
   TAXES_NOT_SUPPORTED_CODE,
   isDirectSubmissionEnabled,
@@ -31,7 +33,11 @@ import { recordActivityInTx } from "@/lib/activities/record";
 import { ACTIVITY_TYPE, type ActivityType } from "@/lib/entities";
 import { createLogger } from "@/lib/logging";
 import { assertOutsideTenantScope, type inOrg } from "@/lib/tenancy";
-import { toCreditNoteInput, toInvoiceInput } from "./document-input";
+import {
+  asInvoiceInput,
+  toCreditNoteInput,
+  toInvoiceInput,
+} from "./document-input";
 import { loadCredentials } from "./load-credentials";
 import { persistPreflightFailure } from "./preflight-failure";
 import {
@@ -242,7 +248,12 @@ export async function submitDocument(
   };
   const results: SubmitInvoiceResult[] = [];
   for (const integration of provider.integrations) {
-    if (!integration.submit && !integration.submitCreditNote) continue;
+    // As on the old path: an integration that cannot send this kind is skipped.
+    const sends =
+      doc.kind === "invoice"
+        ? integration.submit
+        : integration.submitCreditNote;
+    if (!sends) continue;
     results.push(await sendTo(job, integration));
   }
   return results;
@@ -333,6 +344,13 @@ async function sendTo(
     kind,
   );
   if (confirmed) return confirmed;
+  // The mapping needs the credited invoice's id at the authority: no call without it.
+  if (doc.kind === "credit_note" && loaded.parent && !mine.parentMark) {
+    return failed(
+      PARENT_NOT_CONFIRMED_CODE,
+      "The credited invoice has no confirmed copy here",
+    );
+  }
 
   const ctx = {
     orgId,
@@ -345,9 +363,9 @@ async function sendTo(
     ctx,
     mine.parentMark,
   );
-  if (invoiceInput && integration.validate) {
+  if (integration.validate) {
     const validation = await integration
-      .validate(invoiceInput)
+      .validate(invoiceInput ?? asInvoiceInput(creditInput!))
       .catch(() => ({ ok: false, errors: ["Validation could not run"] }));
     if (!validation.ok) {
       return failed(
@@ -357,6 +375,8 @@ async function sendTo(
     }
   }
 
+  const writer = (submissionId: string) =>
+    noteWriter({ orgId, userId, kind, documentId: doc.id, submissionId });
   const opened = await openAttempt({
     integration,
     input: invoiceInput,
@@ -367,17 +387,13 @@ async function sendTo(
     credId: mine.credId,
     userId,
     record: (db, entry) => recordActivityInTx(db, entry),
+    // In the transaction that opens the attempt: no pending row without its entry.
+    opened: (db, id) => writer(id)(db, ACTIVITY_TYPE.MYDATA_SUBMITTED, {}),
   });
   if (opened.done) return opened.done;
   const { submissionId } = opened;
-  const note = noteWriter({
-    orgId,
-    userId,
-    kind,
-    documentId: doc.id,
-    submissionId,
-  });
-  await run((db) => note(db, ACTIVITY_TYPE.MYDATA_SUBMITTED, {}));
+  const attempt: Attempt = { submissionId, token: opened.token };
+  const note = writer(submissionId);
 
   let result: IntegrationSubmitResult;
   try {
@@ -389,19 +405,22 @@ async function sendTo(
     const errorMessage =
       error instanceof Error ? error.message : "Submit threw";
     log.error("submit-document: threw", { ...base, errorMessage });
-    await run(async (db) => {
-      await finish(db, orgId, submissionId, {
+    const stored = await run(async (db) => {
+      const mine = await finish(db, orgId, attempt, {
         status: STATUS.FAILED,
         errorMessage,
       });
-      await note(db, ACTIVITY_TYPE.MYDATA_FAILED, { errorMessage });
+      if (mine) await note(db, ACTIVITY_TYPE.MYDATA_FAILED, { errorMessage });
+      return mine;
     });
+    if (!stored) return takenOver(kind, submissionId);
     return { kind, ok: false, submissionId, error: errorMessage };
   }
 
-  await run((db) =>
-    storeOutcome(db, orgId, submissionId, result, mine.credId, note),
+  const stored = await run((db) =>
+    storeOutcome(db, orgId, attempt, result, mine.credId, note),
   );
+  if (!stored) return takenOver(kind, submissionId);
   return {
     kind,
     ok: result.ok,
@@ -416,7 +435,7 @@ async function sendTo(
 async function storeOutcome(
   db: Db,
   orgId: string,
-  submissionId: string,
+  attempt: Attempt,
   result: IntegrationSubmitResult,
   credId: string | undefined,
   note: (
@@ -424,23 +443,25 @@ async function storeOutcome(
     type: ActivityType,
     payload: Record<string, unknown>,
   ) => Promise<void>,
-) {
+): Promise<boolean> {
   const proof = {
     requestJson: result.requestPayload ?? null,
     responseJson: result.responsePayload ?? null,
   };
   if (!result.ok) {
     const { errorCode, errorMessage } = result;
-    await finish(db, orgId, submissionId, {
+    const mine = await finish(db, orgId, attempt, {
       status: STATUS.FAILED,
       errorCode,
       errorMessage,
       ...proof,
     });
-    await note(db, ACTIVITY_TYPE.MYDATA_FAILED, { errorCode, errorMessage });
-    return;
+    if (mine) {
+      await note(db, ACTIVITY_TYPE.MYDATA_FAILED, { errorCode, errorMessage });
+    }
+    return mine;
   }
-  await finish(db, orgId, submissionId, {
+  const mine = await finish(db, orgId, attempt, {
     status: STATUS.CONFIRMED,
     externalId: result.externalId,
     qrUrl: result.qrUrl,
@@ -448,23 +469,51 @@ async function storeOutcome(
     ...NO_ERROR,
     submittedAt: new Date(),
   });
+  if (!mine) return false;
   await stamp(db, orgId, credId);
   await note(db, ACTIVITY_TYPE.MYDATA_CONFIRMED, {
     externalId: result.externalId,
   });
+  return true;
 }
 
-/** Writes the end of an attempt: one call was made. */
-function finish(
+/** The attempt this call opened: only it may write the outcome. */
+interface Attempt {
+  submissionId: string;
+  token: Date;
+}
+
+/** Another call took the attempt over while the integration ran: its newer state stays. */
+function takenOver(kind: string, submissionId: string): SubmitInvoiceResult {
+  return {
+    kind,
+    ok: false,
+    submissionId,
+    errorCode: SEND_IN_PROGRESS_CODE,
+    error: "The attempt was taken over while the call ran",
+  };
+}
+
+/** Writes the end of an attempt (one call was made); false when the attempt is no longer the one this call opened. */
+async function finish(
   db: Db,
   orgId: string,
-  submissionId: string,
+  { submissionId, token }: Attempt,
   set: Partial<typeof submissions.$inferInsert>,
-) {
-  return db
+): Promise<boolean> {
+  const rows = await db
     .update(submissions)
     .set({ ...set, attemptCount: 1, updatedAt: new Date() })
-    .where(and(eq(submissions.id, submissionId), eq(submissions.orgId, orgId)));
+    .where(
+      and(
+        eq(submissions.id, submissionId),
+        eq(submissions.orgId, orgId),
+        eq(submissions.status, STATUS.PENDING),
+        eq(submissions.updatedAt, token),
+      ),
+    )
+    .returning({ id: submissions.id });
+  return rows.length > 0;
 }
 
 /** A confirmed send proves the credential works. */

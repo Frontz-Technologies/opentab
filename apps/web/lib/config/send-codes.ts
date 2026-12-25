@@ -20,5 +20,8 @@ export const TAXES_NOT_SUPPORTED_CODE = "TAXES_NOT_SUPPORTED";
 export const SEVERAL_PARENTS_NOT_SUPPORTED_CODE =
   "SEVERAL_PARENTS_NOT_SUPPORTED";
 
+/** Send refused: the credited invoice has no confirmed copy at this integration, so there is nothing to refer to. */
+export const PARENT_NOT_CONFIRMED_CODE = "PARENT_NOT_CONFIRMED";
+
 /** Send refused: the document is cancelled or still a draft. */
 export const DOCUMENT_NOT_SENDABLE_CODE = "DOCUMENT_NOT_SENDABLE";

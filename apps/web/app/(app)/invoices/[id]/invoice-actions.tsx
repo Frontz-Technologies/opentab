@@ -33,6 +33,9 @@ import {
   EXTERNAL_INVOICE_CODE,
   DOCUMENT_NOT_SENDABLE_CODE,
   NO_CREDENTIALS_CODE,
+  PARENT_NOT_CONFIRMED_CODE,
+  SEVERAL_PARENTS_NOT_SUPPORTED_CODE,
+  TAXES_NOT_SUPPORTED_CODE,
   SEND_ALREADY_CONFIRMED_CODE,
   SEND_CHECK_FAILED_CODE,
   SEND_IN_PROGRESS_CODE,
@@ -73,6 +76,9 @@ const RETRY_ERROR_KEYS = {
   [DOCUMENT_NOT_SENDABLE_CODE]: "sendNotAllowed",
   [DOCUMENT_NOT_FOUND_CODE]: "sendDocumentNotFound",
   [DOCUMENT_KIND_NOT_SUPPORTED_CODE]: "sendKindNotSupported",
+  [TAXES_NOT_SUPPORTED_CODE]: "sendTaxesNotSupported",
+  [SEVERAL_PARENTS_NOT_SUPPORTED_CODE]: "sendSeveralParents",
+  [PARENT_NOT_CONFIRMED_CODE]: "sendParentNotConfirmed",
 } as const;
 
 /** Message key for a Retry failure that has its own translated text. */

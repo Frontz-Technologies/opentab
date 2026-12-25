@@ -92,6 +92,20 @@ export function toInvoiceInput(
   };
 }
 
+/** A credit note as the invoice check reads it: the same counterparty, lines and totals. */
+export function asInvoiceInput(
+  input: IntegrationCreditNoteInput,
+): IntegrationInvoiceInput {
+  const { creditNoteNumber, reason: _reason, ...header } = input.creditNote;
+  return {
+    orgId: input.orgId,
+    orgTaxId: input.orgTaxId,
+    invoice: { ...header, invoiceNumber: creditNoteNumber },
+    items: input.items,
+    credentials: input.credentials,
+  };
+}
+
 export function toCreditNoteInput(
   rows: DocumentRows,
   ctx: Context & {
