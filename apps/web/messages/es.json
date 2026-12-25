@@ -1115,6 +1115,7 @@
     "mydataCancelInProgress": "Ya hay una cancelación de esta factura en curso. Espera un momento y revisa su estado.",
     "sendDocumentNotFound": "No se encontró este documento, por lo que no se envió nada.",
     "sendKindNotSupported": "Este tipo de documento no se envía a la autoridad fiscal.",
+    "sendUnclear": "El último envío de esta factura no obtuvo una respuesta clara, por lo que puede existir en la autoridad fiscal. Todavía no se canceló nada. Inténtalo de nuevo más tarde.",
     "saved": "Factura guardada exitosamente",
     "sent": "Factura enviada",
     "markedPaid": "Factura marcada como pagada",

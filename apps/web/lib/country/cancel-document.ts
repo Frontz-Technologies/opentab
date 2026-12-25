@@ -1,4 +1,5 @@
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
+import { SEND_UNCLEAR_CODE } from "@opentab/country-kit";
 import type { Db } from "@opentab/db";
 import {
   countryIntegrationSubmissions as submissions,
@@ -23,6 +24,7 @@ import { createLogger } from "@/lib/logging";
 import { assertOutsideTenantScope, type inOrg } from "@/lib/tenancy";
 import { refuseExternalCancel } from "./external-invoice-refusal";
 import { loadCredentials } from "./load-credentials";
+import { sendOutcome } from "./send-outcome";
 import type { Run } from "./retry-check";
 import type { SubmitInvoiceResult } from "./submit-invoice";
 
@@ -37,6 +39,8 @@ interface Copy {
   externalId: string;
   /** A cancel of this copy runs or was lost, and is not yet stale. */
   cancelling: boolean;
+  /** A send of this copy runs or is unclear: nothing to cancel yet, the answer says so. */
+  hold: string | null;
   credentials: { configJson: unknown } | undefined;
 }
 
@@ -64,23 +68,38 @@ async function load(db: Db, orgId: string, documentId: string) {
       kind: submissions.kind,
       status: submissions.status,
       externalId: submissions.externalId,
+      errorCode: submissions.errorCode,
+      attemptCount: submissions.attemptCount,
+      hasResponse: sql<boolean>`${submissions.responseJson} is not null`,
       stale: sql<boolean>`${staleSql}`,
     })
     .from(submissions)
     .where(
-      and(
-        eq(submissions.orgId, orgId),
-        eq(submissions.documentId, documentId),
-        inArray(submissions.status, [STATUS.CONFIRMED, STATUS.CANCELLING]),
-      ),
+      and(eq(submissions.orgId, orgId), eq(submissions.documentId, documentId)),
     )
     .orderBy(desc(submissions.createdAt));
   for (const row of rows) {
-    if (!row.externalId || copies.has(row.kind)) continue;
+    // A refusal before any call says nothing about the copy; the latest real attempt does.
+    const refusedEarly = row.status === STATUS.FAILED && row.attemptCount === 0;
+    if (refusedEarly || copies.has(row.kind)) continue;
+    const held =
+      row.status === STATUS.CONFIRMED || row.status === STATUS.CANCELLING;
+    const running = row.status === STATUS.PENDING && !row.stale;
+    let hold: string | null = null;
+    if (!held && running) hold = SEND_IN_PROGRESS_CODE;
+    else if (
+      !held &&
+      row.status !== STATUS.CANCELLED &&
+      sendOutcome(row) === "unclear"
+    ) {
+      hold = SEND_UNCLEAR_CODE;
+    }
+    if (!held && !hold) continue;
     copies.set(row.kind, {
       id: row.id,
-      externalId: row.externalId,
+      externalId: row.externalId ?? "",
       cancelling: row.status === STATUS.CANCELLING && !row.stale,
+      hold,
       credentials: await loadCredentials(db, orgId, provider.code, row.kind),
     });
   }
@@ -184,7 +203,9 @@ export async function cancelDocument(
         error,
       });
     const { cancel } = integration;
-    if (!cancel) {
+    if (copy.hold) {
+      fail(copy.hold, "A send of this invoice is running or unclear");
+    } else if (!cancel) {
       fail(CANCEL_UNSUPPORTED_CODE, "The integration cannot cancel");
     } else if (!copy.credentials) {
       fail(NO_CREDENTIALS_CODE, "No active credentials");

@@ -1115,6 +1115,7 @@
     "mydataCancelInProgress": "A cancellation of this invoice is already running. Wait a moment, then check its status.",
     "sendDocumentNotFound": "This document was not found, so nothing was sent.",
     "sendKindNotSupported": "This kind of document is not sent to the tax authority.",
+    "sendUnclear": "The last send of this invoice got no clear answer, so it may exist at the tax authority. Nothing was cancelled yet. Try again later.",
     "saved": "Invoice saved successfully",
     "sent": "Invoice sent",
     "markedPaid": "Invoice marked as paid",
