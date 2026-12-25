@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import {
   contacts,
   documentLines,
@@ -199,28 +199,17 @@ export async function viewOf(db: Db, orgId: string, id: string, kind: Kind) {
   if (!found) throw notFound();
   const { doc } = found;
   const { credited, ...more } = await extrasOf(db, orgId, doc);
+  const of = (t: typeof documentLines | typeof documentLineTaxes) =>
+    and(eq(t.orgId, orgId), eq(t.documentId, id));
   const lines = await db
     .select()
     .from(documentLines)
-    .where(
-      and(eq(documentLines.orgId, orgId), eq(documentLines.documentId, id)),
-    )
+    .where(of(documentLines))
     .orderBy(asc(documentLines.position));
-  const taxes = lines.length
-    ? await db
-        .select()
-        .from(documentLineTaxes)
-        .where(
-          and(
-            eq(documentLineTaxes.orgId, orgId),
-            eq(documentLineTaxes.documentId, id),
-            inArray(
-              documentLineTaxes.lineId,
-              lines.map((l) => l.id),
-            ),
-          ),
-        )
-    : [];
+  const taxes = await db
+    .select()
+    .from(documentLineTaxes)
+    .where(of(documentLineTaxes));
   return {
     ...summaryOf(
       doc,
