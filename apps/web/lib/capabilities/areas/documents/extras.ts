@@ -18,7 +18,7 @@ import { sendOutcome } from "@/lib/country";
 import { isoDate, nullableText } from "../output";
 
 /** The status word of each stored submission status. */
-const STATUS_WORD = Object.fromEntries(
+export const STATUS_WORD = Object.fromEntries(
   Object.entries(STATUS).map(([word, n]) => [n, word.toLowerCase()]),
 ) as Record<number, string>;
 

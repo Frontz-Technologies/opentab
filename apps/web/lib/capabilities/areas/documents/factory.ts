@@ -39,6 +39,7 @@ import {
   type Capability,
   type Surface,
 } from "../../core/define";
+import { todayFor } from "../../core/context";
 import { defineEntity } from "../../core/entities";
 import { reasonError } from "../../core/errors";
 import { lookUpRate } from "./rate";
@@ -46,7 +47,8 @@ import { ACT_ACTIVITY, recordDocumentActivity } from "./activity";
 import { translate } from "./errors";
 import { queueCancelIfSent, waiting } from "./send-queue";
 import { paymentCapabilities, paymentEntity } from "./payments";
-import { detail, rowOf, summary, summaryOf, viewOf, type Row } from "./view";
+import { detail, rowOf, searchItem, summaryOf, viewOf, type Row } from "./view";
+import { STATUS_WORD } from "./extras";
 import type { Db } from "@opentab/db";
 
 /** The fields a caller sent: blank text is already null, an absent key stays absent. */
@@ -127,7 +129,7 @@ function searchCap(k: Kit) {
     description: `Finds ${noun}s by number or name, status, contact and issue date, newest first. One page (limit up to 50) with the open balance of each and the total of the whole filter; pass nextCursor back as cursor for the next page.`,
     input: searchDocumentsSchema,
     output: z.object({
-      items: z.array(summary),
+      items: z.array(searchItem),
       total: z.number().int(),
       nextCursor: z.string().nullable(),
     }),
@@ -135,13 +137,18 @@ function searchCap(k: Kit) {
       try {
         const page = await searchDocuments(ctx.db, {
           ...input,
+          today: input.today ?? todayFor(ctx),
           orgId: ctx.principal.orgId,
           kind,
         });
         return {
-          items: page.rows.map((r) =>
-            summaryOf(r.doc, r.contactName, r.balance, r.allowedActions),
-          ),
+          items: page.rows.map((r) => ({
+            ...summaryOf(r.doc, r.contactName, r.balance, r.allowedActions),
+            copyStatus:
+              r.copyStatus === null
+                ? null
+                : (STATUS_WORD[r.copyStatus] ?? "unknown"),
+          })),
           total: page.total,
           nextCursor: page.nextCursor,
         };

@@ -1,10 +1,20 @@
 import { and, count, desc, eq, gte, isNull, lte, or, sql } from "drizzle-orm";
-import { contacts, documents, type Document } from "@opentab/db/schema";
+import {
+  COUNTRY_INTEGRATION_SUBMISSION_STATUS as STATUS,
+  contacts,
+  documents,
+  type Document,
+} from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { escapeLike, foldSearchText, foldSql } from "@/lib/text-search";
-import { balanceOf, creditedSql } from "./balance";
+import {
+  balanceOf,
+  creditedSql,
+  isPayableKind,
+  openBalanceSql,
+} from "./balance";
 import { InvalidSearchError } from "./errors";
-import { DIRECTION, type Kind } from "./kinds";
+import { DIRECTION, RECORD_STATUSES, type Kind } from "./kinds";
 import { KIND_STATUSES, allowedActions } from "./transitions";
 
 export type SearchInput = {
@@ -17,9 +27,49 @@ export type SearchInput = {
   /** Issue date range, both ends included. */
   from?: string;
   to?: string;
+  /**
+   * `draft`; `open` (issued or booked, something left to pay, not overdue); `paid`
+   * (a payment was made and nothing is left); `overdue` (something left, due before `today`).
+   * Whole-list filters in SQL, with the same open balance as `get`.
+   */
+  view?: "draft" | "open" | "paid" | "overdue";
+  /** The organisation's day (YYYY-MM-DD); `open` and `overdue` need it. */
+  today?: string;
+  /** Rows to skip; not together with `cursor`. */
+  offset?: number;
   cursor?: string;
   limit?: number;
 };
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const recordStatuses = sql.join(
+  RECORD_STATUSES.map((s) => sql`${s}`),
+  sql`, `,
+);
+
+/** SQL for `input.view`: nothing for a kind that takes no payments. */
+function viewFilter({ view, today, kind }: SearchInput) {
+  if (!view) return undefined;
+  if (view === "draft") return eq(documents.status, "draft");
+  if (!isPayableKind(kind)) return sql`false`;
+  const open = openBalanceSql();
+  const counted = sql`${documents.status} in (${recordStatuses})`;
+  if (view === "paid") {
+    return sql`${counted} and ${documents.payableTotal} > 0 and ${documents.paidTotal} > 0 and ${open} = 0`;
+  }
+  if (!today || !DAY.test(today))
+    throw new InvalidSearchError("today_required");
+  const late = sql`${documents.dueDate} < ${today}::date`;
+  return sql`${counted} and ${open} > 0 and ${view === "overdue" ? late : sql`not coalesce(${late}, false)`}`;
+}
+
+/** The newest real attempt's status, a confirmed one first; a refused pre-check (no attempt made) is no attempt. */
+const copySql = sql<
+  number | null
+>`(select s.status from country_integration_submission s
+  where s.org_id = ${documents.orgId} and s.document_id = ${documents.id}
+    and (s.status <> ${STATUS.FAILED} or s.attempt_count > 0)
+  order by (s.status = ${STATUS.CONFIRMED}) desc, s.created_at desc, s.id desc limit 1)`;
 
 const encode = (d: { issueDate: string; id: string }) =>
   Buffer.from(JSON.stringify([d.issueDate, d.id])).toString("base64url");
@@ -54,6 +104,7 @@ function filterOf(input: SearchInput) {
     eq(documents.kind, kind),
     isNull(documents.deletedAt),
     input.status ? eq(documents.status, input.status) : undefined,
+    viewFilter(input),
     input.contactId ? eq(documents.contactId, input.contactId) : undefined,
     input.from ? gte(documents.issueDate, input.from) : undefined,
     input.to ? lte(documents.issueDate, input.to) : undefined,
@@ -90,6 +141,7 @@ async function searchTotal(db: Db, input: SearchInput) {
  */
 export function searchQuery(db: Db, input: SearchInput) {
   const filter = filterOf(input);
+  if (input.offset && input.cursor) throw new InvalidSearchError("bad_cursor");
   const at = input.cursor ? decode(input.cursor) : null;
   const after = at
     ? sql`(${documents.issueDate}, ${documents.id}) < (${at[0]}, ${at[1]})`
@@ -99,17 +151,21 @@ export function searchQuery(db: Db, input: SearchInput) {
       doc: documents,
       name: contacts.displayName,
       credited: creditedSql("document"),
+      copy: copySql,
     })
     .from(documents)
     .leftJoin(contacts, join)
     .where(and(filter, after))
     .orderBy(desc(documents.issueDate), desc(documents.id))
-    .limit(Math.min(Math.max(input.limit ?? 20, 1), 100) + 1);
+    .limit(Math.min(Math.max(input.limit ?? 20, 1), 100) + 1)
+    .offset(input.offset ?? 0);
 }
 
 export type SearchRow = {
   doc: Document;
   contactName: string | null;
+  /** Status number of the copy at the tax authority (see `copySql`), null when none was sent. */
+  copyStatus: number | null;
   balance: ReturnType<typeof balanceOf>;
   allowedActions: string[];
 };
@@ -129,6 +185,7 @@ export async function searchDocuments(
       return {
         doc: r.doc,
         contactName: r.name,
+        copyStatus: r.copy,
         balance,
         allowedActions: allowedActions({
           kind: r.doc.kind as Kind,
