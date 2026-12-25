@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getSession } from "@/lib/session";
 import { db } from "@/lib/db";
+import { selectContactsWithVat, withVatNumber } from "@/lib/contacts";
 import { contacts, expenseCategories, expenseGroups } from "@opentab/db/schema";
 import { eq, and, asc } from "drizzle-orm";
 import { getCountryProvider } from "@/lib/country";
@@ -31,11 +32,13 @@ export default async function NewExpensePage({
 
   await ensureCategoriesSeeded(session.org.id, session.org.countryCode);
 
-  const supplierContacts = await db
-    .select()
-    .from(contacts)
+  const supplierContacts = await selectContactsWithVat(
+    db,
+    session.org.countryCode,
+  )
     .where(eq(contacts.orgId, session.org.id))
-    .orderBy(contacts.displayName);
+    .orderBy(contacts.displayName)
+    .then((rows) => rows.map(withVatNumber));
 
   const groups = await db
     .select()

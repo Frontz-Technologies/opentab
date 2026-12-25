@@ -62,6 +62,8 @@ const NOT_YET_MOVED: string[] = [];
 /** Never capabilities, with the reason. */
 const EXEMPT: Record<string, string> = {
   "app/(auth)/login/actions.ts": "public demo login, no principal",
+  "app/(app)/proposals/actions.ts":
+    "approving runs the proposals service: a command cannot run inside a command",
   "app/api/ai/chat/route.ts":
     "streams the assistant; its tool calls run capabilities",
   "app/api/mcp/route.ts": "the MCP transport; its tools run capabilities",

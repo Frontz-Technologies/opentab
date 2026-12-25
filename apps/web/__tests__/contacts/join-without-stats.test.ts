@@ -30,7 +30,7 @@ describe("contacts joined to their VAT row, before the first ANALYZE", () => {
 
   it("reads 20,000 contacts in under 2 seconds", async () => {
     const started = Date.now();
-    const rows = await selectContactsWithVat(db).then((r) =>
+    const rows = await selectContactsWithVat(db, "GR").then((r) =>
       r.map(withVatNumber),
     );
     expect(Date.now() - started).toBeLessThan(2000);

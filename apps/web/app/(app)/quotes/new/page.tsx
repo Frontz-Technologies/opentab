@@ -2,6 +2,7 @@ import { getTranslations } from "next-intl/server";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/session";
 import { db } from "@/lib/db";
+import { selectContactsWithVat, withVatNumber } from "@/lib/contacts";
 import { contacts, products } from "@opentab/db/schema";
 import { eq, and, desc, inArray } from "drizzle-orm";
 import { getCountryProvider } from "@/lib/country";
@@ -14,16 +15,18 @@ export default async function NewQuotePage() {
 
   const t = await getTranslations("quotes");
 
-  const clientContacts = await db
-    .select()
-    .from(contacts)
+  const clientContacts = await selectContactsWithVat(
+    db,
+    session.org.countryCode,
+  )
     .where(
       and(
         eq(contacts.orgId, session.org.id),
         inArray(contacts.type, ["client", "both"]),
       ),
     )
-    .orderBy(desc(contacts.createdAt));
+    .orderBy(desc(contacts.createdAt))
+    .then((rows) => rows.map(withVatNumber));
 
   const activeProducts = await db
     .select()
