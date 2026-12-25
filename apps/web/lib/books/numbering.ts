@@ -2,7 +2,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { documents, documentSeries } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { formatInvoiceNumber } from "@/lib/sequences";
-import { normalizeDocumentNumber } from "@/lib/documents";
+import type { normalizeDocumentNumber as Normalize } from "@/lib/documents";
 import { InvalidContentError } from "./errors";
 import type { Kind } from "./kinds";
 
@@ -29,6 +29,7 @@ interface TakenNumber {
  * like the matching of documents; null when the number is not of this series.
  */
 function counterReader(
+  normalizeDocumentNumber: typeof Normalize,
   row: typeof documentSeries.$inferSelect,
   year?: number,
   month?: number,
@@ -179,7 +180,9 @@ export async function allocateNumber(
     )
     .returning();
   if (!row) throw new Error("Number series not found");
-  const read = counterReader(row, year, month);
+  // Loaded here: documents imports books, so a top-level import is a cycle.
+  const { normalizeDocumentNumber } = await import("@/lib/documents");
+  const read = counterReader(normalizeDocumentNumber, row, year, month);
   let counter = row.nextNumber - 1;
   for (;;) {
     const same = (await takenNumbers(db, orgId, kind, read, counter)).filter(
