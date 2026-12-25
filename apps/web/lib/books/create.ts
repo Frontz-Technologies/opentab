@@ -127,7 +127,7 @@ export async function createDocument(
     await assertPeriodOpen(db, orgId, [input.issueDate]);
   }
   assertDateOrder(input);
-  if (!opts.supplierOptional) assertSupplier({ ...input, kind, status });
+  assertSupplier({ ...input, kind, status }, opts.supplierOptional);
 
   const exchangeRate = await resolveRate(
     db,

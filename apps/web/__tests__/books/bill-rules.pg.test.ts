@@ -86,6 +86,7 @@ describe.skipIf(!enabled)("lib/books bill writers race (PostgreSQL)", () => {
     const deadline = Date.now() + 20_000;
     while ((await waitingBehind(owner, pid)) < 2) {
       if (Date.now() > deadline) throw new Error("the writers never waited");
+      // eslint-disable-next-line no-restricted-syntax -- polling the server for waiting sessions, no event to wait for
       await new Promise((r) => setTimeout(r, 50));
     }
   }

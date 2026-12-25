@@ -135,8 +135,10 @@ async function canonicalChanges(
   db: Db,
   orgId: string,
   doc: Document,
-  changes: HeaderChanges,
+  sent: HeaderChanges,
 ): Promise<HeaderChanges> {
+  // A purchase with a contact and no country takes the contact's, before the tax ID is read.
+  const changes = { ...sent, ...(await countryChange(db, orgId, doc, sent)) };
   if (
     changes.counterpartyTaxId === undefined &&
     changes.counterpartyCountry === undefined
@@ -200,8 +202,6 @@ export async function updateDocument(
   const { doc } = await lockWithLinks(db, orgId, documentId);
   assertVersion(doc, input.version);
   await requireAction(db, doc, "update");
-  const country = await countryChange(db, orgId, doc, changes);
-  if (country) changes.counterpartyCountry = country;
   Object.assign(changes, await canonicalChanges(db, orgId, doc, changes));
   if (!isFresh(doc, input.seenRate)) {
     throw new InvalidContentError(
@@ -217,7 +217,7 @@ export async function updateDocument(
     await assertPeriodOpen(db, orgId, [doc.issueDate, changes.issueDate]);
   }
   assertDateOrder(next);
-  if (!input.supplierOptional) assertSupplier({ ...next, kind });
+  assertSupplier({ ...next, kind }, input.supplierOptional);
   if (content && isRecordStatus(doc.status)) {
     assertHasLines(content.lines.length);
   }

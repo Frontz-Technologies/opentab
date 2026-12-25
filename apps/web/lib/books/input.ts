@@ -97,13 +97,17 @@ export const hasSupplier = (d: {
 }): boolean => !!d.contactId || !!d.counterpartyName?.trim();
 
 /** A booked purchase document names its supplier: a contact or a name. */
-export function assertSupplier(d: {
-  kind: Kind;
-  status: string;
-  contactId?: string | null;
-  counterpartyName?: string | null;
-}): void {
+export function assertSupplier(
+  d: {
+    kind: Kind;
+    status: string;
+    contactId?: string | null;
+    counterpartyName?: string | null;
+  },
+  optional = false,
+): void {
   if (
+    !optional &&
     DIRECTION[d.kind] === "purchase" &&
     isRecordStatus(d.status) &&
     !hasSupplier(d)

@@ -150,15 +150,15 @@ export async function withContactCountry<
 /**
  * The country an edit gives a purchase document: the contact's when the
  * document states none, or when the edit moves it to another contact without
- * a country of its own. Undefined: leave the stored country as it is.
+ * a country of its own. Empty: leave the stored country as it is.
  */
 export async function countryChange(
   db: Db,
   orgId: string,
   doc: Document,
   changes: Pick<Own, "contactId" | "counterpartyCountry">,
-): Promise<string | undefined> {
-  if (changes.counterpartyCountry !== undefined) return undefined;
+): Promise<{ counterpartyCountry?: string }> {
+  if (changes.counterpartyCountry !== undefined) return {};
   const moved =
     changes.contactId !== undefined && changes.contactId !== doc.contactId;
   const own = {
@@ -172,7 +172,9 @@ export async function countryChange(
     doc.kind as Kind,
     own,
   );
-  return filled && filled !== doc.counterpartyCountry ? filled : undefined;
+  return filled && filled !== doc.counterpartyCountry
+    ? { counterpartyCountry: filled }
+    : {};
 }
 
 /**
