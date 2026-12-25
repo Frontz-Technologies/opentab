@@ -12,6 +12,7 @@ export function agentCtx(role: Role = "owner", db: Db = {} as Db) {
       demo: false,
     },
     channel: "agent",
+    actor: { kind: "agent", threadId: null },
     countryCode: "GR",
     baseCurrency: "EUR",
     locale: "en",

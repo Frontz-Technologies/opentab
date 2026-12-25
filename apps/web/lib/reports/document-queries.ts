@@ -36,11 +36,11 @@ const bucketRows = (rows: Record<string, unknown>[]): TimeBucketRow[] =>
 /** Sum and count of one side. Revenue counts invoices only; purchases count every row. */
 async function docTotal(side: Side, w: W, amount: SQL) {
   const { orgId, start, end, db } = w;
-  const counts = side === "sale" ? revenueCounts : purchaseCounts;
-  const counted = side === "sale" ? sql`${signSql} > 0` : sql`true`;
+  const counts = side === "sale" ? revenueCounts(orgId) : purchaseCounts;
+  const counted = side === "sale" ? sql`${signSql(orgId)} > 0` : sql`true`;
   const r = rowsOf(
     await db.execute(sql`
-      SELECT COALESCE(SUM(${signSql} * ${amount}), 0) AS total,
+      SELECT COALESCE(SUM(${signSql(orgId)} * ${amount}), 0) AS total,
         COUNT(*) FILTER (WHERE ${counted})::int AS count
       FROM document d
       WHERE ${docScope(side, orgId, day(start), day(end))} AND ${counts}`),
@@ -64,11 +64,11 @@ export async function docRevenueByClient(w: W): Promise<RevenueByCientRow[]> {
   const rows = rowsOf(
     await db.execute(sql`
       SELECT d.contact_id, ${clientName} AS display_name,
-        SUM(${signSql} * ${docNet}) AS total,
-        COUNT(*) FILTER (WHERE ${signSql} > 0)::int AS invoice_count
+        SUM(${signSql(orgId)} * ${docNet}) AS total,
+        COUNT(*) FILTER (WHERE ${signSql(orgId)} > 0)::int AS invoice_count
       FROM document d
       LEFT JOIN contact c ON c.org_id = d.org_id AND c.id = d.contact_id
-      WHERE ${docScope("sale", orgId, day(start), day(end))} AND ${revenueCounts}
+      WHERE ${docScope("sale", orgId, day(start), day(end))} AND ${revenueCounts(orgId)}
       GROUP BY d.contact_id, c.display_name, ${noContact("d.counterparty_name")}, ${noContact("d.counterparty_tax_id")}`),
   );
   return rows.map((r) => ({
@@ -86,12 +86,12 @@ export async function docPeriod(
   amount: SQL,
 ) {
   const { orgId, start, end, db } = w;
-  const counts = side === "sale" ? revenueCounts : purchaseCounts;
+  const counts = side === "sale" ? revenueCounts(orgId) : purchaseCounts;
   return bucketRows(
     rowsOf(
       await db.execute(sql`
         SELECT date_trunc(${bucket}, d.issue_date::timestamp) AS bucket,
-          SUM(${signSql} * ${amount}) AS total
+          SUM(${signSql(orgId)} * ${amount}) AS total
         FROM document d
         WHERE ${docScope(side, orgId, day(start), day(end))} AND ${counts}
         GROUP BY 1`),
@@ -110,7 +110,7 @@ export async function docExpensesByCategory(
   const rows = rowsOf(
     await db.execute(sql`
       SELECT d.category_id, COALESCE(ec.name, 'Uncategorized') AS category,
-        COALESCE(SUM(${signSql} * ${expenseAmount(reclaimsVat)}), 0) AS total, COUNT(*)::int AS count
+        COALESCE(SUM(${signSql(orgId)} * ${expenseAmount(reclaimsVat)}), 0) AS total, COUNT(*)::int AS count
       FROM document d
       LEFT JOIN expense_category ec ON ec.id = d.category_id AND ec.org_id = d.org_id
       WHERE ${docScope("purchase", orgId, day(start), day(end))} AND ${purchaseCounts}
@@ -236,12 +236,12 @@ export async function docOutstandingList(
  */
 export async function docVat(side: Side, w: W): Promise<VatLineRow[]> {
   const { orgId, start, end, db } = w;
-  const counts = side === "sale" ? revenueCounts : purchaseCounts;
+  const counts = side === "sale" ? revenueCounts(orgId) : purchaseCounts;
   const rows = rowsOf(
     await db.execute(sql`
       SELECT COALESCE(t.rate, 0) AS tax_rate,
-        SUM(${signSql} * COALESCE(t.base_amount, l.net_amount) * d.exchange_rate) AS taxable_base,
-        SUM(${signSql} * COALESCE(t.amount, 0) * d.exchange_rate) AS vat_amount
+        SUM(${signSql(orgId)} * COALESCE(t.base_amount, l.net_amount) * d.exchange_rate) AS taxable_base,
+        SUM(${signSql(orgId)} * COALESCE(t.amount, 0) * d.exchange_rate) AS vat_amount
       FROM document d
       JOIN document_line l ON l.org_id = d.org_id AND l.document_id = d.id
       LEFT JOIN document_line_tax t ON t.org_id = l.org_id AND t.document_id = l.document_id

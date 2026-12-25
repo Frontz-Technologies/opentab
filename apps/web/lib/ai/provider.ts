@@ -1,6 +1,9 @@
-import { createAnthropic } from "@ai-sdk/anthropic";
-import { createGoogleGenerativeAI } from "@ai-sdk/google";
-import { createOpenAI } from "@ai-sdk/openai";
+import { anthropicModelCapabilities, createAnthropic } from "@ai-sdk/anthropic";
+import {
+  createGoogleGenerativeAI,
+  googleModelCapabilities,
+} from "@ai-sdk/google";
+import { createOpenAI, openaiModelCapabilities } from "@ai-sdk/openai";
 import { defaultSettingsMiddleware, wrapLanguageModel } from "ai";
 import { meteredModel, type UsageMeta } from "@/lib/ai-usage";
 import { createLogger } from "@/lib/logging";
@@ -29,6 +32,23 @@ export function createAiProvider(
     ),
     usage,
   );
+}
+
+/**
+ * The maker package's own catalogue entry for a model, or undefined when it
+ * does not list it. Here because only this file may import the packages.
+ */
+export function catalogueEntry(kind: AiKind, model: string): unknown {
+  switch (kind) {
+    case "anthropic":
+      return anthropicModelCapabilities(model);
+    case "openai":
+      return openaiModelCapabilities(model);
+    case "google":
+      return googleModelCapabilities(model);
+    default:
+      return undefined;
+  }
 }
 
 // OpenAI keeps a response for 30 days unless told not to, and the Responses
