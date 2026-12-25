@@ -19,6 +19,7 @@ import { setSharedDb } from "../helpers/shared-db-mock";
 import {
   contactCount,
   createContactDef,
+  approved,
   ctxFor,
   executorFor,
   setupDb,
@@ -148,6 +149,7 @@ describe("R3 on agent and mcp", () => {
       risk: "R2",
       permission: "books.write",
       surfaces: ["web", "agent", "mcp"],
+      facts: async () => ({}),
       handler: async () => {
         const { CapabilityError } = await import("@/lib/capabilities");
         throw new CapabilityError("invalid_state", "Not voidable", {
@@ -180,7 +182,7 @@ describe("R3 on agent and mcp", () => {
     const result = await execute(
       "void_thing",
       {},
-      ctxFor(db, { channel: "agent" }),
+      await approved(db, "void_thing", ctxFor(db, { channel: "agent" })),
     );
     expect(result).toMatchObject({
       ok: false,

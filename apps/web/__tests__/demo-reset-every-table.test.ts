@@ -28,6 +28,13 @@ const KEPT: Record<string, string> = {
  */
 const ROW_VALUES: Record<string, Record<string, unknown>> = {
   document_series: { kind: "invoice" },
+  // An MCP proposal has no thread, so no thread delete reaches it by cascade.
+  proposal: {
+    channel: "mcp",
+    actor_kind: "mcp_client",
+    mcp_client_id: "client-1",
+    thread_id: null,
+  },
   // An invoice issued by the organisation from a series, for a contact.
   document: {
     kind: "invoice",

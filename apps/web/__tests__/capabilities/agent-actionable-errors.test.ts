@@ -26,16 +26,14 @@ const ctx = agentCtx();
 
 describe("actionable tool errors (AC-7)", () => {
   it("names the call a capability error points to, never the capability name", () => {
-    const cap = registry.get("set_expense_category_active")!;
+    const cap = registry.get("update_product")!;
     const failed = failureFor(ctx, cap, {
       code: "invalid_state",
       message: "The category is archived.",
-      nextActions: ["set_expense_category_active", "no_such_capability"],
+      nextActions: ["update_product", "no_such_capability"],
     });
-    expect(failed.error.nextActions).toEqual([
-      "act(expense_category, set_active)",
-    ]);
-    expect(JSON.stringify(failed)).not.toContain("set_expense_category_active");
+    expect(failed.error.nextActions).toEqual(["update(product)"]);
+    expect(JSON.stringify(failed)).not.toContain("update_product");
   });
 
   it("shows the schema with a refused input", async () => {
@@ -50,18 +48,18 @@ describe("actionable tool errors (AC-7)", () => {
   });
 
   it("answers a wrong operation with the calls that work for the entity", () => {
-    const found = resolve(ctx, "update", "expense_category");
+    const found = resolve(ctx, "update", "insight");
     expect(found).toMatchObject({ error: { code: "invalid_input" } });
     expect(JSON.stringify(found)).toContain(
-      "act(expense_category, set_active)",
+      "report(insight, get_vat_position)",
     );
   });
 
   it("answers a wrong action with the actions of the entity", () => {
-    const found = resolve(ctx, "act", "mailbox", "start");
+    const found = resolve(ctx, "report", "insight", "start");
     const message = (found as Failed).error.message;
     expect(message).toContain('"start"');
-    expect(message).toContain("act(mailbox, set_enabled)");
+    expect(message).toContain("report(insight, get_vat_position)");
   });
 
   it("calls an entity the user cannot use unknown, without naming it elsewhere", () => {
@@ -72,8 +70,8 @@ describe("actionable tool errors (AC-7)", () => {
   });
 
   it("refuses an id for a record without one", async () => {
-    const failed = (await callTool(toolsFor(ctx), "update", {
-      entity: "invoice_numbering",
+    const failed = (await callTool(toolsFor(ctx), "create", {
+      entity: "product",
       id: "x",
       input: {},
     })) as Failed;

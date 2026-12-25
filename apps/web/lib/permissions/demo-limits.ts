@@ -94,6 +94,9 @@ export const DEMO_LIMITS = {
       "disconnect_connected_app",
       "delete_ai_api_key",
       "delete_ai_thread",
+      // By an id nobody can guess, and the card must be dismissable.
+      "get_proposal",
+      "reject_proposal",
       "delete_integration_credentials",
       "delete_mydata_credentials",
       "get_mydata_credentials_status",

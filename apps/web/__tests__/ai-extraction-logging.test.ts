@@ -25,11 +25,11 @@ vi.mock("ai", () => ({
 vi.mock("@/lib/ai/provider", () => ({
   createAiProvider: vi.fn(() => ({ provider: "mock" })),
 }));
-vi.mock("@/lib/ai/settings", () => ({
-  getModelCapabilities: vi.fn(async () => ({
-    text: true,
-    image: true,
-    file: true,
+vi.mock("@/lib/ai/model-capabilities", () => ({
+  modelCapabilities: vi.fn(async () => ({
+    tools: "yes",
+    image: "yes",
+    file: "yes",
   })),
 }));
 

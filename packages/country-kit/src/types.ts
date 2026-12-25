@@ -165,6 +165,8 @@ export interface IntegrationCreditNoteInput {
   parentInvoice: {
     id: string;
     invoiceNumber: string | null;
+    /** The authority's id of the parent, when core read it from the confirmed attempt. */
+    externalId?: string | null;
   } | null;
   items: Array<{
     id: string;

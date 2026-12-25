@@ -12,6 +12,11 @@ const held = vi.hoisted(() => ({
   db: undefined as unknown,
   fetch: vi.fn<(...args: unknown[]) => Promise<Response>>(),
 }));
+vi.mock("@/lib/rate-limit", () => ({
+  aiConnectionTestRateLimit: {
+    consume: async () => ({ ok: true, remaining: 5 }),
+  },
+}));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", async () =>
   (await import("../helpers/shared-db-mock")).sharedDbModule(),
@@ -128,11 +133,8 @@ describe("test_ai_connection metering", () => {
     `);
     const r = await execute("test_ai_connection", {}, ctxFor(db));
     expect(r).toMatchObject({
-      ok: false,
-      error: {
-        code: "external_failed",
-        issues: [{ path: "reason", message: "budget_exceeded" }],
-      },
+      ok: true,
+      data: { chat: { ok: false, code: "budget_exceeded" } },
     });
     expect(held.fetch).not.toHaveBeenCalled();
     expect(await usageRows()).toHaveLength(1);

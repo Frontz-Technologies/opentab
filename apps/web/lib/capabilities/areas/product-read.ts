@@ -44,7 +44,7 @@ export const searchProducts = defineCapability({
   }),
   risk: "R0",
   permission: "books.read",
-  surfaces: [],
+  surfaces: ["mcp"],
   handler: async (ctx, { query, active }) => {
     const filters = [eq(products.orgId, ctx.principal.orgId)];
     if (active !== undefined) filters.push(eq(products.active, active));
@@ -94,7 +94,7 @@ export const getProduct = defineCapability({
   output: productItem.extend({ description: untrustedText(500).nullable() }),
   risk: "R0",
   permission: "books.read",
-  surfaces: [],
+  surfaces: ["mcp"],
   handler: async (ctx, { id }) => {
     const [row] = await ctx.db
       .select({
