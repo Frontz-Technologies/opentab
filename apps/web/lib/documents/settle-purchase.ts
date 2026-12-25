@@ -158,15 +158,15 @@ export async function writeRow(
     : result;
 }
 
-/** The expense a decision points at, if any; a review record only names it. */
-const candidateExpenseId = (decision: Decision): string | null =>
+/** The expense or bill a decision points at, if any; a review record only names it. */
+const candidateTarget = (decision: Decision): ExpenseTarget | null =>
   firstExpense(
     decision.kind === "link"
       ? [decision.target]
       : decision.kind === "review"
         ? decision.candidates
         : [],
-  )?.id ?? null;
+  );
 
 async function settleSourceReviewLocked(
   orgId: string,
@@ -175,9 +175,7 @@ async function settleSourceReviewLocked(
 ): Promise<IngestOutcome> {
   const candidate =
     row.direction === INBOUND_DOCUMENT_DIRECTION.PURCHASE
-      ? candidateExpenseId(
-          await reconcileDocument(db, orgId, identityOfRow(row)),
-        )
+      ? candidateTarget(await reconcileDocument(db, orgId, identityOfRow(row)))
       : null;
   // Cancelled before it was first seen: nothing for a person to decide.
   if (!candidate && options.ignoreIfUnmatched) {

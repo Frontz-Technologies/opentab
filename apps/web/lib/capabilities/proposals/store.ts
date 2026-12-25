@@ -1,4 +1,4 @@
-import { and, eq, getTableColumns, sql } from "drizzle-orm";
+import { and, desc, eq, getTableColumns, sql } from "drizzle-orm";
 import type { Db } from "@opentab/db";
 import { oauthClient, proposals } from "@opentab/db/schema";
 import { urlHost } from "@/lib/mcp";
@@ -133,6 +133,43 @@ export async function readRow(
     .leftJoin(oauthClient, eq(oauthClient.clientId, proposals.mcpClientId))
     .where(mine(ctx, id));
   return row;
+}
+
+/** Open: pending and not past its expiry, from a connected app, for this user. */
+const openMcp = (ctx: ExecutionContext) =>
+  and(
+    eq(proposals.orgId, ctx.principal.orgId),
+    eq(proposals.userId, ctx.principal.userId),
+    eq(proposals.channel, "mcp"),
+    eq(proposals.status, "pending"),
+    sql`${proposals.expiresAt} > now()`,
+  );
+
+/** The open proposals of connected apps for this user, newest first; chat proposals never. */
+export async function listOpenMcp(
+  db: Db,
+  ctx: ExecutionContext,
+  limit: number,
+): Promise<{ id: string; clientId: string }[]> {
+  const rows = await db
+    .select({ id: proposals.id, clientId: proposals.mcpClientId })
+    .from(proposals)
+    .where(openMcp(ctx))
+    .orderBy(desc(proposals.createdAt), desc(proposals.id))
+    .limit(limit);
+  return rows.map((r) => ({ id: r.id, clientId: r.clientId ?? "" }));
+}
+
+/** How many are open, counted in the database and not from a page of rows. */
+export async function countOpenMcp(
+  db: Db,
+  ctx: ExecutionContext,
+): Promise<number> {
+  const [row] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(proposals)
+    .where(openMcp(ctx));
+  return row?.n ?? 0;
 }
 
 const SQL_NOW_PLUS_7_DAYS = sql`now() + interval '7 days'`;
