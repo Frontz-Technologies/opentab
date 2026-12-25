@@ -123,7 +123,7 @@ const updateCompanySettings = defineCapability({
   output: z.object({ id: z.uuid() }),
   risk: "R2",
   permission: "settings.manage",
-  surfaces: ["web", "agent", "mcp"],
+  surfaces: ["web", "agent"],
   revalidate: () => ["/dashboard", "/settings/organisation"],
   handler: (ctx, data) => save(ctx.db, ctx, companyColumns(data), data),
 });

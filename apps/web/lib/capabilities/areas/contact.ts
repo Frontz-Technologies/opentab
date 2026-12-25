@@ -20,6 +20,8 @@ import { createLogger } from "@/lib/logging";
 import { defineCapability } from "../core/define";
 import { defineEntity } from "../core/entities";
 import { CapabilityError } from "../core/errors";
+import type { HandlerContext } from "../core/context";
+import type { Facts } from "../core/diff";
 import { isoDate, nullableText } from "./output";
 import { getContact, searchContacts } from "./contact-search";
 
@@ -79,6 +81,31 @@ function computeDisplayName(
 ): string {
   if (company) return company;
   return [firstName, lastName].filter(Boolean).join(" ") || "Unnamed Contact";
+}
+
+const HIDDEN = new Set([
+  "id",
+  "orgId",
+  "createdAt",
+  "updatedAt",
+  "importIdempotencyKey",
+]);
+
+/** The contact as the user sees it, read from the database and locked. */
+async function contactFacts(
+  ctx: HandlerContext,
+  id: string | undefined,
+): Promise<Facts> {
+  if (!id) return {};
+  const [row] = await ctx.db
+    .select()
+    .from(contacts)
+    .where(and(eq(contacts.id, id), eq(contacts.orgId, ctx.principal.orgId)))
+    .for("update");
+  if (!row) return {};
+  return Object.fromEntries(
+    Object.entries(row).filter(([k]) => !HIDDEN.has(k)),
+  ) as Facts;
 }
 
 type ContactFields = z.output<typeof createContactSchema>;
@@ -205,6 +232,7 @@ const createContact = defineCapability({
   permission: "books.write",
   surfaces: ["web", "agent", "mcp"],
   revalidate: () => ["/contacts"],
+  facts: (ctx, _input, output) => contactFacts(ctx, output?.id),
   handler: async (ctx, data) => {
     assertReadableTaxId(
       data.vatNumber,
@@ -265,6 +293,7 @@ const updateContact = defineCapability({
   permission: "books.write",
   surfaces: ["web", "agent", "mcp"],
   revalidate: (input) => ["/contacts", `/contacts/${input.id}`],
+  facts: (ctx, input) => contactFacts(ctx, input.id),
   handler: async (ctx, { id, ...data }) => {
     const where = and(
       eq(contacts.id, id),

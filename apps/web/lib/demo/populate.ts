@@ -875,6 +875,8 @@ export async function clearOrgData(
   // The files of the attachments below go to the worker, in this transaction.
   await queueAttachmentFiles(db, orgId);
 
+  // proposals name records below (an MCP one has no thread), so they go first
+  await db.delete(schema.proposals).where(eq(schema.proposals.orgId, orgId));
   // assistant chat threads quote the records below, so they go with them
   await db
     .delete(schema.aiChatThreads)

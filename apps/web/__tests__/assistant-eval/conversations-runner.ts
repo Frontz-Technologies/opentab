@@ -125,7 +125,7 @@ export async function runCase(
       }
       ids[s.key] = row.id;
     }
-    const ctx = buildToolContext({
+    const base = buildToolContext({
       userId: SESSION.user.id,
       locale: "en",
       orgId: ORG_A,
@@ -135,6 +135,8 @@ export async function runCase(
       channel: "agent",
       db: db as unknown as Db,
     });
+    // The agent channel runs only with an agent actor.
+    const ctx = { ...base, actor: { kind: "agent" as const, threadId: null } };
     const tools = createTools(ctx, { role: "owner" });
     const system = await getSystemPrompt(SESSION, "2026-07-15");
     const messages: ModelMessage[] = (c.history ?? []).map((m) => ({

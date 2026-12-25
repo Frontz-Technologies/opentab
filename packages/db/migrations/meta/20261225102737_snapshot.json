@@ -1,6 +1,6 @@
 {
-  "id": "a0b26558-8824-4837-9daf-f03a04153fb1",
-  "prevId": "51e752d4-2ff1-4203-acf9-0c95db282900",
+  "id": "67485408-ea7b-411c-9e51-80f81b55251f",
+  "prevId": "8549ea72-c921-4bca-8267-300c2173cc1d",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -579,7 +579,13 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
+      "uniqueConstraints": {
+        "ai_chat_thread_org_id_id_unique": {
+          "name": "ai_chat_thread_org_id_id_unique",
+          "nullsNotDistinct": false,
+          "columns": ["org_id", "id"]
+        }
+      },
       "policies": {
         "org_isolation": {
           "name": "org_isolation",
@@ -8950,6 +8956,285 @@
         }
       },
       "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.proposal": {
+      "name": "proposal",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "org_id": {
+          "name": "org_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "channel": {
+          "name": "channel",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "actor_kind": {
+          "name": "actor_kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "thread_id": {
+          "name": "thread_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "mcp_client_id": {
+          "name": "mcp_client_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "capability": {
+          "name": "capability",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "record_id": {
+          "name": "record_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "input": {
+          "name": "input",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "edited_input": {
+          "name": "edited_input",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "diff": {
+          "name": "diff",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'pending'"
+        },
+        "decided_by": {
+          "name": "decided_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "error": {
+          "name": "error",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "decided_at": {
+          "name": "decided_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "proposal_org_user_created_idx": {
+          "name": "proposal_org_user_created_idx",
+          "columns": [
+            {
+              "expression": "org_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "proposal_org_thread_idx": {
+          "name": "proposal_org_thread_idx",
+          "columns": [
+            {
+              "expression": "org_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "thread_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "proposal_user_idx": {
+          "name": "proposal_user_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "proposal_org_id_organisation_id_fk": {
+          "name": "proposal_org_id_organisation_id_fk",
+          "tableFrom": "proposal",
+          "tableTo": "organisation",
+          "columnsFrom": ["org_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "proposal_user_id_user_id_fk": {
+          "name": "proposal_user_id_user_id_fk",
+          "tableFrom": "proposal",
+          "tableTo": "user",
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "proposal_org_id_thread_id_ai_chat_thread_org_id_id_fk": {
+          "name": "proposal_org_id_thread_id_ai_chat_thread_org_id_id_fk",
+          "tableFrom": "proposal",
+          "tableTo": "ai_chat_thread",
+          "columnsFrom": ["org_id", "thread_id"],
+          "columnsTo": ["org_id", "id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "org_isolation": {
+          "name": "org_isolation",
+          "as": "PERMISSIVE",
+          "for": "ALL",
+          "to": ["public"],
+          "using": "\"proposal\".\"org_id\" = current_setting('app.org_id')::uuid",
+          "withCheck": "\"proposal\".\"org_id\" = current_setting('app.org_id')::uuid"
+        }
+      },
+      "checkConstraints": {
+        "proposal_channel_check": {
+          "name": "proposal_channel_check",
+          "value": "\"proposal\".\"channel\" in ('agent', 'mcp')"
+        },
+        "proposal_actor_kind_check": {
+          "name": "proposal_actor_kind_check",
+          "value": "\"proposal\".\"actor_kind\" in ('agent', 'mcp_client')"
+        },
+        "proposal_status_check": {
+          "name": "proposal_status_check",
+          "value": "\"proposal\".\"status\" in ('pending', 'done', 'rejected', 'withdrawn')"
+        },
+        "proposal_decided_by_check": {
+          "name": "proposal_decided_by_check",
+          "value": "\"proposal\".\"decided_by\" in ('user', 'auto')"
+        },
+        "proposal_note_length_check": {
+          "name": "proposal_note_length_check",
+          "value": "char_length(\"proposal\".\"note\") <= 500"
+        },
+        "proposal_error_length_check": {
+          "name": "proposal_error_length_check",
+          "value": "char_length(\"proposal\".\"error\") <= 500"
+        },
+        "proposal_revision_check": {
+          "name": "proposal_revision_check",
+          "value": "\"proposal\".\"revision\" >= 0"
+        },
+        "proposal_decided_at_check": {
+          "name": "proposal_decided_at_check",
+          "value": "(\"proposal\".\"status\" = 'pending') = (\"proposal\".\"decided_at\" is null)"
+        },
+        "proposal_actor_pair_check": {
+          "name": "proposal_actor_pair_check",
+          "value": "(\"proposal\".\"channel\" = 'agent' and \"proposal\".\"actor_kind\" = 'agent' and \"proposal\".\"mcp_client_id\" is null) or (\"proposal\".\"channel\" = 'mcp' and \"proposal\".\"actor_kind\" = 'mcp_client' and \"proposal\".\"mcp_client_id\" is not null and \"proposal\".\"thread_id\" is null)"
+        },
+        "proposal_size_check": {
+          "name": "proposal_size_check",
+          "value": "greatest(octet_length(\"proposal\".\"input\"::text), coalesce(octet_length(\"proposal\".\"edited_input\"::text), 0)) + octet_length(\"proposal\".\"diff\"::text) <= 32768"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.quote_item": {

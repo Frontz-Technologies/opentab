@@ -46,6 +46,9 @@ const VALUES = [
   "EL\u200b123456789",
   "12\u2011345\u202f678\u20139",
   "\u3000123456789\ufeff",
+  "FRRMRA80A01H501X",
+  "ROMJ800101AB1",
+  "FRDE123456789",
 ];
 
 let db: TestDatabase;

@@ -1,51 +1,38 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import type { ExecutionContext } from "../core/context";
-import { createExecutor } from "../core/executor";
 import type { Registry } from "../core/registry";
 import { registry } from "../registry";
-
-const READ_ONLY = {
-  readOnlyHint: true,
-  openWorldHint: false,
-  idempotentHint: true,
-} as const;
+import { genericDefinitions } from "../tools/definitions";
+import { hintsOf } from "../tools/hints";
 
 /**
- * Registers the registry's queries for MCP on a server (`from` is for tests); ctx is closed over,
- * so callers never pass an organisation, user or role. Only queries are
- * served: nothing changing data is. A failing call returns isError with the
- * capability's message, no SQL or ids.
+ * Registers the generic tools for MCP on a server (`from` is for tests). The
+ * tools are the chat's, so a capability added to the registry is served with
+ * no change here; `offered` decides what this client sees. Context is closed
+ * over, so callers never pass an organisation, user or role. A failing call
+ * returns isError with the JSON of the tool error: no SQL, ids or stack.
  */
 export function registerCapabilityTools(
   server: McpServer,
   ctx: ExecutionContext,
   from: Registry = registry,
 ): void {
-  const execute = createExecutor(from);
-  for (const c of from.capabilities) {
-    if (c.effect !== "read" || !c.surfaces.includes("mcp")) continue;
+  for (const def of genericDefinitions(ctx, from)) {
     server.registerTool(
-      c.name,
+      def.name,
       {
-        title: c.title,
-        description: c.mcp?.description ?? c.description,
-        inputSchema: c.input,
-        outputSchema: (c.mcp?.output ?? c.output) as typeof c.input,
-        annotations: READ_ONLY,
+        description: def.description,
+        inputSchema: def.input,
+        annotations: hintsOf(def.name, def.caps),
       },
       async (args: unknown) => {
-        const result = await execute(c.name, args, ctx);
-        if (!result.ok) {
-          return {
-            isError: true,
-            content: [{ type: "text" as const, text: result.error.message }],
-          };
-        }
-        const output = result.data as Record<string, unknown>;
-        return {
-          content: [{ type: "text" as const, text: JSON.stringify(output) }],
-          structuredContent: output,
-        };
+        const out = await def.run(args as never);
+        const failed = "error" in out;
+        const body = failed ? out : out.data;
+        const content = [{ type: "text" as const, text: JSON.stringify(body) }];
+        return failed
+          ? { isError: true, content }
+          : { content, structuredContent: body as never };
       },
     );
   }

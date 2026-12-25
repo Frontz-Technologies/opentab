@@ -27,12 +27,14 @@ vi.mock("@/lib/db", async () =>
   (await import("../helpers/shared-db-mock")).sharedDbModule(),
 );
 
-/** The new reads have no surface until the chat wiring, so the test opens them. */
+/** The new reads are not on the agent surface until the chat wiring, so the test opens them. */
 const open = createExecutor(
   defineRegistry(
     registry.entities,
     registry.capabilities.map((c) =>
-      c.surfaces.length ? c : { ...c, surfaces: ["agent" as const] },
+      c.surfaces.every((s) => s === "mcp")
+        ? { ...c, surfaces: ["agent" as const, "mcp" as const] }
+        : c,
     ),
   ),
 );
@@ -54,6 +56,12 @@ function ctx(
       demo: false,
     },
     channel: over.channel ?? "agent",
+    actor:
+      (over.channel ?? "agent") === "agent"
+        ? { kind: "agent", threadId: null }
+        : (over.channel ?? "agent") === "mcp"
+          ? { kind: "mcp_client", clientId: "client-1" }
+          : undefined,
     countryCode: "GR",
     baseCurrency: "EUR",
     locale: "en",

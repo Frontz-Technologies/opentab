@@ -32,7 +32,13 @@ import { createContactSchema } from "@/lib/entities/contact";
 import { currentTenant } from "@/lib/tenancy";
 import { lookupCompany } from "@/lib/business-lookup/orchestrator";
 import { setSharedDb } from "../helpers/shared-db-mock";
-import { ORG, ctxFor, setupDb } from "../helpers/capability-fixtures";
+import {
+  ORG,
+  approved,
+  approvedAfterDryRun,
+  ctxFor,
+  setupDb,
+} from "../helpers/capability-fixtures";
 
 const OTHER = "22222222-2222-4222-8222-222222222222";
 const UNKNOWN = "44444444-4444-4444-8444-444444444444";
@@ -207,7 +213,16 @@ describe("update_contact", () => {
     const res = await execute(
       "update_contact",
       { id: r.id, email: "ann@example.com" },
-      ctxFor(db, { channel: "agent" }),
+      await approvedAfterDryRun(
+        execute,
+        db,
+        "update_contact",
+        ctxFor(db, { channel: "agent" }),
+        {
+          id: r.id,
+          email: "ann@example.com",
+        },
+      ),
     );
     expect(res.ok).toBe(true);
     expect(await row(r.id)).toMatchObject({
@@ -221,6 +236,32 @@ describe("update_contact", () => {
       email: "ann@example.com",
     });
     expect((await taxOf(r.id)).vatNumber).toBe("EL123456789");
+  });
+
+  it("the diff of a real contact write is not empty", async () => {
+    let created = {};
+    const made = await execute(
+      "create_contact",
+      fields({ company: "Acme" }),
+      ctxFor(db, { channel: "agent" }),
+      { dryRun: true, onDiff: (d) => (created = d) },
+    );
+    expect(made.ok).toBe(true);
+    expect(Object.keys(created)).toContain("displayName");
+    const [r] = await db
+      .insert(contacts)
+      .values({ orgId: ORG, displayName: "Acme", company: "Acme" })
+      .returning({ id: contacts.id });
+    let changed = {};
+    await execute(
+      "update_contact",
+      { id: r.id, email: "ann@example.com" },
+      ctxFor(db, { channel: "agent" }),
+      { dryRun: true, onDiff: (d) => (changed = d) },
+    );
+    expect(changed).toEqual({
+      email: { before: null, after: "ann@example.com" },
+    });
   });
 
   it("an empty text clears that field only", async () => {
@@ -237,7 +278,16 @@ describe("update_contact", () => {
     const res = await execute(
       "update_contact",
       { id: r.id, phone: "" },
-      ctxFor(db, { channel: "agent" }),
+      await approvedAfterDryRun(
+        execute,
+        db,
+        "update_contact",
+        ctxFor(db, { channel: "agent" }),
+        {
+          id: r.id,
+          phone: "",
+        },
+      ),
     );
     expect(res.ok).toBe(true);
     expect(await row(r.id)).toMatchObject({ phone: null, city: "Athens" });
@@ -248,7 +298,16 @@ describe("update_contact", () => {
     const res = await execute(
       "update_contact",
       { id, company: "" },
-      ctxFor(db, { channel: "agent" }),
+      await approvedAfterDryRun(
+        execute,
+        db,
+        "update_contact",
+        ctxFor(db, { channel: "agent" }),
+        {
+          id,
+          company: "",
+        },
+      ),
     );
     expect(res).toMatchObject({
       ok: false,
@@ -267,7 +326,16 @@ describe("update_contact", () => {
       const res = await execute(
         "update_contact",
         { id, email: "a@example.com" },
-        ctxFor(db, { channel: "agent" }),
+        await approvedAfterDryRun(
+          execute,
+          db,
+          "update_contact",
+          ctxFor(db, { channel: "agent" }),
+          {
+            id,
+            email: "a@example.com",
+          },
+        ),
       );
       expect(res.ok).toBe(true);
       expect(lock).toHaveBeenCalledWith("update");
@@ -289,7 +357,16 @@ describe("update_contact", () => {
     const res = await execute(
       "update_contact",
       { id: r.id, lastName: "Kim" },
-      ctxFor(db, { channel: "agent" }),
+      await approvedAfterDryRun(
+        execute,
+        db,
+        "update_contact",
+        ctxFor(db, { channel: "agent" }),
+        {
+          id: r.id,
+          lastName: "Kim",
+        },
+      ),
     );
     expect(res.ok).toBe(true);
     expect(await row(r.id)).toMatchObject({ displayName: "Ann Kim" });

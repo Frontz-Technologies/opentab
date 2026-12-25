@@ -261,6 +261,7 @@ describe("updateDocumentHeader", () => {
       createDocument(tx, {
         orgId: org,
         kind: "bill",
+        counterpartyName: "Acme",
         origin: "manual",
         number: "S-REC",
         issueDate: "2026-02-10",
