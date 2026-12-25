@@ -7,7 +7,7 @@ const isPlainObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** A fact whose name starts with `_` is compared at the run and never shown. */
-export const isHidden = (key: string) => key.startsWith("_");
+const isHidden = (key: string) => key.startsWith("_");
 
 const isShown = (key: string, always: readonly string[]) =>
   always.some((a) =>
