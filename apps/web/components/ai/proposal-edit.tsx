@@ -54,7 +54,7 @@ export function ProposalEdit({
   onCancel: () => void;
 }) {
   const t = useTranslations("ai.proposal");
-  const tp = useTranslations("products");
+  const words = useTranslations();
   const nf = useNumberFormat();
   const formId = useId();
   const first = useRef<HTMLElement | null>(null);
@@ -121,9 +121,7 @@ export function ProposalEdit({
       {keys.map((k, i) => {
         const id = `${formId}-${k}`;
         const value = fields[k];
-        const options = Object.hasOwn(CHOICES, k)
-          ? CHOICES[k as keyof typeof CHOICES]
-          : null;
+        const options = Object.hasOwn(CHOICES, k) ? CHOICES[k] : null;
         const long =
           (typeof value === "string" || value === null) &&
           (NOTE_FIELD.test(k) || String(value ?? "").includes("\n"));
@@ -155,7 +153,7 @@ export function ProposalEdit({
                     ] as [string, string | null][]
                   ).map(([v, label]) => (
                     <SelectItem key={v} value={v}>
-                      {label ? tp(label as "unitItem") : v}
+                      {label ? words(label as "contacts.type") : v}
                     </SelectItem>
                   ))}
                 </SelectContent>
