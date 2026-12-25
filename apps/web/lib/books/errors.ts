@@ -57,11 +57,11 @@ export class InvalidLinkError extends Error {
   }
 }
 
-/** A call repeated with the same attempt found the document it made, not in the state the call needs: `state` is draft or deleted. */
+/** A call repeated with the same attempt found the document it made, not in the state the call needs: `state` is draft, deleted or unpaid (a bill a repeat wants paid). */
 export class ReplayedDocumentError extends Error {
   constructor(
     readonly documentId: string,
-    readonly state: "draft" | "deleted",
+    readonly state: "draft" | "deleted" | "unpaid",
   ) {
     super(`The attempt made document ${documentId}, which is ${state}`);
     this.name = "ReplayedDocumentError";
@@ -114,7 +114,9 @@ export type ContentErrorCode =
   | "due_before_issue"
   | "valid_until_before_issue"
   | "number_locked"
-  | "key_other_kind";
+  | "key_other_kind"
+  | "several_payments"
+  | "invalid_date";
 
 /** The content cannot be stored; `minimum` is the lowest payable total that fits (total_below_committed). */
 export class InvalidContentError extends Error {

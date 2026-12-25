@@ -12,6 +12,7 @@ import {
   Money,
   balanceOf,
   counterpartyPreview,
+  hasSupplier,
   sumAmounts,
   versionOf,
   type Kind,
@@ -170,6 +171,8 @@ function noticesOf(
   if (open && TAX_ID_KINDS.includes(doc.kind) && !taxId) {
     notices.push("counterparty_tax_id_missing");
   }
+  if (doc.kind === "bill" && !hasSupplier(doc))
+    notices.push("supplier_missing");
   return notices;
 }
 

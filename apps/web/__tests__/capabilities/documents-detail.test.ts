@@ -58,6 +58,7 @@ import type { Db } from "@opentab/db";
 import {
   KINDS,
   createDocument,
+  createDocumentLink,
   recordPayment,
   voidPayment,
   type Kind,
@@ -447,6 +448,82 @@ describe("K-9 get is enough for the detail page, the PDF, the tax mapping and th
       voidReason: "entered twice",
       voidedAt: expect.any(String),
       openBalance: null,
+    });
+  });
+
+  it("names a bill without a supplier, and no other bill", async () => {
+    const bare = await make("bill");
+    const named = await make("bill");
+    await asOwner(() =>
+      db
+        .update(documents)
+        .set({ contactId: null, counterpartyName: " " })
+        .where(eq(documents.id, bare.id)),
+    );
+    await asOwner(() =>
+      db
+        .update(documents)
+        .set({ contactId: null, counterpartyName: "Rent Ltd" })
+        .where(eq(documents.id, named.id)),
+    );
+    expect((await get("bill", bare.id)).notices).toEqual(["supplier_missing"]);
+    expect((await get("bill", named.id)).notices).toEqual([]);
+  });
+
+  describe("a bill without a supplier whose credit is corrected stays open and says so", () => {
+    /** 124.00, paid 74.40, credited 49.60: nothing open, and no supplier. */
+    const bareBill = async () => {
+      const bill = await make("bill");
+      const credit = await make("supplier_credit");
+      await asOwner(async () => {
+        await db.insert(documentLinks).values({
+          orgId: ORG,
+          type: "credits",
+          fromDocumentId: credit.id,
+          toDocumentId: bill.id,
+          amount: "49.60",
+        });
+        await recordPayment(db, {
+          orgId: ORG,
+          direction: "out",
+          paidOn: "2026-03-11",
+          amount: "74.40",
+          currencyCode: "EUR",
+          allocations: [{ documentId: bill.id, amount: "74.40" }],
+        });
+        await db
+          .update(documents)
+          .set({ contactId: null, counterpartyName: " " })
+          .where(eq(documents.id, bill.id));
+      });
+      expect(await get("bill", bill.id)).toMatchObject({ openBalance: "0.00" });
+      return { bill, credit };
+    };
+
+    it("a voided credit leaves 49.60 open", async () => {
+      const { bill, credit } = await bareBill();
+      await ok("void_supplier_credit", { id: credit.id });
+      expect(await get("bill", bill.id)).toMatchObject({
+        openBalance: "49.60",
+        notices: ["supplier_missing"],
+      });
+    });
+
+    it("a credit re-linked for 20.00 leaves 29.60 open", async () => {
+      const { bill, credit } = await bareBill();
+      await asOwner(() =>
+        createDocumentLink(db, {
+          orgId: ORG,
+          fromDocumentId: credit.id,
+          toDocumentId: bill.id,
+          type: "credits",
+          amount: "20.00",
+        }),
+      );
+      expect(await get("bill", bill.id)).toMatchObject({
+        openBalance: "29.60",
+        notices: ["supplier_missing"],
+      });
     });
   });
 

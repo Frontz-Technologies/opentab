@@ -1,12 +1,14 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import {
   contactIdentifiers,
   contacts,
   documents,
   organisations,
+  type Document,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { canonicalTaxId } from "@/lib/contacts";
+import { DIRECTION, type Kind } from "./kinds";
 
 type Own = Pick<
   typeof documents.$inferInsert,
@@ -157,4 +159,158 @@ export async function canonicalParty<
     await orgCountryOf(db, orgId),
     contactCountry,
   );
+}
+
+/** Purchase documents state the supplier's country: the contact's, unless the document states another. A blank ("" or spaces) is not stated. */
+export async function withContactCountry<
+  T extends Pick<Own, "contactId" | "counterpartyCountry">,
+>(db: Db, orgId: string, kind: Kind, input: T): Promise<T> {
+  if (DIRECTION[kind] !== "purchase") return input;
+  const blank =
+    typeof input.counterpartyCountry === "string" &&
+    !input.counterpartyCountry.trim();
+  const own = blank ? { ...input, counterpartyCountry: null } : input;
+  if (!own.contactId || own.counterpartyCountry) return own;
+  const country = await contactCountryOf(db, orgId, own.contactId);
+  return country ? { ...own, counterpartyCountry: country } : own;
+}
+
+/** The name and address of the supplier a bill leaves, unless the call states them. */
+function leftBehind(
+  sent: Pick<Own, "counterpartyName" | "counterpartyDetails">,
+): Pick<Own, "counterpartyName" | "counterpartyDetails"> {
+  return {
+    ...(sent.counterpartyName === undefined ? { counterpartyName: null } : {}),
+    ...(sent.counterpartyDetails === undefined
+      ? { counterpartyDetails: null }
+      : {}),
+  };
+}
+
+/**
+ * Tax ID and country as an edited document will hold them, when the edit
+ * touches the contact (of a purchase), the tax ID or the country; else `{}`.
+ * A country that is sent, even blank, replaces the stored one; blank is not
+ * stated and takes the contact's. A tax ID that is sent, or a purchase moved
+ * to another contact, ends the stored country (and, on a move without a tax
+ * ID, the stored tax ID: both were the old supplier's) and, from one supplier
+ * to another, the stated name and address (the old supplier's too, unless the
+ * call states them). A document that had no contact keeps what it states when
+ * one is linked. A country sent alone applies to the stored number.
+ */
+export async function counterpartyChanges(
+  db: Db,
+  orgId: string,
+  doc: Document,
+  sent: Pick<
+    Own,
+    | "contactId"
+    | "counterpartyTaxId"
+    | "counterpartyCountry"
+    | "counterpartyName"
+    | "counterpartyDetails"
+  >,
+): Promise<
+  Pick<Own, "counterpartyTaxId" | "counterpartyCountry"> &
+    Partial<Pick<Own, "counterpartyName" | "counterpartyDetails">>
+> {
+  const kind = doc.kind as Kind;
+  const purchase = DIRECTION[kind] === "purchase";
+  const taxSent = sent.counterpartyTaxId !== undefined;
+  const countrySent = sent.counterpartyCountry !== undefined;
+  const contactId =
+    sent.contactId !== undefined ? sent.contactId : doc.contactId;
+  // Only a change from one supplier to another leaves the stated values behind.
+  const moved = purchase && !!doc.contactId && contactId !== doc.contactId;
+  // What `get` shows goes back unchanged: a value equal to the stored one is not read again.
+  const asked = (key: "counterpartyTaxId" | "counterpartyCountry") =>
+    sent[key] !== undefined && sent[key] !== doc[key];
+  const linked =
+    purchase &&
+    sent.contactId !== undefined &&
+    sent.contactId !== doc.contactId;
+  if (!asked("counterpartyTaxId") && !asked("counterpartyCountry") && !linked) {
+    return {};
+  }
+  const own = await withContactCountry(db, orgId, kind, {
+    contactId,
+    counterpartyCountry: countrySent
+      ? sent.counterpartyCountry
+      : taxSent || moved || !purchase
+        ? null
+        : doc.counterpartyCountry,
+  });
+  const { counterpartyTaxId, counterpartyCountry } = await canonicalParty(
+    db,
+    orgId,
+    {
+      counterpartyTaxId: taxSent
+        ? sent.counterpartyTaxId
+        : moved
+          ? null
+          : doc.counterpartyTaxId,
+      counterpartyCountry: own.counterpartyCountry ?? null,
+      contactId,
+    },
+  );
+  return {
+    counterpartyTaxId,
+    counterpartyCountry,
+    ...(moved && contactId ? leftBehind(sent) : {}),
+  };
+}
+
+/**
+ * A contact's country was corrected: the booked purchase documents of that
+ * contact that still carry the OLD country take the new one; a document that
+ * states another country stays. Not blocked by a closed period (a country is
+ * no amount). Documents are locked in id order and move their version.
+ * Returns how many changed.
+ */
+export async function refreshCounterpartyCountry(
+  db: Db,
+  input: {
+    orgId: string;
+    contactId: string;
+    oldCountry: string | null;
+    newCountry: string | null;
+  },
+): Promise<number> {
+  const { orgId, contactId } = input;
+  const old = input.oldCountry?.toUpperCase() ?? null;
+  const next = input.newCountry?.toUpperCase() ?? null;
+  if (old === next) return 0;
+  const rows = await db
+    .select({ id: documents.id })
+    .from(documents)
+    .where(
+      and(
+        eq(documents.orgId, orgId),
+        eq(documents.contactId, contactId),
+        eq(documents.direction, "purchase"),
+        eq(documents.status, "booked"),
+        old === null
+          ? isNull(documents.counterpartyCountry)
+          : eq(documents.counterpartyCountry, old),
+      ),
+    )
+    .orderBy(asc(documents.id))
+    .for("update");
+  if (rows.length === 0) return 0;
+  await db
+    .update(documents)
+    .set({
+      counterpartyCountry: next,
+      updatedAt: sql`greatest(now(), ${documents.updatedAt} + interval '1 millisecond')`,
+    })
+    .where(
+      and(
+        eq(documents.orgId, orgId),
+        inArray(
+          documents.id,
+          rows.map((r) => r.id),
+        ),
+      ),
+    );
+  return rows.length;
 }

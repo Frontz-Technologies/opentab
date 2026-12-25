@@ -8,7 +8,7 @@ import {
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { writeContent, type ContentInput, type TaxContent } from "./content";
-import { canonicalParty } from "./counterparty";
+import { counterpartyChanges } from "./counterparty";
 import {
   InvalidContentError,
   InvalidLinkError,
@@ -120,38 +120,6 @@ async function storedContent(
   };
 }
 
-/**
- * Tax ID and country as the document will hold them, when the change touches
- * either. The stored country belongs to the stored number: a changed (or
- * cleared) tax ID takes only the country sent with it, else the contact's, else
- * the organisation's reading. A country sent alone applies to the stored number.
- */
-async function canonicalChanges(
-  db: Db,
-  orgId: string,
-  doc: Document,
-  changes: HeaderChanges,
-): Promise<HeaderChanges> {
-  // What `get` shows goes back unchanged: a value equal to the stored one is not read again.
-  const asked = (key: "counterpartyTaxId" | "counterpartyCountry") =>
-    changes[key] !== undefined && changes[key] !== doc[key];
-  if (!asked("counterpartyTaxId") && !asked("counterpartyCountry")) {
-    return {};
-  }
-  return canonicalParty(db, orgId, {
-    counterpartyTaxId:
-      changes.counterpartyTaxId !== undefined
-        ? changes.counterpartyTaxId
-        : doc.counterpartyTaxId,
-    counterpartyCountry: changes.counterpartyCountry ?? null,
-    contactId:
-      changes.contactId !== undefined ? changes.contactId : doc.contactId,
-  }).then(({ counterpartyTaxId, counterpartyCountry }) => ({
-    counterpartyTaxId,
-    counterpartyCountry,
-  }));
-}
-
 const isFresh = (
   doc: { currencyCode: string; issueDate: string },
   seen?: { currencyCode: string; issueDate: string },
@@ -170,7 +138,7 @@ const isFresh = (
  * booked bill, a rate for a foreign currency and the total still covering
  * what is paid and credited are all checked here.
  */
-export async function updateDocument(
+export async function updateDocumentWith(
   db: Db,
   input: {
     orgId: string;
@@ -183,6 +151,8 @@ export async function updateDocument(
     /** A credit note's links, all of them: sent with new lines or a currency they are checked together, against the links that will be. */
     credits?: Pick<LinkInput, "toDocumentId" | "amount">[];
   },
+  /** Internal: updateBill applies the supplier rule on the result itself. */
+  opts: { supplierOptional?: boolean },
 ): Promise<Totals | undefined> {
   const { orgId, documentId, content, credits } = input;
   assertKnownFields(input.changes ?? {}, HEADER_FIELDS);
@@ -200,7 +170,7 @@ export async function updateDocument(
   );
   assertVersion(doc, input.version);
   await requireAction(db, doc, "update");
-  Object.assign(changes, await canonicalChanges(db, orgId, doc, changes));
+  Object.assign(changes, await counterpartyChanges(db, orgId, doc, changes));
   if (!isFresh(doc, input.seenRate)) {
     throw new InvalidContentError(
       "stale_rate",
@@ -215,7 +185,7 @@ export async function updateDocument(
     await assertPeriodOpen(db, orgId, [doc.issueDate, changes.issueDate]);
   }
   assertDateOrder(next);
-  assertSupplier({ ...next, kind });
+  assertSupplier({ ...next, kind }, opts.supplierOptional);
   if (content && isRecordStatus(doc.status)) {
     assertHasLines(content.lines.length);
   }
@@ -332,6 +302,12 @@ async function assertClientKept(
     );
   }
 }
+
+/** The public writer: the supplier rule of a booked bill always applies. */
+export const updateDocument = (
+  db: Db,
+  input: Parameters<typeof updateDocumentWith>[1],
+) => updateDocumentWith(db, input, {});
 
 /** Edits the header only: `updateDocument` without new lines. */
 export const updateDocumentHeader = (

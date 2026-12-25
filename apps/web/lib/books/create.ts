@@ -9,7 +9,11 @@ import {
   InvalidContentError,
   translateDbError,
 } from "./errors";
-import { canonicalParty, frozenCounterparty } from "./counterparty";
+import {
+  canonicalParty,
+  frozenCounterparty,
+  withContactCountry,
+} from "./counterparty";
 import {
   assertCurrency,
   assertDateOrder,
@@ -80,24 +84,25 @@ export type NewDocument = Header & {
  * Creates a document with its lines and totals in one go: a draft, an issued
  * import, or a sale issued elsewhere. It checks the document's own date against
  * closed periods and takes the next number from the series when OpenTab issues
- * it (always for a quote). No `update` rule applies: the row is new.
+ * it (always for a quote). No `update` rule applies: the row is new. A purchase
+ * with a contact and no stated country takes the contact's. `supplierOptional`:
+ * the caller (createBill) applies the supplier rule itself.
  */
-export async function createDocument(
+export async function createDocumentWith(
   db: Db,
   input: NewDocument,
+  opts: { supplierOptional?: boolean } = {},
 ): Promise<{ id: string; number: string | null; totals: Totals }> {
   assertKnownFields(input, [...HEADER_KEYS, ...OTHER_KEYS]);
   assertCurrency(input.currencyCode);
   const { orgId, kind, content } = input;
+  const header = Object.fromEntries(
+    HEADER_KEYS.filter((k) => input[k] !== undefined).map((k) => [k, input[k]]),
+  ) as Header;
   const rest = await canonicalParty(
     db,
     orgId,
-    Object.fromEntries(
-      HEADER_KEYS.filter((k) => input[k] !== undefined).map((k) => [
-        k,
-        input[k],
-      ]),
-    ) as Header,
+    await withContactCountry(db, orgId, kind, header),
   );
   const direction = DIRECTION[kind];
   const issuer =
@@ -124,7 +129,7 @@ export async function createDocument(
   }
   const dueDate = await defaultDueDate(db, { ...input, issuer });
   assertDateOrder({ ...input, dueDate });
-  assertSupplier({ ...input, kind, status });
+  assertSupplier({ ...input, kind, status }, opts.supplierOptional);
 
   const exchangeRate = await resolveRate(
     db,
@@ -278,9 +283,10 @@ function replay(
  * back to its own savepoint (number included), reads the winner's row and
  * answers with it. Any other conflict is thrown.
  */
-export async function createDocumentOnce(
+export async function createDocumentOnceWith(
   db: Db,
   input: NewDocument & { importIdempotencyKey: string },
+  opts: { supplierOptional?: boolean } = {},
 ): Promise<{
   id: string;
   number: string | null;
@@ -291,7 +297,9 @@ export async function createDocumentOnce(
   const stored = await findByKey(db, orgId, key);
   if (stored) return replay(stored, input.kind);
   try {
-    const made = await db.transaction((tx) => createDocument(tx, input));
+    const made = await db.transaction((tx) =>
+      createDocumentWith(tx, input, opts),
+    );
     return { ...made, created: true };
   } catch (e) {
     // Whichever rule the loser met first (the key or a number the winner used too), the winner's row answers.
@@ -302,3 +310,11 @@ export async function createDocumentOnce(
     throw e;
   }
 }
+
+/** The public writers: the supplier rule of a booked bill always applies. */
+export const createDocument = (db: Db, input: NewDocument) =>
+  createDocumentWith(db, input);
+export const createDocumentOnce = (
+  db: Db,
+  input: NewDocument & { importIdempotencyKey: string },
+) => createDocumentOnceWith(db, input);
