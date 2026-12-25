@@ -12,6 +12,8 @@ import { eq, sql } from "drizzle-orm";
 import { createDb, type Db } from "@opentab/db";
 import {
   contacts,
+  documentLinks,
+  documentSeries,
   documents,
   jobOutbox,
   organisations,
@@ -248,5 +250,100 @@ describe.skipIf(!enabled)("sale capabilities on several connections", () => {
         (r) => (r.payload as { documentId?: string }).documentId === draft,
       ),
     ).toHaveLength(1);
+  }, 30_000);
+
+  it("DA-2 two drafts that swap their invoices at once finish without a deadlock", async () => {
+    const a = await invoice();
+    const b = await invoice();
+    const x = await draftCredit("50", [{ documentId: a, amount: "50.00" }]);
+    const y = await draftCredit("50", [{ documentId: b, amount: "50.00" }]);
+    const both = await overlapped([b], 2, async () => {
+      // y queues on b first, then x takes what y needs while it waits for b.
+      const second = call("update_credit_note", {
+        id: y,
+        credits: [{ documentId: a, amount: "50.00" }],
+      });
+      await vi.waitFor(async () =>
+        expect(await waitingForUpdate()).toBeGreaterThanOrEqual(1),
+      );
+      const first = call("update_credit_note", {
+        id: x,
+        credits: [{ documentId: b, amount: "50.00" }],
+      });
+      return Promise.all([first, second]);
+    });
+    expect(
+      both.map((r) => r.ok),
+      JSON.stringify(both),
+    ).toEqual([true, true]);
+    const links = await owner.select().from(documentLinks);
+    const target = (credit: string) =>
+      links
+        .filter((l) => l.fromDocumentId === credit)
+        .map((l) => l.toDocumentId);
+    expect([target(x), target(y)]).toEqual([[b], [a]]);
+  }, 30_000);
+
+  it("DA-3 the same attempt twice at once through the capability gives one document, one number, one link", async () => {
+    const a = await invoice();
+    const credit = (over: object) =>
+      sale({
+        reason: "return",
+        lines: [{ name: "Back", quantity: "1", unitPrice: "24", taxes: [] }],
+        credits: [{ documentId: a }],
+        ...over,
+      });
+    // The number series must exist before the third connection holds it.
+    const first = await call("create_issued_credit_note", credit({}));
+    expect(first.ok, JSON.stringify(first)).toBe(true);
+    const attemptId = randomUUID();
+    const input = credit({ attemptId });
+    let started!: Promise<Result[]>;
+    await owner.transaction(async (tx) => {
+      await tx
+        .select()
+        .from(documentSeries)
+        .where(eq(documentSeries.orgId, ORG))
+        .for("update");
+      started = Promise.all([
+        call("create_issued_credit_note", input),
+        call("create_issued_credit_note", input),
+      ]);
+      // One call waits for the number, the other for the first one's key.
+      await vi.waitFor(
+        async () => {
+          const [row] = await owner.execute<{ n: number }>(
+            sql`select count(*)::int as n from pg_stat_activity
+              where datname = current_database() and wait_event_type = 'Lock'`,
+          );
+          expect(row.n).toBeGreaterThanOrEqual(2);
+        },
+        { timeout: 10_000, interval: 50 },
+      );
+    });
+    const pair = await started;
+    expect(
+      pair.map((r) => r.ok),
+      JSON.stringify(pair),
+    ).toEqual([true, true]);
+    const [one, two] = pair.map((r) =>
+      r.ok
+        ? (r.data as { id: string; number: string; replayed: boolean })
+        : null,
+    );
+    expect(two!.id).toBe(one!.id);
+    expect([one!.replayed, two!.replayed].sort()).toEqual([false, true]);
+    const stored = await owner
+      .select()
+      .from(documents)
+      .where(eq(documents.importIdempotencyKey, `form:${attemptId}`));
+    expect(stored.map((d) => [d.id, d.number])).toEqual([
+      [one!.id, one!.number],
+    ]);
+    const links = await owner
+      .select()
+      .from(documentLinks)
+      .where(eq(documentLinks.fromDocumentId, one!.id));
+    expect(links).toHaveLength(1);
   }, 30_000);
 });

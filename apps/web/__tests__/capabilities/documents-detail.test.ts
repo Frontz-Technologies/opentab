@@ -1479,3 +1479,35 @@ describe("AB-3 outer spaces survive on both ways", () => {
     );
   });
 });
+
+describe("DA-4 what get returns goes back unchanged", () => {
+  it("a tax ID that looks like another country's prefix keeps its stored form when sent back", async () => {
+    const made = await make("bill", {
+      counterpartyTaxId: "FRDE123456789",
+      counterpartyCountry: "FR",
+    });
+    const got = await get("bill", made.id);
+    expect(got).toMatchObject({
+      counterpartyTaxId: "DE123456789",
+      counterpartyCountry: "FR",
+    });
+    await ok("update_bill", {
+      id: made.id,
+      counterpartyTaxId: got.counterpartyTaxId,
+      counterpartyCountry: got.counterpartyCountry,
+    });
+    expect(await get("bill", made.id)).toMatchObject({
+      counterpartyTaxId: "DE123456789",
+      counterpartyCountry: "FR",
+    });
+    // The tax ID alone, as a form may send it: the stored country stays too.
+    await ok("update_bill", {
+      id: made.id,
+      counterpartyTaxId: got.counterpartyTaxId,
+    });
+    expect(await get("bill", made.id)).toMatchObject({
+      counterpartyTaxId: "DE123456789",
+      counterpartyCountry: "FR",
+    });
+  });
+});

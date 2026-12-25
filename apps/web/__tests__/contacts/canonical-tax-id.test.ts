@@ -99,6 +99,9 @@ describe("canonicalTaxId: a stated country that differs from the prefix", () => 
     ["DE811111111", "FR", { number: "811111111", country: "DE" }],
     ["EL 123456783", "DE", { number: "123456783", country: "GR" }],
     ["GB123456789", "IE", { number: "123456789", country: "GB" }],
+    // Austria: U and eight digits fit, seven do not.
+    ["ATU12345678", "DE", { number: "U12345678", country: "AT" }],
+    ["ATU1234567", "DE", { number: "ATU1234567", country: "DE" }],
     // The same prefix as the stated country is always cut.
     ["FRDE123456789", "FR", { number: "DE123456789", country: "FR" }],
     ["FRRMRA80A01H501X", "FR", { number: "RMRA80A01H501X", country: "FR" }],

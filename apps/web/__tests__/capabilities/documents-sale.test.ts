@@ -856,3 +856,200 @@ describe("T-37 roles, T-38 history", () => {
     expect(await trail()).toHaveLength(2);
   });
 });
+
+describe("DA-1 the client of a credit note stays the client of its invoices", () => {
+  it("a contact cannot move while the draft links an invoice; moved with its new links it can", async () => {
+    const a = await invoice("100");
+    const b = await ok(
+      "create_issued_invoice",
+      sale({ contactId: c.b, lines: [vatLine("100")] }),
+    );
+    const draft = await ok(
+      "create_credit_note",
+      creditNote({ lines: [flat("50")], credits: links(a.id) }),
+    );
+    const refused = await refusal("update_credit_note", {
+      id: draft.id,
+      contactId: c.b,
+    });
+    expect(why(refused)).toBe("contact_mismatch");
+    expect((await get(draft.id, "credit_note")).contactId).toBe(c.a);
+    // Moved together with a link to an invoice of the new client.
+    const both = await refusal("update_credit_note", {
+      id: draft.id,
+      contactId: c.b,
+      credits: links(a.id),
+    });
+    expect(why(both)).toBe("contact_mismatch");
+    const moved = await ok("update_credit_note", {
+      id: draft.id,
+      contactId: c.b,
+      credits: links(b.id),
+    });
+    expect(moved.contactId).toBe(c.b);
+    expect(moved.links.map((l: Out) => l.documentId)).toEqual([b.id]);
+  });
+
+  it("issuing refuses a credit whose client moved behind the link; the invoice keeps 124.00", async () => {
+    const a = await invoice("100");
+    const draft = await ok(
+      "create_credit_note",
+      creditNote({ lines: [flat("50")], credits: links(a.id) }),
+    );
+    await asOwner(() =>
+      db
+        .update(documents)
+        .set({ contactId: c.b })
+        .where(eq(documents.id, draft.id)),
+    );
+    const err = await refusal("issue_credit_note", { id: draft.id });
+    expect(why(err)).toBe("contact_mismatch");
+    expect((await get(a.id)).openBalance).toBe("124.00");
+    expect((await get(draft.id, "credit_note")).status).toBe("draft");
+  });
+});
+
+describe("DA-2 lines, currency and links are one change", () => {
+  it("100 split 60/40 becomes lines of 50 with one link of 50.00", async () => {
+    const a = await invoice("100");
+    const b = await invoice("100");
+    const draft = await ok(
+      "create_credit_note",
+      creditNote({
+        lines: [flat("100")],
+        credits: links([a.id, "60.00"], [b.id, "40.00"]),
+      }),
+    );
+    const saved = await ok("update_credit_note", {
+      id: draft.id,
+      lines: [flat("50")],
+      credits: links([a.id, "50.00"]),
+    });
+    expect(saved.totals.payableTotal).toBe("50.00");
+    expect(saved.links.map((l: Out) => [l.documentId, l.amount])).toEqual([
+      [a.id, "50.00"],
+    ]);
+  });
+
+  it("lines of 200 move to the larger invoice (248.00) in one call; a refused call keeps the old state", async () => {
+    const small = await invoice("100");
+    const large = await invoice("200");
+    const draft = await ok(
+      "create_credit_note",
+      creditNote({ lines: [flat("100")], credits: links(small.id) }),
+    );
+    const refused = await refusal("update_credit_note", {
+      id: draft.id,
+      lines: [flat("200")],
+      credits: links(small.id),
+    });
+    expect(why(refused)).toBe("over_credit");
+    expect(remaining(refused)).toBe("124.00");
+    const kept = await get(draft.id, "credit_note");
+    expect(kept.totals.payableTotal).toBe("100.00");
+    expect(kept.links.map((l: Out) => [l.documentId, l.amount])).toEqual([
+      [small.id, "100.00"],
+    ]);
+    const saved = await ok("update_credit_note", {
+      id: draft.id,
+      lines: [flat("200")],
+      credits: links(large.id),
+    });
+    expect(saved.links.map((l: Out) => [l.documentId, l.amount])).toEqual([
+      [large.id, "200.00"],
+    ]);
+  });
+
+  it("a currency change with credits: [] passes; without it the link keeps the currency locked", async () => {
+    const a = await invoice("100");
+    const draft = await ok(
+      "create_credit_note",
+      creditNote({ lines: [flat("50")], credits: links(a.id) }),
+    );
+    const locked = await refusal("update_credit_note", {
+      id: draft.id,
+      currencyCode: "USD",
+    });
+    expect(why(locked)).toBe("currency_locked");
+    const saved = await ok("update_credit_note", {
+      id: draft.id,
+      currencyCode: "USD",
+      credits: [],
+    });
+    expect(saved).toMatchObject({ currencyCode: "USD", links: [] });
+  });
+});
+
+describe("DA-3 an attempt that found a draft or a deleted document", () => {
+  const attempt = (n: number) => `6d0f3a52-6f2b-4b43-9c3e-1d2f4a6b8c2${n}`;
+
+  it("issue on an attempt that made a draft names the draft and can issue it; then the repeat is a replay", async () => {
+    const input = sale({ attemptId: attempt(1) });
+    const draft = await ok("create_invoice", input);
+    const before = await counts();
+    const err = await refusal("create_issued_invoice", input);
+    expect(err.code).toBe("conflict");
+    expect(why(err)).toBe("replayed_draft");
+    expect(err.issues).toContainEqual({
+      path: "documentId",
+      message: draft.id,
+    });
+    expect(await counts()).toEqual(before);
+    await ok("issue_invoice", { id: draft.id });
+    const again = await ok("create_issued_invoice", input);
+    expect(again).toMatchObject({ id: draft.id, replayed: true });
+    expect(again.number).toEqual(expect.any(String));
+  });
+
+  it("a deleted document answers neither call; restore brings it back", async () => {
+    const input = sale({ attemptId: attempt(2) });
+    const draft = await ok("create_invoice", input);
+    await ok("delete_invoice", { id: draft.id });
+    for (const name of ["create_invoice", "create_issued_invoice"]) {
+      const err = await refusal(name, input);
+      expect(err.code).toBe("conflict");
+      expect(why(err)).toBe("replayed_deleted");
+    }
+    await ok("restore_invoice", { id: draft.id });
+    expect(await ok("create_invoice", input)).toMatchObject({
+      id: draft.id,
+      replayed: true,
+    });
+  });
+});
+
+describe("DA-5 and DA-6 rules that tests did not pin", () => {
+  it("create_issued asks (R2) and a plain create does not (R1)", () => {
+    const named = documentKindCapabilities("invoice", {
+      surfaces: ["web"],
+    }).map((k) => [k.name, k.risk]);
+    expect(named).toContainEqual(["create_issued_invoice", "R2"]);
+    expect(named).toContainEqual(["create_invoice", "R1"]);
+  });
+
+  it("the schema itself refuses the same invoice twice", async () => {
+    const { createDocumentSchema } = await import("@/lib/entities");
+    const id = "6d0f3a52-6f2b-4b43-9c3e-1d2f4a6b8c31";
+    const parsed = createDocumentSchema("credit_note").safeParse(
+      creditNote({ credits: [{ documentId: id }, { documentId: id }] }),
+    );
+    expect(parsed.success).toBe(false);
+    expect(parsed.error?.issues.map((i) => i.message)).toContain(
+      "credit_duplicate",
+    );
+  });
+
+  it("a credit link on a draft without lines says so, not 'amount'", async () => {
+    const a = await invoice("100");
+    const err = await refusal(
+      "create_credit_note",
+      creditNote({ lines: [], credits: links(a.id) }),
+    );
+    expect(why(err)).toBe("credit_empty");
+    const stated = await refusal(
+      "create_credit_note",
+      creditNote({ lines: [], credits: links([a.id, "10.00"]) }),
+    );
+    expect(why(stated)).toBe("over_credit");
+  });
+});
