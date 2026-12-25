@@ -2,7 +2,8 @@ import { and, eq, sql } from "drizzle-orm";
 import { documents, documentSeries } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { formatInvoiceNumber } from "@/lib/sequences";
-import { DocumentConflictError, InvalidContentError } from "./errors";
+import { normalizeDocumentNumber } from "@/lib/documents";
+import { InvalidContentError } from "./errors";
 import type { Kind } from "./kinds";
 
 const DEFAULT_PREFIX: Partial<Record<Kind, string>> = {
@@ -13,24 +14,25 @@ const DEFAULT_PREFIX: Partial<Record<Kind, string>> = {
   quote: "QTE-",
 };
 
-// A number typed in by hand can sit in the way; skip at most this many.
-const MAX_SKIPS = 20;
 const SENTINEL = 987654321;
 const REGEX_SPECIALS = /[.*+?^${}()|[\]\\]/g;
 
+interface TakenNumber {
+  counter: number;
+  issuer: string;
+}
+
 /**
- * The highest counter among the numbers already taken in the series' own
- * format (prefix, year and pattern as the series renders them), or null. A
- * synced run of 1 to 57 gives 57, so the next number is 58, not a refusal.
+ * Reads the counter out of a stored number, however the source wrote it: the
+ * series' own format ("INV-0057"), series and number apart ("INV 57"), a series
+ * written twice ("INV INV-0057") or the bare number ("57"). Compared normalised
+ * like the matching of documents; null when the number is not of this series.
  */
-async function highestTaken(
-  db: Db,
-  orgId: string,
-  kind: Kind,
+function counterReader(
   row: typeof documentSeries.$inferSelect,
   year?: number,
   month?: number,
-): Promise<number | null> {
+): (stored: string) => number | null {
   const text = formatInvoiceNumber({
     prefix: row.prefix,
     nextNumber: SENTINEL,
@@ -41,25 +43,51 @@ async function highestTaken(
     month,
   });
   const at = text.indexOf(String(SENTINEL));
-  if (at < 0) return null;
+  if (at < 0) return () => null;
+  const before = normalizeDocumentNumber(text.slice(0, at));
+  const after = normalizeDocumentNumber(text.slice(at + 9));
   const escape = (t: string) => t.replace(REGEX_SPECIALS, "\\$&");
-  const re = `^${escape(text.slice(0, at))}([0-9]{1,9})${escape(text.slice(at + 9))}$`;
-  const [found] = await db
-    .select({
-      high: sql<
-        string | null
-      >`max(((regexp_match(${documents.number}, ${re}))[1])::bigint)`,
-    })
+  const series = normalizeDocumentNumber(
+    text.slice(0, at).replace(/[-\d]+$/, ""),
+  );
+  const full = new RegExp(
+    `^(?:${escape(series)})?${escape(before)}([1-9][0-9]{0,8})${escape(after)}$`,
+  );
+  return (stored) => {
+    const key = normalizeDocumentNumber(stored);
+    const hit = full.exec(key) ?? /^([1-9][0-9]{0,8})$/.exec(key);
+    return hit ? Number(hit[1]) : null;
+  };
+}
+
+/** The numbers of the kind that are in use, as counters of this series. */
+async function takenNumbers(
+  db: Db,
+  orgId: string,
+  kind: Kind,
+  read: (stored: string) => number | null,
+  only?: number,
+): Promise<TakenNumber[]> {
+  const rows = await db
+    .select({ number: documents.number, issuer: documents.issuer })
     .from(documents)
     .where(
       and(
         eq(documents.orgId, orgId),
         eq(documents.kind, kind),
-        sql`${documents.number} ~ ${re}`,
+        sql`${documents.number} is not null`,
         sql`not (${documents.issuer} = 'external' and ${documents.status} = 'void')`,
+        only === undefined
+          ? undefined
+          : sql`${documents.number} like ${`%${only}%`}`,
       ),
     );
-  return found?.high == null ? null : Number(found.high);
+  const found: TakenNumber[] = [];
+  for (const r of rows) {
+    const counter = r.number === null ? null : read(r.number);
+    if (counter !== null) found.push({ counter, issuer: r.issuer });
+  }
+  return found;
 }
 
 async function pickSeries(
@@ -124,7 +152,9 @@ async function pickSeries(
  * returns it. With no `seriesId` the kind's default series is used (the only one
  * counts as the default; the first use creates it). The year (and month) of the
  * number come from `date` (the document's issue date), not the server clock.
- * A number already taken by a document is skipped, a few times at most. Lock the
+ * A number already in use (compared normalised: "INV 57" and "INV-0057" are one)
+ * is passed over: after the highest number issued elsewhere, or one by one past
+ * a number typed in here. Lock the
  * document first, then call this (series last).
  */
 export async function allocateNumber(
@@ -136,59 +166,54 @@ export async function allocateNumber(
 ): Promise<{ seriesId: string; number: string }> {
   const id = await pickSeries(db, orgId, kind, seriesId);
   const [year, month] = date ? date.split("-").map(Number) : [];
-  for (let skipped = 0; skipped <= MAX_SKIPS; skipped++) {
-    const [row] = await db
+  // The update holds the series row until commit, so a second issue waits here.
+  const [row] = await db
+    .update(documentSeries)
+    .set({ nextNumber: sql`${documentSeries.nextNumber} + 1` })
+    .where(
+      and(
+        eq(documentSeries.orgId, orgId),
+        eq(documentSeries.kind, kind),
+        eq(documentSeries.id, id),
+      ),
+    )
+    .returning();
+  if (!row) throw new Error("Number series not found");
+  const read = counterReader(row, year, month);
+  let counter = row.nextNumber - 1;
+  for (;;) {
+    const same = (await takenNumbers(db, orgId, kind, read, counter)).filter(
+      (t) => t.counter === counter,
+    );
+    if (same.length === 0) break;
+    // Issued elsewhere: carry on after the highest of those. Typed by hand
+    // here: the next free number, so one high number does not tear a hole.
+    counter = same.some((t) => t.issuer === "external")
+      ? Math.max(
+          ...(await takenNumbers(db, orgId, kind, read))
+            .filter((t) => t.issuer === "external")
+            .map((t) => t.counter),
+        ) + 1
+      : counter + 1;
+  }
+  if (counter + 1 > row.nextNumber) {
+    await db
       .update(documentSeries)
-      .set({ nextNumber: sql`${documentSeries.nextNumber} + 1` })
+      .set({ nextNumber: counter + 1 })
       .where(
-        and(
-          eq(documentSeries.orgId, orgId),
-          eq(documentSeries.kind, kind),
-          eq(documentSeries.id, id),
-        ),
-      )
-      .returning();
-    if (!row) throw new Error("Number series not found");
-    const number = formatInvoiceNumber({
+        and(eq(documentSeries.orgId, orgId), eq(documentSeries.id, row.id)),
+      );
+  }
+  return {
+    seriesId: row.id,
+    number: formatInvoiceNumber({
       prefix: row.prefix,
-      nextNumber: row.nextNumber - 1,
+      nextNumber: counter,
       digitCount: row.digitCount,
       includeYear: row.includeYear,
       pattern: row.pattern,
       year,
       month,
-    });
-    const [taken] = await db
-      .select({ id: documents.id })
-      .from(documents)
-      .where(
-        and(
-          eq(documents.orgId, orgId),
-          eq(documents.kind, kind),
-          eq(documents.number, number),
-          sql`not (${documents.issuer} = 'external' and ${documents.status} = 'void')`,
-        ),
-      )
-      .limit(1);
-    if (!taken) return { seriesId: row.id, number };
-    if (skipped === 0) {
-      // The update above holds the series row, so a second issue waits here.
-      const high = await highestTaken(db, orgId, kind, row, year, month);
-      if (high !== null && high >= row.nextNumber - 1) {
-        await db
-          .update(documentSeries)
-          .set({
-            nextNumber: sql`greatest(${documentSeries.nextNumber}, ${high + 1})`,
-          })
-          .where(
-            and(
-              eq(documentSeries.orgId, orgId),
-              eq(documentSeries.kind, kind),
-              eq(documentSeries.id, id),
-            ),
-          );
-      }
-    }
-  }
-  throw new DocumentConflictError("duplicate", "document_org_kind_number_idx");
+    }),
+  };
 }
