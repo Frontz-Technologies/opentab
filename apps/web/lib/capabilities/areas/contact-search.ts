@@ -216,7 +216,8 @@ const NOTES_MAX = 4000;
 /** Without `fields`, what the approval card shows. */
 const CARD_FIELDS = ["name", "city", "taxIdEnd"] as const;
 
-const CONTACT_FIELDS = [
+/** Every field `get_contact` can return; the AI settings notice names them. */
+export const CONTACT_FIELDS = [
   "name",
   "type",
   "classification",

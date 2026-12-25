@@ -898,7 +898,7 @@
     "privacy": {
       "title": "Qué se envía al proveedor de IA",
       "chatTitle": "Chat",
-      "chat": "Cada mensaje envía toda la conversación guardada al proveedor, con el nombre de tu organización, el país, la moneda, el mes de inicio del ejercicio fiscal, tu idioma y la fecha de hoy. También envía lo que el asistente consulta para responder, como nombres de clientes con totales, totales por categoría, totales de IVA y de importes impagados, datos de borradores, y las facturas y los gastos que encuentra, con sus números, nombres e importes. También puede enviar los datos de un contacto cada vez que los necesita para responder: correo electrónico, teléfono, dirección, NIF y notas, así como los productos y las categorías de gastos que consulta.",
+      "chat": "Cada mensaje envía toda la conversación guardada al proveedor, con el nombre de tu organización, el país, la moneda, el mes de inicio del ejercicio fiscal, tu idioma y la fecha de hoy. También envía lo que el asistente consulta para responder, como nombres de clientes con totales, totales por categoría, totales de IVA y de importes impagados, datos de borradores, y las facturas y los gastos que encuentra, con sus números, nombres e importes. También puede enviar cualquier dato guardado en un contacto, de un contacto cada vez, cuando lo necesita para responder: nombre, empresa, correo electrónico, teléfono, dirección, NIF, oficina tributaria, condiciones de pago, moneda, idioma y notas. También consulta productos y categorías de gastos.",
       "receiptsTitle": "Recibos",
       "receipts": "El archivo del recibo y los nombres de tus categorías de gastos.",
       "mailTitle": "Documentos de correo",
