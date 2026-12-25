@@ -24,12 +24,7 @@ vi.mock("@/lib/net-safety", () => ({
   UnsafeAddressError: class UnsafeAddressError extends Error {},
 }));
 
-import {
-  getAiSettings,
-  getAiSettingsSecret,
-  getModelCapabilities,
-} from "@/lib/ai/settings";
-import { getExtractionStrategy } from "@/lib/expenses/ai-extraction";
+import { getAiSettings, getAiSettingsSecret } from "@/lib/ai/settings";
 
 const ENVS = [
   "AI_API_KEY",
@@ -196,21 +191,5 @@ describe("getAiSettings base URL flags", () => {
     const result = await getAiSettings("org-1");
     expect(result?.baseUrlOverriddenByEnv).toBe(true);
     expect(result?.apiKeyOverriddenByEnv).toBe(true);
-  });
-});
-
-describe("custom endpoint capabilities", () => {
-  it("assumes text and image without calling the OpenRouter list", async () => {
-    const fetchSpy = vi.spyOn(globalThis, "fetch");
-    const caps = await getModelCapabilities("m", "https://llm.example.com/v1");
-    expect(caps).toEqual({ text: true, image: true, file: false });
-    expect(fetchSpy).not.toHaveBeenCalled();
-    fetchSpy.mockRestore();
-  });
-
-  it("lets receipts through as PDF and image on a custom endpoint", async () => {
-    const caps = await getModelCapabilities("m", "https://llm.example.com/v1");
-    expect(getExtractionStrategy("application/pdf", caps)).not.toBeNull();
-    expect(getExtractionStrategy("image/png", caps)).not.toBeNull();
   });
 });

@@ -165,7 +165,7 @@ interface Draft {
   saved: string | null;
   shown: string;
   /** The older expense a new draft may be (a card is raised with the draft). */
-  suggestion?: { expenseId: string };
+  suggestion?: { expenseId: string; document?: true };
   afterLink?: AfterLink;
 }
 
@@ -260,7 +260,7 @@ async function choose(d: Draft, decision: Decision): Promise<Step> {
 async function hold(
   d: Draft,
   kind: string,
-  target: { type: "expense"; id: string },
+  target: { type: "expense"; id: string; document?: true },
   why: {
     reason: ReviewReason;
     differences?: Difference[];

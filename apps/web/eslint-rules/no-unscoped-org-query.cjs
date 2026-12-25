@@ -38,6 +38,7 @@ const ORG_OWNED_TABLES = new Set([
   "paymentAllocations",
   "payments",
   "products",
+  "proposals",
   "quotes",
 ]);
 

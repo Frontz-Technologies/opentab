@@ -23,6 +23,7 @@ const {
   createAiProviderMock,
   logCalls,
   pinnedFetch,
+  consumeMock,
 } = vi.hoisted(() => ({
   dbHolder: {
     current: null as unknown as Awaited<
@@ -35,6 +36,7 @@ const {
   createAiProviderMock: vi.fn(),
   logCalls: [] as unknown[][],
   pinnedFetch: vi.fn(),
+  consumeMock: vi.fn(),
 }));
 
 vi.mock("@/lib/db", () => ({
@@ -47,6 +49,9 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("ai", async (importOriginal) => ({
   ...(await importOriginal<typeof import("ai")>()),
   generateText: generateTextMock,
+}));
+vi.mock("@/lib/rate-limit", () => ({
+  aiConnectionTestRateLimit: { consume: consumeMock },
 }));
 vi.mock("@/lib/ai/pinned-fetch", () => ({
   createPinnedFetch: () => pinnedFetch,
@@ -84,9 +89,15 @@ import { testAiConnection as testAction } from "@/lib/actions/ai-settings";
 let orgId = "";
 
 /** The result in the words these tests were written in. */
-async function testAiConnection() {
-  const r = await testAction();
-  if (r.ok) return { success: true as const };
+async function testAiConnection(input: unknown = {}) {
+  const r = await testAction(input);
+  if (r.ok) {
+    const failed = [r.data.chat, r.data.extraction].find((o) => o && !o.ok);
+    if (failed && !failed.ok) {
+      return { success: false as const, errorCode: failed.code };
+    }
+    return { success: true as const };
+  }
   if (r.error.code === "forbidden")
     return { success: false as const, error: "forbidden" };
   const reason = r.error.issues?.find((i) => i.path === "reason")?.message;
@@ -149,6 +160,9 @@ beforeEach(async () => {
   for (const k of ENVS) delete process.env[k];
   getSessionMock.mockReset();
   generateTextMock.mockReset();
+  generateTextMock.mockResolvedValue({ text: "hi", toolCalls: [{}] });
+  consumeMock.mockReset();
+  consumeMock.mockResolvedValue({ ok: true, remaining: 5 });
   createAiProviderMock.mockReset();
   assertPublicAddressMock.mockReset();
   logCalls.length = 0;
@@ -164,21 +178,21 @@ afterEach(() => {
 
 describe("testAiConnection", () => {
   it("passes the configured base URL to the provider and succeeds", async () => {
-    generateTextMock.mockResolvedValue({ text: "hi" });
-
     const result = await testAiConnection();
 
     expect(result).toEqual({ success: true });
     expect(createAiProviderMock).toHaveBeenCalledWith(
       "decrypted-db-key",
-      "m-extract",
+      "m-chat",
       "https://llm.example.com/v1",
       expect.objectContaining({ feature: "connection_test" }),
     );
   });
 
   it("asks for at least 16 output tokens, the least OpenAI's Responses format takes", async () => {
-    await setRow(row({ baseUrl: "https://api.openai.com/v1" }));
+    await setRow(
+      row({ baseUrl: "https://api.openai.com/v1", chatModel: null }),
+    );
     const realAi = await vi.importActual<typeof import("ai")>("ai");
     const realProvider =
       await vi.importActual<typeof import("@/lib/ai/provider")>(
@@ -325,6 +339,224 @@ describe("testAiConnection", () => {
   );
 });
 
+describe("testAiConnection: what it refuses and what it never does", () => {
+  const TYPED = "sk-typed-never-stored-9999";
+  const reason = async (input?: unknown) => {
+    const r = await testAction(input ?? {});
+    return r.ok
+      ? "ok"
+      : r.error.issues?.find((i) => i.path === "reason")?.message;
+  };
+  const savedRow = async () => {
+    const [saved] = await dbHolder.current.select().from(aiSettings);
+    return saved;
+  };
+
+  it("refuses the shared demo account before any request", async () => {
+    getSessionMock.mockResolvedValue({
+      ...session(),
+      user: { id: "u1", isDemo: true },
+    });
+    expect(await reason()).toBe("demo");
+    expect(generateTextMock).not.toHaveBeenCalled();
+    expect(consumeMock).not.toHaveBeenCalled();
+  });
+
+  it("refuses when the rate limit is spent, and when its store is down", async () => {
+    consumeMock.mockResolvedValue({
+      ok: false,
+      unavailable: false,
+      retryAfterSec: 30,
+    });
+    expect(await reason()).toBe("rate_limited");
+    consumeMock.mockResolvedValue({
+      ok: false,
+      unavailable: true,
+      retryAfterSec: 5,
+    });
+    // A store that is down is not "too many tests".
+    expect(await reason()).toBe("rate_limit_unavailable");
+    expect(generateTextMock).not.toHaveBeenCalled();
+    expect(consumeMock).toHaveBeenCalledWith(orgId);
+  });
+
+  it("sends the chat model a tool and requires a call; the extraction model plain text", async () => {
+    expect(await reason()).toBe("ok");
+    const [chatCall, extractionCall] = generateTextMock.mock.calls.map(
+      (c) => c[0],
+    );
+    expect(chatCall.toolChoice).toBe("required");
+    expect(Object.keys(chatCall.tools)).toEqual(["record_greeting"]);
+    expect(extractionCall.tools).toBeUndefined();
+    expect(chatCall.abortSignal).toBeInstanceOf(AbortSignal);
+  });
+
+  it("says no tool calling when the model answers without a call, naming the model", async () => {
+    generateTextMock.mockResolvedValueOnce({ text: "hi", toolCalls: [] });
+    const r = await testAction();
+    expect(r.ok && r.data).toEqual({
+      chat: { ok: false, code: "no_tools" },
+      extraction: { ok: true },
+    });
+  });
+
+  it.each([
+    [{ statusCode: 401 }, "auth_failed"],
+    [
+      { statusCode: 404, responseBody: '{"error":"model not found"}' },
+      "model_unknown",
+    ],
+    [{ code: "ECONNREFUSED" }, "unreachable"],
+    [{ statusCode: 400, responseBody: "tools are not supported" }, "no_tools"],
+  ])("answers %j with %s", async (fields, code) => {
+    generateTextMock.mockRejectedValueOnce(
+      Object.assign(new Error("x"), fields),
+    );
+    const r = await testAction();
+    expect(r.ok && r.data.chat).toEqual({ ok: false, code });
+  });
+
+  it("never puts the key, the provider's answer or an internal address in the answer or the logs", async () => {
+    const leak = `host 10.1.2.3:8443 echoed ${TYPED} and DECRYPTED body`;
+    generateTextMock.mockRejectedValue(
+      Object.assign(new Error(leak), {
+        statusCode: 401,
+        responseBody: leak,
+        url: "http://10.1.2.3:8443/v1",
+      }),
+    );
+    const r = await testAction({ apiKey: TYPED });
+    const seen = JSON.stringify([r, logCalls]);
+    expect(seen).not.toContain(TYPED);
+    expect(seen).not.toContain("10.1.2.3");
+    expect(seen).not.toContain("DECRYPTED");
+    expect(seen).not.toContain("decrypted-db-key");
+    expect(r.ok && r.data.chat).toEqual({ ok: false, code: "auth_failed" });
+  });
+
+  it("checks a typed address like the assistant does, before any request", async () => {
+    expect(await reason({ baseUrl: "http://10.0.0.5/v1", apiKey: TYPED })).toBe(
+      "base_url_rejected",
+    );
+    const { UnsafeAddressError } = await import("@/lib/net-safety");
+    assertPublicAddressMock.mockRejectedValue(new UnsafeAddressError("no"));
+    expect(
+      await reason({
+        baseUrl: "https://rebinds.example.com/v1",
+        apiKey: TYPED,
+      }),
+    ).toBe("base_url_rejected");
+    expect(
+      await reason({ baseUrl: "https://api.anthropic.com", apiKey: TYPED }),
+    ).toBe("base_url_rejected");
+    expect(generateTextMock).not.toHaveBeenCalled();
+  });
+
+  it("names what is wrong with the address, in the words the settings page uses", async () => {
+    const issue = async (input: unknown) => {
+      const r = await testAction(input);
+      return r.ok
+        ? "ok"
+        : r.error.issues?.find((i) => i.path === "baseUrl")?.message;
+    };
+    expect(await issue({ baseUrl: "http://10.0.0.5/v1", apiKey: TYPED })).toBe(
+      "baseUrlErrorScheme",
+    );
+    expect(
+      await issue({ baseUrl: "https://api.anthropic.com", apiKey: TYPED }),
+    ).toBe("baseUrlErrorNativePath");
+    // A host name that does not exist (a typo) is not a malformed URL.
+    assertPublicAddressMock.mockRejectedValue(
+      Object.assign(new Error("nx"), { code: "ENOTFOUND" }),
+    );
+    expect(
+      await issue({ baseUrl: "https://llm.exmaple.com/v1", apiKey: TYPED }),
+    ).toBe("baseUrlErrorNotFound");
+    expect(await issue({ baseUrl: "not a url", apiKey: TYPED })).toBe(
+      "baseUrlErrorInvalid",
+    );
+    const { UnsafeAddressError } = await import("@/lib/net-safety");
+    assertPublicAddressMock.mockRejectedValue(new UnsafeAddressError("no"));
+    expect(
+      await issue({ baseUrl: "https://rebinds.example.com/v1", apiKey: TYPED }),
+    ).toBe("baseUrlErrorPrivate");
+    await setRow(row({ baseUrl: "http://192.168.1.5/v1" }));
+    expect(await issue({})).toBe("baseUrlErrorScheme");
+    expect(generateTextMock).not.toHaveBeenCalled();
+  });
+
+  it("uses the deployment's model, key and address over typed ones", async () => {
+    process.env.AI_MODEL_CHAT = "env-chat";
+    process.env.AI_MODEL_EXTRACTION = "env-extract";
+    process.env.AI_API_KEY = "env-key-1111";
+    process.env.AI_BASE_URL = "https://env.example.com/v1";
+    await testAction({
+      apiKey: TYPED,
+      baseUrl: "https://typed.example.com/v1",
+      chatModel: "typed-chat",
+      extractionModel: "typed-extract",
+    });
+    const calls = createAiProviderMock.mock.calls.map((c) => c.slice(0, 3));
+    expect(calls).toContainEqual([
+      "env-key-1111",
+      "env-chat",
+      "https://env.example.com/v1",
+    ]);
+    expect(calls).toContainEqual([
+      "env-key-1111",
+      "env-extract",
+      "https://env.example.com/v1",
+    ]);
+    expect(JSON.stringify(calls)).not.toContain("typed");
+  });
+
+  it("with only a deployment key, a typed address is ignored and the key goes to the deployment's own", async () => {
+    process.env.AI_API_KEY = "env-key-2222";
+    await testAction({ baseUrl: "https://typed.example.com/v1" });
+    const [apiKey, , baseUrl] = createAiProviderMock.mock.calls[0];
+    expect(apiKey).toBe("env-key-2222");
+    expect(baseUrl).toBeUndefined();
+  });
+
+  it("never sends the saved key to an address it was not saved for", async () => {
+    expect(await reason({ baseUrl: "https://other.example.com/v1" })).toBe(
+      "key_needed",
+    );
+    expect(createAiProviderMock).not.toHaveBeenCalled();
+  });
+
+  it("tests a typed key and models as typed, and stores none of it", async () => {
+    const before = await savedRow();
+    expect(
+      await reason({
+        apiKey: TYPED,
+        baseUrl: "https://other.example.com/v1",
+        chatModel: "typed-chat",
+        extractionModel: "typed-extract",
+      }),
+    ).toBe("ok");
+    expect(createAiProviderMock).toHaveBeenCalledWith(
+      TYPED,
+      "typed-chat",
+      "https://other.example.com/v1",
+      expect.objectContaining({ feature: "connection_test" }),
+    );
+    expect(await savedRow()).toEqual(before);
+  });
+
+  it("keeps the saved key and settings after a failed test", async () => {
+    const before = await savedRow();
+    generateTextMock.mockRejectedValue(
+      Object.assign(new Error("x"), { statusCode: 401 }),
+    );
+    await testAction({ apiKey: TYPED, chatModel: "typed-chat" });
+    await testAction();
+    const after = await savedRow();
+    expect(after).toEqual(before);
+    expect(after.apiKeyEncrypted).toBe("ciphertext");
+  });
+});
+
 describe("classifyAiConnectionError", () => {
   const net = (code: string) =>
     Object.assign(new TypeError("fetch failed"), { cause: { code } });
@@ -349,6 +581,20 @@ describe("classifyAiConnectionError", () => {
     ],
     [Object.assign(new Error("x"), { statusCode: 500 }), "bad_response"],
     [Object.assign(new Error("x"), { statusCode: 404 }), "bad_response"],
+    [
+      Object.assign(new Error("x"), {
+        statusCode: 404,
+        responseBody: '{"error":{"message":"The model `zzz` does not exist"}}',
+      }),
+      "model_unknown",
+    ],
+    [
+      Object.assign(new Error("x"), {
+        statusCode: 400,
+        responseBody: '{"error":{"message":"zzz does not support tools"}}',
+      }),
+      "no_tools",
+    ],
     [net("ECONNREFUSED"), "unreachable"],
     [net("ENOTFOUND"), "unreachable"],
     [net("ETIMEDOUT"), "timeout"],

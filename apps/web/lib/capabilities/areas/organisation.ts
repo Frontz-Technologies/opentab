@@ -57,7 +57,9 @@ function taxColumns(data: OrganisationFields) {
       data.formedByConversionOrMerger === "yes" ? true : null;
 
   // A tax id that names a country wins over the country field.
-  const detected = data.taxId ? detectCountryFromTaxId(data.taxId) : null;
+  const detected = data.taxId
+    ? detectCountryFromTaxId(data.taxId, data.country)
+    : null;
   return {
     defaultCurrency: data.defaultCurrency,
     fiscalYearStart: data.fiscalYearStart,
@@ -121,7 +123,7 @@ const updateCompanySettings = defineCapability({
   output: z.object({ id: z.uuid() }),
   risk: "R2",
   permission: "settings.manage",
-  surfaces: ["web", "agent", "mcp"],
+  surfaces: ["web", "agent"],
   revalidate: () => ["/dashboard", "/settings/organisation"],
   handler: (ctx, data) => save(ctx.db, ctx, companyColumns(data), data),
 });

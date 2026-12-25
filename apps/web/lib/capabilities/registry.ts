@@ -12,6 +12,7 @@ import { invoiceNumberingArea } from "./areas/invoice-numbering";
 import { mailboxArea } from "./areas/mailbox";
 import { organisationArea } from "./areas/organisation";
 import { productArea } from "./areas/product";
+import { proposalArea } from "./areas/proposal";
 import { taxCredentialsArea } from "./areas/tax-credentials";
 import { userPreferencesArea } from "./areas/user-preferences";
 import { insightCapabilities, insightEntity } from "./areas/insights";
@@ -30,6 +31,7 @@ const capabilities = [
   ...connectedAppArea.capabilities,
   ...aiSettingsArea.capabilities,
   ...aiThreadArea.capabilities,
+  ...proposalArea.capabilities,
   ...accountantPackageArea.capabilities,
   ...reportArea.capabilities,
   ...dashboardArea.capabilities,
@@ -50,6 +52,7 @@ export const registry = defineRegistry(
     ...connectedAppArea.entities,
     ...aiSettingsArea.entities,
     ...aiThreadArea.entities,
+    ...proposalArea.entities,
     ...accountantPackageArea.entities,
     ...reportArea.entities,
     ...dashboardArea.entities,
