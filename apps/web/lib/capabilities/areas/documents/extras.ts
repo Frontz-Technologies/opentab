@@ -145,7 +145,7 @@ async function paymentsOf(db: Db, orgId: string, id: string) {
 }
 
 async function filesOf(db: Db, orgId: string, id: string) {
-  const rows = await db
+  return await db
     .select({
       fileId: files.id,
       name: files.originalName,
@@ -168,7 +168,6 @@ async function filesOf(db: Db, orgId: string, id: string) {
       ),
     )
     .orderBy(asc(documentAttachments.createdAt), asc(files.id));
-  return rows;
 }
 
 export async function extrasOf(
