@@ -1,6 +1,13 @@
 import { describe, it, expect } from "vitest";
-import { createQuoteSchema, updateQuoteSchema } from "@/lib/entities/quote";
-import { AMOUNT_TOO_LARGE_MESSAGE } from "@/lib/entities/document-amounts";
+import {
+  createQuoteSchema,
+  quoteSavedFigures,
+  updateQuoteSchema,
+} from "@/lib/entities/quote";
+import {
+  AMOUNT_TOO_LARGE_MESSAGE,
+  lineFormErrors,
+} from "@/lib/entities/document-amounts";
 
 // A quote whose operands are each allowed can still store an amount that does
 // not fit numeric(12,2). The schema refuses it, as the invoice schema does.
@@ -105,5 +112,24 @@ describe.each([
     expect(r.error?.issues.map((i) => i.path.join("."))).toEqual([
       "currencyCode",
     ]);
+  });
+});
+
+describe("the form's check before a save", () => {
+  // Yen has no minor unit: 9999999999.60 is stored as 10000000000, one digit too many.
+  const items = [line("1", "9999999999.60")];
+  const check = (currency: string) =>
+    lineFormErrors(
+      { items, usesInclusiveTax: false },
+      undefined,
+      quoteSavedFigures(currency),
+    );
+
+  it("uses the calculation of the save, so both refuse the same quote", () => {
+    expect(check("EUR")).toBeNull();
+    expect(check("JPY")).not.toBeNull();
+    const saved = (currencyCode: string) =>
+      createQuoteSchema.safeParse({ ...quote(items), currencyCode }).success;
+    expect([saved("EUR"), saved("JPY")]).toEqual([true, false]);
   });
 });

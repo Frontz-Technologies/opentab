@@ -127,7 +127,7 @@ export function lineFormErrors(
   figures?: SavedFigures,
 ): LineFormErrors | null {
   const fields = lineErrorsOf(items, schema) ?? items.map(() => []);
-  const over = amountOverflowOf(items, usesInclusiveTax);
+  const over = amountOverflowOf(items, usesInclusiveTax, figures);
   for (const row of over?.lines ?? []) fields[row].push("amount");
   const total = over?.total ?? false;
   if (!total && fields.every((r) => r.length === 0)) return null;
