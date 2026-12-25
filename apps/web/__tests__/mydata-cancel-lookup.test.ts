@@ -1,0 +1,84 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+
+const { cancelMock, pagesMock } = vi.hoisted(() => ({
+  cancelMock: vi.fn(),
+  pagesMock: vi.fn(),
+}));
+
+vi.mock("@opentab/country-gr/mydata", async (orig) => ({
+  ...(await orig<object>()),
+  iteratePages: pagesMock,
+  MyDataClient: class {
+    cancelInvoice = cancelMock;
+  },
+}));
+vi.mock(
+  "../lib/country/providers/gr/integrations/mydata/inbound/credentials",
+  async (orig) => ({
+    ...(await orig<object>()),
+    decryptCredentials: () => ({
+      aadeUserId: "u",
+      subscriptionKey: "k",
+      environment: "sandbox",
+    }),
+  }),
+);
+
+import { MydataIntegration } from "../lib/country/providers/gr/integrations/mydata";
+
+const ctx = { externalId: "400000000007", orgId: "o", credentials: "x" };
+const refused = {
+  result: {
+    statusCode: "ValidationError",
+    errors: [
+      { message: "cannot be cancelled because of being already cancelled" },
+    ],
+  },
+  responseXml: "<r/>",
+};
+const page = (invoices: unknown[]) =>
+  async function* () {
+    yield { continuation: null, invoices, rejected: [] };
+  };
+
+beforeEach(() => {
+  cancelMock.mockReset();
+  pagesMock.mockReset();
+});
+
+describe("myDATA cancel after a refusal", () => {
+  it("is done when the authority lists the invoice as cancelled (an earlier try got through)", async () => {
+    cancelMock.mockResolvedValue(refused);
+    pagesMock.mockImplementation(
+      page([{ mark: "400000000007", cancelledByMark: "400000000009" }]),
+    );
+    expect(await MydataIntegration.cancel!(ctx)).toMatchObject({ ok: true });
+    expect(pagesMock.mock.calls[0][3]).toEqual({
+      mark: "400000000006",
+      maxMark: "400000000007",
+    });
+  });
+
+  it("stays refused when the invoice is not listed as cancelled", async () => {
+    cancelMock.mockResolvedValue(refused);
+    pagesMock.mockImplementation(page([{ mark: "400000000007" }]));
+    expect(await MydataIntegration.cancel!(ctx)).toMatchObject({ ok: false });
+  });
+
+  it("stays refused when the check itself fails", async () => {
+    cancelMock.mockResolvedValue(refused);
+    pagesMock.mockImplementation(() => {
+      throw new Error("down");
+    });
+    expect(await MydataIntegration.cancel!(ctx)).toMatchObject({ ok: false });
+  });
+
+  it("asks nothing after a success", async () => {
+    cancelMock.mockResolvedValue({
+      result: { statusCode: "Success", invoiceMark: "400000000010" },
+      responseXml: "<r/>",
+    });
+    expect(await MydataIntegration.cancel!(ctx)).toMatchObject({ ok: true });
+    expect(pagesMock).not.toHaveBeenCalled();
+  });
+});

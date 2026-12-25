@@ -108,3 +108,32 @@ export async function findSentInvoice(
   }
   return matchSent(pages, expected);
 }
+
+/**
+ * True when myDATA lists the invoice with this MARK as cancelled. A cancel that
+ * was refused may mean an earlier try already got through, so a refusal asks
+ * here before the copy goes back to confirmed. Any doubt is false.
+ */
+export async function isCancelledAt(
+  config: MyDataConfig,
+  mark: string,
+): Promise<boolean> {
+  if (!/^\d{1,19}$/.test(mark) || mark === "0") return false;
+  try {
+    const query = { mark: String(BigInt(mark) - BigInt(1)), maxMark: mark };
+    for await (const page of iteratePages(
+      mydataTransport,
+      config,
+      "RequestTransmittedDocs",
+      query,
+      { maxPages: 1 },
+    )) {
+      return page.invoices.some((i) => i.mark === mark && !!i.cancelledByMark);
+    }
+  } catch (err) {
+    log.warn("cancel check failed", {
+      code: err instanceof MydataInboundError ? err.code : "unexpected",
+    });
+  }
+  return false;
+}

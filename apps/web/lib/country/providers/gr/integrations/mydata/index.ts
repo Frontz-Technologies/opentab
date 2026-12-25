@@ -29,7 +29,7 @@ import {
   MyDataTransportError,
 } from "@opentab/country-gr/mydata";
 import { decryptCredentials } from "./inbound/credentials";
-import { findSentInvoice } from "./inbound/find-sent";
+import { findSentInvoice, isCancelledAt } from "./inbound/find-sent";
 import { resolveDocumentType } from "@opentab/country-gr/mydata";
 import { buildCounterpart, resolveCounterpartCountry } from "./counterpart";
 import { lineNet, lineRefusal, type LineItem } from "./line-check";
@@ -279,6 +279,23 @@ function failedSendCode(error: unknown): {
     errorCode:
       refusedStatus === null ? SEND_UNCLEAR_CODE : `HTTP_${refusedStatus}`,
     errorMessage,
+  };
+}
+
+/**
+ * A refused cancel may follow a cancel that got through but was never stored:
+ * if myDATA lists the invoice as cancelled, the cancel is done.
+ */
+async function alreadyCancelled(
+  config: MyDataConfig,
+  mark: string,
+  refused: IntegrationSubmitResult,
+): Promise<IntegrationSubmitResult> {
+  if (!(await isCancelledAt(config, mark))) return refused;
+  return {
+    ok: true,
+    externalId: mark,
+    responsePayload: { alreadyCancelled: true },
   };
 }
 
@@ -633,7 +650,10 @@ export const MydataIntegration: Integration = {
       }
       const errorMsg =
         result.errors?.map((e) => e.message).join("; ") ?? "Unknown error";
-      return { ok: false, errorMessage: errorMsg };
+      return await alreadyCancelled(config, externalId, {
+        ok: false,
+        errorMessage: errorMsg,
+      });
     } catch (error) {
       const errorMsg =
         error instanceof MyDataTransportError
@@ -641,7 +661,10 @@ export const MydataIntegration: Integration = {
           : error instanceof Error
             ? error.message
             : "Unknown error";
-      return { ok: false, errorMessage: errorMsg };
+      return await alreadyCancelled(config, externalId, {
+        ok: false,
+        errorMessage: errorMsg,
+      });
     }
   },
 
