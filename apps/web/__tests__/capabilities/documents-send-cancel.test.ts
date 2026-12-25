@@ -194,8 +194,29 @@ describe("voiding a sent invoice", () => {
         qrUrl: "https://qr.example.test/1",
         errorCode: null,
         unclear: false,
+        current: true,
         submittedAt: "2026-03-11T10:00:00.000Z",
       },
+    ]);
+  });
+
+  it("a confirmed copy with a later refusal before sending: the copy still counts", async () => {
+    const id = await invoice();
+    await attempt(ORG, id, { createdAt: new Date("2026-03-11T10:00:00Z") });
+    await attempt(ORG, id, {
+      status: STATUS.FAILED,
+      errorCode: "PARENT_NOT_CONFIRMED",
+      attemptCount: 0,
+      externalId: null,
+      createdAt: new Date("2026-03-11T10:01:00Z"),
+    });
+    await ok("void_invoice", { id });
+    expect(await outbox()).toHaveLength(1);
+    const shown = await ok("get_invoice", { id });
+    expect(shown.notices).toContain("valid_at_tax_authority");
+    expect(shown.submissions.map((s: Out) => [s.status, s.current])).toEqual([
+      ["failed", false],
+      ["confirmed", true],
     ]);
   });
 

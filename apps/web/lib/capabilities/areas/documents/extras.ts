@@ -14,7 +14,7 @@ import {
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { creditedAmount } from "@/lib/books";
-import { sendOutcome } from "@/lib/country";
+import { currentCopies, sendOutcome } from "@/lib/country";
 import { isoDate, nullableText } from "../output";
 
 /** The status word of each stored submission status. */
@@ -75,6 +75,8 @@ export const extras = z.object({
       errorCode: nullableText,
       /** Nobody knows whether this send arrived: a copy may exist there. */
       unclear: z.boolean(),
+      /** The attempt that says what this integration holds; the others are history. */
+      current: z.boolean(),
       submittedAt: isoDate.nullable(),
     }),
   ),
@@ -172,7 +174,7 @@ async function paymentsOf(db: Db, orgId: string, id: string) {
 async function submissionsOf(db: Db, orgId: string, id: string) {
   const rows = await db
     .select({
-      integration: submissions.kind,
+      kind: submissions.kind,
       status: submissions.status,
       externalId: submissions.externalId,
       qrUrl: submissions.qrUrl,
@@ -184,10 +186,15 @@ async function submissionsOf(db: Db, orgId: string, id: string) {
     .from(submissions)
     .where(and(eq(submissions.orgId, orgId), eq(submissions.documentId, id)))
     .orderBy(desc(submissions.createdAt), desc(submissions.id));
-  return rows.map(({ attemptCount, hasResponse, ...r }) => ({
-    ...r,
+  const current = new Set(currentCopies(rows));
+  return rows.map((r) => ({
+    integration: r.kind,
     status: STATUS_WORD[r.status] ?? "unknown",
-    unclear: sendOutcome({ ...r, attemptCount, hasResponse }) === "unclear",
+    externalId: r.externalId,
+    qrUrl: r.qrUrl,
+    errorCode: r.errorCode,
+    unclear: sendOutcome(r) === "unclear",
+    current: current.has(r),
     submittedAt: r.submittedAt?.toISOString() ?? null,
   }));
 }
