@@ -129,7 +129,7 @@ export function renderCreditNoteDataHtml({
     </div>
     <div class="header-right">
       <h2>CREDIT NOTE</h2>
-      <p style="font-family: monospace; font-size: 16px;">${data.number === null ? `Draft #${data.id.slice(0, 8)}` : escapeHtml(data.number)}</p>
+      <p style="font-family: monospace; font-size: 16px;">${data.number === null ? `Draft #${escapeHtml(data.id.slice(0, 8))}` : escapeHtml(data.number)}</p>
     </div>
   </div>
 
@@ -140,7 +140,7 @@ export function renderCreditNoteDataHtml({
     </div>
     <div class="details-section" style="text-align: right;">
       <h3>Credit Note Details</h3>
-      <p>Issue Date: ${data.issueDate}</p>
+      <p>Issue Date: ${escapeHtml(data.issueDate)}</p>
       <p>Currency: ${escapeHtml(data.currencyCode)}</p>
       ${extraDetails(data)}
       <p>Reason: ${escapeHtml(data.reason ?? "")}</p>
@@ -170,10 +170,10 @@ export function renderCreditNoteDataHtml({
 
   <div class="totals">
     <table class="totals-table">
-      <tr><td>Subtotal</td><td>${data.totals.subtotal}</td></tr>
+      <tr><td>Subtotal</td><td>${escapeHtml(data.totals.subtotal)}</td></tr>
       ${rows.perRate}
-      <tr><td>Tax</td><td>${data.totals.tax}</td></tr>
-      <tr class="total-row"><td>Credit total</td><td>${data.currencyCode} -${data.totals.total}</td></tr>
+      <tr><td>Tax</td><td>${escapeHtml(data.totals.tax)}</td></tr>
+      <tr class="total-row"><td>Credit total</td><td>${escapeHtml(data.currencyCode)} -${escapeHtml(data.totals.total)}</td></tr>
       ${rows.after}
     </table>
   </div>

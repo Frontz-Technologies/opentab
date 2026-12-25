@@ -210,6 +210,27 @@ describe("the PDF of a document", () => {
     });
   });
 
+  it("the MARK is escaped and a QR address that is not http(s) is dropped", async () => {
+    const made = await sale();
+    await db.insert(submissions).values({
+      orgId: orgA,
+      documentId: made.id,
+      countryCode: "GR",
+      kind: "mydata",
+      status: STATUS.CONFIRMED,
+      externalId: '<img src=x onerror=1>"&',
+      qrUrl: "javascript:alert(1)",
+    });
+    await renderInvoicePdf(orgA, made.id, ["invoice"]);
+    expect(renderOnPdf).toHaveBeenLastCalledWith({
+      invoice: { invoiceNumber: made.number },
+      submission: {
+        externalId: "&lt;img src=x onerror=1&gt;&quot;&amp;",
+        qrUrl: null,
+      },
+    });
+  });
+
   it("a cancelled copy says so and prints no MARK", async () => {
     const made = await sale();
     await submission(made.id, STATUS.CANCELLED);

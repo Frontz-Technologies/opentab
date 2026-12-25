@@ -21,10 +21,10 @@ export function itemRows(data: SalePdfData): string {
         <strong>${escapeHtml(l.name)}</strong>
         ${l.description ? `<br/><span style="color: #6b7280; font-size: 12px;">${escapeHtml(l.description)}</span>` : ""}
       </td>
-      <td style="${CELL}">${l.quantity} ${l.unit ?? ""}</td>
-      <td style="${CELL}">${l.unitPrice}</td>
+      <td style="${CELL}">${escapeHtml(l.quantity)} ${escapeHtml(l.unit ?? "")}</td>
+      <td style="${CELL}">${escapeHtml(l.unitPrice)}</td>
       <td style="${CELL}">${escapeHtml(l.tax)}</td>
-      <td style="${CELL} font-weight: 600;">${l.total}</td>
+      <td style="${CELL} font-weight: 600;">${escapeHtml(l.total)}</td>
     </tr>`,
     )
     .join("\n");
@@ -41,7 +41,9 @@ export function partyHtml(data: SalePdfData): string {
 /** The details a plain invoice does not have: foreign currency rate, price basis, void reason. */
 export function extraDetails(data: SalePdfData): string {
   return [
-    data.exchangeRate ? `<p>Exchange rate: ${data.exchangeRate}</p>` : "",
+    data.exchangeRate
+      ? `<p>Exchange rate: ${escapeHtml(data.exchangeRate)}</p>`
+      : "",
     data.pricesIncludeTax ? `<p>Prices include tax</p>` : "",
     data.state === "void"
       ? `<p>VOID${data.voidReason ? `: ${escapeHtml(data.voidReason)}` : ""}</p>`
@@ -53,21 +55,30 @@ export function extraDetails(data: SalePdfData): string {
 export function totalRows(data: SalePdfData) {
   const t = data.totals;
   const row = (label: string, value: string, cls = "") =>
-    `<tr${cls ? ` class="${cls}"` : ""}><td>${label}</td><td>${value}</td></tr>`;
-  const nonZero = (x: string) => !new Money(x).isZero();
+    `<tr${cls ? ` class="${cls}"` : ""}><td>${escapeHtml(label)}</td><td>${escapeHtml(value)}</td></tr>`;
+  // A value that is not a number is shown, never guessed away.
+  const safe = (
+    test: (m: InstanceType<typeof Money>) => boolean,
+    x: string,
+  ) => {
+    try {
+      return test(new Money(x));
+    } catch {
+      return true;
+    }
+  };
+  const nonZero = (x: string) => safe((m) => !m.isZero(), x);
   return {
     perRate:
       data.vatRates.length > 1
         ? data.vatRates
-            .map((r) =>
-              row(`VAT ${escapeHtml(r.label)} on ${r.base}`, r.amount),
-            )
+            .map((r) => row(`VAT ${r.label} on ${r.base}`, r.amount))
             .join("")
         : "",
     after: [
       nonZero(t.withholding) ? row("Withholding", `-${t.withholding}`) : "",
       nonZero(t.otherTaxes) ? row("Other taxes", t.otherTaxes) : "",
-      new Money(t.payable).eq(t.total)
+      !safe((m) => !m.eq(t.total), t.payable)
         ? ""
         : row(
             "Amount payable",

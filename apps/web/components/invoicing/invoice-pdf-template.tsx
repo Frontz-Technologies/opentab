@@ -137,7 +137,7 @@ export function renderInvoiceDataHtml({
     </div>
     <div class="header-right">
       <h2>INVOICE</h2>
-      <p style="font-family: monospace; font-size: 16px;">${data.number === null ? `Draft #${data.id.slice(0, 8)}` : escapeHtml(data.number)}</p>
+      <p style="font-family: monospace; font-size: 16px;">${data.number === null ? `Draft #${escapeHtml(data.id.slice(0, 8))}` : escapeHtml(data.number)}</p>
     </div>
   </div>
 
@@ -148,8 +148,8 @@ export function renderInvoiceDataHtml({
     </div>
     <div class="details-section" style="text-align: right;">
       <h3>Invoice Details</h3>
-      <p>Issue Date: ${data.issueDate}</p>
-      ${data.dueDate ? `<p>Due Date: ${data.dueDate}</p>` : ""}
+      <p>Issue Date: ${escapeHtml(data.issueDate)}</p>
+      ${data.dueDate ? `<p>Due Date: ${escapeHtml(data.dueDate)}</p>` : ""}
       <p>Currency: ${escapeHtml(data.currencyCode)}</p>
       ${extraDetails(data)}
     </div>
@@ -172,10 +172,10 @@ export function renderInvoiceDataHtml({
 
   <div class="totals">
     <table class="totals-table">
-      <tr><td>Subtotal</td><td>${data.totals.subtotal}</td></tr>
+      <tr><td>Subtotal</td><td>${escapeHtml(data.totals.subtotal)}</td></tr>
       ${rows.perRate}
-      <tr><td>Tax</td><td>${data.totals.tax}</td></tr>
-      <tr class="total-row"><td>Total</td><td>${data.currencyCode} ${data.totals.total}</td></tr>
+      <tr><td>Tax</td><td>${escapeHtml(data.totals.tax)}</td></tr>
+      <tr class="total-row"><td>Total</td><td>${escapeHtml(data.currencyCode)} ${escapeHtml(data.totals.total)}</td></tr>
       ${rows.after}
     </table>
   </div>

@@ -5,6 +5,7 @@ import {
   COUNTRY_INTEGRATION_SUBMISSION_STATUS,
 } from "@opentab/db/schema";
 import { and, desc, eq, inArray } from "drizzle-orm";
+import { escapeHtml } from "@/components/invoicing/sale-pdf-parts";
 import type { getCountryProvider } from "@/lib/country";
 
 const { CONFIRMED, CANCELLED } = COUNTRY_INTEGRATION_SUBMISSION_STATUS;
@@ -54,7 +55,13 @@ export async function collectPdfFooterBlocks(
     if (invoice.invoiceNumber === null) continue;
     const block = await integration.renderOnPdf({
       invoice: { invoiceNumber: invoice.invoiceNumber },
-      submission: { externalId: sub.externalId, qrUrl: sub.qrUrl },
+      submission: scope
+        ? {
+            externalId: sub.externalId && escapeHtml(sub.externalId),
+            qrUrl:
+              sub.qrUrl && /^https?:\/\//i.test(sub.qrUrl) ? sub.qrUrl : null,
+          }
+        : { externalId: sub.externalId, qrUrl: sub.qrUrl },
     });
     if (block) footer.push(block);
   }
