@@ -71,7 +71,18 @@ export async function matchSupplier(
         and(
           eq(contacts.orgId, orgId),
           stated
-            ? or(isNull(ci.value), eq(ci.value, stated.number))
+            ? or(
+                isNull(ci.value),
+                and(
+                  eq(ci.value, stated.number),
+                  stated.country
+                    ? or(
+                        isNull(ci.countryCode),
+                        eq(ci.countryCode, stated.country),
+                      )
+                    : undefined,
+                ),
+              )
             : undefined,
           or(eq(contacts.type, "supplier"), eq(contacts.type, "both")),
           or(
@@ -80,6 +91,7 @@ export async function matchSupplier(
           ),
         ),
       )
+      .orderBy(asc(contacts.createdAt), asc(contacts.id))
       .limit(1);
 
     if (match) {
