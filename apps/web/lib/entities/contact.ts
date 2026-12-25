@@ -14,7 +14,12 @@ const contactFields = {
   email: z.string().email().max(255).or(z.literal("")),
   phone: z.string().max(50),
   vatNumber: z.string().max(50),
-  countryCode: z.string().max(2),
+  countryCode: z
+    .string()
+    .regex(
+      /^([A-Za-z]{2})?$/,
+      "Use a two-letter country code, or leave it empty.",
+    ),
   taxOffice: z.string().max(255),
   addressLine1: z.string().max(255),
   addressLine2: z.string().max(255),
@@ -87,3 +92,13 @@ export const updateContactSchema = z
 
 export type ContactCreateInput = z.infer<typeof createContactSchema>;
 export type ContactUpdateInput = z.infer<typeof updateContactSchema>;
+
+/** The quick create of a supplier from an expense: every field is bounded. */
+export const quickCreateSupplierSchema = z.object({
+  supplierName: z.string().max(255),
+  supplierVat: z.string().max(50),
+  address: z.string().max(255).optional(),
+  city: z.string().max(100).optional(),
+  postalCode: z.string().max(20).optional(),
+  taxOffice: z.string().max(255).optional(),
+});

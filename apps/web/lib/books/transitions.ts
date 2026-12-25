@@ -31,15 +31,15 @@ export const KIND_STATUSES: Record<Kind, readonly string[]> = {
 const noPayments = (d: DocState): boolean => new Money(d.paidTotal).isZero();
 const hasOpenBalance = (d: DocState): boolean => new Money(d.openBalance).gt(0);
 
-const saleDraftEntries: readonly ActionEntry[] = [
+const saleDraftEntries = [
   { action: "update", from: ["draft"], to: null },
   { action: "delete", from: ["draft"], to: null },
   { action: "issue", from: ["draft"], to: "issued" },
   { action: "send", from: ["draft", "issued"], to: "issued" },
-];
+] as const satisfies readonly ActionEntry[];
 
 // One map for every act, status changes (to) and the rest (to: null).
-export const ACTIONS: Record<Kind, readonly ActionEntry[]> = {
+const MAP = {
   invoice: [
     ...saleDraftEntries,
     {
@@ -111,7 +111,10 @@ export const ACTIONS: Record<Kind, readonly ActionEntry[]> = {
     { action: "update", from: ["booked"], to: null },
     { action: "void", from: ["booked"], to: "void" },
   ],
-};
+} as const satisfies Record<Kind, readonly ActionEntry[]>;
+export const ACTIONS: Record<Kind, readonly ActionEntry[]> = MAP;
+
+export type ActionName<K extends Kind> = (typeof MAP)[K][number]["action"];
 
 // Purchase documents are always external; only sale documents are restricted.
 const isExternalSale = (d: DocState): boolean =>

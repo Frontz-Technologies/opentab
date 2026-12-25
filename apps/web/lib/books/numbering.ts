@@ -50,7 +50,12 @@ async function pickSeries(
   const chosen =
     all.find((s) => s.isDefault) ?? (all.length === 1 ? all[0] : undefined);
   if (chosen) return chosen.id;
-  if (all.length > 0) throw new Error("Number series not found");
+  if (all.length > 0) {
+    throw new InvalidContentError(
+      "series_required",
+      "There are several number series and none is the default: name one",
+    );
+  }
   await db
     .insert(documentSeries)
     .values({ orgId, kind, prefix, isDefault: true })

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { asSchema } from "ai";
 import { createGenericTools, readRegistry, registry } from "@/lib/capabilities";
+import { KINDS } from "@/lib/books";
 import {
   callOf,
   catalogueLine,
@@ -57,6 +58,13 @@ const WEB_ONLY: Record<string, string> = {
   get_user_preferences: "later #820: the reads of A1b",
 };
 
+/**
+ * Document kinds without a surface: nobody reaches them until #817 builds
+ * their screens. A kind with any surface leaves this rule and needs a reason.
+ */
+const isClosedDocument = (c: (typeof registry.capabilities)[number]) =>
+  c.surfaces.length === 0 && (KINDS as readonly string[]).includes(c.entity);
+
 const ctx = agentCtx();
 const tools = toolsFor(ctx);
 const allText = Object.values(tools)
@@ -84,7 +92,10 @@ describe("agent tool coverage (AC-1)", () => {
 
   it("lists every other capability as web only, with a reason", () => {
     const rest = registry.capabilities
-      .filter((c) => c.entity !== "proposal" && !offered(ctx, c))
+      .filter(
+        (c) =>
+          c.entity !== "proposal" && !offered(ctx, c) && !isClosedDocument(c),
+      )
       .map((c) => c.name)
       .sort();
     // A write without a diff is not offered yet; its own list only shrinks.

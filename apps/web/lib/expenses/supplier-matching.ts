@@ -1,6 +1,12 @@
 import type { Db } from "@opentab/db";
-import { contacts } from "@opentab/db/schema";
-import { eq, and, or, ilike } from "drizzle-orm";
+import { contactIdentifiers as ci, contacts } from "@opentab/db/schema";
+import { eq, and, or, ilike, inArray, asc, isNull } from "drizzle-orm";
+import {
+  canonicalTaxId,
+  contactIdsByTaxId,
+  organisationCountry,
+  VAT_SCHEME,
+} from "@/lib/contacts";
 
 interface SupplierMatch {
   contactId: string;
@@ -13,19 +19,26 @@ export async function matchSupplier(
   orgId: string,
   vatNumber: string | null,
   name: string | null,
+  /** The issuer's country when known: a contact in another country is not the same taxpayer. */
+  issuerCountry?: string | null,
 ): Promise<SupplierMatch | null> {
   // Exact VAT match first
-  if (vatNumber) {
+  const orgCountry = vatNumber ? await organisationCountry(db, orgId) : null;
+  const ids = vatNumber
+    ? await contactIdsByTaxId(db, orgId, vatNumber, orgCountry, issuerCountry)
+    : [];
+  if (ids.length > 0) {
     const [match] = await db
       .select()
       .from(contacts)
       .where(
         and(
           eq(contacts.orgId, orgId),
-          eq(contacts.vatNumber, vatNumber),
+          inArray(contacts.id, ids),
           or(eq(contacts.type, "supplier"), eq(contacts.type, "both")),
         ),
       )
+      .orderBy(asc(contacts.createdAt), asc(contacts.id))
       .limit(1);
 
     if (match) {
@@ -37,14 +50,24 @@ export async function matchSupplier(
     }
   }
 
+  // A name suggests a supplier only when the tax ID agrees; a stated text
+  // that cannot be read suggests nothing.
+  const stated = canonicalTaxId(vatNumber ?? "", issuerCountry, orgCountry);
+  if (vatNumber?.trim() && !stated) return null;
+
   // Fuzzy name match
   if (name && name.length >= 3) {
     const [match] = await db
-      .select()
+      .select({ id: contacts.id, displayName: contacts.displayName })
       .from(contacts)
+      .leftJoin(
+        ci,
+        and(eq(ci.contactId, contacts.id), eq(ci.scheme, VAT_SCHEME)),
+      )
       .where(
         and(
           eq(contacts.orgId, orgId),
+          stated ? or(isNull(ci.value), inArray(contacts.id, ids)) : undefined,
           or(eq(contacts.type, "supplier"), eq(contacts.type, "both")),
           or(
             ilike(contacts.displayName, `%${name}%`),
@@ -52,6 +75,7 @@ export async function matchSupplier(
           ),
         ),
       )
+      .orderBy(asc(contacts.createdAt), asc(contacts.id))
       .limit(1);
 
     if (match) {

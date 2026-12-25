@@ -38,6 +38,7 @@ export default async function NewContactPage() {
             capabilities={provider.capabilities}
             taxOffices={provider.taxOffices}
             vatRates={provider.vatRates}
+            orgCountryCode={session.org.countryCode}
           />
         </div>
         <aside className="space-y-6 lg:pt-2">

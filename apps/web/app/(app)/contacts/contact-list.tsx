@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Contact as ContactIcon, Plus, SearchX } from "lucide-react";
-import type { Contact } from "@opentab/db/schema";
+import type { ContactWithVat as Contact } from "@/lib/contacts";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { AnimatedFilterBar } from "@/components/ui/animated-filter-bar";

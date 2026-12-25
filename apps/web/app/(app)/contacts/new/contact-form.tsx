@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { toast as notify } from "sonner";
 import { capabilityErrorMessage } from "@/components/forms/capability-error";
-import type { Contact } from "@opentab/db/schema";
+import type { ContactWithTaxFields as Contact } from "@/lib/contacts";
 import type { VatRate, TaxOffice } from "@/lib/country";
 import { RequiredFieldsHint } from "@/components/forms/required-fields-hint";
 import { createContact, updateContact, lookupVat } from "../actions";
@@ -32,12 +32,14 @@ interface ContactFormProps {
   };
   taxOffices?: TaxOffice[];
   vatRates: VatRate[];
+  orgCountryCode?: string | null;
 }
 
 export function ContactForm({
   contact,
   capabilities,
   taxOffices,
+  orgCountryCode,
 }: ContactFormProps) {
   const t = useTranslations("contacts");
   const tCommon = useTranslations("common");
@@ -161,6 +163,7 @@ export function ContactForm({
           taxOffice={taxOffice}
           onTaxOfficeChange={setTaxOffice}
           taxOffices={capabilities.taxOfficeList ? taxOffices : undefined}
+          orgCountryCode={orgCountryCode}
           contact={contact}
         />
         <ContactAddressSection

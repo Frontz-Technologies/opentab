@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { z } from "zod";
 import { and, desc, eq } from "drizzle-orm";
 import {
@@ -29,7 +30,7 @@ import {
   MyDataTransportError,
 } from "@opentab/country-gr/mydata";
 import { decryptCredentials } from "./inbound/credentials";
-import { findSentInvoice } from "./inbound/find-sent";
+import { findSentInvoice, isCancelledAt } from "./inbound/find-sent";
 import { resolveDocumentType } from "@opentab/country-gr/mydata";
 import { buildCounterpart, resolveCounterpartCountry } from "./counterpart";
 import { lineNet, lineRefusal, type LineItem } from "./line-check";
@@ -87,6 +88,14 @@ async function findParentMark(
     .orderBy(desc(countryIntegrationSubmissions.submittedAt))
     .limit(1);
   return row?.externalId ?? null;
+}
+
+/** The parent's MARK: the one core read from the confirmed attempt, else the old lookup. */
+async function parentMarkOf(
+  orgId: string,
+  parent: { id: string; externalId?: string | null },
+): Promise<string | null> {
+  return parent.externalId ?? findParentMark(orgId, parent.id);
 }
 
 /**
@@ -243,6 +252,53 @@ const mydataConfigSchema = z.object({
   subscriptionKey: z.string().min(1),
   environment: z.enum(["sandbox", "production"]),
 });
+
+/**
+ * The code and text stored when a send throws, as `submit` stores them. After
+ * the request left, a failure may still have been accepted: only an HTTP answer
+ * below 500 is a clear refusal.
+ */
+function failedSendCode(error: unknown): {
+  errorCode: string;
+  errorMessage: string;
+} {
+  const errorMessage =
+    error instanceof MyDataApiError
+      ? `HTTP ${error.statusCode}: ${error.message}`
+      : error instanceof MyDataTransportError
+        ? error.storedMessage
+        : error instanceof Error
+          ? error.message
+          : "Unknown error";
+  const refusedStatus =
+    error instanceof MyDataApiError &&
+    typeof error.statusCode === "number" &&
+    error.statusCode < 500
+      ? error.statusCode
+      : null;
+  return {
+    errorCode:
+      refusedStatus === null ? SEND_UNCLEAR_CODE : `HTTP_${refusedStatus}`,
+    errorMessage,
+  };
+}
+
+/**
+ * A refused cancel may follow a cancel that got through but was never stored:
+ * if myDATA lists the invoice as cancelled, the cancel is done.
+ */
+async function alreadyCancelled(
+  config: MyDataConfig,
+  mark: string,
+  refused: IntegrationSubmitResult,
+): Promise<IntegrationSubmitResult> {
+  if (!(await isCancelledAt(config, mark))) return refused;
+  return {
+    ok: true,
+    externalId: mark,
+    responsePayload: { alreadyCancelled: true },
+  };
+}
 
 export const MydataIntegration: Integration = {
   kind: "mydata",
@@ -422,8 +478,28 @@ export const MydataIntegration: Integration = {
     }
   },
 
+  accountOf(credentials) {
+    try {
+      const { environment, aadeUserId } = decryptCredentials(credentials);
+      // Keyed with the server secret, so renewing the subscription key keeps the account.
+      const secret = process.env.ENCRYPTION_KEY;
+      if (!secret) return null;
+      const user = createHmac("sha256", secret)
+        .update(aadeUserId)
+        .digest("hex")
+        .slice(0, 16);
+      return `${environment}:${user}`;
+    } catch {
+      return null;
+    }
+  },
+
   async findSent(input): Promise<FindSentResult> {
-    if (!input.orgTaxId) return { state: "not_found" };
+    // "Not found" is safe only when the lookup could have found it.
+    const { invoiceNumber, issueDate } = input.invoice;
+    if (!input.orgTaxId || !invoiceNumber || !issueDate) {
+      return { state: "unknown" };
+    }
     let config: MyDataConfig;
     try {
       config = decryptCredentials(input.credentials);
@@ -445,7 +521,11 @@ export const MydataIntegration: Integration = {
     input: IntegrationCreditNoteInput,
   ): Promise<IntegrationSubmitResult> {
     if (!input.orgTaxId) {
-      return { ok: false, errorMessage: NO_TAX_ID_MESSAGE };
+      return {
+        ok: false,
+        errorCode: "NO_TAX_ID",
+        errorMessage: NO_TAX_ID_MESSAGE,
+      };
     }
 
     // Invoices are stopped in `validate`; a credit note has no preflight.
@@ -472,7 +552,7 @@ export const MydataIntegration: Integration = {
 
     let parentMark: string | null = null;
     if (input.parentInvoice && documentType === "5.1") {
-      parentMark = await findParentMark(input.orgId, input.parentInvoice.id);
+      parentMark = await parentMarkOf(input.orgId, input.parentInvoice);
       if (!parentMark) {
         log.warn("submitCreditNote: parent has no confirmed MARK", {
           orgId: input.orgId,
@@ -505,6 +585,7 @@ export const MydataIntegration: Integration = {
       });
       return {
         ok: false,
+        errorCode: "DECRYPT_FAILED",
         errorMessage: CREDENTIALS_UNREADABLE_MESSAGE,
       };
     }
@@ -536,7 +617,8 @@ export const MydataIntegration: Integration = {
 
       const errorMsg =
         result.errors?.map((e) => e.message).join("; ") ?? "Unknown error";
-      const errorCode = result.errors?.[0]?.code ?? "UNKNOWN";
+      // A reply with no AADE error code says nothing clear: it may have been accepted.
+      const errorCode = result.errors?.[0]?.code ?? SEND_UNCLEAR_CODE;
       return {
         ok: false,
         errorCode,
@@ -552,15 +634,7 @@ export const MydataIntegration: Integration = {
         responsePayload: { xml: responseXml },
       };
     } catch (error) {
-      const errorMsg =
-        error instanceof MyDataApiError
-          ? `HTTP ${error.statusCode}: ${error.message}`
-          : error instanceof MyDataTransportError
-            ? error.storedMessage
-            : error instanceof Error
-              ? error.message
-              : "Unknown error";
-      return { ok: false, errorMessage: errorMsg };
+      return { ok: false, ...failedSendCode(error) };
     }
   },
 
@@ -597,7 +671,10 @@ export const MydataIntegration: Integration = {
       }
       const errorMsg =
         result.errors?.map((e) => e.message).join("; ") ?? "Unknown error";
-      return { ok: false, errorMessage: errorMsg };
+      return await alreadyCancelled(config, externalId, {
+        ok: false,
+        errorMessage: errorMsg,
+      });
     } catch (error) {
       const errorMsg =
         error instanceof MyDataTransportError
@@ -605,7 +682,10 @@ export const MydataIntegration: Integration = {
           : error instanceof Error
             ? error.message
             : "Unknown error";
-      return { ok: false, errorMessage: errorMsg };
+      return await alreadyCancelled(config, externalId, {
+        ok: false,
+        errorMessage: errorMsg,
+      });
     }
   },
 

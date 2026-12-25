@@ -8,9 +8,10 @@ import {
   invoices,
   expenses,
   expenseCategories,
+  contactIdentifiers,
 } from "@opentab/db/schema";
 import { populateOrgDemo } from "../lib/demo/populate";
-import { DEMO_ORG } from "../lib/demo/data-pool";
+import { CLIENTS, DEMO_ORG, SUPPLIERS } from "../lib/demo/data-pool";
 
 describe("populateOrgDemo count invariant", () => {
   let db: Awaited<ReturnType<typeof createTestDb>>["db"];
@@ -57,6 +58,15 @@ describe("populateOrgDemo count invariant", () => {
       .where(eq(expenses.orgId, org.id));
 
     expect(contactRows.length).toBe(result.contactCount);
+    // Every demo contact that has a tax ID has it as an identifier row.
+    const taxIds = await db
+      .select({ id: contactIdentifiers.id })
+      .from(contactIdentifiers)
+      .where(eq(contactIdentifiers.orgId, org.id));
+    expect(taxIds.length).toBe(
+      [...CLIENTS, ...SUPPLIERS].filter((c) => c.vat).length,
+    );
+    expect(taxIds.length).toBeGreaterThan(0);
     expect(productRows.length).toBe(result.productCount);
     expect(invoiceRows.length).toBe(result.invoiceCount);
     expect(expenseRows.length).toBe(result.expenseCount);
