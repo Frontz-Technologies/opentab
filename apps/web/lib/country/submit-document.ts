@@ -49,7 +49,12 @@ import {
   type Run,
 } from "./retry-check";
 import { targetEntity } from "./submission-target";
-import { storeOutcome, takenOver, type Attempt } from "./submit-outcome";
+import {
+  storeOutcome,
+  takenOver,
+  voidedResult,
+  type Attempt,
+} from "./submit-outcome";
 import type { SubmitInvoiceResult } from "./submit-invoice";
 
 const log = createLogger("country-submit-document");
