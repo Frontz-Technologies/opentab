@@ -256,6 +256,18 @@ describe("create_bill", () => {
     expect(await countDocs()).toBe(before);
   });
 
+  it("a bill in a currency with no known rate is refused with paidOn too: no bill, no payment", async () => {
+    const before = await countDocs();
+    const payments0 = (await activePayments()).length;
+    const e = await refusal(
+      "create_bill",
+      bill({ currencyCode: "GBP", paidOn: "2026-03-12" }),
+    );
+    expect(e.message).not.toMatch(/violates|constraint|sql/i);
+    expect(await countDocs()).toBe(before);
+    expect((await activePayments()).length).toBe(payments0);
+  });
+
   it("an unreal paidOn is refused as input, nothing saved", async () => {
     const before = await countDocs();
     const e = await refusal("create_bill", bill({ paidOn: "2026-02-30" }));
