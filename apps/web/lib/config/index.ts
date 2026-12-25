@@ -9,6 +9,8 @@ export {
 export { CREDIT_CHECK_CODE, isCreditCheckCode } from "./credit-check-codes";
 export type { CreditCheckCode } from "./credit-check-codes";
 export {
+  DOCUMENT_KIND_NOT_SUPPORTED_CODE,
+  DOCUMENT_NOT_FOUND_CODE,
   DOCUMENT_NOT_SENDABLE_CODE,
   SEND_ALREADY_CONFIRMED_CODE,
   SEND_CHECK_FAILED_CODE,
