@@ -1,7 +1,7 @@
 /**
  * The document capabilities on real PostgreSQL, on two connections as
- * opentab_app: one key twice at once, two updates at once, issue against
- * update. PGlite has one connection, so these run only with TENANCY_PG=1
+ * opentab_app: one key twice at once, two updates at once, two updates with one
+ * version, one form attempt twice, issue against update. PGlite has one connection, so these run only with TENANCY_PG=1
  * (see tenancy.pg.test.ts); CI fails the file there when TENANCY_PG is missing.
  */
 import { randomUUID } from "node:crypto";
@@ -218,5 +218,113 @@ describe.skipIf(!enabled)("document capabilities on two connections", () => {
       .from(payments)
       .where(eq(payments.orgId, ORG));
     expect(rows.filter((p) => !p.voidedAt)).toHaveLength(1);
+  });
+
+  /** Statements that wait for a lock and whose text matches `like`. */
+  const waitingFor = async (like: string) => {
+    const [row] = await owner.execute<{ n: number }>(
+      sql`select count(*)::int as n from pg_stat_activity
+        where datname = current_database() and state = 'active'
+          and wait_event_type = 'Lock' and query ilike ${like}`,
+    );
+    return row.n;
+  };
+
+  it("two updates with one version: one saves, the other is changed_elsewhere", async () => {
+    const made = await created("version-seed");
+    const { id, version } = (made as { data: { id: string; version: string } })
+      .data;
+    const update = (key: string, notes: string) =>
+      call("update_invoice", { id, notes, version }, key);
+    // A third connection holds the row until both updates are waiting for it.
+    let started!: Promise<Awaited<ReturnType<typeof update>>[]>;
+    await owner.transaction(async (tx) => {
+      await tx.execute(
+        sql`select id from document where id = ${id} for update`,
+      );
+      started = Promise.all([update("ver-a", "A"), update("ver-b", "B")]);
+      await vi.waitFor(
+        async () =>
+          expect(await waitingFor("%for update%")).toBeGreaterThanOrEqual(2),
+        { timeout: 10_000, interval: 50 },
+      );
+    });
+    const both = await started;
+    expect(both.filter((r) => r.ok)).toHaveLength(1);
+    const lost = both.find((r) => !r.ok);
+    expect(lost && !lost.ok && lost.error.code).toBe("conflict");
+    const winner = both.findIndex((r) => r.ok) === 0 ? "A" : "B";
+    expect((await stored(id)).doc.notes).toBe(winner);
+  });
+
+  it("one form attempt twice at once makes one document", async () => {
+    const attemptId = randomUUID();
+    const key = `form:${attemptId}`;
+    const before = (
+      await owner.select().from(documents).where(eq(documents.orgId, ORG))
+    ).length;
+    const save = (callKey: string) =>
+      call(
+        "create_invoice",
+        {
+          issueDate: "2026-03-10",
+          currencyCode: "EUR",
+          contactId,
+          attemptId,
+          lines: lines("Seed", 1),
+        },
+        callKey,
+      );
+    class Release extends Error {}
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let held!: Promise<void>;
+    let started!: Promise<Awaited<ReturnType<typeof save>>[]>;
+    // A third connection holds the key in an uncommitted row: both inserts wait for it, then race.
+    await new Promise<void>((ready) => {
+      held = owner
+        .transaction(async (tx) => {
+          await tx.insert(documents).values({
+            orgId: ORG,
+            kind: "invoice",
+            direction: "sale",
+            typeCode: "380",
+            origin: "manual",
+            issuer: "opentab",
+            status: "draft",
+            issueDate: "2026-03-10",
+            currencyCode: "EUR",
+            exchangeRate: "1",
+            amountsMode: "computed",
+            importIdempotencyKey: key,
+          });
+          ready();
+          await gate;
+          throw new Release();
+        })
+        .catch((e) => {
+          if (!(e instanceof Release)) throw e;
+        });
+    });
+    started = Promise.all([save("att-a"), save("att-b")]);
+    await vi.waitFor(
+      async () =>
+        expect(
+          await waitingFor('insert into "document" %'),
+        ).toBeGreaterThanOrEqual(2),
+      { timeout: 10_000, interval: 50 },
+    );
+    release();
+    await held;
+    const both = await started;
+    expect(both.map((r) => r.ok)).toEqual([true, true]);
+    const ids = both.map((r) => (r.ok ? (r.data as { id: string }).id : ""));
+    expect(ids[0]).toBe(ids[1]);
+    const rows = await owner
+      .select()
+      .from(documents)
+      .where(eq(documents.orgId, ORG));
+    expect(rows).toHaveLength(before + 1);
+    expect(rows.filter((d) => d.importIdempotencyKey === key)).toHaveLength(1);
   });
 });

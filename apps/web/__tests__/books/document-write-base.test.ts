@@ -189,6 +189,9 @@ describe("createDocumentOnce", () => {
     expect(a.created).toBe(true);
     expect(b).toMatchObject({ created: false, id: a.id, number: a.number });
     expect(b.totals).toEqual(a.totals);
+    // A repeat is answered from the stored row before anything is checked again.
+    const c = await newDoc({ importIdempotencyKey: key, currencyCode: "ZZZ" });
+    expect(c).toMatchObject({ created: false, id: a.id });
     const rows = await db
       .select()
       .from(documents)
