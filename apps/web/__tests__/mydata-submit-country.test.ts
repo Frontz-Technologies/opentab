@@ -4,11 +4,13 @@ import type {
   IntegrationInvoiceInput,
 } from "@opentab/country-kit";
 
-const { sendInvoicesMock, findMarkMock, cancelMock } = vi.hoisted(() => ({
-  cancelMock: vi.fn(),
-  sendInvoicesMock: vi.fn(),
-  findMarkMock: vi.fn(),
-}));
+const { sendInvoicesMock, findMarkMock, cancelMock, isCancelledMock } =
+  vi.hoisted(() => ({
+    isCancelledMock: vi.fn(),
+    cancelMock: vi.fn(),
+    sendInvoicesMock: vi.fn(),
+    findMarkMock: vi.fn(),
+  }));
 
 vi.mock("@/lib/db", () => ({
   db: {
@@ -32,6 +34,15 @@ vi.mock("@opentab/country-gr/mydata", async (orig) => ({
     cancelInvoice = cancelMock;
   },
 }));
+
+// A refused cancel asks myDATA whether the copy is cancelled already.
+vi.mock(
+  "../lib/country/providers/gr/integrations/mydata/inbound/find-sent",
+  async (orig) => ({
+    ...(await orig<object>()),
+    isCancelledAt: isCancelledMock,
+  }),
+);
 
 import { MydataIntegration } from "../lib/country/providers/gr/integrations/mydata";
 import { MyDataTransportError } from "@opentab/country-gr/mydata";
@@ -260,6 +271,7 @@ describe("MydataIntegration transport failures", () => {
 
   it("cancel stores a fixed code", async () => {
     cancelMock.mockRejectedValue(fail());
+    isCancelledMock.mockResolvedValue(false);
     expect(
       await MydataIntegration.cancel!({
         externalId: "400000000000000",
@@ -267,5 +279,9 @@ describe("MydataIntegration transport failures", () => {
         credentials: CREDENTIALS,
       } as Parameters<NonNullable<typeof MydataIntegration.cancel>>[0]),
     ).toMatchObject({ ok: false, errorMessage: "transport:network" });
+    expect(isCancelledMock).toHaveBeenCalledWith(
+      expect.anything(),
+      "400000000000000",
+    );
   });
 });
