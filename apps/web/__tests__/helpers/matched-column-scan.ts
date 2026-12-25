@@ -26,38 +26,111 @@ export const OLD_COLUMNS: Record<string, { pattern: RegExp; kinds: Kind[] }> = {
  */
 export const PENDING_CONVERSION: Partial<Record<Kind, string[]>> = {
   invoice: [
+    "delete-hook.ts frees the source of a document on void, delete and restore",
     "flags.ts resolveFlag and loadCard for sale documents",
     "a sale's submission saved before the sale can return",
     "record-dispatch.ts cancellations, the sale builders, attach-file.ts",
   ],
   credit_note: [
+    "delete-hook.ts frees the source of a document on void, delete and restore",
     "flags.ts resolveFlag and loadCard for sale documents",
     "record-dispatch.ts cancellations, the sale builders, attach-file.ts",
   ],
   bill: [
+    "delete-hook.ts frees the source of a document on void, delete and restore",
     "flags.ts resolveFlag, use_source and the suggestion actions on bills",
     "listExpenseIssueKinds",
     "insertKeyedDraft, insertAndLinkWaiting, the VAT fill, vat-stated.ts, document-fetch",
   ],
   supplier_credit: [
+    "delete-hook.ts frees the source of a document on void, delete and restore",
     "flags.ts resolveFlag, use_source and the suggestion actions on bills",
     "listExpenseIssueKinds",
     "insertKeyedDraft, insertAndLinkWaiting, the VAT fill, vat-stated.ts, document-fetch",
   ],
 };
 
-/** The files whose text names `column` and never `documentId` / `document_id`. */
+/** Lines on each side of an old column within which `document_id` must appear. */
+const NEAR = 10;
+
+/**
+ * The files where some line names `column` and no line within `NEAR` lines of
+ * it names `documentId` / `document_id`. A mention elsewhere in the file (a
+ * flag's own column, an unrelated variable) does not count as converted.
+ */
 export function readersWithoutDocumentId(
   files: { path: string; text: string }[],
   column: RegExp,
 ): string[] {
   return files
-    .filter(
-      (f) => column.test(f.text) && !/documentId|document_id/.test(f.text),
-    )
+    .filter((f) => {
+      const lines = f.text.split("\n");
+      return lines.some(
+        (line, i) =>
+          column.test(line) &&
+          !/documentId|document_id/.test(
+            lines.slice(Math.max(0, i - NEAR), i + NEAR + 1).join("\n"),
+          ),
+      );
+    })
     .map((f) => f.path)
     .sort();
 }
+
+/**
+ * Readers of each old column that have no `document_id` beside them today.
+ * Each is a duty of the step that opens the kinds of that column: it converts
+ * the reader, or decides in its PR that the old column is right there, and
+ * removes the entry. The list only shrinks: `documents-read-gate-guard.test.ts`
+ * fails for a new reader and for an entry that is no longer one.
+ */
+export const UNCONVERTED_READERS: Record<string, string[]> = {
+  matched_expense_id: [
+    "lib/country/providers/gr/integrations/mydata/inbound/record-dispatch.ts",
+    "lib/country/providers/gr/integrations/mydata/inbound/repair-filter.ts",
+    "lib/documents/amount-lock.ts",
+    "lib/documents/apply-source.ts",
+    "lib/documents/apply.ts",
+    "lib/documents/attach-file.ts",
+    "lib/documents/card-target.ts",
+    "lib/documents/describe-exceptions.ts",
+    "lib/documents/flags.ts",
+    "lib/documents/ingest.ts",
+    "lib/documents/link.ts",
+    "lib/documents/reconcile.ts",
+    "lib/documents/refresh-stored-row.ts",
+    "lib/documents/source-overwrite.ts",
+    "lib/documents/staged.ts",
+    "lib/documents/suggest.ts",
+    "lib/documents/vat-stated.ts",
+    "lib/expenses/expense-files.ts",
+  ],
+  matched_invoice_id: [
+    "lib/country/providers/gr/integrations/mydata/inbound/credit-builder.ts",
+    "lib/country/providers/gr/integrations/mydata/inbound/record-dispatch.ts",
+    "lib/country/providers/gr/integrations/mydata/inbound/repair-filter.ts",
+    "lib/documents/attach-file.ts",
+    "lib/documents/card-target.ts",
+    "lib/documents/describe-exceptions.ts",
+    "lib/documents/flags.ts",
+    "lib/documents/ingest.ts",
+    "lib/documents/link.ts",
+    "lib/documents/reconcile.ts",
+    "lib/documents/refresh-stored-row.ts",
+    "lib/documents/staged.ts",
+  ],
+  matched_credit_note_id: [
+    "lib/country/providers/gr/integrations/mydata/inbound/record-dispatch.ts",
+    "lib/country/providers/gr/integrations/mydata/inbound/repair-filter.ts",
+    "lib/documents/card-target.ts",
+    "lib/documents/describe-exceptions.ts",
+    "lib/documents/flags.ts",
+    "lib/documents/ingest.ts",
+    "lib/documents/link.ts",
+    "lib/documents/reconcile.ts",
+    "lib/documents/refresh-stored-row.ts",
+  ],
+};
 
 /** Every non-test source file under `roots` (relative to apps/web), with its text. */
 export function sourceFiles(
