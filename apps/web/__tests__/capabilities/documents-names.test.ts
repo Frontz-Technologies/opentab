@@ -42,6 +42,7 @@ describe("K-8 the names and outputs of the document capabilities are typed", () 
         `get_${kind}`,
         `search_${kind}s`,
         `create_${kind}`,
+        ...(acts.includes("issue") ? [`create_issued_${kind}`] : []),
         ...acts.filter((a) => a !== "convert").map((a) => `${a}_${kind}`),
         ...(acts.includes("delete") ? [`restore_${kind}`] : []),
       ];

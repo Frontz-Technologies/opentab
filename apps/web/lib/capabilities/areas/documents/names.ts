@@ -10,8 +10,12 @@ type IdActs<K extends Kind> =
 type PaymentNames<K extends Kind> =
   "record_payment" extends ActionName<K> ? `record_payment_${K}` : never;
 
+type IssuedNames<K extends Kind> =
+  "issue" extends ActionName<K> ? `create_issued_${K}` : never;
+
 type NamesOf<K extends Kind> =
   | `get_${K}`
+  | IssuedNames<K>
   | `search_${K}s`
   | `create_${K}`
   | ("update" extends ActionName<K> ? `update_${K}` : never)

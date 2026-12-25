@@ -1,12 +1,24 @@
 import { and, eq } from "drizzle-orm";
-import { documentLinks, type Document } from "@opentab/db/schema";
+import { documentLinks, documents, type Document } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { committedAmount, creditedAmount, room } from "./credits";
+import {
+  assertOwnTarget,
+  committedAmount,
+  creditedAmount,
+  room,
+} from "./credits";
 import { InvalidLinkError, translateDbError } from "./errors";
-import { canLink, isRecordStatus, type Kind, type LinkType } from "./kinds";
+import {
+  CREDIT_KINDS,
+  canLink,
+  isRecordStatus,
+  type Kind,
+  type LinkType,
+} from "./kinds";
 import { Money, minorUnits } from "./money";
 import { assertPeriodOpen } from "./period";
-import { lockWithLinks } from "./state";
+import { lockWithLinks, requireAction } from "./state";
+import { nextUpdatedAt } from "./version";
 
 /** What was stored: the amount of the link, null when none (a credit issued elsewhere above its cap). */
 export type StoredLink = { toDocumentId: string; amount: string | null };
@@ -16,6 +28,14 @@ export type LinkInput = {
   type: LinkType;
   amount?: string | null;
 };
+
+/** The locked target of a link; a document is never its own target, so a link to itself finds none. */
+function targetOf(byId: Map<string, Document>, id: string): Document {
+  const to = byId.get(id);
+  if (!to)
+    throw new InvalidLinkError("pair", "A document is not linked to itself");
+  return to;
+}
 
 /**
  * Links a document to others in one call. `amount` (credits only) is the part
@@ -48,7 +68,7 @@ export async function createDocumentLinks(
   }
   const stored: StoredLink[] = [];
   for (const link of input.links) {
-    const to = byId.get(link.toDocumentId)!;
+    const to = targetOf(byId, link.toDocumentId);
     stored.push({
       toDocumentId: to.id,
       amount: await storeLink(db, orgId, from, to, link),
@@ -100,6 +120,7 @@ async function storeLink(
       `A ${from.kind} cannot ${type} a ${to.kind}`,
     );
   }
+  if (type === "credits") assertOwnTarget(from, to);
   if (
     type === "credits" &&
     (to.deletedAt !== null || !isRecordStatus(to.status))
@@ -187,4 +208,114 @@ async function storeLink(
       );
     return row.amount;
   });
+}
+
+/**
+ * The first half of replacing a draft credit note's links (the caller holds the
+ * locks): the checks, then the old links removed, so the lines and currency
+ * that follow are checked against the links that will be, not the ones that were.
+ */
+export async function clearCreditLinks(
+  db: Db,
+  credit: Document,
+  links: { toDocumentId: string; amount?: string | null }[],
+): Promise<void> {
+  if (!CREDIT_KINDS.includes(credit.kind as Kind)) {
+    throw new InvalidLinkError("pair", `A ${credit.kind} is no credit note`);
+  }
+  await requireAction(db, credit, "update");
+  const ids = links.map((l) => l.toDocumentId);
+  if (new Set(ids).size !== ids.length) {
+    throw new InvalidLinkError("pair", "A document is linked once");
+  }
+  if (links.length > 1 && links.some((l) => l.amount == null)) {
+    throw new InvalidLinkError(
+      "amount_required",
+      "Several links need an amount each",
+    );
+  }
+  await db
+    .delete(documentLinks)
+    .where(
+      and(
+        eq(documentLinks.orgId, credit.orgId),
+        eq(documentLinks.fromDocumentId, credit.id),
+        eq(documentLinks.type, "credits"),
+      ),
+    );
+}
+
+/**
+ * The second half: stores the links in order against the credit as it is now
+ * (read again, as its lines and currency may just have changed).
+ */
+export async function storeCreditLinks(
+  db: Db,
+  orgId: string,
+  creditId: string,
+  targets: Document[],
+  links: { toDocumentId: string; amount?: string | null }[],
+): Promise<StoredLink[]> {
+  const [credit] = await db
+    .select()
+    .from(documents)
+    .where(and(eq(documents.orgId, orgId), eq(documents.id, creditId)));
+  const byId = new Map(targets.map((t) => [t.id, t]));
+  const stored: StoredLink[] = [];
+  for (const link of links) {
+    const to = targetOf(byId, link.toDocumentId);
+    if (
+      links.length === 1 &&
+      link.amount == null &&
+      new Money(credit.payableTotal).isZero()
+    ) {
+      throw new InvalidLinkError(
+        "credit_empty",
+        "A credit note with no lines has no amount to link",
+      );
+    }
+    const amount =
+      links.length === 1 ? (link.amount ?? credit.payableTotal) : link.amount;
+    stored.push({
+      toDocumentId: to.id,
+      amount: await storeLink(db, orgId, credit, to, {
+        ...link,
+        type: "credits",
+        amount,
+      }),
+    });
+  }
+  return stored;
+}
+
+/**
+ * Sets ALL credit links of a draft credit note in one call: the links not
+ * listed are removed, the listed ones stored in order, each checked against the
+ * ones before it. The credit and every document it linked to or now links to are
+ * locked in ONE statement ordered by id. One link without an amount takes the
+ * credit's whole payable total; several links need an amount each, and their
+ * sum may stay below the total (the rest is a credit without an invoice).
+ */
+export async function setCreditLinks(
+  db: Db,
+  input: {
+    orgId: string;
+    creditId: string;
+    links: { toDocumentId: string; amount?: string | null }[];
+  },
+): Promise<StoredLink[]> {
+  const { orgId, links } = input;
+  const { doc: credit, targets } = await lockWithLinks(
+    db,
+    orgId,
+    input.creditId,
+    links.map((l) => l.toDocumentId),
+  );
+  await clearCreditLinks(db, credit, links);
+  const stored = await storeCreditLinks(db, orgId, credit.id, targets, links);
+  await db
+    .update(documents)
+    .set({ updatedAt: nextUpdatedAt(credit.updatedAt) })
+    .where(and(eq(documents.orgId, orgId), eq(documents.id, credit.id)));
+  return stored;
 }

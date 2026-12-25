@@ -9,12 +9,13 @@ import {
   InvalidTransitionError,
   PaymentRefusedError,
   PeriodClosedError,
+  ReplayedDocumentError,
   type Kind,
 } from "@/lib/books";
 import { CapabilityError } from "../../core/errors";
 
 const STATE_REASONS =
-  "total_below_committed currency_locked recorded_amounts source_file_locked invalid_status empty_document over_credit void_document target_state not_payable exceeds_open_balance payment_voided period_closed not_a_transition".split(
+  "total_below_committed currency_locked recorded_amounts source_file_locked invalid_status empty_document over_credit void_document target_state external_target not_payable exceeds_open_balance payment_voided period_closed not_a_transition".split(
     " ",
   );
 
@@ -58,6 +59,20 @@ export function translate(e: unknown, kind?: Kind): unknown {
       `Cannot ${e.action} a ${e.kind} that is ${e.status}; allowed: ${e.allowed.join(", ") || "none"}`,
       {
         nextActions: e.allowed.map((a) => (kind ? nextName(kind, a) : a)),
+      },
+    );
+  }
+  if (e instanceof ReplayedDocumentError) {
+    const next = e.state === "draft" ? "issue" : "restore";
+    return new CapabilityError(
+      "conflict",
+      `An earlier call with this attempt made document ${e.documentId}, which is ${e.state}`,
+      {
+        issues: [
+          { path: "reason", message: `replayed_${e.state}` },
+          { path: "documentId", message: e.documentId },
+        ],
+        nextActions: [kind ? nextName(kind, next) : next],
       },
     );
   }
