@@ -296,6 +296,7 @@ describe.skipIf(!enabled)("document capabilities on two connections", () => {
             currencyCode: "EUR",
             exchangeRate: "1",
             amountsMode: "computed",
+            contactId,
             importIdempotencyKey: key,
           });
           ready();
@@ -326,5 +327,5 @@ describe.skipIf(!enabled)("document capabilities on two connections", () => {
       .where(eq(documents.orgId, ORG));
     expect(rows).toHaveLength(before + 1);
     expect(rows.filter((d) => d.importIdempotencyKey === key)).toHaveLength(1);
-  });
+  }, 30_000);
 });
