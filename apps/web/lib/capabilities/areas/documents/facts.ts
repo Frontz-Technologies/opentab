@@ -126,7 +126,7 @@ function flatten(v: View, open: Map<string, string | null>): Facts {
  * it is linked to (and the ones a save is about to link), in one id order.
  * Nothing to show for an unknown id: the handler then answers "not found".
  */
-export async function documentFacts(
+async function documentFacts(
   ctx: HandlerContext,
   kind: Kind,
   id: string | undefined,
