@@ -82,10 +82,12 @@ async function taxBreakdownOf(db: Db, orgId: string, id: string) {
 }
 
 async function linksOf(db: Db, orgId: string, id: string) {
-  const other = (side: "from" | "to") =>
-    side === "from" ? documentLinks.toDocumentId : documentLinks.fromDocumentId;
+  const sides = [
+    ["from", documentLinks.fromDocumentId, documentLinks.toDocumentId],
+    ["to", documentLinks.toDocumentId, documentLinks.fromDocumentId],
+  ] as const;
   const links = [];
-  for (const side of ["from", "to"] as const) {
+  for (const [direction, mine, other] of sides) {
     const rows = await db
       .select({
         type: documentLinks.type,
@@ -102,23 +104,10 @@ async function linksOf(db: Db, orgId: string, id: string) {
       .from(documentLinks)
       .innerJoin(
         documents,
-        and(
-          eq(documents.orgId, documentLinks.orgId),
-          eq(documents.id, other(side)),
-        ),
+        and(eq(documents.orgId, documentLinks.orgId), eq(documents.id, other)),
       )
-      .where(
-        and(
-          eq(documentLinks.orgId, orgId),
-          eq(
-            side === "from"
-              ? documentLinks.fromDocumentId
-              : documentLinks.toDocumentId,
-            id,
-          ),
-        ),
-      );
-    links.push(...rows.map((r) => ({ ...r, direction: side })));
+      .where(and(eq(documentLinks.orgId, orgId), eq(mine, id)));
+    links.push(...rows.map((r) => ({ ...r, direction })));
   }
   return links;
 }
