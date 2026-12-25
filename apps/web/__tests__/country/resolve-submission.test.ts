@@ -75,7 +75,7 @@ import {
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { KINDS } from "@/lib/books";
-import { createExecutor, defineRegistry } from "@/lib/capabilities";
+import { createExecutor, defineRegistry, registry } from "@/lib/capabilities";
 import {
   documentArea,
   documentKindCapabilities,
@@ -812,7 +812,7 @@ describe("issued elsewhere, other organisations, rights", () => {
       const def = submissionCapabilities(["web", "agent", "mcp"]).find(
         (c) => c.name === name,
       )!;
-      expect(documentArea.capabilities.map((c) => c.name)).toContain(name);
+      expect(registry.capabilities.map((c) => c.name)).toContain(name);
       expect(def.surfaces).toEqual(["web"]);
       expect(def.permission).toBe("books.write");
     }
