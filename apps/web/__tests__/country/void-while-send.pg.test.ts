@@ -250,7 +250,7 @@ describe.skipIf(!enabled)("a void that crosses a send", () => {
     expect(settled.filter((r) => r.status === "fulfilled")).toHaveLength(1);
     const lost = settled.find((r) => r.status === "rejected") as
       PromiseRejectedResult | undefined;
-    expect(String(lost?.reason)).toMatch(/busy or in doubt/);
+    expect(String(lost?.reason)).toMatch(/not cancelled yet/);
     expect(await job(id, "cancel")).toEqual([]);
     expect((await copies(id))[0].status).toBe(STATUS.CANCELLED);
   }, 30_000);
