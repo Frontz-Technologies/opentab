@@ -10,6 +10,12 @@ import {
 } from "@/lib/entities";
 import { organisations } from "@opentab/db/schema";
 import { openBalance } from "@/lib/reports";
+import type { Kind } from "@/lib/books";
+import { DOCUMENT_READ_KINDS } from "@/lib/documents/read-kinds";
+import {
+  confirmMarkPaidDocuments,
+  previewMarkPaidDocuments,
+} from "./mark-paid-documents";
 
 // Mark imported invoices before a date as paid. Local payment state only: never
 // submits, cancels or issues an invoice, or calls the tax authority.
@@ -31,7 +37,9 @@ export type MarkPaidResult =
   // Nothing matched any more (second click, other tab, already done).
   | { status: "nothing" }
   // The set differs from the one the user previewed: nothing was written.
-  | { status: "changed"; preview: MarkPaidPreview };
+  | { status: "changed"; preview: MarkPaidPreview }
+  // Today lies in a closed period (documents only): nothing was written.
+  | { status: "period_closed" };
 
 /** The one rule for preview and change: the org's unpaid (sent) imported sales invoices with an open balance after credit notes. */
 function scope(orgId: string, cutoff: string) {
@@ -65,7 +73,12 @@ async function summarise(
 export function previewMarkPaid(
   orgId: string,
   cutoff: string,
+  documentKinds: readonly Kind[] = DOCUMENT_READ_KINDS,
 ): Promise<MarkPaidPreview> {
+  // One source at a time, never old and new rows together.
+  if (documentKinds.includes("invoice")) {
+    return previewMarkPaidDocuments(db, orgId, cutoff);
+  }
   return summarise(db, orgId, cutoff);
 }
 
@@ -79,7 +92,18 @@ export async function confirmMarkPaid(
   userId: string,
   cutoff: string,
   expected: Pick<MarkPaidPreview, "count" | "total">,
+  /** `today`: the user's date, for the payments of documents. */
+  opts: { today: string; kinds?: readonly Kind[] } = { today: "" },
 ): Promise<MarkPaidResult> {
+  if ((opts.kinds ?? DOCUMENT_READ_KINDS).includes("invoice")) {
+    return confirmMarkPaidDocuments(db, {
+      orgId,
+      userId,
+      cutoff,
+      expected,
+      today: opts.today,
+    });
+  }
   // Loaded here: the invoicing index pulls in the country providers, which
   // import this module, so a top-level import is a cycle.
   const { paidActivityPayload, paidColumns } = await import("@/lib/invoicing");

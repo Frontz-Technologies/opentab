@@ -197,15 +197,22 @@ export async function confirmMarkImportedPaid(
   const { date, count, total } = parsed.data;
   if (!validCutoff(date, who.today)) return { ok: false, error: "invalidDate" };
 
-  const result = await confirmMarkPaid(who.orgId, who.userId, date, {
-    count,
-    total,
-  });
+  const result = await confirmMarkPaid(
+    who.orgId,
+    who.userId,
+    date,
+    { count, total },
+    { today: who.today },
+  );
   if (result.status === "done") {
     revalidatePath("/invoices");
     revalidatePath("/dashboard");
     revalidatePath(MYDATA_SETTINGS_PATH);
     return { ok: true, count: result.count };
+  }
+  // A closed period has no text of its own yet: it shows as an invalid date.
+  if (result.status === "period_closed") {
+    return { ok: false, error: "invalidDate" };
   }
   return result.status === "nothing"
     ? { ok: false, error: "nothing" }

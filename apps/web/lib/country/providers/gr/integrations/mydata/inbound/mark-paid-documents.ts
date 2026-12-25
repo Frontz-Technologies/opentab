@@ -1,0 +1,147 @@
+// "Mark all as paid" for sales issued elsewhere that are stored in `document`:
+// one payment each over its open balance. Local payment state only: never
+// submits, cancels or issues anything, or calls the tax authority.
+
+import { randomUUID } from "node:crypto";
+import { and, asc, eq, isNull, lt, sql } from "drizzle-orm";
+import { documents } from "@opentab/db/schema";
+import type { Db } from "@opentab/db";
+import { recordActivityInTx } from "@/lib/activities";
+import {
+  PeriodClosedError,
+  lockDocuments,
+  openBalanceSql,
+  recordPayment,
+} from "@/lib/books";
+import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
+import type { MarkPaidPreview, MarkPaidResult } from "./mark-paid";
+
+const open = openBalanceSql("document");
+
+/** The one rule for preview and change. */
+const scope = (orgId: string, cutoff: string) =>
+  and(
+    eq(documents.orgId, orgId),
+    eq(documents.kind, "invoice"),
+    eq(documents.issuer, "external"),
+    eq(documents.status, "issued"),
+    isNull(documents.deletedAt),
+    lt(documents.issueDate, cutoff),
+    sql`${open} > 0`,
+  );
+
+export async function previewMarkPaidDocuments(
+  db: Pick<Db, "select">,
+  orgId: string,
+  cutoff: string,
+): Promise<MarkPaidPreview> {
+  const [row] = await db
+    .select({
+      count: sql<number>`count(*)::int`,
+      total: sql<string>`coalesce(sum(${open} * ${documents.exchangeRate}), 0)::numeric(14,2)::text`,
+      oldest: sql<string | null>`min(${documents.issueDate})::text`,
+      newest: sql<string | null>`max(${documents.issueDate})::text`,
+    })
+    .from(documents)
+    .where(scope(orgId, cutoff));
+  return row;
+}
+
+/**
+ * Pays the previewed invoices in one transaction, dated `today` in the user's
+ * time zone. The documents lock first (ids in order), so a second run waits and
+ * finds nothing; the set is read again under the lock and must equal the
+ * preview, else nothing is written.
+ */
+export async function confirmMarkPaidDocuments(
+  db: Db,
+  input: {
+    orgId: string;
+    userId: string;
+    cutoff: string;
+    expected: Pick<MarkPaidPreview, "count" | "total">;
+    today: string;
+  },
+): Promise<MarkPaidResult> {
+  const { orgId, userId, cutoff, expected, today } = input;
+  try {
+    return await db.transaction(async (tx) => {
+      const candidates = await tx
+        .select({ id: documents.id })
+        .from(documents)
+        .where(scope(orgId, cutoff))
+        .orderBy(asc(documents.id));
+      const locked = new Set(
+        candidates.length === 0
+          ? []
+          : (
+              await lockDocuments(
+                tx,
+                orgId,
+                candidates.map((c) => c.id),
+              )
+            ).map((d) => d.id),
+      );
+      const rows = await tx
+        .select({
+          id: documents.id,
+          open: sql<string>`${open}::text`,
+          currencyCode: documents.currencyCode,
+          exchangeRate: documents.exchangeRate,
+        })
+        .from(documents)
+        .where(scope(orgId, cutoff))
+        .orderBy(asc(documents.id));
+      const current = await previewMarkPaidDocuments(tx, orgId, cutoff);
+      if (current.count === 0) return { status: "nothing" } as const;
+      // A document that came into the set after the lock is a change too.
+      if (
+        rows.length !== current.count ||
+        rows.some((r) => !locked.has(r.id)) ||
+        current.count !== expected.count ||
+        current.total !== expected.total
+      ) {
+        return { status: "changed", preview: current } as const;
+      }
+      const batchId = randomUUID();
+      for (const r of rows) {
+        await recordPayment(tx, {
+          orgId,
+          direction: "in",
+          paidOn: today,
+          amount: r.open,
+          currencyCode: r.currencyCode,
+          exchangeRate: r.exchangeRate,
+          meansCode: null,
+          allocations: [{ documentId: r.id, amount: r.open }],
+        });
+        await recordActivityInTx(tx, {
+          orgId,
+          entityType: ENTITY_TYPE.DOCUMENT,
+          entityId: r.id,
+          userId,
+          type: ACTIVITY_TYPE.DOCUMENT_PAID,
+          payload: {
+            kind: "invoice",
+            amount: r.open,
+            batchId,
+            cutoff,
+            bulk: true,
+          },
+        });
+      }
+      await recordActivityInTx(tx, {
+        orgId,
+        entityType: ENTITY_TYPE.IMPORT,
+        entityId: batchId,
+        userId,
+        type: ACTIVITY_TYPE.MYDATA_BULK_PAID,
+        payload: { count: current.count, total: current.total, cutoff },
+      });
+      return { status: "done", batchId, ...current } as const;
+    });
+  } catch (e) {
+    if (e instanceof PeriodClosedError) return { status: "period_closed" };
+    throw e;
+  }
+}
