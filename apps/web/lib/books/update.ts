@@ -12,11 +12,12 @@ import {
   assertCurrency,
   assertDateOrder,
   assertKnownFields,
+  assertNumberEditable,
   assertSupplier,
   resolveRate,
 } from "./input";
 import { Money } from "./money";
-import { DIRECTION, isRecordStatus, type Kind } from "./kinds";
+import { isRecordStatus, type Kind } from "./kinds";
 import { assertPeriodOpen } from "./period";
 import { assertHasLines, lockWithLinks, requireAction } from "./state";
 import type { DocumentTaxInput, Totals } from "./totals";
@@ -157,12 +158,7 @@ export async function updateDocument(
   }
   const next = { ...doc, ...changes };
   const kind = doc.kind as Kind;
-  if (changes.number !== undefined && DIRECTION[kind] !== "purchase") {
-    throw new InvalidContentError(
-      "number_locked",
-      "The number of a sale document is given by its series",
-    );
-  }
+  assertNumberEditable(kind, changes);
   // Drafts are free; booked records stay in open periods.
   if (isRecordStatus(doc.status)) {
     await assertPeriodOpen(db, orgId, [doc.issueDate, changes.issueDate]);
