@@ -279,7 +279,10 @@ function recordPaymentCap(k: Kit) {
           currencyCode: doc.currencyCode,
           allocations: [{ documentId: id, amount: input.amount }],
         }));
-        payerDiffers = !!input.contactId && input.contactId !== doc.contactId;
+        payerDiffers =
+          !!input.contactId &&
+          !!doc.contactId &&
+          input.contactId !== doc.contactId;
       });
       return {
         ...view,

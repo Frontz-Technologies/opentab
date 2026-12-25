@@ -207,9 +207,9 @@ export const recordPaymentSchema = documentIdSchema.extend({
   paidOn: date,
   amount: decimal(12, 2),
   exchangeRate: exchangeRate.optional(),
-  contactId: z.uuid().optional(),
-  reference: text(140).optional(),
-  notes: text(MAX.text).optional(),
+  contactId: z.uuid().nullable().optional(),
+  reference: freeText(140).optional(),
+  notes: freeText(MAX.text).optional(),
 });
 
 export const paymentIdSchema = z.strictObject({ id: z.uuid() });

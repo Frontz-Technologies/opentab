@@ -14,7 +14,6 @@ import { documents, paymentAllocations, payments } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { Money, voidPayment } from "@/lib/books";
 import { paymentIdSchema, searchPaymentsSchema } from "@/lib/entities";
-import { sanitizeUntrusted } from "@/lib/security";
 import { defineCapability, type Surface } from "../../core/define";
 import { defineEntity } from "../../core/entities";
 import { isoDate, nullableText } from "../output";
@@ -51,8 +50,6 @@ export const paymentView = z.object({
 });
 type PaymentView = z.infer<typeof paymentView>;
 type PaymentRow = typeof payments.$inferSelect;
-
-const clean = (s: string | null) => (s && sanitizeUntrusted(s, 500)) || null;
 
 /** The shares of the payments on one page, read in one query. */
 async function viewsOf(
@@ -99,14 +96,11 @@ async function viewsOf(
         .toFixed(2),
       currencyCode: p.currencyCode,
       exchangeRate: p.exchangeRate,
-      reference: clean(p.reference),
-      notes: clean(p.notes),
+      reference: p.reference,
+      notes: p.notes,
       contactId: p.contactId,
       voidedAt: p.voidedAt?.toISOString() ?? null,
-      allocations: own.map(({ paymentId: _p, number, ...s }) => ({
-        ...s,
-        number: number && clean(number),
-      })),
+      allocations: own.map(({ paymentId: _p, ...s }) => s),
     };
   });
 }
@@ -116,7 +110,7 @@ async function paymentOf(db: Db, orgId: string, id: string) {
     .select()
     .from(payments)
     .where(and(eq(payments.orgId, orgId), eq(payments.id, id)));
-  if (!row) throw notFound();
+  if (!row) throw notFound("Payment");
   return (await viewsOf(db, orgId, [row]))[0];
 }
 

@@ -18,8 +18,8 @@ const STATE_REASONS =
     " ",
   );
 
-export const notFound = () =>
-  new CapabilityError("not_found", "Document not found");
+export const notFound = (what = "Document") =>
+  new CapabilityError("not_found", `${what} not found`);
 
 const nextName = (kind: Kind, action: string) =>
   action === "restore" || ACTIONS[kind].some((e) => e.action === action)
@@ -60,7 +60,7 @@ export function translate(e: unknown, kind?: Kind): unknown {
     );
   }
   if (e instanceof PaymentRefusedError) {
-    if (e.code === "payment_not_found") return notFound();
+    if (e.code === "payment_not_found") return notFound("Payment");
     return refuse(
       e.code,
       undefined,
