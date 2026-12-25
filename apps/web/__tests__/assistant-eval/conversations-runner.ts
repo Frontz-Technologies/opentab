@@ -21,6 +21,8 @@ import type { LiveCase, TurnRecord } from "./conversations";
 
 /** Most model calls in one run of the whole set. */
 export const MAX_MODEL_CALLS = 80;
+/** Model calls in one turn of an evaluation, as in the chat. */
+const EVAL_STEPS = 12;
 
 /**
  * Counts every request to the model, a retry or a failing one too, and refuses
@@ -145,7 +147,7 @@ export async function runCase(
         system,
         messages,
         tools: tools as unknown as ToolSet,
-        stopWhen: isStepCount(5),
+        stopWhen: isStepCount(EVAL_STEPS),
         toolApproval: TOOL_APPROVAL,
         experimental_toolApprovalSecret: "eval-secret",
       });
@@ -155,9 +157,7 @@ export async function runCase(
       const parts = result.steps.flatMap((s) => s.content) as any[];
       found.push(
         ...parts
-          .filter(
-            (p) => p.type === "tool-result" && p.toolName === "search_contacts",
-          )
+          .filter((p) => p.type === "tool-result" && p.toolName === "search")
           .flatMap((p) =>
             (p.output?.contacts ?? []).map((x: { id: string }) => x.id),
           ),

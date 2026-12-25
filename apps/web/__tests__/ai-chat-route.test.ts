@@ -116,7 +116,7 @@ vi.mock("@/lib/invoicing/draft-invoices", () => ({
 const ids = { org: "", otherOrg: "" };
 
 function makeSession(
-  role: "owner" | "accountant" = "owner",
+  role: "owner" | "member" | "accountant" = "owner",
   who: { userId: string; orgId: string } = {
     userId: "user-1",
     orgId: ids.org,
