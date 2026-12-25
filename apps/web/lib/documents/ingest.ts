@@ -1,6 +1,7 @@
 import { createHash } from "crypto";
 import { and, eq, isNotNull, sql } from "drizzle-orm";
 import {
+  COUNTRY_INTEGRATION_SUBMISSION_STATUS,
   countryIntegrationSubmissions,
   documentFlags,
   inboundDocuments,
@@ -15,7 +16,7 @@ import {
 import type { Kind } from "@/lib/books";
 import { db } from "@/lib/db";
 import { DOCUMENT_READ_KINDS } from "./read-kinds";
-import { sendOutcome } from "@/lib/country/send-outcome";
+import { SEND_UNCLEAR_CODE } from "@opentab/country-kit";
 import { storeSourceFile } from "@/lib/expenses";
 import type { AfterLink } from "./missing-vat";
 import { canDraftWithRealRate, type DraftPlan } from "./draft-expense";
@@ -138,8 +139,17 @@ async function ownSendUnclear(
         isNotNull(countryIntegrationSubmissions.documentId),
       ),
     );
-  const outcomes = rows.map(sendOutcome);
-  return outcomes.includes("unclear") && !outcomes.includes("settled");
+  const S = COUNTRY_INTEGRATION_SUBMISSION_STATUS;
+  const settled = (r: (typeof rows)[number]) =>
+    r.status === S.CONFIRMED || r.status === S.CANCELLED;
+  // The same reading as `sendOutcome`: a failure is unclear unless it was refused.
+  const unclear = (r: (typeof rows)[number]) =>
+    r.status === S.FAILED || r.status === S.FAILED_PERMANENT
+      ? r.attemptCount > 0 &&
+        (r.errorCode === SEND_UNCLEAR_CODE ||
+          (r.errorCode === null && !r.hasResponse))
+      : !settled(r);
+  return rows.some(unclear) && !rows.some(settled);
 }
 
 /** Links a stored row to the invoice a submitted MARK names; null when the invoice is gone. */
