@@ -422,13 +422,8 @@ async function sendTo(
     opened: (db, id) => writer(id)(db, ACTIVITY_TYPE.MYDATA_SUBMITTED, {}),
   });
   if (opened.done) return opened.done;
-  const { submissionId } = opened;
-  const attempt: Attempt = {
-    submissionId,
-    documentId: doc.id,
-    token: opened.token,
-    issuer,
-  };
+  const { submissionId, token } = opened;
+  const attempt: Attempt = { submissionId, documentId: doc.id, token, issuer };
   const note = writer(submissionId);
 
   let result: IntegrationSubmitResult;
