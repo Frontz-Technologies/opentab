@@ -2,6 +2,7 @@ import { revalidatePath } from "next/cache";
 import { defineTool } from "./define-tool";
 import { z } from "zod";
 import { draftInvoiceLines, checkDraftAmounts } from "./draft-lines";
+import { DOCUMENT_READ_KINDS } from "@/lib/documents/read-kinds";
 import { createDraftInvoice } from "@/lib/invoicing/draft-invoices";
 
 const createDraftInvoiceParameters = z
@@ -63,7 +64,11 @@ export function createCreateDraftInvoiceTool(orgId: string) {
     execute: async (rawArgs) => {
       const args = createDraftInvoiceParameters.parse(rawArgs);
 
-      const { invoice } = await createDraftInvoice(orgId, normalizeArgs(args));
+      const { invoice } = await createDraftInvoice(
+        orgId,
+        normalizeArgs(args),
+        DOCUMENT_READ_KINDS,
+      );
       safeRevalidate("/invoices");
 
       return {
