@@ -41,7 +41,10 @@ export default async function AppLayout({
     console.warn("[AppLayout] numberFormat lookup failed, using eu", err);
   }
 
-  const approvals = await openApprovals().catch(() => 0);
+  // The demo account may not read suggestions; asking would log a refusal per page.
+  const approvals = session.org.isDemo
+    ? 0
+    : await openApprovals().catch(() => 0);
   const chatEnabled = isFeatureEnabled("chat");
   const aiSetup = chatEnabled ? await getAiSetupState(session.org.id) : "off";
 
