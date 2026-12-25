@@ -316,7 +316,12 @@ async function raiseSentCard(
   }
 }
 
-/** True when the MARK is a credit note OpenTab itself submitted; a MARK a person stated is no proof. */
+/**
+ * True when the MARK is a credit note OpenTab itself submitted; a MARK a
+ * person stated is no proof.
+ *
+ * @public Exported for its test.
+ */
 export async function isOwnCreditNote(
   orgId: string,
   mark: string,
