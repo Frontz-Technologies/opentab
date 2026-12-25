@@ -217,15 +217,18 @@ describe("a cancelled or draft document is not sent", () => {
 
   it("a cancel during the check of an unclear send sends nothing and keeps it unclear", async () => {
     const inv = await invoice(INVOICE_STATUS.SENT);
-    await db().insert(submissions).values({
-      orgId,
-      countryCode: "GR",
-      kind: "mydata",
-      invoiceId: inv.id,
-      status: 4,
-      attemptCount: 1,
-      errorCode: "SEND_UNCLEAR",
-    });
+    await db()
+      .insert(submissions)
+      .values({
+        orgId,
+        countryCode: "GR",
+        kind: "mydata",
+        invoiceId: inv.id,
+        status: 4,
+        attemptCount: 1,
+        errorCode: "SEND_UNCLEAR",
+        requestJson: { sentIssuer: { taxId: org().taxId, country: "GR" } },
+      });
     findSent.mockImplementation(async () => {
       await cancel(inv.id);
       return { state: "not_found" };

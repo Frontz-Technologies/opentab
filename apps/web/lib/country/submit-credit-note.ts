@@ -6,7 +6,6 @@ import {
   countryIntegrationCredentials,
   countryIntegrationSubmissions,
   COUNTRY_INTEGRATION_SUBMISSION_STATUS,
-  CREDIT_NOTE_STATUS,
 } from "@opentab/db/schema";
 import { and, asc, eq } from "drizzle-orm";
 import { getCountryProvider } from "@/lib/country";
@@ -20,17 +19,19 @@ import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
 import { recordActivity } from "@/lib/activities/record";
 import { createLogger } from "@/lib/logging";
 import {
+  openAttempt,
+  ownClaim,
+  requestWithIssuer,
+  runOnSharedDb,
+  sentIssuerOf,
+} from "./retry-check";
+import { UNSENDABLE_CREDIT_NOTE_STATUSES } from "./submission-target";
+import {
   loadContactLocation,
   type ContactLocation,
 } from "@/lib/country/contact-location";
 
 const log = createLogger("country-submit-cn");
-
-/** A cancelled or draft credit note is never sent. */
-const UNSENDABLE_STATUSES: number[] = [
-  CREDIT_NOTE_STATUS.CANCELLED,
-  CREDIT_NOTE_STATUS.DRAFT,
-];
 
 const NOT_SENDABLE: SubmitCreditNoteResult = {
   kind: "unknown",
@@ -149,7 +150,7 @@ export async function submitCreditNoteThroughPlugins(
     return [{ kind: "unknown", ok: false, error: "Credit note not found" }];
   }
 
-  if (UNSENDABLE_STATUSES.includes(cn.status)) {
+  if (UNSENDABLE_CREDIT_NOTE_STATUSES.includes(cn.status)) {
     log.warn("submit-cn: refusing cancelled or draft credit note", {
       creditNoteId,
       orgId: orgCtx.id,
@@ -245,38 +246,31 @@ export async function submitCreditNoteThroughPlugins(
       credentials = cred.configJson;
     }
 
-    // The status is checked under the row lock, in the transaction that opens
-    // the attempt: a cancel at the same moment cannot slip between the two.
-    const submission = await db.transaction(async (tx) => {
-      const [current] = await tx
-        .select({ status: creditNotes.status })
-        .from(creditNotes)
-        .where(
-          and(
-            eq(creditNotes.id, creditNoteId),
-            eq(creditNotes.orgId, orgCtx.id),
-          ),
-        )
-        .for("update");
-      if (!current || UNSENDABLE_STATUSES.includes(current.status)) {
-        return null;
-      }
-      const [opened] = await tx
-        .insert(countryIntegrationSubmissions)
-        .values({
-          orgId: orgCtx.id,
-          countryCode: provider.code,
-          kind: integration.kind,
-          creditNoteId,
-          status: COUNTRY_INTEGRATION_SUBMISSION_STATUS.PENDING,
-        })
-        .returning();
-      return opened;
+    // Lock, last attempt and new row share one transaction: an earlier send
+    // that is running or unclear is never sent again (no lookup finds a credit
+    // note).
+    const issuer = sentIssuerOf(
+      orgCtx.taxId,
+      orgCtx.countryCode,
+      integration,
+      credentials,
+    );
+    const opened = await openAttempt({
+      integration,
+      run: runOnSharedDb,
+      orgId: orgCtx.id,
+      countryCode: provider.code,
+      target: { creditNoteId },
+      credId: undefined,
+      userId,
+      issuer,
+      record: (tx, entry) => recordActivity(entry, tx),
     });
-    if (!submission) {
-      results.push({ ...NOT_SENDABLE, kind: integration.kind });
+    if (opened.done) {
+      results.push(opened.done);
       continue;
     }
+    const submission = { id: opened.submissionId, token: opened.token };
 
     if (integration.kind === "mydata") {
       await recordActivity({
@@ -306,12 +300,7 @@ export async function submitCreditNoteThroughPlugins(
           attemptCount: 1,
           updatedAt: new Date(),
         })
-        .where(
-          and(
-            eq(countryIntegrationSubmissions.id, submission.id),
-            eq(countryIntegrationSubmissions.orgId, orgCtx.id),
-          ),
-        );
+        .where(ownClaim(submission.id, orgCtx.id, submission.token));
       if (integration.kind === "mydata") {
         await recordActivity({
           orgId: orgCtx.id,
@@ -342,18 +331,13 @@ export async function submitCreditNoteThroughPlugins(
           status: COUNTRY_INTEGRATION_SUBMISSION_STATUS.CONFIRMED,
           externalId: result.externalId,
           qrUrl: result.qrUrl,
-          requestJson: result.requestPayload ?? null,
+          requestJson: requestWithIssuer(result.requestPayload, issuer),
           responseJson: result.responsePayload ?? null,
           attemptCount: 1,
           submittedAt: new Date(),
           updatedAt: new Date(),
         })
-        .where(
-          and(
-            eq(countryIntegrationSubmissions.id, submission.id),
-            eq(countryIntegrationSubmissions.orgId, orgCtx.id),
-          ),
-        );
+        .where(ownClaim(submission.id, orgCtx.id, submission.token));
       if (integration.kind === "mydata") {
         await recordActivity({
           orgId: orgCtx.id,
@@ -380,17 +364,12 @@ export async function submitCreditNoteThroughPlugins(
           status: COUNTRY_INTEGRATION_SUBMISSION_STATUS.FAILED,
           errorCode: result.errorCode,
           errorMessage: result.errorMessage,
-          requestJson: result.requestPayload ?? null,
+          requestJson: requestWithIssuer(result.requestPayload, issuer),
           responseJson: result.responsePayload ?? null,
           attemptCount: 1,
           updatedAt: new Date(),
         })
-        .where(
-          and(
-            eq(countryIntegrationSubmissions.id, submission.id),
-            eq(countryIntegrationSubmissions.orgId, orgCtx.id),
-          ),
-        );
+        .where(ownClaim(submission.id, orgCtx.id, submission.token));
       if (integration.kind === "mydata") {
         await recordActivity({
           orgId: orgCtx.id,
