@@ -34,7 +34,6 @@ afterAll(async () => {
 
 /** 2 x 50.00 at 24%: 100.00 + 24.00 = 124.00. */
 const input = {
-  contactId,
   issueDate: "2026-12-20",
   currencyCode: "EUR",
   usesInclusiveTax: false,

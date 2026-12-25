@@ -118,13 +118,19 @@ async function createDemoAccount(): Promise<{ orgId: string }> {
       })
       .where(eq(schema.organisations.id, orgId));
 
-    // Populate only if the business tables are empty for this org.
-    const invoiceCount = await db
+    // Populate only if the business tables are empty for this org: no
+    // document and no old invoice.
+    const [oldInvoice] = await db
       .select({ id: schema.invoices.id })
       .from(schema.invoices)
       .where(eq(schema.invoices.orgId, orgId))
       .limit(1);
-    if (invoiceCount.length === 0) {
+    const [document] = await db
+      .select({ id: schema.documents.id })
+      .from(schema.documents)
+      .where(eq(schema.documents.orgId, orgId))
+      .limit(1);
+    if (!oldInvoice && !document) {
       await populateOrgDemo(db, orgId);
     }
   });
