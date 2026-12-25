@@ -7,7 +7,6 @@ import {
 } from "./document-amounts";
 import { isSupportedCurrency } from "@/lib/currency";
 // Client-safe file of the books module: its index also holds server-only code.
-// eslint-disable-next-line boundaries/dependencies
 import { quoteFigures } from "@/lib/books/quote-figures";
 import { quotes, quoteItems, QUOTE_STATUS } from "@opentab/db/schema";
 

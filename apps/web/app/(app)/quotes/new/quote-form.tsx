@@ -31,7 +31,6 @@ import { RequiredFieldsHint } from "@/components/forms/required-fields-hint";
 import { lineFormErrors } from "@/lib/entities/document-amounts";
 import { quoteSavedFigures } from "@/lib/entities/quote";
 // Client-safe file of the books module: its index also holds server-only code.
-// eslint-disable-next-line boundaries/dependencies
 import { quoteFigures } from "@/lib/books/quote-figures";
 import { createQuote } from "../actions";
 
