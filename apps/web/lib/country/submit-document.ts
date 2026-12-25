@@ -183,6 +183,12 @@ function refusalOf({ doc, taxes, links }: Loaded & { doc: Document }) {
   return null;
 }
 
+type Note = (
+  db: Db,
+  type: ActivityType,
+  payload: Record<string, unknown>,
+) => Promise<void>;
+
 interface Job {
   run: Run;
   orgId: string;
@@ -240,6 +246,26 @@ export async function submitDocument(
     results.push(await sendTo(job, integration));
   }
   return results;
+}
+
+/** Writes an activity entry on the document; only myDATA has activity types. */
+function noteWriter(w: {
+  orgId: string;
+  userId: string | null;
+  kind: string;
+  documentId: string;
+  submissionId: string;
+}): Note {
+  return (db, type, payload) =>
+    w.kind !== "mydata"
+      ? Promise.resolve()
+      : recordActivityInTx(db, {
+          orgId: w.orgId,
+          ...targetEntity({ documentId: w.documentId }),
+          userId: w.userId,
+          type,
+          payload: { kind: w.kind, submissionId: w.submissionId, ...payload },
+        });
 }
 
 /** The input of the integration call: an invoice, or a credit note with its parent. */
@@ -344,20 +370,13 @@ async function sendTo(
   });
   if (opened.done) return opened.done;
   const { submissionId } = opened;
-  const note = (
-    db: Db,
-    type: ActivityType,
-    payload: Record<string, unknown>,
-  ) =>
-    kind !== "mydata"
-      ? Promise.resolve()
-      : recordActivityInTx(db, {
-          orgId,
-          ...targetEntity({ documentId: doc.id }),
-          userId,
-          type,
-          payload: { kind, submissionId, ...payload },
-        });
+  const note = noteWriter({
+    orgId,
+    userId,
+    kind,
+    documentId: doc.id,
+    submissionId,
+  });
   await run((db) => note(db, ACTIVITY_TYPE.MYDATA_SUBMITTED, {}));
 
   let result: IntegrationSubmitResult;
