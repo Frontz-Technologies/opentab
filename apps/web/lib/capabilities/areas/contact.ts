@@ -103,8 +103,14 @@ async function contactFacts(
     .where(and(eq(contacts.id, id), eq(contacts.orgId, ctx.principal.orgId)))
     .for("update");
   if (!row) return {};
+  const tax = await contactTaxFieldsOf(
+    ctx.db,
+    ctx.principal.orgId,
+    id,
+    row.countryCode,
+  );
   return Object.fromEntries(
-    Object.entries(row).filter(([k]) => !HIDDEN.has(k)),
+    Object.entries({ ...row, ...tax }).filter(([k]) => !HIDDEN.has(k)),
   ) as Facts;
 }
 
