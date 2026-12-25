@@ -218,7 +218,6 @@ export interface Resolution {
   confirmed: boolean;
   externalId: string | null;
   documentVoid: boolean;
-  documentKind: string;
 }
 
 type ApplyArgs = Args & {
@@ -349,7 +348,6 @@ export async function applyResolution(
     confirmed,
     externalId,
     documentVoid: locked.doc.status === "void",
-    documentKind: locked.doc.kind,
   });
   const confirm = async (
     externalId: string,

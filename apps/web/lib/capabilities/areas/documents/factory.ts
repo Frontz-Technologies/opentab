@@ -23,7 +23,6 @@ import {
 } from "@/lib/books";
 import { isAmountLocked, markSourceRecordsDeleted } from "@/lib/documents";
 import {
-  ACTIVITY_TYPE,
   createDocumentSchema,
   documentActSchema,
   documentIdSchema,
@@ -33,6 +32,7 @@ import {
   voidBillSchema,
   voidDocumentSchema,
 } from "@/lib/entities";
+import { ACTIVITY_TYPE } from "@/lib/entities";
 import { enqueueInTx, QUEUE } from "@/lib/jobs";
 import {
   defineCapability,
@@ -118,6 +118,7 @@ function kitFor(kind: Kind, surfaces: readonly Surface[]) {
   return { kind, noun: kind.replace(/_/g, " "), surfaces, reads, writes, act };
 }
 type Kit = ReturnType<typeof kitFor>;
+
 function searchCap(k: Kit) {
   const { kind, noun, reads } = k;
   return defineCapability({
