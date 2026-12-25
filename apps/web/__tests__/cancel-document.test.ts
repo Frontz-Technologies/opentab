@@ -245,4 +245,39 @@ describe("cancelDocument", () => {
     expect(await cancelAs(orgA, id)).toMatchObject([{ ok: true }]);
     expect(cancel).toHaveBeenCalledTimes(1);
   });
+
+  it("C-11: a slow failing cancel does not undo a cancel another call finished meanwhile", async () => {
+    const id = await voided();
+    let second: unknown;
+    cancel.mockImplementationOnce(async () => {
+      // This claim goes stale and another call takes the copy over.
+      await db
+        .update(submissions)
+        .set({ updatedAt: new Date(Date.now() - 16 * 60 * 1000) })
+        .where(eq(submissions.documentId, id));
+      second = await cancelAs(orgA, id);
+      return { ok: false, errorMessage: "late failure" };
+    });
+    expect(await cancelAs(orgA, id)).toMatchObject([
+      { ok: false, errorCode: "CANCEL_IN_PROGRESS" },
+    ]);
+    expect(second).toMatchObject([{ ok: true }]);
+    expect(cancel).toHaveBeenCalledTimes(2);
+    expect((await copyOf(id)).status).toBe(STATUS.CANCELLED);
+  });
+
+  it("C-11: an outcome after the claim was taken over writes nothing", async () => {
+    const id = await voided();
+    cancel.mockImplementationOnce(async () => {
+      await db
+        .update(submissions)
+        .set({ updatedAt: new Date(Date.now() + 1000) })
+        .where(eq(submissions.documentId, id));
+      return { ok: true };
+    });
+    expect(await cancelAs(orgA, id)).toMatchObject([
+      { ok: false, errorCode: "CANCEL_IN_PROGRESS" },
+    ]);
+    expect((await copyOf(id)).status).toBe(STATUS.CANCELLING);
+  });
 });

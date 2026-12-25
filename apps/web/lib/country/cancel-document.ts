@@ -93,7 +93,12 @@ async function load(db: Db, orgId: string, documentId: string) {
  * the copy from confirmed to cancelling: a second cancel at the same time finds
  * it taken.
  */
-async function claim(db: Db, orgId: string, documentId: string, id: string) {
+async function claim(
+  db: Db,
+  orgId: string,
+  documentId: string,
+  id: string,
+): Promise<{ code: string } | { token: Date }> {
   await db
     .select({ id: documents.id })
     .from(documents)
@@ -111,10 +116,11 @@ async function claim(db: Db, orgId: string, documentId: string, id: string) {
       ),
     )
     .limit(1);
-  if (sending) return SEND_IN_PROGRESS_CODE;
+  if (sending) return { code: SEND_IN_PROGRESS_CODE };
+  const token = new Date();
   const taken = await db
     .update(submissions)
-    .set({ status: STATUS.CANCELLING, updatedAt: new Date() })
+    .set({ status: STATUS.CANCELLING, updatedAt: token })
     .where(
       and(
         eq(submissions.id, id),
@@ -123,7 +129,7 @@ async function claim(db: Db, orgId: string, documentId: string, id: string) {
       ),
     )
     .returning({ id: submissions.id });
-  return taken.length > 0 ? null : CANCEL_IN_PROGRESS_CODE;
+  return taken.length > 0 ? { token } : { code: CANCEL_IN_PROGRESS_CODE };
 }
 
 const refused = (errorCode: string, error: string): SubmitInvoiceResult[] => [
@@ -189,14 +195,20 @@ export async function cancelDocument(
       );
     } else {
       const taken = await run((db) => claim(db, orgId, documentId, copy.id));
-      if (taken) {
-        fail(taken, "The cancel was not started");
+      if ("code" in taken) {
+        fail(taken.code, "The cancel was not started");
         continue;
       }
-      const { ok, error } = await callCancel(run, cancel, copy, orgId);
-      if (ok)
-        results.push({ kind: integration.kind, ok, submissionId: copy.id });
-      else fail(CANCEL_FAILED_CODE, error);
+      const out = await callCancel(run, cancel, copy, orgId, taken.token);
+      if (out.superseded) {
+        fail(CANCEL_IN_PROGRESS_CODE, "The copy changed while the cancel ran");
+      } else if (out.ok) {
+        results.push({
+          kind: integration.kind,
+          ok: true,
+          submissionId: copy.id,
+        });
+      } else fail(CANCEL_FAILED_CODE, out.error);
     }
   }
   return results;
@@ -210,7 +222,8 @@ async function callCancel(
   >,
   copy: Copy,
   orgId: string,
-): Promise<{ ok: boolean; error?: string }> {
+  token: Date,
+): Promise<{ ok: boolean; error?: string; superseded?: boolean }> {
   const done = log.time("cancel");
   let result: { ok: boolean; errorMessage?: string; responsePayload?: unknown };
   try {
@@ -227,7 +240,9 @@ async function callCancel(
     result = { ok: false, errorMessage };
   }
   done("cancel finished", { orgId, ok: result.ok });
-  await run((db) =>
+  // Only the claim this call made may end it: a copy somebody else took over
+  // or cancelled meanwhile keeps its newer state.
+  const written = await run((db) =>
     db
       .update(submissions)
       .set(
@@ -239,7 +254,16 @@ async function callCancel(
             }
           : { status: STATUS.CONFIRMED, updatedAt: new Date() },
       )
-      .where(and(eq(submissions.id, copy.id), eq(submissions.orgId, orgId))),
+      .where(
+        and(
+          eq(submissions.id, copy.id),
+          eq(submissions.orgId, orgId),
+          eq(submissions.status, STATUS.CANCELLING),
+          eq(submissions.updatedAt, token),
+        ),
+      )
+      .returning({ id: submissions.id }),
   );
+  if (written.length === 0) return { ok: false, superseded: true };
   return { ok: result.ok, error: result.errorMessage };
 }
