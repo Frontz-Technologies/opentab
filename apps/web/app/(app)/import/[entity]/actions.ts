@@ -2,7 +2,7 @@
 
 import { randomUUID } from "crypto";
 import { revalidatePath } from "next/cache";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { authorize, FORBIDDEN } from "@/lib/permissions";
 import { db } from "@/lib/db";
 import {
@@ -13,15 +13,8 @@ import {
 } from "@/lib/expenses/file-storage";
 import { parseCsv } from "@/lib/import/core/parser";
 import { isValidImportId } from "@/lib/import/import-id";
-import {
-  contacts,
-  expenses,
-  invoices,
-  invoiceItems,
-  creditNotes,
-  creditNoteItems,
-} from "@opentab/db/schema";
-import { recordActivity } from "@/lib/activities/record";
+import { contacts, expenses, invoices, creditNotes } from "@opentab/db/schema";
+import { recordActivityInTx } from "@/lib/activities/record";
 import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
 import { createLogger } from "@/lib/logging";
 import { getImporter } from "@/lib/import/importers";
@@ -40,20 +33,19 @@ import {
 import { getAiSettings, getAiSettingsSecret } from "@/lib/ai";
 import { findAiLimitError, type AiLimitCode } from "@/lib/ai-usage";
 import { computeIdempotencyKey } from "@/lib/import/core/idempotency";
-import { groupRowsByInvoice } from "@/lib/import/importers/invoices";
-import { groupRowsByCreditNote } from "@/lib/import/importers/credit-notes";
 import {
   aiSuggestionsInputSchema,
   type AiSuggestionsInput,
   type AmountMessages,
   documentSettler,
+  completeDocuments,
+  type DocumentKind,
   resolveExpenseRows,
   resolveRates,
 } from "@/lib/import";
 
 import { nextSequenceNumbers } from "@/lib/sequences";
-import { calculateLineTotal } from "@/lib/invoicing/calculations";
-import type { RowResult } from "@/lib/import/core/types";
+import type { ImportRunResult, RowResult } from "@/lib/import/core/types";
 import type { PgTable } from "drizzle-orm/pg-core";
 import { StorageLimitError } from "@/lib/storage";
 
@@ -310,6 +302,14 @@ function refusedCommit() {
   };
 }
 
+// The counts of a run. The error file holds the values of the rows: never log it.
+const countsOf = (r: ImportRunResult) => ({
+  created: r.created,
+  skippedDup: r.skippedDup,
+  skippedByUser: r.skippedByUser,
+  failed: r.failed,
+});
+
 export async function commitImport(args: CommitArgs) {
   const principal = await authorize("settings.manage");
   if (!principal) return refusedCommit();
@@ -393,8 +393,11 @@ export async function commitImport(args: CommitArgs) {
     t("errorContactNotCreated"),
   );
 
-  const { refusedKeys, ...result } = await runImport({
+  const isDocument =
+    args.entityKey === "invoices" || args.entityKey === "credit-notes";
+  const result = await runImport({
     orgId,
+    userId: principal.userId,
     descriptor: importer,
     rows: resolved,
     skippedByUser: new Set<number>(),
@@ -408,32 +411,37 @@ export async function commitImport(args: CommitArgs) {
               nextSequenceNumbers(tx, orgId, "expense", count),
           }
         : undefined,
+    // Each batch saves headers, lines, VAT and numbers in one transaction. The
+    // runner saves headers only: the dedup on a shared key swallows later rows
+    // of a document, so its lines are added here.
+    addChildren: isDocument
+      ? completeDocuments(args.entityKey as DocumentKind, orgId)
+      : undefined,
+    // The last batch records the run, so an untraceable import is not saved.
+    finalize: (tx, counts) =>
+      recordActivityInTx(tx, {
+        orgId,
+        entityType: ENTITY_TYPE.IMPORT,
+        entityId: orgId,
+        userId: principal.userId,
+        type: ACTIVITY_TYPE.IMPORT_RUN_COMPLETED,
+        payload: {
+          entity: args.entityKey,
+          created: counts.created,
+          skippedDup: counts.skippedDup,
+          skippedByUser: counts.skippedByUser + unticked,
+          failed: counts.failed,
+        },
+      }),
     rowRefusedMessage: t("errorRowRefused"),
     fileRows: parsed.rows,
   });
   result.skippedByUser += unticked;
 
-  await addDocumentLines(args.entityKey, orgId, resolved, refusedKeys);
-
-  await recordActivity({
-    orgId,
-    entityType: ENTITY_TYPE.IMPORT,
-    entityId: orgId,
-    userId: principal.userId,
-    type: ACTIVITY_TYPE.IMPORT_RUN_COMPLETED,
-    payload: {
-      entity: args.entityKey,
-      created: result.created,
-      skippedDup: result.skippedDup,
-      skippedByUser: result.skippedByUser,
-      failed: result.failed,
-    },
-  });
-
   log.info("import committed", {
     orgId,
     entityKey: args.entityKey,
-    ...result,
+    ...countsOf(result),
   });
 
   revalidatePath(`/${args.entityKey}`);
@@ -441,23 +449,6 @@ export async function commitImport(args: CommitArgs) {
   // TTL sweep catches files the user never retries.
   await deleteTempFile(storageKey);
   return { success: true, ...result };
-}
-
-// The runner saves headers only: the dedup on a shared key swallows later
-// rows of a document, so their lines are added here (invoices, credit notes).
-async function addDocumentLines(
-  entityKey: string,
-  orgId: string,
-  resolved: RowResult<Record<string, unknown>>[],
-  refusedKeys: string[],
-): Promise<void> {
-  if (entityKey !== "invoices" && entityKey !== "credit-notes") return;
-  await insertLineItemsForHeaderImport(
-    entityKey,
-    orgId,
-    resolved,
-    new Set(refusedKeys),
-  );
 }
 
 // Idempotently deletes an in-flight import's temp CSV when the user leaves.
@@ -644,242 +635,6 @@ async function linkParentInvoiceIds(
       data: { ...r.data, __parentInvoiceId: id },
     };
   });
-}
-
-// The file carries only a total, so header tax_amount is 0; reports read the
-// header, so derive it from line tax. Sums in cents.
-function sumTaxByHeader(
-  rows: { id: string; taxAmount?: string | null }[],
-): Map<string, string> {
-  const cents = new Map<string, number>();
-  for (const r of rows) {
-    cents.set(
-      r.id,
-      (cents.get(r.id) ?? 0) + Math.round(Number(r.taxAmount ?? 0) * 100),
-    );
-  }
-  return new Map([...cents].map(([id, c]) => [id, (c / 100).toFixed(2)]));
-}
-
-async function invoiceIdsWithLines(ids: string[]): Promise<Set<string>> {
-  if (ids.length === 0) return new Set();
-  const rows = await db
-    .select({ id: invoiceItems.invoiceId })
-    .from(invoiceItems)
-    .where(inArray(invoiceItems.invoiceId, ids));
-  return new Set(rows.map((r) => r.id));
-}
-
-async function creditNoteIdsWithLines(ids: string[]): Promise<Set<string>> {
-  if (ids.length === 0) return new Set();
-  const rows = await db
-    .select({ id: creditNoteItems.creditNoteId })
-    .from(creditNoteItems)
-    .where(inArray(creditNoteItems.creditNoteId, ids));
-  return new Set(rows.map((r) => r.id));
-}
-
-// Keeps only the headers that have no lines yet, so a re-import adds none.
-async function headersWithoutLines(
-  idByKey: Map<string, string>,
-  idsWithLines: (ids: string[]) => Promise<Set<string>>,
-): Promise<Map<string, string>> {
-  const withLines = await idsWithLines([...idByKey.values()]);
-  return new Map([...idByKey].filter(([, id]) => !withLines.has(id)));
-}
-
-// Inserts line items after the header runImport step. On re-import, lines go
-// only to headers that have none, so a rerun is a no-op.
-async function insertLineItemsForHeaderImport(
-  entityKey: "invoices" | "credit-notes",
-  orgId: string,
-  rows: RowResult<Record<string, unknown>>[],
-  // Keys of documents with a refused row: imported whole or not at all.
-  refusedKeys: Set<string>,
-): Promise<void> {
-  const okRows = rows
-    .filter(
-      (
-        r,
-      ): r is
-        | Extract<typeof r, { kind: "ok" }>
-        | Extract<typeof r, { kind: "warning" }> =>
-        (r.kind === "ok" || r.kind === "warning") &&
-        !refusedKeys.has(r.idempotencyKey),
-    )
-    .map((r) => r.data);
-
-  if (okRows.length === 0) return;
-
-  // Match headers by import_idempotency_key, computed inline with the
-  // descriptor's idempotencyKeyParts so it matches the runner.
-  const importer = getImporter(entityKey);
-  const keysByGroup = new Map<string, string>(); // group-natural-key → idempotency-key
-  function keyForGroup(g: { header: Record<string, unknown> }): string {
-    return computeIdempotencyKey(
-      importer.idempotencyKeyParts(g.header as never, orgId),
-    );
-  }
-
-  if (entityKey === "invoices") {
-    const grouped = groupRowsByInvoice(
-      okRows as unknown as Parameters<typeof groupRowsByInvoice>[0],
-    );
-    for (const g of grouped) {
-      keysByGroup.set(
-        g.header.invoiceNumber ?? `__group_${grouped.indexOf(g)}`,
-        keyForGroup(g),
-      );
-    }
-    const headerRows = await db
-      .select({
-        id: invoices.id,
-        importIdempotencyKey: invoices.importIdempotencyKey,
-      })
-      .from(invoices)
-      .where(
-        and(
-          eq(invoices.orgId, orgId),
-          inArray(
-            invoices.importIdempotencyKey,
-            Array.from(keysByGroup.values()),
-          ),
-        ),
-      );
-    const keyToId = await headersWithoutLines(
-      new Map(
-        headerRows
-          .filter((h): h is { id: string; importIdempotencyKey: string } =>
-            Boolean(h.importIdempotencyKey),
-          )
-          .map((h) => [h.importIdempotencyKey, h.id]),
-      ),
-      invoiceIdsWithLines,
-    );
-
-    const itemRows: (typeof invoiceItems.$inferInsert)[] = [];
-    for (const g of grouped) {
-      const idempotencyKey = keyForGroup(g);
-      const invoiceId = keyToId.get(idempotencyKey);
-      if (!invoiceId) continue; // header was a duplicate, or already has lines
-      let sortOrder = 0;
-      for (const line of g.lines) {
-        const totals = calculateLineTotal({
-          quantity: line.quantity,
-          unitPrice: line.unitPrice,
-          taxRate: line.taxRate,
-          usesInclusiveTax: false,
-        });
-        itemRows.push({
-          invoiceId,
-          sortOrder: sortOrder++,
-          name: line.itemName,
-          quantity: line.quantity,
-          unitPrice: line.unitPrice,
-          unit: line.unit ?? null,
-          taxCategory: "standard",
-          taxRate: line.taxRate,
-          taxAmount: totals.taxAmount,
-          lineTotal: totals.lineTotal,
-        });
-      }
-    }
-    if (itemRows.length > 0) {
-      await db.insert(invoiceItems).values(itemRows);
-      const taxes = sumTaxByHeader(
-        itemRows.map((r) => ({ id: r.invoiceId, taxAmount: r.taxAmount })),
-      );
-      for (const [id, tax] of taxes) {
-        await db
-          .update(invoices)
-          .set({
-            taxAmount: tax,
-            subtotal: sql`${invoices.total}::numeric - ${tax}::numeric`,
-          })
-          .where(and(eq(invoices.id, id), eq(invoices.orgId, orgId)));
-      }
-    }
-    return;
-  }
-
-  // entityKey === "credit-notes"
-  const grouped = groupRowsByCreditNote(
-    okRows as unknown as Parameters<typeof groupRowsByCreditNote>[0],
-  );
-  for (const g of grouped) {
-    keysByGroup.set(
-      g.header.creditNoteNumber ?? `__group_${grouped.indexOf(g)}`,
-      keyForGroup(g),
-    );
-  }
-  const headerRows = await db
-    .select({
-      id: creditNotes.id,
-      importIdempotencyKey: creditNotes.importIdempotencyKey,
-    })
-    .from(creditNotes)
-    .where(
-      and(
-        eq(creditNotes.orgId, orgId),
-        inArray(
-          creditNotes.importIdempotencyKey,
-          Array.from(keysByGroup.values()),
-        ),
-      ),
-    );
-  const keyToId = await headersWithoutLines(
-    new Map(
-      headerRows
-        .filter((h): h is { id: string; importIdempotencyKey: string } =>
-          Boolean(h.importIdempotencyKey),
-        )
-        .map((h) => [h.importIdempotencyKey, h.id]),
-    ),
-    creditNoteIdsWithLines,
-  );
-
-  const itemRows: (typeof creditNoteItems.$inferInsert)[] = [];
-  for (const g of grouped) {
-    const idempotencyKey = keyForGroup(g);
-    const creditNoteId = keyToId.get(idempotencyKey);
-    if (!creditNoteId) continue;
-    let sortOrder = 0;
-    for (const line of g.lines) {
-      const totals = calculateLineTotal({
-        quantity: line.quantity,
-        unitPrice: line.unitPrice,
-        taxRate: line.taxRate,
-        usesInclusiveTax: false,
-      });
-      itemRows.push({
-        creditNoteId,
-        sortOrder: sortOrder++,
-        name: line.itemName,
-        quantity: line.quantity,
-        unitPrice: line.unitPrice,
-        unit: line.unit ?? null,
-        taxCategory: "standard",
-        taxRate: line.taxRate,
-        taxAmount: totals.taxAmount,
-        lineTotal: totals.lineTotal,
-      });
-    }
-  }
-  if (itemRows.length > 0) {
-    await db.insert(creditNoteItems).values(itemRows);
-    const taxes = sumTaxByHeader(
-      itemRows.map((r) => ({ id: r.creditNoteId, taxAmount: r.taxAmount })),
-    );
-    for (const [id, tax] of taxes) {
-      await db
-        .update(creditNotes)
-        .set({
-          taxAmount: tax,
-          subtotal: sql`${creditNotes.total}::numeric - ${tax}::numeric`,
-        })
-        .where(and(eq(creditNotes.id, id), eq(creditNotes.orgId, orgId)));
-    }
-  }
 }
 
 // Server-rendered sample CSV — header row only, derived from the

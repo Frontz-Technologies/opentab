@@ -1,0 +1,302 @@
+/**
+ * Two imports of the same file at the same moment, on real PostgreSQL: every
+ * invoice, line and VAT total exists once. Runs only when TENANCY_PG=1 and
+ * DATABASE_URL names a migrated database owned by a superuser (see
+ * tenancy.pg.test.ts). The imports run as a temporary member of the runtime role.
+ */
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { eq, inArray, sql } from "drizzle-orm";
+import { createDb, type Db } from "@opentab/db";
+import {
+  activities,
+  contacts,
+  expenses,
+  invoiceItems,
+  invoices,
+  organisations,
+  users,
+} from "@opentab/db/schema";
+
+const { holder, getSessionMock, fakeFiles } = vi.hoisted(() => ({
+  holder: { owner: null as unknown, app: null as unknown },
+  getSessionMock: vi.fn(),
+  // One file per import id, so imports at the same moment read their own.
+  fakeFiles: new Map<string, Buffer>(),
+}));
+
+vi.mock("next-intl/server", () => ({
+  getTranslations: async () => (key: string) => key,
+}));
+vi.mock("@/lib/db", () => ({
+  get db() {
+    return holder.owner;
+  },
+}));
+vi.mock("@/lib/tenancy/pool", () => ({
+  get appDb() {
+    return holder.app;
+  },
+}));
+vi.mock("@/lib/session", () => ({ getSession: getSessionMock }));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("@/lib/expenses/file-storage", () => ({
+  getImportTempFile: async (key: string) =>
+    fakeFiles.get(key.split("/").pop()!.replace(".csv", ""))!,
+  deleteTempFile: async () => undefined,
+  storeImportTempFile: async () => "test-key",
+}));
+
+import { commitImport } from "../../app/(app)/import/[entity]/actions";
+
+const enabled = process.env.TENANCY_PG === "1";
+const PASSWORD = "import-pg-test";
+const ROLE = `import_pg_${randomUUID().slice(0, 8).replace(/-/g, "")}`;
+const orgId = randomUUID();
+const userId = `u-${randomUUID()}`;
+
+// In CI a skipped file would hide a dropped TENANCY_PG: fail instead.
+it.runIf(!enabled && !!process.env.CI)("runs with TENANCY_PG=1 in CI", () => {
+  throw new Error("TENANCY_PG=1 is required in CI");
+});
+
+describe.skipIf(!enabled)("two imports of one file at the same moment", () => {
+  let owner: ReturnType<typeof createDb>;
+  let appPool: ReturnType<typeof createDb>;
+
+  beforeAll(async () => {
+    owner = createDb(process.env.DATABASE_URL!, { max: 2 });
+    holder.owner = owner;
+    await owner.execute(
+      sql.raw(
+        `create role ${ROLE} login in role opentab_app password '${PASSWORD}'`,
+      ),
+    );
+    const url = new URL(process.env.DATABASE_URL!);
+    url.username = ROLE;
+    url.password = PASSWORD;
+    appPool = createDb(url.toString(), { max: 4 });
+    holder.app = appPool as unknown as Db;
+
+    // A line named SLOW-* keeps its transaction open for a moment, so the two
+    // imports overlap on every run.
+    await owner.execute(
+      sql.raw(`
+        create function slow_import_item() returns trigger as $$
+        begin
+          if new.name like 'SLOW-%' then perform pg_sleep(0.5); end if;
+          if new.name = 'BAD' then
+            raise exception 'refused line' using errcode = '23514';
+          end if;
+          return new;
+        end;
+        $$ language plpgsql`),
+    );
+    await owner.execute(
+      sql.raw(`
+        create trigger slow_import_item_trg before insert on invoice_item
+        for each row execute function slow_import_item()`),
+    );
+
+    // A header named O-* takes a moment to insert, so two files that list the
+    // same documents in opposite order meet in the middle on every run.
+    await owner.execute(
+      sql.raw(`
+        create function slow_import_header() returns trigger as $$
+        begin
+          if to_jsonb(new)::text like '%"O-%' then perform pg_sleep(0.2); end if;
+          return new;
+        end;
+        $$ language plpgsql`),
+    );
+    for (const table of ["invoice", "expense"]) {
+      await owner.execute(
+        sql.raw(`
+          create trigger slow_import_header_trg before insert on ${table}
+          for each row execute function slow_import_header()`),
+      );
+    }
+
+    await owner
+      .insert(users)
+      .values({ id: userId, email: `${userId}@e.test`, name: "User" });
+    await owner
+      .insert(organisations)
+      .values({ id: orgId, name: "Org", slug: `org-${orgId}` });
+    await owner.insert(contacts).values({ orgId, displayName: "Acme Co" });
+    getSessionMock.mockResolvedValue({
+      org: { id: orgId },
+      user: { id: userId },
+      role: "owner",
+    });
+  });
+
+  afterAll(async () => {
+    await owner.delete(expenses).where(eq(expenses.orgId, orgId));
+    await owner.delete(invoices).where(eq(invoices.orgId, orgId));
+    await owner.delete(activities).where(eq(activities.orgId, orgId));
+    await owner.delete(contacts).where(inArray(contacts.orgId, [orgId]));
+    await owner.delete(organisations).where(eq(organisations.id, orgId));
+    await owner.delete(users).where(eq(users.id, userId));
+    await owner.execute(
+      sql.raw("drop trigger if exists slow_import_item_trg on invoice_item"),
+    );
+    await owner.execute(sql.raw("drop function if exists slow_import_item()"));
+    for (const table of ["invoice", "expense"]) {
+      await owner.execute(
+        sql.raw(`drop trigger if exists slow_import_header_trg on ${table}`),
+      );
+    }
+    await owner.execute(
+      sql.raw("drop function if exists slow_import_header()"),
+    );
+    await appPool.$client.end({ timeout: 5 });
+    await owner.execute(sql.raw(`drop role if exists ${ROLE}`));
+    await owner.$client.end({ timeout: 5 });
+  });
+
+  const mapping = {
+    invoiceNumber: "invoiceNumber",
+    issueDate: "issueDate",
+    contactName: "contactName",
+    total: "total",
+    itemName: "itemName",
+    quantity: "quantity",
+    unitPrice: "unitPrice",
+    taxRate: "taxRate",
+  };
+
+  function importFile(numbers: string[], item = (n: string) => `SLOW-${n}`) {
+    const lines = [
+      Object.keys(mapping).join(","),
+      ...numbers.map((n) =>
+        [
+          n,
+          "2026-04-25",
+          "Acme Co",
+          "124.00",
+          item(n),
+          "1",
+          "100.00",
+          "24",
+        ].join(","),
+      ),
+    ];
+    const importId = `tmp_${randomUUID()}`;
+    fakeFiles.set(importId, Buffer.from(lines.join("\n")));
+    return commitImport({
+      entityKey: "invoices",
+      importId,
+      mapping,
+      skippedByUser: [],
+      autoCreateToggles: {},
+    });
+  }
+
+  async function stateOf(numbers: string[]) {
+    const headers = await owner
+      .select()
+      .from(invoices)
+      .where(inArray(invoices.invoiceNumber, numbers));
+    const lines = await owner
+      .select()
+      .from(invoiceItems)
+      .where(
+        inArray(
+          invoiceItems.invoiceId,
+          headers.map((h) => h.id),
+        ),
+      );
+    return { headers, lines };
+  }
+
+  it("a new file is saved once", async () => {
+    const numbers = ["P-1", "P-2", "P-3"];
+    const [a, b] = await Promise.all([
+      importFile(numbers),
+      importFile(numbers),
+    ]);
+    expect(a.created + b.created).toBe(3);
+    expect(a.skippedDup + b.skippedDup).toBe(3);
+
+    const { headers, lines } = await stateOf(numbers);
+    expect(headers).toHaveLength(3);
+    expect(lines).toHaveLength(3);
+    expect(headers.map((h) => h.taxAmount)).toEqual([
+      "24.00",
+      "24.00",
+      "24.00",
+    ]);
+  });
+
+  it("a refused document in the middle of a file leaves the others saved, with no error", async () => {
+    // Retrying the batch by document needs a savepoint that postgres.js accepts:
+    // a raw one fails the whole transaction here, though PGlite lets it pass.
+    const numbers = ["R-1", "R-2", "R-3"];
+    const result = await importFile(numbers, (n) =>
+      n === "R-2" ? "BAD" : "Hours",
+    );
+    expect(result).toMatchObject({ created: 2, failed: 1 });
+    const { headers, lines } = await stateOf(numbers);
+    expect(headers.map((h) => h.invoiceNumber).sort()).toEqual(["R-1", "R-3"]);
+    expect(lines).toHaveLength(2);
+  });
+
+  it("files with the same documents in opposite order are saved once, with no deadlock", async () => {
+    const numbers = ["O-1", "O-2", "O-3", "O-4"];
+    const hours = () => "Hours";
+    const [a, b] = await Promise.all([
+      importFile(numbers, hours),
+      importFile([...numbers].reverse(), hours),
+    ]);
+    expect(a.created + b.created).toBe(4);
+    expect(a.skippedDup + b.skippedDup).toBe(4);
+    expect([a.failed, b.failed]).toEqual([0, 0]);
+    const { headers, lines } = await stateOf(numbers);
+    expect(headers).toHaveLength(4);
+    expect(lines).toHaveLength(4);
+    expect(headers.map((h) => h.taxAmount)).toEqual(Array(4).fill("24.00"));
+    expect(await importFile(numbers, hours)).toMatchObject({
+      created: 0,
+      skippedDup: 4,
+    });
+  });
+
+  it("expense files with the same rows in opposite order are saved once, with no deadlock", async () => {
+    const refs = ["O-1", "O-2", "O-3", "O-4"];
+    const importExpenses = (list: string[]) => {
+      const head = "expenseDate,total,supplierInvoiceNumber";
+      const importId = `tmp_${randomUUID()}`;
+      fakeFiles.set(
+        importId,
+        Buffer.from(
+          [head, ...list.map((r) => `2026-04-25,100.00,${r}`)].join("\n"),
+        ),
+      );
+      return commitImport({
+        entityKey: "expenses",
+        importId,
+        mapping: {
+          expenseDate: "expenseDate",
+          total: "total",
+          supplierInvoiceNumber: "supplierInvoiceNumber",
+        },
+        skippedByUser: [],
+        autoCreateToggles: {},
+      });
+    };
+    const [a, b] = await Promise.all([
+      importExpenses(refs),
+      importExpenses([...refs].reverse()),
+    ]);
+    expect(a.created + b.created).toBe(4);
+    expect([a.failed, b.failed]).toEqual([0, 0]);
+    const rows = await owner
+      .select()
+      .from(expenses)
+      .where(eq(expenses.orgId, orgId));
+    expect(rows).toHaveLength(4);
+    expect(new Set(rows.map((r) => r.expenseNumber)).size).toBe(4);
+    expect(await importExpenses(refs)).toMatchObject({ created: 0 });
+  });
+});

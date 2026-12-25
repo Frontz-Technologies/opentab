@@ -34,7 +34,12 @@ vi.mock("@/lib/db", () => ({
 }));
 vi.mock("@/lib/session", () => ({ getSession: getSessionMock }));
 vi.mock("@/lib/activities/record", () => ({
-  recordActivity: vi.fn().mockResolvedValue(undefined),
+  recordActivityInTx: vi.fn().mockResolvedValue(undefined),
+}));
+vi.mock("@/lib/tenancy/pool", () => ({
+  get appDb() {
+    return dbHolder.current;
+  },
 }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/expenses/file-storage", () => ({
