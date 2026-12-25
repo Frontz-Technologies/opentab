@@ -149,6 +149,7 @@ describe("R3 on agent and mcp", () => {
       risk: "R2",
       permission: "books.write",
       surfaces: ["web", "agent", "mcp"],
+      facts: async () => ({}),
       handler: async () => {
         const { CapabilityError } = await import("@/lib/capabilities");
         throw new CapabilityError("invalid_state", "Not voidable", {
