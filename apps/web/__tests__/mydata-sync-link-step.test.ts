@@ -12,6 +12,10 @@ vi.mock("@/lib/db", () => ({
     return dbHolder.current;
   },
 }));
+vi.mock("@/lib/tenancy", async (orig) => ({
+  ...(await orig<typeof import("@/lib/tenancy")>()),
+  inOrg: (_id: unknown, fn: (db: unknown) => unknown) => fn(dbHolder.current),
+}));
 vi.mock(
   "@/lib/country/providers/gr/integrations/mydata/inbound/credit-links",
   () => ({ linkStoredCredits: link }),
