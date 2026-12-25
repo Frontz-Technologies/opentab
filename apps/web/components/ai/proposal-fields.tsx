@@ -52,18 +52,35 @@ function formatted(field: string, v: string | number, ctx: Ctx) {
       : `${d}/${mo}/${y}`;
 }
 
-/** Fields with a fixed choice of values, and where the app's own words for them start. */
-const CHOICES: Record<string, string> = {
-  type: "contacts.type",
-  classification: "contacts.classification",
-  unit: "products.unit",
-  taxCategory: "products.tax",
+/** Stored values of the fields with a fixed set, and the words the app's own screens use for them. */
+const CHOICES: Record<string, Record<string, string>> = {
+  type: {
+    client: "contacts.typeClient",
+    supplier: "contacts.typeSupplier",
+    both: "contacts.typeBoth",
+  },
+  classification: {
+    individual: "contacts.classificationIndividual",
+    business: "contacts.classificationBusiness",
+    government: "contacts.classificationGovernment",
+  },
+  unit: {
+    item: "products.unitItem",
+    hour: "products.unitHour",
+    day: "products.unitDay",
+    service: "products.unitService",
+    kg: "products.unitKg",
+    unit: "products.unitUnit",
+  },
+  taxCategory: {
+    standard: "products.taxStandard",
+    reduced: "products.taxReduced",
+    super_reduced: "products.taxSuperReduced",
+    zero_rated: "products.taxZeroRated",
+    exempt: "products.taxExempt",
+    reverse_charge: "products.taxReverseCharge",
+  },
 };
-const choiceKey = (field: string, value: string) =>
-  Object.hasOwn(CHOICES, field) && /^[a-z]+(_[a-z]+)*$/.test(value)
-    ? CHOICES[field] +
-      value.replace(/(^|_)([a-z])/g, (_, _sep, c: string) => c.toUpperCase())
-    : null;
 
 /** A value; text sits in quotes, so it cannot pass for the card's own words. */
 export function ProposalValue({
@@ -80,11 +97,13 @@ export function ProposalValue({
   if (value === null || value === "")
     return <em className="text-on-surface-variant">{t("empty")}</em>;
   if (typeof value === "boolean") return <>{value ? t("yes") : t("no")}</>;
-  const choice = choiceKey(field, String(value));
-  const text =
-    choice && words.has(choice as "contacts.type")
-      ? words(choice as "contacts.type")
-      : (formatted(field, value, ctx) ?? value);
+  const choices = Object.hasOwn(CHOICES, field) ? CHOICES[field] : {};
+  const word = Object.hasOwn(choices, String(value))
+    ? choices[String(value)]
+    : null;
+  const text = word
+    ? words(word as "contacts.type")
+    : (formatted(field, value, ctx) ?? value);
   return (
     <span className="whitespace-pre-wrap break-words rounded bg-surface-container-highest px-1.5 py-0.5 text-on-surface">
       {"“"}
