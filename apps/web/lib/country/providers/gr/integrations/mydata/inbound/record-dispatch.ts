@@ -2,10 +2,11 @@
 // it, the builder drafts the expense. A throw fails this record; the caller
 // counts it.
 
-import { and, asc, eq, isNotNull, notExists, or, sql } from "drizzle-orm";
+import { and, asc, eq, isNotNull, ne, notExists, or, sql } from "drizzle-orm";
 import { ZodError } from "zod";
 import {
   countryIntegrationSubmissions,
+  COUNTRY_INTEGRATION_SUBMISSION_STATUS as STATUS,
   CREDIT_NOTE_STATUS,
   creditNotes,
   documentFlags,
@@ -37,6 +38,7 @@ import {
 import type { Kind } from "@/lib/books";
 import { DOCUMENT_READ_KINDS } from "@/lib/documents/read-kinds";
 import { cancelSaleDocument } from "./cancel-sale-document";
+import { confirmSentCopy, raiseStatedDiffers } from "./confirm-sent-copy";
 import { buildExternalCreditNote } from "./credit-builder";
 import { buildExternalInvoice } from "./issued-builder";
 import { buildSaleDocument } from "./sale-document-builder";
@@ -317,8 +319,11 @@ export async function retryWaitingCancels(orgId: string): Promise<void> {
   }
 }
 
-/** True when the MARK is a credit note OpenTab itself submitted. */
-async function isOwnCreditNote(orgId: string, mark: string): Promise<boolean> {
+/** True when the MARK is a credit note OpenTab itself submitted; a MARK a person stated is no proof. */
+export async function isOwnCreditNote(
+  orgId: string,
+  mark: string,
+): Promise<boolean> {
   const [row] = await db
     .select({ id: countryIntegrationSubmissions.id })
     .from(countryIntegrationSubmissions)
@@ -333,6 +338,7 @@ async function isOwnCreditNote(orgId: string, mark: string): Promise<boolean> {
       and(
         eq(countryIntegrationSubmissions.orgId, orgId),
         eq(countryIntegrationSubmissions.externalId, mark),
+        ne(countryIntegrationSubmissions.status, STATUS.STATED),
         or(
           isNotNull(countryIntegrationSubmissions.creditNoteId),
           eq(documents.kind, "credit_note"),
@@ -501,13 +507,21 @@ export async function dispatchInvoice(
   if (ctx.dryRun) {
     return dryRunRecord(counts, policy, !!known, cancelledNew, creates);
   }
+  // Our own sent copy that this record confirms (or contradicts).
+  const saleKind = policy.action === "credit" ? "credit_note" : "invoice";
+  const sent =
+    direction === "transmitted" &&
+    (policy.action === "invoice" || policy.action === "credit") &&
+    (ctx.documentKinds ?? DOCUMENT_READ_KINDS).includes(saleKind)
+      ? await confirmSentCopy(db, orgId, invoice, saleKind)
+      : ({ kind: "none" } as const);
   // An existing row is never ingested; repair finishes a half-written one.
   // Figures refresh from this read; older rows heal, changed figures resettle.
   // Nothing it links is changed.
   const settleOptions = {
     // Only money documents of this direction become records. Everything
     // else is stored and left for the user.
-    manualOnly: policy.action !== creates,
+    manualOnly: policy.action !== creates || sent.kind === "differs",
     // A document cancelled before it was first seen is usually reissued:
     // creating it would count the money twice. A match is still linked.
     ...(cancelledNew
@@ -516,6 +530,9 @@ export async function dispatchInvoice(
     ...settleOptionsFor(orgId, invoice, ctx.documentKinds),
   };
   if (known) {
+    if (sent.kind === "differs") {
+      await raiseStatedDiffers(db, orgId, known.id, sent.documentId);
+    }
     return dispatchKnown(ctx, invoice, known, policy, settleOptions);
   }
 
@@ -528,6 +545,14 @@ export async function dispatchInvoice(
       ...settleOptions,
     },
   );
+  if (sent.kind === "differs" && outcome.kind !== "ignored") {
+    await raiseStatedDiffers(
+      db,
+      orgId,
+      outcome.inboundDocumentId,
+      sent.documentId,
+    );
+  }
   tally(
     counts,
     outcome,
