@@ -96,7 +96,11 @@ const newInvoice = async (over: Record<string, unknown> = {}, orgId = org) =>
   ).id;
 const update = (
   documentId: string,
-  input: { changes?: HeaderChanges; content?: ContentInput },
+  input: {
+    changes?: HeaderChanges;
+    content?: ContentInput;
+    seenRate?: { currencyCode: string; issueDate: string };
+  },
   orgId = org,
 ) =>
   asApp(db, orgId, (tx) => updateDocument(tx, { orgId, documentId, ...input }));
@@ -181,6 +185,26 @@ describe("P-1 the organisation's own currency always has rate 1", () => {
       }),
     ).rejects.toMatchObject({ code: "exchange_rate_invalid" });
     expect((await rowOf(foreign)).currencyCode).toBe("USD");
+  });
+});
+
+describe("P-3 a rate looked up for another currency or date is not saved", () => {
+  it("refuses when the stored currency or date moved since the lookup", async () => {
+    const id = await newInvoice({ currencyCode: "USD", exchangeRate: "0.92" });
+    for (const seenRate of [
+      { currencyCode: "GBP", issueDate: "2026-02-10" },
+      { currencyCode: "USD", issueDate: "2026-01-01" },
+    ]) {
+      await expect(
+        update(id, { changes: { exchangeRate: "0.8" }, seenRate }),
+      ).rejects.toMatchObject({ code: "stale_rate" });
+    }
+    expect((await rowOf(id)).exchangeRate).toBe("0.92000000");
+    await update(id, {
+      changes: { exchangeRate: "0.8" },
+      seenRate: { currencyCode: "USD", issueDate: "2026-02-10" },
+    });
+    expect((await rowOf(id)).exchangeRate).toBe("0.80000000");
   });
 });
 
@@ -547,6 +571,51 @@ describe("K-6 issuing freezes the counterparty", () => {
       .set({ displayName: "Renamed", city: "Patras" })
       .where(eq(contacts.id, c));
     expect(await rowOf(id)).toMatchObject(frozen);
+  });
+
+  it("PP sending an issued invoice again changes neither its issue time nor the frozen data", async () => {
+    const c = await person(org, "Acme Ltd");
+    const id = await newInvoice({ contactId: c });
+    await asApp(db, org, (tx) =>
+      applyTransition(tx, { orgId: org, documentId: id, action: "issue" }),
+    );
+    const issued = await rowOf(id);
+    expect(issued.issuedAt).toBeInstanceOf(Date);
+    await db
+      .update(contacts)
+      .set({ displayName: "Renamed", city: "Patras" })
+      .where(eq(contacts.id, c));
+    await asApp(db, org, (tx) =>
+      applyTransition(tx, {
+        orgId: org,
+        documentId: id,
+        action: "send",
+        now: new Date("2027-01-01T00:00:00Z"),
+      }),
+    );
+    const sent = await rowOf(id);
+    expect(sent.issuedAt).toEqual(issued.issuedAt);
+    expect(sent).toMatchObject({
+      counterpartyName: "Acme Ltd",
+      number: issued.number,
+      seriesId: issued.seriesId,
+    });
+  });
+
+  it("PP a draft of another issuer cannot be issued here, so it gets no number or frozen data", async () => {
+    const c = await person(org, "Acme Ltd");
+    const id = await newInvoice({ contactId: c, issuer: "external" });
+    await expect(
+      asApp(db, org, (tx) =>
+        applyTransition(tx, { orgId: org, documentId: id, action: "issue" }),
+      ),
+    ).rejects.toMatchObject({ name: "InvalidTransitionError" });
+    expect(await rowOf(id)).toMatchObject({
+      status: "draft",
+      number: null,
+      issuedAt: null,
+      counterpartyName: null,
+    });
   });
 
   it("an organisation's other contact never reaches the document", async () => {

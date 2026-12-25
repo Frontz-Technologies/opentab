@@ -87,9 +87,12 @@ export type ContentErrorCode =
   | "recorded_amounts"
   | "exchange_rate_required"
   | "exchange_rate_invalid"
+  | "stale_rate"
   | "source_file_locked"
   | "empty_document"
   | "supplier_required"
+  | "series_required"
+  | "too_many_lines"
   | "due_before_issue"
   | "valid_until_before_issue";
 
