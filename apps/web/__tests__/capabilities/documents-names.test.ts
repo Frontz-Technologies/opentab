@@ -44,3 +44,15 @@ describe("K-8 the names and outputs of the document capabilities are typed", () 
     expect(registered.sort()).toEqual(expected.sort());
   });
 });
+
+describe("P-5 the amounts of a document have fixed names", () => {
+  it("knows each total by name and refuses a misspelt one", () => {
+    type Totals = CapabilityOutput<"get_bill">["totals"];
+    expectTypeOf<Totals>().toHaveProperty("payableTotal");
+    expectTypeOf<Totals>().toHaveProperty("paidTotal");
+    const totals = {} as Totals;
+    // @ts-expect-error no such total
+    const typo = totals.payabelTotal;
+    expect(typo).toBeUndefined();
+  });
+});

@@ -94,7 +94,8 @@ export type ContentErrorCode =
   | "series_required"
   | "too_many_lines"
   | "due_before_issue"
-  | "valid_until_before_issue";
+  | "valid_until_before_issue"
+  | "number_locked";
 
 /** The content cannot be stored; `minimum` is the lowest payable total that fits (total_below_committed). */
 export class InvalidContentError extends Error {

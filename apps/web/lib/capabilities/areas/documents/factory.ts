@@ -1,7 +1,10 @@
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
+import { jobOutbox } from "@opentab/db/schema";
 import {
   KINDS,
   applyTransition,
+  contentOf,
   createDocument,
   ACTIONS,
   restoreDocument,
@@ -16,6 +19,7 @@ import {
   documentIdSchema,
   searchDocumentsSchema,
   updateDocumentSchema,
+  voidDocumentSchema,
 } from "@/lib/entities";
 import { enqueueInTx, QUEUE } from "@/lib/jobs";
 import {
@@ -36,6 +40,22 @@ const compact = <T extends object>(input: T): T =>
     Object.entries(input).filter(([, v]) => v !== undefined),
   ) as T;
 
+async function waiting(db: Db, orgId: string, documentId: string) {
+  const [row] = await db
+    .select({ id: jobOutbox.id })
+    .from(jobOutbox)
+    .where(
+      and(
+        eq(jobOutbox.orgId, orgId),
+        eq(jobOutbox.queue, QUEUE.SEND_DOCUMENT),
+        isNull(jobOutbox.failedAt),
+        sql`${jobOutbox.payload}->>'documentId' = ${documentId}`,
+      ),
+    )
+    .limit(1);
+  return !!row;
+}
+
 const R2 = ["issue", "send", "void", "delete"];
 
 function kitFor(kind: Kind, surfaces: readonly Surface[]) {
@@ -53,7 +73,7 @@ function kitFor(kind: Kind, surfaces: readonly Surface[]) {
     output: detail,
   };
   const act = async (
-    ctx: { db: Db; principal: { orgId: string } },
+    ctx: { db: Db; channel: string; principal: { orgId: string } },
     id: string,
     run: (orgId: string, row: Row) => Promise<unknown>,
   ) => {
@@ -111,7 +131,7 @@ function getCap(k: Kit) {
     name: `get_${kind}`,
     operation: "get",
     title: `Get ${noun}`,
-    description: `Returns one ${noun} with its lines, totals and the actions it allows now.`,
+    description: `Returns one ${noun} with its counterparty, lines, tax base per rate, links, payments, files, open balance and the actions it allows now.`,
     input: documentIdSchema,
     output: detail,
     handler: (ctx, { id }) => viewOf(ctx.db, ctx.principal.orgId, id, kind),
@@ -144,7 +164,7 @@ function createCap(k: Kit) {
           kind,
           origin: "manual",
           exchangeRate: input.exchangeRate ?? rate?.rate,
-          content: { mode: "computed", lines },
+          content: contentOf("computed", lines),
         });
         return await viewOf(ctx.db, orgId, id, kind);
       } catch (e) {
@@ -172,7 +192,7 @@ function updateCap(k: Kit) {
         documentId: input.id,
       }),
     handler: (ctx, { id, lines, ...header }, rate) =>
-      act(ctx, id, (orgId) =>
+      act(ctx, id, (orgId, row) =>
         updateDocument(ctx.db, {
           orgId,
           documentId: id,
@@ -181,7 +201,9 @@ function updateCap(k: Kit) {
             ...(rate?.rate && { exchangeRate: rate.rate }),
           } as HeaderChanges,
           seenRate: rate?.seen,
-          content: lines && { mode: "computed", lines },
+          content:
+            lines &&
+            contentOf(row.amountsMode as "computed" | "recorded", lines),
         }),
       ),
   });
@@ -203,8 +225,8 @@ function actCap(k: Kit, action: string) {
       action === "send"
         ? `Sends a ${noun} outside OpenTab: the status changes and the delivery is queued in the same transaction.`
         : `Does "${action}" on a ${noun} when its status allows it.`,
-    input: documentIdSchema,
-    handler: (ctx, input) =>
+    input: action === "void" ? voidDocumentSchema : documentIdSchema,
+    handler: (ctx, input: { id: string; reason?: string | null }) =>
       act(ctx, input.id, async (orgId) => {
         const target = { orgId, documentId: input.id };
         if (isDelete) return softDeleteDocument(ctx.db, target);
@@ -212,9 +234,10 @@ function actCap(k: Kit, action: string) {
         await applyTransition(ctx.db, {
           ...target,
           action,
+          voidReason: input.reason ?? undefined,
           now: ctx.now(),
         });
-        if (action === "send") {
+        if (action === "send" && !(await waiting(ctx.db, orgId, input.id))) {
           await enqueueInTx(ctx.db, orgId, QUEUE.SEND_DOCUMENT, {
             orgId,
             documentId: input.id,

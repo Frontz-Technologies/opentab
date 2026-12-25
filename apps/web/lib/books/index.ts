@@ -69,6 +69,7 @@ export { createDocument } from "./create";
 export type { NewDocument } from "./create";
 export { allowedActionsFor, lockDocument, lockDocuments } from "./state";
 export { MAX_LINES } from "./content";
+export { contentOf } from "./echo";
 export type { ContentInput, LineContent, TaxContent } from "./content";
 export {
   applyTransition,
@@ -103,6 +104,8 @@ export {
 } from "./update";
 export type { HeaderChanges } from "./update";
 export { attachFile, detachFile } from "./attachments";
+export { creditedAmount } from "./credits";
+export { frozenCounterparty } from "./counterparty";
 export { searchDocuments, searchQuery } from "./search";
 export type { SearchInput, SearchRow } from "./search";
 export { InvalidSearchError } from "./errors";
