@@ -95,9 +95,10 @@ describe("AI system prompt", () => {
     // The card is the confirmation: no rule may ask for one in text as well.
     expect(owner).toContain("the card is the confirmation");
     expect(owner).toContain("do not ask in text whether to create it");
-    expect(owner).toContain("quantity, price and VAT rate");
-    expect(owner).toContain("the due date");
-    expect(owner).toContain("the notes if any");
+    // The card lists the stored values itself; the text is not relied on.
+    expect(owner).not.toMatch(
+      /quantity, price and VAT rate|due date|notes if any/,
+    );
     expect(owner).not.toMatch(/ask for and respect explicit confirmation/i);
     expect(owner).not.toMatch(/only after the user explicitly approves/i);
     // The id rule is said once, in the refusal of a wrong contactId.
