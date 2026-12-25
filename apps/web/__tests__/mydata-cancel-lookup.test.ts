@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-const { cancelMock, pagesMock } = vi.hoisted(() => ({
+const { cancelMock, pagesMock, creds } = vi.hoisted(() => ({
   cancelMock: vi.fn(),
   pagesMock: vi.fn(),
+  creds: { key: "k", environment: "sandbox" },
 }));
 
 vi.mock("@opentab/country-gr/mydata", async (orig) => ({
@@ -18,8 +19,8 @@ vi.mock(
     ...(await orig<object>()),
     decryptCredentials: () => ({
       aadeUserId: "u",
-      subscriptionKey: "k",
-      environment: "sandbox",
+      subscriptionKey: creds.key,
+      environment: creds.environment,
     }),
   }),
 );
@@ -55,14 +56,35 @@ describe("myDATA cancel after a refusal", () => {
     expect(await MydataIntegration.cancel!(ctx)).toMatchObject({ ok: true });
     expect(pagesMock.mock.calls[0][3]).toEqual({
       mark: "400000000006",
-      maxMark: "400000000007",
+      maxMark: "400000000008",
     });
+  });
+
+  it("F-4: a neighbouring mark that is cancelled does not count", async () => {
+    cancelMock.mockResolvedValue(refused);
+    pagesMock.mockImplementation(
+      page([
+        { mark: "400000000006", cancelledByMark: "400000000009" },
+        { mark: "400000000007" },
+        { mark: "400000000008", cancelledByMark: "400000000010" },
+      ]),
+    );
+    expect(await MydataIntegration.cancel!(ctx)).toMatchObject({ ok: false });
   });
 
   it("stays refused when the invoice is not listed as cancelled", async () => {
     cancelMock.mockResolvedValue(refused);
     pagesMock.mockImplementation(page([{ mark: "400000000007" }]));
     expect(await MydataIntegration.cancel!(ctx)).toMatchObject({ ok: false });
+  });
+
+  it("F-4: a cancel that throws asks too: it may have got through", async () => {
+    cancelMock.mockRejectedValue(new Error("down"));
+    pagesMock.mockImplementation(
+      page([{ mark: "400000000007", cancelledByMark: "400000000009" }]),
+    );
+    expect(await MydataIntegration.cancel!(ctx)).toMatchObject({ ok: true });
+    expect(pagesMock).toHaveBeenCalledTimes(1);
   });
 
   it("stays refused when the check itself fails", async () => {
@@ -136,7 +158,32 @@ describe("myDATA lookup of a sent invoice: not found only when it could be found
 });
 
 describe("myDATA account identity", () => {
+  it("F-4: the environment is part of the account", () => {
+    vi.stubEnv("ENCRYPTION_KEY", "a".repeat(64));
+    const sandbox = MydataIntegration.accountOf!("x");
+    creds.environment = "production";
+    const production = MydataIntegration.accountOf!("x");
+    creds.environment = "sandbox";
+    vi.unstubAllEnvs();
+    expect(production).toMatch(/^production:/);
+    expect(sandbox).toMatch(/^sandbox:/);
+    expect(production!.split(":")[1]).toBe(sandbox!.split(":")[1]);
+  });
+
+  it("F-2: renewing the subscription key keeps the account; another server secret changes it", () => {
+    vi.stubEnv("ENCRYPTION_KEY", "a".repeat(64));
+    creds.key = "first";
+    const before = MydataIntegration.accountOf!("x");
+    creds.key = "renewed";
+    expect(MydataIntegration.accountOf!("x")).toBe(before);
+    vi.stubEnv("ENCRYPTION_KEY", "b".repeat(64));
+    expect(MydataIntegration.accountOf!("x")).not.toBe(before);
+    vi.unstubAllEnvs();
+    expect(MydataIntegration.accountOf!("x")).toBeNull();
+  });
+
   it("names the environment and a keyed hash, never the user id or the key", () => {
+    vi.stubEnv("ENCRYPTION_KEY", "a".repeat(64));
     const account = MydataIntegration.accountOf!("x");
     expect(account).toMatch(/^sandbox:[0-9a-f]{16}$/);
     expect(account).not.toContain("u");

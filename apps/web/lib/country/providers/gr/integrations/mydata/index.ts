@@ -480,9 +480,11 @@ export const MydataIntegration: Integration = {
 
   accountOf(credentials) {
     try {
-      const { environment, aadeUserId, subscriptionKey } =
-        decryptCredentials(credentials);
-      const user = createHmac("sha256", subscriptionKey)
+      const { environment, aadeUserId } = decryptCredentials(credentials);
+      // Keyed with the server secret, so renewing the subscription key keeps the account.
+      const secret = process.env.ENCRYPTION_KEY;
+      if (!secret) return null;
+      const user = createHmac("sha256", secret)
         .update(aadeUserId)
         .digest("hex")
         .slice(0, 16);

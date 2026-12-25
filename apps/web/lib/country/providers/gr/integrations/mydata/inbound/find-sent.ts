@@ -120,7 +120,11 @@ export async function isCancelledAt(
 ): Promise<boolean> {
   if (!/^\d{1,19}$/.test(mark) || mark === "0") return false;
   try {
-    const query = { mark: String(BigInt(mark) - BigInt(1)), maxMark: mark };
+    // Whether `maxMark` is inclusive is not documented: ask one either side, keep only the exact mark.
+    const query = {
+      mark: String(BigInt(mark) - BigInt(1)),
+      maxMark: String(BigInt(mark) + BigInt(1)),
+    };
     for await (const page of iteratePages(
       mydataTransport,
       config,

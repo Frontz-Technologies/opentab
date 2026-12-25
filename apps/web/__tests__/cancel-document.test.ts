@@ -446,6 +446,26 @@ describe("cancelDocument", () => {
     });
   });
 
+  it("F-4: a claim another call renewed (still pending, new time stamp) is never written", async () => {
+    const id = await voidedWith({
+      status: STATUS.FAILED,
+      errorCode: "SEND_UNCLEAR",
+      attemptCount: 1,
+    });
+    findSent.mockImplementationOnce(async () => {
+      await db
+        .update(submissions)
+        .set({ updatedAt: new Date(Date.now() + 1000) })
+        .where(eq(submissions.documentId, id));
+      return { state: "found", externalId: "MARK-L" };
+    });
+    expect(await cancelAs(orgA, id)).toMatchObject([
+      { ok: false, errorCode: "SEND_IN_PROGRESS" },
+    ]);
+    expect(cancel).not.toHaveBeenCalled();
+    expect((await copyOf(id)).status).toBe(STATUS.PENDING);
+  });
+
   it("E-7: a row that another call took before the claim is never looked up or cancelled", async () => {
     const id = await voidedWith({
       status: STATUS.FAILED,
@@ -485,7 +505,7 @@ describe("cancelDocument", () => {
     });
     findSent.mockResolvedValue({ state: "not_found" });
     expect(await cancelAs(orgA, id)).toMatchObject([
-      { ok: false, errorCode: "SEND_UNCLEAR" },
+      { ok: false, errorCode: "SEND_NEEDS_CHECK" },
     ]);
     expect(cancel).not.toHaveBeenCalled();
   });

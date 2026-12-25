@@ -24,6 +24,7 @@ import {
   SEND_ALREADY_CONFIRMED_CODE,
   SEND_CHECK_FAILED_CODE,
   SEND_IN_PROGRESS_CODE,
+  SEND_NEEDS_CHECK_CODE,
   VOIDED_DURING_SEND_CODE,
 } from "@/lib/config";
 import type { SubmitInvoiceResult } from "./submit-invoice";
@@ -82,10 +83,18 @@ export async function findSentAs(
   if (!sent) return { state: "unknown" };
   const found = await integration.findSent!({ ...input, orgTaxId: sent.taxId });
   if (found.state !== "not_found") return found;
+  return cannotClear(integration, input, sent) ? { state: "unknown" } : found;
+}
+
+/** True when "not found" can never hold for this attempt (other tax ID or account, no stored issuer): a person must ask the authority. */
+export function cannotClear(
+  integration: Integration,
+  input: IntegrationInvoiceInput,
+  sent: SentIssuer | undefined,
+): boolean {
+  if (!sent) return true;
   const now = integration.accountOf?.(input.credentials) ?? null;
-  return input.orgTaxId === sent.taxId && now === (sent.account ?? null)
-    ? found
-    : { state: "unknown" };
+  return input.orgTaxId !== sent.taxId || now !== (sent.account ?? null);
 }
 
 /** The request proof of an attempt, keeping the issuer key (the key is read by the lookup only). */
@@ -174,9 +183,8 @@ async function gateRetry(
   const stalePending = last.status === STATUS.PENDING && last.stale;
   const running = last.status === STATUS.PENDING && !last.stale;
   if (!running && !unclearFailure && !stalePending) return { action: "send" };
-  if (running || !canCheck) {
-    return { action: "refuse", result: inProgressResult(kind) };
-  }
+  if (running) return { action: "refuse", result: inProgressResult(kind) };
+  if (!canCheck) return { action: "refuse", result: needsCheckResult(kind) };
 
   const claimed = await tx
     .update(submissions)
@@ -206,6 +214,15 @@ function inProgressResult(kind: string): SubmitInvoiceResult {
   };
 }
 
+function needsCheckResult(kind: string): SubmitInvoiceResult {
+  return {
+    kind,
+    ok: false,
+    errorCode: SEND_NEEDS_CHECK_CODE,
+    error: "No later check can tell whether this document was sent",
+  };
+}
+
 function alreadyConfirmedResult(kind: string): SubmitInvoiceResult {
   return {
     kind,
@@ -218,7 +235,7 @@ function alreadyConfirmedResult(kind: string): SubmitInvoiceResult {
 type CheckOutcome =
   | { outcome: "confirmed"; externalId: string; voided: boolean }
   | { outcome: "send" }
-  | { outcome: "unknown" }
+  | { outcome: "unknown"; stuck: boolean }
   | { outcome: "taken" };
 
 /**
@@ -265,7 +282,12 @@ async function resolveClaimed(args: {
 
   if (found.state === "unknown") {
     const mine = await run((tx) => backToUnclear(tx, row));
-    return { outcome: mine ? "unknown" : "taken" };
+    return mine
+      ? {
+          outcome: "unknown",
+          stuck: cannotClear(integration, args.input, sent),
+        }
+      : { outcome: "taken" };
   }
 
   // The confirmation, the credential stamp and the activity share one transaction.
@@ -323,7 +345,7 @@ async function resolveClaimed(args: {
 }
 
 /** The attempt row while it still carries this call's claim. */
-function ownClaim(id: string, orgId: string, token: Date) {
+export function ownClaim(id: string, orgId: string, token: Date) {
   return and(
     eq(submissions.id, id),
     eq(submissions.orgId, orgId),
@@ -507,7 +529,7 @@ export async function openAttempt(args: {
       kind,
       ok: false,
       submissionId,
-      errorCode: SEND_CHECK_FAILED_CODE,
+      errorCode: checked.stuck ? SEND_NEEDS_CHECK_CODE : SEND_CHECK_FAILED_CODE,
       error: "Could not check whether the invoice was already sent",
     },
   };

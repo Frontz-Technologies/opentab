@@ -1119,6 +1119,7 @@
     "sendSeveralParents": "Esta nota de crédito se refiere a más de una factura, algo que no se puede enviar a la autoridad fiscal, por lo que no se envió nada.",
     "sendParentNotConfirmed": "La factura abonada no está confirmada por la autoridad fiscal, por lo que no se envió la nota de crédito.",
     "sendUnclear": "El último envío de esta factura no obtuvo una respuesta clara, por lo que puede existir en la autoridad fiscal. Todavía no se canceló nada. Inténtalo de nuevo más tarde.",
+    "sendNeedsCheck": "Este documento puede existir en la administración tributaria y ningún intento posterior puede comprobarlo. Comprueba con la administración tributaria si llegó antes de enviarlo de nuevo.",
     "sendVoidedDuringSend": "Esta factura se anuló mientras se enviaba, por lo que existe en la autoridad fiscal. Cancélala allí.",
     "saved": "Factura guardada exitosamente",
     "sent": "Factura enviada",

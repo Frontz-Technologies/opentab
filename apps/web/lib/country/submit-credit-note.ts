@@ -20,6 +20,7 @@ import { recordActivity } from "@/lib/activities/record";
 import { createLogger } from "@/lib/logging";
 import {
   openAttempt,
+  ownClaim,
   requestWithIssuer,
   runOnSharedDb,
   sentIssuerOf,
@@ -248,7 +249,12 @@ export async function submitCreditNoteThroughPlugins(
     // Lock, last attempt and new row share one transaction: an earlier send
     // that is running or unclear is never sent again (no lookup finds a credit
     // note).
-    const issuer = sentIssuerOf(orgCtx.taxId, orgCtx.countryCode, integration);
+    const issuer = sentIssuerOf(
+      orgCtx.taxId,
+      orgCtx.countryCode,
+      integration,
+      credentials,
+    );
     const opened = await openAttempt({
       integration,
       run: runOnSharedDb,
@@ -264,7 +270,7 @@ export async function submitCreditNoteThroughPlugins(
       results.push(opened.done);
       continue;
     }
-    const submission = { id: opened.submissionId };
+    const submission = { id: opened.submissionId, token: opened.token };
 
     if (integration.kind === "mydata") {
       await recordActivity({
@@ -294,12 +300,7 @@ export async function submitCreditNoteThroughPlugins(
           attemptCount: 1,
           updatedAt: new Date(),
         })
-        .where(
-          and(
-            eq(countryIntegrationSubmissions.id, submission.id),
-            eq(countryIntegrationSubmissions.orgId, orgCtx.id),
-          ),
-        );
+        .where(ownClaim(submission.id, orgCtx.id, submission.token));
       if (integration.kind === "mydata") {
         await recordActivity({
           orgId: orgCtx.id,
@@ -336,12 +337,7 @@ export async function submitCreditNoteThroughPlugins(
           submittedAt: new Date(),
           updatedAt: new Date(),
         })
-        .where(
-          and(
-            eq(countryIntegrationSubmissions.id, submission.id),
-            eq(countryIntegrationSubmissions.orgId, orgCtx.id),
-          ),
-        );
+        .where(ownClaim(submission.id, orgCtx.id, submission.token));
       if (integration.kind === "mydata") {
         await recordActivity({
           orgId: orgCtx.id,
@@ -373,12 +369,7 @@ export async function submitCreditNoteThroughPlugins(
           attemptCount: 1,
           updatedAt: new Date(),
         })
-        .where(
-          and(
-            eq(countryIntegrationSubmissions.id, submission.id),
-            eq(countryIntegrationSubmissions.orgId, orgCtx.id),
-          ),
-        );
+        .where(ownClaim(submission.id, orgCtx.id, submission.token));
       if (integration.kind === "mydata") {
         await recordActivity({
           orgId: orgCtx.id,

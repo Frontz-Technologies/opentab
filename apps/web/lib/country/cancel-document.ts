@@ -18,6 +18,7 @@ import {
   DOCUMENT_NOT_FOUND_CODE,
   NO_CREDENTIALS_CODE,
   SEND_IN_PROGRESS_CODE,
+  SEND_NEEDS_CHECK_CODE,
   isDirectSubmissionEnabled,
 } from "@/lib/config";
 import { createLogger } from "@/lib/logging";
@@ -25,7 +26,12 @@ import { assertOutsideTenantScope, type inOrg } from "@/lib/tenancy";
 import { refuseExternalCancel } from "./external-invoice-refusal";
 import { loadCredentials } from "./load-credentials";
 import { sendOutcome } from "./send-outcome";
-import { findSentAs, type Run, type SentIssuer } from "./retry-check";
+import {
+  cannotClear,
+  findSentAs,
+  type Run,
+  type SentIssuer,
+} from "./retry-check";
 import { lookupInput } from "./submit-document";
 import type { SubmitInvoiceResult } from "./submit-invoice";
 
@@ -233,7 +239,10 @@ async function settleUnclear(
     copy.externalId = found.externalId;
     return null;
   }
-  return found?.state === "not_found" ? NOTHING_TO_CANCEL : SEND_UNCLEAR_CODE;
+  if (found?.state === "not_found") return NOTHING_TO_CANCEL;
+  return !input || cannotClear(integration, input, sent)
+    ? SEND_NEEDS_CHECK_CODE
+    : SEND_UNCLEAR_CODE;
 }
 
 const refused = (errorCode: string, error: string): SubmitInvoiceResult[] => [
@@ -287,12 +296,11 @@ export async function cancelDocument(
       });
     const { cancel } = integration;
     let hold = copy.hold;
-    if (
-      hold === SEND_UNCLEAR_CODE &&
-      integration.findSent &&
-      copy.credentials
-    ) {
-      hold = await settleUnclear(run, integration, copy, orgId, documentId);
+    if (hold === SEND_UNCLEAR_CODE) {
+      hold =
+        integration.findSent && copy.credentials
+          ? await settleUnclear(run, integration, copy, orgId, documentId)
+          : SEND_NEEDS_CHECK_CODE;
       if (hold === NOTHING_TO_CANCEL) continue;
     }
     if (hold) {

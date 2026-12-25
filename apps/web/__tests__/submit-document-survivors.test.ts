@@ -606,7 +606,7 @@ describe("submitDocument: the outcome belongs to the attempt that made it", () =
     try {
       // Another tax ID could not have found it: "not found" says nothing.
       expect(await send(orgA, id)).toMatchObject([
-        { ok: false, errorCode: "SEND_CHECK_FAILED" },
+        { ok: false, errorCode: "SEND_NEEDS_CHECK" },
       ]);
       expect(findSent).toHaveBeenCalledWith(
         expect.objectContaining({ orgTaxId: "123456789" }),
@@ -644,7 +644,7 @@ describe("submitDocument: the outcome belongs to the attempt that made it", () =
     for (const other of ["production:bbbb", "sandbox:aaaa", null]) {
       account = other;
       expect(await send(orgA, id)).toMatchObject([
-        { ok: false, errorCode: "SEND_CHECK_FAILED" },
+        { ok: false, errorCode: "SEND_NEEDS_CHECK" },
       ]);
       expect((await attempts(id))[0].requestJson).toMatchObject({
         sentIssuer: { account: "production:aaaa" },
@@ -670,7 +670,7 @@ describe("submitDocument: the outcome belongs to the attempt that made it", () =
       attemptCount: 1,
     });
     expect(await send(orgA, id)).toMatchObject([
-      { ok: false, errorCode: "SEND_CHECK_FAILED" },
+      { ok: false, errorCode: "SEND_NEEDS_CHECK" },
     ]);
     expect(findSent).not.toHaveBeenCalled();
     expect(submit).not.toHaveBeenCalled();

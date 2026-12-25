@@ -354,7 +354,7 @@ describe("submitDocument", () => {
       attemptCount: 1,
     });
     expect(await send(orgA, other)).toMatchObject([
-      { ok: false, errorCode: "SEND_IN_PROGRESS" },
+      { ok: false, errorCode: "SEND_NEEDS_CHECK" },
     ]);
     expect(submitCreditNote).toHaveBeenCalledTimes(1);
   });

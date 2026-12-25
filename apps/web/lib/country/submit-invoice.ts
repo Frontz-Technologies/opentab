@@ -31,6 +31,7 @@ import {
   UNSENDABLE_INVOICE_STATUSES,
   notSendableResult,
   openAttempt,
+  ownClaim,
   requestWithIssuer,
   sentIssuerOf,
   refuseIfConfirmed,
@@ -266,7 +267,7 @@ export async function submitInvoiceThroughPlugins(
       results.push(opened.done);
       continue;
     }
-    const submission = { id: opened.submissionId };
+    const submission = { id: opened.submissionId, token: opened.token };
 
     // Only myDATA has activity types; the kind check keeps ACTIVITY_TYPE a
     // closed union.
@@ -303,12 +304,7 @@ export async function submitInvoiceThroughPlugins(
           attemptCount: 1,
           updatedAt: new Date(),
         })
-        .where(
-          and(
-            eq(countryIntegrationSubmissions.id, submission.id),
-            eq(countryIntegrationSubmissions.orgId, orgCtx.id),
-          ),
-        );
+        .where(ownClaim(submission.id, orgCtx.id, submission.token));
       if (integration.kind === "mydata") {
         await recordActivity({
           orgId: orgCtx.id,
@@ -354,12 +350,7 @@ export async function submitInvoiceThroughPlugins(
           submittedAt: new Date(),
           updatedAt: new Date(),
         })
-        .where(
-          and(
-            eq(countryIntegrationSubmissions.id, submission.id),
-            eq(countryIntegrationSubmissions.orgId, orgCtx.id),
-          ),
-        );
+        .where(ownClaim(submission.id, orgCtx.id, submission.token));
       if (credId) {
         await db
           .update(countryIntegrationCredentials)
@@ -397,12 +388,7 @@ export async function submitInvoiceThroughPlugins(
           attemptCount: 1,
           updatedAt: new Date(),
         })
-        .where(
-          and(
-            eq(countryIntegrationSubmissions.id, submission.id),
-            eq(countryIntegrationSubmissions.orgId, orgCtx.id),
-          ),
-        );
+        .where(ownClaim(submission.id, orgCtx.id, submission.token));
       if (integration.kind === "mydata") {
         await recordActivity({
           orgId: orgCtx.id,
