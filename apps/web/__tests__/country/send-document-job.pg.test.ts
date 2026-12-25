@@ -140,7 +140,7 @@ describe.skipIf(!enabled)("T-25: two send jobs for one document", () => {
       .where(eq(submissions.documentId, documentId));
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({
-      status: "confirmed",
+      status: STATUS.CONFIRMED,
       externalId: "MARK-1",
     });
   }, 60_000);
