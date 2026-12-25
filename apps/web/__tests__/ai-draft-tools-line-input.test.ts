@@ -228,7 +228,7 @@ describe("createDraftInvoice other fields", () => {
     });
     const message = text(result.error);
     expect(message).toContain("contactId");
-    expect(message).toContain("search_contacts");
+    expect(message).toContain("search(contact)");
     expect(message).toMatch(/never invent an id/i);
     expect(message).not.toMatch(/no lookup/i);
     expect(message).toMatch(/name is not/i);
