@@ -89,6 +89,7 @@ async function gateRetry(
   target: SubmissionTarget,
   kind: string,
   canCheck: boolean,
+  token: Date,
 ): Promise<RetryGate> {
   const [last] = await tx
     .select({
@@ -131,11 +132,7 @@ async function gateRetry(
 
   const claimed = await tx
     .update(submissions)
-    .set({
-      status: STATUS.PENDING,
-      createdAt: sql`now()`,
-      updatedAt: sql`now()`,
-    })
+    .set({ status: STATUS.PENDING, createdAt: token, updatedAt: token })
     .where(
       and(
         eq(submissions.id, last.id),
@@ -322,18 +319,22 @@ export async function openAttempt(args: {
   credId: string | undefined;
   userId: string | null;
   record: RecordActivity;
+  /** Runs in the transaction that opens (or reopens) the row, so a failure leaves no pending attempt. */
+  opened?: (db: Db, submissionId: string) => Promise<void>;
 }): Promise<
-  { done: SubmitInvoiceResult } | { done?: undefined; submissionId: string }
+  | { done: SubmitInvoiceResult }
+  | { done?: undefined; submissionId: string; token: Date }
 > {
   const { integration, orgId, target, run } = args;
   const kind = integration.kind;
+  const token = new Date();
   // A lookup finds invoices only: a credit note has none, so it has no input.
   const canCheck = Boolean(integration.findSent && args.input);
   const opened = await run(async (tx): Promise<Opened> => {
     if (!(await lockSendable(tx, orgId, target))) {
       return { done: notSendableResult(kind) };
     }
-    const gate = await gateRetry(tx, orgId, target, kind, canCheck);
+    const gate = await gateRetry(tx, orgId, target, kind, canCheck, token);
     if (gate.action === "refuse") {
       log.info("send refused", {
         kind,
@@ -350,11 +351,15 @@ export async function openAttempt(args: {
         kind,
         ...targetColumns(target),
         status: STATUS.PENDING,
+        createdAt: token,
+        updatedAt: token,
       })
       .returning({ id: submissions.id });
+    await args.opened?.(tx, row.id);
     return { submissionId: row.id };
   });
-  if (!("check" in opened)) return opened;
+  if ("done" in opened) return opened;
+  if ("submissionId" in opened) return { ...opened, token };
   // Only a send with a lookup input is ever claimed for a check.
   if (!args.input) throw new Error("claimed a send that cannot be checked");
 
@@ -365,9 +370,12 @@ export async function openAttempt(args: {
     submissionId,
   });
   if (checked.outcome === "send") {
-    if (await run((tx) => lockSendable(tx, orgId, target))) {
-      return { submissionId };
-    }
+    const stillSendable = await run(async (tx) => {
+      const ok = await lockSendable(tx, orgId, target);
+      if (ok) await args.opened?.(tx, submissionId);
+      return ok;
+    });
+    if (stillSendable) return { submissionId, token };
     // Cancelled during the check: back to unclear, nothing is sent.
     await run((tx) =>
       tx

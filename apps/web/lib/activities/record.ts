@@ -59,7 +59,7 @@ export async function recordActivity(
  * variant.
  */
 export async function recordActivityInTx(
-  tx: Pick<typeof db, "insert">,
+  tx: Pick<Db, "insert">,
   input: RecordActivityInput,
 ): Promise<void> {
   await tx.insert(activities).values({
