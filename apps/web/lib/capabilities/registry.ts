@@ -17,7 +17,8 @@ import { recordNameArea } from "./areas/record-name";
 import { taxCredentialsArea } from "./areas/tax-credentials";
 import { userPreferencesArea } from "./areas/user-preferences";
 import { insightCapabilities, insightEntity } from "./areas/insights";
-import { documentArea } from "./areas/documents/factory";
+import { DOCUMENT_SURFACES, documentArea } from "./areas/documents/factory";
+import { submissionCapabilities } from "./areas/documents/submissions";
 import type {
   DocumentCapabilityName,
   DocumentCapabilityOutput,
@@ -66,7 +67,12 @@ export const registry = defineRegistry(
     ...taxCredentialsArea.entities,
     ...documentArea.entities,
   ],
-  [...capabilities, ...documentArea.capabilities],
+  [
+    ...capabilities,
+    ...documentArea.capabilities,
+    // Where invoices are offered, on the web only.
+    ...submissionCapabilities(DOCUMENT_SURFACES.invoice ?? []),
+  ],
 );
 
 type Registered = (typeof capabilities)[number];
