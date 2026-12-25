@@ -34,7 +34,7 @@ describe("agent tools by role (AC-8)", () => {
   it("offers writes to a member", () => {
     const names = Object.keys(toolsFor(agentCtx("member")));
     expect(names).toEqual(
-      expect.arrayContaining(["create", "update", "search", "act"]),
+      expect.arrayContaining(["create", "update", "search", "report"]),
     );
   });
 

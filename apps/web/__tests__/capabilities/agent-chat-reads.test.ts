@@ -78,18 +78,23 @@ describe("the chat reads through the shared tools", () => {
     for (const json of schemas) expect(json.additionalProperties).toBe(false);
   });
 
-  it("opens the contact, product and category reads to the agent, not to MCP", () => {
+  it("opens the contact read to the chat only, and the product and category reads to the chat and MCP", () => {
     const agent = agentCtx("owner");
     const mcp = { ...agent, channel: "mcp" as const };
-    for (const name of [
-      "get_contact",
+    const chatOnly = ["get_contact"];
+    const both = [
       "search_products",
       "get_product",
       "search_expense_categories",
-    ]) {
-      const cap = registry.get(name)!;
-      expect(offered(agent, cap), name).toBe(true);
-      expect(offered(mcp, cap), name).toBe(false);
+    ];
+    for (const name of [...chatOnly, ...both]) {
+      expect(offered(agent, registry.get(name)!), name).toBe(true);
+    }
+    for (const name of chatOnly) {
+      expect(offered(mcp, registry.get(name)!), name).toBe(false);
+    }
+    for (const name of both) {
+      expect(offered(mcp, registry.get(name)!), name).toBe(true);
     }
   });
 });

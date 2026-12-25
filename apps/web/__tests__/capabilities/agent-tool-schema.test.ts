@@ -22,7 +22,7 @@ const jsonOf = (tool: string) =>
 describe("the tool schemas, as the SDK validates them", () => {
   it("accepts a known call", async () => {
     expect(
-      (await check("act", { entity: "insight", action: "get_vat_position" }))
+      (await check("report", { entity: "insight", action: "get_vat_position" }))
         .success,
     ).toBe(true);
   });
@@ -37,18 +37,20 @@ describe("the tool schemas, as the SDK validates them", () => {
   it("names the right call when the entity has another operation", async () => {
     const r = await check("update", { entity: "insight" });
     expect(r.success).toBe(false);
-    expect(r.error!.message).toContain("act(insight, get_vat_position)");
+    expect(r.error!.message).toContain("report(insight, get_vat_position)");
   });
 
   it("refuses an unknown action and names the actions", async () => {
-    const r = await check("act", { entity: "insight", action: "start" });
+    const r = await check("report", { entity: "insight", action: "start" });
     expect(r.success).toBe(false);
     expect(r.error!.message).toMatch(/Unknown action \\*"start/);
-    expect(r.error!.message).toContain("act(insight, get_vat_position)");
+    expect(r.error!.message).toContain("report(insight, get_vat_position)");
   });
 
   it("makes action an enum in the JSON schema", () => {
-    expect(jsonOf("act").properties.action.enum).toContain("get_vat_position");
+    expect(jsonOf("report").properties.action.enum).toContain(
+      "get_vat_position",
+    );
   });
 
   it("cuts a long echoed name at 64 characters", async () => {
@@ -69,12 +71,11 @@ describe("no capability names for the model", () => {
   });
 
   it("says the call for an action that is not there", async () => {
-    const failed = (await callTool(tools, "act", {
-      entity: "product",
+    const failed = (await callTool(tools, "report", {
+      entity: "insight",
       action: "x",
     })) as { error: { message: string } };
-    expect(failed.error.message).toContain("update(product)");
-    expect(failed.error.message).not.toContain("update_product");
+    expect(failed.error.message).toContain("report(insight, get_vat_position)");
   });
 });
 

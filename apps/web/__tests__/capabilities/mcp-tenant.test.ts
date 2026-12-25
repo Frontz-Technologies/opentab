@@ -27,6 +27,7 @@ const mcp = (orgId: string) =>
         demo: false,
       },
       channel: "mcp",
+      actor: { kind: "mcp_client", clientId: "client-1" },
       countryCode: "GR",
       baseCurrency: "EUR",
       locale: "en",
