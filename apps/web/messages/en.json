@@ -1003,6 +1003,8 @@
     "vatLookup": "Lookup",
     "vatLookupSuccess": "Company details found and auto-filled",
     "vatLookupError": "Could not find company details",
+    "taxIdUnreadable": "This tax ID can't be read. Use digits and Latin letters.",
+    "inputTooLong": "One of the entries is too long. Shorten it and try again.",
     "vatValidated": "Validated",
     "taxOffice": "Tax office",
     "address": "Address",
