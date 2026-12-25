@@ -40,7 +40,9 @@
       "numberOutOfRange": "Introduzca un número dentro del rango permitido.",
       "nameRequired": "Introduzca su nombre.",
       "noCompanyFields": "Introduzca al menos un dato de la empresa para cambiar.",
-      "startYearInFuture": "El año no puede ser posterior a este año."
+      "startYearInFuture": "El año no puede ser posterior a este año.",
+      "taxIdUnreadable": "Use solo dígitos y letras latinas en el identificador fiscal.",
+      "taxIdTooLong": "El identificador fiscal es demasiado largo: con el prefijo del país debe caber en 50 caracteres."
     }
   },
   "nav": {

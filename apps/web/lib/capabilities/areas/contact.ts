@@ -76,13 +76,14 @@ function computeDisplayName(
 
 type ContactFields = z.output<typeof createContactSchema>;
 
-const TAX_ID_MESSAGE =
+const TAX_ID_MESSAGE = "tax_id_unreadable";
+const TAX_ID_TEXT =
   "The tax ID has a character that is not part of a tax ID. Use digits and Latin letters.";
 
 /** A tax ID that cannot be read is refused, not shortened to what could be read. */
 function assertReadableTaxId(vatNumber: string | undefined) {
   if (vatNumber && !canonicalTaxId(vatNumber, null, null)) {
-    throw new CapabilityError("invalid_input", TAX_ID_MESSAGE, {
+    throw new CapabilityError("invalid_input", TAX_ID_TEXT, {
       issues: [{ path: "vatNumber", message: TAX_ID_MESSAGE }],
     });
   }

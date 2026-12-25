@@ -490,6 +490,7 @@ describe("a tax ID with the organisation's country", () => {
     );
     expect(r).toMatchObject({ ok: false, error: { code: "invalid_input" } });
     expect(!r.ok && r.error.issues?.[0]?.path).toBe("vatNumber");
+    expect(!r.ok && r.error.issues?.[0]?.message).toBe("tax_id_unreadable");
     expect(await db.select().from(contacts)).toHaveLength(before.length);
     const id = await seed(ORG, "Keeps");
     const u = await execute(
