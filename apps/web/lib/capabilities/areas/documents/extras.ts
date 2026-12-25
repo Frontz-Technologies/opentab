@@ -1,8 +1,7 @@
 import { z } from "zod";
-import { and, asc, count, eq, sql } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import {
   documentAttachments,
-  documentLines,
   documentLineTaxes,
   documentLinks,
   documents,
@@ -13,13 +12,11 @@ import {
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { creditedAmount } from "@/lib/books";
-import { sanitizeUntrusted } from "@/lib/security";
 import { isoDate, nullableText } from "../output";
 
 /** What `get` adds to the header: the tax base per rate, links, payments and files. */
 export const extras = z.object({
   categoryName: nullableText,
-  lineCount: z.number().int(),
   taxBreakdown: z.array(
     z.object({
       taxType: z.string(),
@@ -171,10 +168,7 @@ async function filesOf(db: Db, orgId: string, id: string) {
       ),
     )
     .orderBy(asc(documentAttachments.createdAt), asc(files.id));
-  return rows.map((f) => ({
-    ...f,
-    name: sanitizeUntrusted(f.name, 255),
-  }));
+  return rows;
 }
 
 export async function extrasOf(
@@ -183,12 +177,6 @@ export async function extrasOf(
   doc: { id: string; categoryId: string | null },
 ): Promise<z.input<typeof extras> & { credited: string }> {
   const id = doc.id;
-  const [lineN] = await db
-    .select({ n: count() })
-    .from(documentLines)
-    .where(
-      and(eq(documentLines.orgId, orgId), eq(documentLines.documentId, id)),
-    );
   const [category] = doc.categoryId
     ? await db
         .select({ name: expenseCategories.name })
@@ -201,10 +189,7 @@ export async function extrasOf(
         )
     : [];
   return {
-    categoryName: category
-      ? sanitizeUntrusted(category.name, 255) || null
-      : null,
-    lineCount: lineN.n,
+    categoryName: category?.name ?? null,
     taxBreakdown: await taxBreakdownOf(db, orgId, id),
     links: await linksOf(db, orgId, id),
     payments: await paymentsOf(db, orgId, id),

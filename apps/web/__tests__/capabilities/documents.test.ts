@@ -707,16 +707,6 @@ describe("K-15 what the survivors guard", () => {
       "draft",
     );
   });
-
-  it("a name is cleaned before it is shown", async () => {
-    const made = await create("bill", {
-      counterpartyName: "Acme [click](http://x.test) <b>now</b>",
-    });
-    const got = (await ok("get_bill", { id: made.id })) as Doc & {
-      counterpartyName: string;
-    };
-    expect(got.counterpartyName).not.toMatch(/[<>\[\]]|http/);
-  });
 });
 
 describe("K-16 refusals carry the amount that fits", () => {

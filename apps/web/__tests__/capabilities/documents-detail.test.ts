@@ -319,7 +319,7 @@ describe("K-9 get is enough for the detail page, the PDF, the tax mapping and th
     expect(inv.files).toEqual([
       {
         fileId: file.id,
-        name: expect.not.stringMatching(/[\[\]]|http/),
+        name: "scan [x](http://x.test).pdf",
         mimeType: "application/pdf",
         size: 1234,
         provenance: "manual",
@@ -517,74 +517,6 @@ describe("K-9 get is enough for the detail page, the PDF, the tax mapping and th
       });
     },
   );
-});
-
-describe("K-10 lines come in pages for an agent and MCP, all of them on the web", () => {
-  const as = async (channel: "web" | "agent" | "mcp", input: object) => {
-    const c = ctxFor(db, { channel });
-    const r = await execute(
-      "get_invoice",
-      input,
-      { ...c, principal: { ...c.principal, orgId: ORG } },
-      { dryRun: false },
-    );
-    expect(r.ok, JSON.stringify(r)).toBe(true);
-    return (r as { data: Detail }).data;
-  };
-  it("gives the first 100 of 101 lines with the total, and the rest on the next page", async () => {
-    // 101 lines of 1.00 without tax: 101.00.
-    const many = Array.from({ length: 101 }, (_, i) => ({
-      name: `L${i + 1}`,
-      quantity: "1",
-      unitPrice: "1",
-      taxes: [],
-    }));
-    const made = await make("invoice", { lines: many });
-    expect(made.totals.payableTotal).toBe("101.00");
-    const web = await as("web", { id: made.id });
-    expect([web.lines.length, web.lineCount]).toEqual([101, 101]);
-    for (const channel of ["agent", "mcp"] as const) {
-      const first = await as(channel, { id: made.id });
-      expect([first.lines.length, first.lineCount]).toEqual([100, 101]);
-      expect(first.lines[99].name).toBe("L100");
-    }
-    const rest = await as("agent", { id: made.id, lineOffset: 100 });
-    expect(rest.lines.map((l: { name: string }) => l.name)).toEqual(["L101"]);
-    // A limit is kept, and its taxes go with the lines of the page only.
-    const two = await as("agent", { id: made.id, lineOffset: 5, lineLimit: 2 });
-    expect(two.lines.map((l: { name: string }) => l.name)).toEqual([
-      "L6",
-      "L7",
-    ]);
-    expect((await as("web", { id: made.id, lineLimit: 3 })).lines).toHaveLength(
-      3,
-    );
-    expect((await as("agent", { id: made.id, lineOffset: 500 })).lines).toEqual(
-      [],
-    );
-    expect(
-      (await refusal("get_invoice", { id: made.id, lineLimit: 0 })).code,
-    ).toBe("invalid_input");
-  });
-  it("a write answers with the same page as a read on its channel", async () => {
-    const many = Array.from({ length: 101 }, (_, i) => ({
-      name: `M${i + 1}`,
-      quantity: "1",
-      unitPrice: "1",
-      taxes: [],
-    }));
-    const made = await make("invoice", { lines: many });
-    const c = ctxFor(db, { channel: "agent" });
-    const r = await execute(
-      "delete_invoice",
-      { id: made.id },
-      { ...c, principal: { ...c.principal, orgId: ORG } },
-      { dryRun: false },
-    );
-    expect(r.ok, JSON.stringify(r)).toBe(true);
-    const d = (r as { data: Detail }).data;
-    expect([d.lines.length, d.lineCount]).toEqual([100, 101]);
-  });
 });
 
 type Found = {

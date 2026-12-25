@@ -8,7 +8,6 @@ import {
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { allowedActionsFor, balanceOf, type Kind } from "@/lib/books";
-import { sanitizeUntrusted } from "@/lib/security";
 import { isoDate, nullableText } from "../output";
 import { notFound } from "./errors";
 import { extras, extrasOf } from "./extras";
@@ -123,7 +122,6 @@ const joinContact = and(
   eq(contacts.orgId, documents.orgId),
   eq(contacts.id, documents.contactId),
 );
-const clean = (s: string | null) => (s && sanitizeUntrusted(s, 255)) || null;
 const iso = (d: Date | null) => d?.toISOString() ?? null;
 
 export function summaryOf(
@@ -134,8 +132,7 @@ export function summaryOf(
 ) {
   return {
     ...doc,
-    contactName: clean(contactName),
-    counterpartyName: clean(doc.counterpartyName),
+    contactName,
     totals: Object.fromEntries(TOTAL_KEYS.map((k) => [k, doc[k]])) as Totals,
     openBalance: balance?.openBalance ?? null,
     paymentState: balance?.paymentState ?? null,
@@ -144,15 +141,7 @@ export function summaryOf(
   };
 }
 
-export type LinePage = { offset?: number; limit?: number };
-
-export async function viewOf(
-  db: Db,
-  orgId: string,
-  id: string,
-  kind: Kind,
-  page: LinePage = {},
-) {
+export async function viewOf(db: Db, orgId: string, id: string, kind: Kind) {
   const [found] = await db
     .select({ doc: documents, name: contacts.displayName })
     .from(documents)
@@ -173,9 +162,7 @@ export async function viewOf(
     .where(
       and(eq(documentLines.orgId, orgId), eq(documentLines.documentId, id)),
     )
-    .orderBy(asc(documentLines.position))
-    .limit(page.limit ?? more.lineCount)
-    .offset(page.offset ?? 0);
+    .orderBy(asc(documentLines.position));
   const taxes = lines.length
     ? await db
         .select()

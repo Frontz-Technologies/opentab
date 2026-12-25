@@ -188,14 +188,3 @@ export const documentIdSchema = z.strictObject({ id: z.uuid() });
 export const voidDocumentSchema = documentIdSchema.extend({
   reason: nullableText(MAX.reason).optional(),
 });
-
-/** `get`: a page of the lines. The web gets all of them by default, an agent or MCP the first 100. */
-export const getDocumentSchema = documentIdSchema.extend({
-  lineOffset: numberInput({ int: true, min: 0, empty: "undefined" }).optional(),
-  lineLimit: numberInput({
-    int: true,
-    min: 1,
-    max: MAX.lines,
-    empty: "undefined",
-  }).optional(),
-});
