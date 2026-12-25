@@ -43,7 +43,10 @@ vi.mock("@/lib/documents/lock", async (importOriginal) => ({
 }));
 
 import { reconcileDocument } from "@/lib/documents/reconcile";
-import { settlePurchase } from "@/lib/documents/settle-purchase";
+import {
+  settlePurchase,
+  settleSourceReview,
+} from "@/lib/documents/settle-purchase";
 import { claimAndFill } from "@/lib/documents/claim";
 import { applyReconciled } from "@/lib/documents/apply";
 import { DOCUMENT_READ_KINDS } from "@/lib/documents/read-kinds";
@@ -467,6 +470,32 @@ describe("N-8: the signed total of a bill exists once", () => {
         withholdingTotal: "0.00",
       }),
     ).toBe("0.00");
+    expect(await flagsOf(orgB)).toHaveLength(0);
+  });
+});
+
+describe("O-1: a record with a review reason names the bill, not an expense", () => {
+  it("raises its card on the bill and books nothing", async () => {
+    const org = await seedOrg(db, "bc-review");
+    const id = await bill(org);
+    const row = await storedRecord(db, org, { reviewReason: "extra_charges" });
+    const out = await asApp(db, org, async (tx) => {
+      dbHolder.current = tx as unknown as TestDatabase;
+      try {
+        return await settleSourceReview(org, row, {});
+      } finally {
+        dbHolder.current = db;
+      }
+    });
+    expect(out.kind).toBe("flagged");
+    const [flag] = await flagsOf(org);
+    expect(flag).toMatchObject({
+      kind: DOCUMENT_FLAG_KIND.SOURCE_REVIEW,
+      documentId: id,
+      expenseId: null,
+    });
+    expect(await expensesOf(org)).toHaveLength(0);
+    // The other organisation sees nothing of it.
     expect(await flagsOf(orgB)).toHaveLength(0);
   });
 });
