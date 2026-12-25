@@ -9,7 +9,7 @@ import { CapabilityError } from "../../core/errors";
 
 const MAX_LIMIT = 50;
 
-const inputSchema = z.object({
+const inputSchema = z.strictObject({
   query: z.string().min(2).max(64).optional(),
   types: z
     .array(z.enum(["expense", "invoice", "source"]))

@@ -376,8 +376,6 @@ const ZERO: Record<string, "ok" | "decimal" | "list" | number> = {
   unitPrice: "ok",
   vatRate: "ok",
   offset: "ok",
-  lineOffset: "ok",
-  lineLimit: 1,
   digitCount: 3,
   port: 1,
   maxAgeDays: 1,

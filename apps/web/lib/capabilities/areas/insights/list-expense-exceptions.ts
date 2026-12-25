@@ -24,7 +24,7 @@ const ID_CHUNK = 1000;
 
 const kindSchema = z.enum(EXPENSE_ISSUE_KINDS);
 
-const inputSchema = z.object({
+const inputSchema = z.strictObject({
   period: z.enum(PERIOD_PRESETS).optional(),
   from: z.iso.date().optional(),
   to: z.iso.date().optional(),

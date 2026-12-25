@@ -85,6 +85,7 @@ export { PaymentRefusedError } from "./errors";
 export type { ContentErrorCode, LinkErrorCode, PaymentRefusal } from "./errors";
 export {
   creditedSql,
+  fullyCreditedSql,
   openBalance,
   openBalanceSql,
   paymentState,
@@ -104,6 +105,7 @@ export {
 export type { HeaderChanges } from "./update";
 export { attachFile, detachFile } from "./attachments";
 export { creditedAmount } from "./credits";
+export { frozenCounterparty } from "./counterparty";
 export { searchDocuments, searchQuery } from "./search";
 export type { SearchInput, SearchRow } from "./search";
 export { InvalidSearchError } from "./errors";

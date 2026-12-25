@@ -473,8 +473,9 @@ describe("get_vat_position", () => {
   });
 
   it("ignores an orgId in the input and keeps organisations apart", async () => {
-    const spoof = await run({ which: "previous", orgId: ORG_B });
-    expect(spoof.figures).toMatchObject(Q2);
+    await expect(run({ which: "previous", orgId: ORG_B })).rejects.toThrow(
+      /invalid_input/,
+    );
     const b = await run({ which: "previous" }, ORG_B);
     expect(b.figures.totalOutput).not.toBe(Q2.totalOutput);
     await expect(run({ which: "next" })).rejects.toThrow(/invalid_input/);

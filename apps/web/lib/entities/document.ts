@@ -8,15 +8,26 @@ import { NUMBER_INVALID_MESSAGE, numberInput } from "./number-input";
  * keys are ignored, null means "none".
  */
 const MAX = { lines: 1000, taxes: 5, text: 4000, page: 50, reason: 500 };
+/** Notes and terms: long enough for what a source stores, so `get` can send them back. */
+const MAX_NOTE = 50_000;
 
 const DOCUMENT_TEXT_MESSAGE = "text_invalid";
 
-const text = (max: number) =>
+/** Blank text is null; outer spaces go unless `asWritten` (a line's text, which `get` sends back unchanged). */
+const text = (max: number, asWritten = false) =>
   z
     .string()
     .max(max, { error: DOCUMENT_TEXT_MESSAGE })
-    .transform((s) => (s.trim() === "" ? null : s.trim()));
+    .transform((s) => (s.trim() === "" ? null : asWritten ? s : s.trim()));
 const nullableText = (max: number) => text(max).nullable();
+const freeText = (max: number) => text(max, true).nullable();
+/** A line's description: only "" is none; spaces stay as sent, so `get` can send it back. */
+const exactText = (max: number) =>
+  z
+    .string()
+    .max(max, { error: DOCUMENT_TEXT_MESSAGE })
+    .transform((s) => (s === "" ? null : s))
+    .nullable();
 
 const decimal = (whole: number, decimals: number) =>
   z.string().regex(new RegExp(`^\\d{1,${whole}}(\\.\\d{1,${decimals}})?$`), {
@@ -42,7 +53,7 @@ const documentTaxSchema = z.strictObject({
   categoryCode,
   rate: rate.nullable().default(null),
   exemptionReasonCode: z.string().max(30).nullable().optional(),
-  exemptionReasonText: nullableText(MAX.text).optional(),
+  exemptionReasonText: freeText(MAX.text).optional(),
   amount: z.string().optional(),
   baseAmount: z.string().optional(),
 });
@@ -52,7 +63,7 @@ const documentLineSchema = z.strictObject({
     .string()
     .max(255)
     .refine((s) => s.trim() !== "", { error: DOCUMENT_TEXT_MESSAGE }),
-  description: nullableText(MAX.text).optional(),
+  description: exactText(MAX.text).optional(),
   productId: z.uuid().nullable().optional(),
   unitCode: code(/^[A-Z0-9]{2,3}$/)
     .nullable()
@@ -78,8 +89,8 @@ const documentNumber = z
 
 const headerFields = {
   contactId: z.uuid().nullable().optional(),
-  counterpartyName: nullableText(255).optional(),
-  counterpartyTaxId: nullableText(50).optional(),
+  counterpartyName: freeText(255).optional(),
+  counterpartyTaxId: freeText(50).optional(),
   counterpartyCountry: code(/^[A-Z]{2}$/)
     .nullable()
     .optional(),
@@ -92,11 +103,11 @@ const headerFields = {
   currencyCode: code(/^[A-Z]{3}$/).optional(),
   exchangeRate: exchangeRate.optional(),
   pricesIncludeTax: z.boolean().optional(),
-  notes: nullableText(MAX.text).optional(),
-  terms: nullableText(MAX.text).optional(),
-  internalNotes: nullableText(MAX.text).optional(),
+  notes: freeText(MAX_NOTE).optional(),
+  terms: freeText(MAX_NOTE).optional(),
+  internalNotes: freeText(MAX_NOTE).optional(),
   reason: nullableText(100).optional(),
-  reasonNote: nullableText(MAX.text).optional(),
+  reasonNote: freeText(MAX_NOTE).optional(),
 };
 
 type HeaderKey = keyof typeof headerFields;
@@ -131,6 +142,8 @@ const createShape = z.strictObject({
 const updateShape = z.strictObject({
   id: z.uuid(),
   ...headerFields,
+  /** A bill's own number as the supplier wrote it; a sale's number is never edited. */
+  number: freeText(100).optional(),
   lines: lines.optional(),
 });
 
@@ -159,7 +172,7 @@ export function createDocumentSchema(kind: Kind) {
 
 export function updateDocumentSchema(kind: Kind) {
   return updateShape
-    .omit({ ...notTaken(kind), seriesId: true, number: true } as never)
+    .omit({ ...notTaken(kind), seriesId: true } as never)
     .superRefine((d, ctx) => {
       if (Object.keys(d).length <= 1) {
         ctx.addIssue({ code: "custom", message: "nothing_to_change" });
@@ -187,17 +200,6 @@ export const documentIdSchema = z.strictObject({ id: z.uuid() });
 
 export const voidDocumentSchema = documentIdSchema.extend({
   reason: nullableText(MAX.reason).optional(),
-});
-
-/** `get`: a page of the lines. The web gets all of them by default, an agent or MCP the first 100. */
-export const getDocumentSchema = documentIdSchema.extend({
-  lineOffset: numberInput({ int: true, min: 0, empty: "undefined" }).optional(),
-  lineLimit: numberInput({
-    int: true,
-    min: 1,
-    max: MAX.lines,
-    empty: "undefined",
-  }).optional(),
 });
 
 /** A payment on one document: its currency is the document's, its direction follows the kind. */

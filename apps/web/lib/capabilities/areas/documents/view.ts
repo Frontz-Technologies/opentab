@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import {
   contacts,
   documentLines,
@@ -7,8 +7,12 @@ import {
   documents,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { allowedActionsFor, balanceOf, type Kind } from "@/lib/books";
-import { sanitizeUntrusted } from "@/lib/security";
+import {
+  allowedActionsFor,
+  balanceOf,
+  frozenCounterparty,
+  type Kind,
+} from "@/lib/books";
 import { isoDate, nullableText } from "../output";
 import { notFound } from "./errors";
 import { extras, extrasOf } from "./extras";
@@ -52,6 +56,7 @@ export const summary = z.object({
   deletedAt: isoDate.nullable(),
   allowedActions: z.array(z.string()),
 });
+const address = z.record(z.string(), z.string());
 export const detail = summary.extend({
   ...extras.shape,
   typeCode: nullableText,
@@ -61,6 +66,24 @@ export const detail = summary.extend({
   categoryId: z.uuid().nullable(),
   counterpartyTaxId: nullableText,
   counterpartyCountry: nullableText,
+  /** The address copied from the contact when the document was issued; null on a draft. */
+  counterpartyDetails: address.nullable(),
+  /** The contact's e-mail today, on every document with a contact. */
+  contactEmail: nullableText,
+  /**
+   * What the contact adds to the values the document states: on a draft, what
+   * issuing it now would take; on a booked bill, what it shows today. Null on
+   * an issued sale, which keeps its own.
+   */
+  contactPreview: z
+    .object({
+      counterpartyTaxId: nullableText,
+      counterpartyCountry: nullableText,
+      counterpartyDetails: address.nullable(),
+    })
+    .nullable(),
+  /** The part of the payable total that issued credits take off. */
+  credited: z.string(),
   validUntil: nullableText,
   exchangeRate: z.string(),
   pricesIncludeTax: z.boolean(),
@@ -104,6 +127,18 @@ export const detail = summary.extend({
 
 export type Row = typeof documents.$inferSelect;
 
+const asAddress = (v: unknown) => (v ?? null) as Record<string, string> | null;
+
+/** What the contact adds to the values the document states. */
+async function previewOf(db: Db, orgId: string, doc: Row) {
+  const f = await frozenCounterparty(db, orgId, doc);
+  return {
+    counterpartyTaxId: f.counterpartyTaxId ?? null,
+    counterpartyCountry: f.counterpartyCountry ?? null,
+    counterpartyDetails: asAddress(f.counterpartyDetails),
+  };
+}
+
 export async function rowOf(db: Db, orgId: string, id: string, kind: Kind) {
   const [doc] = await db
     .select()
@@ -123,7 +158,6 @@ const joinContact = and(
   eq(contacts.orgId, documents.orgId),
   eq(contacts.id, documents.contactId),
 );
-const clean = (s: string | null) => (s && sanitizeUntrusted(s, 255)) || null;
 const iso = (d: Date | null) => d?.toISOString() ?? null;
 
 export function summaryOf(
@@ -134,8 +168,7 @@ export function summaryOf(
 ) {
   return {
     ...doc,
-    contactName: clean(contactName),
-    counterpartyName: clean(doc.counterpartyName),
+    contactName,
     totals: Object.fromEntries(TOTAL_KEYS.map((k) => [k, doc[k]])) as Totals,
     openBalance: balance?.openBalance ?? null,
     paymentState: balance?.paymentState ?? null,
@@ -144,17 +177,13 @@ export function summaryOf(
   };
 }
 
-export type LinePage = { offset?: number; limit?: number };
-
-export async function viewOf(
-  db: Db,
-  orgId: string,
-  id: string,
-  kind: Kind,
-  page: LinePage = {},
-) {
+export async function viewOf(db: Db, orgId: string, id: string, kind: Kind) {
   const [found] = await db
-    .select({ doc: documents, name: contacts.displayName })
+    .select({
+      doc: documents,
+      name: contacts.displayName,
+      email: contacts.email,
+    })
     .from(documents)
     .leftJoin(contacts, joinContact)
     .where(
@@ -167,30 +196,17 @@ export async function viewOf(
   if (!found) throw notFound();
   const { doc } = found;
   const { credited, ...more } = await extrasOf(db, orgId, doc);
+  const of = (t: typeof documentLines | typeof documentLineTaxes) =>
+    and(eq(t.orgId, orgId), eq(t.documentId, id));
   const lines = await db
     .select()
     .from(documentLines)
-    .where(
-      and(eq(documentLines.orgId, orgId), eq(documentLines.documentId, id)),
-    )
-    .orderBy(asc(documentLines.position))
-    .limit(page.limit ?? more.lineCount)
-    .offset(page.offset ?? 0);
-  const taxes = lines.length
-    ? await db
-        .select()
-        .from(documentLineTaxes)
-        .where(
-          and(
-            eq(documentLineTaxes.orgId, orgId),
-            eq(documentLineTaxes.documentId, id),
-            inArray(
-              documentLineTaxes.lineId,
-              lines.map((l) => l.id),
-            ),
-          ),
-        )
-    : [];
+    .where(of(documentLines))
+    .orderBy(asc(documentLines.position));
+  const taxes = await db
+    .select()
+    .from(documentLineTaxes)
+    .where(of(documentLineTaxes));
   return {
     ...summaryOf(
       doc,
@@ -199,6 +215,13 @@ export async function viewOf(
       await allowedActionsFor(db, doc),
     ),
     ...more,
+    credited,
+    counterpartyDetails: asAddress(doc.counterpartyDetails),
+    contactEmail: found.email,
+    contactPreview:
+      (doc.status === "draft" || doc.status === "booked") && doc.contactId
+        ? await previewOf(db, orgId, doc)
+        : null,
     sentAt: iso(doc.sentAt),
     issuedAt: iso(doc.issuedAt),
     voidedAt: iso(doc.voidedAt),
