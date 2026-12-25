@@ -21,6 +21,10 @@ export function ctxOn(
   return buildContext({
     principal: { orgId: ORG, userId: "user", role, demo: false },
     channel,
+    actor:
+      channel === "mcp"
+        ? { kind: "mcp_client", clientId: "client-1" }
+        : { kind: "agent", threadId: "thread-1" },
     countryCode: "GR",
     baseCurrency: "EUR",
     locale: "en",
