@@ -261,7 +261,7 @@ describe("voiding a sent invoice", () => {
     expect(await outbox()).toEqual([]);
   });
 
-  it("T-30 a send waiting in the queue does not stop the cancel; a second cancel is not queued twice", async () => {
+  it("T-30 a send waiting in the queue does not stop the cancel", async () => {
     const id = await invoice();
     await attempt(ORG, id);
     await asOwner(() =>
@@ -276,6 +276,20 @@ describe("voiding a sent invoice", () => {
       (r) => (r.payload as { task: string }).task,
     );
     expect(tasks.sort()).toEqual(["cancel", "send"]);
+  });
+
+  it("T-30 a cancel already waiting for this document is not queued a second time", async () => {
+    const id = await invoice();
+    await attempt(ORG, id);
+    await asOwner(() =>
+      db.insert(jobOutbox).values({
+        orgId: ORG,
+        queue: "send-document",
+        payload: { orgId: ORG, documentId: id, userId: USER, task: "cancel" },
+      }),
+    );
+    await ok("void_invoice", { id });
+    expect(await outbox()).toHaveLength(1);
   });
 
   it("a dry run queues nothing", async () => {
