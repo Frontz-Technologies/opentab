@@ -75,33 +75,36 @@ export interface Attempt {
 }
 
 /** Another call took the attempt over while the integration ran: its newer state stays. */
-export function takenOver(
-  kind: string,
-  submissionId: string,
-): SubmitInvoiceResult {
-  return {
+export const takenOver = (kind: string, submissionId: string) =>
+  refusal(
     kind,
-    ok: false,
     submissionId,
-    errorCode: SEND_IN_PROGRESS_CODE,
-    error: "The attempt was taken over while the call ran",
-  };
-}
+    SEND_IN_PROGRESS_CODE,
+    "The attempt was taken over",
+  );
 
 /** Confirmed for a document voided meanwhile: the copy stays confirmed for the cancel, and the caller is told to cancel. */
-export function voidedResult(
+export const voidedResult = (
   kind: string,
   submissionId: string,
-  result: IntegrationSubmitResult,
-): SubmitInvoiceResult {
-  return {
+  { externalId }: IntegrationSubmitResult,
+) =>
+  refusal(
     kind,
-    ok: false,
     submissionId,
-    externalId: result.externalId,
-    errorCode: VOIDED_DURING_SEND_CODE,
-    error: "The document was voided while it was sent: cancel the copy",
-  };
+    VOIDED_DURING_SEND_CODE,
+    "Voided while sent: cancel the copy",
+    externalId,
+  );
+
+function refusal(
+  kind: string,
+  submissionId: string,
+  errorCode: string,
+  error: string,
+  externalId?: string,
+): SubmitInvoiceResult {
+  return { kind, ok: false, submissionId, errorCode, error, externalId };
 }
 
 /** Writes the end of an attempt (one call was made); false when the attempt is no longer the one this call opened. */
