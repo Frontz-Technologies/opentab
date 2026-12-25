@@ -394,6 +394,11 @@ const WANTED: Wanted[] = [
       (was === "hour" || was === "day"),
   },
   {
+    name: "internal input only, same XML: a foreign tax ID is stored without its prefix",
+    explains: (path, was, now) =>
+      path.endsWith("contactVatNumber") && was === `DE${now}`,
+  },
+  {
     name: "the credited invoice's mark comes from core, not from the mapping's own lookup",
     explains: (path, was, now) =>
       path === "parentInvoice.externalId" && was == null && now === PARENT_MARK,

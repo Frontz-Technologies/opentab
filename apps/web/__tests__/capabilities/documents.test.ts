@@ -222,13 +222,13 @@ describe.each(KINDS)("%s capabilities", (kind) => {
     );
   });
 
-  it("registers one capability per allowed action, and nothing for convert or payments", () => {
+  it("registers one capability per allowed action, and nothing for convert", () => {
     const names = documentKindCapabilities(kind, { surfaces: ALL }).map(
       (c) => c.name,
     );
     const acts = ACTIONS[kind]
       .map((e) => e.action)
-      .filter((a) => a !== "convert" && a !== "record_payment");
+      .filter((a) => a !== "convert");
     for (const a of acts) expect(names).toContain(`${a}_${kind}`);
     expect(names.some((n) => n.startsWith("convert_"))).toBe(false);
     expect(names.includes(`restore_${kind}`)).toBe(acts.includes("delete"));
@@ -653,7 +653,7 @@ describe("K-2, K-7 what get returns can be sent back unchanged", () => {
 
 describe("K-14 the accountant reads and never writes", () => {
   it("is refused on every write and let through on every read, over all names", async () => {
-    expect(caps).toHaveLength(54);
+    expect(caps).toHaveLength(57);
     for (const c of caps) {
       const r = await execute(c.name, {}, {
         ...ctxFor(db, { role: "accountant" }),

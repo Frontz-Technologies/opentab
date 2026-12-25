@@ -11,6 +11,7 @@ import { lockOrgWork } from "@/lib/tenancy/lock";
 import { createDb, type Db } from "@opentab/db";
 import {
   createDocumentLinks,
+  createDocumentOnce,
   applyTransition,
   saveDocumentContent,
 } from "@/lib/books";
@@ -312,5 +313,61 @@ describe.skipIf(!enabled)("lib/books writers race (PostgreSQL)", () => {
     await owner.$client.unsafe(
       `delete from fiscal_period where org_id = '${org}'`,
     );
+  });
+
+  it("the same key and the same number at once: the loser gets the winner's document, created: false", async () => {
+    const key = `form:${randomUUID()}`;
+    const contact = randomUUID();
+    await owner.$client.unsafe(
+      `insert into contact (id, org_id, display_name) values ('${contact}', '${org}', 'K')`,
+    );
+    const input = {
+      orgId: org,
+      kind: "invoice" as const,
+      origin: "manual" as const,
+      contactId: contact,
+      issueDate: "2026-02-10",
+      currencyCode: "EUR",
+      exchangeRate: "1",
+      number: `RACE-${key.slice(-6)}`,
+      importIdempotencyKey: key,
+      content: {
+        mode: "computed" as const,
+        lines: [{ name: "A", quantity: "1", unitPrice: "10.00", taxes: [] }],
+      },
+    };
+    // A third connection holds the winner's row, uncommitted, with this key and number.
+    const winner = randomUUID();
+    let commit!: () => void;
+    const held = new Promise<void>((r) => (commit = r));
+    let inserted!: () => void;
+    const rowIn = new Promise<void>((r) => (inserted = r));
+    const third = owner.transaction(async (tx) => {
+      await tx.execute(
+        sql`insert into document (id, org_id, kind, direction, origin, issuer, status, type_code, contact_id, issue_date, currency_code, exchange_rate, amounts_mode, number, import_idempotency_key)
+            values (${winner}, ${org}, 'invoice', 'sale', 'manual', 'opentab', 'draft', '380', ${contact}, '2026-02-10', 'EUR', 1, 'computed', ${input.number}, ${key})`,
+      );
+      inserted();
+      await held;
+    });
+    await rowIn;
+    const loser = asApp((tx) => createDocumentOnce(tx, input));
+    // The loser's insert must be waiting on the winner's row before the winner commits.
+    for (let i = 0; i < 100; i++) {
+      const [{ n }] = await owner.$client.unsafe(
+        `select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock' and state = 'active'`,
+      );
+      if (n > 0) break;
+      // eslint-disable-next-line no-restricted-syntax -- polling pg_stat_activity until the overlap is real
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    commit();
+    await third;
+    const result = await loser;
+    expect(result).toMatchObject({ created: false, id: winner });
+    const rows = await owner.$client.unsafe(
+      `select id from document where org_id = '${org}' and import_idempotency_key = '${key}'`,
+    );
+    expect(rows).toHaveLength(1);
   });
 });

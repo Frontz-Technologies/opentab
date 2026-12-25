@@ -6,7 +6,10 @@ import {
   applyTransition,
   contentOf,
   createDocument,
+  createDocumentOnce,
   ACTIONS,
+  DIRECTION,
+  recordPayment,
   restoreDocument,
   searchDocuments,
   softDeleteDocument,
@@ -17,10 +20,12 @@ import {
 import {
   createDocumentSchema,
   documentIdSchema,
+  recordPaymentSchema,
   searchDocumentsSchema,
   updateDocumentSchema,
   voidDocumentSchema,
 } from "@/lib/entities";
+import { ACTIVITY_TYPE } from "@/lib/entities";
 import { enqueueInTx, QUEUE } from "@/lib/jobs";
 import {
   defineCapability,
@@ -30,7 +35,9 @@ import {
 import { defineEntity } from "../../core/entities";
 import { reasonError } from "../../core/errors";
 import { lookUpRate } from "./rate";
+import { ACT_ACTIVITY, recordDocumentActivity } from "./activity";
 import { translate } from "./errors";
+import { paymentCapabilities, paymentEntity } from "./payments";
 import { detail, rowOf, summary, summaryOf, viewOf, type Row } from "./view";
 import type { Db } from "@opentab/db";
 
@@ -146,8 +153,9 @@ function createCap(k: Kit) {
     operation: "create",
     risk: "R1",
     title: `Create ${noun}`,
-    description: `Creates a ${noun}. A dry run returns the contact, due date, lines and totals the save would give, and changes nothing.`,
+    description: `Creates a ${noun}. A dry run returns the contact, due date, lines and totals the save would give, and changes nothing. With \`attemptId\`, saving again gives the first document and \`replayed: true\`.`,
     input: createDocumentSchema(kind),
+    output: detail.extend({ replayed: z.boolean() }),
     prepare: (input, orgId) =>
       lookUpRate(orgId, {
         currency: input.currencyCode,
@@ -156,17 +164,35 @@ function createCap(k: Kit) {
       }),
     handler: async (ctx, input, rate) => {
       const { orgId } = ctx.principal;
-      const { lines, ...header } = input;
+      const { lines, attemptId, ...header } = input;
       try {
-        const { id } = await createDocument(ctx.db, {
+        const doc = {
           ...compact(header),
           orgId,
           kind,
-          origin: "manual",
+          origin: "manual" as const,
           exchangeRate: input.exchangeRate ?? rate?.rate,
           content: contentOf("computed", lines),
-        });
-        return await viewOf(ctx.db, orgId, id, kind);
+        };
+        // The form's attempt: a second save of the same open form gives the first document.
+        const made = attemptId
+          ? await createDocumentOnce(ctx.db, {
+              ...doc,
+              importIdempotencyKey: `form:${attemptId}`,
+            })
+          : { ...(await createDocument(ctx.db, doc)), created: true };
+        const { id } = made;
+        if (made.created) {
+          await recordDocumentActivity(ctx, {
+            kind,
+            id,
+            type: ACTIVITY_TYPE.DOCUMENT_CREATED,
+          });
+        }
+        return {
+          ...(await viewOf(ctx.db, orgId, id, kind)),
+          replayed: !made.created,
+        };
       } catch (e) {
         throw translate(e, kind);
       }
@@ -182,7 +208,7 @@ function updateCap(k: Kit) {
     operation: "update",
     risk: "R1",
     title: `Update ${noun}`,
-    description: `Changes a ${noun}. Send only the fields to change; \`lines\` replaces all lines.`,
+    description: `Changes a ${noun}. Send only the fields to change; \`lines\` replaces all lines. A form sends the \`version\` it read with \`get\`: an edit over a newer save is refused as changed elsewhere.`,
     input: updateDocumentSchema(kind),
     prepare: (input, orgId) =>
       lookUpRate(orgId, {
@@ -191,9 +217,9 @@ function updateCap(k: Kit) {
         date: input.issueDate,
         documentId: input.id,
       }),
-    handler: (ctx, { id, lines, ...header }, rate) =>
-      act(ctx, id, (orgId, row) =>
-        updateDocument(ctx.db, {
+    handler: (ctx, { id, lines, version, ...header }, rate) =>
+      act(ctx, id, async (orgId, row) => {
+        await updateDocument(ctx.db, {
           orgId,
           documentId: id,
           changes: {
@@ -201,11 +227,18 @@ function updateCap(k: Kit) {
             ...(rate?.rate && { exchangeRate: rate.rate }),
           } as HeaderChanges,
           seenRate: rate?.seen,
+          version,
           content:
             lines &&
             contentOf(row.amountsMode as "computed" | "recorded", lines),
-        }),
-      ),
+        });
+        await recordDocumentActivity(ctx, {
+          kind,
+          id,
+          type: ACTIVITY_TYPE.DOCUMENT_UPDATED,
+          payload: { fields: Object.keys(compact(header)), lines: !!lines },
+        });
+      }),
   });
 }
 
@@ -229,14 +262,23 @@ function actCap(k: Kit, action: string) {
     handler: (ctx, input: { id: string; reason?: string | null }) =>
       act(ctx, input.id, async (orgId) => {
         const target = { orgId, documentId: input.id };
-        if (isDelete) return softDeleteDocument(ctx.db, target);
-        if (action === "restore") return restoreDocument(ctx.db, target);
-        await applyTransition(ctx.db, {
-          ...target,
-          action,
-          voidReason: input.reason ?? undefined,
-          now: ctx.now(),
+        if (isDelete) await softDeleteDocument(ctx.db, target);
+        else if (action === "restore") await restoreDocument(ctx.db, target);
+        else {
+          await applyTransition(ctx.db, {
+            ...target,
+            action,
+            voidReason: input.reason ?? undefined,
+            now: ctx.now(),
+          });
+        }
+        await recordDocumentActivity(ctx, {
+          kind,
+          id: input.id,
+          type: ACT_ACTIVITY[action] ?? ACTIVITY_TYPE.DOCUMENT_UPDATED,
+          payload: ACT_ACTIVITY[action] ? undefined : { action },
         });
+        if (isDelete || action === "restore") return;
         if (action === "send" && !(await waiting(ctx.db, orgId, input.id))) {
           await enqueueInTx(ctx.db, orgId, QUEUE.SEND_DOCUMENT, {
             orgId,
@@ -244,6 +286,54 @@ function actCap(k: Kit, action: string) {
           });
         }
       }),
+  });
+}
+
+function recordPaymentCap(k: Kit) {
+  const { kind, noun, writes, act } = k;
+  return defineCapability({
+    ...writes,
+    name: `record_payment_${kind}`,
+    operation: "act",
+    action: "record_payment",
+    target: "record",
+    risk: "R1",
+    title: `Record payment on ${noun}`,
+    description: `Records a payment on a ${noun}, in the currency of the ${noun}; a payment in a foreign currency needs its own exchangeRate. The direction follows the kind. A payer other than the contact of the ${noun} is allowed and noted.`,
+    input: recordPaymentSchema,
+    output: detail.extend({
+      paymentId: z.uuid(),
+      notice: z.enum(["payer_differs"]).nullable(),
+    }),
+    handler: async (ctx, { id, ...input }) => {
+      let paymentId = "";
+      let payerDiffers = false;
+      const view = await act(ctx, id, async (orgId, doc) => {
+        ({ paymentId } = await recordPayment(ctx.db, {
+          ...compact(input),
+          contactId: input.contactId ?? doc.contactId,
+          orgId,
+          direction: DIRECTION[kind] === "sale" ? "in" : "out",
+          currencyCode: doc.currencyCode,
+          allocations: [{ documentId: id, amount: input.amount }],
+        }));
+        payerDiffers =
+          !!input.contactId &&
+          !!doc.contactId &&
+          input.contactId !== doc.contactId;
+        await recordDocumentActivity(ctx, {
+          kind,
+          id,
+          type: ACTIVITY_TYPE.DOCUMENT_PAID,
+          payload: { paymentId },
+        });
+      });
+      return {
+        ...view,
+        paymentId,
+        notice: payerDiffers ? ("payer_differs" as const) : null,
+      };
+    },
   });
 }
 
@@ -265,6 +355,9 @@ export function documentKindCapabilities(
   ] as Capability[];
   if (actions.includes("update")) caps.push(updateCap(k) as Capability);
   for (const action of idActs) caps.push(actCap(k, action) as Capability);
+  if (actions.includes("record_payment")) {
+    caps.push(recordPaymentCap(k) as Capability);
+  }
   return caps;
 }
 
@@ -272,15 +365,23 @@ export function documentKindCapabilities(
 const DOCUMENT_SURFACES: Partial<Record<Kind, readonly Surface[]>> = {};
 
 export const documentArea = {
-  entities: KINDS.map((kind) =>
-    defineEntity({
-      name: kind,
-      title: kind.replace(/_/g, " "),
-      description: `A ${kind.replace(/_/g, " ")} document.`,
-      singleton: false,
-    }),
-  ),
-  capabilities: KINDS.flatMap((kind) =>
-    documentKindCapabilities(kind, { surfaces: DOCUMENT_SURFACES[kind] ?? [] }),
-  ),
+  entities: [
+    ...KINDS.map((kind) =>
+      defineEntity({
+        name: kind,
+        title: kind.replace(/_/g, " "),
+        description: `A ${kind.replace(/_/g, " ")} document.`,
+        singleton: false,
+      }),
+    ),
+    paymentEntity,
+  ],
+  capabilities: [
+    ...KINDS.flatMap((kind) =>
+      documentKindCapabilities(kind, {
+        surfaces: DOCUMENT_SURFACES[kind] ?? [],
+      }),
+    ),
+    ...(paymentCapabilities({ surfaces: [] }) as Capability[]),
+  ],
 };

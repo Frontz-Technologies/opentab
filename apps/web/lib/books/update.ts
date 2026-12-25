@@ -4,9 +4,11 @@ import {
   documentLineTaxes,
   documentLinks,
   documents,
+  type Document,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { writeContent, type ContentInput, type TaxContent } from "./content";
+import { canonicalParty } from "./counterparty";
 import { InvalidContentError, translateDbError } from "./errors";
 import {
   assertCurrency,
@@ -21,6 +23,7 @@ import { isRecordStatus, type Kind } from "./kinds";
 import { assertPeriodOpen } from "./period";
 import { assertHasLines, lockWithLinks, requireAction } from "./state";
 import type { DocumentTaxInput, Totals } from "./totals";
+import { nextUpdatedAt, versionOf } from "./version";
 
 /** The header columns an edit may change. The sale kinds can only be edited as drafts, so a client snapshot is frozen once issued; only a purchase document's number (the supplier's) is edited. */
 const HEADER_FIELDS = [
@@ -112,6 +115,48 @@ async function storedContent(
   };
 }
 
+/** The version the caller read must still be the stored one. */
+function assertVersion(doc: { updatedAt: Date }, version?: string): void {
+  if (version !== undefined && version !== versionOf(doc.updatedAt)) {
+    throw new InvalidContentError(
+      "changed_elsewhere",
+      "The document changed since it was read",
+    );
+  }
+}
+
+/**
+ * Tax ID and country as the document will hold them, when the change touches
+ * either. The stored country belongs to the stored number: a changed (or
+ * cleared) tax ID takes only the country sent with it, else the contact's, else
+ * the organisation's reading. A country sent alone applies to the stored number.
+ */
+async function canonicalChanges(
+  db: Db,
+  orgId: string,
+  doc: Document,
+  changes: HeaderChanges,
+): Promise<HeaderChanges> {
+  if (
+    changes.counterpartyTaxId === undefined &&
+    changes.counterpartyCountry === undefined
+  ) {
+    return {};
+  }
+  return canonicalParty(db, orgId, {
+    counterpartyTaxId:
+      changes.counterpartyTaxId !== undefined
+        ? changes.counterpartyTaxId
+        : doc.counterpartyTaxId,
+    counterpartyCountry: changes.counterpartyCountry ?? null,
+    contactId:
+      changes.contactId !== undefined ? changes.contactId : doc.contactId,
+  }).then(({ counterpartyTaxId, counterpartyCountry }) => ({
+    counterpartyTaxId,
+    counterpartyCountry,
+  }));
+}
+
 const isFresh = (
   doc: { currencyCode: string; issueDate: string },
   seen?: { currencyCode: string; issueDate: string },
@@ -138,6 +183,8 @@ export async function updateDocument(
     changes?: HeaderChanges;
     content?: ContentInput;
     seenRate?: { currencyCode: string; issueDate: string };
+    /** The `version` the caller read; another write since then is `changed_elsewhere`. Absent: no check. */
+    version?: string;
   },
 ): Promise<Totals | undefined> {
   const { orgId, documentId, content } = input;
@@ -149,7 +196,9 @@ export async function updateDocument(
   if (changes.currencyCode !== undefined) assertCurrency(changes.currencyCode);
   // The credit and the documents it links to, in one statement: no other order of locks.
   const { doc } = await lockWithLinks(db, orgId, documentId);
+  assertVersion(doc, input.version);
   await requireAction(db, doc, "update");
+  Object.assign(changes, await canonicalChanges(db, orgId, doc, changes));
   if (!isFresh(doc, input.seenRate)) {
     throw new InvalidContentError(
       "stale_rate",
@@ -231,7 +280,7 @@ export async function updateDocument(
     }
     await db
       .update(documents)
-      .set({ ...set, updatedAt: new Date() })
+      .set({ ...set, updatedAt: nextUpdatedAt(doc.updatedAt) })
       .where(and(eq(documents.orgId, orgId), eq(documents.id, documentId)));
     return undefined;
   });

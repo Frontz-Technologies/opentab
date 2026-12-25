@@ -11,6 +11,7 @@ import {
   allowedActionsFor,
   balanceOf,
   frozenCounterparty,
+  versionOf,
   type Kind,
 } from "@/lib/books";
 import { isoDate, nullableText } from "../output";
@@ -59,6 +60,8 @@ export const summary = z.object({
 const address = z.record(z.string(), z.string());
 export const detail = summary.extend({
   ...extras.shape,
+  /** Send it back as `version` on an update: another write since then is refused. */
+  version: z.string(),
   typeCode: nullableText,
   issuer: z.string(),
   origin: z.string(),
@@ -215,6 +218,7 @@ export async function viewOf(db: Db, orgId: string, id: string, kind: Kind) {
       await allowedActionsFor(db, doc),
     ),
     ...more,
+    version: versionOf(doc.updatedAt),
     credited,
     counterpartyDetails: asAddress(doc.counterpartyDetails),
     contactEmail: found.email,

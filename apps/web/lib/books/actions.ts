@@ -4,6 +4,7 @@ import type { Db } from "@opentab/db";
 import { frozenCounterparty } from "./counterparty";
 import { assertCreditCaps } from "./credits";
 import { allocateNumber } from "./numbering";
+import { nextUpdatedAt } from "./version";
 import { assertPeriodOpen } from "./period";
 import { assertHasLines, lockWithLinks, requireAction } from "./state";
 import { CREDIT_KINDS, type Kind } from "./kinds";
@@ -105,7 +106,7 @@ export async function applyTransition(
 
   const set: Partial<typeof documents.$inferInsert> = {
     status: to,
-    updatedAt: now,
+    updatedAt: nextUpdatedAt(doc.updatedAt, now),
   };
   Object.assign(set, await leavingDraft(db, orgId, doc, action, to, now));
   if (action === "send") set.sentAt = now;
@@ -134,7 +135,7 @@ async function setDeleted(
   }
   await db
     .update(documents)
-    .set({ deletedAt, updatedAt: new Date() })
+    .set({ deletedAt, updatedAt: nextUpdatedAt(doc.updatedAt) })
     .where(and(eq(documents.orgId, orgId), eq(documents.id, documentId)));
 }
 

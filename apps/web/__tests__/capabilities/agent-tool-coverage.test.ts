@@ -59,11 +59,12 @@ const WEB_ONLY: Record<string, string> = {
 };
 
 /**
- * Document kinds without a surface: nobody reaches them until #817 builds
+ * Document kinds and payments without a surface: nobody reaches them until #817 builds
  * their screens. A kind with any surface leaves this rule and needs a reason.
  */
 const isClosedDocument = (c: (typeof registry.capabilities)[number]) =>
-  c.surfaces.length === 0 && (KINDS as readonly string[]).includes(c.entity);
+  c.surfaces.length === 0 &&
+  ([...KINDS, "payment"] as string[]).includes(c.entity);
 
 const ctx = agentCtx();
 const tools = toolsFor(ctx);

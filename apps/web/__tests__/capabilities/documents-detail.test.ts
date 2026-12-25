@@ -425,7 +425,7 @@ describe("K-9 get is enough for the detail page, the PDF, the tax mapping and th
       counterpartyCountry: "DE",
     });
     expect(await get("bill", bill.id)).toMatchObject({
-      counterpartyTaxId: "DE123456789",
+      counterpartyTaxId: "123456789",
       counterpartyCountry: "DE",
       typeCode: "380",
       issuer: "external",
@@ -1198,7 +1198,7 @@ describe("AA-5 the document sent back as get returned it is the same document", 
       keys.filter((k) => k in got).map((k) => [k, got[k]]),
     );
     const again = await ok(`update_${kind}`, { ...body, id });
-    const bare = ({ updatedAt: _u, lines, ...r }: Detail) => ({
+    const bare = ({ updatedAt: _u, version: _v, lines, ...r }: Detail) => ({
       ...r,
       lines: lines.map(({ id: _id, ...l }: Detail) => l),
     });
@@ -1423,8 +1423,9 @@ describe("AB-1 the contact's e-mail is always shown, a booked bill previews its 
     const got = await get("bill", bill.id);
     expect(got.status).toBe("booked");
     expect(got.contactPreview).toMatchObject({
-      counterpartyTaxId: "STATED-1",
-      counterpartyCountry: "IT",
+      counterpartyTaxId: "STATED1",
+      // Read in the contact's country when it was saved: the number keeps it when the contact moves.
+      counterpartyCountry: "FR",
       counterpartyDetails: { city: "Lyon" },
     });
     // Always runs: the other organisation sees none of it.
@@ -1438,7 +1439,7 @@ describe("AB-3 outer spaces survive on both ways", () => {
   it("keeps spaces in names, number, tax ID, notes and terms, and a blank description as sent", async () => {
     const made = await make("bill", {
       counterpartyName: " Supplier Ltd ",
-      counterpartyTaxId: " EL1 ",
+      counterpartyTaxId: " n/a ?! ",
       notes: " n ",
       terms: " t ",
       lines: [{ ...line, taxes: [], description: "   " }],
@@ -1446,7 +1447,7 @@ describe("AB-3 outer spaces survive on both ways", () => {
     const got = await get("bill", made.id);
     expect(got).toMatchObject({
       counterpartyName: " Supplier Ltd ",
-      counterpartyTaxId: " EL1 ",
+      counterpartyTaxId: " n/a ?! ",
       notes: " n ",
       terms: " t ",
     });

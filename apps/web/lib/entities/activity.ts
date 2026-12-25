@@ -43,6 +43,15 @@ export const ACTIVITY_TYPE = {
   SHARE_REVOKED: "accountant_package.share_revoked",
   MYDATA_BULK_PAID: "mydata.bulk_paid",
   EXPENSE_LINES_REPLACED: "expense.lines_replaced",
+  DOCUMENT_CREATED: "document.created",
+  DOCUMENT_UPDATED: "document.updated",
+  DOCUMENT_ISSUED: "document.issued",
+  DOCUMENT_SENT: "document.sent",
+  DOCUMENT_VOIDED: "document.voided",
+  DOCUMENT_DELETED: "document.deleted",
+  DOCUMENT_RESTORED: "document.restored",
+  DOCUMENT_PAID: "document.paid",
+  DOCUMENT_PAYMENT_VOIDED: "document.payment_voided",
 } as const;
 
 export type ActivityType = (typeof ACTIVITY_TYPE)[keyof typeof ACTIVITY_TYPE];
@@ -55,6 +64,7 @@ export const createActivitySchema = z.object({
     ENTITY_TYPE.EXPENSE,
     ENTITY_TYPE.IMPORT,
     ENTITY_TYPE.ACCOUNTANT_PACKAGE,
+    ENTITY_TYPE.DOCUMENT,
   ]),
   entityId: z.string().uuid(),
   userId: z.string().nullable(),
