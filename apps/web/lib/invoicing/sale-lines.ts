@@ -13,7 +13,7 @@ export interface FormLine {
   exemptionReasonText?: string | null;
 }
 
-export interface SaleLineTax {
+interface SaleLineTax {
   taxType: "vat";
   categoryCode: "S" | "Z" | "E" | "AE";
   rate: string;
