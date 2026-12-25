@@ -21,15 +21,18 @@ afterAll(async () => {
   await teardown();
 });
 
-const exempt = (reason?: { code?: string; text?: string }) => ({
+const exempt = (
+  reason?: { code?: string; text?: string },
+  categoryCode = "E",
+) => ({
   name: "Work",
   quantity: "2",
   unitPrice: "50.00",
   taxes: [
     {
       taxType: "vat" as const,
-      categoryCode: "E",
-      rate: "0",
+      categoryCode,
+      rate: categoryCode === "O" ? null : "0",
       exemptionReasonCode: reason?.code,
       exemptionReasonText: reason?.text,
     },
@@ -128,3 +131,48 @@ describe("an exempt line without a reason", () => {
     ).toBeNull();
   });
 });
+
+describe.each(["E", "O", "AE", "K", "G"])(
+  "category %s without a reason",
+  (cat) => {
+    const make = (
+      kind: "invoice" | "bill",
+      issuer: "opentab" | "external",
+      reason?: { code: string },
+    ) =>
+      asApp(db, orgId, (tx) =>
+        createDocument(tx, {
+          orgId,
+          kind,
+          origin: "import",
+          status: kind === "bill" ? "booked" : "issued",
+          issuer,
+          issueDate: "2026-02-10",
+          dueDate: "2026-03-10",
+          number: `C-${cat}-${kind}-${issuer}`,
+          currencyCode: "EUR",
+          counterpartyName: "Acme",
+          content: content(exempt(reason, cat)),
+        }),
+      );
+
+    it("issued by OpenTab: refused with the line number", async () => {
+      const id = await draftWith(
+        content(exempt({ code: "X" }), exempt(undefined, cat)),
+      );
+      expect(await refusal(() => issue(id))).toMatchObject({
+        code: "exemption_reason_required",
+        line: 2,
+      });
+      expect(await refusal(() => make("invoice", "opentab"))).toMatchObject({
+        code: "exemption_reason_required",
+        line: 1,
+      });
+    });
+
+    it("issued elsewhere: stored; a supplier's bill too", async () => {
+      expect(await refusal(() => make("invoice", "external"))).toBeNull();
+      expect(await refusal(() => make("bill", "external"))).toBeNull();
+    });
+  },
+);

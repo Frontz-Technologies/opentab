@@ -7,7 +7,7 @@ import { InvalidContentError } from "./errors";
 const refuse = (line: number) =>
   new InvalidContentError(
     "exemption_reason_required",
-    `Line ${line} is exempt from VAT and needs a reason before the sale is issued`,
+    `Line ${line} needs a VAT exemption reason before the sale is issued`,
     undefined,
     line,
   );
@@ -19,13 +19,16 @@ type Reason = {
   exemptionReasonText?: string | null;
 };
 
-/** The one rule: an exempt VAT line with neither a code nor a text has no reason. */
+/** The VAT categories that carry a reason (EN 16931: E, O, AE, K, G). */
+const NEEDS_REASON = ["E", "O", "AE", "K", "G"];
+
+/** The one rule: a VAT line of one of them with neither a code nor a text has no reason. */
 function assertReasons(lines: { line: number; taxes: Reason[] }[]): void {
   const missing = lines.find((l) =>
     l.taxes.some(
       (t) =>
         t.taxType === "vat" &&
-        t.categoryCode === "E" &&
+        NEEDS_REASON.includes(t.categoryCode ?? "") &&
         !t.exemptionReasonCode?.trim() &&
         !t.exemptionReasonText?.trim(),
     ),
@@ -33,7 +36,7 @@ function assertReasons(lines: { line: number; taxes: Reason[] }[]): void {
   if (missing) throw refuse(missing.line);
 }
 
-/** An exempt line may wait for its reason in a draft; a sale that OpenTab issues names it (BR-E-10). */
+/** A line may wait for its reason in a draft; a sale that OpenTab issues names it (BR-E-10, BR-O-10, BR-AE-10, BR-IC-10, BR-G-10). */
 export function assertExemptionReasons(content: ContentInput): void {
   assertReasons(content.lines.map((l, i) => ({ line: i + 1, taxes: l.taxes })));
 }

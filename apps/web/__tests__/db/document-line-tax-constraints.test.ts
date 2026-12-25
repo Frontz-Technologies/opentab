@@ -164,28 +164,16 @@ describe("document_line_tax constraints", () => {
       { category_code: "Z", ...ZERO, exemption_reason_text: "x" },
       "document_line_tax_vat_z",
     ],
-    // An exempt line may wait for its reason: lib/books asks for it at issue.
+    // A line may wait for its reason (E, O, AE, K, G): lib/books asks for it when OpenTab issues the sale.
     ["vat E at 0 without exemption", { category_code: "E", ...ZERO }, null],
     [
       "vat E at 5 with a code",
       { category_code: "E", rate: 5, amount: 0.5, ...EU_132 },
       "document_line_tax_vat_e",
     ],
-    [
-      "vat AE at 0 without exemption",
-      { category_code: "AE", ...ZERO },
-      "document_line_tax_vat_exempt",
-    ],
-    [
-      "vat K at 0 without exemption",
-      { category_code: "K", ...ZERO },
-      "document_line_tax_vat_exempt",
-    ],
-    [
-      "vat G at 0 without exemption",
-      { category_code: "G", ...ZERO },
-      "document_line_tax_vat_exempt",
-    ],
+    ["vat AE at 0 without exemption", { category_code: "AE", ...ZERO }, null],
+    ["vat K at 0 without exemption", { category_code: "K", ...ZERO }, null],
+    ["vat G at 0 without exemption", { category_code: "G", ...ZERO }, null],
     [
       "vat O with a rate",
       { category_code: "O", ...ZERO, ...EU_132 },
@@ -199,7 +187,7 @@ describe("document_line_tax constraints", () => {
     [
       "vat O without exemption",
       { category_code: "O", rate: null, amount: 0 },
-      "document_line_tax_vat_o",
+      null,
     ],
     [
       "vat L with no rate",
@@ -231,23 +219,6 @@ describe("document_line_tax constraints", () => {
       { category_code: c, rate: 0, amount: 1, ...EU_132 },
       c === "E" ? "document_line_tax_vat_e" : "document_line_tax_vat_exempt",
     ]),
-    ...["AE", "K", "G", "O"].flatMap((c): [string, Row, string][] => {
-      const over = c === "O" ? { rate: null, amount: 0 } : ZERO;
-      const name =
-        c === "O" ? "document_line_tax_vat_o" : "document_line_tax_vat_exempt";
-      return [
-        [
-          `BR-${c === "K" ? "IC" : c}-10: vat ${c} with blank text`,
-          { category_code: c, ...over, exemption_reason_text: "  " },
-          name,
-        ],
-        [
-          `BR-${c === "K" ? "IC" : c}-10: vat ${c} with blank code`,
-          { category_code: c, ...over, exemption_reason_code: "" },
-          name,
-        ],
-      ];
-    }),
     ...["L", "M"].flatMap((c): [string, Row, string][] => [
       [
         `BR-${c === "L" ? "AF" : "AG"}-10: vat ${c} with a code`,

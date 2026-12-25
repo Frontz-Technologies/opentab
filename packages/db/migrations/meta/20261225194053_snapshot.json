@@ -1,5 +1,5 @@
 {
-  "id": "c87a8cd7-acd8-4472-9434-4ce267c65373",
+  "id": "aae1687b-daac-40d2-b0e6-2ded38806c3f",
   "prevId": "67485408-ea7b-411c-9e51-80f81b55251f",
   "version": "7",
   "dialect": "postgresql",
@@ -3119,11 +3119,11 @@
         },
         "document_line_tax_vat_exempt": {
           "name": "document_line_tax_vat_exempt",
-          "value": "\"document_line_tax\".\"tax_type\" <> 'vat' or \"document_line_tax\".\"category_code\" not in ('AE','K','G') or (coalesce(\"document_line_tax\".\"rate\" = 0, false) and \"document_line_tax\".\"amount\" = 0 and (nullif(btrim(\"document_line_tax\".\"exemption_reason_code\"), '') is not null or nullif(btrim(\"document_line_tax\".\"exemption_reason_text\"), '') is not null))"
+          "value": "\"document_line_tax\".\"tax_type\" <> 'vat' or \"document_line_tax\".\"category_code\" not in ('AE','K','G') or (coalesce(\"document_line_tax\".\"rate\" = 0, false) and \"document_line_tax\".\"amount\" = 0)"
         },
         "document_line_tax_vat_o": {
           "name": "document_line_tax_vat_o",
-          "value": "\"document_line_tax\".\"tax_type\" <> 'vat' or \"document_line_tax\".\"category_code\" <> 'O' or (\"document_line_tax\".\"rate\" is null and \"document_line_tax\".\"amount\" = 0 and (nullif(btrim(\"document_line_tax\".\"exemption_reason_code\"), '') is not null or nullif(btrim(\"document_line_tax\".\"exemption_reason_text\"), '') is not null))"
+          "value": "\"document_line_tax\".\"tax_type\" <> 'vat' or \"document_line_tax\".\"category_code\" <> 'O' or (\"document_line_tax\".\"rate\" is null and \"document_line_tax\".\"amount\" = 0)"
         },
         "document_line_tax_vat_lm": {
           "name": "document_line_tax_vat_lm",
