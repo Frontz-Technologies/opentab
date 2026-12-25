@@ -40,6 +40,8 @@ vi.mock("@/lib/activities/record", () => ({
   recordActivity: vi.fn().mockResolvedValue(undefined),
 }));
 
+import { recordActivity } from "@/lib/activities/record";
+import { ACTIVITY_TYPE } from "@/lib/entities";
 import { submitInvoiceThroughPlugins } from "../lib/country/submit-invoice";
 
 // Sending to the tax system is off by default; these tests exercise it.
@@ -174,6 +176,19 @@ describe("Retry after an unclear send", () => {
       .from(invoices)
       .where(eq(invoices.id, inv.id));
     expect(after.status).toBe(inv.status);
+  });
+
+  it("C-3: the activity of a found send is written on the open transaction's connection", async () => {
+    findSent.mockResolvedValue({ state: "found", externalId: "400000000127" });
+    const inv = await invoiceWith({ errorCode: "SEND_UNCLEAR" });
+    vi.mocked(recordActivity).mockClear();
+    await submitInvoiceThroughPlugins(inv.id, org());
+    expect(recordActivity).toHaveBeenCalledTimes(1);
+    const [entry, connection] = vi.mocked(recordActivity).mock.calls[0];
+    expect(entry).toMatchObject({ type: ACTIVITY_TYPE.MYDATA_CONFIRMED });
+    // A second connection of the pool would be the shared db itself.
+    expect(connection).toBeDefined();
+    expect(connection).not.toBe(db());
   });
 
   it("AC-3: a row from before this change (no code, no reply) is unclear", async () => {

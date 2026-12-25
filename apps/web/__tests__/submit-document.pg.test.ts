@@ -1,0 +1,122 @@
+/**
+ * Two sends of one document at once, on real PostgreSQL (PGlite has one
+ * connection). Runs only with TENANCY_PG=1; CI fails the file without it. The
+ * integration is a stub: no tax authority is contacted.
+ */
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { eq, sql } from "drizzle-orm";
+import { createDb } from "@opentab/db";
+import {
+  contacts,
+  countryIntegrationSubmissions as submissions,
+  organisations,
+} from "@opentab/db/schema";
+import { createDocument } from "@/lib/books";
+import { inOrg } from "@/lib/tenancy";
+
+const enabled = process.env.TENANCY_PG === "1";
+
+it.runIf(!enabled && !!process.env.CI)("runs with TENANCY_PG=1 in CI", () => {
+  throw new Error("TENANCY_PG=1 is required in CI");
+});
+
+const { getProviderMock } = vi.hoisted(() => ({ getProviderMock: vi.fn() }));
+vi.mock("@/lib/country", () => ({ getCountryProvider: getProviderMock }));
+vi.stubEnv("EINVOICING_DIRECT_SUBMISSION", "on");
+
+import { db } from "@/lib/db";
+import { submitDocument } from "@/lib/country/submit-document";
+
+describe.skipIf(!enabled)("T-25: two jobs for one document", () => {
+  const submit = vi.fn();
+  let orgId: string;
+  let documentId: string;
+
+  beforeAll(async () => {
+    const slug = `doc-once-${randomUUID()}`;
+    [{ id: orgId }] = await db
+      .insert(organisations)
+      .values({ name: slug, slug, countryCode: "GR", defaultCurrency: "EUR" })
+      .returning({ id: organisations.id });
+    const [contact] = await db
+      .insert(contacts)
+      .values({ orgId, displayName: "Client" })
+      .returning({ id: contacts.id });
+    ({ id: documentId } = await inOrg({ orgId }, (tx) =>
+      createDocument(tx, {
+        orgId,
+        kind: "invoice",
+        origin: "import",
+        status: "issued",
+        contactId: contact.id,
+        issueDate: "2026-02-10",
+        currencyCode: "EUR",
+        exchangeRate: "1",
+        content: {
+          mode: "computed",
+          lines: [
+            {
+              name: "Work",
+              quantity: "1",
+              unitPrice: "10.02",
+              taxes: [{ taxType: "vat", categoryCode: "S", rate: "24" }],
+            },
+          ],
+        },
+      }),
+    ));
+    getProviderMock.mockReturnValue({
+      code: "GR",
+      integrations: [
+        { kind: "stub", label: "Stub", requiresCredentials: false, submit },
+      ],
+    });
+  });
+
+  afterAll(async () => {
+    if (enabled)
+      await db.delete(organisations).where(eq(organisations.id, orgId));
+  });
+
+  it("makes one submit call and one confirmed attempt when both sends wait on the row", async () => {
+    submit.mockResolvedValue({ ok: true, externalId: "MARK-1" });
+    // A third connection holds the document row, so both sends reach the lock
+    // and wait there: the overlap is forced, not left to timing.
+    const holder = createDb(process.env.DATABASE_URL!, { max: 1 });
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    const locked = holder.transaction(async (tx) => {
+      await tx.execute(
+        sql`select id from document where id = ${documentId} for update`,
+      );
+      await held;
+    });
+    const waiting = async () => {
+      const rows = (await db.execute(
+        sql`select count(*)::int as n from pg_stat_activity where wait_event_type = 'Lock' and query ilike '%for update%' and datname = current_database()`,
+      )) as unknown as { n: number }[];
+      return rows[0].n;
+    };
+    const run = () =>
+      submitDocument({ orgId, documentId, userId: null }, { inOrg });
+    const both = Promise.all([run(), run()]);
+    try {
+      await vi.waitFor(async () => expect(await waiting()).toBe(2), {
+        timeout: 15_000,
+      });
+    } finally {
+      release();
+    }
+    await locked;
+    const [a, b] = await both;
+    await holder.$client.end();
+    expect(submit).toHaveBeenCalledTimes(1);
+    expect([a[0].ok, b[0].ok].sort()).toEqual([false, true]);
+    const rows = await db
+      .select()
+      .from(submissions)
+      .where(eq(submissions.documentId, documentId));
+    expect(rows).toHaveLength(1);
+  }, 60_000);
+});

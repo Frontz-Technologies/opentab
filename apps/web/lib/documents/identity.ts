@@ -3,7 +3,7 @@ import {
   type Expense,
   type InboundDocument,
 } from "@opentab/db/schema";
-import { normalizeDocumentNumber, normalizeTaxId } from "./normalize-number";
+import { normalizeDocumentNumber, partyTaxIdKey } from "./normalize-number";
 import type { DocumentIdentity } from "./reconcile-types";
 import { SOURCE_RECORD_KIND } from "./types";
 
@@ -80,7 +80,7 @@ export function identityOfExpense(
   return {
     direction: "purchase",
     docType: Number(e.total) < 0 ? "credit_note" : "invoice",
-    partyTaxId: normalizeTaxId(e.contactVatNumber ?? "", orgCountryCode),
+    partyTaxId: partyTaxIdKey(e.contactVatNumber ?? "", orgCountryCode),
     partyName: e.contactName ?? "",
     number,
     numberText: e.supplierInvoiceNumber ?? "",
@@ -101,7 +101,7 @@ export function identityFromFields(
   return {
     direction: f.direction,
     docType: f.docType ?? "invoice",
-    partyTaxId: normalizeTaxId(f.partyTaxId ?? "", orgCountryCode),
+    partyTaxId: partyTaxIdKey(f.partyTaxId ?? "", orgCountryCode),
     partyName: f.partyName ?? "",
     number,
     numberText: f.number ?? "",

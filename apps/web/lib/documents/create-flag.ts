@@ -2,11 +2,13 @@ import { and, eq } from "drizzle-orm";
 import {
   creditNotes,
   documentFlags,
+  documents,
   expenses,
   invoices,
   DOCUMENT_FLAG_KIND,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
+import { signedBillTotal } from "./bill-total";
 import { raiseAmountMismatch } from "./flags";
 import { openFlagId } from "./open-flag";
 import type { MatchTarget } from "./match";
@@ -15,6 +17,8 @@ import type { Difference, ReviewReason, Target } from "./reconcile-types";
 export type FlagCandidate = {
   type: "expense" | "invoice" | "credit_note";
   id: string;
+  /** A bill in `document`: the id is a document id. */
+  document?: true;
   differences: Difference[];
 };
 
@@ -26,7 +30,14 @@ export function candidatesOf(decision: {
     target.type === "expense" ||
     target.type === "invoice" ||
     target.type === "credit_note"
-      ? [{ type: target.type, id: target.id, differences }]
+      ? [
+          {
+            type: target.type,
+            id: target.id,
+            ...("document" in target && { document: true as const }),
+            differences,
+          },
+        ]
       : [],
   );
 }
@@ -74,14 +85,20 @@ export async function createFlag(
   }
   const [canonical] = target ? await canonicalOf(db, orgId, target) : [];
   if (kind === DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH) {
-    if (!target || target.type === "credit_note") {
+    if (
+      !target ||
+      target.type === "credit_note" ||
+      ("document" in target && target.type !== "expense")
+    ) {
       throw new Error("An amount mismatch names an expense or an invoice");
     }
     const isInvoice = target.type === "invoice";
+    const onBill = "document" in target;
     const raised = await db.transaction((tx) =>
       raiseAmountMismatch(tx, orgId, {
-        expenseId: isInvoice ? null : target.id,
+        expenseId: isInvoice || onBill ? null : target.id,
         invoiceId: isInvoice ? target.id : null,
+        documentId: onBill ? target.id : null,
         inboundDocumentId: doc.id,
         documentAmount: doc.amount,
         canonicalAmount: canonical?.total ?? null,
@@ -121,6 +138,7 @@ export async function createFlag(
 
 /** The flag column a target is stored in. */
 function targetColumns(target: MatchTarget | null) {
+  if (target && "document" in target) return { documentId: target.id };
   if (target?.type === "invoice") return { invoiceId: target.id };
   if (target?.type === "credit_note") return { creditNoteId: target.id };
   if (target?.type === "expense") return { expenseId: target.id };
@@ -128,7 +146,34 @@ function targetColumns(target: MatchTarget | null) {
 }
 
 /** The target's own total and VAT, read by id within the org. */
-function canonicalOf(db: Db, orgId: string, target: MatchTarget) {
+async function canonicalOf(
+  db: Db,
+  orgId: string,
+  target: MatchTarget,
+): Promise<{ total: string; taxAmount: string }[]> {
+  if ("document" in target) {
+    const [found] = await db
+      .select()
+      .from(documents)
+      .where(and(eq(documents.id, target.id), eq(documents.orgId, orgId)));
+    if (!found) return [];
+    // A sale card shows the total with VAT; a purchase card its signed gross.
+    if (target.type !== "expense") {
+      return [{ total: found.taxInclusiveTotal, taxAmount: found.vatTotal }];
+    }
+    const credit =
+      found.kind === "supplier_credit" && found.vatTotal !== "0.00";
+    return [
+      {
+        total: signedBillTotal(found),
+        taxAmount: credit ? `-${found.vatTotal}` : found.vatTotal,
+      },
+    ];
+  }
+  return oldCanonicalOf(db, orgId, target);
+}
+
+function oldCanonicalOf(db: Db, orgId: string, target: MatchTarget) {
   if (target.type === "invoice") {
     return db
       .select({ total: invoices.total, taxAmount: invoices.taxAmount })

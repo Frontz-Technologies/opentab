@@ -327,9 +327,9 @@ describe("reports read the document tables", () => {
       FROM generate_series(1, 20000) g`);
     await db.execute(sql`ANALYZE document`);
     const plan = await asApp(db, o.orgId, async (tx) =>
-      tx.execute(sql`EXPLAIN SELECT COALESCE(SUM(${signSql} * ${docNet}), 0)
+      tx.execute(sql`EXPLAIN SELECT COALESCE(SUM(${signSql(o.orgId)} * ${docNet}), 0)
         FROM document d
-        WHERE ${docScope("sale", o.orgId, "2026-02-01", "2026-02-10")} AND ${revenueCounts}`),
+        WHERE ${docScope("sale", o.orgId, "2026-02-01", "2026-02-10")} AND ${revenueCounts(o.orgId)}`),
     );
     const text = JSON.stringify(plan);
     expect(text).toMatch(/document_org_(direction_date|kind_status)_idx/);

@@ -4,6 +4,7 @@ import {
   countryIntegrationSubmissions,
   COUNTRY_INTEGRATION_SUBMISSION_STATUS,
 } from "@opentab/db/schema";
+import { targetWhere, type SubmissionTarget } from "./submission-target";
 import {
   CANCEL_UNSUPPORTED_CODE,
   DIRECT_SUBMISSION_DISABLED_CODE,
@@ -25,13 +26,11 @@ interface CancelAttempt {
   errorCode?: string;
 }
 
-type Document = { invoiceId: string } | { creditNoteId: string };
-
 /** The integrations that hold a confirmed copy of the document. Read before cancelling: a cancel that works turns the copy into a cancelled one. */
 export async function confirmedKinds(
   db: Db,
   orgId: string,
-  document: Document,
+  document: SubmissionTarget,
 ): Promise<string[]> {
   const rows = await db
     .select({ kind: countryIntegrationSubmissions.kind })
@@ -39,12 +38,7 @@ export async function confirmedKinds(
     .where(
       and(
         eq(countryIntegrationSubmissions.orgId, orgId),
-        "invoiceId" in document
-          ? eq(countryIntegrationSubmissions.invoiceId, document.invoiceId)
-          : eq(
-              countryIntegrationSubmissions.creditNoteId,
-              document.creditNoteId,
-            ),
+        targetWhere(document),
         eq(
           countryIntegrationSubmissions.status,
           COUNTRY_INTEGRATION_SUBMISSION_STATUS.CONFIRMED,

@@ -21,6 +21,8 @@ const ISSUE_KEYS: Record<string, string> = {
   name_required: "capabilityErrors.nameRequired",
   no_company_fields: "capabilityErrors.noCompanyFields",
   start_year_in_future: "capabilityErrors.startYearInFuture",
+  tax_id_unreadable: "capabilityErrors.taxIdUnreadable",
+  tax_id_too_long: "capabilityErrors.taxIdTooLong",
 };
 
 /**
