@@ -66,19 +66,6 @@ export function ownTaxIdPrefixes(
   return code === "GR" || code === "EL" ? ["EL", "GR"] : [code];
 }
 
-/**
- * The key a party's tax ID has on a document identity: the normalised ID when
- * it can be read, "" when the text is blank, else the text as written. "None
- * stated" and "stated but unreadable" are different states: the second is never
- * a match (see `hasTaxId`), and the text stays for a person to read.
- */
-export function partyTaxIdKey(
-  raw: string,
-  orgCountryCode: string | null | undefined,
-): string {
-  return normalizeTaxId(raw, orgCountryCode) || raw.trim();
-}
-
 /** True for a key that names a taxpayer: not blank, not text that could not be read. */
 export function hasTaxId(key: string): boolean {
   return key !== "" && readableTaxText(key) !== null;

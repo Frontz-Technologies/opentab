@@ -10,7 +10,7 @@ const isGreek = (code: string | null | undefined) =>
   code === "GR" || code === "EL";
 
 /** An ISO country code, with EL read as GR; null for anything else. */
-function isoCountry(code: string | null | undefined): string | null {
+export function isoCountry(code: string | null | undefined): string | null {
   const c = code?.trim().toUpperCase();
   if (!c || !/^[A-Z]{2}$/.test(c)) return null;
   // VIES writes Greece as EL.

@@ -1,52 +1,68 @@
 import { sql, type SQL, type SQLWrapper } from "drizzle-orm";
-import { normalizeTaxId, ownTaxIdPrefixes } from "./normalize-number";
-import { taxIdSql } from "./tax-id-sql";
+import { canonicalTaxId, isoCountry } from "@/lib/contacts";
+import { EU_COUNTRY_CODES } from "@/lib/utils";
+import { readableTaxSql } from "./tax-id-sql";
 
 /**
- * The tax ID of a document that states its country apart from the number: a
- * bare number of another country gets that country's prefix, so a German
- * 123456789 never equals a Greek one and DE123456789 equals both its bare
- * form with country DE and itself. The organisation's own country adds
- * nothing (bare means "ours"), as `normalizeTaxId` has it. Without a country
- * the key is exactly `normalizeTaxId`. `documentTaxIdKeySql` applies the same steps in SQL; keep the two in step.
+ * The one key a tax ID has when documents are compared, for purchases and
+ * sales alike: the bare number with its country's prefix (EL for GR), except
+ * for the organisation's own country, where it stays bare. A number without a
+ * stated country is read as the organisation's own. The prefix is read from
+ * the text first, so ATU12345678 with AT and U12345678 with AT give one key
+ * and a prefix is never put twice. Text that cannot be read stays as written
+ * (a person sees it on the card) and never matches: see `hasTaxId`.
+ * `documentTaxIdKeySql` applies the same steps in SQL; keep the two in step.
  */
 export function documentTaxIdKey(
   raw: string,
   country: string | null | undefined,
   orgCountryCode: string | null | undefined,
 ): string {
-  const id = normalizeTaxId(raw, orgCountryCode);
-  if (id === "" || /^[A-Z]{2}[0-9]/.test(id)) return id;
-  const prefix = vatPrefix(country);
-  if (!prefix || ownTaxIdPrefixes(orgCountryCode).includes(prefix)) return id;
-  return prefix + id;
+  const org = isoCountry(orgCountryCode);
+  const id = canonicalTaxId(raw, isoCountry(country) ?? org, orgCountryCode);
+  if (!id) return raw.trim();
+  if (!id.country || id.country === org) return id.number;
+  return (id.country === "GR" ? "EL" : id.country) + id.number;
 }
 
-/** The two letters of the country, written before a bare number; null when none is stated. */
-function vatPrefix(country: string | null | undefined): string | null {
-  const code = country?.trim().toUpperCase();
-  if (!code || !/^[A-Z]{2}$/.test(code)) return null;
-  return code;
-}
-
-/** SQL of `documentTaxIdKey` over a tax ID column and its country column. */
+/** SQL of `documentTaxIdKey` over a tax ID column and an optional country column; NULL for unreadable text. */
 export function documentTaxIdKeySql(
   column: SQLWrapper,
-  countryColumn: SQLWrapper,
+  countryColumn: SQLWrapper | null,
   orgCountryCode: string | null | undefined,
 ): SQL {
-  const id = taxIdSql(column, orgCountryCode);
-  const prefix = sql`upper(trim(${countryColumn}))`;
-  const own = ownTaxIdPrefixes(orgCountryCode);
-  const isOwn =
-    own.length === 0
-      ? sql`false`
-      : sql`${prefix} in (${sql.join(
-          own.map((p) => sql`${p}`),
-          sql`, `,
-        )})`;
+  const org = isoCountry(orgCountryCode);
+  const orgSql = org === null ? sql`null::text` : sql`${org}::text`;
+  const r = readableTaxSql(column);
+  const iso = (value: SQL) =>
+    sql`(case when upper(trim(${value})) ~ '^[A-Z]{2}$' then (case when upper(trim(${value})) = 'EL' then 'GR' else upper(trim(${value})) end) end)`;
+  const given =
+    countryColumn === null
+      ? orgSql
+      : sql`coalesce(${iso(sql`${countryColumn}::text`)}, ${orgSql})`;
+  const greekGuess =
+    org === "GR"
+      ? sql`(case when ${r} ~ '^[0-9]{9}$' then 'GR' end)`
+      : sql`null::text`;
+  const eu = sql.join(
+    [...EU_COUNTRY_CODES].map((c) => sql`${c}`),
+    sql`, `,
+  );
+  const first2 = sql`substr(${r}, 1, 2)`;
+  const prefixIsEu = sql`(${r} ~ '^[A-Z]{2}[A-Z0-9]' and (case when ${first2} = 'EL' then 'GR' else ${first2} end) in (${eu}))`;
+  const prefixIsOther = sql`(${r} ~ '^(GB|XI)[A-Z0-9]')`;
+  const swiss = sql`(${r} ~ '^CHE[0-9]')`;
+  const country = sql`(case
+    when ${swiss} then 'CH'
+    when ${prefixIsEu} then (case when ${first2} = 'EL' then 'GR' else ${first2} end)
+    when ${prefixIsOther} then ${first2}
+    else coalesce(${given}, ${greekGuess}) end)`;
+  const number = sql`(case
+    when ${swiss} then ${r}
+    when ${prefixIsEu} or ${prefixIsOther} then substr(${r}, 3)
+    else ${r} end)`;
   return sql`(case
-    when ${id} is null or ${id} = '' or ${id} ~ '^[A-Z]{2}[0-9]' then ${id}
-    when ${prefix} is null or ${prefix} !~ '^[A-Z]{2}$' or ${isOwn} then ${id}
-    else ${prefix} || ${id} end)`;
+    when ${r} is null then null
+    when ${country} is null or ${country} = ${orgSql} then ${number}
+    else (case when ${country} = 'GR' then 'EL' else ${country} end) || ${number} end)`;
 }

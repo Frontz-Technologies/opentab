@@ -8,6 +8,7 @@
  */
 export {
   canonicalTaxId,
+  isoCountry,
   LOOK_ALIKE_GREEK,
   LOOK_ALIKE_LATIN,
   readableTaxText,

@@ -26,7 +26,6 @@ import { DOCUMENT_READ_KINDS } from "./read-kinds";
 import { windowOf } from "./sql-window";
 import { documentTaxIdKeySql } from "./tax-id-key";
 import { hasTaxId } from "./normalize-number";
-import { taxIdSql } from "./tax-id-sql";
 
 /** The digits of a number with leading zeros of each run dropped: "A-001/0002" gives "12". */
 const digitKeySql = (column: AnyColumn): SQL<string> =>
@@ -65,9 +64,7 @@ function candidateFilter(
   ];
   if (hasTaxId(id.partyTaxId)) {
     const range = windowOf(id.issueDate, DUPLICATE_DAYS);
-    const key = c.country
-      ? documentTaxIdKeySql(c.taxId, c.country, countryCode)
-      : taxIdSql(c.taxId, countryCode);
+    const key = documentTaxIdKeySql(c.taxId, c.country ?? null, countryCode);
     const sameClient = sql`${key} = ${id.partyTaxId}`;
     const noWindow = numbers.length > 0 && digits.length === 0;
     if (noWindow) filters.push(sameClient);
