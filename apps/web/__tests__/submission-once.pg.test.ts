@@ -15,7 +15,8 @@ import {
   it,
   vi,
 } from "vitest";
-import { eq, inArray } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
+import { createDb } from "@opentab/db";
 import {
   contacts,
   countryIntegrationSubmissions as submissions,
@@ -52,9 +53,44 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
+/**
+ * Holds the document row `FOR UPDATE` on a third connection, so that sends
+ * started meanwhile queue on it. `release` commits.
+ */
+function holdRow(
+  holder: ReturnType<typeof createDb>,
+  table: "invoice" | "credit_note",
+  id: string,
+) {
+  const gate = deferred<void>();
+  const locked = deferred<void>();
+  const done = holder.transaction(async (tx) => {
+    await tx.execute(
+      sql`select 1 from ${sql.raw(`"${table}"`)} where id = ${id} for update`,
+    );
+    locked.resolve(undefined);
+    await gate.promise;
+  });
+  return { locked: locked.promise, release: gate.resolve, done };
+}
+
+/** How many sends queue on a row lock of `table`, from pg_stat_activity. */
+async function blockedOn(
+  holder: ReturnType<typeof createDb>,
+  table: "invoice" | "credit_note",
+) {
+  const rows = await holder.execute<{ n: number }>(
+    sql`select count(*)::int as n from pg_stat_activity
+        where cardinality(pg_blocking_pids(pid)) > 0
+          and query ilike ${`%from "${table}"%for update%`}`,
+  );
+  return (rows as unknown as { n: number }[])[0]?.n ?? 0;
+}
+
 describe.skipIf(!enabled)("one send at a time per document", () => {
   let orgId: string;
   let contactId: string;
+  let holder: ReturnType<typeof createDb>;
   const submit = vi.fn();
   const submitCreditNote = vi.fn();
   const findSent = vi.fn();
@@ -92,6 +128,7 @@ describe.skipIf(!enabled)("one send at a time per document", () => {
 
   beforeAll(async () => {
     if (!enabled) return;
+    holder = createDb(process.env.DATABASE_URL!, { max: 3 });
     const slug = `once-${randomUUID()}`;
     const [row] = await db
       .insert(organisations)
@@ -142,20 +179,28 @@ describe.skipIf(!enabled)("one send at a time per document", () => {
     expect(rows).toHaveLength(1);
   });
 
-  it("two first sends started together make one call, with a lookup too", async () => {
+  it("two sends queued on the document row make one call, with a lookup too", async () => {
     provider(true);
     const inv = await newInvoice();
-    const release = deferred<{ ok: true; externalId: string }>();
-    submit.mockReturnValueOnce(release.promise);
+    const hold = holdRow(holder, "invoice", inv.id);
+    await hold.locked;
 
     const both = Promise.all([
       submitInvoiceThroughPlugins(inv.id, org()),
       submitInvoiceThroughPlugins(inv.id, org()),
     ]);
-    await vi.waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
-    release.resolve({ ok: true, externalId: "MARK-1" });
+    // Both sends must queue on the lock; a send that is not held up has
+    // already called the integration.
+    let queued = 0;
+    await vi.waitFor(async () => {
+      queued = await blockedOn(holder, "invoice");
+      expect(queued >= 2 || submit.mock.calls.length > 0).toBe(true);
+    });
+    hold.release();
+    await hold.done;
     const [a, b] = await both;
 
+    expect(queued).toBe(2);
     expect(submit).toHaveBeenCalledTimes(1);
     expect([a[0].ok, b[0].ok].sort()).toEqual([false, true]);
     const rows = await db
@@ -192,6 +237,46 @@ describe.skipIf(!enabled)("one send at a time per document", () => {
     expect(second).toMatchObject([
       { ok: false, errorCode: "SEND_IN_PROGRESS" },
     ]);
+    const rows = await db
+      .select()
+      .from(submissions)
+      .where(eq(submissions.creditNoteId, cn.id));
+    expect(rows).toHaveLength(1);
+  });
+
+  it("two credit note sends queued on the document row make one call", async () => {
+    provider(false);
+    const [cn] = await db
+      .insert(creditNotes)
+      .values({
+        orgId,
+        contactId,
+        creditNoteNumber: `CN-${randomUUID().slice(0, 8)}`,
+        status: CREDIT_NOTE_STATUS.SENT,
+        issueDate: "2026-04-25",
+        contactName: "Client",
+        reason: CREDIT_NOTE_REASON.RETURN,
+      })
+      .returning();
+    const hold = holdRow(holder, "credit_note", cn.id);
+    await hold.locked;
+
+    const both = Promise.all([
+      submitCreditNoteThroughPlugins(cn.id, org()),
+      submitCreditNoteThroughPlugins(cn.id, org()),
+    ]);
+    let queued = 0;
+    await vi.waitFor(async () => {
+      queued = await blockedOn(holder, "credit_note");
+      expect(queued >= 2 || submitCreditNote.mock.calls.length > 0).toBe(true);
+    });
+    hold.release();
+    await hold.done;
+    const [a, b] = await both;
+
+    expect(queued).toBe(2);
+    expect(submitCreditNote).toHaveBeenCalledTimes(1);
+    expect([a[0].ok, b[0].ok].sort()).toEqual([false, true]);
     const rows = await db
       .select()
       .from(submissions)

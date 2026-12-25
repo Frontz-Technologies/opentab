@@ -445,7 +445,11 @@ export const MydataIntegration: Integration = {
     input: IntegrationCreditNoteInput,
   ): Promise<IntegrationSubmitResult> {
     if (!input.orgTaxId) {
-      return { ok: false, errorMessage: NO_TAX_ID_MESSAGE };
+      return {
+        ok: false,
+        errorCode: "NO_TAX_ID",
+        errorMessage: NO_TAX_ID_MESSAGE,
+      };
     }
 
     // Invoices are stopped in `validate`; a credit note has no preflight.
@@ -505,6 +509,7 @@ export const MydataIntegration: Integration = {
       });
       return {
         ok: false,
+        errorCode: "DECRYPT_FAILED",
         errorMessage: CREDENTIALS_UNREADABLE_MESSAGE,
       };
     }
@@ -536,7 +541,8 @@ export const MydataIntegration: Integration = {
 
       const errorMsg =
         result.errors?.map((e) => e.message).join("; ") ?? "Unknown error";
-      const errorCode = result.errors?.[0]?.code ?? "UNKNOWN";
+      // A reply with no AADE error code says nothing clear: it may have been accepted.
+      const errorCode = result.errors?.[0]?.code ?? SEND_UNCLEAR_CODE;
       return {
         ok: false,
         errorCode,
@@ -560,7 +566,19 @@ export const MydataIntegration: Integration = {
             : error instanceof Error
               ? error.message
               : "Unknown error";
-      return { ok: false, errorMessage: errorMsg };
+      // Only an HTTP answer below 500 is a clear refusal; see `submit`.
+      const refusedStatus =
+        error instanceof MyDataApiError &&
+        typeof error.statusCode === "number" &&
+        error.statusCode < 500
+          ? error.statusCode
+          : null;
+      return {
+        ok: false,
+        errorCode:
+          refusedStatus === null ? SEND_UNCLEAR_CODE : `HTTP_${refusedStatus}`,
+        errorMessage: errorMsg,
+      };
     }
   },
 
