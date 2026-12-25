@@ -90,6 +90,7 @@ export type ContentErrorCode =
   | "exchange_rate_required"
   | "exchange_rate_invalid"
   | "stale_rate"
+  | "changed_elsewhere"
   | "source_file_locked"
   | "empty_document"
   | "supplier_required"

@@ -18,6 +18,7 @@ import { CREDIT_KINDS, isRecordStatus, type Kind } from "./kinds";
 import { Money, minorUnits } from "./money";
 import { assertPeriodOpen } from "./period";
 import { lockWithLinks, requireAction } from "./state";
+import { nextUpdatedAt } from "./version";
 import {
   computeDocument,
   totalsFromRows,
@@ -180,7 +181,7 @@ export async function writeContent(
       ...totals,
       ...extra,
       amountsMode: content.mode,
-      updatedAt: new Date(),
+      updatedAt: existing ? nextUpdatedAt(existing.updatedAt) : new Date(),
     })
     .where(and(eq(documents.orgId, orgId), eq(documents.id, doc.id)));
   return totals;

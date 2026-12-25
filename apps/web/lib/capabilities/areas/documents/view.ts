@@ -7,7 +7,12 @@ import {
   documents,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { allowedActionsFor, balanceOf, type Kind } from "@/lib/books";
+import {
+  allowedActionsFor,
+  balanceOf,
+  versionOf,
+  type Kind,
+} from "@/lib/books";
 import { sanitizeUntrusted } from "@/lib/security";
 import { isoDate, nullableText } from "../output";
 import { notFound } from "./errors";
@@ -54,6 +59,8 @@ export const summary = z.object({
 });
 export const detail = summary.extend({
   ...extras.shape,
+  /** Send it back as `version` on an update: another write since then is refused. */
+  version: z.string(),
   typeCode: nullableText,
   issuer: z.string(),
   origin: z.string(),
@@ -199,6 +206,7 @@ export async function viewOf(
       await allowedActionsFor(db, doc),
     ),
     ...more,
+    version: versionOf(doc.updatedAt),
     sentAt: iso(doc.sentAt),
     issuedAt: iso(doc.issuedAt),
     voidedAt: iso(doc.voidedAt),

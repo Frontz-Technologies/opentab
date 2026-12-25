@@ -18,6 +18,9 @@ import { sanitizeUntrusted } from "@/lib/security";
 import { defineCapability, type Surface } from "../../core/define";
 import { defineEntity } from "../../core/entities";
 import { isoDate, nullableText } from "../output";
+import { ACTIVITY_TYPE } from "@/lib/entities";
+import type { Kind } from "@/lib/books";
+import { recordDocumentActivity } from "./activity";
 import { notFound, translate } from "./errors";
 
 export const paymentEntity = defineEntity({
@@ -206,7 +209,17 @@ export function paymentCapabilities(spec: { surfaces: readonly Surface[] }) {
       const { orgId } = ctx.principal;
       try {
         await voidPayment(ctx.db, { orgId, paymentId: id, now: ctx.now() });
-        return await paymentOf(ctx.db, orgId, id);
+        const view = await paymentOf(ctx.db, orgId, id);
+        // Every document the payment paid gets its own history row.
+        for (const share of view.allocations) {
+          await recordDocumentActivity(ctx, {
+            kind: share.kind as Kind,
+            id: share.documentId,
+            type: ACTIVITY_TYPE.DOCUMENT_PAYMENT_VOIDED,
+            payload: { paymentId: id },
+          });
+        }
+        return view;
       } catch (e) {
         throw translate(e);
       }

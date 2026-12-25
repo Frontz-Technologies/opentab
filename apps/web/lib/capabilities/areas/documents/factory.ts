@@ -6,6 +6,7 @@ import {
   applyTransition,
   contentOf,
   createDocument,
+  createDocumentOnce,
   ACTIONS,
   DIRECTION,
   recordPayment,
@@ -25,6 +26,7 @@ import {
   updateDocumentSchema,
   voidDocumentSchema,
 } from "@/lib/entities";
+import { ACTIVITY_TYPE } from "@/lib/entities";
 import { enqueueInTx, QUEUE } from "@/lib/jobs";
 import {
   defineCapability,
@@ -34,6 +36,7 @@ import {
 import { defineEntity } from "../../core/entities";
 import { reasonError } from "../../core/errors";
 import { lookUpRate } from "./rate";
+import { ACT_ACTIVITY, recordDocumentActivity } from "./activity";
 import { translate } from "./errors";
 import { paymentCapabilities, paymentEntity } from "./payments";
 import {
@@ -178,16 +181,31 @@ function createCap(k: Kit) {
       }),
     handler: async (ctx, input, rate) => {
       const { orgId } = ctx.principal;
-      const { lines, ...header } = input;
+      const { lines, attemptId, ...header } = input;
       try {
-        const { id } = await createDocument(ctx.db, {
+        const doc = {
           ...compact(header),
           orgId,
           kind,
-          origin: "manual",
+          origin: "manual" as const,
           exchangeRate: input.exchangeRate ?? rate?.rate,
           content: contentOf("computed", lines),
-        });
+        };
+        // The form's attempt: a second save of the same open form gives the first document.
+        const made = attemptId
+          ? await createDocumentOnce(ctx.db, {
+              ...doc,
+              importIdempotencyKey: `form:${attemptId}`,
+            })
+          : { ...(await createDocument(ctx.db, doc)), created: true };
+        const { id } = made;
+        if (made.created) {
+          await recordDocumentActivity(ctx, {
+            kind,
+            id,
+            type: ACTIVITY_TYPE.DOCUMENT_CREATED,
+          });
+        }
         return await viewOf(ctx.db, orgId, id, kind, pageFor(ctx.channel));
       } catch (e) {
         throw translate(e, kind);
@@ -213,9 +231,9 @@ function updateCap(k: Kit) {
         date: input.issueDate,
         documentId: input.id,
       }),
-    handler: (ctx, { id, lines, ...header }, rate) =>
-      act(ctx, id, (orgId, row) =>
-        updateDocument(ctx.db, {
+    handler: (ctx, { id, lines, version, ...header }, rate) =>
+      act(ctx, id, async (orgId, row) => {
+        await updateDocument(ctx.db, {
           orgId,
           documentId: id,
           changes: {
@@ -223,11 +241,18 @@ function updateCap(k: Kit) {
             ...(rate?.rate && { exchangeRate: rate.rate }),
           } as HeaderChanges,
           seenRate: rate?.seen,
+          version,
           content:
             lines &&
             contentOf(row.amountsMode as "computed" | "recorded", lines),
-        }),
-      ),
+        });
+        await recordDocumentActivity(ctx, {
+          kind,
+          id,
+          type: ACTIVITY_TYPE.DOCUMENT_UPDATED,
+          payload: { fields: Object.keys(compact(header)), lines: !!lines },
+        });
+      }),
   });
 }
 
@@ -251,14 +276,23 @@ function actCap(k: Kit, action: string) {
     handler: (ctx, input: { id: string; reason?: string | null }) =>
       act(ctx, input.id, async (orgId) => {
         const target = { orgId, documentId: input.id };
-        if (isDelete) return softDeleteDocument(ctx.db, target);
-        if (action === "restore") return restoreDocument(ctx.db, target);
-        await applyTransition(ctx.db, {
-          ...target,
-          action,
-          voidReason: input.reason ?? undefined,
-          now: ctx.now(),
+        if (isDelete) await softDeleteDocument(ctx.db, target);
+        else if (action === "restore") await restoreDocument(ctx.db, target);
+        else {
+          await applyTransition(ctx.db, {
+            ...target,
+            action,
+            voidReason: input.reason ?? undefined,
+            now: ctx.now(),
+          });
+        }
+        await recordDocumentActivity(ctx, {
+          kind,
+          id: input.id,
+          type: ACT_ACTIVITY[action] ?? ACTIVITY_TYPE.DOCUMENT_UPDATED,
+          payload: ACT_ACTIVITY[action] ? undefined : { action },
         });
+        if (isDelete || action === "restore") return;
         if (action === "send" && !(await waiting(ctx.db, orgId, input.id))) {
           await enqueueInTx(ctx.db, orgId, QUEUE.SEND_DOCUMENT, {
             orgId,
@@ -298,6 +332,12 @@ function recordPaymentCap(k: Kit) {
           allocations: [{ documentId: id, amount: input.amount }],
         }));
         payerDiffers = !!input.contactId && input.contactId !== doc.contactId;
+        await recordDocumentActivity(ctx, {
+          kind,
+          id,
+          type: ACTIVITY_TYPE.DOCUMENT_PAID,
+          payload: { paymentId },
+        });
       });
       return {
         ...view,

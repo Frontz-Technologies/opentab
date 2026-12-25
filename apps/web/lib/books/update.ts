@@ -7,6 +7,7 @@ import {
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { writeContent, type ContentInput, type TaxContent } from "./content";
+import { canonicalParty } from "./counterparty";
 import { InvalidContentError, translateDbError } from "./errors";
 import {
   assertCurrency,
@@ -20,6 +21,7 @@ import { isRecordStatus, type Kind } from "./kinds";
 import { assertPeriodOpen } from "./period";
 import { assertHasLines, lockWithLinks, requireAction } from "./state";
 import type { DocumentTaxInput, Totals } from "./totals";
+import { nextUpdatedAt, versionOf } from "./version";
 
 /** The header columns an edit may change. The sale kinds can only be edited as drafts, so a client snapshot is frozen once issued. */
 const HEADER_FIELDS = [
@@ -136,6 +138,8 @@ export async function updateDocument(
     changes?: HeaderChanges;
     content?: ContentInput;
     seenRate?: { currencyCode: string; issueDate: string };
+    /** The `version` the caller read; another write since then is `changed_elsewhere`. Absent: no check. */
+    version?: string;
   },
 ): Promise<Totals | undefined> {
   const { orgId, documentId, content } = input;
@@ -147,7 +151,35 @@ export async function updateDocument(
   if (changes.currencyCode !== undefined) assertCurrency(changes.currencyCode);
   // The credit and the documents it links to, in one statement: no other order of locks.
   const { doc } = await lockWithLinks(db, orgId, documentId);
+  if (
+    input.version !== undefined &&
+    input.version !== versionOf(doc.updatedAt)
+  ) {
+    throw new InvalidContentError(
+      "changed_elsewhere",
+      "The document changed since it was read",
+    );
+  }
   await requireAction(db, doc, "update");
+  if (
+    changes.counterpartyTaxId !== undefined ||
+    changes.counterpartyCountry !== undefined
+  ) {
+    // One reading of the tax ID, together with the country the document already holds.
+    Object.assign(
+      changes,
+      await canonicalParty(db, orgId, {
+        counterpartyTaxId:
+          changes.counterpartyTaxId !== undefined
+            ? changes.counterpartyTaxId
+            : doc.counterpartyTaxId,
+        counterpartyCountry:
+          changes.counterpartyCountry !== undefined
+            ? changes.counterpartyCountry
+            : doc.counterpartyCountry,
+      }),
+    );
+  }
   if (!isFresh(doc, input.seenRate)) {
     throw new InvalidContentError(
       "stale_rate",
@@ -228,7 +260,7 @@ export async function updateDocument(
     }
     await db
       .update(documents)
-      .set({ ...set, updatedAt: new Date() })
+      .set({ ...set, updatedAt: nextUpdatedAt(doc.updatedAt) })
       .where(and(eq(documents.orgId, orgId), eq(documents.id, documentId)));
     return undefined;
   });

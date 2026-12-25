@@ -65,7 +65,9 @@ export {
   PeriodClosedError,
 } from "./errors";
 export { assertPeriodOpen } from "./period";
-export { createDocument } from "./create";
+export { createDocument, createDocumentOnce } from "./create";
+export { nextUpdatedAt, versionOf } from "./version";
+export { canonicalCounterparty } from "./counterparty";
 export type { NewDocument } from "./create";
 export { allowedActionsFor, lockDocument, lockDocuments } from "./state";
 export { MAX_LINES } from "./content";
