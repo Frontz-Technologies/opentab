@@ -4,6 +4,7 @@ import {
   COUNTRY_INTEGRATION_SUBMISSION_STATUS,
 } from "@opentab/db/schema";
 import { and, desc, eq } from "drizzle-orm";
+import { targetWhere } from "./submission-target";
 import { getCountryProvider } from "@/lib/country";
 import {
   isDirectSubmissionEnabled,
@@ -25,12 +26,31 @@ interface OrgContext {
   countryCode: string | null;
 }
 
-export async function cancelOnPlugins(
+type CancelTarget = { invoiceId: string } | { documentId: string };
+
+export function cancelOnPlugins(
   db: Db,
   invoiceId: string,
   orgCtx: OrgContext,
 ): Promise<SubmitInvoiceResult[]> {
-  const refusal = await refuseExternalCancel(invoiceId, orgCtx.id);
+  return cancelOnTarget(db, { invoiceId }, orgCtx);
+}
+
+/** Cancels an issued document at every integration that holds a confirmed copy. Invoices only: a credit note is never cancelled at the tax system. */
+export function cancelDocument(
+  db: Db,
+  documentId: string,
+  orgCtx: OrgContext,
+): Promise<SubmitInvoiceResult[]> {
+  return cancelOnTarget(db, { documentId }, orgCtx);
+}
+
+async function cancelOnTarget(
+  db: Db,
+  target: CancelTarget,
+  orgCtx: OrgContext,
+): Promise<SubmitInvoiceResult[]> {
+  const refusal = await refuseExternalCancel(target, orgCtx.id);
   if (refusal) return refusal;
   const provider = getCountryProvider(orgCtx.countryCode);
   if (provider.integrations.length === 0) return [];
@@ -55,7 +75,7 @@ export async function cancelOnPlugins(
           eq(countryIntegrationSubmissions.orgId, orgCtx.id),
           eq(countryIntegrationSubmissions.countryCode, provider.code),
           eq(countryIntegrationSubmissions.kind, integration.kind),
-          eq(countryIntegrationSubmissions.invoiceId, invoiceId),
+          targetWhere(target),
           eq(
             countryIntegrationSubmissions.status,
             COUNTRY_INTEGRATION_SUBMISSION_STATUS.CONFIRMED,
@@ -96,7 +116,7 @@ export async function cancelOnPlugins(
     }
 
     const ctx = {
-      invoiceId,
+      ...target,
       orgId: orgCtx.id,
       countryCode: provider.code,
       kind: integration.kind,

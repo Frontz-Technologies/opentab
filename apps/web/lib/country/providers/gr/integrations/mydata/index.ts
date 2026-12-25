@@ -472,7 +472,9 @@ export const MydataIntegration: Integration = {
 
     let parentMark: string | null = null;
     if (input.parentInvoice && documentType === "5.1") {
-      parentMark = await findParentMark(input.orgId, input.parentInvoice.id);
+      parentMark =
+        input.parentInvoice.externalId ??
+        (await findParentMark(input.orgId, input.parentInvoice.id));
       if (!parentMark) {
         log.warn("submitCreditNote: parent has no confirmed MARK", {
           orgId: input.orgId,

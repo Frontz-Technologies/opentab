@@ -7,5 +7,15 @@ export const SEND_ALREADY_CONFIRMED_CODE = "SEND_ALREADY_CONFIRMED";
 /** Retry refused: another send of this invoice is running. */
 export const SEND_IN_PROGRESS_CODE = "SEND_IN_PROGRESS";
 
+/** Send refused: the document kind (debit note, quote, bill) is not sent to an integration. */
+export const DOCUMENT_KIND_NOT_SUPPORTED_CODE = "DOCUMENT_KIND_NOT_SUPPORTED";
+
+/** Send refused: the document has withholding, stamp duty, a fee or another tax the mapping cannot send. */
+export const TAXES_NOT_SUPPORTED_CODE = "TAXES_NOT_SUPPORTED";
+
+/** Send refused: a credit note against more than one invoice. */
+export const SEVERAL_PARENTS_NOT_SUPPORTED_CODE =
+  "SEVERAL_PARENTS_NOT_SUPPORTED";
+
 /** Send refused: the document is cancelled or still a draft. */
 export const DOCUMENT_NOT_SENDABLE_CODE = "DOCUMENT_NOT_SENDABLE";
