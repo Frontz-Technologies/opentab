@@ -51,6 +51,12 @@ import {
   type Run,
 } from "./retry-check";
 import { targetEntity } from "./submission-target";
+import {
+  storeOutcome,
+  storeThrown,
+  takenOver,
+  type Attempt,
+} from "./submit-outcome";
 import type { SubmitInvoiceResult } from "./submit-invoice";
 
 const log = createLogger("country-submit-document");
@@ -417,14 +423,9 @@ async function sendTo(
     const errorMessage =
       error instanceof Error ? error.message : "Submit threw";
     log.error("submit-document: threw", { ...base, errorMessage });
-    const stored = await run(async (db) => {
-      const mine = await finish(db, orgId, attempt, {
-        status: STATUS.FAILED,
-        errorMessage,
-      });
-      if (mine) await note(db, ACTIVITY_TYPE.MYDATA_FAILED, { errorMessage });
-      return mine;
-    });
+    const stored = await run((db) =>
+      storeThrown(db, orgId, attempt, errorMessage, note),
+    );
     if (!stored) return takenOver(kind, submissionId);
     return { kind, ok: false, submissionId, error: errorMessage };
   }
@@ -453,110 +454,4 @@ async function sendTo(
     error: result.errorMessage,
     errorCode: result.errorCode,
   };
-}
-
-/** The outcome of the call and its activity, in one transaction. */
-async function storeOutcome(
-  db: Db,
-  orgId: string,
-  attempt: Attempt,
-  result: IntegrationSubmitResult,
-  credId: string | undefined,
-  note: (
-    db: Db,
-    type: ActivityType,
-    payload: Record<string, unknown>,
-  ) => Promise<void>,
-): Promise<"stored" | "taken" | "voided"> {
-  const proof = {
-    requestJson: result.requestPayload ?? null,
-    responseJson: result.responsePayload ?? null,
-  };
-  if (!result.ok) {
-    const { errorCode, errorMessage } = result;
-    const mine = await finish(db, orgId, attempt, {
-      status: STATUS.FAILED,
-      errorCode,
-      errorMessage,
-      ...proof,
-    });
-    if (mine) {
-      await note(db, ACTIVITY_TYPE.MYDATA_FAILED, { errorCode, errorMessage });
-    }
-    return mine ? "stored" : "taken";
-  }
-  const mine = await finish(db, orgId, attempt, {
-    status: STATUS.CONFIRMED,
-    externalId: result.externalId,
-    qrUrl: result.qrUrl,
-    ...proof,
-    ...NO_ERROR,
-    submittedAt: new Date(),
-  });
-  if (!mine) return "taken";
-  await stamp(db, orgId, credId);
-  await note(db, ACTIVITY_TYPE.MYDATA_CONFIRMED, {
-    externalId: result.externalId,
-  });
-  const [doc] = await db
-    .select({ status: documents.status })
-    .from(documents)
-    .where(
-      and(eq(documents.orgId, orgId), eq(documents.id, attempt.documentId)),
-    );
-  return doc?.status === "void" ? "voided" : "stored";
-}
-
-/** The attempt this call opened: only it may write the outcome. */
-interface Attempt {
-  submissionId: string;
-  documentId: string;
-  token: Date;
-}
-
-/** Another call took the attempt over while the integration ran: its newer state stays. */
-function takenOver(kind: string, submissionId: string): SubmitInvoiceResult {
-  return {
-    kind,
-    ok: false,
-    submissionId,
-    errorCode: SEND_IN_PROGRESS_CODE,
-    error: "The attempt was taken over while the call ran",
-  };
-}
-
-/** Writes the end of an attempt (one call was made); false when the attempt is no longer the one this call opened. */
-async function finish(
-  db: Db,
-  orgId: string,
-  { submissionId, token }: Attempt,
-  set: Partial<typeof submissions.$inferInsert>,
-): Promise<boolean> {
-  const rows = await db
-    .update(submissions)
-    .set({ ...set, attemptCount: 1, updatedAt: new Date() })
-    .where(
-      and(
-        eq(submissions.id, submissionId),
-        eq(submissions.orgId, orgId),
-        eq(submissions.status, STATUS.PENDING),
-        eq(submissions.updatedAt, token),
-      ),
-    )
-    .returning({ id: submissions.id });
-  return rows.length > 0;
-}
-
-/** A confirmed send proves the credential works. */
-async function stamp(db: Db, orgId: string, credId?: string) {
-  if (!credId) return;
-  await db
-    .update(countryIntegrationCredentials)
-    .set({ lastValidatedAt: new Date(), updatedAt: new Date() })
-    .where(
-      and(
-        eq(countryIntegrationCredentials.id, credId),
-        eq(countryIntegrationCredentials.orgId, orgId),
-      ),
-    );
 }
