@@ -2,17 +2,26 @@ import { z } from "zod";
 import { and, eq } from "drizzle-orm";
 import { contacts } from "@opentab/db/schema";
 import {
+  addContactTaxFields,
+  canonicalTaxId,
+  taxIdDisplay,
+  contactTaxFieldsOf,
+  saveTaxFields,
+  type ContactTaxFields,
+} from "@/lib/contacts";
+import {
   CONTACT_NAME_MESSAGE,
   createContactSchema,
   hasContactName,
   updateContactSchema,
 } from "@/lib/entities";
-import { canonicalTaxId } from "@/lib/contacts";
 import { lookupCompany } from "@/lib/business-lookup";
 import { createLogger } from "@/lib/logging";
 import { defineCapability } from "../core/define";
 import { defineEntity } from "../core/entities";
 import { CapabilityError } from "../core/errors";
+import type { HandlerContext } from "../core/context";
+import type { Facts } from "../core/diff";
 import { isoDate, nullableText } from "./output";
 import { getContact, searchContacts } from "./contact-search";
 
@@ -55,7 +64,7 @@ const contactOutput = z.object({
   updatedAt: isoDate,
 });
 
-type ContactRow = typeof contacts.$inferSelect;
+type ContactRow = typeof contacts.$inferSelect & ContactTaxFields;
 
 function toOutput(row: ContactRow): z.input<typeof contactOutput> {
   return {
@@ -74,16 +83,68 @@ function computeDisplayName(
   return [firstName, lastName].filter(Boolean).join(" ") || "Unnamed Contact";
 }
 
+const HIDDEN = new Set([
+  "id",
+  "orgId",
+  "createdAt",
+  "updatedAt",
+  "importIdempotencyKey",
+]);
+
+/** The contact as the user sees it, read from the database and locked. */
+async function contactFacts(
+  ctx: HandlerContext,
+  id: string | undefined,
+): Promise<Facts> {
+  if (!id) return {};
+  const [row] = await ctx.db
+    .select()
+    .from(contacts)
+    .where(and(eq(contacts.id, id), eq(contacts.orgId, ctx.principal.orgId)))
+    .for("update");
+  if (!row) return {};
+  const tax = await contactTaxFieldsOf(
+    ctx.db,
+    ctx.principal.orgId,
+    id,
+    row.countryCode,
+  );
+  return Object.fromEntries(
+    Object.entries({ ...row, ...tax }).filter(([k]) => !HIDDEN.has(k)),
+  ) as Facts;
+}
+
 type ContactFields = z.output<typeof createContactSchema>;
 
-const TAX_ID_MESSAGE =
+const TAX_ID_MESSAGE = "tax_id_unreadable";
+const TAX_ID_TEXT =
   "The tax ID has a character that is not part of a tax ID. Use digits and Latin letters.";
 
-/** A tax ID that cannot be read is refused, not shortened to what could be read. */
-function assertReadableTaxId(vatNumber: string | undefined) {
-  if (vatNumber && !canonicalTaxId(vatNumber, null, null)) {
-    throw new CapabilityError("invalid_input", TAX_ID_MESSAGE, {
-      issues: [{ path: "vatNumber", message: TAX_ID_MESSAGE }],
+const TAX_ID_TOO_LONG_MESSAGE = "tax_id_too_long";
+const TAX_ID_TOO_LONG_TEXT =
+  "The tax ID is too long: with its country prefix it must fit in 50 characters.";
+
+/**
+ * A tax ID that cannot be read is refused, not shortened to what could be
+ * read; so is one whose text, with the prefix of its country, passes 50
+ * characters, the room a document has for it.
+ */
+function assertReadableTaxId(
+  vatNumber: string | undefined,
+  country: string | null,
+  orgCountry: string | null,
+) {
+  if (!vatNumber) return;
+  const taxId = canonicalTaxId(vatNumber, country, orgCountry);
+  const code = !taxId
+    ? TAX_ID_MESSAGE
+    : taxIdDisplay(taxId.number, taxId.country).length > 50
+      ? TAX_ID_TOO_LONG_MESSAGE
+      : null;
+  if (code) {
+    const text = code === TAX_ID_MESSAGE ? TAX_ID_TEXT : TAX_ID_TOO_LONG_TEXT;
+    throw new CapabilityError("invalid_input", text, {
+      issues: [{ path: "vatNumber", message: code }],
     });
   }
 }
@@ -110,10 +171,7 @@ function columnsFor(data: ContactFields, orgCountry: string | null) {
     ),
     email: orNull(data.email),
     phone: orNull(data.phone),
-    vatNumber: orNull(data.vatNumber),
     countryCode: detectedCountry || orNull(data.countryCode),
-    taxOffice: orNull(data.taxOffice),
-    arGemi: orNull(data.arGemi),
     addressLine1: orNull(data.addressLine1),
     addressLine2: orNull(data.addressLine2),
     city: orNull(data.city),
@@ -154,10 +212,7 @@ function patchFor(
     displayName,
     email: patchText(data.email),
     phone: patchText(data.phone),
-    vatNumber: patchText(data.vatNumber),
     countryCode: detectedCountry || patchText(data.countryCode),
-    taxOffice: patchText(data.taxOffice),
-    arGemi: patchText(data.arGemi),
     addressLine1: patchText(data.addressLine1),
     addressLine2: patchText(data.addressLine2),
     city: patchText(data.city),
@@ -183,15 +238,43 @@ const createContact = defineCapability({
   permission: "books.write",
   surfaces: ["web", "agent", "mcp"],
   revalidate: () => ["/contacts"],
+  facts: (ctx, _input, output) => contactFacts(ctx, output?.id),
   handler: async (ctx, data) => {
-    assertReadableTaxId(data.vatNumber);
-    const [contact] = await ctx.db
+    assertReadableTaxId(
+      data.vatNumber,
+      data.countryCode || null,
+      ctx.org.countryCode,
+    );
+    const columns = columnsFor(data, ctx.org.countryCode);
+    const [created] = await ctx.db
       .insert(contacts)
-      .values({
-        orgId: ctx.principal.orgId,
-        ...columnsFor(data, ctx.org.countryCode),
-      })
-      .returning();
+      .values({ orgId: ctx.principal.orgId, ...columns })
+      .returning({ id: contacts.id });
+    await addContactTaxFields(
+      ctx.db,
+      ctx.principal.orgId,
+      created.id,
+      data,
+      columns.countryCode,
+    );
+    const [row] = await ctx.db
+      .select()
+      .from(contacts)
+      .where(
+        and(
+          eq(contacts.id, created.id),
+          eq(contacts.orgId, ctx.principal.orgId),
+        ),
+      );
+    const contact = {
+      ...row,
+      ...(await contactTaxFieldsOf(
+        ctx.db,
+        ctx.principal.orgId,
+        row.id,
+        row.countryCode,
+      )),
+    };
     log.info("contact created", {
       orgId: ctx.principal.orgId,
       contactId: contact.id,
@@ -216,6 +299,7 @@ const updateContact = defineCapability({
   permission: "books.write",
   surfaces: ["web", "agent", "mcp"],
   revalidate: (input) => ["/contacts", `/contacts/${input.id}`],
+  facts: (ctx, input) => contactFacts(ctx, input.id),
   handler: async (ctx, { id, ...data }) => {
     const where = and(
       eq(contacts.id, id),
@@ -229,7 +313,13 @@ const updateContact = defineCapability({
       .where(where)
       .for("update");
     if (!current) throw new CapabilityError("not_found", "Contact not found");
-    assertReadableTaxId(data.vatNumber);
+    assertReadableTaxId(
+      data.vatNumber,
+      data.countryCode === undefined
+        ? current.countryCode
+        : data.countryCode || null,
+      ctx.org.countryCode,
+    );
     const merged = {
       company: data.company ?? current.company ?? "",
       firstName: data.firstName ?? current.firstName ?? "",
@@ -240,20 +330,26 @@ const updateContact = defineCapability({
         issues: [{ path: "company", message: CONTACT_NAME_MESSAGE }],
       });
     }
+    const columns = patchFor(
+      data,
+      computeDisplayName(merged.company, merged.firstName, merged.lastName),
+      ctx.org.countryCode,
+      current.countryCode,
+    );
     const [row] = await ctx.db
       .update(contacts)
-      .set({
-        ...patchFor(
-          data,
-          computeDisplayName(merged.company, merged.firstName, merged.lastName),
-          ctx.org.countryCode,
-          current.countryCode,
-        ),
-        updatedAt: ctx.now(),
-      })
+      .set({ ...columns, updatedAt: ctx.now() })
       .where(where)
       .returning({ id: contacts.id });
     if (!row) throw new CapabilityError("not_found", "Contact not found");
+    if (
+      data.vatNumber !== undefined ||
+      data.taxOffice !== undefined ||
+      data.arGemi !== undefined ||
+      data.countryCode !== undefined
+    ) {
+      await saveTaxFields(ctx.db, ctx.principal.orgId, id, data);
+    }
     log.info("contact updated", { orgId: ctx.principal.orgId, contactId: id });
     return row;
   },

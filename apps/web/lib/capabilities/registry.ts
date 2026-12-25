@@ -12,9 +12,16 @@ import { invoiceNumberingArea } from "./areas/invoice-numbering";
 import { mailboxArea } from "./areas/mailbox";
 import { organisationArea } from "./areas/organisation";
 import { productArea } from "./areas/product";
+import { proposalArea } from "./areas/proposal";
+import { recordNameArea } from "./areas/record-name";
 import { taxCredentialsArea } from "./areas/tax-credentials";
 import { userPreferencesArea } from "./areas/user-preferences";
 import { insightCapabilities, insightEntity } from "./areas/insights";
+import { documentArea } from "./areas/documents/factory";
+import type {
+  DocumentCapabilityName,
+  DocumentCapabilityOutput,
+} from "./areas/documents/names";
 
 /** Every entity and capability. Add each area here, one line per area. */
 const capabilities = [
@@ -30,10 +37,12 @@ const capabilities = [
   ...connectedAppArea.capabilities,
   ...aiSettingsArea.capabilities,
   ...aiThreadArea.capabilities,
+  ...proposalArea.capabilities,
   ...accountantPackageArea.capabilities,
   ...reportArea.capabilities,
   ...dashboardArea.capabilities,
   ...taxCredentialsArea.capabilities,
+  ...recordNameArea.capabilities,
 ] as const;
 
 export const registry = defineRegistry(
@@ -50,24 +59,26 @@ export const registry = defineRegistry(
     ...connectedAppArea.entities,
     ...aiSettingsArea.entities,
     ...aiThreadArea.entities,
+    ...proposalArea.entities,
     ...accountantPackageArea.entities,
     ...reportArea.entities,
     ...dashboardArea.entities,
     ...taxCredentialsArea.entities,
+    ...documentArea.entities,
   ],
-  [...capabilities],
+  [...capabilities, ...documentArea.capabilities],
 );
 
 type Registered = (typeof capabilities)[number];
 
 /** The name of every registered capability. */
-export type CapabilityName = Registered["name"];
+export type CapabilityName = Registered["name"] | DocumentCapabilityName;
 
 /** What a registered capability returns on success. */
-export type CapabilityOutput<N extends CapabilityName> = Exclude<
-  Extract<Registered, { name: N }>["outputType"],
-  undefined
->;
+export type CapabilityOutput<N extends CapabilityName> =
+  N extends DocumentCapabilityName
+    ? DocumentCapabilityOutput<N>
+    : Exclude<Extract<Registered, { name: N }>["outputType"], undefined>;
 
 export function getCapability(name: string) {
   return registry.get(name);

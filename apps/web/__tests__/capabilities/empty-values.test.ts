@@ -4,6 +4,7 @@ import { z } from "zod";
 import { eq } from "drizzle-orm";
 import type { Db } from "@opentab/db";
 import { products } from "@opentab/db/schema";
+import { KINDS } from "@/lib/books";
 import { createExecutor, registry } from "@/lib/capabilities";
 import * as entities from "@/lib/entities";
 import { readDecimal } from "@/lib/entities/number-input";
@@ -194,6 +195,7 @@ const MAILBOX = {
   username: "a@example.com",
 };
 const BASES: Record<string, unknown> = {
+  ...Object.fromEntries(KINDS.map((k) => [`get_${k}`, { id: UUID }])),
   save_mailbox: MAILBOX,
   test_mailbox_connection: {
     host: "imap.example.com",
@@ -329,14 +331,14 @@ describe("a missing number key stays missing", () => {
     for (const asUndefined of [false, true]) {
       const { res, values } = parseWithout(r, asUndefined);
       const last = r.field.split(".").pop()!.replace("[]", "");
-      if (!res.success) {
-        // A required field is refused, and for this field, not another.
-        expect(
-          res.error.issues.some((i) => i.path.includes(last)),
-          `${r.name}.${r.field} refused for another reason: ${JSON.stringify(res.error.issues[0])}`,
-        ).toBe(true);
-        continue;
-      }
+      // A required field is refused, and for this field, not another.
+      const refusedHere =
+        res.success || res.error.issues.some((i) => i.path.includes(last));
+      expect(
+        refusedHere,
+        `${r.name}.${r.field} refused for another reason: ${res.success ? "" : JSON.stringify(res.error.issues[0])}`,
+      ).toBe(true);
+      if (!res.success) continue;
       const want = r.update ? undefined : DEFAULTS[`${r.name}.${r.field}`];
       for (const v of values)
         expect(

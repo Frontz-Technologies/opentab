@@ -8,6 +8,7 @@ import {
 } from "ai";
 import type { Db } from "@opentab/db";
 import { contacts } from "@opentab/db/schema";
+import { addContactTaxFields } from "@/lib/contacts";
 import { TOOL_APPROVAL } from "@/lib/ai/tool-approval";
 import { getSystemPrompt } from "@/lib/ai/system-prompt";
 import { createTools } from "@/lib/ai/tools";
@@ -111,12 +112,20 @@ export async function runCase(
           orgId: ORG_A,
           displayName: s.name,
           city: s.city,
-          vatNumber: s.vatNumber,
         })
         .returning({ id: contacts.id });
+      if (s.vatNumber) {
+        await addContactTaxFields(
+          db,
+          ORG_A,
+          row.id,
+          { vatNumber: s.vatNumber },
+          "GR",
+        );
+      }
       ids[s.key] = row.id;
     }
-    const ctx = buildToolContext({
+    const base = buildToolContext({
       userId: SESSION.user.id,
       locale: "en",
       orgId: ORG_A,
@@ -126,6 +135,8 @@ export async function runCase(
       channel: "agent",
       db: db as unknown as Db,
     });
+    // The agent channel runs only with an agent actor.
+    const ctx = { ...base, actor: { kind: "agent" as const, threadId: null } };
     const tools = createTools(ctx, { role: "owner" });
     const system = await getSystemPrompt(SESSION, "2026-07-15");
     const messages: ModelMessage[] = (c.history ?? []).map((m) => ({

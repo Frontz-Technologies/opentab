@@ -2,11 +2,6 @@ import { z } from "zod";
 
 const MAX_CURSOR_LENGTH = 400;
 
-/** Escapes `%` and `_` (and the escape character `!`) for `LIKE ... ESCAPE '!'`. */
-export function escapeLike(s: string): string {
-  return s.replace(/[!%_]/g, (m) => `!${m}`);
-}
-
 /**
  * Position of the last row of a page. No organisation: it comes from the
  * caller's context, so a cursor from another organisation matches nothing.

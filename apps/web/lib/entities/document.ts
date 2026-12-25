@@ -1,0 +1,203 @@
+import { z } from "zod";
+import type { Kind } from "@/lib/books";
+import { NUMBER_INVALID_MESSAGE, numberInput } from "./number-input";
+
+/**
+ * Input of the document capabilities, one strict set per kind (rules live in
+ * lib/books). What `get` returns for a line goes back unchanged: read-only
+ * keys are ignored, null means "none".
+ */
+const MAX = { lines: 1000, taxes: 5, text: 4000, page: 50, reason: 500 };
+/** Notes and terms: long enough for what a source stores, so `get` can send them back. */
+const MAX_NOTE = 50_000;
+
+const DOCUMENT_TEXT_MESSAGE = "text_invalid";
+
+/** Blank text is null; outer spaces go unless `asWritten` (a line's text, which `get` sends back unchanged). */
+const text = (max: number, asWritten = false) =>
+  z
+    .string()
+    .max(max, { error: DOCUMENT_TEXT_MESSAGE })
+    .transform((s) => (s.trim() === "" ? null : asWritten ? s : s.trim()));
+const nullableText = (max: number) => text(max).nullable();
+const freeText = (max: number) => text(max, true).nullable();
+/** A line's description: only "" is none; spaces stay as sent, so `get` can send it back. */
+const exactText = (max: number) =>
+  z
+    .string()
+    .max(max, { error: DOCUMENT_TEXT_MESSAGE })
+    .transform((s) => (s === "" ? null : s))
+    .nullable();
+
+const decimal = (whole: number, decimals: number) =>
+  z.string().regex(new RegExp(`^\\d{1,${whole}}(\\.\\d{1,${decimals}})?$`), {
+    error: NUMBER_INVALID_MESSAGE,
+  });
+
+const rate = z.string().regex(/^(100(\.0{1,4})?|\d{1,2}(\.\d{1,4})?)$/, {
+  error: NUMBER_INVALID_MESSAGE,
+});
+const exchangeRate = z.string().regex(/^(?!0+(\.0+)?$)\d{1,10}(\.\d{1,8})?$/, {
+  error: NUMBER_INVALID_MESSAGE,
+});
+const date = z.iso.date();
+
+const taxType = z.enum(["vat", "withholding", "stamp_duty", "fee", "other"]);
+const code = (re: RegExp) => z.string().regex(re);
+const categoryCode = code(/^[A-Z]{1,2}$/)
+  .nullable()
+  .default(null);
+
+const documentTaxSchema = z.strictObject({
+  taxType,
+  categoryCode,
+  rate: rate.nullable().default(null),
+  exemptionReasonCode: z.string().max(30).nullable().optional(),
+  exemptionReasonText: freeText(MAX.text).optional(),
+  amount: z.string().optional(),
+  baseAmount: z.string().optional(),
+});
+
+const documentLineSchema = z.strictObject({
+  name: z
+    .string()
+    .max(255)
+    .refine((s) => s.trim() !== "", { error: DOCUMENT_TEXT_MESSAGE }),
+  description: exactText(MAX.text).optional(),
+  productId: z.uuid().nullable().optional(),
+  unitCode: code(/^[A-Z0-9]{2,3}$/)
+    .nullable()
+    .optional(),
+  quantity: decimal(8, 4),
+  unitPrice: decimal(10, 6),
+  /** Required: `[]` says the line carries no tax. */
+  taxes: z.array(documentTaxSchema).max(MAX.taxes),
+  // Echoed by `get`, ignored.
+  id: z.uuid().optional(),
+  position: z.unknown().optional(),
+  netAmount: z.string().optional(),
+});
+
+const lines = z.array(documentLineSchema).max(MAX.lines);
+
+const documentNumber = z
+  .string()
+  .max(100)
+  .regex(/^[\p{L}\p{N}][\p{L}\p{N} ./_#-]*$/u, {
+    error: "number_format_invalid",
+  });
+
+const headerFields = {
+  contactId: z.uuid().nullable().optional(),
+  counterpartyName: freeText(255).optional(),
+  counterpartyTaxId: freeText(50).optional(),
+  counterpartyCountry: code(/^[A-Z]{2}$/)
+    .nullable()
+    .optional(),
+  seriesId: z.uuid().optional(),
+  number: documentNumber.optional(),
+  issueDate: date.optional(),
+  dueDate: date.nullable().optional(),
+  validUntil: date.nullable().optional(),
+  categoryId: z.uuid().nullable().optional(),
+  currencyCode: code(/^[A-Z]{3}$/).optional(),
+  exchangeRate: exchangeRate.optional(),
+  pricesIncludeTax: z.boolean().optional(),
+  notes: freeText(MAX_NOTE).optional(),
+  terms: freeText(MAX_NOTE).optional(),
+  internalNotes: freeText(MAX_NOTE).optional(),
+  reason: nullableText(100).optional(),
+  reasonNote: freeText(MAX_NOTE).optional(),
+};
+
+type HeaderKey = keyof typeof headerFields;
+
+const PURCHASE: readonly Kind[] = ["bill", "supplier_credit"];
+const TAKES: Partial<Record<HeaderKey, readonly Kind[]>> = {
+  dueDate: ["invoice", "debit_note", "bill"],
+  validUntil: ["proforma", "quote"],
+  reason: ["credit_note", "supplier_credit"],
+  reasonNote: ["credit_note", "supplier_credit"],
+};
+const PURCHASE_ONLY =
+  "counterpartyName counterpartyTaxId counterpartyCountry categoryId number".split(
+    " ",
+  );
+
+function notTaken(kind: Kind): Record<string, true> {
+  const keys = (Object.keys(headerFields) as HeaderKey[]).filter((k) => {
+    if (TAKES[k]) return !TAKES[k].includes(kind);
+    if (k === "seriesId") return PURCHASE.includes(kind);
+    return PURCHASE_ONLY.includes(k) && !PURCHASE.includes(kind);
+  });
+  return Object.fromEntries(keys.map((k) => [k, true]));
+}
+
+const createShape = z.strictObject({
+  ...headerFields,
+  issueDate: date,
+  currencyCode: code(/^[A-Z]{3}$/),
+  lines,
+});
+const updateShape = z.strictObject({
+  id: z.uuid(),
+  ...headerFields,
+  /** A bill's own number as the supplier wrote it; a sale's number is never edited. */
+  number: freeText(100).optional(),
+  lines: lines.optional(),
+});
+
+/** Create: a sale needs its contact, a purchase a contact or a name; quote and credit note need their own date and reason. */
+export function createDocumentSchema(kind: Kind) {
+  const needs: Record<string, z.ZodType> = {};
+  if (kind === "quote") needs.validUntil = date;
+  if (kind === "credit_note")
+    needs.reason = text(100).refine((r) => r !== null);
+  return createShape
+    .omit(notTaken(kind) as never)
+    .extend(needs)
+    .superRefine((d, ctx) => {
+      const named = PURCHASE.includes(kind)
+        ? d.contactId || d.counterpartyName
+        : d.contactId;
+      if (!named) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["contactId"],
+          message: "contact_required",
+        });
+      }
+    }) as unknown as typeof createShape;
+}
+
+export function updateDocumentSchema(kind: Kind) {
+  return updateShape
+    .omit({ ...notTaken(kind), seriesId: true } as never)
+    .superRefine((d, ctx) => {
+      if (Object.keys(d).length <= 1) {
+        ctx.addIssue({ code: "custom", message: "nothing_to_change" });
+      }
+    }) as unknown as typeof updateShape;
+}
+
+/** `search`: filters and one page; `cursor` is the `nextCursor` of the page before. */
+export const searchDocumentsSchema = z.strictObject({
+  query: z.string().max(100).optional(),
+  status: z.string().max(20).optional(),
+  contactId: z.uuid().optional(),
+  from: date.optional(),
+  to: date.optional(),
+  cursor: z.string().max(200).optional(),
+  limit: numberInput({
+    int: true,
+    min: 1,
+    max: MAX.page,
+    empty: "undefined",
+  }).optional(),
+});
+
+export const documentIdSchema = z.strictObject({ id: z.uuid() });
+
+export const voidDocumentSchema = documentIdSchema.extend({
+  reason: nullableText(MAX.reason).optional(),
+});

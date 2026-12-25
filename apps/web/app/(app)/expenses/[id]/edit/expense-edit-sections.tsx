@@ -4,11 +4,8 @@ import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 import { format, parseISO } from "date-fns";
 import { Lock } from "lucide-react";
-import type {
-  Contact,
-  ExpenseCategory,
-  ExpenseGroup,
-} from "@opentab/db/schema";
+import type { ExpenseCategory, ExpenseGroup } from "@opentab/db/schema";
+import type { ContactWithVat as Contact } from "@/lib/contacts";
 import { Input } from "@/components/ui/input";
 import { DatePicker } from "@/components/ui/date-picker";
 import { CurrencyCombobox } from "@/components/ui/currency-combobox";

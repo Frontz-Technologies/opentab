@@ -1,11 +1,34 @@
 /**
- * How a tax ID is read: the bare number with its country, and the text people
- * write (the number with its EU prefix).
+ * Contact tax identifiers (VAT number, tax office, registry number), stored in
+ * `contact_identifier` rows: the bare number plus its country.
  *
  * @example
- *   canonicalTaxId("DE 811111111", null, "GR"); // { number: "811111111", country: "DE" }
- *   taxIdDisplay("811111111", "DE"); // "DE811111111"
+ *   const rows = await selectContactsWithVat(db).where(eq(contacts.orgId, orgId));
+ *   const contacts = rows.map(withVatNumber);
+ *   const ids = await contactIdsByTaxId(db, orgId, raw, orgCountry, country);
  */
+export {
+  contactTaxFieldsOf,
+  organisationCountry,
+  VAT_SCHEME,
+  selectContactsWithVat,
+  withVatNumber,
+  withVatNumbers,
+} from "./tax-fields";
+export type {
+  ContactTaxFields,
+  ContactWithTaxFields,
+  ContactWithVat,
+} from "./tax-fields";
+export { contactIdsByTaxId, lockedContactIdByTaxId } from "./find";
+export {
+  addContactTaxFields,
+  addImportedTaxFields,
+  addTaxFields,
+  saveTaxFields,
+  taxIdentifierRows,
+} from "./save";
+export type { TaxFields } from "./save";
 export {
   canonicalTaxId,
   isoCountry,
@@ -14,7 +37,9 @@ export {
   readableTaxText,
   TAX_ID_GREEK_PREFIX,
   TAX_ID_LABEL,
+  TAX_ID_MAX_LENGTH,
   TAX_ID_SEPARATORS,
   taxIdDisplay,
+  taxIdKey,
   taxIdText,
 } from "./tax-id";

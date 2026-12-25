@@ -65,6 +65,7 @@ export function DashboardClient({
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const t = useTranslations("dashboard");
+  const tReports = useTranslations("reports");
 
   const periodParam = (searchParams.get("period") as PeriodKey) || "month";
   const [data, setData] = useState(initialData);
@@ -235,7 +236,10 @@ export function DashboardClient({
           </h3>
           {data.revenueByClient.length > 0 ? (
             <RevenueByClientBar
-              data={data.revenueByClient}
+              data={data.revenueByClient.map((c) => ({
+                ...c,
+                displayName: c.displayName || tReports("unnamedClient"),
+              }))}
               currency={currency}
             />
           ) : (

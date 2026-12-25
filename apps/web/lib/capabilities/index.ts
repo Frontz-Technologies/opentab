@@ -54,3 +54,13 @@ export { createGenericTools } from "./tools/definitions";
 export { registerCapabilityTools } from "./adapters/mcp";
 export { createMcpPost } from "./adapters/mcp-route";
 export type { McpRouteDeps } from "./adapters/mcp-route";
+export {
+  createProposals,
+  editProposal,
+  outcomeOf,
+  propose,
+  runProposal,
+  viewOf,
+  withdrawOpen,
+} from "./proposals";
+export type { Outcome, ProposalStatus, ProposalView } from "./proposals";

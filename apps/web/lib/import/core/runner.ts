@@ -39,6 +39,14 @@ export interface RunImportArgs<T extends Record<string, unknown>> {
       count: number,
     ): Promise<string[]>;
   };
+  // Runs in the same transaction as the insert, for the rows that landed
+  // (matched to their values by idempotency key): rows of other tables that
+  // belong to them.
+  afterInsert?(
+    exec: DbInstance,
+    landed: { id: string; key: string | null }[],
+    values: Record<string, unknown>[],
+  ): Promise<void>;
   dbInstance?: DbInstance;
 }
 
@@ -154,18 +162,30 @@ function makeInserter(
   args: RunImportArgs<any>,
   db: DbInstance,
 ): (vals: Record<string, unknown>[]) => Promise<{ id: string }[]> {
-  const { orgId, table, numbering } = args;
+  const { orgId, table, numbering, afterInsert } = args;
   const cols = getTableColumns(table) as Record<string, any>;
   const insertOn = async (
     exec: unknown,
     vals: Record<string, unknown>[],
-  ): Promise<{ id: string }[]> =>
-    (await (exec as any)
+  ): Promise<{ id: string }[]> => {
+    const landed = (await (exec as any)
       .insert(table)
       .values(vals)
       .onConflictDoNothing()
-      .returning({ id: cols.id })) as { id: string }[];
-  if (!numbering) return (vals) => insertOn(db, vals);
+      .returning({
+        id: cols.id,
+        ...(afterInsert ? { key: cols.importIdempotencyKey } : {}),
+      })) as { id: string; key: string | null }[];
+    if (afterInsert && landed.length > 0) {
+      await afterInsert(exec as DbInstance, landed, vals);
+    }
+    return landed;
+  };
+  if (!numbering) {
+    return afterInsert
+      ? (vals) => db.transaction((tx) => insertOn(tx, vals))
+      : (vals) => insertOn(db, vals);
+  }
   return (vals) =>
     db.transaction(async (tx) => {
       const inserted = await insertOn(

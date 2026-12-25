@@ -6,6 +6,11 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { authorize, FORBIDDEN } from "@/lib/permissions";
 import { db } from "@/lib/db";
 import {
+  addImportedTaxFields,
+  canonicalTaxId,
+  organisationCountry,
+} from "@/lib/contacts";
+import {
   storeImportTempFile,
   getImportTempFile,
   deleteTempFile,
@@ -161,7 +166,7 @@ function buildInsertForEntity(entityKey: string, orgId: string) {
         displayName: row.displayName,
         email: row.email ?? null,
         phone: row.phone ?? null,
-        vatNumber: row.vatNumber ?? null,
+        __vatNumber: row.vatNumber ?? null,
         countryCode: row.countryCode ?? null,
         addressLine1: row.addressLine1 ?? null,
         city: row.city ?? null,
@@ -393,6 +398,7 @@ export async function commitImport(args: CommitArgs) {
     t("errorContactNotCreated"),
   );
 
+  const orgCountryCode = await organisationCountry(db, orgId);
   const { refusedKeys, ...result } = await runImport({
     orgId,
     descriptor: importer,
@@ -407,6 +413,11 @@ export async function commitImport(args: CommitArgs) {
             next: (tx, count) =>
               nextSequenceNumbers(tx, orgId, "expense", count),
           }
+        : undefined,
+    afterInsert:
+      args.entityKey === "contacts"
+        ? (exec, landed, values) =>
+            addImportedTaxFields(exec, orgId, orgCountryCode, landed, values)
         : undefined,
     rowRefusedMessage: t("errorRowRefused"),
     fileRows: parsed.rows,
@@ -430,10 +441,14 @@ export async function commitImport(args: CommitArgs) {
     },
   });
 
+  // Counters only: refused rows carry names and tax IDs.
   log.info("import committed", {
     orgId,
     entityKey: args.entityKey,
-    ...result,
+    created: result.created,
+    skippedDup: result.skippedDup,
+    skippedByUser: result.skippedByUser,
+    failed: result.failed,
   });
 
   revalidatePath(`/${args.entityKey}`);
@@ -502,6 +517,8 @@ async function resolveInvoiceContactIds(
   // Names whose stub contact the database refused (a value too long for a
   // column): their documents are refused, the rest of the file still imports.
   let refusedNames = new Set<string>();
+  // Names whose tax ID cannot be read: no stub is made, their documents are refused with the reason.
+  const unreadableTaxIds = new Set<string>();
 
   // ON CONFLICT DO NOTHING on the import_idempotency_key partial-unique index
   // keeps re-imports from creating duplicate stubs.
@@ -512,7 +529,7 @@ async function resolveInvoiceContactIds(
     if (missingNames.length > 0) {
       // Per-name idempotency key. Stable across imports of the same
       // displayName so the same stub is reused on re-import.
-      const stubsToInsert = missingNames.map((name) => {
+      const stubsToInsert = missingNames.flatMap((name) => {
         // Find the first row carrying this contactName to grab vat
         // (if any) — best-effort enrichment, no-op if no vat in CSV.
         let vat: string | undefined;
@@ -523,20 +540,27 @@ async function resolveInvoiceContactIds(
             break;
           }
         }
-        return {
-          orgId,
-          type: "client" as const,
-          classification: "business" as const,
-          displayName: name,
-          vatNumber: vat ?? null,
-          importIdempotencyKey: computeIdempotencyKey([
+        if (vat && !canonicalTaxId(vat, null, null)) {
+          unreadableTaxIds.add(name);
+          return [];
+        }
+        return [
+          {
             orgId,
-            "auto-contact",
-            name.toLowerCase(),
-          ]),
-        };
+            type: "client" as const,
+            classification: "business" as const,
+            displayName: name,
+            __vatNumber: vat ?? null,
+            importIdempotencyKey: computeIdempotencyKey([
+              orgId,
+              "auto-contact",
+              name.toLowerCase(),
+            ]),
+          },
+        ];
       });
-      refusedNames = await insertContactStubs(stubsToInsert);
+      if (stubsToInsert.length > 0)
+        refusedNames = await insertContactStubs(stubsToInsert);
       // Re-query to pick up the auto-created ids (and any that lost
       // a race against another import — ON CONFLICT swallows them).
       const refound = await db
@@ -556,6 +580,23 @@ async function resolveInvoiceContactIds(
     if (r.kind === "blocked") return r;
     const name = r.data.contactName as string | undefined;
     const id = name ? nameToId.get(name) : undefined;
+    // A stated tax ID that cannot be read is refused on its row, whether the
+    // client is new or already exists.
+    const stated = r.data.contactVatNumber;
+    const statedUnreadable =
+      typeof stated === "string" &&
+      stated.trim() !== "" &&
+      !canonicalTaxId(stated, null, null);
+    if (name && (statedUnreadable || (!id && unreadableTaxIds.has(name)))) {
+      return {
+        kind: "blocked",
+        rowNumber: r.rowNumber,
+        raw: fileRows[r.rowNumber - 2] ?? {},
+        messages: [
+          "contactVatNumber: the tax ID has a character that is not part of a tax ID. Use digits and Latin letters.",
+        ],
+      };
+    }
     if (name && !id && refusedNames.has(name)) {
       return {
         kind: "blocked",
@@ -584,18 +625,34 @@ async function resolveInvoiceContactIds(
 // Inserts stubs in one statement; on rejection retries one by one and returns
 // refused names so one bad contact doesn't fail the file.
 async function insertContactStubs(
-  stubs: (typeof contacts.$inferInsert)[],
+  stubs: (typeof contacts.$inferInsert & { __vatNumber?: string | null })[],
 ): Promise<Set<string>> {
   const refused = new Set<string>();
+  const orgCountryCode = await organisationCountry(db, stubs[0].orgId);
+  const save = (rows: typeof stubs) =>
+    db.transaction(async (tx) => {
+      const landed = await tx
+        .insert(contacts)
+        .values(rows)
+        .onConflictDoNothing()
+        .returning({ id: contacts.id, key: contacts.importIdempotencyKey });
+      await addImportedTaxFields(
+        tx,
+        rows[0].orgId,
+        orgCountryCode,
+        landed,
+        rows,
+      );
+    });
   try {
-    await db.insert(contacts).values(stubs).onConflictDoNothing();
+    await save(stubs);
     return refused;
   } catch (err) {
     if (!isRowError(err)) throw err;
   }
   for (const stub of stubs) {
     try {
-      await db.insert(contacts).values(stub).onConflictDoNothing();
+      await save([stub]);
     } catch (err) {
       if (!isRowError(err)) throw err;
       refused.add(stub.displayName);
