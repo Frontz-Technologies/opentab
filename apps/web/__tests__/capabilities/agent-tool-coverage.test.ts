@@ -113,6 +113,7 @@ describe("agent tool coverage (AC-1)", () => {
     expect(own.map((c) => c.name).sort()).toEqual([
       "get_proposal",
       "get_record_name",
+      "list_proposals",
       "reject_proposal",
     ]);
     for (const c of own) {
