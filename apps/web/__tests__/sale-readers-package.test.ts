@@ -49,7 +49,12 @@ let b: Awaited<ReturnType<typeof seedOrgWithUser>>;
 let n = 0;
 
 /** A stored file of the org, attached to the document. */
-async function attach(orgId: string, documentId: string, key = `k${++n}.pdf`) {
+async function attach(
+  orgId: string,
+  documentId: string,
+  key = `k${++n}.pdf`,
+  provenance: "manual" | "original" | "fetched" = "manual",
+) {
   const [file] = await db
     .insert(files)
     .values({
@@ -63,7 +68,7 @@ async function attach(orgId: string, documentId: string, key = `k${++n}.pdf`) {
     .returning();
   await db
     .insert(documentAttachments)
-    .values({ orgId, documentId, fileId: file.id, provenance: "manual" });
+    .values({ orgId, documentId, fileId: file.id, provenance });
   return file;
 }
 
@@ -105,6 +110,8 @@ describe.each(["owner", "app"] as const)("sale readers as %s", (who) => {
     collectPackageDocuments(a.orgId, PERIOD, db, kinds);
   const entryOf = async (id: string, kinds = SALES) =>
     (await collect(kinds)).find((e) => e.documentId === id);
+  const entriesOf = async (id: string) =>
+    (await collect(SALES)).filter((e) => e.documentId === id);
 
   it("lists an issued invoice with its stored date, frozen name and number", async () => {
     const id = await seed(() =>
@@ -140,26 +147,53 @@ describe.each(["owner", "app"] as const)("sale readers as %s", (who) => {
     expect((await entryOf(id))?.counterparty).toBe("Frozen Name");
   });
 
-  it("uses the attached file, whoever issued the document", async () => {
-    const [own, ext] = await seed(async () => {
-      const own = await seedSaleDocument(db, a.orgId, { number: "F 1" });
+  it("keeps our own PDF of an invoice when a file was added by hand", async () => {
+    const id = await seed(async () => {
+      const id = await seedSaleDocument(db, a.orgId, { number: "F 1" });
+      await attach(a.orgId, id, "contract.pdf");
+      return id;
+    });
+    expect((await entriesOf(id)).map((e) => e.source)).toEqual([
+      { kind: "invoice-render", id },
+      expect.objectContaining({ kind: "stored", fileName: "contract.pdf" }),
+    ]);
+  });
+
+  it("lets an original or fetched file win over our own PDF", async () => {
+    const id = await seed(async () => {
+      const id = await seedSaleDocument(db, a.orgId, { number: "F 3" });
+      await attach(a.orgId, id, "orig.pdf", "original");
+      await attach(a.orgId, id, "hand.pdf");
+      return id;
+    });
+    expect((await entriesOf(id)).map((e) => e.source)).toEqual([
+      expect.objectContaining({ kind: "stored", fileName: "orig.pdf" }),
+      expect.objectContaining({ kind: "stored", fileName: "hand.pdf" }),
+    ]);
+  });
+
+  it("uses the attached file of an external sale", async () => {
+    const ext = await seed(async () => {
       const ext = await seedSaleDocument(db, a.orgId, {
         number: "F 2",
         issuer: "external",
         origin: "integration",
         integration: "mydata",
       });
-      await attach(a.orgId, own, "own.pdf");
-      await attach(a.orgId, ext, "ext.pdf");
-      return [own, ext];
-    });
-    expect((await entryOf(own))?.source).toEqual({
-      kind: "stored",
-      key: `${a.orgId}/sales/own.pdf`,
-      mimeType: "application/pdf",
-      fileName: "own.pdf",
+      await attach(a.orgId, ext, "ext.pdf", "fetched");
+      return ext;
     });
     expect((await entryOf(ext))?.source).toMatchObject({ kind: "stored" });
+  });
+
+  it("lists a kind without a package name, never leaves it out", async () => {
+    const id = await seed(() =>
+      seedSaleDocument(db, a.orgId, { kind: "debit_note", number: "DN 1" }),
+    );
+    const found = (
+      await collectPackageDocuments(a.orgId, PERIOD, db, ["debit_note"])
+    ).filter((e) => e.documentId === id);
+    expect(found.map((e) => e.source)).toEqual([{ kind: "unavailable" }]);
   });
 
   it("lists an external document without a file as unavailable, never leaves it out", async () => {

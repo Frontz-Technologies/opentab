@@ -202,6 +202,11 @@ const PACKAGE_TYPE: Partial<Record<Kind, DocumentType>> = {
   supplier_credit: "expense",
 };
 
+/** A kind without a name above is listed as its direction's main document. */
+const typeOf = (doc: Document): DocumentType =>
+  PACKAGE_TYPE[doc.kind as Kind] ??
+  (doc.direction === "purchase" ? "expense" : "invoice");
+
 /** Pages of the books' search until none follows. */
 async function issuedDocuments(
   db: Db,
@@ -212,7 +217,6 @@ async function issuedDocuments(
   const { from, to } = monthRange(period);
   const found: Document[] = [];
   for (const kind of kinds) {
-    if (!PACKAGE_TYPE[kind]) continue;
     const status = PURCHASE_KINDS.includes(kind) ? "booked" : "issued";
     let cursor: string | undefined;
     do {
@@ -262,6 +266,7 @@ async function documentEntries(
       filePath: storedFiles.storageKey,
       fileName: storedFiles.originalName,
       mimeType: storedFiles.mimeType,
+      provenance: documentAttachments.provenance,
     })
     .from(documentAttachments)
     .innerJoin(
@@ -287,15 +292,29 @@ async function documentEntries(
         doc.direction === "purchase"
           ? ("received" as const)
           : ("issued" as const),
-      documentType: PACKAGE_TYPE[doc.kind as Kind]!,
+      documentType: typeOf(doc),
       documentId: doc.id,
       date: doc.issueDate,
       counterparty: doc.counterpartyName,
       number: doc.number,
     };
     const own = attached.filter((f) => f.documentId === doc.id);
+    const stored = (files: typeof own) =>
+      files.map((file) => ({ ...base, source: storedSource(orgId, file) }));
+    if (doc.direction === "sale" && doc.issuer === "opentab") {
+      // Our own PDF stays unless the file we issued or fetched is stored;
+      // files added by hand sit beside it.
+      const main = own.filter((f) => f.provenance !== "manual");
+      const byHand = own.filter((f) => f.provenance === "manual");
+      return [
+        ...(main.length > 0
+          ? stored(main)
+          : [{ ...base, source: sourceWithoutFile(doc) }]),
+        ...stored(byHand),
+      ];
+    }
     if (own.length === 0) return [{ ...base, source: sourceWithoutFile(doc) }];
-    return own.map((file) => ({ ...base, source: storedSource(orgId, file) }));
+    return stored(own);
   });
 }
 

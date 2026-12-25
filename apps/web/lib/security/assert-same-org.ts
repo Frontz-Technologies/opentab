@@ -1,9 +1,7 @@
 import { and, eq, inArray } from "drizzle-orm";
 import {
   contacts,
-  documents,
   expenseCategories,
-  files,
   invoices,
   products,
 } from "@opentab/db/schema";
@@ -55,32 +53,6 @@ export async function assertInvoiceInOrg(
     .select({ id: invoices.id })
     .from(invoices)
     .where(and(eq(invoices.id, id), eq(invoices.orgId, orgId)))
-    .limit(1);
-  if (!row) throw new Error(CROSS_ORG);
-}
-
-export async function assertDocumentInOrg(
-  db: Db,
-  id: string,
-  orgId: string,
-): Promise<void> {
-  const [row] = await db
-    .select({ id: documents.id })
-    .from(documents)
-    .where(and(eq(documents.id, id), eq(documents.orgId, orgId)))
-    .limit(1);
-  if (!row) throw new Error(CROSS_ORG);
-}
-
-export async function assertFileInOrg(
-  db: Db,
-  id: string,
-  orgId: string,
-): Promise<void> {
-  const [row] = await db
-    .select({ id: files.id })
-    .from(files)
-    .where(and(eq(files.id, id), eq(files.orgId, orgId)))
     .limit(1);
   if (!row) throw new Error(CROSS_ORG);
 }

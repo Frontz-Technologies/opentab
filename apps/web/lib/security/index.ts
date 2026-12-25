@@ -5,8 +5,6 @@
 export {
   assertContactInOrg,
   assertExpenseCategoryInOrg,
-  assertDocumentInOrg,
-  assertFileInOrg,
   assertInvoiceInOrg,
   assertProductsInOrg,
   CROSS_ORG_ACCESS_ERROR,

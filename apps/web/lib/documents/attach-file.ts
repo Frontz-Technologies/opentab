@@ -14,7 +14,6 @@ import {
 import { attachFile, type Kind } from "@/lib/books";
 import { db } from "@/lib/db";
 import { storeSourceFile } from "@/lib/expenses";
-import { assertDocumentInOrg, assertFileInOrg } from "@/lib/security";
 import { isUuid } from "./ids";
 import { lockRecordAndTarget, storedFileId, type Tx } from "./link";
 import { DOCUMENT_READ_KINDS } from "./read-kinds";
@@ -33,21 +32,6 @@ interface FileFacts {
   mimeType: string;
   fileSize: number;
   fileHash: string;
-}
-
-/**
- * Attaches a stored file to a document of the org as its `original` file. Both
- * sides are checked against the org first, so a foreign document or file id
- * writes nothing.
- */
-export async function attachFileToDocument(
-  tx: Tx,
-  orgId: string,
-  args: { documentId: string; fileId: string },
-): Promise<void> {
-  await assertDocumentInOrg(tx, args.documentId, orgId);
-  await assertFileInOrg(tx, args.fileId, orgId);
-  await attachFile(tx, { orgId, ...args, provenance: "original" });
 }
 
 /**
@@ -85,9 +69,11 @@ async function attachToTarget(
       fileSize: file.fileSize,
       contentSha256: file.fileHash,
     });
-    await attachFileToDocument(tx, orgId, {
+    await attachFile(tx, {
+      orgId,
       documentId: doc.documentId,
       fileId,
+      provenance: "original",
     });
     return "attached";
   }

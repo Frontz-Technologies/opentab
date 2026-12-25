@@ -2,7 +2,6 @@ import {
   and,
   eq,
   inArray,
-  isNull,
   notExists,
   TransactionRollbackError,
 } from "drizzle-orm";
@@ -12,7 +11,6 @@ import {
   documentFlags,
   expenseItems,
   expenses,
-  documents,
   inboundDocuments,
   invoices,
   organisations,
@@ -22,8 +20,6 @@ import {
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
-import type { Kind } from "@/lib/books";
-import { DOCUMENT_READ_KINDS } from "./read-kinds";
 import {
   overwriteWithSourceLines,
   type OverwriteContext,
@@ -196,10 +192,9 @@ async function linkRecordToExpense(
 /**
  * What the flag's card is about, by the rule the page uses to pick its buttons.
  */
-export async function loadCard(
+async function loadCard(
   orgId: string,
   flag: typeof documentFlags.$inferSelect,
-  documentKinds: readonly Kind[],
 ) {
   const [row] = flag.inboundDocumentId
     ? await db
@@ -208,7 +203,6 @@ export async function loadCard(
           matchedExpenseId: inboundDocuments.matchedExpenseId,
           matchedInvoiceId: inboundDocuments.matchedInvoiceId,
           matchedCreditNoteId: inboundDocuments.matchedCreditNoteId,
-          documentId: inboundDocuments.documentId,
         })
         .from(inboundDocuments)
         .where(
@@ -218,45 +212,9 @@ export async function loadCard(
           ),
         )
     : [];
-  // A sale in `document` takes the card slot of its old kind, for the flag
-  // and for the record it matches.
-  const saleKinds = (["invoice", "credit_note"] as const).filter((k) =>
-    documentKinds.includes(k),
-  );
-  const documentIds = [flag.documentId, row?.documentId].filter(
-    (id) => id != null,
-  );
-  const sales =
-    saleKinds.length && documentIds.length
-      ? await db
-          .select({ id: documents.id, kind: documents.kind })
-          .from(documents)
-          .where(
-            and(
-              eq(documents.orgId, orgId),
-              inArray(documents.id, documentIds),
-              inArray(documents.kind, [...saleKinds]),
-              isNull(documents.deletedAt),
-            ),
-          )
-      : [];
-  const slotOf = (id: string | null | undefined): Partial<CardTarget> => {
-    const sale = sales.find((s) => s.id === id);
-    return sale?.kind === "invoice"
-      ? { invoiceId: sale.id }
-      : sale
-        ? { creditNoteId: sale.id }
-        : {};
-  };
-  const own: CardTarget = {
-    expenseId: flag.expenseId,
-    invoiceId: flag.invoiceId,
-    creditNoteId: flag.creditNoteId,
-    ...slotOf(flag.documentId),
-  };
-  const matched = { ...matchedTargetOf(row), ...slotOf(row?.documentId) };
+  const matched = matchedTargetOf(row);
   const idsOf = (pick: (t: CardTarget) => string | null) =>
-    [pick(own), pick(matched)].filter((id): id is string => id !== null);
+    [pick(flag), pick(matched)].filter((id): id is string => id !== null);
   const present = async (
     table: typeof expenses | typeof invoices | typeof creditNotes,
     ids: string[],
@@ -288,10 +246,10 @@ export async function loadCard(
   return {
     direction:
       row?.direction === "sale" ? ("sale" as const) : ("purchase" as const),
-    target: cardTarget(own, matched, {
+    target: cardTarget(flag, matched, {
       expense: (id) => e.has(id),
-      invoice: (id) => i.has(id) || slotOf(id).invoiceId === id,
-      creditNote: (id) => c.has(id) || slotOf(id).creditNoteId === id,
+      invoice: (id) => i.has(id),
+      creditNote: (id) => c.has(id),
     }),
   };
 }
@@ -387,7 +345,6 @@ export async function resolveFlag(
   /** For `use_source`: who chose it, and the amounts the dialog showed. */
   context?: Partial<OverwriteContext>,
   prepare?: PrepareFromRow,
-  documentKinds: readonly Kind[] = DOCUMENT_READ_KINDS,
 ): Promise<ResolveFlagResult> {
   if (!FLAG_ACTIONS.includes(action)) return { kind: "unsupported" };
   if (!isUuid(flagId)) return { kind: "not_found" };
@@ -400,7 +357,7 @@ export async function resolveFlag(
     return { kind: "not_found" };
   }
   // The page shows buttons for the target it checked; judge the same one.
-  const card = await loadCard(orgId, flag, documentKinds);
+  const card = await loadCard(orgId, flag);
   if (flag.expenseId && !card.target.expenseId) flag.expenseId = null;
 
   if (!cardAllows(flag, card, action)) return { kind: "unsupported" };

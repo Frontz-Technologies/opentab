@@ -24,9 +24,11 @@ import { seedSaleDocument } from "./helpers/sale-document-fixtures";
 import { storedRow } from "./helpers/documents-fixtures";
 import { seedOrgWithUser } from "./helpers/accountant-package-fixture";
 
-const { dbHolder, storage } = vi.hoisted(() => ({
+const { dbHolder, storage, beforeLock } = vi.hoisted(() => ({
   dbHolder: { current: null as unknown },
   storage: { deleted: [] as string[] },
+  // Runs inside the attach transaction, just before it locks the sale.
+  beforeLock: { run: null as null | ((tx: unknown) => Promise<void>) },
 }));
 vi.mock("@/lib/db", () => ({
   get db() {
@@ -44,6 +46,20 @@ vi.mock("@/lib/expenses/file-storage", () => ({
   deleteTempFile: vi.fn(),
 }));
 
+vi.mock("@/lib/documents/link", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/documents/link")>();
+  return {
+    ...real,
+    lockRecordAndTarget: (async (tx: unknown, ...rest: unknown[]) => {
+      await beforeLock.run?.(tx);
+      return (real.lockRecordAndTarget as (...a: unknown[]) => unknown)(
+        tx,
+        ...rest,
+      );
+    }) as typeof real.lockRecordAndTarget,
+  };
+});
+
 import { serialReentrantLock } from "./helpers/org-lock-stub";
 
 vi.mock("@/lib/documents/lock", () => ({
@@ -51,16 +67,15 @@ vi.mock("@/lib/documents/lock", () => ({
 }));
 
 import {
-  attachFileToDocument,
   linkedTargetHasFile,
   stageSourceFile,
   storeAndAttachFile,
 } from "@/lib/documents";
-import { loadCard } from "@/lib/documents/flags";
+import { resolveFlag } from "@/lib/documents/flags";
 import { deleteUnusedFiles } from "@/lib/expenses/expense-files";
 import { listBatchInvoices } from "@/lib/country/providers/gr/integrations/mydata/inbound/bulk-history";
 import { repairableRows } from "@/lib/country/providers/gr/integrations/mydata/inbound/repair-filter";
-import { CROSS_ORG_ACCESS_ERROR } from "@/lib/security/assert-same-org";
+import { attachFile } from "@/lib/books";
 
 type Db = Awaited<ReturnType<typeof createTestDb>>["db"];
 const SALES = ["invoice", "credit_note"] as const;
@@ -90,6 +105,7 @@ describe.each(["owner", "app"] as const)("sale files as %s", (who) => {
   });
   beforeEach(async () => {
     storage.deleted.length = 0;
+    beforeLock.run = null;
     if (who === "app") {
       await asRole(db, "opentab_app");
       await db.execute(sql`select set_config('app.org_id', ${a.orgId}, false)`);
@@ -143,11 +159,13 @@ describe.each(["owner", "app"] as const)("sale files as %s", (who) => {
         seedSaleDocument(db, b.orgId, { number: `AF ${n++} ${who}` }),
       );
       await expect(
-        attachFileToDocument(db, a.orgId, {
+        attachFile(db, {
+          orgId: a.orgId,
           documentId: foreign,
           fileId: mine.id,
+          provenance: "original",
         }),
-      ).rejects.toThrow(CROSS_ORG_ACCESS_ERROR);
+      ).rejects.toThrow();
       expect(await seed(() => attachments(foreign))).toEqual([]);
     });
 
@@ -157,11 +175,13 @@ describe.each(["owner", "app"] as const)("sale files as %s", (who) => {
       );
       const foreign = await fileOf(b.orgId);
       await expect(
-        attachFileToDocument(db, a.orgId, {
+        attachFile(db, {
+          orgId: a.orgId,
           documentId: doc,
           fileId: foreign.id,
+          provenance: "original",
         }),
-      ).rejects.toThrow(CROSS_ORG_ACCESS_ERROR);
+      ).rejects.toThrow();
       expect(await seed(() => attachments(doc))).toEqual([]);
     });
 
@@ -170,9 +190,14 @@ describe.each(["owner", "app"] as const)("sale files as %s", (who) => {
         seedSaleDocument(db, a.orgId, { number: `AH ${n++} ${who}` }),
       );
       const mine = await fileOf(a.orgId);
-      const input = { documentId: doc, fileId: mine.id };
-      await attachFileToDocument(db, a.orgId, input);
-      await attachFileToDocument(db, a.orgId, input);
+      const input = {
+        orgId: a.orgId,
+        documentId: doc,
+        fileId: mine.id,
+        provenance: "original" as const,
+      };
+      await attachFile(db, input);
+      await attachFile(db, input);
       expect(
         (await seed(() => attachments(doc))).map((r) => r.provenance),
       ).toEqual(["original"]);
@@ -235,6 +260,24 @@ describe.each(["owner", "app"] as const)("sale files as %s", (who) => {
       expect(await attachments(doc)).toHaveLength(1);
     });
 
+    it("does nothing when the row is linked to another sale before the lock", async () => {
+      const [doc, other] = await seed(async () => [
+        await seedSaleDocument(db, a.orgId, { number: `SG ${n++} ${who}` }),
+        await seedSaleDocument(db, a.orgId, { number: `SH ${n++} ${who}` }),
+      ]);
+      const row = await linkedRow(doc);
+      beforeLock.run = async (tx) => {
+        beforeLock.run = null;
+        await (tx as typeof db)
+          .update(inboundDocuments)
+          .set({ documentId: other })
+          .where(eq(inboundDocuments.id, row.id));
+      };
+      expect(await store(row.id, SALES)).toBe("gone");
+      expect(await attachments(doc)).toEqual([]);
+      expect(await attachments(other)).toEqual([]);
+    });
+
     it("does nothing while the kind is off: the old way", async () => {
       const doc = await seed(() =>
         seedSaleDocument(db, a.orgId, { number: `SC ${n++} ${who}` }),
@@ -259,9 +302,11 @@ describe.each(["owner", "app"] as const)("sale files as %s", (who) => {
       );
       const row = await linkedRow(doc);
       expect(await linkedTargetHasFile(a.orgId, row.id, SALES)).toBe(false);
-      await attachFileToDocument(db, a.orgId, {
+      await attachFile(db, {
+        orgId: a.orgId,
         documentId: doc,
         fileId: (await fileOf(a.orgId)).id,
+        provenance: "original",
       });
       expect(await linkedTargetHasFile(a.orgId, row.id, SALES)).toBe(true);
       expect(await linkedTargetHasFile(a.orgId, row.id, [])).toBe(false);
@@ -304,76 +349,22 @@ describe.each(["owner", "app"] as const)("sale files as %s", (who) => {
     expect(storage.deleted).toEqual([`${a.orgId}/sales/nobody.pdf`]);
   });
 
-  describe("the card of a flag on a sale", () => {
-    const flagOn = (over: Partial<typeof documentFlags.$inferInsert>) =>
-      seed(async () => {
-        const [f] = await db
-          .insert(documentFlags)
-          .values({ orgId: a.orgId, kind: "number_conflict", ...over })
-          .returning();
-        return f;
-      });
-
-    it("takes the sale a flag names, in the slot of its kind", async () => {
-      const [inv, note] = await seed(async () => [
-        await seedSaleDocument(db, a.orgId, { number: `CD ${n++} ${who}` }),
-        await seedSaleDocument(db, a.orgId, {
-          kind: "credit_note",
-          number: `CE ${n++} ${who}`,
-        }),
-      ]);
-      const onInvoice = await flagOn({ documentId: inv });
-      const onNote = await flagOn({ documentId: note });
-      expect((await loadCard(a.orgId, onInvoice, SALES)).target).toEqual({
-        expenseId: null,
-        invoiceId: inv,
-        creditNoteId: null,
-      });
-      expect((await loadCard(a.orgId, onNote, SALES)).target).toMatchObject({
-        invoiceId: null,
-        creditNoteId: note,
-      });
-      expect((await loadCard(a.orgId, onInvoice, [])).target).toEqual({
-        expenseId: null,
-        invoiceId: null,
-        creditNoteId: null,
-      });
+  it("settles a flag on a sale once", async () => {
+    const sale = await seed(() =>
+      seedSaleDocument(db, a.orgId, { number: `CD ${n++} ${who}` }),
+    );
+    const flag = await seed(async () => {
+      const [f] = await db
+        .insert(documentFlags)
+        .values({ orgId: a.orgId, kind: "source_review", documentId: sale })
+        .returning();
+      return f;
     });
-
-    it("leaves a sale of a kind that is off", async () => {
-      const note = await seed(() =>
-        seedSaleDocument(db, a.orgId, {
-          kind: "credit_note",
-          number: `CH ${n++} ${who}`,
-        }),
-      );
-      const flag = await flagOn({ documentId: note });
-      expect(
-        (await loadCard(a.orgId, flag, ["invoice"])).target.creditNoteId,
-      ).toBeNull();
+    expect(await resolveFlag(a.orgId, flag.id, "dismiss")).toEqual({
+      kind: "dismissed",
     });
-
-    it("takes the sale its source record is linked to", async () => {
-      const inv = await seed(() =>
-        seedSaleDocument(db, a.orgId, { number: `CF ${n++} ${who}` }),
-      );
-      const row = await linkedRow(inv);
-      const flag = await flagOn({ inboundDocumentId: row.id });
-      expect((await loadCard(a.orgId, flag, SALES)).target.invoiceId).toBe(inv);
-    });
-
-    it("ignores a sale of another organisation", async () => {
-      const foreign = await seed(() =>
-        seedSaleDocument(db, b.orgId, { number: `CG ${n++} ${who}` }),
-      );
-      // The database refuses a flag that names it; a row read by id stays empty.
-      const flag = await flagOn({});
-      const card = await loadCard(
-        a.orgId,
-        { ...flag, documentId: foreign },
-        SALES,
-      );
-      expect(card.target.invoiceId).toBeNull();
+    expect(await resolveFlag(a.orgId, flag.id, "dismiss")).toEqual({
+      kind: "not_found",
     });
   });
 
