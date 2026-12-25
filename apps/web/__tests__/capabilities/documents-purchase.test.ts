@@ -137,7 +137,7 @@ const run = (name: string, input: unknown, org = ORG) => {
     principal: { ...base.principal, orgId: org },
   });
 };
-type Out = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+type Out = Record<string, any>;
 async function ok(name: string, input: unknown, org = ORG): Promise<Out> {
   const r = await run(name, input, org);
   expect(r.ok, JSON.stringify(r)).toBe(true);
