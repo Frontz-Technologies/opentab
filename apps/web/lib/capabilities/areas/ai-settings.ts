@@ -10,7 +10,7 @@ import {
   getAiSettingsRow,
   getAiSettingsSecretResult,
   getEnvAiApiKey,
-  getModelCapabilities,
+  modelCapabilities,
   isBaseUrlDeploymentControlled,
   isPrivateBaseUrlAllowed,
   validateAiBaseUrl,
@@ -31,6 +31,8 @@ const aiSettingsEntity = defineEntity({
   description: "The organisation's AI provider, models and API key.",
   singleton: true,
 });
+
+const flag = z.enum(["yes", "no", "unknown"]);
 
 const NO_KEY = { apiKeyEncrypted: null, apiKeyIv: null, apiKeyLast4: null };
 
@@ -266,18 +268,18 @@ const checkModel = defineCapability({
   target: "entity",
   effect: "read",
   title: "Check a model's capabilities",
-  description: "Says whether a model takes text, images and files.",
+  description: "Says whether a model takes tools, images and files.",
   input: checkModelSchema,
   output: z.object({
-    text: z.boolean(),
-    image: z.boolean(),
-    file: z.boolean(),
+    tools: flag,
+    image: flag,
+    file: flag,
   }),
   risk: "R0",
   permission: "settings.manage",
   surfaces: ["web"],
   db: "none",
-  handler: (_ctx, { model, baseUrl }) => getModelCapabilities(model, baseUrl),
+  handler: (_ctx, { model, baseUrl }) => modelCapabilities(model, baseUrl),
 });
 
 export const aiSettingsArea = {

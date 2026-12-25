@@ -5,13 +5,14 @@ import { PageHeader } from "@/components/layout/page-header";
 import { AiSettingsForm } from "@/components/settings/ai-settings-form";
 import { AiPrivacyNotice } from "@/components/settings/ai-privacy-notice";
 import { getSession } from "@/lib/session";
-import { getAiSettings, getModelCapabilities } from "@/lib/ai/settings";
+import { getAiSettings } from "@/lib/ai/settings";
 import {
   AI_PRESETS,
   findPresetByUrl,
   getEnvAiApiKey,
   getEnvAiBaseUrl,
   isStoredBaseUrlRejected,
+  modelCapabilities,
 } from "@/lib/ai";
 
 export default async function AiIntegrationPage() {
@@ -26,8 +27,8 @@ export default async function AiIntegrationPage() {
   const tInt = await getTranslations("settingsIntegrations");
   const settings = await getAiSettings(session.org.id);
 
-  // Capabilities are probed on the extraction model, the surface that needs
-  // vision/file detection for receipt OCR. Skip when none is set.
+  // Chat needs tools; extraction needs pictures and files. Skip an unset model.
+  const chatModel = process.env.AI_MODEL_CHAT || settings?.chatModel || null;
   const extractionModel =
     process.env.AI_MODEL_EXTRACTION || settings?.extractionModel || null;
   // A deployment key or base URL fixes the endpoint; otherwise it is the
@@ -38,9 +39,14 @@ export default async function AiIntegrationPage() {
   const effectiveBaseUrl = baseUrlFromEnv
     ? deploymentBaseUrl
     : (settings?.baseUrl ?? null);
-  const capabilities = extractionModel
-    ? await getModelCapabilities(extractionModel, effectiveBaseUrl)
-    : null;
+  const capabilities = {
+    chat: chatModel
+      ? await modelCapabilities(chatModel, effectiveBaseUrl)
+      : null,
+    extraction: extractionModel
+      ? await modelCapabilities(extractionModel, effectiveBaseUrl)
+      : null,
+  };
 
   return (
     <>

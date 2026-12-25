@@ -208,48 +208,6 @@ export async function getAiSettingsSecretResult(
   };
 }
 
-export type ModelCapabilities = {
-  text: boolean;
-  image: boolean;
-  file: boolean;
-};
-
-// Custom endpoints cannot report capabilities, so assume text and image (PDFs
-// are sent as images) and no native file input.
-export async function getModelCapabilities(
-  model: string,
-  baseUrl?: string | null,
-  signal?: AbortSignal,
-): Promise<ModelCapabilities> {
-  if (baseUrl) return { text: true, image: true, file: false };
-  const defaults: ModelCapabilities = { text: true, image: false, file: false };
-  try {
-    const res = await fetch("https://openrouter.ai/api/v1/models", {
-      next: { revalidate: 3600 },
-      signal,
-    });
-    if (!res.ok) return defaults;
-    const data = (await res.json()) as {
-      data: Array<{
-        id: string;
-        architecture?: { input_modalities?: string[] };
-      }>;
-    };
-    const found = data.data.find((m) => m.id === model);
-    if (!found?.architecture?.input_modalities) return defaults;
-    const modalities = found.architecture.input_modalities;
-    return {
-      text: modalities.includes("text"),
-      image: modalities.includes("image"),
-      file: modalities.includes("file"),
-    };
-  } catch (err) {
-    // A caller's deadline is not "unknown model": let it end the call.
-    if (signal?.aborted) throw err;
-    return defaults;
-  }
-}
-
 export async function isReceiptExtractionEnabled(
   orgId: string,
 ): Promise<boolean> {
