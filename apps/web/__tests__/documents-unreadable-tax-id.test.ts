@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { decide, saleAgrees } from "@/lib/documents/decide";
-import { partyTaxIdKey } from "@/lib/documents/normalize-number";
+import { documentTaxIdKey } from "@/lib/documents/tax-id-key";
 import { storedIdentityOf } from "@/lib/documents/stored-identity";
 import type { DocumentIdentity } from "@/lib/documents/reconcile-types";
 
@@ -10,7 +10,7 @@ import type { DocumentIdentity } from "@/lib/documents/reconcile-types";
 const idn = (taxText: string): DocumentIdentity => ({
   direction: "sale",
   docType: "invoice",
-  partyTaxId: partyTaxIdKey(taxText, "GR"),
+  partyTaxId: documentTaxIdKey(taxText, null, "GR"),
   partyName: "Fictional Client",
   number: "A40",
   bareNumber: "40",
