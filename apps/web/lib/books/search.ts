@@ -63,7 +63,7 @@ function viewFilter({ view, today, kind }: SearchInput) {
   return sql`${counted} and ${open} > 0 and ${view === "overdue" ? late : sql`not coalesce(${late}, false)`}`;
 }
 
-/** The newest real attempt's status, a confirmed one first; a refused pre-check (no attempt made) is no attempt. */
+/** `currentCopies` of lib/country in SQL: a confirmed attempt first, else the newest real one; a refusal before sending is no attempt. */
 const copySql = sql<
   number | null
 >`(select s.status from country_integration_submission s
