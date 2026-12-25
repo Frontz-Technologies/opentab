@@ -22,7 +22,7 @@ import type { SaleRow, SaleState } from "@/lib/invoicing";
 import { saleHref, type SaleChip } from "./sale-params";
 
 /** Same chips and tokens as the detail page and the old list. */
-const SALE_COLORS: Record<SaleState | "overdue", string> = {
+export const SALE_COLORS: Record<SaleState | "overdue", string> = {
   draft: "bg-surface-container-highest text-on-surface-variant",
   published: "bg-secondary-container text-on-secondary-container",
   sent: "bg-secondary-container text-on-secondary-container",
