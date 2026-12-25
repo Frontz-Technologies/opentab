@@ -8,7 +8,7 @@ import { enabledIntegrations } from "@/lib/country";
 import { isDirectSubmissionEnabled } from "@/lib/config";
 import { toSaleRow } from "@/lib/invoicing";
 import { can } from "@/lib/permissions";
-import { DEFAULT_PAGE_SIZE, parsePage } from "@/lib/pagination";
+import { DEFAULT_PAGE_SIZE, clampPage, parsePage } from "@/lib/pagination";
 import type { SessionContext } from "@/lib/session";
 import { SaleList } from "./sale-list";
 import { loadSaleList } from "./sale-load";
@@ -27,7 +27,12 @@ export async function SaleListPage({
   const t = await getTranslations("invoices");
   const ctx = await contextForWeb();
   const today = todayFor(ctx);
-  const page = await loadSaleList(params, today);
+  let page = await loadSaleList(params, today);
+  // A page past the end shows the last page.
+  const current = clampPage(parsePage(params), page.total);
+  if (current !== parsePage(params)) {
+    page = await loadSaleList({ ...params, page: String(current) }, today);
+  }
   const canWrite = can(session.role, "books.write");
   const showMyData =
     isDirectSubmissionEnabled() &&
@@ -84,7 +89,7 @@ export async function SaleListPage({
         <Pagination
           totalItems={page.total}
           pageSize={DEFAULT_PAGE_SIZE}
-          currentPage={parsePage(params)}
+          currentPage={current}
           className="mt-6"
         />
       </div>
