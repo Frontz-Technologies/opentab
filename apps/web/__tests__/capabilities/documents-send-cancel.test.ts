@@ -193,6 +193,7 @@ describe("voiding a sent invoice", () => {
         externalId: "MARK-1",
         qrUrl: "https://qr.example.test/1",
         errorCode: null,
+        unclear: false,
         submittedAt: "2026-03-11T10:00:00.000Z",
       },
     ]);
@@ -236,10 +237,11 @@ describe("voiding a sent invoice", () => {
         ),
         JSON.stringify(over),
       ).toHaveLength(1);
-      // Nothing was confirmed yet: the notice waits for the answer.
-      expect((await ok("get_invoice", { id })).notices).not.toContain(
-        "valid_at_tax_authority",
-      );
+      // Nobody knows yet whether a copy exists, and the notice says just that.
+      const shown = await ok("get_invoice", { id });
+      expect(shown.notices).toContain("maybe_valid_at_tax_authority");
+      expect(shown.notices).not.toContain("valid_at_tax_authority");
+      expect(shown.submissions[0].unclear).toBe(true);
     }
   });
 
@@ -254,9 +256,9 @@ describe("voiding a sent invoice", () => {
     });
     for (const id of [never, refused]) {
       await ok("void_invoice", { id });
-      expect((await ok("get_invoice", { id })).notices).not.toContain(
-        "valid_at_tax_authority",
-      );
+      const shown = await ok("get_invoice", { id });
+      expect(shown.notices.join()).not.toContain("valid_at_tax_authority");
+      expect(shown.submissions.map((s: Out) => s.unclear)).not.toContain(true);
     }
     expect(await outbox()).toEqual([]);
   });

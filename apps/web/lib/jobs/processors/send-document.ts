@@ -2,6 +2,7 @@ import { UnrecoverableError } from "bullmq";
 import { z } from "zod";
 import { SEND_UNCLEAR_CODE } from "@opentab/country-kit";
 import {
+  CANCEL_FAILED_CODE,
   CANCEL_IN_PROGRESS_CODE,
   SEND_IN_PROGRESS_CODE,
   VOIDED_DURING_SEND_CODE,
@@ -14,8 +15,13 @@ import { createLogger } from "@/lib/logging";
 import type { inOrg } from "@/lib/tenancy";
 import type { OrgJobContext } from "../define-job";
 
-/** A cancel that answers one of these found the copy busy or in doubt: a later run may succeed. */
+/**
+ * A cancel that answers one of these may succeed later: the copy was busy or in
+ * doubt, or the call failed (no connection, a refusal). A repeated cancel is
+ * safe: a copy that is already cancelled counts as done.
+ */
 const WAIT_CODES = new Set([
+  CANCEL_FAILED_CODE,
   SEND_IN_PROGRESS_CODE,
   CANCEL_IN_PROGRESS_CODE,
   SEND_UNCLEAR_CODE,
@@ -83,7 +89,7 @@ export async function processSendDocument(
     const results = await cancelDocument(args, { inOrg: scoped });
     logRefusals(data, results);
     if (mustWait(results)) {
-      throw new Error("The copy of this document is busy or in doubt");
+      throw new Error("The copy of this document is not cancelled yet");
     }
     return results;
   }
@@ -98,7 +104,7 @@ export async function processSendDocument(
     const cancelled = await cancelDocument(args, { inOrg: scoped });
     logRefusals(data, cancelled);
     if (mustWait(cancelled)) {
-      throw new Error("The copy of this document is busy or in doubt");
+      throw new Error("The copy of this document is not cancelled yet");
     }
     return [...results, ...cancelled];
   } catch (error) {

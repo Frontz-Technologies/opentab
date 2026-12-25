@@ -212,17 +212,17 @@ describe("send-document job: cancel", () => {
     expect(err).not.toBeInstanceOf(UnrecoverableError);
   });
 
-  it("T-30: a refused cancel ends the job; a second run with nothing left to cancel ends too", async () => {
-    cancelMock.mockResolvedValueOnce([
-      { kind: "stub", ok: false, errorCode: "CANCEL_FAILED" },
-    ]);
-    await expect(run(cancel)).resolves.toHaveLength(1);
+  it("T-30: a second run with nothing left to cancel ends the job", async () => {
     cancelMock.mockResolvedValueOnce([]);
     await expect(run(cancel)).resolves.toEqual([]);
   });
 
-  it("T-30: a cancel that meets another cancel, or an unclear send, throws and is tried again", async () => {
-    for (const errorCode of [CANCEL_IN_PROGRESS_CODE, "SEND_UNCLEAR"]) {
+  it("T-30: a cancel that failed, meets another cancel or an unclear send throws and is tried again", async () => {
+    for (const errorCode of [
+      CANCEL_IN_PROGRESS_CODE,
+      "SEND_UNCLEAR",
+      "CANCEL_FAILED",
+    ]) {
       cancelMock.mockResolvedValueOnce([
         { kind: "stub", ok: false, errorCode },
       ]);

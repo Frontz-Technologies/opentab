@@ -111,7 +111,8 @@ export const detail = summary.extend({
    * credit note's total), counterparty_tax_id_missing (a sale that is or would be
    * issued with no client tax ID; the document is not blocked),
    * valid_at_tax_authority (a void document whose copy at an integration is
-   * still confirmed, or its cancel is running or was lost).
+   * still confirmed, or its cancel is running or was lost),
+   * maybe_valid_at_tax_authority (a void document whose send got no clear answer).
    */
   notices: z.array(z.string()),
   lines: z.array(
@@ -151,14 +152,20 @@ const TAX_ID_KINDS: readonly string[] = [
   "proforma",
 ];
 
-/** The newest attempt of an integration decides: a copy that is confirmed, or being cancelled, is still valid there. */
-function stillValid(copies: { integration: string; status: string }[]) {
-  const newest = new Map<string, string>();
+type CopyState = { integration: string; status: string; unclear: boolean };
+
+/** What an integration may still hold of a void document; its newest attempt decides. */
+function voidNotices(copies: CopyState[]): string[] {
+  const newest = new Map<string, CopyState>();
   for (const c of copies)
-    if (!newest.has(c.integration)) newest.set(c.integration, c.status);
-  return [...newest.values()].some(
-    (s) => s === "confirmed" || s === "cancelling",
-  );
+    if (!newest.has(c.integration)) newest.set(c.integration, c);
+  const states = [...newest.values()];
+  const notices: string[] = [];
+  if (states.some((c) => c.status === "confirmed" || c.status === "cancelling"))
+    notices.push("valid_at_tax_authority");
+  if (states.some((c) => c.unclear && c.status !== "cancelling"))
+    notices.push("maybe_valid_at_tax_authority");
+  return notices;
 }
 
 /** Facts to tell the user: a draft looks at what issuing would freeze, an issued document at what it froze. */
@@ -166,7 +173,7 @@ function noticesOf(
   doc: Row,
   links: { type: string; direction: string; amount: string | null }[],
   preview: { counterpartyTaxId: string | null } | null,
-  copies: { integration: string; status: string }[],
+  copies: CopyState[],
 ): string[] {
   const credits = links.filter(
     (l) => l.type === "credits" && l.direction === "from",
@@ -188,9 +195,7 @@ function noticesOf(
   }
   if (doc.kind === "bill" && !hasSupplier(doc))
     notices.push("supplier_missing");
-  if (doc.status === "void" && stillValid(copies)) {
-    notices.push("valid_at_tax_authority");
-  }
+  if (doc.status === "void") notices.push(...voidNotices(copies));
   return notices;
 }
 

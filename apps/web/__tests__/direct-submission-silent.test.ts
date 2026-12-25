@@ -657,7 +657,8 @@ describe("the send-document job obeys the switch", () => {
     async (task, status) => {
       vi.stubEnv("EINVOICING_DIRECT_SUBMISSION", "on");
       transport.state.allow = true;
-      await job(await issued(status), task);
+      // The stand-in answers no cancel, so that job throws to be tried again.
+      await job(await issued(status), task).catch(() => undefined);
       expect(transport.state.sent.length).toBeGreaterThan(0);
     },
   );

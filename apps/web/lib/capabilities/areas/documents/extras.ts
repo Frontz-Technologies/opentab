@@ -14,6 +14,7 @@ import {
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { creditedAmount } from "@/lib/books";
+import { sendOutcome } from "@/lib/country";
 import { isoDate, nullableText } from "../output";
 
 /** The status word of each stored submission status. */
@@ -72,6 +73,8 @@ export const extras = z.object({
       externalId: nullableText,
       qrUrl: nullableText,
       errorCode: nullableText,
+      /** Nobody knows whether this send arrived: a copy may exist there. */
+      unclear: z.boolean(),
       submittedAt: isoDate.nullable(),
     }),
   ),
@@ -175,13 +178,16 @@ async function submissionsOf(db: Db, orgId: string, id: string) {
       qrUrl: submissions.qrUrl,
       errorCode: submissions.errorCode,
       submittedAt: submissions.submittedAt,
+      attemptCount: submissions.attemptCount,
+      hasResponse: sql<boolean>`${submissions.responseJson} is not null`,
     })
     .from(submissions)
     .where(and(eq(submissions.orgId, orgId), eq(submissions.documentId, id)))
     .orderBy(desc(submissions.createdAt), desc(submissions.id));
-  return rows.map((r) => ({
+  return rows.map(({ attemptCount, hasResponse, ...r }) => ({
     ...r,
     status: STATUS_WORD[r.status] ?? "unknown",
+    unclear: sendOutcome({ ...r, attemptCount, hasResponse }) === "unclear",
     submittedAt: r.submittedAt?.toISOString() ?? null,
   }));
 }
