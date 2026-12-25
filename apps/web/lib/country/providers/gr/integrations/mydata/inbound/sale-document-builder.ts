@@ -78,14 +78,16 @@ async function invoicesOfMarks(
 /**
  * Links a credit note to the invoices it names. One invoice: the credit's
  * amount, or the invoice's payable total when both have the same tax-inclusive
- * total (a full credit of an invoice with withheld tax). Several: no amount,
- * the share of each is not known. A pair already linked or refused is left.
+ * total (a full credit of an invoice with withheld tax). Several (`named`
+ * counts the MARKs, also of invoices not read yet): no amount, the share of
+ * each is not known. A pair already linked or refused is left.
  */
 async function linkCredit(
   tx: Tx,
   orgId: string,
   credit: { id: string; taxInclusiveTotal: string; payableTotal: string },
   parents: Awaited<ReturnType<typeof invoicesOfMarks>>,
+  named: number,
 ): Promise<void> {
   const linked = await tx
     .select({ to: documentLinks.toDocumentId })
@@ -99,9 +101,7 @@ async function linkCredit(
     );
   const fresh = parents.filter((p) => !linked.some((l) => l.to === p.id));
   for (const parent of fresh) {
-    const full =
-      parents.length === 1 &&
-      parent.taxInclusiveTotal === credit.taxInclusiveTotal;
+    const full = parent.taxInclusiveTotal === credit.taxInclusiveTotal;
     try {
       await createDocumentLink(tx, {
         orgId,
@@ -109,11 +109,7 @@ async function linkCredit(
         toDocumentId: parent.id,
         type: "credits",
         amount:
-          parents.length > 1
-            ? null
-            : full
-              ? parent.payableTotal
-              : credit.payableTotal,
+          named > 1 ? null : full ? parent.payableTotal : credit.payableTotal,
       });
     } catch (e) {
       if (!(e instanceof InvalidLinkError)) throw e;
@@ -156,7 +152,7 @@ async function linkWaitingCredits(
   for (const credit of waiting) {
     const parents = await invoicesOfMarks(tx, orgId, row.source, credit.marks);
     if (parents.some((p) => p.id === invoiceId)) {
-      await linkCredit(tx, orgId, credit, parents);
+      await linkCredit(tx, orgId, credit, parents, new Set(credit.marks).size);
     }
   }
 }
@@ -223,6 +219,7 @@ export async function buildSaleDocument(
         });
       }
       if (kind === "credit_note" && made.created) {
+        const marks = invoice.invoiceHeader.correlatedInvoices;
         await linkCredit(
           tx,
           orgId,
@@ -231,12 +228,8 @@ export async function buildSaleDocument(
             taxInclusiveTotal: made.totals.taxInclusiveTotal,
             payableTotal: made.totals.payableTotal,
           },
-          await invoicesOfMarks(
-            tx,
-            orgId,
-            row.source,
-            invoice.invoiceHeader.correlatedInvoices,
-          ),
+          await invoicesOfMarks(tx, orgId, row.source, marks),
+          new Set(marks).size,
         );
       }
       const link =

@@ -213,6 +213,45 @@ describe("B3 and S5 to S7 credit links", () => {
     expect(links[0].amount).toBe("124.00");
   });
 
+  it("a credit over two invoices of which one is here: no amount on it, also after the second arrives", async () => {
+    await dispatchInvoice(ctx(), sale(13));
+    await dispatchInvoice(
+      ctx(),
+      sale(15, { type: "5.1", correlated: [sale(13).mark, sale(14).mark] }),
+    );
+    expect((await credits()).map((l) => l.amount)).toEqual([null]);
+    await dispatchInvoice(ctx(), sale(14));
+    expect((await credits()).map((l) => l.amount)).toEqual([null, null]);
+  });
+
+  it("an own credit note whose send got no answer is linked, never stored twice", async () => {
+    const own = await seedSaleDocument(db(), orgId, {
+      kind: "credit_note",
+      number: "CN-0001",
+    });
+    const back = { type: "5.1", series: "CN", aa: "CN-0001" };
+    await dispatchInvoice(ctx(), sale(16, back));
+    expect(await docs()).toHaveLength(1);
+    expect((await rows())[0].documentId).toBe(own);
+  });
+
+  it("an own credit note with the same number and another total: a person decides, nothing is stored", async () => {
+    await seedSaleDocument(db(), orgId, {
+      kind: "credit_note",
+      number: "CN-0001",
+      taxInclusiveTotal: "124.01",
+      payableTotal: "124.01",
+      vatTotal: "24.01",
+    });
+    const run = ctx();
+    await dispatchInvoice(
+      run,
+      sale(17, { type: "5.1", series: "CN", aa: "CN-0001" }),
+    ).catch((e: { code?: string }) => expect(e.code).toBe("number_conflict"));
+    expect(await docs()).toHaveLength(1);
+    expect((await rows())[0].documentId).toBeNull();
+  });
+
   it("S6: a portal credit note for our own invoice is linked", async () => {
     const own = await seedSaleDocument(db(), orgId);
     await submit(own, sale(30).mark, STATUS.CONFIRMED);

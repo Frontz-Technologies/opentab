@@ -4,11 +4,8 @@ import { taxIdText } from "@/lib/contacts";
 // numbers, sends or cancels.
 
 import { createHash } from "node:crypto";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import {
-  COUNTRY_INTEGRATION_SUBMISSION_STATUS,
-  countryIntegrationSubmissions,
-  documents,
   INBOUND_DOCUMENT_LINK_METHOD,
   INVOICE_STATUS,
   invoiceItems,
@@ -17,22 +14,12 @@ import {
   type InboundDocument,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
-import {
-  linkDocumentToInvoice,
-  normalizeDocumentNumber,
-} from "@/lib/documents";
+import { linkDocumentToInvoice } from "@/lib/documents";
 import { clientContactFor } from "./contacts";
 import { documentPolicy, paidByCashOrCard } from "./document-policy";
 import { computeExternalTotals, externalExtrasNote } from "./external-totals";
-import { fromCents, toCents, ZERO } from "./money-cents";
-import {
-  createDocumentOnce,
-  DocumentConflictError,
-  PeriodClosedError,
-  recordPayment,
-} from "@/lib/books";
-import { saleDocumentInput } from "./sale-document-input";
-import type { Db } from "@opentab/db";
+import { fromCents, toCents } from "./money-cents";
+import { DocumentConflictError, PeriodClosedError } from "@/lib/books";
 import { BuildError } from "./received-builder";
 import type { ParsedInvoice } from "@opentab/country-gr/mydata";
 import { checkLineTotals, groupDetailsByVat } from "./vat-groups";

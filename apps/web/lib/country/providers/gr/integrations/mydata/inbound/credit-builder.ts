@@ -9,16 +9,10 @@ import {
   INBOUND_DOCUMENT_LINK_METHOD,
   creditNoteItems,
   creditNotes,
-  documents,
   inboundDocuments,
   invoices,
   type InboundDocument,
 } from "@opentab/db/schema";
-import {
-  createDocumentOnce,
-  createDocumentLink,
-  InvalidLinkError,
-} from "@/lib/books";
 import { db } from "@/lib/db";
 import { linkDocumentToCreditNote } from "@/lib/documents";
 import { clientContactFor } from "./contacts";
@@ -26,12 +20,10 @@ import { computeExternalTotals } from "./external-totals";
 import {
   addressOf,
   assertEuroOrganisation,
-  buildErrorOf,
   invoiceIdempotencyKey,
   itemsOf,
   notesOf,
 } from "./issued-builder";
-import { saleDocumentInput } from "./sale-document-input";
 import { BuildError } from "./received-builder";
 import type { ParsedInvoice } from "@opentab/country-gr/mydata";
 import { checkLineTotals } from "./vat-groups";

@@ -104,10 +104,9 @@ export function failureCode(err: unknown): string {
   return "record_failed";
 }
 
-/** Refusals that wait for the world to change: a closed period, a send that is running. They are no failed attempt. */
+/** A refusal that waits for a person to act elsewhere (a closed period) is no failed attempt. */
 export const isWaiting = (err: unknown): boolean =>
-  err instanceof BuildError &&
-  (err.code === "period_closed" || err.code === "own_send_open");
+  err instanceof BuildError && err.code === "period_closed";
 
 export async function findSourceRow(
   orgId: string,
