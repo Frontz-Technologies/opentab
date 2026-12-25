@@ -327,7 +327,6 @@ export async function openAttempt(args: {
 > {
   const { integration, orgId, target, run } = args;
   const kind = integration.kind;
-  // Marks this attempt: only its own outcome may end it.
   const token = new Date();
   // A lookup finds invoices only: a credit note has none, so it has no input.
   const canCheck = Boolean(integration.findSent && args.input);

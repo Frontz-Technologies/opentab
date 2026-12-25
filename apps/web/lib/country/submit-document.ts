@@ -25,7 +25,6 @@ import { getCountryProvider } from "@/lib/country";
 import {
   DIRECT_SUBMISSION_DISABLED_CODE,
   DOCUMENT_KIND_NOT_SUPPORTED_CODE,
-  VOIDED_DURING_SEND_CODE,
   PARENT_NOT_CONFIRMED_CODE,
   SEVERAL_PARENTS_NOT_SUPPORTED_CODE,
   TAXES_NOT_SUPPORTED_CODE,
@@ -251,7 +250,6 @@ export async function submitDocument(
   };
   const results: SubmitInvoiceResult[] = [];
   for (const integration of provider.integrations) {
-    // As on the old path: an integration that cannot send this kind is skipped.
     const sends =
       doc.kind === "invoice"
         ? integration.submit
@@ -435,15 +433,7 @@ async function sendTo(
     storeOutcome(db, orgId, attempt, result, mine.credId, note),
   );
   if (stored === "taken") return takenOver(kind, submissionId);
-  if (stored === "voided") {
-    // The copy stays confirmed for the cancel; the caller is told to cancel it.
-    return {
-      ...takenOver(kind, submissionId),
-      externalId: result.externalId,
-      errorCode: VOIDED_DURING_SEND_CODE,
-      error: "Voided while sent: cancel the copy",
-    };
-  }
+  if (stored === "voided") return voidedResult(kind, submissionId, result);
   return {
     kind,
     ok: result.ok,
