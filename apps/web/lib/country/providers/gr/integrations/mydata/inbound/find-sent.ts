@@ -24,6 +24,10 @@ export interface ExpectedSent {
   total: string;
 }
 
+/** The same amount, however it is written ("124" and "124.00"). */
+const sameTotal = (a: string | undefined, b: string) =>
+  Number(a).toFixed(2) === Number(b).toFixed(2);
+
 /**
  * Pure. found: a record matches series, number, date, type, issuer VAT and
  * total (smallest MARK wins). not_found: no match and every page read cleanly.
@@ -51,8 +55,7 @@ export function matchSent(
       }
       if (
         h.invoiceType !== expected.invoiceType ||
-        Number(inv.invoiceSummary?.totalGrossValue).toFixed(2) !==
-          Number(expected.total).toFixed(2)
+        !sameTotal(inv.invoiceSummary?.totalGrossValue, expected.total)
       ) {
         differs = true;
         continue;
