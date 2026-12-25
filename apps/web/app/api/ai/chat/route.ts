@@ -36,6 +36,9 @@ import { createLogger } from "@/lib/logging";
 
 const log = createLogger("ai-chat");
 
+/** Model calls in one turn. The last one gets no tool, so a turn ends in an answer. */
+const CHAT_STEPS = 12;
+
 const generateMessageId = createIdGenerator({ prefix: "msg", size: 16 });
 
 /**
@@ -213,7 +216,9 @@ export async function POST(req: Request): Promise<Response> {
     system,
     messages,
     tools,
-    stopWhen: isStepCount(5),
+    stopWhen: isStepCount(CHAT_STEPS),
+    prepareStep: ({ stepNumber }) =>
+      stepNumber === CHAT_STEPS - 1 ? { toolChoice: "none" } : undefined,
     // Client disconnect cancels the upstream call, except when answering an
     // approval: the tool must finish and save its result.
     abortSignal: runsApprovedTool ? undefined : req.signal,

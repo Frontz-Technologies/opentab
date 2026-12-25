@@ -803,6 +803,18 @@ describe("POST /api/ai/chat", () => {
       }
     });
 
+    it("stops after 12 model calls, and the last one may use no tool", async () => {
+      const model = scriptedModel(
+        call({ entity: "contact", input: { query: "Own" } }, "search"),
+      );
+      createChatModelMock.mockReturnValue(model);
+      await parseUiStreamChunks(await send(userMessage("keep going")));
+      const choices = model.doStreamCalls.map((c) => c.toolChoice?.type);
+      expect(choices).toHaveLength(12);
+      expect(choices.slice(0, 11)).not.toContain("none");
+      expect(choices[11]).toBe("none");
+    });
+
     it("still asks for the card on a draft after a read of text from outside", async () => {
       const model = scriptedModel(
         call({
