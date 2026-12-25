@@ -85,7 +85,11 @@ export async function createFlag(
   }
   const [canonical] = target ? await canonicalOf(db, orgId, target) : [];
   if (kind === DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH) {
-    if (!target || target.type === "credit_note") {
+    if (
+      !target ||
+      target.type === "credit_note" ||
+      ("document" in target && target.type !== "expense")
+    ) {
       throw new Error("An amount mismatch names an expense or an invoice");
     }
     const isInvoice = target.type === "invoice";
@@ -148,14 +152,23 @@ async function canonicalOf(
   target: MatchTarget,
 ): Promise<{ total: string; taxAmount: string }[]> {
   if ("document" in target) {
-    const [bill] = await db
+    const [found] = await db
       .select()
       .from(documents)
       .where(and(eq(documents.id, target.id), eq(documents.orgId, orgId)));
-    if (!bill) return [];
-    const total = signedBillTotal(bill);
-    const credit = bill.kind === "supplier_credit" && bill.vatTotal !== "0.00";
-    return [{ total, taxAmount: credit ? `-${bill.vatTotal}` : bill.vatTotal }];
+    if (!found) return [];
+    // A sale card shows the total with VAT; a purchase card its signed gross.
+    if (target.type !== "expense") {
+      return [{ total: found.taxInclusiveTotal, taxAmount: found.vatTotal }];
+    }
+    const credit =
+      found.kind === "supplier_credit" && found.vatTotal !== "0.00";
+    return [
+      {
+        total: signedBillTotal(found),
+        taxAmount: credit ? `-${found.vatTotal}` : found.vatTotal,
+      },
+    ];
   }
   return oldCanonicalOf(db, orgId, target);
 }
