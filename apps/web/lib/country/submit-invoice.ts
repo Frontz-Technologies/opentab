@@ -31,6 +31,9 @@ import {
   UNSENDABLE_INVOICE_STATUSES,
   notSendableResult,
   openAttempt,
+  ownClaim,
+  requestWithIssuer,
+  sentIssuerOf,
   refuseIfConfirmed,
   runOnSharedDb,
 } from "./retry-check";
@@ -242,6 +245,12 @@ export async function submitInvoiceThroughPlugins(
 
     // Opens the attempt row. An integration that can look a document up asks
     // first when the last attempt may have reached the authority.
+    const issuer = sentIssuerOf(
+      orgCtx.taxId,
+      orgCtx.countryCode,
+      integration,
+      credentials,
+    );
     const opened = await openAttempt({
       integration,
       input: buildInput(orgCtx, invoice, items, contact, credentials),
@@ -251,13 +260,14 @@ export async function submitInvoiceThroughPlugins(
       target: { invoiceId },
       credId,
       userId,
+      issuer,
       record: (tx, entry) => recordActivity(entry, tx),
     });
     if (opened.done) {
       results.push(opened.done);
       continue;
     }
-    const submission = { id: opened.submissionId };
+    const submission = { id: opened.submissionId, token: opened.token };
 
     // Only myDATA has activity types; the kind check keeps ACTIVITY_TYPE a
     // closed union.
@@ -294,12 +304,7 @@ export async function submitInvoiceThroughPlugins(
           attemptCount: 1,
           updatedAt: new Date(),
         })
-        .where(
-          and(
-            eq(countryIntegrationSubmissions.id, submission.id),
-            eq(countryIntegrationSubmissions.orgId, orgCtx.id),
-          ),
-        );
+        .where(ownClaim(submission.id, orgCtx.id, submission.token));
       if (integration.kind === "mydata") {
         await recordActivity({
           orgId: orgCtx.id,
@@ -338,19 +343,14 @@ export async function submitInvoiceThroughPlugins(
           status: COUNTRY_INTEGRATION_SUBMISSION_STATUS.CONFIRMED,
           externalId: result.externalId,
           qrUrl: result.qrUrl,
-          requestJson: result.requestPayload ?? null,
+          requestJson: requestWithIssuer(result.requestPayload, issuer),
           responseJson: result.responsePayload ?? null,
           ...NO_ERROR,
           attemptCount: 1,
           submittedAt: new Date(),
           updatedAt: new Date(),
         })
-        .where(
-          and(
-            eq(countryIntegrationSubmissions.id, submission.id),
-            eq(countryIntegrationSubmissions.orgId, orgCtx.id),
-          ),
-        );
+        .where(ownClaim(submission.id, orgCtx.id, submission.token));
       if (credId) {
         await db
           .update(countryIntegrationCredentials)
@@ -383,17 +383,12 @@ export async function submitInvoiceThroughPlugins(
           status: COUNTRY_INTEGRATION_SUBMISSION_STATUS.FAILED,
           errorCode: result.errorCode,
           errorMessage: result.errorMessage,
-          requestJson: result.requestPayload ?? null,
+          requestJson: requestWithIssuer(result.requestPayload, issuer),
           responseJson: result.responsePayload ?? null,
           attemptCount: 1,
           updatedAt: new Date(),
         })
-        .where(
-          and(
-            eq(countryIntegrationSubmissions.id, submission.id),
-            eq(countryIntegrationSubmissions.orgId, orgCtx.id),
-          ),
-        );
+        .where(ownClaim(submission.id, orgCtx.id, submission.token));
       if (integration.kind === "mydata") {
         await recordActivity({
           orgId: orgCtx.id,

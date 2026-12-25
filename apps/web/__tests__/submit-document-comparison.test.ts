@@ -375,23 +375,28 @@ interface Wanted {
 /** Every difference between the two paths, by name. A difference outside this list fails. */
 const WANTED: Wanted[] = [
   {
-    name: "lines are numbered from 1, as the document stores them",
+    name: "internal input only, same XML: lines are numbered from 1, as the document stores them",
     explains: (path, was, now) =>
       /^items\.\d+\.sortOrder$/.test(path) && now === (was as number) + 1,
   },
   {
-    name: "goods carry no unit",
+    name: "internal input only, same XML: goods carry no unit",
     explains: (path, was, now) =>
       /^items\.\d+\.unit$/.test(path) &&
       now === null &&
       (was === "item" || was === "kg"),
   },
   {
-    name: "hour and day are sent as service",
+    name: "internal input only, same XML: hour and day are sent as service",
     explains: (path, was, now) =>
       /^items\.\d+\.unit$/.test(path) &&
       now === "service" &&
       (was === "hour" || was === "day"),
+  },
+  {
+    name: "internal input only, same XML: a foreign tax ID is stored without its prefix",
+    explains: (path, was, now) =>
+      path.endsWith("contactVatNumber") && was === `DE${now}`,
   },
   {
     name: "the credited invoice's mark comes from core, not from the mapping's own lookup",

@@ -14,6 +14,7 @@ import {
   countryIntegrationSubmissions as submissions,
   COUNTRY_INTEGRATION_SUBMISSION_STATUS as STATUS,
   documents,
+  organisations,
 } from "@opentab/db/schema";
 import { assertOutsideTenantScope, inOrg } from "@/lib/tenancy";
 import {
@@ -51,12 +52,17 @@ let contactA: string;
 const sent: unknown[] = [];
 const submit = vi.fn();
 const submitCreditNote = vi.fn();
+const SENT = { sentIssuer: { taxId: "123456789", country: "GR" } };
 const findSent = vi.fn();
 
 beforeAll(async () => {
   ({ db, teardown } = await createTestDb());
   orgA = await createOrg(db);
   orgB = await createOrg(db);
+  await db
+    .update(organisations)
+    .set({ taxId: "123456789" })
+    .where(eq(organisations.id, orgA));
   [{ id: contactA }] = await db
     .insert(contacts)
     .values({ orgId: orgA, displayName: "Live Name", city: "Patras" })
@@ -223,6 +229,7 @@ describe("submitDocument", () => {
         status: STATUS.FAILED,
         errorCode: "SEND_UNCLEAR",
         attemptCount: 1,
+        requestJson: SENT,
       });
     const a = await issue();
     await mark(a);
@@ -347,7 +354,7 @@ describe("submitDocument", () => {
       attemptCount: 1,
     });
     expect(await send(orgA, other)).toMatchObject([
-      { ok: false, errorCode: "SEND_IN_PROGRESS" },
+      { ok: false, errorCode: "SEND_NEEDS_CHECK" },
     ]);
     expect(submitCreditNote).toHaveBeenCalledTimes(1);
   });
