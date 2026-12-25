@@ -30,7 +30,7 @@ export async function cancelOnPlugins(
   invoiceId: string,
   orgCtx: OrgContext,
 ): Promise<SubmitInvoiceResult[]> {
-  const refusal = await refuseExternalCancel(db, { invoiceId }, orgCtx.id);
+  const refusal = await refuseExternalCancel(invoiceId, orgCtx.id);
   if (refusal) return refusal;
   const provider = getCountryProvider(orgCtx.countryCode);
   if (provider.integrations.length === 0) return [];

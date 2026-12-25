@@ -21,75 +21,41 @@ import {
 } from "@/lib/config";
 import { createLogger } from "@/lib/logging";
 import { assertOutsideTenantScope, type inOrg } from "@/lib/tenancy";
-import { refuseExternalCancel } from "./external-invoice-refusal";
 import { loadCredentials } from "./load-credentials";
 import type { Run } from "./retry-check";
 import type { SubmitInvoiceResult } from "./submit-invoice";
 
 const log = createLogger("country-cancel-document");
 
-/** A cancel with no answer for 15 minutes counts as unclear and may be claimed again. */
+/** A send or cancel with no answer for 15 minutes counts as unclear. */
 const staleSql = sql`${submissions.updatedAt} < now() - interval '15 minutes'`;
 
-/** A send of this document that has not answered for under 15 minutes. */
-function sendRunning(db: Db, orgId: string, documentId: string) {
-  return db
-    .select({ id: submissions.id })
-    .from(submissions)
-    .where(
-      and(
-        eq(submissions.orgId, orgId),
-        eq(submissions.documentId, documentId),
-        eq(submissions.status, STATUS.PENDING),
-        sql`not (${staleSql})`,
-      ),
-    )
-    .limit(1);
-}
-
+/** One confirmed copy at an integration, with what its cancel needs. */
 interface Copy {
   id: string;
   externalId: string;
   /** A cancel of this copy runs or was lost, and is not yet stale. */
   cancelling: boolean;
-}
-
-interface Loaded {
-  provider: ReturnType<typeof getCountryProvider>;
-  doc: { kind: string; status: string } | null;
-  refusal: SubmitInvoiceResult[] | null;
-  sending: boolean;
-  copies: Map<string, Copy>;
-  /** The active credentials of each integration that holds a copy. */
-  credentials: Map<string, unknown>;
+  credentials: { configJson: unknown } | undefined;
 }
 
 /** Everything the cancel reads, in one scope; the integration call needs no more. */
-async function load(
-  db: Db,
-  orgId: string,
-  documentId: string,
-): Promise<Loaded | null> {
+async function load(db: Db, orgId: string, documentId: string) {
   const [org] = await db
     .select({ countryCode: organisations.countryCode })
     .from(organisations)
     .where(eq(organisations.id, orgId));
-  if (!org) return null;
-  const provider = getCountryProvider(org.countryCode);
-  const [doc = null] = await db
-    .select({ kind: documents.kind, status: documents.status })
+  const [doc] = await db
+    .select({
+      kind: documents.kind,
+      status: documents.status,
+      issuer: documents.issuer,
+    })
     .from(documents)
     .where(and(eq(documents.id, documentId), eq(documents.orgId, orgId)));
-  const loaded: Loaded = {
-    provider,
-    doc,
-    refusal: doc ? await refuseExternalCancel(db, { documentId }, orgId) : null,
-    sending: false,
-    copies: new Map(),
-    credentials: new Map(),
-  };
-  if (!doc || loaded.refusal) return loaded;
-  loaded.sending = (await sendRunning(db, orgId, documentId)).length > 0;
+  const provider = getCountryProvider(org?.countryCode ?? null);
+  const copies = new Map<string, Copy>();
+  if (!org || !doc) return { provider, doc: null, copies };
   const rows = await db
     .select({
       id: submissions.id,
@@ -108,60 +74,59 @@ async function load(
     )
     .orderBy(desc(submissions.createdAt));
   for (const row of rows) {
-    if (!row.externalId || loaded.copies.has(row.kind)) continue;
-    loaded.copies.set(row.kind, {
+    if (!row.externalId || copies.has(row.kind)) continue;
+    copies.set(row.kind, {
       id: row.id,
       externalId: row.externalId,
       cancelling: row.status === STATUS.CANCELLING && !row.stale,
+      credentials: await loadCredentials(db, orgId, provider.code, row.kind),
     });
   }
-  for (const kind of loaded.copies.keys()) {
-    const cred = await loadCredentials(db, orgId, provider.code, kind);
-    if (cred) loaded.credentials.set(kind, cred.configJson);
-  }
-  return loaded;
+  return { provider, doc, copies };
 }
 
-type Claim = "claimed" | "sending" | "cancelling" | "not_void";
-
 /**
- * Takes the copy for one cancel: under the document's row lock (a send opens
- * its attempt under the same lock) the document must still be void with no
- * send running, and one update moves the copy from confirmed to cancelling.
- * A second cancel at the same time finds it taken.
+ * Takes the copy for one cancel. Under the document's row lock (a send opens
+ * its attempt under the same lock) no send may be running, and one update moves
+ * the copy from confirmed to cancelling: a second cancel at the same time finds
+ * it taken.
  */
-async function claim(
-  db: Db,
-  orgId: string,
-  documentId: string,
-  copyId: string,
-): Promise<Claim> {
-  const [doc] = await db
-    .select({ status: documents.status })
+async function claim(db: Db, orgId: string, documentId: string, id: string) {
+  await db
+    .select({ id: documents.id })
     .from(documents)
     .where(and(eq(documents.id, documentId), eq(documents.orgId, orgId)))
     .for("update");
-  if (doc?.status !== "void") return "not_void";
-  if ((await sendRunning(db, orgId, documentId)).length > 0) return "sending";
+  const [sending] = await db
+    .select({ id: submissions.id })
+    .from(submissions)
+    .where(
+      and(
+        eq(submissions.orgId, orgId),
+        eq(submissions.documentId, documentId),
+        eq(submissions.status, STATUS.PENDING),
+        sql`not (${staleSql})`,
+      ),
+    )
+    .limit(1);
+  if (sending) return SEND_IN_PROGRESS_CODE;
   const taken = await db
     .update(submissions)
     .set({ status: STATUS.CANCELLING, updatedAt: new Date() })
     .where(
       and(
-        eq(submissions.id, copyId),
+        eq(submissions.id, id),
         eq(submissions.orgId, orgId),
         sql`(${submissions.status} = ${STATUS.CONFIRMED} or (${submissions.status} = ${STATUS.CANCELLING} and ${staleSql}))`,
       ),
     )
     .returning({ id: submissions.id });
-  return taken.length > 0 ? "claimed" : "cancelling";
+  return taken.length > 0 ? null : CANCEL_IN_PROGRESS_CODE;
 }
 
-const refused = (
-  kind: string,
-  errorCode: string,
-  error: string,
-): SubmitInvoiceResult[] => [{ kind, ok: false, errorCode, error }];
+const refused = (errorCode: string, error: string): SubmitInvoiceResult[] => [
+  { kind: "unknown", ok: false, errorCode, error },
+];
 
 /**
  * Cancels an issued, now void invoice at every integration that holds a
@@ -176,158 +141,105 @@ export async function cancelDocument(
 ): Promise<SubmitInvoiceResult[]> {
   const { orgId, documentId, userId } = args;
   const run: Run = (fn) => deps.inOrg({ orgId, userId }, fn);
-  const loaded = await run((db) => load(db, orgId, documentId));
-  const { provider, doc } = loaded ?? {};
-  if (!loaded || !doc) {
-    return refused("unknown", DOCUMENT_NOT_FOUND_CODE, "Not found");
-  }
+  const { provider, doc, copies } = await run((db) =>
+    load(db, orgId, documentId),
+  );
+  if (!doc) return refused(DOCUMENT_NOT_FOUND_CODE, "Not found");
   if (doc.kind !== "invoice") {
     return refused(
-      "unknown",
       DOCUMENT_KIND_NOT_SUPPORTED_CODE,
       "Only an invoice is cancelled",
     );
   }
-  if (loaded.refusal) return loaded.refusal;
-  if (provider!.integrations.length === 0) return [];
+  if (doc.issuer === "external") {
+    return refused("EXTERNAL_INVOICE", "External invoices cannot be cancelled");
+  }
+  if (provider.integrations.length === 0) return [];
   if (!isDirectSubmissionEnabled()) {
     return refused(
-      "unknown",
       DIRECT_SUBMISSION_DISABLED_CODE,
       "Direct submission is turned off",
     );
   }
   if (doc.status !== "void") {
-    return refused(
-      "unknown",
-      CANCEL_NOT_VOID_CODE,
-      "Only a void invoice is cancelled",
-    );
-  }
-  if (loaded.sending) {
-    return refused("unknown", SEND_IN_PROGRESS_CODE, "A send is still running");
+    return refused(CANCEL_NOT_VOID_CODE, "Only a void invoice is cancelled");
   }
 
   const results: SubmitInvoiceResult[] = [];
-  for (const integration of provider!.integrations) {
-    const kind = integration.kind;
-    const copy = loaded.copies.get(kind);
+  for (const integration of provider.integrations) {
+    const copy = copies.get(integration.kind);
     if (!copy) continue;
-    const base = { kind, ok: false, submissionId: copy.id };
-    if (!integration.cancel) {
+    const fail = (errorCode: string, error?: string) =>
       results.push({
-        ...base,
-        errorCode: CANCEL_UNSUPPORTED_CODE,
-        error: "The integration cannot cancel",
+        kind: integration.kind,
+        ok: false,
+        submissionId: copy.id,
+        errorCode,
+        error,
       });
-      continue;
+    const { cancel } = integration;
+    if (!cancel) {
+      fail(CANCEL_UNSUPPORTED_CODE, "The integration cannot cancel");
+    } else if (!copy.credentials) {
+      fail(NO_CREDENTIALS_CODE, "No active credentials");
+    } else if (copy.cancelling) {
+      fail(
+        CANCEL_IN_PROGRESS_CODE,
+        "A cancel of this invoice is already running",
+      );
+    } else {
+      const taken = await run((db) => claim(db, orgId, documentId, copy.id));
+      if (taken) {
+        fail(taken, "The cancel was not started");
+        continue;
+      }
+      const { ok, error } = await callCancel(run, cancel, copy, orgId);
+      if (ok)
+        results.push({ kind: integration.kind, ok, submissionId: copy.id });
+      else fail(CANCEL_FAILED_CODE, error);
     }
-    if (!loaded.credentials.has(kind)) {
-      results.push({
-        ...base,
-        errorCode: NO_CREDENTIALS_CODE,
-        error: "No active credentials",
-      });
-      continue;
-    }
-    if (copy.cancelling) {
-      results.push({
-        ...base,
-        errorCode: CANCEL_IN_PROGRESS_CODE,
-        error: "A cancel of this document is already running",
-      });
-      continue;
-    }
-    results.push(
-      await cancelCopy(run, integration, copy, loaded.credentials.get(kind), {
-        ...args,
-        countryCode: provider!.code,
-      }),
-    );
   }
   return results;
 }
 
-/** One copy: claim it, call the integration with no scope open, store the answer. */
-async function cancelCopy(
+/** The call, with no scope open, and its stored outcome: cancelled, or confirmed again. */
+async function callCancel(
   run: Run,
-  integration: NonNullable<
-    ReturnType<typeof getCountryProvider>["integrations"][number]
+  cancel: NonNullable<
+    ReturnType<typeof getCountryProvider>["integrations"][number]["cancel"]
   >,
   copy: Copy,
-  credentials: unknown,
-  args: { orgId: string; documentId: string; countryCode: string },
-): Promise<SubmitInvoiceResult> {
-  const { orgId, documentId, countryCode } = args;
-  const kind = integration.kind;
-  const base = { kind, ok: false, submissionId: copy.id };
-  const taken = await run((db) => claim(db, orgId, documentId, copy.id));
-  if (taken !== "claimed") {
-    const code =
-      taken === "sending"
-        ? SEND_IN_PROGRESS_CODE
-        : taken === "not_void"
-          ? CANCEL_NOT_VOID_CODE
-          : CANCEL_IN_PROGRESS_CODE;
-    return { ...base, errorCode: code, error: "The cancel was not started" };
-  }
-  const ctx = {
-    documentId,
-    orgId,
-    countryCode,
-    kind,
-    externalId: copy.externalId,
-  };
+  orgId: string,
+): Promise<{ ok: boolean; error?: string }> {
   const done = log.time("cancel");
-  let result;
+  let result: { ok: boolean; errorMessage?: string; responsePayload?: unknown };
   try {
     assertOutsideTenantScope("The cancel");
-    result = await integration.cancel!({
+    result = await cancel({
       externalId: copy.externalId,
       orgId,
-      credentials,
+      credentials: copy.credentials!.configJson,
     });
   } catch (error) {
     const errorMessage =
       error instanceof Error ? error.message : "Cancel threw";
-    done("cancel threw", { ...ctx, errorMessage });
-    await release(run, orgId, copy.id);
-    return { ...base, error: errorMessage, errorCode: CANCEL_FAILED_CODE };
+    done("cancel threw", { orgId, errorMessage });
+    result = { ok: false, errorMessage };
   }
-  done("cancel finished", { ...ctx, ok: result.ok });
-  if (!result.ok) {
-    await release(run, orgId, copy.id);
-    return {
-      ...base,
-      error: result.errorMessage,
-      errorCode: CANCEL_FAILED_CODE,
-    };
-  }
+  done("cancel finished", { orgId, ok: result.ok });
   await run((db) =>
     db
       .update(submissions)
-      .set({
-        status: STATUS.CANCELLED,
-        responseJson: result.responsePayload ?? null,
-        updatedAt: new Date(),
-      })
+      .set(
+        result.ok
+          ? {
+              status: STATUS.CANCELLED,
+              responseJson: result.responsePayload ?? null,
+              updatedAt: new Date(),
+            }
+          : { status: STATUS.CONFIRMED, updatedAt: new Date() },
+      )
       .where(and(eq(submissions.id, copy.id), eq(submissions.orgId, orgId))),
   );
-  return { ...base, ok: true };
-}
-
-/** A cancel the authority did not accept: the copy is confirmed again. */
-function release(run: Run, orgId: string, copyId: string) {
-  return run((db) =>
-    db
-      .update(submissions)
-      .set({ status: STATUS.CONFIRMED, updatedAt: new Date() })
-      .where(
-        and(
-          eq(submissions.id, copyId),
-          eq(submissions.orgId, orgId),
-          eq(submissions.status, STATUS.CANCELLING),
-        ),
-      ),
-  );
+  return { ok: result.ok, error: result.errorMessage };
 }
