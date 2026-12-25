@@ -45,6 +45,8 @@ import {
   NO_ERROR,
   notSendableResult,
   openAttempt,
+  sentIssuerOf,
+  type SentIssuer,
   refuseIfConfirmed,
   type Run,
 } from "./retry-check";
@@ -173,6 +175,23 @@ async function load(
   };
 }
 
+/** The input of a lookup ("is this invoice at the authority?"), read in one scope; null for anything but an invoice. */
+export async function lookupInput(
+  db: Db,
+  orgId: string,
+  documentId: string,
+  credentials: unknown,
+): Promise<IntegrationInvoiceInput | null> {
+  const loaded = await load(db, orgId, documentId);
+  if (!loaded?.doc || loaded.doc.kind !== "invoice") return null;
+  const rows = { doc: loaded.doc, lines: loaded.lines, taxes: loaded.taxes };
+  return toInvoiceInput(rows, {
+    orgId,
+    orgTaxId: loaded.org.taxId,
+    credentials,
+  });
+}
+
 /** Why a document can never be sent to an integration, before any call. */
 function refusalOf({ doc, taxes, links }: Loaded & { doc: Document }) {
   if (doc.kind !== "invoice" && doc.kind !== "credit_note") {
@@ -209,6 +228,11 @@ interface Job {
   loaded: Loaded;
   doc: Document;
   refusal: ReturnType<typeof refusalOf>;
+  /** The issuer and account this send goes out under, per integration. */
+  issuerFor: (
+    integration: Integration,
+    credentials: unknown,
+  ) => SentIssuer | null;
 }
 
 /**
@@ -245,13 +269,20 @@ export async function submitDocument(
   ) {
     return [notSendableResult("unknown")];
   }
-  const job = {
+  const job: Job = {
     run,
     orgId,
     userId,
     loaded,
     doc,
     refusal: refusalOf({ ...loaded, doc }),
+    issuerFor: (integration, credentials) =>
+      sentIssuerOf(
+        loaded.org.taxId,
+        loaded.org.countryCode,
+        integration,
+        credentials,
+      ),
   };
   const results: SubmitInvoiceResult[] = [];
   for (const integration of provider.integrations) {
@@ -323,7 +354,7 @@ async function check(
 
 /** One integration: refuse, preflight, open the attempt, call, store the outcome. */
 async function sendTo(
-  { run, orgId, userId, loaded, doc, refusal }: Job,
+  { run, orgId, userId, loaded, doc, refusal, issuerFor }: Job,
   integration: Integration,
 ): Promise<SubmitInvoiceResult> {
   const kind = integration.kind;
@@ -386,6 +417,7 @@ async function sendTo(
 
   const writer = (submissionId: string) =>
     noteWriter({ orgId, userId, kind, documentId: doc.id, submissionId });
+  const issuer = issuerFor(integration, mine.credentials);
   const opened = await openAttempt({
     integration,
     input: invoiceInput,
@@ -395,16 +427,13 @@ async function sendTo(
     target: { documentId: doc.id },
     credId: mine.credId,
     userId,
+    issuer,
     record: (db, entry) => recordActivityInTx(db, entry),
     opened: (db, id) => writer(id)(db, ACTIVITY_TYPE.MYDATA_SUBMITTED, {}),
   });
   if (opened.done) return opened.done;
-  const { submissionId } = opened;
-  const attempt: Attempt = {
-    submissionId,
-    documentId: doc.id,
-    token: opened.token,
-  };
+  const { submissionId, token } = opened;
+  const attempt: Attempt = { submissionId, documentId: doc.id, token, issuer };
   const note = writer(submissionId);
 
   let result: IntegrationSubmitResult;

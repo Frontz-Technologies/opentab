@@ -1,9 +1,10 @@
-import { and, desc, eq, ne, or, gt, sql } from "drizzle-orm";
+import { and, desc, eq, ne, or, gt, sql, type SQL } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
   countryIntegrationCredentials,
   countryIntegrationSubmissions as submissions,
   COUNTRY_INTEGRATION_SUBMISSION_STATUS as STATUS,
+  documents,
 } from "@opentab/db/schema";
 import { createLogger } from "@/lib/logging";
 import { ACTIVITY_TYPE, type EntityType } from "@/lib/entities";
@@ -23,6 +24,8 @@ import {
   SEND_ALREADY_CONFIRMED_CODE,
   SEND_CHECK_FAILED_CODE,
   SEND_IN_PROGRESS_CODE,
+  SEND_NEEDS_CHECK_CODE,
+  VOIDED_DURING_SEND_CODE,
 } from "@/lib/config";
 import type { SubmitInvoiceResult } from "./submit-invoice";
 import {
@@ -48,6 +51,60 @@ export type Run = <T>(fn: (db: Db) => Promise<T>) => Promise<T>;
 /** `Run` on the shared pool, for the callers that still use it. */
 export const runOnSharedDb: Run = (fn) =>
   db.transaction((tx) => fn(tx as unknown as Db));
+
+/** The issuer tax ID an attempt was sent under: a lookup asks with it, not with today's value. */
+export interface SentIssuer {
+  taxId: string;
+  country: string | null;
+  /** Non-secret identity of the account that sent (environment, keyed hash of the user). */
+  account: string | null;
+}
+
+export function sentIssuerOf(
+  taxId: string | null | undefined,
+  country: string | null,
+  integration?: Integration,
+  credentials?: unknown,
+): SentIssuer | null {
+  const account = integration?.accountOf?.(credentials) ?? null;
+  return taxId ? { taxId, country, account } : null;
+}
+
+/**
+ * The lookup as the send was made: with the tax ID that was sent. "Not found"
+ * holds only under the same tax ID and account; else, and for an attempt that
+ * stored nothing, it is unknown. "Found" always counts.
+ */
+export async function findSentAs(
+  integration: Integration,
+  input: IntegrationInvoiceInput,
+  sent: SentIssuer | undefined,
+): Promise<FindSentResult> {
+  if (!sent) return { state: "unknown" };
+  const found = await integration.findSent!({ ...input, orgTaxId: sent.taxId });
+  if (found.state !== "not_found") return found;
+  return cannotClear(integration, input, sent) ? { state: "unknown" } : found;
+}
+
+/** True when "not found" can never hold for this attempt (other tax ID or account, no stored issuer): a person must ask the authority. */
+export function cannotClear(
+  integration: Integration,
+  input: IntegrationInvoiceInput,
+  sent: SentIssuer | undefined,
+): boolean {
+  if (!sent) return true;
+  const now = integration.accountOf?.(input.credentials) ?? null;
+  return input.orgTaxId !== sent.taxId || now !== (sent.account ?? null);
+}
+
+/** The request proof of an attempt, keeping the issuer key (the key is read by the lookup only). */
+export function requestWithIssuer(
+  payload: unknown,
+  issuer: SentIssuer | null,
+): Record<string, unknown> | null {
+  const base = (payload ?? null) as Record<string, unknown> | null;
+  return issuer ? { ...base, sentIssuer: issuer } : base;
+}
 
 /** Clears the error of an earlier attempt when a row ends confirmed. */
 export const NO_ERROR = { errorCode: null, errorMessage: null } as const;
@@ -126,9 +183,8 @@ async function gateRetry(
   const stalePending = last.status === STATUS.PENDING && last.stale;
   const running = last.status === STATUS.PENDING && !last.stale;
   if (!running && !unclearFailure && !stalePending) return { action: "send" };
-  if (running || !canCheck) {
-    return { action: "refuse", result: inProgressResult(kind) };
-  }
+  if (running) return { action: "refuse", result: inProgressResult(kind) };
+  if (!canCheck) return { action: "refuse", result: needsCheckResult(kind) };
 
   const claimed = await tx
     .update(submissions)
@@ -158,6 +214,15 @@ function inProgressResult(kind: string): SubmitInvoiceResult {
   };
 }
 
+function needsCheckResult(kind: string): SubmitInvoiceResult {
+  return {
+    kind,
+    ok: false,
+    errorCode: SEND_NEEDS_CHECK_CODE,
+    error: "No later check can tell whether this document was sent",
+  };
+}
+
 function alreadyConfirmedResult(kind: string): SubmitInvoiceResult {
   return {
     kind,
@@ -168,9 +233,10 @@ function alreadyConfirmedResult(kind: string): SubmitInvoiceResult {
 }
 
 type CheckOutcome =
-  | { outcome: "confirmed"; externalId: string }
+  | { outcome: "confirmed"; externalId: string; voided: boolean }
   | { outcome: "send" }
-  | { outcome: "unknown" };
+  | { outcome: "unknown"; stuck: boolean }
+  | { outcome: "taken" };
 
 /**
  * Asks the integration if the claimed attempt already reached the authority.
@@ -181,6 +247,8 @@ async function resolveClaimed(args: {
   integration: Integration;
   input: IntegrationInvoiceInput;
   submissionId: string;
+  /** The claim this call made: only a row still carrying it may be written. */
+  token: Date;
   orgId: string;
   target: SubmissionTarget;
   run: Run;
@@ -191,47 +259,49 @@ async function resolveClaimed(args: {
 }): Promise<CheckOutcome> {
   const { integration, submissionId, orgId, target, run } = args;
   let found: FindSentResult;
+  let sent: SentIssuer | undefined;
   try {
-    found = await integration.findSent!(args.input);
+    sent = await run(async (tx) => {
+      const [stored] = await tx
+        .select({ requestJson: submissions.requestJson })
+        .from(submissions)
+        .where(eq(submissions.id, submissionId));
+      return (stored?.requestJson as { sentIssuer?: SentIssuer } | null)
+        ?.sentIssuer;
+    });
+    found = await findSentAs(integration, args.input, sent);
   } catch {
     // Codes only: the error text can carry hosts or document data.
     log.warn("check threw", { orgId, kind: integration.kind });
     found = { state: "unknown" };
   }
 
-  const row = and(
-    eq(submissions.id, submissionId),
-    eq(submissions.orgId, orgId),
-  );
+  const row = ownClaim(submissionId, orgId, args.token);
 
   if (found.state === "not_found") return { outcome: "send" };
 
   if (found.state === "unknown") {
-    await run((tx) =>
-      tx
-        .update(submissions)
-        .set({
-          status: STATUS.FAILED,
-          errorCode: SEND_UNCLEAR_CODE,
-          attemptCount: 1,
-          updatedAt: new Date(),
-        })
-        .where(row),
-    );
-    return { outcome: "unknown" };
+    const mine = await run((tx) => backToUnclear(tx, row));
+    return mine
+      ? {
+          outcome: "unknown",
+          stuck: cannotClear(integration, args.input, sent),
+        }
+      : { outcome: "taken" };
   }
 
   // The confirmation, the credential stamp and the activity share one transaction.
-  await run(async (tx) => {
-    await tx
+  const voided = await run(async (tx) => {
+    const mine = await tx
       .update(submissions)
       .set({
         status: STATUS.CONFIRMED,
         externalId: found.externalId,
         qrUrl: found.qrUrl ?? null,
-        requestJson: found.documentType
-          ? { documentType: found.documentType }
-          : null,
+        requestJson: requestWithIssuer(
+          found.documentType ? { documentType: found.documentType } : null,
+          sent ?? null,
+        ),
         responseJson: null,
         errorCode: null,
         errorMessage: null,
@@ -239,7 +309,9 @@ async function resolveClaimed(args: {
         submittedAt: new Date(),
         updatedAt: new Date(),
       })
-      .where(row);
+      .where(row)
+      .returning({ id: submissions.id });
+    if (mine.length === 0) return null;
     if (args.credId) {
       await tx
         .update(countryIntegrationCredentials)
@@ -264,8 +336,45 @@ async function resolveClaimed(args: {
         },
       });
     }
+    return "documentId" in target
+      ? (await documentStatus(tx, orgId, target.documentId)) === "void"
+      : false;
   });
-  return { outcome: "confirmed", externalId: found.externalId };
+  if (voided === null) return { outcome: "taken" };
+  return { outcome: "confirmed", externalId: found.externalId, voided };
+}
+
+/** The attempt row while it still carries this call's claim. */
+export function ownClaim(id: string, orgId: string, token: Date) {
+  return and(
+    eq(submissions.id, id),
+    eq(submissions.orgId, orgId),
+    eq(submissions.status, STATUS.PENDING),
+    eq(submissions.updatedAt, token),
+  );
+}
+
+/** The claimed attempt goes back to unclear; false when the claim is no longer this call's. */
+async function backToUnclear(tx: Db, own: SQL | undefined): Promise<boolean> {
+  const rows = await tx
+    .update(submissions)
+    .set({
+      status: STATUS.FAILED,
+      errorCode: SEND_UNCLEAR_CODE,
+      attemptCount: 1,
+      updatedAt: new Date(),
+    })
+    .where(own)
+    .returning({ id: submissions.id });
+  return rows.length > 0;
+}
+
+async function documentStatus(db: Db, orgId: string, documentId: string) {
+  const [doc] = await db
+    .select({ status: documents.status })
+    .from(documents)
+    .where(and(eq(documents.id, documentId), eq(documents.orgId, orgId)));
+  return doc?.status;
 }
 
 /**
@@ -319,6 +428,8 @@ export async function openAttempt(args: {
   credId: string | undefined;
   userId: string | null;
   record: RecordActivity;
+  /** The issuer tax ID of this send, stored with the attempt when it opens. */
+  issuer?: SentIssuer | null;
   /** Runs in the transaction that opens (or reopens) the row, so a failure leaves no pending attempt. */
   opened?: (db: Db, submissionId: string) => Promise<void>;
 }): Promise<
@@ -351,6 +462,7 @@ export async function openAttempt(args: {
         kind,
         ...targetColumns(target),
         status: STATUS.PENDING,
+        requestJson: requestWithIssuer(null, args.issuer ?? null),
         createdAt: token,
         updatedAt: token,
       })
@@ -368,41 +480,56 @@ export async function openAttempt(args: {
     ...args,
     input: args.input,
     submissionId,
+    token,
   });
+  const taken = { done: inProgressResult(kind) };
   if (checked.outcome === "send") {
+    const own = ownClaim(submissionId, orgId, token);
     const stillSendable = await run(async (tx) => {
       const ok = await lockSendable(tx, orgId, target);
-      if (ok) await args.opened?.(tx, submissionId);
-      return ok;
+      const mine = await tx
+        .select({ id: submissions.id })
+        .from(submissions)
+        .where(own);
+      if (mine.length === 0) return "taken";
+      if (ok) {
+        await args.opened?.(tx, submissionId);
+        await tx
+          .update(submissions)
+          .set({ requestJson: requestWithIssuer(null, args.issuer ?? null) })
+          .where(own);
+      } else await backToUnclear(tx, own);
+      return ok ? "send" : "void";
     });
-    if (stillSendable) return { submissionId, token };
-    // Cancelled during the check: back to unclear, nothing is sent.
-    await run((tx) =>
-      tx
-        .update(submissions)
-        .set({
-          status: STATUS.FAILED,
-          errorCode: SEND_UNCLEAR_CODE,
-          attemptCount: 1,
-          updatedAt: new Date(),
-        })
-        .where(
-          and(eq(submissions.id, submissionId), eq(submissions.orgId, orgId)),
-        ),
-    );
-    return { done: notSendableResult(kind) };
+    if (stillSendable === "send") return { submissionId, token };
+    // Voided during the check: back to unclear, nothing is sent.
+    return stillSendable === "taken"
+      ? taken
+      : { done: notSendableResult(kind) };
   }
   if (checked.outcome === "confirmed") {
+    if (checked.voided) {
+      return {
+        done: {
+          ...inProgressResult(kind),
+          submissionId,
+          externalId: checked.externalId,
+          errorCode: VOIDED_DURING_SEND_CODE,
+          error: "Voided while sent: cancel the copy",
+        },
+      };
+    }
     return {
       done: { kind, ok: true, submissionId, externalId: checked.externalId },
     };
   }
+  if (checked.outcome === "taken") return taken;
   return {
     done: {
       kind,
       ok: false,
       submissionId,
-      errorCode: SEND_CHECK_FAILED_CODE,
+      errorCode: checked.stuck ? SEND_NEEDS_CHECK_CODE : SEND_CHECK_FAILED_CODE,
       error: "Could not check whether the invoice was already sent",
     },
   };

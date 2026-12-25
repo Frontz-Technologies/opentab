@@ -178,10 +178,10 @@ describe("findSent", () => {
     });
   });
 
-  it("is not_found without a tax ID and unknown when credentials do not decrypt", async () => {
+  it("is unknown without a tax ID and when credentials do not decrypt", async () => {
     expect(
       await MydataIntegration.findSent!(input({ orgTaxId: null })),
-    ).toEqual({ state: "not_found" });
+    ).toEqual({ state: "unknown" });
     expect(
       await MydataIntegration.findSent!(input({ credentials: null })),
     ).toEqual({ state: "unknown" });

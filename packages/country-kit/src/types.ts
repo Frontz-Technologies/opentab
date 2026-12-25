@@ -271,6 +271,12 @@ export interface Integration {
    * `not_found` only when the answer is complete; any doubt is `unknown`.
    */
   findSent?(input: IntegrationInvoiceInput): Promise<FindSentResult>;
+  /**
+   * A non-secret identity of the account these credentials send as (the
+   * environment and a keyed hash of the user), stored with an attempt. A lookup
+   * under another account cannot say "not found". Null when it cannot tell.
+   */
+  accountOf?(credentials: unknown): string | null;
 
   // Separate from submit() so the invoice path stays untouched; merge into
   // submitDocument() when a third doc type lands.

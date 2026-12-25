@@ -8,6 +8,7 @@ import {
   creditNoteItems,
   expenseCategories,
   contacts,
+  contactIdentifiers,
 } from "@opentab/db";
 import { MONEY_MAX, QUANTITY_MAX } from "@/lib/validation";
 import { expenseRowSchema } from "@/lib/import/importers/expenses";
@@ -35,6 +36,7 @@ const creditNoteCols = getTableColumns(creditNotes);
 const creditNoteItemCols = getTableColumns(creditNoteItems);
 const categoryCols = getTableColumns(expenseCategories);
 const contactCols = getTableColumns(contacts);
+const vatCol = getTableColumns(contactIdentifiers).value;
 
 describe("numeric bounds follow the columns", () => {
   it.each([
@@ -193,7 +195,7 @@ const textCases: [string, Schema, object, string, unknown][] = [
 
 describe("text limits follow the columns", () => {
   it("contact vatNumber: the column length passes, one more fails", () => {
-    const len = lengthOf(contactCols.vatNumber);
+    const len = lengthOf(vatCol);
     const parse = (n: number) =>
       contactRowSchema.safeParse({ ...contactBase, vatNumber: "1".repeat(n) })
         .success;
@@ -222,7 +224,7 @@ describe("text limits follow the columns", () => {
     "%s: contact name and VAT fit the contacts columns",
     (_n, schema, base) => {
       const name = lengthOf(contactCols.displayName);
-      const vat = lengthOf(contactCols.vatNumber);
+      const vat = lengthOf(vatCol);
       const parse = (extra: object) =>
         schema.safeParse({ ...base, ...extra }).success;
       expect(parse({ contactName: "a".repeat(name) })).toBe(true);

@@ -11,6 +11,12 @@ import {
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import {
+  addContactTaxFields,
+  lockedContactIdByTaxId,
+  organisationCountry,
+  taxIdKey,
+} from "@/lib/contacts";
+import {
   raiseAmountMismatch,
   type DraftPlan,
   type NotDraftableReason,
@@ -64,25 +70,52 @@ async function supplierContactId(
   name: string | null,
 ): Promise<string | null> {
   if (!issuer?.vatNumber) return null;
-  const match = await matchSupplier(db, orgId, issuer.vatNumber, null);
+  const match = await matchSupplier(
+    db,
+    orgId,
+    issuer.vatNumber,
+    null,
+    issuer.country,
+  );
   if (match) return match.contactId;
 
   const key = sha256(
-    `${orgId}\nmydata-contact\n${issuer.country}\n${issuer.vatNumber}`,
+    `${orgId}\nmydata-contact\n${taxIdKey(issuer.vatNumber, issuer.country)}`,
   );
-  const [created] = await db
-    .insert(contacts)
-    .values({
+  const orgCountry = await organisationCountry(db, orgId);
+  const created = await db.transaction(async (tx) => {
+    // A contact made for this tax ID meanwhile (a quick create has no key) is the one to use.
+    const sameTaxId = await lockedContactIdByTaxId(
+      tx,
       orgId,
-      type: "supplier",
-      displayName: (name ?? `VAT ${issuer.vatNumber}`).slice(0, 255),
-      company: name?.slice(0, 255) ?? null,
-      vatNumber: issuer.vatNumber.slice(0, 50),
-      countryCode: issuer.country,
-      importIdempotencyKey: key,
-    })
-    .onConflictDoNothing()
-    .returning({ id: contacts.id });
+      issuer.vatNumber,
+      orgCountry,
+      issuer.country,
+    );
+    if (sameTaxId) return { id: sameTaxId };
+    const [row] = await tx
+      .insert(contacts)
+      .values({
+        orgId,
+        type: "supplier",
+        displayName: (name ?? `VAT ${issuer.vatNumber}`).slice(0, 255),
+        company: name?.slice(0, 255) ?? null,
+        countryCode: issuer.country,
+        importIdempotencyKey: key,
+      })
+      .onConflictDoNothing()
+      .returning({ id: contacts.id });
+    if (row) {
+      await addContactTaxFields(
+        tx,
+        orgId,
+        row.id,
+        { vatNumber: issuer.vatNumber.slice(0, 50) },
+        issuer.country,
+      );
+    }
+    return row;
+  });
   if (created) return created.id;
   const [existing] = await db
     .select({ id: contacts.id })

@@ -114,7 +114,7 @@ describe("new credit note form", () => {
     render(
       <NextIntlClientProvider locale="en" messages={en}>
         <CreditNoteForm
-          contacts={[contact]}
+          contacts={[{ ...contact, vatNumber: null }]}
           defaultCurrency="EUR"
           prefilledInvoice={null}
           startRate={startRate}
