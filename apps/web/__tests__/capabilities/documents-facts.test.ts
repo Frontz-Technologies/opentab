@@ -48,6 +48,8 @@ vi.mock("@/lib/fx", () => ({
   })),
 }));
 
+import { eq } from "drizzle-orm";
+import { inOrg } from "@/lib/tenancy";
 import { asRole, resetRole, type TestDatabase } from "@opentab/db/test-utils";
 import { z } from "zod";
 import {
@@ -56,10 +58,17 @@ import {
   documents,
   expenseCategories,
   organisations,
+  products,
+  proposals,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { KINDS } from "@/lib/books";
-import { createExecutor, defineRegistry } from "@/lib/capabilities";
+import {
+  createExecutor,
+  createProposals,
+  defineRegistry,
+  viewOf,
+} from "@/lib/capabilities";
 import {
   documentArea,
   documentKindCapabilities,
@@ -580,4 +589,543 @@ describe("every input field changes the preview or says why not", () => {
       ).toBeDefined();
     },
   );
+});
+
+// ---------------------------------------------------------------------------
+// Review round of the previews: what the person sees is all that they rely on.
+
+const PURCHASE = ["bill", "supplier_credit"];
+const registry = defineRegistry(documentArea.entities, caps as never);
+const proposing = () => createProposals(registry);
+/** The fields a person sees as a change: not hidden, and different. */
+const visible = (d: Diff) =>
+  Object.entries(d).filter(
+    ([k, v]) => !k.startsWith("_") && v.before !== v.after,
+  );
+const draftInput = (kind: string): Record<string, unknown> =>
+  PURCHASE.includes(kind)
+    ? bill()
+    : {
+        ...sale(),
+        ...(kind === "credit_note" ? { reason: "return" } : {}),
+        ...(kind === "quote" ? { validUntil: "2026-04-01" } : {}),
+      };
+async function docIn(kind: string, state: string): Promise<string> {
+  const make = async (n: string) =>
+    (await ok(`${n}_${kind}`, draftInput(kind))).id as string;
+  if (state === "issued") return make("create_issued");
+  const id = await make("create");
+  if (state === "deleted") await ok(`delete_${kind}`, { id });
+  if (state === "sent" || state === "accepted")
+    await ok(`send_${kind}`, { id });
+  if (state === "accepted") await ok(`accept_${kind}`, { id });
+  return id;
+}
+const openState = (k: string) => (PURCHASE.includes(k) ? "booked" : "issued");
+const NEEDS: Record<string, (kind: string) => string> = {
+  update: (k) => (PURCHASE.includes(k) ? "booked" : "draft"),
+  delete: () => "draft",
+  restore: () => "deleted",
+  issue: () => "draft",
+  send: () => "draft",
+  void: openState,
+  record_payment: openState,
+  convert: (k) => (k === "quote" ? "accepted" : "issued"),
+  accept: () => "sent",
+  reject: () => "sent",
+};
+const bookedState = (k: string) => (PURCHASE.includes(k) ? "booked" : "draft");
+
+describe("every write of every kind shows a change a person can see", () => {
+  const names = caps.filter((k) => k.effect === "write").map((k) => k.name);
+  it.each(names)("%s", async (name) => {
+    let input: Record<string, unknown>;
+    if (name === "void_payment") {
+      const b = await ok("create_bill", bill({ paidOn: "2026-03-12" }));
+      input = {
+        id: (await ok("get_bill", { id: b.id })).payments[0].paymentId,
+      };
+    } else {
+      const kind = KINDS.find((k) => name.endsWith(`_${k}`))!;
+      if (name.startsWith("create_")) input = draftInput(kind);
+      else {
+        const action = name.slice(0, -kind.length - 1);
+        const id = await docIn(kind, (NEEDS[action] ?? bookedState)(kind));
+        input =
+          action === "update"
+            ? { id, notes: "x" }
+            : action === "record_payment"
+              ? { id, paidOn: "2026-03-20", amount: "10.00" }
+              : { id };
+      }
+    }
+    const { r, diff } = await preview(name, input);
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    expect(visible(diff)).not.toEqual([]);
+  });
+
+  it("send of an issued invoice shows that it is queued and was not sent before; deleted and restored show yes and no", async () => {
+    const id = await docIn("invoice", "issued");
+    const d = await shown("send_invoice", { id });
+    expect(d.queued).toEqual({ before: "no", after: "yes" });
+    expect(d.sentBefore).toEqual({ before: "no", after: "no" });
+    const draft = await docIn("invoice", "draft");
+    expect((await shown("delete_invoice", { id: draft })).deleted).toEqual({
+      before: false,
+      after: true,
+    });
+    await ok("delete_invoice", { id: draft });
+    expect((await shown("restore_invoice", { id: draft })).deleted).toEqual({
+      before: true,
+      after: false,
+    });
+  });
+});
+
+const renameClient = (name: string) =>
+  asOwner(() =>
+    db
+      .update(contacts)
+      .set({ displayName: name })
+      .where(eq(contacts.id, c.client)),
+  );
+const snapshot = (kind: string, id: string) => ok(`get_${kind}`, { id });
+
+/** Approved, changed in between, run: `conflict`, and nothing written by the run. */
+async function lostRun(
+  name: string,
+  input: object,
+  change: () => Promise<unknown>,
+  kind: string,
+  id: string,
+) {
+  const ctx = await approvedFor(name, input);
+  await change();
+  const was = await snapshot(kind, id);
+  const lost = await execute(name, input, ctx);
+  expect(!lost.ok && lost.error.code).toBe("conflict");
+  expect(await snapshot(kind, id)).toEqual(was);
+}
+const worth = (price: string) => [vatLine(price, "Work")];
+
+describe("an approval covers everything the person relied on", () => {
+  afterEach(() => renameClient("Client A"));
+  it("issue_proforma: 124.00 became 12,400.00 in between", async () => {
+    const id = await docIn("proforma", "draft");
+    await lostRun(
+      "issue_proforma",
+      { id },
+      () => ok("update_proforma", { id, lines: worth("10000") }),
+      "proforma",
+      id,
+    );
+  });
+  it("issue_credit_note: 10.00 became 9,000.00 in between", async () => {
+    const made = await ok("create_credit_note", {
+      ...sale({
+        lines: [{ name: "Credit", quantity: "1", unitPrice: "10", taxes: [] }],
+      }),
+      reason: "return",
+    });
+    const lines = [
+      { name: "Credit", quantity: "1", unitPrice: "9000", taxes: [] },
+    ];
+    await lostRun(
+      "issue_credit_note",
+      { id: made.id },
+      () => ok("update_credit_note", { id: made.id, lines }),
+      "credit_note",
+      made.id,
+    );
+  });
+  it("issue_invoice: only the terms changed in between", async () => {
+    const id = await docIn("invoice", "draft");
+    await lostRun(
+      "issue_invoice",
+      { id },
+      () => ok("update_invoice", { id, terms: "Net 60" }),
+      "invoice",
+      id,
+    );
+  });
+  it("send_invoice and delete_invoice: the total changed in between", async () => {
+    for (const name of ["send_invoice", "delete_invoice"]) {
+      const id = await docIn("invoice", "draft");
+      await lostRun(
+        name,
+        { id },
+        () => ok("update_invoice", { id, lines: worth("10000") }),
+        "invoice",
+        id,
+      );
+    }
+  });
+  it("void_invoice and restore_invoice: the client was renamed in between", async () => {
+    const issued = await docIn("invoice", "issued");
+    await lostRun(
+      "void_invoice",
+      { id: issued },
+      () => renameClient("Client B"),
+      "invoice",
+      issued,
+    );
+    await renameClient("Client A");
+    const gone = await docIn("invoice", "deleted");
+    await lostRun(
+      "restore_invoice",
+      { id: gone },
+      () => renameClient("Client B"),
+      "invoice",
+      gone,
+    );
+  });
+  it("record_payment_bill: the supplier and its number changed in between", async () => {
+    const id = await docIn("bill", "booked");
+    const input = { id, paidOn: "2026-03-20", amount: "10.00" };
+    await lostRun(
+      "record_payment_bill",
+      input,
+      () =>
+        ok("update_bill", {
+          id,
+          number: "SUP-99",
+          counterpartyName: "Other SA",
+        }),
+      "bill",
+      id,
+    );
+  });
+  it("void_payment: the number of the paid bill changed in between", async () => {
+    const b = await ok("create_bill", bill({ paidOn: "2026-03-12" }));
+    const paymentId = (await ok("get_bill", { id: b.id })).payments[0]
+      .paymentId;
+    await lostRun(
+      "void_payment",
+      { id: paymentId },
+      () => ok("update_bill", { id: b.id, number: "SUP-98" }),
+      "bill",
+      b.id,
+    );
+  });
+  it("create_issued_invoice: the client was renamed in between; nothing is created", async () => {
+    const input = sale();
+    const ctx = await approvedFor("create_issued_invoice", input);
+    await renameClient("Client B");
+    const n = await countDocs();
+    const lost = await execute("create_issued_invoice", input, ctx);
+    expect(!lost.ok && lost.error.code).toBe("conflict");
+    expect(await countDocs()).toBe(n);
+  });
+  it("two pending create_issued_invoice proposals are both approved; the numbers follow each other", async () => {
+    const input = sale();
+    const first = await approvedFor("create_issued_invoice", input);
+    const second = await approvedFor("create_issued_invoice", input);
+    const a = await execute("create_issued_invoice", input, first);
+    const b = await execute("create_issued_invoice", input, second);
+    expect([a.ok, b.ok]).toEqual([true, true]);
+    const num = (r: unknown) =>
+      Number((r as { data: Out }).data.number.match(/(\d+)$/)[1]);
+    expect(num(b)).toBe(num(a) + 1);
+  });
+});
+
+describe("a number handed out at the run is never compared", () => {
+  it("an own number shows as next; a supplier's number and an existing number stay", async () => {
+    expect((await shown("create_issued_invoice", sale())).number.after).toBe(
+      "next",
+    );
+    const draft = await docIn("invoice", "draft");
+    expect((await shown("send_invoice", { id: draft })).number.after).toBe(
+      "next",
+    );
+    const b = await docIn("bill", "booked");
+    expect(
+      (await shown("update_bill", { id: b, number: "SUP-7" })).number.after,
+    ).toBe("SUP-7");
+    const issued = await ok("create_issued_invoice", sale());
+    expect((await shown("void_invoice", { id: issued.id })).number).toEqual({
+      before: issued.number,
+      after: issued.number,
+    });
+  });
+});
+
+describe("the preview names each nested line and tax field", () => {
+  const base = vatLine("100", "Work");
+  const exempt = {
+    ...base,
+    taxes: [
+      {
+        taxType: "vat",
+        categoryCode: "E",
+        rate: "0",
+        exemptionReasonCode: "V1",
+        exemptionReasonText: "R-A",
+      },
+    ],
+  };
+  type LRow = [
+    state: string,
+    field: string,
+    value: unknown,
+    key: string,
+    tax?: true,
+  ];
+  const LINE_ROWS: LRow[] = [
+    ["plain", "name", "Other", "lines.0.name"],
+    ["plain", "description", "Note", "lines.0.description"],
+    ["plain", "productId", "$p", "lines.0.product"],
+    ["plain", "unitCode", "HUR", "lines.0.unit"],
+    ["plain", "quantity", "2", "lines.0.quantity"],
+    ["plain", "unitPrice", "90", "lines.0.unitPrice"],
+    ["plain", "taxType", "other", "lines.0.taxes", true],
+    ["plain", "categoryCode", "L", "lines.0.taxes", true],
+    ["plain", "rate", "13", "lines.0.taxes", true],
+    ["exempt", "exemptionReasonCode", "V2", "lines.0.taxes", true],
+    ["exempt", "exemptionReasonText", "R-B", "lines.0.taxes", true],
+    ["recorded", "netAmount", "50.50", "lines.0.netAmount"],
+    ["recorded", "amount", "12.50", "lines.0.taxes", true],
+    ["recorded", "baseAmount", "50.50", "lines.0.taxes", true],
+  ];
+  const OMITTED_LINE = ["id", "position"];
+  it("every nested field of a line or a tax is a row or has a reason", () => {
+    const schema = z.toJSONSchema(
+      caps.find((k) => k.name === "update_bill")!.input,
+      { io: "input" },
+    ) as {
+      properties: {
+        lines: {
+          items: {
+            properties: Record<string, { items?: { properties: object } }>;
+          };
+        };
+      };
+    };
+    const item = schema.properties.lines.items.properties;
+    const fields = [
+      ...Object.keys(item).filter((f) => f !== "taxes"),
+      ...Object.keys(item.taxes.items!.properties),
+    ];
+    const covered = new Set([...LINE_ROWS.map((r) => r[1]), ...OMITTED_LINE]);
+    expect(fields.filter((f) => !covered.has(f))).toEqual([]);
+  });
+  it.each(LINE_ROWS)(
+    "%s line: changing %s shows in %s",
+    async (state, field, value, key, tax) => {
+      const [product] = await asOwner(() =>
+        db
+          .insert(products)
+          .values({
+            orgId: ORG,
+            name: "Widget",
+            unitPrice: "10.00",
+            unit: "item",
+            taxCategory: "standard",
+          })
+          .returning(),
+      );
+      const start =
+        state === "recorded"
+          ? recordedLine
+          : state === "exempt"
+            ? exempt
+            : base;
+      const made = await ok(
+        state === "recorded" ? "create_bill" : "create_invoice",
+        state === "recorded"
+          ? bill({ lines: [recordedLine], amountsMode: "recorded" })
+          : sale({ lines: [start] }),
+      );
+      const v = value === "$p" ? product.id : value;
+      const line = tax
+        ? { ...start, taxes: [{ ...start.taxes[0], [field]: v }] }
+        : { ...start, [field]: v };
+      const d = await shown(
+        state === "recorded" ? "update_bill" : "update_invoice",
+        { id: made.id, lines: [line] },
+      );
+      expect(d[key], JSON.stringify(Object.keys(d))).toBeDefined();
+      expect(d[key].before).not.toEqual(d[key].after);
+      if (key === "lines.0.product") expect(d[key].after).toBe("Widget");
+    },
+  );
+  it("a changed text after line 50 says more lines changed; a replaced contact with the same name says so", async () => {
+    const many = (last: string) =>
+      Array.from({ length: 51 }, (_, i) =>
+        vatLine("1", i === 50 ? last : `L${i}`),
+      );
+    const b = await ok("create_bill", bill({ lines: many("L50") }));
+    const d = await shown("update_bill", {
+      id: b.id,
+      lines: many("L50 changed"),
+    });
+    expect(d.moreLinesChanged.after).toBe(true);
+    const twins = await asOwner(() =>
+      db
+        .insert(contacts)
+        .values([
+          { orgId: ORG, displayName: "Twin Co" },
+          { orgId: ORG, displayName: "Twin Co" },
+        ])
+        .returning(),
+    );
+    const inv = await ok("create_invoice", sale({ contactId: twins[0].id }));
+    const swapped = await shown("update_invoice", {
+      id: inv.id,
+      contactId: twins[1].id,
+    });
+    expect(swapped.contactReplaced.after).toBe(true);
+    expect(visible(swapped).map(([k]) => k)).toEqual(["contactReplaced"]);
+  });
+});
+
+describe("a replayed create, credited balances, link order", () => {
+  it("an attemptId that was used shows only replayed, not a new document", async () => {
+    const attemptId = "33333333-3333-4333-8333-333333333333";
+    await ok("create_bill", bill({ attemptId }));
+    const d = await shown("create_bill", bill({ attemptId }));
+    expect(Object.keys(d)).toEqual(["replayed"]);
+    expect(d.replayed.after).toBe(true);
+  });
+  it("a credit note shows each credited invoice's balance before and after, keyed by its number", async () => {
+    const one = await ok("create_issued_invoice", sale());
+    const two = await ok("create_issued_invoice", sale());
+    const d = await shown("create_issued_credit_note", {
+      ...sale({
+        lines: [{ name: "Credit", quantity: "1", unitPrice: "10", taxes: [] }],
+      }),
+      reason: "return",
+      credits: [
+        { documentId: two.id, amount: "5.00" },
+        { documentId: one.id, amount: "5.00" },
+      ],
+    });
+    // 124.00 minus the 5.00 credit, for both invoices
+    for (const n of [one.number, two.number]) {
+      expect(d[`credits.${n}.openBalance`]).toEqual({
+        before: "124.00",
+        after: "119.00",
+      });
+    }
+  });
+  it("the links of a document come ordered by document id", async () => {
+    const ids: string[] = [];
+    for (let i = 0; i < 5; i++)
+      ids.push((await ok("create_issued_invoice", sale())).id);
+    const credit = await ok("create_issued_credit_note", {
+      ...sale({
+        lines: [{ name: "Credit", quantity: "1", unitPrice: "5", taxes: [] }],
+      }),
+      reason: "return",
+      credits: ids.map((documentId) => ({ documentId, amount: "1.00" })),
+    });
+    const got = (await ok("get_credit_note", { id: credit.id })).links
+      .filter((l: Out) => l.type === "credits")
+      .map((l: Out) => l.documentId);
+    expect(got).toEqual([...got].sort());
+  });
+});
+
+describe("what leaves the server shows no hidden field and no id", () => {
+  const exits = (d: Diff) => {
+    expect(Object.keys(d).filter((k) => k.startsWith("_"))).toEqual([]);
+    expect(JSON.stringify(d)).not.toMatch(
+      /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-/,
+    );
+  };
+  it("the card, the edit, the changed card and the stored proposal as the assistant reads it", async () => {
+    const id = await docIn("bill", "booked");
+    const out = await proposing().propose(agent(), "update_bill", {
+      id,
+      notes: "a",
+    });
+    if (out.status !== "pending") throw new Error(JSON.stringify(out));
+    exits(out.diff);
+    const row = (await asOwner(() => db.select().from(proposals))).find(
+      (p) => p.id === out.id,
+    )!;
+    expect(Object.keys(row.diff as object)).toContain("_version");
+    exits(viewOf(row as never).diff as Diff);
+    const user = ctxFor(db);
+    const edited = await proposing().editProposal(user, {
+      id: out.id,
+      revision: out.revision,
+      input: { id, notes: "b" },
+    });
+    if (edited.status !== "edited") throw new Error(JSON.stringify(edited));
+    exits(edited.diff);
+    await ok("update_bill", { id, dueDate: "2026-06-01" });
+    const ran = await proposing().runProposal(user, {
+      id: out.id,
+      revision: edited.revision,
+    });
+    expect(ran.status).toBe("changed");
+    exits((ran as { diff: Diff }).diff);
+  });
+  it("an update that changes nothing a person can see is refused", async () => {
+    const id = await docIn("bill", "booked");
+    const out = await proposing().propose(agent(), "update_bill", {
+      id,
+      notes: null,
+    });
+    expect(out).toMatchObject({
+      status: "failed",
+      error: { code: "invalid_input" },
+    });
+  });
+});
+
+describe("the lock order of the preview", () => {
+  /** The locking selects of a facts call: their SQL text and parameters. */
+  async function locksOf(name: string, input: object) {
+    const locks: { sql: string; params: unknown[] }[] = [];
+    const wrap = (b: any): any =>
+      new Proxy(b, {
+        get(t, p) {
+          const v = t[p];
+          if (typeof v !== "function") return v;
+          return (...a: unknown[]) => {
+            const r = v.apply(t, a);
+            if (p === "for") locks.push(t.toSQL());
+            return r && typeof r === "object" && "toSQL" in r ? wrap(r) : r;
+          };
+        },
+      });
+    const cap = caps.find((k) => k.name === name)!;
+    await inOrg({ orgId: ORG } as never, async (tx) => {
+      const spy = new Proxy(tx as any, {
+        get: (t, p) =>
+          p === "select" ? (...a: unknown[]) => wrap(t.select(...a)) : t[p],
+      });
+      await cap.facts!({ ...ctxFor(db), db: spy } as never, input);
+    });
+    return locks;
+  }
+  it("void_bill locks the active payments by id, then the documents by id, in this organisation", async () => {
+    const b = await ok("create_bill", bill({ paidOn: "2026-03-12" }));
+    const [first, second] = await locksOf("void_bill", {
+      id: b.id,
+      withPayment: true,
+    });
+    expect(first.sql).toMatch(
+      /from "payment".*"org_id" = \$\d+.*order by "payment"."id".*for update/s,
+    );
+    expect(first.params).toContain(ORG);
+    expect(second.sql).toMatch(
+      /from "document".*"org_id" = \$\d+.*order by "document"."id".*for update/s,
+    );
+    expect(second.params).toEqual(expect.arrayContaining([ORG, b.id]));
+  });
+  it("void_payment locks the payment, then its documents by id, in this organisation", async () => {
+    const b = await ok("create_bill", bill({ paidOn: "2026-03-12" }));
+    const paymentId = (await ok("get_bill", { id: b.id })).payments[0]
+      .paymentId;
+    const [first, second] = await locksOf("void_payment", { id: paymentId });
+    expect(first.sql).toMatch(/from "payment".*"org_id" = \$\d+.*for update/s);
+    expect(first.params).toEqual(expect.arrayContaining([ORG, paymentId]));
+    expect(second.sql).toMatch(
+      /from "document".*"org_id" = \$\d+.*order by "document"."id".*for update/s,
+    );
+    expect(second.params).toEqual(expect.arrayContaining([ORG, b.id]));
+  });
 });
