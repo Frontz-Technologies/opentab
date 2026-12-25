@@ -38,7 +38,7 @@ import {
 import type { Kind } from "@/lib/books";
 import { DOCUMENT_READ_KINDS } from "@/lib/documents/read-kinds";
 import { createsAction, dryRunRecord, tally } from "./record-tally";
-import { cancelSaleDocument } from "./cancel-sale-document";
+import { cancelSaleDocument, keepWaiting } from "./cancel-sale-document";
 import { confirmSentCopy, raiseStatedDiffers } from "./confirm-sent-copy";
 import { buildExternalCreditNote } from "./credit-builder";
 import { buildExternalInvoice } from "./issued-builder";
@@ -202,7 +202,9 @@ export async function applyCancelledTarget(
       cancelSaleDocument(tx, orgId, asDocument),
     );
     const { invoiceId: _i, creditNoteId: _c, ...rest } = target;
-    if (outcome === "waiting") return keepWaiting(orgId, target);
+    if (outcome === "waiting") {
+      return keepWaiting(db, orgId, target.inboundDocumentId);
+    }
     if (outcome === "person" || (outcome === "gone" && target.documentId)) {
       return flagCancelled(orgId, { ...rest, documentId: asDocument });
     }
@@ -244,28 +246,6 @@ export async function applyCancelledTarget(
     if (done.length > 0) return;
   }
   await flagCancelled(orgId, target);
-}
-
-/**
- * A cancellation that waits for a closed period: the row keeps it in its
- * payload, and `retryWaitingCancels` tries again on every run.
- */
-async function keepWaiting(
-  orgId: string,
-  target: { inboundDocumentId: string },
-): Promise<void> {
-  await db
-    .update(inboundDocuments)
-    .set({
-      rawPayloadJson: sql`coalesce(${inboundDocuments.rawPayloadJson}, '{}'::jsonb) || jsonb_build_object('cancelledByMark', coalesce(${inboundDocuments.rawPayloadJson} ->> 'cancelledByMark', 'pending'))`,
-      updatedAt: new Date(),
-    })
-    .where(
-      and(
-        eq(inboundDocuments.id, target.inboundDocumentId),
-        eq(inboundDocuments.orgId, orgId),
-      ),
-    );
 }
 
 /**
