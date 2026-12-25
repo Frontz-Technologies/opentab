@@ -1003,6 +1003,8 @@
     "vatLookup": "Buscar",
     "vatLookupSuccess": "Datos de la empresa encontrados y completados automáticamente",
     "vatLookupError": "No se pudieron encontrar los datos de la empresa",
+    "taxIdUnreadable": "No se puede leer este ID fiscal. Use dígitos y letras latinas.",
+    "inputTooLong": "Una de las entradas es demasiado larga. Acórtela e inténtelo de nuevo.",
     "vatValidated": "Validado",
     "taxOffice": "Oficina fiscal",
     "address": "Dirección",
