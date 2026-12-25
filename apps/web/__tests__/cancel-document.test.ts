@@ -1,5 +1,13 @@
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
 import {
@@ -9,7 +17,7 @@ import {
   COUNTRY_INTEGRATION_SUBMISSION_STATUS as STATUS,
   documents,
 } from "@opentab/db/schema";
-import { inOrg } from "@/lib/tenancy";
+import { assertOutsideTenantScope, inOrg } from "@/lib/tenancy";
 import { createDocument, type NewDocument } from "@/lib/books";
 import { asApp, createOrg } from "./books/writer-fixtures";
 
@@ -23,7 +31,7 @@ vi.mock("@/lib/db", () => ({
 }));
 vi.stubEnv("EINVOICING_DIRECT_SUBMISSION", "on");
 
-import { cancelDocument } from "../lib/country/cancel-invoice";
+import { cancelDocument } from "../lib/country/cancel-document";
 
 let db: TestDatabase;
 let teardown: () => Promise<void>;
@@ -42,7 +50,6 @@ beforeAll(async () => {
     configJson: {},
     isActive: true,
   });
-  cancel.mockResolvedValue({ ok: true });
   getProviderMock.mockReturnValue({
     code: "GR",
     integrations: [
@@ -51,6 +58,13 @@ beforeAll(async () => {
   });
 });
 afterAll(() => teardown());
+
+beforeEach(() => {
+  cancel.mockReset().mockImplementation(async () => {
+    assertOutsideTenantScope("cancel");
+    return { ok: true };
+  });
+});
 
 async function issue(over: Partial<NewDocument> = {}) {
   const [contact] = await db
@@ -92,27 +106,42 @@ async function issue(over: Partial<NewDocument> = {}) {
   return id;
 }
 
+const scopes = vi.fn();
 const cancelAs = (orgId: string, documentId: string) =>
-  inOrg(
-    { orgId },
-    (tx) =>
-      cancelDocument(tx, documentId, {
-        id: orgId,
-        taxId: "1",
-        countryCode: "GR",
-      }),
-    { base: db },
+  cancelDocument(
+    { orgId, documentId, userId: null },
+    {
+      inOrg: (id, fn, o) => {
+        scopes();
+        return inOrg(id, fn, { ...o, base: db });
+      },
+    },
   );
 
+/** An invoice of organisation A, issued and then voided: the state a cancel needs. */
+async function voided() {
+  const id = await issue();
+  await db
+    .update(documents)
+    .set({ status: "void" })
+    .where(eq(documents.id, id));
+  return id;
+}
+
+const copyOf = async (id: string) =>
+  (
+    await db.select().from(submissions).where(eq(submissions.documentId, id))
+  )[0];
+
 describe("cancelDocument", () => {
-  it("only an invoice of the organisation, issued by OpenTab, reaches the integration", async () => {
+  it("only a void invoice of the organisation, issued by OpenTab, reaches the integration", async () => {
     const credit = await issue({ kind: "credit_note", reason: "return" });
-    const elsewhere = await issue();
+    const elsewhere = await voided();
     await db
       .update(documents)
       .set({ issuer: "external", seriesId: null })
       .where(eq(documents.id, elsewhere));
-    const mine = await issue();
+    const mine = await voided();
     expect(await cancelAs(orgA, credit)).toMatchObject([
       { ok: false, errorCode: "DOCUMENT_KIND_NOT_SUPPORTED" },
     ]);
@@ -126,5 +155,129 @@ describe("cancelDocument", () => {
     expect(cancel).not.toHaveBeenCalled();
     expect(await cancelAs(orgA, mine)).toMatchObject([{ ok: true }]);
     expect(cancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("C-1: the call runs with no scope open and its outcome is stored in its own scope", async () => {
+    const id = await voided();
+    scopes.mockClear();
+    const results = await cancelAs(orgA, id);
+    expect(results).toMatchObject([{ ok: true }]);
+    expect(cancel).toHaveBeenCalledTimes(1);
+    // read, claim, store: three short scopes, none of them open during the call
+    expect(scopes).toHaveBeenCalledTimes(3);
+    expect((await copyOf(id)).status).toBe(STATUS.CANCELLED);
+    // an error in the caller after the call never rolls the stored outcome back
+    await expect(
+      cancelAs(orgA, id).then(() => {
+        throw new Error("later failure");
+      }),
+    ).rejects.toThrow("later failure");
+    expect((await copyOf(id)).status).toBe(STATUS.CANCELLED);
+  });
+
+  it("C-2: an invoice that is not void is never cancelled", async () => {
+    const id = await issue();
+    expect(await cancelAs(orgA, id)).toMatchObject([
+      { ok: false, errorCode: "CANCEL_NOT_VOID" },
+    ]);
+    expect(cancel).not.toHaveBeenCalled();
+    expect((await copyOf(id)).status).toBe(STATUS.CONFIRMED);
+  });
+
+  it("C-2: a cancel during a cancel says so and makes no second call", async () => {
+    const id = await voided();
+    let inner: unknown;
+    cancel.mockImplementationOnce(async () => {
+      inner = await cancelAs(orgA, id);
+      return { ok: true };
+    });
+    expect(await cancelAs(orgA, id)).toMatchObject([{ ok: true }]);
+    expect(inner).toMatchObject([
+      { ok: false, errorCode: "CANCEL_IN_PROGRESS" },
+    ]);
+    expect(cancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("C-2: a send still running answers with a typed code, not an empty list", async () => {
+    const id = await voided();
+    await db.insert(submissions).values({
+      orgId: orgA,
+      countryCode: "GR",
+      kind: "stub",
+      documentId: id,
+      status: STATUS.PENDING,
+    });
+    expect(await cancelAs(orgA, id)).toMatchObject([
+      { ok: false, errorCode: "SEND_IN_PROGRESS" },
+    ]);
+    expect(cancel).not.toHaveBeenCalled();
+  });
+
+  it("a cancel the authority refuses, or that throws, leaves the copy confirmed", async () => {
+    const id = await voided();
+    cancel.mockResolvedValueOnce({ ok: false, errorMessage: "no" });
+    expect(await cancelAs(orgA, id)).toMatchObject([
+      { ok: false, errorCode: "CANCEL_FAILED" },
+    ]);
+    expect((await copyOf(id)).status).toBe(STATUS.CONFIRMED);
+    cancel.mockRejectedValueOnce(new Error("boom"));
+    expect(await cancelAs(orgA, id)).toMatchObject([
+      { ok: false, errorCode: "CANCEL_FAILED", error: "boom" },
+    ]);
+    expect((await copyOf(id)).status).toBe(STATUS.CONFIRMED);
+    expect(await cancelAs(orgA, id)).toMatchObject([{ ok: true }]);
+  });
+
+  it("a cancel with no answer for 15 minutes may be claimed again; a fresh one may not", async () => {
+    const id = await voided();
+    await db
+      .update(submissions)
+      .set({ status: STATUS.CANCELLING })
+      .where(eq(submissions.documentId, id));
+    expect(await cancelAs(orgA, id)).toMatchObject([
+      { ok: false, errorCode: "CANCEL_IN_PROGRESS" },
+    ]);
+    expect(cancel).not.toHaveBeenCalled();
+    await db
+      .update(submissions)
+      .set({ updatedAt: new Date(Date.now() - 16 * 60 * 1000) })
+      .where(eq(submissions.documentId, id));
+    expect(await cancelAs(orgA, id)).toMatchObject([{ ok: true }]);
+    expect(cancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("C-11: a slow failing cancel does not undo a cancel another call finished meanwhile", async () => {
+    const id = await voided();
+    let second: unknown;
+    cancel.mockImplementationOnce(async () => {
+      // This claim goes stale and another call takes the copy over.
+      await db
+        .update(submissions)
+        .set({ updatedAt: new Date(Date.now() - 16 * 60 * 1000) })
+        .where(eq(submissions.documentId, id));
+      second = await cancelAs(orgA, id);
+      return { ok: false, errorMessage: "late failure" };
+    });
+    expect(await cancelAs(orgA, id)).toMatchObject([
+      { ok: false, errorCode: "CANCEL_IN_PROGRESS" },
+    ]);
+    expect(second).toMatchObject([{ ok: true }]);
+    expect(cancel).toHaveBeenCalledTimes(2);
+    expect((await copyOf(id)).status).toBe(STATUS.CANCELLED);
+  });
+
+  it("C-11: an outcome after the claim was taken over writes nothing", async () => {
+    const id = await voided();
+    cancel.mockImplementationOnce(async () => {
+      await db
+        .update(submissions)
+        .set({ updatedAt: new Date(Date.now() + 1000) })
+        .where(eq(submissions.documentId, id));
+      return { ok: true };
+    });
+    expect(await cancelAs(orgA, id)).toMatchObject([
+      { ok: false, errorCode: "CANCEL_IN_PROGRESS" },
+    ]);
+    expect((await copyOf(id)).status).toBe(STATUS.CANCELLING);
   });
 });

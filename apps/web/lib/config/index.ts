@@ -20,6 +20,8 @@ export {
 } from "./send-codes";
 export {
   CANCEL_FAILED_CODE,
+  CANCEL_IN_PROGRESS_CODE,
+  CANCEL_NOT_VOID_CODE,
   CANCEL_UNSUPPORTED_CODE,
   NO_CREDENTIALS_CODE,
 } from "./cancel-codes";

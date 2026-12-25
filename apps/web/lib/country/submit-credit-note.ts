@@ -251,7 +251,7 @@ export async function submitCreditNoteThroughPlugins(
       target: { creditNoteId },
       credId: undefined,
       userId,
-      record: (_db, entry) => recordActivity(entry),
+      record: (tx, entry) => recordActivity(entry, tx),
     });
     if (opened.done) {
       results.push(opened.done);
