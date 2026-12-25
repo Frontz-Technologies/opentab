@@ -159,7 +159,7 @@ describe("an earlier send without a lookup is never sent again", () => {
     const inv = await invoiceWith({ errorCode: "SEND_UNCLEAR" });
     const results = await submitInvoiceThroughPlugins(inv.id, org());
     expect(results).toMatchObject([
-      { ok: false, errorCode: "SEND_IN_PROGRESS" },
+      { ok: false, errorCode: "SEND_NEEDS_CHECK" },
     ]);
     expect(submit).not.toHaveBeenCalled();
     expect(await rowsOf(inv.id)).toHaveLength(1);
@@ -175,7 +175,7 @@ describe("an earlier send without a lookup is never sent again", () => {
     );
     const results = await submitInvoiceThroughPlugins(inv.id, org());
     expect(results).toMatchObject([
-      { ok: false, errorCode: "SEND_IN_PROGRESS" },
+      { ok: false, errorCode: "SEND_NEEDS_CHECK" },
     ]);
     expect(submit).not.toHaveBeenCalled();
     expect(await rowsOf(inv.id)).toHaveLength(1);
@@ -196,7 +196,7 @@ describe("an earlier send without a lookup is never sent again", () => {
     const cn = await creditNoteWith({ errorCode: "SEND_UNCLEAR" });
     const results = await submitCreditNoteThroughPlugins(cn.id, org());
     expect(results).toMatchObject([
-      { ok: false, errorCode: "SEND_IN_PROGRESS" },
+      { ok: false, errorCode: "SEND_NEEDS_CHECK" },
     ]);
     expect(submitCreditNote).not.toHaveBeenCalled();
     const all = await db()
@@ -232,7 +232,7 @@ describe("an earlier send without a lookup is never sent again", () => {
     await laterAttempt({ invoiceId: inv.id }, { errorCode: "SEND_UNCLEAR" });
     const results = await submitInvoiceThroughPlugins(inv.id, org());
     expect(results).toMatchObject([
-      { ok: false, errorCode: "SEND_IN_PROGRESS" },
+      { ok: false, errorCode: "SEND_NEEDS_CHECK" },
     ]);
     expect(submit).not.toHaveBeenCalled();
     expect(await rowsOf(inv.id)).toHaveLength(2);
@@ -251,7 +251,7 @@ describe("an earlier send without a lookup is never sent again", () => {
     await laterAttempt({ creditNoteId: cn.id }, { errorCode: "SEND_UNCLEAR" });
     const results = await submitCreditNoteThroughPlugins(cn.id, org());
     expect(results).toMatchObject([
-      { ok: false, errorCode: "SEND_IN_PROGRESS" },
+      { ok: false, errorCode: "SEND_NEEDS_CHECK" },
     ]);
     expect(submitCreditNote).not.toHaveBeenCalled();
   });
