@@ -222,8 +222,6 @@ export async function defaultDueDate(
     : addDaysIso(input.issueDate, contact.terms);
 }
 
-const KEY_INDEX = "document_import_idempotency_idx";
-
 async function findByKey(
   db: Db,
   orgId: string,
@@ -275,7 +273,8 @@ export async function createDocumentOnce(
     const made = await db.transaction((tx) => createDocument(tx, input));
     return { ...made, created: true };
   } catch (e) {
-    if (e instanceof DocumentConflictError && e.constraint === KEY_INDEX) {
+    // Whichever rule the loser met first (the key or a number the winner used too), the winner's row answers.
+    if (e instanceof DocumentConflictError && e.code === "duplicate") {
       const winner = await findByKey(db, orgId, key);
       if (winner) return { ...winner, created: false };
     }

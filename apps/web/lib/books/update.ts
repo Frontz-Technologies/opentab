@@ -115,7 +115,12 @@ async function storedContent(
   };
 }
 
-/** Tax ID and country as the document will hold them, when the change touches either: one reading, with the country already stored. */
+/**
+ * Tax ID and country as the document will hold them, when the change touches
+ * either. The stored country belongs to the stored number: a changed (or
+ * cleared) tax ID takes only the country sent with it, else the contact's, else
+ * the organisation's reading. A country sent alone applies to the stored number.
+ */
 async function canonicalChanges(
   db: Db,
   orgId: string,
@@ -133,11 +138,13 @@ async function canonicalChanges(
       changes.counterpartyTaxId !== undefined
         ? changes.counterpartyTaxId
         : doc.counterpartyTaxId,
-    counterpartyCountry:
-      changes.counterpartyCountry !== undefined
-        ? changes.counterpartyCountry
-        : doc.counterpartyCountry,
-  });
+    counterpartyCountry: changes.counterpartyCountry ?? null,
+    contactId:
+      changes.contactId !== undefined ? changes.contactId : doc.contactId,
+  }).then(({ counterpartyTaxId, counterpartyCountry }) => ({
+    counterpartyTaxId,
+    counterpartyCountry,
+  }));
 }
 
 const isFresh = (
