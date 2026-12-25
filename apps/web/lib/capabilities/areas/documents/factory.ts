@@ -119,7 +119,6 @@ function kitFor(kind: Kind, surfaces: readonly Surface[]) {
   return { kind, noun: kind.replace(/_/g, " "), surfaces, reads, writes, act };
 }
 type Kit = ReturnType<typeof kitFor>;
-
 function searchCap(k: Kit) {
   const { kind, noun, reads } = k;
   return defineCapability({
