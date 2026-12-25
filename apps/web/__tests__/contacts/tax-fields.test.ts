@@ -15,6 +15,7 @@ import {
   withVatNumber,
   contactTaxFieldsOf,
 } from "@/lib/contacts";
+import { insertContact } from "../helpers/contact-tax";
 
 let db: TestDatabase;
 let teardown: () => Promise<void>;
@@ -98,6 +99,23 @@ describe("contact tax fields", () => {
       taxOffice: "Office",
       arGemi: "000123",
     });
+  });
+
+  it("reads back what a new contact was saved with", async () => {
+    const tax = {
+      vatNumber: "EL 123456789",
+      taxOffice: "Chania",
+      arGemi: "000456",
+    };
+    const c = await asApp(orgA, (tx) =>
+      insertContact(tx, { orgId: orgA, displayName: "Saved" }, tax),
+    );
+    expect(
+      await asApp(orgA, (tx) => contactTaxFieldsOf(tx, orgA, c.id, "GR")),
+    ).toEqual({ ...tax, vatNumber: "123456789" });
+    expect(
+      await asApp(orgB, (tx) => contactTaxFieldsOf(tx, orgB, c.id, "GR")),
+    ).toEqual({ vatNumber: null, taxOffice: null, arGemi: null });
   });
 
   it("shows no tax ID for a contact without identifiers", async () => {
