@@ -92,11 +92,9 @@ export function readersWithoutDocumentId(
 export const UNCONVERTED_READERS: Record<string, string[]> = {
   matched_expense_id: [
     "lib/country/providers/gr/integrations/mydata/inbound/record-dispatch.ts",
-    "lib/country/providers/gr/integrations/mydata/inbound/repair-filter.ts",
     "lib/documents/amount-lock.ts",
     "lib/documents/apply-source.ts",
     "lib/documents/apply.ts",
-    "lib/documents/attach-file.ts",
     "lib/documents/card-target.ts",
     "lib/documents/describe-exceptions.ts",
     "lib/documents/flags.ts",
@@ -113,8 +111,6 @@ export const UNCONVERTED_READERS: Record<string, string[]> = {
   matched_invoice_id: [
     "lib/country/providers/gr/integrations/mydata/inbound/credit-builder.ts",
     "lib/country/providers/gr/integrations/mydata/inbound/record-dispatch.ts",
-    "lib/country/providers/gr/integrations/mydata/inbound/repair-filter.ts",
-    "lib/documents/attach-file.ts",
     "lib/documents/card-target.ts",
     "lib/documents/describe-exceptions.ts",
     "lib/documents/flags.ts",
@@ -126,7 +122,6 @@ export const UNCONVERTED_READERS: Record<string, string[]> = {
   ],
   matched_credit_note_id: [
     "lib/country/providers/gr/integrations/mydata/inbound/record-dispatch.ts",
-    "lib/country/providers/gr/integrations/mydata/inbound/repair-filter.ts",
     "lib/documents/card-target.ts",
     "lib/documents/describe-exceptions.ts",
     "lib/documents/flags.ts",
