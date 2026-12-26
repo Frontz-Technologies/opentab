@@ -8,6 +8,7 @@ import { saleState } from "@/lib/invoicing";
 import { SALE_COLORS, STATE_KEYS } from "../sale-state";
 import type { SaleDetail } from "../sale-load";
 import { SaleActionsBar } from "./sale-actions-bar";
+import { SaleCopyActions } from "./sale-copy-actions";
 import { SaleCreditSection } from "./sale-credit-section";
 import {
   ALERT,
@@ -207,6 +208,7 @@ export function SaleDetailView({
       )}
 
       <SaleCopy sale={sale} sendsToTaxAuthority={sendsToTaxAuthority} qr={qr} />
+      {canWrite && <SaleCopyActions sale={sale} />}
     </div>
   );
 }

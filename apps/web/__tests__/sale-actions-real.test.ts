@@ -72,12 +72,15 @@ import {
   documentArea,
   documentKindCapabilities,
 } from "@/lib/capabilities/areas/documents/factory";
+import { submissionCapabilities } from "@/lib/capabilities/areas/documents/submissions";
 import { paymentCapabilities } from "@/lib/capabilities/areas/documents/payments";
 import {
+  cancelCopyAgain,
   cancelSale,
   deleteSale,
   issueSale,
   recordSalePayment,
+  resolveSend,
   restoreSale,
   sendSale,
   voidSalePayment,
@@ -90,6 +93,7 @@ const caps = [
     documentKindCapabilities(k as "invoice", { surfaces: ["web"] }),
   ),
   ...paymentCapabilities({ surfaces: ["web"] }),
+  ...submissionCapabilities(["web"]),
 ];
 const run = createExecutor(defineRegistry(documentArea.entities, caps));
 
@@ -260,5 +264,23 @@ describe("cancel, take back, delete", () => {
     expect((await read(id)).deletedAt).not.toBeNull();
     expect(await restoreSale({ id })).toEqual({ ok: true });
     expect((await read(id)).deletedAt).toBeNull();
+  });
+});
+
+describe("the tax authority copy", () => {
+  it("refuses a decision and a new cancel where there is nothing to decide or cancel", async () => {
+    const id = await invoice(true);
+    expect((await resolveSend({ id, answer: "absent" })).ok).toBe(false);
+    expect((await cancelCopyAgain({ id })).ok).toBe(false);
+  });
+
+  it("is refused for a reader before the capability runs", async () => {
+    const id = await invoice(true);
+    h.role = "viewer";
+    h.calls = 0;
+    expect(await resolveSend({ id, answer: "absent" })).toMatchObject({
+      key: "noPermission",
+    });
+    expect(h.calls).toBe(0);
   });
 });
