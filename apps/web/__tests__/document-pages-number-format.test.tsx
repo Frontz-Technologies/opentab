@@ -45,7 +45,10 @@ vi.mock("@/lib/country", async () => ({
   enabledIntegrations: async () => [],
   sendOutcome: (await import("@/lib/country/send-outcome")).sendOutcome,
 }));
-vi.mock("@/lib/config", () => ({ isDirectSubmissionEnabled: () => false }));
+vi.mock("@/lib/config", async (original) => ({
+  ...(await original<object>()),
+  isDirectSubmissionEnabled: () => false,
+}));
 vi.mock("@/app/(app)/documents/user-number-format", () => ({
   getUserNumberFormat: async () => "eu",
 }));
