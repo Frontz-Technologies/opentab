@@ -212,3 +212,27 @@ describe("the list on the real capability", () => {
     expect((find(page, SaleList) as { rows: unknown[] }).rows).toHaveLength(1);
   });
 });
+
+describe("the list address, on the real capability", () => {
+  const listOf = async (params: Record<string, string>) =>
+    expand(await InvoicesPage({ searchParams: Promise.resolve(params) }));
+
+  it("shows the last page for a page number too large to count", async () => {
+    const page = await listOf({ page: "99999999999999999999" });
+    expect((find(page, SaleList) as { rows: unknown[] }).rows).toHaveLength(1);
+  });
+
+  it("keeps the search text in the key, so Back to a search shows its box again", async () => {
+    const keyOf = (node: unknown): unknown => {
+      const el = node as { type?: unknown; key?: unknown; props?: unknown };
+      if (!el || typeof el !== "object") return undefined;
+      if (el.type === SaleList) return el.key;
+      const kids = (el.props as { children?: unknown } | undefined)?.children;
+      return [kids].flat(9).map(keyOf).find(Boolean);
+    };
+    const plain = keyOf(await listOf({}));
+    const searched = keyOf(await listOf({ q: "acme" }));
+    expect(searched).not.toBe(plain);
+    expect(String(searched)).toContain("acme");
+  });
+});

@@ -1345,7 +1345,11 @@
     "creditOverWarning": "Las notas de crédito de esta factura superan el total de la factura en {excess}. El saldo pendiente se muestra como 0 y no se cambió nada.",
     "issueDateRequired": "Introduzca la fecha de emisión.",
     "filterOpen": "Abiertas",
-    "mydataStated": "MARK indicado por una persona, sin comprobar"
+    "mydataStated": "MARK indicado por una persona, sin comprobar",
+    "mydataUnclear": "Sin respuesta clara",
+    "copyStillAtAuthority": "Copia aún en la autoridad fiscal",
+    "issuedElsewhere": "Emitida en otro sistema",
+    "openAmountLabel": "Pendiente"
   },
   "lineItems": {
     "name": "Introduzca un nombre para esta línea.",
@@ -2414,39 +2418,5 @@
       "emailConfirm": "¿Enviar el enlace a {email}?",
       "emailConfirmYes": "Sí, enviar"
     }
-  },
-  "saleErrors": {
-    "changedElsewhere": "Este documento se modificó en otro lugar. Vuelva a cargar la página e inténtelo de nuevo.",
-    "exceedsOpen": "Solo quedan pendientes {amount}.",
-    "overCredit": "Solo se pueden acreditar {amount} más de esta factura.",
-    "creditTargetVoid": "Esta factura está cancelada, así que no se puede acreditar.",
-    "issuedElsewhere": "Este documento se emitió en otro lugar y no se puede modificar aquí.",
-    "creditOtherClient": "La nota de crédito y la factura deben tener el mismo cliente.",
-    "rateRequired": "No hay tipo de cambio para esta fecha. Elija otra fecha o inténtelo más tarde.",
-    "dueBeforeIssue": "La fecha de vencimiento es anterior a la fecha de emisión.",
-    "noLines": "Añada al menos una línea.",
-    "tooManyLines": "Un documento puede tener hasta 1.000 líneas.",
-    "periodClosed": "Este periodo está cerrado.",
-    "alreadySavedGone": "Este documento ya se guardó y después se canceló o eliminó. Abra un formulario nuevo.",
-    "nothingToCancel": "Ya no queda nada que cancelar en la administración tributaria.",
-    "nothingToDecide": "Este envío ya tiene un resultado claro. Vuelva a cargar la página.",
-    "voidPaymentFirst": "Cancele primero el pago y luego la factura.",
-    "notFound": "No se encontró este documento.",
-    "generic": "Algo no funcionó. Inténtelo de nuevo.",
-    "demo": "La cuenta de demostración no permite hacer esto.",
-    "exemptionReason": "Una línea sin IVA necesita su motivo de exención antes de emitir la factura.",
-    "quantityNotPositive": "Cada línea necesita una cantidad mayor que 0.",
-    "savedAsDraft": "Ya se guardó como borrador. Abra el borrador para continuar.",
-    "sendRunning": "El documento se está enviando en este momento. Inténtelo de nuevo en unos minutos.",
-    "cancelRunning": "La cancelación está en curso. Inténtelo de nuevo en unos minutos.",
-    "tooSoon": "El documento se envió hace un momento. La administración tributaria puede mostrarlo con retraso, así que compruébelo de nuevo en 15 minutos.",
-    "markInvalid": "Este MARK no es válido. Copie el número de su cuenta de la administración tributaria.",
-    "markMismatch": "El documento con este MARK no coincide con este.",
-    "markTaken": "Este MARK pertenece a otro documento de OpenTab.",
-    "markUnverified": "No se pudo comprobar este MARK en la administración tributaria. Inténtelo más tarde.",
-    "notAtAuthority": "La administración tributaria no tiene ningún documento con este MARK.",
-    "lookupFailed": "La administración tributaria no respondió. Inténtelo más tarde.",
-    "noCredentials": "Conecte primero su cuenta de la administración tributaria en los ajustes.",
-    "noPermission": "No tienes permiso para hacer esto."
   }
 }

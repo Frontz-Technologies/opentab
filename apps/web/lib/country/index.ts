@@ -38,7 +38,13 @@ export {
   purchaseSupplierOf,
 } from "./providers/gr/integrations/mydata/inbound/purchase-record";
 export { creditParkReason } from "./providers/gr/integrations/mydata/inbound/park-reason";
-export { currentCopies, sendOutcome } from "./send-outcome";
+export {
+  copyWord,
+  copyWordOf,
+  currentCopies,
+  sendOutcome,
+  STATUS_WORD,
+} from "./send-outcome";
 export {
   applyResolution,
   lockVoidInvoice,

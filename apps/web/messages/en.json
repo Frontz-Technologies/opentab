@@ -1345,7 +1345,11 @@
     "creditOverWarning": "The credit notes on this invoice add up to {excess} more than the invoice total. The open balance is shown as 0 and nothing was changed.",
     "issueDateRequired": "Enter the issue date.",
     "filterOpen": "Open",
-    "mydataStated": "MARK stated by a person, not checked"
+    "mydataStated": "MARK stated by a person, not checked",
+    "mydataUnclear": "No clear answer",
+    "copyStillAtAuthority": "Copy still at tax authority",
+    "issuedElsewhere": "Issued elsewhere",
+    "openAmountLabel": "Open"
   },
   "lineItems": {
     "name": "Enter a name for this line.",
@@ -2414,39 +2418,5 @@
       "emailConfirm": "Send the link to {email}?",
       "emailConfirmYes": "Yes, send"
     }
-  },
-  "saleErrors": {
-    "demo": "The demo account can't do this.",
-    "exemptionReason": "A line without VAT needs its exemption reason before the invoice is issued.",
-    "quantityNotPositive": "Every line needs a quantity above 0.",
-    "savedAsDraft": "This was already saved as a draft. Open the draft to continue.",
-    "sendRunning": "The document is being sent right now. Try again in a few minutes.",
-    "cancelRunning": "The cancellation is running right now. Try again in a few minutes.",
-    "tooSoon": "The document was sent a moment ago. The tax authority may show it with a delay, so check again in 15 minutes.",
-    "markInvalid": "This is not a valid MARK. Copy the number from your tax authority account.",
-    "markMismatch": "The document with this MARK does not match this one.",
-    "markTaken": "This MARK belongs to another document in OpenTab.",
-    "markUnverified": "This MARK could not be checked at the tax authority. Try again later.",
-    "notAtAuthority": "The tax authority has no document with this MARK.",
-    "lookupFailed": "The tax authority did not answer. Try again later.",
-    "noCredentials": "Connect your tax authority account in the settings first.",
-    "changedElsewhere": "This document was changed elsewhere. Reload the page and try again.",
-    "exceedsOpen": "Only {amount} is still open.",
-    "overCredit": "Only {amount} more of this invoice can be credited.",
-    "creditTargetVoid": "This invoice is cancelled, so it cannot be credited.",
-    "issuedElsewhere": "This document was issued elsewhere and cannot be changed here.",
-    "creditOtherClient": "The credit note and the invoice must have the same client.",
-    "rateRequired": "There is no exchange rate for this date. Choose another date or try again later.",
-    "dueBeforeIssue": "The due date is before the issue date.",
-    "noLines": "Add at least one line.",
-    "tooManyLines": "A document can have up to 1,000 lines.",
-    "periodClosed": "This period is closed.",
-    "alreadySavedGone": "This was already saved and then cancelled or deleted. Open a new form.",
-    "nothingToCancel": "There is nothing left to cancel at the tax authority.",
-    "nothingToDecide": "This send already has a clear result. Reload the page.",
-    "voidPaymentFirst": "Cancel the payment first, then the invoice.",
-    "notFound": "This document was not found.",
-    "generic": "Something went wrong. Try again.",
-    "noPermission": "You don't have permission to do this."
   }
 }
