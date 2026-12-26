@@ -4,6 +4,9 @@
 
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import {
+  DOCUMENT_FLAG_KIND,
+  DOCUMENT_FLAG_STATUS,
+  documentFlags,
   inboundDocuments,
   paymentAllocations,
   payments,
@@ -14,6 +17,7 @@ import {
   PeriodClosedError,
   applyTransition,
   assertPeriodOpen,
+  Money,
   lockDocument,
   voidPayment,
 } from "@/lib/books";
@@ -48,11 +52,14 @@ async function activePayments(db: Db, orgId: string, documentId: string) {
     .orderBy(asc(payments.id));
 }
 
-/** True when one of the payments also pays another document. */
+/** True when one of the payments also pays another document, or has a rest that no document takes. */
 async function sharesAPayment(db: Db, orgId: string, ids: string[]) {
   if (ids.length === 0) return false;
   const rows = await db
-    .select({ documentId: paymentAllocations.documentId })
+    .select({
+      paymentId: paymentAllocations.paymentId,
+      amount: paymentAllocations.amount,
+    })
     .from(paymentAllocations)
     .where(
       and(
@@ -60,7 +67,15 @@ async function sharesAPayment(db: Db, orgId: string, ids: string[]) {
         inArray(paymentAllocations.paymentId, ids),
       ),
     );
-  return rows.length > ids.length;
+  if (rows.length > ids.length) return true;
+  const paid = await db
+    .select({ id: payments.id, amount: payments.amount })
+    .from(payments)
+    .where(and(eq(payments.orgId, orgId), inArray(payments.id, ids)));
+  return paid.some((p) => {
+    const allocated = rows.find((r) => r.paymentId === p.id);
+    return !allocated || !new Money(allocated.amount).eq(p.amount);
+  });
 }
 
 /**
@@ -98,8 +113,8 @@ export async function cancelSaleDocument(
   }
   if (doc.deletedAt) return "gone";
   const sale = doc.kind === "invoice" || doc.kind === "credit_note";
+  if (sale && doc.status === "void") return "already";
   if (doc.issuer !== "external" || !sale) return "person";
-  if (doc.status === "void") return "already";
   // Read again under the document's lock: a payment recorded meanwhile counts.
   const active = await activePayments(tx, orgId, documentId);
   if (
@@ -134,12 +149,14 @@ export async function cancelSaleDocument(
 
 /**
  * A cancellation that waits for a closed period: the row keeps it in its
- * payload, and `retryWaitingCancels` tries again on every run.
+ * payload and a card tells a person; `retryWaitingCancels` tries again on every
+ * run and `closeWaiting` closes the card when it went through.
  */
 export async function keepWaiting(
   db: Db,
   orgId: string,
   inboundDocumentId: string,
+  documentId: string,
 ): Promise<void> {
   await db
     .update(inboundDocuments)
@@ -151,6 +168,48 @@ export async function keepWaiting(
       and(
         eq(inboundDocuments.id, inboundDocumentId),
         eq(inboundDocuments.orgId, orgId),
+      ),
+    );
+  const [card] = await db
+    .select({ id: documentFlags.id })
+    .from(documentFlags)
+    .where(
+      and(
+        eq(documentFlags.orgId, orgId),
+        eq(documentFlags.inboundDocumentId, inboundDocumentId),
+        eq(documentFlags.kind, DOCUMENT_FLAG_KIND.CANCELLED_IN_SOURCE),
+      ),
+    )
+    .limit(1);
+  if (card) return;
+  await db
+    .insert(documentFlags)
+    .values({
+      orgId,
+      kind: DOCUMENT_FLAG_KIND.CANCELLED_IN_SOURCE,
+      inboundDocumentId,
+      documentId,
+      detailJson: { waiting: "period_closed" },
+    })
+    .onConflictDoNothing();
+}
+
+/** Closes the card of a waiting cancellation; a card a person has to decide is left open. */
+export async function closeWaiting(
+  db: Db,
+  orgId: string,
+  inboundDocumentId: string,
+): Promise<void> {
+  await db
+    .update(documentFlags)
+    .set({ status: DOCUMENT_FLAG_STATUS.RESOLVED, updatedAt: new Date() })
+    .where(
+      and(
+        eq(documentFlags.orgId, orgId),
+        eq(documentFlags.inboundDocumentId, inboundDocumentId),
+        eq(documentFlags.kind, DOCUMENT_FLAG_KIND.CANCELLED_IN_SOURCE),
+        eq(documentFlags.status, DOCUMENT_FLAG_STATUS.OPEN),
+        sql`${documentFlags.detailJson} ->> 'waiting' = 'period_closed'`,
       ),
     );
 }

@@ -22,19 +22,19 @@ import {
   creatingAction,
   failureCode,
   isWaiting,
-  retryWaitingCancels,
   settleOptionsFor,
 } from "./record-dispatch";
 import { payloadAsInvoice } from "./received-builder";
+import { retryWaitingCancels } from "./retry-waiting-cancels";
 import { repairableRows } from "./repair-filter";
 
 /** Rows looked at per run; the rest wait for the next run. */
 const REPAIR_BATCH = 500;
 
-/** The last step of a sync run: links stored credit notes to invoices that arrived since. */
+/** The last step of a sync run: links stored credit notes to invoices that arrived since, and tries waiting cancellations again. */
 export const linkWaitingCredits = async (orgId: string) => {
   await linkStoredCredits(db, orgId);
-  await retryWaitingCancels(orgId);
+  await retryWaitingCancels(db, orgId);
 };
 
 /** Counts what a repaired row turned into. */

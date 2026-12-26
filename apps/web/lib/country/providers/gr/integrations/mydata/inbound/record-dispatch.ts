@@ -2,7 +2,17 @@
 // it, the builder drafts the expense. A throw fails this record; the caller
 // counts it.
 
-import { and, asc, eq, isNotNull, ne, notExists, or, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  eq,
+  isNotNull,
+  isNull,
+  ne,
+  notExists,
+  or,
+  sql,
+} from "drizzle-orm";
 import { ZodError } from "zod";
 import {
   countryIntegrationSubmissions,
@@ -20,6 +30,7 @@ import {
   type InboundDocument,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
+import { createLogger } from "@/lib/logging";
 import {
   ingestSourceRecord,
   refreshStoredRow,
@@ -38,8 +49,11 @@ import {
 import type { Kind } from "@/lib/books";
 import { DOCUMENT_READ_KINDS } from "@/lib/documents/read-kinds";
 import { createsAction, dryRunRecord, tally } from "./record-tally";
-import { cancelSaleDocument, keepWaiting } from "./cancel-sale-document";
-import { confirmSentCopy, raiseStatedDiffers } from "./confirm-sent-copy";
+import {
+  cancelSaleDocument,
+  closeWaiting,
+  keepWaiting,
+} from "./cancel-sale-document";
 import { buildExternalCreditNote } from "./credit-builder";
 import { buildExternalInvoice } from "./issued-builder";
 import { buildSaleDocument } from "./sale-document-builder";
@@ -48,6 +62,8 @@ import { fillMissingVat } from "./fill-vat";
 import { BuildError, prepareReceived } from "./received-builder";
 import { willBeRepaired } from "./repair-filter";
 import type { ParsedInvoice } from "@opentab/country-gr/mydata";
+
+const log = createLogger("mydata-record-dispatch");
 
 export interface RecordContext {
   orgId: string;
@@ -203,7 +219,10 @@ export async function applyCancelledTarget(
     );
     const { invoiceId: _i, creditNoteId: _c, ...rest } = target;
     if (outcome === "waiting") {
-      return keepWaiting(db, orgId, target.inboundDocumentId);
+      return keepWaiting(db, orgId, target.inboundDocumentId, asDocument);
+    }
+    if (outcome === "voided" || outcome === "already") {
+      await closeWaiting(db, orgId, target.inboundDocumentId);
     }
     if (outcome === "person" || (outcome === "gone" && target.documentId)) {
       return flagCancelled(orgId, { ...rest, documentId: asDocument });
@@ -246,74 +265,6 @@ export async function applyCancelledTarget(
     if (done.length > 0) return;
   }
   await flagCancelled(orgId, target);
-}
-
-/**
- * The last step of a run: sale documents whose source cancellation waited (a
- * closed period) are tried again, oldest first, a batch at a time. Rows that
- * already have a card are left alone.
- */
-export async function retryWaitingCancels(orgId: string): Promise<void> {
-  const rows = await db
-    .select({
-      id: inboundDocuments.id,
-      documentId: inboundDocuments.documentId,
-    })
-    .from(inboundDocuments)
-    .innerJoin(
-      documents,
-      and(
-        eq(documents.orgId, inboundDocuments.orgId),
-        eq(documents.id, inboundDocuments.documentId),
-      ),
-    )
-    .where(
-      and(
-        eq(inboundDocuments.orgId, orgId),
-        eq(inboundDocuments.source, INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED),
-        isNotNull(
-          sql`${inboundDocuments.rawPayloadJson} ->> 'cancelledByMark'`,
-        ),
-        eq(documents.issuer, "external"),
-        eq(documents.status, "issued"),
-        notExists(
-          db
-            .select({ one: sql`1` })
-            .from(documentFlags)
-            .where(
-              and(
-                eq(documentFlags.orgId, orgId),
-                eq(documentFlags.inboundDocumentId, inboundDocuments.id),
-                eq(documentFlags.kind, DOCUMENT_FLAG_KIND.CANCELLED_IN_SOURCE),
-              ),
-            ),
-        ),
-      ),
-    )
-    .orderBy(asc(inboundDocuments.updatedAt))
-    .limit(200);
-  for (const row of rows) {
-    await applyCancelledTarget(orgId, {
-      inboundDocumentId: row.id,
-      documentId: row.documentId!,
-    });
-  }
-}
-
-/** The card for a record that contradicts our sent copy, or cancels one that is not void. */
-async function raiseSentCard(
-  orgId: string,
-  sent: Awaited<ReturnType<typeof confirmSentCopy>>,
-  inboundDocumentId: string,
-): Promise<void> {
-  if (sent.kind === "differs") {
-    await raiseStatedDiffers(db, orgId, inboundDocumentId, sent.documentId);
-  } else if (sent.kind === "cancelled" && !sent.voided) {
-    await flagCancelled(orgId, {
-      inboundDocumentId,
-      documentId: sent.documentId,
-    });
-  }
 }
 
 /**
@@ -455,24 +406,13 @@ export async function dispatchInvoice(
   if (ctx.dryRun) {
     return dryRunRecord(counts, policy, !!known, cancelledNew, creates);
   }
-  // Our own sent copy that this record confirms (or contradicts).
-  const saleKind = policy.action === "credit" ? "credit_note" : "invoice";
-  const sent =
-    direction === "transmitted" &&
-    (policy.action === "invoice" || policy.action === "credit") &&
-    (ctx.documentKinds ?? DOCUMENT_READ_KINDS).includes(saleKind)
-      ? await confirmSentCopy(db, orgId, invoice, saleKind)
-      : ({ kind: "none" } as const);
   // An existing row is never ingested; repair finishes a half-written one.
   // Figures refresh from this read; older rows heal, changed figures resettle.
   // Nothing it links is changed.
   const settleOptions = {
     // Only money documents of this direction become records. Everything
     // else is stored and left for the user.
-    manualOnly:
-      policy.action !== creates ||
-      sent.kind === "differs" ||
-      sent.kind === "cancelled",
+    manualOnly: policy.action !== creates,
     // A document cancelled before it was first seen is usually reissued:
     // creating it would count the money twice. A match is still linked.
     ...(cancelledNew
@@ -481,7 +421,6 @@ export async function dispatchInvoice(
     ...settleOptionsFor(orgId, invoice, ctx.documentKinds),
   };
   if (known) {
-    await raiseSentCard(orgId, sent, known.id);
     return dispatchKnown(ctx, invoice, known, policy, settleOptions);
   }
 
@@ -494,7 +433,6 @@ export async function dispatchInvoice(
       ...settleOptions,
     },
   );
-  await raiseSentCard(orgId, sent, outcome.inboundDocumentId);
   tally(
     counts,
     outcome,
