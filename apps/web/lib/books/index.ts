@@ -27,6 +27,8 @@ export {
   InvalidTotalsInputError,
   totalsFromRows,
 } from "./totals";
+export { quoteFigures } from "./quote-figures";
+export type { QuoteFigures, QuoteFigureInput } from "./quote-figures";
 export type {
   ComputedLine,
   ComputedTax,
@@ -55,7 +57,7 @@ export {
   resolveAction,
 } from "./transitions";
 export type { ActionEntry, ActionName, DocState } from "./transitions";
-export { UNIT_CODES, isServiceUnit, unitCodeFor } from "./units";
+export { UNIT_CODES, isServiceUnit, unitCodeFor, unitWord } from "./units";
 export type { UnitCode } from "./units";
 
 // writers (A3a)
@@ -64,11 +66,12 @@ export {
   InvalidTransitionError,
   PeriodClosedError,
 } from "./errors";
-export { assertPeriodOpen } from "./period";
+export { assertPeriodOpen, closedPeriodsOn } from "./period";
 export { createDocument, createDocumentOnce, defaultDueDate } from "./create";
 export { createSale } from "./create-sale";
 export { assertVersion, nextUpdatedAt, versionOf } from "./version";
 export { canonicalCounterparty, counterpartyPreview } from "./counterparty";
+export { issueDatesOf, linksOf, storedDocument, taxBreakdownOf } from "./read";
 export type { NewDocument } from "./create";
 export { allowedActionsFor, lockDocument, lockDocuments } from "./state";
 export { firstNonPositiveQuantity, MAX_LINES } from "./content";
