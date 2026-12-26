@@ -1,7 +1,9 @@
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { ACTIVITY_TYPE, activities, invoices } from "@/lib/entities";
-import { users } from "@opentab/db/schema";
+import { documents, users } from "@opentab/db/schema";
+import type { Kind } from "@/lib/books";
+import { DOCUMENT_READ_KINDS } from "@/lib/documents";
 
 // Read side of confirmMarkPaid: batches of imported invoices marked paid.
 // Queries are org-scoped, so another org's batch id finds nothing.
@@ -65,6 +67,7 @@ export async function listBatchInvoices(
   orgId: string,
   batchId: string,
   page: number,
+  documentKinds: readonly Kind[] = DOCUMENT_READ_KINDS,
 ): Promise<{ invoices: BatchInvoice[]; total: number }> {
   const inBatch = and(
     eq(activities.orgId, orgId),
@@ -75,6 +78,32 @@ export async function listBatchInvoices(
     .select({ total: sql<number>`count(*)::int` })
     .from(activities)
     .where(inBatch);
+  if (documentKinds.includes("invoice")) {
+    return {
+      total,
+      invoices: await db
+        .select({
+          id: documents.id,
+          number: documents.number,
+          client: sql<string>`coalesce(${documents.counterpartyName}, '')`,
+          total: documents.taxInclusiveTotal,
+          currency: documents.currencyCode,
+        })
+        .from(activities)
+        .innerJoin(
+          documents,
+          and(
+            eq(documents.id, activities.entityId),
+            eq(documents.orgId, orgId),
+            eq(documents.kind, "invoice"),
+          ),
+        )
+        .where(inBatch)
+        .orderBy(asc(documents.number), asc(documents.id))
+        .limit(BATCH_PAGE_SIZE)
+        .offset((Math.max(page, 1) - 1) * BATCH_PAGE_SIZE),
+    };
+  }
   const rows = await db
     .select({
       id: invoices.id,
