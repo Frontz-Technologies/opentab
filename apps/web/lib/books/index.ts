@@ -118,7 +118,7 @@ export { creditedAmount } from "./credits";
 export { frozenCounterparty, refreshCounterpartyCountry } from "./counterparty";
 export { hasSupplier } from "./input";
 export { createBill } from "./create-bill";
-export { payInFull, updateBill } from "./paid-on";
+export { lockBillPayments, payInFull, updateBill } from "./paid-on";
 export { voidBill } from "./void-bill";
 export { searchDocuments, searchQuery } from "./search";
 export type { SearchInput, SearchRow } from "./search";

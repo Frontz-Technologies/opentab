@@ -4,7 +4,7 @@ import { oauthClient, proposals } from "@opentab/db/schema";
 import { urlHost } from "@/lib/mcp";
 import { sanitizeUntrusted } from "@/lib/security";
 import type { ExecutionContext } from "../core/context";
-import type { Diff } from "../core/diff";
+import { visibleDiff, type Diff } from "../core/diff";
 
 /** Input plus diff may not pass this: a cut card would hide a change. */
 export const MAX_PROPOSAL_BYTES = 32 * 1024;
@@ -349,7 +349,7 @@ export function viewOf(row: ProposalRow): ProposalView {
         : null,
     clientHost: client.host,
     clientHostVerified: client.verified,
-    diff: row.diff as Diff,
+    diff: visibleDiff(row.diff as Diff),
     tooLarge: isTooLarge(row.diff),
     input: row.editedInput ?? row.input,
     edited: row.editedInput ? keysChanged(row.input, row.editedInput) : [],

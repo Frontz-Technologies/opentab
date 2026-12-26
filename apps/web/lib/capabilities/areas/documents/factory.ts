@@ -44,6 +44,7 @@ import { reasonError } from "../../core/errors";
 import { lookUpRate } from "./rate";
 import { ACT_ACTIVITY, recordDocumentActivity } from "./activity";
 import { translate } from "./errors";
+import { ALWAYS_SHOWN, kindFacts, recordPaymentFacts } from "./facts";
 import { paymentCapabilities, paymentEntity } from "./payments";
 import { detail, rowOf, summary, summaryOf, viewOf, type Row } from "./view";
 import type { Db } from "@opentab/db";
@@ -114,6 +115,8 @@ function kitFor(kind: Kind, surfaces: readonly Surface[]) {
     effect: "write" as const,
     permission: "books.write" as const,
     output: detail,
+    facts: kindFacts(kind),
+    shown: ALWAYS_SHOWN,
   };
   const act = async (
     ctx: { db: Db; channel: string; principal: { orgId: string } },
@@ -342,6 +345,10 @@ function actCap(k: Kit, action: string) {
   return defineCapability({
     ...writes,
     name: `${action}_${kind}`,
+    facts: kindFacts(kind, {
+      version: true,
+      ...(action === "send" && { waiting }),
+    }),
     operation: isDelete ? "delete" : "act",
     ...(!isDelete && { action, target: "record" as const }),
     risk: R2.includes(action) ? "R2" : "R1",
@@ -433,6 +440,7 @@ function recordPaymentCap(k: Kit) {
     title: `Record payment on ${noun}`,
     description: `Records a payment on a ${noun}, in the currency of the ${noun}; a payment in a foreign currency needs its own exchangeRate. The direction follows the kind. A payer other than the contact of the ${noun} is allowed and noted.`,
     input: recordPaymentSchema,
+    facts: recordPaymentFacts(kind),
     output: detail.extend({
       paymentId: z.uuid(),
       notice: z.enum(["payer_differs"]).nullable(),

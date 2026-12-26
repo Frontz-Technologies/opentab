@@ -77,13 +77,18 @@ export type CapabilityDef<
    * The fields a user sees for this write, flat, without ids, times or
    * assigned numbers: the record before (no `output`) and after (with it).
    * The executor calls it in the transaction, in the dry run and in the run;
-   * the difference is what the user approves. Lock the row it reads.
+   * the difference is what the user approves. Lock the row it reads. `before`
+   * is what the call without `output` returned, given to the call after the
+   * write. A name that starts with `_` is compared but never shown.
    */
   facts?: (
     ctx: HandlerContext,
     input: z.output<I>,
     output?: z.output<O>,
+    before?: Facts,
   ) => Promise<Facts>;
+  /** Names of facts (`prefix*` for a group) that are always in the diff, changed or not: context the approval covers. */
+  shown?: readonly string[];
   handler: (
     ctx: HandlerContext,
     input: z.output<I>,
@@ -104,7 +109,9 @@ export type Capability = CapabilityShape & {
     ctx: HandlerContext,
     input: unknown,
     output?: unknown,
+    before?: Facts,
   ) => Promise<Facts>;
+  shown?: readonly string[];
   /** Receives input already parsed with `input`, and what `prepare` returned. */
   handler: (
     ctx: HandlerContext,
@@ -139,8 +146,8 @@ export function defineCapability<
       ? (input, orgId) => def.prepare!(input as z.output<I>, orgId)
       : undefined,
     facts: def.facts
-      ? (ctx, input, output) =>
-          def.facts!(ctx, input as z.output<I>, output as z.output<O>)
+      ? (ctx, input, output, before) =>
+          def.facts!(ctx, input as z.output<I>, output as z.output<O>, before)
       : undefined,
     handler: (ctx, input, prepared) =>
       def.handler(ctx, input as z.output<I>, prepared as P),

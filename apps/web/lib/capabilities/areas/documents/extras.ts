@@ -109,7 +109,8 @@ async function linksOf(db: Db, orgId: string, id: string) {
         documents,
         and(eq(documents.orgId, documentLinks.orgId), eq(documents.id, other)),
       )
-      .where(and(eq(documentLinks.orgId, orgId), eq(mine, id)));
+      .where(and(eq(documentLinks.orgId, orgId), eq(mine, id)))
+      .orderBy(asc(documents.id));
     links.push(...rows.map((r) => ({ ...r, direction })));
   }
   return links;
