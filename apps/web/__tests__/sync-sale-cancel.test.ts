@@ -13,6 +13,8 @@ import {
   documentFlags,
   documents,
   fiscalPeriods,
+  inboundDocuments,
+  paymentAllocations,
   payments,
 } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
@@ -36,6 +38,24 @@ vi.mock("@/lib/db", () => ({
     return dbHolder.current;
   },
 }));
+// One test makes the cancel of a chosen document throw.
+const failing = vi.hoisted(() => ({ documentId: null as string | null }));
+vi.mock(
+  "../lib/country/providers/gr/integrations/mydata/inbound/cancel-sale-document",
+  async (importOriginal) => {
+    const real =
+      await importOriginal<
+        typeof import("../lib/country/providers/gr/integrations/mydata/inbound/cancel-sale-document")
+      >();
+    return {
+      ...real,
+      cancelSaleDocument: (tx: never, org: string, id: string) => {
+        if (id === failing.documentId) throw new Error("boom");
+        return real.cancelSaleDocument(tx, org, id);
+      },
+    };
+  },
+);
 vi.mock("@/lib/expenses/file-storage", () => ({
   storeSourceFile: vi.fn(async () => "key"),
   getFile: vi.fn(),
@@ -46,10 +66,9 @@ vi.mock("@/lib/fx", () => ({
 }));
 
 const base = "../lib/country/providers/gr/integrations/mydata/inbound";
-const { dispatchInvoice, retryWaitingCancels } = await import(
-  `${base}/record-dispatch`
-);
+const { dispatchInvoice } = await import(`${base}/record-dispatch`);
 
+const { linkWaitingCredits } = await import(`${base}/repair`);
 const { emptyCounts } = await import(`${base}/counts`);
 const { recordPayment } = await import("@/lib/books");
 
@@ -98,12 +117,17 @@ const close = (startsOn: string, endsOn: string) =>
 const reopen = () =>
   db().delete(fiscalPeriods).where(eq(fiscalPeriods.orgId, orgId));
 
+// The switch is on: the readers of the sync read `document` too.
+const readKinds = (await import("@/lib/documents/read-kinds"))
+  .DOCUMENT_READ_KINDS as ("invoice" | "credit_note")[];
 beforeAll(async () => {
+  readKinds.push("invoice", "credit_note");
   const c = await createTestDb();
   dbHolder.current = c.db;
   teardown = c.teardown;
 });
 afterAll(async () => {
+  readKinds.length = 0;
   await teardown();
 });
 beforeEach(async () => {
@@ -177,7 +201,6 @@ describe("a sale issued elsewhere that was cancelled at the source", () => {
     await close("2026-03-01", "2026-03-31");
     await dispatchInvoice(ctx(), cancelled(7));
     expect((await docs())[0].status).toBe("issued");
-    expect(await flags()).toHaveLength(0);
   });
 
   it("7: a closed period on the payment date: nothing changes", async () => {
@@ -196,10 +219,10 @@ describe("a sale issued elsewhere that was cancelled at the source", () => {
     await dispatchInvoice(ctx(), sale(9));
     await close("2026-03-01", "2026-03-31");
     await dispatchInvoice(ctx(), cancelled(9));
-    await retryWaitingCancels(orgId);
+    await linkWaitingCredits(orgId);
     expect((await docs())[0].status).toBe("issued");
     await reopen();
-    await retryWaitingCancels(orgId);
+    await linkWaitingCredits(orgId);
     expect((await docs())[0].status).toBe("void");
   });
 
@@ -247,5 +270,118 @@ describe("a sale issued elsewhere that was cancelled at the source", () => {
     await dispatchInvoice(ctx(), cancelled(13));
     expect((await docs())[0].status).toBe("issued");
     expect(await flags()).toMatchObject([{ kind: "cancelled_in_source" }]);
+  });
+
+  it("44: a cancellation that waits for a closed period gives a card, the document stays", async () => {
+    await dispatchInvoice(ctx(), sale(20));
+    await close("2026-03-01", "2026-03-31");
+    await dispatchInvoice(ctx(), cancelled(20));
+    await dispatchInvoice(ctx(), cancelled(20));
+    expect((await docs())[0].status).toBe("issued");
+    expect(await flags()).toMatchObject([
+      {
+        kind: "cancelled_in_source",
+        status: "open",
+        detailJson: { waiting: "period_closed" },
+      },
+    ]);
+  });
+
+  it("45: the retry voids it when the period opens and closes the card", async () => {
+    await dispatchInvoice(ctx(), sale(21));
+    await close("2026-03-01", "2026-03-31");
+    await dispatchInvoice(ctx(), cancelled(21));
+    await linkWaitingCredits(orgId);
+    expect((await docs())[0].status).toBe("issued");
+    expect(await flags()).toMatchObject([{ status: "open" }]);
+    await reopen();
+    await linkWaitingCredits(orgId);
+    expect((await docs())[0].status).toBe("void");
+    expect(await flags()).toMatchObject([{ status: "resolved" }]);
+  });
+
+  it("45b: a card a person must decide is never closed by the retry", async () => {
+    await dispatchInvoice(ctx(), sale(22));
+    await db()
+      .update(documents)
+      .set({ issuer: "opentab", origin: "manual", integration: null });
+    await dispatchInvoice(ctx(), cancelled(22));
+    await linkWaitingCredits(orgId);
+    expect(await flags()).toMatchObject([{ status: "open" }]);
+  });
+
+  it("50: a payment with a rest that no document takes is left to a person", async () => {
+    await dispatchInvoice(ctx(), sale(23));
+    const [d] = await docs();
+    const [p] = await db()
+      .insert(payments)
+      .values({
+        orgId,
+        direction: "in",
+        paidOn: "2026-03-12",
+        amount: "500.00",
+        currencyCode: "EUR",
+        exchangeRate: "1",
+      })
+      .returning();
+    await db()
+      .insert(paymentAllocations)
+      .values({ orgId, paymentId: p.id, documentId: d.id, amount: "124.00" });
+    await dispatchInvoice(ctx(), cancelled(23));
+    expect((await docs())[0].status).toBe("issued");
+    expect((await pays())[0].voidedAt).toBeNull();
+    expect(await flags()).toMatchObject([{ kind: "cancelled_in_source" }]);
+  });
+
+  it("51: one cancellation that throws does not stop the rows behind it", async () => {
+    await dispatchInvoice(ctx(), sale(24));
+    await dispatchInvoice(ctx(), sale(25));
+    await close("2026-03-01", "2026-03-31");
+    await dispatchInvoice(ctx(), cancelled(24));
+    await dispatchInvoice(ctx(), cancelled(25));
+    await reopen();
+    const [first] = await docs();
+    failing.documentId = first.id;
+    try {
+      await linkWaitingCredits(orgId);
+    } finally {
+      failing.documentId = null;
+    }
+    const after = await docs();
+    expect(after.find((d) => d.id === first.id)!.status).toBe("issued");
+    expect(after.find((d) => d.id !== first.id)!.status).toBe("void");
+  });
+
+  it("52: a payment voided earlier does not stop the cancellation", async () => {
+    await dispatchInvoice(ctx(), sale(26));
+    const id = (await docs())[0].id;
+    const { voidPayment } = await import("@/lib/books");
+    const earlier = await pay(id, "30.00");
+    await voidPayment(db(), { orgId, paymentId: earlier.paymentId });
+    await pay(id, "20.00");
+    await dispatchInvoice(ctx(), cancelled(26));
+    expect((await docs())[0].status).toBe("void");
+    expect((await pays()).every((p) => p.voidedAt !== null)).toBe(true);
+  });
+
+  it("53: a card that a person must decide keeps the retry away from the document", async () => {
+    await dispatchInvoice(ctx(), sale(27));
+    const [row] = await db()
+      .select()
+      .from(inboundDocuments)
+      .where(eq(inboundDocuments.orgId, orgId));
+    await db()
+      .update(inboundDocuments)
+      .set({ rawPayloadJson: { cancelledByMark: "500000000000001" } })
+      .where(eq(inboundDocuments.id, row.id));
+    await db().insert(documentFlags).values({
+      orgId,
+      kind: "cancelled_in_source",
+      inboundDocumentId: row.id,
+      documentId: row.documentId,
+    });
+    await linkWaitingCredits(orgId);
+    expect((await docs())[0].status).toBe("issued");
+    expect(await flags()).toMatchObject([{ status: "open" }]);
   });
 });

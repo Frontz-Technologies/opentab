@@ -171,4 +171,24 @@ describe("matchSent", () => {
     const p = page([inv("123", { issuer: undefined })]);
     expect(matchSent([p], expected)).toMatchObject({ state: "found" });
   });
+
+  it("does not find a record that is cancelled at the source", () => {
+    const p = page([inv("123", { cancelledByMark: "456" })]);
+    expect(matchSent([p], expected)).toEqual({ state: "unknown", stuck: true });
+  });
+
+  it("asks again when a cancelled record is on an unfinished listing", () => {
+    const p = page([inv("123", { cancelledByMark: "456" })], {
+      continuation: more,
+    });
+    expect(matchSent([p], expected)).toEqual({ state: "unknown" });
+  });
+
+  it("prefers a live record over a cancelled one", () => {
+    const p = page([inv("100", { cancelledByMark: "456" }), inv("200")]);
+    expect(matchSent([p], expected)).toMatchObject({
+      state: "found",
+      externalId: "200",
+    });
+  });
 });

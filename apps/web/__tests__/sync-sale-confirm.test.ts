@@ -53,6 +53,7 @@ const base = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { dispatchInvoice, isOwnCreditNote } = await import(
   `${base}/record-dispatch`
 );
+const { linkWaitingCredits } = await import(`${base}/repair`);
 const { emptyCounts } = await import(`${base}/counts`);
 const { findSubmittedInvoice } = await import("@/lib/documents/match");
 
@@ -151,12 +152,17 @@ const flags = () =>
 const docs = () =>
   db().select().from(documents).where(eq(documents.orgId, orgId));
 
+// The switch is on: the readers of the sync read `document` too.
+const readKinds = (await import("@/lib/documents/read-kinds"))
+  .DOCUMENT_READ_KINDS as ("invoice" | "credit_note")[];
 beforeAll(async () => {
+  readKinds.push("invoice", "credit_note");
   const c = await createTestDb();
   dbHolder.current = c.db;
   teardown = c.teardown;
 });
 afterAll(async () => {
+  readKinds.length = 0;
   await teardown();
 });
 beforeEach(async () => {
@@ -359,5 +365,180 @@ describe("a MARK stated by a person", () => {
     expect((await subs())[0].status).toBe(STATUS.FAILED);
     await dispatchInvoice(ctx(), record({ issuerVat: "999999999" }));
     expect((await subs())[0].status).toBe(STATUS.FAILED);
+  });
+});
+
+const unclearSend = {
+  status: STATUS.FAILED,
+  externalId: null,
+  errorCode: null,
+};
+const OLD = new Date(Date.now() - 60 * 60_000);
+/** The step that closes every sync run. */
+const endOfRun = () => linkWaitingCredits(orgId);
+
+describe("the type of the record is the type OpenTab sends", () => {
+  it.each(["2.1", "1.2", "11.1"])(
+    "38: an unclear send found by number with type %s is not confirmed",
+    async (type) => {
+      await attempt((await own()).id, unclearSend);
+      await dispatchInvoice(ctx(), record({ type }));
+      await endOfRun();
+      expect((await subs())[0].status).toBe(STATUS.FAILED);
+      expect(await flags()).toMatchObject([{ kind: "number_conflict" }]);
+    },
+  );
+
+  it("39: a credit note with no one parent is sent as 5.2: a record of 5.1 is not confirmed", async () => {
+    await attempt((await own({ kind: "credit_note" })).id, unclearSend);
+    await dispatchInvoice(ctx(), record({ type: "5.1" }));
+    await endOfRun();
+    expect((await subs())[0].status).toBe(STATUS.FAILED);
+    expect(await flags()).toMatchObject([{ kind: "number_conflict" }]);
+  });
+});
+
+describe("the step at the end of a run", () => {
+  const pending = { status: STATUS.PENDING, externalId: null, errorCode: null };
+  const kinds = [
+    ["invoice", "1.1"],
+    ["credit_note", "5.2"],
+  ] as const;
+
+  it.each(kinds)(
+    "40: a %s still pending when its record was read is confirmed at the end",
+    async (kind, type) => {
+      const d = await own({ kind });
+      await attempt(d.id, { ...pending, updatedAt: OLD });
+      await dispatchInvoice(ctx(), record({ type }));
+      expect((await subs())[0].status).toBe(STATUS.PENDING);
+      await endOfRun();
+      expect((await subs())[0]).toMatchObject({
+        status: STATUS.CONFIRMED,
+        externalId: MARK,
+      });
+      expect(await docs()).toHaveLength(1);
+      expect(await history()).toHaveLength(1);
+      await endOfRun();
+      expect(await history()).toHaveLength(1);
+    },
+  );
+
+  it.each(kinds)(
+    "41: a MARK a person states for a %s after the record was read is confirmed at the end",
+    async (kind, type) => {
+      const d = await own({ kind });
+      await attempt(d.id, { ...pending, updatedAt: OLD });
+      await dispatchInvoice(ctx(), record({ type }));
+      await db().update(submissions).set({
+        status: STATUS.STATED,
+        externalId: MARK,
+        updatedAt: new Date(),
+      });
+      await endOfRun();
+      expect((await subs())[0]).toMatchObject({
+        status: STATUS.CONFIRMED,
+        qrUrl: QR,
+      });
+    },
+  );
+
+  it("42: a send that is not stale yet is left alone", async () => {
+    await attempt((await own()).id, pending);
+    await dispatchInvoice(ctx(), record());
+    await endOfRun();
+    expect((await subs())[0].status).toBe(STATUS.PENDING);
+  });
+
+  it("42b: another organisation's attempt is never touched", async () => {
+    const other = await seedOrg(db(), `sale-confirm-other-${++slug}`);
+    const d = await own({ org: other });
+    await attempt(d.id, { ...pending, updatedAt: OLD }, other);
+    await dispatchInvoice(ctx(), record());
+    await endOfRun();
+    const [theirs] = await db()
+      .select()
+      .from(submissions)
+      .where(eq(submissions.orgId, other));
+    expect(theirs.status).toBe(STATUS.PENDING);
+  });
+});
+
+describe("our own document that the record cancels", () => {
+  const cancelledRecord = (spec: InvoiceSpec = {}) =>
+    record({ cancelledByMark: "500000000000001", ...spec });
+
+  it.each([
+    ["invoice", "1.1"],
+    ["credit_note", "5.2"],
+  ] as const)(
+    "46: a void %s: the attempt is CANCELLED with the MARK, the row is linked, no card",
+    async (kind, type) => {
+      const d = await own({ kind });
+      await attempt(d.id, { status: STATUS.STATED });
+      await db().update(documents).set({ status: "void" });
+      await dispatchInvoice(ctx(), cancelledRecord({ type }));
+      await endOfRun();
+      expect((await subs())[0]).toMatchObject({
+        status: STATUS.CANCELLED,
+        externalId: MARK,
+      });
+      const [row] = await db()
+        .select()
+        .from(inboundDocuments)
+        .where(eq(inboundDocuments.orgId, orgId));
+      expect(row.documentId).toBe(d.id);
+      expect(await flags()).toEqual([]);
+      expect(await docs()).toHaveLength(1);
+    },
+  );
+
+  it("46b: a void invoice with an unclear send is settled the same way", async () => {
+    const d = await own();
+    await attempt(d.id, unclearSend);
+    await db().update(documents).set({ status: "void" });
+    await dispatchInvoice(ctx(), cancelledRecord());
+    await endOfRun();
+    expect((await subs())[0].status).toBe(STATUS.CANCELLED);
+    expect(await flags()).toEqual([]);
+  });
+
+  it("48: a document that is not void keeps its attempt and gets one card", async () => {
+    await attempt((await own()).id, { status: STATUS.STATED });
+    await dispatchInvoice(ctx(), cancelledRecord());
+    await endOfRun();
+    expect((await subs())[0].status).toBe(STATUS.STATED);
+    expect(await flags()).toMatchObject([{ kind: "cancelled_in_source" }]);
+  });
+
+  it("49: a cancelled record of another client does not touch an own number that only looks alike", async () => {
+    await attempt((await own({ number: "A 0040" })).id, unclearSend);
+    await dispatchInvoice(
+      ctx(),
+      cancelledRecord({ counterpartVat: "111111111" }),
+    );
+    await endOfRun();
+    expect((await subs())[0].status).toBe(STATUS.FAILED);
+    const onOurs = (await flags()).filter((f) => f.documentId !== null);
+    expect(onOurs).toMatchObject([{ kind: "number_conflict" }]);
+  });
+
+  it("42c: an answer that changed the attempt since it was read is not overwritten", async () => {
+    const d = await own();
+    const [seen] = await attempt(d.id, { status: STATUS.STATED });
+    await db()
+      .update(submissions)
+      .set({ status: STATUS.FAILED, externalId: null, errorCode: "rejected" });
+    const { settleSentCopy } = await import(`${base}/confirm-sent-copy`);
+    const done = await settleSentCopy(
+      db(),
+      orgId,
+      { doc: d, sub: seen, via: "stated" },
+      record(),
+      "confirmed",
+    );
+    expect(done).toBe("skipped");
+    expect((await subs())[0].status).toBe(STATUS.FAILED);
+    expect(await history()).toHaveLength(0);
   });
 });

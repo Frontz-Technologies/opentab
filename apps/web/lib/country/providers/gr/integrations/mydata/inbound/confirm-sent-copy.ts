@@ -9,14 +9,29 @@ import {
   COUNTRY_INTEGRATION_SUBMISSION_STATUS as STATUS,
   documentFlags,
   DOCUMENT_FLAG_KIND,
+  documentLines,
+  documentLinks,
   documents,
+  inboundDocuments,
+  INBOUND_DOCUMENT_LINK_METHOD,
+  INBOUND_DOCUMENT_SOURCE,
+  INBOUND_DOCUMENT_STATUS,
   organisations,
   type Document,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import type { ParsedInvoice } from "@opentab/country-gr/mydata";
+import {
+  resolveDocumentType,
+  type ParsedInvoice,
+} from "@opentab/country-gr/mydata";
 import { recordActivityInTx } from "@/lib/activities";
-import { DocumentNotFoundError, Money, lockDocument } from "@/lib/books";
+import {
+  DocumentNotFoundError,
+  Money,
+  isServiceUnit,
+  lockDocument,
+  type UnitCode,
+} from "@/lib/books";
 import { normalizeDocumentNumber } from "@/lib/documents";
 import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
 import { currentCopies, sendOutcome } from "@/lib/country/send-outcome";
@@ -24,9 +39,17 @@ import {
   assertMarkFree,
   SubmissionRefusedError,
 } from "@/lib/country/resolve-submission";
+import { resolveCounterpartCountry } from "../counterpart";
 import { matchSent } from "./find-sent";
 
 const INTEGRATION = "mydata";
+
+/** One of our documents and the attempt that says what the authority holds for it. */
+export interface SentPair {
+  doc: Document;
+  sub: typeof submissions.$inferSelect;
+  via: "stated" | "number";
+}
 
 export type SentCopy =
   | { kind: "none" }
@@ -59,10 +82,49 @@ const taxKey = (v: string | null | undefined) =>
     .toUpperCase();
 
 /**
+ * The type OpenTab sends the document as: the integration's own rule, read from
+ * the document, never from the record. Null when there is none.
+ */
+async function sentTypeOf(
+  db: Db,
+  orgId: string,
+  doc: Document,
+): Promise<string | null> {
+  if (doc.kind === "credit_note") {
+    const parents = await db
+      .select({ id: documentLinks.toDocumentId })
+      .from(documentLinks)
+      .where(
+        and(
+          eq(documentLinks.orgId, orgId),
+          eq(documentLinks.fromDocumentId, doc.id),
+          eq(documentLinks.type, "credits"),
+        ),
+      );
+    return parents.length === 1 ? "5.1" : "5.2";
+  }
+  if (doc.kind !== "invoice") return null;
+  const lines = await db
+    .select({ unit: documentLines.unitCode })
+    .from(documentLines)
+    .where(eq(documentLines.documentId, doc.id));
+  return resolveDocumentType({
+    contactCountryCode: resolveCounterpartCountry(
+      doc.counterpartyCountry,
+      doc.counterpartyTaxId,
+    ),
+    contactVatNumber: doc.counterpartyTaxId,
+    isService: lines.some((l) => isServiceUnit(l.unit as UnitCode | null)),
+    isCreditNote: false,
+    relatedInvoiceId: null,
+  });
+}
+
+/**
  * The criteria of `matchSent` (the lookup a person's answer uses), run on the
  * record: series and number exactly as sent, issuer tax number and total as
- * sent, plus the client's tax number when both sides have one. A number that
- * only looks alike does not pass.
+ * sent, the type OpenTab sends for the document, plus the client's tax number
+ * when both sides have one. A number that only looks alike does not pass.
  */
 async function sentExactly(
   db: Db,
@@ -84,13 +146,22 @@ async function sentExactly(
     return false;
   }
   if (!org?.taxId || invoice.issuer?.vatNumber !== org.taxId) return false;
+  const invoiceType = await sentTypeOf(db, orgId, doc);
+  if (!invoiceType) return false;
   const found = matchSent(
-    [{ invoices: [invoice], continuation: null, rejected: [] } as never],
+    // Whether the record is cancelled is judged by the caller; here only whether it is the document.
+    [
+      {
+        invoices: [{ ...invoice, cancelledByMark: undefined }],
+        continuation: null,
+        rejected: [],
+      } as never,
+    ],
     {
       series: at < 0 ? "" : doc.number!.slice(0, at),
       aa: at < 0 ? (doc.number ?? "") : doc.number!.slice(at + 1),
       issueDate: doc.issueDate,
-      invoiceType: invoice.invoiceHeader.invoiceType,
+      invoiceType,
       issuerVatNumber: org.taxId,
       total: doc.taxInclusiveTotal,
     },
@@ -99,7 +170,11 @@ async function sentExactly(
 }
 
 /** The attempt that says what the authority holds for the document, newest first. */
-async function currentAttempt(db: Db, orgId: string, documentId: string) {
+export async function currentAttempt(
+  db: Db,
+  orgId: string,
+  documentId: string,
+) {
   const rows = await db
     .select()
     .from(submissions)
@@ -115,7 +190,7 @@ async function currentAttempt(db: Db, orgId: string, documentId: string) {
 }
 
 /** An own send with no clear answer and no MARK: failed, and nothing said what happened. */
-const isUnclearSend = (s: typeof submissions.$inferSelect): boolean =>
+export const isUnclearSend = (s: typeof submissions.$inferSelect): boolean =>
   s.externalId === null &&
   (s.status === STATUS.FAILED || s.status === STATUS.FAILED_PERMANENT) &&
   sendOutcome({
@@ -179,24 +254,47 @@ async function candidate(
 }
 
 /**
- * Locks the document, then the attempt, the order `resolve-submission` takes,
- * and writes the confirmation where the attempt still has the state it was
- * seen in. A repeat finds nothing to confirm.
+ * What a record is to one of our documents: it agrees (`confirm`), is another
+ * document (`differs`), or agrees and is cancelled at the source. Compared
+ * first, so a cancelled record of another document touches nothing.
  */
-async function confirm(
+export async function judgeSentCopy(
   db: Db,
   orgId: string,
-  found: { doc: Document; sub: typeof submissions.$inferSelect },
+  pair: SentPair,
   invoice: ParsedInvoice,
+): Promise<"confirm" | "differs" | "cancelled"> {
+  const alike =
+    pair.via === "stated"
+      ? agrees(pair.doc, invoice)
+      : await sentExactly(db, orgId, pair.doc, invoice);
+  if (!alike) return "differs";
+  return invoice.cancelledByMark ? "cancelled" : "confirm";
+}
+
+/**
+ * Locks the document, then the attempt, the order `resolve-submission` takes,
+ * and writes the answer where the attempt still has the state it was seen in:
+ * CONFIRMED, or CANCELLED when the record is cancelled and our document is
+ * void. The source row is linked to the document. A repeat finds nothing.
+ */
+export async function settleSentCopy(
+  db: Db,
+  orgId: string,
+  { doc, sub }: SentPair,
+  invoice: ParsedInvoice,
+  to: "confirmed" | "cancelled",
 ): Promise<"done" | "skipped" | "conflict"> {
-  const { doc, sub } = found;
   return db.transaction(async (tx) => {
+    let locked: Document;
     try {
-      await lockDocument(tx, orgId, doc.id);
+      locked = await lockDocument(tx, orgId, doc.id);
     } catch (e) {
       if (e instanceof DocumentNotFoundError) return "skipped";
       throw e;
     }
+    // A cancelled copy settles only a document that is void.
+    if (to === "cancelled" && locked.status !== "void") return "skipped";
     const [now] = await tx
       .select()
       .from(submissions)
@@ -219,16 +317,43 @@ async function confirm(
     }
     await tx
       .update(submissions)
+      .set(
+        to === "confirmed"
+          ? {
+              status: STATUS.CONFIRMED,
+              externalId: invoice.mark,
+              qrUrl: invoice.qrCodeUrl ?? now.qrUrl,
+              errorCode: null,
+              errorMessage: null,
+              submittedAt: new Date(),
+              updatedAt: new Date(),
+            }
+          : {
+              status: STATUS.CANCELLED,
+              externalId: invoice.mark,
+              updatedAt: new Date(),
+            },
+      )
+      .where(and(eq(submissions.id, sub.id), eq(submissions.orgId, orgId)));
+    await tx
+      .update(inboundDocuments)
       .set({
-        status: STATUS.CONFIRMED,
-        externalId: invoice.mark,
-        qrUrl: invoice.qrCodeUrl ?? now.qrUrl,
-        errorCode: null,
-        errorMessage: null,
-        submittedAt: new Date(),
+        documentId: doc.id,
+        status: INBOUND_DOCUMENT_STATUS.MATCHED,
+        linkMethod: INBOUND_DOCUMENT_LINK_METHOD.MARK,
         updatedAt: new Date(),
       })
-      .where(and(eq(submissions.id, sub.id), eq(submissions.orgId, orgId)));
+      .where(
+        and(
+          eq(inboundDocuments.orgId, orgId),
+          eq(
+            inboundDocuments.source,
+            INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED,
+          ),
+          eq(inboundDocuments.externalRef, invoice.mark),
+          isNull(inboundDocuments.documentId),
+        ),
+      );
     await recordActivityInTx(tx, {
       orgId,
       entityType: ENTITY_TYPE.DOCUMENT,
@@ -240,7 +365,7 @@ async function confirm(
         integration: INTEGRATION,
         answer: "present",
         stored: "present",
-        confirmed: true,
+        confirmed: to === "confirmed",
         externalId: invoice.mark,
         by: "sync",
       },
@@ -263,20 +388,17 @@ export async function confirmSentCopy(
   const found = await candidate(db, orgId, invoice, kind);
   if (!found) return { kind: "none" };
   const documentId = found.doc.id;
-  // A record cancelled at the source confirms nothing. The attempt is left as it is (CANCELLED would let the next send through by itself); a card tells a person.
-  if (invoice.cancelledByMark) {
+  const verdict = await judgeSentCopy(db, orgId, found, invoice);
+  if (verdict === "differs") return { kind: "differs", documentId };
+  // A record cancelled at the source confirms nothing. The attempt is left as it is (CANCELLED would let the next send through by itself); the step at the end of the run settles a void document, a card tells a person.
+  if (verdict === "cancelled") {
     return {
       kind: "cancelled",
       documentId,
       voided: found.doc.status === "void",
     };
   }
-  const alike =
-    found.via === "stated"
-      ? agrees(found.doc, invoice)
-      : await sentExactly(db, orgId, found.doc, invoice);
-  if (!alike) return { kind: "differs", documentId };
-  const done = await confirm(db, orgId, found, invoice);
+  const done = await settleSentCopy(db, orgId, found, invoice, "confirmed");
   if (done === "conflict") return { kind: "differs", documentId };
   return done === "done" ? { kind: "confirmed", documentId } : { kind: "none" };
 }

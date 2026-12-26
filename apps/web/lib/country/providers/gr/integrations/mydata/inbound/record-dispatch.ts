@@ -2,7 +2,17 @@
 // it, the builder drafts the expense. A throw fails this record; the caller
 // counts it.
 
-import { and, asc, eq, isNotNull, ne, notExists, or, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  eq,
+  isNotNull,
+  isNull,
+  ne,
+  notExists,
+  or,
+  sql,
+} from "drizzle-orm";
 import { ZodError } from "zod";
 import {
   countryIntegrationSubmissions,
@@ -20,6 +30,7 @@ import {
   type InboundDocument,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
+import { createLogger } from "@/lib/logging";
 import {
   ingestSourceRecord,
   refreshStoredRow,
@@ -38,7 +49,11 @@ import {
 import type { Kind } from "@/lib/books";
 import { DOCUMENT_READ_KINDS } from "@/lib/documents/read-kinds";
 import { createsAction, dryRunRecord, tally } from "./record-tally";
-import { cancelSaleDocument, keepWaiting } from "./cancel-sale-document";
+import {
+  cancelSaleDocument,
+  closeWaiting,
+  keepWaiting,
+} from "./cancel-sale-document";
 import { confirmSentCopy, raiseStatedDiffers } from "./confirm-sent-copy";
 import { buildExternalCreditNote } from "./credit-builder";
 import { buildExternalInvoice } from "./issued-builder";
@@ -48,6 +63,8 @@ import { fillMissingVat } from "./fill-vat";
 import { BuildError, prepareReceived } from "./received-builder";
 import { willBeRepaired } from "./repair-filter";
 import type { ParsedInvoice } from "@opentab/country-gr/mydata";
+
+const log = createLogger("mydata-record-dispatch");
 
 export interface RecordContext {
   orgId: string;
@@ -96,6 +113,9 @@ export function settleOptionsFor(
   };
 }
 
+/** The kinds the readers read from `document` now. */
+export const readKindsNow = (): readonly Kind[] => DOCUMENT_READ_KINDS;
+
 export const sourceForDirection = (direction: MydataDirection) =>
   direction === "received"
     ? INBOUND_DOCUMENT_SOURCE.MYDATA_RECEIVED
@@ -141,7 +161,7 @@ export async function findSourceRow(
  * Raises `cancelled_in_source` on a linked target. Never raised twice for the
  * same source row, open or handled.
  */
-async function flagCancelled(
+export async function flagCancelled(
   orgId: string,
   target: {
     inboundDocumentId: string;
@@ -203,7 +223,10 @@ export async function applyCancelledTarget(
     );
     const { invoiceId: _i, creditNoteId: _c, ...rest } = target;
     if (outcome === "waiting") {
-      return keepWaiting(db, orgId, target.inboundDocumentId);
+      return keepWaiting(db, orgId, target.inboundDocumentId, asDocument);
+    }
+    if (outcome === "voided" || outcome === "already") {
+      await closeWaiting(db, orgId, target.inboundDocumentId);
     }
     if (outcome === "person" || (outcome === "gone" && target.documentId)) {
       return flagCancelled(orgId, { ...rest, documentId: asDocument });
@@ -246,58 +269,6 @@ export async function applyCancelledTarget(
     if (done.length > 0) return;
   }
   await flagCancelled(orgId, target);
-}
-
-/**
- * The last step of a run: sale documents whose source cancellation waited (a
- * closed period) are tried again, oldest first, a batch at a time. Rows that
- * already have a card are left alone.
- */
-export async function retryWaitingCancels(orgId: string): Promise<void> {
-  const rows = await db
-    .select({
-      id: inboundDocuments.id,
-      documentId: inboundDocuments.documentId,
-    })
-    .from(inboundDocuments)
-    .innerJoin(
-      documents,
-      and(
-        eq(documents.orgId, inboundDocuments.orgId),
-        eq(documents.id, inboundDocuments.documentId),
-      ),
-    )
-    .where(
-      and(
-        eq(inboundDocuments.orgId, orgId),
-        eq(inboundDocuments.source, INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED),
-        isNotNull(
-          sql`${inboundDocuments.rawPayloadJson} ->> 'cancelledByMark'`,
-        ),
-        eq(documents.issuer, "external"),
-        eq(documents.status, "issued"),
-        notExists(
-          db
-            .select({ one: sql`1` })
-            .from(documentFlags)
-            .where(
-              and(
-                eq(documentFlags.orgId, orgId),
-                eq(documentFlags.inboundDocumentId, inboundDocuments.id),
-                eq(documentFlags.kind, DOCUMENT_FLAG_KIND.CANCELLED_IN_SOURCE),
-              ),
-            ),
-        ),
-      ),
-    )
-    .orderBy(asc(inboundDocuments.updatedAt))
-    .limit(200);
-  for (const row of rows) {
-    await applyCancelledTarget(orgId, {
-      inboundDocumentId: row.id,
-      documentId: row.documentId!,
-    });
-  }
 }
 
 /** The card for a record that contradicts our sent copy, or cancels one that is not void. */
@@ -431,6 +402,21 @@ async function dispatchKnown(
   }
 }
 
+/** Our own sent copy that this record confirms, contradicts or cancels. */
+async function sentCopyOf(
+  ctx: RecordContext,
+  policy: PolicyResult,
+  invoice: ParsedInvoice,
+): Promise<Awaited<ReturnType<typeof confirmSentCopy>>> {
+  const saleKind = policy.action === "credit" ? "credit_note" : "invoice";
+  const money = policy.action === "invoice" || policy.action === "credit";
+  return ctx.direction === "transmitted" &&
+    money &&
+    (ctx.documentKinds ?? DOCUMENT_READ_KINDS).includes(saleKind)
+    ? confirmSentCopy(db, ctx.orgId, invoice, saleKind)
+    : { kind: "none" };
+}
+
 export async function dispatchInvoice(
   ctx: RecordContext,
   invoice: ParsedInvoice,
@@ -455,14 +441,7 @@ export async function dispatchInvoice(
   if (ctx.dryRun) {
     return dryRunRecord(counts, policy, !!known, cancelledNew, creates);
   }
-  // Our own sent copy that this record confirms (or contradicts).
-  const saleKind = policy.action === "credit" ? "credit_note" : "invoice";
-  const sent =
-    direction === "transmitted" &&
-    (policy.action === "invoice" || policy.action === "credit") &&
-    (ctx.documentKinds ?? DOCUMENT_READ_KINDS).includes(saleKind)
-      ? await confirmSentCopy(db, orgId, invoice, saleKind)
-      : ({ kind: "none" } as const);
+  const sent = await sentCopyOf(ctx, policy, invoice);
   // An existing row is never ingested; repair finishes a half-written one.
   // Figures refresh from this read; older rows heal, changed figures resettle.
   // Nothing it links is changed.
@@ -485,7 +464,11 @@ export async function dispatchInvoice(
     return dispatchKnown(ctx, invoice, known, policy, settleOptions);
   }
 
-  const ignoreReason = await ignoreReasonFor(ctx, invoice, policy);
+  // Our own document that is already void: the step at the end of the run settles its attempt and links this row; no reconcile, no card.
+  const ownVoid = sent.kind === "cancelled" && sent.voided;
+  const ignoreReason = ownVoid
+    ? IGNORE_REASON.CANCELLED_IN_SOURCE
+    : await ignoreReasonFor(ctx, invoice, policy);
   const outcome = await ingestSourceRecord(
     orgId,
     { ...toSourceRecord(invoice, direction), kind: policy.kind },
@@ -502,7 +485,7 @@ export async function dispatchInvoice(
     policy.kind === "credit_note",
   );
 
-  if (invoice.cancelledByMark && hasCancellableTarget(outcome)) {
+  if (invoice.cancelledByMark && !ownVoid && hasCancellableTarget(outcome)) {
     await applyCancelledTarget(orgId, outcome);
   }
 }
