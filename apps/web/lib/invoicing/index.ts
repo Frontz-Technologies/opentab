@@ -27,3 +27,4 @@ export { transitionCreditNote } from "./transition-credit-note";
 export { loadInvoiceCredit, summariseCredit } from "./invoice-credit";
 export type { InvoiceCredit } from "./invoice-credit";
 export { sharedRate } from "./shared-rate";
+export type { SalePdfData } from "./sale-pdf-data";
