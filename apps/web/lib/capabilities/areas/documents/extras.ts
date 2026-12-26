@@ -11,6 +11,7 @@ import {
 import type { Db } from "@opentab/db";
 import { creditedAmount, linksOf, taxBreakdownOf } from "@/lib/books";
 import { currentCopies, sendOutcome, STATUS_WORD } from "@/lib/country";
+import { waiting } from "./send-queue";
 import { isoDate, nullableText } from "../output";
 
 /** What `get` adds to the header: the tax base per rate, links, payments, files and what is known about each send. */
@@ -71,6 +72,8 @@ export const extras = z.object({
       submittedAt: isoDate.nullable(),
     }),
   ),
+  /** A send job for this document is waiting for delivery, so no attempt exists yet. */
+  sendWaiting: z.boolean(),
   files: z.array(
     z.object({
       fileId: z.uuid(),
@@ -192,6 +195,7 @@ export async function extrasOf(
     links: await linksOf(db, orgId, id),
     payments: await paymentsOf(db, orgId, id),
     submissions: await submissionsOf(db, orgId, id),
+    sendWaiting: await waiting(db, orgId, id, "send"),
     files: await filesOf(db, orgId, id),
     credited: await creditedAmount(db, orgId, id),
   };

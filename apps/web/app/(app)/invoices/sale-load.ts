@@ -21,5 +21,9 @@ export async function loadSaleList(
 /** The invoice, or null for an id that is another organisation's, deleted, unknown or malformed. */
 export async function loadSale(id: string): Promise<SaleDetail | null> {
   const result = await runAction("get_invoice", { id });
-  return result.ok ? result.data : null;
+  if (result.ok) return result.data.deletedAt ? null : result.data;
+  // Not yours, unknown, malformed or not allowed: the same 404. Anything else is a bug.
+  if (["not_found", "invalid_input", "forbidden"].includes(result.error.code))
+    return null;
+  throw new Error(`get_invoice: ${result.error.code}`);
 }

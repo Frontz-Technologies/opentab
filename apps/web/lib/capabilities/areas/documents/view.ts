@@ -172,8 +172,14 @@ function noticesOf(
   const credits = links.filter(
     (l) => l.type === "credits" && l.direction === "from",
   );
+  const credited = links.filter(
+    (l) => l.type === "credits" && l.direction === "to",
+  );
   const notices: string[] = [];
-  if (credits.some((l) => l.amount === null)) {
+  if (
+    credits.some((l) => l.amount === null) ||
+    credited.some((l) => l.amount === null)
+  ) {
     notices.push("credit_amount_unknown");
   } else if (
     credits.length > 0 &&
