@@ -60,7 +60,7 @@ export function saleErrorKey(e: SaleError): { key: string; amount?: string } {
     key = "voidPaymentFirst";
   } else if (e.code === "not_found") {
     key = "notFound";
-  } else if (e.code === "conflict") {
+  } else if (e.code === "conflict" || e.code === "idempotency_mismatch") {
     key = "changedElsewhere";
   } else {
     key = "generic";
