@@ -14,11 +14,13 @@ import {
 } from "drizzle-orm";
 import {
   documentFlags,
+  fiscalPeriods,
   inboundDocuments,
   INBOUND_DOCUMENT_SOURCE,
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
+import { closedPeriodsOn } from "@/lib/books";
 import { SUPPORTED_CURRENCY_CODES } from "@/lib/currency";
 import type { MydataCursor } from "./cursor";
 import { isExhausted } from "./cursor-advance";
@@ -38,7 +40,8 @@ function gaveUpMarks(cursor: MydataCursor): string[] {
  * Unmatched rows with no target that repair can create: record types only, so
  * intentionally unmatched rows cannot starve a batch; a currency it can build
  * (an issued document becomes an invoice only in euro); no flag of any status;
- * not a failed MARK.
+ * not a failed MARK; not dated in a closed period (those wait there and would
+ * crowd out rows that can be stored).
  */
 export function repairableRows(
   orgId: string,
@@ -89,6 +92,12 @@ export function repairableRows(
             eq(documentFlags.inboundDocumentId, inboundDocuments.id),
           ),
         ),
+    ),
+    notExists(
+      db
+        .select({ one: sql`1` })
+        .from(fiscalPeriods)
+        .where(closedPeriodsOn(orgId, inboundDocuments.issueDate)),
     ),
     gaveUp.length > 0
       ? notInArray(inboundDocuments.externalRef, gaveUp)

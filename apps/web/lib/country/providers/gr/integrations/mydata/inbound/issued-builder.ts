@@ -19,6 +19,7 @@ import { clientContactFor } from "./contacts";
 import { documentPolicy, paidByCashOrCard } from "./document-policy";
 import { computeExternalTotals, externalExtrasNote } from "./external-totals";
 import { fromCents, toCents } from "./money-cents";
+import { DocumentConflictError, PeriodClosedError } from "@/lib/books";
 import { BuildError } from "./received-builder";
 import type { ParsedInvoice } from "@opentab/country-gr/mydata";
 import { checkLineTotals, groupDetailsByVat } from "./vat-groups";
@@ -38,7 +39,7 @@ export function invoiceIdempotencyKey(
     .digest("hex");
 }
 
-const plusDays = (isoDate: string, days: number) =>
+export const plusDays = (isoDate: string, days: number) =>
   new Date(Date.parse(`${isoDate}T00:00:00Z`) + days * 86_400_000)
     .toISOString()
     .slice(0, 10);
@@ -90,7 +91,7 @@ export function itemsOf(invoice: ParsedInvoice, label: string) {
 }
 
 /** Retail receipts and cash or card sales are paid on the spot. */
-function isPaidOnSpot(invoice: ParsedInvoice): boolean {
+export function isPaidOnSpot(invoice: ParsedInvoice): boolean {
   return (
     documentPolicy(invoice.invoiceHeader.invoiceType, "issued").paidOnSpot ||
     paidByCashOrCard((invoice.paymentMethods ?? []).map((p) => p.type))
@@ -208,4 +209,18 @@ export async function buildExternalInvoice(
     if (linked !== "linked") throw new BuildError("link_failed");
     return { invoiceId: invoiceId! };
   });
+}
+
+/** The refusals of the books that mean this row cannot be built now, as codes of the sync. */
+export function buildErrorOf(e: unknown): unknown {
+  if (e instanceof PeriodClosedError) return new BuildError("period_closed");
+  if (e instanceof DocumentConflictError) {
+    if (e.code === "duplicate") return new BuildError("number_conflict");
+    return new BuildError(
+      /vat_(exempt|o)$/.test(e.constraint ?? "")
+        ? "exemption_reason_required"
+        : "document_refused",
+    );
+  }
+  return e;
 }
