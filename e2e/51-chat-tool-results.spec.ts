@@ -90,7 +90,7 @@ async function send(page: Page, text: string) {
 async function expectPhoneCard(page: Page, tool: string, title: string) {
   await page.setViewportSize({ width: 375, height: 700 });
   await openChat(page);
-  await send(page, `[e2e:tool:${tool}] show me`);
+  await send(page, `[e2e:tool:report:insight:${tool}] show me`);
 
   const bubble = page.getByTestId("ai-assistant-message").last();
   const card = bubble.getByTestId("tool-card");
@@ -155,7 +155,10 @@ describeWithOrg("AI chat tool results: revenue", () => {
     page,
   }) => {
     await openChat(page);
-    await send(page, "[e2e:tool:get_revenue_summary] how much did I invoice?");
+    await send(
+      page,
+      "[e2e:tool:report:insight:get_revenue_summary] how much did I invoice?",
+    );
 
     const bubble = page.getByTestId("ai-assistant-message").last();
     await expect(bubble).toContainText(/Total: \d/);
@@ -182,7 +185,7 @@ describeWithOrg("AI chat tool results: revenue", () => {
       ["list_unpaid_invoices", "Unpaid invoices"],
     ] as const;
     for (const [tool, title] of cases) {
-      await send(page, `[e2e:tool:${tool}] show me`);
+      await send(page, `[e2e:tool:report:insight:${tool}] show me`);
       const card = page
         .getByTestId("ai-assistant-message")
         .last()
@@ -203,7 +206,7 @@ describeWithOrg("AI chat tool results: clients, unpaid and expenses", () => {
     page,
   }) => {
     await openChat(page);
-    await send(page, "[e2e:tool:list_top_clients] who pays me?");
+    await send(page, "[e2e:tool:report:insight:list_top_clients] who pays me?");
 
     const card = page
       .getByTestId("ai-assistant-message")
@@ -217,7 +220,10 @@ describeWithOrg("AI chat tool results: clients, unpaid and expenses", () => {
     page,
   }) => {
     await openChat(page);
-    await send(page, "[e2e:tool:list_unpaid_invoices] who owes me?");
+    await send(
+      page,
+      "[e2e:tool:report:insight:list_unpaid_invoices] who owes me?",
+    );
 
     const card = page
       .getByTestId("ai-assistant-message")
@@ -260,7 +266,7 @@ describeWithOrg("AI chat tool results: desktop width and failure", () => {
     }) => {
       await page.setViewportSize({ width: 1280, height: 800 });
       await openChat(page);
-      await send(page, `[e2e:tool:${tool}] x`);
+      await send(page, `[e2e:tool:report:insight:${tool}] x`);
 
       const card = page
         .getByTestId("ai-assistant-message")

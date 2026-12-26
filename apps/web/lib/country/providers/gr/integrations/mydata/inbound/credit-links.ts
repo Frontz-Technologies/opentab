@@ -19,7 +19,7 @@ import {
   PeriodClosedError,
   type Kind,
 } from "@/lib/books";
-import { DOCUMENT_READ_KINDS } from "@/lib/documents/read-kinds";
+import { DOCUMENT_READ_KINDS } from "@/lib/documents";
 import { fromCents, toCents, ZERO } from "./money-cents";
 
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
