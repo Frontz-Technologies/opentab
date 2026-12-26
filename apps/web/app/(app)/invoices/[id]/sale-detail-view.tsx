@@ -4,7 +4,7 @@ import { useTranslations } from "next-intl";
 import { AlertCircle, ArrowLeft, Download, History } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
-import { saleState } from "@/lib/invoicing/sale-row";
+import { saleState } from "@/lib/invoicing";
 import { SALE_COLORS, STATE_KEYS } from "../sale-state";
 import type { SaleDetail } from "../sale-load";
 import { SaleCreditSection } from "./sale-credit-section";
