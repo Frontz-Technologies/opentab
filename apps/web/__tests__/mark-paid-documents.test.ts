@@ -11,6 +11,7 @@ import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   documents,
+  documentFlags,
   fiscalPeriods,
   invoices,
   payments,
@@ -35,6 +36,18 @@ vi.mock("@/lib/db", () => ({
     return dbHolder.current;
   },
 }));
+// One test lets the lock miss the first document, as when a row joins after it.
+const lockHook = vi.hoisted(() => ({ dropFirst: false }));
+vi.mock("@/lib/books", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/books")>();
+  return {
+    ...real,
+    lockDocuments: async (...args: Parameters<typeof real.lockDocuments>) => {
+      const locked = await real.lockDocuments(...args);
+      return lockHook.dropFirst ? locked.slice(1) : locked;
+    },
+  };
+});
 vi.mock("@/lib/expenses/file-storage", () => ({
   storeSourceFile: vi.fn(async () => "key"),
   getFile: vi.fn(),
@@ -46,6 +59,7 @@ vi.mock("@/lib/fx", () => ({
 
 const base = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { dispatchInvoice } = await import(`${base}/record-dispatch`);
+const { recordPayment } = await import("@/lib/books");
 const { emptyCounts } = await import(`${base}/counts`);
 const { previewMarkPaid, confirmMarkPaid } = await import(`${base}/mark-paid`);
 
@@ -79,11 +93,23 @@ const pays = () =>
   db().select().from(payments).where(eq(payments.orgId, orgId));
 const preview = (cutoff = CUTOFF, kinds = ON) =>
   previewMarkPaid(orgId, cutoff, kinds);
-const confirm = (
-  expected: { count: number; total: string },
+/** Confirms what the user saw: the fingerprint is the one of a fresh preview unless the test brings its own. */
+const confirm = async (
+  expected: { count: number; total: string; fingerprint?: string },
   cutoff = CUTOFF,
   kinds = ON,
-) => confirmMarkPaid(orgId, userId, cutoff, expected, { today: TODAY, kinds });
+) =>
+  confirmMarkPaid(
+    orgId,
+    userId,
+    cutoff,
+    {
+      ...expected,
+      fingerprint:
+        expected.fingerprint ?? (await preview(cutoff, kinds)).fingerprint,
+    },
+    { today: TODAY, kinds },
+  );
 
 beforeAll(async () => {
   const c = await createTestDb();
@@ -236,5 +262,82 @@ describe("mark all as paid over documents issued elsewhere", () => {
       (await db().select().from(invoices).where(eq(invoices.orgId, orgId)))[0]
         .status,
     ).not.toBe("sent");
+  });
+
+  it("54: an invoice whose cancellation waits for a closed period is left out and not paid", async () => {
+    await dispatchInvoice(ctx(), sale(20));
+    await db().insert(fiscalPeriods).values({
+      orgId,
+      startsOn: "2026-03-01",
+      endsOn: "2026-03-31",
+      closedAt: new Date(),
+    });
+    await dispatchInvoice(
+      ctx(),
+      sale(20, { cancelledByMark: "500000000000001" }),
+    );
+    expect((await docs())[0].status).toBe("issued");
+    expect(await preview()).toMatchObject({ count: 0, total: "0.00" });
+    expect(await confirm({ count: 1, total: "124.00" })).toMatchObject({
+      status: "nothing",
+    });
+    expect(await pays()).toHaveLength(0);
+  });
+
+  it("55: an invoice with an open cancelled_in_source card is left out", async () => {
+    await dispatchInvoice(ctx(), sale(21));
+    await dispatchInvoice(ctx(), sale(22));
+    const [first] = await docs();
+    await db()
+      .insert(documentFlags)
+      .values({ orgId, kind: "cancelled_in_source", documentId: first.id });
+    expect(await preview()).toMatchObject({ count: 1, total: "124.00" });
+    await confirm({ count: 1, total: "124.00" });
+    expect((await pays()).map((p) => p.amount)).toEqual(["124.00"]);
+    expect((await docs()).find((d) => d.id === first.id)!.paidTotal).toBe(
+      "0.00",
+    );
+  });
+
+  it("56: one invoice paid and another of the same amount added since the preview: refused", async () => {
+    await dispatchInvoice(ctx(), sale(23));
+    await dispatchInvoice(ctx(), sale(24));
+    const seen = await preview();
+    const [first] = await docs();
+    await recordPayment(db(), {
+      orgId,
+      direction: "in",
+      paidOn: "2026-05-01",
+      amount: "124.00",
+      currencyCode: "EUR",
+      allocations: [{ documentId: first.id, amount: "124.00" }],
+    });
+    await dispatchInvoice(ctx(), sale(25));
+    expect(await preview()).toMatchObject({ count: 2, total: "248.00" });
+    expect(await confirm(seen)).toMatchObject({ status: "changed" });
+    expect(await pays()).toHaveLength(1);
+  });
+
+  it("57: a document the lock did not take refuses the whole run", async () => {
+    await dispatchInvoice(ctx(), sale(26));
+    await dispatchInvoice(ctx(), sale(27));
+    lockHook.dropFirst = true;
+    try {
+      expect(await confirm({ count: 2, total: "248.00" })).toMatchObject({
+        status: "changed",
+      });
+    } finally {
+      lockHook.dropFirst = false;
+    }
+    expect(await pays()).toHaveLength(0);
+  });
+
+  it("58: the total is in the organisation currency", async () => {
+    await dispatchInvoice(ctx(), sale(28));
+    await db()
+      .update(documents)
+      .set({ currencyCode: "USD", exchangeRate: "2" })
+      .where(eq(documents.orgId, orgId));
+    expect(await preview()).toMatchObject({ count: 1, total: "248.00" });
   });
 });

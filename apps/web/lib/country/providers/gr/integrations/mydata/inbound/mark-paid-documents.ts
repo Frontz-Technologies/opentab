@@ -2,8 +2,8 @@
 // one payment each over its open balance. Local payment state only: never
 // submits, cancels or issues anything, or calls the tax authority.
 
-import { randomUUID } from "node:crypto";
-import { and, asc, eq, isNull, lt, sql } from "drizzle-orm";
+import { createHash, randomUUID } from "node:crypto";
+import { and, asc, eq, isNull, lt, not, sql } from "drizzle-orm";
 import { documents } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { recordActivityInTx } from "@/lib/activities";
@@ -14,12 +14,13 @@ import {
   recordPayment,
 } from "@/lib/books";
 import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
+import { cancelPending } from "./cancel-sale-document";
 import type { MarkPaidPreview, MarkPaidResult } from "./mark-paid";
 
 const open = openBalanceSql("document");
 
-/** The one rule for preview and change. */
-const scope = (orgId: string, cutoff: string) =>
+/** The one rule for preview and change. An invoice whose cancellation waits is left out: it is about to be voided. */
+const scope = (db: Pick<Db, "select">, orgId: string, cutoff: string) =>
   and(
     eq(documents.orgId, orgId),
     eq(documents.kind, "invoice"),
@@ -28,7 +29,14 @@ const scope = (orgId: string, cutoff: string) =>
     isNull(documents.deletedAt),
     lt(documents.issueDate, cutoff),
     sql`${open} > 0`,
+    not(cancelPending(db)),
   );
+
+/** Which invoices, and their open amounts: a swap that keeps count and total is still a change. */
+const fingerprintOf = (rows: { id: string; open: string }[]) =>
+  createHash("sha256")
+    .update(rows.map((r) => `${r.id}:${r.open}`).join("|"))
+    .digest("hex");
 
 export async function previewMarkPaidDocuments(
   db: Pick<Db, "select">,
@@ -43,8 +51,13 @@ export async function previewMarkPaidDocuments(
       newest: sql<string | null>`max(${documents.issueDate})::text`,
     })
     .from(documents)
-    .where(scope(orgId, cutoff));
-  return row;
+    .where(scope(db, orgId, cutoff));
+  const chosen = await db
+    .select({ id: documents.id, open: sql<string>`${open}::text` })
+    .from(documents)
+    .where(scope(db, orgId, cutoff))
+    .orderBy(asc(documents.id));
+  return { ...row, fingerprint: fingerprintOf(chosen) };
 }
 
 /**
@@ -59,7 +72,7 @@ export async function confirmMarkPaidDocuments(
     orgId: string;
     userId: string;
     cutoff: string;
-    expected: Pick<MarkPaidPreview, "count" | "total">;
+    expected: Pick<MarkPaidPreview, "count" | "total" | "fingerprint">;
     today: string;
   },
 ): Promise<MarkPaidResult> {
@@ -69,7 +82,7 @@ export async function confirmMarkPaidDocuments(
       const candidates = await tx
         .select({ id: documents.id })
         .from(documents)
-        .where(scope(orgId, cutoff))
+        .where(scope(tx, orgId, cutoff))
         .orderBy(asc(documents.id));
       const locked = new Set(
         candidates.length === 0
@@ -90,7 +103,7 @@ export async function confirmMarkPaidDocuments(
           exchangeRate: documents.exchangeRate,
         })
         .from(documents)
-        .where(scope(orgId, cutoff))
+        .where(scope(tx, orgId, cutoff))
         .orderBy(asc(documents.id));
       const current = await previewMarkPaidDocuments(tx, orgId, cutoff);
       if (current.count === 0) return { status: "nothing" } as const;
@@ -99,7 +112,8 @@ export async function confirmMarkPaidDocuments(
         rows.length !== current.count ||
         rows.some((r) => !locked.has(r.id)) ||
         current.count !== expected.count ||
-        current.total !== expected.total
+        current.total !== expected.total ||
+        current.fingerprint !== expected.fingerprint
       ) {
         return { status: "changed", preview: current } as const;
       }

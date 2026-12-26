@@ -31,6 +31,7 @@ interface Preview {
   total: string;
   oldest: string | null;
   newest: string | null;
+  fingerprint?: string;
 }
 
 const ERROR_KEY = {
@@ -38,6 +39,7 @@ const ERROR_KEY = {
   invalidDate: "invalidDate",
   invalidInput: "invalidDate",
   nothing: "nothing",
+  periodClosed: "periodClosed",
   changed: "changed",
 } as const;
 
@@ -86,12 +88,13 @@ export function MarkPaidPanel({ today, currency }: Props) {
 
   function confirm() {
     if (!preview) return;
-    const { date: cutoff, count, total } = preview;
+    const { date: cutoff, count, total, fingerprint } = preview;
     startTransition(async () => {
       const result = await confirmMarkImportedPaid({
         date: cutoff,
         count,
         total,
+        fingerprint,
       }).catch(() => null);
       setConfirming(false);
       if (result?.ok) {

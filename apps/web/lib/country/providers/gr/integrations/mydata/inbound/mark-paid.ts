@@ -30,6 +30,8 @@ export interface MarkPaidPreview {
   /** Oldest and newest issue date in the set; null when it is empty. */
   oldest: string | null;
   newest: string | null;
+  /** Which invoices and open amounts the set holds (documents only); confirming refuses another set. */
+  fingerprint?: string;
 }
 
 export type MarkPaidResult =
@@ -91,9 +93,9 @@ export async function confirmMarkPaid(
   orgId: string,
   userId: string,
   cutoff: string,
-  expected: Pick<MarkPaidPreview, "count" | "total">,
+  expected: Pick<MarkPaidPreview, "count" | "total" | "fingerprint">,
   /** `today`: the user's date, for the payments of documents. */
-  opts: { today: string; kinds?: readonly Kind[] } = { today: "" },
+  opts: { today: string; kinds?: readonly Kind[] },
 ): Promise<MarkPaidResult> {
   if ((opts.kinds ?? DOCUMENT_READ_KINDS).includes("invoice")) {
     return confirmMarkPaidDocuments(db, {

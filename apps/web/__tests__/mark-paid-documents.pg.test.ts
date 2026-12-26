@@ -36,7 +36,9 @@ import { db } from "@/lib/db";
 
 const mydata = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { dispatchInvoice } = await import(`${mydata}/record-dispatch`);
-const { confirmMarkPaid } = await import(`${mydata}/mark-paid`);
+const { confirmMarkPaid, previewMarkPaid } = await import(
+  `${mydata}/mark-paid`
+);
 const { emptyCounts } = await import(`${mydata}/counts`);
 
 const createdOrgs: string[] = [];
@@ -86,12 +88,13 @@ describe.skipIf(!enabled)("mark all as paid races (real PostgreSQL)", () => {
           ),
         );
       }
+      const seen = await previewMarkPaid(org.id, "2026-04-01", ["invoice"]);
       const run = () =>
         confirmMarkPaid(
           org.id,
           null as unknown as string,
           "2026-04-01",
-          { count: 2, total: "248.00" },
+          { count: 2, total: "248.00", fingerprint: seen.fingerprint },
           { today: "2026-12-25", kinds: ["invoice"] },
         );
       let both!: Promise<{ status: string }[]>;

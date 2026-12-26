@@ -64,10 +64,16 @@ describe("bulk mark-as-paid history", () => {
           balance: "10.00",
         })),
       );
-    const result = await lib.confirmMarkPaid(org, userId, CUTOFF, {
-      count,
-      total: (count * 10).toFixed(2),
-    });
+    const result = await lib.confirmMarkPaid(
+      org,
+      userId,
+      CUTOFF,
+      {
+        count,
+        total: (count * 10).toFixed(2),
+      },
+      { today: "2026-12-25" },
+    );
     if (result.status !== "done") throw new Error("batch not written");
     return result.batchId;
   }

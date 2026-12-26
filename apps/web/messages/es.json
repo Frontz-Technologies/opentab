@@ -2068,6 +2068,7 @@
         "failed": "No se pudo hacer. Inténtalo de nuevo.",
         "invalidDate": "Elige una fecha hasta hoy.",
         "nothing": "Nada que cambiar: no queda ninguna factura importada impagada antes de esa fecha.",
+        "periodClosed": "La fecha de hoy corresponde a un período contable cerrado. No se marcó nada. Reabra el período o inténtelo de nuevo cuando esté abierto.",
         "changed": "Las facturas cambiaron desde la vista previa. No se marcó nada. Revisa las nuevas cifras y confirma de nuevo.",
         "noCredentials": "Conecta myDATA primero.",
         "range": "Emitidas entre {from} y {to}.",

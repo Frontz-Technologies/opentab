@@ -2,11 +2,23 @@
 // voided, then the document. One transaction, safe to repeat. Nothing is sent
 // to the tax authority.
 
-import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  eq,
+  exists,
+  inArray,
+  isNotNull,
+  isNull,
+  or,
+  sql,
+  type SQL,
+} from "drizzle-orm";
 import {
   DOCUMENT_FLAG_KIND,
   DOCUMENT_FLAG_STATUS,
   documentFlags,
+  documents,
   inboundDocuments,
   paymentAllocations,
   payments,
@@ -29,6 +41,43 @@ import {
  */
 export type CancelOutcome =
   "voided" | "already" | "person" | "waiting" | "gone";
+
+/** The cancellation a source row carries: set when it waits for a closed period. */
+export const CANCEL_IN_PAYLOAD = sql`${inboundDocuments.rawPayloadJson} ->> 'cancelledByMark'`;
+
+/**
+ * A cancellation from the source that the document still waits for: its source
+ * row carries it, or a card for it is open. The retry works on the first; "mark
+ * all as paid" leaves out both. Correlated with `documents`.
+ */
+export const cancelPending = (db: Pick<Db, "select">): SQL =>
+  sql`(${or(
+    exists(
+      db
+        .select({ one: sql`1` })
+        .from(inboundDocuments)
+        .where(
+          and(
+            eq(inboundDocuments.orgId, documents.orgId),
+            eq(inboundDocuments.documentId, documents.id),
+            isNotNull(CANCEL_IN_PAYLOAD),
+          ),
+        ),
+    ),
+    exists(
+      db
+        .select({ one: sql`1` })
+        .from(documentFlags)
+        .where(
+          and(
+            eq(documentFlags.orgId, documents.orgId),
+            eq(documentFlags.documentId, documents.id),
+            eq(documentFlags.kind, DOCUMENT_FLAG_KIND.CANCELLED_IN_SOURCE),
+            eq(documentFlags.status, DOCUMENT_FLAG_STATUS.OPEN),
+          ),
+        ),
+    ),
+  )})`;
 
 /** Active payments that pay the document, ordered by id. */
 async function activePayments(db: Db, orgId: string, documentId: string) {

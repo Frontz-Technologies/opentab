@@ -135,7 +135,12 @@ export async function saveStartDate(date: string): Promise<SyncActionResult> {
 }
 
 type MarkPaidError =
-  "forbidden" | "noCredentials" | "invalidDate" | "invalidInput" | "nothing";
+  | "forbidden"
+  | "noCredentials"
+  | "invalidDate"
+  | "invalidInput"
+  | "nothing"
+  | "periodClosed";
 
 export type MarkPaidPreviewResult =
   { ok: true; preview: MarkPaidPreview } | { ok: false; error: MarkPaidError };
@@ -150,6 +155,10 @@ const confirmSchema = z.object({
   date: isoDate,
   count: z.number().int().positive(),
   total: z.string().regex(/^\d{1,12}\.\d{2}$/),
+  fingerprint: z
+    .string()
+    .regex(/^[0-9a-f]{64}$/)
+    .optional(),
 });
 
 /** A real calendar date that is not after today in the user's time zone. */
@@ -194,14 +203,14 @@ export async function confirmMarkImportedPaid(
   if ("error" in who) return { ok: false, error: who.error };
   const parsed = confirmSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "invalidInput" };
-  const { date, count, total } = parsed.data;
+  const { date, count, total, fingerprint } = parsed.data;
   if (!validCutoff(date, who.today)) return { ok: false, error: "invalidDate" };
 
   const result = await confirmMarkPaid(
     who.orgId,
     who.userId,
     date,
-    { count, total },
+    { count, total, fingerprint },
     { today: who.today },
   );
   if (result.status === "done") {
@@ -210,9 +219,8 @@ export async function confirmMarkImportedPaid(
     revalidatePath(MYDATA_SETTINGS_PATH);
     return { ok: true, count: result.count };
   }
-  // A closed period has no text of its own yet: it shows as an invalid date.
   if (result.status === "period_closed") {
-    return { ok: false, error: "invalidDate" };
+    return { ok: false, error: "periodClosed" };
   }
   return result.status === "nothing"
     ? { ok: false, error: "nothing" }
