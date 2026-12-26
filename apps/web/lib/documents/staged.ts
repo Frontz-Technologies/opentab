@@ -213,6 +213,7 @@ const unsettled = (orgId: string, before: Date) =>
     isNotNull(inboundDocuments.amount),
     isNull(inboundDocuments.matchedExpenseId),
     isNull(inboundDocuments.matchedInvoiceId),
+    isNull(inboundDocuments.documentId),
     // A credit note is kept for review and never drafted: nothing to retry.
     ne(inboundDocuments.kind, SOURCE_RECORD_KIND.CREDIT_NOTE),
     lt(inboundDocuments.updatedAt, before),
