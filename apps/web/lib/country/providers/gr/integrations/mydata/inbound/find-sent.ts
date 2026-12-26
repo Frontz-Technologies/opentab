@@ -48,8 +48,8 @@ export function matchSent(
     for (const inv of page.invoices) {
       const h = inv.invoiceHeader;
       if (
-        h.series !== expected.series ||
-        h.aa !== expected.aa ||
+        h.series.trim() !== expected.series ||
+        h.aa.trim() !== expected.aa ||
         h.issueDate !== expected.issueDate
       ) {
         continue;

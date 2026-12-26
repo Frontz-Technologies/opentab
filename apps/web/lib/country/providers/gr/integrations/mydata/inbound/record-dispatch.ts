@@ -54,6 +54,7 @@ import {
   closeWaiting,
   keepWaiting,
 } from "./cancel-sale-document";
+import { confirmSentCopy, raiseStatedDiffers } from "./confirm-sent-copy";
 import { buildExternalCreditNote } from "./credit-builder";
 import { buildExternalInvoice } from "./issued-builder";
 import { buildSaleDocument } from "./sale-document-builder";
@@ -112,6 +113,9 @@ export function settleOptionsFor(
   };
 }
 
+/** The kinds the readers read from `document` now. */
+export const readKindsNow = (): readonly Kind[] => DOCUMENT_READ_KINDS;
+
 export const sourceForDirection = (direction: MydataDirection) =>
   direction === "received"
     ? INBOUND_DOCUMENT_SOURCE.MYDATA_RECEIVED
@@ -157,7 +161,7 @@ export async function findSourceRow(
  * Raises `cancelled_in_source` on a linked target. Never raised twice for the
  * same source row, open or handled.
  */
-async function flagCancelled(
+export async function flagCancelled(
   orgId: string,
   target: {
     inboundDocumentId: string;
@@ -265,6 +269,22 @@ export async function applyCancelledTarget(
     if (done.length > 0) return;
   }
   await flagCancelled(orgId, target);
+}
+
+/** The card for a record that contradicts our sent copy, or cancels one that is not void. */
+async function raiseSentCard(
+  orgId: string,
+  sent: Awaited<ReturnType<typeof confirmSentCopy>>,
+  inboundDocumentId: string,
+): Promise<void> {
+  if (sent.kind === "differs") {
+    await raiseStatedDiffers(db, orgId, inboundDocumentId, sent.documentId);
+  } else if (sent.kind === "cancelled" && !sent.voided) {
+    await flagCancelled(orgId, {
+      inboundDocumentId,
+      documentId: sent.documentId,
+    });
+  }
 }
 
 /**
@@ -382,6 +402,21 @@ async function dispatchKnown(
   }
 }
 
+/** Our own sent copy that this record confirms, contradicts or cancels. */
+async function sentCopyOf(
+  ctx: RecordContext,
+  policy: PolicyResult,
+  invoice: ParsedInvoice,
+): Promise<Awaited<ReturnType<typeof confirmSentCopy>>> {
+  const saleKind = policy.action === "credit" ? "credit_note" : "invoice";
+  const money = policy.action === "invoice" || policy.action === "credit";
+  return ctx.direction === "transmitted" &&
+    money &&
+    (ctx.documentKinds ?? DOCUMENT_READ_KINDS).includes(saleKind)
+    ? confirmSentCopy(db, ctx.orgId, invoice, saleKind)
+    : { kind: "none" };
+}
+
 export async function dispatchInvoice(
   ctx: RecordContext,
   invoice: ParsedInvoice,
@@ -406,13 +441,17 @@ export async function dispatchInvoice(
   if (ctx.dryRun) {
     return dryRunRecord(counts, policy, !!known, cancelledNew, creates);
   }
+  const sent = await sentCopyOf(ctx, policy, invoice);
   // An existing row is never ingested; repair finishes a half-written one.
   // Figures refresh from this read; older rows heal, changed figures resettle.
   // Nothing it links is changed.
   const settleOptions = {
     // Only money documents of this direction become records. Everything
     // else is stored and left for the user.
-    manualOnly: policy.action !== creates,
+    manualOnly:
+      policy.action !== creates ||
+      sent.kind === "differs" ||
+      sent.kind === "cancelled",
     // A document cancelled before it was first seen is usually reissued:
     // creating it would count the money twice. A match is still linked.
     ...(cancelledNew
@@ -421,10 +460,15 @@ export async function dispatchInvoice(
     ...settleOptionsFor(orgId, invoice, ctx.documentKinds),
   };
   if (known) {
+    await raiseSentCard(orgId, sent, known.id);
     return dispatchKnown(ctx, invoice, known, policy, settleOptions);
   }
 
-  const ignoreReason = await ignoreReasonFor(ctx, invoice, policy);
+  // Our own document that is already void: the step at the end of the run settles its attempt and links this row; no reconcile, no card.
+  const ownVoid = sent.kind === "cancelled" && sent.voided;
+  const ignoreReason = ownVoid
+    ? IGNORE_REASON.CANCELLED_IN_SOURCE
+    : await ignoreReasonFor(ctx, invoice, policy);
   const outcome = await ingestSourceRecord(
     orgId,
     { ...toSourceRecord(invoice, direction), kind: policy.kind },
@@ -433,6 +477,7 @@ export async function dispatchInvoice(
       ...settleOptions,
     },
   );
+  await raiseSentCard(orgId, sent, outcome.inboundDocumentId);
   tally(
     counts,
     outcome,
@@ -440,7 +485,7 @@ export async function dispatchInvoice(
     policy.kind === "credit_note",
   );
 
-  if (invoice.cancelledByMark && hasCancellableTarget(outcome)) {
+  if (invoice.cancelledByMark && !ownVoid && hasCancellableTarget(outcome)) {
     await applyCancelledTarget(orgId, outcome);
   }
 }
