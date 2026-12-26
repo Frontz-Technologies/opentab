@@ -397,7 +397,7 @@ export async function applyResolution(
 }
 
 /** Refuses a MARK another attempt holds, or a source record linked to another document. A record with no link blocks nothing. */
-export async function assertMarkFree(
+async function assertMarkFree(
   tx: Db,
   a: Args,
   mark: string,
