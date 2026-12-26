@@ -17,8 +17,6 @@ import { currentCopies, sendOutcome, STATUS_WORD } from "@/lib/country";
 import { waiting } from "./send-queue";
 import { isoDate, nullableText } from "../output";
 
-export { STATUS_WORD };
-
 /** What `get` adds to the header: the tax base per rate, links, payments, files and what is known about each send. */
 export const extras = z.object({
   categoryName: nullableText,
