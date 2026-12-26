@@ -37,6 +37,7 @@ import {
   refuseIfConfirmed,
   runOnSharedDb,
 } from "./retry-check";
+import { finish, takenOver } from "./submit-outcome";
 import { persistPreflightFailure } from "./preflight-failure";
 
 export { persistPreflightFailure };
@@ -268,6 +269,7 @@ export async function submitInvoiceThroughPlugins(
       continue;
     }
     const submission = { id: opened.submissionId, token: opened.token };
+    const attempt = { submissionId: submission.id, token: submission.token };
 
     // Only myDATA has activity types; the kind check keeps ACTIVITY_TYPE a
     // closed union.
@@ -296,15 +298,14 @@ export async function submitInvoiceThroughPlugins(
         submissionId: submission.id,
         errorMessage,
       });
-      await db
-        .update(countryIntegrationSubmissions)
-        .set({
-          status: COUNTRY_INTEGRATION_SUBMISSION_STATUS.FAILED,
-          errorMessage,
-          attemptCount: 1,
-          updatedAt: new Date(),
-        })
-        .where(ownClaim(submission.id, orgCtx.id, submission.token));
+      const mine = await finish(db, orgCtx.id, attempt, {
+        status: COUNTRY_INTEGRATION_SUBMISSION_STATUS.FAILED,
+        errorMessage,
+      });
+      if (!mine) {
+        results.push(takenOver(integration.kind, submission.id));
+        continue;
+      }
       if (integration.kind === "mydata") {
         await recordActivity({
           orgId: orgCtx.id,
@@ -337,20 +338,19 @@ export async function submitInvoiceThroughPlugins(
     });
 
     if (result.ok) {
-      await db
-        .update(countryIntegrationSubmissions)
-        .set({
-          status: COUNTRY_INTEGRATION_SUBMISSION_STATUS.CONFIRMED,
-          externalId: result.externalId,
-          qrUrl: result.qrUrl,
-          requestJson: requestWithIssuer(result.requestPayload, issuer),
-          responseJson: result.responsePayload ?? null,
-          ...NO_ERROR,
-          attemptCount: 1,
-          submittedAt: new Date(),
-          updatedAt: new Date(),
-        })
-        .where(ownClaim(submission.id, orgCtx.id, submission.token));
+      const mine = await finish(db, orgCtx.id, attempt, {
+        status: COUNTRY_INTEGRATION_SUBMISSION_STATUS.CONFIRMED,
+        externalId: result.externalId,
+        qrUrl: result.qrUrl,
+        requestJson: requestWithIssuer(result.requestPayload, issuer),
+        responseJson: result.responsePayload ?? null,
+        ...NO_ERROR,
+        submittedAt: new Date(),
+      });
+      if (!mine) {
+        results.push(takenOver(integration.kind, submission.id));
+        continue;
+      }
       if (credId) {
         await db
           .update(countryIntegrationCredentials)
@@ -377,18 +377,17 @@ export async function submitInvoiceThroughPlugins(
         });
       }
     } else {
-      await db
-        .update(countryIntegrationSubmissions)
-        .set({
-          status: COUNTRY_INTEGRATION_SUBMISSION_STATUS.FAILED,
-          errorCode: result.errorCode,
-          errorMessage: result.errorMessage,
-          requestJson: requestWithIssuer(result.requestPayload, issuer),
-          responseJson: result.responsePayload ?? null,
-          attemptCount: 1,
-          updatedAt: new Date(),
-        })
-        .where(ownClaim(submission.id, orgCtx.id, submission.token));
+      const mine = await finish(db, orgCtx.id, attempt, {
+        status: COUNTRY_INTEGRATION_SUBMISSION_STATUS.FAILED,
+        errorCode: result.errorCode,
+        errorMessage: result.errorMessage,
+        requestJson: requestWithIssuer(result.requestPayload, issuer),
+        responseJson: result.responsePayload ?? null,
+      });
+      if (!mine) {
+        results.push(takenOver(integration.kind, submission.id));
+        continue;
+      }
       if (integration.kind === "mydata") {
         await recordActivity({
           orgId: orgCtx.id,

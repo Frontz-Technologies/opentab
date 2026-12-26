@@ -18,6 +18,7 @@ import {
   countryIntegrationSubmissions,
   creditNoteItems,
   creditNotes,
+  documents,
   invoiceItems,
   invoices,
   organisations,
@@ -27,7 +28,7 @@ import {
 } from "@opentab/db/schema";
 
 // With direct submission off (the default) nothing is sent to the tax system:
-// not by a send, a retry or a cancel, and not by a background job. The real
+// not by a send, a retry or a cancel, and not by the one job that can send. The real
 // myDATA integration runs against a stand-in transport that fails the test
 // when a send or cancel request reaches it. No request leaves the process.
 
@@ -90,6 +91,7 @@ vi.mock("@/lib/db", () => ({
 vi.mock("@/lib/session", () => ({ getSession: getSessionMock }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/activities/record", () => ({
+  recordActivityInTx: vi.fn().mockResolvedValue(undefined),
   recordActivity: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock("@/lib/invoicing/pdf", () => ({
@@ -110,6 +112,10 @@ const { submitInvoiceThroughPlugins, cancelInvoiceOnPlugins } =
   await import("@/lib/country/submit-invoice");
 const { submitCreditNoteThroughPlugins } =
   await import("@/lib/country/submit-credit-note");
+const { createDocument } = await import("@/lib/books");
+const { processSendDocument } =
+  await import("@/lib/jobs/processors/send-document");
+const { inOrg } = await import("@/lib/tenancy");
 
 let teardown: () => Promise<void>;
 let orgId: string;
@@ -577,7 +583,87 @@ describe("the stand-in is reached when direct submission is on", () => {
   });
 });
 
-describe("no background job can send", () => {
+describe("the send-document job obeys the switch", () => {
+  const issued = async (status: "issued" | "void") => {
+    await db()
+      .update(organisations)
+      .set({ taxId: "123456789" })
+      .where(eq(organisations.id, orgId));
+    const [contact] = await db()
+      .insert(contacts)
+      .values({ orgId, displayName: "Client" })
+      .returning();
+    const { id } = await createDocument(db() as never, {
+      orgId,
+      kind: "invoice",
+      origin: "manual",
+      contactId: contact.id,
+      counterpartyTaxId: "987654321",
+      issueDate: "2026-03-10",
+      currencyCode: "EUR",
+      content: {
+        mode: "computed",
+        lines: [
+          {
+            name: "Work",
+            quantity: "1",
+            unitPrice: "100.00",
+            taxes: [{ taxType: "vat", categoryCode: "S", rate: "24" }],
+          },
+        ],
+      },
+    });
+    const number = `D-${++seq}`;
+    await db()
+      .update(documents)
+      .set({ status, number, counterpartyName: "Client" })
+      .where(eq(documents.id, id));
+    if (status === "void") {
+      await db().insert(countryIntegrationSubmissions).values({
+        orgId,
+        countryCode: "GR",
+        kind: "mydata",
+        documentId: id,
+        status: STATUS.CONFIRMED,
+        externalId: "4001",
+        attemptCount: 1,
+      });
+    }
+    return id;
+  };
+  const job = (documentId: string, task: "send" | "cancel") =>
+    processSendDocument(
+      { orgId, documentId, userId: null, task },
+      {
+        inOrg: (fn, o) =>
+          inOrg({ orgId, userId: null }, fn, { ...o, base: db() as never }),
+      },
+    );
+  const CASES = [
+    ["send", "issued"],
+    ["cancel", "void"],
+  ] as const;
+
+  it.each(CASES)("off: a %s job reaches no transport", async (task, status) => {
+    vi.stubEnv("EINVOICING_DIRECT_SUBMISSION", "");
+    expect(await job(await issued(status), task)).toMatchObject([
+      { ok: false, errorCode: "DIRECT_SUBMISSION_DISABLED" },
+    ]);
+    expect(transport.state.sent).toEqual([]);
+  });
+
+  it.each(CASES)(
+    "control, on: the same %s job arrives at the transport",
+    async (task, status) => {
+      vi.stubEnv("EINVOICING_DIRECT_SUBMISSION", "on");
+      transport.state.allow = true;
+      await job(await issued(status), task);
+      expect(transport.state.sent.length).toBeGreaterThan(0);
+    },
+  );
+});
+
+describe("only the send-document job can send", () => {
   const root = join(__dirname, "..");
   function files(dir: string): string[] {
     return readdirSync(dir).flatMap((name) => {
@@ -600,12 +686,15 @@ describe("no background job can send", () => {
     expect(jobFiles.length).toBeGreaterThan(10);
   });
 
-  it("no job file reaches a send, retry or cancel path", () => {
+  it("no other job file reaches a send, retry or cancel path", () => {
     const send =
-      /submit-invoice|submit-credit-note|submitInvoiceThroughPlugins|submitCreditNoteThroughPlugins|cancelInvoiceOnPlugins|sendInvoices|cancelInvoice|integration-actions/;
+      /submit-invoice|submit-credit-note|submit-document|cancel-document|submitDocument|cancelDocument|processSendDocument|submitInvoiceThroughPlugins|submitCreditNoteThroughPlugins|cancelInvoiceOnPlugins|sendInvoices|cancelInvoice|integration-actions/;
     const offenders = jobFiles.filter((f) =>
       send.test(readFileSync(f, "utf8")),
     );
-    expect(offenders).toEqual([]);
+    // It obeys the switch (above); a new name here needs the same proof.
+    expect(offenders).toEqual([
+      join(root, "lib/jobs/processors/send-document.ts"),
+    ]);
   });
 });
