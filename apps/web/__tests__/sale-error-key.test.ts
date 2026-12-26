@@ -130,11 +130,12 @@ describe("saleErrorKey", () => {
     expect(saleErrorKey({ code: "not_found" })).toEqual({ key: "notFound" });
   });
 
-  it("maps conflict to changedElsewhere", () => {
-    expect(saleErrorKey({ code: "conflict" })).toEqual({
-      key: "changedElsewhere",
-    });
-  });
+  it.each(["conflict", "idempotency_mismatch"])(
+    "maps %s to changedElsewhere",
+    (code) => {
+      expect(saleErrorKey({ code })).toEqual({ key: "changedElsewhere" });
+    },
+  );
 
   it.each(["something_new", "constructor", "toString"])(
     "maps unknown reason %s to generic",

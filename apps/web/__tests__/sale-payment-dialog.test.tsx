@@ -60,8 +60,25 @@ describe("the repeat key of the payment dialog", () => {
     });
   });
 
-  it("takes a new key when the input changes and in a new dialog", async () => {
-    h.pay.mockResolvedValue({ ok: false, key: "changedElsewhere" });
+  it.each([
+    ["a lost answer", () => Promise.reject(new Error("lost"))],
+    [
+      "a conflict, which can mean that it was saved",
+      () => Promise.resolve({ ok: false, key: "changedElsewhere" }),
+    ],
+  ])("keeps the key for changed input after %s", async (_n, first) => {
+    dialog();
+    h.pay.mockImplementationOnce(first).mockResolvedValue({ ok: true });
+    save();
+    await screen.findByRole("alert");
+    fireEvent.change(input("Amount"), { target: { value: "50.00" } });
+    save();
+    await vi.waitFor(() => expect(h.pay).toHaveBeenCalledTimes(2));
+    expect(keyOf(1)).toBe(keyOf(0));
+  });
+
+  it("takes a new key when the input changes after a refusal and in a new dialog", async () => {
+    h.pay.mockResolvedValue({ ok: false, key: "exceedsOpen" });
     dialog();
     save();
     await vi.waitFor(() => expect(h.pay).toHaveBeenCalledTimes(1));

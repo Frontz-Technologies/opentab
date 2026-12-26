@@ -171,6 +171,17 @@ describe("recording a payment", () => {
     expect(sale.payments).toHaveLength(1);
   });
 
+  it("refuses another amount under the key of a saved payment", async () => {
+    const id = await invoice(true);
+    const key = randomUUID();
+    expect(await pay(id, "50.00", key)).toEqual({ ok: true });
+    expect(await pay(id, "60.00", key)).toMatchObject({
+      ok: false,
+      key: "changedElsewhere",
+    });
+    expect((await read(id)).openBalance).toBe("74.00");
+  });
+
   it("books two payments for two dialogs", async () => {
     const id = await invoice(true);
     await pay(id, "50.00", randomUUID());

@@ -37,9 +37,11 @@ export function PaymentDialog(p: Props) {
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [attempt, setAttempt] = useState(() => crypto.randomUUID());
+  // The first try may have been saved: a new key could then pay twice, the old one is refused for other input.
+  const [unsure, setUnsure] = useState(false);
   const edit = (set: (v: string) => void) => (v: string) => {
     set(v);
-    setAttempt(crypto.randomUUID());
+    if (!unsure) setAttempt(crypto.randomUUID());
   };
 
   useEffect(() => {
@@ -87,9 +89,11 @@ export function PaymentDialog(p: Props) {
         toast.success(t("paymentRecorded"));
         p.onClose();
       } else {
+        setUnsure(["changedElsewhere", "generic"].includes(r.key));
         setProblem(te(r.key, { amount: r.amount ?? "" }));
       }
     } catch {
+      setUnsure(true);
       setProblem(t("answerLost"));
       router.refresh();
     } finally {
