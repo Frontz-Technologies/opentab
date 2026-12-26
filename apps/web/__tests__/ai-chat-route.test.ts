@@ -12,7 +12,12 @@ import { simulateReadableStream, type UIMessage } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
-import { aiChatThreads, organisations, users } from "@opentab/db/schema";
+import {
+  aiChatThreads,
+  contacts,
+  organisations,
+  users,
+} from "@opentab/db/schema";
 import {
   AiBudgetExceededError,
   AiConfigError,
@@ -111,7 +116,7 @@ vi.mock("@/lib/invoicing/draft-invoices", () => ({
 const ids = { org: "", otherOrg: "" };
 
 function makeSession(
-  role: "owner" | "accountant" = "owner",
+  role: "owner" | "member" | "accountant" = "owner",
   who: { userId: string; orgId: string } = {
     userId: "user-1",
     orgId: ids.org,
@@ -664,10 +669,177 @@ describe("POST /api/ai/chat", () => {
     expect(createDraftExpenseMock).not.toHaveBeenCalled();
     expect(createDraftInvoiceMock).not.toHaveBeenCalled();
     const toolNames = (model.doStreamCalls[0].tools ?? []).map((t) => t.name);
-    expect(toolNames).toContain("get_revenue_summary");
-    expect(toolNames).not.toContain("getRevenueSummary");
+    expect(toolNames.sort()).toEqual(["describe", "get", "report", "search"]);
     expect(toolNames).not.toContain("createDraftExpense");
     expect(toolNames).not.toContain("createDraftInvoice");
+  });
+
+  describe("reads through the shared tools", () => {
+    const names = { own: "Own Contact Ltd", other: "Foreign Secret Ltd" };
+    let contactIds = { own: "", other: "" };
+
+    beforeAll(async () => {
+      const [own] = await dbHolder.current
+        .insert(contacts)
+        .values({ orgId: ids.org, displayName: names.own })
+        .returning();
+      const [other] = await dbHolder.current
+        .insert(contacts)
+        .values({ orgId: ids.otherOrg, displayName: names.other })
+        .returning();
+      contactIds = { own: own.id, other: other.id };
+    });
+
+    /** What the model was given after its first call: the tool result. */
+    function resultSeenByModel(model: MockLanguageModelV4) {
+      const last = model.doStreamCalls[1].prompt.at(-1) as {
+        role: string;
+        content: { output: { type: string; value: unknown } }[];
+      };
+      expect(last.role).toBe("tool");
+      return last.content[0].output;
+    }
+
+    const call = (input: unknown, toolName = "get") => ({
+      toolCall: { toolName, input, id: "call-1" },
+    });
+
+    it("reads one contact of its own organisation", async () => {
+      const model = scriptedModel(
+        call({
+          entity: "contact",
+          id: contactIds.own,
+          input: { fields: ["name"] },
+        }),
+        { text: "ok" },
+      );
+      createChatModelMock.mockReturnValue(model);
+      await parseUiStreamChunks(await send(userMessage("who is it?")));
+      expect(JSON.stringify(resultSeenByModel(model))).toContain(names.own);
+    });
+
+    it("never gives a contact of another organisation", async () => {
+      const model = scriptedModel(
+        call({ entity: "contact", id: contactIds.other }),
+        { text: "ok" },
+      );
+      createChatModelMock.mockReturnValue(model);
+      await parseUiStreamChunks(await send(userMessage("who is it?")));
+      const seen = JSON.stringify(resultSeenByModel(model));
+      expect(seen).toContain("not_found");
+      expect(seen).not.toContain(names.other);
+      const stored = JSON.stringify(await savedAssistantCount(1));
+      expect(stored).not.toContain(names.other);
+    });
+
+    it("gives an answer the model can correct, not a throw, when a call fails", async () => {
+      const model = scriptedModel(
+        call({ entity: "contact", id: contactIds.other }),
+        { text: "ok" },
+      );
+      createChatModelMock.mockReturnValue(model);
+      const chunks = await parseUiStreamChunks(
+        await send(userMessage("who is it?")),
+      );
+      // The failure is the tool's result: the stored part says it did not work.
+      const output = chunks.find((c) => c.type === "tool-output-available");
+      expect(output).toBeDefined();
+      expect(output!.output).toMatchObject({ error: { code: "not_found" } });
+      expect(chunks.some((c) => c.type === "tool-output-error")).toBe(false);
+    });
+
+    it("refuses an argument it does not know, and names it", async () => {
+      const model = scriptedModel(
+        call({ entity: "contact", id: contactIds.own, orgId: ids.otherOrg }),
+        { text: "ok" },
+      );
+      createChatModelMock.mockReturnValue(model);
+      await parseUiStreamChunks(await send(userMessage("who is it?")));
+      const seen = JSON.stringify(resultSeenByModel(model));
+      expect(seen).toContain("orgId");
+      expect(seen).not.toContain(names.own);
+    });
+
+    it("has no tool that writes: a write call is an unknown tool and nothing changes", async () => {
+      const count = async () =>
+        (await dbHolder.current.select().from(contacts)).length;
+      const before = await count();
+      const model = scriptedModel(
+        call(
+          { entity: "contact", input: { displayName: "Made Up" } },
+          "create",
+        ),
+        { text: "ok" },
+      );
+      createChatModelMock.mockReturnValue(model);
+      await parseUiStreamChunks(await send(userMessage("add Made Up")));
+      expect(await count()).toBe(before);
+      expect(
+        (model.doStreamCalls[0].tools ?? []).map((t) => t.name),
+      ).not.toContain("create");
+    });
+
+    it("lets a member and an accountant read, and gives only the member the drafts", async () => {
+      for (const role of ["member", "accountant"] as const) {
+        getSessionMock.mockResolvedValue(makeSession(role));
+        const model = scriptedModel(
+          call({
+            entity: "contact",
+            id: contactIds.own,
+            input: { fields: ["name"] },
+          }),
+          { text: "ok" },
+        );
+        createChatModelMock.mockReturnValue(model);
+        threadId = crypto.randomUUID();
+        await parseUiStreamChunks(await send(userMessage("who is it?")));
+        expect(JSON.stringify(resultSeenByModel(model)), role).toContain(
+          names.own,
+        );
+        const tools = (model.doStreamCalls[0].tools ?? []).map((t) => t.name);
+        expect(tools.includes("createDraftExpense"), role).toBe(
+          role === "member",
+        );
+      }
+    });
+
+    it("stops after 12 model calls, and the last one may use no tool", async () => {
+      const model = scriptedModel(
+        call({ entity: "contact", input: { query: "Own" } }, "search"),
+      );
+      createChatModelMock.mockReturnValue(model);
+      await parseUiStreamChunks(await send(userMessage("keep going")));
+      const choices = model.doStreamCalls.map((c) => c.toolChoice?.type);
+      expect(choices).toHaveLength(12);
+      expect(choices.slice(0, 11)).not.toContain("none");
+      expect(choices[11]).toBe("none");
+    });
+
+    it("still asks for the card on a draft after a read of text from outside", async () => {
+      const model = scriptedModel(
+        call({
+          entity: "contact",
+          id: contactIds.own,
+          input: { fields: ["name", "notes"] },
+        }),
+        {
+          toolCall: {
+            toolName: "createDraftExpense",
+            input: EXPENSE_INPUT,
+            id: "call-2",
+          },
+        },
+      );
+      createChatModelMock.mockReturnValue(model);
+      const chunks = await parseUiStreamChunks(
+        await send(userMessage("book it")),
+      );
+      // The read ran and gave the notes before the draft was asked for.
+      const read = chunks.find((c) => c.type === "tool-output-available");
+      expect(JSON.stringify(read?.output)).toContain("notes");
+      expect(chunks.some((c) => c.type === "tool-approval-request")).toBe(true);
+      expect(createDraftExpenseMock).not.toHaveBeenCalled();
+    });
   });
 
   it("answers in a thread that holds the result of a removed tool", async () => {

@@ -6,9 +6,9 @@ import { can } from "@/lib/permissions";
 const CARD_RULE =
   "- A write tool call shows the user an approval card, and the card is the confirmation: nothing is saved until the user approves it. When nothing is missing or unclear, call the tool at once and do not ask in text whether to create it. Ask in text only for what is missing or unclear.";
 
-/** Rules for drafts and the contact search; MCP clients get the tool description only. */
+/** Rules for drafts and the contact lookup; MCP clients get the tool description only. */
 const DRAFT_RULES = [
-  "- Before a draft invoice, find the contact with the contact search and use the id from its result. Never show an id or ask the user for one.",
+  "- Before a draft invoice, find the contact with search(contact) and use the id from its result. Never show an id or ask the user for one.",
   "- If the search finds one contact, or exactly one marked exact, use it. If it finds several, list name, city and last digits and ask which one. If they look the same, ask for the email or tax number and search again. If it finds nothing, you may try once more with the most distinctive word; the user must confirm a contact found that way. Otherwise say there is no such contact and point to the Contacts page. Never make a contact up.",
   "- For a draft expense with no contact found, use the name the user gave as the supplier name and do not send the user to Contacts. For an invoice, do not use a contact of type supplier without asking.",
   "- Ask for everything that is missing in one question. The VAT rates in the tax context are the country's options, not the user's choice. A price \"plus VAT\" with no rate means the rate is missing: ask for it. Say that the user or an earlier request gave a value only when it is written in this conversation.",
