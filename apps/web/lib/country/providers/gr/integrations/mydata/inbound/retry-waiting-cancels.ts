@@ -10,6 +10,7 @@ import {
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { createLogger } from "@/lib/logging";
+import { CANCEL_IN_PAYLOAD } from "./cancel-sale-document";
 import { applyCancelledTarget, failureCode } from "./record-dispatch";
 
 const log = createLogger("mydata-retry-cancels");
@@ -41,9 +42,7 @@ export async function retryWaitingCancels(
       and(
         eq(inboundDocuments.orgId, orgId),
         eq(inboundDocuments.source, INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED),
-        isNotNull(
-          sql`${inboundDocuments.rawPayloadJson} ->> 'cancelledByMark'`,
-        ),
+        isNotNull(CANCEL_IN_PAYLOAD),
         eq(documents.issuer, "external"),
         eq(documents.status, "issued"),
         notExists(

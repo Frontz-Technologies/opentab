@@ -187,10 +187,16 @@ describe("mark imported invoices as paid", () => {
         count: 1,
         total: "60.00",
       });
-      const result = await lib.confirmMarkPaid(orgId, "u1", CUTOFF, {
-        count: 1,
-        total: "60.00",
-      });
+      const result = await lib.confirmMarkPaid(
+        orgId,
+        "u1",
+        CUTOFF,
+        {
+          count: 1,
+          total: "60.00",
+        },
+        { today: "2026-12-25" },
+      );
       expect(result).toMatchObject({ status: "done", count: 1 });
       expect((await row(fullyCredited.id)).status).toBe(2);
       expect((await row(partlyCredited.id)).status).toBe(4);
@@ -214,10 +220,16 @@ describe("mark imported invoices as paid", () => {
         amountPaid: "40.00",
         balance: "60.00",
       });
-      const result = await lib.confirmMarkPaid(orgId, "u1", CUTOFF, {
-        count: 1,
-        total: "60.00",
-      });
+      const result = await lib.confirmMarkPaid(
+        orgId,
+        "u1",
+        CUTOFF,
+        {
+          count: 1,
+          total: "60.00",
+        },
+        { today: "2026-12-25" },
+      );
       expect(result).toMatchObject({ status: "done", count: 1 });
       expect(await row(partial.id)).toMatchObject({
         status: 4,
@@ -234,10 +246,16 @@ describe("mark imported invoices as paid", () => {
         balance: "80.00",
       });
       const untouched = await seed({ origin: "opentab" });
-      const result = await lib.confirmMarkPaid(orgId, "u1", CUTOFF, {
-        count: 2,
-        total: "180.00",
-      });
+      const result = await lib.confirmMarkPaid(
+        orgId,
+        "u1",
+        CUTOFF,
+        {
+          count: 2,
+          total: "180.00",
+        },
+        { today: "2026-12-25" },
+      );
       expect(result).toMatchObject({ status: "done", count: 2 });
 
       for (const id of [plain.id, withheld.id]) {
@@ -287,10 +305,16 @@ describe("mark imported invoices as paid", () => {
         .set({ defaultCurrency: "GBP" })
         .where(eq(organisations.id, orgId));
       await seed();
-      await lib.confirmMarkPaid(orgId, "u1", CUTOFF, {
-        count: 1,
-        total: "100.00",
-      });
+      await lib.confirmMarkPaid(
+        orgId,
+        "u1",
+        CUTOFF,
+        {
+          count: 1,
+          total: "100.00",
+        },
+        { today: "2026-12-25" },
+      );
       const [summary] = (await activityRows()).filter(
         (r) => r.type === "mydata.bulk_paid",
       );
@@ -301,10 +325,16 @@ describe("mark imported invoices as paid", () => {
       const a = await seed({ amountPaid: "20.00", balance: "80.00" });
       const b = await seed({ amountPaid: "20.00", balance: "80.00" });
       expect(await single.markAsPaid(a.id)).toEqual({ success: true });
-      await lib.confirmMarkPaid(orgId, "u1", CUTOFF, {
-        count: 1,
-        total: "80.00",
-      });
+      await lib.confirmMarkPaid(
+        orgId,
+        "u1",
+        CUTOFF,
+        {
+          count: 1,
+          total: "80.00",
+        },
+        { today: "2026-12-25" },
+      );
       const pick = (r: typeof a) => ({
         status: r.status,
         amountPaid: r.amountPaid,
@@ -324,10 +354,18 @@ describe("mark imported invoices as paid", () => {
       await seed();
       const expected = { count: 1, total: "100.00" };
       expect(
-        (await lib.confirmMarkPaid(orgId, "u1", CUTOFF, expected)).status,
+        (
+          await lib.confirmMarkPaid(orgId, "u1", CUTOFF, expected, {
+            today: "2026-12-25",
+          })
+        ).status,
       ).toBe("done");
       const before = (await activityRows()).length;
-      expect(await lib.confirmMarkPaid(orgId, "u1", CUTOFF, expected)).toEqual({
+      expect(
+        await lib.confirmMarkPaid(orgId, "u1", CUTOFF, expected, {
+          today: "2026-12-25",
+        }),
+      ).toEqual({
         status: "nothing",
       });
       expect(await activityRows()).toHaveLength(before);
@@ -339,8 +377,12 @@ describe("mark imported invoices as paid", () => {
       await seed();
       const expected = { count: 1, total: "100.00" };
       const results = await Promise.all([
-        lib.confirmMarkPaid(orgId, "u1", CUTOFF, expected),
-        lib.confirmMarkPaid(orgId, "u1", CUTOFF, expected),
+        lib.confirmMarkPaid(orgId, "u1", CUTOFF, expected, {
+          today: "2026-12-25",
+        }),
+        lib.confirmMarkPaid(orgId, "u1", CUTOFF, expected, {
+          today: "2026-12-25",
+        }),
       ]);
       expect(results.map((r) => r.status).sort()).toEqual(["done", "nothing"]);
       const paid = (await activityRows()).filter(
@@ -352,10 +394,16 @@ describe("mark imported invoices as paid", () => {
     it("writes nothing when the set changed since the preview", async () => {
       const first = await seed();
       await seed();
-      const result = await lib.confirmMarkPaid(orgId, "u1", CUTOFF, {
-        count: 1,
-        total: "100.00",
-      });
+      const result = await lib.confirmMarkPaid(
+        orgId,
+        "u1",
+        CUTOFF,
+        {
+          count: 1,
+          total: "100.00",
+        },
+        { today: "2026-12-25" },
+      );
       expect(result).toEqual({
         status: "changed",
         preview: {
@@ -371,10 +419,16 @@ describe("mark imported invoices as paid", () => {
 
     it("writes nothing when only the total changed", async () => {
       await seed({ balance: "100.00" });
-      const result = await lib.confirmMarkPaid(orgId, "u1", CUTOFF, {
-        count: 1,
-        total: "99.00",
-      });
+      const result = await lib.confirmMarkPaid(
+        orgId,
+        "u1",
+        CUTOFF,
+        {
+          count: 1,
+          total: "99.00",
+        },
+        { today: "2026-12-25" },
+      );
       expect(result.status).toBe("changed");
     });
 
@@ -382,10 +436,16 @@ describe("mark imported invoices as paid", () => {
       const a = await seed();
       await seed();
       await expect(
-        lib.confirmMarkPaid(orgId, "missing-user", CUTOFF, {
-          count: 2,
-          total: "200.00",
-        }),
+        lib.confirmMarkPaid(
+          orgId,
+          "missing-user",
+          CUTOFF,
+          {
+            count: 2,
+            total: "200.00",
+          },
+          { today: "2026-12-25" },
+        ),
       ).rejects.toThrow();
       expect((await row(a.id)).status).toBe(2);
       expect(await activityRows()).toHaveLength(0);
@@ -394,10 +454,16 @@ describe("mark imported invoices as paid", () => {
     it("never touches another organisation", async () => {
       const foreign = await seed({}, otherOrgId);
       await seed();
-      await lib.confirmMarkPaid(orgId, "u1", CUTOFF, {
-        count: 1,
-        total: "100.00",
-      });
+      await lib.confirmMarkPaid(
+        orgId,
+        "u1",
+        CUTOFF,
+        {
+          count: 1,
+          total: "100.00",
+        },
+        { today: "2026-12-25" },
+      );
       expect((await row(foreign.id)).status).toBe(2);
       expect(
         await db()
@@ -437,7 +503,9 @@ describe("mark imported invoices as paid", () => {
       });
       const before = await snapshot();
       const preview = await lib.previewMarkPaid(orgId, CUTOFF);
-      await lib.confirmMarkPaid(orgId, "u1", CUTOFF, preview);
+      await lib.confirmMarkPaid(orgId, "u1", CUTOFF, preview, {
+        today: "2026-12-25",
+      });
       const after = await snapshot();
 
       expect(before.out.total - after.out.total).toBeCloseTo(
