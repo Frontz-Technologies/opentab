@@ -1,0 +1,435 @@
+// What the sync tells about our own sent documents. A record that carries the
+// MARK a person stated, and agrees on number, date and total, confirms it. An
+// own send that got no clear answer and is found by number is confirmed the
+// same way, so that nobody sends it again. Nothing is sent to the authority.
+
+import { and, desc, eq, isNull, ne } from "drizzle-orm";
+import {
+  countryIntegrationSubmissions as submissions,
+  COUNTRY_INTEGRATION_SUBMISSION_STATUS as STATUS,
+  documentFlags,
+  DOCUMENT_FLAG_KIND,
+  documentLines,
+  documentLinks,
+  documents,
+  inboundDocuments,
+  INBOUND_DOCUMENT_LINK_METHOD,
+  INBOUND_DOCUMENT_SOURCE,
+  INBOUND_DOCUMENT_STATUS,
+  organisations,
+  type Document,
+} from "@opentab/db/schema";
+import type { Db } from "@opentab/db";
+import {
+  resolveDocumentType,
+  type ParsedInvoice,
+} from "@opentab/country-gr/mydata";
+import { recordActivityInTx } from "@/lib/activities";
+import { normalizeDocumentNumber } from "@/lib/documents";
+import {
+  DocumentNotFoundError,
+  Money,
+  isServiceUnit,
+  lockDocument,
+  type UnitCode,
+} from "@/lib/books";
+import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
+import { currentCopies, sendOutcome } from "@/lib/country/send-outcome";
+import {
+  assertMarkFree,
+  SubmissionRefusedError,
+} from "@/lib/country/resolve-submission";
+import { resolveCounterpartCountry } from "../counterpart";
+import { sentNumber } from "../sent-number";
+import { matchSent } from "./find-sent";
+
+const INTEGRATION = "mydata";
+
+/** One of our documents and the attempt that says what the authority holds for it. */
+export interface SentPair {
+  doc: Document;
+  sub: typeof submissions.$inferSelect;
+  via: "stated" | "number";
+}
+
+export type SentCopy =
+  | { kind: "none" }
+  | { kind: "confirmed"; documentId: string }
+  | { kind: "differs"; documentId: string }
+  /** The record is cancelled at the source: nothing is confirmed; `voided` says whether our document already is. */
+  | { kind: "cancelled"; documentId: string; voided: boolean };
+
+/**
+ * Whether a record carries the number of our document, spelling aside: as
+ * OpenTab writes it, or split into series and number, as other programs do.
+ */
+export function carriesNumber(
+  doc: { kind: string; number: string | null },
+  header: { series: string; aa: string },
+): boolean {
+  if (!doc.number) return false;
+  const same = (a: string, b: string) =>
+    normalizeDocumentNumber(a) === normalizeDocumentNumber(b);
+  const sent = sentNumber(doc.kind, doc.number);
+  return (
+    (same(header.aa, sent.aa) && same(header.series, sent.series)) ||
+    same(`${header.series} ${header.aa}`, doc.number)
+  );
+}
+
+/** Number, date and total of the record against the document. */
+function agrees(doc: Document, invoice: ParsedInvoice): boolean {
+  const h = invoice.invoiceHeader;
+  const total = invoice.invoiceSummary.totalGrossValue;
+  return (
+    carriesNumber(doc, h) &&
+    doc.issueDate === h.issueDate &&
+    new Money(doc.taxInclusiveTotal).eq(total || "0")
+  );
+}
+
+/** The client's tax number without country prefix and separators. */
+const taxKey = (v: string | null | undefined) =>
+  (v ?? "")
+    .replace(/^(EL|GR)/i, "")
+    .replace(/\W/g, "")
+    .toUpperCase();
+
+/**
+ * The type OpenTab sends the document as: the integration's own rule, read from
+ * the document, never from the record. Null when there is none.
+ */
+async function sentTypeOf(
+  db: Db,
+  orgId: string,
+  doc: Document,
+): Promise<string | null> {
+  if (doc.kind === "credit_note") {
+    const parents = await db
+      .select({ id: documentLinks.toDocumentId })
+      .from(documentLinks)
+      .where(
+        and(
+          eq(documentLinks.orgId, orgId),
+          eq(documentLinks.fromDocumentId, doc.id),
+          eq(documentLinks.type, "credits"),
+        ),
+      );
+    return parents.length === 1 ? "5.1" : "5.2";
+  }
+  if (doc.kind !== "invoice") return null;
+  const lines = await db
+    .select({ unit: documentLines.unitCode })
+    .from(documentLines)
+    .where(eq(documentLines.documentId, doc.id));
+  return resolveDocumentType({
+    contactCountryCode: resolveCounterpartCountry(
+      doc.counterpartyCountry,
+      doc.counterpartyTaxId,
+    ),
+    contactVatNumber: doc.counterpartyTaxId,
+    isService: lines.some((l) => isServiceUnit(l.unit as UnitCode | null)),
+    isCreditNote: false,
+    relatedInvoiceId: null,
+  });
+}
+
+/**
+ * The criteria of `matchSent` (the lookup a person's answer uses), run on the
+ * record: series and number exactly as sent, issuer tax number and total as
+ * sent, the type OpenTab sends for the document, plus the client's tax number
+ * when both sides have one. A number that only looks alike does not pass.
+ */
+async function sentExactly(
+  db: Db,
+  orgId: string,
+  doc: Document,
+  invoice: ParsedInvoice,
+): Promise<boolean> {
+  const [org] = await db
+    .select({ taxId: organisations.taxId })
+    .from(organisations)
+    .where(eq(organisations.id, orgId));
+  const clientBoth =
+    taxKey(doc.counterpartyTaxId) && taxKey(invoice.counterpart?.vatNumber);
+  if (
+    clientBoth &&
+    taxKey(doc.counterpartyTaxId) !== taxKey(invoice.counterpart?.vatNumber)
+  ) {
+    return false;
+  }
+  if (!doc.number || !org?.taxId || invoice.issuer?.vatNumber !== org.taxId)
+    return false;
+  const invoiceType = await sentTypeOf(db, orgId, doc);
+  if (!invoiceType) return false;
+  const found = matchSent(
+    // Whether the record is cancelled is judged by the caller; here only whether it is the document.
+    [
+      {
+        invoices: [{ ...invoice, cancelledByMark: undefined }],
+        continuation: null,
+        rejected: [],
+      } as never,
+    ],
+    {
+      ...sentNumber(doc.kind, doc.number),
+      issueDate: doc.issueDate,
+      invoiceType,
+      issuerVatNumber: org.taxId,
+      total: doc.taxInclusiveTotal,
+    },
+  );
+  return found.state === "found";
+}
+
+/** The attempt that says what the authority holds for the document, newest first. */
+export async function currentAttempt(
+  db: Db,
+  orgId: string,
+  documentId: string,
+) {
+  const rows = await db
+    .select()
+    .from(submissions)
+    .where(
+      and(
+        eq(submissions.orgId, orgId),
+        eq(submissions.documentId, documentId),
+        eq(submissions.kind, INTEGRATION),
+      ),
+    )
+    .orderBy(desc(submissions.createdAt));
+  return currentCopies(rows)[0];
+}
+
+/** An own send with no clear answer and no MARK: failed, and nothing said what happened. */
+export const isUnclearSend = (s: typeof submissions.$inferSelect): boolean =>
+  s.externalId === null &&
+  (s.status === STATUS.FAILED || s.status === STATUS.FAILED_PERMANENT) &&
+  sendOutcome({
+    status: s.status,
+    errorCode: s.errorCode,
+    attemptCount: s.attemptCount,
+    hasResponse: s.responseJson !== null,
+  }) === "unclear";
+
+/** What the sync's record is, among our documents: a stated MARK, or an unclear send found by number. */
+async function candidate(
+  db: Db,
+  orgId: string,
+  invoice: ParsedInvoice,
+  kind: "invoice" | "credit_note",
+) {
+  const ofOurs = and(
+    eq(documents.orgId, orgId),
+    eq(documents.kind, kind),
+    eq(documents.issuer, "opentab"),
+    isNull(documents.deletedAt),
+  );
+  const [stated] = await db
+    .select({ doc: documents, sub: submissions })
+    .from(submissions)
+    .innerJoin(
+      documents,
+      and(
+        eq(documents.orgId, submissions.orgId),
+        eq(documents.id, submissions.documentId),
+      ),
+    )
+    .where(
+      and(
+        ofOurs,
+        eq(submissions.orgId, orgId),
+        eq(submissions.kind, INTEGRATION),
+        eq(submissions.externalId, invoice.mark),
+        eq(submissions.status, STATUS.STATED),
+      ),
+    )
+    .limit(1);
+  if (stated) return { ...stated, via: "stated" as const };
+  const found = await db
+    .select()
+    .from(documents)
+    .where(
+      and(
+        ofOurs,
+        eq(documents.issueDate, invoice.invoiceHeader.issueDate),
+        ne(documents.status, "draft"),
+      ),
+    );
+  const same = found.filter((d) => agrees(d, invoice));
+  const sent = [];
+  for (const doc of same) {
+    const sub = await currentAttempt(db, orgId, doc.id);
+    if (sub && isUnclearSend(sub)) sent.push({ doc, sub });
+  }
+  return sent.length === 1 ? { ...sent[0], via: "number" as const } : null;
+}
+
+/**
+ * What a record is to one of our documents: it agrees (`confirm`), is another
+ * document (`differs`), or agrees and is cancelled at the source. Compared
+ * first, so a cancelled record of another document touches nothing.
+ */
+export async function judgeSentCopy(
+  db: Db,
+  orgId: string,
+  pair: SentPair,
+  invoice: ParsedInvoice,
+): Promise<"confirm" | "differs" | "cancelled"> {
+  const alike =
+    pair.via === "stated"
+      ? agrees(pair.doc, invoice)
+      : await sentExactly(db, orgId, pair.doc, invoice);
+  if (!alike) return "differs";
+  return invoice.cancelledByMark ? "cancelled" : "confirm";
+}
+
+/**
+ * Locks the document, then the attempt, the order `resolve-submission` takes,
+ * and writes the answer where the attempt still has the state it was seen in:
+ * CONFIRMED, or CANCELLED when the record is cancelled and our document is
+ * void. The source row is linked to the document. A repeat finds nothing.
+ */
+export async function settleSentCopy(
+  db: Db,
+  orgId: string,
+  { doc, sub }: SentPair,
+  invoice: ParsedInvoice,
+  to: "confirmed" | "cancelled",
+): Promise<"done" | "skipped" | "conflict"> {
+  return db.transaction(async (tx) => {
+    let locked: Document;
+    try {
+      locked = await lockDocument(tx, orgId, doc.id);
+    } catch (e) {
+      if (e instanceof DocumentNotFoundError) return "skipped";
+      throw e;
+    }
+    // A cancelled copy settles only a document that is void.
+    if (to === "cancelled" && locked.status !== "void") return "skipped";
+    const [now] = await tx
+      .select()
+      .from(submissions)
+      .where(and(eq(submissions.id, sub.id), eq(submissions.orgId, orgId)))
+      .for("update");
+    if (!now || now.status !== sub.status || now.updatedAt > sub.updatedAt) {
+      return "skipped";
+    }
+    // The check a person's answer makes: another attempt holds the MARK, or a source record is linked to another document.
+    try {
+      await assertMarkFree(
+        tx,
+        { orgId, documentId: doc.id, integration: INTEGRATION },
+        invoice.mark,
+        sub.id,
+      );
+    } catch (e) {
+      if (e instanceof SubmissionRefusedError) return "conflict";
+      throw e;
+    }
+    await tx
+      .update(submissions)
+      .set(
+        to === "confirmed"
+          ? {
+              status: STATUS.CONFIRMED,
+              externalId: invoice.mark,
+              qrUrl: invoice.qrCodeUrl ?? now.qrUrl,
+              errorCode: null,
+              errorMessage: null,
+              submittedAt: new Date(),
+              updatedAt: new Date(),
+            }
+          : {
+              status: STATUS.CANCELLED,
+              externalId: invoice.mark,
+              updatedAt: new Date(),
+            },
+      )
+      .where(and(eq(submissions.id, sub.id), eq(submissions.orgId, orgId)));
+    await tx
+      .update(inboundDocuments)
+      .set({
+        documentId: doc.id,
+        status: INBOUND_DOCUMENT_STATUS.MATCHED,
+        linkMethod: INBOUND_DOCUMENT_LINK_METHOD.MARK,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(inboundDocuments.orgId, orgId),
+          eq(
+            inboundDocuments.source,
+            INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED,
+          ),
+          eq(inboundDocuments.externalRef, invoice.mark),
+          isNull(inboundDocuments.documentId),
+        ),
+      );
+    await recordActivityInTx(tx, {
+      orgId,
+      entityType: ENTITY_TYPE.DOCUMENT,
+      entityId: doc.id,
+      userId: null,
+      type: ACTIVITY_TYPE.DOCUMENT_SUBMISSION_RESOLVED,
+      payload: {
+        kind: doc.kind,
+        integration: INTEGRATION,
+        answer: "present",
+        stored: "present",
+        confirmed: to === "confirmed",
+        externalId: invoice.mark,
+        by: "sync",
+      },
+    });
+    return "done";
+  });
+}
+
+/**
+ * The record of the sync against our own sent documents. `confirmed`: the
+ * attempt is now CONFIRMED. `differs`: it carries a MARK a person stated for a
+ * document that does not agree; the caller raises the card.
+ */
+export async function confirmSentCopy(
+  db: Db,
+  orgId: string,
+  invoice: ParsedInvoice,
+  kind: "invoice" | "credit_note",
+): Promise<SentCopy> {
+  const found = await candidate(db, orgId, invoice, kind);
+  if (!found) return { kind: "none" };
+  const documentId = found.doc.id;
+  const verdict = await judgeSentCopy(db, orgId, found, invoice);
+  if (verdict === "differs") return { kind: "differs", documentId };
+  // A record cancelled at the source confirms nothing. The attempt is left as it is (CANCELLED would let the next send through by itself); the step at the end of the run settles a void document, a card tells a person.
+  if (verdict === "cancelled") {
+    return {
+      kind: "cancelled",
+      documentId,
+      voided: found.doc.status === "void",
+    };
+  }
+  const done = await settleSentCopy(db, orgId, found, invoice, "confirmed");
+  if (done === "conflict") return { kind: "differs", documentId };
+  return done === "done" ? { kind: "confirmed", documentId } : { kind: "none" };
+}
+
+/** The card for a stated MARK whose document does not agree with the record. */
+export async function raiseStatedDiffers(
+  db: Db,
+  orgId: string,
+  inboundDocumentId: string,
+  documentId: string,
+): Promise<void> {
+  await db
+    .insert(documentFlags)
+    .values({
+      orgId,
+      kind: DOCUMENT_FLAG_KIND.NUMBER_CONFLICT,
+      inboundDocumentId,
+      documentId,
+    })
+    .onConflictDoNothing();
+}
