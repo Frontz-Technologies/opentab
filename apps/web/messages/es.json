@@ -1348,7 +1348,13 @@
     "creditNet": "Importe neto",
     "creditOpenBalance": "Saldo pendiente",
     "creditOverWarning": "Las notas de crédito de esta factura superan el total de la factura en {excess}. El saldo pendiente se muestra como 0 y no se cambió nada.",
-    "issueDateRequired": "Introduzca la fecha de emisión."
+    "issueDateRequired": "Introduzca la fecha de emisión.",
+    "filterOpen": "Abiertas",
+    "mydataStated": "MARK indicado por una persona, sin comprobar",
+    "mydataUnclear": "Sin respuesta clara",
+    "copyStillAtAuthority": "Copia aún en la autoridad fiscal",
+    "issuedElsewhere": "Emitida en otro sistema",
+    "openAmountLabel": "Pendiente"
   },
   "lineItems": {
     "name": "Introduzca un nombre para esta línea.",

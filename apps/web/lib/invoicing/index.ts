@@ -31,4 +31,6 @@ export { convertQuoteToSale } from "./convert-quote";
 export type { ConvertQuoteResult } from "./convert-quote";
 export { toDocumentLines } from "./sale-lines";
 export type { FormLine } from "./sale-lines";
+export { saleState, toSaleRow } from "./sale-row";
+export type { SaleRow, SaleState } from "./sale-row";
 export type { SalePdfData } from "./sale-pdf-data";

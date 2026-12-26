@@ -48,7 +48,7 @@ import { refuseExternalVoid, translate } from "./errors";
 import { queueCancelIfSent, waiting } from "./send-queue";
 import { paymentCapabilities, paymentEntity } from "./payments";
 import { detail, rowOf, searchItem, summaryOf, viewOf, type Row } from "./view";
-import { STATUS_WORD } from "./extras";
+import { copyWordOf } from "@/lib/country";
 import type { Db } from "@opentab/db";
 
 /** The fields a caller sent: blank text is already null, an absent key stays absent. */
@@ -147,7 +147,7 @@ function searchCap(k: Kit) {
             copyStatus:
               r.copyStatus === null
                 ? null
-                : (STATUS_WORD[r.copyStatus] ?? "unknown"),
+                : copyWordOf(r.copyStatus, r.copyUnclear),
           })),
           total: page.total,
           nextCursor: page.nextCursor,
