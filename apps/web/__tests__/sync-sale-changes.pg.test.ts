@@ -8,6 +8,8 @@ import { describe, it, expect, afterAll, vi } from "vitest";
 import { randomUUID } from "crypto";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import {
+  countryIntegrationSubmissions as submissions,
+  COUNTRY_INTEGRATION_SUBMISSION_STATUS as STATUS,
   documents,
   inboundDocuments,
   organisations,
@@ -33,12 +35,13 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/jobs/queues", () => ({ enqueue: vi.fn() }));
 
 import { db } from "@/lib/db";
-import { recordPayment } from "@/lib/books";
+import { lockDocument, recordPayment } from "@/lib/books";
 
 const mydata = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { dispatchInvoice } = await import(`${mydata}/record-dispatch`);
 const { cancelSaleDocument } = await import(`${mydata}/cancel-sale-document`);
 const { emptyCounts } = await import(`${mydata}/counts`);
+const { confirmSentAttempts } = await import(`${mydata}/confirm-sent-attempts`);
 
 const createdOrgs: string[] = [];
 let n = 0;
@@ -82,6 +85,7 @@ describe.skipIf(!enabled)("source cancellation races (real PostgreSQL)", () => {
     await db
       .delete(paymentAllocations)
       .where(inArray(paymentAllocations.orgId, createdOrgs));
+    await db.delete(submissions).where(inArray(submissions.orgId, createdOrgs));
     await db.delete(payments).where(inArray(payments.orgId, createdOrgs));
     await db
       .delete(inboundDocuments)
@@ -145,6 +149,77 @@ describe.skipIf(!enabled)("source cancellation races (real PostgreSQL)", () => {
       });
       await expect(paying).rejects.toMatchObject({ code: "not_payable" });
       expect(await active(orgId)).toHaveLength(0);
+    }
+  }, 120_000);
+
+  it("RACE-3: the step at the end of a run waits for a person's answer and leaves it standing (5 rounds)", async () => {
+    for (let i = 0; i < 5; i += 1) {
+      const { orgId, doc } = await storedSale();
+      const mark = `4100000${String(++n).padStart(8, "0")}`;
+      // Our own document: a MARK a person stated, and the stored record that carries it.
+      await db
+        .update(documents)
+        .set({ issuer: "opentab", origin: "manual", integration: null })
+        .where(eq(documents.id, doc.id));
+      await db
+        .delete(inboundDocuments)
+        .where(eq(inboundDocuments.orgId, orgId));
+      await db.insert(inboundDocuments).values({
+        orgId,
+        countryCode: "GR",
+        kind: "invoice",
+        direction: "sale",
+        source: "mydata_transmitted",
+        externalRef: mark,
+        issueDate: doc.issueDate,
+        rawPayloadJson: JSON.parse(
+          JSON.stringify(
+            parsedInvoice(mark, {
+              counterpartVat: "987654321",
+              date: doc.issueDate,
+              series: doc.number!.split(" ")[0],
+              aa: doc.number!.split(" ").slice(1).join(" "),
+            }),
+          ),
+        ),
+      });
+      const [attempt] = await db
+        .insert(submissions)
+        .values({
+          orgId,
+          countryCode: "GR",
+          kind: "mydata",
+          documentId: doc.id,
+          status: STATUS.STATED,
+          externalId: mark,
+          attemptCount: 1,
+        })
+        .returning();
+      let stepping!: Promise<void>;
+      await db.transaction(async (tx) => {
+        // The person answers: the copy is not there. The row and the document are held until it commits.
+        await lockDocument(tx, orgId, doc.id);
+        await tx
+          .update(submissions)
+          .set({
+            status: STATUS.FAILED,
+            externalId: null,
+            errorCode: "rejected",
+            responseJson: { error: "no" },
+            updatedAt: new Date(),
+          })
+          .where(eq(submissions.id, attempt.id));
+        const holder = await backendPid(tx as never);
+        stepping = confirmSentAttempts(db, orgId, ["invoice", "credit_note"]);
+        stepping.catch(() => undefined);
+        await waitUntilBlockedBy(db as never, holder);
+      });
+      await stepping;
+      const [after] = await db
+        .select()
+        .from(submissions)
+        .where(eq(submissions.id, attempt.id));
+      expect(after).toMatchObject({ status: STATUS.FAILED, externalId: null });
     }
   }, 120_000);
 });

@@ -11,6 +11,7 @@ import {
   resumeSourceRecord,
   type IngestOutcome,
 } from "@/lib/documents";
+import { confirmSentAttempts } from "./confirm-sent-attempts";
 import { linkStoredCredits } from "./credit-links";
 import { addFailed, addIgnored, type SyncCounts } from "./counts";
 import type { MydataCursor } from "./cursor";
@@ -22,6 +23,7 @@ import {
   creatingAction,
   failureCode,
   isWaiting,
+  readKindsNow,
   settleOptionsFor,
 } from "./record-dispatch";
 import { payloadAsInvoice } from "./received-builder";
@@ -31,9 +33,10 @@ import { repairableRows } from "./repair-filter";
 /** Rows looked at per run; the rest wait for the next run. */
 const REPAIR_BATCH = 500;
 
-/** The last step of a sync run: links stored credit notes to invoices that arrived since, and tries waiting cancellations again. */
+/** The last step of a sync run: links stored credit notes to invoices that arrived since, settles our own sends that a stored record answers, and tries waiting cancellations again. */
 export const linkWaitingCredits = async (orgId: string) => {
   await linkStoredCredits(db, orgId);
+  await confirmSentAttempts(db, orgId, readKindsNow());
   await retryWaitingCancels(db, orgId);
 };
 

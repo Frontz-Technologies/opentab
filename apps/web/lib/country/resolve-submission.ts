@@ -37,7 +37,7 @@ export type ResolutionReason =
   | "no_lookup_input";
 
 /** After this long a send with no answer may be judged: the authority can list a document late. */
-const UNCLEAR_AFTER_MINUTES = 15;
+export const UNCLEAR_AFTER_MINUTES = 15;
 
 export class SubmissionRefusedError extends Error {
   constructor(readonly reason: ResolutionReason) {
