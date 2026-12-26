@@ -32,14 +32,13 @@ const refused = (k: string) => ({
   ...(k === "noPermission" && { code: "forbidden" }),
 });
 
-/** One session check, one call into the capability layer, then the list and the page are read again. */
+/** One call into the capability layer (the caller has checked the session), then the list and the page are read again. */
 async function call(
   name: Parameters<typeof execute>[0],
   input: unknown,
   invoiceId: string,
   attemptKey?: string,
 ): Promise<SaleResult> {
-  if (!(await authorizeSession("books.write"))) return refused("noPermission");
   const ctx = await contextForWeb();
   const result = await execute(
     name,
