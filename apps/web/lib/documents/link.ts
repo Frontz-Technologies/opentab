@@ -26,7 +26,18 @@ import { DOCUMENT_READ_KINDS } from "./read-kinds";
 
 export type Tx = Db;
 
-type LockTarget = { expenseId: string } | { invoiceId: string };
+type LockTarget =
+  { expenseId: string } | { invoiceId: string } | { documentId: string };
+
+/** Locks a document of the org that is not deleted; false when there is none. */
+async function lockLiveDocument(tx: Tx, orgId: string, id: string) {
+  try {
+    return !(await lockDocument(tx, orgId, id)).deletedAt;
+  } catch (e) {
+    if (e instanceof DocumentNotFoundError) return false;
+    throw e;
+  }
+}
 
 /**
  * The lock order for writers holding a record and its linked target: target
@@ -45,7 +56,10 @@ export async function lockRecordAndTarget(
 export async function lockRecordAndTarget(
   tx: Tx,
   orgId: string,
-  args: { rowId: string; target: { invoiceId: string } },
+  args: {
+    rowId: string;
+    target: { invoiceId: string } | { documentId: string };
+  },
 ): Promise<{ row: InboundDocument } | null>;
 export async function lockRecordAndTarget(
   tx: Tx,
@@ -57,6 +71,8 @@ export async function lockRecordAndTarget(
   if ("expenseId" in target) {
     expense = await lockExpense(tx, orgId, target.expenseId);
     if (!expense) return null;
+  } else if ("documentId" in target) {
+    if (!(await lockLiveDocument(tx, orgId, target.documentId))) return null;
   } else {
     const [invoice] = await tx
       .select({ id: invoices.id })
@@ -391,7 +407,7 @@ export async function lockBill(
 }
 
 /** The `file` row of a stored source file: one per content hash and organisation. */
-async function storedFileId(
+export async function storedFileId(
   tx: Tx,
   orgId: string,
   doc: Pick<

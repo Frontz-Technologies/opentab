@@ -3,6 +3,15 @@ import type {
   CreditNoteItem,
   Organisation,
 } from "@opentab/db/schema";
+import type { SalePdfData } from "@/lib/invoicing";
+import {
+  extraDetails,
+  escapeHtml,
+  itemRows,
+  partyHtml,
+  totalRows,
+  watermark,
+} from "./sale-pdf-parts";
 
 interface CreditNotePdfTemplateProps {
   creditNote: CreditNote;
@@ -12,28 +21,77 @@ interface CreditNotePdfTemplateProps {
   invoiceNumber?: string | null;
 }
 
+/** The credit note of the old tables, as the data the layout prints. */
+function oldCreditNoteData(
+  creditNote: CreditNote,
+  items: CreditNoteItem[],
+  invoiceNumber: string | null,
+): SalePdfData {
+  return {
+    id: creditNote.id,
+    state: creditNote.creditNoteNumber === null ? "draft" : "issued",
+    number: creditNote.creditNoteNumber,
+    issueDate: creditNote.issueDate,
+    dueDate: null,
+    currencyCode: creditNote.currencyCode,
+    exchangeRate: null,
+    pricesIncludeTax: false,
+    party: {
+      name: creditNote.contactName,
+      email: creditNote.contactEmail,
+      taxId: creditNote.contactVatNumber,
+      address: creditNote.contactAddress,
+    },
+    reason: creditNote.reason,
+    reasonNote: creditNote.reasonNote,
+    notes: creditNote.notes,
+    terms: null,
+    voidReason: null,
+    creditedNumbers: invoiceNumber ? [invoiceNumber] : [],
+    lines: items.map((i) => ({
+      name: i.name,
+      description: i.description,
+      quantity: i.quantity,
+      unit: i.unit,
+      unitPrice: i.unitPrice,
+      tax: `${i.taxRate}%`,
+      total: i.lineTotal,
+    })),
+    vatRates: [],
+    totals: {
+      subtotal: creditNote.subtotal,
+      tax: creditNote.taxAmount,
+      total: creditNote.total,
+      withholding: "0.00",
+      otherTaxes: "0.00",
+      payable: creditNote.total,
+    },
+  };
+}
+
 export function renderCreditNotePdfHtml({
   creditNote,
   items,
   org,
   invoiceNumber,
 }: CreditNotePdfTemplateProps): string {
-  const itemRows = items
-    .map(
-      (item) => `
-    <tr>
-      <td style="padding: 8px; border-bottom: 1px solid #e5e7eb;">
-        <strong>${escapeHtml(item.name)}</strong>
-        ${item.description ? `<br/><span style="color: #6b7280; font-size: 12px;">${escapeHtml(item.description)}</span>` : ""}
-      </td>
-      <td style="padding: 8px; border-bottom: 1px solid #e5e7eb; text-align: right;">${item.quantity} ${escapeHtml(item.unit ?? "")}</td>
-      <td style="padding: 8px; border-bottom: 1px solid #e5e7eb; text-align: right;">${item.unitPrice}</td>
-      <td style="padding: 8px; border-bottom: 1px solid #e5e7eb; text-align: right;">${item.taxRate}%</td>
-      <td style="padding: 8px; border-bottom: 1px solid #e5e7eb; text-align: right; font-weight: 600;">${item.lineTotal}</td>
-    </tr>`,
-    )
-    .join("\n");
+  return renderCreditNoteDataHtml({
+    data: oldCreditNoteData(creditNote, items, invoiceNumber ?? null),
+    org,
+    footer: [],
+  });
+}
 
+export function renderCreditNoteDataHtml({
+  data,
+  org,
+  footer,
+}: {
+  data: SalePdfData;
+  org: Organisation;
+  footer: string[];
+}): string {
+  const rows = totalRows(data, true);
   return `<!DOCTYPE html>
 <html>
 <head>
@@ -61,7 +119,7 @@ export function renderCreditNotePdfHtml({
   </style>
 </head>
 <body>
-  ${creditNote.creditNoteNumber === null ? `<div class="draft-watermark">DRAFT</div>` : ""}
+  ${watermark(data)}
   <div class="header">
     <div class="header-left">
       <h1>${escapeHtml(org.name)}</h1>
@@ -71,29 +129,27 @@ export function renderCreditNotePdfHtml({
     </div>
     <div class="header-right">
       <h2>CREDIT NOTE</h2>
-      <p style="font-family: monospace; font-size: 16px;">${creditNote.creditNoteNumber === null ? `Draft #${creditNote.id.slice(0, 8)}` : escapeHtml(creditNote.creditNoteNumber)}</p>
+      <p style="font-family: monospace; font-size: 16px;">${data.number === null ? `Draft #${escapeHtml(data.id.slice(0, 8))}` : escapeHtml(data.number)}</p>
     </div>
   </div>
 
   <div class="details">
     <div class="details-section">
       <h3>Bill To</h3>
-      <p><strong>${escapeHtml(creditNote.contactName)}</strong></p>
-      ${creditNote.contactEmail ? `<p>${escapeHtml(creditNote.contactEmail)}</p>` : ""}
-      ${creditNote.contactVatNumber ? `<p>VAT: ${escapeHtml(creditNote.contactVatNumber)}</p>` : ""}
-      ${creditNote.contactAddress ? `<p>${escapeHtml(creditNote.contactAddress)}</p>` : ""}
+      ${partyHtml(data)}
     </div>
     <div class="details-section" style="text-align: right;">
       <h3>Credit Note Details</h3>
-      <p>Issue Date: ${creditNote.issueDate}</p>
-      <p>Currency: ${escapeHtml(creditNote.currencyCode)}</p>
-      <p>Reason: ${escapeHtml(creditNote.reason)}</p>
+      <p>Issue Date: ${escapeHtml(data.issueDate)}</p>
+      <p>Currency: ${escapeHtml(data.currencyCode)}</p>
+      ${extraDetails(data)}
+      <p>Reason: ${escapeHtml(data.reason ?? "")}</p>
     </div>
   </div>
 
   ${
-    invoiceNumber
-      ? `<div class="credits">Credits invoice: <strong>${escapeHtml(invoiceNumber)}</strong></div>`
+    data.creditedNumbers.length > 0
+      ? `<div class="credits">Credits invoice: <strong>${escapeHtml(data.creditedNumbers.join(", "))}</strong></div>`
       : ""
   }
 
@@ -108,34 +164,30 @@ export function renderCreditNotePdfHtml({
       </tr>
     </thead>
     <tbody>
-      ${itemRows}
+      ${itemRows(data)}
     </tbody>
   </table>
 
   <div class="totals">
     <table class="totals-table">
-      <tr><td>Subtotal</td><td>${creditNote.subtotal}</td></tr>
-      <tr><td>Tax</td><td>${creditNote.taxAmount}</td></tr>
-      <tr class="total-row"><td>Credit total</td><td>${creditNote.currencyCode} -${creditNote.total}</td></tr>
+      <tr><td>Subtotal</td><td>${escapeHtml(data.totals.subtotal)}</td></tr>
+      ${rows.perRate}
+      <tr><td>Tax</td><td>${escapeHtml(data.totals.tax)}</td></tr>
+      <tr class="total-row"><td>Credit total</td><td>${escapeHtml(data.currencyCode)} -${escapeHtml(data.totals.total)}</td></tr>
+      ${rows.after}
     </table>
   </div>
 
   ${
-    creditNote.reasonNote || creditNote.notes
+    data.reasonNote || data.notes
       ? `<div class="notes" style="margin-top: 30px; padding-top: 20px; border-top: 1px solid #e5e7eb;">
-    ${creditNote.reasonNote ? `<h3 style="font-size: 11px; text-transform: uppercase; color: #6b7280; margin: 0 0 4px;">Reason note</h3><p style="font-size: 12px; color: #374151; white-space: pre-wrap;">${escapeHtml(creditNote.reasonNote)}</p>` : ""}
-    ${creditNote.notes ? `<h3 style="font-size: 11px; text-transform: uppercase; color: #6b7280; margin: 12px 0 4px;">Notes</h3><p style="font-size: 12px; color: #374151; white-space: pre-wrap;">${escapeHtml(creditNote.notes)}</p>` : ""}
+    ${data.reasonNote ? `<h3 style="font-size: 11px; text-transform: uppercase; color: #6b7280; margin: 0 0 4px;">Reason note</h3><p style="font-size: 12px; color: #374151; white-space: pre-wrap;">${escapeHtml(data.reasonNote)}</p>` : ""}
+    ${data.notes ? `<h3 style="font-size: 11px; text-transform: uppercase; color: #6b7280; margin: 12px 0 4px;">Notes</h3><p style="font-size: 12px; color: #374151; white-space: pre-wrap;">${escapeHtml(data.notes)}</p>` : ""}
   </div>`
       : ""
   }
+
+  ${footer.join("\n")}
 </body>
 </html>`;
-}
-
-function escapeHtml(str: string): string {
-  return str
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
 }
