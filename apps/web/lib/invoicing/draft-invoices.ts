@@ -1,6 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import {
+  type Invoice,
   contacts,
   invoices,
   invoiceItems,
@@ -24,6 +25,8 @@ import {
 } from "@/lib/currency";
 import { assertProductsInOrg, ContactNotFoundError } from "@/lib/security";
 import { salesLineSchema } from "@/lib/entities";
+import { createSale, type Kind } from "@/lib/books";
+import { toDocumentLines } from "./sale-lines";
 
 const createDraftInvoiceInputSchema = z.object({
   contactId: z.string().uuid(),
@@ -61,10 +64,32 @@ function formatContactAddress(contact: {
     .join(", ");
 }
 
+/** The card shows these three; a draft has no number yet. */
+export type DraftInvoiceAnswer = {
+  id: string;
+  invoiceNumber: string | null;
+  total: string;
+};
+
+/**
+ * The screens call it with two arguments and get the old row. The assistant
+ * tool passes the switch (`DOCUMENT_READ_KINDS`): with invoices on, the draft
+ * is a document and the card gets the same three fields.
+ */
 export async function createDraftInvoice(
   orgId: string,
   input: CreateDraftInvoiceInput,
-) {
+): Promise<{ invoice: Invoice }>;
+export async function createDraftInvoice(
+  orgId: string,
+  input: CreateDraftInvoiceInput,
+  documentKinds: readonly Kind[],
+): Promise<{ invoice: DraftInvoiceAnswer }>;
+export async function createDraftInvoice(
+  orgId: string,
+  input: CreateDraftInvoiceInput,
+  documentKinds: readonly Kind[] = [],
+): Promise<{ invoice: DraftInvoiceAnswer }> {
   const data = createDraftInvoiceInputSchema.parse(input);
   const [contact] = await selectContactsWithVat(
     db,
@@ -125,6 +150,17 @@ export async function createDraftInvoice(
     exchangeRate = fx.rate.toFixed(6);
   }
 
+  if (documentKinds.includes("invoice")) {
+    return {
+      invoice: await createDraftDocument(orgId, data, {
+        contactId: contact.id,
+        dueDate,
+        currencyCode: resolvedCurrency,
+        exchangeRate,
+      }),
+    };
+  }
+
   // Drafts do not reserve an invoice number. The number is assigned
   // on the first publish/send via assignDocumentNumber.
   const [invoice] = await db
@@ -177,4 +213,42 @@ export async function createDraftInvoice(
   }
 
   return { invoice };
+}
+
+/** The draft as a document; the card gets its id, no number and the payable total. */
+async function createDraftDocument(
+  orgId: string,
+  data: z.infer<typeof createDraftInvoiceInputSchema>,
+  fixed: {
+    contactId: string;
+    dueDate: string;
+    currencyCode: string;
+    exchangeRate: string;
+  },
+): Promise<DraftInvoiceAnswer> {
+  const made = await db.transaction((tx) =>
+    createSale(tx, {
+      issue: false,
+      document: {
+        orgId,
+        kind: "invoice",
+        origin: "manual",
+        contactId: fixed.contactId,
+        issueDate: data.issueDate,
+        dueDate: fixed.dueDate || null,
+        currencyCode: fixed.currencyCode,
+        exchangeRate: fixed.exchangeRate,
+        pricesIncludeTax: data.usesInclusiveTax,
+        notes: data.notes || null,
+        terms: data.terms || null,
+        internalNotes: data.internalNotes || null,
+        content: { mode: "computed", lines: toDocumentLines(data.items) },
+      },
+    }),
+  );
+  return {
+    id: made.id,
+    invoiceNumber: made.number,
+    total: made.totals.payableTotal,
+  };
 }

@@ -19,6 +19,8 @@ import {
   countryIntegrationSubmissions,
   COUNTRY_INTEGRATION_SUBMISSION_STATUS,
 } from "@opentab/db/schema";
+import { sentNumber } from "./sent-number";
+import { escapeHtml } from "@/components/invoicing/sale-pdf-parts";
 import { mydataTransport } from "./transport";
 import {
   MYDATA_HOSTS,
@@ -136,16 +138,13 @@ function buildMyDataCreditNote(
   parentMark: string | null,
 ): MyDataInvoice {
   const { creditNote, items, orgTaxId } = input;
-  const series = creditNote.creditNoteNumber.replace(/[-\d]+$/, "") || "CN";
-
   const invoiceDetails = buildInvoiceDetails(items, classification);
 
   return {
     issuer: { vatNumber: orgTaxId ?? "", country: "GR", branch: 0 },
     counterpart: buildCounterpart(creditNote, counterpartCountry),
     invoiceHeader: {
-      series,
-      aa: creditNote.creditNoteNumber,
+      ...sentNumber("credit_note", creditNote.creditNoteNumber),
       issueDate: creditNote.issueDate,
       invoiceType: documentType,
       currency: creditNote.currencyCode,
@@ -169,11 +168,6 @@ function buildMyDataCreditNote(
       },
     },
   };
-}
-
-/** Series of an invoice number: the number without its trailing digits and dashes. */
-function invoiceSeries(invoiceNumber: string): string {
-  return invoiceNumber.replace(/[-\d]+$/, "") || "INV";
 }
 
 /**
@@ -209,8 +203,6 @@ function buildMyDataInvoice(
   counterpartCountry: string,
 ): MyDataInvoice {
   const { invoice, items, orgTaxId, credentials: _c } = input;
-  const series = invoiceSeries(invoice.invoiceNumber);
-
   const invoiceDetails = buildInvoiceDetails(items, classification);
 
   return {
@@ -221,8 +213,7 @@ function buildMyDataInvoice(
     },
     counterpart: buildCounterpart(invoice, counterpartCountry),
     invoiceHeader: {
-      series,
-      aa: invoice.invoiceNumber,
+      ...sentNumber("invoice", invoice.invoiceNumber),
       issueDate: invoice.issueDate,
       invoiceType: documentType,
       currency: invoice.currencyCode,
@@ -306,6 +297,8 @@ export const MydataIntegration: Integration = {
   description: "Submits Greek invoices to the AADE e-invoicing platform",
 
   requiresCredentials: true,
+  // 1 to 19 digits, never 0: what `isCancelledAt` accepts.
+  externalIdPattern: /^[1-9][0-9]{0,18}$/,
   configSchema: mydataConfigSchema,
   publicFields: ["aadeUserId", "environment"],
   outboundHosts: [...MYDATA_HOSTS],
@@ -508,11 +501,11 @@ export const MydataIntegration: Integration = {
     }
     const { documentType } = resolveInvoiceKind(input);
     const found = await findSentInvoice(config, {
-      series: invoiceSeries(input.invoice.invoiceNumber),
-      aa: input.invoice.invoiceNumber,
+      ...sentNumber("invoice", input.invoice.invoiceNumber),
       issueDate: input.invoice.issueDate,
       invoiceType: documentType,
       issuerVatNumber: input.orgTaxId,
+      total: input.invoice.total,
     });
     return found.state === "found" ? { ...found, documentType } : found;
   },
@@ -690,19 +683,23 @@ export const MydataIntegration: Integration = {
   },
 
   async renderOnPdf({ submission }) {
-    if (!submission.externalId && !submission.qrUrl) return "";
+    const qrUrl =
+      submission.qrUrl && /^https?:\/\//i.test(submission.qrUrl)
+        ? submission.qrUrl
+        : null;
+    if (!submission.externalId && !qrUrl) return "";
     const parts: string[] = [];
     if (submission.externalId) {
       parts.push(
         `<div class="mydata-stamp" style="background:#f3f4f6;border-radius:6px;padding:8px 12px;display:inline-block;margin-top:4px;">
           <div class="mark-label" style="font-size:10px;color:#6b7280;text-transform:uppercase;letter-spacing:0.05em;">MARK</div>
-          <div class="mark-number" style="font-family:monospace;font-size:14px;color:#1a1a2e;font-weight:600;">${submission.externalId}</div>
+          <div class="mark-number" style="font-family:monospace;font-size:14px;color:#1a1a2e;font-weight:600;">${escapeHtml(submission.externalId)}</div>
         </div>`,
       );
     }
-    if (submission.qrUrl) {
+    if (qrUrl) {
       const { generateMyDataQR } = await import("./qr");
-      const dataUrl = await generateMyDataQR(submission.qrUrl);
+      const dataUrl = await generateMyDataQR(qrUrl);
       parts.push(
         `<div class="mydata-footer" style="margin-top:30px;display:flex;justify-content:flex-end;align-items:flex-end;gap:12px;">
           <div>

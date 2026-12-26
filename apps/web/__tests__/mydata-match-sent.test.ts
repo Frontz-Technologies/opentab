@@ -8,6 +8,7 @@ const expected = {
   issueDate: "2025-03-14",
   invoiceType: "2.1",
   issuerVatNumber: "000000001",
+  total: "124.00",
 };
 
 const other = {
@@ -41,6 +42,7 @@ function inv(mark: string, over: Record<string, unknown> = {}) {
       issueDate: "2025-03-14",
       invoiceType: "2.1",
     },
+    invoiceSummary: { totalGrossValue: "124.00" },
     ...over,
   };
 }
@@ -96,6 +98,28 @@ describe("matchSent", () => {
     expect(matchSent([p], expected)).toEqual({ state: "unknown", stuck: true });
   });
 
+  it("is unknown and stuck for the same number with another total", () => {
+    const p = page([
+      inv("123", { invoiceSummary: { totalGrossValue: "125.00" } }),
+    ]);
+    expect(matchSent([p], expected)).toEqual({ state: "unknown", stuck: true });
+    // The same amount written another way is the same total.
+    const same = page([
+      inv("123", { invoiceSummary: { totalGrossValue: "124" } }),
+    ]);
+    expect(matchSent([same], expected)).toMatchObject({ state: "found" });
+  });
+
+  it("is not stuck by another total while pages remain: the document may be on them", () => {
+    const p = page(
+      [inv("123", { invoiceSummary: { totalGrossValue: "1.00" } })],
+      {
+        continuation: more,
+      },
+    );
+    expect(matchSent([p], expected)).toEqual({ state: "unknown" });
+  });
+
   it("is not stuck by another type while pages remain: the document may be on them", () => {
     const header = { ...expected, invoiceType: "1.1" };
     const p = page([inv("123", { invoiceHeader: header })], {
@@ -146,5 +170,25 @@ describe("matchSent", () => {
   it("finds a record that carries no issuer", () => {
     const p = page([inv("123", { issuer: undefined })]);
     expect(matchSent([p], expected)).toMatchObject({ state: "found" });
+  });
+
+  it("does not find a record that is cancelled at the source", () => {
+    const p = page([inv("123", { cancelledByMark: "456" })]);
+    expect(matchSent([p], expected)).toEqual({ state: "unknown", stuck: true });
+  });
+
+  it("asks again when a cancelled record is on an unfinished listing", () => {
+    const p = page([inv("123", { cancelledByMark: "456" })], {
+      continuation: more,
+    });
+    expect(matchSent([p], expected)).toEqual({ state: "unknown" });
+  });
+
+  it("prefers a live record over a cancelled one", () => {
+    const p = page([inv("100", { cancelledByMark: "456" }), inv("200")]);
+    expect(matchSent([p], expected)).toMatchObject({
+      state: "found",
+      externalId: "200",
+    });
   });
 });

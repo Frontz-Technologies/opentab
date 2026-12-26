@@ -16,7 +16,7 @@ import {
 import { CapabilityError } from "../../core/errors";
 
 const STATE_REASONS =
-  "total_below_committed currency_locked recorded_amounts source_file_locked invalid_status empty_document over_credit void_document target_state external_target not_payable exceeds_open_balance payment_voided period_closed not_a_transition several_payments amount_locked external_document".split(
+  "total_below_committed currency_locked recorded_amounts source_file_locked invalid_status empty_document over_credit void_document target_state external_target not_payable exceeds_open_balance payment_voided period_closed not_a_transition several_payments amount_locked external_document too_soon not_unclear send_running cancel_running nothing_to_cancel mark_unverified not_at_authority unknown_integration no_credentials no_lookup_input".split(
     " ",
   );
 
@@ -30,10 +30,10 @@ const nextName = (kind: Kind, action: string) =>
     ? `${action}_${kind}`
     : action;
 
-const refuse = (
+export const refuse = (
   reason: string,
   other?: "conflict",
-  amount?: { path: "remaining" | "minimum"; value?: string },
+  amount?: { path: "remaining" | "minimum" | "line"; value?: string },
 ) =>
   new CapabilityError(
     STATE_REASONS.includes(reason)
@@ -63,6 +63,15 @@ export function refuseExternalVoid(
   ) {
     throw refuse("external_document");
   }
+}
+
+/** `minimum` is the lowest payable total that fits; `line` the line at fault. */
+function refuseContent(e: InvalidContentError) {
+  const other = CONFLICTS.includes(e.code) ? "conflict" : undefined;
+  if (e.line !== undefined) {
+    return refuse(e.code, other, { path: "line", value: String(e.line) });
+  }
+  return refuse(e.code, other, { path: "minimum", value: e.minimum });
 }
 
 /** `kind` names the calls to try next and the statuses of a search; a payment has none. */
@@ -105,12 +114,7 @@ export function translate(e: unknown, kind?: Kind): unknown {
       e.remaining ? { path: "remaining", value: e.remaining } : undefined,
     );
   }
-  if (e instanceof InvalidContentError) {
-    return refuse(e.code, CONFLICTS.includes(e.code) ? "conflict" : undefined, {
-      path: "minimum",
-      value: e.minimum,
-    });
-  }
+  if (e instanceof InvalidContentError) return refuseContent(e);
   if (e instanceof InvalidLinkError) {
     return refuse(e.code, undefined, { path: "remaining", value: e.remaining });
   }

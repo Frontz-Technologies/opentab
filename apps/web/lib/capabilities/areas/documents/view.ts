@@ -1,19 +1,14 @@
 import { z } from "zod";
-import { and, asc, eq } from "drizzle-orm";
-import {
-  contacts,
-  documentLines,
-  documentLineTaxes,
-  documents,
-} from "@opentab/db/schema";
+import { and, eq } from "drizzle-orm";
+import { documents } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import {
   allowedActionsFor,
   Money,
   balanceOf,
-  counterpartyPreview,
   hasSupplier,
   sumAmounts,
+  storedDocument,
   versionOf,
   type Kind,
 } from "@/lib/books";
@@ -233,10 +228,6 @@ export async function rowOf(db: Db, orgId: string, id: string, kind: Kind) {
   return doc;
 }
 
-const joinContact = and(
-  eq(contacts.orgId, documents.orgId),
-  eq(contacts.id, documents.contactId),
-);
 const iso = (d: Date | null) => d?.toISOString() ?? null;
 
 export function summaryOf(
@@ -258,55 +249,28 @@ export function summaryOf(
 }
 
 export async function viewOf(db: Db, orgId: string, id: string, kind: Kind) {
-  const [found] = await db
-    .select({
-      doc: documents,
-      name: contacts.displayName,
-      email: contacts.email,
-    })
-    .from(documents)
-    .leftJoin(contacts, joinContact)
-    .where(
-      and(
-        eq(documents.orgId, orgId),
-        eq(documents.id, id),
-        eq(documents.kind, kind),
-      ),
-    );
-  if (!found) throw notFound();
-  const { doc } = found;
-  const preview =
-    (doc.status === "draft" || doc.status === "booked") && doc.contactId
-      ? await counterpartyPreview(db, orgId, doc)
-      : null;
+  const stored = await storedDocument(db, orgId, id, kind);
+  if (!stored) throw notFound();
+  const { doc, preview } = stored;
   const { credited, ...more } = await extrasOf(db, orgId, doc);
-  const of = (t: typeof documentLines | typeof documentLineTaxes) =>
-    and(eq(t.orgId, orgId), eq(t.documentId, id));
-  const lines = await db
-    .select()
-    .from(documentLines)
-    .where(of(documentLines))
-    .orderBy(asc(documentLines.position));
-  const taxes = await db
-    .select()
-    .from(documentLineTaxes)
-    .where(of(documentLineTaxes));
   const balance = balanceOf(doc, credited);
   return {
-    ...summaryOf(doc, found.name, balance, await allowedActionsFor(db, doc)),
+    ...summaryOf(
+      doc,
+      stored.contactName,
+      balance,
+      await allowedActionsFor(db, doc),
+    ),
     ...more,
     paidOn: paidOnOf(doc, more.payments, balance?.openBalance),
     version: versionOf(doc.updatedAt),
     credited,
     counterpartyDetails: asAddress(doc.counterpartyDetails),
-    contactEmail: found.email,
+    contactEmail: stored.contactEmail,
     contactPreview: preview,
     issuedAt: iso(doc.issuedAt),
     voidedAt: iso(doc.voidedAt),
     notices: noticesOf(doc, more.links, preview, more.submissions),
-    lines: lines.map((l) => ({
-      ...l,
-      taxes: taxes.filter((t) => t.lineId === l.id),
-    })),
+    lines: stored.lines,
   };
 }
