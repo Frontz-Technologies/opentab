@@ -15,6 +15,7 @@ import {
   applyCancellation,
   dispatchInvoice,
   failureCode,
+  isWaiting,
   findSourceRow,
   sourceForDirection,
   type RecordContext,
@@ -50,7 +51,7 @@ async function guarded(
     await run();
     state.cursor = clearAttempt(state.cursor, mark);
   } catch (err) {
-    state.cursor = recordAttempt(state.cursor, mark);
+    if (!isWaiting(err)) state.cursor = recordAttempt(state.cursor, mark);
     addFailed(ctx.counts, mark, failureCode(err));
     // Nothing stored and still worth another try: do not move past it.
     if (

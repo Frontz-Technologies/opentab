@@ -17,6 +17,7 @@ import {
   invoices,
   INBOUND_DOCUMENT_STATUS,
   organisations,
+  payments,
 } from "@opentab/db/schema";
 import { invoice as parsedInvoice } from "./helpers/mydata-sync-fixtures";
 import { backendPid, waitUntilBlockedBy } from "./helpers/pg-wait";
@@ -43,6 +44,8 @@ import { DOCUMENT_READ_KINDS } from "@/lib/documents/read-kinds";
 
 const mydata = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { toSourceRecord } = await import(`${mydata}/mapper`);
+const { dispatchInvoice } = await import(`${mydata}/record-dispatch`);
+const { emptyCounts } = await import(`${mydata}/counts`);
 
 const createdOrgs: string[] = [];
 let n = 0;
@@ -128,6 +131,7 @@ describe.skipIf(!enabled)("sale link on document (real PostgreSQL)", () => {
     await db
       .delete(inboundDocuments)
       .where(inArray(inboundDocuments.orgId, createdOrgs));
+    await db.delete(payments).where(inArray(payments.orgId, createdOrgs));
     await db.delete(documents).where(inArray(documents.orgId, createdOrgs));
     await db.delete(invoices).where(inArray(invoices.orgId, createdOrgs));
     await db
@@ -254,6 +258,42 @@ describe.skipIf(!enabled)("sale link on document (real PostgreSQL)", () => {
       } else {
         expect(row.documentId).toBeNull();
       }
+    }
+  }, 120_000);
+
+  it("SALE-5: two sync runs read the same paid sale at once: one document, one payment (10 rounds)", async () => {
+    for (let i = 0; i < 10; i += 1) {
+      const orgId = await newOrg();
+      const mark = `4000000${String(++n).padStart(8, "0")}`;
+      const paid = parsedInvoice(mark, {
+        counterpartVat: "987654321",
+        aa: "0041",
+        paymentTypes: ["3"],
+      });
+      const run = () =>
+        dispatchInvoice(
+          {
+            orgId,
+            direction: "transmitted",
+            startDate: "2000-01-01",
+            dryRun: false,
+            counts: emptyCounts(),
+          },
+          paid,
+        );
+      await Promise.all([run(), run()]);
+      const stored = await db
+        .select()
+        .from(documents)
+        .where(eq(documents.orgId, orgId));
+      expect(stored).toHaveLength(1);
+      expect(stored[0].paidTotal).toBe("124.00");
+      const [row, ...more] = await rowsOf(orgId);
+      expect(more).toHaveLength(0);
+      expect(row.documentId).toBe(stored[0].id);
+      expect(
+        await db.select().from(payments).where(eq(payments.orgId, orgId)),
+      ).toHaveLength(1);
     }
   }, 120_000);
 });

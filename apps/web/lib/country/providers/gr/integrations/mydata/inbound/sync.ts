@@ -24,7 +24,7 @@ import { loadMydataConfig } from "./credentials";
 import { MydataInboundError } from "@opentab/country-gr/mydata";
 import { processPage } from "./page-processor";
 import type { RecordContext } from "./record-dispatch";
-import { completeUnfinished } from "./repair";
+import { completeUnfinished, linkWaitingCredits } from "./repair";
 import { REQUEST_LIMITS, requestPage } from "@opentab/country-gr/mydata";
 import { mydataTransport } from "../transport";
 import {
@@ -304,6 +304,7 @@ export async function runMydataSync(
     partial = partial || result.status === "partial";
     if (result.status !== "completed" && result.status !== "partial") break;
   }
+  await linkWaitingCredits(orgId);
   // A gap in the first chain is not hidden by a clean second one.
   const status =
     partial && result.status === "completed" ? "partial" : result.status;
