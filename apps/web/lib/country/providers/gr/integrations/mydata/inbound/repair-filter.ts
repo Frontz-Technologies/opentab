@@ -69,6 +69,7 @@ export function repairableRows(
     isNull(inboundDocuments.matchedExpenseId),
     isNull(inboundDocuments.matchedInvoiceId),
     isNull(inboundDocuments.matchedCreditNoteId),
+    isNull(inboundDocuments.documentId),
     received
       ? records
       : or(

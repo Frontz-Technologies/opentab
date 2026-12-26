@@ -6,7 +6,7 @@ export async function seedSaleDocument(
   db: TestDatabase,
   orgId: string,
   over: Partial<typeof documents.$inferInsert> & {
-    kind?: "invoice" | "credit_note";
+    kind?: "invoice" | "credit_note" | "debit_note";
   } = {},
 ): Promise<string> {
   const { kind = "invoice", ...rest } = over;
@@ -20,7 +20,7 @@ export async function seedSaleDocument(
       orgId,
       kind,
       direction: "sale",
-      typeCode: kind === "invoice" ? "380" : "381",
+      typeCode: { invoice: "380", credit_note: "381", debit_note: "383" }[kind],
       origin: "manual",
       issuer: "opentab",
       status: "issued",

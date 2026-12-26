@@ -1,4 +1,4 @@
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import {
   contacts,
   documentLines,
@@ -112,4 +112,36 @@ export async function linksOf(db: Db, orgId: string, id: string) {
     links.push(...rows.map((r) => ({ ...r, direction })));
   }
   return links;
+}
+
+const DATE_CHUNK = 1000;
+
+/**
+ * Issue dates of the organisation's live documents of the given kinds, by id.
+ * An id of another organisation, of another kind or of a deleted document is
+ * left out. Nothing is read for no kinds or no ids.
+ */
+export async function issueDatesOf(
+  db: Db,
+  orgId: string,
+  ids: string[],
+  kinds: readonly Kind[],
+): Promise<Map<string, string>> {
+  const dates = new Map<string, string>();
+  if (kinds.length === 0) return dates;
+  for (let i = 0; i < ids.length; i += DATE_CHUNK) {
+    const rows = await db
+      .select({ id: documents.id, date: documents.issueDate })
+      .from(documents)
+      .where(
+        and(
+          eq(documents.orgId, orgId),
+          inArray(documents.id, ids.slice(i, i + DATE_CHUNK)),
+          inArray(documents.kind, [...kinds]),
+          isNull(documents.deletedAt),
+        ),
+      );
+    for (const r of rows) dates.set(r.id, r.date);
+  }
+  return dates;
 }
