@@ -1,5 +1,9 @@
-import { and, eq, isNotNull, or } from "drizzle-orm";
-import { countryIntegrationSubmissions, documents } from "@opentab/db/schema";
+import { and, eq, isNotNull, ne, or } from "drizzle-orm";
+import {
+  countryIntegrationSubmissions,
+  COUNTRY_INTEGRATION_SUBMISSION_STATUS,
+  documents,
+} from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import type { Kind } from "@/lib/books";
 import { DOCUMENT_READ_KINDS } from "./read-kinds";
@@ -23,6 +27,8 @@ export async function findSubmittedInvoice(
   const ofMark = and(
     eq(submissions.orgId, orgId),
     eq(submissions.externalId, mark ?? ""),
+    // A MARK stated by a person is no proof that the document is there.
+    ne(submissions.status, COUNTRY_INTEGRATION_SUBMISSION_STATUS.STATED),
   );
   if (documentKinds.includes("invoice")) {
     const [found] = await db

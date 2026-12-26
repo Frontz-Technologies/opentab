@@ -46,7 +46,11 @@ describe("K-8 the names and outputs of the document capabilities are typed", () 
         ...acts.filter((a) => a !== "convert").map((a) => `${a}_${kind}`),
         ...(acts.includes("delete") ? [`restore_${kind}`] : []),
       ];
-    });
+    }).concat([
+      "resolve_send_invoice",
+      "resolve_send_credit_note",
+      "cancel_copy_invoice",
+    ]);
     const registered = registry.capabilities
       .filter((c) => (KINDS as readonly string[]).includes(c.entity))
       .map((c) => c.name);

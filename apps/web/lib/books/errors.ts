@@ -178,7 +178,8 @@ export async function translateDbError<T>(fn: () => Promise<T>): Promise<T> {
 /** A search is refused: a status the kind does not have (`allowed` lists its own), a broken cursor, or a date range turned around. */
 export class InvalidSearchError extends Error {
   constructor(
-    readonly code: "unknown_status" | "bad_cursor" | "date_range",
+    readonly code:
+      "unknown_status" | "bad_cursor" | "date_range" | "today_required",
     readonly allowed: readonly string[] = [],
   ) {
     super(`Search refused: ${code}`);

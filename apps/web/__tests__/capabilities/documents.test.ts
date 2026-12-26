@@ -486,7 +486,8 @@ describe("registry", () => {
   );
 
   it("registers every kind but offers nothing until its screens exist", () => {
-    expect(docs.length).toBe(caps.length);
+    // The kinds' own capabilities, and the three answers about a send (invoice, credit note).
+    expect(docs.length).toBe(caps.length + 3);
     expect(docs.every((c) => c.surfaces.length === 0)).toBe(true);
     expect(registry.entities.map((e) => e.name)).toEqual(
       expect.arrayContaining([...KINDS]),

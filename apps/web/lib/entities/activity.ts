@@ -52,6 +52,7 @@ export const ACTIVITY_TYPE = {
   DOCUMENT_RESTORED: "document.restored",
   DOCUMENT_PAID: "document.paid",
   DOCUMENT_PAYMENT_VOIDED: "document.payment_voided",
+  DOCUMENT_SUBMISSION_RESOLVED: "document.submission_resolved",
 } as const;
 
 export type ActivityType = (typeof ACTIVITY_TYPE)[keyof typeof ACTIVITY_TYPE];

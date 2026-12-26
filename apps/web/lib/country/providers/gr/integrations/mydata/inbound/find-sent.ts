@@ -20,19 +20,29 @@ export interface ExpectedSent {
   issueDate: string;
   invoiceType: string;
   issuerVatNumber: string;
+  total: string;
 }
 
+/** An amount without trailing zeros ("124.00" and "124" are the same), compared as text. */
+const plain = (v = "") => (v.includes(".") ? v.replace(/\.?0+$/, "") : v);
+
+/** Same type and the same total. */
+const sameKind = (inv: RequestedDocPage["invoices"][number], e: ExpectedSent) =>
+  inv.invoiceHeader.invoiceType === e.invoiceType &&
+  plain(inv.invoiceSummary?.totalGrossValue) === plain(e.total);
+
 /**
- * Pure. found: a record matches series, number, date, type and issuer VAT
- * (smallest MARK wins). not_found: no match and every page read cleanly.
- * Anything else, including the same number with another type, is unknown.
+ * Pure. found: a record matches series, number, date, type, issuer VAT and
+ * total and is not cancelled (smallest MARK wins). not_found: no match and every
+ * page read cleanly. Anything else, including the same number with another type
+ * or total, or a cancelled record, is unknown.
  */
 export function matchSent(
   pages: RequestedDocPage[],
   expected: ExpectedSent,
 ): FindSentResult {
   let best: { mark: string; qrUrl?: string } | null = null;
-  let typeDiffers = false;
+  let differs = false;
 
   for (const page of pages) {
     for (const inv of page.invoices) {
@@ -47,8 +57,9 @@ export function matchSent(
       if (inv.issuer && inv.issuer.vatNumber !== expected.issuerVatNumber) {
         continue;
       }
-      if (h.invoiceType !== expected.invoiceType) {
-        typeDiffers = true;
+      // A record cancelled at the source is no copy that counts: a person decides.
+      if (inv.cancelledByMark || !sameKind(inv, expected)) {
+        differs = true;
         continue;
       }
       if (best === null || BigInt(inv.mark) < BigInt(best.mark)) {
@@ -69,9 +80,9 @@ export function matchSent(
     !last ||
     last.continuation !== null ||
     pages.some((p) => p.rejected.some((r) => r.list === "invoices"));
-  // Another type once every page was read, or more pages than a check reads: the same answer every time.
+  // Another type or total once every page was read, or more pages than a check reads: the same answer every time.
   const allRead = last?.continuation === null;
-  if (allRead ? typeDiffers : pages.length >= MAX_PAGES)
+  if (allRead ? differs : pages.length >= MAX_PAGES)
     return { state: "unknown", stuck: true };
   return incomplete ? { state: "unknown" } : { state: "not_found" };
 }

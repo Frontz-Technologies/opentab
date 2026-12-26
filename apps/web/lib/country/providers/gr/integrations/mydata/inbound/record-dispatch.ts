@@ -2,10 +2,21 @@
 // it, the builder drafts the expense. A throw fails this record; the caller
 // counts it.
 
-import { and, eq, isNotNull, or } from "drizzle-orm";
+import {
+  and,
+  asc,
+  eq,
+  isNotNull,
+  isNull,
+  ne,
+  notExists,
+  or,
+  sql,
+} from "drizzle-orm";
 import { ZodError } from "zod";
 import {
   countryIntegrationSubmissions,
+  COUNTRY_INTEGRATION_SUBMISSION_STATUS as STATUS,
   CREDIT_NOTE_STATUS,
   creditNotes,
   documentFlags,
@@ -19,6 +30,7 @@ import {
   type InboundDocument,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
+import { createLogger } from "@/lib/logging";
 import {
   ingestSourceRecord,
   refreshStoredRow,
@@ -36,6 +48,12 @@ import {
 } from "./document-policy";
 import type { Kind } from "@/lib/books";
 import { DOCUMENT_READ_KINDS } from "@/lib/documents";
+import { createsAction, dryRunRecord, tally } from "./record-tally";
+import {
+  cancelSaleDocument,
+  closeWaiting,
+  keepWaiting,
+} from "./cancel-sale-document";
 import { buildExternalCreditNote } from "./credit-builder";
 import { buildExternalInvoice } from "./issued-builder";
 import { buildSaleDocument } from "./sale-document-builder";
@@ -44,6 +62,8 @@ import { fillMissingVat } from "./fill-vat";
 import { BuildError, prepareReceived } from "./received-builder";
 import { willBeRepaired } from "./repair-filter";
 import type { ParsedInvoice } from "@opentab/country-gr/mydata";
+
+const log = createLogger("mydata-record-dispatch");
 
 export interface RecordContext {
   orgId: string;
@@ -186,21 +206,28 @@ export async function applyCancelledTarget(
     expenseId?: string;
     invoiceId?: string;
     creditNoteId?: string;
-    /** A sale in `document`: a person decides until the source cancellation of documents is built. */
+    /** A sale or bill in `document`: a sale issued elsewhere is voided, anything else gets a card. */
     documentId?: string;
   },
 ): Promise<void> {
   // With a sale kind on, the target of a new or linked row is a document.
-  const asDocument = target.invoiceId ?? target.creditNoteId;
-  if (asDocument && !target.documentId) {
-    const [doc] = await db
-      .select({ id: documents.id })
-      .from(documents)
-      .where(and(eq(documents.orgId, orgId), eq(documents.id, asDocument)));
-    if (doc) {
-      const { invoiceId: _i, creditNoteId: _c, ...rest } = target;
-      return flagCancelled(orgId, { ...rest, documentId: doc.id });
+  const asDocument =
+    target.documentId ?? target.invoiceId ?? target.creditNoteId;
+  if (asDocument) {
+    const outcome = await db.transaction((tx) =>
+      cancelSaleDocument(tx, orgId, asDocument),
+    );
+    const { invoiceId: _i, creditNoteId: _c, ...rest } = target;
+    if (outcome === "waiting") {
+      return keepWaiting(db, orgId, target.inboundDocumentId, asDocument);
     }
+    if (outcome === "voided" || outcome === "already") {
+      await closeWaiting(db, orgId, target.inboundDocumentId);
+    }
+    if (outcome === "person" || (outcome === "gone" && target.documentId)) {
+      return flagCancelled(orgId, { ...rest, documentId: asDocument });
+    }
+    if (outcome !== "gone") return;
   }
   if (target.invoiceId) {
     const [inv] = await db
@@ -240,8 +267,16 @@ export async function applyCancelledTarget(
   await flagCancelled(orgId, target);
 }
 
-/** True when the MARK is a credit note OpenTab itself submitted. */
-async function isOwnCreditNote(orgId: string, mark: string): Promise<boolean> {
+/**
+ * True when the MARK is a credit note OpenTab itself submitted; a MARK a
+ * person stated is no proof.
+ *
+ * @public Exported for its test.
+ */
+export async function isOwnCreditNote(
+  orgId: string,
+  mark: string,
+): Promise<boolean> {
   const [row] = await db
     .select({ id: countryIntegrationSubmissions.id })
     .from(countryIntegrationSubmissions)
@@ -256,6 +291,7 @@ async function isOwnCreditNote(orgId: string, mark: string): Promise<boolean> {
       and(
         eq(countryIntegrationSubmissions.orgId, orgId),
         eq(countryIntegrationSubmissions.externalId, mark),
+        ne(countryIntegrationSubmissions.status, STATUS.STATED),
         or(
           isNotNull(countryIntegrationSubmissions.creditNoteId),
           eq(documents.kind, "credit_note"),
@@ -280,60 +316,6 @@ async function ignoreReasonFor(
     return IGNORE_REASON.ISSUED_HERE;
   }
   return null;
-}
-
-function tally(
-  counts: SyncCounts,
-  outcome: IngestOutcome,
-  reason: string | null,
-  credit: boolean,
-) {
-  switch (outcome.kind) {
-    case "created":
-    case "created_credit_note":
-      if (credit) counts.createdCredit++;
-      else counts.created++;
-      break;
-    case "created_invoice":
-      counts.created++;
-      break;
-    case "linked":
-      counts.linked++;
-      break;
-    case "flagged":
-      counts.flagged++;
-      break;
-    case "unmatched":
-      counts.unmatched++;
-      break;
-    case "ignored":
-      if (reason) addIgnored(counts, reason);
-      else counts.skipped++;
-      break;
-    default:
-      counts.skipped++;
-  }
-}
-
-/** The policy action that makes a document of this direction a record. */
-const createsAction = (direction: MydataDirection): PolicyResult["action"] =>
-  direction === "received" ? "expense" : "invoice";
-
-/** What a run would do, from reads only. */
-function dryRunRecord(
-  counts: SyncCounts,
-  policy: PolicyResult,
-  known: boolean,
-  cancelled: boolean,
-  creates: PolicyResult["action"],
-): void {
-  if (known) counts.skipped++;
-  else if (policy.action === "ignore") {
-    addIgnored(counts, policy.reason ?? IGNORE_REASON.TYPE_NOT_USED);
-  } else if (policy.action === creates && cancelled) {
-    addIgnored(counts, IGNORE_REASON.CANCELLED_IN_SOURCE);
-  } else if (policy.action === creates) counts.wouldCreate++;
-  else counts.skipped++;
 }
 
 /** An outcome that names a source row (and maybe a target) to cancel. */
