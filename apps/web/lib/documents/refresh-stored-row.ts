@@ -49,7 +49,8 @@ const isUnlinked = (row: InboundDocument) =>
   row.status === INBOUND_DOCUMENT_STATUS.UNMATCHED &&
   !row.matchedExpenseId &&
   !row.matchedInvoiceId &&
-  !row.matchedCreditNoteId;
+  !row.matchedCreditNoteId &&
+  !row.documentId;
 
 /** Whether the new read changes a source column (figures or identity). */
 function sourceDiffers(

@@ -1,48 +1,61 @@
-import { db } from "@/lib/db";
+import { db as sharedDb } from "@/lib/db";
+import type { Db } from "@opentab/db";
 import {
   countryIntegrationSubmissions,
   COUNTRY_INTEGRATION_SUBMISSION_STATUS,
 } from "@opentab/db/schema";
 import { and, desc, eq } from "drizzle-orm";
-import type { getCountryProvider } from "@/lib/country";
+import { currentCopies, type getCountryProvider } from "@/lib/country";
+
+const { CONFIRMED, CANCELLED, CANCELLING } =
+  COUNTRY_INTEGRATION_SUBMISSION_STATUS;
+
+/** Shown in place of the MARK and QR code of a copy that was cancelled at the authority. */
+const CANCELLED_NOTICE = `<p style="margin-top:30px;text-align:right;font-size:12px;color:#b3261e;">Cancelled at the tax authority</p>`;
 
 /**
  * Collects footer blocks (e.g. a QR code) that country integrations render on
- * an invoice PDF from the latest CONFIRMED submission.
+ * a PDF from the latest CONFIRMED submission. For a document (`scope`) the
+ * submissions are its own, found by `document_id` in its organisation, and
+ * `currentCopies` says which one counts: confirmed, or being cancelled, prints
+ * the MARK; cancelled prints a notice; any other state prints nothing.
  */
 export async function collectPdfFooterBlocks(
   invoice: { id: string; invoiceNumber: string | null },
   provider: ReturnType<typeof getCountryProvider>,
+  scope?: { db: Db; orgId: string },
 ): Promise<string[]> {
+  const s = countryIntegrationSubmissions;
   const footer: string[] = [];
   for (const integration of provider.integrations) {
     if (!integration.renderOnPdf) continue;
-    const [confirmedSub] = await db
+    const rows = await (scope?.db ?? sharedDb)
       .select()
-      .from(countryIntegrationSubmissions)
+      .from(s)
       .where(
         and(
-          eq(countryIntegrationSubmissions.invoiceId, invoice.id),
-          eq(countryIntegrationSubmissions.countryCode, provider.code),
-          eq(countryIntegrationSubmissions.kind, integration.kind),
-          eq(
-            countryIntegrationSubmissions.status,
-            COUNTRY_INTEGRATION_SUBMISSION_STATUS.CONFIRMED,
-          ),
+          scope
+            ? and(eq(s.orgId, scope.orgId), eq(s.documentId, invoice.id))
+            : eq(s.invoiceId, invoice.id),
+          eq(s.countryCode, provider.code),
+          eq(s.kind, integration.kind),
+          scope ? undefined : eq(s.status, CONFIRMED),
         ),
       )
-      .orderBy(desc(countryIntegrationSubmissions.createdAt))
-      .limit(1);
-    if (!confirmedSub) continue;
+      .orderBy(desc(s.createdAt), desc(s.id));
+    const [sub] = scope ? currentCopies(rows) : rows;
+    if (!sub) continue;
+    if (sub.status === CANCELLED) {
+      footer.push(CANCELLED_NOTICE);
+      continue;
+    }
+    if (sub.status !== CONFIRMED && sub.status !== CANCELLING) continue;
     // A CONFIRMED submission implies a published, numbered invoice, so this guard
     // is defensive: skip the footer block rather than crash.
     if (invoice.invoiceNumber === null) continue;
     const block = await integration.renderOnPdf({
       invoice: { invoiceNumber: invoice.invoiceNumber },
-      submission: {
-        externalId: confirmedSub.externalId,
-        qrUrl: confirmedSub.qrUrl,
-      },
+      submission: { externalId: sub.externalId, qrUrl: sub.qrUrl },
     });
     if (block) footer.push(block);
   }

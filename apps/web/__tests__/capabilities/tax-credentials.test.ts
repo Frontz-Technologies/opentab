@@ -55,8 +55,8 @@ import {
   createExecutor,
   registry,
   registerCapabilityTools,
-  toAiSdkTools,
 } from "@/lib/capabilities";
+import { offeredCapabilities } from "@/lib/capabilities/tools/catalogue";
 import { currentTenant } from "@/lib/tenancy";
 import { setSharedDb } from "../helpers/shared-db-mock";
 import { ORG, USER, ctxFor, setupDb } from "../helpers/capability-fixtures";
@@ -503,7 +503,7 @@ describe("web only", () => {
 
   it("offers none of them to the assistant or to MCP", () => {
     const agent = ctxFor(db, { channel: "agent" });
-    const offered = Object.keys(toAiSdkTools(agent));
+    const offered = offeredCapabilities(agent).map((c) => c.name);
     const registered: string[] = [];
     registerCapabilityTools(
       { registerTool: (n: string) => void registered.push(n) } as never,

@@ -254,4 +254,57 @@ describe("quotes actions: atomic writes", () => {
 
     expect(third).toBe(first + 1);
   });
+
+  // Three lines of 0.10 at 24%: one group tax of 0.07 (0.072 rounded), shared
+  // as 0.03, 0.02, 0.02 -- the figures a document gets, so total 0.37.
+  const small = (n: number) => ({
+    sortOrder: n,
+    name: `Small ${n}`,
+    quantity: "1",
+    unitPrice: "0.10",
+    taxRate: "24.00",
+  });
+
+  async function figuresOf(quoteId: string) {
+    const [row] = await dbHolder.current
+      .select()
+      .from(quotes)
+      .where(eq(quotes.id, quoteId));
+    const rows = await dbHolder.current
+      .select()
+      .from(quoteItems)
+      .where(eq(quoteItems.quoteId, quoteId));
+    rows.sort((a, b) => a.sortOrder - b.sortOrder);
+    return {
+      header: [row.subtotal, row.taxAmount, row.total],
+      lines: rows.map((r) => [r.taxAmount, r.lineTotal]),
+    };
+  }
+  const expected = {
+    header: ["0.30", "0.07", "0.37"],
+    lines: [
+      ["0.03", "0.13"],
+      ["0.02", "0.12"],
+      ["0.02", "0.12"],
+    ],
+  };
+
+  it("createQuote stores the totals a document would have", async () => {
+    getSessionMock.mockResolvedValue(ownerSession());
+    const result = await createQuote(
+      quoteForm([small(0), small(1), small(2)], "Figures create"),
+    );
+    if (!result.success || !result.quote) throw new Error("create failed");
+    expect(await figuresOf(result.quote.id)).toEqual(expected);
+  });
+
+  it("updateQuote stores the totals a document would have", async () => {
+    const quote = await seedDraftQuote("QTE-817-0001");
+    const result = await updateQuote(
+      quote.id,
+      quoteForm([small(0), small(1), small(2)], "Figures update"),
+    );
+    expect(result.success).toBe(true);
+    expect(await figuresOf(quote.id)).toEqual(expected);
+  });
 });
