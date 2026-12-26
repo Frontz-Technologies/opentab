@@ -168,6 +168,11 @@
         "get_sync_status": "Connector sync status",
         "search_documents": "Search documents",
         "get_contact": "Read a contact",
+        "describe": "Check what can be done",
+        "search_contact": "Search contacts",
+        "search_product": "Search products",
+        "get_product": "Read a product",
+        "search_expense_category": "Search expense categories",
         "search_contacts": "Search contacts",
         "get_tax_set_aside": "Tax set-aside estimate",
         "get_accountant_checklist": "Accountant checklist"
@@ -905,7 +910,7 @@
     "privacy": {
       "title": "What goes to the AI provider",
       "chatTitle": "Chat",
-      "chat": "Each message sends the whole saved conversation to the provider, with your organisation's name, country, currency, fiscal-year start month, your language and today's date. It also sends what the assistant looks up to answer, such as client names with totals, category totals, VAT and unpaid totals, draft details, and the invoices and expenses it finds, with their numbers, names and amounts.",
+      "chat": "Each message sends the whole saved conversation to the provider, with your organisation's name, country, currency, fiscal-year start month, your language and today's date. It also sends what the assistant looks up to answer, such as client names with totals, category totals, VAT and unpaid totals, draft details, and the invoices and expenses it finds, with their numbers, names and amounts. It can also send any detail saved on a contact, one contact at a time, when it needs it to answer: name, company, email, phone, address, tax ID, tax office, payment terms, currency, language and notes. It also looks up products and expense categories.",
       "receiptsTitle": "Receipts",
       "receipts": "The receipt file and the names of your expense categories.",
       "mailTitle": "Mail documents",
@@ -2095,6 +2100,7 @@
         "failed": "Could not do this. Try again.",
         "invalidDate": "Pick a date up to today.",
         "nothing": "Nothing to change: no unpaid imported invoice is left before that date.",
+        "periodClosed": "Today falls in a closed accounting period. Nothing was marked. Reopen the period, or try again once it is open.",
         "changed": "The invoices changed since the preview. Nothing was marked. Check the new numbers and confirm again.",
         "noCredentials": "Connect myDATA first.",
         "range": "Issued between {from} and {to}.",

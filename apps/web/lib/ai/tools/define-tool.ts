@@ -42,7 +42,7 @@ function describeToolInputIssues(issues: z.core.$ZodIssue[]): string {
           : list === "items" && typeof index === "number" && reason
             ? `Line ${index + 1}: ${field} ${reason}.`
             : list === "contactId"
-              ? "contactId: needs the id of an existing contact; a name is not an id. Find the contact with search_contacts and use the id from its result. Never invent an id. If several contacts match, the user chooses."
+              ? "contactId: needs the id of an existing contact; a name is not an id. Find the contact with search(contact) and use the id from its result. Never invent an id. If several contacts match, the user chooses."
               : `${issue.path.join(".") || "input"}: ${issue.message}.`,
     );
   }

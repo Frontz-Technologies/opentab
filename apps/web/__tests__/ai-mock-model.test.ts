@@ -43,29 +43,46 @@ describe("mock chat model scripts", () => {
 
   it("picks the tool scripts from their markers", () => {
     expect(
-      pickMockScriptKind(userPrompt("[e2e:tool:list_top_clients] x")),
+      pickMockScriptKind(
+        userPrompt("[e2e:tool:report:insight:list_top_clients] x"),
+      ),
     ).toBe("tool");
     expect(pickMockScriptKind(userPrompt("[e2e:tool-fail] x"))).toBe(
       "tool-fail",
     );
   });
 
-  it("calls the named catalogue tool with empty input", () => {
+  it("calls the named report through the act tool with empty input", () => {
     const call = buildMockScript(
       "tool",
-      userPrompt("[e2e:tool:get_revenue_summary]"),
+      userPrompt("[e2e:tool:report:insight:get_revenue_summary]"),
     ).find((chunk) => chunk.type === "tool-call");
-    expect(call).toMatchObject({
-      toolName: "get_revenue_summary",
-      input: "{}",
+    expect(call).toMatchObject({ toolName: "report" });
+    expect(JSON.parse(call!.input as string)).toEqual({
+      entity: "insight",
+      action: "get_revenue_summary",
+      input: {},
     });
+  });
+
+  it("calls a tool with an argument it does not have for the tool-extra script", () => {
+    expect(pickMockScriptKind(userPrompt("[e2e:tool-extra] x"))).toBe(
+      "tool-extra",
+    );
+    const call = buildMockScript("tool-extra").find(
+      (chunk) => chunk.type === "tool-call",
+    );
+    expect(JSON.parse(call!.input as string)).toHaveProperty("orgId");
   });
 
   it("calls a tool with input it refuses for the tool-fail script", () => {
     const call = buildMockScript("tool-fail").find(
       (chunk) => chunk.type === "tool-call",
     );
-    expect(call).toMatchObject({ toolName: "get_revenue_summary" });
+    expect(call).toMatchObject({ toolName: "report" });
+    expect(JSON.parse(call!.input as string).input).toEqual({
+      period: "never",
+    });
   });
 
   it("writes the headline number of the tool result after a tool ran", () => {
@@ -94,6 +111,15 @@ describe("mock chat model scripts", () => {
     expect(text(withOutput({ type: "error-text", value: "boom" }))).toBe(
       "The data could not be loaded.",
     );
+    // A shared tool reports a failure as its result.
+    expect(
+      text(
+        withOutput({
+          type: "json",
+          value: { error: { code: "invalid_input", message: "x" } },
+        }),
+      ),
+    ).toBe("The data could not be loaded.");
     // A rejected draft is not a failed lookup.
     expect(text(withOutput({ type: "execution-denied" }))).toBe("Done.");
   });
