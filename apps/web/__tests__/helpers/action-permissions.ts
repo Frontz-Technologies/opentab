@@ -358,6 +358,16 @@ export const ACTIONS: Record<string, ActionEntry> = {
     kind: "read",
     demo: "allowed",
   },
+  "app/(app)/invoices/sale-actions.ts#resolveSend": {
+    permission: "books.write",
+    kind: "write",
+    demo: "allowed",
+  },
+  "app/(app)/invoices/sale-actions.ts#cancelCopyAgain": {
+    permission: "books.write",
+    kind: "write",
+    demo: "allowed",
+  },
   "app/(app)/products/actions.ts#createProduct": {
     capability: "create_product",
   },
