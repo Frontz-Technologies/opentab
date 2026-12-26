@@ -5,6 +5,9 @@ import { MoneyDisplay } from "@/components/ui/money-display";
 import { MoneyWithBase } from "@/components/ui/money-with-base";
 import { NumberDisplay } from "@/components/ui/number-display";
 import type { SaleDetail } from "../sale-load";
+import { copyOf } from "../sale-copy";
+import { retryErrorKey } from "./send-error-keys";
+import { VoidPaymentButton } from "./void-payment-button";
 
 export const CARD = "bg-surface-container rounded-xl p-6";
 export const ALERT =
@@ -131,7 +134,13 @@ const struck = (p: { voidedAt: string | null }) =>
   p.voidedAt ? "text-on-surface/40 line-through" : "";
 
 /** The payments; a cancelled one is struck through and named. */
-export function SalePayments({ sale }: { sale: SaleDetail }) {
+export function SalePayments({
+  sale,
+  canWrite = false,
+}: {
+  sale: SaleDetail;
+  canWrite?: boolean;
+}) {
   const t = useTranslations("invoices");
   if (sale.payments.length === 0) return null;
   return (
@@ -155,7 +164,14 @@ export function SalePayments({ sale }: { sale: SaleDetail }) {
                 <MoneyDisplay amount={p.amount} currencyCode={p.currencyCode} />
               </td>
               <td className="px-2 py-2 text-on-surface/40">
-                {p.voidedAt && t("paymentCancelled")}
+                {p.voidedAt
+                  ? t("paymentCancelled")
+                  : canWrite && (
+                      <VoidPaymentButton
+                        paymentId={p.paymentId}
+                        invoiceId={sale.id}
+                      />
+                    )}
               </td>
             </tr>
           ))}
@@ -163,23 +179,6 @@ export function SalePayments({ sale }: { sale: SaleDetail }) {
       </table>
     </div>
   );
-}
-
-type Copy = SaleDetail["submissions"][number];
-
-/** The attempt that says what the tax authority holds, and the word for it. */
-function copyOf(sale: SaleDetail): {
-  copy: Copy | undefined;
-  word: string | null;
-} {
-  const mine = sale.submissions.filter((s) => s.integration === "mydata");
-  const copy = mine.find((s) => s.current) ?? mine[0];
-  if (!copy) {
-    // Pending means a send job waits; a send that wrote no row (nothing connected) is not waiting.
-    return { copy, word: sale.sendWaiting ? "pending" : null };
-  }
-  const settled = copy.status === "confirmed" || copy.status === "stated";
-  return { copy, word: copy.unclear && !settled ? "unclear" : copy.status };
 }
 
 /** The state at the tax authority, from the attempt that counts; Pending while a send job waits and has no attempt yet. */
@@ -228,7 +227,9 @@ export function SaleCopy({
           )}
           {key === "mydataFailed" && copy?.errorCode && (
             <p className="text-sm text-on-surface/60">
-              {t("mydataFailedTooltip", { error: copy.errorCode })}
+              {retryErrorKey(copy.errorCode)
+                ? t(retryErrorKey(copy.errorCode)!)
+                : t("mydataFailedTooltip", { error: copy.errorCode })}
             </p>
           )}
           {sale.typeCode && (

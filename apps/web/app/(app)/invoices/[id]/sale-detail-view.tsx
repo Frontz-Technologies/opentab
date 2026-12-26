@@ -7,6 +7,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { saleState } from "@/lib/invoicing/sale-row";
 import { SALE_COLORS, STATE_KEYS } from "../sale-state";
 import type { SaleDetail } from "../sale-load";
+import { SaleActionsBar } from "./sale-actions-bar";
 import { SaleCreditSection } from "./sale-credit-section";
 import {
   ALERT,
@@ -95,11 +96,17 @@ export function SaleDetailView({
   baseCurrency,
   sendsToTaxAuthority,
   qr,
+  canWrite = false,
+  today = "",
 }: {
   sale: SaleDetail;
   baseCurrency: string;
   sendsToTaxAuthority: boolean;
   qr: ReactNode;
+  /** The signed-in role may change books; the server refuses anyway. */
+  canWrite?: boolean;
+  /** The organisation's day. */
+  today?: string;
 }) {
   const t = useTranslations("invoices");
   const external = sale.issuer === "external";
@@ -136,6 +143,13 @@ export function SaleDetailView({
           </Badge>
         </div>
         <div className="flex flex-wrap gap-2">
+          <SaleActionsBar
+            sale={sale}
+            canWrite={canWrite}
+            baseCurrency={baseCurrency}
+            today={today}
+            sendsToTaxAuthority={sendsToTaxAuthority}
+          />
           {!external && (
             <a
               href={`/api/invoices/${sale.id}/pdf`}
@@ -171,7 +185,7 @@ export function SaleDetailView({
 
       <SaleParties sale={sale} />
       <SaleLines sale={sale} baseCurrency={baseCurrency} />
-      <SalePayments sale={sale} />
+      <SalePayments sale={sale} canWrite={canWrite} />
       <SaleCreditSection sale={sale} />
 
       {(sale.notes || sale.terms) && (

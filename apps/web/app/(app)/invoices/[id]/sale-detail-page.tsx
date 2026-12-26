@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
-import { contextForWeb } from "@/lib/capabilities";
+import { contextForWeb, todayFor } from "@/lib/capabilities";
+import { can } from "@/lib/permissions";
 import { enabledIntegrations, getCountryProvider } from "@/lib/country";
 import { isDirectSubmissionEnabled } from "@/lib/config";
 import { COUNTRY_INTEGRATION_SUBMISSION_STATUS } from "@opentab/db/schema";
@@ -34,6 +35,8 @@ export async function SaleDetailPage({
     <SaleDetailView
       sale={sale}
       baseCurrency={session.org.defaultCurrency}
+      canWrite={can(session.role, "books.write")}
+      today={todayFor(await contextForWeb())}
       sendsToTaxAuthority={sends}
       qr={
         <MydataQr

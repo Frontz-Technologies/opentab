@@ -318,6 +318,46 @@ export const ACTIONS: Record<string, ActionEntry> = {
     kind: "write",
     demo: "allowed",
   },
+  "app/(app)/invoices/sale-actions.ts#issueSale": {
+    permission: "books.write",
+    kind: "write",
+    demo: "allowed",
+  },
+  "app/(app)/invoices/sale-actions.ts#sendSale": {
+    permission: "books.write",
+    kind: "write",
+    demo: "allowed",
+  },
+  "app/(app)/invoices/sale-actions.ts#cancelSale": {
+    permission: "books.write",
+    kind: "write",
+    demo: "allowed",
+  },
+  "app/(app)/invoices/sale-actions.ts#deleteSale": {
+    permission: "books.write",
+    kind: "write",
+    demo: "allowed",
+  },
+  "app/(app)/invoices/sale-actions.ts#restoreSale": {
+    permission: "books.write",
+    kind: "write",
+    demo: "allowed",
+  },
+  "app/(app)/invoices/sale-actions.ts#recordSalePayment": {
+    permission: "books.write",
+    kind: "write",
+    demo: "allowed",
+  },
+  "app/(app)/invoices/sale-actions.ts#voidSalePayment": {
+    permission: "books.write",
+    kind: "write",
+    demo: "allowed",
+  },
+  "app/(app)/invoices/sale-actions.ts#saleRate": {
+    permission: "books.write",
+    kind: "read",
+    demo: "allowed",
+  },
   "app/(app)/products/actions.ts#createProduct": {
     capability: "create_product",
   },
