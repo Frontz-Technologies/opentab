@@ -239,4 +239,33 @@ describe("new quote form", () => {
 
     expect(create).toHaveBeenCalledTimes(1);
   });
+
+  it("shows the same total for several small lines as it saves", async () => {
+    // Two lines of 0.10 at 24%: tax 0.048 rounded once is 0.05, so 0.25
+    // (rounding each line would give 0.24).
+    await fillFirstLine("1", "0.10");
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: "Add item" })),
+    );
+    fireEvent.change(screen.getAllByPlaceholderText("Item")[1], {
+      target: { value: "More" },
+    });
+    fireEvent.change(screen.getAllByLabelText("Qty")[1], {
+      target: { value: "1" },
+    });
+    fireEvent.change(screen.getAllByLabelText("Unit price")[1], {
+      target: { value: "0.10" },
+    });
+    const shown = screen
+      .getAllByText(/\d+[.,]\d{2}/)
+      .map((el) => (el.textContent ?? "").replace(",", "."));
+    await save();
+
+    expect(create).toHaveBeenCalledTimes(1);
+    const saved = (await dbHolder.current.select().from(quotes)).find(
+      (q) => q.total === "0.25",
+    );
+    expect(saved?.taxAmount).toBe("0.05");
+    expect(shown.join(" ")).toContain("0.25");
+  });
 });
