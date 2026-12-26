@@ -5,7 +5,7 @@ import {
   COUNTRY_INTEGRATION_SUBMISSION_STATUS as STATUS,
   jobOutbox,
 } from "@opentab/db/schema";
-import { currentCopies, sendOutcome } from "@/lib/country";
+import { copyWordOf, currentCopies, sendOutcome } from "@/lib/country";
 import { enqueueInTx, QUEUE } from "@/lib/jobs";
 
 /** Is a job of this task for this document already waiting for delivery? */
@@ -31,8 +31,7 @@ export async function waiting(
   return !!row;
 }
 
-/** The documents among `ids` that have a send job waiting for delivery. */
-export async function waitingIds(db: Db, orgId: string, ids: string[]) {
+async function waitingIds(db: Db, orgId: string, ids: string[]) {
   if (ids.length === 0) return new Set<string>();
   const rows = await db
     .select({ id: sql<string>`${jobOutbox.payload}->>'documentId'` })
@@ -50,6 +49,33 @@ export async function waitingIds(db: Db, orgId: string, ids: string[]) {
       ),
     );
   return new Set(rows.map((r) => r.id));
+}
+
+/**
+ * The word of the copy at the tax authority for each search row, in order:
+ * its attempt, else "pending" while a send job waits, else null.
+ */
+export async function copyWords(
+  db: Db,
+  orgId: string,
+  rows: {
+    doc: { id: string };
+    copyStatus: number | null;
+    copyUnclear: boolean;
+  }[],
+) {
+  const queued = await waitingIds(
+    db,
+    orgId,
+    rows.filter((r) => r.copyStatus === null).map((r) => r.doc.id),
+  );
+  return rows.map((r) =>
+    r.copyStatus !== null
+      ? copyWordOf(r.copyStatus, r.copyUnclear)
+      : queued.has(r.doc.id)
+        ? "pending"
+        : null,
+  );
 }
 
 /**
