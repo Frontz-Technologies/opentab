@@ -35,7 +35,7 @@ import {
   type PolicyResult,
 } from "./document-policy";
 import type { Kind } from "@/lib/books";
-import { DOCUMENT_READ_KINDS } from "@/lib/documents/read-kinds";
+import { DOCUMENT_READ_KINDS } from "@/lib/documents";
 import { buildExternalCreditNote } from "./credit-builder";
 import { buildExternalInvoice } from "./issued-builder";
 import { buildSaleDocument } from "./sale-document-builder";
