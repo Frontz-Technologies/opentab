@@ -31,6 +31,8 @@ export function QuoteActions({ quote }: QuoteActionsProps) {
     action: (id: string) => Promise<{
       success: boolean;
       error?: string;
+      messageKey?: string;
+      line?: number;
       invoiceId?: string;
     }>,
     confirmMessage: string,
@@ -40,6 +42,11 @@ export function QuoteActions({ quote }: QuoteActionsProps) {
     startTransition(async () => {
       const result = await action(quote.id);
       if (isForbidden(result)) toast.error(tCommon("noPermission"));
+      else if (result.messageKey) {
+        toast.error(
+          t(`convertRefused.${result.messageKey}`, { line: result.line ?? 0 }),
+        );
+      }
       if (result.success) {
         if (redirectTo) {
           router.push(redirectTo);

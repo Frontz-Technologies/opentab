@@ -1,0 +1,5 @@
+ALTER TABLE "document_line_tax" DROP CONSTRAINT "document_line_tax_vat_exempt";--> statement-breakpoint
+ALTER TABLE "document_line_tax" DROP CONSTRAINT "document_line_tax_vat_o";--> statement-breakpoint
+ALTER TABLE "document_line_tax" ADD CONSTRAINT "document_line_tax_vat_e" CHECK ("document_line_tax"."tax_type" <> 'vat' or "document_line_tax"."category_code" <> 'E' or (coalesce("document_line_tax"."rate" = 0, false) and "document_line_tax"."amount" = 0));--> statement-breakpoint
+ALTER TABLE "document_line_tax" ADD CONSTRAINT "document_line_tax_vat_exempt" CHECK ("document_line_tax"."tax_type" <> 'vat' or "document_line_tax"."category_code" not in ('AE','K','G') or (coalesce("document_line_tax"."rate" = 0, false) and "document_line_tax"."amount" = 0));--> statement-breakpoint
+ALTER TABLE "document_line_tax" ADD CONSTRAINT "document_line_tax_vat_o" CHECK ("document_line_tax"."tax_type" <> 'vat' or "document_line_tax"."category_code" <> 'O' or ("document_line_tax"."rate" is null and "document_line_tax"."amount" = 0));

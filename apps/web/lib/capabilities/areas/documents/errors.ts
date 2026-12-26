@@ -32,7 +32,7 @@ const nextName = (kind: Kind, action: string) =>
 export const refuse = (
   reason: string,
   other?: "conflict",
-  amount?: { path: "remaining" | "minimum"; value?: string },
+  amount?: { path: "remaining" | "minimum" | "line"; value?: string },
 ) =>
   new CapabilityError(
     STATE_REASONS.includes(reason)
@@ -48,6 +48,15 @@ export const refuse = (
       ],
     },
   );
+
+/** `minimum` is the lowest payable total that fits; `line` the line at fault. */
+function refuseContent(e: InvalidContentError) {
+  const other = CONFLICTS.includes(e.code) ? "conflict" : undefined;
+  if (e.line !== undefined) {
+    return refuse(e.code, other, { path: "line", value: String(e.line) });
+  }
+  return refuse(e.code, other, { path: "minimum", value: e.minimum });
+}
 
 /** `kind` names the calls to try next and the statuses of a search; a payment has none. */
 export function translate(e: unknown, kind?: Kind): unknown {
@@ -89,12 +98,7 @@ export function translate(e: unknown, kind?: Kind): unknown {
       e.remaining ? { path: "remaining", value: e.remaining } : undefined,
     );
   }
-  if (e instanceof InvalidContentError) {
-    return refuse(e.code, CONFLICTS.includes(e.code) ? "conflict" : undefined, {
-      path: "minimum",
-      value: e.minimum,
-    });
-  }
+  if (e instanceof InvalidContentError) return refuseContent(e);
   if (e instanceof InvalidLinkError) {
     return refuse(e.code, undefined, { path: "remaining", value: e.remaining });
   }

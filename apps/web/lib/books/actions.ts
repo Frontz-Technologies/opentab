@@ -2,12 +2,13 @@ import { and, count, eq } from "drizzle-orm";
 import { documentLines, documents, type Document } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { frozenCounterparty } from "./counterparty";
+import { assertStoredExemptionReasons } from "./exemption";
 import { assertCreditCaps } from "./credits";
 import { allocateNumber } from "./numbering";
 import { assertVersion, nextUpdatedAt } from "./version";
 import { assertPeriodOpen } from "./period";
 import { assertHasLines, lockWithLinks, requireAction } from "./state";
-import { CREDIT_KINDS, type Kind } from "./kinds";
+import { CREDIT_KINDS, DIRECTION, type Kind } from "./kinds";
 
 const NUMBERED_ON_ISSUE: readonly Kind[] = [
   "invoice",
@@ -102,6 +103,9 @@ export async function applyTransition(
         ),
       );
     assertHasLines(lines.n);
+    if (DIRECTION[kind] === "sale" && doc.issuer === "opentab") {
+      await assertStoredExemptionReasons(db, orgId, documentId);
+    }
     if (CREDIT_KINDS.includes(kind)) {
       await assertCreditCaps(db, orgId, doc);
     }
