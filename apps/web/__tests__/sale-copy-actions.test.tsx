@@ -80,6 +80,8 @@ describe("an unclear send", () => {
       }),
     );
     fireEvent.click(screen.getByRole("button", { name: "It is there" }));
+    fireEvent.click(screen.getByRole("button", { name: "It is there" }));
+    expect(screen.getByRole("alert").textContent).toContain("not a valid MARK");
     expect(h.resolve).not.toHaveBeenCalled();
     fireEvent.change(screen.getByLabelText("MARK"), {
       target: { value: "12" },

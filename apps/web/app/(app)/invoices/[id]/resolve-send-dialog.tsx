@@ -26,6 +26,7 @@ export function ResolveSendDialog(p: { id: string; onClose: () => void }) {
 
   async function answer(absent: boolean) {
     if (!absent && !present) return setPresent(true);
+    if (!absent && !mark.trim()) return setProblem(te("markInvalid"));
     setBusy(true);
     try {
       const r = await resolveSend({
