@@ -36,14 +36,16 @@ export async function waiting(
  * integration may hold a copy (confirmed, still running, or sent with no clear
  * answer). A document never sent, or refused everywhere, needs none. Reads the
  * attempts after the void, under the document's lock, so a send that opened an
- * attempt before it is seen and one that comes after is refused.
+ * attempt before it is seen and one that comes after is refused. With
+ * `refuseStated` a copy only stated by a person queues nothing.
  */
 export async function queueCancelIfSent(
   db: Db,
   orgId: string,
   documentId: string,
   userId: string | null,
-) {
+  refuseStated = false,
+): Promise<"queued" | "none" | "stated"> {
   const rows = await db
     .select({
       kind: submissions.kind,
@@ -57,14 +59,20 @@ export async function queueCancelIfSent(
       and(eq(submissions.orgId, orgId), eq(submissions.documentId, documentId)),
     )
     .orderBy(desc(submissions.createdAt), desc(submissions.id));
-  const open = currentCopies(rows).some(
+  const open = currentCopies(rows).filter(
     (r) => r.status !== STATUS.CANCELLED && sendOutcome(r) !== "refused",
   );
-  if (!open || (await waiting(db, orgId, documentId, "cancel"))) return;
-  await enqueueInTx(db, orgId, QUEUE.SEND_DOCUMENT, {
-    orgId,
-    documentId,
-    userId,
-    task: "cancel",
-  });
+  if (open.length === 0) return "none";
+  if (refuseStated && open.some((r) => r.status === STATUS.STATED)) {
+    return "stated";
+  }
+  if (!(await waiting(db, orgId, documentId, "cancel"))) {
+    await enqueueInTx(db, orgId, QUEUE.SEND_DOCUMENT, {
+      orgId,
+      documentId,
+      userId,
+      task: "cancel",
+    });
+  }
+  return "queued";
 }

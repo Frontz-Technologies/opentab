@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, or } from "drizzle-orm";
 import type { Db } from "@opentab/db";
 import {
   countryIntegrationCredentials,
@@ -7,7 +7,11 @@ import {
   documents,
 } from "@opentab/db/schema";
 import type { IntegrationSubmitResult } from "@opentab/country-kit";
-import { SEND_IN_PROGRESS_CODE, VOIDED_DURING_SEND_CODE } from "@/lib/config";
+import {
+  SEND_ABSENT_CONFIRMED_CODE,
+  SEND_IN_PROGRESS_CODE,
+  VOIDED_DURING_SEND_CODE,
+} from "@/lib/config";
 import { ACTIVITY_TYPE, type ActivityType } from "@/lib/entities";
 import { NO_ERROR, requestWithIssuer, type SentIssuer } from "./retry-check";
 import type { SubmitInvoiceResult } from "./submit-invoice";
@@ -52,14 +56,18 @@ export async function storeOutcome(
     }
     return mine ? "stored" : "taken";
   }
-  const mine = await finish(db, orgId, attempt, {
+  const confirmed = {
     status: STATUS.CONFIRMED,
     externalId: result.externalId,
     qrUrl: result.qrUrl,
     ...proof,
     ...NO_ERROR,
     submittedAt: new Date(),
-  });
+  };
+  // A person decided meanwhile ("it is not there", or a MARK nobody checked): the authority's answer replaces it, never dropped.
+  const mine =
+    (await finish(db, orgId, attempt, confirmed)) ||
+    (await lateConfirm(db, orgId, attempt, confirmed));
   if (!mine) return "taken";
   await stamp(db, orgId, credId);
   await note(db, ACTIVITY_TYPE.MYDATA_CONFIRMED, {
@@ -123,6 +131,33 @@ export async function finish(
         eq(submissions.orgId, orgId),
         eq(submissions.status, STATUS.PENDING),
         eq(submissions.updatedAt, token),
+      ),
+    )
+    .returning({ id: submissions.id });
+  return rows.length > 0;
+}
+
+/** The answer of a call whose attempt a person already decided on: stored where that decision stands. */
+async function lateConfirm(
+  db: Db,
+  orgId: string,
+  { submissionId }: Pick<Attempt, "submissionId">,
+  set: Partial<typeof submissions.$inferInsert>,
+): Promise<boolean> {
+  const rows = await db
+    .update(submissions)
+    .set({ ...set, attemptCount: 1, updatedAt: new Date() })
+    .where(
+      and(
+        eq(submissions.id, submissionId),
+        eq(submissions.orgId, orgId),
+        or(
+          and(
+            eq(submissions.status, STATUS.FAILED),
+            eq(submissions.errorCode, SEND_ABSENT_CONFIRMED_CODE),
+          ),
+          eq(submissions.status, STATUS.STATED),
+        ),
       ),
     )
     .returning({ id: submissions.id });

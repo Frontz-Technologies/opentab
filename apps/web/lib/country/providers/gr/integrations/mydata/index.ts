@@ -306,6 +306,8 @@ export const MydataIntegration: Integration = {
   description: "Submits Greek invoices to the AADE e-invoicing platform",
 
   requiresCredentials: true,
+  // 1 to 19 digits, never 0: what `isCancelledAt` accepts.
+  externalIdPattern: /^[1-9][0-9]{0,18}$/,
   configSchema: mydataConfigSchema,
   publicFields: ["aadeUserId", "environment"],
   outboundHosts: [...MYDATA_HOSTS],
@@ -513,6 +515,7 @@ export const MydataIntegration: Integration = {
       issueDate: input.invoice.issueDate,
       invoiceType: documentType,
       issuerVatNumber: input.orgTaxId,
+      total: input.invoice.total,
     });
     return found.state === "found" ? { ...found, documentType } : found;
   },

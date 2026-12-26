@@ -8,6 +8,7 @@ const expected = {
   issueDate: "2025-03-14",
   invoiceType: "2.1",
   issuerVatNumber: "000000001",
+  total: "124.00",
 };
 
 const other = {
@@ -41,6 +42,7 @@ function inv(mark: string, over: Record<string, unknown> = {}) {
       issueDate: "2025-03-14",
       invoiceType: "2.1",
     },
+    invoiceSummary: { totalGrossValue: "124.00" },
     ...over,
   };
 }
@@ -94,6 +96,28 @@ describe("matchSent", () => {
     const p = page([inv("123", { invoiceHeader: header })]);
     // Asking again never changes the answer: a person has to look.
     expect(matchSent([p], expected)).toEqual({ state: "unknown", stuck: true });
+  });
+
+  it("is unknown and stuck for the same number with another total", () => {
+    const p = page([
+      inv("123", { invoiceSummary: { totalGrossValue: "125.00" } }),
+    ]);
+    expect(matchSent([p], expected)).toEqual({ state: "unknown", stuck: true });
+    // The same amount written another way is the same total.
+    const same = page([
+      inv("123", { invoiceSummary: { totalGrossValue: "124" } }),
+    ]);
+    expect(matchSent([same], expected)).toMatchObject({ state: "found" });
+  });
+
+  it("is not stuck by another total while pages remain: the document may be on them", () => {
+    const p = page(
+      [inv("123", { invoiceSummary: { totalGrossValue: "1.00" } })],
+      {
+        continuation: more,
+      },
+    );
+    expect(matchSent([p], expected)).toEqual({ state: "unknown" });
   });
 
   it("is not stuck by another type while pages remain: the document may be on them", () => {
