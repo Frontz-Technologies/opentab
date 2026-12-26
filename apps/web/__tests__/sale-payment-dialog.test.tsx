@@ -1,0 +1,135 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import en from "../messages/en.json";
+
+const h = vi.hoisted(() => ({ pay: vi.fn(), rate: vi.fn(), refresh: vi.fn() }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), refresh: h.refresh }),
+}));
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("@/app/(app)/invoices/sale-actions", () => ({
+  recordSalePayment: h.pay,
+  saleRate: h.rate,
+}));
+
+import { PaymentDialog } from "@/app/(app)/invoices/[id]/payment-dialog";
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+function dialog(currencyCode = "EUR") {
+  render(
+    <NextIntlClientProvider locale="en" messages={en}>
+      <PaymentDialog
+        id="11111111-1111-4111-8111-111111111111"
+        openBalance="74.00"
+        currencyCode={currencyCode}
+        baseCurrency="EUR"
+        today="2026-12-26"
+        onClose={vi.fn()}
+      />
+    </NextIntlClientProvider>,
+  );
+}
+const input = (label: string) =>
+  screen.getByLabelText(label) as HTMLInputElement;
+const save = () =>
+  fireEvent.click(screen.getByRole("button", { name: "Record payment" }));
+const keyOf = (call: number) => h.pay.mock.calls[call][0].attemptKey;
+
+describe("the repeat key of the payment dialog", () => {
+  it("keeps one key for the same input sent again, also after a lost answer", async () => {
+    dialog();
+    h.pay
+      .mockRejectedValueOnce(new Error("lost"))
+      .mockResolvedValue({ ok: true });
+    fireEvent.change(input("Amount"), { target: { value: "50.00" } });
+    save();
+    await screen.findByText(/No answer came back/);
+    expect(h.refresh).toHaveBeenCalled();
+    save();
+    await vi.waitFor(() => expect(h.pay).toHaveBeenCalledTimes(2));
+    expect(keyOf(1)).toBe(keyOf(0));
+    expect(h.pay.mock.calls[1][0]).toMatchObject({
+      amount: "50.00",
+      paidOn: "2026-12-26",
+    });
+  });
+
+  it.each([
+    ["a lost answer", () => Promise.reject(new Error("lost"))],
+    [
+      "a conflict, which can mean that it was saved",
+      () => Promise.resolve({ ok: false, key: "changedElsewhere" }),
+    ],
+  ])("keeps the key for changed input after %s", async (_n, first) => {
+    dialog();
+    h.pay.mockImplementationOnce(first).mockResolvedValue({ ok: true });
+    save();
+    await screen.findByRole("alert");
+    fireEvent.change(input("Amount"), { target: { value: "50.00" } });
+    save();
+    await vi.waitFor(() => expect(h.pay).toHaveBeenCalledTimes(2));
+    expect(keyOf(1)).toBe(keyOf(0));
+  });
+
+  it("takes a new key when the input changes after a refusal and in a new dialog", async () => {
+    h.pay.mockResolvedValue({ ok: false, key: "exceedsOpen" });
+    dialog();
+    save();
+    await vi.waitFor(() => expect(h.pay).toHaveBeenCalledTimes(1));
+    fireEvent.change(input("Amount"), { target: { value: "50.00" } });
+    save();
+    await vi.waitFor(() => expect(h.pay).toHaveBeenCalledTimes(2));
+    expect(keyOf(1)).not.toBe(keyOf(0));
+    cleanup();
+    dialog();
+    save();
+    await vi.waitFor(() => expect(h.pay).toHaveBeenCalledTimes(3));
+    expect(keyOf(2)).not.toBe(keyOf(0));
+  });
+
+  it("shows the refusal of the server and keeps the fields", async () => {
+    h.pay.mockResolvedValue({ ok: false, key: "periodClosed" });
+    dialog();
+    fireEvent.change(input("Amount"), { target: { value: "10.00" } });
+    save();
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "This period is closed.",
+    );
+    expect(input("Amount").value).toBe("10.00");
+  });
+});
+
+describe("a foreign currency", () => {
+  it("shows the rate of the day, editable, and sends it", async () => {
+    h.rate.mockResolvedValue({ ok: true, rate: "1.08000000" });
+    h.pay.mockResolvedValue({ ok: true });
+    dialog("USD");
+    await vi.waitFor(() =>
+      expect(input("Exchange rate").value).toBe("1.08000000"),
+    );
+    expect(h.rate).toHaveBeenCalledWith({
+      currency: "USD",
+      date: "2026-12-26",
+    });
+    fireEvent.change(input("Exchange rate"), { target: { value: "1.1" } });
+    save();
+    await vi.waitFor(() => expect(h.pay).toHaveBeenCalled());
+    expect(h.pay.mock.calls[0][0].exchangeRate).toBe("1.1");
+  });
+
+  it("says that none is known and does not save", async () => {
+    h.rate.mockResolvedValue({ ok: false, key: "rateRequired" });
+    dialog("USD");
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "no exchange rate",
+    );
+    save();
+    expect(h.pay).not.toHaveBeenCalled();
+  });
+});
