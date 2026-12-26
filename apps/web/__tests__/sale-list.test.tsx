@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import en from "../messages/en.json";
+import el from "../messages/el.json";
+import es from "../messages/es.json";
 import { NumberFormatProvider } from "../components/providers/number-format-provider";
 import { SaleList } from "@/app/(app)/invoices/sale-list";
 import type { SaleRow } from "@/lib/invoicing/sale-row";
@@ -232,5 +234,24 @@ describe("SaleList", () => {
     ]);
     expect(screen.getAllByText(/\$\s?100/).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/≈/).length).toBeGreaterThan(0);
+  });
+
+  it("has every text the list uses in en, el and es", () => {
+    const keys = [
+      "filterOpen",
+      "mydataStated",
+      "mydataUnclear",
+      "copyStillAtAuthority",
+      "issuedElsewhere",
+      "openAmountLabel",
+    ];
+    for (const m of [en, el, es]) {
+      for (const k of keys) {
+        expect(
+          (m.invoices as unknown as Record<string, string>)[k],
+          k,
+        ).toBeTruthy();
+      }
+    }
   });
 });
