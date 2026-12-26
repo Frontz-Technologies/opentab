@@ -84,6 +84,8 @@ const PAYABLE: readonly string[] = KINDS.filter((k) =>
   ACTIONS[k].some((e) => e.action === "record_payment"),
 );
 
+export const isPayableKind = (kind: string): boolean => PAYABLE.includes(kind);
+
 /**
  * The open balance and payment state a stored document shows, or null where
  * neither applies: kind and status are filtered first, so a credit note, a
