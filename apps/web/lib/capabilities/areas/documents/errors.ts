@@ -1,5 +1,6 @@
 import {
   ACTIONS,
+  DIRECTION,
   DocumentConflictError,
   DocumentNotFoundError,
   InvalidContentError,
@@ -48,6 +49,21 @@ export const refuse = (
       ],
     },
   );
+
+/** A sale issued elsewhere is the other tool's to void (a sync does it through lib/books). */
+export function refuseExternalVoid(
+  kind: Kind,
+  action: string,
+  row: { issuer: string },
+) {
+  if (
+    action === "void" &&
+    row.issuer === "external" &&
+    DIRECTION[kind] === "sale"
+  ) {
+    throw refuse("external_document");
+  }
+}
 
 /** `minimum` is the lowest payable total that fits; `line` the line at fault. */
 function refuseContent(e: InvalidContentError) {
