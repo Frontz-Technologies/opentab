@@ -44,7 +44,7 @@ import { defineEntity } from "../../core/entities";
 import { reasonError } from "../../core/errors";
 import { lookUpRate } from "./rate";
 import { ACT_ACTIVITY, recordDocumentActivity } from "./activity";
-import { translate } from "./errors";
+import { refuseExternalVoid, translate } from "./errors";
 import { copyWords, queueCancelIfSent, waiting } from "./send-queue";
 import { paymentCapabilities, paymentEntity } from "./payments";
 import { detail, rowOf, searchItem, summaryOf, viewOf, type Row } from "./view";
@@ -358,7 +358,8 @@ function actCap(k: Kit, action: string) {
         withPayment?: boolean;
       },
     ) =>
-      act(ctx, input.id, async (orgId) => {
+      act(ctx, input.id, async (orgId, row) => {
+        refuseExternalVoid(kind, action, row);
         const target = {
           orgId,
           documentId: input.id,
