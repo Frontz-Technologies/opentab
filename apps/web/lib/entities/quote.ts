@@ -1,11 +1,26 @@
 import { z } from "zod";
 import { salesLineSchema } from "./document-line";
-import { checkAmounts } from "./document-amounts";
+import {
+  addAmountIssues,
+  amountOverflowOf,
+  type SavedFigures,
+} from "./document-amounts";
+import { isSupportedCurrency } from "@/lib/currency";
+// Client-safe file of the books module: its index also holds server-only code.
+import { quoteFigures } from "@/lib/books/quote-figures";
 import { quotes, quoteItems, QUOTE_STATUS } from "@opentab/db/schema";
 
 export { quotes, quoteItems, QUOTE_STATUS };
 
 export const quoteLineItemSchema = salesLineSchema;
+
+/** The amounts a quote save stores, as `amountOverflowOf` wants them. */
+export const quoteSavedFigures =
+  (currency: string): SavedFigures =>
+  (lines, inclusive) => {
+    const { lines: rows, totals } = quoteFigures(lines, inclusive, currency);
+    return { lines: rows, totals };
+  };
 
 export const createQuoteSchema = z
   .object({
@@ -16,7 +31,11 @@ export const createQuoteSchema = z
       .regex(/^\d{4}-\d{2}-\d{2}$/)
       .optional()
       .or(z.literal("")),
-    currencyCode: z.string().length(3).default("EUR"),
+    currencyCode: z
+      .string()
+      .length(3)
+      .refine(isSupportedCurrency)
+      .default("EUR"),
     usesInclusiveTax: z.coerce.boolean().default(false),
     contactName: z.string().min(1).max(255),
     contactEmail: z.string().email().optional().or(z.literal("")),
@@ -26,7 +45,18 @@ export const createQuoteSchema = z
     terms: z.string().optional().default(""),
     items: z.array(quoteLineItemSchema).min(1),
   })
-  .superRefine(checkAmounts);
+  .superRefine((data, ctx) => {
+    // An unsupported currency has its own issue; its amounts cannot be worked out.
+    if (!isSupportedCurrency(data.currencyCode)) return;
+    addAmountIssues(
+      amountOverflowOf(
+        data.items,
+        data.usesInclusiveTax,
+        quoteSavedFigures(data.currencyCode),
+      ),
+      ctx,
+    );
+  });
 
 export const updateQuoteSchema = createQuoteSchema;
 

@@ -117,6 +117,8 @@ describe("the catalogue and describe", () => {
     }[];
     expect(r.map((c) => c.call).sort()).toEqual([
       "create(product)",
+      "get(product)",
+      "search(product)",
       "update(product)",
     ]);
   });
