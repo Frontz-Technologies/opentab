@@ -1,15 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { asSchema } from "ai";
-import { registry } from "@/lib/capabilities";
+import { createGenericTools, readRegistry, registry } from "@/lib/capabilities";
 import { KINDS } from "@/lib/books";
 import {
   callOf,
   catalogueLine,
+  inputSchema,
   toolOf,
 } from "@/lib/capabilities/tools/catalogue";
 import { offered } from "@/lib/capabilities/tools/offered";
 import { resolve } from "@/lib/capabilities/tools/resolve";
 import { agentCtx, callTool, toolsFor } from "../helpers/agent-tools";
+
+type Described = Parameters<typeof callTool>[0][string];
 import { FACTS_LATER } from "../helpers/capability-contract";
 
 /**
@@ -52,10 +55,6 @@ const WEB_ONLY: Record<string, string> = {
   get_vat_report: "screen: the report page; the agent has the insights",
   get_dashboard_data: "screen: the dashboard; the agent has the insights",
   has_any_data: "screen: the empty dashboard",
-  get_contact: "later #820: the contact read of A1a",
-  search_products: "later #820: A5a offers the read",
-  get_product: "later #820: A5a offers the read",
-  search_expense_categories: "later #820: A5a offers the read",
   get_user_preferences: "later #820: the reads of A1b",
 };
 
@@ -128,9 +127,12 @@ describe("agent tool coverage (AC-1)", () => {
     })) as { call: string; input: { properties: object } }[];
     expect(result.map((r) => r.call).sort()).toEqual([
       "create(product)",
+      "get(product)",
+      "search(product)",
       "update(product)",
     ]);
-    expect(Object.keys(result[0].input.properties)).toContain("unitPrice");
+    const create = result.find((r) => r.call === "create(product)")!;
+    expect(Object.keys(create.input.properties)).toContain("unitPrice");
   });
 
   it("keeps all descriptions under 8 KB and prints the size of the seven", async () => {
@@ -147,5 +149,44 @@ describe("agent tool coverage (AC-1)", () => {
     console.log(
       `seven tools: ${Object.keys(tools).length} definitions, ${sizes.reduce((a, b) => a + b, 0)} bytes`,
     );
+  });
+
+  it("prints the bytes of the shared tools against one named tool per call", async () => {
+    const bytesOf = async (set: Record<string, Described>) =>
+      (
+        await Promise.all(
+          Object.entries(set).map(async ([name, t]) =>
+            JSON.stringify({
+              name,
+              description: t.description,
+              parameters: await asSchema(
+                (t as never as { inputSchema: never }).inputSchema,
+              ).jsonSchema,
+            }),
+          ),
+        )
+      ).reduce((n, s) => n + s.length, 0);
+    const named = (writes: boolean) =>
+      registry.capabilities
+        .filter((c) => offered(ctx, c) && (writes || c.effect === "read"))
+        .map((c) =>
+          JSON.stringify({
+            name: c.name,
+            description: c.description,
+            parameters: inputSchema(c),
+          }),
+        )
+        .reduce((n, s) => n + s.length, 0);
+    const shared = {
+      reads: await bytesOf(
+        createGenericTools(ctx, readRegistry) as Record<string, Described>,
+      ),
+      all: await bytesOf(tools),
+    };
+    console.log(
+      `set R (reads): shared ${shared.reads} bytes, named ${named(false)} bytes; set W (reads and writes): shared ${shared.all} bytes, named ${named(true)} bytes`,
+    );
+    expect(shared.reads).toBeGreaterThan(0);
+    expect(named(true)).toBeGreaterThan(named(false));
   });
 });
