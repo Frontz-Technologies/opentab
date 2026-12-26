@@ -5,7 +5,6 @@ import {
   createIdGenerator,
   createUIMessageStreamResponse,
   InvalidToolInputError,
-  isStepCount,
   streamText,
 } from "ai";
 import { getAiSettingsSecret, getAiSetupState } from "@/lib/ai/settings";
@@ -28,6 +27,7 @@ import { findAiLimitError } from "@/lib/ai-usage";
 import { createChatModel } from "@/lib/ai/provider";
 import { chatRateLimit, type RateLimitResult } from "@/lib/rate-limit";
 import { getSystemPrompt } from "@/lib/ai/system-prompt";
+import { chatStepOptions } from "@/lib/ai/chat-steps";
 import { createTools } from "@/lib/ai/tools";
 import { describeError, prepareTurn, saveOnEnd } from "@/lib/ai-threads";
 import { contextForAgent, forThread, todayFor } from "@/lib/capabilities";
@@ -213,7 +213,7 @@ export async function POST(req: Request): Promise<Response> {
     system,
     messages,
     tools,
-    stopWhen: isStepCount(5),
+    ...chatStepOptions(),
     // Client disconnect cancels the upstream call, except when answering an
     // approval: the tool must finish and save its result.
     abortSignal: runsApprovedTool ? undefined : req.signal,

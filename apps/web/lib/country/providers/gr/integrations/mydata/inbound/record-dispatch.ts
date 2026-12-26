@@ -47,7 +47,7 @@ import {
   type PolicyResult,
 } from "./document-policy";
 import type { Kind } from "@/lib/books";
-import { DOCUMENT_READ_KINDS } from "@/lib/documents/read-kinds";
+import { DOCUMENT_READ_KINDS } from "@/lib/documents";
 import { createsAction, dryRunRecord, tally } from "./record-tally";
 import {
   cancelSaleDocument,
