@@ -2,7 +2,6 @@ import { z } from "zod";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import {
   countryIntegrationSubmissions as submissions,
-  COUNTRY_INTEGRATION_SUBMISSION_STATUS as STATUS,
   documentAttachments,
   expenseCategories,
   files,
@@ -11,13 +10,8 @@ import {
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { creditedAmount, linksOf, taxBreakdownOf } from "@/lib/books";
-import { currentCopies, sendOutcome } from "@/lib/country";
+import { currentCopies, sendOutcome, STATUS_WORD } from "@/lib/country";
 import { isoDate, nullableText } from "../output";
-
-/** The status word of each stored submission status. */
-export const STATUS_WORD = Object.fromEntries(
-  Object.entries(STATUS).map(([word, n]) => [n, word.toLowerCase()]),
-) as Record<number, string>;
 
 /** What `get` adds to the header: the tax base per rate, links, payments, files and what is known about each send. */
 export const extras = z.object({

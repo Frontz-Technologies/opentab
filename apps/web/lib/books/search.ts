@@ -6,6 +6,7 @@ import {
   type Document,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
+import { SEND_UNCLEAR_CODE } from "@opentab/country-kit";
 import { escapeLike, foldSearchText, foldSql } from "@/lib/text-search";
 import {
   balanceOf,
@@ -63,10 +64,21 @@ function viewFilter({ view, today, kind }: SearchInput) {
   return sql`${counted} and ${open} > 0 and ${view === "overdue" ? late : sql`not coalesce(${late}, false)`}`;
 }
 
-/** `currentCopies` of lib/country in SQL: a confirmed attempt first, else the newest real one; a refusal before sending is no attempt. */
-const copySql = sql<
-  number | null
->`(select s.status from country_integration_submission s
+/**
+ * `currentCopies` and `sendOutcome` of lib/country in SQL: a confirmed attempt
+ * first, else the newest real one (a refusal before sending is no attempt);
+ * `unclear` for a failed send with no clear answer. A test holds it equal to
+ * `copyWord`.
+ */
+const copySql = sql<{
+  status: number;
+  unclear: boolean;
+} | null>`(select json_build_object(
+    'status', s.status,
+    'unclear', s.status in (${STATUS.FAILED}, ${STATUS.FAILED_PERMANENT})
+      and s.attempt_count > 0
+      and (s.error_code = ${SEND_UNCLEAR_CODE} or (s.error_code is null and s.response_json is null)))
+  from country_integration_submission s
   where s.org_id = ${documents.orgId} and s.document_id = ${documents.id}
     and (s.status <> ${STATUS.FAILED} or s.attempt_count > 0)
   order by (s.status = ${STATUS.CONFIRMED}) desc, s.created_at desc, s.id desc limit 1)`;
@@ -166,6 +178,8 @@ export type SearchRow = {
   contactName: string | null;
   /** Status number of the copy at the tax authority (see `copySql`), null when none was sent. */
   copyStatus: number | null;
+  /** The copy is a failed send with no clear answer (`copyWordOf` turns it into `unclear`). */
+  copyUnclear: boolean;
   balance: ReturnType<typeof balanceOf>;
   allowedActions: string[];
 };
@@ -185,7 +199,8 @@ export async function searchDocuments(
       return {
         doc: r.doc,
         contactName: r.name,
-        copyStatus: r.copy,
+        copyStatus: r.copy?.status ?? null,
+        copyUnclear: r.copy?.unclear ?? false,
         balance,
         allowedActions: allowedActions({
           kind: r.doc.kind as Kind,

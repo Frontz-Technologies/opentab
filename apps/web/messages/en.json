@@ -1348,7 +1348,13 @@
     "creditNet": "Net amount",
     "creditOpenBalance": "Open balance",
     "creditOverWarning": "The credit notes on this invoice add up to {excess} more than the invoice total. The open balance is shown as 0 and nothing was changed.",
-    "issueDateRequired": "Enter the issue date."
+    "issueDateRequired": "Enter the issue date.",
+    "filterOpen": "Open",
+    "mydataStated": "MARK stated by a person, not checked",
+    "mydataUnclear": "No clear answer",
+    "copyStillAtAuthority": "Copy still at tax authority",
+    "issuedElsewhere": "Issued elsewhere",
+    "openAmountLabel": "Open"
   },
   "lineItems": {
     "name": "Enter a name for this line.",

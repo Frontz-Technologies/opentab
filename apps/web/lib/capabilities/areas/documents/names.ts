@@ -1,7 +1,7 @@
 import type { z } from "zod";
 import type { ActionName, Kind } from "@/lib/books";
 import type { paymentView } from "./payments";
-import type { detail } from "./view";
+import type { detail, searchItem } from "./view";
 
 type IdActs<K extends Kind> =
   | Exclude<ActionName<K>, "update" | "convert" | "record_payment">
@@ -35,11 +35,17 @@ export type DocumentCapabilityName =
 export type DocumentCapabilityOutput<N extends DocumentCapabilityName> =
   N extends "search_payments"
     ? { items: z.infer<typeof paymentView>[]; total: number }
-    : N extends "get_payment" | "void_payment"
-      ? z.infer<typeof paymentView>
-      : N extends `record_payment_${string}`
-        ? z.infer<typeof detail> & {
-            paymentId: string;
-            notice: "payer_differs" | null;
-          }
-        : z.infer<typeof detail>;
+    : N extends `search_${Kind}s`
+      ? {
+          items: z.infer<typeof searchItem>[];
+          total: number;
+          nextCursor: string | null;
+        }
+      : N extends "get_payment" | "void_payment"
+        ? z.infer<typeof paymentView>
+        : N extends `record_payment_${string}`
+          ? z.infer<typeof detail> & {
+              paymentId: string;
+              notice: "payer_differs" | null;
+            }
+          : z.infer<typeof detail>;
