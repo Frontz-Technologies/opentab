@@ -31,6 +31,27 @@ export async function waiting(
   return !!row;
 }
 
+/** The documents among `ids` that have a send job waiting for delivery. */
+export async function waitingIds(db: Db, orgId: string, ids: string[]) {
+  if (ids.length === 0) return new Set<string>();
+  const rows = await db
+    .select({ id: sql<string>`${jobOutbox.payload}->>'documentId'` })
+    .from(jobOutbox)
+    .where(
+      and(
+        eq(jobOutbox.orgId, orgId),
+        eq(jobOutbox.queue, QUEUE.SEND_DOCUMENT),
+        isNull(jobOutbox.failedAt),
+        sql`${jobOutbox.payload}->>'task' = 'send'`,
+        sql`${jobOutbox.payload}->>'documentId' in (${sql.join(
+          ids.map((i) => sql`${i}`),
+          sql`, `,
+        )})`,
+      ),
+    );
+  return new Set(rows.map((r) => r.id));
+}
+
 /**
  * After a void, in the caller's transaction: queues the cancel when any
  * integration may hold a copy (confirmed, still running, or sent with no clear

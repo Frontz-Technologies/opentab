@@ -52,3 +52,23 @@ export function currentCopies<
   }
   return [...current.values()];
 }
+
+/** The word of each stored submission status. */
+export const STATUS_WORD = Object.fromEntries(
+  Object.entries(STATUS).map(([word, n]) => [n, word.toLowerCase()]),
+) as Record<number, string>;
+
+/**
+ * The word a list shows for a copy: its status, but `unclear` for a failed
+ * send with no clear answer (`sendOutcome`). `copySql` in `lib/books/search.ts`
+ * is this rule in SQL; a test holds the two equal.
+ */
+export function copyWordOf(status: number, unclear: boolean): string {
+  return unclear ? "unclear" : (STATUS_WORD[status] ?? "unknown");
+}
+
+export function copyWord(row: Parameters<typeof sendOutcome>[0]): string {
+  const failed =
+    row.status === STATUS.FAILED || row.status === STATUS.FAILED_PERMANENT;
+  return copyWordOf(row.status, failed && sendOutcome(row) === "unclear");
+}

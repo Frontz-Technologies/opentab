@@ -33,4 +33,3 @@ export { toDocumentLines } from "./sale-lines";
 export type { FormLine } from "./sale-lines";
 export { saleState, toSaleRow } from "./sale-row";
 export type { SaleRow, SaleState } from "./sale-row";
-export { saleErrorKey } from "./sale-error-key";

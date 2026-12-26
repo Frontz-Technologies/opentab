@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
-import { AlertCircle } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { MoneyDisplay } from "@/components/ui/money-display";
 import { MoneyWithBase } from "@/components/ui/money-with-base";
@@ -21,6 +20,12 @@ const COPY_KEYS: Record<string, string> = {
   cancelled: "mydataCancelled",
   stated: "mydataStated",
 };
+
+/** The rate of the VAT on a line; the taxes come in no set order, and withholding has a rate too. */
+const vatRate = (l: SaleDetail["lines"][number]) =>
+  l.taxes.find((x) => x.taxType.toLowerCase() === "vat")?.rate;
+
+const amount = (v: string) => Number(v) !== 0;
 
 /** The lines and the totals. */
 export function SaleLines({
@@ -71,9 +76,9 @@ export function SaleLines({
                 <MoneyDisplay amount={l.unitPrice} currencyCode={cur} />
               </td>
               <td className="px-2 py-3 text-right text-sm font-mono text-on-surface/60">
-                {l.taxes[0]?.rate != null && (
+                {vatRate(l) != null && (
                   <>
-                    <NumberDisplay value={l.taxes[0].rate} />%
+                    <NumberDisplay value={vatRate(l)!} />%
                   </>
                 )}
               </td>
@@ -88,6 +93,10 @@ export function SaleLines({
         <div className="w-64 space-y-1 text-sm">
           {sum(t("subtotal"), sale.totals.taxExclusiveTotal)}
           {sum(t("taxAmount"), sale.totals.vatTotal)}
+          {amount(sale.totals.withholdingTotal) &&
+            sum(t("withholdingLabel"), sale.totals.withholdingTotal)}
+          {amount(sale.totals.otherTaxTotal) &&
+            sum(t("otherTaxLabel"), sale.totals.otherTaxTotal)}
           <div className="flex justify-between text-on-surface font-semibold border-t border-on-surface/10 pt-1">
             <span>{t("totalAmount")}</span>
             <MoneyWithBase
@@ -98,11 +107,28 @@ export function SaleLines({
               className="font-mono"
             />
           </div>
+          {sale.totals.payableTotal !== sale.totals.taxInclusiveTotal &&
+            sum(t("payableLabel"), sale.totals.payableTotal)}
+          {amount(sale.totals.paidTotal) &&
+            sum(t("paidLabel"), sale.totals.paidTotal)}
+          {sale.openBalance !== null &&
+            (amount(sale.totals.paidTotal) ||
+              sale.openBalance !== sale.totals.payableTotal) && (
+              <div className="flex justify-between text-on-surface font-semibold">
+                <span>{t("openBalanceLabel")}</span>
+                <span className="font-mono">
+                  <MoneyDisplay amount={sale.openBalance} currencyCode={cur} />
+                </span>
+              </div>
+            )}
         </div>
       </div>
     </div>
   );
 }
+
+const struck = (p: { voidedAt: string | null }) =>
+  p.voidedAt ? "text-on-surface/40 line-through" : "";
 
 /** The payments; a cancelled one is struck through and named. */
 export function SalePayments({ sale }: { sale: SaleDetail }) {
@@ -123,15 +149,12 @@ export function SalePayments({ sale }: { sale: SaleDetail }) {
         </thead>
         <tbody>
           {sale.payments.map((p) => (
-            <tr
-              key={p.paymentId}
-              className={`border-b border-on-surface/5 ${p.voidedAt ? "text-on-surface/40 line-through" : ""}`}
-            >
-              <td className="px-2 py-2">{p.paidOn}</td>
-              <td className="px-2 py-2 text-right font-mono">
+            <tr key={p.paymentId} className="border-b border-on-surface/5">
+              <td className={`px-2 py-2 ${struck(p)}`}>{p.paidOn}</td>
+              <td className={`px-2 py-2 text-right font-mono ${struck(p)}`}>
                 <MoneyDisplay amount={p.amount} currencyCode={p.currencyCode} />
               </td>
-              <td className="px-2 py-2 no-underline">
+              <td className="px-2 py-2 text-on-surface/40">
                 {p.voidedAt && t("paymentCancelled")}
               </td>
             </tr>
@@ -152,14 +175,14 @@ function copyOf(sale: SaleDetail): {
   const mine = sale.submissions.filter((s) => s.integration === "mydata");
   const copy = mine.find((s) => s.current) ?? mine[0];
   if (!copy) {
-    const waiting = sale.sentAt && sale.status === "issued";
-    return { copy, word: waiting ? "pending" : null };
+    // Pending means a send job waits; a send that wrote no row (nothing connected) is not waiting.
+    return { copy, word: sale.sendWaiting ? "pending" : null };
   }
   const settled = copy.status === "confirmed" || copy.status === "stated";
   return { copy, word: copy.unclear && !settled ? "unclear" : copy.status };
 }
 
-/** The state at the tax authority, from the attempt that counts; Pending while the job has no attempt yet. */
+/** The state at the tax authority, from the attempt that counts; Pending while a send job waits and has no attempt yet. */
 export function SaleCopy({
   sale,
   sendsToTaxAuthority,
@@ -185,12 +208,6 @@ export function SaleCopy({
           <span className="font-mono text-on-surface">{copy.externalId}</span>
         </p>
       )}
-      {sale.status === "void" && copy?.unclear && (
-        <div role="alert" className={ALERT}>
-          <AlertCircle className="h-4 w-4" />
-          <span>{t("cancelledMaybeSent")}</span>
-        </div>
-      )}
       {sendsToTaxAuthority && word && (
         <div className={`${CARD} space-y-4`}>
           <div className="flex items-center justify-between">
@@ -208,6 +225,16 @@ export function SaleCopy({
                 {copy.externalId}
               </span>
             </div>
+          )}
+          {key === "mydataFailed" && copy?.errorCode && (
+            <p className="text-sm text-on-surface/60">
+              {t("mydataFailedTooltip", { error: copy.errorCode })}
+            </p>
+          )}
+          {sale.typeCode && (
+            <p className="text-sm text-on-surface/60">
+              {t("mydataDocumentType")}: {sale.typeCode}
+            </p>
           )}
           {copy?.status === "confirmed" && qr}
         </div>

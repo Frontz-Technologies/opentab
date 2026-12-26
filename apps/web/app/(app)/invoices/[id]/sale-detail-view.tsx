@@ -5,7 +5,7 @@ import { AlertCircle, ArrowLeft, Download, History } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { saleState } from "@/lib/invoicing/sale-row";
-import { SALE_COLORS } from "../sale-list";
+import { SALE_COLORS, STATE_KEYS } from "../sale-state";
 import type { SaleDetail } from "../sale-load";
 import { SaleCreditSection } from "./sale-credit-section";
 import {
@@ -22,16 +22,16 @@ export const NOTICE_KEYS = {
   valid_at_tax_authority: "validAtAuthority",
   maybe_valid_at_tax_authority: "maybeValidAtAuthority",
   credit_amount_unknown: "creditAmountUnknown",
-  credit_partly_unlinked: "creditPartlyUnlinked",
 } as const;
 
-const STATE_KEYS = {
-  draft: "statusDraft",
-  published: "statusPublished",
-  sent: "statusSent",
-  paid: "statusPaid",
-  cancelled: "statusCancelled",
-} as const;
+/** The stored address, field by field in reading order: the database keeps the keys in its own order. */
+const ADDRESS_FIELDS = [
+  "addressLine1",
+  "addressLine2",
+  "city",
+  "postalCode",
+  "region",
+] as const;
 
 /** The client and the dates; a draft shows the contact as it is today, an issued sale what it was issued to. */
 function SaleParties({ sale }: { sale: SaleDetail }) {
@@ -66,7 +66,9 @@ function SaleParties({ sale }: { sale: SaleDetail }) {
         )}
         {details && (
           <p className="text-on-surface/60 text-sm">
-            {Object.values(details).filter(Boolean).join(", ")}
+            {ADDRESS_FIELDS.map((f) => details[f])
+              .filter(Boolean)
+              .join(", ")}
           </p>
         )}
       </div>
@@ -106,6 +108,11 @@ export function SaleDetailView({
   const notices = sale.notices.flatMap((n) =>
     n in NOTICE_KEYS ? [NOTICE_KEYS[n as keyof typeof NOTICE_KEYS]] : [],
   );
+  // An issued invoice keeps the tax ID it was issued with, whatever the client has now.
+  const noTaxId = (key: string) =>
+    key === "noTaxIdNotice" && sale.status !== "draft"
+      ? "issuedNoTaxIdNotice"
+      : key;
   const notes = [
     [t("notes"), sale.notes],
     [t("terms"), sale.terms],
@@ -155,7 +162,7 @@ export function SaleDetailView({
       {external && (
         <p className="text-sm text-on-surface/60">{t("issuedElsewhereNote")}</p>
       )}
-      {notices.map((key) => (
+      {notices.map(noTaxId).map((key) => (
         <div key={key} role="alert" className={ALERT}>
           <AlertCircle className="h-4 w-4" />
           <span>{t(key)}</span>

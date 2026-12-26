@@ -116,7 +116,9 @@ describe("SaleList", () => {
     expect(
       screen.getAllByRole("link", { name: "A-1" })[0].getAttribute("href"),
     ).toBe("/invoices/abc");
-    expect(screen.getByLabelText(en.invoices.mydataConfirmed)).toBeTruthy();
+    expect(screen.getAllByLabelText(en.invoices.mydataConfirmed)).toHaveLength(
+      2,
+    );
   });
 
   it("says a stated copy is not checked, never confirmed", () => {
@@ -124,7 +126,7 @@ describe("SaleList", () => {
       showMyData: true,
       copyById: { abc: "stated" },
     });
-    expect(screen.getByLabelText(en.invoices.mydataStated)).toBeTruthy();
+    expect(screen.getAllByLabelText(en.invoices.mydataStated)).toHaveLength(2);
     expect(screen.queryByLabelText(en.invoices.mydataConfirmed)).toBeNull();
   });
 
@@ -140,5 +142,95 @@ describe("SaleList", () => {
   it("says nothing matches when a filter leaves no row", () => {
     renderList([], { chip: "paid" });
     expect(screen.getByText(en.invoices.noResultsMatch)).toBeTruthy();
+  });
+
+  it("tells every word of the copy apart: failed is not pending, no clear answer is its own word", () => {
+    const words: [string, string][] = [
+      ["failed", en.invoices.mydataFailed],
+      ["pending", en.invoices.mydataPending],
+      ["unclear", en.invoices.mydataUnclear],
+      ["cancelled", en.invoices.mydataCancelled],
+    ];
+    for (const [word, label] of words) {
+      renderList([row({ id: "abc" })], {
+        showMyData: true,
+        copyById: { abc: word },
+      });
+      expect(screen.getAllByLabelText(label).length, word).toBeGreaterThan(0);
+      for (const [other, otherLabel] of words) {
+        if (other !== word)
+          expect(screen.queryByLabelText(otherLabel), word).toBeNull();
+      }
+      cleanup();
+    }
+  });
+
+  it("shows the copy state on a phone card too", () => {
+    renderList([row({ id: "abc" })], {
+      showMyData: true,
+      copyById: { abc: "unclear" },
+    });
+    expect(screen.getAllByLabelText(en.invoices.mydataUnclear)).toHaveLength(2);
+  });
+
+  it("marks a cancelled invoice whose copy may still be valid, not a good one or a cancelled copy", () => {
+    const void_ = {
+      id: "abc",
+      state: "cancelled",
+      openBalance: "0.00",
+    } as const;
+    for (const word of ["confirmed", "stated", "cancelling", "unclear"]) {
+      renderList([row(void_)], { showMyData: true, copyById: { abc: word } });
+      expect(
+        screen.getAllByText(en.invoices.copyStillAtAuthority).length,
+        word,
+      ).toBeGreaterThan(0);
+      cleanup();
+    }
+    renderList([row(void_)], {
+      showMyData: true,
+      copyById: { abc: "cancelled" },
+    });
+    expect(screen.queryByText(en.invoices.copyStillAtAuthority)).toBeNull();
+    cleanup();
+    renderList([row({ id: "abc" })], {
+      showMyData: true,
+      copyById: { abc: "confirmed" },
+    });
+    expect(screen.queryByText(en.invoices.copyStillAtAuthority)).toBeNull();
+  });
+
+  it("shows what is still open when it differs from the total, and nothing when it does not", () => {
+    renderList([
+      row({ id: "a", number: "PART", openBalance: "74.00" }),
+      row({ id: "b", number: "FULL", openBalance: "124.00" }),
+      row({ id: "c", number: "CRED", openBalance: "0.00" }),
+      row({ id: "d", number: "PAID", state: "paid", openBalance: "0.00" }),
+    ]);
+    // PART and CRED, on desktop and on a phone card each
+    const open = screen.getAllByTestId("open-balance");
+    expect(open).toHaveLength(4);
+    expect(open.filter((e) => /74/.test(e.textContent ?? ""))).toHaveLength(2);
+    expect(
+      open.filter((e) => /\b0[.,]00/.test(e.textContent ?? "")),
+    ).toHaveLength(2);
+  });
+
+  it("marks an invoice issued elsewhere", () => {
+    renderList([row({ id: "e", number: "EXT", external: true })]);
+    expect(
+      screen.getAllByText(en.invoices.issuedElsewhere).length,
+    ).toBeGreaterThan(0);
+    cleanup();
+    renderList([row({ id: "f" })]);
+    expect(screen.queryByText(en.invoices.issuedElsewhere)).toBeNull();
+  });
+
+  it("shows a foreign amount in its own currency with the base amount beside it", () => {
+    renderList([
+      row({ currencyCode: "USD", exchangeRate: "0.920000", total: "100.00" }),
+    ]);
+    expect(screen.getAllByText(/\$\s?100/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/≈/).length).toBeGreaterThan(0);
   });
 });

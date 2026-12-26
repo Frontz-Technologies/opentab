@@ -18,37 +18,9 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { AnimatedFilterBar } from "@/components/ui/animated-filter-bar";
 import { MoneyWithBase } from "@/components/ui/money-with-base";
-import type { SaleRow, SaleState } from "@/lib/invoicing";
+import type { SaleRow } from "@/lib/invoicing";
 import { saleHref, type SaleChip } from "./sale-params";
-
-/** Same chips and tokens as the detail page and the old list. */
-export const SALE_COLORS: Record<SaleState | "overdue", string> = {
-  draft: "bg-surface-container-highest text-on-surface-variant",
-  published: "bg-secondary-container text-on-secondary-container",
-  sent: "bg-secondary-container text-on-secondary-container",
-  paid: "bg-primary-container/20 text-primary",
-  cancelled: "bg-tertiary-container/20 text-tertiary",
-  overdue: "bg-tertiary-container/20 text-tertiary-container",
-};
-
-const STATE_KEYS = {
-  draft: "statusDraft",
-  published: "statusPublished",
-  sent: "statusSent",
-  paid: "statusPaid",
-  cancelled: "statusCancelled",
-  overdue: "statusOverdue",
-} as const;
-
-/** Unpaid, with something open, and due before today (a due date of today is not late). */
-function saleBadge(row: SaleRow, today: string) {
-  const late =
-    (row.state === "published" || row.state === "sent") &&
-    Number(row.openBalance) > 0 &&
-    row.dueDate !== null &&
-    row.dueDate < today;
-  return late ? "overdue" : row.state;
-}
+import { SALE_COLORS, STATE_KEYS, saleBadge } from "./sale-state";
 
 /** The icon of the copy at the tax authority; a stated MARK is never shown as confirmed. */
 function CopyIcon({ word }: { word: string | null | undefined }) {
@@ -76,6 +48,13 @@ function CopyIcon({ word }: { word: string | null | undefined }) {
         aria-label={t("mydataCancelled")}
       />
     );
+  if (word === "unclear")
+    return (
+      <HelpCircle
+        className={`${cls} text-tertiary`}
+        aria-label={t("mydataUnclear")}
+      />
+    );
   if (["pending", "submitted", "retry_scheduled", "cancelling"].includes(word))
     return (
       <RefreshCw
@@ -88,6 +67,64 @@ function CopyIcon({ word }: { word: string | null | undefined }) {
       className={`${cls} text-tertiary`}
       aria-label={t("mydataFailed")}
     />
+  );
+}
+
+/** A void invoice whose copy at the tax authority may still be valid: the copy is not gone with the invoice. */
+const STILL_AT_AUTHORITY = ["confirmed", "stated", "cancelling", "unclear"];
+
+function StateBadge({
+  row,
+  today,
+  word,
+}: {
+  row: SaleRow;
+  today: string;
+  word: string | null | undefined;
+}) {
+  const t = useTranslations("invoices");
+  const badge = saleBadge(row, today);
+  const copyStays =
+    row.state === "cancelled" && !!word && STILL_AT_AUTHORITY.includes(word);
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1">
+      <Badge className={SALE_COLORS[badge]} variant="outline">
+        {t(STATE_KEYS[badge])}
+      </Badge>
+      {copyStays && (
+        <Badge className={SALE_COLORS.overdue} variant="outline">
+          {t("copyStillAtAuthority")}
+        </Badge>
+      )}
+      {row.external && <Badge variant="outline">{t("issuedElsewhere")}</Badge>}
+    </span>
+  );
+}
+
+/** What is still open, when that is not the whole total (part paid, part or fully credited). */
+function OpenAmount({
+  row,
+  baseCurrency,
+}: {
+  row: SaleRow;
+  baseCurrency: string;
+}) {
+  const t = useTranslations("invoices");
+  const open = row.state === "published" || row.state === "sent";
+  if (!open || Number(row.openBalance) === Number(row.total)) return null;
+  return (
+    <span
+      data-testid="open-balance"
+      className="mt-0.5 flex items-center justify-end gap-1 text-xs text-on-surface-variant"
+    >
+      {t("openAmountLabel")}
+      <MoneyWithBase
+        amount={row.openBalance}
+        currencyCode={row.currencyCode}
+        exchangeRate={row.exchangeRate ?? 1}
+        baseCurrency={baseCurrency}
+      />
+    </span>
   );
 }
 
@@ -123,8 +160,6 @@ export function SaleList({
     { key: "paid", label: t("filterPaid") },
     { key: "overdue", label: t("filterOverdue") },
   ];
-  const label = (r: SaleRow) => t(STATE_KEYS[saleBadge(r, today)]);
-  const color = (r: SaleRow) => SALE_COLORS[saleBadge(r, today)];
   const href = (r: SaleRow) => `/invoices/${r.id}`;
   const th = "px-4 py-3 font-label text-sm text-on-surface/60";
 
@@ -226,11 +261,14 @@ export function SaleList({
                           exchangeRate={r.exchangeRate ?? 1}
                           baseCurrency={baseCurrency}
                         />
+                        <OpenAmount row={r} baseCurrency={baseCurrency} />
                       </td>
                       <td className="px-4 py-3">
-                        <Badge className={color(r)} variant="outline">
-                          {label(r)}
-                        </Badge>
+                        <StateBadge
+                          row={r}
+                          today={today}
+                          word={copyById[r.id]}
+                        />
                       </td>
                       {showMyData && (
                         <td className="px-4 py-3 text-center">
@@ -268,10 +306,12 @@ export function SaleList({
                   <span className="text-xs text-on-surface-variant">
                     {r.issueDate}
                   </span>
-                  <Badge className={color(r)} variant="outline">
-                    {label(r)}
-                  </Badge>
+                  <span className="flex items-center gap-2">
+                    {showMyData && <CopyIcon word={copyById[r.id]} />}
+                    <StateBadge row={r} today={today} word={copyById[r.id]} />
+                  </span>
                 </div>
+                <OpenAmount row={r} baseCurrency={baseCurrency} />
               </Link>
             ))}
           </div>

@@ -45,10 +45,10 @@ import { reasonError } from "../../core/errors";
 import { lookUpRate } from "./rate";
 import { ACT_ACTIVITY, recordDocumentActivity } from "./activity";
 import { translate } from "./errors";
-import { queueCancelIfSent, waiting } from "./send-queue";
+import { queueCancelIfSent, waiting, waitingIds } from "./send-queue";
 import { paymentCapabilities, paymentEntity } from "./payments";
 import { detail, rowOf, searchItem, summaryOf, viewOf, type Row } from "./view";
-import { STATUS_WORD } from "./extras";
+import { copyWordOf } from "@/lib/country";
 import type { Db } from "@opentab/db";
 
 /** The fields a caller sent: blank text is already null, an absent key stays absent. */
@@ -141,13 +141,21 @@ function searchCap(k: Kit) {
           orgId: ctx.principal.orgId,
           kind,
         });
+        // No attempt yet, but a send job waits: the copy is pending.
+        const queued = await waitingIds(
+          ctx.db,
+          ctx.principal.orgId,
+          page.rows.filter((r) => r.copyStatus === null).map((r) => r.doc.id),
+        );
         return {
           items: page.rows.map((r) => ({
             ...summaryOf(r.doc, r.contactName, r.balance, r.allowedActions),
             copyStatus:
-              r.copyStatus === null
-                ? null
-                : (STATUS_WORD[r.copyStatus] ?? "unknown"),
+              r.copyStatus !== null
+                ? copyWordOf(r.copyStatus, r.copyUnclear)
+                : queued.has(r.doc.id)
+                  ? "pending"
+                  : null,
           })),
           total: page.total,
           nextCursor: page.nextCursor,

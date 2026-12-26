@@ -77,7 +77,14 @@ vi.mock("@/lib/config", async (orig) => ({
 
 import { randomUUID } from "node:crypto";
 import { asRole, resetRole, type TestDatabase } from "@opentab/db/test-utils";
-import { contacts, organisations } from "@opentab/db/schema";
+import {
+  contacts,
+  documentLinks,
+  jobOutbox,
+  organisations,
+} from "@opentab/db/schema";
+import { inOrg } from "@/lib/tenancy";
+import { QUEUE } from "@/lib/jobs";
 import type { Db } from "@opentab/db";
 import { createExecutor, defineRegistry } from "@/lib/capabilities";
 import {
@@ -104,6 +111,7 @@ let db: Db;
 let teardown: () => Promise<void>;
 let mine: string;
 let theirs: string;
+let contactA: string;
 
 const draft = (contactId: string, name: string) => ({
   contactId,
@@ -177,6 +185,7 @@ beforeAll(async () => {
     expect(r.ok, JSON.stringify(r)).toBe(true);
     return r.data.id;
   };
+  contactA = a.id;
   mine = await made(ORG, a.id, "Mine");
   theirs = await made(OTHER, b.id, "Theirs");
 });
@@ -233,5 +242,92 @@ describe("the detail on the real capability", () => {
         InvoiceDetailPage({ params: Promise.resolve({ id }) }).then(expand),
       ).rejects.toThrow("NEXT_NOT_FOUND");
     }
+  });
+});
+
+describe("the list address, on the real capability", () => {
+  const listOf = async (params: Record<string, string>) =>
+    expand(await InvoicesPage({ searchParams: Promise.resolve(params) }));
+
+  it("shows the last page for a page number too large to count", async () => {
+    const page = await listOf({ page: "99999999999999999999" });
+    expect((find(page, SaleList) as { rows: unknown[] }).rows).toHaveLength(1);
+  });
+
+  it("keeps the search text in the key, so Back to a search shows its box again", async () => {
+    const keyOf = (node: unknown): unknown => {
+      const el = node as { type?: unknown; key?: unknown; props?: unknown };
+      if (!el || typeof el !== "object") return undefined;
+      if (el.type === SaleList) return el.key;
+      const kids = (el.props as { children?: unknown } | undefined)?.children;
+      return [kids].flat(9).map(keyOf).find(Boolean);
+    };
+    const plain = keyOf(await listOf({}));
+    const searched = keyOf(await listOf({ q: "acme" }));
+    expect(searched).not.toBe(plain);
+    expect(String(searched)).toContain("acme");
+  });
+});
+
+describe("what the pages learn from the real capability", () => {
+  const run = async (name: string, input: unknown) => {
+    const r = (await as(ORG, name, input)) as {
+      ok: boolean;
+      data: Record<string, unknown> & { id: string };
+    };
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    return r.data;
+  };
+  const newDraft = async (name: string) =>
+    (await run("create_invoice", draft(contactA, name))).id;
+
+  it("gives 404 for a deleted invoice", async () => {
+    const id = await newDraft("Gone");
+    await run("delete_invoice", { id });
+    await expect(
+      InvoiceDetailPage({ params: Promise.resolve({ id }) }).then(expand),
+    ).rejects.toThrow("NEXT_NOT_FOUND");
+  });
+
+  it("says whether a send job waits, on the page and in the list", async () => {
+    const id = await newDraft("Queued");
+    await run("issue_invoice", { id });
+    const word = async () =>
+      (
+        (await run("search_invoices", {})) as unknown as {
+          items: { id: string; copyStatus: string | null }[];
+        }
+      ).items.find((i) => i.id === id)!.copyStatus;
+    expect((await run("get_invoice", { id })).sendWaiting).toBe(false);
+    expect(await word()).toBeNull();
+    await inOrg({ orgId: ORG } as never, (tx) =>
+      (tx as Db).insert(jobOutbox).values({
+        orgId: ORG,
+        queue: QUEUE.SEND_DOCUMENT,
+        payload: { orgId: ORG, documentId: id, task: "send" },
+      }),
+    );
+    expect((await run("get_invoice", { id })).sendWaiting).toBe(true);
+    expect(await word()).toBe("pending");
+  });
+
+  it("tells the invoice, not only the credit note, that a credit link has no amount", async () => {
+    const id = await newDraft("Credited");
+    await run("issue_invoice", { id });
+    const cn = await run("create_credit_note", {
+      ...draft(contactA, "Credit"),
+      reason: "return",
+    });
+    await inOrg({ orgId: ORG } as never, (tx) =>
+      (tx as Db).insert(documentLinks).values({
+        orgId: ORG,
+        type: "credits",
+        fromDocumentId: cn.id,
+        toDocumentId: id,
+        amount: null,
+      }),
+    );
+    const notices = (await run("get_invoice", { id })).notices as string[];
+    expect(notices).toContain("credit_amount_unknown");
   });
 });

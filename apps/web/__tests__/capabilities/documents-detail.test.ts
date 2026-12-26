@@ -420,8 +420,8 @@ describe("K-9 get is enough for the detail page, the PDF, the tax mapping and th
     expect((await get("credit_note", note.id)).notices).not.toContain(
       "credit_amount_unknown",
     );
-    // The invoice a blank credit points at has nothing to tell: the notice belongs to the credit note.
-    expect((await get("invoice", inv.id)).notices).not.toContain(
+    // The invoice a blank credit points at tells it too: its credited amount is not known.
+    expect((await get("invoice", inv.id)).notices).toContain(
       "credit_amount_unknown",
     );
   });

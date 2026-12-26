@@ -6,6 +6,9 @@ import {
 
 type Params = Record<string, string | string[] | undefined>;
 
+/** The last page a URL can ask for; a larger number is shown as the last page of the list. */
+const MAX_PAGE = 100_000;
+
 export type SaleChip = "all" | "draft" | "open" | "paid" | "overdue";
 
 const text = (v: string | string[] | undefined) =>
@@ -30,7 +33,7 @@ export function saleSearchInput(params: Params, today: string) {
     ...(query ? { query } : {}),
     today,
     limit: DEFAULT_PAGE_SIZE,
-    offset: paginationOffset(parsePage(params)),
+    offset: paginationOffset(Math.min(parsePage(params), MAX_PAGE)),
   };
 }
 

@@ -33,6 +33,7 @@ export async function SaleListPage({
   if (current !== parsePage(params)) {
     page = await loadSaleList({ ...params, page: String(current) }, today);
   }
+  const q = typeof params.q === "string" ? params.q.slice(0, 100) : "";
   const canWrite = can(session.role, "books.write");
   const showMyData =
     isDirectSubmissionEnabled() &&
@@ -76,12 +77,12 @@ export async function SaleListPage({
       />
       <div className="px-6 py-6">
         <SaleList
-          key={saleChip(params)}
+          key={`${saleChip(params)}:${q}`}
           rows={page.items.map(toSaleRow)}
           today={today}
           baseCurrency={session.org.defaultCurrency}
           chip={saleChip(params)}
-          q={typeof params.q === "string" ? params.q.slice(0, 100) : ""}
+          q={q}
           canWrite={canWrite}
           showMyData={showMyData}
           copyById={copyById}
