@@ -45,10 +45,9 @@ import { reasonError } from "../../core/errors";
 import { lookUpRate } from "./rate";
 import { ACT_ACTIVITY, recordDocumentActivity } from "./activity";
 import { refuseExternalVoid, translate } from "./errors";
-import { queueCancelIfSent, waiting } from "./send-queue";
+import { copyWords, queueCancelIfSent, waiting } from "./send-queue";
 import { paymentCapabilities, paymentEntity } from "./payments";
 import { detail, rowOf, searchItem, summaryOf, viewOf, type Row } from "./view";
-import { copyWordOf } from "@/lib/country";
 import type { Db } from "@opentab/db";
 
 /** The fields a caller sent: blank text is already null, an absent key stays absent. */
@@ -141,13 +140,11 @@ function searchCap(k: Kit) {
           orgId: ctx.principal.orgId,
           kind,
         });
+        const words = await copyWords(ctx.db, ctx.principal.orgId, page.rows);
         return {
-          items: page.rows.map((r) => ({
+          items: page.rows.map((r, i) => ({
             ...summaryOf(r.doc, r.contactName, r.balance, r.allowedActions),
-            copyStatus:
-              r.copyStatus === null
-                ? null
-                : copyWordOf(r.copyStatus, r.copyUnclear),
+            copyStatus: words[i],
           })),
           total: page.total,
           nextCursor: page.nextCursor,

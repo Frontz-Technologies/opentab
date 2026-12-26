@@ -68,8 +68,10 @@ vi.mock("@/lib/db", () => {
 });
 
 import InvoicesPage from "@/app/(app)/invoices/page";
+import InvoiceDetailPage from "@/app/(app)/invoices/[id]/page";
 import { SaleList } from "@/app/(app)/invoices/sale-list";
 import { SaleListPage } from "@/app/(app)/invoices/sale-list-page";
+import { SaleDetailPage } from "@/app/(app)/invoices/[id]/sale-detail-page";
 import { InvoiceList } from "@/app/(app)/invoices/invoice-list";
 
 const ID = "11111111-1111-4111-8111-111111111111";
@@ -87,7 +89,7 @@ beforeEach(() => {
 /** Runs the async server components at the top of a returned tree. */
 async function expand(node: unknown): Promise<unknown> {
   const el = node as { type: unknown; props: unknown };
-  return el.type === SaleListPage
+  return el.type === SaleListPage || el.type === SaleDetailPage
     ? (el.type as (p: unknown) => Promise<unknown>)(el.props)
     : node;
 }
@@ -113,6 +115,16 @@ describe("with the switch off", () => {
     expect(tree.some((e) => e.type === InvoiceList)).toBe(true);
     expect(tree.some((e) => e.type === SaleList)).toBe(false);
     expect(h.runAction).not.toHaveBeenCalled();
+    expect(h.from).not.toContain(documents);
+  });
+
+  it("reads the old table for the detail page and asks nothing of document", async () => {
+    h.rows = [];
+    await expect(
+      InvoiceDetailPage({ params: Promise.resolve({ id: ID }) }).then(expand),
+    ).rejects.toThrow("NEXT_NOT_FOUND");
+    expect(h.runAction).not.toHaveBeenCalled();
+    expect(h.from.length).toBeGreaterThan(0);
     expect(h.from).not.toContain(documents);
   });
 });
@@ -158,4 +170,19 @@ describe("with the switch on", () => {
       expect(tree.some((e) => e.props.actions !== undefined)).toBe(false);
     },
   );
+
+  it.each([
+    [
+      "a foreign, deleted or unknown id",
+      { ok: false, error: { code: "not_found" } },
+    ],
+    ["a malformed id", { ok: false, error: { code: "invalid_input" } }],
+  ])("gives 404 for %s", async (_n, result) => {
+    h.runAction.mockResolvedValue(result);
+    await expect(
+      InvoiceDetailPage({ params: Promise.resolve({ id: "x" }) }).then(expand),
+    ).rejects.toThrow("NEXT_NOT_FOUND");
+    expect(h.runAction).toHaveBeenCalledWith("get_invoice", { id: "x" });
+    expect(h.from).toHaveLength(0);
+  });
 });

@@ -17,6 +17,8 @@ import { MoneyDisplay } from "@/components/ui/money-display";
 import { NumberDisplay } from "@/components/ui/number-display";
 import { MoneyWithBase } from "@/components/ui/money-with-base";
 import { InvoiceActions } from "./invoice-actions";
+import { DOCUMENT_READ_KINDS } from "@/lib/documents";
+import { SaleDetailPage } from "./sale-detail-page";
 import { mydataActionStatus } from "./mydata-actions";
 import { CreditNotesSection } from "./credit-notes-section";
 import { loadInvoiceCredit } from "@/lib/invoicing";
@@ -48,6 +50,10 @@ export default async function InvoiceDetailPage({
   const { id } = await params;
   const session = await getSession();
   if (!session) redirect("/login");
+  // Once the switch is on, the page reads the document tables instead.
+  if (DOCUMENT_READ_KINDS.includes("invoice")) {
+    return <SaleDetailPage id={id} session={session} />;
+  }
 
   const t = await getTranslations("invoices");
 
