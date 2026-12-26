@@ -33,8 +33,9 @@ const sameKind = (inv: RequestedDocPage["invoices"][number], e: ExpectedSent) =>
 
 /**
  * Pure. found: a record matches series, number, date, type, issuer VAT and
- * total (smallest MARK wins). not_found: no match and every page read cleanly.
- * Anything else, including the same number with another type or total, is unknown.
+ * total and is not cancelled (smallest MARK wins). not_found: no match and every
+ * page read cleanly. Anything else, including the same number with another type
+ * or total, or a cancelled record, is unknown.
  */
 export function matchSent(
   pages: RequestedDocPage[],
@@ -56,7 +57,8 @@ export function matchSent(
       if (inv.issuer && inv.issuer.vatNumber !== expected.issuerVatNumber) {
         continue;
       }
-      if (!sameKind(inv, expected)) {
+      // A record cancelled at the source is no copy that counts: a person decides.
+      if (inv.cancelledByMark || !sameKind(inv, expected)) {
         differs = true;
         continue;
       }
