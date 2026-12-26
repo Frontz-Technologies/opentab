@@ -44,6 +44,7 @@ import { reasonError } from "../../core/errors";
 import { lookUpRate } from "./rate";
 import { ACT_ACTIVITY, recordDocumentActivity } from "./activity";
 import { translate } from "./errors";
+import { queueCancelIfSent, waiting } from "./send-queue";
 import { paymentCapabilities, paymentEntity } from "./payments";
 import { detail, rowOf, summary, summaryOf, viewOf, type Row } from "./view";
 import type { Db } from "@opentab/db";
@@ -53,22 +54,6 @@ const compact = <T extends object>(input: T): T =>
   Object.fromEntries(
     Object.entries(input).filter(([, v]) => v !== undefined),
   ) as T;
-
-async function waiting(db: Db, orgId: string, documentId: string) {
-  const [row] = await db
-    .select({ id: jobOutbox.id })
-    .from(jobOutbox)
-    .where(
-      and(
-        eq(jobOutbox.orgId, orgId),
-        eq(jobOutbox.queue, QUEUE.SEND_DOCUMENT),
-        isNull(jobOutbox.failedAt),
-        sql`${jobOutbox.payload}->>'documentId' = ${documentId}`,
-      ),
-    )
-    .limit(1);
-  return !!row;
-}
 
 const R2 = ["issue", "send", "void", "delete"];
 
@@ -409,7 +394,18 @@ function actCap(k: Kit, action: string) {
             : { action },
         });
         if (isDelete || action === "restore") return;
-        if (action === "send" && !(await waiting(ctx.db, orgId, input.id))) {
+        if (action === "void" && kind === "invoice") {
+          await queueCancelIfSent(
+            ctx.db,
+            orgId,
+            input.id,
+            ctx.principal.userId ?? null,
+          );
+        }
+        if (
+          action === "send" &&
+          !(await waiting(ctx.db, orgId, input.id, "send"))
+        ) {
           await enqueueInTx(ctx.db, orgId, QUEUE.SEND_DOCUMENT, {
             orgId,
             documentId: input.id,

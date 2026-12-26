@@ -138,3 +138,20 @@ describe("db-sync judges the login that backups use", () => {
     expect(sync).toMatch(/^ {6}BACKUP_DATABASE_URL:/m);
   });
 });
+
+describe("sending to a tax authority", () => {
+  it("T-31 gives the worker every EINVOICING_* setting the web service has, and leaves them off by default", () => {
+    const names = (name: string) =>
+      [
+        ...service("docker-compose.yml", name).matchAll(
+          /^ {6}(EINVOICING_[A-Z0-9_]*):\s*(.*)$/gm,
+        ),
+      ].map((m) => [m[1], m[2]] as const);
+    const web = names("web");
+    expect(web.length).toBeGreaterThan(0);
+    expect(names("worker")).toEqual(web);
+    for (const [name, value] of web) {
+      expect(value, name).toBe(`\${${name}:-off}`);
+    }
+  });
+});

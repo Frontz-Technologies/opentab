@@ -33,3 +33,22 @@ export function sendOutcome(row: {
   }
   return "unclear";
 }
+
+/**
+ * Per integration the one attempt that says what the authority holds: a
+ * confirmed one, else the newest real one. A refusal before anything was sent
+ * is no attempt. Pass every attempt of one document, newest first.
+ */
+export function currentCopies<
+  T extends { kind: string; status: number; attemptCount: number },
+>(newestFirst: T[]): T[] {
+  const current = new Map<string, T>();
+  for (const row of newestFirst) {
+    if (row.status === STATUS.FAILED && row.attemptCount === 0) continue;
+    const held = current.get(row.kind);
+    const wins =
+      row.status === STATUS.CONFIRMED && held?.status !== STATUS.CONFIRMED;
+    if (!held || wins) current.set(row.kind, row);
+  }
+  return [...current.values()];
+}

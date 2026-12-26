@@ -1,6 +1,8 @@
 import { z } from "zod";
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
 import {
+  countryIntegrationSubmissions as submissions,
+  COUNTRY_INTEGRATION_SUBMISSION_STATUS as STATUS,
   documentAttachments,
   documentLineTaxes,
   documentLinks,
@@ -12,9 +14,15 @@ import {
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { creditedAmount } from "@/lib/books";
+import { currentCopies, sendOutcome } from "@/lib/country";
 import { isoDate, nullableText } from "../output";
 
-/** What `get` adds to the header: the tax base per rate, links, payments and files. */
+/** The status word of each stored submission status. */
+const STATUS_WORD = Object.fromEntries(
+  Object.entries(STATUS).map(([word, n]) => [n, word.toLowerCase()]),
+) as Record<number, string>;
+
+/** What `get` adds to the header: the tax base per rate, links, payments, files and what is known about each send. */
 export const extras = z.object({
   categoryName: nullableText,
   taxBreakdown: z.array(
@@ -55,6 +63,21 @@ export const extras = z.object({
       meansCode: nullableText,
       reference: nullableText,
       voidedAt: isoDate.nullable(),
+    }),
+  ),
+  /** One entry per attempt at an integration, newest first. Codes and ids only: no stored message or payload. */
+  submissions: z.array(
+    z.object({
+      integration: z.string(),
+      status: z.string(),
+      externalId: nullableText,
+      qrUrl: nullableText,
+      errorCode: nullableText,
+      /** Nobody knows whether this send arrived: a copy may exist there. */
+      unclear: z.boolean(),
+      /** The attempt that says what this integration holds; the others are history. */
+      current: z.boolean(),
+      submittedAt: isoDate.nullable(),
     }),
   ),
   files: z.array(
@@ -148,6 +171,34 @@ async function paymentsOf(db: Db, orgId: string, id: string) {
   }));
 }
 
+async function submissionsOf(db: Db, orgId: string, id: string) {
+  const rows = await db
+    .select({
+      kind: submissions.kind,
+      status: submissions.status,
+      externalId: submissions.externalId,
+      qrUrl: submissions.qrUrl,
+      errorCode: submissions.errorCode,
+      submittedAt: submissions.submittedAt,
+      attemptCount: submissions.attemptCount,
+      hasResponse: sql<boolean>`${submissions.responseJson} is not null`,
+    })
+    .from(submissions)
+    .where(and(eq(submissions.orgId, orgId), eq(submissions.documentId, id)))
+    .orderBy(desc(submissions.createdAt), desc(submissions.id));
+  const current = new Set(currentCopies(rows));
+  return rows.map((r) => ({
+    integration: r.kind,
+    status: STATUS_WORD[r.status] ?? "unknown",
+    externalId: r.externalId,
+    qrUrl: r.qrUrl,
+    errorCode: r.errorCode,
+    unclear: sendOutcome(r) === "unclear",
+    current: current.has(r),
+    submittedAt: r.submittedAt?.toISOString() ?? null,
+  }));
+}
+
 async function filesOf(db: Db, orgId: string, id: string) {
   return await db
     .select({
@@ -196,6 +247,7 @@ export async function extrasOf(
     taxBreakdown: await taxBreakdownOf(db, orgId, id),
     links: await linksOf(db, orgId, id),
     payments: await paymentsOf(db, orgId, id),
+    submissions: await submissionsOf(db, orgId, id),
     files: await filesOf(db, orgId, id),
     credited: await creditedAmount(db, orgId, id),
   };
