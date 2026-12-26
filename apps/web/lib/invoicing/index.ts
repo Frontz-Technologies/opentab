@@ -31,3 +31,4 @@ export { convertQuoteToSale } from "./convert-quote";
 export type { ConvertQuoteResult } from "./convert-quote";
 export { toDocumentLines } from "./sale-lines";
 export type { FormLine } from "./sale-lines";
+export type { SalePdfData } from "./sale-pdf-data";

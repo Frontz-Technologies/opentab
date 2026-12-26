@@ -27,7 +27,10 @@ export type DocumentCapabilityName =
   | { [K in Kind]: NamesOf<K> }[Kind]
   | "search_payments"
   | "get_payment"
-  | "void_payment";
+  | "void_payment"
+  | "resolve_send_invoice"
+  | "resolve_send_credit_note"
+  | "cancel_copy_invoice";
 
 export type DocumentCapabilityOutput<N extends DocumentCapabilityName> =
   N extends "search_payments"

@@ -4,21 +4,18 @@ import {
   countryIntegrationSubmissions as submissions,
   COUNTRY_INTEGRATION_SUBMISSION_STATUS as STATUS,
   documentAttachments,
-  documentLineTaxes,
-  documentLinks,
-  documents,
   expenseCategories,
   files,
   paymentAllocations,
   payments,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { creditedAmount } from "@/lib/books";
+import { creditedAmount, linksOf, taxBreakdownOf } from "@/lib/books";
 import { currentCopies, sendOutcome } from "@/lib/country";
 import { isoDate, nullableText } from "../output";
 
 /** The status word of each stored submission status. */
-const STATUS_WORD = Object.fromEntries(
+export const STATUS_WORD = Object.fromEntries(
   Object.entries(STATUS).map(([word, n]) => [n, word.toLowerCase()]),
 ) as Record<number, string>;
 
@@ -90,53 +87,6 @@ export const extras = z.object({
     }),
   ),
 });
-
-async function taxBreakdownOf(db: Db, orgId: string, id: string) {
-  const t = documentLineTaxes;
-  return await db
-    .select({
-      taxType: t.taxType,
-      categoryCode: t.categoryCode,
-      rate: t.rate,
-      baseAmount: sql<string>`sum(${t.baseAmount})`,
-      amount: sql<string>`sum(${t.amount})`,
-    })
-    .from(t)
-    .where(and(eq(t.orgId, orgId), eq(t.documentId, id)))
-    .groupBy(t.taxType, t.categoryCode, t.rate)
-    .orderBy(asc(t.taxType), asc(t.categoryCode), asc(t.rate));
-}
-
-async function linksOf(db: Db, orgId: string, id: string) {
-  const sides = [
-    ["from", documentLinks.fromDocumentId, documentLinks.toDocumentId],
-    ["to", documentLinks.toDocumentId, documentLinks.fromDocumentId],
-  ] as const;
-  const links = [];
-  for (const [direction, mine, other] of sides) {
-    const rows = await db
-      .select({
-        type: documentLinks.type,
-        documentId: documents.id,
-        kind: documents.kind,
-        number: documents.number,
-        amount: documentLinks.amount,
-        status: documents.status,
-        issueDate: documents.issueDate,
-        taxInclusiveTotal: documents.taxInclusiveTotal,
-        payableTotal: documents.payableTotal,
-        currencyCode: documents.currencyCode,
-      })
-      .from(documentLinks)
-      .innerJoin(
-        documents,
-        and(eq(documents.orgId, documentLinks.orgId), eq(documents.id, other)),
-      )
-      .where(and(eq(documentLinks.orgId, orgId), eq(mine, id)));
-    links.push(...rows.map((r) => ({ ...r, direction })));
-  }
-  return links;
-}
 
 async function paymentsOf(db: Db, orgId: string, id: string) {
   const rows = await db

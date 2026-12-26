@@ -4,6 +4,7 @@ import { z } from "zod";
 import {
   expenseAttachments,
   expenses,
+  files,
   inboundDocuments,
   INBOUND_DOCUMENT_DIRECTION,
   INBOUND_DOCUMENT_SOURCE,
@@ -69,7 +70,13 @@ async function holdsFile(orgId: string, sha: string): Promise<boolean> {
     .innerJoin(invoices, eq(invoices.id, invoiceAttachments.invoiceId))
     .where(and(eq(invoices.orgId, orgId), eq(invoiceAttachments.fileHash, sha)))
     .limit(1);
-  return Boolean(onInvoice);
+  if (onInvoice) return true;
+  const [onDocument] = await db
+    .select({ id: files.id })
+    .from(files)
+    .where(and(eq(files.orgId, orgId), eq(files.sha256, sha)))
+    .limit(1);
+  return Boolean(onDocument);
 }
 
 /**
