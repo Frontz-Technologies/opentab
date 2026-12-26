@@ -27,4 +27,8 @@ export { transitionCreditNote } from "./transition-credit-note";
 export { loadInvoiceCredit, summariseCredit } from "./invoice-credit";
 export type { InvoiceCredit } from "./invoice-credit";
 export { sharedRate } from "./shared-rate";
+export { convertQuoteToSale } from "./convert-quote";
+export type { ConvertQuoteResult } from "./convert-quote";
+export { toDocumentLines } from "./sale-lines";
+export type { FormLine } from "./sale-lines";
 export type { SalePdfData } from "./sale-pdf-data";

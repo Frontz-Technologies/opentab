@@ -10,6 +10,7 @@ import {
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
+  documentLineTaxes,
   documentLinks,
   documents,
   inboundDocuments,
@@ -163,14 +164,20 @@ describe("an issued sale of the sync as a document", () => {
     expect(await docs()).toHaveLength(1);
   });
 
-  it("an exempt line (category 7) is refused on this base, never given an invented reason", async () => {
-    await expect(
-      dispatchInvoice(
-        ctx(BOTH),
-        sale(9, { lines: [{ net: "100.00", vat: "0.00", cat: "7" }] }),
-      ),
-    ).rejects.toMatchObject({ code: "exemption_reason_required" });
-    expect(await docs()).toHaveLength(0);
+  it("an exempt line (category 7) of a sale issued elsewhere is stored without a reason, never an invented one", async () => {
+    await dispatchInvoice(
+      ctx(BOTH),
+      sale(9, { lines: [{ net: "100.00", vat: "0.00", cat: "7" }] }),
+    );
+    const [doc] = await docs();
+    expect(doc).toMatchObject({ issuer: "external", payableTotal: "100.00" });
+    const taxes = await db()
+      .select()
+      .from(documentLineTaxes)
+      .where(eq(documentLineTaxes.orgId, orgId));
+    expect(taxes).toMatchObject([
+      { categoryCode: "E", exemptionReasonCode: null, amount: "0.00" },
+    ]);
   });
 
   it("with the kinds off the old invoice is built and no document", async () => {

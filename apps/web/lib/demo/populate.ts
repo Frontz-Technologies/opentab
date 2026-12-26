@@ -1,11 +1,18 @@
-import { eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import * as schema from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { addContactTaxFields } from "@/lib/contacts";
 import { calculateLineTotal } from "@/lib/invoicing/calculations";
 import { ensureCategoriesSeeded } from "@/lib/expenses/category-seed";
 import { enqueueInTx } from "@/lib/jobs";
+import { DOCUMENT_READ_KINDS } from "@/lib/documents";
+import type { Kind } from "@/lib/books";
 import { createRng, type Rng } from "./rng";
+import {
+  seedDocumentCreditNotes,
+  seedDocumentInvoice,
+  writesDocuments,
+} from "./populate-documents";
 import {
   DEMO_ORG,
   CLIENTS,
@@ -120,6 +127,7 @@ export async function populateOrgDemo(
   db: Db,
   orgId: string,
   seed = 0xdeadbeef,
+  documentKinds: readonly Kind[] = DOCUMENT_READ_KINDS,
 ): Promise<PopulateResult> {
   const rng = createRng(seed);
   const today = new Date();
@@ -145,8 +153,17 @@ export async function populateOrgDemo(
     insertedProducts,
     rng,
     today,
+    documentKinds,
   );
-  const creditNoteCount = await seedCreditNotes(db, orgId, rng);
+  const creditNoteCount = writesDocuments(documentKinds)
+    ? await seedDocumentCreditNotes(
+        db,
+        orgId,
+        rng,
+        CREDIT_NOTE_COUNT,
+        CREDIT_NOTE_REASONS,
+      )
+    : await seedCreditNotes(db, orgId, rng);
   await seedExpenses(
     db,
     orgId,
@@ -165,10 +182,13 @@ export async function populateOrgDemo(
     expenseCount: EXPENSE_COUNT,
   };
 
-  await assertPopulateResult(db, orgId, result, [
-    ...insertedContacts.clients,
-    ...insertedContacts.suppliers,
-  ]);
+  await assertPopulateResult(
+    db,
+    orgId,
+    result,
+    [...insertedContacts.clients, ...insertedContacts.suppliers],
+    documentKinds,
+  );
 
   return result;
 }
@@ -329,8 +349,11 @@ async function seedInvoices(
   productRows: InsertedProduct[],
   rng: Rng,
   today: Date,
+  documentKinds: readonly Kind[],
 ): Promise<void> {
-  if (clients.length === 0) return;
+  if (clients.length === 0) {
+    throw new Error("The demo needs clients before it can seed invoices");
+  }
 
   // Attribute activities to the demo user; null means isSystem=true. Seed vs
   // user-creation order on first run isn't guaranteed.
@@ -450,6 +473,19 @@ async function seedInvoices(
           amountPaid = "0.00";
         }
       }
+      if (writesDocuments(documentKinds)) {
+        await seedDocumentInvoice(db, orgId, {
+          contactId: client.id,
+          lines: itemsInput,
+          issueDate,
+          dueDate,
+          status,
+          partPaid: status === 2 && amountPaid !== "0.00",
+          sentAt,
+          paidAt,
+        });
+        continue;
+      }
       const balance = (parseFloat(total) - parseFloat(amountPaid)).toFixed(2);
 
       // Drafts (status=1) hold a row but reserve no number until published.
@@ -556,6 +592,9 @@ async function seedInvoices(
       if (status !== 1) number++;
     }
   }
+
+  // The series of the document tables is made by the first number taken.
+  if (writesDocuments(documentKinds)) return;
 
   // Seed the next-number row so creation after a clear resumes cleanly. Quotes
   // and expenses are out of demo scope.
@@ -807,7 +846,21 @@ async function assertPopulateResult(
   orgId: string,
   expected: PopulateResult,
   seededContacts: { id: string }[],
+  documentKinds: readonly Kind[],
 ): Promise<void> {
+  const onDocuments = writesDocuments(documentKinds);
+  const countKind = async (kind: string) =>
+    (
+      await db
+        .select({ n: sql<number>`count(*)::int` })
+        .from(schema.documents)
+        .where(
+          and(
+            eq(schema.documents.orgId, orgId),
+            eq(schema.documents.kind, kind),
+          ),
+        )
+    )[0].n;
   // Only the contacts this run made: another session may add one meanwhile.
   const [contactRow] = await db
     .select({ n: sql<number>`count(*)::int` })
@@ -844,13 +897,17 @@ async function assertPopulateResult(
     diffs.push(
       `products: expected=${expected.productCount} actual=${productRow.n}`,
     );
-  if (invoiceRow.n !== expected.invoiceCount)
+  const invoiceN = onDocuments ? await countKind("invoice") : invoiceRow.n;
+  const creditN = onDocuments
+    ? await countKind("credit_note")
+    : creditNoteRow.n;
+  if (invoiceN !== expected.invoiceCount)
     diffs.push(
-      `invoices: expected=${expected.invoiceCount} actual=${invoiceRow.n}`,
+      `invoices: expected=${expected.invoiceCount} actual=${invoiceN}`,
     );
-  if (creditNoteRow.n !== expected.creditNoteCount)
+  if (creditN !== expected.creditNoteCount)
     diffs.push(
-      `creditNotes: expected=${expected.creditNoteCount} actual=${creditNoteRow.n}`,
+      `creditNotes: expected=${expected.creditNoteCount} actual=${creditN}`,
     );
   if (expenseRow.n !== expected.expenseCount)
     diffs.push(

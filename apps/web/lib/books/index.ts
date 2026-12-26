@@ -74,7 +74,7 @@ export { canonicalCounterparty, counterpartyPreview } from "./counterparty";
 export { issueDatesOf, linksOf, storedDocument, taxBreakdownOf } from "./read";
 export type { NewDocument } from "./create";
 export { allowedActionsFor, lockDocument, lockDocuments } from "./state";
-export { MAX_LINES } from "./content";
+export { firstNonPositiveQuantity, MAX_LINES } from "./content";
 export { contentOf } from "./echo";
 export type { ContentInput, LineContent, TaxContent } from "./content";
 export {

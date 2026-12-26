@@ -24,6 +24,9 @@ import {
   isSupportedCurrency,
   type SupportedCurrencyCode,
 } from "@/lib/currency";
+import { DOCUMENT_READ_KINDS } from "@/lib/documents";
+import { convertQuoteToSale } from "@/lib/invoicing";
+import { DocumentConflictError, InvalidContentError } from "@/lib/books";
 import { createQuoteSchema, updateQuoteSchema } from "@/lib/entities";
 
 export async function createQuote(formData: FormData) {
@@ -330,9 +333,56 @@ export async function rejectQuote(id: string) {
   return { success: true };
 }
 
+/** The refusals of the books that the quote page has a text for; any other reads as "refused". */
+const CONVERT_REFUSALS: string[] = [
+  "quantity_not_positive",
+  "exchange_rate_invalid",
+];
+
 export async function convertToInvoice(id: string) {
   const session = await authorizeSession("books.write");
   if (!session) return { success: false as const, error: FORBIDDEN };
+
+  if (DOCUMENT_READ_KINDS.includes("invoice")) {
+    const issueDate = todayFor(await contextForWeb());
+    let made;
+    try {
+      made = await convertQuoteToSale(db, {
+        orgId: session.org.id,
+        quoteId: id,
+        issueDate,
+      });
+    } catch (e) {
+      if (e instanceof InvalidContentError) {
+        return {
+          success: false as const,
+          error: e.message,
+          messageKey: CONVERT_REFUSALS.includes(e.code) ? e.code : "refused",
+          line: e.line,
+        };
+      }
+      if (e instanceof DocumentConflictError) {
+        return {
+          success: false as const,
+          error: e.message,
+          messageKey: "refused",
+        };
+      }
+      throw e;
+    }
+    if (!made.ok) {
+      return {
+        success: false,
+        error:
+          made.error === "not_found"
+            ? "Quote not found"
+            : "Only accepted quotes can be converted",
+      };
+    }
+    revalidatePath("/quotes");
+    revalidatePath("/invoices");
+    return { success: true, invoiceId: made.invoiceId };
+  }
 
   const [quote] = await db
     .select()
