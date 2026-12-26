@@ -285,7 +285,8 @@ describe("tools offered to the agent and to MCP", () => {
   ].sort();
 
   it("are the ten insight tools and the contact search, and nothing else", () => {
-    expect(offered("agent")).toEqual(TOOLS);
+    // The chat alone also reads one contact in full.
+    expect(offered("agent")).toEqual([...MCP_READS, "get_contact"].sort());
     expect(offered("mcp")).toEqual(MCP_READS);
   });
 
