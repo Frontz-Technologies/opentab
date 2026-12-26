@@ -15,9 +15,9 @@ import {
 import type { Db } from "@opentab/db";
 import type { ParsedInvoice } from "@opentab/country-gr/mydata";
 import { createLogger } from "@/lib/logging";
-import { normalizeDocumentNumber } from "@/lib/documents";
 import { UNCLEAR_AFTER_MINUTES } from "@/lib/country/resolve-submission";
 import {
+  carriesNumber,
   currentAttempt,
   isUnclearSend,
   judgeSentCopy,
@@ -66,16 +66,6 @@ async function recordsFor(db: Db, orgId: string, pair: SentPair) {
   }
   return parsed;
 }
-
-/** A number written another way is still the same number. */
-const sameNumber = (doc: { number: string | null }, invoice: ParsedInvoice) =>
-  normalizeDocumentNumber(doc.number ?? "") ===
-  normalizeDocumentNumber(
-    [invoice.invoiceHeader.series, invoice.invoiceHeader.aa]
-      .map((p) => p.trim())
-      .filter(Boolean)
-      .join(" "),
-  );
 
 /** Own attempts that may be answered by a stored record: stated, an unclear send, or a send pending for good. */
 async function openAttempts(db: Db, orgId: string, saleKinds: string[]) {
@@ -132,7 +122,7 @@ async function claimsOf(db: Db, orgId: string, saleKinds: string[]) {
     const found = (await recordsFor(db, orgId, { doc, sub, via })).filter(
       (r) =>
         stated ||
-        (sameNumber(doc, r.invoice) &&
+        (carriesNumber(doc, r.invoice.invoiceHeader) &&
           r.invoice.invoiceHeader.issueDate === doc.issueDate),
     );
     if (found.length === 1) claims.push({ doc, sub, via, ...found[0] });

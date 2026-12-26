@@ -72,12 +72,12 @@ const ctx = (kinds: ("invoice" | "credit_note")[] = BOTH) => ({
   counts: emptyCounts(),
   documentKinds: kinds,
 });
-/** What the authority returns for A 40, 124.00 on 2026-03-10. */
+/** What the authority returns for our own A 40, 124.00 on 2026-03-10, as OpenTab sends it. */
 const record = (spec: InvoiceSpec = {}) => ({
   ...invoice(MARK, {
     counterpartVat: "987654321",
     date: "2026-03-10",
-    aa: "40",
+    aa: "A 40",
     series: "A",
     ...spec,
   }),
@@ -211,7 +211,7 @@ describe("a MARK stated by a person", () => {
   });
 
   it.each([
-    ["number", { aa: "41" }],
+    ["number", { aa: "A 41" }],
     ["date", { date: "2026-03-11" }],
     ["total", { lines: [{ net: "100.00", vat: "13.00", cat: "2" }] }],
   ])(
@@ -239,6 +239,31 @@ describe("a MARK stated by a person", () => {
       externalId: MARK,
       qrUrl: QR,
     });
+  });
+
+  it.each([
+    ["invoice", "INV-2026-0040", "INV", "1.1"],
+    ["credit_note", "CN-0040", "CN", "5.2"],
+    ["invoice", "0040", "INV", "1.1"],
+  ] as const)(
+    "16a: an unclear %s %s is found under the series and number OpenTab sends",
+    async (kind, number, series, type) => {
+      await attempt((await own({ kind, number })).id, {
+        status: STATUS.FAILED,
+        externalId: null,
+        errorCode: null,
+      });
+      await dispatchInvoice(ctx(), record({ series, aa: number, type }));
+      expect((await subs())[0].status).toBe(STATUS.CONFIRMED);
+      expect(await flags()).toHaveLength(0);
+    },
+  );
+
+  it("13a: a stated MARK of a copy filed elsewhere, series and number apart, is confirmed", async () => {
+    await attempt((await own()).id);
+    await dispatchInvoice(ctx(), record({ series: "A", aa: "40" }));
+    expect((await subs())[0].status).toBe(STATUS.CONFIRMED);
+    expect(await flags()).toHaveLength(0);
   });
 
   it("16b: a refused send (a clear answer) is not confirmed by number", async () => {

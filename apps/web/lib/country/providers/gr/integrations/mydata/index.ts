@@ -19,6 +19,7 @@ import {
   countryIntegrationSubmissions,
   COUNTRY_INTEGRATION_SUBMISSION_STATUS,
 } from "@opentab/db/schema";
+import { sentNumber } from "./sent-number";
 import { mydataTransport } from "./transport";
 import {
   MYDATA_HOSTS,
@@ -136,16 +137,13 @@ function buildMyDataCreditNote(
   parentMark: string | null,
 ): MyDataInvoice {
   const { creditNote, items, orgTaxId } = input;
-  const series = creditNote.creditNoteNumber.replace(/[-\d]+$/, "") || "CN";
-
   const invoiceDetails = buildInvoiceDetails(items, classification);
 
   return {
     issuer: { vatNumber: orgTaxId ?? "", country: "GR", branch: 0 },
     counterpart: buildCounterpart(creditNote, counterpartCountry),
     invoiceHeader: {
-      series,
-      aa: creditNote.creditNoteNumber,
+      ...sentNumber("credit_note", creditNote.creditNoteNumber),
       issueDate: creditNote.issueDate,
       invoiceType: documentType,
       currency: creditNote.currencyCode,
@@ -169,11 +167,6 @@ function buildMyDataCreditNote(
       },
     },
   };
-}
-
-/** Series of an invoice number: the number without its trailing digits and dashes. */
-function invoiceSeries(invoiceNumber: string): string {
-  return invoiceNumber.replace(/[-\d]+$/, "") || "INV";
 }
 
 /**
@@ -209,8 +202,6 @@ function buildMyDataInvoice(
   counterpartCountry: string,
 ): MyDataInvoice {
   const { invoice, items, orgTaxId, credentials: _c } = input;
-  const series = invoiceSeries(invoice.invoiceNumber);
-
   const invoiceDetails = buildInvoiceDetails(items, classification);
 
   return {
@@ -221,8 +212,7 @@ function buildMyDataInvoice(
     },
     counterpart: buildCounterpart(invoice, counterpartCountry),
     invoiceHeader: {
-      series,
-      aa: invoice.invoiceNumber,
+      ...sentNumber("invoice", invoice.invoiceNumber),
       issueDate: invoice.issueDate,
       invoiceType: documentType,
       currency: invoice.currencyCode,
@@ -510,8 +500,7 @@ export const MydataIntegration: Integration = {
     }
     const { documentType } = resolveInvoiceKind(input);
     const found = await findSentInvoice(config, {
-      series: invoiceSeries(input.invoice.invoiceNumber),
-      aa: input.invoice.invoiceNumber,
+      ...sentNumber("invoice", input.invoice.invoiceNumber),
       issueDate: input.invoice.issueDate,
       invoiceType: documentType,
       issuerVatNumber: input.orgTaxId,

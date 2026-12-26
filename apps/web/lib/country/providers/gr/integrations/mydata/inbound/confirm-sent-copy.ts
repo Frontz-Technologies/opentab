@@ -25,6 +25,7 @@ import {
   type ParsedInvoice,
 } from "@opentab/country-gr/mydata";
 import { recordActivityInTx } from "@/lib/activities";
+import { normalizeDocumentNumber } from "@/lib/documents";
 import {
   DocumentNotFoundError,
   Money,
@@ -32,7 +33,6 @@ import {
   lockDocument,
   type UnitCode,
 } from "@/lib/books";
-import { normalizeDocumentNumber } from "@/lib/documents";
 import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
 import { currentCopies, sendOutcome } from "@/lib/country/send-outcome";
 import {
@@ -40,6 +40,7 @@ import {
   SubmissionRefusedError,
 } from "@/lib/country/resolve-submission";
 import { resolveCounterpartCountry } from "../counterpart";
+import { sentNumber } from "../sent-number";
 import { matchSent } from "./find-sent";
 
 const INTEGRATION = "mydata";
@@ -58,17 +59,30 @@ export type SentCopy =
   /** The record is cancelled at the source: nothing is confirmed; `voided` says whether our document already is. */
   | { kind: "cancelled"; documentId: string; voided: boolean };
 
+/**
+ * Whether a record carries the number of our document, spelling aside: as
+ * OpenTab writes it, or split into series and number, as other programs do.
+ */
+export function carriesNumber(
+  doc: { kind: string; number: string | null },
+  header: { series: string; aa: string },
+): boolean {
+  if (!doc.number) return false;
+  const same = (a: string, b: string) =>
+    normalizeDocumentNumber(a) === normalizeDocumentNumber(b);
+  const sent = sentNumber(doc.kind, doc.number);
+  return (
+    (same(header.aa, sent.aa) && same(header.series, sent.series)) ||
+    same(`${header.series} ${header.aa}`, doc.number)
+  );
+}
+
 /** Number, date and total of the record against the document. */
 function agrees(doc: Document, invoice: ParsedInvoice): boolean {
   const h = invoice.invoiceHeader;
-  const number = [h.series, h.aa]
-    .map((p) => p.trim())
-    .filter(Boolean)
-    .join(" ");
   const total = invoice.invoiceSummary.totalGrossValue;
   return (
-    normalizeDocumentNumber(doc.number ?? "") ===
-      normalizeDocumentNumber(number) &&
+    carriesNumber(doc, h) &&
     doc.issueDate === h.issueDate &&
     new Money(doc.taxInclusiveTotal).eq(total || "0")
   );
@@ -136,7 +150,6 @@ async function sentExactly(
     .select({ taxId: organisations.taxId })
     .from(organisations)
     .where(eq(organisations.id, orgId));
-  const at = (doc.number ?? "").lastIndexOf(" ");
   const clientBoth =
     taxKey(doc.counterpartyTaxId) && taxKey(invoice.counterpart?.vatNumber);
   if (
@@ -145,7 +158,8 @@ async function sentExactly(
   ) {
     return false;
   }
-  if (!org?.taxId || invoice.issuer?.vatNumber !== org.taxId) return false;
+  if (!doc.number || !org?.taxId || invoice.issuer?.vatNumber !== org.taxId)
+    return false;
   const invoiceType = await sentTypeOf(db, orgId, doc);
   if (!invoiceType) return false;
   const found = matchSent(
@@ -158,8 +172,7 @@ async function sentExactly(
       } as never,
     ],
     {
-      series: at < 0 ? "" : doc.number!.slice(0, at),
-      aa: at < 0 ? (doc.number ?? "") : doc.number!.slice(at + 1),
+      ...sentNumber(doc.kind, doc.number),
       issueDate: doc.issueDate,
       invoiceType,
       issuerVatNumber: org.taxId,
