@@ -11,7 +11,7 @@ import {
 import { organisations } from "@opentab/db/schema";
 import { openBalance } from "@/lib/reports";
 import type { Kind } from "@/lib/books";
-import { DOCUMENT_READ_KINDS } from "@/lib/documents/read-kinds";
+import { DOCUMENT_READ_KINDS } from "@/lib/documents";
 import {
   confirmMarkPaidDocuments,
   previewMarkPaidDocuments,

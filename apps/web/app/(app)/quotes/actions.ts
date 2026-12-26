@@ -18,10 +18,7 @@ import {
   assertProductsInOrg,
   CROSS_ORG_ACCESS_ERROR,
 } from "@/lib/security";
-import {
-  calculateLineTotal,
-  calculateInvoiceTotals,
-} from "@/lib/invoicing/calculations";
+import { quoteFigures } from "@/lib/books";
 import { getFxRateWithFallback } from "@/lib/fx";
 import {
   isSupportedCurrency,
@@ -81,13 +78,10 @@ export async function createQuote(formData: FormData) {
     throw err;
   }
 
-  const totals = calculateInvoiceTotals(
-    data.items.map((i) => ({
-      quantity: i.quantity,
-      unitPrice: i.unitPrice,
-      taxRate: i.taxRate,
-    })),
+  const { lines: lineFigures, totals } = quoteFigures(
+    data.items,
     data.usesInclusiveTax,
+    data.currencyCode,
   );
 
   // Snapshot the FX rate at save time so later ECB revisions do not change
@@ -136,13 +130,8 @@ export async function createQuote(formData: FormData) {
       })
       .returning();
 
-    for (const item of data.items) {
-      const lineTotals = calculateLineTotal({
-        quantity: item.quantity,
-        unitPrice: item.unitPrice,
-        taxRate: item.taxRate,
-        usesInclusiveTax: data.usesInclusiveTax,
-      });
+    for (const [i, item] of data.items.entries()) {
+      const lineTotals = lineFigures[i];
       await tx.insert(quoteItems).values({
         quoteId: created.id,
         productId: item.productId || null,
@@ -228,13 +217,10 @@ export async function updateQuote(id: string, formData: FormData) {
     throw err;
   }
 
-  const totals = calculateInvoiceTotals(
-    data.items.map((i) => ({
-      quantity: i.quantity,
-      unitPrice: i.unitPrice,
-      taxRate: i.taxRate,
-    })),
+  const { lines: lineFigures, totals } = quoteFigures(
+    data.items,
     data.usesInclusiveTax,
+    data.currencyCode,
   );
 
   // Refresh the FX snapshot only when currency or issue date changed; otherwise
@@ -281,13 +267,8 @@ export async function updateQuote(id: string, formData: FormData) {
       .where(and(eq(quotes.id, id), eq(quotes.orgId, session.org.id)));
 
     await tx.delete(quoteItems).where(eq(quoteItems.quoteId, id));
-    for (const item of data.items) {
-      const lineTotals = calculateLineTotal({
-        quantity: item.quantity,
-        unitPrice: item.unitPrice,
-        taxRate: item.taxRate,
-        usesInclusiveTax: data.usesInclusiveTax,
-      });
+    for (const [i, item] of data.items.entries()) {
+      const lineTotals = lineFigures[i];
       await tx.insert(quoteItems).values({
         quoteId: id,
         productId: item.productId || null,
