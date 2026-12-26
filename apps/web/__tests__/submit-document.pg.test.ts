@@ -27,6 +27,7 @@ vi.stubEnv("EINVOICING_DIRECT_SUBMISSION", "on");
 
 import { db } from "@/lib/db";
 import { submitDocument } from "@/lib/country/submit-document";
+import { backendPid, waitingBehind } from "./helpers/pg-waiters";
 
 describe.skipIf(!enabled)("T-25: two jobs for one document", () => {
   const submit = vi.fn();
@@ -86,25 +87,25 @@ describe.skipIf(!enabled)("T-25: two jobs for one document", () => {
     const holder = createDb(process.env.DATABASE_URL!, { max: 1 });
     let release!: () => void;
     const held = new Promise<void>((r) => (release = r));
+    const holding = Promise.withResolvers<number>();
     const locked = holder.transaction(async (tx) => {
       await tx.execute(
         sql`select id from document where id = ${documentId} for update`,
       );
+      holding.resolve(await backendPid(tx));
       await held;
     });
-    const waiting = async () => {
-      const rows = (await db.execute(
-        sql`select count(*)::int as n from pg_stat_activity where wait_event_type = 'Lock' and query ilike '%for update%' and datname = current_database()`,
-      )) as unknown as { n: number }[];
-      return rows[0].n;
-    };
+    const holderPid = await holding.promise;
     const run = () =>
       submitDocument({ orgId, documentId, userId: null }, { inOrg });
     const both = Promise.all([run(), run()]);
     try {
-      await vi.waitFor(async () => expect(await waiting()).toBe(2), {
-        timeout: 15_000,
-      });
+      await vi.waitFor(
+        async () => expect(await waitingBehind(db, holderPid)).toBe(2),
+        {
+          timeout: 15_000,
+        },
+      );
     } finally {
       release();
     }

@@ -25,6 +25,7 @@ import { getCountryProvider } from "@/lib/country";
 import {
   DIRECT_SUBMISSION_DISABLED_CODE,
   DOCUMENT_KIND_NOT_SUPPORTED_CODE,
+  NO_CREDENTIALS_CODE,
   PARENT_NOT_CONFIRMED_CODE,
   SEVERAL_PARENTS_NOT_SUPPORTED_CODE,
   TAXES_NOT_SUPPORTED_CODE,
@@ -52,6 +53,7 @@ import {
 } from "./retry-check";
 import { targetEntity } from "./submission-target";
 import {
+  AfterAttemptError,
   storeOutcome,
   takenOver,
   voidedResult,
@@ -366,7 +368,12 @@ async function sendTo(
     kind,
   };
   if (!mine.hasCredentials) {
-    return { kind, ok: false, error: `No ${integration.label} credentials` };
+    return {
+      kind,
+      ok: false,
+      errorCode: NO_CREDENTIALS_CODE,
+      error: `No ${integration.label} credentials`,
+    };
   }
   const failed = async (
     code: string | undefined,
@@ -435,7 +442,51 @@ async function sendTo(
   const { submissionId, token } = opened;
   const attempt: Attempt = { submissionId, documentId: doc.id, token, issuer };
   const note = writer(submissionId);
+  try {
+    return await callAndStore({
+      run,
+      integration,
+      attempt,
+      note,
+      base,
+      credId: mine.credId,
+      inputs: { invoiceInput, creditInput },
+    });
+  } catch (error) {
+    // The attempt row exists now: the caller must not send again.
+    throw new AfterAttemptError(error);
+  }
+}
 
+/** The integration call, with no scope open, and its outcome stored under the attempt's claim. */
+async function callAndStore({
+  run,
+  integration,
+  attempt,
+  note,
+  base,
+  credId,
+  inputs: { invoiceInput, creditInput },
+}: {
+  run: Run;
+  integration: Integration;
+  attempt: Attempt;
+  note: Note;
+  base: {
+    orgId: string;
+    documentId: string;
+    countryCode: string;
+    kind: string;
+  };
+  credId: string | undefined;
+  inputs: {
+    invoiceInput: IntegrationInvoiceInput | undefined;
+    creditInput: IntegrationCreditNoteInput | undefined;
+  };
+}): Promise<SubmitInvoiceResult> {
+  const { orgId } = base;
+  const { kind } = integration;
+  const { submissionId } = attempt;
   let result: IntegrationSubmitResult;
   try {
     assertOutsideTenantScope("The submission");
@@ -461,7 +512,7 @@ async function sendTo(
   }
 
   const stored = await run((db) =>
-    storeOutcome(db, orgId, attempt, result, mine.credId, note),
+    storeOutcome(db, orgId, attempt, result, credId, note),
   );
   if (stored === "taken") return takenOver(kind, submissionId);
   if (stored === "voided") return voidedResult(kind, submissionId, result);

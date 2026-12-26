@@ -345,7 +345,7 @@ describe("send", () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({
       queue: "send-document",
-      payload: { orgId: ORG, documentId: made.id },
+      payload: { orgId: ORG, documentId: made.id, task: "send" },
     });
   });
 

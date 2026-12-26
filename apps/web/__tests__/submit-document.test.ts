@@ -43,6 +43,7 @@ vi.stubGlobal(
 );
 
 import { submitDocument } from "../lib/country/submit-document";
+import { AfterAttemptError } from "../lib/country/submit-outcome";
 
 let db: TestDatabase;
 let teardown: () => Promise<void>;
@@ -376,5 +377,96 @@ describe("submitDocument", () => {
       { base: db },
     );
     expect(seen[0].n).toBe(0);
+  });
+});
+
+describe("submitDocument: where an error may be retried", () => {
+  /** `send`, with the Nth scope (counted from 1) failing as a lost connection would. */
+  const sendFailingAt = (nth: number, id: string) => {
+    let calls = 0;
+    return submitDocument(
+      { orgId: orgA, documentId: id, userId: null },
+      {
+        inOrg: (identity, fn, o) => {
+          calls += 1;
+          if (calls === nth) return Promise.reject(new Error("lost"));
+          return inOrg(identity, fn, { ...o, base: db });
+        },
+      },
+    );
+  };
+
+  it("an error before the attempt row is a plain error: nothing was written, nothing sent", async () => {
+    const id = await issue();
+    for (const nth of [1, 2, 3]) {
+      const err = await sendFailingAt(nth, id).catch((e) => e);
+      expect(err).toBeInstanceOf(Error);
+      expect(err).not.toBeInstanceOf(AfterAttemptError);
+    }
+    expect(submit).not.toHaveBeenCalled();
+    expect(await attempts(id)).toHaveLength(0);
+  });
+
+  it("an error after the attempt row is an AfterAttemptError, and a second send still makes no second call", async () => {
+    const id = await issue();
+    // The 4th scope stores the outcome: the call was made, the answer is lost.
+    const err = await sendFailingAt(4, id).catch((e) => e);
+    expect(err).toBeInstanceOf(AfterAttemptError);
+    expect(submit).toHaveBeenCalledTimes(1);
+    const [row] = await attempts(id);
+    expect(row.status).toBe(STATUS.PENDING);
+    // Even if somebody ran the job again, the open attempt blocks a second call.
+    expect(await send(orgA, id)).toMatchObject([
+      { ok: false, errorCode: "SEND_IN_PROGRESS" },
+    ]);
+    expect(submit).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("submitDocument: a lookup after an unclear send", () => {
+  const unclear = async (requestJson: unknown = SENT) => {
+    const id = await issue();
+    await db.insert(submissions).values({
+      orgId: orgA,
+      countryCode: "GR",
+      kind: "stub",
+      documentId: id,
+      status: STATUS.FAILED,
+      errorCode: "SEND_UNCLEAR",
+      attemptCount: 1,
+      requestJson,
+    });
+    return id;
+  };
+
+  it("an answer that no new question can change asks for a person, and nothing is sent", async () => {
+    const id = await unclear();
+    findSent.mockResolvedValue({ state: "unknown", stuck: true });
+    expect(await send(orgA, id)).toMatchObject([
+      { ok: false, errorCode: "SEND_NEEDS_CHECK" },
+    ]);
+    expect(submit).not.toHaveBeenCalled();
+  });
+
+  it("a lookup that threw (network) is a failed check to try again, even under another issuer", async () => {
+    const id = await unclear({
+      sentIssuer: { taxId: "000000000", country: "GR" },
+    });
+    findSent.mockRejectedValue(new Error("ECONNRESET"));
+    expect(await send(orgA, id)).toMatchObject([
+      { ok: false, errorCode: "SEND_CHECK_FAILED" },
+    ]);
+    expect(submit).not.toHaveBeenCalled();
+  });
+
+  it("an answer under another issuer that is not 'found' still needs a person", async () => {
+    const id = await unclear({
+      sentIssuer: { taxId: "000000000", country: "GR" },
+    });
+    findSent.mockResolvedValue({ state: "not_found" });
+    expect(await send(orgA, id)).toMatchObject([
+      { ok: false, errorCode: "SEND_NEEDS_CHECK" },
+    ]);
+    expect(submit).not.toHaveBeenCalled();
   });
 });

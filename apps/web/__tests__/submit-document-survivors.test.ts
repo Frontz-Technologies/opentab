@@ -228,7 +228,11 @@ describe("submitDocument: outcomes and their records", () => {
       .where(eq(countryIntegrationCredentials.orgId, orgA));
     try {
       expect(await send(orgA, id)).toMatchObject([
-        { ok: false, error: "No Stub credentials" },
+        {
+          ok: false,
+          errorCode: "NO_CREDENTIALS",
+          error: "No Stub credentials",
+        },
       ]);
     } finally {
       await db

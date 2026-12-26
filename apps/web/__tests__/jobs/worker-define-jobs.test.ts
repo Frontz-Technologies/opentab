@@ -29,4 +29,10 @@ describe("worker job definitions", () => {
     expect(matches.length).toBeGreaterThan(0);
     expect(matches.filter((m) => m[1] !== m[2])).toEqual([]);
   });
+
+  it("runs the send-document queue with the checked payload", () => {
+    expect(source).toMatch(
+      /new Worker\(\s*QUEUE\.SEND_DOCUMENT,\s*defineOrgJob\(\s*QUEUE\.SEND_DOCUMENT,\s*sendDocumentPayloadSchema,\s*processSendDocument,/,
+    );
+  });
 });

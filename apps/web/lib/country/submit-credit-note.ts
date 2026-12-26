@@ -25,6 +25,7 @@ import {
   runOnSharedDb,
   sentIssuerOf,
 } from "./retry-check";
+import { finish, takenOver } from "./submit-outcome";
 import { UNSENDABLE_CREDIT_NOTE_STATUSES } from "./submission-target";
 import {
   loadContactLocation,
@@ -271,6 +272,7 @@ export async function submitCreditNoteThroughPlugins(
       continue;
     }
     const submission = { id: opened.submissionId, token: opened.token };
+    const attempt = { submissionId: submission.id, token: submission.token };
 
     if (integration.kind === "mydata") {
       await recordActivity({
@@ -292,15 +294,14 @@ export async function submitCreditNoteThroughPlugins(
       const errorMessage =
         error instanceof Error ? error.message : "submitCreditNote threw";
       log.error("submit-cn: threw", { ...ctx, errorMessage });
-      await db
-        .update(countryIntegrationSubmissions)
-        .set({
-          status: COUNTRY_INTEGRATION_SUBMISSION_STATUS.FAILED,
-          errorMessage,
-          attemptCount: 1,
-          updatedAt: new Date(),
-        })
-        .where(ownClaim(submission.id, orgCtx.id, submission.token));
+      const mine = await finish(db, orgCtx.id, attempt, {
+        status: COUNTRY_INTEGRATION_SUBMISSION_STATUS.FAILED,
+        errorMessage,
+      });
+      if (!mine) {
+        results.push(takenOver(integration.kind, submission.id));
+        continue;
+      }
       if (integration.kind === "mydata") {
         await recordActivity({
           orgId: orgCtx.id,
@@ -325,19 +326,18 @@ export async function submitCreditNoteThroughPlugins(
     }
 
     if (result.ok) {
-      await db
-        .update(countryIntegrationSubmissions)
-        .set({
-          status: COUNTRY_INTEGRATION_SUBMISSION_STATUS.CONFIRMED,
-          externalId: result.externalId,
-          qrUrl: result.qrUrl,
-          requestJson: requestWithIssuer(result.requestPayload, issuer),
-          responseJson: result.responsePayload ?? null,
-          attemptCount: 1,
-          submittedAt: new Date(),
-          updatedAt: new Date(),
-        })
-        .where(ownClaim(submission.id, orgCtx.id, submission.token));
+      const mine = await finish(db, orgCtx.id, attempt, {
+        status: COUNTRY_INTEGRATION_SUBMISSION_STATUS.CONFIRMED,
+        externalId: result.externalId,
+        qrUrl: result.qrUrl,
+        requestJson: requestWithIssuer(result.requestPayload, issuer),
+        responseJson: result.responsePayload ?? null,
+        submittedAt: new Date(),
+      });
+      if (!mine) {
+        results.push(takenOver(integration.kind, submission.id));
+        continue;
+      }
       if (integration.kind === "mydata") {
         await recordActivity({
           orgId: orgCtx.id,
@@ -358,18 +358,17 @@ export async function submitCreditNoteThroughPlugins(
         submissionId: submission.id,
         errorCode: result.errorCode,
       });
-      await db
-        .update(countryIntegrationSubmissions)
-        .set({
-          status: COUNTRY_INTEGRATION_SUBMISSION_STATUS.FAILED,
-          errorCode: result.errorCode,
-          errorMessage: result.errorMessage,
-          requestJson: requestWithIssuer(result.requestPayload, issuer),
-          responseJson: result.responsePayload ?? null,
-          attemptCount: 1,
-          updatedAt: new Date(),
-        })
-        .where(ownClaim(submission.id, orgCtx.id, submission.token));
+      const mine = await finish(db, orgCtx.id, attempt, {
+        status: COUNTRY_INTEGRATION_SUBMISSION_STATUS.FAILED,
+        errorCode: result.errorCode,
+        errorMessage: result.errorMessage,
+        requestJson: requestWithIssuer(result.requestPayload, issuer),
+        responseJson: result.responsePayload ?? null,
+      });
+      if (!mine) {
+        results.push(takenOver(integration.kind, submission.id));
+        continue;
+      }
       if (integration.kind === "mydata") {
         await recordActivity({
           orgId: orgCtx.id,

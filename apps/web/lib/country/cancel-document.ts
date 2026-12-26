@@ -206,8 +206,12 @@ async function settleUnclear(
     await storedIssuer(db, copy.id),
   ]);
   assertOutsideTenantScope("The lookup");
+  let threw = false;
   const found = input
-    ? await findSentAs(integration, input, sent).catch(() => null)
+    ? await findSentAs(integration, input, sent).catch(() => {
+        threw = true;
+        return null;
+      })
     : null;
   const settled =
     found?.state === "found"
@@ -240,9 +244,12 @@ async function settleUnclear(
     return null;
   }
   if (found?.state === "not_found") return NOTHING_TO_CANCEL;
-  return !input || cannotClear(integration, input, sent)
-    ? SEND_NEEDS_CHECK_CODE
-    : SEND_UNCLEAR_CODE;
+  // A lookup that threw may work later; only a settled doubt needs a person.
+  const stuck =
+    found?.state === "unknown" && found.stuck === true
+      ? true
+      : !threw && !!input && cannotClear(integration, input, sent);
+  return !input || stuck ? SEND_NEEDS_CHECK_CODE : SEND_UNCLEAR_CODE;
 }
 
 const refused = (errorCode: string, error: string): SubmitInvoiceResult[] => [
@@ -297,10 +304,10 @@ export async function cancelDocument(
     const { cancel } = integration;
     let hold = copy.hold;
     if (hold === SEND_UNCLEAR_CODE) {
-      hold =
-        integration.findSent && copy.credentials
-          ? await settleUnclear(run, integration, copy, orgId, documentId)
-          : SEND_NEEDS_CHECK_CODE;
+      if (!integration.findSent) hold = SEND_NEEDS_CHECK_CODE;
+      else if (!copy.credentials) hold = NO_CREDENTIALS_CODE;
+      else
+        hold = await settleUnclear(run, integration, copy, orgId, documentId);
       if (hold === NOTHING_TO_CANCEL) continue;
     }
     if (hold) {
