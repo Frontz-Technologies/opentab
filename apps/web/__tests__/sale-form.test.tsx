@@ -45,7 +45,13 @@ vi.mock("@/components/ui/date-picker", async () => {
 });
 
 vi.mock("@/components/ui/currency-combobox", () => ({
-  CurrencyCombobox: ({ value, onChange }: any) => (
+  CurrencyCombobox: ({
+    value,
+    onChange,
+  }: {
+    value: string;
+    onChange: (code: string) => void;
+  }) => (
     <select
       aria-label="currency"
       value={value}
@@ -289,5 +295,269 @@ describe("the due date follows the terms of the client", () => {
     expect(screen.getByRole("alert").textContent).toBe(
       "The due date is before the issue date.",
     );
+  });
+});
+
+const ready = () => {
+  renderForm();
+  fireEvent.click(screen.getByRole("button", { name: "pick Acme" }));
+  addLines(item("2", "50.00", "24"));
+};
+
+const draftBtn = () => screen.getByRole("button", { name: "Save draft" });
+
+const publishBtn = () => screen.getByRole("button", { name: "Publish" });
+
+const alerts = () =>
+  screen.getAllByRole("alert").map((el) => el.textContent ?? "");
+
+const UUID = /^[0-9a-f-]{36}$/;
+
+describe("the exchange rate", () => {
+  it("looks up the rate for the chosen currency and the issue date", async () => {
+    renderForm();
+    fireEvent.change(screen.getByLabelText("currency"), {
+      target: { value: "USD" },
+    });
+    await vi.waitFor(
+      () =>
+        expect(
+          (
+            screen.getByLabelText(
+              "Exchange rate (1 USD in EUR)",
+            ) as HTMLInputElement
+          ).value,
+        ).toBe("0.92000000"),
+      { timeout: 5_000 },
+    );
+    expect(h.rate).toHaveBeenCalledWith({
+      currency: "USD",
+      date: "2026-12-01",
+    });
+  });
+
+  it("refuses to publish when the lookup fails", async () => {
+    h.rate.mockResolvedValue({ ok: false, key: "x" });
+    ready();
+    fireEvent.change(screen.getByLabelText("currency"), {
+      target: { value: "USD" },
+    });
+    await vi.waitFor(() => expect(h.rate).toHaveBeenCalled(), {
+      timeout: 5_000,
+    });
+    fireEvent.click(publishBtn());
+    expect(h.publish).not.toHaveBeenCalled();
+    await vi.waitFor(
+      () =>
+        expect(alerts()).toContain(
+          "There is no exchange rate for this date. Pick another date or try again later.",
+        ),
+      { timeout: 5_000 },
+    );
+  });
+
+  it("sends the rate the user typed", async () => {
+    ready();
+    fireEvent.change(screen.getByLabelText("currency"), {
+      target: { value: "USD" },
+    });
+    await vi.waitFor(
+      () =>
+        expect(
+          (
+            screen.getByLabelText(
+              "Exchange rate (1 USD in EUR)",
+            ) as HTMLInputElement
+          ).value,
+        ).toBe("0.92000000"),
+      { timeout: 5_000 },
+    );
+    fireEvent.change(screen.getByLabelText("Exchange rate (1 USD in EUR)"), {
+      target: { value: "0.95" },
+    });
+    h.publish.mockResolvedValue({ ok: false, key: "generic" });
+    fireEvent.click(publishBtn());
+    await vi.waitFor(() => expect(h.publish).toHaveBeenCalledTimes(1), {
+      timeout: 5_000,
+    });
+    expect(h.publish).toHaveBeenCalledWith(
+      expect.objectContaining({ currencyCode: "USD", exchangeRate: "0.95" }),
+    );
+  });
+
+  it("does not send a rate in the base currency", async () => {
+    h.draft.mockResolvedValue({ ok: false, key: "generic" });
+    ready();
+    fireEvent.click(draftBtn());
+    await vi.waitFor(() => expect(h.draft).toHaveBeenCalledTimes(1), {
+      timeout: 5_000,
+    });
+    const arg = h.draft.mock.calls[0][0] as Record<string, unknown>;
+    expect("exchangeRate" in arg).toBe(false);
+  });
+});
+
+describe("saving", () => {
+  it("a draft sends the form's values and opens the invoice", async () => {
+    h.draft.mockResolvedValue({ ok: true, id: "inv1" });
+    ready();
+    fireEvent.click(draftBtn());
+    await vi.waitFor(
+      () => expect(h.push).toHaveBeenCalledWith("/invoices/inv1"),
+      { timeout: 5_000 },
+    );
+    const arg = h.draft.mock.calls[0][0] as Record<string, unknown>;
+    expect(arg.contactId).toBe("c1");
+    expect(arg.issueDate).toBe("2026-12-01");
+    expect(arg.currencyCode).toBe("EUR");
+    expect(arg.pricesIncludeTax).toBe(false);
+    expect(arg.attemptId).toMatch(UUID);
+    expect(arg.lines).toEqual([
+      {
+        productId: null,
+        name: "Work",
+        description: null,
+        quantity: "2",
+        unitPrice: "50.00",
+        unit: null,
+        taxCategory: "standard",
+        taxRate: "24",
+      },
+    ]);
+    expect("dueDate" in arg).toBe(false);
+    expect(h.publish).not.toHaveBeenCalled();
+  });
+
+  it("sends the due date the user typed", async () => {
+    h.draft.mockResolvedValue({ ok: false, key: "generic" });
+    ready();
+    fireEvent.change(screen.getByRole("textbox", { name: "Due date" }), {
+      target: { value: "2026-12-15" },
+    });
+    fireEvent.click(draftBtn());
+    await vi.waitFor(() => expect(h.draft).toHaveBeenCalledTimes(1), {
+      timeout: 5_000,
+    });
+    expect((h.draft.mock.calls[0][0] as Record<string, unknown>).dueDate).toBe(
+      "2026-12-15",
+    );
+  });
+
+  it("sends a cleared due date as null", async () => {
+    h.draft.mockResolvedValue({ ok: false, key: "generic" });
+    ready();
+    fireEvent.change(screen.getByRole("textbox", { name: "Due date" }), {
+      target: { value: "" },
+    });
+    fireEvent.click(draftBtn());
+    await vi.waitFor(() => expect(h.draft).toHaveBeenCalledTimes(1), {
+      timeout: 5_000,
+    });
+    expect(
+      (h.draft.mock.calls[0][0] as Record<string, unknown>).dueDate,
+    ).toBeNull();
+  });
+
+  it("sends the same key on every save", async () => {
+    h.draft.mockResolvedValue({ ok: false, key: "generic" });
+    h.publish.mockResolvedValue({ ok: false, key: "generic" });
+    ready();
+    fireEvent.click(draftBtn());
+    await vi.waitFor(() => expect(h.draft).toHaveBeenCalledTimes(1), {
+      timeout: 5_000,
+    });
+    await vi.waitFor(() => expect(draftBtn().textContent).toBe("Save draft"), {
+      timeout: 5_000,
+    });
+    const notes = screen.getAllByPlaceholderText(en.invoices.notesHelp)[0];
+    fireEvent.change(notes, { target: { value: "Changed" } });
+    fireEvent.click(publishBtn());
+    await vi.waitFor(() => expect(h.publish).toHaveBeenCalledTimes(1), {
+      timeout: 5_000,
+    });
+    const draftArg = h.draft.mock.calls[0][0] as Record<string, unknown>;
+    const publishArg = h.publish.mock.calls[0][0] as Record<string, unknown>;
+    expect(publishArg.attemptId).toBe(draftArg.attemptId);
+    expect(publishArg.notes).not.toBe(draftArg.notes);
+    expect(publishArg.notes).toBe("Changed");
+  });
+
+  it("a double click sends once", async () => {
+    h.draft.mockReturnValue(new Promise(() => {}));
+    ready();
+    const btn = draftBtn();
+    fireEvent.click(btn);
+    fireEvent.click(btn);
+    await vi.waitFor(() => expect(h.draft).toHaveBeenCalledTimes(1), {
+      timeout: 5_000,
+    });
+    expect(btn.textContent).toBe("Saving...");
+  });
+
+  it("names the refused line", async () => {
+    h.publish.mockResolvedValue({ ok: false, key: "exemptionReason", line: 2 });
+    ready();
+    fireEvent.click(publishBtn());
+    await vi.waitFor(
+      () =>
+        expect(alerts()).toContain(
+          "Line 2: A line without VAT needs its exemption reason before the invoice is issued.",
+        ),
+      { timeout: 5_000 },
+    );
+  });
+
+  it("shows the notice on a repeated publish and does not leave the form", async () => {
+    h.publish.mockResolvedValue({
+      ok: true,
+      id: "inv1",
+      firstContentKept: true,
+    });
+    ready();
+    fireEvent.click(publishBtn());
+    await vi.waitFor(
+      () =>
+        expect(
+          alerts().some((text) =>
+            text.includes(
+              "This invoice was already issued with what you saved first.",
+            ),
+          ),
+        ).toBe(true),
+      { timeout: 5_000 },
+    );
+    expect(
+      (
+        screen.getByRole("link", {
+          name: "Open the invoice",
+        }) as HTMLAnchorElement
+      ).getAttribute("href"),
+    ).toBe("/invoices/inv1");
+    expect(h.push).not.toHaveBeenCalled();
+  });
+
+  it("shows a lost answer when the save never answers", async () => {
+    h.publish.mockRejectedValue(new Error("network"));
+    ready();
+    fireEvent.click(publishBtn());
+    await vi.waitFor(
+      () =>
+        expect(alerts()).toContain(
+          "No answer came back. Press the button again: it will not make a second invoice.",
+        ),
+      { timeout: 5_000 },
+    );
+  });
+
+  it("sends nothing without a client or without lines", () => {
+    renderForm();
+    fireEvent.click(publishBtn());
+    expect(h.draft).not.toHaveBeenCalled();
+    expect(h.publish).not.toHaveBeenCalled();
+    expect(alerts()).toContain("Fill in the fields marked below.");
+    fireEvent.click(screen.getByRole("button", { name: "pick Acme" }));
+    fireEvent.click(publishBtn());
+    expect(h.draft).not.toHaveBeenCalled();
+    expect(h.publish).not.toHaveBeenCalled();
   });
 });
