@@ -20,6 +20,7 @@ import {
 import { getCountryProvider, sendDestinations } from "@/lib/country";
 import type { HandlerContext } from "../../core/context";
 import type { Facts } from "../../core/diff";
+import { waiting } from "./send-queue";
 import { viewOf } from "./view";
 
 /** The lines and payments a preview lists one by one; a longer list shows `lineCount`. */
@@ -234,6 +235,16 @@ function flatten(
   return f;
 }
 
+/** The integrations the send worker picks for this kind in this organisation's country, as codes; "none" when there is no one. */
+async function destinationOf(db: Db, orgId: string, kind: string) {
+  const [org] = await db
+    .select({ country: organisations.countryCode })
+    .from(organisations)
+    .where(eq(organisations.id, orgId));
+  const provider = getCountryProvider(org?.country ?? null);
+  return sendDestinations(provider, kind).join(",") || "none";
+}
+
 type Options = {
   /** A write that names the version it read: any later save by someone else is a change. */
   version?: boolean;
@@ -334,17 +345,7 @@ async function documentFacts(
     f.sentBefore = before ? (before.sentBefore ?? false) : view.sentAt !== null;
     f.queued = await opts.waiting(db, orgId, id);
   }
-  if (opts.destination) {
-    const [org] = await db
-      .select({ country: organisations.countryCode })
-      .from(organisations)
-      .where(eq(organisations.id, orgId));
-    const codes = sendDestinations(
-      getCountryProvider(org?.country ?? null),
-      kind,
-    );
-    f.destination = codes.join(",") || "none";
-  }
+  if (opts.destination) f.destination = await destinationOf(db, orgId, kind);
   return f;
 }
 
@@ -483,3 +484,14 @@ export async function voidPaymentFacts(
   }
   return f;
 }
+
+/** `facts` of an act on a document; a send also shows if a delivery waits and, for an invoice or credit note, where it goes. */
+export const actFacts = (kind: Kind, action: string) =>
+  kindFacts(kind, {
+    version: true,
+    ...(action === "send" && {
+      waiting: (db: Db, orgId: string, id: string) =>
+        waiting(db, orgId, id, "send"),
+      destination: kind === "invoice" || kind === "credit_note",
+    }),
+  });

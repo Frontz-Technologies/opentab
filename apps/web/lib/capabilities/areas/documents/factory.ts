@@ -45,7 +45,7 @@ import { reasonError } from "../../core/errors";
 import { lookUpRate } from "./rate";
 import { ACT_ACTIVITY, recordDocumentActivity } from "./activity";
 import { refuseExternalVoid, translate } from "./errors";
-import { ALWAYS_SHOWN, kindFacts, recordPaymentFacts } from "./facts";
+import { actFacts, ALWAYS_SHOWN, kindFacts, recordPaymentFacts } from "./facts";
 import { copyWords, queueCancelIfSent, waiting } from "./send-queue";
 import { paymentCapabilities, paymentEntity } from "./payments";
 import { detail, rowOf, searchItem, summaryOf, viewOf, type Row } from "./view";
@@ -334,17 +334,7 @@ function actCap(k: Kit, action: string) {
   return defineCapability({
     ...writes,
     name: `${action}_${kind}`,
-    facts: kindFacts(kind, {
-      version: true,
-      ...(action === "send" && {
-        waiting: (db: Db, orgId: string, id: string) =>
-          waiting(db, orgId, id, "send"),
-      }),
-      ...(action === "send" &&
-        (kind === "invoice" || kind === "credit_note") && {
-          destination: true,
-        }),
-    }),
+    facts: actFacts(kind, action),
     operation: isDelete ? "delete" : "act",
     ...(!isDelete && { action, target: "record" as const }),
     risk: R2.includes(action) ? "R2" : "R1",
