@@ -404,6 +404,13 @@ const WANTED: Wanted[] = [
       path === "parentInvoice.externalId" && was == null && now === PARENT_MARK,
   },
   {
+    name: "internal input only, same XML: a line above 0% carries its VAT category and no reason",
+    explains: (path, was, now) =>
+      was === undefined &&
+      ((/^items\.\d+\.vatCategoryCode$/.test(path) && now === "S") ||
+        (/^items\.\d+\.exemptionReasonCode$/.test(path) && now === null)),
+  },
+  {
     name: "VAT is added per rate, not per line (7.21 instead of 7.20)",
     explains: (path, _was, _now, c) =>
       c.name === "three lines of 10.02 at 24%" &&

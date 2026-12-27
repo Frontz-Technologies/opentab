@@ -46,6 +46,7 @@ import { asRole, resetRole, type TestDatabase } from "@opentab/db/test-utils";
 import {
   contactIdentifiers,
   contacts,
+  countryIntegrationSubmissions,
   documents,
   documentAttachments,
   expenseCategories,
@@ -53,6 +54,7 @@ import {
   documentLinks,
   files,
   organisations,
+  COUNTRY_INTEGRATION_SUBMISSION_STATUS,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import {
@@ -1617,5 +1619,34 @@ describe("DA-4 what get returns goes back unchanged", () => {
       counterpartyTaxId: "DE123456789",
       counterpartyCountry: "FR",
     });
+  });
+});
+
+describe("get passes our own refusal code on and keeps authority wording inside", () => {
+  const seedFailedSubmission = (invoiceId: string, errorMessage: string) =>
+    asOwner(() =>
+      db.insert(countryIntegrationSubmissions).values({
+        orgId: ORG,
+        countryCode: "GR",
+        kind: "mydata",
+        status: COUNTRY_INTEGRATION_SUBMISSION_STATUS.FAILED,
+        errorMessage,
+        documentId: invoiceId,
+      }),
+    );
+
+  it("a failed send stored with our own refusal code returns it as refusal", async () => {
+    const made = await make("invoice");
+    await seedFailedSubmission(made.id, "vat:exemption_required:2");
+    const got = await get("invoice", made.id);
+    expect(got.submissions[0].refusal).toBe("vat:exemption_required:2");
+  });
+
+  it("a failed send stored with authority wording returns no refusal and hides the text", async () => {
+    const made = await make("invoice");
+    await seedFailedSubmission(made.id, "Invalid tax ID of Example Ltd");
+    const got = await get("invoice", made.id);
+    expect(got.submissions[0].refusal).toBeNull();
+    expect(JSON.stringify(got)).not.toContain("Invalid tax ID of Example Ltd");
   });
 });

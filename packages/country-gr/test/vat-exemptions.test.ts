@@ -9,6 +9,7 @@ import {
 import {
   myDataExemptionCode,
   fromMyDataExemptionCode,
+  lineExemptionCode,
   zeroRatedLineErrors,
 } from "../src/mydata";
 
@@ -156,16 +157,84 @@ describe("AC-3 myDATA map", () => {
   });
 });
 
+describe("lineExemptionCode", () => {
+  it("gives the myDATA code of a 0% line with a listed reason", () => {
+    expect(
+      lineExemptionCode({
+        taxRate: "0",
+        vatCategoryCode: "G",
+        exemptionReasonCode: "VATEX-EU-G",
+      }),
+    ).toBe(8);
+    expect(
+      lineExemptionCode({
+        taxRate: "0",
+        vatCategoryCode: "K",
+        exemptionReasonCode: "VATEX-EU-IC",
+      }),
+    ).toBe(14);
+    expect(
+      lineExemptionCode({
+        taxRate: "0",
+        vatCategoryCode: "O",
+        exemptionReasonCode: "VATEX-EU-O",
+      }),
+    ).toBe(4);
+  });
+
+  it("gives null when the line is not 0% or has no listed reason", () => {
+    expect(
+      lineExemptionCode({
+        taxRate: "24.00",
+        vatCategoryCode: "G",
+        exemptionReasonCode: "VATEX-EU-G",
+      }),
+    ).toBeNull();
+    expect(
+      lineExemptionCode({ taxRate: "0", vatCategoryCode: "E" }),
+    ).toBeNull();
+    expect(
+      lineExemptionCode({
+        taxRate: "0",
+        vatCategoryCode: "E",
+        exemptionReasonCode: "VATEX-EU-ZZ",
+      }),
+    ).toBeNull();
+  });
+});
+
 describe("AC-4 zeroRatedLineErrors", () => {
   it("flags a 0% line only", () => {
     expect(zeroRatedLineErrors([{ taxRate: "24" }, { taxRate: "13" }])).toEqual(
       [],
     );
     expect(zeroRatedLineErrors([{ taxRate: "0" }])).toEqual([
-      "vat:exemption_required",
+      "vat:exemption_required:1",
     ]);
     expect(
       zeroRatedLineErrors([{ taxRate: "24" }, { taxRate: "0.00" }]),
-    ).toEqual(["vat:exemption_required"]);
+    ).toEqual(["vat:exemption_required:2"]);
+  });
+
+  it("accepts a 0% line with a listed reason and flags one without", () => {
+    const ok = {
+      taxRate: "0",
+      vatCategoryCode: "G",
+      exemptionReasonCode: "VATEX-EU-G",
+    };
+    expect(zeroRatedLineErrors([ok])).toEqual([]);
+    expect(zeroRatedLineErrors([ok, { taxRate: "0" }])).toEqual([
+      "vat:exemption_required:2",
+    ]);
+  });
+
+  it("names every line that has no usable reason", () => {
+    expect(
+      zeroRatedLineErrors([
+        { taxRate: "0" },
+        { taxRate: "24" },
+        { taxRate: "0" },
+      ]),
+    ).toEqual(["vat:exemption_required:1,3"]);
   });
 });

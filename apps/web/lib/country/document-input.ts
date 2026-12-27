@@ -40,6 +40,8 @@ function itemsOf({ lines, taxes }: DocumentRows) {
         lineTotal: sumAmounts([line.netAmount, taxAmount]),
         taxRate: vat?.rate ? rateText(vat.rate) : "0",
         taxAmount,
+        vatCategoryCode: vat?.categoryCode ?? null,
+        exemptionReasonCode: vat?.exemptionReasonCode ?? null,
         unit: isServiceUnit(line.unitCode as UnitCode | null)
           ? "service"
           : null,

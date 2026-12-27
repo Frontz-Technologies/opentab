@@ -72,7 +72,7 @@ vi.mock("@/lib/activities/record", () => ({
 import { submitInvoiceThroughPlugins } from "../lib/country/submit-invoice";
 import { MydataIntegration } from "../lib/country/providers/gr/integrations/mydata";
 
-const STOPPED = { kind: "mydata", ok: false, error: "vat:exemption_required" };
+const STOPPED = (error: string) => ({ kind: "mydata", ok: false, error });
 
 // Sending to the tax system is off by default; these tests exercise it.
 vi.stubEnv("EINVOICING_DIRECT_SUBMISSION", "on");
@@ -162,15 +162,15 @@ describe("a 0% line without a reason is stopped before sending", () => {
   const rows = (invoiceId: string) =>
     db().select().from(submissions).where(eq(submissions.invoiceId, invoiceId));
 
-  async function expectStopped(invoiceId: string) {
+  async function expectStopped(invoiceId: string, error: string) {
     const results = await submitInvoiceThroughPlugins(invoiceId, org());
-    expect(results).toMatchObject([STOPPED]);
+    expect(results).toMatchObject([STOPPED(error)]);
     const all = await rows(invoiceId);
     expect(all).toHaveLength(1);
     expect(all[0]).toMatchObject({
       status: STATUS.FAILED,
       attemptCount: 0,
-      errorMessage: "vat:exemption_required",
+      errorMessage: error,
     });
     expect(recordActivityMock).not.toHaveBeenCalledWith(
       expect.objectContaining({ type: ACTIVITY_TYPE.MYDATA_SUBMITTED }),
@@ -183,7 +183,7 @@ describe("a 0% line without a reason is stopped before sending", () => {
     const inv = await createInvoice([
       { taxRate: "0", lineTotal: "100.00", taxAmount: "0.00" },
     ]);
-    await expectStopped(inv.id);
+    await expectStopped(inv.id, "vat:exemption_required:1");
   });
 
   it("stops an invoice with a 24% line and a 0% line", async () => {
@@ -191,7 +191,7 @@ describe("a 0% line without a reason is stopped before sending", () => {
       { taxRate: "24", lineTotal: "124.00", taxAmount: "24.00" },
       { taxRate: "0", lineTotal: "50.00", taxAmount: "0.00" },
     ]);
-    await expectStopped(inv.id);
+    await expectStopped(inv.id, "vat:exemption_required:2");
   });
 
   it("sends an invoice with no 0% line", async () => {
@@ -241,7 +241,7 @@ describe("a 0% line without a reason is stopped before sending", () => {
       credentials: { aadeUserId: "u", subscriptionKey: "k" },
     };
     expect(await MydataIntegration.submitCreditNote!(creditNote)).toMatchObject(
-      { ok: false, errorMessage: "vat:exemption_required" },
+      { ok: false, errorMessage: "vat:exemption_required:1" },
     );
     expect(sendInvoicesMock).not.toHaveBeenCalled();
   });

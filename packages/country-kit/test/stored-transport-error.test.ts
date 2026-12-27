@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  isStoredRefusal,
   storedErrorText,
   storedErrorsText,
   storedTransportCode,
@@ -42,6 +43,23 @@ describe("stored transport error", () => {
     );
   });
 
+  it("translates the 0% line message with the numbers of the lines", () => {
+    const tWithValues = (key: string, values?: { lines: string }) =>
+      values ? `translated:${key}(${values.lines})` : `translated:${key}`;
+    expect(storedErrorText("vat:exemption_required:2", tWithValues)).toBe(
+      "translated:vatExemptionRequiredLines(2)",
+    );
+    expect(storedErrorText("vat:exemption_required:2,5", tWithValues)).toBe(
+      "translated:vatExemptionRequiredLines(2, 5)",
+    );
+    expect(storedErrorText(VAT_EXEMPTION_REQUIRED_MESSAGE, tWithValues)).toBe(
+      "translated:vatExemptionRequired",
+    );
+    expect(storedErrorText("vat:exemption_required:x", tWithValues)).toBe(
+      "vat:exemption_required:x",
+    );
+  });
+
   it("translates the refusals of a line's VAT rate and amounts", () => {
     expect(VAT_RATE_NOT_SUPPORTED_MESSAGE).toBe("vat:rate_not_supported");
     expect(storedErrorText(VAT_RATE_NOT_SUPPORTED_MESSAGE, t)).toBe(
@@ -66,6 +84,24 @@ describe("stored transport error", () => {
     expect(storedErrorText(CREDENTIALS_UNREADABLE_MESSAGE, t)).toBe(
       "translated:credentialsUnreadable",
     );
+  });
+
+  it("recognises our own stored refusal codes", () => {
+    expect(isStoredRefusal("vat:exemption_required")).toBe(true);
+    expect(isStoredRefusal("vat:exemption_required:2,5")).toBe(true);
+    expect(isStoredRefusal(LINE_TOTALS_MISMATCH_MESSAGE)).toBe(true);
+    expect(isStoredRefusal(null)).toBe(false);
+    expect(isStoredRefusal("")).toBe(false);
+    expect(isStoredRefusal("vat:exemption_required:x")).toBe(false);
+    expect(isStoredRefusal("Invalid tax ID of Example Ltd")).toBe(false);
+    expect(
+      isStoredRefusal("vat:exemption_required:2; amounts:lines_mismatch"),
+    ).toBe(true);
+    expect(
+      isStoredRefusal(
+        "vat:exemption_required:2; Invalid tax ID of Example Ltd",
+      ),
+    ).toBe(false);
   });
 
   it("translates two refusals stored together", () => {

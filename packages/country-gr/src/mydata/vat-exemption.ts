@@ -1,7 +1,4 @@
-import {
-  VAT_EXEMPTION_REQUIRED_MESSAGE,
-  taxTableFor,
-} from "@opentab/country-kit";
+import { taxTableFor, vatExemptionRequiredMessage } from "@opentab/country-kit";
 import { vatExemptionsTable, type VatExemptionCategory } from "../tax-tables";
 import { RULES_YEAR } from "../tax-calculator";
 
@@ -60,13 +57,31 @@ export function fromMyDataExemptionCode(code: number): InboundVatExemption {
   return { categoryCode: "E", vatexCode: null, reasonText: raw };
 }
 
+export interface ExemptLine {
+  taxRate: string;
+  vatCategoryCode?: string | null;
+  exemptionReasonCode?: string | null;
+}
+
+/** The myDATA exemption code of a line: null when it is not 0% or has no listed reason. */
+export function lineExemptionCode(line: ExemptLine): number | null {
+  if (Number(line.taxRate) !== 0) return null;
+  return myDataExemptionCode(
+    line.vatCategoryCode ?? "",
+    line.exemptionReasonCode ?? null,
+  );
+}
+
 /**
- * Errors that stop a document before sending: a 0% line has no reason, and
- * no reason is stored per line yet, so every 0% line is refused (AADE would
- * answer error 217).
+ * Errors that stop a document before sending: a 0% line needs a reason that
+ * has a myDATA code; AADE answers error 217 without one.
  */
-export function zeroRatedLineErrors(items: { taxRate: string }[]): string[] {
-  return items.some((i) => Number(i.taxRate) === 0)
-    ? [VAT_EXEMPTION_REQUIRED_MESSAGE]
-    : [];
+export function zeroRatedLineErrors(items: ExemptLine[]): string[] {
+  const numbers: number[] = [];
+  items.forEach((item, index) => {
+    if (Number(item.taxRate) === 0 && lineExemptionCode(item) === null) {
+      numbers.push(index + 1);
+    }
+  });
+  return numbers.length > 0 ? [vatExemptionRequiredMessage(numbers)] : [];
 }

@@ -135,6 +135,10 @@ export interface IntegrationInvoiceInput {
     lineTotal: string;
     taxRate: string;
     taxAmount: string;
+    /** VAT category of the line (UNCL 5305: S, E, G, K, O, AE, Z); absent when the document does not store one. */
+    vatCategoryCode?: string | null;
+    /** VATEX code of the exemption reason. */
+    exemptionReasonCode?: string | null;
     unit: string | null;
   }>;
   credentials: unknown;
@@ -174,6 +178,10 @@ export interface IntegrationCreditNoteInput {
     lineTotal: string;
     taxRate: string;
     taxAmount: string;
+    /** VAT category of the line (UNCL 5305: S, E, G, K, O, AE, Z); absent when the document does not store one. */
+    vatCategoryCode?: string | null;
+    /** VATEX code of the exemption reason. */
+    exemptionReasonCode?: string | null;
     unit: string | null;
   }>;
   credentials: unknown;
