@@ -60,6 +60,7 @@ import { buildExternalInvoice } from "./issued-builder";
 import { buildSaleDocument } from "./sale-document-builder";
 import { toSourceRecord, type MydataDirection } from "./mapper";
 import { fillMissingVat } from "./fill-vat";
+import { noteBuildFailure } from "./build-failure";
 import { BuildError, prepareReceived } from "./received-builder";
 import { willBeRepaired } from "./repair-filter";
 import type { ParsedInvoice } from "@opentab/country-gr/mydata";
@@ -127,6 +128,14 @@ export function failureCode(err: unknown): string {
   if (err instanceof ZodError) return "invalid_record";
   return "record_failed";
 }
+
+/** Keeps the code of a failed build on the row it came from. */
+export const noteSourceFailure = (
+  orgId: string,
+  source: string,
+  mark: string,
+  err: unknown,
+) => noteBuildFailure(db, orgId, source, mark, err);
 
 /** A refusal that waits for a person to act elsewhere (a closed period) is no failed attempt. */
 export const isWaiting = (err: unknown): boolean =>

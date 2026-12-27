@@ -148,6 +148,7 @@ export async function linkDocumentToExpense(
       matchedExpenseId: expenseId,
       status: INBOUND_DOCUMENT_STATUS.MATCHED,
       linkMethod: method,
+      buildFailure: null,
       updatedAt: new Date(),
     })
     .where(
@@ -240,6 +241,7 @@ async function linkRowToSaleDocument(
       documentId: id,
       status: INBOUND_DOCUMENT_STATUS.MATCHED,
       linkMethod: method,
+      buildFailure: null,
       updatedAt: new Date(),
     })
     .where(
@@ -304,6 +306,7 @@ export async function linkDocumentToInvoice(
       matchedInvoiceId: invoiceId,
       status: INBOUND_DOCUMENT_STATUS.MATCHED,
       linkMethod: method,
+      buildFailure: null,
       updatedAt: new Date(),
     })
     .where(
@@ -368,6 +371,7 @@ export async function linkDocumentToCreditNote(
       matchedCreditNoteId: creditNoteId,
       status: INBOUND_DOCUMENT_STATUS.MATCHED,
       linkMethod: method,
+      buildFailure: null,
       updatedAt: new Date(),
     })
     .where(
@@ -457,6 +461,7 @@ export async function linkDocumentToBill(
       documentId: billId,
       status: INBOUND_DOCUMENT_STATUS.MATCHED,
       linkMethod: method,
+      buildFailure: null,
       updatedAt: new Date(),
     })
     .where(

@@ -7,6 +7,7 @@ import {
   INBOUND_DOCUMENT_SOURCE,
   type Expense,
   type InboundDocument,
+  type InboundBuildFailure,
 } from "@opentab/db/schema";
 import type { Kind } from "@/lib/books";
 import { db } from "@/lib/db";
@@ -103,6 +104,28 @@ const unique = (ids: (string | null)[]) => [
 
 type ParkReason = typeof import("@/lib/country").creditParkReason;
 
+/** The card text for the code a failed build left on the row. */
+const BUILD_FAILURE_REASON: Record<InboundBuildFailure, NotDraftableReason> = {
+  period_closed: "build_period_closed",
+  exemption_reason_required: "build_exemption_reason",
+  kept_back_exceeds_total: "build_kept_back",
+  currency_not_eur: "build_currency",
+  org_currency_not_eur: "build_org_currency",
+  number_conflict: "build_number_conflict",
+  totals_mismatch: "build_totals",
+};
+
+/** A credit note keeps its own texts for the two causes its row shows. */
+function failedBuild(doc: InboundDocument): NotDraftableReason | null {
+  const code = doc.buildFailure;
+  if (!code) return null;
+  if (doc.kind === SOURCE_RECORD_KIND.CREDIT_NOTE) {
+    if (code === "currency_not_eur") return "credit_currency";
+    if (code === "totals_mismatch") return "credit_totals";
+  }
+  return BUILD_FAILURE_REASON[code] ?? null;
+}
+
 function blockedBy(
   doc: InboundDocument,
   readState: ReadState | null,
@@ -111,8 +134,10 @@ function blockedBy(
 ): NotDraftableReason | null {
   if (doc.kind === SOURCE_RECORD_KIND.CREDIT_NOTE) {
     const why = parkReason(doc);
-    return why ? `credit_${why}` : "credit_note";
+    return why ? `credit_${why}` : (failedBuild(doc) ?? "credit_note");
   }
+  const failed = failedBuild(doc);
+  if (failed && !canBecomeExpense(doc.source) && !isPurchase) return failed;
   if (!canBecomeExpense(doc.source) && !isPurchase) return "issued";
   if (!doc.amount || !doc.issueDate) {
     // A mail file nobody read can still become an expense by hand.

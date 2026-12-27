@@ -1679,7 +1679,14 @@
       "amount_mismatch": "The total or VAT differs. Check the difference in the to-do list.",
       "reading": "This file is being read. It needs nothing from you yet.",
       "source_review": "This record does not add up, so no expense is created. Review it in the to-do list.",
-      "draft_edited": "The new expense was edited, so it was not removed. Open it to check, or choose Different."
+      "draft_edited": "The new expense was edited, so it was not removed. Open it to check, or choose Different.",
+      "build_period_closed": "This record falls in a closed period, so it was not saved. Open the period, then sync again.",
+      "build_exemption_reason": "A VAT-free line has no exemption reason, so this record was not saved. OpenTab cannot add the reason itself.",
+      "build_kept_back": "The withheld amount is higher than the total, so this record was not saved. Check the amounts at the source.",
+      "build_currency": "This record is not in euro, so OpenTab cannot save it.",
+      "build_org_currency": "OpenTab saves these records only for organisations that use euro, so this one was not saved.",
+      "build_number_conflict": "This number is already used by another document, so the record was not saved. Free the number, then use Sync now to try again.",
+      "build_totals": "The lines of this record do not add up to its totals, so OpenTab cannot save it."
     },
     "result": {
       "done": "Done.",

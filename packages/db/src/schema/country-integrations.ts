@@ -43,6 +43,18 @@ export const INBOUND_DOCUMENT_STATUS = {
   CONFIRMED: 4,
 } as const;
 
+/** Why building a document from a stored record last failed; the codes the inbox explains. */
+export const INBOUND_BUILD_FAILURE_CODES = [
+  "period_closed",
+  "exemption_reason_required",
+  "kept_back_exceeds_total",
+  "currency_not_eur",
+  "org_currency_not_eur",
+  "number_conflict",
+  "totals_mismatch",
+] as const;
+export type InboundBuildFailure = (typeof INBOUND_BUILD_FAILURE_CODES)[number];
+
 export const INBOUND_DOCUMENT_PDF_STATE = {
   PENDING: "pending",
   FETCHED: "fetched",
@@ -239,6 +251,10 @@ export const inboundDocuments = pgTable(
     pdfHost: varchar("pdf_host", { length: 255 }),
     linkMethod: varchar("link_method", { length: 30 }),
     ignoreReason: text("ignore_reason"),
+    // Last code of a failed build from this row; cleared when the row is linked or ignored.
+    buildFailure: varchar("build_failure", {
+      length: 40,
+    }).$type<InboundBuildFailure>(),
     status: integer("status")
       .notNull()
       .default(INBOUND_DOCUMENT_STATUS.UNMATCHED),

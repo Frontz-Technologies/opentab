@@ -95,11 +95,13 @@ export {
   INBOUND_DOCUMENT_SOURCE,
   INBOUND_DOCUMENT_DIRECTION,
   INBOUND_DOCUMENT_LINK_METHOD,
+  INBOUND_BUILD_FAILURE_CODES,
   type CountryIntegrationCredential,
   type NewCountryIntegrationCredential,
   type CountryIntegrationSubmission,
   type NewCountryIntegrationSubmission,
   type InboundDocumentDirection,
+  type InboundBuildFailure,
   type InboundDocument,
   type NewInboundDocument,
 } from "./country-integrations";

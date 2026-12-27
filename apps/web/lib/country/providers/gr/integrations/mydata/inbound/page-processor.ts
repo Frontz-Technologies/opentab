@@ -15,6 +15,7 @@ import {
   applyCancellation,
   dispatchInvoice,
   failureCode,
+  noteSourceFailure,
   isWaiting,
   findSourceRow,
   sourceForDirection,
@@ -42,6 +43,7 @@ async function guarded(
   mark: string,
   run: () => Promise<void>,
   stored: () => Promise<boolean>,
+  onFail?: (err: unknown) => Promise<void>,
 ): Promise<void> {
   if (isExhausted(state.cursor, mark)) {
     addFailed(ctx.counts, mark, "gave_up");
@@ -53,6 +55,7 @@ async function guarded(
   } catch (err) {
     if (!isWaiting(err)) state.cursor = recordAttempt(state.cursor, mark);
     addFailed(ctx.counts, mark, failureCode(err));
+    await onFail?.(err);
     // Nothing stored and still worth another try: do not move past it.
     if (
       !isExhausted(state.cursor, mark) &&
@@ -137,6 +140,7 @@ export async function processPage(
       invoice.mark,
       () => dispatchInvoice(ctx, invoice),
       async () => !!(await findSourceRow(ctx.orgId, source, invoice.mark)),
+      (err) => noteSourceFailure(ctx.orgId, source, invoice.mark, err),
     );
     for (const event of page.cancelledInvoices) {
       if (event.invoiceMark === invoice.mark) await runCancellation(event);
