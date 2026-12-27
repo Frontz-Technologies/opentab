@@ -352,7 +352,7 @@ async function documentFacts(
 type Ids = { id?: string; credits?: { documentId: string }[] };
 
 /** `facts` of every write on a document: the id comes from the input, or from the output of a create. */
-export const kindFacts =
+const kindFacts =
   (kind: Kind, opts?: Options) =>
   (ctx: HandlerContext, input: object, output?: object, before?: Facts) =>
     // A create that found its attemptId used makes nothing: it shows only that.
