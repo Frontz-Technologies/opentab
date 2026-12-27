@@ -75,6 +75,7 @@ async function ignoreUnlinkedSource(orgId: string, inboundDocumentId: string) {
     .update(inboundDocuments)
     .set({
       status: INBOUND_DOCUMENT_STATUS.IGNORED,
+      buildFailure: null,
       ignoreReason: "flag_dismissed",
       updatedAt: new Date(),
     })

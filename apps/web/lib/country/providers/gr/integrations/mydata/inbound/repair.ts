@@ -23,8 +23,10 @@ import {
   creatingAction,
   failureCode,
   isWaiting,
+  noteSourceFailure,
   readKindsNow,
   settleOptionsFor,
+  sourceForDirection,
 } from "./record-dispatch";
 import { payloadAsInvoice } from "./received-builder";
 import { retryWaitingCancels } from "./retry-waiting-cancels";
@@ -122,6 +124,7 @@ export async function completeUnfinished(
     } catch (err) {
       if (!isWaiting(err)) next = recordAttempt(next, mark);
       addFailed(counts, mark, failureCode(err));
+      await noteSourceFailure(orgId, sourceForDirection(direction), mark, err);
     }
   }
   return next;

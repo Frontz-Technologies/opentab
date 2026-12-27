@@ -51,6 +51,13 @@ export type NotDraftableReason =
   | "reading"
   | "flagged"
   | "source_review"
+  | "build_period_closed"
+  | "build_exemption_reason"
+  | "build_kept_back"
+  | "build_currency"
+  | "build_org_currency"
+  | "build_number_conflict"
+  | "build_totals"
   | "duplicate_found"
   | "amount_mismatch"
   /** "Same document" found the new expense edited: it stays, and the person decides. */
@@ -410,6 +417,7 @@ export async function ignoreSourceRecord(
     .update(inboundDocuments)
     .set({
       status: INBOUND_DOCUMENT_STATUS.IGNORED,
+      buildFailure: null,
       ignoreReason: USER_IGNORED_REASON,
       updatedAt: new Date(),
     })

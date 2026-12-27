@@ -14,6 +14,7 @@ import { isSupportedCurrency } from "@/lib/currency";
 import { cardTarget, matchedTargetOf, type CardTarget } from "./card-target";
 import { cardFactsOf, pageButtons, type CardButton } from "./card-actions";
 import type { Difference } from "./reconcile-types";
+import { failedBuildReason } from "./failed-build-reason";
 import type { NotDraftableReason } from "./draft-source-record";
 import { canBecomeExpense } from "./expense-source";
 import type { ExceptionGroup } from "./group-exceptions";
@@ -111,8 +112,10 @@ function blockedBy(
 ): NotDraftableReason | null {
   if (doc.kind === SOURCE_RECORD_KIND.CREDIT_NOTE) {
     const why = parkReason(doc);
-    return why ? `credit_${why}` : "credit_note";
+    return why ? `credit_${why}` : (failedBuildReason(doc) ?? "credit_note");
   }
+  const failed = failedBuildReason(doc);
+  if (failed && !canBecomeExpense(doc.source) && !isPurchase) return failed;
   if (!canBecomeExpense(doc.source) && !isPurchase) return "issued";
   if (!doc.amount || !doc.issueDate) {
     // A mail file nobody read can still become an expense by hand.

@@ -36,6 +36,7 @@ export async function markSourceRecordsDeleted(
     .update(inboundDocuments)
     .set({
       status: INBOUND_DOCUMENT_STATUS.IGNORED,
+      buildFailure: null,
       ignoreReason: USER_DELETED_REASON,
       updatedAt: new Date(),
     })

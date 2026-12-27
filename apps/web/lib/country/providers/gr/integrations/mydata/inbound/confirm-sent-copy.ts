@@ -354,6 +354,7 @@ export async function settleSentCopy(
         documentId: doc.id,
         status: INBOUND_DOCUMENT_STATUS.MATCHED,
         linkMethod: INBOUND_DOCUMENT_LINK_METHOD.MARK,
+        buildFailure: null,
         updatedAt: new Date(),
       })
       .where(

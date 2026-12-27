@@ -13,6 +13,7 @@ export async function ignoreStillUnmatched(
     .update(inboundDocuments)
     .set({
       status: INBOUND_DOCUMENT_STATUS.IGNORED,
+      buildFailure: null,
       ignoreReason: reason,
       updatedAt: new Date(),
     })

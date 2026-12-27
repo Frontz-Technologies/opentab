@@ -1,0 +1,1 @@
+ALTER TABLE "inbound_document" ADD COLUMN "build_failure" varchar(40);
