@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Plus } from "lucide-react";
 import type { Contact } from "@opentab/db/schema";
@@ -37,15 +37,33 @@ export function SaleClientField({
   const t = useTranslations("invoices");
   const [list, setList] = useState(contacts);
   const [creating, setCreating] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const justCreated = useRef(false);
+
+  // A created client can only be chosen once the select appears: focus it
+  // when the window is closed and the trigger exists.
+  useEffect(() => {
+    if (!creating && justCreated.current) {
+      justCreated.current = false;
+      triggerRef.current?.focus();
+    }
+  }, [creating]);
 
   return (
     <>
       {list.length === 0 ? (
-        <EmptyEntityHint
-          message={t("noClientsYet")}
-          ctaLabel={t("createContact")}
-          ctaOnClick={() => setCreating(true)}
-        />
+        <div
+          tabIndex={-1}
+          className="outline-none"
+          data-invalid={error ? "" : undefined}
+          aria-describedby={error ? "sale-client-error" : undefined}
+        >
+          <EmptyEntityHint
+            message={t("noClientsYet")}
+            ctaLabel={t("createContact")}
+            ctaOnClick={() => setCreating(true)}
+          />
+        </div>
       ) : (
         <div className="flex items-stretch gap-2">
           <Select
@@ -56,6 +74,7 @@ export function SaleClientField({
             }}
           >
             <SelectTrigger
+              ref={triggerRef}
               id="sale-client"
               aria-label={t("client")}
               className="min-w-0 flex-1"
@@ -89,6 +108,7 @@ export function SaleClientField({
         open={creating}
         onOpenChange={setCreating}
         onCreated={(c) => {
+          justCreated.current = true;
           setList((prev) => [c, ...prev]);
           onSelect(c);
         }}

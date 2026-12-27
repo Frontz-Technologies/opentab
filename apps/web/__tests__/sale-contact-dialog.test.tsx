@@ -126,6 +126,78 @@ describe("SaleContactDialog", () => {
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
+  it("stays open while the save runs", async () => {
+    const onCreated = vi.fn();
+    const onOpenChange = vi.fn();
+    let resolveCreate: (v: { ok: boolean }) => void = () => {};
+    h.create.mockImplementation(() => new Promise((r) => (resolveCreate = r)));
+    dialog({ onCreated, onOpenChange });
+    fireEvent.change(input(/Company \/ Name/), { target: { value: "ΑΦΟΙ" } });
+    fireEvent.click(save());
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(
+      (screen.getByRole("button", { name: "Cancel" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+    resolveCreate({ ok: true });
+    await vi.waitFor(() => expect(onCreated).toHaveBeenCalledTimes(1));
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("sends tax ID and address for a government body", async () => {
+    h.create.mockResolvedValue({ ok: true });
+    dialog();
+    fireEvent.click(screen.getByRole("button", { name: "Government" }));
+    fireEvent.change(input(/Name/), { target: { value: "ΔHM" } });
+    fireEvent.change(input("Tax ID"), { target: { value: "EL123" } });
+    fireEvent.change(input("Address"), { target: { value: "Odos 2" } });
+    fireEvent.click(save());
+    await vi.waitFor(() => expect(h.create).toHaveBeenCalled());
+    const fd = formOf(0);
+    expect(fd.get("classification")).toBe("government");
+    expect(fd.get("vatNumber")).toBe("EL123");
+    expect(fd.get("addressLine1")).toBe("Odos 2");
+  });
+
+  it("names the refused field", async () => {
+    h.create.mockResolvedValue({
+      ok: false,
+      error: {
+        code: "invalid_input",
+        message: "x",
+        issues: [{ path: "email", message: "x" }],
+      },
+    });
+    dialog();
+    fireEvent.change(input(/Company \/ Name/), { target: { value: "ΑΦΟΙ" } });
+    fireEvent.click(save());
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Email: A value is not valid.",
+    );
+    expect(input("Email").getAttribute("aria-invalid")).toBe("true");
+    expect(input(/Company \/ Name/).getAttribute("aria-invalid")).not.toBe(
+      "true",
+    );
+  });
+
+  it("names a name that is too long", async () => {
+    h.create.mockResolvedValue({
+      ok: false,
+      error: {
+        code: "invalid_input",
+        message: "x",
+        issues: [{ path: "company", message: "Too big" }],
+      },
+    });
+    dialog();
+    fireEvent.change(input(/Company \/ Name/), { target: { value: "ΑΦΟΙ" } });
+    fireEvent.click(save());
+    expect((await screen.findByRole("alert")).textContent).toMatch(
+      /^Company \/ Name: /,
+    );
+  });
+
   it("drops the tax ID and address for an individual", async () => {
     h.create.mockResolvedValue({ ok: true });
     dialog();
@@ -234,7 +306,7 @@ describe("SaleContactDialog", () => {
     fireEvent.change(input(/Company \/ Name/), { target: { value: "ΑΦΟΙ" } });
     fireEvent.click(save());
     expect((await screen.findByRole("alert")).textContent).toBe(
-      "One of the entries is too long. Shorten it and try again.",
+      "Company / Name: One of the entries is too long. Shorten it and try again.",
     );
   });
 

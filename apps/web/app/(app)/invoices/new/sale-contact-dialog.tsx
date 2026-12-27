@@ -18,13 +18,51 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { createContact } from "../../contacts/actions";
-import { contactRefusalText } from "./sale-contact-refusal";
+import { contactRefusal, type ContactField } from "./sale-contact-refusal";
 import type { ClientOption } from "./sale-client-field";
 
 interface SaleContactDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onCreated: (contact: ClientOption) => void;
+}
+
+function LabelledInput({
+  id,
+  label,
+  required,
+  value,
+  onChange,
+  type,
+  invalid,
+}: {
+  id: string;
+  label: string;
+  required?: boolean;
+  value: string;
+  onChange: (value: string) => void;
+  type?: string;
+  invalid?: boolean;
+}) {
+  return (
+    <div>
+      <label
+        htmlFor={id}
+        className="block text-sm font-label text-on-surface/60 mb-1"
+      >
+        {label}
+        {required && <span className="text-tertiary"> *</span>}
+      </label>
+      <Input
+        id={id}
+        type={type}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        aria-invalid={invalid ? "true" : undefined}
+        aria-describedby={invalid ? "sale-contact-problem" : undefined}
+      />
+    </div>
+  );
 }
 
 /** Create-contact dialog for the invoice form. */
@@ -37,13 +75,17 @@ export function SaleContactDialog({
   const tCommon = useTranslations("common");
   const tContacts = useTranslations("contacts");
   const te = useTranslations("saleErrors");
+  const tForm = useTranslations("saleForm");
   const [classification, setClassification] = useState("business");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [vat, setVat] = useState("");
   const [address, setAddress] = useState("");
   const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
+  const [problem, setProblem] = useState<{
+    text: string;
+    field?: ContactField;
+  } | null>(null);
   const sending = useRef(false);
 
   function resetForm() {
@@ -55,9 +97,35 @@ export function SaleContactDialog({
   }
 
   function close() {
+    // the client is being created already: its answer belongs to this window.
+    if (sending.current) return;
     resetForm();
     setProblem(null);
     onOpenChange(false);
+  }
+
+  const nameLabel =
+    classification === "business" ? t("companyName") : tContacts("contactName");
+
+  function problemText() {
+    if (!problem) return "";
+    const tooLong = tContacts("inputTooLong");
+    const invalidValue = te("invalidValue");
+    if (
+      problem.field &&
+      (problem.text === tooLong || problem.text === invalidValue)
+    ) {
+      const label =
+        problem.field === "company"
+          ? nameLabel
+          : problem.field === "vatNumber"
+            ? t("contactVat")
+            : problem.field === "addressLine1"
+              ? t("contactAddress")
+              : t("contactEmail");
+      return tForm("onField", { field: label, message: problem.text });
+    }
+    return problem.text;
   }
 
   async function handleSave() {
@@ -70,7 +138,7 @@ export function SaleContactDialog({
       formData.set("classification", classification);
       formData.set("company", name);
       formData.set("email", email);
-      if (classification === "business") {
+      if (classification !== "individual") {
         formData.set("vatNumber", vat);
         formData.set("addressLine1", address);
       }
@@ -82,7 +150,7 @@ export function SaleContactDialog({
         onOpenChange(false);
       } else {
         setProblem(
-          contactRefusalText(result.error, {
+          contactRefusal(result.error, {
             common: tCommon,
             contacts: tContacts,
             sale: te,
@@ -90,7 +158,7 @@ export function SaleContactDialog({
         );
       }
     } catch {
-      setProblem(te("generic"));
+      setProblem({ text: te("generic") });
     } finally {
       setBusy(false);
       sending.current = false;
@@ -135,73 +203,51 @@ export function SaleContactDialog({
               </SelectContent>
             </Select>
           </div>
-          <div>
-            <label
-              htmlFor="sale-contact-name"
-              className="block text-sm font-label text-on-surface/60 mb-1"
-            >
-              {classification === "business"
-                ? t("companyName")
-                : tContacts("contactName")}{" "}
-              <span className="text-tertiary">*</span>
-            </label>
-            <Input
-              id="sale-contact-name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
-          </div>
-          {classification === "business" && (
+          <LabelledInput
+            id="sale-contact-name"
+            label={nameLabel}
+            required
+            value={name}
+            onChange={setName}
+            invalid={problem?.field === "company"}
+          />
+          {classification !== "individual" && (
             <>
-              <div>
-                <label
-                  htmlFor="sale-contact-vat"
-                  className="block text-sm font-label text-on-surface/60 mb-1"
-                >
-                  {t("contactVat")}
-                </label>
-                <Input
-                  id="sale-contact-vat"
-                  value={vat}
-                  onChange={(e) => setVat(e.target.value)}
-                />
-              </div>
-              <div>
-                <label
-                  htmlFor="sale-contact-address"
-                  className="block text-sm font-label text-on-surface/60 mb-1"
-                >
-                  {t("contactAddress")}
-                </label>
-                <Input
-                  id="sale-contact-address"
-                  value={address}
-                  onChange={(e) => setAddress(e.target.value)}
-                />
-              </div>
+              <LabelledInput
+                id="sale-contact-vat"
+                label={t("contactVat")}
+                value={vat}
+                onChange={setVat}
+                invalid={problem?.field === "vatNumber"}
+              />
+              <LabelledInput
+                id="sale-contact-address"
+                label={t("contactAddress")}
+                value={address}
+                onChange={setAddress}
+                invalid={problem?.field === "addressLine1"}
+              />
             </>
           )}
-          <div>
-            <label
-              htmlFor="sale-contact-email"
-              className="block text-sm font-label text-on-surface/60 mb-1"
-            >
-              {t("contactEmail")}
-            </label>
-            <Input
-              id="sale-contact-email"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-            />
-          </div>
+          <LabelledInput
+            id="sale-contact-email"
+            label={t("contactEmail")}
+            type="email"
+            value={email}
+            onChange={setEmail}
+            invalid={problem?.field === "email"}
+          />
           {problem && (
-            <p role="alert" className="text-sm text-error">
-              {problem}
+            <p
+              id="sale-contact-problem"
+              role="alert"
+              className="text-sm text-error"
+            >
+              {problemText()}
             </p>
           )}
           <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={close}>
+            <Button variant="outline" onClick={close} disabled={busy}>
               {t("cancelAction")}
             </Button>
             <Button onClick={handleSave} disabled={busy || !name.trim()}>

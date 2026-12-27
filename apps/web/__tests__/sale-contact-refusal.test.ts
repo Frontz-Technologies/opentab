@@ -4,7 +4,7 @@ import {
   DEMO_REASON,
   forbiddenMessage,
 } from "@/components/forms/capability-error";
-import { contactRefusalText } from "../app/(app)/invoices/new/sale-contact-refusal";
+import { contactRefusal } from "../app/(app)/invoices/new/sale-contact-refusal";
 
 const t = {
   common: (k: string) => `common:${k}`,
@@ -21,74 +21,104 @@ const err = (
   ...(issues ? { issues } : {}),
 });
 
-describe("contactRefusalText", () => {
+describe("contactRefusal", () => {
   it("names an unreadable tax ID", () => {
     expect(
-      contactRefusalText(
-        err("invalid_input", [{ path: "taxId", message: "tax_id_unreadable" }]),
+      contactRefusal(
+        err("invalid_input", [
+          { path: "vatNumber", message: "tax_id_unreadable" },
+        ]),
         t,
       ),
-    ).toBe("contacts:taxIdUnreadable");
+    ).toEqual({
+      text: "contacts:taxIdUnreadable",
+      field: "vatNumber",
+    });
   });
 
   it("names a tax ID that is too long", () => {
     expect(
-      contactRefusalText(
-        err("invalid_input", [{ path: "taxId", message: "tax_id_too_long" }]),
+      contactRefusal(
+        err("invalid_input", [
+          { path: "vatNumber", message: "tax_id_too_long" },
+        ]),
         t,
       ),
-    ).toBe("common:capabilityErrors.taxIdTooLong");
+    ).toEqual({
+      text: "common:capabilityErrors.taxIdTooLong",
+      field: "vatNumber",
+    });
   });
 
   it("asks for a name", () => {
     expect(
-      contactRefusalText(
+      contactRefusal(
         err("invalid_input", [
-          { path: "name", message: "contact_name_required" },
+          { path: "company", message: "contact_name_required" },
         ]),
         t,
       ),
-    ).toBe("common:capabilityErrors.contactNameRequired");
+    ).toEqual({
+      text: "common:capabilityErrors.contactNameRequired",
+      field: "company",
+    });
   });
 
   it("calls a bad email not valid", () => {
     expect(
-      contactRefusalText(
+      contactRefusal(
         err("invalid_input", [{ path: "email", message: "anything" }]),
         t,
       ),
-    ).toBe("sale:invalidValue");
+    ).toEqual({ text: "sale:invalidValue", field: "email" });
+  });
+
+  it("names an address line too long", () => {
+    expect(
+      contactRefusal(
+        err("invalid_input", [{ path: "addressLine1", message: "too_long" }]),
+        t,
+      ),
+    ).toEqual({ text: "contacts:inputTooLong", field: "addressLine1" });
   });
 
   it("calls any other refused field too long", () => {
     expect(
-      contactRefusalText(
+      contactRefusal(
         err("invalid_input", [{ path: "phone", message: "too_long" }]),
         t,
       ),
-    ).toBe("contacts:inputTooLong");
+    ).toEqual({ text: "contacts:inputTooLong" });
   });
 
   it("uses the generic text when the issue list is empty", () => {
-    expect(contactRefusalText(err("invalid_input", []), t)).toBe(
-      "sale:generic",
-    );
-    expect(contactRefusalText(err("invalid_input"), t)).toBe("sale:generic");
+    expect(contactRefusal(err("invalid_input", []), t)).toEqual({
+      text: "sale:generic",
+    });
+    expect(contactRefusal(err("invalid_input"), t)).toEqual({
+      text: "sale:generic",
+    });
   });
 
   it("uses the generic text for a conflict", () => {
-    expect(contactRefusalText(err("conflict"), t)).toBe("sale:generic");
+    expect(contactRefusal(err("conflict"), t)).toEqual({
+      text: "sale:generic",
+    });
   });
 
   it("uses the permission text for a refused role", () => {
     expect(forbiddenMessage(err("forbidden"), t.common)).toBe(
       "common:noPermission",
     );
-    expect(contactRefusalText(err("forbidden"), t)).toBe("common:noPermission");
+    expect(contactRefusal(err("forbidden"), t)).toEqual({
+      text: "common:noPermission",
+    });
   });
 
   it("uses the demo text for the demo reason", () => {
     const error = err("forbidden", [{ path: "reason", message: DEMO_REASON }]);
-    expect(contactRefusalText(error, t)).toBe("common:demoNotAvailable");
+    expect(contactRefusal(error, t)).toEqual({
+      text: "common:demoNotAvailable",
+    });
   });
 });

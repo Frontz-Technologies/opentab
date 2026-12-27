@@ -74,8 +74,12 @@ function ItemRequiredHint({ attempted }: { attempted: boolean }) {
   return (
     <p
       role={attempted ? "alert" : undefined}
+      tabIndex={attempted ? -1 : undefined}
+      data-invalid={attempted ? "" : undefined}
       className={
-        attempted ? "text-sm text-error" : "text-sm text-on-surface/50"
+        attempted
+          ? "text-sm text-error outline-none"
+          : "text-sm text-on-surface/50"
       }
     >
       {t("itemRequired")}

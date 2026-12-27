@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
@@ -24,7 +24,17 @@ vi.mock("@/components/ui/select", () => ({
       {children}
     </select>
   ),
-  SelectTrigger: () => null,
+  SelectTrigger: ({
+    children,
+    ref,
+  }: {
+    children: ReactNode;
+    ref?: Ref<HTMLButtonElement>;
+  }) => (
+    <button type="button" ref={ref} data-testid="client-trigger">
+      {children}
+    </button>
+  ),
   SelectValue: () => null,
   SelectContent: ({ children }: { children: ReactNode }) => <>{children}</>,
   SelectItem: ({ value, children }: { value: string; children: ReactNode }) => (
@@ -166,5 +176,38 @@ describe("the client field of the sale form", () => {
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(onSelect).not.toHaveBeenCalled();
     expect(h.create).not.toHaveBeenCalled();
+  });
+
+  it("focuses the empty hint's box after a refused save", () => {
+    field({ contacts: [], error: "Select a client" });
+    const box = document.querySelector<HTMLElement>("[data-invalid]");
+    expect(box).toBeTruthy();
+    expect(box?.getAttribute("tabindex")).toBe("-1");
+    expect(box?.textContent).toContain(en.invoices.noClientsYet);
+  });
+
+  it("puts the focus on the client field after the first client was created", async () => {
+    field({ contacts: [] });
+    fireEvent.click(screen.getByRole("button", { name: "Create Contact" }));
+    fireEvent.change(screen.getByLabelText(/Company \/ Name/), {
+      target: { value: "Gamma" },
+    });
+    h.create.mockResolvedValue({
+      ok: true,
+      data: {
+        id: "c3",
+        displayName: "Gamma",
+        defaultCurrency: "EUR",
+        defaultPaymentTerms: 14,
+      },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await vi.waitFor(
+      () =>
+        expect(document.activeElement).toBe(
+          screen.getByTestId("client-trigger"),
+        ),
+      { timeout: 5_000 },
+    );
   });
 });

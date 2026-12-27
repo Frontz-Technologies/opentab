@@ -93,32 +93,47 @@ vi.mock("@/app/(app)/invoices/new/sale-client-field", () => ({
   ),
 }));
 
-vi.mock("@/components/invoicing/line-items-builder", () => ({
-  useFocusFirstInvalid: () => {},
-  LineItemsBuilder: ({
-    items,
-    onChange,
-    footerTotals,
-  }: {
-    items: Array<{ taxAmount: string; lineTotal: string }>;
-    onChange: (items: unknown[]) => void;
-    footerTotals?: { subtotal: number; tax: number; total: number };
-  }) => (
-    <>
-      <button onClick={() => onChange(h.lines)}>add lines</button>
-      <output data-testid="totals">
-        {footerTotals
-          ? `${footerTotals.subtotal.toFixed(2)}|${footerTotals.tax.toFixed(2)}|${footerTotals.total.toFixed(2)}`
-          : ""}
-      </output>
-      {items.map((item, i) => (
-        <p key={i} data-testid="line">
-          {`${item.taxAmount}|${item.lineTotal}`}
-        </p>
-      ))}
-    </>
-  ),
-}));
+vi.mock("@/components/invoicing/line-items-builder", async () => {
+  const { useEffect } = await import("react");
+  return {
+    useFocusFirstInvalid: (
+      root: { current: HTMLElement | null },
+      signal: number,
+    ) => {
+      useEffect(() => {
+        if (signal > 0)
+          root.current
+            ?.querySelector<HTMLElement>(
+              '[aria-invalid="true"], [data-invalid]',
+            )
+            ?.focus();
+      }, [root, signal]);
+    },
+    LineItemsBuilder: ({
+      items,
+      onChange,
+      footerTotals,
+    }: {
+      items: Array<{ taxAmount: string; lineTotal: string }>;
+      onChange: (items: unknown[]) => void;
+      footerTotals?: { subtotal: number; tax: number; total: number };
+    }) => (
+      <>
+        <button onClick={() => onChange(h.lines)}>add lines</button>
+        <output data-testid="totals">
+          {footerTotals
+            ? `${footerTotals.subtotal.toFixed(2)}|${footerTotals.tax.toFixed(2)}|${footerTotals.total.toFixed(2)}`
+            : ""}
+        </output>
+        {items.map((item, i) => (
+          <p key={i} data-testid="line">
+            {`${item.taxAmount}|${item.lineTotal}`}
+          </p>
+        ))}
+      </>
+    ),
+  };
+});
 
 import { SaleForm } from "@/app/(app)/invoices/new/sale-form";
 
@@ -682,6 +697,13 @@ describe("saving", () => {
     const hint = screen.getByText(en.invoices.itemRequired);
     expect(hint.getAttribute("role")).toBe("alert");
     expect(hint.classList.contains("text-error")).toBe(true);
+  });
+
+  it("a save without lines puts the focus on the line hint", () => {
+    renderForm();
+    fireEvent.click(screen.getByRole("button", { name: "pick Acme" }));
+    fireEvent.click(publishBtn());
+    expect(document.activeElement?.textContent).toBe(en.invoices.itemRequired);
   });
 
   it("drops the item hint when a line is added", () => {
