@@ -68,6 +68,21 @@ function LongText({
   );
 }
 
+/** The hint that a sale needs a line: grey at first, an error after a save attempt. */
+function ItemRequiredHint({ attempted }: { attempted: boolean }) {
+  const t = useTranslations("invoices");
+  return (
+    <p
+      role={attempted ? "alert" : undefined}
+      className={
+        attempted ? "text-sm text-error" : "text-sm text-on-surface/50"
+      }
+    >
+      {t("itemRequired")}
+    </p>
+  );
+}
+
 /** The new invoice form: picks a client, fills the sale details, and saves through the sale actions. */
 export function SaleForm({
   contacts,
@@ -200,7 +215,7 @@ export function SaleForm({
               {t("lineItems")} <span className="text-tertiary">*</span>
             </h2>
             {items.length === 0 && (
-              <p className="text-sm text-on-surface/50">{t("itemRequired")}</p>
+              <ItemRequiredHint attempted={attempts > 0} />
             )}
           </div>
           <label

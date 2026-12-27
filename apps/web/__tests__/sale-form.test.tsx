@@ -663,6 +663,34 @@ describe("saving", () => {
     expect(h.draft).not.toHaveBeenCalled();
     expect(h.publish).not.toHaveBeenCalled();
   });
+
+  it("keeps the item hint grey until a save was tried", () => {
+    renderForm();
+    const hint = screen.getByText(en.invoices.itemRequired);
+    expect(hint.classList.contains("text-on-surface/50")).toBe(true);
+    expect(
+      screen
+        .queryAllByRole("alert")
+        .some((el) => el.textContent === en.invoices.itemRequired),
+    ).toBe(false);
+  });
+
+  it("shows the item hint as an error after a save without lines", () => {
+    renderForm();
+    fireEvent.click(screen.getByRole("button", { name: "pick Acme" }));
+    fireEvent.click(publishBtn());
+    const hint = screen.getByText(en.invoices.itemRequired);
+    expect(hint.getAttribute("role")).toBe("alert");
+    expect(hint.classList.contains("text-error")).toBe(true);
+  });
+
+  it("drops the item hint when a line is added", () => {
+    renderForm();
+    fireEvent.click(screen.getByRole("button", { name: "pick Acme" }));
+    fireEvent.click(publishBtn());
+    addLines(item("1", "50.00", "24"));
+    expect(screen.queryByText(en.invoices.itemRequired)).toBeNull();
+  });
 });
 
 describe("the field names", () => {
