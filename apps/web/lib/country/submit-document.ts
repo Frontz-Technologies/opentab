@@ -41,6 +41,7 @@ import {
   toInvoiceInput,
 } from "./document-input";
 import { loadCredentials } from "./load-credentials";
+import { sendingIntegrations } from "./send-destination";
 import { persistPreflightFailure } from "./preflight-failure";
 import {
   NO_ERROR,
@@ -287,12 +288,7 @@ export async function submitDocument(
       ),
   };
   const results: SubmitInvoiceResult[] = [];
-  for (const integration of provider.integrations) {
-    const sends =
-      doc.kind === "invoice"
-        ? integration.submit
-        : integration.submitCreditNote;
-    if (!sends) continue;
+  for (const integration of sendingIntegrations(provider, doc.kind)) {
     results.push(await sendTo(job, integration));
   }
   return results;

@@ -79,9 +79,9 @@ export async function runCommand(
   if (!checked.success) throw invalidOutput(def);
   if (shown) {
     const after = await commandScope.run({ capability: def.name }, () =>
-      def.facts!(hctx, input, checked.data),
+      def.facts!(hctx, input, checked.data, before),
     );
-    pending.diff = diffOf(before, after);
+    pending.diff = diffOf(before, after, def.shown);
     // One diff for the card and the run: a difference rolls everything back.
     if (pending.approvedDiff && !sameDiff(pending.diff, pending.approvedDiff)) {
       pending.changed = true;

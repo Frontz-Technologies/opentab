@@ -12,6 +12,7 @@ export type {
 } from "@opentab/country-kit";
 
 export { enabledIntegrations, syncIntegration } from "./enablement";
+export { sendDestinations, sendingIntegrations } from "./send-destination";
 export {
   encryptField,
   decryptField,

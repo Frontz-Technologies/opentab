@@ -62,16 +62,14 @@ const activePayments = (db: Db, orgId: string, documentId: string) =>
     .orderBy(asc(payments.id)) as Promise<Held[]>;
 
 /**
- * Lock order of every bill writer, the order voidPayment takes: the payments
- * of the bill first (by id), then the bill. A payment that was voided while we
- * waited for it is no longer held; one that appeared meanwhile cannot be locked
- * now without breaking the order, so the caller reads again (changed_elsewhere).
+ * The first half of the lock order of every bill writer, the order voidPayment
+ * takes: the active payments of the bill, by id. Returns their ids.
  */
-export async function lockBillWithPayments(
+export async function lockBillPayments(
   db: Db,
   orgId: string,
   documentId: string,
-): Promise<{ doc: Document; held: Held[] }> {
+): Promise<string[]> {
   const ids = (await activePayments(db, orgId, documentId)).map(
     (h) => h.payment.id,
   );
@@ -83,6 +81,21 @@ export async function lockBillWithPayments(
       .orderBy(asc(payments.id))
       .for("update");
   }
+  return ids;
+}
+
+/**
+ * Lock order of every bill writer: the payments of the bill first (by id),
+ * then the bill. A payment that was voided while we waited for it is no longer
+ * held; one that appeared meanwhile cannot be locked now without breaking the
+ * order, so the caller reads again (changed_elsewhere).
+ */
+export async function lockBillWithPayments(
+  db: Db,
+  orgId: string,
+  documentId: string,
+): Promise<{ doc: Document; held: Held[] }> {
+  const ids = await lockBillPayments(db, orgId, documentId);
   const doc = await lockDocument(db, orgId, documentId);
   assertBill(doc);
   const held = await activePayments(db, orgId, documentId);
