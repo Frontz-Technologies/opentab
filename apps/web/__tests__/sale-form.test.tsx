@@ -631,6 +631,127 @@ describe("the reason for a line at 0% VAT", () => {
   });
 });
 
+describe("publishing a line at 0% VAT needs its reason", () => {
+  it("blocks the publish, names line 2 and focuses it, and lets the draft through", async () => {
+    h.draft.mockResolvedValue({ ok: false, key: "generic" });
+    h.publish.mockResolvedValue({ ok: false, key: "generic" });
+    renderForm();
+    fireEvent.click(screen.getByRole("button", { name: "pick Acme" }));
+    addLines(
+      item("1", "10.00", "24", "a"),
+      item("1", "10.00", "0", "b"),
+      item("1", "10.00", "24", "c"),
+    );
+    const required2 = en.vatExemption.required.replace("{line}", "2");
+    fireEvent.click(publishBtn());
+    expect(h.publish).not.toHaveBeenCalled();
+    expect(screen.getByText(required2)).toBeTruthy();
+    expect(document.activeElement).toBe(
+      screen.getByLabelText(`${en.vatExemption.label} 2`),
+    );
+    expect(alerts()).toContain(en.lineItems.fixHighlighted);
+    fireEvent.click(draftBtn());
+    await vi.waitFor(() => expect(h.draft).toHaveBeenCalledTimes(1), {
+      timeout: 5_000,
+    });
+    expect(screen.queryByText(required2)).toBeNull();
+  });
+
+  it("publishes once the reason is chosen, sending its code", async () => {
+    h.publish.mockResolvedValue({ ok: true, id: "inv1" });
+    renderForm();
+    fireEvent.click(screen.getByRole("button", { name: "pick Acme" }));
+    addLines(
+      item("1", "10.00", "24", "a"),
+      item("1", "10.00", "0", "b"),
+      item("1", "10.00", "24", "c"),
+    );
+    const required2 = en.vatExemption.required.replace("{line}", "2");
+    fireEvent.click(publishBtn());
+    expect(h.publish).not.toHaveBeenCalled();
+    fireEvent.change(screen.getAllByLabelText("exemption")[0], {
+      target: { value: "exportGoods" },
+    });
+    fireEvent.click(publishBtn());
+    await vi.waitFor(() => expect(h.publish).toHaveBeenCalledTimes(1), {
+      timeout: 5_000,
+    });
+    const arg = h.publish.mock.calls[0][0] as {
+      attemptId: string;
+      lines: Array<Record<string, unknown>>;
+    };
+    expect(arg.attemptId).toEqual(expect.any(String));
+    expect(arg.lines[1].exemptionReasonCode).toBe("VATEX-EU-G");
+    expect(screen.queryByText(required2)).toBeNull();
+  });
+
+  it("asks for the own text and publishes with it when typed", async () => {
+    h.publish.mockResolvedValue({ ok: true, id: "inv1" });
+    renderForm();
+    fireEvent.click(screen.getByRole("button", { name: "pick Acme" }));
+    addLines(item("1", "10.00", "24", "a"), item("1", "10.00", "0", "b"));
+    fireEvent.change(screen.getAllByLabelText("exemption")[0], {
+      target: { value: "own" },
+    });
+    fireEvent.click(publishBtn());
+    expect(h.publish).not.toHaveBeenCalled();
+    expect(
+      screen.getByText(en.vatExemption.requiredText.replace("{line}", "2")),
+    ).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(`${en.vatExemption.text} 2`), {
+      target: { value: "Άρθρο 22" },
+    });
+    fireEvent.click(publishBtn());
+    await vi.waitFor(() => expect(h.publish).toHaveBeenCalledTimes(1), {
+      timeout: 5_000,
+    });
+    const lines = (
+      h.publish.mock.calls[0][0] as {
+        lines: Array<Record<string, unknown>>;
+      }
+    ).lines;
+    expect(lines[1].exemptionReasonText).toBe("Άρθρο 22");
+    expect(lines[1].exemptionReasonCode).toBeNull();
+  });
+
+  it("shows the reason error while an empty quantity still blocks the draft", () => {
+    h.draft.mockResolvedValue({ ok: false, key: "generic" });
+    renderForm();
+    fireEvent.click(screen.getByRole("button", { name: "pick Acme" }));
+    addLines(item("1", "10.00", "0", "a"), item("", "10.00", "24", "b"));
+    const required1 = en.vatExemption.required.replace("{line}", "1");
+    fireEvent.click(publishBtn());
+    expect(h.publish).not.toHaveBeenCalled();
+    expect(screen.getByText(required1)).toBeTruthy();
+    fireEvent.click(draftBtn());
+    expect(h.draft).not.toHaveBeenCalled();
+    expect(screen.queryByText(required1)).toBeNull();
+  });
+
+  it("publishes a reverse charge line without any choice, its select disabled", async () => {
+    h.publish.mockResolvedValue({ ok: true, id: "inv1" });
+    renderForm();
+    fireEvent.click(screen.getByRole("button", { name: "pick Acme" }));
+    addLines({
+      ...item("1", "10.00", "0", "r"),
+      taxCategory: "reverse_charge",
+    });
+    fireEvent.click(publishBtn());
+    await vi.waitFor(() => expect(h.publish).toHaveBeenCalledTimes(1), {
+      timeout: 5_000,
+    });
+    const lines = (
+      h.publish.mock.calls[0][0] as {
+        lines: Array<Record<string, unknown>>;
+      }
+    ).lines;
+    expect(lines[0].exemptionReasonCode).toBe("VATEX-EU-AE");
+    expect(
+      (screen.getAllByLabelText("exemption")[0] as HTMLSelectElement).disabled,
+    ).toBe(true);
+  });
+});
+
 describe("saving", () => {
   it("a draft sends the form's values and opens the invoice", async () => {
     h.draft.mockResolvedValue({ ok: true, id: "inv1" });

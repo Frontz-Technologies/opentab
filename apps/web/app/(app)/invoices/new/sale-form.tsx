@@ -16,6 +16,7 @@ import { SaleLinesCard } from "./sale-lines-card";
 import type { ExemptionChoice } from "./sale-exemption-field";
 import { SaleDetails } from "./sale-details";
 import {
+  exemptionMissing,
   saleDueBefore,
   saleDueDate,
   saleFormValues,
@@ -93,6 +94,7 @@ export function SaleForm({
     {},
   );
   const [attempts, setAttempts] = useState(0);
+  const [publishing, setPublishing] = useState(false);
   // one key per open form: saving again, also after a lost answer, never makes a second document
   const [attemptId] = useState(() => randomUUID());
 
@@ -113,6 +115,7 @@ export function SaleForm({
     dueBefore ||
     rateMissing ||
     !!lineErrors;
+  const reasonMissing = items.some((i) => exemptionMissing(i, exemptions));
 
   function onRateType(v: string) {
     setRate(v);
@@ -133,7 +136,8 @@ export function SaleForm({
 
   function submit(publish: boolean) {
     setAttempts((n) => n + 1);
-    if (invalid || !client) return;
+    setPublishing(publish);
+    if (invalid || !client || (publish && reasonMissing)) return;
     save(
       publish,
       saleFormValues(
@@ -159,7 +163,7 @@ export function SaleForm({
     <div className="space-y-6 max-w-4xl" ref={root}>
       {outcome && <SaleOutcomeNotice outcome={outcome} />}
 
-      {attempts > 0 && invalid && (
+      {attempts > 0 && (invalid || (publishing && reasonMissing)) && (
         <div
           role="alert"
           className="bg-error/10 text-error rounded-lg p-3 text-sm"
@@ -212,7 +216,7 @@ export function SaleForm({
         onExemption={(id, choice) =>
           setExemptions((prev) => ({ ...prev, [id]: choice }))
         }
-        publishAttempted={false}
+        publishAttempted={publishing}
       />
 
       <div className="bg-surface-container rounded-xl p-6 space-y-4">
