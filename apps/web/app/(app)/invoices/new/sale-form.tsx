@@ -1,25 +1,25 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { format, parseISO } from "date-fns";
 import { useTranslations } from "next-intl";
 import type { Product } from "@opentab/db/schema";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { CurrencyCombobox } from "@/components/ui/currency-combobox";
-import type { SupportedCurrencyCode } from "@/lib/currency";
-import { DatePicker } from "@/components/ui/date-picker";
 import {
   LineItemsBuilder,
   useFocusFirstInvalid,
   type LineItem,
 } from "@/components/invoicing/line-items-builder";
-import { DateField } from "@/components/forms/date-field";
 import { RequiredFieldsHint } from "@/components/forms/required-fields-hint";
 import { saleFormFigures } from "@/lib/entities";
 import { SaleClientField, type ClientOption } from "./sale-client-field";
-import { SaleRateField } from "./sale-rate-field";
-import { saleDueDate, saleFormValues } from "./sale-form-values";
+import { SaleDetails } from "./sale-details";
+import {
+  saleDueBefore,
+  saleDueDate,
+  saleFormValues,
+  saleRateMissing,
+} from "./sale-form-values";
 import { useSaleSubmit } from "./use-sale-submit";
 import { SaleOutcomeNotice } from "./sale-outcome";
 
@@ -41,7 +41,6 @@ export function SaleForm({
   today,
 }: SaleFormProps) {
   const t = useTranslations("invoices");
-  const te = useTranslations("saleErrors");
   const tLine = useTranslations("lineItems");
 
   const [client, setClient] = useState<ClientOption | null>(null);
@@ -62,14 +61,9 @@ export function SaleForm({
   const root = useRef<HTMLDivElement>(null);
   useFocusFirstInvalid(root, attempts);
 
-  const foreign = currencyCode !== baseCurrency;
   const shownDue = saleDueDate(issueDate, dueDate, client?.defaultPaymentTerms);
-  const dueError =
-    shownDue && issueDate && shownDue < issueDate
-      ? te("dueBeforeIssue")
-      : undefined;
-  const rateOk = /^\d{1,10}(\.\d{1,8})?$/.test(rate) && Number(rate) > 0;
-  const rateError = foreign && !rateOk ? te("rateRequired") : undefined;
+  const dueBefore = saleDueBefore(shownDue, issueDate);
+  const rateMissing = saleRateMissing(rate, currencyCode, baseCurrency);
   const figures = saleFormFigures(items, inclusive, currencyCode);
   const lineErrors = figures.errors;
   const shownItems = items.map((item, i) => ({ ...item, ...figures.lines[i] }));
@@ -77,9 +71,14 @@ export function SaleForm({
     !client ||
     items.length === 0 ||
     !issueDate ||
-    !!dueError ||
-    !!rateError ||
+    dueBefore ||
+    rateMissing ||
     !!lineErrors;
+
+  function onRateType(v: string) {
+    setRate(v);
+    setRateTouched(true);
+  }
 
   function changeCurrency(code: string) {
     setCurrencyCode(code);
@@ -140,75 +139,22 @@ export function SaleForm({
         />
       </div>
 
-      <div className="bg-surface-container rounded-xl p-6 space-y-4">
-        <h2 className="font-headline text-lg font-semibold text-on-surface">
-          {t("details")}
-        </h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label className="block text-sm font-label text-on-surface/60 mb-1">
-              {t("issueDate")} <span className="text-tertiary">*</span>
-            </label>
-            <DateField
-              value={issueDate}
-              onChange={setIssueDate}
-              label={t("issueDate")}
-              name="issueDate"
-              error={
-                attempts > 0 && !issueDate ? t("issueDateRequired") : undefined
-              }
-              errorId="issue-date-error"
-            />
-          </div>
-          <div>
-            <label className="block text-sm font-label text-on-surface/60 mb-1">
-              {t("dueDate")}
-            </label>
-            <DatePicker
-              value={shownDue ? parseISO(shownDue) : undefined}
-              onChange={(d) => setDueDate(d ? format(d, "yyyy-MM-dd") : "")}
-              name="dueDate"
-              ariaLabel={t("dueDate")}
-              clearable
-              invalid={!!dueError}
-              ariaDescribedBy="sale-due-error"
-            />
-            {dueError && (
-              <p
-                id="sale-due-error"
-                role="alert"
-                className="mt-1 text-xs text-error"
-              >
-                {dueError}
-              </p>
-            )}
-          </div>
-          <div>
-            <label className="block text-sm font-label text-on-surface/60 mb-1">
-              {t("currency")}
-            </label>
-            <CurrencyCombobox
-              value={currencyCode as SupportedCurrencyCode}
-              onChange={changeCurrency}
-              name="currencyCode"
-              defaultCurrency={baseCurrency as SupportedCurrencyCode}
-            />
-          </div>
-          <SaleRateField
-            currency={currencyCode}
-            base={baseCurrency}
-            date={issueDate}
-            value={rate}
-            touched={rateTouched}
-            error={attempts > 0 ? rateError : undefined}
-            onFill={setRate}
-            onType={(v) => {
-              setRate(v);
-              setRateTouched(true);
-            }}
-          />
-        </div>
-      </div>
+      <SaleDetails
+        issueDate={issueDate}
+        onIssueDate={setIssueDate}
+        dueDate={shownDue}
+        onDueDate={setDueDate}
+        dueBefore={dueBefore}
+        currency={currencyCode}
+        base={baseCurrency}
+        onCurrency={changeCurrency}
+        rate={rate}
+        rateTouched={rateTouched}
+        rateMissing={rateMissing}
+        onRateFill={setRate}
+        onRateType={onRateType}
+        attempted={attempts > 0}
+      />
 
       <div className="bg-surface-container rounded-xl p-6">
         <div className="flex items-center justify-between gap-2 mb-4 flex-wrap">

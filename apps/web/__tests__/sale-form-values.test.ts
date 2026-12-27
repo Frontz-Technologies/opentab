@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  saleDueBefore,
   saleDueDate,
   saleFormValues,
+  saleRateMissing,
 } from "@/app/(app)/invoices/new/sale-form-values";
 import type { SaleFormState } from "@/app/(app)/invoices/new/sale-form-values";
 import { saleFormSchema } from "@/lib/entities";
@@ -117,5 +119,25 @@ describe("saleFormValues", () => {
     expect(result.pricesIncludeTax).toBe(true);
     expect(result.notes).toBe("Thanks");
     expect(result.terms).toBe("Net 30");
+  });
+});
+
+describe("saleDueBefore and saleRateMissing", () => {
+  it("saleDueBefore is true only when both dates are set and due is earlier", () => {
+    expect(saleDueBefore("2026-11-30", "2026-12-01")).toBe(true);
+    expect(saleDueBefore("2026-12-01", "2026-12-01")).toBe(false);
+    expect(saleDueBefore("2026-12-31", "2026-12-01")).toBe(false);
+    expect(saleDueBefore("", "2026-12-01")).toBe(false);
+    expect(saleDueBefore("2026-11-30", "")).toBe(false);
+  });
+
+  it("saleRateMissing is true for a foreign currency without a usable rate", () => {
+    expect(saleRateMissing("", "EUR", "EUR")).toBe(false);
+    expect(saleRateMissing("", "USD", "EUR")).toBe(true);
+    expect(saleRateMissing("0", "USD", "EUR")).toBe(true);
+    expect(saleRateMissing("0.92", "USD", "EUR")).toBe(false);
+    expect(saleRateMissing("0.123456789", "USD", "EUR")).toBe(true);
+    expect(saleRateMissing("12345678901", "USD", "EUR")).toBe(true);
+    expect(saleRateMissing("1.5", "USD", "EUR")).toBe(false);
   });
 });

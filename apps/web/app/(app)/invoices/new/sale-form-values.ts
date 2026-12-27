@@ -56,3 +56,20 @@ export function saleFormValues(
     })),
   };
 }
+
+/** The due date is before the issue date (either one may be empty: then it is not). */
+export function saleDueBefore(dueDate: string, issueDate: string): boolean {
+  return !!dueDate && !!issueDate && dueDate < issueDate;
+}
+
+/** A foreign currency has no usable exchange rate yet: it must be above 0, up to 10 digits and 8 decimals. */
+export function saleRateMissing(
+  rate: string,
+  currency: string,
+  base: string,
+): boolean {
+  return (
+    currency !== base &&
+    !(/^\d{1,10}(\.\d{1,8})?$/.test(rate) && Number(rate) > 0)
+  );
+}
