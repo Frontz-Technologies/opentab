@@ -55,6 +55,7 @@ import { z } from "zod";
 import {
   contactIdentifiers,
   contacts,
+  countryIntegrationCredentials,
   countryIntegrationSubmissions,
   COUNTRY_INTEGRATION_SUBMISSION_STATUS,
   documents,
@@ -1220,12 +1221,25 @@ describe("send destination, tax authority notices, hidden-only changes", () => {
         .set({ countryCode: code })
         .where(eq(organisations.id, ORG)),
     );
+  const connect = (isActive: boolean) =>
+    asOwner(async () => {
+      await db.delete(countryIntegrationCredentials);
+      await db.insert(countryIntegrationCredentials).values({
+        orgId: ORG,
+        countryCode: "GR",
+        kind: "mydata",
+        configJson: {},
+        isActive,
+      });
+    });
   beforeEach(async () => {
     vi.stubEnv("EINVOICING_DIRECT_SUBMISSION", "on");
     await setCountry("GR");
+    await connect(true);
   });
-  afterEach(() => {
+  afterEach(async () => {
     vi.unstubAllEnvs();
+    await asOwner(() => db.delete(countryIntegrationCredentials));
   });
 
   it("send_invoice and send_credit_note show the integration the worker picks, as a code", async () => {
@@ -1235,13 +1249,18 @@ describe("send destination, tax authority notices, hidden-only changes", () => {
       expect(d.destination).toEqual({ before: "mydata", after: "mydata" });
     }
   });
-  it("no integration, or direct submission off, shows none; a quote shows no destination", async () => {
+  it("no integration, one not connected, or direct submission off, shows none; a quote shows no destination", async () => {
     const id = await docIn("invoice", "issued");
     await setCountry(null);
     expect((await shown("send_invoice", { id })).destination.after).toBe(
       "none",
     );
     await setCountry("GR");
+    await connect(false);
+    expect((await shown("send_invoice", { id })).destination.after).toBe(
+      "none",
+    );
+    await connect(true);
     vi.stubEnv("EINVOICING_DIRECT_SUBMISSION", "off");
     expect((await shown("send_invoice", { id })).destination.after).toBe(
       "none",

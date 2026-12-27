@@ -12,8 +12,8 @@ export function sendingIntegrations(
 }
 
 /**
- * Where the worker sends a document of this kind: the codes of the integrations
- * it picks, in its order, empty when none or when direct submission is off.
+ * Where a document of this kind goes: the codes of the given integrations that
+ * take it, in the worker's order, empty when none or when direct submission is off.
  */
 export function sendDestinations(
   provider: Pick<CountryProvider, "integrations">,

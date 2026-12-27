@@ -17,7 +17,7 @@ import {
   PURCHASE_KINDS,
   type Kind,
 } from "@/lib/books";
-import { getCountryProvider, sendDestinations } from "@/lib/country";
+import { enabledIntegrations, sendDestinations } from "@/lib/country";
 import type { HandlerContext } from "../../core/context";
 import type { Facts } from "../../core/diff";
 import { waiting } from "./send-queue";
@@ -235,14 +235,17 @@ function flatten(
   return f;
 }
 
-/** The integrations the send worker picks for this kind in this organisation's country, as codes; "none" when there is no one. */
+/** The connected integrations the send worker sends this kind to, as codes; "none" when there is no one. */
 async function destinationOf(db: Db, orgId: string, kind: string) {
   const [org] = await db
     .select({ country: organisations.countryCode })
     .from(organisations)
     .where(eq(organisations.id, orgId));
-  const provider = getCountryProvider(org?.country ?? null);
-  return sendDestinations(provider, kind).join(",") || "none";
+  const integrations = await enabledIntegrations(db, {
+    id: orgId,
+    countryCode: org?.country ?? null,
+  });
+  return sendDestinations({ integrations }, kind).join(",") || "none";
 }
 
 type Options = {
