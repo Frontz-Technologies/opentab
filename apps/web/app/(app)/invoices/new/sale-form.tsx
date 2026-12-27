@@ -4,9 +4,7 @@ import { useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import type { Product } from "@opentab/db/schema";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import {
-  LineItemsBuilder,
   useFocusFirstInvalid,
   type LineItem,
 } from "@/components/invoicing/line-items-builder";
@@ -14,6 +12,7 @@ import { RequiredFieldsHint } from "@/components/forms/required-fields-hint";
 import { saleFormFigures } from "@/lib/entities";
 import { randomUUID } from "@/lib/random-uuid";
 import { SaleClientField, type ClientOption } from "./sale-client-field";
+import { SaleLinesCard } from "./sale-lines-card";
 import { SaleDetails } from "./sale-details";
 import {
   saleDueBefore,
@@ -65,25 +64,6 @@ function LongText({
         placeholder={placeholder}
       />
     </div>
-  );
-}
-
-/** The hint that a sale needs a line: grey at first, an error after a save attempt. */
-function ItemRequiredHint({ attempted }: { attempted: boolean }) {
-  const t = useTranslations("invoices");
-  return (
-    <p
-      role={attempted ? "alert" : undefined}
-      tabIndex={attempted ? -1 : undefined}
-      data-invalid={attempted ? "" : undefined}
-      className={
-        attempted
-          ? "text-sm text-error outline-none"
-          : "text-sm text-on-surface/50"
-      }
-    >
-      {t("itemRequired")}
-    </p>
   );
 }
 
@@ -213,43 +193,18 @@ export function SaleForm({
         attempted={attempts > 0}
       />
 
-      <div className="bg-surface-container rounded-xl p-6">
-        <div className="flex items-center justify-between gap-2 mb-4 flex-wrap">
-          <div className="flex items-center gap-2">
-            <h2 className="font-headline text-lg font-semibold text-on-surface">
-              {t("lineItems")} <span className="text-tertiary">*</span>
-            </h2>
-            {items.length === 0 && (
-              <ItemRequiredHint attempted={attempts > 0} />
-            )}
-          </div>
-          <label
-            htmlFor="usesInclusiveTax"
-            className="flex items-center gap-2 text-sm text-on-surface-variant"
-          >
-            <Checkbox
-              id="usesInclusiveTax"
-              checked={inclusive}
-              onCheckedChange={(v) => setInclusive(v === true)}
-            />
-            {t("inclusiveTax")}
-          </label>
-        </div>
-        <LineItemsBuilder
-          items={shownItems}
-          onChange={setItems}
-          products={products}
-          defaultTaxRate={defaultTaxRate}
-          usesInclusiveTax={inclusive}
-          currencyCode={currencyCode}
-          footerTotals={{
-            subtotal: Number(figures.totals.subtotal),
-            tax: Number(figures.totals.taxAmount),
-            total: Number(figures.totals.total),
-          }}
-          lineErrors={attempts ? lineErrors : null}
-        />
-      </div>
+      <SaleLinesCard
+        items={shownItems}
+        onChange={setItems}
+        products={products}
+        defaultTaxRate={defaultTaxRate}
+        inclusive={inclusive}
+        onInclusive={setInclusive}
+        currencyCode={currencyCode}
+        totals={figures.totals}
+        lineErrors={attempts ? lineErrors : null}
+        attempted={attempts > 0}
+      />
 
       <div className="bg-surface-container rounded-xl p-6 space-y-4">
         <LongText
