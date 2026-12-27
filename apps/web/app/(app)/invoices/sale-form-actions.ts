@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { contextForWeb, execute } from "@/lib/capabilities";
-import { saleFormSchema } from "@/lib/entities/sale-form";
+import { saleFormSchema } from "@/lib/entities";
 import { saleErrorKey, toSaleInput } from "@/lib/invoicing";
 import { authorizeSession } from "@/lib/permissions";
 
@@ -44,7 +44,8 @@ async function save(raw: unknown, publish: boolean): Promise<SaleFormResult> {
     ctx,
   );
   if (!made.ok) return { ok: false, ...saleErrorKey(made.error) };
-  const { id, status, version, replayed } = made.data;
+  const { id, status, version } = made.data;
+  const replayed = "replayed" in made.data && made.data.replayed === true;
 
   if (replayed && !publish && status === "draft") {
     const { attemptId: _attempt, ...content } = input;

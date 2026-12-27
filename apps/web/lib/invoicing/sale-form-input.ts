@@ -1,4 +1,4 @@
-import type { SaleFormValues } from "@/lib/entities/sale-form";
+import type { SaleFormValues } from "@/lib/entities";
 import { toDocumentLines } from "./sale-lines";
 
 function textOrBlank(text: string | null | undefined): string | null {
