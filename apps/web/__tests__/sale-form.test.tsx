@@ -75,6 +75,14 @@ vi.mock("@/app/(app)/invoices/new/sale-client-field", () => ({
     error?: string;
   }) => (
     <>
+      <select aria-label="Client">
+        <option value="" />
+        {contacts.map((c) => (
+          <option key={c.id} value={c.id}>
+            {c.displayName}
+          </option>
+        ))}
+      </select>
       {contacts.map((c) => (
         <button key={c.id} onClick={() => onSelect(c)}>
           pick {c.displayName}
@@ -125,6 +133,18 @@ const contacts = [
     id: "c2",
     displayName: "Beta",
     defaultCurrency: null,
+    defaultPaymentTerms: null,
+  },
+  {
+    id: "c3",
+    displayName: "Gamma",
+    defaultCurrency: "USD",
+    defaultPaymentTerms: null,
+  },
+  {
+    id: "c4",
+    displayName: "Delta",
+    defaultCurrency: "USD",
     defaultPaymentTerms: null,
   },
 ];
@@ -182,6 +202,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  vi.unstubAllGlobals();
   h.lines = [];
 });
 
@@ -385,6 +406,56 @@ describe("the exchange rate", () => {
     );
   });
 
+  it("keeps the rate when the client has the currency that is already chosen", async () => {
+    h.rate.mockResolvedValue({ ok: true, rate: "0.92" });
+    h.draft.mockResolvedValue({ ok: false, key: "generic" });
+    renderForm();
+    fireEvent.change(screen.getByLabelText("currency"), {
+      target: { value: "USD" },
+    });
+    const rateInput = () =>
+      screen.getByLabelText("Exchange rate (1 USD in EUR)") as HTMLInputElement;
+    await vi.waitFor(() => expect(rateInput().value).toBe("0.92"), {
+      timeout: 5_000,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "pick Gamma" }));
+    expect(rateInput().value).toBe("0.92");
+    addLines(item("1", "10.00", "24"));
+    fireEvent.click(draftBtn());
+    await vi.waitFor(() => expect(h.draft).toHaveBeenCalledTimes(1), {
+      timeout: 5_000,
+    });
+    expect(h.draft.mock.calls[0][0]).toMatchObject({
+      currencyCode: "USD",
+      exchangeRate: "0.92",
+    });
+  });
+
+  it("two clients with the same foreign currency", async () => {
+    h.rate.mockResolvedValue({ ok: true, rate: "0.92" });
+    renderForm();
+    fireEvent.click(screen.getByRole("button", { name: "pick Gamma" }));
+    await vi.waitFor(
+      () =>
+        expect(
+          (
+            screen.getByLabelText(
+              "Exchange rate (1 USD in EUR)",
+            ) as HTMLInputElement
+          ).value,
+        ).toBe("0.92"),
+      { timeout: 5_000 },
+    );
+    fireEvent.click(screen.getByRole("button", { name: "pick Delta" }));
+    expect(
+      (
+        screen.getByLabelText(
+          "Exchange rate (1 USD in EUR)",
+        ) as HTMLInputElement
+      ).value,
+    ).toBe("0.92");
+  });
+
   it("does not send a rate in the base currency", async () => {
     h.draft.mockResolvedValue({ ok: false, key: "generic" });
     ready();
@@ -549,6 +620,38 @@ describe("saving", () => {
     );
   });
 
+  it("opens without crypto.randomUUID", async () => {
+    vi.stubGlobal("crypto", {
+      getRandomValues: (bytes: Uint8Array) => {
+        bytes.forEach((_, i) => {
+          bytes[i] = (i * 61) % 256;
+        });
+        return bytes;
+      },
+    });
+    h.draft.mockResolvedValue({ ok: false, key: "generic" });
+    renderForm();
+    fireEvent.click(screen.getByRole("button", { name: "pick Acme" }));
+    addLines(item("1", "10.00", "24"));
+    fireEvent.click(draftBtn());
+    await vi.waitFor(() => expect(h.draft).toHaveBeenCalledTimes(1), {
+      timeout: 5_000,
+    });
+    expect(
+      (h.draft.mock.calls[0][0] as Record<string, unknown>).attemptId,
+    ).toMatch(UUID);
+  });
+
+  it("sends nothing for a quantity of 0", () => {
+    renderForm();
+    fireEvent.click(screen.getByRole("button", { name: "pick Acme" }));
+    addLines(item("0", "50.00", "24"));
+    fireEvent.click(publishBtn());
+    expect(h.draft).not.toHaveBeenCalled();
+    expect(h.publish).not.toHaveBeenCalled();
+    expect(alerts()).toContain(en.lineItems.fixHighlighted);
+  });
+
   it("sends nothing without a client or without lines", () => {
     renderForm();
     fireEvent.click(publishBtn());
@@ -559,5 +662,16 @@ describe("saving", () => {
     fireEvent.click(publishBtn());
     expect(h.draft).not.toHaveBeenCalled();
     expect(h.publish).not.toHaveBeenCalled();
+  });
+});
+
+describe("the field names", () => {
+  it("names notes, terms and the client field", () => {
+    renderForm();
+    expect(screen.getByLabelText(en.invoices.notes).tagName).toBe("TEXTAREA");
+    expect(screen.getByLabelText(en.invoices.terms).tagName).toBe("TEXTAREA");
+    expect(
+      screen.getByRole("combobox", { name: en.invoices.client }),
+    ).toBeTruthy();
   });
 });

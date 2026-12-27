@@ -50,6 +50,7 @@ export function SaleClientField({
         >
           <SelectTrigger
             id="sale-client"
+            aria-label={t("client")}
             className="w-full"
             aria-invalid={error ? "true" : undefined}
             aria-describedby={error ? "sale-client-error" : undefined}

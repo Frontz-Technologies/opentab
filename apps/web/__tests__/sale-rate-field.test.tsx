@@ -64,9 +64,10 @@ describe("the exchange rate field of the sale form", () => {
   it("reports a missing rate with an alert", async () => {
     h.rate.mockResolvedValue({ ok: false, key: "rateRequired" });
     const { onFill } = field();
-    await vi.waitFor(() => expect(onFill).toHaveBeenCalledWith(""), {
+    await vi.waitFor(() => expect(screen.getByRole("alert")).toBeTruthy(), {
       timeout: 1000,
     });
+    expect(onFill).toHaveBeenCalledWith("");
     expect(screen.getByRole("alert").textContent).toBe(
       "There is no exchange rate for this date. Pick another date or try again later.",
     );
@@ -101,7 +102,7 @@ describe("the exchange rate field of the sale form", () => {
       timeout: 1000,
     });
     resolveSlow({ ok: true, rate: "0.92000000" });
-    await vi.waitFor(() => expect(onFill).toHaveBeenCalledTimes(1), {
+    await vi.waitFor(() => expect(onFill).toHaveBeenCalledTimes(3), {
       timeout: 1000,
     });
     expect(onFill).not.toHaveBeenCalledWith("0.92000000");
@@ -123,5 +124,49 @@ describe("the exchange rate field of the sale form", () => {
         .getByLabelText("Exchange rate (1 USD in EUR)")
         .getAttribute("aria-invalid"),
     ).toBe("true");
+  });
+
+  it("empties the field before each lookup", async () => {
+    h.rate.mockReturnValue(new Promise(() => {}));
+    const { onFill } = field();
+    await vi.waitFor(() => expect(onFill).toHaveBeenCalledWith(""), {
+      timeout: 1000,
+    });
+    expect(onFill).toHaveBeenCalledTimes(1);
+  });
+
+  it("drops its error once the user types", async () => {
+    h.rate.mockResolvedValue({ ok: false, key: "rateRequired" });
+    const { onType } = field();
+    await vi.waitFor(() => expect(screen.getByRole("alert")).toBeTruthy(), {
+      timeout: 1000,
+    });
+    fireEvent.change(screen.getByLabelText("Exchange rate (1 USD in EUR)"), {
+      target: { value: "0.95" },
+    });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(
+      screen
+        .getByLabelText("Exchange rate (1 USD in EUR)")
+        .getAttribute("aria-invalid"),
+    ).toBeNull();
+    expect(onType).toHaveBeenCalledWith("0.95");
+  });
+
+  it("reads a decimal comma as a dot", () => {
+    const { onType } = field();
+    fireEvent.change(screen.getByLabelText("Exchange rate (1 USD in EUR)"), {
+      target: { value: "0,95" },
+    });
+    expect(onType).toHaveBeenCalledWith("0.95");
+  });
+
+  it("reports a lookup that throws", async () => {
+    h.rate.mockRejectedValue(new Error("boom"));
+    field();
+    await vi.waitFor(() => expect(screen.getByRole("alert")).toBeTruthy(), {
+      timeout: 1000,
+    });
+    expect(screen.getByRole("alert").textContent).toBe(en.saleErrors.generic);
   });
 });

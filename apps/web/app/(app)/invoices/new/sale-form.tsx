@@ -12,6 +12,7 @@ import {
 } from "@/components/invoicing/line-items-builder";
 import { RequiredFieldsHint } from "@/components/forms/required-fields-hint";
 import { saleFormFigures } from "@/lib/entities";
+import { randomUUID } from "@/lib/random-uuid";
 import { SaleClientField, type ClientOption } from "./sale-client-field";
 import { SaleDetails } from "./sale-details";
 import {
@@ -55,7 +56,7 @@ export function SaleForm({
   const [items, setItems] = useState<LineItem[]>([]);
   const [attempts, setAttempts] = useState(0);
   // one key per open form: saving again, also after a lost answer, never makes a second document
-  const [attemptId] = useState(() => crypto.randomUUID());
+  const [attemptId] = useState(() => randomUUID());
 
   const { save, pending, outcome } = useSaleSubmit();
   const root = useRef<HTMLDivElement>(null);
@@ -88,7 +89,8 @@ export function SaleForm({
 
   function pickClient(c: ClientOption) {
     setClient(c);
-    if (c.defaultCurrency) changeCurrency(c.defaultCurrency);
+    if (c.defaultCurrency && c.defaultCurrency !== currencyCode)
+      changeCurrency(c.defaultCurrency);
   }
 
   function submit(publish: boolean) {
@@ -196,10 +198,14 @@ export function SaleForm({
 
       <div className="bg-surface-container rounded-xl p-6 space-y-4">
         <div>
-          <label className="block text-sm font-label text-on-surface/60 mb-1">
+          <label
+            htmlFor="sale-notes"
+            className="block text-sm font-label text-on-surface/60 mb-1"
+          >
             {t("notes")}
           </label>
           <textarea
+            id="sale-notes"
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             rows={3}
@@ -209,10 +215,14 @@ export function SaleForm({
           />
         </div>
         <div>
-          <label className="block text-sm font-label text-on-surface/60 mb-1">
+          <label
+            htmlFor="sale-terms"
+            className="block text-sm font-label text-on-surface/60 mb-1"
+          >
             {t("terms")}
           </label>
           <textarea
+            id="sale-terms"
             value={terms}
             onChange={(e) => setTerms(e.target.value)}
             rows={3}

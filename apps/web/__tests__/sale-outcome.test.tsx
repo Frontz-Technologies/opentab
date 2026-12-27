@@ -25,6 +25,11 @@ describe("SaleOutcomeNotice", () => {
     );
   });
 
+  it("takes the focus when it appears", () => {
+    show("lost");
+    expect(document.activeElement).toBe(screen.getByRole("alert"));
+  });
+
   it("links to the invoice when the first content was kept", () => {
     show({ ok: true, id: "inv1", firstContentKept: true });
     expect(screen.getByRole("alert").textContent).toContain(

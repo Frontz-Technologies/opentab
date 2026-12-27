@@ -93,6 +93,15 @@ describe("saleFormFigures", () => {
     expect(typeof r.totals.total).toBe("string");
   });
 
+  it("marks a line with a quantity of 0", () => {
+    const r = saleFormFigures(
+      [line("1", "10.00", "24"), line("0", "10.00", "24")],
+      false,
+      "EUR",
+    );
+    expect(r.errors?.rows).toEqual([undefined, ["quantity"]]);
+  });
+
   it("refuses a line whose amount is too large", () => {
     const r = saleFormFigures(
       [line("99999999.9999", "9999999999.99", "0")],

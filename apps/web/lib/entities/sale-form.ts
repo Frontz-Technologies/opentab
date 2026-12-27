@@ -4,6 +4,8 @@ import {
   type LineFormErrors,
   type SavedFigures,
 } from "./document-amounts";
+import { lineSchema } from "./document-line";
+import { NUMBER_OUT_OF_RANGE_MESSAGE } from "./number-input";
 import { quoteSavedFigures } from "./quote";
 
 export const saleFormLineSchema = z.strictObject({
@@ -52,6 +54,13 @@ export const saleFormSchema = z.strictObject({
 export type SaleFormValues = z.infer<typeof saleFormSchema>;
 export type SaleFormLine = z.infer<typeof saleFormLineSchema>;
 
+/** A sale line as the server takes it: a quantity of 0 is refused there. */
+const serverLineSchema = lineSchema.extend({
+  quantity: lineSchema.shape.quantity.refine((v) => Number(v) > 0, {
+    error: NUMBER_OUT_OF_RANGE_MESSAGE,
+  }),
+});
+
 /** What the sale form shows for its lines: the amounts and totals the server stores (VAT rounded once over the document), and the lines it would refuse. */
 export function saleFormFigures(
   items: Parameters<SavedFigures>[0],
@@ -63,7 +72,7 @@ export function saleFormFigures(
     ...figures(items, pricesIncludeTax),
     errors: lineFormErrors(
       { items, usesInclusiveTax: pricesIncludeTax },
-      undefined,
+      serverLineSchema,
       figures,
     ),
   };

@@ -35,16 +35,22 @@ export function SaleRateField({
   useEffect(() => {
     if (currency === base || !date || touched) return;
     let current = true;
-    saleRate({ currency, date }).then((r) => {
-      if (!current) return;
-      if (r.ok) {
-        onFill(r.rate);
-        setProblem(null);
-      } else {
-        onFill("");
-        setProblem(te("rateRequired"));
-      }
-    });
+    // the old day's rate must not be saved while the new one is looked up
+    onFill("");
+    saleRate({ currency, date })
+      .then((r) => {
+        if (!current) return;
+        if (r.ok) {
+          onFill(r.rate);
+          setProblem(null);
+        } else {
+          onFill("");
+          setProblem(te("rateRequired"));
+        }
+      })
+      .catch(() => {
+        if (current) setProblem(te("generic"));
+      });
     return () => {
       current = false;
     };
@@ -65,7 +71,11 @@ export function SaleRateField({
         name="exchangeRate"
         inputMode="decimal"
         value={value}
-        onChange={(e) => onType(e.target.value)}
+        onChange={(e) => {
+          // Greek and Spanish keyboards type a decimal comma
+          setProblem(null);
+          onType(e.target.value.replace(",", "."));
+        }}
         aria-invalid={shown ? "true" : undefined}
         aria-describedby={shown ? "sale-rate-error" : undefined}
       />

@@ -51,7 +51,12 @@ export default async function NewInvoicePage() {
       </h1>
       {sale ? (
         <SaleForm
-          contacts={clientContacts}
+          contacts={clientContacts.map((c) => ({
+            id: c.id,
+            displayName: c.displayName,
+            defaultCurrency: c.defaultCurrency,
+            defaultPaymentTerms: c.defaultPaymentTerms,
+          }))}
           products={activeProducts}
           baseCurrency={session.org.defaultCurrency}
           defaultTaxRate={defaultTaxRate}
