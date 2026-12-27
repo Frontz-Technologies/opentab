@@ -282,6 +282,7 @@ describe("SaleDetailView", () => {
     externalId: "400001",
     qrUrl: null,
     errorCode: null,
+    refusal: null,
     unclear: false,
     current: true,
     submittedAt: "2026-11-02T00:00:00.000Z",
@@ -398,6 +399,34 @@ describe("SaleDetailView", () => {
       { sendsToTaxAuthority: true },
     );
     expect(screen.getByText(en.invoices.sendCheckFailed)).toBeTruthy();
+  });
+
+  it("shows the refusal text with its line numbers when there is no error code", () => {
+    view(
+      sale({
+        submissions: [
+          sub({
+            status: "failed",
+            refusal: "vat:exemption_required:2,5",
+            externalId: null,
+          }),
+        ],
+      }),
+      { sendsToTaxAuthority: true },
+    );
+    expect(screen.getByText(/on line 2, 5/)).toBeTruthy();
+  });
+
+  it("shows no refusal text when the refusal is unknown", () => {
+    view(
+      sale({
+        submissions: [
+          sub({ status: "failed", externalId: null, refusal: null }),
+        ],
+      }),
+      { sendsToTaxAuthority: true },
+    );
+    expect(screen.queryByText(/0% VAT without/)).toBeNull();
   });
 
   it("shows what was paid and what is open under the total, partly paid", () => {

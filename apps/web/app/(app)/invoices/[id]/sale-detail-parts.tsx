@@ -7,6 +7,7 @@ import { NumberDisplay } from "@/components/ui/number-display";
 import type { SaleDetail } from "../sale-load";
 import { copyOf } from "../sale-copy";
 import { retryErrorKey } from "./send-error-keys";
+import { storedErrorsText } from "@opentab/country-kit";
 import { VoidPaymentButton } from "./void-payment-button";
 
 export const CARD = "bg-surface-container rounded-xl p-6";
@@ -230,6 +231,11 @@ export function SaleCopy({
               {retryErrorKey(copy.errorCode)
                 ? t(retryErrorKey(copy.errorCode)!)
                 : t("mydataFailedTooltip", { error: copy.errorCode })}
+            </p>
+          )}
+          {key === "mydataFailed" && !copy?.errorCode && copy?.refusal && (
+            <p className="text-sm text-on-surface/60">
+              {storedErrorsText(copy.refusal, t)}
             </p>
           )}
           {sale.typeCode && (

@@ -193,6 +193,7 @@ describe("voiding a sent invoice", () => {
         externalId: "MARK-1",
         qrUrl: "https://qr.example.test/1",
         errorCode: null,
+        refusal: null,
         unclear: false,
         current: true,
         submittedAt: "2026-03-11T10:00:00.000Z",

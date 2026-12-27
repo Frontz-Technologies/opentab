@@ -1324,7 +1324,7 @@
     "transportRedirect": "The tax authority address answered with a redirect, which is not followed.",
     "transportSetup": "The tax authority address is not set up correctly. Check the server settings.",
     "vatExemptionRequired": "This document has a line at 0% VAT with no exemption reason, so nothing was sent to the tax authority. Sending 0% lines is not supported yet. It cannot be changed now: cancel it and create a new one.",
-    "vatExemptionRequiredLines": "0% VAT without an exemption reason that myDATA accepts, on line {lines}, so nothing was sent to the tax authority. The document cannot be changed now: cancel it and create a new one.",
+    "vatExemptionRequiredLines": "0% VAT without an exemption reason that myDATA accepts, on line {lines}, so nothing was sent to the tax authority. If the reason was missing, cancel the document and create a new one with it. Some 0% lines, such as reverse charge, cannot be sent yet.",
     "vatRateNotSupported": "This document has a line with a VAT rate that the tax authority has no category for, so nothing was sent. It cannot be changed now: cancel it and create a new one with the right VAT rates.",
     "lineTotalsMismatch": "The lines of this document do not add up to its totals, so nothing was sent to the tax authority. It cannot be changed now: cancel it and create a new one with the right amounts.",
     "noTaxId": "Your organisation has no tax ID, so nothing was sent to the tax authority. Add the tax ID in the company settings, then cancel this credit note and create a new one.",

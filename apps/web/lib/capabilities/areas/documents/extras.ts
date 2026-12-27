@@ -11,6 +11,7 @@ import {
 import type { Db } from "@opentab/db";
 import { creditedAmount, linksOf, taxBreakdownOf } from "@/lib/books";
 import { currentCopies, sendOutcome, STATUS_WORD } from "@/lib/country";
+import { isStoredRefusal } from "@opentab/country-kit";
 import { waiting } from "./send-queue";
 import { isoDate, nullableText } from "../output";
 
@@ -65,6 +66,8 @@ export const extras = z.object({
       externalId: nullableText,
       qrUrl: nullableText,
       errorCode: nullableText,
+      /** Our own code for a refusal before sending; other stored text is left out. */
+      refusal: nullableText,
       /** Nobody knows whether this send arrived: a copy may exist there. */
       unclear: z.boolean(),
       /** The attempt that says what this integration holds; the others are history. */
@@ -126,6 +129,7 @@ async function submissionsOf(db: Db, orgId: string, id: string) {
       externalId: submissions.externalId,
       qrUrl: submissions.qrUrl,
       errorCode: submissions.errorCode,
+      errorMessage: submissions.errorMessage,
       submittedAt: submissions.submittedAt,
       attemptCount: submissions.attemptCount,
       hasResponse: sql<boolean>`${submissions.responseJson} is not null`,
@@ -140,6 +144,7 @@ async function submissionsOf(db: Db, orgId: string, id: string) {
     externalId: r.externalId,
     qrUrl: r.qrUrl,
     errorCode: r.errorCode,
+    refusal: isStoredRefusal(r.errorMessage) ? r.errorMessage : null,
     unclear: sendOutcome(r) === "unclear",
     current: current.has(r),
     submittedAt: r.submittedAt?.toISOString() ?? null,
