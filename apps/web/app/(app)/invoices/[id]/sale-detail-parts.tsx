@@ -182,6 +182,33 @@ export function SalePayments({
   );
 }
 
+/** Why the last send failed: the error code, or our own refusal before sending. */
+function CopyError({
+  errorCode,
+  refusal,
+}: {
+  errorCode: string | null | undefined;
+  refusal: string | null | undefined;
+}) {
+  const t = useTranslations("invoices");
+  if (errorCode) {
+    const key = retryErrorKey(errorCode);
+    return (
+      <p className="text-sm text-on-surface/60">
+        {key ? t(key) : t("mydataFailedTooltip", { error: errorCode })}
+      </p>
+    );
+  }
+  if (refusal) {
+    return (
+      <p className="text-sm text-on-surface/60">
+        {storedErrorsText(refusal, t)}
+      </p>
+    );
+  }
+  return null;
+}
+
 /** The state at the tax authority, from the attempt that counts; Pending while a send job waits and has no attempt yet. */
 export function SaleCopy({
   sale,
@@ -226,17 +253,8 @@ export function SaleCopy({
               </span>
             </div>
           )}
-          {key === "mydataFailed" && copy?.errorCode && (
-            <p className="text-sm text-on-surface/60">
-              {retryErrorKey(copy.errorCode)
-                ? t(retryErrorKey(copy.errorCode)!)
-                : t("mydataFailedTooltip", { error: copy.errorCode })}
-            </p>
-          )}
-          {key === "mydataFailed" && !copy?.errorCode && copy?.refusal && (
-            <p className="text-sm text-on-surface/60">
-              {storedErrorsText(copy.refusal, t)}
-            </p>
+          {key === "mydataFailed" && (
+            <CopyError errorCode={copy?.errorCode} refusal={copy?.refusal} />
           )}
           {sale.typeCode && (
             <p className="text-sm text-on-surface/60">
