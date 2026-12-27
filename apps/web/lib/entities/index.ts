@@ -18,3 +18,4 @@ export * from "./accountant-share";
 export * from "./organisation";
 export * from "./integration-credentials";
 export * from "./document";
+export * from "./sale-form";
