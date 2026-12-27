@@ -7,8 +7,13 @@ import {
   LineItemsBuilder,
   type LineItem,
 } from "@/components/invoicing/line-items-builder";
-import { saleFormFigures } from "@/lib/entities";
+import { asksExemptionReason, saleFormFigures } from "@/lib/entities";
 import type { LineFormErrors } from "@/lib/entities/document-amounts";
+import {
+  SaleExemptionField,
+  type ExemptionChoice,
+} from "./sale-exemption-field";
+import { exemptionOf } from "./sale-form-values";
 
 /** The hint that a sale needs a line: grey at first, an error after a save attempt. */
 function ItemRequiredHint({ attempted }: { attempted: boolean }) {
@@ -40,6 +45,9 @@ interface SaleLinesCardProps {
   totals: ReturnType<typeof saleFormFigures>["totals"];
   lineErrors: LineFormErrors | null;
   attempted: boolean;
+  exemptions: Record<string, ExemptionChoice>;
+  onExemption: (id: string, choice: ExemptionChoice) => void;
+  publishAttempted: boolean;
 }
 
 /** The card with the line items of the sale form: the title, the hint when there is no line, the tax-included toggle and the builder. */
@@ -54,6 +62,9 @@ export function SaleLinesCard({
   totals,
   lineErrors,
   attempted,
+  exemptions,
+  onExemption,
+  publishAttempted,
 }: SaleLinesCardProps) {
   const t = useTranslations("invoices");
 
@@ -91,6 +102,18 @@ export function SaleLinesCard({
           total: Number(totals.total),
         }}
         lineErrors={lineErrors}
+        renderRowExtra={(item, index) =>
+          asksExemptionReason(item.taxCategory, item.taxRate) ? (
+            <SaleExemptionField
+              id={item.id}
+              line={index + 1}
+              value={exemptionOf(item, exemptions)}
+              locked={item.taxCategory === "reverse_charge"}
+              attempted={publishAttempted}
+              onChange={(choice) => onExemption(item.id, choice)}
+            />
+          ) : null
+        }
       />
     </div>
   );

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
@@ -94,7 +95,7 @@ vi.mock("@/app/(app)/invoices/new/sale-client-field", () => ({
 }));
 
 vi.mock("@/components/invoicing/line-items-builder", async () => {
-  const { useEffect } = await import("react");
+  const { Fragment, useEffect } = await import("react");
   return {
     useFocusFirstInvalid: (
       root: { current: HTMLElement | null },
@@ -113,10 +114,17 @@ vi.mock("@/components/invoicing/line-items-builder", async () => {
       items,
       onChange,
       footerTotals,
+      renderRowExtra,
     }: {
-      items: Array<{ taxAmount: string; lineTotal: string }>;
+      items: Array<{
+        id: string;
+        taxCategory: string;
+        taxAmount: string;
+        lineTotal: string;
+      }>;
       onChange: (items: unknown[]) => void;
       footerTotals?: { subtotal: number; tax: number; total: number };
+      renderRowExtra?: (item: never, index: number) => ReactNode;
     }) => (
       <>
         <button onClick={() => onChange(h.lines)}>add lines</button>
@@ -126,14 +134,54 @@ vi.mock("@/components/invoicing/line-items-builder", async () => {
             : ""}
         </output>
         {items.map((item, i) => (
-          <p key={i} data-testid="line">
-            {`${item.taxAmount}|${item.lineTotal}`}
-          </p>
+          <Fragment key={i}>
+            <p data-testid="line">{`${item.taxAmount}|${item.lineTotal}`}</p>
+            {renderRowExtra?.(item as never, i)}
+          </Fragment>
         ))}
       </>
     ),
   };
 });
+
+vi.mock("@/components/ui/select", () => ({
+  Select: ({
+    value,
+    onValueChange,
+    disabled,
+    children,
+  }: {
+    value?: string;
+    onValueChange: (v: string) => void;
+    disabled?: boolean;
+    children: ReactNode;
+  }) => (
+    <select
+      aria-label="exemption"
+      value={value ?? ""}
+      disabled={disabled}
+      onChange={(e) => onValueChange(e.target.value)}
+    >
+      <option value="" />
+      {children}
+    </select>
+  ),
+  SelectTrigger: ({
+    children,
+    ...rest
+  }: {
+    children: ReactNode;
+  } & Record<string, unknown>) => (
+    <button type="button" {...rest}>
+      {children}
+    </button>
+  ),
+  SelectValue: () => null,
+  SelectContent: ({ children }: { children: ReactNode }) => <>{children}</>,
+  SelectItem: ({ value, children }: { value: string; children: ReactNode }) => (
+    <option value={value}>{children}</option>
+  ),
+}));
 
 import { SaleForm } from "@/app/(app)/invoices/new/sale-form";
 
@@ -480,6 +528,106 @@ describe("the exchange rate", () => {
     });
     const arg = h.draft.mock.calls[0][0] as Record<string, unknown>;
     expect("exchangeRate" in arg).toBe(false);
+  });
+});
+
+describe("the reason for a line at 0% VAT", () => {
+  it("has no field for a line at 24% or at no rate, and one for 0% and 0.00%", () => {
+    renderForm();
+    addLines(item("1", "10.00", "24", "a"), item("1", "10.00", "", "b"));
+    expect(screen.queryAllByLabelText("exemption").length).toBe(0);
+    addLines(item("1", "10.00", "0", "a"));
+    expect(screen.queryAllByLabelText("exemption").length).toBe(1);
+    expect(screen.queryByRole("alert")).toBeNull();
+    addLines(item("1", "10.00", "0.00", "a"));
+    expect(screen.queryAllByLabelText("exemption").length).toBe(1);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("keeps the choice when the line comes back to 0%", () => {
+    renderForm();
+    addLines(item("1", "10.00", "0", "a"));
+    fireEvent.change(screen.getByLabelText("exemption"), {
+      target: { value: "exportGoods" },
+    });
+    addLines(item("1", "10.00", "24", "a"));
+    expect(screen.queryAllByLabelText("exemption").length).toBe(0);
+    addLines(item("1", "10.00", "0", "a"));
+    expect(
+      (screen.getByLabelText("exemption") as HTMLSelectElement).value,
+    ).toBe("exportGoods");
+  });
+
+  it("saves a draft without a reason, sending null codes and no alert", async () => {
+    h.draft.mockResolvedValue({ ok: false, key: "generic" });
+    renderForm();
+    fireEvent.click(screen.getByRole("button", { name: "pick Acme" }));
+    addLines(item("2", "50.00", "0", "a"));
+    fireEvent.click(draftBtn());
+    await vi.waitFor(() => expect(h.draft).toHaveBeenCalledTimes(1), {
+      timeout: 5_000,
+    });
+    const sent = (
+      h.draft.mock.calls[0][0] as { lines: Array<Record<string, unknown>> }
+    ).lines;
+    expect(sent[0].exemptionReasonCode).toBeNull();
+    expect(sent[0].exemptionReasonText).toBeNull();
+    expect(
+      screen
+        .queryAllByRole("alert")
+        .some(
+          (el) =>
+            el.textContent === en.vatExemption.required.replace("{line}", "1"),
+        ),
+    ).toBe(false);
+  });
+
+  it("keeps the totals when a reason is chosen", () => {
+    renderForm();
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: "Prices include VAT" }),
+    );
+    addLines(item("2", "50.00", "0", "a"), item("1", "124.00", "24", "b"));
+    expect(totals()).toBe("200.00|24.00|224.00");
+    fireEvent.change(screen.getByLabelText("exemption"), {
+      target: { value: "exportGoods" },
+    });
+    expect(totals()).toBe("200.00|24.00|224.00");
+  });
+
+  it("sends the codes of the chosen reasons and forgets a removed line's choice", async () => {
+    h.draft.mockResolvedValue({ ok: false, key: "generic" });
+    renderForm();
+    fireEvent.click(screen.getByRole("button", { name: "pick Acme" }));
+    const a = item("1", "10.00", "0", "a");
+    const c = item("1", "10.00", "24", "c");
+    addLines(a, item("1", "10.00", "0", "b"), c);
+    const selects = screen.getAllByLabelText("exemption");
+    fireEvent.change(selects[0], { target: { value: "reverseCharge" } });
+    fireEvent.change(selects[1], { target: { value: "exportGoods" } });
+    fireEvent.click(draftBtn());
+    await vi.waitFor(() => expect(h.draft).toHaveBeenCalledTimes(1), {
+      timeout: 5_000,
+    });
+    const first = (
+      h.draft.mock.calls[0][0] as { lines: Array<Record<string, unknown>> }
+    ).lines;
+    expect(first[0].exemptionReasonCode).toBe("VATEX-EU-AE");
+    expect(first[1].exemptionReasonCode).toBe("VATEX-EU-G");
+    expect("exemptionReasonCode" in first[2]).toBe(false);
+    await vi.waitFor(() => expect(draftBtn().textContent).toBe("Save draft"), {
+      timeout: 5_000,
+    });
+    addLines(a, c);
+    fireEvent.click(draftBtn());
+    await vi.waitFor(() => expect(h.draft).toHaveBeenCalledTimes(2), {
+      timeout: 5_000,
+    });
+    const second = (
+      h.draft.mock.calls[1][0] as { lines: Array<Record<string, unknown>> }
+    ).lines;
+    expect(second.length).toBe(2);
+    expect(second[0].exemptionReasonCode).toBe("VATEX-EU-AE");
   });
 });
 

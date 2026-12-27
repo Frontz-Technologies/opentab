@@ -13,6 +13,7 @@ import { saleFormFigures } from "@/lib/entities";
 import { randomUUID } from "@/lib/random-uuid";
 import { SaleClientField, type ClientOption } from "./sale-client-field";
 import { SaleLinesCard } from "./sale-lines-card";
+import type { ExemptionChoice } from "./sale-exemption-field";
 import { SaleDetails } from "./sale-details";
 import {
   saleDueBefore,
@@ -88,6 +89,9 @@ export function SaleForm({
   const [notes, setNotes] = useState("");
   const [terms, setTerms] = useState("");
   const [items, setItems] = useState<LineItem[]>([]);
+  const [exemptions, setExemptions] = useState<Record<string, ExemptionChoice>>(
+    {},
+  );
   const [attempts, setAttempts] = useState(0);
   // one key per open form: saving again, also after a lost answer, never makes a second document
   const [attemptId] = useState(() => randomUUID());
@@ -144,7 +148,7 @@ export function SaleForm({
           terms,
           items,
           attemptId,
-          exemptions: {},
+          exemptions,
         },
         baseCurrency,
       ),
@@ -204,6 +208,11 @@ export function SaleForm({
         totals={figures.totals}
         lineErrors={attempts ? lineErrors : null}
         attempted={attempts > 0}
+        exemptions={exemptions}
+        onExemption={(id, choice) =>
+          setExemptions((prev) => ({ ...prev, [id]: choice }))
+        }
+        publishAttempted={false}
       />
 
       <div className="bg-surface-container rounded-xl p-6 space-y-4">
