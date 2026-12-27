@@ -521,6 +521,27 @@ describe("lines at 0% VAT", () => {
     });
   });
 
+  it("Z3: a line outside the scope of VAT is stored as O without a rate", async () => {
+    const id = await idOf(
+      createAndPublishSale(
+        formOf({
+          lines: [
+            exempt({
+              exemptionCategoryCode: "O",
+              exemptionReasonCode: "VATEX-EU-O",
+            }),
+          ],
+        }),
+      ),
+    );
+    expect((await read(id)).lines[0].taxes[0]).toMatchObject({
+      categoryCode: "O",
+      exemptionReasonCode: "VATEX-EU-O",
+      rate: null,
+      amount: "0.00",
+    });
+  });
+
   it("Z6 with decision O1: 0% typed on a normal line is not published without a reason", async () => {
     const r = await createAndPublishSale(
       formOf({ lines: [line({ taxRate: "0" })] }),

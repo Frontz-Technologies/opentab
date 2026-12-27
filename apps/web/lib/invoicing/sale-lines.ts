@@ -20,7 +20,7 @@ export interface FormLine {
 interface SaleLineTax {
   taxType: "vat";
   categoryCode: "S" | "Z" | "E" | "G" | "K" | "O" | "AE";
-  rate: string;
+  rate: string | null;
   exemptionReasonCode?: string;
   exemptionReasonText?: string;
 }
@@ -80,9 +80,12 @@ function vatOf(item: FormLine): SaleLineTax {
     exemptionCategoryCode,
   } = item;
   const categories = ["E", "G", "K", "O"] as const;
+  const categoryCode =
+    categories.find((c) => c === exemptionCategoryCode) ?? "E";
   return {
     ...vat,
-    categoryCode: categories.find((c) => c === exemptionCategoryCode) ?? "E",
+    rate: categoryCode === "O" ? null : vat.rate,
+    categoryCode,
     ...(code && { exemptionReasonCode: code }),
     ...(text && { exemptionReasonText: text }),
   };
