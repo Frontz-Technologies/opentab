@@ -64,4 +64,18 @@ describe("SaleOutcomeNotice", () => {
       "Only 5.00 EUR is still open.",
     );
   });
+
+  it("names the field when a field is named", () => {
+    show({ ok: false, key: "invalidValue", field: "contactId" });
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Client: A value is not valid.",
+    );
+  });
+
+  it("names the line and the field together", () => {
+    show({ ok: false, key: "invalidValue", line: 1, field: "unit" });
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Line 1: Unit: A value is not valid.",
+    );
+  });
 });

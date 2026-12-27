@@ -2452,6 +2452,14 @@
   "saleForm": {
     "rate": "Tipo de cambio (1 {currency} en {base})",
     "onLine": "Línea {line}: {message}",
+    "onField": "{field}: {message}",
+    "field": {
+      "contactId": "Cliente",
+      "issueDate": "Fecha de emisión",
+      "dueDate": "Fecha de vencimiento",
+      "currencyCode": "Moneda",
+      "unit": "Unidad"
+    },
     "openDraft": "Abrir el borrador",
     "openInvoice": "Abrir la factura",
     "firstContentKept": "Esta factura ya se emitió con lo que guardaste primero. Los cambios posteriores no se guardaron y no se creó una segunda factura.",

@@ -38,7 +38,10 @@ export function SaleOutcomeNotice({
     );
   }
 
-  const message = te(outcome.key, { amount: outcome.amount ?? "" });
+  const text = te(outcome.key, { amount: outcome.amount ?? "" });
+  const message = outcome.field
+    ? t("onField", { field: t(`field.${outcome.field}`), message: text })
+    : text;
   return (
     <div role="alert" className="bg-error/10 text-error rounded-lg p-3 text-sm">
       {outcome.line !== undefined
