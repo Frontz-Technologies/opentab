@@ -1,8 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import type { Contact } from "@opentab/db/schema";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -19,11 +18,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { createContact } from "../../contacts/actions";
-
-export type ClientOption = Pick<
-  Contact,
-  "id" | "displayName" | "defaultCurrency" | "defaultPaymentTerms"
->;
+import { contactRefusalText } from "./sale-contact-refusal";
+import type { ClientOption } from "./sale-client-field";
 
 interface SaleContactDialogProps {
   open: boolean;
@@ -39,6 +35,7 @@ export function SaleContactDialog({
 }: SaleContactDialogProps) {
   const t = useTranslations("invoices");
   const tCommon = useTranslations("common");
+  const tContacts = useTranslations("contacts");
   const te = useTranslations("saleErrors");
   const [classification, setClassification] = useState("business");
   const [name, setName] = useState("");
@@ -47,6 +44,7 @@ export function SaleContactDialog({
   const [address, setAddress] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const sending = useRef(false);
 
   function resetForm() {
     setClassification("business");
@@ -63,7 +61,8 @@ export function SaleContactDialog({
   }
 
   async function handleSave() {
-    if (!name.trim()) return;
+    if (!name.trim() || sending.current) return;
+    sending.current = true;
     setBusy(true);
     try {
       const formData = new FormData();
@@ -81,15 +80,21 @@ export function SaleContactDialog({
         resetForm();
         setProblem(null);
         onOpenChange(false);
-      } else if (result.error.code === "forbidden") {
-        setProblem(tCommon("noPermission"));
       } else {
-        setProblem(te("generic"));
+        setProblem(
+          contactRefusalText(result.error, {
+            common: tCommon,
+            contacts: tContacts,
+            sale: te,
+          }),
+        );
       }
     } catch {
       setProblem(te("generic"));
+    } finally {
+      setBusy(false);
+      sending.current = false;
     }
-    setBusy(false);
   }
 
   return (
@@ -135,7 +140,10 @@ export function SaleContactDialog({
               htmlFor="sale-contact-name"
               className="block text-sm font-label text-on-surface/60 mb-1"
             >
-              {t("companyName")} <span className="text-tertiary">*</span>
+              {classification === "business"
+                ? t("companyName")
+                : tContacts("contactName")}{" "}
+              <span className="text-tertiary">*</span>
             </label>
             <Input
               id="sale-contact-name"

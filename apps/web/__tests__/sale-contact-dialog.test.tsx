@@ -133,7 +133,7 @@ describe("SaleContactDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "Individual" }));
     expect(screen.queryByLabelText("Tax ID")).toBeNull();
     expect(screen.queryByLabelText("Address")).toBeNull();
-    fireEvent.change(input(/Company \/ Name/), {
+    fireEvent.change(input(/Name/), {
       target: { value: "ΙΩΑΝΝΗΣ" },
     });
     fireEvent.click(save());
@@ -199,5 +199,83 @@ describe("SaleContactDialog", () => {
     rerender(dialogEl(false));
     rerender(dialogEl(true));
     expect(input(/Company \/ Name/).value).toBe("");
+  });
+
+  it("shows the text of a refused tax ID and keeps what was typed", async () => {
+    h.create.mockResolvedValue({
+      ok: false,
+      error: {
+        code: "invalid_input",
+        message: "x",
+        issues: [{ path: "vatNumber", message: "tax_id_unreadable" }],
+      },
+    });
+    dialog();
+    fireEvent.change(input(/Company \/ Name/), { target: { value: "ΑΦΟΙ" } });
+    fireEvent.change(input("Tax ID"), { target: { value: "12 3" } });
+    fireEvent.click(save());
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "This tax ID can't be read. Use digits and Latin letters.",
+    );
+    expect(input(/Company \/ Name/).value).toBe("ΑΦΟΙ");
+    expect(input("Tax ID").value).toBe("12 3");
+  });
+
+  it("shows the too-long text for a refused field", async () => {
+    h.create.mockResolvedValue({
+      ok: false,
+      error: {
+        code: "invalid_input",
+        message: "x",
+        issues: [{ path: "company", message: "Too big" }],
+      },
+    });
+    dialog();
+    fireEvent.change(input(/Company \/ Name/), { target: { value: "ΑΦΟΙ" } });
+    fireEvent.click(save());
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "One of the entries is too long. Shorten it and try again.",
+    );
+  });
+
+  it("shows the generic text when the call throws", async () => {
+    h.create.mockRejectedValue(new Error("network"));
+    dialog();
+    fireEvent.change(input(/Company \/ Name/), { target: { value: "ΑΦΟΙ" } });
+    fireEvent.click(save());
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Something went wrong. Try again.",
+    );
+    expect((save() as HTMLButtonElement).disabled).toBe(false);
+    expect(input(/Company \/ Name/).value).toBe("ΑΦΟΙ");
+  });
+
+  it("labels the name by the type", () => {
+    dialog();
+    expect(screen.getByLabelText(/Company \/ Name/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Individual" }));
+    expect(screen.getByLabelText("Name", { exact: false })).toBeTruthy();
+    expect(screen.queryByLabelText(/Company \/ Name/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Government" }));
+    expect(screen.getByLabelText("Name", { exact: false })).toBeTruthy();
+    expect(screen.queryByLabelText(/Company \/ Name/)).toBeNull();
+  });
+
+  it("creates one contact on a double click", () => {
+    h.create.mockImplementation(() => new Promise(() => {}));
+    dialog();
+    fireEvent.change(input(/Company \/ Name/), { target: { value: "ΑΦΟΙ" } });
+    const btn = save();
+    fireEvent.click(btn);
+    fireEvent.click(btn);
+    expect(h.create).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps Save disabled for a name of spaces", () => {
+    dialog();
+    fireEvent.change(input(/Company \/ Name/), { target: { value: "   " } });
+    expect((save() as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(save());
+    expect(h.create).not.toHaveBeenCalled();
   });
 });
