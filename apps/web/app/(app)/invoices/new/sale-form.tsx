@@ -33,6 +33,41 @@ interface SaleFormProps {
   today: string;
 }
 
+/** A labelled text box over the full width. */
+function LongText({
+  id,
+  label,
+  placeholder,
+  value,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  placeholder: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div>
+      <label
+        htmlFor={id}
+        className="block text-sm font-label text-on-surface/60 mb-1"
+      >
+        {label}
+      </label>
+      <textarea
+        id={id}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        rows={3}
+        maxLength={50000}
+        className="w-full rounded-lg bg-surface-container-low border border-on-surface/10 px-3 py-2 text-sm text-on-surface"
+        placeholder={placeholder}
+      />
+    </div>
+  );
+}
+
 /** The new invoice form: picks a client, fills the sale details, and saves through the sale actions. */
 export function SaleForm({
   contacts,
@@ -197,40 +232,20 @@ export function SaleForm({
       </div>
 
       <div className="bg-surface-container rounded-xl p-6 space-y-4">
-        <div>
-          <label
-            htmlFor="sale-notes"
-            className="block text-sm font-label text-on-surface/60 mb-1"
-          >
-            {t("notes")}
-          </label>
-          <textarea
-            id="sale-notes"
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            rows={3}
-            maxLength={50000}
-            className="w-full rounded-lg bg-surface-container-low border border-on-surface/10 px-3 py-2 text-sm text-on-surface"
-            placeholder={t("notesHelp")}
-          />
-        </div>
-        <div>
-          <label
-            htmlFor="sale-terms"
-            className="block text-sm font-label text-on-surface/60 mb-1"
-          >
-            {t("terms")}
-          </label>
-          <textarea
-            id="sale-terms"
-            value={terms}
-            onChange={(e) => setTerms(e.target.value)}
-            rows={3}
-            maxLength={50000}
-            className="w-full rounded-lg bg-surface-container-low border border-on-surface/10 px-3 py-2 text-sm text-on-surface"
-            placeholder={t("termsHelp")}
-          />
-        </div>
+        <LongText
+          id="sale-notes"
+          label={t("notes")}
+          placeholder={t("notesHelp")}
+          value={notes}
+          onChange={setNotes}
+        />
+        <LongText
+          id="sale-terms"
+          label={t("terms")}
+          placeholder={t("termsHelp")}
+          value={terms}
+          onChange={setTerms}
+        />
       </div>
 
       <RequiredFieldsHint />
